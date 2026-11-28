@@ -10451,21 +10451,22 @@ check(
     else {
       // D2a-2: fs_light sums its CLUSTER's spots with LIGHTS_WGSL's one_spot() and shades with its lit_from() — the
       // same two functions the forward pass's lit_surface() is made of.
-      if (!/sum = sum \+ one_spot\(cidx\[c \* CMAX \+ i\], w, nrm\);/.test(pass) || !/lit_from\(/.test(pass)) problems.push('fs_light no longer shades its cluster\'s spots with one_spot() + lit_from()');
-      if (/spot_light|spot_shadow|mix\(0\.18, 0\.42|smoothstep\(s\.cone/.test(pass)) problems.push('the lighting pass carries its own copy of the spots / shadows / fill');
+      // D2b-2: the surface record (Surf) is what both loops hand one_spot(); the BRDF lives in LIGHTS_WGSL alone.
+      if (!/sum = sum \+ one_spot\(cidx\[c \* CMAX \+ i\], w, s\);/.test(pass) || !/lit_from\(s, sum\)/.test(pass)) problems.push('fs_light no longer shades its cluster\'s spots with one_spot() + lit_from()');
+      if (/spot_light|spot_shadow|mix\(0\.18, 0\.42|smoothstep\(sp?\.cone|fn ggx|-5\.55473/.test(pass)) problems.push('the lighting pass carries its own copy of the spots / shadows / fill / BRDF');
     }
     // V5 split the tail into shade(Mat) / gbuf(Mat) so the instanced housings share them: every opaque fragment —
     // a mesh's (material) or a housing's (house_mat) — is shaded by ONE shade() and packed by ONE gbuf().
     const fn_ = (name) => (v.split(`fn ${name}(`)[1] || '').split('\n}')[0];
-    if (!/lit_surface\(m\.base, m\.n, w\)/.test(fn_('shade'))) problems.push('shade() no longer lights a Mat with lit_surface()');
+    if (!/lit_surface\(Surf\(m\.base, m\.n, normalize\(cam\.eye\.xyz - w\), m\.metal, m\.rough\), w\)/.test(fn_('shade'))) problems.push('shade() no longer lights a Mat with lit_surface()');
     if (!/return shade\(material\(i, front\), i\.w\);/.test(fn_('fs_mesh'))) problems.push('fs_mesh no longer shades material() through shade()');
     if (!/return shade\(house_mat\(i, front\), i\.w\);/.test(fn_('fs_house'))) problems.push('fs_house no longer shades through shade()');
     if (!/@fragment fn fs_gbuf\(i: VOut, @builtin\(front_facing\) front: bool\) -> GBOut \{ return gbuf\(material\(i, front\)\); \}/.test(v)) problems.push('fs_gbuf no longer writes material() through gbuf()');
     if (!/@fragment fn fs_house_gbuf\(i: HOut, @builtin\(front_facing\) front: bool\) -> GBOut \{ return gbuf\(house_mat\(i, front\)\); \}/.test(v)) problems.push('fs_house_gbuf no longer writes through gbuf()');
     if ((v.match(/lit_surface\(/g) || []).length !== 2) problems.push('lit_surface() is called from somewhere new (expected: its definition and shade()) — a second shading path');
     const lights = (v.split('const LIGHTS_WGSL: &str = r#"')[1] || '').split('"#;')[0];
-    if (!/fn lit_surface\(base: vec3<f32>, n: vec3<f32>, w: vec3<f32>\) -> vec3<f32> \{\s*return lit_from\(base, n, spot_light\(w, n\)\);\s*\}/.test(lights)) problems.push('lit_surface() is no longer lit_from() over spot_light()');
-    if (!/for \(var k = 0u; k < min\(u32\(lights\.n\.x\), 8u\); k = k \+ 1u\) \{ sum = sum \+ one_spot\(k, w, n\); \}/.test(lights)) problems.push('spot_light() no longer sums one_spot() over the spots');
+    if (!/fn lit_surface\(s: Surf, w: vec3<f32>\) -> vec3<f32> \{\s*return lit_from\(s, spot_light\(w, s\)\);\s*\}/.test(lights)) problems.push('lit_surface() is no longer lit_from() over spot_light()');
+    if (!/for \(var k = 0u; k < min\(u32\(lights\.n\.x\), 8u\); k = k \+ 1u\) \{ sum = sum \+ one_spot\(k, w, s\); \}/.test(lights)) problems.push('spot_light() no longer sums one_spot() over the spots');
     if (!/const GBUF: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;/.test(v)) problems.push('the G-buffer is no longer 16-bit float — the re-plumb would round shades the forward path does not');
     return problems.length ? problems.join('; ') : null;
   },
@@ -10546,7 +10547,7 @@ check(
     // 128 slots is COUNTED for the log, never silently clipped.
     const ml = /pub const MAX_LIGHTS: usize = (\d+);/.exec(b), ms = /pub const MAX_SPOTS: usize = (\d+);/.exec(b);
     if (!ml || !ms || +ml[1] <= +ms[1]) problems.push('MAX_LIGHTS no longer exceeds the editor\'s MAX_SPOTS — the deferred view is back to 8 lights');
-    if (!/for \(var k = 0u; k < min\(u32\(lights\.n\.x\), 8u\); k = k \+ 1u\) \{ sum = sum \+ one_spot\(k, w, n\); \}/.test(v)) problems.push('the forward loop no longer stops at the editor\'s 8');
+    if (!/for \(var k = 0u; k < min\(u32\(lights\.n\.x\), 8u\); k = k \+ 1u\) \{ sum = sum \+ one_spot\(k, w, s\); \}/.test(v)) problems.push('the forward loop no longer stops at the editor\'s 8');
     if (!/if \(cnt > CMAX\) \{ atomicAdd\(&over, 1u\); \}/.test(v) || !/3D view lights: \{n\} cluster\(s\) reached by more than \{CL_MAX\} spots/.test(v)) problems.push('a cluster overflow is no longer counted and logged');
     return problems.length ? problems.join('; ') : null;
   },
@@ -10575,6 +10576,30 @@ check(
     if (!/o\.albedo = vec4<f32>\(m\.base, m\.metal\); o\.normal = vec4<f32>\(m\.n, m\.rough\); o\.emis = vec4<f32>\(m\.emis, 0\.0\);/.test(v)) problems.push('the G-buffer no longer carries metalness / roughness / emission');
     if (!/fn house_mat\(i: HOut, front: bool\) -> Mat \{ return Mat\(i\.c, facing\(i\.n, front\), false, 0\.15, rough_of\(0\.7, /.test(v)) problems.push('the housings are no longer the editor\'s mover body (0.7 / 0.15)');
     if (!/const MAT_FLOOR: \[f32; 5\] = \[0\.0, 0\.8, /.test(v)) problems.push('the stage floor is no longer RenderedMode\'s (roughness 0.8, metalness 0)');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
+  'the heads light Rendered with three\'s MeshStandard BRDF (D2b-2) — and Shaded keeps its Lambert',
+  'D2b-2 (plans/engine-d2-many-lights.md, 2026-11-28): the engine lit every surface Lambert, so a polished floor showed ' +
+  'no highlight under a head and metal looked like chalk next to the editor. one_spot() now reflects each head through ' +
+  'three r184\'s PhysicalLightingModel.direct — diffuse × (1 − metalness) / π + BRDF_GGX_Multiscatter with F0 = ' +
+  'mix(0.04, albedo, metalness) — in Rendered only (Shaded\'s look is its own and stays Lambert; test:engine-specular ' +
+  '--shaded). The multiscatter term reads three\'s DFG lookup table, copied VERBATIM: it is checked here against ' +
+  'node_modules/three, so a three upgrade that changes the table fails until the copy is refreshed.',
+  () => {
+    const problems = [];
+    const v = raw('engine/artlux-engine/src/view3d.rs');
+    const lights = (v.split('const LIGHTS_WGSL: &str = r#"')[1] || '').split('"#;')[0];
+    if (!/fn brdf_direct\(s: Surf, l: vec3<f32>\) -> vec3<f32> \{\s*if \(lights\.n\.y < 0\.5\) \{ return s\.base \* 0\.31830988; \}\s*let f0 = mix\(vec3<f32>\(0\.04\), s\.base, s\.metal\);\s*return s\.base \* \(1\.0 - s\.metal\) \* 0\.31830988 \+ ggx_multi\(l, s\.v, s\.n, f0, s\.rough\);/.test(lights)) problems.push('brdf_direct is no longer Lambert in Shaded and three\'s diffuse + GGX multiscatter in Rendered');
+    if (!/\* brdf_direct\(s, ld\);/.test(lights)) problems.push('one_spot no longer reflects through brdf_direct');
+    if (!/let fres = exp2\(\(-5\.55473 \* vh - 6\.98316\) \* vh\);/.test(lights) || !/let V = 0\.5 \/ max\(gv \+ gl, 1e-6\);/.test(lights) || !/let D = a2 \/ \(den \* den\) \* 0\.31830988;/.test(lights)) problems.push('ggx() is no longer three\'s F_Schlick × V_GGX_SmithCorrelated × D_GGX');
+    const ours = ((/pub const DFG_LUT: \[u16; 512\] = \[([\s\S]*?)\];/.exec(v) || [])[1] || '').match(/0x[0-9a-f]{4}/g) || [];
+    let theirs = [];
+    try { theirs = ((/new Uint16Array\( \[([\s\S]*?)\] \)/.exec(raw('node_modules/three/src/nodes/functions/BSDF/DFGLUT.js')) || [])[1] || '').match(/0x[0-9a-f]{4}/g) || []; } catch { /* no three */ }
+    if (ours.length !== 512) problems.push(`DFG_LUT has ${ours.length} values, not 512`);
+    else if (theirs.length && ours.join() !== theirs.join()) problems.push('DFG_LUT differs from three\'s DFGLUT.js — refresh the copy');
     return problems.length ? problems.join('; ') : null;
   },
 );

@@ -603,6 +603,9 @@ struct Lights { n: vec4<f32>, shadow: array<mat4x4<f32>, 8> };
 @group(3) @binding(3) var<storage, read> spots: array<Spot>;
 @group(3) @binding(1) var shadow_maps: texture_depth_2d_array;
 @group(3) @binding(2) var shadow_cmp: sampler_comparison;
+// D2b-2: three's DFG lookup (DFGLUT.js, 16 × 16 RG half floats: u roughness, v N·V), linear, clamped.
+@group(3) @binding(4) var dfg_lut: texture_2d<f32>;
+@group(3) @binding(5) var dfg_samp: sampler;
 // E4b: how much of spot k reaches w — the editor's Rendered shadows (PCFSoftShadowMap, bias −0.0005, normalBias
 // 0.02 m): the point pushed along its normal, projected into the spot's map, a 3 × 3 comparison average.
 fn spot_shadow(k: u32, w: vec3<f32>, n: vec3<f32>) -> f32 {
@@ -621,40 +624,88 @@ fn spot_shadow(k: u32, w: vec3<f32>, n: vec3<f32>) -> f32 {
   }
   return lit / 9.0;
 }
-// Spot k's light at `w` (normal `n`): zero outside its cone, past its range, or facing away. ONE text for both
-// loops — the forward pass's over every spot (spot_light) and the deferred pass's over its cluster's (D2a-2).
-fn one_spot(k: u32, w: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
-  let s = spots[k];
-  let l = s.pos.xyz - w;
+// D2b-2 — A SURFACE as the lighting sees it: albedo, normal (towards the viewer's side), the direction to the eye,
+// and MeshStandardMaterial's metalness and roughness (getRoughness already applied). The forward pass builds it from
+// a Mat, the deferred pass from the G-buffer.
+struct Surf { base: vec3<f32>, n: vec3<f32>, v: vec3<f32>, metal: f32, rough: f32 };
+// three r184's direct light on a MeshStandardMaterial (PhysicalLightingModel.direct), line for line: diffuse
+// BRDF_Lambert(diffuseColor × (1 − metalness)), specular BRDF_GGX_Multiscatter(f0 = mix(0.04, albedo, metalness),
+// f90 = 1). Rendered only — Shaded keeps the plain Lambert it always had (the editor's Shaded is not the reference
+// for the engine's lighting; D2b changes Rendered).
+fn brdf_direct(s: Surf, l: vec3<f32>) -> vec3<f32> {
+  if (lights.n.y < 0.5) { return s.base * 0.31830988; }
+  let f0 = mix(vec3<f32>(0.04), s.base, s.metal);
+  return s.base * (1.0 - s.metal) * 0.31830988 + ggx_multi(l, s.v, s.n, f0, s.rough);
+}
+fn dfg(rough: f32, nv: f32) -> vec2<f32> { return textureSampleLevel(dfg_lut, dfg_samp, vec2<f32>(rough, nv), 0.0).rg; }
+// BRDF_GGX: F_Schlick (three's spherical-gaussian exponent) × V_GGX_SmithCorrelated × D_GGX, alpha = roughness².
+fn ggx(l: vec3<f32>, v: vec3<f32>, n: vec3<f32>, f0: vec3<f32>, rough: f32) -> vec3<f32> {
+  let alpha = rough * rough;
+  let h = normalize(l + v);
+  let nl = clamp(dot(n, l), 0.0, 1.0);
+  let nv = clamp(dot(n, v), 0.0, 1.0);
+  let nh = clamp(dot(n, h), 0.0, 1.0);
+  let vh = clamp(dot(v, h), 0.0, 1.0);
+  let fres = exp2((-5.55473 * vh - 6.98316) * vh);
+  let F = f0 * (1.0 - fres) + vec3<f32>(fres);   // f90 = 1
+  let a2 = alpha * alpha;
+  let gv = nl * sqrt(a2 + (1.0 - a2) * nv * nv);
+  let gl = nv * sqrt(a2 + (1.0 - a2) * nl * nl);
+  let V = 0.5 / max(gv + gl, 1e-6);
+  let den = 1.0 - nh * nh * (1.0 - a2);
+  let D = a2 / (den * den) * 0.31830988;
+  return F * (V * D);
+}
+// BRDF_GGX_Multiscatter: the single-scatter lobe plus the energy it loses at high roughness (Fdez-Agüera / Turquin).
+fn ggx_multi(l: vec3<f32>, v: vec3<f32>, n: vec3<f32>, f0: vec3<f32>, rough: f32) -> vec3<f32> {
+  let single = ggx(l, v, n, f0, rough);
+  let nl = clamp(dot(n, l), 0.0, 1.0);
+  let nv = clamp(dot(n, v), 0.0, 1.0);
+  let dv = dfg(rough, nv);
+  let dl = dfg(rough, nl);
+  let fv = f0 * dv.x + vec3<f32>(dv.y);
+  let fl = f0 * dl.x + vec3<f32>(dl.y);
+  let ev = 1.0 - (dv.x + dv.y);
+  let el = 1.0 - (dl.x + dl.y);
+  let favg = f0 + (1.0 - f0) * 0.047619;
+  let fms = fv * fl * favg / (vec3<f32>(1.0) - ev * el * favg * favg + vec3<f32>(1e-6));
+  return single + fms * (ev * el);
+}
+// Spot k's light at `w` reflected by surface `s` toward the eye: zero outside its cone, past its range, or facing
+// away. Irradiance (N·L × colour × falloff × cone × shadow) × the BRDF. ONE text for both loops — the forward pass's
+// over every spot (spot_light) and the deferred pass's over its cluster's (D2a-2).
+fn one_spot(k: u32, w: vec3<f32>, s: Surf) -> vec3<f32> {
+  let sp = spots[k];
+  let l = sp.pos.xyz - w;
   let d = length(l);
   let ld = l / max(d, 1e-5);
-  let ndl = max(dot(n, ld), 0.0);
+  let ndl = max(dot(s.n, ld), 0.0);
   if (ndl <= 0.0) { return vec3<f32>(0.0); }
-  var fall = 1.0 / max(pow(d, s.dir.w), 0.01);
-  if (s.pos.w > 0.0) { let r = clamp(1.0 - pow(d / s.pos.w, 4.0), 0.0, 1.0); fall = fall * r * r; }
-  let cone = smoothstep(s.cone.x, s.cone.y, dot(ld, -s.dir.xyz));
+  var fall = 1.0 / max(pow(d, sp.dir.w), 0.01);
+  if (sp.pos.w > 0.0) { let r = clamp(1.0 - pow(d / sp.pos.w, 4.0), 0.0, 1.0); fall = fall * r * r; }
+  let cone = smoothstep(sp.cone.x, sp.cone.y, dot(ld, -sp.dir.xyz));
   if (cone <= 0.0) { return vec3<f32>(0.0); }
-  return s.color.rgb * (ndl * fall * cone * spot_shadow(k, w, n));
+  return sp.color.rgb * (ndl * fall * cone * spot_shadow(k, w, s.n)) * brdf_direct(s, ld);
 }
 // The forward pass's loop (Shaded, and Rendered with ARTLUX_VIEW3D_DEFERRED=0): every spot up to the EDITOR's 8 —
 // the fallback keeps the editor's look and cost; only the clustered deferred pass lights with more (D2a-3).
-fn spot_light(w: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
+fn spot_light(w: vec3<f32>, s: Surf) -> vec3<f32> {
   var sum = vec3<f32>(0.0);
-  for (var k = 0u; k < min(u32(lights.n.x), 8u); k = k + 1u) { sum = sum + one_spot(k, w, n); }
+  for (var k = 0u; k < min(u32(lights.n.x), 8u); k = k + 1u) { sum = sum + one_spot(k, w, s); }
   return sum;
 }
-// A lit surface's colour: albedo `base`, normal `n` (towards the viewer's side), at `w`. A soft studio light: sky /
-// ground fill plus one key from over the viewer's shoulder — or, in Rendered, a dark room with a trace of fill (the
-// editor's RoomEnvironment at 0.08) where the rig is the light. Forward (fs_mesh) and deferred (fs_light) both call it.
-fn lit_surface(base: vec3<f32>, n: vec3<f32>, w: vec3<f32>) -> vec3<f32> {
-  return lit_from(base, n, spot_light(w, n));
+// A lit surface's colour, at `w`. A soft studio light: sky / ground fill plus one key from over the viewer's shoulder
+// — or, in Rendered, a dark room with a trace of fill (the editor's RoomEnvironment at 0.08, D2b-3's) where the rig is
+// the light. Forward (fs_mesh) and deferred (fs_light) both call it.
+fn lit_surface(s: Surf, w: vec3<f32>) -> vec3<f32> {
+  return lit_from(s, spot_light(w, s));
 }
-// The same, given the spots' summed light (`spots_in`) — the deferred pass sums only its cluster's spots (D2a-2).
-fn lit_from(base: vec3<f32>, n: vec3<f32>, spots_in: vec3<f32>) -> vec3<f32> {
-  let sky = mix(0.18, 0.42, n.y * 0.5 + 0.5);
-  let key = max(dot(n, normalize(vec3<f32>(-0.35, 0.85, 0.45))), 0.0) * 0.55;
+// The same, given the spots' summed reflected light (`spots_in`) — the deferred pass sums only its cluster's (D2a-2).
+fn lit_from(s: Surf, spots_in: vec3<f32>) -> vec3<f32> {
+  let sky = mix(0.18, 0.42, s.n.y * 0.5 + 0.5);
+  let key = max(dot(s.n, normalize(vec3<f32>(-0.35, 0.85, 0.45))), 0.0) * 0.55;
   let fill = select(sky + key, 0.05, lights.n.y > 0.5);
-  return base * fill + base * spots_in * 0.31830988;
+  return s.base * fill + spots_in;
 }
 "#;
 const SHADER_TAIL: &str = r#"
@@ -717,7 +768,7 @@ fn facing(n0: vec3<f32>, front: bool) -> vec3<f32> {
 // A material shaded in place (forward) — every opaque fragment, a mesh's or a housing's, goes through here.
 fn shade(m: Mat, w: vec3<f32>) -> vec4<f32> {
   if (m.unlit) { return vec4<f32>(m.base, 1.0); }
-  return vec4<f32>(lit_surface(m.base, m.n, w) + m.emis, 1.0);
+  return vec4<f32>(lit_surface(Surf(m.base, m.n, normalize(cam.eye.xyz - w), m.metal, m.rough), w) + m.emis, 1.0);
 }
 @fragment fn fs_mesh(i: VOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
   return shade(material(i, front), i.w);
@@ -994,7 +1045,10 @@ fn cluster_of(px: vec2<f32>, w: vec3<f32>) -> u32 {
   let uv = pos.xy / vec2<f32>(textureDimensions(gdepth));
   let h = inv_vp * vec4<f32>(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, d, 1.0);
   let w = h.xyz / h.w;
-  let nrm = textureLoad(gb1, px, 0).xyz;
+  let g0 = textureLoad(gb0, px, 0);
+  let g1 = textureLoad(gb1, px, 0);
+  let nrm = g1.xyz;
+  let s = Surf(g0.rgb, nrm, normalize(cam.eye.xyz - w), g0.a, g1.w);
   let c = cluster_of(pos.xy, w);
   let cnt = ccount[c];
   // ARTLUX_VIEW3D_GB=clusters: how many spots each cluster lists — dark blue none, through green, to red at 8+.
@@ -1003,8 +1057,8 @@ fn cluster_of(px: vec2<f32>, w: vec3<f32>) -> u32 {
     return vec4<f32>(select(vec3<f32>(0.0, 0.0, 0.05), mix(vec3<f32>(0.0, 0.6, 0.1), vec3<f32>(1.0, 0.05, 0.0), t), cnt > 0u), 1.0);
   }
   var sum = vec3<f32>(0.0);
-  for (var i = 0u; i < cnt; i = i + 1u) { sum = sum + one_spot(cidx[c * CMAX + i], w, nrm); }
-  return vec4<f32>(lit_from(textureLoad(gb0, px, 0).rgb, nrm, sum) + e.rgb, 1.0);
+  for (var i = 0u; i < cnt; i = i + 1u) { sum = sum + one_spot(cidx[c * CMAX + i], w, s); }
+  return vec4<f32>(lit_from(s, sum) + e.rgb, 1.0);
 }
 "#;
 
@@ -1024,6 +1078,26 @@ const DEPTH_SIZE: u32 = 1024;   // as the editor's (projectorDepth.ts)
 /// GL clip (z −1…1, what three's matrices produce) → WebGPU clip (z 0…1): z' = (z + w) / 2.
 const GL_TO_WGPU: [f32; 16] = [1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 0.5, 0., 0., 0., 0.5, 1.];
 
+/// three r184 DFGLUT.js DATA, verbatim: 16 × 16 RG half floats — (scale, bias) of the split-sum DFG term, u = roughness,
+/// v = N·V (row 0 = N·V 0), linear filtering, clamped (D2b-2).
+pub const DFG_LUT: [u16; 512] = [
+    0x30b5, 0x3ad1, 0x314c, 0x3a4d, 0x33d2, 0x391c, 0x35ef, 0x3828, 0x37f3, 0x36a6, 0x38d1, 0x3539, 0x3979, 0x3410, 0x39f8, 0x3252, 0x3a53, 0x30f0, 0x3a94, 0x2fc9, 0x3abf, 0x2e35, 0x3ada, 0x2d05, 0x3ae8, 0x2c1f, 0x3aed, 0x2ae0, 0x3aea, 0x29d1, 0x3ae1, 0x28ff,
+    0x3638, 0x38e4, 0x364a, 0x38ce, 0x3699, 0x385e, 0x374e, 0x372c, 0x3839, 0x35a4, 0x38dc, 0x3462, 0x396e, 0x32c4, 0x39de, 0x3134, 0x3a2b, 0x3003, 0x3a59, 0x2e3a, 0x3a6d, 0x2ce1, 0x3a6e, 0x2bba, 0x3a5f, 0x2a33, 0x3a49, 0x290a, 0x3a2d, 0x2826, 0x3a0a, 0x26e8,
+    0x3894, 0x36d7, 0x3897, 0x36c9, 0x38a3, 0x3675, 0x38bc, 0x35ac, 0x38ee, 0x349c, 0x393e, 0x3332, 0x3997, 0x3186, 0x39e2, 0x3038, 0x3a13, 0x2e75, 0x3a29, 0x2cf5, 0x3a2d, 0x2bac, 0x3a21, 0x29ff, 0x3a04, 0x28bc, 0x39dc, 0x2790, 0x39ad, 0x261a, 0x3978, 0x24fa,
+    0x39ac, 0x34a8, 0x39ac, 0x34a3, 0x39ae, 0x3480, 0x39ae, 0x3423, 0x39b1, 0x330e, 0x39c2, 0x31a9, 0x39e0, 0x3063, 0x39fc, 0x2eb5, 0x3a0c, 0x2d1d, 0x3a14, 0x2bcf, 0x3a07, 0x29ff, 0x39e9, 0x28a3, 0x39be, 0x273c, 0x3989, 0x25b3, 0x394a, 0x2488, 0x3907, 0x2345,
+    0x3a77, 0x3223, 0x3a76, 0x321f, 0x3a73, 0x3204, 0x3a6a, 0x31b3, 0x3a58, 0x3114, 0x3a45, 0x303b, 0x3a34, 0x2eb6, 0x3a26, 0x2d31, 0x3a1e, 0x2bef, 0x3a0b, 0x2a0d, 0x39ec, 0x28a1, 0x39c0, 0x271b, 0x3987, 0x2580, 0x3944, 0x2449, 0x38fa, 0x22bd, 0x38ac, 0x2155,
+    0x3b07, 0x2fca, 0x3b06, 0x2fca, 0x3b00, 0x2fb8, 0x3af4, 0x2f7c, 0x3adb, 0x2eea, 0x3ab4, 0x2e00, 0x3a85, 0x2cec, 0x3a5e, 0x2bc5, 0x3a36, 0x2a00, 0x3a0d, 0x2899, 0x39dc, 0x2707, 0x39a0, 0x2562, 0x395a, 0x2424, 0x390b, 0x2268, 0x38b7, 0x20fd, 0x385f, 0x1fd1,
+    0x3b69, 0x2cb9, 0x3b68, 0x2cbb, 0x3b62, 0x2cbb, 0x3b56, 0x2cae, 0x3b3b, 0x2c78, 0x3b0d, 0x2c0a, 0x3acf, 0x2ae3, 0x3a92, 0x2998, 0x3a54, 0x2867, 0x3a17, 0x26d0, 0x39d3, 0x253c, 0x3989, 0x2402, 0x3935, 0x2226, 0x38dc, 0x20bd, 0x387d, 0x1f54, 0x381d, 0x1db3,
+    0x3ba9, 0x296b, 0x3ba8, 0x296f, 0x3ba3, 0x297b, 0x3b98, 0x2987, 0x3b7f, 0x2976, 0x3b4e, 0x2927, 0x3b0e, 0x2895, 0x3ac2, 0x27b7, 0x3a73, 0x263b, 0x3a23, 0x24e7, 0x39d0, 0x239b, 0x3976, 0x21d9, 0x3917, 0x207e, 0x38b2, 0x1ee7, 0x384b, 0x1d53, 0x37c7, 0x1c1e,
+    0x3bd2, 0x25cb, 0x3bd1, 0x25d3, 0x3bcd, 0x25f0, 0x3bc2, 0x261f, 0x3bad, 0x2645, 0x3b7d, 0x262d, 0x3b3e, 0x25c4, 0x3aec, 0x250f, 0x3a93, 0x243a, 0x3a32, 0x22ce, 0x39d0, 0x215b, 0x3969, 0x202a, 0x38fe, 0x1e6e, 0x388f, 0x1cf1, 0x381f, 0x1b9b, 0x3762, 0x19dd,
+    0x3be9, 0x21ab, 0x3be9, 0x21b7, 0x3be5, 0x21e5, 0x3bdd, 0x2241, 0x3bc9, 0x22a7, 0x3ba0, 0x22ec, 0x3b62, 0x22cd, 0x3b0f, 0x2247, 0x3aae, 0x2175, 0x3a44, 0x2088, 0x39d4, 0x1f49, 0x3960, 0x1dbe, 0x38e9, 0x1c77, 0x3870, 0x1ae8, 0x37f1, 0x1953, 0x3708, 0x181b,
+    0x3bf6, 0x1cea, 0x3bf6, 0x1cfb, 0x3bf3, 0x1d38, 0x3bec, 0x1dbd, 0x3bda, 0x1e7c, 0x3bb7, 0x1f25, 0x3b7d, 0x1f79, 0x3b2c, 0x1f4c, 0x3ac6, 0x1ea6, 0x3a55, 0x1dbb, 0x39da, 0x1cbd, 0x395a, 0x1b9d, 0x38d8, 0x1a00, 0x3855, 0x18ac, 0x37ab, 0x173c, 0x36b7, 0x1598,
+    0x3bfc, 0x1736, 0x3bfc, 0x1759, 0x3bf9, 0x17e7, 0x3bf4, 0x1896, 0x3be4, 0x1997, 0x3bc6, 0x1aa8, 0x3b91, 0x1b84, 0x3b43, 0x1bd2, 0x3ade, 0x1b8a, 0x3a65, 0x1acd, 0x39e2, 0x19d3, 0x3957, 0x18cd, 0x38ca, 0x17b3, 0x383e, 0x1613, 0x376d, 0x14bf, 0x366f, 0x135e,
+    0x3bff, 0x101b, 0x3bff, 0x1039, 0x3bfc, 0x10c8, 0x3bf9, 0x1226, 0x3bea, 0x1428, 0x3bcf, 0x1584, 0x3b9f, 0x16c5, 0x3b54, 0x179a, 0x3af0, 0x17ce, 0x3a76, 0x1771, 0x39ea, 0x16a4, 0x3956, 0x15a7, 0x38bf, 0x14a7, 0x3829, 0x1379, 0x3735, 0x11ea, 0x362d, 0x10a1,
+    0x3c00, 0x061b, 0x3c00, 0x066a, 0x3bfe, 0x081c, 0x3bfa, 0x0a4c, 0x3bed, 0x0d16, 0x3bd5, 0x0fb3, 0x3ba9, 0x114d, 0x3b63, 0x127c, 0x3b01, 0x132f, 0x3a85, 0x1344, 0x39f4, 0x12d2, 0x3957, 0x120d, 0x38b5, 0x1122, 0x3817, 0x103c, 0x3703, 0x0ed3, 0x35f0, 0x0d6d,
+    0x3c00, 0x007a, 0x3c00, 0x0089, 0x3bfe, 0x011d, 0x3bfb, 0x027c, 0x3bf0, 0x04fa, 0x3bda, 0x0881, 0x3bb1, 0x0acd, 0x3b6f, 0x0c97, 0x3b10, 0x0d7b, 0x3a93, 0x0df1, 0x39fe, 0x0def, 0x3959, 0x0d8a, 0x38af, 0x0ce9, 0x3808, 0x0c31, 0x36d5, 0x0af0, 0x35b9, 0x09a3,
+    0x3c00, 0x0000, 0x3c00, 0x0001, 0x3bff, 0x0015, 0x3bfb, 0x0059, 0x3bf2, 0x00fd, 0x3bdd, 0x01df, 0x3bb7, 0x031c, 0x3b79, 0x047c, 0x3b1d, 0x05d4, 0x3aa0, 0x06d5, 0x3a08, 0x075a, 0x395d, 0x075e, 0x38aa, 0x06f7, 0x37f4, 0x0648, 0x36ac, 0x0576, 0x3586, 0x049f,
+];
 const SAMPLES: u32 = 4;
 /// The Obj uniform (D2b-1): 256 bytes of matrices, colour, flags and projection, then pbr + emi.
 const OBJ_BYTES: u64 = 288;
@@ -1115,6 +1189,9 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
         wgpu::BindGroupLayoutEntry { binding: 1, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Depth, view_dimension: wgpu::TextureViewDimension::D2Array, multisampled: false }, count: None },
         wgpu::BindGroupLayoutEntry { binding: 2, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Comparison), count: None },
         wgpu::BindGroupLayoutEntry { binding: 3, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Storage { read_only: true }, has_dynamic_offset: false, min_binding_size: None }, count: None },
+        // D2b-2: three's DFG lookup and its linear, clamped sampler.
+        wgpu::BindGroupLayoutEntry { binding: 4, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: true }, view_dimension: wgpu::TextureViewDimension::D2, multisampled: false }, count: None },
+        wgpu::BindGroupLayoutEntry { binding: 5, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering), count: None },
     ] });
     // n (4), the shadow matrices (MAX_SPOTS × 16) — and, D2a-1, the spots in their own storage buffer (MAX_LIGHTS × 16).
     let light_buf = d.create_buffer(&wgpu::BufferDescriptor { label: Some("lights"), size: ((4 + crate::beams::MAX_SPOTS * 16) * 4) as u64, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
@@ -1127,11 +1204,22 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
     let shadow_all = shadow_tex.create_view(&wgpu::TextureViewDescriptor { dimension: Some(wgpu::TextureViewDimension::D2Array), ..Default::default() });
     let shadow_cmp = d.create_sampler(&wgpu::SamplerDescriptor { compare: Some(wgpu::CompareFunction::LessEqual), mag_filter: wgpu::FilterMode::Linear, min_filter: wgpu::FilterMode::Linear,
         address_mode_u: wgpu::AddressMode::ClampToEdge, address_mode_v: wgpu::AddressMode::ClampToEdge, ..Default::default() });
+    // D2b-2: three's DFG LUT (DFGLUT.js) as it builds it — RG half floats, 16 × 16, LinearFilter, ClampToEdge, no mips.
+    let dfg_tex = d.create_texture(&wgpu::TextureDescriptor { label: Some("dfg lut"), size: wgpu::Extent3d { width: 16, height: 16, depth_or_array_layers: 1 },
+        mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format: wgpu::TextureFormat::Rg16Float, usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST, view_formats: &[] });
+    gpu.queue.write_texture(wgpu::TexelCopyTextureInfo { texture: &dfg_tex, mip_level: 0, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
+        &DFG_LUT.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<u8>>(),
+        wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(16 * 4), rows_per_image: Some(16) }, wgpu::Extent3d { width: 16, height: 16, depth_or_array_layers: 1 });
+    let dfg_view = dfg_tex.create_view(&Default::default());
+    let dfg_samp = d.create_sampler(&wgpu::SamplerDescriptor { mag_filter: wgpu::FilterMode::Linear, min_filter: wgpu::FilterMode::Linear,
+        address_mode_u: wgpu::AddressMode::ClampToEdge, address_mode_v: wgpu::AddressMode::ClampToEdge, ..Default::default() });
     let light_bind = d.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: &light_layout, entries: &[
         wgpu::BindGroupEntry { binding: 0, resource: light_buf.as_entire_binding() },
         wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&shadow_all) },
         wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::Sampler(&shadow_cmp) },
         wgpu::BindGroupEntry { binding: 3, resource: spot_buf.as_entire_binding() },
+        wgpu::BindGroupEntry { binding: 4, resource: wgpu::BindingResource::TextureView(&dfg_view) },
+        wgpu::BindGroupEntry { binding: 5, resource: wgpu::BindingResource::Sampler(&dfg_samp) },
     ] });
     let shadow_cams: Vec<(wgpu::Buffer, wgpu::BindGroup)> = (0..crate::beams::MAX_SPOTS).map(|_| {
         let b = d.create_buffer(&wgpu::BufferDescriptor { label: Some("spot cam"), size: 96, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });

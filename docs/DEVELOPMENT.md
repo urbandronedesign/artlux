@@ -176,6 +176,11 @@ forward 4× MSAA path — the fallback if a machine draws Rendered wrong. Shaded
 (plans/engine-d2-many-lights.md) deferred Rendered lights with **every** lit head (up to `beams::MAX_LIGHTS` =
 1 024; the brightest 8 shadowed), culled per cluster of the view; the forward fallback keeps the editor's 8.
 `node scripts/test-engine-many-lights.cjs --packaged <exe> [--forward]` proves both (24 pools lit / exactly 8).
+Since D2b-2 Rendered reflects each head through three r184's MeshStandard BRDF (diffuse × (1 − metalness) + GGX
+multiscatter, the glTF's metalness / roughness; three's DFG table copied verbatim and guarded against
+`node_modules/three`); Shaded keeps its Lambert. `node scripts/test-engine-specular.cjs --packaged <exe>
+[--forward | --shaded]` — a polished metal plane shows the head's highlight at the mirror point and is darker than a
+matte one away from it; in Shaded both read the same.
 Diagnostics: `ARTLUX_VIEW3D_SHADOWS=0` lights the spots without shadow maps (what shadows cost — the plan's 📏
 note); `ARTLUX_VIEW3D_BEAMS=0` draws no haze volumes (the floor's light alone); `ARTLUX_VIEW3D_GB=clusters` shows
 spots per cluster as a heat map; `ARTLUX_VIEW3D_RENDER_SCALE=2` draws the scene at 2× the window (4K work from a

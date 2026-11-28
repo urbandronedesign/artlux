@@ -151,7 +151,9 @@ machine, not the project. If that screen is no longer connected, it opens at its
 - **Every lit head throws its beam**, the way the editor draws it: the haze cone in the head's live colour
   (the same **Haze** setting; the **Rendered** look when the editor's 3D view is in Rendered — solid shafts to
   a dark stage floor, **every lit head** lighting the floor and the venue — the eight brightest also casting
-  shadows, the rest lighting through what is in their way for now — corners
+  shadows, the rest lighting through what is in their way for now — surfaces taking the light the way the
+  editor's do: a polished floor or a metal truss catches a bright highlight where it mirrors a head, a matte
+  wall spreads it evenly, and a venue model's own shine and glow (as its file sets them) come through — corners
   and contacts darkened, a glow on what is bright,
   and the same tone curve as the editor, so colours there are for looking, not for judging content), and the **cone outline** where the beam meets the floor. The heads selected in the editor
   get the whole outline — the beam's axis and its edges — so you can aim on the editor's channel strip and

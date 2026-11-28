@@ -156,6 +156,24 @@ roughness → mip table, y negated by `PMREMNode`).
 > Guarded: the WGSL `Obj` size against `OBJ_BYTES`, the factors read, the G-buffer channels, the housing and floor
 > values (mutation-probed: `OBJ_BYTES` back to 256 trips it).
 
+> **D2b-2 built (2026-11-28).** `one_spot()` takes a surface record (`Surf`: albedo, normal, direction to the eye,
+> metalness, roughness — built from a `Mat` forward, from the G-buffer deferred) and returns the head's light
+> REFLECTED: irradiance × `brdf_direct`, which in Rendered is three r184's `PhysicalLightingModel.direct` — diffuse ×
+> (1 − metalness) / π + `BRDF_GGX_Multiscatter` (F_Schlick with three's exponent, V_GGX_SmithCorrelated, D_GGX,
+> alpha = roughness², the DFG-LUT energy term; F0 = mix(0.04, albedo, metalness), f90 1) — and in Shaded the plain
+> albedo / π it always was. three's DFG table is a verbatim `DFG_LUT` (16 × 16 Rg16Float, linear, clamped) in the
+> lights group. The fill is still the flat 0.05 until D2b-3 replaces it with the environment.
+> **New test `test:engine-specular`:** a polished metal plane (metalness 1, roughness 0.15) and a matte one under a
+> 12 % wash each, seen from where the head's mirror image falls inside its pool — deferred: metal 254 / matte 108 at
+> the mirror point, 50 / 159 away from it; `--forward` the same numbers (one text); `--shaded` both 179.3 / 185.0.
+> **Unchanged:** Shaded captures of the three examples identical to D2b-1 (interactive-show 0.21 % > 8, 95 % on
+> edges — its video); multi-projector Rendered identical (no heads); many-lights 24/24 and forward 8; beams, AO
+> 223.1. **Changed, as intended:** the lighting example's pools a little brighter (5.4 % of pixels > 8, none > 32 —
+> the stage floor's roughness-0.8 sheen); the shadows test's open ring 137 → 155 (same reason; still PASS).
+> **Cost** (back to back, 300 moving thin heads, big venue, 4K render-scaled, orbit): `gpu.light` p50 0.34 → 0.37
+> ms, `gpu.frame` 1.70 → 1.72 ms. Guarded: `brdf_direct` (Lambert in Shaded, three's terms in Rendered), `ggx()`'s
+> three factors, `DFG_LUT` == `node_modules/three`'s DFGLUT.js (mutation-probed: one value or the Shaded branch).
+
 ## Risks
 
 - **R-a Look drift below 9 heads in D2a.** Guarded by identical captures at every step; the forward path and the
