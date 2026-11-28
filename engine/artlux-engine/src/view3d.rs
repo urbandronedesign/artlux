@@ -1654,7 +1654,8 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
     // E4b: how many spots cast shadows this frame (Rendered only, as in the editor).
     #[allow(unused_assignments)]
     let mut shadow_n = 0usize;
-    let mut shadow_draw: bool;   // O2-5: set each frame by the shadow key
+    // D3a-2: the slots whose tile is redrawn this frame (set each frame from the per-tile keys).
+    let mut shadow_dirty: Vec<usize>;
     // E4b: Rendered's matte stage floor (RenderedMode: 400 × 400 m, #1c1c1c, 3 mm under the grid), lit by the rig.
     let floor_ub = obj_ub();
     write_obj(&floor_ub, &[400., 0., 0., 0., 0., 0., -400., 0., 0., 1., 0., 0., 0., -0.003, 0., 1.], [0.0113, 0.0113, 0.0113, 1.0], [0.0; 4], MAT_FLOOR);
@@ -1691,7 +1692,8 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
     let mut last_key = 0u64;
     let mut last_present = std::time::Instant::now() - Duration::from_secs(1);
     let mut loads = 0u64;
-    let mut shadow_key = 0u64;
+    // D3a-2: what each tile was last drawn from (0 = never) — its shadow camera, its tile and the casters' version.
+    let mut tile_keys = vec![0u64; SHADOW_SLOTS];
     let mut colors_gen = u64::MAX;
     let mut scene: Option<Arc<Scene>> = None;
 
@@ -1947,17 +1949,27 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
             static SHADOWS: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
             let shadows_on = *SHADOWS.get_or_init(|| std::env::var("ARTLUX_VIEW3D_SHADOWS").map_or(true, |v| v != "0"));
             shadow_n = if look.rendered && shadows_on { n_shadowed } else { 0 };
-            // O2-5: the shadow maps are a function of the spots' cameras and the casters (the scene, the files loaded, a
-            // drag) — drawn again only when one of those moves, not on every frame (an LED colour does not move them).
-            let sk = {
+            // O2-5: a shadow map is a function of its spot's camera and the casters (the scene, the files loaded, a
+            // drag) — drawn again only when one of those moves (an LED colour does not move them). D3a-2: keyed PER
+            // TILE — a head that is still keeps its map while another moves. The key is the camera's CONTENT, not the
+            // head's place in the brightness order: a reshuffle that leaves a slot's camera where it was redraws nothing.
+            shadow_dirty = Vec::new();
+            {
                 use std::hash::{Hash, Hasher};
-                let mut h = std::collections::hash_map::DefaultHasher::new();
-                (scene_ver, loads, shadow_n).hash(&mut h);
-                for x in &mats[..shadow_n * 16] { x.to_bits().hash(&mut h); }
-                if let Some(dg) = &drag { format!("{dg:?}").hash(&mut h); }
-                h.finish()
-            };
-            if sk == shadow_key { shadow_draw = false; } else { shadow_key = sk; shadow_draw = true; }
+                let casters = {
+                    let mut h = std::collections::hash_map::DefaultHasher::new();
+                    (scene_ver, loads).hash(&mut h);
+                    if let Some(dg) = &drag { format!("{dg:?}").hash(&mut h); }
+                    h.finish()
+                };
+                for k in 0..shadow_n {
+                    let mut h = std::collections::hash_map::DefaultHasher::new();
+                    (casters, tile_of(k)).hash(&mut h);
+                    for x in &mats[k * 16..k * 16 + 16] { x.to_bits().hash(&mut h); }
+                    let key = h.finish() | 1;   // never 0 (0 = never drawn)
+                    if tile_keys[k] != key { tile_keys[k] = key; shadow_dirty.push(k); }
+                }
+            }
             // The shadowed spots name their slot (cone.z = slot + 1); the rest stay 0 (unshadowed).
             for k in 0..shadow_n { v[k * crate::beams::SPOT_FLOATS + 14] = (k + 1) as f32; }
             gpu.queue.write_buffer(&light_buf, 0, &bytes(&[n as f32, look.rendered as u32 as f32, (shadow_n > 0) as u32 as f32, shadow_n as f32]));
@@ -2147,10 +2159,11 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
 
         // E4b: the spots' shadow maps (Rendered): every caster seen from each spot — the venue meshes that wear their
         // own material (a picture is a MeshBasic screen in the editor: no shadow), and the heads' housings.
-        if shadow_n > 0 && shadow_draw {
+        if !shadow_dirty.is_empty() {
             let shadow_at = std::time::Instant::now();
             if let Some(sc) = &scene {
-                for k in 0..shadow_n {
+                for &k in &shadow_dirty {
+                    let map_at = std::time::Instant::now();
                     // D3a-1: the atlas is LOADED (the other tiles are other lights' maps); this tile is cleared to the
                     // far plane by a draw inside its viewport, then drawn.
                     let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -2185,10 +2198,13 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                         pass.set_index_buffer(cube.1.slice(..), wgpu::IndexFormat::Uint32);
                         pass.draw_indexed(0..cube.2, 0, 0..*n);
                     }
+                    drop(pass);
+                    // D3a-2: one `v.shadow.map` per map redrawn — its count per report is how many tiles were drawn.
+                    crate::prof::add("v.shadow.map", map_at.elapsed());
                 }
             }
             // The shadow maps' share of the CPU encode, and how often they are redrawn (the count) — their GPU cost is
-            // judged on the machine's load with ARTLUX_VIEW3D_SHADOWS=0 against it.
+            // `gpu.shadow` (D2a-0).
             crate::prof::add("v.shadow", shadow_at.elapsed());
             if let Some(t) = gt.as_mut() { t.mark(&mut enc, "gpu.shadow"); }
         }

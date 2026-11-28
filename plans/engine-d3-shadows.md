@@ -1,6 +1,6 @@
 # D3 — shadows for many heads, and glass, in the engine's 3D view (design, for the owner's review)
 
-**Status:** design, 2026-11-28 — **decided by the owner the same day** (below). D3a-1 built. Parent plan:
+**Status:** design, 2026-11-28 — **decided by the owner the same day** (below). D3a-1 pushed (`9c48995`); D3a-2 built. Parent plan:
 [engine-optimisation-and-deferred-3d.md](engine-optimisation-and-deferred-3d.md) §4.5 (D3 row: *shadow atlas: top-N by
 importance, static casters cached, round-robin updates when many heads move; transparents (BLEND) forward over the
 clusters; `doubleSided` / `alphaMode` honoured* — exit: *`test:engine-shadows` re-based; a glTF with BLEND glass
@@ -172,3 +172,20 @@ tiles — the same pictures as today. Shaded has no shadows (unchanged).
 > specular deferred / forward unchanged; the lighting / multi-projector examples within 2 levels of D2b-3 (0.00 % > 8),
 > interactive-show 0.37 % on its video. Guarded: one atlas texture, 4096² / 64 slots, taps clamped to the tile, the
 > pass loads, a tile cleared by a draw in its viewport (mutation-probed: Clear instead of Load, unclamped taps).
+
+> **D3a-2 built (2026-11-28) — a map redrawn only when its own light moves.** The one hash over all 8 cameras became
+> a key PER TILE: the casters' version (scene, loads, a drag) × the tile × the slot's shadow camera, by CONTENT — so a
+> brightness reshuffle that leaves a slot's camera where it was redraws nothing. The shadow pass draws only the dirty
+> tiles (the atlas loaded, each tile cleared in its viewport — D3a-1's design was for this), and records one
+> `v.shadow.map` per map redrawn (its count per report is the maps drawn).
+> **Measured** (bench, 8 heads, 1 moving, the 694 k-triangle venue, back to back, GPU ms p50 / p99):
+>
+> | | D3a-1 (all 8 redrawn) | D3a-2 (1 redrawn) |
+> |---|---|---|
+> | maps drawn | 8 a frame | **1 a frame** (151 in 5 s at 151 frames) |
+> | `gpu.shadow` | 1.19 / 3.26 | **0.50 / 0.56** |
+> | `gpu.frame` | 1.51 / 3.98 | **1.14 / 1.23** |
+>
+> **Identical** to D3a-1: shadows 132.8, AO 223.1, many-lights 24/24, the lighting / multi-projector examples (max 2 /
+> 0 levels). Guarded: the per-tile key and the dirty-only pass, in the atlas check and in O2-5's "does nothing when
+> nothing changed" (mutation-probed: a tile pushed without its key changing trips both).

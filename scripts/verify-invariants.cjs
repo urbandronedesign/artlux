@@ -10222,7 +10222,8 @@ check(
     if (!/calib_drawn = None;   \/\/ O2-3: a new raster is empty/.test(out)) problems.push('outputs.rs: a reconfigured raster no longer forgets the venue key — the venue would stay BLACK after a swapchain is remade at the same size');
     if (!/let draw_maps = dk != self\.dmap_key;/.test(c3)) problems.push('calib3d.rs: the occlusion maps are redrawn every frame again (O2-4)');
     if (!/if key == last_key && last_present\.elapsed\(\) < Duration::from_millis\(250\)/.test(v3)) problems.push('view3d.rs: the 3D view draws every vblank again (O2-5)');
-    if (!/if sk == shadow_key \{ shadow_draw = false; \}/.test(v3)) problems.push('view3d.rs: the shadow maps are redrawn on every frame again (O2-5)');
+    // D3a-2: per tile — a map is redrawn only when its own key (camera, tile, casters) changed.
+    if (!/if tile_keys\[k\] != key \{ tile_keys\[k\] = key; shadow_dirty\.push\(k\); \}/.test(v3)) problems.push('view3d.rs: the shadow maps are redrawn on every frame again (O2-5)');
     if (!/proj_hold_at\.elapsed\(\) >= crate::hold::PROJ_EVERY && hold_dirty/.test(out)) problems.push('outputs.rs: the hold re-reads an unchanged raster (O2-6)');
     if (!/wait_published\(&mut pub_seen\); continue;/.test(out) || /std::thread::sleep\(Duration::from_millis\(2\)\); continue;/.test(out)) problems.push('outputs.rs: an idle presenter polls on a timer again instead of waiting for a publish (O2-7)');
     if (!/if changed \{ crate::outputs::notify_published\(\); \}/.test(rt)) problems.push('runtime.rs no longer wakes the presenters when it publishes — they would see a new picture only on their 16 ms timeout (O2-7)');
@@ -10658,6 +10659,9 @@ check(
     if (!/view: &shadow_all, depth_ops: Some\(wgpu::Operations \{ load: wgpu::LoadOp::Load,/.test(pass)) problems.push('the shadow pass no longer LOADS the atlas (a clear would wipe the other tiles)');
     if (!/pass\.set_viewport\(tx as f32, ty as f32, ts as f32, ts as f32, 0\.0, 1\.0\);\s*pass\.set_scissor_rect\(tx, ty, ts, ts\);\s*pass\.set_pipeline\(&clear_far_pipe\);\s*pass\.draw\(0\.\.3, 0\.\.1\);/.test(pass)) problems.push('a tile is no longer cleared by a far-plane draw inside its own viewport');
     if (!/depth_compare: Some\(wgpu::CompareFunction::Always\)/.test((v.split('label: Some("shadow tile clear")')[1] || '').slice(0, 900))) problems.push('the tile clear no longer writes depth unconditionally');
+    // D3a-2: a map is redrawn when ITS key changes (its camera, its tile, the casters) — not when any other light moves.
+    if (!/if tile_keys\[k\] != key \{ tile_keys\[k\] = key; shadow_dirty\.push\(k\); \}/.test(v) || !/for &k in &shadow_dirty \{/.test(v)) problems.push('the shadow tiles are no longer redrawn one by one, by their own key');
+    if (/\(scene_ver, loads, shadow_n\)\.hash/.test(v)) problems.push('one key for all the maps is back (a still head redrawn because another moved)');
     return problems.length ? problems.join('; ') : null;
   },
 );
