@@ -606,6 +606,10 @@ struct Lights { n: vec4<f32>, shadow: array<mat4x4<f32>, 8> };
 // D2b-2: three's DFG lookup (DFGLUT.js, 16 × 16 RG half floats: u roughness, v N·V), linear, clamped.
 @group(3) @binding(4) var dfg_lut: texture_2d<f32>;
 @group(3) @binding(5) var dfg_samp: sampler;
+// D2b-3: the editor's environment — three's RoomEnvironment as three's WebGPU PMREMGenerator prefilters it
+// (RenderedMode.tsx: fromScene(new RoomEnvironment(), 0.04)), the cube-UV atlas itself (assets/room-env.png, made by
+// scripts/gen-room-env.cjs), sampled through dfg_samp (linear, clamped — the render target's own filtering).
+@group(3) @binding(6) var env_map: texture_2d<f32>;
 // E4b: how much of spot k reaches w — the editor's Rendered shadows (PCFSoftShadowMap, bias −0.0005, normalBias
 // 0.02 m): the point pushed along its normal, projected into the spot's map, a 3 × 3 comparison average.
 fn spot_shadow(k: u32, w: vec3<f32>, n: vec3<f32>) -> f32 {
@@ -687,6 +691,93 @@ fn one_spot(k: u32, w: vec3<f32>, s: Surf) -> vec3<f32> {
   if (cone <= 0.0) { return vec3<f32>(0.0); }
   return sp.color.rgb * (ndl * fall * cone * spot_shadow(k, w, s.n)) * brdf_direct(s, ld);
 }
+// ── D2b-3: THE ENVIRONMENT — three r184 PMREMUtils.textureCubeUV, line for line, on a 768 × 1024 atlas ──────────
+// (PMREMNode's _generateCubeUVSize for a 1024-high image: maxMip 8, texel 1 / (3 × max(256, 112)) × 1 / 1024).
+const CUBEUV_MAX_MIP: f32 = 8.0;
+const CUBEUV_TW: f32 = 0.0013020833;   // 1 / 768
+const CUBEUV_TH: f32 = 0.0009765625;   // 1 / 1024
+// RenderedMode's scene.environmentIntensity — "a trace: enough for PBR materials to read".
+const ENV_INTENSITY: f32 = 0.08;
+fn cube_face(d: vec3<f32>) -> f32 {
+  let a = abs(d);
+  if (a.x > a.z) {
+    if (a.x > a.y) { return select(3.0, 0.0, d.x > 0.0); }
+    return select(4.0, 1.0, d.y > 0.0);
+  }
+  if (a.z > a.y) { return select(5.0, 2.0, d.z > 0.0); }
+  return select(4.0, 1.0, d.y > 0.0);
+}
+fn cube_uv(d: vec3<f32>, face: f32) -> vec2<f32> {
+  var uv: vec2<f32>;
+  if (face == 0.0) { uv = vec2<f32>(d.z, d.y) / abs(d.x); }
+  else if (face == 1.0) { uv = vec2<f32>(-d.x, -d.z) / abs(d.y); }
+  else if (face == 2.0) { uv = vec2<f32>(-d.x, d.y) / abs(d.z); }
+  else if (face == 3.0) { uv = vec2<f32>(-d.z, d.y) / abs(d.x); }
+  else if (face == 4.0) { uv = vec2<f32>(-d.x, d.z) / abs(d.y); }
+  else { uv = vec2<f32>(d.x, d.y) / abs(d.z); }
+  return 0.5 * (uv + 1.0);
+}
+fn rough_to_mip(r: f32) -> f32 {
+  if (r >= 0.8) { return (1.0 - r) * (-1.0 - -2.0) / (1.0 - 0.8) + -2.0; }
+  if (r >= 0.4) { return (0.8 - r) * (2.0 - -1.0) / (0.8 - 0.4) + -1.0; }
+  if (r >= 0.305) { return (0.4 - r) * (3.0 - 2.0) / (0.4 - 0.305) + 2.0; }
+  if (r >= 0.21) { return (0.305 - r) * (4.0 - 3.0) / (0.305 - 0.21) + 3.0; }
+  return -2.0 * log2(1.16 * r);
+}
+fn bilinear_cube_uv(d: vec3<f32>, mip_in: f32) -> vec3<f32> {
+  var face = cube_face(d);
+  let filter_int = max(4.0 - mip_in, 0.0);
+  let mip = max(mip_in, 4.0);
+  let face_size = exp2(mip);
+  var uv = cube_uv(d, face) * (face_size - 2.0) + 1.0;
+  if (face > 2.0) { uv.y = uv.y + face_size; face = face - 3.0; }
+  uv.x = uv.x + face * face_size;
+  uv.x = uv.x + filter_int * 3.0 * 16.0;
+  uv.y = uv.y + 4.0 * (exp2(CUBEUV_MAX_MIP) - face_size);
+  return textureSampleLevel(env_map, dfg_samp, uv * vec2<f32>(CUBEUV_TW, CUBEUV_TH), 0.0).rgb;
+}
+// The environment's light along world direction `dir` at `rough` (PMREMNode turns y over before the lookup).
+fn env_sample(dir: vec3<f32>, rough: f32) -> vec3<f32> {
+  let d = vec3<f32>(dir.x, -dir.y, dir.z);
+  let mip = clamp(rough_to_mip(rough), -2.0, CUBEUV_MAX_MIP);
+  let f = fract(mip);
+  let mi = floor(mip);
+  var c = bilinear_cube_uv(d, mi);
+  if (f != 0.0) { c = mix(c, bilinear_cube_uv(d, mi + 1.0), f); }
+  return c;
+}
+// Rendered's INDIRECT light on a MeshStandardMaterial, as three r184 computes it: Lighting.tsx's trace of fill (ambient
+// 0.04 + hemisphere 0.06, sky white, ground #101010 — linear 0.00518) through BRDF_Lambert, then EnvironmentNode's
+// radiance (the reflection bent toward the normal by roughness⁴, at the surface's roughness) and irradiance (along
+// the normal at level 1, × π), both × the intensity, through PhysicalLightingModel.indirectSpecular's multiscattering
+// — dielectric (F0 0.04) and metallic (F0 = albedo) computed apart and mixed by metalness, the diffuse kept by the
+// dielectric's leftover energy. (Its ambientOcclusion term is 1 with no aoMap.)
+fn env_light(s: Surf) -> vec3<f32> {
+  let diffc = s.base * (1.0 - s.metal);
+  let hemi = mix(vec3<f32>(0.0051815), vec3<f32>(1.0), s.n.y * 0.5 + 0.5) * 0.06;
+  var o = (vec3<f32>(0.04) + hemi) * diffc * 0.31830988;
+  let nv = clamp(dot(s.n, s.v), 0.0, 1.0);
+  let r4 = s.rough * s.rough * s.rough * s.rough;
+  let refl = normalize(mix(reflect(-s.v, s.n), s.n, r4));
+  let radiance = env_sample(refl, s.rough) * ENV_INTENSITY;
+  let cos_irr = env_sample(s.n, 1.0) * ENV_INTENSITY;   // iblIrradiance (× π) × 1 / π
+  let fab = dfg(s.rough, nv);
+  let ess = fab.x + fab.y;
+  let ems = 1.0 - ess;
+  // computeMultiscattering, dielectric then metallic (f90 = 1).
+  let fd = vec3<f32>(0.04);
+  let ssd = fd * fab.x + vec3<f32>(fab.y);
+  let favd = fd + (1.0 - fd) * 0.047619;
+  let msd = ssd * favd / (1.0 - ems * favd) * ems;
+  let fm = s.base;
+  let ssm = fm * fab.x + vec3<f32>(fab.y);
+  let favm = fm + (1.0 - fm) * 0.047619;
+  let msm = ssm * favm / (1.0 - ems * favm) * ems;
+  let single = mix(ssd, ssm, s.metal);
+  let multi = mix(msd, msm, s.metal);
+  o = o + radiance * single + multi * cos_irr + diffc * (1.0 - (ssd + msd)) * cos_irr;
+  return o;
+}
 // The forward pass's loop (Shaded, and Rendered with ARTLUX_VIEW3D_DEFERRED=0): every spot up to the EDITOR's 8 —
 // the fallback keeps the editor's look and cost; only the clustered deferred pass lights with more (D2a-3).
 fn spot_light(w: vec3<f32>, s: Surf) -> vec3<f32> {
@@ -695,17 +786,17 @@ fn spot_light(w: vec3<f32>, s: Surf) -> vec3<f32> {
   return sum;
 }
 // A lit surface's colour, at `w`. A soft studio light: sky / ground fill plus one key from over the viewer's shoulder
-// — or, in Rendered, a dark room with a trace of fill (the editor's RoomEnvironment at 0.08, D2b-3's) where the rig is
-// the light. Forward (fs_mesh) and deferred (fs_light) both call it.
+// — or, in Rendered, a dark room where the rig is the light, with the editor's trace of fill and its RoomEnvironment
+// (env_light, D2b-3). Forward (fs_mesh) and deferred (fs_light) both call it.
 fn lit_surface(s: Surf, w: vec3<f32>) -> vec3<f32> {
   return lit_from(s, spot_light(w, s));
 }
 // The same, given the spots' summed reflected light (`spots_in`) — the deferred pass sums only its cluster's (D2a-2).
 fn lit_from(s: Surf, spots_in: vec3<f32>) -> vec3<f32> {
+  if (lights.n.y > 0.5) { return env_light(s) + spots_in; }
   let sky = mix(0.18, 0.42, s.n.y * 0.5 + 0.5);
   let key = max(dot(s.n, normalize(vec3<f32>(-0.35, 0.85, 0.45))), 0.0) * 0.55;
-  let fill = select(sky + key, 0.05, lights.n.y > 0.5);
-  return s.base * fill + spots_in;
+  return s.base * (sky + key) + spots_in;
 }
 "#;
 const SHADER_TAIL: &str = r#"
@@ -1098,6 +1189,21 @@ pub const DFG_LUT: [u16; 512] = [
     0x3c00, 0x007a, 0x3c00, 0x0089, 0x3bfe, 0x011d, 0x3bfb, 0x027c, 0x3bf0, 0x04fa, 0x3bda, 0x0881, 0x3bb1, 0x0acd, 0x3b6f, 0x0c97, 0x3b10, 0x0d7b, 0x3a93, 0x0df1, 0x39fe, 0x0def, 0x3959, 0x0d8a, 0x38af, 0x0ce9, 0x3808, 0x0c31, 0x36d5, 0x0af0, 0x35b9, 0x09a3,
     0x3c00, 0x0000, 0x3c00, 0x0001, 0x3bff, 0x0015, 0x3bfb, 0x0059, 0x3bf2, 0x00fd, 0x3bdd, 0x01df, 0x3bb7, 0x031c, 0x3b79, 0x047c, 0x3b1d, 0x05d4, 0x3aa0, 0x06d5, 0x3a08, 0x075a, 0x395d, 0x075e, 0x38aa, 0x06f7, 0x37f4, 0x0648, 0x36ac, 0x0576, 0x3586, 0x049f,
 ];
+/// D2b-3: three's prefiltered RoomEnvironment (scripts/gen-room-env.cjs) — a 16-bit PNG whose channels are the
+/// half-float bits of the cube-UV atlas three's WebGPU PMREMGenerator made, uploaded as they are (Rgba16Float).
+const ROOM_ENV_PNG: &[u8] = include_bytes!("../assets/room-env.png");
+pub(crate) const ROOM_ENV_W: u32 = 768;
+pub(crate) const ROOM_ENV_H: u32 = 1024;
+fn room_env(gpu: &crate::Gpu) -> wgpu::Texture {
+    let img = image::load_from_memory(ROOM_ENV_PNG).expect("the environment atlas (assets/room-env.png) decodes").to_rgba16();
+    assert_eq!((img.width(), img.height()), (ROOM_ENV_W, ROOM_ENV_H), "room-env.png is not the 768 x 1024 atlas the shader reads");
+    let t = gpu.device.create_texture(&wgpu::TextureDescriptor { label: Some("room environment"), size: wgpu::Extent3d { width: ROOM_ENV_W, height: ROOM_ENV_H, depth_or_array_layers: 1 },
+        mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format: wgpu::TextureFormat::Rgba16Float, usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST, view_formats: &[] });
+    gpu.queue.write_texture(wgpu::TexelCopyTextureInfo { texture: &t, mip_level: 0, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
+        &img.as_raw().iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<u8>>(),
+        wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(ROOM_ENV_W * 8), rows_per_image: Some(ROOM_ENV_H) }, wgpu::Extent3d { width: ROOM_ENV_W, height: ROOM_ENV_H, depth_or_array_layers: 1 });
+    t
+}
 const SAMPLES: u32 = 4;
 /// The Obj uniform (D2b-1): 256 bytes of matrices, colour, flags and projection, then pbr + emi.
 const OBJ_BYTES: u64 = 288;
@@ -1192,6 +1298,8 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
         // D2b-2: three's DFG lookup and its linear, clamped sampler.
         wgpu::BindGroupLayoutEntry { binding: 4, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: true }, view_dimension: wgpu::TextureViewDimension::D2, multisampled: false }, count: None },
         wgpu::BindGroupLayoutEntry { binding: 5, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering), count: None },
+        // D2b-3: the environment's cube-UV atlas.
+        wgpu::BindGroupLayoutEntry { binding: 6, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: true }, view_dimension: wgpu::TextureViewDimension::D2, multisampled: false }, count: None },
     ] });
     // n (4), the shadow matrices (MAX_SPOTS × 16) — and, D2a-1, the spots in their own storage buffer (MAX_LIGHTS × 16).
     let light_buf = d.create_buffer(&wgpu::BufferDescriptor { label: Some("lights"), size: ((4 + crate::beams::MAX_SPOTS * 16) * 4) as u64, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
@@ -1213,6 +1321,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
     let dfg_view = dfg_tex.create_view(&Default::default());
     let dfg_samp = d.create_sampler(&wgpu::SamplerDescriptor { mag_filter: wgpu::FilterMode::Linear, min_filter: wgpu::FilterMode::Linear,
         address_mode_u: wgpu::AddressMode::ClampToEdge, address_mode_v: wgpu::AddressMode::ClampToEdge, ..Default::default() });
+    let env_view = room_env(&gpu).create_view(&Default::default());
     let light_bind = d.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: &light_layout, entries: &[
         wgpu::BindGroupEntry { binding: 0, resource: light_buf.as_entire_binding() },
         wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&shadow_all) },
@@ -1220,6 +1329,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
         wgpu::BindGroupEntry { binding: 3, resource: spot_buf.as_entire_binding() },
         wgpu::BindGroupEntry { binding: 4, resource: wgpu::BindingResource::TextureView(&dfg_view) },
         wgpu::BindGroupEntry { binding: 5, resource: wgpu::BindingResource::Sampler(&dfg_samp) },
+        wgpu::BindGroupEntry { binding: 6, resource: wgpu::BindingResource::TextureView(&env_view) },
     ] });
     let shadow_cams: Vec<(wgpu::Buffer, wgpu::BindGroup)> = (0..crate::beams::MAX_SPOTS).map(|_| {
         let b = d.create_buffer(&wgpu::BufferDescriptor { label: Some("spot cam"), size: 96, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });

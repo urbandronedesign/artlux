@@ -180,7 +180,12 @@ Since D2b-2 Rendered reflects each head through three r184's MeshStandard BRDF (
 multiscatter, the glTF's metalness / roughness; three's DFG table copied verbatim and guarded against
 `node_modules/three`); Shaded keeps its Lambert. `node scripts/test-engine-specular.cjs --packaged <exe>
 [--forward | --shaded]` — a polished metal plane shows the head's highlight at the mirror point and is darker than a
-matte one away from it; in Shaded both read the same.
+matte one away from it; in Shaded both read the same. Since D2b-3 Rendered's room light is the editor's too:
+Lighting.tsx's Rendered fill (ambient 0.04, hemisphere 0.06) and RenderedMode's RoomEnvironment at 0.08, sampled from
+`engine/artlux-engine/assets/room-env.png` — the cube-UV atlas three's own WebGPU PMREMGenerator makes, stored as
+half-float bits in a 16-bit PNG. **Regenerate it when three is upgraded:** `npx electron scripts/gen-room-env.cjs`
+(ELECTRON_RUN_AS_NODE unset; a scratch profile, nothing of the app's). `verify:invariants` holds the intensities to
+the editor's files and the atlas to the size the shader reads.
 Diagnostics: `ARTLUX_VIEW3D_SHADOWS=0` lights the spots without shadow maps (what shadows cost — the plan's 📏
 note); `ARTLUX_VIEW3D_BEAMS=0` draws no haze volumes (the floor's light alone); `ARTLUX_VIEW3D_GB=clusters` shows
 spots per cluster as a heat map; `ARTLUX_VIEW3D_RENDER_SCALE=2` draws the scene at 2× the window (4K work from a

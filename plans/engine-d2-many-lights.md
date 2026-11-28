@@ -174,6 +174,40 @@ roughness → mip table, y negated by `PMREMNode`).
 > ms, `gpu.frame` 1.70 → 1.72 ms. Guarded: `brdf_direct` (Lambert in Shaded, three's terms in Rendered), `ggx()`'s
 > three factors, `DFG_LUT` == `node_modules/three`'s DFGLUT.js (mutation-probed: one value or the Shaded branch).
 
+> **D2b-3 built (2026-11-28) — D2b's exit met.** Rendered's flat 0.05 fill is gone: `env_light()` is three r184's
+> indirect light on a MeshStandardMaterial — Lighting.tsx's Rendered trace (ambient 0.04, hemisphere 0.06 over
+> #101010) through BRDF_Lambert, then EnvironmentNode's radiance (reflection bent to the normal by roughness⁴) and
+> irradiance (normal, level 1) × 0.08 through `PhysicalLightingModel.indirectSpecular`'s multiscattering (dielectric /
+> metallic apart, mixed by metalness). The environment is the atlas three itself made — `scripts/gen-room-env.cjs` runs
+> three's WebGPU PMREMGenerator on RoomEnvironment (sigma 0.04, as RenderedMode) in Electron and stores the half floats
+> losslessly in `assets/room-env.png` (768 × 1024, 554 KB, `include_bytes!`) — sampled by `textureCubeUV` ported line
+> for line (y turned over, as PMREMNode does).
+> **The parity capture** (owner 2026-11-28: "compare on the car and on 12 lights beams";
+> `E:/zaki/artlux-engine-test/D2b/compare.cjs`: the 694 k-triangle car, one saved view applied to the editor, the engine
+> window opening with the editor's camera — eye [8, 5.5, 7] in both logs). Editor vs engine, mean RGB of car patches:
+>
+> | patch | heads dark | 8 thin heads |
+> |---|---|---|
+> | door panel | 25/1/2 · 26/1/1 | 25/1/2 · 26/1/1 |
+> | hood | 46/9/10 · 47/8/9 | 46/9/10 · 47/8/9 |
+> | side-window glare | 93/94/93 · 90/91/90 | 93/94/93 · 90/91/90 |
+> | windscreen | 29/29/28 · 29/29/28 | 29/29/28 · 30/29/29 |
+> | roof | 41/10/11 · 41/8/8 | 44/12/12 · 43/11/11 |
+> | floor (median green) | 7 · 7, 8 · 8, 12 · 11 | 7 · 7, 8 · 8, 12 · 12 |
+>
+> Before D2b-3 (12 thin heads) the engine's car read 40–55 % of the editor's on the same patches, its windows black.
+> **What the comparison also showed, NOT D2b's:** wide (40°) beams are drawn very differently — the editor's a faint
+> straight-cut wedge, the engine's a full round cone with a bright floor disc; at haze 0.6 the editor greys the whole
+> room, the engine keeps it black; with 12 heads the editor lights its 8 (expected, D2a). Beam / haze parity is a
+> separate piece of work (D4 territory) — for the owner to schedule.
+> **Unchanged:** Shaded (three examples, the specular test's 179.3 / 185.0); every engine test passes — shadows ring
+> 132.8 (the room light now reaches it) vs 155.5 open, AO 223.1, many-lights 24 / 8, specular (metal away from the
+> highlight 50 → 56: it now reflects the room). Rendered examples brighten where the room light reaches (lighting 26 %
+> of pixels > 8 levels, 0.01 % > 32). **Cost** back to back (300 moving thin heads, 4K, orbit): `gpu.light` 0.37 → 0.39
+> ms, `gpu.frame` 1.74 → 1.76. Guarded: the intensities against RenderedMode.tsx / Lighting.tsx, the generator against
+> RenderedMode's call, the atlas's size against the shader's texel constants, the y flip (mutation-probed:
+> environmentIntensity 0.08 → 0.1 in the editor trips it).
+
 ## Risks
 
 - **R-a Look drift below 9 heads in D2a.** Guarded by identical captures at every step; the forward path and the
