@@ -186,6 +186,12 @@ Lighting.tsx's Rendered fill (ambient 0.04, hemisphere 0.06) and RenderedMode's 
 half-float bits in a 16-bit PNG. **Regenerate it when three is upgraded:** `npx electron scripts/gen-room-env.cjs`
 (ELECTRON_RUN_AS_NODE unset; a scratch profile, nothing of the app's). `verify:invariants` holds the intensities to
 the editor's files and the atlas to the size the shader reads.
+Shadows (D3a, plans/engine-d3-shadows.md): one 4096² atlas, up to 64 shadowed heads by importance — luminous output
+among the heads whose cone can be in view — in tiles of 1024 (8), 512 (24), 256 (32), with hysteresis
+(`shadowslots.rs`). A tile is redrawn only when its head's shadow camera or the casters change; the top 8 every
+frame they change, the others round-robin, at most 8 a frame (a waiting tile is read with the camera it was drawn
+with, so its shadow trails, never breaks). Stats: `v.shadow.map` counts maps drawn, `v.shadow.wait` the round-robin's
+backlog. `node scripts/test-engine-many-shadows.cjs --packaged <exe>` — 24 heads each over a box, all 24 shadowed.
 Diagnostics: `ARTLUX_VIEW3D_SHADOWS=0` lights the spots without shadow maps (what shadows cost — the plan's 📏
 note); `ARTLUX_VIEW3D_BEAMS=0` draws no haze volumes (the floor's light alone); `ARTLUX_VIEW3D_GB=clusters` shows
 spots per cluster as a heat map; `ARTLUX_VIEW3D_RENDER_SCALE=2` draws the scene at 2× the window (4K work from a

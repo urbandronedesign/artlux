@@ -145,18 +145,19 @@ pub const MAX_SPOTS: usize = 8;
 /// 1 024 × 64 B in a storage buffer; the clusters keep the per-pixel cost to the spots that reach it.
 pub const MAX_LIGHTS: usize = 1024;
 pub const SPOT_FLOATS: usize = 16;
-pub fn spots(lights: &[LightFix], states: &HashMap<String, Beam>, gain: f32) -> (Vec<f32>, usize) {
+/// D3a-3: also which light each spot is — its index in `lights`, spot by spot (shadow tiles follow a head, not a rank).
+pub fn spots(lights: &[LightFix], states: &HashMap<String, Beam>, gain: f32) -> (Vec<f32>, usize, Vec<usize>) {
     let deg = std::f32::consts::PI / 180.0;
-    let mut lit: Vec<(&crate::view3d::BeamFix, &Beam)> = lights.iter().filter_map(|l| {
+    let mut lit: Vec<(&crate::view3d::BeamFix, &Beam, usize)> = lights.iter().enumerate().filter_map(|(i, l)| {
         let b = l.beam.as_ref()?;
         let st = states.get(&l.id)?;
-        (!st.blackout && st.intensity > 0.01).then_some((b, st))
+        (!st.blackout && st.intensity > 0.01).then_some((b, st, i))
     }).collect();
     lit.sort_by(|a, b| b.1.intensity.partial_cmp(&a.1.intensity).unwrap_or(std::cmp::Ordering::Equal));
     lit.truncate(MAX_LIGHTS);
     let mut out = vec![0f32; MAX_LIGHTS * SPOT_FLOATS];
-    if gain <= 0.0 { return (out, 0); }
-    for (k, (b, st)) in lit.iter().enumerate() {
+    if gain <= 0.0 { return (out, 0, Vec::new()); }
+    for (k, (b, st, _)) in lit.iter().enumerate() {
         let aim = qmul(qmul(b.q, qaxis([0.0, 1.0, 0.0], (st.pan as f32 - b.pan_mid) * deg)), qaxis([1.0, 0.0, 0.0], (st.tilt as f32 - b.tilt_mid) * deg));
         let dir = qrot(aim, [0.0, 0.0, -1.0]);
         let half = match st.zoom { Some(z) if z > 0.0 => (z as f32 / 2.0).max(0.5), _ => b.lens_half };
@@ -167,7 +168,7 @@ pub fn spots(lights: &[LightFix], states: &HashMap<String, Beam>, gain: f32) -> 
             st.r as f32 * i, st.g as f32 * i, st.b as f32 * i, 0.0, angle.cos(), (angle * (1.0 - 0.4)).cos(), 0.0, 0.0]);
     }
     let n = lit.len();
-    (out, n)
+    (out, n, lit.iter().map(|l| l.2).collect())
 }
 
 /// three's ConeGeometry(1, 1, 28, 1, true), apex moved to the origin and the base sent to −Z (Beams.tsx
@@ -238,7 +239,7 @@ mod spot_tests {
             lights.push(LightFix { id: id.clone(), pos: [i as f32, 5.0, 0.0], beam: Some(crate::view3d::BeamFix { apex: [i as f32, 5.0, 0.0], q: [0.0, 0.0, 0.0, 1.0], pan_mid: 0.0, tilt_mid: 0.0, lens_half: 10.0 }) });
             st.insert(id, Beam { intensity: (i + 1) as f64 / 10.0, r: 1.0, g: 0.5, b: 0.0, pan: 0.0, tilt: -90.0, zoom: None, blackout: false });
         }
-        let (v, n) = spots(&lights, &st, 6.0);
+        let (v, n, _) = spots(&lights, &st, 6.0);
         // D2a-3: all ten, not the editor's 8 — the first MAX_SPOTS of them are the ones with shadow maps.
         assert_eq!(n, 10);
         // The brightest first: h9 at full, intensity = 1 × 6 × 14, its colour, aimed straight down.
@@ -259,7 +260,7 @@ mod spot_tests {
             lights.push(LightFix { id: id.clone(), pos: [0.0, 5.0, 0.0], beam: Some(crate::view3d::BeamFix { apex: [i as f32, 5.0, 0.0], q: [0.0, 0.0, 0.0, 1.0], pan_mid: 0.0, tilt_mid: 0.0, lens_half: 10.0 }) });
             st.insert(id, Beam { intensity: 0.5 + i as f64 / (2 * total) as f64, r: 1.0, g: 1.0, b: 1.0, pan: 0.0, tilt: -90.0, zoom: None, blackout: false });
         }
-        let (v, n) = spots(&lights, &st, 1.0);
+        let (v, n, _) = spots(&lights, &st, 1.0);
         assert_eq!(n, MAX_LIGHTS);
         assert_eq!(v.len(), MAX_LIGHTS * SPOT_FLOATS);
         // Brightest first (the last head), the dimmest kept is head 5 — heads 0..4 fall outside the budget.

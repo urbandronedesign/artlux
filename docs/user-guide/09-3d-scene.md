@@ -105,7 +105,7 @@ the spirit of Blender's rendered view. Use it to judge a look, not to judge cont
 **one view** and on the **WebGPU** renderer; in four views, or on the WebGL fallback, it draws as Shaded.
 In the editor's own 3D view the eight brightest heads cast real pools and shadows — on a bigger rig every
 beam still draws, the dimmer ones without a pool. The **engine's 3D window** (below) lights the room with
-**every** lit head; the eight brightest still cast the shadows.
+**every** lit head, and up to **64** of them cast shadows — the brightest of those whose light you can see.
 
 ### Frame what you are working on
 
@@ -150,8 +150,10 @@ machine, not the project. If that screen is no longer connected, it opens at its
   the editor's own grid and number settings turn them on and off — and follows every change you make in the editor within a quarter of a second.
 - **Every lit head throws its beam**, the way the editor draws it: the haze cone in the head's live colour
   (the same **Haze** setting; the **Rendered** look when the editor's 3D view is in Rendered — solid shafts to
-  a dark stage floor, **every lit head** lighting the floor and the venue — the eight brightest also casting
-  shadows, the rest lighting through what is in their way for now — surfaces taking the light the way the
+  a dark stage floor, **every lit head** lighting the floor and the venue — up to 64 of them casting shadows,
+  chosen by how bright they are among those whose light lands in view (the eight brightest sharpest; past 64, a
+  head lights through what is in their way). When many heads move at once, the eight brightest shadows follow
+  their heads exactly and the others catch up within a fraction of a second — surfaces taking the light the way the
   editor's do: a polished floor or a metal truss catches a bright highlight where it mirrors a head, a matte
   wall spreads it evenly, and a venue model's own shine and glow (as its file sets them) come through; even
   where no head points, shiny paint and glass softly reflect the same faint room as the editor's — corners

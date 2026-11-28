@@ -1227,16 +1227,34 @@ const OBJ_BYTES: u64 = 288;
 /// RenderedMode's MeshStandardMaterial (roughness 0.8, metalness 0); a picture is unlit (the values are never read).
 const MAT_FLOOR: [f32; 5] = [0.0, 0.8, 0.0, 0.0, 0.0];
 const MAT_NONE: [f32; 5] = [0.0, 1.0, 0.0, 0.0, 0.0];
-/// A spot's shadow map, square (RenderedMode: 1024 at "high") — the size of the atlas's first-class tiles (D3a-1).
-const SHADOW_SIZE: u32 = 1024;
 /// D3a (plans/engine-d3-shadows.md; owner 2026-11-28: 64 shadowed heads, 4096² — 8 × 1024, 24 × 512, 32 × 256):
-/// the shadow ATLAS's side, and the slots its storage buffer holds.
-const ATLAS: u32 = 4096;
-const SHADOW_SLOTS: usize = 64;
+/// the atlas, its slots and their tiles live in shadowslots.rs (D3a-3: which head gets which, and which are drawn).
+use crate::shadowslots::{tile as tile_of, ATLAS, SLOTS as SHADOW_SLOTS};
 /// A slot: the shadow camera (16) and the tile in atlas uv (u0, v0, size, one texel) — 20 floats.
 const SHADOW_FLOATS: usize = 20;
-/// D3a-1: slot k's tile, in texels (x, y, size). Still the first-class 1024 tiles only (8 of them, 2 rows of 4).
-fn tile_of(k: usize) -> (u32, u32, u32) { ((k as u32 % 4) * SHADOW_SIZE, (k as u32 / 4) * SHADOW_SIZE, SHADOW_SIZE) }
+/// D3a-3: the four SIDE planes of a view-projection (column-major), inside where a·x + b·y + c·z + d ≥ 0 — the same in
+/// GL and WebGPU clip conventions (near / far are the ones that differ, and the side planes already meet at the eye).
+fn frustum_sides(m: &[f32; 16]) -> [[f32; 4]; 4] {
+    let row = |r: usize| [m[r], m[4 + r], m[8 + r], m[12 + r]];
+    let (r0, r1, r3) = (row(0), row(1), row(3));
+    let add4 = |a: [f32; 4], b: [f32; 4], k: f32| [a[0] + k * b[0], a[1] + k * b[1], a[2] + k * b[2], a[3] + k * b[3]];
+    [add4(r3, r0, 1.0), add4(r3, r0, -1.0), add4(r3, r1, 1.0), add4(r3, r1, -1.0)]
+}
+/// D3a-3: can any of a spot's cone (apex, unit axis, cos of the outer half-angle, range) be in view? The cone is the
+/// hull of its apex and its far disc; it is out only if both lie outside one side plane. A light whose cone cannot be
+/// seen lights nothing the viewer sees — it needs no map while it stays there.
+fn cone_in_view(planes: &[[f32; 4]; 4], apex: [f32; 3], dir: [f32; 3], cos_o: f32, range: f32) -> bool {
+    let c = cos_o.clamp(0.05, 1.0);
+    let r = range * (1.0 - c * c).sqrt() / c;
+    let base = add(apex, [dir[0] * range, dir[1] * range, dir[2] * range]);
+    planes.iter().all(|p| {
+        let n = [p[0], p[1], p[2]];
+        let at = |q: [f32; 3]| n[0] * q[0] + n[1] * q[1] + n[2] * q[2] + p[3];
+        let nu = n[0] * dir[0] + n[1] * dir[1] + n[2] * dir[2];
+        let far = at(base) + r * (n[0] * n[0] + n[1] * n[1] + n[2] * n[2] - nu * nu).max(0.0).sqrt();
+        at(apex) >= 0.0 || far >= 0.0
+    })
+}
 /// The selection accent (FixtureBodies' SELECTED, #27b6c4), in linear.
 const ACCENT: [f32; 3] = [0.0203, 0.4678, 0.5520];
 const DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
@@ -1357,7 +1375,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
         wgpu::BindGroupEntry { binding: 6, resource: wgpu::BindingResource::TextureView(&env_view) },
         wgpu::BindGroupEntry { binding: 7, resource: shadow_buf.as_entire_binding() },
     ] });
-    let shadow_cams: Vec<(wgpu::Buffer, wgpu::BindGroup)> = (0..crate::beams::MAX_SPOTS).map(|_| {
+    let shadow_cams: Vec<(wgpu::Buffer, wgpu::BindGroup)> = (0..SHADOW_SLOTS).map(|_| {
         let b = d.create_buffer(&wgpu::BufferDescriptor { label: Some("spot cam"), size: 96, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
         let g = d.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: &cam_layout, entries: &[wgpu::BindGroupEntry { binding: 0, resource: b.as_entire_binding() }] });
         (b, g)
@@ -1653,7 +1671,6 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
     let mut handle_buf: Option<wgpu::Buffer> = None;
     // E4b: how many spots cast shadows this frame (Rendered only, as in the editor).
     #[allow(unused_assignments)]
-    let mut shadow_n = 0usize;
     // D3a-2: the slots whose tile is redrawn this frame (set each frame from the per-tile keys).
     let mut shadow_dirty: Vec<usize>;
     // E4b: Rendered's matte stage floor (RenderedMode: 400 × 400 m, #1c1c1c, 3 mm under the grid), lit by the rig.
@@ -1692,8 +1709,10 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
     let mut last_key = 0u64;
     let mut last_present = std::time::Instant::now() - Duration::from_secs(1);
     let mut loads = 0u64;
-    // D3a-2: what each tile was last drawn from (0 = never) — its shadow camera, its tile and the casters' version.
-    let mut tile_keys = vec![0u64; SHADOW_SLOTS];
+    // D3a-3: which head holds which tile, what each tile was drawn for (shadowslots.rs), and the camera each tile's
+    // map was DRAWN with — what the lighting must project with while a moving head's redraw waits its turn.
+    let mut atlas = crate::shadowslots::Atlas::new();
+    let mut slot_mats = vec![[0f32; 16]; SHADOW_SLOTS];
     let mut colors_gen = u64::MAX;
     let mut scene: Option<Arc<Scene>> = None;
 
@@ -1922,58 +1941,82 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
         }
         // The heads as lights, this frame (moved with a drag, as the beams are) — and how many (D2a-2: the clusters test each).
         let n_lights = {
-            let (mut v, n) = scene.as_ref().map(|s| crate::beams::spots(moved_lights.as_deref().unwrap_or(&s.lights), &beam_states, s.look.light_gain)).unwrap_or((vec![0.0; crate::beams::MAX_LIGHTS * crate::beams::SPOT_FLOATS], 0));
-            // The first MAX_SPOTS (the brightest) get shadow cameras; the rest light unshadowed (D2a, until D3).
-            let n_shadowed = n.min(crate::beams::MAX_SPOTS);
-            // Each spot's shadow camera: three's SpotLightShadow — fov twice the cone, square, near 0.5, far its range.
-            // D3a-1: slot k is spot k's (the brightest MAX_SPOTS, as before) — its camera, its tile, and the spot's
-            // cone.z names it (slot + 1).
-            let mut mats = vec![0f32; crate::beams::MAX_SPOTS * 16];
-            let mut slots = vec![0f32; SHADOW_SLOTS * SHADOW_FLOATS];
-            for k in 0..n_shadowed {
-                let o = k * crate::beams::SPOT_FLOATS;
-                let (p, dir) = ([v[o], v[o + 1], v[o + 2]], [v[o + 4], v[o + 5], v[o + 6]]);
-                let angle = v[o + 12].clamp(-1.0, 1.0).acos();
-                let m = mul(&perspective((2.0 * angle).to_degrees().clamp(1.0, 179.0), 1.0, 0.5, v[o + 3].max(1.0)), &look_at(p, add(p, dir)));
-                mats[k * 16..k * 16 + 16].copy_from_slice(&m);
-                let (tx, ty, ts) = tile_of(k);
-                let a = ATLAS as f32;
-                slots[k * SHADOW_FLOATS..k * SHADOW_FLOATS + 16].copy_from_slice(&m);
-                slots[k * SHADOW_FLOATS + 16..(k + 1) * SHADOW_FLOATS].copy_from_slice(&[tx as f32 / a, ty as f32 / a, ts as f32 / a, 1.0 / a]);
-                let mut cv = m.to_vec();
-                cv.extend_from_slice(&[p[0], p[1], p[2], 1.0, 0.0, 0.0, 0.0, 0.0]);
-                gpu.queue.write_buffer(&shadow_cams[k].0, 0, &bytes(&cv));
-            }
+            let (mut v, n, idx) = scene.as_ref().map(|s| crate::beams::spots(moved_lights.as_deref().unwrap_or(&s.lights), &beam_states, s.look.light_gain)).unwrap_or((vec![0.0; crate::beams::MAX_LIGHTS * crate::beams::SPOT_FLOATS], 0, Vec::new()));
             // ARTLUX_VIEW3D_SHADOWS=0: the spots light the room WITHOUT shadow maps — a diagnostic, to measure what the
             // shadows cost while heads move (2026-11-28 chase bench); the look is wrong with it (light through trusses).
             static SHADOWS: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
             let shadows_on = *SHADOWS.get_or_init(|| std::env::var("ARTLUX_VIEW3D_SHADOWS").map_or(true, |v| v != "0"));
-            shadow_n = if look.rendered && shadows_on { n_shadowed } else { 0 };
-            // O2-5: a shadow map is a function of its spot's camera and the casters (the scene, the files loaded, a
-            // drag) — drawn again only when one of those moves (an LED colour does not move them). D3a-2: keyed PER
-            // TILE — a head that is still keeps its map while another moves. The key is the camera's CONTENT, not the
-            // head's place in the brightness order: a reshuffle that leaves a slot's camera where it was redraws nothing.
             shadow_dirty = Vec::new();
-            {
+            let mut shadowed = 0usize;
+            if let (true, true, true, Some(sc)) = (look.rendered, shadows_on, n > 0, scene.as_ref()) {
                 use std::hash::{Hash, Hasher};
+                const SF: usize = crate::beams::SPOT_FLOATS;
+                let lights_src = moved_lights.as_deref().unwrap_or(&sc.lights);
+                let id_of = |k: usize| { let mut h = std::collections::hash_map::DefaultHasher::new(); lights_src[idx[k]].id.hash(&mut h); h.finish() };
+                // Spot k's shadow camera: three's SpotLightShadow — fov twice the cone, square, near 0.5, far its range.
+                let cam_of = |k: usize| -> ([f32; 16], [f32; 3]) {
+                    let o = k * SF;
+                    let (p, dir) = ([v[o], v[o + 1], v[o + 2]], [v[o + 4], v[o + 5], v[o + 6]]);
+                    let angle = v[o + 12].clamp(-1.0, 1.0).acos();
+                    (mul(&perspective((2.0 * angle).to_degrees().clamp(1.0, 179.0), 1.0, 0.5, v[o + 3].max(1.0)), &look_at(p, add(p, dir))), p)
+                };
+                // D3a-3 — IMPORTANCE: the light it puts out (colour × intensity), if any of its cone can be seen.
+                let planes = frustum_sides(&camera_frame(&cam, aspect).0);
+                let mut ranked: Vec<(f32, usize)> = (0..n).filter_map(|k| {
+                    let o = k * SF;
+                    cone_in_view(&planes, [v[o], v[o + 1], v[o + 2]], [v[o + 4], v[o + 5], v[o + 6]], v[o + 12], v[o + 3].max(1.0))
+                        .then_some((v[o + 8] + v[o + 9] + v[o + 10], k))
+                }).collect();
+                ranked.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
+                atlas.assign(&ranked.iter().map(|&(_, k)| id_of(k)).collect::<Vec<u64>>());
+                let k_of: HashMap<u64, usize> = (0..n).map(|k| (id_of(k), k)).collect();
+                // O2-5 / D3a-2: a tile's key — the casters (the scene, the files loaded, a drag) × its tile × its head's
+                // shadow camera by CONTENT; a tile is drawn again only when its key moves.
                 let casters = {
                     let mut h = std::collections::hash_map::DefaultHasher::new();
                     (scene_ver, loads).hash(&mut h);
                     if let Some(dg) = &drag { format!("{dg:?}").hash(&mut h); }
                     h.finish()
                 };
-                for k in 0..shadow_n {
+                let mut keys = [None; SHADOW_SLOTS];
+                let mut cams = vec![([0f32; 16], [0f32; 3]); SHADOW_SLOTS];
+                for sl in 0..SHADOW_SLOTS {
+                    let Some(&k) = atlas.owner(sl).and_then(|o| k_of.get(&o)) else { continue };
+                    let (m, p) = cam_of(k);
                     let mut h = std::collections::hash_map::DefaultHasher::new();
-                    (casters, tile_of(k)).hash(&mut h);
-                    for x in &mats[k * 16..k * 16 + 16] { x.to_bits().hash(&mut h); }
-                    let key = h.finish() | 1;   // never 0 (0 = never drawn)
-                    if tile_keys[k] != key { tile_keys[k] = key; shadow_dirty.push(k); }
+                    (casters, tile_of(sl)).hash(&mut h);
+                    for x in &m { x.to_bits().hash(&mut h); }
+                    keys[sl] = Some(h.finish());
+                    cams[sl] = (m, p);
+                }
+                // D3a-3 — the tiles drawn this frame: every changed top-class tile, and the round-robin's share of the rest.
+                shadow_dirty = atlas.plan(&keys);
+                for &sl in &shadow_dirty {
+                    let (m, p) = cams[sl];
+                    slot_mats[sl] = m;
+                    let mut cv = m.to_vec();
+                    cv.extend_from_slice(&[p[0], p[1], p[2], 1.0, 0.0, 0.0, 0.0, 0.0]);
+                    gpu.queue.write_buffer(&shadow_cams[sl].0, 0, &bytes(&cv));
+                }
+                // The round-robin's backlog, one `v.shadow.wait` a waiting tile (its count per report is the backlog).
+                for _ in 0..atlas.backlog().0 { crate::prof::add("v.shadow.wait", std::time::Duration::ZERO); }
+                // A head uses its tile only once the tile holds ITS map (cone.z = slot + 1); otherwise it is unshadowed
+                // for the frame or two until its turn — never another head's map.
+                for sl in 0..SHADOW_SLOTS {
+                    if !atlas.ready(sl) { continue; }
+                    if let Some(&k) = atlas.owner(sl).and_then(|o| k_of.get(&o)) { v[k * SF + 14] = (sl + 1) as f32; shadowed += 1; }
                 }
             }
-            // The shadowed spots name their slot (cone.z = slot + 1); the rest stay 0 (unshadowed).
-            for k in 0..shadow_n { v[k * crate::beams::SPOT_FLOATS + 14] = (k + 1) as f32; }
-            gpu.queue.write_buffer(&light_buf, 0, &bytes(&[n as f32, look.rendered as u32 as f32, (shadow_n > 0) as u32 as f32, shadow_n as f32]));
-            gpu.queue.write_buffer(&shadow_buf, 0, &bytes(&slots[..shadow_n.max(1) * SHADOW_FLOATS]));
+            // Every slot: the camera its map was drawn with, and its tile in atlas uv.
+            let mut slots = vec![0f32; SHADOW_SLOTS * SHADOW_FLOATS];
+            let a = ATLAS as f32;
+            for sl in 0..SHADOW_SLOTS {
+                let (tx, ty, ts) = tile_of(sl);
+                slots[sl * SHADOW_FLOATS..sl * SHADOW_FLOATS + 16].copy_from_slice(&slot_mats[sl]);
+                slots[sl * SHADOW_FLOATS + 16..(sl + 1) * SHADOW_FLOATS].copy_from_slice(&[tx as f32 / a, ty as f32 / a, ts as f32 / a, 1.0 / a]);
+            }
+            gpu.queue.write_buffer(&light_buf, 0, &bytes(&[n as f32, look.rendered as u32 as f32, (shadowed > 0) as u32 as f32, shadowed as f32]));
+            gpu.queue.write_buffer(&shadow_buf, 0, &bytes(&slots));
             gpu.queue.write_buffer(&spot_buf, 0, &bytes(&v[..n.max(1) * crate::beams::SPOT_FLOATS]));
             n
         };

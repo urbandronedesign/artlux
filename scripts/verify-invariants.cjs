@@ -9596,7 +9596,8 @@ check(
     if (!/bloom\(lit as never, 0\.8, 0\.4, 0\.6\)/.test(rm) || !/const STRENGTH: f32 = 0\.8;/.test(p) || !/const RADIUS: f32 = 0\.4;/.test(p) || !/const THRESHOLD: f32 = 0\.6;/.test(p)) problems.push('the bloom differs');
     if (!/AgXToneMapping/.test(rm)) problems.push('the editor no longer tone-maps Rendered with AgX (post.rs ports AgX)');
     const V = read('engine/artlux-engine/src/view3d.rs');
-    if (!/l\.shadow\.mapSize\.set\(quality === 'high' \? 1024/.test(rm) || !/const SHADOW_SIZE: u32 = 1024;/.test(V)) problems.push('the shadow map size differs');
+    // D3a-3: the editor's "high" 1024 is the atlas's TOP class (the 8 most important); the rest are smaller tiles.
+    if (!/l\.shadow\.mapSize\.set\(quality === 'high' \? 1024/.test(rm) || !/pub const CLASS_SIZE: \[u32; 3\] = \[1024, /.test(read('engine/artlux-engine/src/shadowslots.rs'))) problems.push('the shadow map size differs');
     if (!/l\.shadow\.bias = -0\.0005;/.test(rm) || !/p\.z - 0\.0005\)/.test(V)) problems.push('the shadow bias differs');
     if (!/l\.shadow\.normalBias = 0\.02;/.test(rm) || !/w \+ n \* 0\.02/.test(V)) problems.push('the shadow normal bias differs');
     // Ambient occlusion: half resolution, multiplied in BEFORE the bloom (the editor's `lit = color · ao`, then bloom(lit)).
@@ -10223,7 +10224,7 @@ check(
     if (!/let draw_maps = dk != self\.dmap_key;/.test(c3)) problems.push('calib3d.rs: the occlusion maps are redrawn every frame again (O2-4)');
     if (!/if key == last_key && last_present\.elapsed\(\) < Duration::from_millis\(250\)/.test(v3)) problems.push('view3d.rs: the 3D view draws every vblank again (O2-5)');
     // D3a-2: per tile — a map is redrawn only when its own key (camera, tile, casters) changed.
-    if (!/if tile_keys\[k\] != key \{ tile_keys\[k\] = key; shadow_dirty\.push\(k\); \}/.test(v3)) problems.push('view3d.rs: the shadow maps are redrawn on every frame again (O2-5)');
+    if (!/shadow_dirty = atlas\.plan\(&keys\);/.test(v3) || !/if self\.drawn\[s\] == Some\(\(o, k\)\) \{ self\.waited\[s\] = 0; continue; \}/.test(raw('engine/artlux-engine/src/shadowslots.rs'))) problems.push('view3d.rs: the shadow maps are redrawn on every frame again (O2-5)');
     if (!/proj_hold_at\.elapsed\(\) >= crate::hold::PROJ_EVERY && hold_dirty/.test(out)) problems.push('outputs.rs: the hold re-reads an unchanged raster (O2-6)');
     if (!/wait_published\(&mut pub_seen\); continue;/.test(out) || /std::thread::sleep\(Duration::from_millis\(2\)\); continue;/.test(out)) problems.push('outputs.rs: an idle presenter polls on a timer again instead of waiting for a publish (O2-7)');
     if (!/if changed \{ crate::outputs::notify_published\(\); \}/.test(rt)) problems.push('runtime.rs no longer wakes the presenters when it publishes — they would see a new picture only on their 16 ms timeout (O2-7)');
@@ -10540,11 +10541,12 @@ check(
     if (!/lit\.truncate\(MAX_LIGHTS\);/.test(b)) problems.push('beams::spots no longer keeps MAX_LIGHTS lights');
     if (!/@group\(3\) @binding\(3\) var<storage, read> spots: array<Spot>;/.test(v)) problems.push('the spots are no longer a storage buffer');
     if (!/size: \(crate::beams::MAX_LIGHTS \* crate::beams::SPOT_FLOATS \* 4\) as u64, usage: wgpu::BufferUsages::STORAGE/.test(v)) problems.push('the spot buffer is no longer sized by MAX_LIGHTS');
-    if (!/let n_shadowed = n\.min\(crate::beams::MAX_SPOTS\);/.test(v) || !/for k in 0\.\.n_shadowed \{/.test(v)) problems.push('shadow cameras are no longer limited to the first MAX_SPOTS lights');
+    // D3a-3: the shadowed lights are the atlas's SLOTS (64, by importance) — cameras and slot buffer sized by them.
+    if (!/let shadow_cams: Vec<\(wgpu::Buffer, wgpu::BindGroup\)> = \(0\.\.SHADOW_SLOTS\)/.test(v) || !/size: \(SHADOW_SLOTS \* SHADOW_FLOATS \* 4\) as u64/.test(v)) problems.push('shadow cameras / slots are no longer sized by the atlas\'s slots');
     // D3a-1: which spots have a map is each spot's own cone.z (its slot + 1, 0 = none) — a spot without a slot is
     // unshadowed, never handed another light's map.
     if (!/let slot = spots\[k\]\.cone\.z;\s*if \(lights\.n\.z < 0\.5 \|\| slot < 0\.5\) \{ return 1\.0; \}/.test(v)) problems.push('spot_shadow no longer leaves a light without a slot unshadowed');
-    if (!/for k in 0\.\.shadow_n \{ v\[k \* crate::beams::SPOT_FLOATS \+ 14\] = \(k \+ 1\) as f32; \}/.test(v)) problems.push('the shadowed spots no longer name their slot');
+    if (!/if !atlas\.ready\(sl\) \{ continue; \}\s*if let Some\(&k\) = atlas\.owner\(sl\)\.and_then\(\|o\| k_of\.get\(&o\)\) \{ v\[k \* SF \+ 14\] = \(sl \+ 1\) as f32;/.test(v)) problems.push('the shadowed spots no longer name their slot (only once it holds their map)');
     // D2a-3 (owner 2026-11-28): the budget is lifted — every lit head lights the deferred view — but the FORWARD
     // fallback keeps the editor's 8 (its plain loop would pay every spot on every fragment), and a cluster past its
     // 128 slots is COUNTED for the log, never silently clipped.
@@ -10650,9 +10652,15 @@ check(
   () => {
     const problems = [];
     const v = raw('engine/artlux-engine/src/view3d.rs');
-    const a = /const ATLAS: u32 = (\d+);/.exec(v), sz = /const SHADOW_SIZE: u32 = (\d+);/.exec(v), sl = /const SHADOW_SLOTS: usize = (\d+);/.exec(v);
-    if (!a || !sz || !sl) problems.push('ATLAS / SHADOW_SIZE / SHADOW_SLOTS are gone');
+    const ss = raw('engine/artlux-engine/src/shadowslots.rs');
+    const a = /pub const ATLAS: u32 = (\d+);/.exec(ss), sl = /pub const SLOTS: usize = (\d+);/.exec(ss);
+    if (!a || !sl) problems.push('shadowslots.rs has no ATLAS / SLOTS');
     else if (+a[1] !== 4096 || +sl[1] !== 64) problems.push(`the atlas is ${a[1]}² with ${sl[1]} slots — the owner's budget is 4096² and 64`);
+    // D3a-3 (owner 2026-11-28): 8 × 1024, 24 × 512, 32 × 256; the top 8 always current, at most 8 others a frame.
+    if (!/pub const CLASS_END: \[usize; 3\] = \[8, 32, 64\];/.test(ss) || !/pub const CLASS_SIZE: \[u32; 3\] = \[1024, 512, 256\];/.test(ss)) problems.push('the tile classes are no longer the owner\'s 8 × 1024, 24 × 512, 32 × 256');
+    if (!/pub const EXTRA_PER_FRAME: usize = 8;/.test(ss) || !/if class_of\(s\) == 0 \{ out\.push\(s\); \} else \{ rest\.push\(s\); \}/.test(ss)) problems.push('the redraw budget is no longer "the top 8 always, 8 others a frame"');
+    // A tile is read with the camera it was DRAWN with (a waiting tile's map is older than its head's camera).
+    if (!/slots\[sl \* SHADOW_FLOATS\.\.sl \* SHADOW_FLOATS \+ 16\]\.copy_from_slice\(&slot_mats\[sl\]\);/.test(v) || !/slot_mats\[sl\] = m;/.test(v)) problems.push('a tile is no longer projected with the camera its map was drawn with');
     if (!/@group\(3\) @binding\(1\) var shadow_maps: texture_depth_2d;/.test(v)) problems.push('the shadow maps are no longer one atlas texture');
     if (!/clamp\(uv \+ vec2<f32>\(f32\(x\), f32\(y\)\) \* texel, lo, hi\)/.test(v)) problems.push('spot_shadow\'s PCF taps are no longer kept inside the tile');
     const pass = (v.split('label: Some("spot shadow"), color_attachments: &[],')[1] || '').slice(0, 1200);
@@ -10660,7 +10668,7 @@ check(
     if (!/pass\.set_viewport\(tx as f32, ty as f32, ts as f32, ts as f32, 0\.0, 1\.0\);\s*pass\.set_scissor_rect\(tx, ty, ts, ts\);\s*pass\.set_pipeline\(&clear_far_pipe\);\s*pass\.draw\(0\.\.3, 0\.\.1\);/.test(pass)) problems.push('a tile is no longer cleared by a far-plane draw inside its own viewport');
     if (!/depth_compare: Some\(wgpu::CompareFunction::Always\)/.test((v.split('label: Some("shadow tile clear")')[1] || '').slice(0, 900))) problems.push('the tile clear no longer writes depth unconditionally');
     // D3a-2: a map is redrawn when ITS key changes (its camera, its tile, the casters) — not when any other light moves.
-    if (!/if tile_keys\[k\] != key \{ tile_keys\[k\] = key; shadow_dirty\.push\(k\); \}/.test(v) || !/for &k in &shadow_dirty \{/.test(v)) problems.push('the shadow tiles are no longer redrawn one by one, by their own key');
+    if (!/shadow_dirty = atlas\.plan\(&keys\);/.test(v) || !/for &k in &shadow_dirty \{/.test(v)) problems.push('the shadow tiles are no longer redrawn one by one, by their own key');
     if (/\(scene_ver, loads, shadow_n\)\.hash/.test(v)) problems.push('one key for all the maps is back (a still head redrawn because another moved)');
     return problems.length ? problems.join('; ') : null;
   },

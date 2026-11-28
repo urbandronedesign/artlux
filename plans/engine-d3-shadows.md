@@ -1,6 +1,6 @@
 # D3 — shadows for many heads, and glass, in the engine's 3D view (design, for the owner's review)
 
-**Status:** design, 2026-11-28 — **decided by the owner the same day** (below). D3a-1 pushed (`9c48995`); D3a-2 built. Parent plan:
+**Status:** design, 2026-11-28 — **decided by the owner the same day** (below). D3a-1 pushed (`9c48995`), D3a-2 (`ba10582`); D3a-3 built — D3a's exit met. Parent plan:
 [engine-optimisation-and-deferred-3d.md](engine-optimisation-and-deferred-3d.md) §4.5 (D3 row: *shadow atlas: top-N by
 importance, static casters cached, round-robin updates when many heads move; transparents (BLEND) forward over the
 clusters; `doubleSided` / `alphaMode` honoured* — exit: *`test:engine-shadows` re-based; a glTF with BLEND glass
@@ -189,3 +189,35 @@ tiles — the same pictures as today. Shaded has no shadows (unchanged).
 > **Identical** to D3a-1: shadows 132.8, AO 223.1, many-lights 24/24, the lighting / multi-projector examples (max 2 /
 > 0 levels). Guarded: the per-tile key and the dirty-only pass, in the atlas check and in O2-5's "does nothing when
 > nothing changed" (mutation-probed: a tile pushed without its key changing trips both).
+
+> **D3a-3 built (2026-11-28) — every head's shadow, by importance, within the budget. D3a's exit met.**
+> `shadowslots.rs` (pure, six unit tests): the atlas's 64 tiles in the owner's three classes (1024 × 8 in two rows
+> of four, 512 × 24 in three rows of eight, 256 × 32 in two rows of sixteen — exactly the 4096², no overlap, tested);
+> `assign` gives tiles to the heads ranked by IMPORTANCE — luminous output (colour × intensity) among the heads whose
+> cone can reach the view (`cone_in_view`: the cone's apex and far disc against the view's four side planes) — best
+> class with a free tile, with hysteresis (a holder keeps class c while its rank < end + 2 / 6 / 8); `plan` draws every
+> changed top-class tile and the 8 longest-waiting others a frame. A head uses its tile only once the tile holds ITS
+> map (`ready`), and a tile is projected with the camera it was DRAWN with (`slot_mats`), so a waiting tile's shadow
+> trails its head rather than mis-projecting. `beams::spots` now returns which light each spot is (tiles follow a
+> head, not a rank). Stats: `v.shadow.map` (maps drawn), `v.shadow.wait` (the backlog).
+> **New `test:engine-many-shadows`:** the many-lights grid with a near-black 0.5 m box floating 2.5 m under every
+> head; per pool, the floor 0.3 m from the centre toward the view's centre (clear of the box's parallax-shifted image)
+> against the lit pool 1.1 m that way. D3a-3: **24 of 24 shadowed** (6–7 vs 116–121); the D3a-2 binary: 8 of 24.
+> **Unchanged at ≤ 8 heads:** shadows 132.8 (forward 132.9), AO 223.1, many-lights 24 / forward 8, specular, beams,
+> view-place; the lighting / multi-projector examples within 2 / 4 levels of D3a-1 (interactive-show: its video and
+> trigger outline only).
+> **The 50-head chase** (thin rig, all 50 moving, the 694 k-triangle venue, 1080p; back to back with D3a-2's 8 maps):
+>
+> | | D3a-2 (8 shadowed) | D3a-3 (all 50) |
+> |---|---|---|
+> | maps drawn / frame, still · orbit | 8 · 4 | 16 · 12 |
+> | `gpu.shadow` still, p50 / p99 | 1.22 / 3.29 | 2.22 / 6.26 |
+> | `gpu.frame` orbit, p50 / p99 | 0.77 / 2.77 | 1.32 / 2.93 |
+> | presented while orbiting | 60/s | **60/s** |
+>
+> The backlog with all 50 moving: ~30–34 lower tiles waiting, each refreshed every ~5 updates — ~0.09 s orbiting
+> (60 redraws/s), ~0.17 s with the view still (it redraws at the show's 30/s). **300 moving heads at 4K** (render
+> scale 2): `gpu.frame` 5.37 / 5.53 ms still (16 maps a frame), 2.28 / 2.66 orbiting at 60/s; heads past 64 light
+> unshadowed, as decided. Guarded: the budget (4096², 64, the three classes), "top 8 always, 8 others a frame", a
+> head reads only its own drawn map, a tile projected with its drawn camera, the editor's 1024 as the top class, O2-5
+> (mutation-probed: 64 a frame; a slot named before it is drawn).

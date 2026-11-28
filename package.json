@@ -98,6 +98,7 @@
     "test:engine-shadows": "node scripts/test-engine-shadows.cjs",
     "test:engine-many-lights": "node scripts/test-engine-many-lights.cjs",
     "test:engine-specular": "node scripts/test-engine-specular.cjs",
+    "test:engine-many-shadows": "node scripts/test-engine-many-shadows.cjs",
     "test:engine-ao": "node scripts/test-engine-shadows.cjs --ao",
     "test:fade-over-lane-wire": "node scripts/test-fade-over-lane-wire.cjs",
     "test:showctl": "node scripts/test-show-control.cjs",
