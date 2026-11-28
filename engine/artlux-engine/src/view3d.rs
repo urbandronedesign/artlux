@@ -628,9 +628,11 @@ fn one_spot(k: u32, w: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
   if (cone <= 0.0) { return vec3<f32>(0.0); }
   return s.color.rgb * (ndl * fall * cone * spot_shadow(k, w, n));
 }
+// The forward pass's loop (Shaded, and Rendered with ARTLUX_VIEW3D_DEFERRED=0): every spot up to the EDITOR's 8 —
+// the fallback keeps the editor's look and cost; only the clustered deferred pass lights with more (D2a-3).
 fn spot_light(w: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
   var sum = vec3<f32>(0.0);
-  for (var k = 0u; k < u32(lights.n.x); k = k + 1u) { sum = sum + one_spot(k, w, n); }
+  for (var k = 0u; k < min(u32(lights.n.x), 8u); k = k + 1u) { sum = sum + one_spot(k, w, n); }
   return sum;
 }
 // A lit surface's colour: albedo `base`, normal `n` (towards the viewer's side), at `w`. A soft studio light: sky /
@@ -887,6 +889,8 @@ struct CSpot { pos: vec4<f32>, dir: vec4<f32>, color: vec4<f32>, cone: vec4<f32>
 @group(0) @binding(1) var<storage, read> spots: array<CSpot>;
 @group(0) @binding(2) var<storage, read_write> ccount: array<u32>;
 @group(0) @binding(3) var<storage, read_write> cidx: array<u32>;
+// D2a-3: how many clusters had more spots than CMAX this frame (the brightest CMAX kept) — read back and logged.
+@group(0) @binding(4) var<storage, read_write> over: atomic<u32>;
 // The view-space point on the ray through `ndc` at view distance `z` (positive, in front of the eye).
 fn at_depth(ndc: vec2<f32>, z: f32) -> vec3<f32> {
   let p = clu.inv_proj * vec4<f32>(ndc, 1.0, 1.0);
@@ -934,6 +938,7 @@ fn at_depth(ndc: vec2<f32>, z: f32) -> vec3<f32> {
     cnt = cnt + 1u;
   }
   ccount[c] = min(cnt, CMAX);
+  if (cnt > CMAX) { atomicAdd(&over, 1u); }
 }
 "#;
 const LIGHT_PASS_WGSL: &str = r#"
@@ -1020,6 +1025,19 @@ const CL_Y: u32 = 9;
 const CL_Z: u32 = 24;
 const CL_MAX: u32 = 128;
 const CL_N: u32 = CL_X * CL_Y * CL_Z;
+/// ARTLUX_VIEW3D_RENDER_SCALE=k (1–4): the scene, post and AA run at k × the window's size and are scaled down onto
+/// it — a MEASUREMENT switch (D2a-3's exit is "4K" and the RTX box's screen is 1920 × 1080: a maximised window × 2 is
+/// 3840 × 2160 of work). The window, picking and the floor numbers keep the window's own pixels.
+fn render_scale() -> u32 {
+    static K: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    *K.get_or_init(|| std::env::var("ARTLUX_VIEW3D_RENDER_SCALE").ok().and_then(|v| v.parse().ok()).unwrap_or(1).clamp(1, 4))
+}
+/// ARTLUX_VIEW3D_BEAMS=0: the beams' haze volumes are not drawn — a diagnostic (the ARTLUX_VIEW3D_SHADOWS=0 pattern),
+/// so a test sees the light ON the floor alone: Rendered forces haze ≥ 0.35, and from above a pool sits under its cone.
+fn beams_on() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("ARTLUX_VIEW3D_BEAMS").map_or(true, |v| v != "0"))
+}
 /// ARTLUX_VIEW3D_GB=clusters: the deferred lighting pass draws the cluster heat map (spots per cluster) instead.
 fn gb_debug_clusters() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
@@ -1210,12 +1228,22 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
     let cs_layout = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some("cluster build"), entries: &[
         cs_entry(0, wgpu::BufferBindingType::Uniform), cs_entry(1, wgpu::BufferBindingType::Storage { read_only: true }),
         cs_entry(2, wgpu::BufferBindingType::Storage { read_only: false }), cs_entry(3, wgpu::BufferBindingType::Storage { read_only: false }),
+        cs_entry(4, wgpu::BufferBindingType::Storage { read_only: false }),
     ] });
+    // D2a-3: the overflow count (clusters past CL_MAX spots) and its read-back — only looked at while more than
+    // CL_MAX spots are lit (below that no cluster can overflow), a map polled without waiting.
+    let over_buf = d.create_buffer(&wgpu::BufferDescriptor { label: Some("cluster overflow"), size: 4, usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
+    let over_read = d.create_buffer(&wgpu::BufferDescriptor { label: Some("cluster overflow read"), size: 4, usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
+    let over_state = std::sync::Arc::new(std::sync::atomic::AtomicU8::new(0));   // 0 free, 1 copied, 2 mapping, 3 mapped
+    let mut over_logged = 0u32;
+    let mut over_logged_at = std::time::Instant::now() - Duration::from_secs(60);
+    let mut over_tick = 0u32;
     let cs_bind = d.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("cluster build"), layout: &cs_layout, entries: &[
         wgpu::BindGroupEntry { binding: 0, resource: clu_buf.as_entire_binding() },
         wgpu::BindGroupEntry { binding: 1, resource: spot_buf.as_entire_binding() },
         wgpu::BindGroupEntry { binding: 2, resource: ccount_buf.as_entire_binding() },
         wgpu::BindGroupEntry { binding: 3, resource: cidx_buf.as_entire_binding() },
+        wgpu::BindGroupEntry { binding: 4, resource: over_buf.as_entire_binding() },
     ] });
     let cs_module = d.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("view3d clusters"), source: wgpu::ShaderSource::Wgsl(cluster_cs_wgsl().into()) });
     let cs_pl = d.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: None, bind_group_layouts: &[Some(&cs_layout)], immediate_size: 0 });
@@ -1425,7 +1453,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
             depth_gen += 1;
             targets = None;
             defer = None;
-            post.ensure(d, size.width, size.height);
+            post.ensure(d, size.width * render_scale(), size.height * render_scale());
             configured = Some(size);
         }
 
@@ -1549,13 +1577,15 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
 
         // The camera.
         let aspect = size.width as f32 / size.height as f32;
+        // The size the scene is DRAWN at (the window's, × ARTLUX_VIEW3D_RENDER_SCALE when measuring).
+        let rsize = (size.width * render_scale(), size.height * render_scale());
         let eye = cam.eye();
         let (proj_m, view_m) = (perspective(cam.fov, aspect, 0.03, 4000.0), look_at(eye, cam.target));
         let vp = mul(&proj_m, &view_m);
-        let px = 2.0 * (cam.fov.to_radians() / 2.0).tan() / size.height as f32;
+        let px = 2.0 * (cam.fov.to_radians() / 2.0).tan() / rsize.1 as f32;
         let mut cu = Vec::with_capacity(24);
         let look = scene.as_ref().map(|s| s.look.clone()).unwrap_or_default();
-        cu.extend_from_slice(&vp); cu.extend_from_slice(&[eye[0], eye[1], eye[2], size.width as f32]); cu.extend_from_slice(&[px, look.haze, look.rendered as u32 as f32, size.height as f32]);
+        cu.extend_from_slice(&vp); cu.extend_from_slice(&[eye[0], eye[1], eye[2], rsize.0 as f32]); cu.extend_from_slice(&[px, look.haze, look.rendered as u32 as f32, rsize.1 as f32]);
 
         // The beams, from this tick's resolved states.
         // The selected model's outline: the twelve edges of its world bounds, in the accent.
@@ -1696,7 +1726,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
             let (near, far) = (0.03f32, 4000.0f32);
             let mut cl = view_m.to_vec();
             cl.extend_from_slice(&invert(&proj_m));
-            cl.extend_from_slice(&[near, far, (far / near).ln(), gb_debug_clusters() as u32 as f32, size.width as f32, size.height as f32, n_lights as f32, 0.0]);
+            cl.extend_from_slice(&[near, far, (far / near).ln(), gb_debug_clusters() as u32 as f32, rsize.0 as f32, rsize.1 as f32, n_lights as f32, 0.0]);
             gpu.queue.write_buffer(&clu_buf, 0, &bytes(&cl));
         }
 
@@ -1806,7 +1836,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
         // The targets this frame's look draws into (made on first need at this size — see `targets`).
         if look.rendered && deferred_on() {
             if defer.is_none() {
-                let mk1 = |f: wgpu::TextureFormat, label: &str| d.create_texture(&wgpu::TextureDescriptor { label: Some(label), size: wgpu::Extent3d { width: size.width, height: size.height, depth_or_array_layers: 1 },
+                let mk1 = |f: wgpu::TextureFormat, label: &str| d.create_texture(&wgpu::TextureDescriptor { label: Some(label), size: wgpu::Extent3d { width: rsize.0, height: rsize.1, depth_or_array_layers: 1 },
                     mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format: f, usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING, view_formats: &[] }).create_view(&Default::default());
                 let gb = [mk1(GBUF, "gb0 albedo"), mk1(GBUF, "gb1 normal"), mk1(GBUF, "gb2 emitted")];
                 let depth = mk1(DEPTH, "gbuffer depth");
@@ -1821,11 +1851,11 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                     wgpu::BindGroupEntry { binding: 7, resource: cidx_buf.as_entire_binding() },
                 ] });
                 defer = Some(Defer { gb, depth, bind });
-                if let Some(sm) = smaa.as_mut() { sm.ensure(d, size.width, size.height); }
+                if let Some(sm) = smaa.as_mut() { sm.ensure(d, rsize.0, rsize.1); }
             }
         } else if targets.is_none() {
             // The depth is also READ (ao.rs, Rendered's ambient occlusion), so it is a binding too.
-            let mk = |f: wgpu::TextureFormat| d.create_texture(&wgpu::TextureDescriptor { label: None, size: wgpu::Extent3d { width: size.width, height: size.height, depth_or_array_layers: 1 },
+            let mk = |f: wgpu::TextureFormat| d.create_texture(&wgpu::TextureDescriptor { label: None, size: wgpu::Extent3d { width: rsize.0, height: rsize.1, depth_or_array_layers: 1 },
                 mip_level_count: 1, sample_count: SAMPLES, dimension: wgpu::TextureDimension::D2, format: f, usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING, view_formats: &[] }).create_view(&Default::default());
             targets = Some((mk(format), mk(DEPTH)));
         }
@@ -1967,7 +1997,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                 pass.set_vertex_buffer(1, cb.slice(..));
                 pass.draw(0..6, 0..*n);
             }
-            if let (Some(ib), true) = (&cone_inst, n_cones > 0) {
+            if let (Some(ib), true, true) = (&cone_inst, n_cones > 0, beams_on()) {
                 pass.set_pipeline(pp.1);
                 pass.set_vertex_buffer(0, cone.0.slice(..));
                 pass.set_vertex_buffer(1, ib.slice(..));
@@ -2018,11 +2048,17 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                 }
                 if let Some(t) = gt.as_mut() { t.mark(&mut enc, "gpu.gbuffer"); }
                 // D2a-2: each cluster's spot list, for the lighting pass below (one thread per cluster).
+                gpu.queue.write_buffer(&over_buf, 0, &0u32.to_le_bytes());
                 {
                     let mut cp = enc.begin_compute_pass(&wgpu::ComputePassDescriptor { label: Some("view3d clusters"), timestamp_writes: None });
                     cp.set_pipeline(&cluster_pipe);
                     cp.set_bind_group(0, &cs_bind, &[]);
                     cp.dispatch_workgroups(CL_N.div_ceil(64), 1, 1);
+                }
+                over_tick = over_tick.wrapping_add(1);
+                if n_lights > CL_MAX as usize && over_tick % 30 == 0 && over_state.load(std::sync::atomic::Ordering::Acquire) == 0 {
+                    enc.copy_buffer_to_buffer(&over_buf, 0, &over_read, 0, 4);
+                    over_state.store(1, std::sync::atomic::Ordering::Release);
                 }
                 if let Some(t) = gt.as_mut() { t.mark(&mut enc, "gpu.cluster"); }
                 {
@@ -2071,8 +2107,8 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
             if look.rendered {
                 if let (Some(hdr), Some(lit)) = (post.hdr(), post.lit()) {
                     match (deferred, defer.as_ref()) {
-                        (true, Some(df)) => ao1.run(d, &gpu.queue, &mut enc, &df.depth, depth_gen, hdr, lit, size.width, size.height, cam.fov, 0.03, 4000.0),
-                        _ => if let Some((_, depth)) = targets.as_ref() { ao.run(d, &gpu.queue, &mut enc, depth, depth_gen, hdr, lit, size.width, size.height, cam.fov, 0.03, 4000.0) },
+                        (true, Some(df)) => ao1.run(d, &gpu.queue, &mut enc, &df.depth, depth_gen, hdr, lit, rsize.0, rsize.1, cam.fov, 0.03, 4000.0),
+                        _ => if let Some((_, depth)) = targets.as_ref() { ao.run(d, &gpu.queue, &mut enc, depth, depth_gen, hdr, lit, rsize.0, rsize.1, cam.fov, 0.03, 4000.0) },
                     }
                     if let Some(t) = gt.as_mut() { t.mark(&mut enc, "gpu.ao"); }
                 }
@@ -2095,6 +2131,32 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
         if let Some(t) = gt.as_mut() { t.end(&mut enc); }
         gpu.queue.submit([enc.finish()]);
         if let Some(t) = gt.as_mut() { t.after_submit(d); }
+        // D2a-3: the overflow count, when one was copied — mapped, then read a frame or more later, logged on change.
+        {
+            use std::sync::atomic::Ordering;
+            match over_state.load(Ordering::Acquire) {
+                1 => {
+                    over_state.store(2, Ordering::Release);
+                    let st = over_state.clone();
+                    over_read.slice(..).map_async(wgpu::MapMode::Read, move |r| st.store(if r.is_ok() { 3 } else { 0 }, Ordering::Release));
+                }
+                2 => { let _ = d.poll(wgpu::PollType::Poll); }
+                3 => {
+                    let n = over_read.slice(..).get_mapped_range().map(|v| u32::from_le_bytes([v[0], v[1], v[2], v[3]])).unwrap_or(0);
+                    over_read.unmap();
+                    over_state.store(0, Ordering::Release);
+                    // Logged when it starts and when it ends, and at most every 10 s while it lasts — a moving rig
+                    // changes the count every read, and a log line per half-second is noise in a show's log.
+                    if (n > 0) != (over_logged > 0) || (n > 0 && over_logged_at.elapsed() >= Duration::from_secs(10)) {
+                        over_logged = n;
+                        over_logged_at = std::time::Instant::now();
+                        if n > 0 { eprintln!("artlux-engine: 3D view lights: {n} cluster(s) reached by more than {CL_MAX} spots — the brightest {CL_MAX} light them ({n_lights} spots lit)"); }
+                        else { eprintln!("artlux-engine: 3D view lights: no cluster over {CL_MAX} spots any more ({n_lights} spots lit)"); }
+                    }
+                }
+                _ => {}
+            }
+        }
         crate::prof::add("v.encode", encode_at.elapsed());
         window.pre_present_notify();
         gpu.queue.present(frame);   // wgpu 30: presenting is the queue's, after the submit

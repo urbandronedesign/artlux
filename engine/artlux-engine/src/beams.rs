@@ -140,9 +140,10 @@ pub fn build(lights: &[LightFix], states: &HashMap<String, Beam>, look: &BeamLoo
 /// + decay, colour × intensity, cos(outer) + cos(inner); then the count.
 pub const MAX_SPOTS: usize = 8;
 /// D2a (plans/engine-d2-many-lights.md): the ENGINE's light budget — how many lit heads light the room, a constant of
-/// its own, separate from the editor's MAX_SPOTS (which stays the count with SHADOW MAPS until D3's atlas). Equal to
-/// it until D2a-3 lifts it; the lights live in a storage buffer of this many spots.
-pub const MAX_LIGHTS: usize = MAX_SPOTS;
+/// its own, separate from the editor's MAX_SPOTS (which stays the count with SHADOW MAPS until D3's atlas). D2a-3
+/// (owner, 2026-11-28: every head a light; the first MAX_SPOTS, the brightest, shadowed, the rest not, until D3):
+/// 1 024 × 64 B in a storage buffer; the clusters keep the per-pixel cost to the spots that reach it.
+pub const MAX_LIGHTS: usize = 1024;
 pub const SPOT_FLOATS: usize = 16;
 pub fn spots(lights: &[LightFix], states: &HashMap<String, Beam>, gain: f32) -> (Vec<f32>, usize) {
     let deg = std::f32::consts::PI / 180.0;
@@ -229,7 +230,7 @@ mod tests {
 mod spot_tests {
     use super::*;
     #[test]
-    fn the_brightest_eight_heads_become_lights() {
+    fn every_lit_head_becomes_a_light_brightest_first() {
         let mut lights = Vec::new();
         let mut st = HashMap::new();
         for i in 0..10 {
@@ -238,7 +239,8 @@ mod spot_tests {
             st.insert(id, Beam { intensity: (i + 1) as f64 / 10.0, r: 1.0, g: 0.5, b: 0.0, pan: 0.0, tilt: -90.0, zoom: None, blackout: false });
         }
         let (v, n) = spots(&lights, &st, 6.0);
-        assert_eq!(n, MAX_SPOTS);
+        // D2a-3: all ten, not the editor's 8 — the first MAX_SPOTS of them are the ones with shadow maps.
+        assert_eq!(n, 10);
         // The brightest first: h9 at full, intensity = 1 × 6 × 14, its colour, aimed straight down.
         assert_eq!(&v[0..4], &[9.0, 5.0, 0.0, 30.0]);
         assert!((v[5] + 1.0).abs() < 1e-5 && (v[7] - 1.2).abs() < 1e-6);
@@ -246,5 +248,22 @@ mod spot_tests {
         assert!((v[12] - 10f32.to_radians().cos()).abs() < 1e-6 && (v[13] - 6f32.to_radians().cos()).abs() < 1e-6);
         // No gain: no lights.
         assert_eq!(spots(&lights, &st, 0.0).1, 0);
+    }
+    #[test]
+    fn past_the_budget_the_brightest_are_kept() {
+        let mut lights = Vec::new();
+        let mut st = HashMap::new();
+        let total = MAX_LIGHTS + 5;
+        for i in 0..total {
+            let id = format!("h{i}");
+            lights.push(LightFix { id: id.clone(), pos: [0.0, 5.0, 0.0], beam: Some(crate::view3d::BeamFix { apex: [i as f32, 5.0, 0.0], q: [0.0, 0.0, 0.0, 1.0], pan_mid: 0.0, tilt_mid: 0.0, lens_half: 10.0 }) });
+            st.insert(id, Beam { intensity: 0.5 + i as f64 / (2 * total) as f64, r: 1.0, g: 1.0, b: 1.0, pan: 0.0, tilt: -90.0, zoom: None, blackout: false });
+        }
+        let (v, n) = spots(&lights, &st, 1.0);
+        assert_eq!(n, MAX_LIGHTS);
+        assert_eq!(v.len(), MAX_LIGHTS * SPOT_FLOATS);
+        // Brightest first (the last head), the dimmest kept is head 5 — heads 0..4 fall outside the budget.
+        assert_eq!(v[0], (total - 1) as f32);
+        assert_eq!(v[(MAX_LIGHTS - 1) * SPOT_FLOATS], 5.0);
     }
 }

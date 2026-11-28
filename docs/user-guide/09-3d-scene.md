@@ -103,8 +103,9 @@ the spirit of Blender's rendered view. Use it to judge a look, not to judge cont
 **Colours are tone‑mapped** in Rendered, so they are not the exact values going to the wall: switch back
 (the same button or **Shift+Z** returns to the mode you were in) to judge a picture. Rendered works in
 **one view** and on the **WebGPU** renderer; in four views, or on the WebGL fallback, it draws as Shaded.
-The eight brightest heads cast real pools and shadows — on a bigger rig every beam still draws, the
-dimmer ones without a pool.
+In the editor's own 3D view the eight brightest heads cast real pools and shadows — on a bigger rig every
+beam still draws, the dimmer ones without a pool. The **engine's 3D window** (below) lights the room with
+**every** lit head; the eight brightest still cast the shadows.
 
 ### Frame what you are working on
 
@@ -149,7 +150,8 @@ machine, not the project. If that screen is no longer connected, it opens at its
   the editor's own grid and number settings turn them on and off — and follows every change you make in the editor within a quarter of a second.
 - **Every lit head throws its beam**, the way the editor draws it: the haze cone in the head's live colour
   (the same **Haze** setting; the **Rendered** look when the editor's 3D view is in Rendered — solid shafts to
-  a dark stage floor, the brightest eight heads lighting the floor and the venue and casting shadows, corners
+  a dark stage floor, **every lit head** lighting the floor and the venue — the eight brightest also casting
+  shadows, the rest lighting through what is in their way for now — corners
   and contacts darkened, a glow on what is bright,
   and the same tone curve as the editor, so colours there are for looking, not for judging content), and the **cone outline** where the beam meets the floor. The heads selected in the editor
   get the whole outline — the beam's axis and its edges — so you can aim on the editor's channel strip and

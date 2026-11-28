@@ -10465,7 +10465,7 @@ check(
     if ((v.match(/lit_surface\(/g) || []).length !== 2) problems.push('lit_surface() is called from somewhere new (expected: its definition and shade()) — a second shading path');
     const lights = (v.split('const LIGHTS_WGSL: &str = r#"')[1] || '').split('"#;')[0];
     if (!/fn lit_surface\(base: vec3<f32>, n: vec3<f32>, w: vec3<f32>\) -> vec3<f32> \{\s*return lit_from\(base, n, spot_light\(w, n\)\);\s*\}/.test(lights)) problems.push('lit_surface() is no longer lit_from() over spot_light()');
-    if (!/for \(var k = 0u; k < u32\(lights\.n\.x\); k = k \+ 1u\) \{ sum = sum \+ one_spot\(k, w, n\); \}/.test(lights)) problems.push('spot_light() no longer sums one_spot() over every spot');
+    if (!/for \(var k = 0u; k < min\(u32\(lights\.n\.x\), 8u\); k = k \+ 1u\) \{ sum = sum \+ one_spot\(k, w, n\); \}/.test(lights)) problems.push('spot_light() no longer sums one_spot() over the spots');
     if (!/const GBUF: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;/.test(v)) problems.push('the G-buffer is no longer 16-bit float — the re-plumb would round shades the forward path does not');
     return problems.length ? problems.join('; ') : null;
   },
@@ -10541,6 +10541,13 @@ check(
     if (!/let n_shadowed = n\.min\(crate::beams::MAX_SPOTS\);/.test(v) || !/for k in 0\.\.n_shadowed \{/.test(v)) problems.push('shadow cameras are no longer limited to the first MAX_SPOTS lights');
     if (!/if \(lights\.n\.z < 0\.5 \|\| f32\(k\) >= lights\.n\.w\) \{ return 1\.0; \}/.test(v)) problems.push('spot_shadow no longer leaves a light past the shadowed count unshadowed');
     if (!/struct Lights \{ n: vec4<f32>, shadow: array<mat4x4<f32>, 8> \};/.test(v)) problems.push('the shadow matrices are no longer the editor\'s 8');
+    // D2a-3 (owner 2026-11-28): the budget is lifted — every lit head lights the deferred view — but the FORWARD
+    // fallback keeps the editor's 8 (its plain loop would pay every spot on every fragment), and a cluster past its
+    // 128 slots is COUNTED for the log, never silently clipped.
+    const ml = /pub const MAX_LIGHTS: usize = (\d+);/.exec(b), ms = /pub const MAX_SPOTS: usize = (\d+);/.exec(b);
+    if (!ml || !ms || +ml[1] <= +ms[1]) problems.push('MAX_LIGHTS no longer exceeds the editor\'s MAX_SPOTS — the deferred view is back to 8 lights');
+    if (!/for \(var k = 0u; k < min\(u32\(lights\.n\.x\), 8u\); k = k \+ 1u\) \{ sum = sum \+ one_spot\(k, w, n\); \}/.test(v)) problems.push('the forward loop no longer stops at the editor\'s 8');
+    if (!/if \(cnt > CMAX\) \{ atomicAdd\(&over, 1u\); \}/.test(v) || !/3D view lights: \{n\} cluster\(s\) reached by more than \{CL_MAX\} spots/.test(v)) problems.push('a cluster overflow is no longer counted and logged');
     return problems.length ? problems.join('; ') : null;
   },
 );

@@ -172,8 +172,15 @@ how many frames a projector swapchain may queue (default 1 — the owner's decis
 fallback if a machine ever misses vblanks under load).
 The engine's 3D window draws **Rendered deferred** (plans/engine-optimisation-and-deferred-3d.md D1: a G-buffer, one
 lighting pass, SMAA after the tone map, lines as anti-aliased strips); `ARTLUX_VIEW3D_DEFERRED=0` puts it back on the
-forward 4× MSAA path — the fallback if a machine draws Rendered wrong. Shaded is always forward. A diagnostic:
-`ARTLUX_VIEW3D_SHADOWS=0` lights the spots without shadow maps (what shadows cost — the plan's 📏 note).
+forward 4× MSAA path — the fallback if a machine draws Rendered wrong. Shaded is always forward. Since D2a-3
+(plans/engine-d2-many-lights.md) deferred Rendered lights with **every** lit head (up to `beams::MAX_LIGHTS` =
+1 024; the brightest 8 shadowed), culled per cluster of the view; the forward fallback keeps the editor's 8.
+`node scripts/test-engine-many-lights.cjs --packaged <exe> [--forward]` proves both (24 pools lit / exactly 8).
+Diagnostics: `ARTLUX_VIEW3D_SHADOWS=0` lights the spots without shadow maps (what shadows cost — the plan's 📏
+note); `ARTLUX_VIEW3D_BEAMS=0` draws no haze volumes (the floor's light alone); `ARTLUX_VIEW3D_GB=clusters` shows
+spots per cluster as a heat map; `ARTLUX_VIEW3D_RENDER_SCALE=2` draws the scene at 2× the window (4K work from a
+maximised 1080p window — how D2a-3's exit was measured). A cluster reached by more than 128 spots keeps the
+brightest 128 and the engine logs `3D view lights: N cluster(s) reached by more than 128 spots`.
 Proof: `node scripts/test-engine-runtime.cjs` (the engine alone, over stdio) and
 `node scripts/test-native-takeover.cjs [--packaged <ArtLux.exe>]` (the real app: who sends each packet, and
 the bytes) and `node scripts/test-native-projectors.cjs [--windowed] [--ndi [--editor]] [--hwwarp [--no-nvapi]] [--calibrated [--glb] [--distort] [--calib-blend] [--calib-warp [--ndi]] [--calib-occlude] [--calib-own] [--calib-layer] [--calib-refused]] [--hold]` (the real app in

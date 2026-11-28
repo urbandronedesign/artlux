@@ -190,6 +190,40 @@ Each step is one commit, its own test numbers, its guard.
 > pass's CSpot matches Spot, the dispatch precedes the lighting pass, fs_light uses one_spot + lit_from and no copy.
 > Not built yet: the overflow count (> 128 spots in a cluster cannot happen with 8; it is logged in D2a-3, where it can).
 
+> ✅ **D2a-3 built 2026-11-28 — every head is a light. D2a's exit met.** `beams::MAX_LIGHTS = 1024`: every lit head
+> (brightest first) goes into the spot buffer and the clusters; the first `MAX_SPOTS` = 8 keep their shadow maps, the
+> rest light unshadowed (owner's decision, until D3). The forward fallback (`=0`) loops `min(n, 8)` — the editor's
+> look and cost. A cluster reached by more than 128 spots keeps the brightest 128; the compute pass counts them
+> (`atomicAdd`), the count is read back without waiting while > 128 spots are lit, and logged when it starts, ends,
+> and at most every 10 s. New diagnostics: `ARTLUX_VIEW3D_BEAMS=0` (no haze volumes — Rendered forces haze ≥ 0.35,
+> and from above a pool sits under its own cone), `ARTLUX_VIEW3D_RENDER_SCALE=k` (the scene at k × the window: the
+> RTX box's only screen is 1920 × 1080, so 4K is measured as a maximised window × 2).
+>
+> **New test `test:engine-many-lights`** — 24 washes, 24 separate pools seen from above, beams off: the default
+> (deferred) lights **24 of 24** (each pool 63–69 luma, the floor between them 0); `--forward` lights **exactly 8**
+> (69 each; the other 16 read 0–13, the 9–13 being bloom from a lit neighbour). Before D2a-3 the deferred view lit 8.
+> **Unchanged at ≤ 8 heads:** shadows 131.4, AO 223.1, beams and view-place pass; the lighting / multi-projector /
+> interactive-show examples within 6 / 5 / 70-on-an-edge levels (0.00 / 0.00 / 0.01 % > 8) of D2a-2.
+>
+> **The exit — 300 lit heads, 4K, 60 Hz** (thin rig, all 300 moving, the 694 k-triangle venue, window maximised ×
+> render scale 2 = 3840 × 2160, p50 / p99 ms of GPU):
+>
+> | | camera still | camera orbiting |
+> |---|---|---|
+> | `gpu.shadow` (8 maps) | 1.71 / 4.51 | 1.74 / 1.76 |
+> | `gpu.gbuffer` | 0.53 / 1.33 | 0.63 / 0.75 |
+> | `gpu.cluster` (300 spots × 3 456 clusters) | 0.67 / 0.72 | 0.40 / 0.73 |
+> | `gpu.light` (300 lights, clustered) | 0.44 / 0.52 | 0.42 / 0.46 |
+> | AO + bloom/AgX + SMAA | 0.47 | 0.50 |
+> | **`gpu.frame`** | **3.85 / 8.22** | **3.56 / 4.03** |
+> | presented | 30/s (the show tick) | **60/s** (301 in 5 s) |
+>
+> A 60 Hz frame is 16.7 ms: 300 lights at 4K use ~a quarter of it, and the shadow maps (the venue redrawn 8 times,
+> D3's job) are still the largest pass. The overflow log fired: with 300 heads packed on a 1.2 m grid, 4–10 clusters
+> near the truss are reached by > 128 spots (the brightest 128 kept). VRAM 3.5 GB for the whole app at 4K work.
+> Caveats: 4K is render-scaled (the swapchain is 1080p; SMAA's last pass runs at window size), and the beam volumes
+> are still the editor's 48 (D4).
+
 ## Owner questions
 
 1. **Lights 9+ unshadowed until D3** — acceptable for the gap? (Recommendation: yes; the other option keeps the
