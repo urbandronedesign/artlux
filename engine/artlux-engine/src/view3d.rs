@@ -594,14 +594,18 @@ const LIGHTS_WGSL: &str = r#"
 // SpotLight: distance falloff 1 / max(d^decay, 0.01) × (1 − (d / range)^4)^2, the cone smoothstep(cos outer,
 // cos inner), Lambert (albedo / π × N·L × colour × intensity).
 struct Spot { pos: vec4<f32>, dir: vec4<f32>, color: vec4<f32>, cone: vec4<f32> };
-// n.x: spots in use; n.y: 1 = Rendered (a dark room); n.z: 1 = the spots cast SHADOWS (Rendered); n.w: how many of
-// them (the first, brightest) have a shadow map — the rest light unshadowed (D2a; D3's atlas ends that).
-struct Lights { n: vec4<f32>, shadow: array<mat4x4<f32>, 8> };
+// n.x: spots in use; n.y: 1 = Rendered (a dark room); n.z: 1 = the spots cast SHADOWS (Rendered); n.w: how many have a
+// shadow map. WHICH ones is each spot's own cone.z (D3a-1): its slot in `shadows` + 1, 0 for none.
+struct Lights { n: vec4<f32> };
 @group(3) @binding(0) var<uniform> lights: Lights;
+// D3a-1 — THE SHADOW ATLAS (plans/engine-d3-shadows.md): one depth texture cut into tiles; a slot is the light's
+// shadow camera (three's SpotLightShadow) and its tile in atlas uv — (u0, v0, size, one texel).
+struct Shadow { m: mat4x4<f32>, tile: vec4<f32> };
+@group(3) @binding(7) var<storage, read> shadows: array<Shadow>;
 // D2a-1: the spots themselves, in a STORAGE buffer — sized by the engine's light budget (beams::MAX_LIGHTS), not a
 // uniform block's fixed 8.
 @group(3) @binding(3) var<storage, read> spots: array<Spot>;
-@group(3) @binding(1) var shadow_maps: texture_depth_2d_array;
+@group(3) @binding(1) var shadow_maps: texture_depth_2d;
 @group(3) @binding(2) var shadow_cmp: sampler_comparison;
 // D2b-2: three's DFG lookup (DFGLUT.js, 16 × 16 RG half floats: u roughness, v N·V), linear, clamped.
 @group(3) @binding(4) var dfg_lut: texture_2d<f32>;
@@ -612,18 +616,24 @@ struct Lights { n: vec4<f32>, shadow: array<mat4x4<f32>, 8> };
 @group(3) @binding(6) var env_map: texture_2d<f32>;
 // E4b: how much of spot k reaches w — the editor's Rendered shadows (PCFSoftShadowMap, bias −0.0005, normalBias
 // 0.02 m): the point pushed along its normal, projected into the spot's map, a 3 × 3 comparison average.
+// D3a-1: the map is the spot's TILE of the atlas; every tap is kept half a texel inside the tile — what clamp-to-edge
+// gave the spot's own map, and never a read of the neighbour's.
 fn spot_shadow(k: u32, w: vec3<f32>, n: vec3<f32>) -> f32 {
-  if (lights.n.z < 0.5 || f32(k) >= lights.n.w) { return 1.0; }
-  let c = lights.shadow[k] * vec4<f32>(w + n * 0.02, 1.0);
+  let slot = spots[k].cone.z;
+  if (lights.n.z < 0.5 || slot < 0.5) { return 1.0; }
+  let sh = shadows[u32(slot) - 1u];
+  let c = sh.m * vec4<f32>(w + n * 0.02, 1.0);
   if (c.w <= 0.0) { return 1.0; }
   let p = c.xyz / c.w;
   if (any(abs(p.xy) > vec2<f32>(1.0)) || p.z > 1.0) { return 1.0; }
-  let uv = vec2<f32>(p.x * 0.5 + 0.5, 0.5 - p.y * 0.5);
-  let texel = 1.0 / f32(textureDimensions(shadow_maps).x);
+  let uv = sh.tile.xy + vec2<f32>(p.x * 0.5 + 0.5, 0.5 - p.y * 0.5) * sh.tile.z;
+  let texel = sh.tile.w;
+  let lo = sh.tile.xy + vec2<f32>(0.5 * texel);
+  let hi = sh.tile.xy + vec2<f32>(sh.tile.z - 0.5 * texel);
   var lit = 0.0;
   for (var y = -1; y <= 1; y = y + 1) {
     for (var x = -1; x <= 1; x = x + 1) {
-      lit = lit + textureSampleCompareLevel(shadow_maps, shadow_cmp, uv + vec2<f32>(f32(x), f32(y)) * texel, k, p.z - 0.0005);
+      lit = lit + textureSampleCompareLevel(shadow_maps, shadow_cmp, clamp(uv + vec2<f32>(f32(x), f32(y)) * texel, lo, hi), p.z - 0.0005);
     }
   }
   return lit / 9.0;
@@ -1026,6 +1036,12 @@ struct DOut { @builtin(position) pos: vec4<f32>, @location(0) d: f32 };
 }
 @fragment fn fs_depth(i: DOut) -> @location(0) vec4<f32> { return vec4<f32>(i.d, 0.0, 0.0, 1.0); }
 // A spot's shadow map: depth only.
+// D3a-1: a tile of the shadow atlas cleared to the far plane — a full-viewport triangle at depth 1, drawn with the
+// tile's viewport + scissor (a render pass can only clear its WHOLE attachment, and the other tiles must survive).
+@vertex fn vs_clear_far(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
+  let xy = vec2<f32>(f32((i << 1u) & 2u), f32(i & 2u));
+  return vec4<f32>(xy * 2.0 - 1.0, 1.0, 1.0);
+}
 @vertex fn vs_shadow(@location(0) p: vec3<f32>) -> @builtin(position) vec4<f32> { return cam.vp * (obj.model * vec4<f32>(p, 1.0)); }
 @vertex fn vs_house_shadow(@location(0) p: vec3<f32>, @location(3) at: vec4<f32>) -> @builtin(position) vec4<f32> { return cam.vp * vec4<f32>(p * at.w + at.xyz, 1.0); }
 "#;
@@ -1211,8 +1227,16 @@ const OBJ_BYTES: u64 = 288;
 /// RenderedMode's MeshStandardMaterial (roughness 0.8, metalness 0); a picture is unlit (the values are never read).
 const MAT_FLOOR: [f32; 5] = [0.0, 0.8, 0.0, 0.0, 0.0];
 const MAT_NONE: [f32; 5] = [0.0, 1.0, 0.0, 0.0, 0.0];
-/// A spot's shadow map, square (RenderedMode: 1024 at "high").
+/// A spot's shadow map, square (RenderedMode: 1024 at "high") — the size of the atlas's first-class tiles (D3a-1).
 const SHADOW_SIZE: u32 = 1024;
+/// D3a (plans/engine-d3-shadows.md; owner 2026-11-28: 64 shadowed heads, 4096² — 8 × 1024, 24 × 512, 32 × 256):
+/// the shadow ATLAS's side, and the slots its storage buffer holds.
+const ATLAS: u32 = 4096;
+const SHADOW_SLOTS: usize = 64;
+/// A slot: the shadow camera (16) and the tile in atlas uv (u0, v0, size, one texel) — 20 floats.
+const SHADOW_FLOATS: usize = 20;
+/// D3a-1: slot k's tile, in texels (x, y, size). Still the first-class 1024 tiles only (8 of them, 2 rows of 4).
+fn tile_of(k: usize) -> (u32, u32, u32) { ((k as u32 % 4) * SHADOW_SIZE, (k as u32 / 4) * SHADOW_SIZE, SHADOW_SIZE) }
 /// The selection accent (FixtureBodies' SELECTED, #27b6c4), in linear.
 const ACCENT: [f32; 3] = [0.0203, 0.4678, 0.5520];
 const DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
@@ -1292,24 +1316,25 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
     // groups while writing the map, and a bind group naming the map would be a usage conflict there.
     let light_layout = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some("lights"), entries: &[
         wgpu::BindGroupLayoutEntry { binding: 0, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Uniform, has_dynamic_offset: false, min_binding_size: None }, count: None },
-        wgpu::BindGroupLayoutEntry { binding: 1, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Depth, view_dimension: wgpu::TextureViewDimension::D2Array, multisampled: false }, count: None },
+        wgpu::BindGroupLayoutEntry { binding: 1, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Depth, view_dimension: wgpu::TextureViewDimension::D2, multisampled: false }, count: None },
         wgpu::BindGroupLayoutEntry { binding: 2, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Comparison), count: None },
         wgpu::BindGroupLayoutEntry { binding: 3, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Storage { read_only: true }, has_dynamic_offset: false, min_binding_size: None }, count: None },
         // D2b-2: three's DFG lookup and its linear, clamped sampler.
         wgpu::BindGroupLayoutEntry { binding: 4, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: true }, view_dimension: wgpu::TextureViewDimension::D2, multisampled: false }, count: None },
         wgpu::BindGroupLayoutEntry { binding: 5, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering), count: None },
+        // D3a-1: the shadow slots (camera + tile).
+        wgpu::BindGroupLayoutEntry { binding: 7, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Storage { read_only: true }, has_dynamic_offset: false, min_binding_size: None }, count: None },
         // D2b-3: the environment's cube-UV atlas.
         wgpu::BindGroupLayoutEntry { binding: 6, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: true }, view_dimension: wgpu::TextureViewDimension::D2, multisampled: false }, count: None },
     ] });
-    // n (4), the shadow matrices (MAX_SPOTS × 16) — and, D2a-1, the spots in their own storage buffer (MAX_LIGHTS × 16).
-    let light_buf = d.create_buffer(&wgpu::BufferDescriptor { label: Some("lights"), size: ((4 + crate::beams::MAX_SPOTS * 16) * 4) as u64, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
+    // n (4) — D2a-1: the spots in their own storage buffer (MAX_LIGHTS × 16); D3a-1: the shadow slots in theirs.
+    let light_buf = d.create_buffer(&wgpu::BufferDescriptor { label: Some("lights"), size: 16, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
+    let shadow_buf = d.create_buffer(&wgpu::BufferDescriptor { label: Some("shadow slots"), size: (SHADOW_SLOTS * SHADOW_FLOATS * 4) as u64, usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
     let spot_buf = d.create_buffer(&wgpu::BufferDescriptor { label: Some("spots"), size: (crate::beams::MAX_LIGHTS * crate::beams::SPOT_FLOATS * 4) as u64, usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
-    // E4b: the spots' shadow maps — one layer each, SHADOW_SIZE² (the editor's 1024 at "high"), and a camera per spot.
-    let shadow_tex = d.create_texture(&wgpu::TextureDescriptor { label: Some("spot shadows"), size: wgpu::Extent3d { width: SHADOW_SIZE, height: SHADOW_SIZE, depth_or_array_layers: crate::beams::MAX_SPOTS as u32 },
+    // E4b: the spots' shadow maps, and a camera per spot. D3a-1: ONE atlas, ATLAS² — each map a tile of it.
+    let shadow_tex = d.create_texture(&wgpu::TextureDescriptor { label: Some("shadow atlas"), size: wgpu::Extent3d { width: ATLAS, height: ATLAS, depth_or_array_layers: 1 },
         mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format: DEPTH, usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING, view_formats: &[] });
-    let shadow_layers: Vec<wgpu::TextureView> = (0..crate::beams::MAX_SPOTS as u32).map(|k| shadow_tex.create_view(&wgpu::TextureViewDescriptor {
-        dimension: Some(wgpu::TextureViewDimension::D2), base_array_layer: k, array_layer_count: Some(1), ..Default::default() })).collect();
-    let shadow_all = shadow_tex.create_view(&wgpu::TextureViewDescriptor { dimension: Some(wgpu::TextureViewDimension::D2Array), ..Default::default() });
+    let shadow_all = shadow_tex.create_view(&Default::default());
     let shadow_cmp = d.create_sampler(&wgpu::SamplerDescriptor { compare: Some(wgpu::CompareFunction::LessEqual), mag_filter: wgpu::FilterMode::Linear, min_filter: wgpu::FilterMode::Linear,
         address_mode_u: wgpu::AddressMode::ClampToEdge, address_mode_v: wgpu::AddressMode::ClampToEdge, ..Default::default() });
     // D2b-2: three's DFG LUT (DFGLUT.js) as it builds it — RG half floats, 16 × 16, LinearFilter, ClampToEdge, no mips.
@@ -1330,6 +1355,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
         wgpu::BindGroupEntry { binding: 4, resource: wgpu::BindingResource::TextureView(&dfg_view) },
         wgpu::BindGroupEntry { binding: 5, resource: wgpu::BindingResource::Sampler(&dfg_samp) },
         wgpu::BindGroupEntry { binding: 6, resource: wgpu::BindingResource::TextureView(&env_view) },
+        wgpu::BindGroupEntry { binding: 7, resource: shadow_buf.as_entire_binding() },
     ] });
     let shadow_cams: Vec<(wgpu::Buffer, wgpu::BindGroup)> = (0..crate::beams::MAX_SPOTS).map(|_| {
         let b = d.create_buffer(&wgpu::BufferDescriptor { label: Some("spot cam"), size: 96, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
@@ -1486,6 +1512,16 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
         fragment: None,
         primitive: wgpu::PrimitiveState { cull_mode: None, ..Default::default() },
         depth_stencil: Some(wgpu::DepthStencilState { format: DEPTH, depth_write_enabled: Some(true), depth_compare: Some(wgpu::CompareFunction::LessEqual), stencil: Default::default(), bias: Default::default() }),
+        multisample: Default::default(), multiview_mask: None, cache: None,
+    });
+    // D3a-1: a tile cleared to the far plane (depth 1, compare Always) inside the tile's viewport — no groups at all.
+    let empty_pl = d.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: None, bind_group_layouts: &[], immediate_size: 0 });
+    let clear_far_pipe = d.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: Some("shadow tile clear"), layout: Some(&empty_pl),
+        vertex: wgpu::VertexState { module: &module, entry_point: Some("vs_clear_far"), compilation_options: Default::default(), buffers: &[] },
+        fragment: None,
+        primitive: wgpu::PrimitiveState { cull_mode: None, ..Default::default() },
+        depth_stencil: Some(wgpu::DepthStencilState { format: DEPTH, depth_write_enabled: Some(true), depth_compare: Some(wgpu::CompareFunction::Always), stencil: Default::default(), bias: Default::default() }),
         multisample: Default::default(), multiview_mask: None, cache: None,
     });
     // V5: the housings' pipelines — the cube's vertices (32 B: position, normal, uv) + one instance per head (32 B:
@@ -1884,17 +1920,24 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
         }
         // The heads as lights, this frame (moved with a drag, as the beams are) — and how many (D2a-2: the clusters test each).
         let n_lights = {
-            let (v, n) = scene.as_ref().map(|s| crate::beams::spots(moved_lights.as_deref().unwrap_or(&s.lights), &beam_states, s.look.light_gain)).unwrap_or((vec![0.0; crate::beams::MAX_LIGHTS * crate::beams::SPOT_FLOATS], 0));
+            let (mut v, n) = scene.as_ref().map(|s| crate::beams::spots(moved_lights.as_deref().unwrap_or(&s.lights), &beam_states, s.look.light_gain)).unwrap_or((vec![0.0; crate::beams::MAX_LIGHTS * crate::beams::SPOT_FLOATS], 0));
             // The first MAX_SPOTS (the brightest) get shadow cameras; the rest light unshadowed (D2a, until D3).
             let n_shadowed = n.min(crate::beams::MAX_SPOTS);
             // Each spot's shadow camera: three's SpotLightShadow — fov twice the cone, square, near 0.5, far its range.
+            // D3a-1: slot k is spot k's (the brightest MAX_SPOTS, as before) — its camera, its tile, and the spot's
+            // cone.z names it (slot + 1).
             let mut mats = vec![0f32; crate::beams::MAX_SPOTS * 16];
+            let mut slots = vec![0f32; SHADOW_SLOTS * SHADOW_FLOATS];
             for k in 0..n_shadowed {
                 let o = k * crate::beams::SPOT_FLOATS;
                 let (p, dir) = ([v[o], v[o + 1], v[o + 2]], [v[o + 4], v[o + 5], v[o + 6]]);
                 let angle = v[o + 12].clamp(-1.0, 1.0).acos();
                 let m = mul(&perspective((2.0 * angle).to_degrees().clamp(1.0, 179.0), 1.0, 0.5, v[o + 3].max(1.0)), &look_at(p, add(p, dir)));
                 mats[k * 16..k * 16 + 16].copy_from_slice(&m);
+                let (tx, ty, ts) = tile_of(k);
+                let a = ATLAS as f32;
+                slots[k * SHADOW_FLOATS..k * SHADOW_FLOATS + 16].copy_from_slice(&m);
+                slots[k * SHADOW_FLOATS + 16..(k + 1) * SHADOW_FLOATS].copy_from_slice(&[tx as f32 / a, ty as f32 / a, ts as f32 / a, 1.0 / a]);
                 let mut cv = m.to_vec();
                 cv.extend_from_slice(&[p[0], p[1], p[2], 1.0, 0.0, 0.0, 0.0, 0.0]);
                 gpu.queue.write_buffer(&shadow_cams[k].0, 0, &bytes(&cv));
@@ -1915,9 +1958,10 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                 h.finish()
             };
             if sk == shadow_key { shadow_draw = false; } else { shadow_key = sk; shadow_draw = true; }
-            let mut u = vec![n as f32, look.rendered as u32 as f32, (shadow_n > 0) as u32 as f32, shadow_n as f32];
-            u.extend_from_slice(&mats);
-            gpu.queue.write_buffer(&light_buf, 0, &bytes(&u));
+            // The shadowed spots name their slot (cone.z = slot + 1); the rest stay 0 (unshadowed).
+            for k in 0..shadow_n { v[k * crate::beams::SPOT_FLOATS + 14] = (k + 1) as f32; }
+            gpu.queue.write_buffer(&light_buf, 0, &bytes(&[n as f32, look.rendered as u32 as f32, (shadow_n > 0) as u32 as f32, shadow_n as f32]));
+            gpu.queue.write_buffer(&shadow_buf, 0, &bytes(&slots[..shadow_n.max(1) * SHADOW_FLOATS]));
             gpu.queue.write_buffer(&spot_buf, 0, &bytes(&v[..n.max(1) * crate::beams::SPOT_FLOATS]));
             n
         };
@@ -2107,11 +2151,18 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
             let shadow_at = std::time::Instant::now();
             if let Some(sc) = &scene {
                 for k in 0..shadow_n {
+                    // D3a-1: the atlas is LOADED (the other tiles are other lights' maps); this tile is cleared to the
+                    // far plane by a draw inside its viewport, then drawn.
                     let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
                         label: Some("spot shadow"), color_attachments: &[],
-                        depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment { view: &shadow_layers[k], depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Clear(1.0), store: wgpu::StoreOp::Store }), stencil_ops: None }),
+                        depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment { view: &shadow_all, depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store }), stencil_ops: None }),
                         ..Default::default()
                     });
+                    let (tx, ty, ts) = tile_of(k);
+                    pass.set_viewport(tx as f32, ty as f32, ts as f32, ts as f32, 0.0, 1.0);
+                    pass.set_scissor_rect(tx, ty, ts, ts);
+                    pass.set_pipeline(&clear_far_pipe);
+                    pass.draw(0..3, 0..1);
                     pass.set_pipeline(&shadow_pipe);
                     pass.set_bind_group(0, &shadow_cams[k].1, &[]);
                     for m in &sc.models {

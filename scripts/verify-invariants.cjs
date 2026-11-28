@@ -10540,8 +10540,10 @@ check(
     if (!/@group\(3\) @binding\(3\) var<storage, read> spots: array<Spot>;/.test(v)) problems.push('the spots are no longer a storage buffer');
     if (!/size: \(crate::beams::MAX_LIGHTS \* crate::beams::SPOT_FLOATS \* 4\) as u64, usage: wgpu::BufferUsages::STORAGE/.test(v)) problems.push('the spot buffer is no longer sized by MAX_LIGHTS');
     if (!/let n_shadowed = n\.min\(crate::beams::MAX_SPOTS\);/.test(v) || !/for k in 0\.\.n_shadowed \{/.test(v)) problems.push('shadow cameras are no longer limited to the first MAX_SPOTS lights');
-    if (!/if \(lights\.n\.z < 0\.5 \|\| f32\(k\) >= lights\.n\.w\) \{ return 1\.0; \}/.test(v)) problems.push('spot_shadow no longer leaves a light past the shadowed count unshadowed');
-    if (!/struct Lights \{ n: vec4<f32>, shadow: array<mat4x4<f32>, 8> \};/.test(v)) problems.push('the shadow matrices are no longer the editor\'s 8');
+    // D3a-1: which spots have a map is each spot's own cone.z (its slot + 1, 0 = none) — a spot without a slot is
+    // unshadowed, never handed another light's map.
+    if (!/let slot = spots\[k\]\.cone\.z;\s*if \(lights\.n\.z < 0\.5 \|\| slot < 0\.5\) \{ return 1\.0; \}/.test(v)) problems.push('spot_shadow no longer leaves a light without a slot unshadowed');
+    if (!/for k in 0\.\.shadow_n \{ v\[k \* crate::beams::SPOT_FLOATS \+ 14\] = \(k \+ 1\) as f32; \}/.test(v)) problems.push('the shadowed spots no longer name their slot');
     // D2a-3 (owner 2026-11-28): the budget is lifted — every lit head lights the deferred view — but the FORWARD
     // fallback keeps the editor's 8 (its plain loop would pay every spot on every fragment), and a cluster past its
     // 128 slots is COUNTED for the log, never silently clipped.
@@ -10632,6 +10634,30 @@ check(
       if (png.readUInt32BE(16) !== 768 || png.readUInt32BE(20) !== 1024 || png[24] !== 16 || png[25] !== 6) problems.push('assets/room-env.png is not a 768 × 1024 16-bit RGBA atlas');
     } catch { problems.push('assets/room-env.png is missing'); }
     if (!/const CUBEUV_TW: f32 = 0\.0013020833;/.test(v) || !/const CUBEUV_TH: f32 = 0\.0009765625;/.test(v)) problems.push('the cube-UV texel sizes no longer match the 768 × 1024 atlas');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
+  'the spots\' shadow maps are TILES of one atlas (D3a-1) — each drawn and read inside its own tile',
+  'D3a (plans/engine-d3-shadows.md; owner 2026-11-28: 64 shadowed heads in a 4096² atlas). The 8 maps of a texture ' +
+  'array became tiles of one 4096² depth texture so the budget can grow past 8 with tiles of three sizes. Two ways a ' +
+  'tile breaks its neighbours, both silent: a pass that CLEARS the attachment wipes every other light\'s map (a tile ' +
+  'is cleared by a far-plane draw inside its viewport, the atlas LOADED), and a PCF tap past the tile\'s edge reads ' +
+  'another light\'s depths (taps clamped half a texel inside — what clamp-to-edge gave the old per-light map). ' +
+  'Measured identical to D2b-3 (shadows 132.8, the examples within 2 levels).',
+  () => {
+    const problems = [];
+    const v = raw('engine/artlux-engine/src/view3d.rs');
+    const a = /const ATLAS: u32 = (\d+);/.exec(v), sz = /const SHADOW_SIZE: u32 = (\d+);/.exec(v), sl = /const SHADOW_SLOTS: usize = (\d+);/.exec(v);
+    if (!a || !sz || !sl) problems.push('ATLAS / SHADOW_SIZE / SHADOW_SLOTS are gone');
+    else if (+a[1] !== 4096 || +sl[1] !== 64) problems.push(`the atlas is ${a[1]}² with ${sl[1]} slots — the owner's budget is 4096² and 64`);
+    if (!/@group\(3\) @binding\(1\) var shadow_maps: texture_depth_2d;/.test(v)) problems.push('the shadow maps are no longer one atlas texture');
+    if (!/clamp\(uv \+ vec2<f32>\(f32\(x\), f32\(y\)\) \* texel, lo, hi\)/.test(v)) problems.push('spot_shadow\'s PCF taps are no longer kept inside the tile');
+    const pass = (v.split('label: Some("spot shadow"), color_attachments: &[],')[1] || '').slice(0, 1200);
+    if (!/view: &shadow_all, depth_ops: Some\(wgpu::Operations \{ load: wgpu::LoadOp::Load,/.test(pass)) problems.push('the shadow pass no longer LOADS the atlas (a clear would wipe the other tiles)');
+    if (!/pass\.set_viewport\(tx as f32, ty as f32, ts as f32, ts as f32, 0\.0, 1\.0\);\s*pass\.set_scissor_rect\(tx, ty, ts, ts\);\s*pass\.set_pipeline\(&clear_far_pipe\);\s*pass\.draw\(0\.\.3, 0\.\.1\);/.test(pass)) problems.push('a tile is no longer cleared by a far-plane draw inside its own viewport');
+    if (!/depth_compare: Some\(wgpu::CompareFunction::Always\)/.test((v.split('label: Some("shadow tile clear")')[1] || '').slice(0, 900))) problems.push('the tile clear no longer writes depth unconditionally');
     return problems.length ? problems.join('; ') : null;
   },
 );
