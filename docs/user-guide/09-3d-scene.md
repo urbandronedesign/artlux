@@ -156,7 +156,9 @@ machine, not the project. If that screen is no longer connected, it opens at its
   their heads exactly and the others catch up within a fraction of a second — surfaces taking the light the way the
   editor's do: a polished floor or a metal truss catches a bright highlight where it mirrors a head, a matte
   wall spreads it evenly, and a venue model's own shine and glow (as its file sets them) come through; even
-  where no head points, shiny paint and glass softly reflect the same faint room as the editor's — corners
+  where no head points, shiny paint and glass softly reflect the same faint room as the editor's; a venue
+  model's single-sided faces disappear from behind and its cut-out parts (leaves, mesh, lettering — "alpha
+  clip" in the file) leave holes in it and in its shadow, as they do in the editor — corners
   and contacts darkened, a glow on what is bright,
   and the same tone curve as the editor, so colours there are for looking, not for judging content), and the **cone outline** where the beam meets the floor. The heads selected in the editor
   get the whole outline — the beam's axis and its edges — so you can aim on the editor's channel strip and

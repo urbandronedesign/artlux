@@ -10580,7 +10580,7 @@ check(
     if (!/pbr: \[pbr\.metallic_factor\(\), pbr\.roughness_factor\(\), em\[0\], em\[1\], em\[2\]\]/.test(v)) problems.push('load_glb no longer reads the metallic / roughness / emissive factors');
     if (!/o\.albedo = vec4<f32>\(m\.base, m\.metal\); o\.normal = vec4<f32>\(m\.n, m\.rough\); o\.emis = vec4<f32>\(m\.emis, 0\.0\);/.test(v)) problems.push('the G-buffer no longer carries metalness / roughness / emission');
     if (!/fn house_mat\(i: HOut, front: bool\) -> Mat \{ return Mat\(i\.c, facing\(i\.n, front\), false, 0\.15, rough_of\(0\.7, /.test(v)) problems.push('the housings are no longer the editor\'s mover body (0.7 / 0.15)');
-    if (!/const MAT_FLOOR: \[f32; 5\] = \[0\.0, 0\.8, /.test(v)) problems.push('the stage floor is no longer RenderedMode\'s (roughness 0.8, metalness 0)');
+    if (!/const MAT_FLOOR: \[f32; 6\] = \[0\.0, 0\.8, /.test(v)) problems.push('the stage floor is no longer RenderedMode\'s (roughness 0.8, metalness 0)');
     return problems.length ? problems.join('; ') : null;
   },
 );
@@ -10675,6 +10675,28 @@ check(
 );
 
 check(
+  'a glTF\'s faces and cut-outs are the editor\'s (D3b-1): doubleSided, MASK, and BLEND casting no shadow',
+  'D3b-1 (plans/engine-d3-shadows.md, 2026-11-28): the engine drew every mesh opaque from both sides. GLTFLoader makes a ' +
+  'single-sided material FrontSide (its back faces culled) and draws its SHADOW from the back faces (three\'s ' +
+  '_shadowSide: Front → Back) — a mirrored placement turns both over; MASK is an alphaTest that also cuts the shadow ' +
+  '(three\'s depth material keeps it); BLEND is transparent, which RenderedMode never lets cast. test:engine-faces ' +
+  'holds all three. The MASK shadow pipeline reads the uv at byte 24 of the 32-byte vertex: vertex_attr_array! packs ' +
+  'attributes back to back and read it from the normal (measured — a solid shadow where the holes should be).',
+  () => {
+    const problems = [];
+    const v = raw('engine/artlux-engine/src/view3d.rs');
+    if (!/alpha: \(match mat\.alpha_mode\(\) \{/.test(v) || !/mat\.alpha_cutoff\(\)\.unwrap_or\(0\.5\), mat\.double_sided\(\)\)/.test(v)) problems.push('load_glb no longer reads alphaMode / alphaCutoff (0.5) / doubleSided');
+    if (!/inst\.cull = if double \{ \(CULL_NONE, CULL_NONE\) \} else if flip \{ \(CULL_FRONT, CULL_BACK\) \} else \{ \(CULL_BACK, CULL_FRONT\) \};/.test(v)) problems.push('the faces rule is no longer three\'s (FrontSide in view, back faces for the shadow, turned over when mirrored)');
+    if (!/if \(obj\.pbr\.z > 0\.0 && base\.a < obj\.pbr\.z\) \{ discard; \}/.test(v)) problems.push('a MASK material is no longer cut out in the view');
+    if (!/if \(a < obj\.pbr\.z\) \{ discard; \}/.test(v) || !/pass\.set_pipeline\(if inst\.mask \{ &shadow_mask_pipes\[inst\.cull\.1\] \} else \{ &shadow_pipes\[inst\.cull\.1\] \}\);/.test(v)) problems.push('a MASK material\'s shadow is no longer cut out');
+    if (!/wgpu::VertexAttribute \{ format: wgpu::VertexFormat::Float32x2, offset: 24, shader_location: 2 \}/.test(v)) problems.push('the MASK shadow pipeline no longer reads the uv at byte 24');
+    if (!/if p\.unlit \|\| inst\.key\.0 >= 0 \|\| inst\.blend \{ continue; \}/.test(v)) problems.push('a BLEND (glass) material casts a shadow again');
+    if (!/pass\.set_pipeline\(&meshes\[inst\.cull\.0\]\);/.test(v)) problems.push('the view no longer draws each placement with its own faces');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
   'GPU timestamps (D2a-0) are asked of the device ONLY while measuring, and never make a thread wait',
   'D2a-0 (plans/engine-d2-many-lights.md, 2026-11-28): the engine had no GPU time per pass — nvidia-smi\'s machine load ' +
   'cannot tell the lighting pass from the shadow maps (the first measurement found the shadow maps, not lighting, ' +
@@ -10708,7 +10730,7 @@ check(
     const draws = v.match(/pass\.draw_indexed\(0\.\.cube\.2, 0, 0\.\.\*n\);/g) || [];
     if (draws.length !== 2) problems.push(`expected the cube drawn instanced twice (the shadow maps, the view) — found ${draws.length}`);
     if (!/pass\.set_pipeline\(&house_shadow_pipe\);/.test(v)) problems.push('the shadow maps no longer draw the housings with house_shadow_pipe');
-    if (!/draw_opaque\(&mut pass, &house_gbuf_pipe\);/.test(v) || !/draw_opaque\(&mut pass, &house_pipe\);/.test(v)) problems.push('the deferred / forward passes no longer draw the housings with their instanced pipelines');
+    if (!/draw_opaque\(&mut pass, &house_gbuf_pipe, &gbuf_pipes\);/.test(v) || !/draw_opaque\(&mut pass, &house_pipe, &mesh_pipes\);/.test(v)) problems.push('the deferred / forward passes no longer draw the housings with their instanced pipelines');
     if (!/gpu\.queue\.write_buffer\(hb, 0, &bytes\(&house_insts\(s, mv\)\)\)/.test(v)) problems.push('a drag no longer moves the housings (their instances are not rewritten)');
     return problems.length ? problems.join('; ') : null;
   },

@@ -449,7 +449,9 @@ fn bytes(v: &[f32]) -> Vec<u8> { v.iter().flat_map(|x| x.to_le_bytes()).collect(
 /// has none) then TANGENT (xyzw; (1, 0, 0, 1) where none) — 8 floats a vertex.
 /// `pbr` (D2b-1): the material's metallicFactor, roughnessFactor and emissiveFactor (rgb, linear) — GLTFLoader's
 /// MeshStandardMaterial metalness / roughness / emissive, glTF's defaults (1, 1, black) where the file says nothing.
-pub(crate) struct CpuPrim { pub(crate) local: [f32; 16], pub(crate) verts: Vec<f32>, pub(crate) idx: Vec<u32>, pub(crate) color: [f32; 4], pub(crate) image: Option<usize>, pub(crate) unlit: bool, pub(crate) slot: usize, pub(crate) maps: [Option<usize>; 5], pub(crate) extra: Vec<f32>, pub(crate) pbr: [f32; 5] }
+/// `alpha` (D3b-1): glTF's alphaMode (0 OPAQUE, 1 MASK, 2 BLEND), alphaCutoff (0.5 by default) and doubleSided —
+/// GLTFLoader's transparent / alphaTest / side.
+pub(crate) struct CpuPrim { pub(crate) local: [f32; 16], pub(crate) verts: Vec<f32>, pub(crate) idx: Vec<u32>, pub(crate) color: [f32; 4], pub(crate) image: Option<usize>, pub(crate) unlit: bool, pub(crate) slot: usize, pub(crate) maps: [Option<usize>; 5], pub(crate) extra: Vec<f32>, pub(crate) pbr: [f32; 5], pub(crate) alpha: (u8, f32, bool) }
 pub(crate) struct CpuGlb { pub(crate) prims: Vec<CpuPrim>, pub(crate) images: Vec<(u32, u32, Vec<u8>)> }
 
 fn node_matrix(n: &gltf::Node) -> [f32; 16] {
@@ -519,6 +521,8 @@ pub(crate) fn load_glb(path: &str) -> Result<CpuGlb, String> {
                 let em = mat.emissive_factor();
                 out.push(CpuPrim {
                     extra, pbr: [pbr.metallic_factor(), pbr.roughness_factor(), em[0], em[1], em[2]],
+                    alpha: (match mat.alpha_mode() { gltf::material::AlphaMode::Opaque => 0, gltf::material::AlphaMode::Mask => 1, gltf::material::AlphaMode::Blend => 2 },
+                            mat.alpha_cutoff().unwrap_or(0.5), mat.double_sided()),
                     local: world, verts, idx, color: pbr.base_color_factor(),
                     image: pbr.base_color_texture().map(|t| t.texture().source().index()),
                     unlit: mat.unlit(), slot,
@@ -564,7 +568,8 @@ const SHADER_HEAD: &str = r#"
 // flags: textured, unlit, srgb-texture. PROJECTED content (projectedMapping.ts, the same maths):
 // proj = the projector's view-projection (GL clip), pe = its eye + edge softness, pf = projected, cull,
 // occlusion (a depth map in group 2), self-shadow bias in metres.
-// D2b-1: pbr = metalness, roughness (MeshStandardMaterial's, from the glTF); emi.rgb = emissive (linear).
+// D2b-1: pbr = metalness, roughness (MeshStandardMaterial's, from the glTF), D3b-1: pbr.z = a MASK material's
+// alphaCutoff (0 = not a mask); emi.rgb = emissive (linear).
 struct Obj { model: mat4x4<f32>, nrm: mat4x4<f32>, color: vec4<f32>, flags: vec4<f32>, proj: mat4x4<f32>, pe: vec4<f32>, pf: vec4<f32>, pbr: vec4<f32>, emi: vec4<f32> };
 @group(1) @binding(0) var<uniform> obj: Obj;
 @group(1) @binding(1) var tex: texture_2d<f32>;
@@ -858,6 +863,8 @@ fn material(i: VOut, front: bool) -> Mat {
     base = base * t;
   }
   base = vec4<f32>(base.rgb * vis, base.a);
+  // D3b-1: a MASK material (GLTFLoader's alphaTest) is cut out where its alpha (factor × map) is under the cutoff.
+  if (obj.pbr.z > 0.0 && base.a < obj.pbr.z) { discard; }
   return Mat(base.rgb, facing(i.n, front), obj.flags.y > 0.5, obj.pbr.x * tmr.b, rough, obj.emi.rgb * to_linear(tem.rgb));
 }
 // The normal towards the viewer's side (a double-sided surface seen from behind is lit on that side).
@@ -1042,6 +1049,19 @@ struct DOut { @builtin(position) pos: vec4<f32>, @location(0) d: f32 };
   let xy = vec2<f32>(f32((i << 1u) & 2u), f32(i & 2u));
   return vec4<f32>(xy * 2.0 - 1.0, 1.0, 1.0);
 }
+// D3b-1: a MASK mesh's shadow is cut out like the mesh (three's depth material keeps alphaTest).
+struct SMOut { @builtin(position) pos: vec4<f32>, @location(0) uv: vec2<f32> };
+@vertex fn vs_shadow_mask(@location(0) p: vec3<f32>, @location(2) uv: vec2<f32>) -> SMOut {
+  var o: SMOut;
+  o.pos = cam.vp * (obj.model * vec4<f32>(p, 1.0));
+  o.uv = uv;
+  return o;
+}
+@fragment fn fs_shadow_mask(i: SMOut) {
+  let t = textureSample(tex, samp, i.uv);
+  let a = obj.color.a * select(1.0, t.a, obj.flags.x > 0.5);
+  if (a < obj.pbr.z) { discard; }
+}
 @vertex fn vs_shadow(@location(0) p: vec3<f32>) -> @builtin(position) vec4<f32> { return cam.vp * (obj.model * vec4<f32>(p, 1.0)); }
 @vertex fn vs_house_shadow(@location(0) p: vec3<f32>, @location(3) at: vec4<f32>) -> @builtin(position) vec4<f32> { return cam.vp * vec4<f32>(p * at.w + at.xyz, 1.0); }
 "#;
@@ -1171,13 +1191,15 @@ fn cluster_of(px: vec2<f32>, w: vec3<f32>) -> u32 {
 
 /// A file's geometry, shared by every placement of it.
 /// `maps` / `pbr` (D2b-1): CpuPrim's — [base, emissive, metallic-roughness, occlusion, normal] images and the factors.
-struct GpuPrim { vb: wgpu::Buffer, ib: wgpu::Buffer, n: u32, local: [f32; 16], color: [f32; 4], image: Option<usize>, unlit: bool, slot: usize, maps: [Option<usize>; 5], pbr: [f32; 5] }
+struct GpuPrim { vb: wgpu::Buffer, ib: wgpu::Buffer, n: u32, local: [f32; 16], color: [f32; 4], image: Option<usize>, unlit: bool, slot: usize, maps: [Option<usize>; 5], pbr: [f32; 5], alpha: (u8, f32, bool) }
 /// `_held` (O5-2a): the shared buffers and textures (scenegpu.rs) the prims and views are of — held while drawn.
 struct GpuGlb { prims: Vec<GpuPrim>, texs: Vec<wgpu::TextureView>, _held: (Arc<crate::scenegpu::GlbBufs>, Vec<Arc<wgpu::Texture>>) }
 /// One PLACEMENT's per-primitive state: its own uniforms (its matrix, its content) and the bind group for
 /// the texture it currently wears. Per model, not per file — two placements of one file used to share a
 /// uniform buffer, so both drew wherever the last one was written.
-struct PrimInst { ub: wgpu::Buffer, bind: wgpu::BindGroup, key: (i32, u64) }
+/// D3b-1: `cull` — which faces this placement draws (CULL_* index) in the view and in a shadow map, and whether it is a
+/// MASK (cut out below its cutoff, in both) or BLEND (no shadow) material.
+struct PrimInst { ub: wgpu::Buffer, bind: wgpu::BindGroup, key: (i32, u64), cull: (usize, usize), mask: bool, blend: bool }
 struct PlaneGpu { ub: wgpu::Buffer, bind: wgpu::BindGroup, pic_gen: u64 }
 /// A projected source's depth map (one per model that projects with occlusion on).
 struct DepthMap { view: wgpu::TextureView, bind: wgpu::BindGroup, _cam: wgpu::Buffer, cam_bind: wgpu::BindGroup, depth: wgpu::TextureView, key: String }
@@ -1223,10 +1245,21 @@ fn room_env(gpu: &crate::Gpu) -> wgpu::Texture {
 const SAMPLES: u32 = 4;
 /// The Obj uniform (D2b-1): 256 bytes of matrices, colour, flags and projection, then pbr + emi.
 const OBJ_BYTES: u64 = 288;
-/// D2b-1: [metalness, roughness, emissive rgb] for what is not a glTF material. Rendered's stage floor is
-/// RenderedMode's MeshStandardMaterial (roughness 0.8, metalness 0); a picture is unlit (the values are never read).
-const MAT_FLOOR: [f32; 5] = [0.0, 0.8, 0.0, 0.0, 0.0];
-const MAT_NONE: [f32; 5] = [0.0, 1.0, 0.0, 0.0, 0.0];
+/// D2b-1: [metalness, roughness, emissive rgb, D3b-1: MASK cutoff (0 = none)] for what is not a glTF material.
+/// Rendered's stage floor is RenderedMode's MeshStandardMaterial (roughness 0.8, metalness 0); a picture is unlit (the
+/// values are never read).
+const MAT_FLOOR: [f32; 6] = [0.0, 0.8, 0.0, 0.0, 0.0, 0.0];
+const MAT_NONE: [f32; 6] = [0.0, 1.0, 0.0, 0.0, 0.0, 0.0];
+/// D3b-1: the faces a pipeline variant draws — wgpu bakes culling into the pipeline, so each mesh pipeline comes in
+/// three, indexed by these.
+const CULL_NONE: usize = 0;
+const CULL_BACK: usize = 1;
+const CULL_FRONT: usize = 2;
+fn cull_face(i: usize) -> Option<wgpu::Face> { [None, Some(wgpu::Face::Back), Some(wgpu::Face::Front)][i] }
+/// The determinant of a column-major matrix's upper 3 × 3 — negative for a mirrored placement.
+fn det3(m: &[f32; 16]) -> f32 {
+    m[0] * (m[5] * m[10] - m[9] * m[6]) - m[4] * (m[1] * m[10] - m[9] * m[2]) + m[8] * (m[1] * m[6] - m[5] * m[2])
+}
 /// D3a (plans/engine-d3-shadows.md; owner 2026-11-28: 64 shadowed heads, 4096² — 8 × 1024, 24 × 512, 32 × 256):
 /// the atlas, its slots and their tiles live in shadowslots.rs (D3a-3: which head gets which, and which are drawn).
 use crate::shadowslots::{tile as tile_of, ATLAS, SLOTS as SHADOW_SLOTS};
@@ -1386,15 +1419,16 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
     let ds = |write: bool| Some(wgpu::DepthStencilState { format: DEPTH, depth_write_enabled: Some(write), depth_compare: Some(wgpu::CompareFunction::LessEqual), stencil: Default::default(), bias: Default::default() });
     let ms = wgpu::MultisampleState { count: SAMPLES, mask: !0, alpha_to_coverage_enabled: false };
     let ms1 = wgpu::MultisampleState::default();   // D1: the deferred path draws single-sample (SMAA, not MSAA)
-    let mesh_pipe = d.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+    // D3b-1: [both faces, front only, back only] — a single-sided glTF material draws its front (CULL_BACK).
+    let mesh_pipes: [wgpu::RenderPipeline; 3] = std::array::from_fn(|c| d.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
         label: Some("mesh"), layout: Some(&mesh_pl),
         vertex: wgpu::VertexState { module: &module, entry_point: Some("vs_mesh"), compilation_options: Default::default(), buffers: &[Some(wgpu::VertexBufferLayout {
             array_stride: 32, step_mode: wgpu::VertexStepMode::Vertex,
             attributes: &wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x3, 2 => Float32x2] })] },
         fragment: Some(wgpu::FragmentState { module: &module, entry_point: Some("fs_mesh"), targets: &[Some(format.into())], compilation_options: Default::default() }),
-        primitive: wgpu::PrimitiveState { cull_mode: None, ..Default::default() },
+        primitive: wgpu::PrimitiveState { cull_mode: cull_face(c), ..Default::default() },
         depth_stencil: ds(true), multisample: ms, multiview_mask: None, cache: None,
-    });
+    }));
     let mk_led_pipe = |ms: wgpu::MultisampleState| d.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
         label: Some("leds"), layout: Some(&cam_pl),
         vertex: wgpu::VertexState { module: &module, entry_point: Some("vs_led"), compilation_options: Default::default(), buffers: &[
@@ -1476,15 +1510,15 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
         wgpu::BindGroupLayoutEntry { binding: 6, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Storage { read_only: true }, has_dynamic_offset: false, min_binding_size: None }, count: None },
         wgpu::BindGroupLayoutEntry { binding: 7, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Storage { read_only: true }, has_dynamic_offset: false, min_binding_size: None }, count: None },
     ] });
-    let gbuf_pipe = d.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+    let gbuf_pipes: [wgpu::RenderPipeline; 3] = std::array::from_fn(|c| d.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
         label: Some("gbuffer"), layout: Some(&mesh_pl),
         vertex: wgpu::VertexState { module: &module, entry_point: Some("vs_mesh"), compilation_options: Default::default(), buffers: &[Some(wgpu::VertexBufferLayout {
             array_stride: 32, step_mode: wgpu::VertexStepMode::Vertex,
             attributes: &wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x3, 2 => Float32x2] })] },
         fragment: Some(wgpu::FragmentState { module: &module, entry_point: Some("fs_gbuf"), targets: &[Some(GBUF.into()), Some(GBUF.into()), Some(GBUF.into())], compilation_options: Default::default() }),
-        primitive: wgpu::PrimitiveState { cull_mode: None, ..Default::default() },
+        primitive: wgpu::PrimitiveState { cull_mode: cull_face(c), ..Default::default() },
         depth_stencil: ds(true), multisample: ms1, multiview_mask: None, cache: None,
-    });
+    }));
     let light_module = d.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("view3d lighting"), source: wgpu::ShaderSource::Wgsl(deferred_wgsl().into()) });
     let light_pl = d.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: None, bind_group_layouts: &[Some(&cam_layout), Some(&gb_layout), Some(&depth_layout), Some(&light_layout)], immediate_size: 0 });
     let light_pipe = d.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
@@ -1523,15 +1557,31 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
     let cs_module = d.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("view3d clusters"), source: wgpu::ShaderSource::Wgsl(cluster_cs_wgsl().into()) });
     let cs_pl = d.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: None, bind_group_layouts: &[Some(&cs_layout)], immediate_size: 0 });
     let cluster_pipe = d.create_compute_pipeline(&wgpu::ComputePipelineDescriptor { label: Some("cluster build"), layout: Some(&cs_pl), module: &cs_module, entry_point: Some("cs_cluster"), compilation_options: Default::default(), cache: None });
-    let shadow_pipe = d.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+    let shadow_pipes: [wgpu::RenderPipeline; 3] = std::array::from_fn(|c| d.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
         label: Some("spot shadow"), layout: Some(&depth_pl),
         vertex: wgpu::VertexState { module: &module, entry_point: Some("vs_shadow"), compilation_options: Default::default(), buffers: &[Some(wgpu::VertexBufferLayout {
             array_stride: 32, step_mode: wgpu::VertexStepMode::Vertex, attributes: &wgpu::vertex_attr_array![0 => Float32x3] })] },
         fragment: None,
-        primitive: wgpu::PrimitiveState { cull_mode: None, ..Default::default() },
+        primitive: wgpu::PrimitiveState { cull_mode: cull_face(c), ..Default::default() },
         depth_stencil: Some(wgpu::DepthStencilState { format: DEPTH, depth_write_enabled: Some(true), depth_compare: Some(wgpu::CompareFunction::LessEqual), stencil: Default::default(), bias: Default::default() }),
         multisample: Default::default(), multiview_mask: None, cache: None,
-    });
+    }));
+    // D3b-1: a MASK mesh into a shadow map — the uv and a fragment stage that cuts it out. The offsets are written
+    // out: vertex_attr_array! packs its attributes back to back, which would read the uv (byte 24 of the venue's
+    // 32-byte vertex) from the normal at byte 12 (measured: every mask shadow came out wrong).
+    const SHADOW_MASK_V: [wgpu::VertexAttribute; 2] = [
+        wgpu::VertexAttribute { format: wgpu::VertexFormat::Float32x3, offset: 0, shader_location: 0 },
+        wgpu::VertexAttribute { format: wgpu::VertexFormat::Float32x2, offset: 24, shader_location: 2 },
+    ];
+    let shadow_mask_pipes: [wgpu::RenderPipeline; 3] = std::array::from_fn(|c| d.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: Some("spot shadow (mask)"), layout: Some(&depth_pl),
+        vertex: wgpu::VertexState { module: &module, entry_point: Some("vs_shadow_mask"), compilation_options: Default::default(), buffers: &[Some(wgpu::VertexBufferLayout {
+            array_stride: 32, step_mode: wgpu::VertexStepMode::Vertex, attributes: &SHADOW_MASK_V })] },
+        fragment: Some(wgpu::FragmentState { module: &module, entry_point: Some("fs_shadow_mask"), targets: &[], compilation_options: Default::default() }),
+        primitive: wgpu::PrimitiveState { cull_mode: cull_face(c), ..Default::default() },
+        depth_stencil: Some(wgpu::DepthStencilState { format: DEPTH, depth_write_enabled: Some(true), depth_compare: Some(wgpu::CompareFunction::LessEqual), stencil: Default::default(), bias: Default::default() }),
+        multisample: Default::default(), multiview_mask: None, cache: None,
+    }));
     // D3a-1: a tile cleared to the far plane (depth 1, compare Always) inside the tile's viewport — no groups at all.
     let empty_pl = d.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: None, bind_group_layouts: &[], immediate_size: 0 });
     let clear_far_pipe = d.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
@@ -1597,7 +1647,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
     let obj_bind = |ub: &wgpu::Buffer, view: &wgpu::TextureView| obj_bind_pbr(ub, view, &white_view, &white_view);
     // 288 bytes: the matrices, colour, flags and projection (256) + D2b-1's material block (pbr, emi).
     let obj_ub = || d.create_buffer(&wgpu::BufferDescriptor { label: Some("obj"), size: OBJ_BYTES, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
-    let write_obj_p = |ub: &wgpu::Buffer, m: &[f32; 16], color: [f32; 4], flags: [f32; 4], proj: Option<(&Proj, bool)>, mat: [f32; 5]| {
+    let write_obj_p = |ub: &wgpu::Buffer, m: &[f32; 16], color: [f32; 4], flags: [f32; 4], proj: Option<(&Proj, bool)>, mat: [f32; 6]| {
         let mut v = Vec::with_capacity(64);
         v.extend_from_slice(m); v.extend_from_slice(&normal_matrix(m)); v.extend_from_slice(&color); v.extend_from_slice(&flags);
         match proj {
@@ -1608,10 +1658,10 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
             }
             None => v.extend_from_slice(&[0.0; 24]),
         }
-        v.extend_from_slice(&[mat[0], mat[1], 0.0, 0.0, mat[2], mat[3], mat[4], 0.0]);
+        v.extend_from_slice(&[mat[0], mat[1], mat[5], 0.0, mat[2], mat[3], mat[4], 0.0]);
         gpu.queue.write_buffer(ub, 0, &bytes(&v));
     };
-    let write_obj = |ub: &wgpu::Buffer, m: &[f32; 16], color: [f32; 4], flags: [f32; 4], mat: [f32; 5]| write_obj_p(ub, m, color, flags, None, mat);
+    let write_obj = |ub: &wgpu::Buffer, m: &[f32; 16], color: [f32; 4], flags: [f32; 4], mat: [f32; 6]| write_obj_p(ub, m, color, flags, None, mat);
     // Every mesh draw binds a depth map; the ones that do not project bind this 1 × 1 stand-in.
     let mk_depth_bind = |view: &wgpu::TextureView| d.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: &depth_layout, entries: &[
         wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(view) }] });
@@ -1828,7 +1878,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                     let texs: Vec<wgpu::TextureView> = held.iter().map(|t| t.create_view(&Default::default())).collect();
                     let bufs = crate::scenegpu::bufs(&gpu, &l, false);
                     let prims = cpu.prims.iter().enumerate().map(|(i, p)| {
-                        GpuPrim { vb: bufs.vb[i].clone(), ib: bufs.ib[i].clone(), n: p.idx.len() as u32, local: p.local, color: p.color, image: p.image, unlit: p.unlit, slot: p.slot, maps: p.maps, pbr: p.pbr }
+                        GpuPrim { vb: bufs.vb[i].clone(), ib: bufs.ib[i].clone(), n: p.idx.len() as u32, local: p.local, color: p.color, image: p.image, unlit: p.unlit, slot: p.slot, maps: p.maps, pbr: p.pbr, alpha: p.alpha }
                     }).collect::<Vec<_>>();
                     eprintln!("artlux-engine: 3D view loaded {path} ({} meshes)", prims.iter().map(|p: &GpuPrim| p.slot + 1).max().unwrap_or(0));
                     // Placements of this file built before it loaded (none) or against an older load: rebuild.
@@ -2105,7 +2155,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                 let mm = drag.as_ref().filter(|d| d.ids.contains(&m.id)).map_or(m.matrix, |d| mul(&d.matrix(), &m.matrix));
                 match &m.kind {
                     ModelKind::Glb(path) => if let Some(Some(g)) = glbs.get(path) {
-                        let list = insts.entry(m.id.clone()).or_insert_with(|| g.prims.iter().map(|_| { let ub = obj_ub(); let bind = obj_bind(&ub, &white_view); PrimInst { ub, bind, key: (i32::MIN, 0) } }).collect());
+                        let list = insts.entry(m.id.clone()).or_insert_with(|| g.prims.iter().map(|_| { let ub = obj_ub(); let bind = obj_bind(&ub, &white_view); PrimInst { ub, bind, key: (i32::MIN, 0), cull: (CULL_NONE, CULL_NONE), mask: false, blend: false } }).collect());
                         for (p, inst) in g.prims.iter().zip(list.iter_mut()) {
                             let world = mul(&mm, &p.local);
                             // Which source this mesh shows (the editor's choice), or its own material.
@@ -2120,7 +2170,16 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                                         let map = |k: usize| p.maps[k].and_then(|i| g.texs.get(i)).unwrap_or(&white_view);
                                         inst.bind = obj_bind_pbr(&inst.ub, p.image.and_then(|i| g.texs.get(i)).unwrap_or(&white_view), map(2), map(1));
                                     }
-                                    write_obj(&inst.ub, &world, p.color, [p.image.is_some() as u32 as f32, p.unlit as u32 as f32, 1.0, 0.0], p.pbr);
+                                    // D3b-1: three's FrontSide for a single-sided material, its SHADOW from the back faces
+                                    // (Renderer's _shadowSide: Front → Back); a mirrored placement (negative determinant)
+                                    // turns its faces over, as three's frontFaceCW does.
+                                    let (mode, cutoff, double) = p.alpha;
+                                    let flip = det3(&world) < 0.0;
+                                    inst.cull = if double { (CULL_NONE, CULL_NONE) } else if flip { (CULL_FRONT, CULL_BACK) } else { (CULL_BACK, CULL_FRONT) };
+                                    inst.mask = mode == 1;
+                                    inst.blend = mode == 2;
+                                    write_obj(&inst.ub, &world, p.color, [p.image.is_some() as u32 as f32, p.unlit as u32 as f32, 1.0, 0.0],
+                                        [p.pbr[0], p.pbr[1], p.pbr[2], p.pbr[3], p.pbr[4], if inst.mask { cutoff } else { 0.0 }]);
                                 }
                                 Some((k, s)) => {
                                     let gen = s.surface.as_deref().and_then(|sid| ensure_pic(&gpu, &mut plane_tex, &pics, sid));
@@ -2135,6 +2194,9 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                                     // no picture → the editor's #161616 stand-in (linear 0.008).
                                     let color = if has { [1.0; 4] } else { [0.008, 0.008, 0.008, 1.0] };
                                     let proj = s.proj.as_ref().map(|pj| (pj, pj.occlude && depths.contains_key(&m.id)));
+                                    inst.cull = (CULL_NONE, CULL_NONE);
+                                    inst.mask = false;
+                                    inst.blend = false;
                                     write_obj_p(&inst.ub, &world, color, [has as u32 as f32, 1.0, 1.0, 0.0], proj, MAT_NONE);
                                 }
                             }
@@ -2219,13 +2281,14 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                     pass.set_scissor_rect(tx, ty, ts, ts);
                     pass.set_pipeline(&clear_far_pipe);
                     pass.draw(0..3, 0..1);
-                    pass.set_pipeline(&shadow_pipe);
                     pass.set_bind_group(0, &shadow_cams[k].1, &[]);
                     for m in &sc.models {
                         if let ModelKind::Glb(path) = &m.kind {
                             if let (Some(Some(g)), Some(list)) = (glbs.get(path), insts.get(&m.id)) {
                                 for (p, inst) in g.prims.iter().zip(list) {
-                                    if p.unlit || inst.key.0 >= 0 { continue; }
+                                    // D3b-1: glass (BLEND) casts no shadow — RenderedMode's "transparent → no cast".
+                                    if p.unlit || inst.key.0 >= 0 || inst.blend { continue; }
+                                    pass.set_pipeline(if inst.mask { &shadow_mask_pipes[inst.cull.1] } else { &shadow_pipes[inst.cull.1] });
                                     pass.set_bind_group(1, &inst.bind, &[]);
                                     pass.set_vertex_buffer(0, p.vb.slice(..));
                                     pass.set_index_buffer(p.ib.slice(..), wgpu::IndexFormat::Uint32);
@@ -2294,7 +2357,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
             // The OPAQUE geometry — Rendered's floor, the venue models and screens, the housings — under the mesh layout
             // (whichever of fs_mesh / fs_gbuf the pass set), and everything ELSE drawn over it: the LEDs, the beams, the
             // lines, the labels, the gizmo — with the pipelines of the pass's sample count (`pp`).
-            let draw_opaque = |pass: &mut wgpu::RenderPass<'_>, house: &wgpu::RenderPipeline| {
+            let draw_opaque = |pass: &mut wgpu::RenderPass<'_>, house: &wgpu::RenderPipeline, meshes: &[wgpu::RenderPipeline; 3]| {
             // Rendered's floor, under everything.
             if look.rendered {
                 pass.set_bind_group(1, &floor_bind, &[]);
@@ -2308,11 +2371,14 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                         ModelKind::Glb(path) => if let (Some(Some(g)), Some(list)) = (glbs.get(path), insts.get(&m.id)) {
                             pass.set_bind_group(2, depths.get(&m.id).map_or(&no_depth_bind, |dm| &dm.bind), &[]);
                             for (p, inst) in g.prims.iter().zip(list) {
+                                // D3b-1: the faces its material draws (a single-sided glTF material: the front).
+                                pass.set_pipeline(&meshes[inst.cull.0]);
                                 pass.set_bind_group(1, &inst.bind, &[]);
                                 pass.set_vertex_buffer(0, p.vb.slice(..));
                                 pass.set_index_buffer(p.ib.slice(..), wgpu::IndexFormat::Uint32);
                                 pass.draw_indexed(0..p.n, 0, 0..1);
                             }
+                            pass.set_pipeline(&meshes[CULL_NONE]);
                             pass.set_bind_group(2, &no_depth_bind, &[]);
                         },
                         ModelKind::Plane { .. } => if let Some(pg) = planes.get(&m.id) {
@@ -2390,10 +2456,10 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                         ..Default::default()
                     });
                     pass.set_bind_group(0, &cam_bind, &[]);
-                    pass.set_pipeline(&gbuf_pipe);
+                    pass.set_pipeline(&gbuf_pipes[CULL_NONE]);
                     pass.set_bind_group(2, &no_depth_bind, &[]);
                     pass.set_bind_group(3, &light_bind, &[]);
-                    draw_opaque(&mut pass, &house_gbuf_pipe);
+                    draw_opaque(&mut pass, &house_gbuf_pipe, &gbuf_pipes);
                 }
                 if let Some(t) = gt.as_mut() { t.mark(&mut enc, "gpu.gbuffer"); }
                 // D2a-2: each cluster's spot list, for the lighting pass below (one thread per cluster).
@@ -2444,10 +2510,10 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                     ..Default::default()
                 });
                 pass.set_bind_group(0, &cam_bind, &[]);
-                pass.set_pipeline(&mesh_pipe);
+                pass.set_pipeline(&mesh_pipes[CULL_NONE]);
                 pass.set_bind_group(2, &no_depth_bind, &[]);
                 pass.set_bind_group(3, &light_bind, &[]);
-                draw_opaque(&mut pass, &house_pipe);
+                draw_opaque(&mut pass, &house_pipe, &mesh_pipes);
                 draw_rest(&mut pass, (&led_pipe, &beam_pipe, &flat_line_pipe, &label_pipe, &handle_pipe, false));
                 drop(pass);
                 if let Some(t) = gt.as_mut() { t.mark(&mut enc, "gpu.scene"); }

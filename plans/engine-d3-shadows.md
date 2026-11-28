@@ -1,6 +1,6 @@
 # D3 — shadows for many heads, and glass, in the engine's 3D view (design, for the owner's review)
 
-**Status:** design, 2026-11-28 — **decided by the owner the same day** (below). D3a-1 pushed (`9c48995`), D3a-2 (`ba10582`); D3a-3 built — D3a's exit met. Parent plan:
+**Status:** design, 2026-11-28 — **decided by the owner the same day** (below). D3a-1 pushed (`9c48995`), D3a-2 (`ba10582`); D3a-3 (`35965ea`) — D3a done; D3b-1 built. Parent plan:
 [engine-optimisation-and-deferred-3d.md](engine-optimisation-and-deferred-3d.md) §4.5 (D3 row: *shadow atlas: top-N by
 importance, static casters cached, round-robin updates when many heads move; transparents (BLEND) forward over the
 clusters; `doubleSided` / `alphaMode` honoured* — exit: *`test:engine-shadows` re-based; a glTF with BLEND glass
@@ -221,3 +221,26 @@ tiles — the same pictures as today. Shaded has no shadows (unchanged).
 > unshadowed, as decided. Guarded: the budget (4096², 64, the three classes), "top 8 always, 8 others a frame", a
 > head reads only its own drawn map, a tile projected with its drawn camera, the editor's 1024 as the top class, O2-5
 > (mutation-probed: 64 a frame; a slot named before it is drawn).
+
+### D3b steps (owner: "go", 2026-11-28, after D3a)
+
+| Step | What | Done when |
+|---|---|---|
+| **D3b-1** | `alphaMode` / `alphaCutoff` / `doubleSided` read; single-sided faces culled (shadow from the back faces), MASK cut out in view and shadow, BLEND not a caster | `test:engine-faces`; everything else identical |
+| **D3b-2** | BLEND drawn forward after the lighting pass, sorted, lit by the clusters | the parity capture against the editor (glass, cut-out, single-sided) |
+
+> **D3b-1 built (2026-11-28).** `CpuPrim.alpha` = (alphaMode, alphaCutoff — 0.5 by default, doubleSided). A placement
+> wearing its own material takes three's rule: single-sided → the view culls BACK faces and the shadow pass FRONT
+> ones (`_shadowSide`), both turned over when the placement is mirrored (negative determinant, three's
+> `frontFaceCW`); content-wearing meshes, planes and the floor stay double-sided. Each mesh pipeline (forward, G-buffer,
+> shadow) comes in three cull variants. MASK: `obj.pbr.z` carries the cutoff, `material()` discards below it, and a
+> mask shadow pipeline (`vs_shadow_mask` / `fs_shadow_mask`) cuts the shadow too — its uv read at byte 24 with
+> explicit offsets (`vertex_attr_array!` packs attributes back to back: the first build read the normal and drew
+> solid shadows). BLEND: no shadow caster (RenderedMode), still drawn opaque until D3b-2.
+> **New `test:engine-faces`:** a double-sided MASK quad with a 2 × 2 alpha checker under a head — its floor shadow
+> 6–7 under the opaque quadrants, 114–119 through the holes; two single-sided glowing panels — facing the camera 161,
+> facing away 7 (culled). The D3a-3 binary: shadow solid (7 / 6 everywhere), the far panel 161 — both FAIL.
+> **Unchanged:** shadows 132.8 (its box is single-sided: the shadow now from its back faces, same ring), AO 223.1,
+> many-lights, many-shadows 24/24, specular, beams; lighting / multi-projector examples within 2 levels (the example
+> venues are all double-sided, opaque); the car against the editor, heads dark, every patch as at D2b-3 (it is
+> double-sided). Guarded (mutation-probed: the uv offset back to 12).

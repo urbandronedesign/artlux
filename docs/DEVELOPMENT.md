@@ -192,6 +192,9 @@ among the heads whose cone can be in view — in tiles of 1024 (8), 512 (24), 25
 frame they change, the others round-robin, at most 8 a frame (a waiting tile is read with the camera it was drawn
 with, so its shadow trails, never breaks). Stats: `v.shadow.map` counts maps drawn, `v.shadow.wait` the round-robin's
 backlog. `node scripts/test-engine-many-shadows.cjs --packaged <exe>` — 24 heads each over a box, all 24 shadowed.
+glTF faces and cut-outs (D3b-1): `doubleSided` false culls back faces in the view and draws the shadow from the back
+faces (three's `_shadowSide`), turned over for a mirrored placement; `alphaMode` MASK cuts out below `alphaCutoff`
+in the view and the shadow; BLEND casts no shadow. `node scripts/test-engine-faces.cjs --packaged <exe>`.
 Diagnostics: `ARTLUX_VIEW3D_SHADOWS=0` lights the spots without shadow maps (what shadows cost — the plan's 📏
 note); `ARTLUX_VIEW3D_BEAMS=0` draws no haze volumes (the floor's light alone); `ARTLUX_VIEW3D_GB=clusters` shows
 spots per cluster as a heat map; `ARTLUX_VIEW3D_RENDER_SCALE=2` draws the scene at 2× the window (4K work from a
