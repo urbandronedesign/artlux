@@ -10553,6 +10553,33 @@ check(
 );
 
 check(
+  'the 3D view carries the editor\'s MeshStandard material (metalness, roughness, emissive) to the lighting',
+  'D2b-1 (plans/engine-d2-many-lights.md, 2026-11-28): the engine read a glTF\'s base colour and nothing else, so a ' +
+  'metal venue looked like chalk next to the editor\'s MeshStandardMaterial. The factors and the metallic-roughness / ' +
+  'emissive maps now ride the object uniform into the G-buffer\'s spare channels (GB0.a metalness, GB1.w roughness, ' +
+  'GB2.rgb emitted light). The uniform is sized by hand on the Rust side: a field added to the WGSL Obj without ' +
+  'OBJ_BYTES growing reads past the buffer (a validation error, a black view); the housings and the stage floor carry ' +
+  'the editor\'s own values (MoverBodies roughness 0.7 / metalness 0.15, RenderedMode\'s floor 0.8 / 0).',
+  () => {
+    const problems = [];
+    const v = raw('engine/artlux-engine/src/view3d.rs');
+    const obj = /struct Obj \{([^}]*)\};/.exec(v);
+    const bytes = /const OBJ_BYTES: u64 = (\d+);/.exec(v);
+    if (!obj || !bytes) problems.push('no WGSL Obj struct or no OBJ_BYTES');
+    else {
+      const size = (obj[1].match(/mat4x4<f32>/g) || []).length * 64 + (obj[1].match(/vec4<f32>/g) || []).length * 16;
+      if (size !== +bytes[1]) problems.push(`the WGSL Obj is ${size} bytes, OBJ_BYTES says ${bytes[1]}`);
+    }
+    if (!/size: OBJ_BYTES, usage: wgpu::BufferUsages::UNIFORM/.test(v)) problems.push('the object uniform is no longer sized by OBJ_BYTES');
+    if (!/pbr: \[pbr\.metallic_factor\(\), pbr\.roughness_factor\(\), em\[0\], em\[1\], em\[2\]\]/.test(v)) problems.push('load_glb no longer reads the metallic / roughness / emissive factors');
+    if (!/o\.albedo = vec4<f32>\(m\.base, m\.metal\); o\.normal = vec4<f32>\(m\.n, m\.rough\); o\.emis = vec4<f32>\(m\.emis, 0\.0\);/.test(v)) problems.push('the G-buffer no longer carries metalness / roughness / emission');
+    if (!/fn house_mat\(i: HOut, front: bool\) -> Mat \{ return Mat\(i\.c, facing\(i\.n, front\), false, 0\.15, rough_of\(0\.7, /.test(v)) problems.push('the housings are no longer the editor\'s mover body (0.7 / 0.15)');
+    if (!/const MAT_FLOOR: \[f32; 5\] = \[0\.0, 0\.8, /.test(v)) problems.push('the stage floor is no longer RenderedMode\'s (roughness 0.8, metalness 0)');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
   'GPU timestamps (D2a-0) are asked of the device ONLY while measuring, and never make a thread wait',
   'D2a-0 (plans/engine-d2-many-lights.md, 2026-11-28): the engine had no GPU time per pass — nvidia-smi\'s machine load ' +
   'cannot tell the lighting pass from the shadow maps (the first measurement found the shadow maps, not lighting, ' +

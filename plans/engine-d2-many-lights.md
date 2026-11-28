@@ -124,6 +124,38 @@ Each step is one commit, its own test numbers, its guard.
 - **Exit:** a parity capture against the **editor's** Rendered on the lighting example at ≤ 8 heads (the editor is
   the reference for anything it can show), within a tolerance the owner signs off; Shaded untouched.
 
+### D2b steps (owner signed off D2a, 2026-11-28: "go")
+
+The reference is three **r184**'s WebGPU path — what the editor actually runs — read from `node_modules/three/src`:
+`PhysicalLightingModel` (direct: `BRDF_GGX_Multiscatter` — GGX + Smith-correlated + Schlick, plus a DFG-LUT energy
+term; indirect: Fdez-Agüera multiscattering, dielectric and metallic mixed by metalness), `MeshStandardNodeMaterial`
+(F0 0.04 / `mix(0.04, albedo, metalness)` for direct; `getRoughness` = max(r, 0.0525) + the normal's screen derivative,
+capped at 1), `EnvironmentNode` (radiance along the reflection bent toward the normal by roughness⁴, irradiance along
+the normal at level 1 × π, both × `environmentIntensity`), `PMREMUtils.textureCubeUV` (the cube-UV atlas, its
+roughness → mip table, y negated by `PMREMNode`).
+
+| Step | What | Done when |
+|---|---|---|
+| **D2b-1** | the material reaches the lighting: metallic / roughness / emissive factors + the metallic-roughness and emissive maps on the object uniform, into GB0.a / GB1.w / GB2.rgb; housings and floor get the editor's values. BRDF unchanged | captures identical (no example has emission); every engine test unchanged |
+| **D2b-2** | three's direct BRDF for the spots (Rendered only — Shaded keeps its Lambert), one text for forward and deferred | a shiny surface shows a highlight under a head; Shaded identical |
+| **D2b-3** | the environment: three's own prefiltered RoomEnvironment (`scripts/gen-room-env.cjs` → `assets/room-env.png`, half-float bits in a 16-bit PNG, 554 KB — the SMAA-texture precedent, never a re-implementation of the generator), sampled as `textureCubeUV` does, × 0.08, replacing Rendered's flat 0.05 fill | the parity capture against the editor |
+
+> **D2b-1 built (2026-11-28).** `CpuPrim.pbr` carries glTF's `metallicFactor`, `roughnessFactor` and
+> `emissiveFactor`; the object uniform grew 256 → 288 bytes (`pbr`, `emi`) and the object group two textures (the
+> metallic-roughness and emissive maps — white where a mesh has none, so the factor × the texel is the factor, which
+> is what three's "multiply only where a map exists" gives). `material()` returns metalness, roughness (`rough_of`:
+> three's `getRoughness`, its derivative taken on the world-space normal — Cam has no view matrix; the term is zero
+> on a flat face) and emission; the G-buffer stores them in its spare channels; emission is added after lighting in
+> both paths (the only visible change, and only on an emissive glTF — none of the examples). Housings: MoverBodies'
+> roughness 0.7 / metalness 0.15; the stage floor: RenderedMode's 0.8 / 0. The BRDF is still Lambert, so nothing
+> reads metalness / roughness yet.
+> **Measured:** the lighting / multi-projector examples identical to D2a-3 (0.00 % of pixels > 8 levels);
+> interactive-show 0.03 %, all on its animated video screen (the heat map is speckle on the picture, none on the
+> geometry); shadows 131.4 and AO unchanged, beams / view-place / many-lights (24/24, forward 8) pass; the 694 k-
+> triangle bench venue — the one glTF here with a metallic-roughness map — loads and draws with no validation error.
+> Guarded: the WGSL `Obj` size against `OBJ_BYTES`, the factors read, the G-buffer channels, the housing and floor
+> values (mutation-probed: `OBJ_BYTES` back to 256 trips it).
+
 ## Risks
 
 - **R-a Look drift below 9 heads in D2a.** Guarded by identical captures at every step; the forward path and the
