@@ -1941,6 +1941,9 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
     let mut ao1 = crate::ao::Ao::new(d, false);   // D1: over the G-buffer's single-sample depth
     // D1-2: the deferred path's anti-aliasing — the editor's SMAA, after the tone map (smaa.rs).
     let mut smaa = deferred_on().then(|| crate::smaa::Smaa::new(d, &gpu.queue, surf_format));
+    // R3-1: the deferred frame's motion vectors (and jitter) — what DLSS reads (motion.rs).
+    let mut motion = deferred_on().then(|| crate::motion::Motion::new(d));
+    let mut motion_ran = false;
     // D2a-0: the GPU's own time per pass (gputime.rs) — only with ARTLUX_ENGINE_STATS=1 on an adapter that has it.
     let mut gt = crate::gputime::GpuTimer::new(&gpu);
     let mut depth_gen = 0usize;
@@ -2757,7 +2760,13 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
             cu.extend_from_slice(&p.vp); cu.extend_from_slice(&[p.eye[0], p.eye[1], p.eye[2], p.rect.2 as f32]); cu.extend_from_slice(&[p.px, look.haze, look.rendered as u32 as f32, p.rect.3 as f32]);
             cu
         };
-        let cu = cam_u(main);
+        let mut cu = cam_u(main);
+        // R3-1: the Rendered frame's JITTER (motion.rs) — the camera it is drawn with offset by a sub-pixel amount; the
+        // unjittered `vp` stays the reference (motion vectors, clusters, AO). Deferred Rendered, one view only.
+        let jitter_px = (look.rendered && !four && deferred_on() && crate::motion::jitter_env())
+            .then(|| crate::motion::jitter(motion.as_ref().map_or(0, |m| m.frame)));
+        let vp_j = jitter_px.map_or(vp, |j| crate::motion::jittered(&vp, j, rsize.0, rsize.1));
+        cu[..16].copy_from_slice(&vp_j);
 
         // The beams, from this tick's resolved states.
         // The selected model's outline: the twelve edges of its world bounds, in the accent.
@@ -3058,7 +3067,8 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
         gpu.queue.write_buffer(&cam_buf, 0, &bytes(&cu));
         if four { for (k, p) in panes.iter().enumerate() { gpu.queue.write_buffer(&pane_cam[k].0, 0, &bytes(&cam_u(p))); } }
         if defer.is_some() {
-            gpu.queue.write_buffer(&inv_vp_buf, 0, &bytes(&invert(&vp)));
+            // R3-1: the lighting rebuilds world points through the camera the G-buffer was drawn with (jittered).
+            gpu.queue.write_buffer(&inv_vp_buf, 0, &bytes(&invert(&vp_j)));
             // D2a-2: the clusters' frame — the camera the grid is cut from, its depth range, the target, the spots.
             let (near, far) = (0.03f32, 4000.0f32);
             let mut cl = view_m.to_vec();
@@ -3541,6 +3551,12 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                     draw_opaque(&mut pass, &house_gbuf_pipe, &gbuf_pipes);
                 }
                 if let Some(t) = gt.as_mut() { t.mark(&mut enc, "gpu.gbuffer"); }
+                // R3-1: the motion vectors, from the G-buffer's depth (no history after a frame without them: a reset).
+                if let Some(mo) = motion.as_mut() {
+                    if !motion_ran { mo.reset(); }
+                    mo.run(d, &gpu.queue, &mut enc, &df.depth, &vp_j, &vp, rsize.0, rsize.1);
+                    motion_ran = true;
+                }
                 // D2a-2: each cluster's spot list, for the lighting pass below (one thread per cluster).
                 gpu.queue.write_buffer(&over_buf, 0, &0u32.to_le_bytes());
                 {
@@ -3694,6 +3710,9 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
         }
         if let Some(t) = gt.as_mut() { t.end(&mut enc); }
         gpu.queue.submit([enc.finish()]);
+        // R3-1: a frame drawn without the deferred path leaves the vectors without history; the probe reads its texel back.
+        if !(look.rendered && deferred_on() && !four) { motion_ran = false; }
+        if let Some(mo) = motion.as_mut() { mo.after_submit(); }
         if let Some(t) = gt.as_mut() { t.after_submit(d); }
         // D2a-3: the overflow count, when one was copied — mapped, then read a frame or more later, logged on change.
         {

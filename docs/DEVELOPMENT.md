@@ -248,6 +248,10 @@ ray from the eye hits the surface the raster drew (red: elsewhere, blue: nothing
 `node scripts/test-engine-rt.cjs --packaged <exe>`. Ray-traced shadows (R1-3): with rays every lit head is shadowed by a
 shadow ray (no atlas, no 64-head cap; casters only — not screens, projected content or glass); `ARTLUX_VIEW3D_RT=0` brings
 the atlas back. `node scripts/test-engine-many-shadows.cjs --packaged <exe> --grid 10x10` (100 heads).
+Motion vectors and jitter (R3-1, `motion.rs`, for DLSS): each deferred Rendered frame writes RG16F vectors (render
+pixels, previous − current, from the unjittered cameras) by depth reprojection; `ARTLUX_VIEW3D_JITTER=1` turns the
+Halton (2, 3) camera jitter on (DLSS will); `ARTLUX_VIEW3D_MV_PROBE=x,y` logs one pixel's vector.
+`node scripts/test-engine-motion.cjs --packaged <exe>`.
 
 **The editor's film preview from the engine** (engine `preview.rs`, main `enginePreview.ts`, the SDK's
 `createEnginePreviews` used by `plugins/hap` and `plugins/mp4`; protocol in preview.rs): while the engine owns the wire (or

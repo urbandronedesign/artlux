@@ -9621,6 +9621,26 @@ check(
 );
 
 check(
+  'the motion vectors are previous − current in render pixels, from the UNJITTERED cameras (R3-1)',
+  'R3-1 (plans/engine-r-pathtracing-dlss.md, engine motion.rs): DLSS reads motion vectors whose convention must match ' +
+  'what Streamline is told — render pixels, previous − current, no jitter (motionVectorsJittered false), jitter handed ' +
+  'over separately. Each pixel\'s world point is rebuilt through the JITTERED camera (the one the depth was drawn with) ' +
+  'and projected through this and the last frame\'s UNJITTERED cameras; the lighting rebuilds through the jittered one ' +
+  'too. test:engine-motion: a 0.4 m pan, the probe within one half-float step of the computed move, jitter on or off ' +
+  '(mutation-probed: vectors from the jittered camera fail it).',
+  () => {
+    const problems = [];
+    const V = read('engine/artlux-engine/src/view3d.rs');
+    const M = read('engine/artlux-engine/src/motion.rs');
+    if (!/mo\.run\(d, &gpu\.queue, &mut enc, &df\.depth, &vp_j, &vp, rsize\.0, rsize\.1\);/.test(V)) problems.push('the vectors are no longer made from the jittered depth and the unjittered cameras');
+    if (!/gpu\.queue\.write_buffer\(&inv_vp_buf, 0, &bytes\(&invert\(&vp_j\)\)\);/.test(V)) problems.push('the lighting no longer rebuilds world points through the jittered camera');
+    if (!/let cur = to_px\(m\.vp \* w\);\s*let prev = to_px\(m\.vp_prev \* w\);\s*textureStore\(mv_out, vec2<i32>\(g\.xy\), vec4<f32>\(prev - cur, 0\.0, 0\.0\)\);/.test(M)) problems.push('the vectors are no longer previous − current in pixels');
+    if (!/self\.prev_vp = None;   \/\/ a new size: no history/.test(M)) problems.push('a resize no longer resets the history');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
   'with rays every lit head is shadowed by a shadow ray, through casters only — no 64-tile cap (R1-3)',
   'R1-3 (plans/engine-r-pathtracing-dlss.md): on a ray-tracing device spot_shadow traces a ray from the surface (or the ' +
   'haze cell) to the head, for EVERY spot — the atlas held 64 (test:engine-many-shadows --grid 10x10: 64 of 100 with it, ' +

@@ -109,6 +109,7 @@
     "test:engine-led-light": "node scripts/test-engine-led-light.cjs",
     "test:engine-preview": "node scripts/test-engine-preview.cjs",
     "test:engine-rt": "node scripts/test-engine-rt.cjs",
+    "test:engine-motion": "node scripts/test-engine-motion.cjs",
     "gen:gobos": "node scripts/gen-gobos.cjs",
     "test:fade-over-lane-wire": "node scripts/test-fade-over-lane-wire.cjs",
     "test:showctl": "node scripts/test-show-control.cjs",

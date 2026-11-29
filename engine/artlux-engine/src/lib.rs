@@ -72,6 +72,7 @@ pub mod share;
 #[cfg(windows)]
 pub mod preview;
 pub mod rt;
+pub mod motion;
 #[cfg(windows)]
 pub mod spout;
 

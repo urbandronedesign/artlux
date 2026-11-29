@@ -199,3 +199,36 @@ the existing scene tests (shadows, haze, gobos, projector/LED lights) re-based, 
 > scene on the atlas, logged, until **R1-3b** gives the shadow ray an any-hit alpha test (the material's texture and UVs
 > reachable from the ray query). Guarded.
 > **R1 done.** Next R3: DLSS Super Resolution / DLAA (motion vectors, Streamline on D3D12).
+
+> **Screens stop the light (2026-11-29, `1a2dbfd`; the owner: "the beams of the lights go through the screens").** Both
+> the rays and the atlas skipped pictures — the editor's rule (its MeshBasic screens cast nothing). Now every solid mesh
+> casts, screens and projected content too; only glass lets light through. test:engine-shadows `--screen`.
+
+> ✅ **DLSS 4.5 (owner, 2026-11-29: "can you implement DLSS 4.5" — "OK GO").** The SDK the owner downloaded is Streamline
+> 2.14.16: DLSS Super Resolution with the 4.5 transformer presets (K for DLAA / Quality, M Performance, L Ultra
+> Performance), Ray Reconstruction (preset F), frame generation (not used: latency); it has NO `sl.dlss_nr` (DLSS 5),
+> though its changelog names it. R3 is: R3-1 motion vectors + jitter → R3-2 Streamline on the engine's D3D12 device, DLAA
+> in SMAA's place → R3-3 Super Resolution (the scene at the render size, bloom / tone map / window at the output) → R3-4
+> packaging, guards, docs.
+>
+> **R3-1 done (2026-11-29) — motion vectors and jitter.** `motion.rs`: a compute pass after the G-buffer rebuilds each
+> pixel's world point from depth through the JITTERED camera and projects it through this and the last frame's
+> UNJITTERED cameras — RG16F, render pixels, previous − current (Streamline: `motionVectorsJittered` false, `mvecScale`
+> 1 / size); no history after a resize or a frame without the deferred path (a reset). Halton (2, 3) jitter on the
+> Rendered camera (`ARTLUX_VIEW3D_JITTER=1` until DLSS turns it on); the lighting rebuilds through the jittered camera.
+> Covers all camera motion (venue, floor, screens, LEDs, haze); a turning housing or a dragged model's own motion is not
+> in the vectors yet (a known gap). **test:engine-motion** (new): a 0.4 m pan — the probe 60.375 px against 60.410
+> computed (one half-float step), the same with the jitter on, zero on the next still frame; the mutant (vectors from the
+> jittered camera) fails 3 checks. Guarded.
+
+> **R3-2's route changes: NGX, not Streamline (2026-11-29, found reading the SDK).** Streamline needs its
+> `presentCommon()` run every frame — with manual hooking by wrapping the app's DXGI swap chain (`slUpgradeInterface`) and
+> presenting through the wrapper ("failing to invoke `presentCommon()` will lead to incorrect behavior and memory
+> growth"). The engine's swap chain is wgpu's own, created and presented inside wgpu-hal: there is no wrapper to present
+> through. DLSS's own API, **NGX** — which Streamline is built on, shipped in the same package
+> (`external/ngx-sdk`: headers + `nvsdk_ngx_d.lib`) — has no present hook at all: init on the D3D12 device
+> (`NVSDK_NGX_D3D12_Init_with_ProjectID`, extern "C"), create the DLSS feature, evaluate it on a command list with the
+> parameters set through its C functions (`NVSDK_NGX_Parameter_Set*`). The same DLSS 4.5 presets (K / L / M) and, for R4,
+> Ray Reconstruction (`dlssd`). **DLSS 5 (`sl.dlss_nr`) exists only as a Streamline plugin** — R5 meets the present hook
+> again (a decision for then: present through our own DXGI swap chain for the 3D window, or a Streamline build path).
+> The NGX lib is linked behind a cargo feature (`dlss`, like `ndi`): an engine built without the SDK draws with SMAA.
