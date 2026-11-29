@@ -174,3 +174,13 @@ the existing scene tests (shadows, haze, gobos, projector/LED lights) re-based, 
 > engine suite passes on it (shadows, AO, faces, many-lights, many-shadows, specular, shaded, four views, beams, gobo,
 > haze, projector-light, led-light, view-place, hold, preview, video-frame-clock, native-projectors plain / windowed /
 > calibrated / hold, takeover). Guarded. Next R1-2: acceleration structures.
+
+> **R1-2 done (2026-11-29) — the scene for rays.** `rt.rs`: a BLAS per venue primitive (built once, from scenegpu's
+> buffers — BLAS_INPUT on a ray-tracing device) and one for the unit quad (every screen, Rendered's 400 m floor); a TLAS
+> (up to 65 536 placements) filled from the SAME placements loop that writes the draw matrices and built at the start of
+> each frame's encoder. Bound as `acceleration_structure` (lights group, binding 16) only on a ray-tracing device; the
+> lighting module opens with `enable wgpu_ray_query;` there, a stub elsewhere. **test:engine-rt** (new,
+> `ARTLUX_VIEW3D_GB=rt`): three cubes (turned, stretched) on the floor — 90 % of the window green (the ray's first hit
+> is the surface the raster drew), 1 red + 9 blue pixels of 876 619; with the instance matrix transposed (mutation) 88 %
+> wrong; with `ARTLUX_VIEW3D_RT=0` magenta (no rays) — both fail it. Guarded. Next R1-3: the heads' housings in the TLAS,
+> ray-traced shadows for every lit head, the haze's visibility.

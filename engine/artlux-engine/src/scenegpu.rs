@@ -86,14 +86,16 @@ pub fn bufs(gpu: &crate::Gpu, l: &Loaded, flip_v: bool) -> Arc<GlbBufs> {
     if let Some(b) = g.iter().find(|e| &e.0 == d && e.1 == l.key && e.2 == flip_v).and_then(|e| e.3.upgrade()) { return b; }
     let f32s = |v: &[f32]| v.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<u8>>();
     let mut b = GlbBufs { vb: Vec::new(), ib: Vec::new(), ex: Vec::new() };
+    // R1-2: on a ray-tracing device the 3D view builds its BLASes from these very buffers (rt.rs).
+    let rt = if gpu.has_rt() { wgpu::BufferUsages::BLAS_INPUT } else { wgpu::BufferUsages::empty() };
     for p in &l.cpu.prims {
         let vb = if flip_v {
             let mut v = p.verts.clone();
             for k in (0..v.len()).step_by(8) { v[k + 7] = 1.0 - v[k + 7]; }
             f32s(&v)
         } else { f32s(&p.verts) };
-        b.vb.push(d.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some(if flip_v { "venue vb (calib)" } else { "venue vb (view)" }), contents: &vb, usage: wgpu::BufferUsages::VERTEX }));
-        b.ib.push(d.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("venue ib"), contents: &p.idx.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<u8>>(), usage: wgpu::BufferUsages::INDEX }));
+        b.vb.push(d.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some(if flip_v { "venue vb (calib)" } else { "venue vb (view)" }), contents: &vb, usage: wgpu::BufferUsages::VERTEX | rt }));
+        b.ib.push(d.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("venue ib"), contents: &p.idx.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<u8>>(), usage: wgpu::BufferUsages::INDEX | rt }));
         if flip_v { b.ex.push(d.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("venue ex"), contents: &f32s(&p.extra), usage: wgpu::BufferUsages::VERTEX })); }
     }
     let b = Arc::new(b);

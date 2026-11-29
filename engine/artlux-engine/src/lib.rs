@@ -71,6 +71,7 @@ pub mod hold;
 pub mod share;
 #[cfg(windows)]
 pub mod preview;
+pub mod rt;
 #[cfg(windows)]
 pub mod spout;
 
@@ -322,6 +323,8 @@ impl Gpu {
             // SAFETY: wgpu's "experimental" covers its own unfinished validation of these features; the engine uses ray
             // queries only behind `Gpu::has_rt` and ARTLUX_VIEW3D_RT, and every path keeps its raster fallback.
             experimental_features: if rt.is_empty() { wgpu::ExperimentalFeatures::disabled() } else { unsafe { wgpu::ExperimentalFeatures::enabled() } },
+            // R1-2: the acceleration structures' limits (wgpu's defaults are 0 — no BLAS, no TLAS).
+            required_limits: if rt.is_empty() { wgpu::Limits::default() } else { wgpu::Limits::default().using_minimum_supported_acceleration_structure_values() },
             ..Default::default()
         }))
         .map_err(|e| EngineError::Device(e.to_string()))?;

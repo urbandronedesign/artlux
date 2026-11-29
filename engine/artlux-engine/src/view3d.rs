@@ -1443,7 +1443,38 @@ struct SMOut { @builtin(position) pos: vec4<f32>, @location(0) uv: vec2<f32> };
 
 // D1 — THE LIGHTING PASS: every G-buffer pixel shaded once, with the forward pass's own LIGHTS_WGSL. Groups: 0 the
 // camera, 1 the G-buffer + depth + the inverse view-projection, 2 unused (the mesh layout's depth-map slot), 3 the lights.
-fn deferred_wgsl() -> String { format!("{CAM_WGSL}{LIGHTS_WGSL}{CLUSTER_WGSL}{LIGHT_PASS_WGSL}") }
+/// R1-2: on a ray-tracing device the lighting pass also reads the TLAS (RT_WGSL, after `enable wgpu_ray_query;`, which
+/// must open the module); elsewhere a stub stands in for its functions.
+fn deferred_wgsl(rt: bool) -> String {
+    if rt { format!("enable wgpu_ray_query;\n{CAM_WGSL}{LIGHTS_WGSL}{CLUSTER_WGSL}{RT_WGSL}{LIGHT_PASS_WGSL}") }
+    else { format!("{CAM_WGSL}{LIGHTS_WGSL}{CLUSTER_WGSL}{RT_STUB_WGSL}{LIGHT_PASS_WGSL}") }
+}
+/// R1-2 — RAYS (rt.rs builds the TLAS): the first hit along a ray, and the `ARTLUX_VIEW3D_GB=rt` check — every lit pixel's
+/// ray from the eye must first hit the surface the raster drew there (green), not nearer or further (red), not nothing
+/// (blue): the acceleration structures hold the scene where the raster draws it.
+const RT_WGSL: &str = r#"
+@group(3) @binding(16) var tlas: acceleration_structure;
+fn rt_first_hit(o: vec3<f32>, d: vec3<f32>, tmax: f32) -> f32 {
+  var rq: ray_query;
+  rayQueryInitialize(&rq, tlas, RayDesc(0u, 0xFFu, 0.0, tmax, o, d));
+  rayQueryProceed(&rq);
+  let h = rayQueryGetCommittedIntersection(&rq);
+  if (h.kind == RAY_QUERY_INTERSECTION_NONE) { return -1.0; }
+  return h.t;
+}
+fn rt_debug(w: vec3<f32>) -> vec4<f32> {
+  let o = cam.eye.xyz;
+  let v = w - o;
+  let dist = length(v);
+  let t = rt_first_hit(o, v / max(dist, 1e-6), dist * 2.0 + 1.0);
+  if (t < 0.0) { return vec4<f32>(0.0, 0.0, 1.0, 1.0); }
+  if (abs(t - dist) < 0.01 + 0.005 * dist) { return vec4<f32>(0.0, 1.0, 0.0, 1.0); }
+  return vec4<f32>(1.0, 0.0, 0.0, 1.0);
+}
+"#;
+const RT_STUB_WGSL: &str = r#"
+fn rt_debug(w: vec3<f32>) -> vec4<f32> { return vec4<f32>(1.0, 0.0, 1.0, 1.0); }
+"#;
 fn cluster_cs_wgsl() -> String { format!("{CLUSTER_WGSL}{CLUSTER_CS_WGSL}") }
 fn volume_wgsl() -> String { format!("{LIGHTS_WGSL}{CLUSTER_WGSL}{VOLUME_WGSL}") }
 
@@ -1677,6 +1708,8 @@ fn cluster_of(px: vec2<f32>, w: vec3<f32>) -> u32 { return cluster_index(clu, px
   let s = Surf(g0.rgb, nrm, normalize(cam.eye.xyz - w), g0.a, g1.w);
   let c = cluster_of(pos.xy, w);
   let cnt = ccount[c];
+  // R1-2, ARTLUX_VIEW3D_GB=rt: the TLAS against the raster (rt_debug).
+  if (clu.zi.w > 1.5) { return rt_debug(w); }
   // ARTLUX_VIEW3D_GB=clusters: how many spots each cluster lists — dark blue none, through green, to red at 8+.
   if (clu.zi.w > 0.5) {
     let t = clamp(f32(cnt) / 8.0, 0.0, 1.0);
@@ -1852,10 +1885,13 @@ fn beams_on() -> bool {
     *ON.get_or_init(|| std::env::var("ARTLUX_VIEW3D_BEAMS").map_or(true, |v| v != "0"))
 }
 /// ARTLUX_VIEW3D_GB=clusters: the deferred lighting pass draws the cluster heat map (spots per cluster) instead.
-fn gb_debug_clusters() -> bool {
-    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var("ARTLUX_VIEW3D_GB").is_ok_and(|v| v == "clusters"))
+/// `ARTLUX_VIEW3D_GB`: the lighting pass's debug views — 1 `clusters` (D2a-2), 2 `rt` (R1-2), else 0.
+fn gb_debug_mode() -> f32 {
+    static ON: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| match std::env::var("ARTLUX_VIEW3D_GB").as_deref() { Ok("clusters") => 1.0, Ok("rt") => 2.0, _ => 0.0 })
 }
+/// Rendered's stage floor: the unit quad, 400 × 400 m, laid flat 3 mm under the grid (RenderedMode) — drawn, and (R1-2) traced.
+const FLOOR_M: [f32; 16] = [400., 0., 0., 0., 0., 0., -400., 0., 0., 1., 0., 0., 0., -0.003, 0., 1.];
 /// D4d — what one pane draws of the frame's shared buffers: instance / vertex ranges, and whether the floor numbers.
 #[derive(Clone, Copy)]
 struct PaneDraw { cones: (u32, u32), blines: (u32, u32), grid: (u32, u32), gnomon: (u32, u32), handles: (u32, u32), labels: bool }
@@ -1897,6 +1933,9 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
     ] });
     // Group 2 is its own group (not a binding in the object's): the depth pass draws with the object
     // groups while writing the map, and a bind group naming the map would be a usage conflict there.
+    // R1-2: a ray-tracing device (DXC, an RT GPU, ARTLUX_VIEW3D_RT not 0): the scene for rays (rt.rs), in the lights group.
+    let rt_on = gpu.has_rt();
+    let mut rtsc = rt_on.then(|| crate::rt::RtScene::new(d));
     let light_layout = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some("lights"), entries: &[
         wgpu::BindGroupLayoutEntry { binding: 0, visibility: wgpu::ShaderStages::FRAGMENT | wgpu::ShaderStages::COMPUTE, ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Uniform, has_dynamic_offset: false, min_binding_size: None }, count: None },
         wgpu::BindGroupLayoutEntry { binding: 1, visibility: wgpu::ShaderStages::FRAGMENT | wgpu::ShaderStages::COMPUTE, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Depth, view_dimension: wgpu::TextureViewDimension::D2, multisampled: false }, count: None },
@@ -1920,7 +1959,10 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
         wgpu::BindGroupLayoutEntry { binding: 13, visibility: wgpu::ShaderStages::FRAGMENT | wgpu::ShaderStages::COMPUTE, ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Uniform, has_dynamic_offset: false, min_binding_size: None }, count: None },
         wgpu::BindGroupLayoutEntry { binding: 14, visibility: wgpu::ShaderStages::FRAGMENT | wgpu::ShaderStages::COMPUTE, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: true }, view_dimension: wgpu::TextureViewDimension::D2Array, multisampled: false }, count: None },
         wgpu::BindGroupLayoutEntry { binding: 15, visibility: wgpu::ShaderStages::FRAGMENT | wgpu::ShaderStages::COMPUTE, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: false }, view_dimension: wgpu::TextureViewDimension::D2Array, multisampled: false }, count: None },
-    ] });
+    ].into_iter().chain(
+        // R1-2: the scene for rays (rt.rs), on a ray-tracing device.
+        rt_on.then_some(wgpu::BindGroupLayoutEntry { binding: 16, visibility: wgpu::ShaderStages::FRAGMENT | wgpu::ShaderStages::COMPUTE, ty: wgpu::BindingType::AccelerationStructure { vertex_return: false }, count: None })
+    ).collect::<Vec<_>>() });
     // n (4) — D2a-1: the spots in their own storage buffer (MAX_LIGHTS × 16); D3a-1: the shadow slots in theirs.
     let light_buf = d.create_buffer(&wgpu::BufferDescriptor { label: Some("lights"), size: 32, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
     let shadow_buf = d.create_buffer(&wgpu::BufferDescriptor { label: Some("shadow slots"), size: (SHADOW_SLOTS * SHADOW_FLOATS * 4) as u64, usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
@@ -2008,7 +2050,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
         wgpu::BindGroupEntry { binding: 8, resource: clu_buf.as_entire_binding() },
         wgpu::BindGroupEntry { binding: 9, resource: ccount_buf.as_entire_binding() },
         wgpu::BindGroupEntry { binding: 10, resource: cidx_buf.as_entire_binding() },
-    ] });
+    ].into_iter().chain(rtsc.as_ref().map(|r| wgpu::BindGroupEntry { binding: 16, resource: r.tlas.as_binding() })).collect::<Vec<_>>() });
     let shadow_cams: Vec<(wgpu::Buffer, wgpu::BindGroup)> = (0..SHADOW_SLOTS).map(|_| {
         let b = d.create_buffer(&wgpu::BufferDescriptor { label: Some("spot cam"), size: 96, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
         let g = d.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: &cam_layout, entries: &[wgpu::BindGroupEntry { binding: 0, resource: b.as_entire_binding() }] });
@@ -2146,7 +2188,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
     })) };
     let glass_pipes = mk_glass(ms);
     let glass_pipes1 = mk_glass(ms1);
-    let light_module = d.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("view3d lighting"), source: wgpu::ShaderSource::Wgsl(deferred_wgsl().into()) });
+    let light_module = d.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("view3d lighting"), source: wgpu::ShaderSource::Wgsl(deferred_wgsl(rt_on).into()) });
     let light_pl = d.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: None, bind_group_layouts: &[Some(&cam_layout), Some(&gb_layout), Some(&depth_layout), Some(&light_layout)], immediate_size: 0 });
     let light_pipe = d.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
         label: Some("lighting"), layout: Some(&light_pl),
@@ -2436,7 +2478,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
     let mut shadow_dirty: Vec<usize>;
     // E4b: Rendered's matte stage floor (RenderedMode: 400 × 400 m, #1c1c1c, 3 mm under the grid), lit by the rig.
     let floor_ub = obj_ub();
-    write_obj(&floor_ub, &[400., 0., 0., 0., 0., 0., -400., 0., 0., 1., 0., 0., 0., -0.003, 0., 1.], [0.0113, 0.0113, 0.0113, 1.0], [0.0; 4], MAT_FLOOR);
+    write_obj(&floor_ub, &FLOOR_M, [0.0113, 0.0113, 0.0113, 1.0], [0.0; 4], MAT_FLOOR);
     let floor_bind = obj_bind(&floor_ub, &white_view);
     // E4b: the selected model's outline (its world bounds), rebuilt when the selection, the scene or a file changes.
     let mut model_outline: Option<(wgpu::Buffer, u32)> = None;
@@ -2449,7 +2491,8 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
     let quad = {
         let v: [f32; 32] = [-0.5, -0.5, 0., 0., 0., 1., 0., 1., 0.5, -0.5, 0., 0., 0., 1., 1., 1., 0.5, 0.5, 0., 0., 0., 1., 1., 0., -0.5, 0.5, 0., 0., 0., 1., 0., 0.];
         let idx: [u32; 6] = [0, 1, 2, 0, 2, 3];
-        (buf_init(&gpu, "quad vb", &bytes(&v), wgpu::BufferUsages::VERTEX), buf_init(&gpu, "quad ib", &idx.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<u8>>(), wgpu::BufferUsages::INDEX))
+        let rt = if rt_on { wgpu::BufferUsages::BLAS_INPUT } else { wgpu::BufferUsages::empty() };
+        (buf_init(&gpu, "quad vb", &bytes(&v), wgpu::BufferUsages::VERTEX | rt), buf_init(&gpu, "quad ib", &idx.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<u8>>(), wgpu::BufferUsages::INDEX | rt))
     };
 
     // glTF: loaded on a helper thread, uploaded here.
@@ -2959,7 +3002,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
             let (near, far) = (0.03f32, 4000.0f32);
             let mut cl = view_m.to_vec();
             cl.extend_from_slice(&invert(&proj_m));
-            cl.extend_from_slice(&[near, far, (far / near).ln(), gb_debug_clusters() as u32 as f32, rsize.0 as f32, rsize.1 as f32, n_lights as f32, 0.0]);
+            cl.extend_from_slice(&[near, far, (far / near).ln(), gb_debug_mode(), rsize.0 as f32, rsize.1 as f32, n_lights as f32, 0.0]);
             gpu.queue.write_buffer(&clu_buf, 0, &bytes(&cl));
         }
 
@@ -2998,14 +3041,20 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
 
         // Placements (cheap: a uniform write per primitive; scenes are tens to hundreds of them). A venue model under
         // a gizmo drag (E4b) is drawn moved by it (gizmo.rs Drag::matrix) until the committed scene arrives.
+        // R1-2: this frame's placements are also the TLAS's (rt.rs) — the floor (Rendered draws it), each primitive, each screen.
+        if let Some(r) = rtsc.as_mut() {
+            r.begin();
+            if look.rendered { r.quad(d, &quad.0, &quad.1, &FLOOR_M); }
+        }
         if let Some(sc) = &scene {
             for m in &sc.models {
                 let mm = drag.as_ref().filter(|d| d.ids.contains(&m.id)).map_or(m.matrix, |d| mul(&d.matrix(), &m.matrix));
                 match &m.kind {
                     ModelKind::Glb(path) => if let Some(Some(g)) = glbs.get(path) {
                         let list = insts.entry(m.id.clone()).or_insert_with(|| g.prims.iter().map(|_| { let ub = obj_ub(); let bind = obj_bind(&ub, &white_view); PrimInst { ub, bind, key: (i32::MIN, 0), cull: (CULL_NONE, CULL_NONE), mask: false, blend: false, at: [0.0; 3] } }).collect());
-                        for (p, inst) in g.prims.iter().zip(list.iter_mut()) {
+                        for (pi, (p, inst)) in g.prims.iter().zip(list.iter_mut()).enumerate() {
                             let world = mul(&mm, &p.local);
+                            if let Some(r) = rtsc.as_mut() { r.prim(d, path, pi, &p.vb, &p.ib, p.n, &world); }
                             // Which source this mesh shows (the editor's choice), or its own material.
                             let src = m.content.as_ref().and_then(|c| {
                                 let k = *c.mesh.get(p.slot)?;
@@ -3061,6 +3110,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                             entry.bind = obj_bind(&entry.ub, &view);
                         }
                         let sm = mul(&mm, &[*w, 0., 0., 0., 0., *h, 0., 0., 0., 0., 1., 0., 0., 0., 0., 1.]);
+                        if let Some(r) = rtsc.as_mut() { r.quad(d, &quad.0, &quad.1, &sm); }
                         // Unlit, like the editor's MeshBasicMaterial: content shows at the colour it is sent.
                         let has = gen.is_some();
                         // No picture: the editor's #161616, in LINEAR (the target is sRGB — 0.086 came out mid-grey).
@@ -3110,6 +3160,8 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
         }
         let mut enc = d.create_command_encoder(&Default::default());
         if let Some(t) = gt.as_mut() { t.begin(&mut enc); }
+        // R1-2: the scene for rays, built before any pass reads it.
+        if let Some(r) = rtsc.as_mut() { r.build(&mut enc); }
 
         // D5d — THE PROJECTORS AS LIGHTS (Rendered): every projected source with a picture and a depth map, one light
         // per projector and picture (two models projected by one projector are one light, not two), up to PROJ_MAX.

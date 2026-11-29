@@ -9621,6 +9621,27 @@ check(
 );
 
 check(
+  'the scene for rays is the scene the raster draws: one placement list, the TLAS built before any pass reads it (R1-2)',
+  'R1-2 (plans/engine-r-pathtracing-dlss.md, engine rt.rs): the TLAS is filled from the SAME placements loop that writes ' +
+  'each primitive\'s draw matrix (and each screen\'s, and the floor\'s), so a ray and a pixel see one scene; it is built at ' +
+  'the start of the frame\'s encoder, before any pass reads it. The instance transform is the 3D view\'s column-major ' +
+  'matrix turned into DXR\'s 3×4 row-major — a transpose puts the scene elsewhere (mutation-probed: 88 % of the lit ' +
+  'pixels wrong). The ray-query module opens with `enable wgpu_ray_query;` and exists only on a ray-tracing device ' +
+  '(a stub elsewhere). test:engine-rt.',
+  () => {
+    const problems = [];
+    const V = read('engine/artlux-engine/src/view3d.rs');
+    const R = read('engine/artlux-engine/src/rt.rs');
+    if (!/\[m\[0\], m\[4\], m\[8\], m\[12\], m\[1\], m\[5\], m\[9\], m\[13\], m\[2\], m\[6\], m\[10\], m\[14\]\]/.test(R)) problems.push('the TLAS instance transform is no longer the column-major matrix as 3×4 rows');
+    if (!/let world = mul\(&mm, &p\.local\);\s*if let Some\(r\) = rtsc\.as_mut\(\) \{ r\.prim\(d, path, pi, &p\.vb, &p\.ib, p\.n, &world\); \}/.test(V)) problems.push('the TLAS is no longer fed the primitive\'s own draw matrix');
+    if (!/if let Some\(r\) = rtsc\.as_mut\(\) \{ r\.quad\(d, &quad\.0, &quad\.1, &sm\); \}/.test(V)) problems.push('the screens are no longer in the TLAS');
+    if (!/if let Some\(t\) = gt\.as_mut\(\) \{ t\.begin\(&mut enc\); \}\s*\/\/[^\n]*\n\s*if let Some\(r\) = rtsc\.as_mut\(\) \{ r\.build\(&mut enc\); \}/.test(V) && !/t\.begin\(&mut enc\); \}[\s\S]{0,120}r\.build\(&mut enc\);/.test(V)) problems.push('the TLAS is no longer built at the start of the frame');
+    if (!/if rt \{ format!\("enable wgpu_ray_query;\\n\{CAM_WGSL\}/.test(V)) problems.push('the ray-query module no longer opens with its enable directive');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
   'the engine compiles its DX12 shaders with the DXC it ships, and asks for ray queries only where offered (R1-1)',
   'R1-1 (plans/engine-r-pathtracing-dlss.md): hardware ray queries on DX12 need Shader Model 6.5 — wgpu 30 offers NONE ' +
   'with FXC and offers them with DXC (probe, RTX 5090, 2026-11-29). So the engine takes dxcompiler.dll from BESIDE ITSELF ' +
@@ -10778,7 +10799,8 @@ check(
     const v = raw('engine/artlux-engine/src/view3d.rs');
     // D3b-2: the forward module also takes CLUSTER_WGSL — the glass is lit by the frame's cluster lists.
     if (!/fn scene_wgsl\(\) -> String \{ format!\("\{CAM_WGSL\}\{SHADER_HEAD\}\{LIGHTS_WGSL\}\{CLUSTER_WGSL\}\{SHADER_TAIL\}"\) \}/.test(v)) problems.push('the forward shader is no longer CAM + HEAD + LIGHTS_WGSL + CLUSTER_WGSL + TAIL');
-    if (!/fn deferred_wgsl\(\) -> String \{ format!\("\{CAM_WGSL\}\{LIGHTS_WGSL\}\{CLUSTER_WGSL\}\{LIGHT_PASS_WGSL\}"\) \}/.test(v)) problems.push('the lighting pass no longer takes LIGHTS_WGSL');
+    // R1-2: two variants (with rays: RT_WGSL after the enable directive; without: its stub) — both the same lighting text.
+    if (!/\{CAM_WGSL\}\{LIGHTS_WGSL\}\{CLUSTER_WGSL\}\{RT_WGSL\}\{LIGHT_PASS_WGSL\}/.test(v) || !/\{CAM_WGSL\}\{LIGHTS_WGSL\}\{CLUSTER_WGSL\}\{RT_STUB_WGSL\}\{LIGHT_PASS_WGSL\}/.test(v)) problems.push('the lighting pass no longer takes LIGHTS_WGSL');
     const pass = (v.split('const LIGHT_PASS_WGSL: &str = r#"')[1] || '').split('"#;')[0];
     if (!pass) problems.push('LIGHT_PASS_WGSL is gone');
     else {
