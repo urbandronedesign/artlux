@@ -2,6 +2,7 @@ import type { VideoCodecContribution } from '@artlux/sdk/renderer';
 import * as hapDecode from './hapDecode';
 import * as hapGL from './hapGL';
 import * as hapPlayer from './hapPlayer';
+import * as enginePreview from './enginePreview';
 
 // The HAP VideoCodec: wraps the surface player (own clock) + the low-level decode ring / GPU
 // BC-decompress for the timeline layer + thumbnail paths. Logic moved verbatim from the former
@@ -9,7 +10,7 @@ import * as hapPlayer from './hapPlayer';
 
 // Per-layer GL state (keyed by the layer's GL key) — mirrors the old syncHapLayer `lv.hap` index
 // tracking so a frame is re-uploaded to the GPU only when the decoded index actually advances.
-const layerState = new Map<string, { index: number; canvas: hapGL.DecodeCanvas | null }>();
+const layerState = new Map<string, { index: number; canvas: hapGL.DecodeCanvas | null; preview?: boolean }>();
 
 export const hapCodec: VideoCodecContribution = {
   id: 'hap',
@@ -38,10 +39,18 @@ export const hapCodec: VideoCodecContribution = {
     const idx = Math.max(0, Math.min(Math.round(clipTimeSec * info.fps), info.frameCount - 1));
     let st = layerState.get(layerKey);
     if (!st) { st = { index: -1, canvas: null }; layerState.set(layerKey, st); }
+    // The engine's preview of this file (enginePreview.ts), when it is the frame this layer wants (± one: the engine picks
+    // a clip's frame from the playhead itself) — then nothing is decoded here. Two layers on one file at different
+    // times: the one the preview does not match decodes its own, as before.
+    const pv = enginePreview.fresh(path);
+    if (pv && Math.abs(pv.idx - idx) <= 1) {
+      if (!st.preview || st.index !== pv.idx) { st.index = pv.idx; st.preview = true; }
+      return pv.canvas;
+    }
     // `layerKey` as the ring CONSUMER: a layer's playhead is not the surface player's clock, and the
     // ring retains the union of its consumers' windows rather than only the last caller's.
     const got = hapDecode.getFrame(path, idx, layerKey);
-    if (got && got.index !== st.index) { st.canvas = hapGL.uploadFrame(layerKey, got.frame); st.index = got.index; }
+    if (got && (got.index !== st.index || st.preview)) { st.canvas = hapGL.uploadFrame(layerKey, got.frame); st.index = got.index; st.preview = false; }
     return st.canvas;
   },
   releaseLayer: (layerKey) => { hapGL.release(layerKey); layerState.delete(layerKey); hapDecode.releaseConsumer(layerKey); },

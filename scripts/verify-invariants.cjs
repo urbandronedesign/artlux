@@ -9621,6 +9621,31 @@ check(
 );
 
 check(
+  'the editor shows the engine\'s preview of a film only where nothing the app draws can reach it',
+  'The editor\'s HAP preview from the engine (engine preview.rs, main enginePreview.ts, plugins/hap enginePreview.ts): ' +
+  'the editor\'s picture of a film also feeds the app\'s own LED sampling and the projector windows it keeps — so previews ' +
+  'are asked for ONLY while the engine owns the wire (or the output is off) and every projector output (previewBlocker). ' +
+  'A slot is freed only once the editor REPLACED the frame it showed (never while on screen); a frame is announced only ' +
+  'after its GPU work (on_submitted_work_done); every imported texture released on settle and every VideoFrame closed ' +
+  '(a leak per frame exhausts the GPU process — the Spout lesson); the player\'s clock runs on (the engine follows it).',
+  () => {
+    const problems = [];
+    const H = read('src/main/engineHost.ts'), M = read('src/main/enginePreview.ts'), E = read('engine/artlux-engine/src/preview.rs');
+    const R = read('plugins/hap/src/enginePreview.ts'), P = read('plugins/hap/src/hapPlayer.ts');
+    if (!/if \(!owns && doc\.outputEnabled !== false\) return 'the app keeps the wire';/.test(H) || !/if \(ids\.some\(\(id\) => !projOwns\?\.ids\.has\(id\)\)\) return 'the app keeps a projector output';/.test(H)) problems.push('previews are no longer held off while the app keeps the wire or a projector output');
+    if (!/enginePreview\.refresh\(status\.state === 'up' && !!child, previewBlocker\(\)\)/.test(H)) problems.push('previews are turned on without previewBlocker');
+    if (!/if \(r\.shown !== null && r\.shown !== slot\) free\(rid, r\.shown\);/.test(M)) problems.push('a slot is freed before the editor replaced the frame shown from it');
+    if (!/\.finally\(\(\) => \{ try \{ sent\.release\(\); \}/.test(M)) problems.push('the imported preview texture is not released on settle');
+    if (!/gpu\.queue\.on_submitted_work_done\(move \|\| say\(serde_json::json!\(\{ "type": "preview"/.test(E)) problems.push('a preview is announced before its GPU work is done');
+    if (!/finally \{\s*try \{ frame\.close\(\); \}/.test(R)) problems.push('the renderer no longer closes every preview frame');
+    // The clock is computed BEFORE the preview short-cut (the engine follows it).
+    const tick = (P.split('function tick(')[1] || '').split('\n}')[0];
+    if (!(tick.indexOf('clock = (now - clockOriginMs) / 1000') >= 0 && tick.indexOf('clock = (now - clockOriginMs) / 1000') < tick.indexOf('enginePreview.fresh(path)'))) problems.push('the player\'s clock no longer runs ahead of the preview short-cut');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
   'the LED fixtures light the room as LINE lights in the heads\' clusters, after the heads (D6a)',
   'D6a (plans/engine-d6-led-lights.md; owner: LED bars as lights, 0.5 m / 8 a fixture / 256 a frame, the editor ' +
   'unchanged, a LED light slider): beams::led_lights cuts each pixel fixture into segments, each a LINE light (axis + ' +

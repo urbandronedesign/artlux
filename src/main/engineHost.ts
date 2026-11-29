@@ -9,6 +9,7 @@ import * as output from './transport/outputManager';
 import { screen } from 'electron';
 import { setProjectorsCovered, windowedContent, placeWindowed, closeWindowedByOperator, onWindowedPlaced, showHeld, clearHeld } from './projector';
 import type { OutputConfig, EngineView3dPlace } from '../../shared/protocol';
+import * as enginePreview from './enginePreview';
 
 // THE NATIVE ENGINE AS ARTLUX'S CHILD (plans/native-engine.md §9c, E1a). E6e: ON BY DEFAULT ON WINDOWS — the
 // platform where it draws everything the app's output does (E6f closed the projector refusals there); OFF elsewhere
@@ -206,6 +207,20 @@ function holdWire(why: string): void {
   console.log(held ? `[engine] holding its last frame on the wire (${why})` : `[engine] no last frame to hold (${why})`);
 }
 
+/**
+ * Why the APP still draws something an editor preview of a film could reach (enginePreview.ts), or null: the engine
+ * owns the wire (or the output is off — nothing reaches it) AND every projector output of the document.
+ */
+function previewBlocker(): string | null {
+  let doc: { outputEnabled?: boolean; projectors?: { id?: string }[] } = {};
+  try { doc = JSON.parse(lastDoc ?? '{}'); } catch { /* none yet */ }
+  if (!owns && doc.outputEnabled !== false) return 'the app keeps the wire';
+  const ids = (doc.projectors ?? []).map((p) => p.id ?? '').filter(Boolean);
+  if (ids.some((id) => !projOwns?.ids.has(id))) return 'the app keeps a projector output';
+  return null;
+}
+function refreshPreview(): void { enginePreview.refresh(status.state === 'up' && !!child, previewBlocker()); }
+
 function setOwns(next: { rev: number; pid: number | null } | null, why: string): void {
   const was = !!owns;
   owns = next;
@@ -216,6 +231,7 @@ function setOwns(next: { rev: number; pid: number | null } | null, why: string):
     console.log(next ? `[engine] owns the wire (document ${next.rev})` : `[engine] the app keeps the wire: ${why}`);
   }
   lastWhy = why;
+  refreshPreview();
 }
 /**
  * E6i step 3 — WHY THE APP MAY DRIVE THE OUTPUT, or null: the engine is in charge, and the app's frames never reach the
@@ -446,6 +462,7 @@ function setProjOwns(next: { rev: number; pid: number | null; ids: ReadonlySet<s
     clearHeld([...after].filter((id) => !before.has(id)));
   }
   applyCover();
+  refreshPreview();
   if (changed) {
     for (const cb of projOwnsListeners) { try { cb(!!next, after); } catch (e) { logger.log('warn', 'engine', 'projectors-owned-listener', {}, e); } }
   }
@@ -577,6 +594,8 @@ function spawnEngine(): void {
       if (!line) continue;
       let m: { type?: string; adapter?: string; version?: string; backend?: string; pid?: number; n?: number; u?: number; d?: number; pps?: number; fps?: number; rev?: number; owns?: boolean; owned?: unknown; why?: string; id?: string | null; add?: boolean; place?: EngineView3dPlace; phase?: string; delta?: number[]; rot?: number[]; scale?: number[]; model?: string | null; x?: number; y?: number; w?: number; h?: number };
       try { m = JSON.parse(line); } catch { console.log(`[engine] ${line}`); continue; }
+      // The editor's previews of the films the engine draws (enginePreview.ts).
+      if (typeof m.type === 'string' && m.type.startsWith('preview') && enginePreview.message(m as Record<string, unknown>)) continue;
       if (m.type === 'hello') {
         if (helloTimer) { clearTimeout(helloTimer); helloTimer = null; }
         status.state = 'up';
@@ -593,6 +612,8 @@ function spawnEngine(): void {
         // E4a: the 3D view's scene, and the window if it was open.
         if (lastScene3d) write(`{"type":"scene3d",${lastScene3d.slice(1)}`);
         if (view3dOpen) write(view3dMessage(true, view3dOpen.camera));
+        enginePreview.attach(write);
+        refreshPreview();
         let lastTick = Date.now();
         pingTimer = setInterval(() => {
           // A LATE TICK MEANS MAIN WAS STALLED, NOT THE ENGINE. Main's event loop is busy for seconds at
@@ -715,6 +736,8 @@ function spawnEngine(): void {
   proc.on('exit', (code, signal) => {
     if (child === proc) child = null;
     clearTimers();
+    // The previews went with the engine: the editor decodes its films again (its freshness window ends at once).
+    enginePreview.reset();
     // THE WIRE GOES BACK TO THE APP FIRST — before anything else is decided about this death.
     if (owns && owns.pid === (proc.pid ?? null)) { holdWire('the engine exited'); setOwns(null, 'the engine exited'); }
     if (projOwns && projOwns.pid === (proc.pid ?? null)) { holdProjectors('the engine exited'); setProjOwns(null, 'the engine exited'); }

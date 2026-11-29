@@ -234,7 +234,13 @@ map's farthest of five taps round its centre), up to `PROJ_MAX` = 4, in the surf
 strength uniform) and the engine (`post.rs` `finish(.., glow)`; 0 skips the bloom passes). LED lights (D6a, Rendered):
 `beams::led_lights` cuts each pixel fixture into ~0.5 m segments (≤ 8 a fixture, ≤ 256 a frame, brightest first), each
 a line light after the heads (`line_light`: integrated 1 / r²), × `scene3D.ledLights`; `ARTLUX_VIEW3D_LED_LIGHTS=0`
-turns them off. `node scripts/test-engine-led-light.cjs --packaged <exe>`. `node scripts/test-engine-projector-light.cjs --packaged <exe>`. The window opens HIDDEN and is shown by its first presented frame (a 2 s
+turns them off. `node scripts/test-engine-led-light.cjs --packaged <exe>`.
+
+**The editor's film preview from the engine** (engine `preview.rs`, main `enginePreview.ts`, `plugins/hap/src/enginePreview.ts`;
+protocol in preview.rs): while the engine owns the wire (or the output is off) and every projector output, it shrinks each
+HAP film's new frame (≤ 1024 px) into a ring of 3 shareable BGRA textures, main relays each as an Electron shared texture
+on the `engine-preview` channel, and the HAP player / layers show it instead of decoding (back to decoding 400 ms after the
+last one). `ARTLUX_ENGINE_PREVIEW=0` turns it off. `node scripts/test-engine-preview.cjs --packaged <exe> --hap <4K HAP .mov>`. `node scripts/test-engine-projector-light.cjs --packaged <exe>`. The window opens HIDDEN and is shown by its first presented frame (a 2 s
 backstop in `outputs.rs` about_to_wait) — shown at once it was white until that frame.
 Diagnostics: `ARTLUX_VIEW3D_SHADOWS=0` lights the spots without shadow maps (what shadows cost — the plan's 📏
 note); `ARTLUX_VIEW3D_BEAMS=0` draws no haze volumes (the floor's light alone); `ARTLUX_VIEW3D_GB=clusters` shows

@@ -1,12 +1,14 @@
 import * as hapDecode from './hapDecode';
 import * as hapGL from './hapGL';
+import * as enginePreview from './enginePreview';
 
 // Surface-side HAP playback (for VIDEO surfaces whose file is HAP). Each active source loops
 // off a shared play clock; every frame we pull the current frame index from the native decoder
 // (hapDecode) and paint it onto a canvas that the surface compositor draws like Spout/NDI.
 // Timeline LAYER clips use a separate, playhead-driven path in services/timeline.ts.
 
-type Src = { canvas: hapGL.DecodeCanvas | null; index: number };
+// `pgen`: the engine preview generation last taken (enginePreview.ts) — -1 when the canvas is the decoder's own.
+type Src = { canvas: hapGL.DecodeCanvas | null; index: number; pgen: number };
 
 const active = new Map<string, Src>();
 let playing = true;
@@ -24,9 +26,16 @@ function tick(now: number): void {
     if (!info || info.frameCount <= 0) continue;
     // round (not floor) centres the sampling phase: the average display error drops from a whole
     // source frame to half a frame, which is what removes the visible beat/judder.
+    // The native engine draws this film and sends the editor its frame (enginePreview.ts): show THAT, decode nothing.
+    // The clock above still runs — it is what the engine follows (getHapClockUs).
+    const pv = enginePreview.fresh(path);
+    if (pv) {
+      if (pv.gen !== s.pgen) { s.canvas = pv.canvas; s.index = pv.idx; s.pgen = pv.gen; }
+      continue;
+    }
     const idx = ((Math.round(clock * info.fps) % info.frameCount) + info.frameCount) % info.frameCount;
     const got = hapDecode.getFrame(path, idx); // decode-ahead ring hides decode/IPC latency
-    if (got && got.index !== s.index) { s.canvas = hapGL.uploadFrame(path, got.frame); s.index = got.index; } // GPU decompress
+    if (got && (got.index !== s.index || s.pgen >= 0)) { s.canvas = hapGL.uploadFrame(path, got.frame); s.index = got.index; s.pgen = -1; } // GPU decompress
   }
 }
 
@@ -40,7 +49,7 @@ export async function open(path: string): Promise<boolean> {
   const info = await hapDecode.ensureOpen(path);
   if (!info) return false;
   if (!active.has(path)) {
-    active.set(path, { canvas: null, index: -1 });
+    active.set(path, { canvas: null, index: -1, pgen: -1 });
     ensureRaf();
   }
   return true;
@@ -48,6 +57,7 @@ export async function open(path: string): Promise<boolean> {
 
 export function close(path: string): void {
   active.delete(path);
+  enginePreview.forget(path);
   hapGL.release(path);
   hapDecode.release(path);
 }

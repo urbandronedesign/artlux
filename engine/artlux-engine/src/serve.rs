@@ -146,6 +146,9 @@ pub fn run(policy: AdapterPolicy) -> ExitCode {
                     Some("scene3d") => rt.scene3d(&m),
                     Some("raster") => rt.raster(&m),
                     Some("view3d") => rt.view3d(&m),
+                    // The editor's previews of the films drawn here (preview.rs).
+                    #[cfg(windows)]
+                    Some("previewOn" | "previewOff" | "previewFree" | "previewForget") => rt.previews.message(&m),
                     // E6a: a bake drawn and encoded here (runtime.rs) -- every message answered, in order, never
                     // coalesced: the app waits on each frame before it steps its clock to the next.
                     Some(op @ ("bakeBegin" | "bakeFrame" | "bakeEnd" | "bakeCancel")) => {

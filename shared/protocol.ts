@@ -1,6 +1,9 @@
 // Shared IPC contract between the Electron main process and the renderer.
 // Imported by both sides so channel names and payload shapes stay in sync.
 
+/** The shared-texture relay channel the engine's film previews arrive on (main enginePreview.ts → plugins/hap). */
+export const ENGINE_PREVIEW_CHANNEL = 'engine-preview';
+
 export const IPC = {
   /** Renderer → main: set/refresh the UDP output target. */
   CONFIGURE: 'dmx:configure',

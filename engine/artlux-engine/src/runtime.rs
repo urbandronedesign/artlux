@@ -61,6 +61,8 @@ struct Doc {
 }
 
 pub struct Runtime {
+    /// The editor's previews of the films drawn here (preview.rs): the editor stops decoding a film it is sent.
+    #[cfg(windows)] pub previews: crate::preview::Previews,
     gpu: Arc<Gpu>,
     out: Option<OutputEngine>,
     /// E6h: the last frame on the wire, kept where main reads it after a death (hold.rs).
@@ -244,7 +246,7 @@ struct LaneRt { path: String, sid: String, leaf: AutoLeaf, keys: Vec<crate::eval
 
 impl Runtime {
     pub fn new(gpu: Arc<Gpu>) -> Self {
-        Runtime { gpu, out: None, hold: crate::hold::Hold::open(), #[cfg(windows)] shm_maps: HashMap::new(), broadcast: false, out_cfg: (44.0, true, false), doc: None, pictures: HashMap::new(), gens: HashMap::new(),
+        Runtime { #[cfg(windows)] previews: Default::default(), gpu, out: None, hold: crate::hold::Hold::open(), #[cfg(windows)] shm_maps: HashMap::new(), broadcast: false, out_cfg: (44.0, true, false), doc: None, pictures: HashMap::new(), gens: HashMap::new(),
             images: HashMap::new(), effects: HashMap::new(), shaders: HashMap::new(), sources_summary: String::new(), proj_pictures: HashMap::new(), rasters: HashMap::new(), blobs: None, compositor: None, comp_tex: HashMap::new(), rng: Rng::new(0x5eed), cache: TexCache::default(), gen: 0, path_gens: HashMap::new(), frames: 0,
             outputs: None, projectors: Vec::new(), proj_published: HashMap::new(), proj_opts: HashMap::new(), calib_surfaces: Vec::new(), venue_published: HashMap::new(), calib_ver: 0, opts_ver: 0,
             #[cfg(windows)] spouts: HashMap::new(),
@@ -561,6 +563,19 @@ impl Runtime {
     }
 
     /// E1f-3: publish the projected surfaces' pictures and each output's settings for this tick.
+    /// The editor's previews (preview.rs): every HAP film drawn this tick — a surface's or a timeline clip's — once per
+    /// file, at the frame drawn (the `gens` key: index << 2 | 1).
+    #[cfg(windows)]
+    fn publish_previews(&mut self, doc: &Doc) {
+        let mut films: Vec<(String, u64, &Picture)> = Vec::new();
+        for (sid, src) in &doc.sources {
+            let Source::Hap(p) = src else { continue };
+            if films.iter().any(|f| &f.0 == p) { continue; }
+            if let (Some(pic), Some(g)) = (self.pictures.get(sid), self.gens.get(sid)) { films.push((p.clone(), g >> 2, pic)); }
+        }
+        self.previews.publish(&self.gpu, &films);
+    }
+
     fn publish_projectors(&mut self, doc: &Doc, v: &Value) {
         let Some((_, shared)) = &self.outputs else { return };
         if self.projectors.is_empty() { return; }
@@ -1307,9 +1322,14 @@ impl Runtime {
         // The pictures are needed by the wire AND by the projectors, each owned on its own (E1f-3).
         // E4a: an open 3D view needs the pictures and the LED colours too, owned wire or not.
         let viewing = self.view_open();
-        if (!doc.owns && self.projectors.is_empty() && !viewing) || v["rev"].as_u64() != Some(doc.rev) { return Ok(()); }
+        if (!doc.owns && self.projectors.is_empty() && !viewing) || v["rev"].as_u64() != Some(doc.rev) {
+            // Nothing drawn: no film to preview — the editor decodes its own (preview.rs drops the rings).
+            #[cfg(windows)] if self.previews.on() { self.previews.publish(&self.gpu, &[]); }
+            return Ok(());
+        }
         let brightness = v["brightness"].as_f64().unwrap_or(1.0) as f32;
         crate::prof::time("sources", || self.draw_sources(doc, v))?;
+        #[cfg(windows)] if self.previews.on() { crate::prof::time("preview", || self.publish_previews(doc)); }
         crate::prof::time("publish", || self.publish_projectors(doc, v));
         if !doc.owns && !viewing { return Ok(()); }
         self.place_and_send(doc, v, brightness, viewing)

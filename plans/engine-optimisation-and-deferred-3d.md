@@ -751,7 +751,14 @@ E6h hold and the stall watchdog still pass (`test:engine-hold` phases incl. S).
 ### What is NOT in this plan, deliberately
 
 - **The editor's own 4K HAP preview decode** (~300 % of a core in a HAP Q scene, H4K "Left") — an app-side change
-  (a preview at the Stage's size), owned by the app, not the engine. Listed so it is not forgotten.
+  (a preview at the Stage's size), owned by the app, not the engine. Listed so it is not forgotten. ✅ **Done 2026-11-29** (owner:
+  "option 3" — the engine hands the editor its frame): `preview.rs` shrinks each HAP film's new frame (≤ 1024 px) into a
+  ring of three shareable BGRA textures, main (`enginePreview.ts`) imports and relays each as an Electron shared texture
+  (the Spout road), and the HAP player and layers show it instead of decoding — only while the engine owns the wire (or
+  the output is off) and every projector output, so nothing the app draws can show a preview; back to decoding 400 ms
+  after the last frame. Slots freed only once the editor replaced the frame shown from them; main's handle copies
+  closed by the engine after main's `previewForget`. `test:engine-preview` (4K HAP Q): the app **146 → 27 %** of a core,
+  the Stage the same film. `ARTLUX_ENGINE_PREVIEW=0` off.
 - **The editor's own WebGL 3D view while the engine's 3D window is open** (D0 bench, 2026-11-27: 52–63 % of a core
   and most of the machine's GPU load with 100 heads, against the engine's 1–10 %) — it keeps drawing the same rig
   behind the engine window. An app-side change (pause it while the engine's window shows the scene). Listed so it is
