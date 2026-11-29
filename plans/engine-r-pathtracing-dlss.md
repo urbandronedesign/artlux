@@ -127,8 +127,9 @@ the existing scene tests (shadows, haze, gobos, projector/LED lights) re-based, 
 2. **Hardware.** Which GPUs will run the 3D view? Path tracing wants RTX 30/40/50-class; DLSS 5 needs **RTX 50**. If the
    venue and design machines differ, the presentation features can live on the design machines only.
 3. **DLSS 5's changes to the picture.** OK as an optional presentation look with masks, or out — a previs must not lie?
-4. **NVIDIA developer access for DLSS 5.** It needs an application in the company's name to NVIDIA's developer program
-   (the public SDK lacks it). I can draft it; it is yours to send.
+4. **NVIDIA developer access for DLSS 5.** ✅ **The owner has NVIDIA developer access (2026-11-29).** Still to confirm:
+   that it includes the DLSS 5 neural-rendering runtime (`sl.dlss_nr` — developers report the public Streamline
+   packages list it without the plugin, header or guide).
 5. **Order:** R1 → R2 → R3 → R4 → R5 (recommended), or DLSS first (R3), or stop after R2.
 
 ## Sources
