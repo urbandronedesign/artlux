@@ -1,0 +1,55 @@
+# D5 — gobos, beam optics and volumetric beams in the engine's 3D view (design, for the owner's review)
+
+**Status:** design, 2026-11-29 — **decided by the owner the same day** (below). Parent plan:
+[engine-optimisation-and-deferred-3d.md](engine-optimisation-and-deferred-3d.md) §4.4–4.5 (D5 row: *volumetric beams —
+a froxel grid sampling the shadow atlas + gobos —, gobo / iris / focus / prism roles in `lightpack` + the gobo array;
+projectors as picture-cookie lights* — exit: *a gobo'd beam in haze occluded by a truss; parity of the new roles with the
+app's precedence stack, `test:light-pack-parity` extended*). Follows D4 (done, `bcddd99`). Branch `feat/e0-engine`.
+Windows only (the engine is).
+
+## Where this starts
+
+- **The look is the engine's to lead now** (owner decision D3, 2026-11-26: the engine becomes the reference at D2). D2–D4
+  matched the editor; D5 goes PAST it — the editor draws neither gobos nor volumetrics.
+- **Beams** are additive cones (the editor's shader): no occlusion (a beam passes through a truss), no gobo, a fixed
+  falloff; the haze is one scene slider (`Scene3D.hazeDensity`).
+- **The heads light the room** as three's SpotLights (D2), 64 of them shadowed (D3); a spot's cone is round and plain.
+- **The data exists:** the fixture library's roles include `goboWheel`, `goboRotation`, `iris`, `focus`, `frost`,
+  `prism`, `prismRotation`, `zoom` and `fog` (a hazer on the wire); `ProfileRange.goboKey` names an image among the
+  library's 46 gobos (OFL). The editor's `fixtureSignal` already resolves `goboKey`; the engine's `lightpack` resolves
+  dimmer / shutter / pan / tilt / zoom / colour (its `Beam` has no gobo, iris, prism, frost).
+- **Projectors** project their picture onto the venue (calibrated, occluded) but light nothing else.
+
+## The plan's D5, split
+
+| | **D5a — beam optics** | **D5b — gobos on surfaces** | **D5c — volumetric beams** | **D5d — projectors as lights** |
+|---|---|---|---|---|
+| What | `lightpack::Beam` grows gobo (key + rotation), iris, focus, frost, prism; held to the app's resolution by `test:light-pack-parity` | a gobo texture array (the library's images, by key); a spot's light on surfaces is its gobo projected (a cookie), rotated, softened by focus / frost, cut by the iris | haze as a VOLUME: a froxel grid lit by the spots — shadowed by the atlas, patterned by the gobos — in place of the additive cones | a calibrated projector lights the room with its picture (a cookie light at its pose, its occlusion map as its shadow) |
+| Look | none on its own (data) | pools become gobo patterns | beams cut by trusses, gobo patterns in the air, haze density | the room lit by the content |
+| Risk | parity of five new roles with the app's precedence stack | image filtering at a pool's size; prism (several images) | GPU cost at 4K with many heads; temporal noise | the projected picture vs the projector's own preview path |
+| Size | ~1 week | ~1–1.5 weeks | ~2 weeks | ~1 week |
+
+**Recommendation: D5a → D5b → D5c → D5d.** D5a is data and measurable on its own (the parity test); D5b is the most
+visible gain for the least risk (three's own SpotLight.map does exactly this, so the editor could follow); D5c is the
+big one and needs D5b's gobo array; D5d reuses D5b's cookie path.
+
+## D5c, the volumetric approach
+
+- **Froxels** (the plan's choice): the view frustum cut into a grid (e.g. 160 × 90 × 64, log depth), each cell's
+  in-scattered light summed from the spots that reach it (the D2 clusters already list them per cell), each spot's
+  contribution × its shadow-atlas visibility × its gobo, then integrated front to back into the frame. Cost is the grid,
+  not the screen — predictable at 4K; soft (a cell is centimetres to metres).
+- **Per-beam ray march** (the alternative): each cone marched along the view ray in its own shader — sharper gobo detail
+  in the air, but the cost grows with heads × overdraw, which D4b had to budget.
+- **The haze level:** the scene's Haze slider as today, optionally raised by hazer fixtures on the wire (`fog` role).
+
+## Questions for the owner
+
+1. **Order:** D5a → D5b → D5c → D5d, each signed off (recommended) — or another order / a subset.
+2. **The editor:** stays as it is (additive cones, plain pools — the engine window is where the show is judged) —
+   or gets gobos on its spotlights too in D5b (three's SpotLight.map: cheap, single-sided parity).
+3. **Volumetrics:** froxel grid (recommended — fixed cost, soft) or per-beam ray march (sharper, cost per head).
+4. **Haze:** the scene slider only (recommended for D5c), or also driven by hazer fixtures (`fog` role) on the wire.
+
+> ✅ **Decided by the owner 2026-11-29 — all four recommendations:** D5a → D5b → D5c → D5d, each signed off on its own; the
+> editor stays as it is (no gobos there); volumetrics by a froxel grid; the haze from the scene's slider only.
