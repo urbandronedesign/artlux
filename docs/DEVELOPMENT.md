@@ -223,7 +223,10 @@ the lights and they read the previous model's uniform. `node scripts/test-engine
 gobos into `engine/artlux-engine/assets/gobos.bin` (committed; re-run when the library's gobos change — `verify:invariants`
 compares the counts); `gobos.rs` uploads them as a mipped texture array, `beams::spots` packs each head's gobo layer /
 axes / angle / iris / frost / prism (SPOT_FLOATS 24), `gobo_light` applies them. `node scripts/test-engine-gobo.cjs
---packaged <exe>`. The window opens HIDDEN and is shown by its first presented frame (a 2 s
+--packaged <exe>`. Haze (D5c, Rendered): a VOL_X × VOL_Y × VOL_Z froxel grid (exponential slices 0.3…60 m) lit by
+`spot_air` (the cluster's spots × shadow atlas × gobo), integrated per column, composited by depth (`fs_vol_apply`);
+the additive cones are not drawn under it. `ARTLUX_VIEW3D_VOLUME=0` brings the cones back. `node
+scripts/test-engine-haze.cjs --packaged <exe>`. The window opens HIDDEN and is shown by its first presented frame (a 2 s
 backstop in `outputs.rs` about_to_wait) — shown at once it was white until that frame.
 Diagnostics: `ARTLUX_VIEW3D_SHADOWS=0` lights the spots without shadow maps (what shadows cost — the plan's 📏
 note); `ARTLUX_VIEW3D_BEAMS=0` draws no haze volumes (the floor's light alone); `ARTLUX_VIEW3D_GB=clusters` shows

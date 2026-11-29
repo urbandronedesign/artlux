@@ -1351,6 +1351,119 @@ struct SMOut { @builtin(position) pos: vec4<f32>, @location(0) uv: vec2<f32> };
 // camera, 1 the G-buffer + depth + the inverse view-projection, 2 unused (the mesh layout's depth-map slot), 3 the lights.
 fn deferred_wgsl() -> String { format!("{CAM_WGSL}{LIGHTS_WGSL}{CLUSTER_WGSL}{LIGHT_PASS_WGSL}") }
 fn cluster_cs_wgsl() -> String { format!("{CLUSTER_WGSL}{CLUSTER_CS_WGSL}") }
+fn volume_wgsl() -> String { format!("{LIGHTS_WGSL}{CLUSTER_WGSL}{VOLUME_WGSL}") }
+
+// D5c — THE HAZE AS A VOLUME (plans/engine-d5-volumetrics-gobos.md; owner 2026-11-29: a froxel grid, the haze the
+// scene's slider). The view's frustum cut into VOL_X × VOL_Y × VOL_Z cells — the depth in slices growing exponentially
+// from VOL_NEAR to VOL_FAR, as the lighting's clusters are cut — each lit by the spots its cluster lists (D2a), through
+// the SAME shadow atlas (D3a: a beam is cut by a truss) and the SAME gobo (D5b: its pattern hangs in the air) as the
+// surfaces; then each column integrated front to back (in-scattered light, transmittance); then each pixel takes what
+// lies in front of its depth. It replaces Rendered's additive cones (which a truss never stopped).
+pub const VOL_X: u32 = 256;
+pub const VOL_Y: u32 = 144;
+pub const VOL_Z: u32 = 64;
+const VOL_NEAR: f32 = 0.3;
+const VOL_FAR: f32 = 60.0;
+/// The haze's look at the slider's value h: in-scattering VOL_SCATTER × h (an isotropic phase), extinction
+/// VOL_EXTINCT × h a metre — a stage haze barely dims what is behind it; tuned against the D4 cones' brightness.
+const VOL_SCATTER: f32 = 0.9;
+const VOL_EXTINCT: f32 = 0.025;
+/// ARTLUX_VIEW3D_VOLUME=0: Rendered draws the additive cones again (an A / B, and a fallback).
+fn volume_on() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("ARTLUX_VIEW3D_VOLUME").map_or(true, |v| v != "0"))
+}
+const VOLUME_WGSL: &str = r#"
+const VX: u32 = 256u;
+const VY: u32 = 144u;
+const VZ: u32 = 64u;
+// eye; fwd (unit); right × tan(half fov) × aspect; up × tan(half fov) — a cell's ray is fwd + right·x + up·y (x, y in
+// NDC), so a point at view depth z is eye + ray·z. z: near, far, ln(far / near), extinction per metre; k: in-scattering,
+// target width, height, A; k2: B (the view-depth of a depth-buffer value: B / (d + A)).
+struct Vol { eye: vec4<f32>, fwd: vec4<f32>, right: vec4<f32>, up: vec4<f32>, z: vec4<f32>, k: vec4<f32>, k2: vec4<f32> };
+@group(0) @binding(0) var<uniform> vol: Vol;
+@group(0) @binding(1) var scat_out: texture_storage_3d<rgba16float, write>;
+@group(3) @binding(8) var<uniform> gclu: Clu;
+@group(3) @binding(9) var<storage, read> gccount: array<u32>;
+@group(3) @binding(10) var<storage, read> gcidx: array<u32>;
+fn slice_depth(z: f32) -> f32 { return vol.z.x * exp(vol.z.z * z / f32(VZ)); }
+// One spot's light reaching the air at `w` (no surface: no N·L, no BRDF) — the cone, the distance, the shadow atlas, the gobo.
+fn spot_air(k: u32, w: vec3<f32>) -> vec3<f32> {
+  let sp = spots[k];
+  let l = sp.pos.xyz - w;
+  let d = length(l);
+  let ld = l / max(d, 1e-5);
+  var fall = 1.0 / max(pow(d, sp.dir.w), 0.01);
+  if (sp.pos.w > 0.0) { let r = clamp(1.0 - pow(d / sp.pos.w, 4.0), 0.0, 1.0); fall = fall * r * r; }
+  let cone = smoothstep(sp.cone.x, sp.cone.y, dot(ld, -sp.dir.xyz));
+  if (cone <= 0.0) { return vec3<f32>(0.0); }
+  return sp.color.rgb * (fall * cone * spot_shadow(k, w, vec3<f32>(0.0)) * gobo_light(sp, w));
+}
+@compute @workgroup_size(8, 8, 1) fn cs_scatter(@builtin(global_invocation_id) g: vec3<u32>) {
+  if (g.x >= VX || g.y >= VY || g.z >= VZ) { return; }
+  let f = vec2<f32>((f32(g.x) + 0.5) / f32(VX), (f32(g.y) + 0.5) / f32(VY));
+  let ndc = vec2<f32>(f.x * 2.0 - 1.0, 1.0 - f.y * 2.0);
+  let ray = vol.fwd.xyz + vol.right.xyz * ndc.x + vol.up.xyz * ndc.y;
+  let w = vol.eye.xyz + ray * slice_depth(f32(g.z) + 0.5);
+  let c = cluster_index(gclu, f * vol.k.yz, w);
+  var sum = vec3<f32>(0.0);
+  let n = min(gccount[c], CMAX);
+  for (var i = 0u; i < n; i = i + 1u) { sum = sum + spot_air(gcidx[c * CMAX + i], w); }
+  // Isotropic phase (1 / 4π) × the in-scattering coefficient; alpha: the extinction.
+  textureStore(scat_out, g, vec4<f32>(sum * vol.k.x * 0.0795775, vol.z.w));
+}
+"#;
+const VOLUME_INTEGRATE_WGSL: &str = r#"
+const VX: u32 = 256u;
+const VY: u32 = 144u;
+const VZ: u32 = 64u;
+struct Vol { eye: vec4<f32>, fwd: vec4<f32>, right: vec4<f32>, up: vec4<f32>, z: vec4<f32>, k: vec4<f32>, k2: vec4<f32> };
+@group(0) @binding(0) var<uniform> vol: Vol;
+@group(0) @binding(1) var scat_in: texture_3d<f32>;
+@group(0) @binding(2) var integ_out: texture_storage_3d<rgba16float, write>;
+// Front to back along each column: the light scattered toward the eye so far, and what is left of what lies behind.
+// A slice's own contribution is integrated over its thickness (S σ_s (1 − e^(−σ_t ds)) / σ_t) — the energy-conserving form.
+@compute @workgroup_size(8, 8, 1) fn cs_integrate(@builtin(global_invocation_id) g: vec3<u32>) {
+  if (g.x >= VX || g.y >= VY) { return; }
+  let f = vec2<f32>((f32(g.x) + 0.5) / f32(VX), (f32(g.y) + 0.5) / f32(VY));
+  let ray_len = length(vol.fwd.xyz + vol.right.xyz * (f.x * 2.0 - 1.0) + vol.up.xyz * (1.0 - f.y * 2.0));
+  var light = vec3<f32>(0.0);
+  var trans = 1.0;
+  var z0 = 0.0;
+  for (var z = 0u; z < VZ; z = z + 1u) {
+    let s = textureLoad(scat_in, vec3<i32>(i32(g.x), i32(g.y), i32(z)), 0);
+    let z1 = vol.z.x * exp(vol.z.z * f32(z + 1u) / f32(VZ));
+    let ds = (z1 - z0) * ray_len;
+    let sigma = max(s.a, 1e-5);
+    let tr = exp(-sigma * ds);
+    light = light + trans * s.rgb * (1.0 - tr) / sigma;
+    trans = trans * tr;
+    textureStore(integ_out, vec3<i32>(i32(g.x), i32(g.y), i32(z)), vec4<f32>(light, trans));
+    z0 = z1;
+  }
+}
+"#;
+const VOLUME_APPLY_WGSL: &str = r#"
+struct Vol { eye: vec4<f32>, fwd: vec4<f32>, right: vec4<f32>, up: vec4<f32>, z: vec4<f32>, k: vec4<f32>, k2: vec4<f32> };
+@group(0) @binding(0) var<uniform> vol: Vol;
+@group(0) @binding(1) var integ: texture_3d<f32>;
+@group(0) @binding(2) var vsamp: sampler;
+@group(0) @binding(3) var vdepth: texture_depth_2d;
+@vertex fn vs_full(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
+  let xy = vec2<f32>(f32((i << 1u) & 2u), f32(i & 2u));
+  return vec4<f32>(xy * 2.0 - 1.0, 0.0, 1.0);
+}
+// The pixel takes the haze in front of its surface (the sky: all of it, to the volume's far end): out = in·T + L, by
+// the blend (src One, dst SrcAlpha).
+@fragment fn fs_vol_apply(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
+  let d = textureLoad(vdepth, vec2<i32>(pos.xy), 0);
+  let zv = vol.k2.x / (d + vol.k.w);
+  let s = clamp(log(max(zv, vol.z.x) / vol.z.x) / vol.z.z, 0.0, 1.0);
+  let uv = pos.xy / vol.k.yz;
+  let v = textureSampleLevel(integ, vsamp, vec3<f32>(uv, s), 0.0);
+  return vec4<f32>(v.rgb, v.a);
+}
+"#;
 // D2a-2 — CLUSTERED LIGHTING (plans/engine-d2-many-lights.md): the view cut into CX × CY screen tiles × CZ depth
 // slices (exponential from the near plane to the far), and per cluster the list of spots whose CONE can reach it —
 // so a pixel adds up its cluster's spots, not every spot. Shared by the compute pass that fills the lists and the
@@ -1613,6 +1726,7 @@ fn gb_debug_clusters() -> bool {
     *ON.get_or_init(|| std::env::var("ARTLUX_VIEW3D_GB").is_ok_and(|v| v == "clusters"))
 }
 /// D4d — what one pane draws of the frame's shared buffers: instance / vertex ranges, and whether the floor numbers.
+#[derive(Clone, Copy)]
 struct PaneDraw { cones: (u32, u32), blines: (u32, u32), grid: (u32, u32), gnomon: (u32, u32), handles: (u32, u32), labels: bool }
 
 /// D1's per-size targets: GB0 albedo, GB1 normal, GB2 emitted + UNLIT; their depth; the lighting pass's bind group.
@@ -1653,24 +1767,24 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
     // Group 2 is its own group (not a binding in the object's): the depth pass draws with the object
     // groups while writing the map, and a bind group naming the map would be a usage conflict there.
     let light_layout = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some("lights"), entries: &[
-        wgpu::BindGroupLayoutEntry { binding: 0, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Uniform, has_dynamic_offset: false, min_binding_size: None }, count: None },
-        wgpu::BindGroupLayoutEntry { binding: 1, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Depth, view_dimension: wgpu::TextureViewDimension::D2, multisampled: false }, count: None },
-        wgpu::BindGroupLayoutEntry { binding: 2, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Comparison), count: None },
-        wgpu::BindGroupLayoutEntry { binding: 3, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Storage { read_only: true }, has_dynamic_offset: false, min_binding_size: None }, count: None },
+        wgpu::BindGroupLayoutEntry { binding: 0, visibility: wgpu::ShaderStages::FRAGMENT | wgpu::ShaderStages::COMPUTE, ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Uniform, has_dynamic_offset: false, min_binding_size: None }, count: None },
+        wgpu::BindGroupLayoutEntry { binding: 1, visibility: wgpu::ShaderStages::FRAGMENT | wgpu::ShaderStages::COMPUTE, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Depth, view_dimension: wgpu::TextureViewDimension::D2, multisampled: false }, count: None },
+        wgpu::BindGroupLayoutEntry { binding: 2, visibility: wgpu::ShaderStages::FRAGMENT | wgpu::ShaderStages::COMPUTE, ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Comparison), count: None },
+        wgpu::BindGroupLayoutEntry { binding: 3, visibility: wgpu::ShaderStages::FRAGMENT | wgpu::ShaderStages::COMPUTE, ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Storage { read_only: true }, has_dynamic_offset: false, min_binding_size: None }, count: None },
         // D2b-2: three's DFG lookup and its linear, clamped sampler.
-        wgpu::BindGroupLayoutEntry { binding: 4, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: true }, view_dimension: wgpu::TextureViewDimension::D2, multisampled: false }, count: None },
-        wgpu::BindGroupLayoutEntry { binding: 5, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering), count: None },
+        wgpu::BindGroupLayoutEntry { binding: 4, visibility: wgpu::ShaderStages::FRAGMENT | wgpu::ShaderStages::COMPUTE, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: true }, view_dimension: wgpu::TextureViewDimension::D2, multisampled: false }, count: None },
+        wgpu::BindGroupLayoutEntry { binding: 5, visibility: wgpu::ShaderStages::FRAGMENT | wgpu::ShaderStages::COMPUTE, ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering), count: None },
         // D3b-2: the frame's cluster grid and lists, for the glass lit forward over the deferred frame.
-        wgpu::BindGroupLayoutEntry { binding: 8, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Uniform, has_dynamic_offset: false, min_binding_size: None }, count: None },
-        wgpu::BindGroupLayoutEntry { binding: 9, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Storage { read_only: true }, has_dynamic_offset: false, min_binding_size: None }, count: None },
-        wgpu::BindGroupLayoutEntry { binding: 10, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Storage { read_only: true }, has_dynamic_offset: false, min_binding_size: None }, count: None },
+        wgpu::BindGroupLayoutEntry { binding: 8, visibility: wgpu::ShaderStages::FRAGMENT | wgpu::ShaderStages::COMPUTE, ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Uniform, has_dynamic_offset: false, min_binding_size: None }, count: None },
+        wgpu::BindGroupLayoutEntry { binding: 9, visibility: wgpu::ShaderStages::FRAGMENT | wgpu::ShaderStages::COMPUTE, ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Storage { read_only: true }, has_dynamic_offset: false, min_binding_size: None }, count: None },
+        wgpu::BindGroupLayoutEntry { binding: 10, visibility: wgpu::ShaderStages::FRAGMENT | wgpu::ShaderStages::COMPUTE, ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Storage { read_only: true }, has_dynamic_offset: false, min_binding_size: None }, count: None },
         // D3a-1: the shadow slots (camera + tile).
-        wgpu::BindGroupLayoutEntry { binding: 7, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Storage { read_only: true }, has_dynamic_offset: false, min_binding_size: None }, count: None },
+        wgpu::BindGroupLayoutEntry { binding: 7, visibility: wgpu::ShaderStages::FRAGMENT | wgpu::ShaderStages::COMPUTE, ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Storage { read_only: true }, has_dynamic_offset: false, min_binding_size: None }, count: None },
         // D2b-3: the environment's cube-UV atlas.
-        wgpu::BindGroupLayoutEntry { binding: 6, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: true }, view_dimension: wgpu::TextureViewDimension::D2, multisampled: false }, count: None },
+        wgpu::BindGroupLayoutEntry { binding: 6, visibility: wgpu::ShaderStages::FRAGMENT | wgpu::ShaderStages::COMPUTE, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: true }, view_dimension: wgpu::TextureViewDimension::D2, multisampled: false }, count: None },
         // D5b: the gobos (a texture array with mips) and their sampler.
-        wgpu::BindGroupLayoutEntry { binding: 11, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: true }, view_dimension: wgpu::TextureViewDimension::D2Array, multisampled: false }, count: None },
-        wgpu::BindGroupLayoutEntry { binding: 12, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering), count: None },
+        wgpu::BindGroupLayoutEntry { binding: 11, visibility: wgpu::ShaderStages::FRAGMENT | wgpu::ShaderStages::COMPUTE, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: true }, view_dimension: wgpu::TextureViewDimension::D2Array, multisampled: false }, count: None },
+        wgpu::BindGroupLayoutEntry { binding: 12, visibility: wgpu::ShaderStages::FRAGMENT | wgpu::ShaderStages::COMPUTE, ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering), count: None },
     ] });
     // n (4) — D2a-1: the spots in their own storage buffer (MAX_LIGHTS × 16); D3a-1: the shadow slots in theirs.
     let light_buf = d.create_buffer(&wgpu::BufferDescriptor { label: Some("lights"), size: 32, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
@@ -1904,6 +2018,47 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
     let cs_module = d.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("view3d clusters"), source: wgpu::ShaderSource::Wgsl(cluster_cs_wgsl().into()) });
     let cs_pl = d.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: None, bind_group_layouts: &[Some(&cs_layout)], immediate_size: 0 });
     let cluster_pipe = d.create_compute_pipeline(&wgpu::ComputePipelineDescriptor { label: Some("cluster build"), layout: Some(&cs_pl), module: &cs_module, entry_point: Some("cs_cluster"), compilation_options: Default::default(), cache: None });
+    // D5c — the haze volume: two froxel grids (in-scattering + extinction; integrated light + transmittance), three passes.
+    let vol_tex = |label: &str| d.create_texture(&wgpu::TextureDescriptor { label: Some(label), size: wgpu::Extent3d { width: VOL_X, height: VOL_Y, depth_or_array_layers: VOL_Z },
+        mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D3, format: wgpu::TextureFormat::Rgba16Float,
+        usage: wgpu::TextureUsages::STORAGE_BINDING | wgpu::TextureUsages::TEXTURE_BINDING, view_formats: &[] }).create_view(&Default::default());
+    let (vol_scat, vol_integ) = (vol_tex("haze scattering"), vol_tex("haze integrated"));
+    let vol_buf = d.create_buffer(&wgpu::BufferDescriptor { label: Some("haze"), size: 112, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
+    let ub_entry = |b: u32, vis: wgpu::ShaderStages| wgpu::BindGroupLayoutEntry { binding: b, visibility: vis, ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Uniform, has_dynamic_offset: false, min_binding_size: None }, count: None };
+    let st_entry = |b: u32| wgpu::BindGroupLayoutEntry { binding: b, visibility: wgpu::ShaderStages::COMPUTE, ty: wgpu::BindingType::StorageTexture { access: wgpu::StorageTextureAccess::WriteOnly, format: wgpu::TextureFormat::Rgba16Float, view_dimension: wgpu::TextureViewDimension::D3 }, count: None };
+    let t3_entry = |b: u32, vis: wgpu::ShaderStages, filterable: bool| wgpu::BindGroupLayoutEntry { binding: b, visibility: vis, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable }, view_dimension: wgpu::TextureViewDimension::D3, multisampled: false }, count: None };
+    let vs_layout = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some("haze scatter"), entries: &[ub_entry(0, wgpu::ShaderStages::COMPUTE), st_entry(1)] });
+    let vi_layout = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some("haze integrate"), entries: &[ub_entry(0, wgpu::ShaderStages::COMPUTE), t3_entry(1, wgpu::ShaderStages::COMPUTE, false), st_entry(2)] });
+    let va_layout = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some("haze apply"), entries: &[ub_entry(0, wgpu::ShaderStages::FRAGMENT), t3_entry(1, wgpu::ShaderStages::FRAGMENT, true),
+        wgpu::BindGroupLayoutEntry { binding: 2, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering), count: None },
+        wgpu::BindGroupLayoutEntry { binding: 3, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Depth, view_dimension: wgpu::TextureViewDimension::D2, multisampled: false }, count: None }] });
+    let vs_bind = d.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("haze scatter"), layout: &vs_layout, entries: &[
+        wgpu::BindGroupEntry { binding: 0, resource: vol_buf.as_entire_binding() }, wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&vol_scat) }] });
+    let vi_bind = d.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("haze integrate"), layout: &vi_layout, entries: &[
+        wgpu::BindGroupEntry { binding: 0, resource: vol_buf.as_entire_binding() }, wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&vol_scat) },
+        wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(&vol_integ) }] });
+    let vol_samp = d.create_sampler(&wgpu::SamplerDescriptor { mag_filter: wgpu::FilterMode::Linear, min_filter: wgpu::FilterMode::Linear,
+        address_mode_u: wgpu::AddressMode::ClampToEdge, address_mode_v: wgpu::AddressMode::ClampToEdge, address_mode_w: wgpu::AddressMode::ClampToEdge, ..Default::default() });
+    let vol_scatter_pipe = {
+        let m = d.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("haze scatter"), source: wgpu::ShaderSource::Wgsl(volume_wgsl().into()) });
+        let pl = d.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: None, bind_group_layouts: &[Some(&vs_layout), None, None, Some(&light_layout)], immediate_size: 0 });
+        d.create_compute_pipeline(&wgpu::ComputePipelineDescriptor { label: Some("haze scatter"), layout: Some(&pl), module: &m, entry_point: Some("cs_scatter"), compilation_options: Default::default(), cache: None })
+    };
+    let vol_integrate_pipe = {
+        let m = d.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("haze integrate"), source: wgpu::ShaderSource::Wgsl(VOLUME_INTEGRATE_WGSL.into()) });
+        let pl = d.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: None, bind_group_layouts: &[Some(&vi_layout)], immediate_size: 0 });
+        d.create_compute_pipeline(&wgpu::ComputePipelineDescriptor { label: Some("haze integrate"), layout: Some(&pl), module: &m, entry_point: Some("cs_integrate"), compilation_options: Default::default(), cache: None })
+    };
+    let vol_apply_pipe = {
+        let m = d.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("haze apply"), source: wgpu::ShaderSource::Wgsl(VOLUME_APPLY_WGSL.into()) });
+        let pl = d.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: None, bind_group_layouts: &[Some(&va_layout)], immediate_size: 0 });
+        let blend = wgpu::BlendState { color: wgpu::BlendComponent { src_factor: wgpu::BlendFactor::One, dst_factor: wgpu::BlendFactor::SrcAlpha, operation: wgpu::BlendOperation::Add },
+            alpha: wgpu::BlendComponent { src_factor: wgpu::BlendFactor::Zero, dst_factor: wgpu::BlendFactor::One, operation: wgpu::BlendOperation::Add } };
+        d.create_render_pipeline(&wgpu::RenderPipelineDescriptor { label: Some("haze apply"), layout: Some(&pl),
+            vertex: wgpu::VertexState { module: &m, entry_point: Some("vs_full"), buffers: &[], compilation_options: Default::default() },
+            fragment: Some(wgpu::FragmentState { module: &m, entry_point: Some("fs_vol_apply"), targets: &[Some(wgpu::ColorTargetState { format: crate::post::HDR, blend: Some(blend), write_mask: wgpu::ColorWrites::ALL })], compilation_options: Default::default() }),
+            primitive: Default::default(), depth_stencil: None, multisample: Default::default(), multiview_mask: None, cache: None })
+    };
     let shadow_pipes: [wgpu::RenderPipeline; 3] = std::array::from_fn(|c| d.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
         label: Some("spot shadow"), layout: Some(&depth_pl),
         vertex: wgpu::VertexState { module: &module, entry_point: Some("vs_shadow"), compilation_options: Default::default(), buffers: &[Some(wgpu::VertexBufferLayout {
@@ -3044,9 +3199,51 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                     });
                     pass.set_bind_group(0, &cam_bind, &[]);
                     draw_glass(&mut pass, &glass_pipes1, eye);
-                    draw_rest(&mut pass, (&led_pipe1, &beam_pipe1, &flat_line_pipe1, &label_pipe1, &handle_pipe1, true), &pane_draws[main_k]);
+                    // D5c: with the haze a volume, the additive cones are not drawn (the volume is the beams).
+                    let haze_vol = volume_on() && beams_on() && look.haze > 0.0;
+                    let pd = &pane_draws[main_k];
+                    let rest = PaneDraw { cones: if haze_vol { (0, 0) } else { pd.cones }, ..*pd };
+                    draw_rest(&mut pass, (&led_pipe1, &beam_pipe1, &flat_line_pipe1, &label_pipe1, &handle_pipe1, true), &rest);
                 }
                 if let Some(t) = gt.as_mut() { t.mark(&mut enc, "gpu.forward"); }
+                // D5c — THE HAZE: scattering per cell (the clusters built above list its spots), integrated per column,
+                // laid over the frame by its depth.
+                if volume_on() && beams_on() && look.haze > 0.0 {
+                    let (near, far) = (0.03f32, 4000.0f32);
+                    let nf = 1.0 / (near - far);
+                    let t = (cam.fov.to_radians() / 2.0).tan();
+                    let aspect_r = rsize.0 as f32 / rsize.1.max(1) as f32;
+                    let (rt, upv) = (norm(cross(main.fwd, main.up)), main.up);
+                    let vu: Vec<f32> = [eye[0], eye[1], eye[2], 0.0, main.fwd[0], main.fwd[1], main.fwd[2], 0.0,
+                        rt[0] * t * aspect_r, rt[1] * t * aspect_r, rt[2] * t * aspect_r, 0.0, upv[0] * t, upv[1] * t, upv[2] * t, 0.0,
+                        VOL_NEAR, VOL_FAR, (VOL_FAR / VOL_NEAR).ln(), VOL_EXTINCT * look.haze,
+                        VOL_SCATTER * look.haze, rsize.0 as f32, rsize.1 as f32, far * nf, near * far * nf, 0.0, 0.0, 0.0].to_vec();
+                    gpu.queue.write_buffer(&vol_buf, 0, &bytes(&vu));
+                    {
+                        let mut cp = enc.begin_compute_pass(&wgpu::ComputePassDescriptor { label: Some("haze scatter"), timestamp_writes: None });
+                        cp.set_pipeline(&vol_scatter_pipe);
+                        cp.set_bind_group(0, &vs_bind, &[]);
+                        cp.set_bind_group(3, &light_bind, &[]);
+                        cp.dispatch_workgroups(VOL_X.div_ceil(8), VOL_Y.div_ceil(8), VOL_Z);
+                    }
+                    {
+                        let mut cp = enc.begin_compute_pass(&wgpu::ComputePassDescriptor { label: Some("haze integrate"), timestamp_writes: None });
+                        cp.set_pipeline(&vol_integrate_pipe);
+                        cp.set_bind_group(0, &vi_bind, &[]);
+                        cp.dispatch_workgroups(VOL_X.div_ceil(8), VOL_Y.div_ceil(8), 1);
+                    }
+                    let va_bind = d.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("haze apply"), layout: &va_layout, entries: &[
+                        wgpu::BindGroupEntry { binding: 0, resource: vol_buf.as_entire_binding() }, wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&vol_integ) },
+                        wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::Sampler(&vol_samp) }, wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::TextureView(&df.depth) }] });
+                    let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor { label: Some("haze apply"),
+                        color_attachments: &[Some(wgpu::RenderPassColorAttachment { view: hdr, depth_slice: None, resolve_target: None, ops: wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store } })],
+                        ..Default::default() });
+                    pass.set_pipeline(&vol_apply_pipe);
+                    pass.set_bind_group(0, &va_bind, &[]);
+                    pass.draw(0..3, 0..1);
+                    drop(pass);
+                    if let Some(t) = gt.as_mut() { t.mark(&mut enc, "gpu.haze"); }
+                }
             } else if let Some((msaa, depth)) = targets.as_ref() {
                 let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
                     label: Some("view3d"),

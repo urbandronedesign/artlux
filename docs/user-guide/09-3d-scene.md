@@ -178,6 +178,9 @@ machine, not the project. If that screen is no longer connected, it opens at its
   surface through its **Mesh UVs** or **projected** (from view or from a calibrated projector, with the
   same edge fade, back-face option and shadowing), and every **projector frustum** is drawn — the
   calibrated ones and the projectors placed in the model file.
+- **Haze you can see the light in.** In the Rendered look the engine window fills the room with the scene's **Haze**:
+  each head's beam is the light scattered in it — cut off where a truss or a model stands in its way, carrying its gobo's
+  pattern through the air, fading as it spreads. (The editor's own view keeps its cones.)
 - **Gobos, as the heads are set.** In the engine window a moving head's light passes through the gobo its wheel has
   selected — the fixture's own gobo image from the library — turning with the gobo's rotation channel, cut by its iris,
   softened by its frost, multiplied by its prism; the pool on the floor or the wall shows the pattern. (The editor's own

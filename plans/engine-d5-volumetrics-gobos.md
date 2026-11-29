@@ -79,3 +79,19 @@ big one and needs D5b's gobo array; D5d reuses D5b's cookie path.
 > pool before). **test:engine-gobo** (new): two Hero Spot 230s aimed down — the open one's pool round (0.72 × 0.89 m), the
 > bar gobo's a bar (0.05 × 0.70 m). The editor unchanged (owner). Guarded (the spot layout on all three sides, the shared
 > key_id, the pack's count against the library's).
+
+> **D5c-1 built (2026-11-29) — the haze is a volume; D5's exit met.** Three passes after the deferred frame's forward pass:
+> `cs_scatter` (a cell of a 256 × 144 × 64 froxel grid — the depth in exponential slices from 0.3 to 60 m, as the clusters
+> are cut — lit by `spot_air`: the spots its cluster lists, each × its distance falloff × its cone × `spot_shadow` (the
+> D3 atlas) × `gobo_light` (D5b); an isotropic phase; in-scattering 0.9 × haze, extinction 0.025 × haze a metre),
+> `cs_integrate` (each column front to back, the energy-conserving slice integral: light so far + transmittance),
+> `fs_vol_apply` (each pixel the haze in front of its depth, blended `in·T + L`). The light group is visible to compute
+> (the volume reads the spots, the atlas, the gobos and the cluster lists through LIGHTS_WGSL itself). Rendered draws no
+> additive cone under it (`ARTLUX_VIEW3D_VOLUME=0` brings them back); Shaded and the forward fallback keep the cones.
+> **Resolution:** 160 × 90 first — a 5 cm bar gobo's sheet broke into dots (one cell ≈ 9 cm there; peak 8.7) and the
+> beams' edges stepped; 256 × 144: the sheet solid (peak 160). Cost at 4K, 100 washes orbiting: `gpu.haze` p50 0.22 –
+> 0.56 ms across runs (p99 ~1.5 ms).
+> **test:engine-haze** (new; D5's exit "a gobo'd beam in haze occluded by a truss"): head A's beam half under a box —
+> below it the covered half 47 against the open 179 (background 10), above it both lit (197 · 222); head B's bar gobo's
+> beam seen edge on 0.07 m wide against the open beam's 0.42. Guarded (one lighting text, the cluster spots, the shadow +
+> gobo factors, no cones under the volume, the grid's size Rust ↔ WGSL).

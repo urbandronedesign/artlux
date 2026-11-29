@@ -9621,6 +9621,26 @@ check(
 );
 
 check(
+  'Rendered\'s haze is a volume lit by the same spots, shadows and gobos as the surfaces (D5c)',
+  'D5c (plans/engine-d5-volumetrics-gobos.md; owner: a froxel grid, the haze the scene slider): a cell of the view\'s ' +
+  'froxel grid is lit by spot_air — the spots its CLUSTER lists, through spot_shadow (the atlas: a truss cuts a beam) ' +
+  'and gobo_light (D5b: the pattern in the air) — integrated front to back, laid over the frame by its depth; the ' +
+  'additive cones are not drawn under it. A volume lit by its own copy of the light maths, or cones left on top, ' +
+  'would show a beam a truss does not cut; test:engine-haze measures the shadow under a box and a bar gobo\'s sheet.',
+  () => {
+    const problems = [];
+    const V = read('engine/artlux-engine/src/view3d.rs');
+    if (!/fn volume_wgsl\(\) -> String \{ format!\("\{LIGHTS_WGSL\}\{CLUSTER_WGSL\}\{VOLUME_WGSL\}"\) \}/.test(V)) problems.push('the haze no longer shares the lighting\'s text (LIGHTS_WGSL) and clusters');
+    if (!/return sp\.color\.rgb \* \(fall \* cone \* spot_shadow\(k, w, vec3<f32>\(0\.0\)\) \* gobo_light\(sp, w\)\);/.test(V)) problems.push('the haze is no longer lit through the shadow atlas and the gobos');
+    if (!/let c = cluster_index\(gclu, f \* vol\.k\.yz, w\);/.test(V)) problems.push('the haze no longer reads its cluster\'s spots');
+    if (!/let rest = PaneDraw \{ cones: if haze_vol \{ \(0, 0\) \} else \{ pd\.cones \}, \.\.\*pd \};/.test(V)) problems.push('the additive cones are drawn over the haze volume again');
+    const n = (re) => (V.match(re) || [])[1];
+    if (n(/pub const VOL_X: u32 = (\d+);/) !== n(/const VX: u32 = (\d+)u;/) || n(/pub const VOL_Y: u32 = (\d+);/) !== n(/const VY: u32 = (\d+)u;/) || n(/pub const VOL_Z: u32 = (\d+);/) !== n(/const VZ: u32 = (\d+)u;/)) problems.push('the froxel grid\'s size differs between Rust and the shaders');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
   'the engine\'s heads project their gobos — the library\'s images, the same keys (D5b)',
   'D5b (plans/engine-d5-volumetrics-gobos.md): a head\'s spot is multiplied by its gobo seen down the cone (gobo_light: ' +
   'the iris clipping it, the frost softening it, a prism repeating it, the angle / spin turning it). The images are the ' +
@@ -10703,7 +10723,7 @@ check(
     if (/textureSample\(/.test(shader)) problems.push('smaa.rs samples with textureSample( — use textureSampleLevel(…, 0.0): the searches are non-uniform control flow');
     if (!/Some\(\(sm, ldr\)\) => \{\s*post\.finish\(&gpu\.queue, &mut enc, ldr, true\);[^}]*\}\s*sm\.run\(&mut enc, &view\);/.test(v)) problems.push('deferred Rendered no longer tone-maps into SMAA\'s input and then runs SMAA to the window');
     if (!/filter\(\|_\| look\.rendered && defer\.is_some\(\)\)/.test(v)) problems.push('SMAA is no longer tied to deferred Rendered (it would double the forward path\'s MSAA, or leave deferred aliased)');
-    if (!/&handle_pipe1, true\)(, &pane_draws\[\w+\])?\)/.test(v) || !/&handle_pipe, false\)(, &pane_draws\[\w+\])?\)/.test(v)) problems.push('the deferred pass no longer draws its lines as AA strips (or the MSAA pass does)');
+    if (!/&handle_pipe1, true\)(, &(pane_draws\[\w+\]|rest))?\)/.test(v) || !/&handle_pipe, false\)(, &pane_draws\[\w+\])?\)/.test(v)) problems.push('the deferred pass no longer draws its lines as AA strips (or the MSAA pass does)');
     if (!/array_stride: 56, step_mode: wgpu::VertexStepMode::Instance/.test(v) || !/pub const VERT_FLOATS: usize = 7;/.test(raw('engine/artlux-engine/src/grid.rs')))
       problems.push('the AA-line instance (56 bytes = two 7-float line vertices) no longer matches the line lists\' vertex');
     // D1-3 (2026-11-28, owner "go"): deferred is Rendered's DEFAULT, =0 the way back; each look's targets are made
@@ -10924,7 +10944,7 @@ check(
     if (!/if inst\.cull\.0 == CULL_NONE \{ &\[CULL_FRONT, CULL_BACK\] \}/.test(v)) problems.push('a double-sided pane is no longer drawn back faces first');
     const gl = (v.split('let mk_glass = ')[1] || '').slice(0, 1500);
     if (!/blend: Some\(wgpu::BlendState::ALPHA_BLENDING\)/.test(gl) || !/depth_stencil: ds\(false\)/.test(gl)) problems.push('the glass pipeline is no longer alpha-blended without a depth write');
-    if (!/draw_glass\(&mut pass, &glass_pipes1, eye\);\s*draw_rest\(/.test(v) || !/draw_glass\(&mut pass, &glass_pipes, (eye|p\.eye)\);\s*draw_rest\(/.test(v)) problems.push('the glass is no longer drawn in both paths, before the LEDs and beams');
+    if (!/draw_glass\(&mut pass, &glass_pipes1, eye\);[\s\S]{0,400}?draw_rest\(/.test(v) || !/draw_glass\(&mut pass, &glass_pipes, (eye|p\.eye)\);\s*draw_rest\(/.test(v)) problems.push('the glass is no longer drawn in both paths, before the LEDs and beams');
     if (!/fn cluster_of\(px: vec2<f32>, w: vec3<f32>\) -> u32 \{ return cluster_index\(clu, px, w\); \}/.test(v) || !/let c = cluster_index\(gclu, i\.pos\.xy, i\.w\);/.test(v)) problems.push('the lighting pass and the glass no longer share cluster_index()');
     return problems.length ? problems.join('; ') : null;
   },
