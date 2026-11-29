@@ -285,6 +285,27 @@ export const scene3dHelp: HelpEntry[] = [
     keywords: ['haze', 'fog', 'atmosphere', 'beam', 'volumetric', 'smoke'],
   },
   {
+    id: 'scene3d.glow',
+    title: 'Glow',
+    short: 'How much bright lights glow in the Rendered look.',
+    body: 'The soft halo round anything bright — a lens, an LED, a beam, a lit screen — in the Rendered look, in the '
+      + 'viewport and in the engine window alike. 1 is the standard look; 0 turns the glow off; higher makes the rig '
+      + 'bloom more. It changes the PREVIEW only.',
+    group: '3D Scene',
+    keywords: ['glow', 'bloom', 'halo', 'rendered', 'bright', 'lights'],
+  },
+  {
+    id: 'scene3d.projector-beams',
+    title: 'Projector beams',
+    short: 'How bright a projector’s beam is in the haze (engine window, Rendered).',
+    body: 'In the Rendered look the engine window shows each calibrated projector’s light in the air, in the picture’s '
+      + 'colours. This scales only that beam: 1 is the same physics as the moving heads’ beams, lower makes it '
+      + 'subtler, 0 hides it. What the projector lights on surfaces — its screen, the floor, a set piece — is unchanged. '
+      + 'It changes the PREVIEW only.',
+    group: '3D Scene',
+    keywords: ['projector', 'beam', 'haze', 'volumetric', 'rendered', 'strength'],
+  },
+  {
     id: 'scene3d.beam-cones',
     title: 'Beam cones',
     short: 'Draw each lit fixture as the cone diagram: beam angle, optical axis, illumination boundary.',

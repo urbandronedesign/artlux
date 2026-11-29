@@ -7,6 +7,8 @@
 //     picture's right, in the open: green;
 //   - the stage floor between the boxes and the wall: red on the left, green on the right;
 //   - (a second run, haze 0.6) the beam in the air: lit in its frame, nothing above it.
+// Its two strengths (scene3D): Projector beams 0 hides the beam in the air; Glow 0 against 3 — the bloom round the
+// picture's bright edge on the wall, in the editor's look and the engine's alike.
 // The surfaces are measured with the haze volume off: every view of a lit surface looks through the beam's own bright air.
 // Before D5d a projector lit nothing but its target: the box, the floor and the air stayed dark.
 //
@@ -68,7 +70,7 @@ function projView() {
   return mul4(P, V);
 }
 
-function buildProject(haze) {
+function buildProject(haze, look = {}) {
   const cube = path.join(WORK, 'cube.gltf');
   cubeGltf(cube, 0.3);
   const pic = new PNG({ width: 320, height: 180 });
@@ -76,7 +78,7 @@ function buildProject(haze) {
     pic.data[k] = left ? 255 : 0; pic.data[k + 1] = left ? 0 : 255; pic.data[k + 2] = 0; pic.data[k + 3] = 255; }
   const picture = path.join(WORK, 'picture.png');
   fs.writeFileSync(picture, PNG.sync.write(pic));
-  const file = path.join(WORK, `projlight-${haze}.artlux`);
+  const file = path.join(WORK, `projlight-${haze}-${Object.values(look).join('-')}.artlux`);
   const model = (id, pos, scale, extra) => ({ id, name: id, kind: 'mesh', path: cube, position: pos, rotation: { x: 0, y: 0, z: 0 }, scale, visible: true, ...extra });
   fs.writeFileSync(file, JSON.stringify({
     version: '1.2', timestamp: '2026-01-01T00:00:00.000Z',
@@ -93,7 +95,7 @@ function buildProject(haze) {
         model('open', { x: 0.6, y: 1.0, z: -1.8 }, 2, {}),
       ],
       lightIntensity: 1, environment: false, exposure: 1, gridVisible: false, reflectiveFloor: false, trackingViz: false, augmentaViz: false,
-      trackingSmoothing: 0.6, trackingPredictMs: 50, hazeDensity: haze },
+      trackingSmoothing: 0.6, trackingPredictMs: 50, hazeDensity: haze, ...look },
     timeline: { layers: [], clips: [], duration: 60, fps: 30, markers: [], inPoint: null, outPoint: null, loop: false, trackingTakes: [], lightingTakes: [], lightingSequences: [] },
     schedule: [], assets: [], projectorOutputs: [], projectorFpsCap: 0, projectorBrightness: 1,
   }, null, 2));
@@ -144,9 +146,9 @@ const failures = [];
 const note = (ok, label, detail) => { console.log(`   ${ok ? 'PASS' : 'FAIL'}  ${label}${detail ? ' — ' + detail : ''}`); if (!ok) failures.push(label); };
 const f1 = (c) => c.map((x) => x.toFixed(0)).join(' ');
 
-/** One app run on the project at `haze` (with `extra` in the environment), the engine window open in Rendered; `body(shoot)` measures. */
-async function session(haze, extra, body) {
-  const project = buildProject(haze);
+/** One app run on the project at `haze` (+ `look`: scene3D fields; `extra` in the environment), the engine window open in Rendered; `body(shoot)` measures. */
+async function session(haze, extra, body, look) {
+  const project = buildProject(haze, look);
   const logf = path.join(WORK, `app-${haze}.log`);
   const log = fs.openSync(logf, 'w');
   const env = { ...process.env, ARTLUX_CDP_PORT: CDP_PORT, ARTLUX_VIEW3D_BLOOM: '0', ...extra };
@@ -173,6 +175,8 @@ async function session(haze, extra, body) {
     const shoot = async (EYE, TARGET, FOV, name) => {
       await page.evaluate((e, t, f) => window.artlux.nativeEngineView3d(true, { position: e, target: t, fov: f }), EYE, TARGET, FOV);
       if (first) for (let i = 0; i < 30 && !/3D view loaded .*cube\.gltf/.test(fs.readFileSync(logf, 'utf8')); i++) await sleep(500);
+      // Again once the scene has loaded: a camera sent while the window is still opening can be lost to the editor's own.
+      if (first) { await sleep(1000); await page.evaluate((e, t, f) => window.artlux.nativeEngineView3d(true, { position: e, target: t, fov: f }), EYE, TARGET, FOV); }
       first = false;
       await sleep(4000);
       const shot = path.join(WORK, name);
@@ -215,14 +219,37 @@ async function session(haze, extra, body) {
     note(sh[0] - sh[1] < 0.25 * (box[0] - box[1]), 'the box behind the first is in its SHADOW — the projector\'s depth map', `red over green ${(sh[0] - sh[1]).toFixed(0)} vs the front box's ${(box[0] - box[1]).toFixed(0)}`);
     note(fl[0] > 15 && fl[0] > fl[1] + 6 && fr[1] > 15 && fr[1] > fr[0] + 6, 'the floor carries the picture — red on the left, green on the right', `${f1(fl)} · ${f1(fr)}`);
   });
+  let beamOn = 0;   // the beam's R + G at Projector beams 1, for the 0 run
   // The beam in the haze, from the side: the air in its frame, 2 m out, against the air above the frame's top edge there.
   await session(0.6, {}, async (shoot) => {
     const at = await shoot([5, 2.2, 5.5], [-0.3, 1.0, -0.5], 55, 'engine-projlight-haze.png');
     if (!at) return;
     const ai = at([-0.8, 1.5, 2.0]), ao = at([-0.8, 2.8, 2.0]);
     console.log(`   air in the beam ${f1(ai)} · above it ${f1(ao)}`);
+    beamOn = ai[0] + ai[1];
     note(ai[0] + ai[1] > ao[0] + ao[1] + 40, 'the projector\'s BEAM in the haze — lit in its frame, dark above it', `${f1(ai)} vs ${f1(ao)}`);
   });
+  // Projector beams 0: the same air, no beam (the scene's "Projector beams" strength).
+  await session(0.6, {}, async (shoot) => {
+    const at = await shoot([5, 2.2, 5.5], [-0.3, 1.0, -0.5], 55, 'engine-projlight-nobeam.png');
+    if (!at) return;
+    const ai = at([-0.8, 1.5, 2.0]), ao = at([-0.8, 2.8, 2.0]);
+    console.log(`   Projector beams 0: air in the beam ${f1(ai)} · above it ${f1(ao)}`);
+    // What is left is the room's own faint haze (the D5c build reads the same 10 there, with no projector light at all).
+    note(ai[0] + ai[1] < 0.1 * beamOn, 'Projector beams 0 — no beam in the air', `${f1(ai)} vs ${beamOn.toFixed(0)} (R + G) at 1`);
+  }, { projectorBeams: 0 });
+  // Glow: the wall 0.2 m above the picture's top edge (the frame's top is 4.05 m up there), bloom on, glow 0 then 3.
+  const glowAt = {};
+  for (const g of [0, 3]) {
+    await session(0.6, { ARTLUX_VIEW3D_VOLUME: '0', ARTLUX_VIEW3D_BLOOM: '1' }, async (shoot) => {
+      const at = await shoot([0, 3.2, 7], [0, 0.8, -1], 50, `engine-projlight-glow${g}.png`);
+      if (at) glowAt[g] = at([-1.5, 4.25, -2.999]);
+    }, { glowStrength: g });
+  }
+  if (glowAt[0] && glowAt[3]) {
+    console.log(`   above the picture's edge: Glow 0 ${f1(glowAt[0])} · Glow 3 ${f1(glowAt[3])}`);
+    note(glowAt[3][0] > glowAt[0][0] + 6, 'Glow 3 spreads the picture\'s light past its edge — Glow 0 does not', `${f1(glowAt[3])} vs ${f1(glowAt[0])}`);
+  }
   if (!KEEP) await sleep(500);
   console.log(failures.length ? `engine projector light: ${failures.length} FAILED` : 'engine projector light: all passed');
   process.exit(failures.length ? 1 : 0);

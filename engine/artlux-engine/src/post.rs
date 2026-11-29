@@ -22,6 +22,9 @@ const STRENGTH: f32 = 0.8;
 const RADIUS: f32 = 0.4;
 const THRESHOLD: f32 = 0.6;
 const EXPOSURE: f32 = 1.1;
+/// UnrealBloom's bloomFactors (1, 0.8, 0.6, 0.4, 0.2) lerped toward their mirror (1.2 − f) by the radius: the wider
+/// levels weigh in more as the radius grows. × the strength, as compositePass ends (and × scene3D.glowStrength, in finish).
+fn bloom_factor(i: usize) -> f32 { let f = [1.0f32, 0.8, 0.6, 0.4, 0.2][i]; (f + (1.2 - f - f) * RADIUS) * STRENGTH }
 /// BloomNode's kernelSizeArray — the taps of each level's Gaussian (one side, centre included) — and smoothWidth.
 const KERNELS: [usize; LEVELS] = [6, 10, 14, 18, 22];
 const SMOOTH_WIDTH: f32 = 0.01;
@@ -193,6 +196,9 @@ struct Sized {
     final_lit: wgpu::BindGroup,
     final_bloom: wgpu::BindGroup,
     ubufs: Vec<wgpu::Buffer>,
+    /// The composite's factors (bloom_factor × the glow) and the glow they were last written for.
+    comp_u: wgpu::Buffer,
+    glow: std::cell::Cell<f32>,
 }
 
 impl Post {
@@ -287,10 +293,10 @@ impl Post {
                 ubufs.push(ux);
                 ubufs.push(uy);
             }
-            // UnrealBloom's bloomFactors (1, 0.8, 0.6, 0.4, 0.2) lerped toward their mirror (1.2 − f) by the radius: the
-            // wider levels weigh in more as the radius grows. × the strength, as compositePass ends.
-            let factor = |i: usize| { let f = [1.0f32, 0.8, 0.6, 0.4, 0.2][i]; (f + (1.2 - f - f) * RADIUS) * STRENGTH };
+            let factor = bloom_factor;
+            // × scene3D.glowStrength: rewritten by `finish` when it changes (`glow`).
             let uc = ubuf(&[factor(0), factor(1), factor(2), factor(3), factor(4), 0.0, 0.0, 0.0]);
+            let comp_u = uc.clone();
             fn tv(b: u32, v: &wgpu::TextureView) -> wgpu::BindGroupEntry<'_> { wgpu::BindGroupEntry { binding: b, resource: wgpu::BindingResource::TextureView(v) } }
             let comp_bind = d.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("bloom composite"), layout: &self.comp_layout, entries: &[
                 tv(0, &vert[0]), tv(1, &vert[1]), tv(2, &vert[2]), tv(3, &vert[3]), tv(4, &vert[4]),
@@ -303,7 +309,7 @@ impl Post {
             let final_lit = bind(&lit, &uf);
             ubufs.push(uf);
             let final_bloom = d.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: &self.bloom_layout, entries: &[wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&horiz[0]) }] });
-            self.sized = Some(Sized { size: (w, h), hdr, lit, bright, horiz, vert, high_bind, blur_binds, comp_bind, final_bind, final_lit, final_bloom, ubufs });
+            self.sized = Some(Sized { size: (w, h), hdr, lit, bright, horiz, vert, high_bind, blur_binds, comp_bind, final_bind, final_lit, final_bloom, ubufs, comp_u, glow: std::cell::Cell::new(1.0) });
         }
     }
     /// The single-sample HDR target the scene's MSAA pass resolves into (after `ensure`).
@@ -312,8 +318,14 @@ impl Post {
     pub fn lit(&self) -> Option<&wgpu::TextureView> { self.sized.as_ref().map(|s| &s.lit) }
 
     /// The frame's last passes into `out`: bloom (Rendered only) and the final copy / tone map.
-    pub fn finish(&self, q: &wgpu::Queue, enc: &mut wgpu::CommandEncoder, out: &wgpu::TextureView, rendered: bool) {
+    /// `glow`: scene3D.glowStrength — the composite's factors × it (0: no bloom passes at all).
+    pub fn finish(&self, q: &wgpu::Queue, enc: &mut wgpu::CommandEncoder, out: &wgpu::TextureView, rendered: bool, glow: f32) {
         let Some(s) = self.sized.as_ref() else { return };
+        if s.glow.get() != glow {
+            s.glow.set(glow);
+            let f: Vec<f32> = (0..LEVELS).map(|i| bloom_factor(i) * glow).chain([0.0; 3]).collect();
+            q.write_buffer(&s.comp_u, 0, &f.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<u8>>());
+        }
         // The final pass's mode (x): written each frame, the rest is fixed per size.
         q.write_buffer(s.ubufs.last().unwrap(), 0, &(if rendered { 1.0f32 } else { 0.0 }).to_le_bytes());
         let pass = |enc: &mut wgpu::CommandEncoder, view: &wgpu::TextureView, load: wgpu::LoadOp<wgpu::Color>, pipe: &wgpu::RenderPipeline, bind: &wgpu::BindGroup, bloom: Option<&wgpu::BindGroup>| {
@@ -325,7 +337,7 @@ impl Post {
             if let Some(b) = bloom { p.set_bind_group(1, b, &[]); }
             p.draw(0..3, 0..1);
         };
-        let bloom = rendered && bloom_on();
+        let bloom = rendered && bloom_on() && glow > 0.0;
         if bloom {
             // BloomNode.updateBefore: 1. the bright areas, 2. each level blurred across then down (the next level reads
             // this one's vertical result), 3. the composite into horizontal[0].

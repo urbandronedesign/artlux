@@ -9605,7 +9605,7 @@ check(
     if (!/L\.distance = 30;/.test(ml) || !/L\.decay = 1\.2;/.test(ml) || !/b\.apex\[2\], 30\.0, dir\[0\], dir\[1\], dir\[2\], 1\.2,/.test(b)) problems.push('the range or decay differs');
     if (!/st\.intensity \* gain \* 14;/.test(ml) || !/st\.intensity as f32 \* gain \* 14\.0;/.test(b)) problems.push('the intensity scale differs');
     if (!/toneMappingExposure = 1\.1;/.test(rm) || !/const EXPOSURE: f32 = 1\.1;/.test(p)) problems.push('the exposure differs');
-    if (!/bloom\(lit as never, 0\.8, 0\.4, 0\.6\)/.test(rm) || !/const STRENGTH: f32 = 0\.8;/.test(p) || !/const RADIUS: f32 = 0\.4;/.test(p) || !/const THRESHOLD: f32 = 0\.6;/.test(p)) problems.push('the bloom differs');
+    if (!/bloom\(lit as never, 0\.8 \* glowValue\.current, 0\.4, 0\.6\)/.test(rm) || !/const STRENGTH: f32 = 0\.8;/.test(p) || !/const RADIUS: f32 = 0\.4;/.test(p) || !/const THRESHOLD: f32 = 0\.6;/.test(p)) problems.push('the bloom differs');
     if (!/AgXToneMapping/.test(rm)) problems.push('the editor no longer tone-maps Rendered with AgX (post.rs ports AgX)');
     const V = read('engine/artlux-engine/src/view3d.rs');
     // D3a-3: the editor's "high" 1024 is the atlas's TOP class (the 8 most important); the rest are smaller tiles.
@@ -9635,6 +9635,11 @@ check(
     if ((V.match(/lit_from\(s, sum \+ proj_light\(/g) || []).length !== 2) problems.push('the deferred pass or the glass no longer adds the projectors');
     if (!/sum = sum \+ proj_air\(w\);/.test(V)) problems.push('the haze no longer carries the projectors\' beams');
     if (!/let want = m\.content\.as_ref\(\)\.and_then\(\|c\| c\.src\.iter\(\)\.find_map\(\|s\| s\.proj\.as_ref\(\)\)\);/.test(V)) problems.push('depth maps are made only for occluding content again — a projector light without one shines through walls');
+    // The scene's two strengths reach both sides: Projector beams scales the air term; Glow the bloom, editor and engine.
+    if (!/return sum \* \(3\.14159265 \* plights\.n\.y\);/.test(V)) problems.push('Projector beams (scene3D.projectorBeams) no longer scales the beams in the haze');
+    if (!/glow: r4\(beams\.glow \?\? 1\), projBeams: r4\(beams\.projBeams \?\? 1\)/.test(read('src/renderer/components/Simulator3D/engineView.tsx'))) problems.push('the editor no longer sends Glow / Projector beams to the engine');
+    if (!/bloom\(lit as never, 0\.8 \* glowValue\.current, 0\.4, 0\.6\)/.test(read('src/renderer/components/Simulator3D/RenderedMode.tsx'))) problems.push('the editor\'s bloom no longer follows Glow');
+    if (!/bloom_factor\(i\) \* glow/.test(read('engine/artlux-engine/src/post.rs'))) problems.push('the engine\'s bloom no longer follows Glow');
     const n = (V.match(/pub const PROJ_MAX: usize = (\d+);/) || [])[1];
     const w = (V.match(/struct PLights \{ n: vec4<f32>, l: array<PLight, (\d+)> \};/) || [])[1];
     if (!n || n !== w) problems.push(`PROJ_MAX (${n}) differs from the WGSL's PLights array (${w})`);
@@ -9767,7 +9772,7 @@ check(
       || !/let \(amb, hemi\) = if look\.env \{ \(0\.8f32, 0\.7f32\) \} else \{ \(0\.35, 0\.3\) \};/.test(V)) problems.push('Shaded\'s ambient / hemisphere intensities differ from Lighting.tsx');
     if (!/return \(vec3<f32>\(lights\.m\.y\) \+ hemi\) \* s\.base \* \(1\.0 - s\.metal\) \* 0\.31830988 \+ spots_in;/.test(V)) problems.push('Shaded is no longer three\'s ambient + hemisphere irradiance × diffuse / π');
     if (/let sky = mix\(0\.18, 0\.42/.test(V)) problems.push('the old studio light is back');
-    if (!/env: !!scene3D\.environment,/.test(SIM) || !/env: !!beams\.env \}/.test(E)) problems.push('the editor no longer sends its Environment toggle');
+    if (!/env: !!scene3D\.environment,/.test(SIM) || !/env: !!beams\.env,/.test(E)) problems.push('the editor no longer sends its Environment toggle');
     if (!/<color attach="background" args=\{\['#0d0d0d'\]\} \/>/.test(SIM) || !/let bg = 0\.0039546;/.test(V)) problems.push('the background differs (#0d0d0d is 0.0039546 linear)');
     if (!/let house_pl = &mesh_pl;/.test(V)) problems.push('the housings\' pipeline no longer shares the mesh layout — they read another object\'s uniform as their lights');
     if (!/pass\.set_pipeline\(house\);\s*pass\.set_bind_group\(1, &house_obj, &\[\]\);\s*pass\.set_bind_group\(2, &no_depth_bind, &\[\]\);/.test(V)) problems.push('the housings no longer bind their (unused) groups 1 and 2');
@@ -10743,7 +10748,7 @@ check(
     const shader = (sm.split('const SHADER: &str = r#"')[1] || '').split('"#;')[0];
     if (!shader) problems.push('smaa.rs has no SHADER');
     if (/textureSample\(/.test(shader)) problems.push('smaa.rs samples with textureSample( — use textureSampleLevel(…, 0.0): the searches are non-uniform control flow');
-    if (!/Some\(\(sm, ldr\)\) => \{\s*post\.finish\(&gpu\.queue, &mut enc, ldr, true\);[^}]*\}\s*sm\.run\(&mut enc, &view\);/.test(v)) problems.push('deferred Rendered no longer tone-maps into SMAA\'s input and then runs SMAA to the window');
+    if (!/Some\(\(sm, ldr\)\) => \{\s*post\.finish\(&gpu\.queue, &mut enc, ldr, true, look\.glow\);[^}]*\}\s*sm\.run\(&mut enc, &view\);/.test(v)) problems.push('deferred Rendered no longer tone-maps into SMAA\'s input and then runs SMAA to the window');
     if (!/filter\(\|_\| look\.rendered && defer\.is_some\(\)\)/.test(v)) problems.push('SMAA is no longer tied to deferred Rendered (it would double the forward path\'s MSAA, or leave deferred aliased)');
     if (!/&handle_pipe1, true\)(, &(pane_draws\[\w+\]|rest))?\)/.test(v) || !/&handle_pipe, false\)(, &pane_draws\[\w+\])?\)/.test(v)) problems.push('the deferred pass no longer draws its lines as AA strips (or the MSAA pass does)');
     if (!/array_stride: 56, step_mode: wgpu::VertexStepMode::Instance/.test(v) || !/pub const VERT_FLOATS: usize = 7;/.test(raw('engine/artlux-engine/src/grid.rs')))

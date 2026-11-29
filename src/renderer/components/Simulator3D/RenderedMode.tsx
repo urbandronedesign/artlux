@@ -37,7 +37,12 @@ type Saved = {
   casts: Map<THREE.Object3D, [boolean, boolean]>;
 };
 
-export const RenderedMode: React.FC<{ quality: 'high' | 'low' }> = ({ quality }) => {
+/** `glow`: scene3D.glowStrength — a multiplier on the bloom's strength (0.8 × it), set live on the node's uniform. */
+export const RenderedMode: React.FC<{ quality: 'high' | 'low'; glow?: number }> = ({ quality, glow = 1 }) => {
+  const glowRef = useRef<{ strength: { value: number } } | null>(null);
+  const glowValue = useRef(glow);
+  glowValue.current = glow;
+  useEffect(() => { if (glowRef.current) glowRef.current.strength.value = 0.8 * glow; }, [glow]);
   const gl = useThree((s) => s.gl);
   const scene = useThree((s) => s.scene);
   const camera = useThree((s) => s.camera);
@@ -116,7 +121,8 @@ export const RenderedMode: React.FC<{ quality: 'high' | 'low' }> = ({ quality })
         lit = color.mul(vec4(vec3(aoPass.getTextureNode().r), 1)) as never;
       }
       // Bloom on the HDR colour: strength, radius, threshold. LEDs and beams sit near or above 1.
-      const glow = bloom(lit as never, 0.8, 0.4, 0.6);
+      const glow = bloom(lit as never, 0.8 * glowValue.current, 0.4, 0.6);
+      glowRef.current = glow as never;
       pipe.outputColorTransform = false;   // the tone curve + sRGB happen in renderOutput, BEFORE the AA
       pipe.outputNode = smaa(renderOutput(lit.add(glow) as never)) as never;
       pipeRef.current = pipe as never;

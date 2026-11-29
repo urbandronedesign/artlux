@@ -666,6 +666,12 @@ export const SceneLightingPanel: React.FC = () => {
         onChange={(v) => a.sceneConfig({ hazeDensity: Math.max(0, Math.min(1, v)) })} />
       {/* Beside Haze because they are the two halves of "can I see the beam": haze is how the room
           will look, the cone is where the head is pointed. A venue with no haze needs the second. */}
+      {/* The two "how strong does it read" knobs of the Rendered look: the bloom round bright lights, and the
+          projectors' beams in the haze (engine window). Multipliers, 1 = as designed. */}
+      <NumRow label="Glow" value={scene3D.glowStrength ?? 1} step={0.1} helpId="scene3d.glow"
+        onChange={(v) => a.sceneConfig({ glowStrength: Math.max(0, Math.min(4, v)) })} />
+      <NumRow label="Projector beams" value={scene3D.projectorBeams ?? 1} step={0.1} helpId="scene3d.projector-beams"
+        onChange={(v) => a.sceneConfig({ projectorBeams: Math.max(0, Math.min(4, v)) })} />
       <Toggle label="Beam cones" checked={scene3D.beamCones !== false} helpId="scene3d.beam-cones"
         onChange={(v) => a.sceneConfig({ beamCones: v })} />
       <Toggle label="Ambient (env)" checked={scene3D.environment} helpId="scene3d.ambient-env" onChange={(v) => a.sceneConfig({ environment: v })} />

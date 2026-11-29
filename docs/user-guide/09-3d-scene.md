@@ -185,7 +185,12 @@ machine, not the project. If that screen is no longer connected, it opens at its
   projects onto: everything else in its frame catches the picture too — the floor in front of the screen, a set piece,
   a performer standing in the beam — and whatever stands in the way casts a shadow behind it. In haze you see the beam
   itself, in the picture's colours. Up to four projectors light the room this way. The brightness follows the picture:
-  something halfway between the projector and its screen catches it about four times as bright.
+  something halfway between the projector and its screen catches it about four times as bright. **Projector beams**
+  (in the scene's lighting settings, beside Haze) sets how strongly the beams show in the air — 1 is the same as the
+  heads' beams, lower is subtler, 0 hides them — without changing what the projectors light.
+- **Glow.** In the Rendered look bright things — lenses, LEDs, beams, lit screens — glow softly. **Glow** (beside Haze)
+  sets how much: 1 is the standard look, 0 turns it off, higher blooms more. The viewport and the engine window follow
+  the same setting.
 - **Gobos, as the heads are set.** In the engine window a moving head's light passes through the gobo its wheel has
   selected — the fixture's own gobo image from the library — turning with the gobo's rotation channel, cut by its iris,
   softened by its frost, multiplied by its prism; the pool on the floor or the wall shows the pattern. (The editor's own

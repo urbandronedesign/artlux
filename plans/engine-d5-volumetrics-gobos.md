@@ -111,3 +111,12 @@ big one and needs D5b's gobo array; D5d reuses D5b's cookie path.
 > depth test. Guarded. **Cost** at 4K, one projector, orbiting: `gpu.light` p50 0.14 → 0.20 ms, `gpu.haze` 0.29 → 0.32.
 > **Noted:** a frame wider than its target throws a sliver of light past its edges for 60 m (real, and it aliases into
 > dots in the froxel grid); the beams are strong — the same physics as the heads', and Rendered keeps haze ≥ 0.35.
+
+> **Two strengths (owner, 2026-11-29: "a separate strength setting for projector beams … a way to manually set the glow").**
+> `scene3D.projectorBeams` (Projector beams, beside Haze; 0–4, absent ⇒ 1) scales the projectors' light in the haze only
+> (`proj_air` × `plights.n.y`; what they light on surfaces is unchanged). `scene3D.glowStrength` (Glow; 0–4, absent ⇒ 1)
+> scales the Rendered bloom on BOTH sides — the editor's BloomNode strength uniform (0.8 × it, live) and the engine's
+> composite factors (`post.rs` `finish(.., glow)`; 0 skips the bloom passes) — so the two windows still match. A new key:
+> the old boolean `glow` stays ignored. test:engine-projector-light grew both: Projector beams 0 leaves the room's faint
+> haze (10) against the beam's 454; the wall 0.2 m above the picture's edge reads 0 at Glow 0, 57 141 33 at Glow 3 — both
+> fail on the D5d-1 engine. Guarded.

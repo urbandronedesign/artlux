@@ -1209,6 +1209,13 @@ export interface Scene3D {
   // IGNORED since 2026-10-22 — Glow (bloom) was removed. It was a WebGL-only post-process, skipped on
   // the WebGPU viewport anyway. Kept so saved projects still type-check and load unchanged.
   glow?: boolean;
+  // THE GLOW AROUND BRIGHT LIGHTS in the Rendered look — a multiplier on the bloom's strength (three's BloomNode,
+  // 0.8 × this), the editor's viewport and the engine's 3D window alike. Absent ⇒ 1; 0 = no glow. A new key: the
+  // old boolean `glow` above meant something else and stays ignored.
+  glowStrength?: number;
+  // HOW BRIGHT A PROJECTOR'S BEAM IS IN THE HAZE (engine 3D window, Rendered — D5d): a multiplier on the light a
+  // projector scatters in the air. Absent ⇒ 1; 0 = no projector beams (the light on surfaces is unchanged).
+  projectorBeams?: number;
   // LOOK THROUGH A CALIBRATED PROJECTOR. The surfaceId of a projector output whose pose has solved,
   // or absent/'' for the free editor camera. The 3D viewport then renders from that projector's
   // exact recovered camera (pose + intrinsic projection, letterboxed to the pane), so an operator

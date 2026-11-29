@@ -1053,6 +1053,8 @@ const Simulator3D: React.FC<Props> = ({
           lightGain: venueLit ? lightGain : 0,
           // The Environment toggle, as <Lighting env> is given it: Shaded's fill is brighter with it on.
           env: !!scene3D.environment,
+          glow: scene3D.glowStrength ?? 1,
+          projBeams: scene3D.projectorBeams ?? 1,
         }} />}
         {/* Press-and-drag the selection itself, with object snaps — after the guard, whose window
             listener must decide "gizmo handle?" first. Not while picking calibration anchors or looking
@@ -1064,7 +1066,7 @@ const Simulator3D: React.FC<Props> = ({
         <DisplayModeController mode={displayMode} />
         {/* RENDERED — the lighting-simulation look (tone curve, bloom, AO, environment, mover shadows).
             One view, WebGPU only: the four-view renderer draws its own passes. */}
-        {renderedLook && <RenderedMode quality="high" />}
+        {renderedLook && <RenderedMode quality="high" glow={scene3D.glowStrength ?? 1} />}
         {quad && <MultiView orbitEnabled={dragPick == null && !viewFrom} />}
         <FrameController fixtures={fixtures} selectedFixtureIds={gizmoFixtures.map((f) => f.id)} selectedModelId={selectedModelId ?? null} view={shownView} />
         {/* drei's GizmoViewport builds its axis-head sprites through `gl.capabilities.getMaxAnisotropy()`,

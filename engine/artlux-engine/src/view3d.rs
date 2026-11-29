@@ -70,8 +70,12 @@ pub struct BeamLook { pub haze: f32, pub cones: bool, pub rendered: bool, pub se
     /// The heads' spotlights' gain (Simulator3D lightGain; 0 = the venue is not lit by the rig).
     pub light_gain: f32,
     /// The scene's Environment toggle (scene3D.environment): Shaded's fill is brighter with it on (Lighting.tsx).
-    pub env: bool }
-impl Default for BeamLook { fn default() -> Self { BeamLook { haze: 0.35, cones: true, rendered: false, selected: Default::default(), light_gain: 0.0, env: true } } }
+    pub env: bool,
+    /// scene3D.glowStrength: the Rendered bloom's strength × this (1 = BloomNode's 0.8; 0 = none).
+    pub glow: f32,
+    /// scene3D.projectorBeams: the projectors' light in the haze × this (D5d; 1 = the heads' physics, 0 = none).
+    pub proj_beams: f32 }
+impl Default for BeamLook { fn default() -> Self { BeamLook { haze: 0.35, cones: true, rendered: false, selected: Default::default(), light_gain: 0.0, env: true, glow: 1.0, proj_beams: 1.0 } } }
 
 /// E4a+: WHAT A VENUE GLB WEARS, as the editor decided it (engineView.tsx `engineContent`, which reads
 /// the same precedence modelScreens.assignContentMaterials applies): a list of content sources, and for
@@ -150,6 +154,8 @@ impl Scene {
             cones: b["cones"].as_bool().unwrap_or(true),
             rendered: b["rendered"].as_bool().unwrap_or(false),
             env: b["env"].as_bool().unwrap_or(true),
+            glow: b["glow"].as_f64().unwrap_or(1.0).max(0.0) as f32,
+            proj_beams: b["projBeams"].as_f64().unwrap_or(1.0).max(0.0) as f32,
             selected: b["selected"].as_array().into_iter().flatten().filter_map(|x| x.as_str().map(str::to_string)).collect(),
         };
         let g = &v["grid"];
@@ -1047,6 +1053,7 @@ fn spot_light(w: vec3<f32>, s: Surf) -> vec3<f32> {
 // what it is aimed at; a truss or a performer in front of the centre is nearer, not the screen); k.x, the editor's
 // estimate (clip w of the target's bounds centre), only when none of them sees anything. k.y: the self-shadow bias (m).
 struct PLight { vp: mat4x4<f32>, eye: vec4<f32>, k: vec4<f32> };
+// n.x: how many; n.y: the beams' strength in the haze (scene3D.projectorBeams).
 struct PLights { n: vec4<f32>, l: array<PLight, 4> };
 @group(3) @binding(13) var<uniform> plights: PLights;
 @group(3) @binding(14) var proj_pic: texture_2d_array<f32>;
@@ -1099,7 +1106,7 @@ fn proj_air(w: vec3<f32>) -> vec3<f32> {
   if (lights.n.y < 0.5) { return vec3<f32>(0.0); }
   var sum = vec3<f32>(0.0);
   for (var i = 0u; i < u32(plights.n.x); i = i + 1u) { sum = sum + proj_one(i, w, vec3<f32>(0.0)); }
-  return sum * 3.14159265;
+  return sum * (3.14159265 * plights.n.y);
 }
 fn lit_surface(s: Surf, w: vec3<f32>) -> vec3<f32> {
   return lit_from(s, spot_light(w, s) + proj_light(w, s));
@@ -3068,7 +3075,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
             }
         }
         {
-            let mut u = vec![pls.len() as f32, 0.0, 0.0, 0.0];
+            let mut u = vec![pls.len() as f32, scene.as_ref().map_or(1.0, |s| s.look.proj_beams), 0.0, 0.0];
             for x in &pls { u.extend_from_slice(&x.3); }
             u.resize(4 + PROJ_MAX * 24, 0.0);
             gpu.queue.write_buffer(&pl_buf, 0, &bytes(&u));
@@ -3487,13 +3494,13 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
         // D1-2: deferred Rendered has no MSAA — the tone-mapped frame goes through SMAA on its way to the window.
         match smaa.as_ref().filter(|_| look.rendered && defer.is_some()).and_then(|sm| sm.ldr().map(|l| (sm, l))) {
             Some((sm, ldr)) => {
-                post.finish(&gpu.queue, &mut enc, ldr, true);
+                post.finish(&gpu.queue, &mut enc, ldr, true, look.glow);
                 if let Some(t) = gt.as_mut() { t.mark(&mut enc, "gpu.post"); }
                 sm.run(&mut enc, &view);
                 if let Some(t) = gt.as_mut() { t.mark(&mut enc, "gpu.smaa"); }
             }
             None => {
-                post.finish(&gpu.queue, &mut enc, &view, look.rendered);
+                post.finish(&gpu.queue, &mut enc, &view, look.rendered, look.glow);
                 if let Some(t) = gt.as_mut() { t.mark(&mut enc, "gpu.post"); }
             }
         }
