@@ -791,7 +791,7 @@ const LIGHTS_WGSL: &str = r#"
 // E4b: the heads as real lights (beams.rs `spots`, the editor's MoverLights) — three.js's physically based
 // SpotLight: distance falloff 1 / max(d^decay, 0.01) × (1 − (d / range)^4)^2, the cone smoothstep(cos outer,
 // cos inner), Lambert (albedo / π × N·L × colour × intensity).
-struct Spot { pos: vec4<f32>, dir: vec4<f32>, color: vec4<f32>, cone: vec4<f32> };
+struct Spot { pos: vec4<f32>, dir: vec4<f32>, color: vec4<f32>, cone: vec4<f32>, gob0: vec4<f32>, gob1: vec4<f32> };
 // n.x: spots in use; n.y: 1 = Rendered (a dark room); n.z: 1 = the spots cast SHADOWS (Rendered); n.w: how many have a
 // shadow map. WHICH ones is each spot's own cone.z (D3a-1): its slot in `shadows` + 1, 0 for none.
 // m.x (D3b-2): 1 when this frame's cluster lists are built (deferred Rendered) — the glass reads them then.
@@ -813,6 +813,9 @@ struct Shadow { m: mat4x4<f32>, tile: vec4<f32> };
 // (RenderedMode.tsx: fromScene(new RoomEnvironment(), 0.04)), the cube-UV atlas itself (assets/room-env.png, made by
 // scripts/gen-room-env.cjs), sampled through dfg_samp (linear, clamped — the render target's own filtering).
 @group(3) @binding(6) var env_map: texture_2d<f32>;
+// D5b: the fixture library's gobos (gobos.rs), one layer each with its mips, and their sampler.
+@group(3) @binding(11) var gobo_tex: texture_2d_array<f32>;
+@group(3) @binding(12) var gobo_samp: sampler;
 // E4b: how much of spot k reaches w — the editor's Rendered shadows (PCFSoftShadowMap, bias −0.0005, normalBias
 // 0.02 m): the point pushed along its normal, projected into the spot's map, a 3 × 3 comparison average.
 // D3a-1: the map is the spot's TILE of the atlas; every tap is kept half a texel inside the tile — what clamp-to-edge
@@ -899,7 +902,38 @@ fn one_spot(k: u32, w: vec3<f32>, s: Surf) -> vec3<f32> {
   if (sp.pos.w > 0.0) { let r = clamp(1.0 - pow(d / sp.pos.w, 4.0), 0.0, 1.0); fall = fall * r * r; }
   let cone = smoothstep(sp.cone.x, sp.cone.y, dot(ld, -sp.dir.xyz));
   if (cone <= 0.0) { return vec3<f32>(0.0); }
-  return sp.color.rgb * (ndl * fall * cone * spot_shadow(k, w, s.n)) * brdf_direct(s, ld);
+  return sp.color.rgb * (ndl * fall * cone * spot_shadow(k, w, s.n) * gobo_light(sp, w)) * brdf_direct(s, ld);
+}
+// D5b — what the head's optics let through to `w`: the point seen down the cone (−1…1 at the cone's edge, the edge the
+// gobo image's inscribed circle), cut by the iris (its open fraction of the radius), and — with a gobo — the image
+// there, turned by its angle, softened by the frost (a coarser mip), repeated around the axis by a prism (each
+// facet a copy pushed out by half the radius). 1 for a plain open head.
+fn gobo_light(sp: Spot, w: vec3<f32>) -> f32 {
+  let g0 = sp.gob0; let g1 = sp.gob1;
+  if (g0.w < 0.0 && g1.y >= 0.999 && g1.w < 0.5) { return 1.0; }
+  let d = sp.dir.xyz;
+  let l = w - sp.pos.xyz;
+  let z = max(dot(l, d), 1e-4);
+  let u = g0.xyz;
+  let v = cross(u, d);
+  let tan_o = sqrt(max(1.0 - sp.cone.x * sp.cone.x, 0.0)) / max(sp.cone.x, 1e-4);
+  let p = vec2<f32>(dot(l, u), dot(l, v)) / (z * tan_o);
+  let iris = 1.0 - smoothstep(g1.y - 0.03, g1.y + 0.03, length(p));
+  if (g0.w < 0.0) { return iris; }
+  let ca = cos(g1.x); let sa = sin(g1.x);
+  let n = max(g1.w, 1.0);
+  var acc = 0.0;
+  for (var i = 0u; i < 8u; i = i + 1u) {
+    if (f32(i) >= n) { break; }
+    var q = p;
+    if (g1.w > 0.5) { let a = f32(i) / n * 6.2831853; q = (p - 0.5 * vec2<f32>(cos(a), sin(a))) * 2.0; }
+    let r = vec2<f32>(ca * q.x - sa * q.y, sa * q.x + ca * q.y);
+    // The gobo's own disc stops just inside the image's edge (the library draws it at ~95 %): what lies beyond is the
+    // image's surround, not an opening — without this a thin ring of light circled every gobo'd pool.
+    let inside = 1.0 - smoothstep(0.90, 0.94, length(r));
+    acc = acc + inside * textureSampleLevel(gobo_tex, gobo_samp, vec2<f32>(r.x * 0.5 + 0.5, 0.5 - r.y * 0.5), i32(g0.w), g1.z).r;
+  }
+  return iris * acc / n;
 }
 // ── D2b-3: THE ENVIRONMENT — three r184 PMREMUtils.textureCubeUV, line for line, on a 768 × 1024 atlas ──────────
 // (PMREMNode's _generateCubeUVSize for a 1024-high image: maxMip 8, texel 1 / (3 × max(256, 112)) × 1 / 1024).
@@ -1341,7 +1375,7 @@ fn cluster_index(c: Clu, px: vec2<f32>, w: vec3<f32>) -> u32 {
 "#;
 const CLUSTER_CS_WGSL: &str = r#"
 // The same layout as LIGHTS_WGSL's Spot (pos + range, dir + decay, colour, cone cosines).
-struct CSpot { pos: vec4<f32>, dir: vec4<f32>, color: vec4<f32>, cone: vec4<f32> };
+struct CSpot { pos: vec4<f32>, dir: vec4<f32>, color: vec4<f32>, cone: vec4<f32>, gob0: vec4<f32>, gob1: vec4<f32> };
 @group(0) @binding(0) var<uniform> clu: Clu;
 @group(0) @binding(1) var<storage, read> spots: array<CSpot>;
 @group(0) @binding(2) var<storage, read_write> ccount: array<u32>;
@@ -1634,6 +1668,9 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
         wgpu::BindGroupLayoutEntry { binding: 7, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Storage { read_only: true }, has_dynamic_offset: false, min_binding_size: None }, count: None },
         // D2b-3: the environment's cube-UV atlas.
         wgpu::BindGroupLayoutEntry { binding: 6, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: true }, view_dimension: wgpu::TextureViewDimension::D2, multisampled: false }, count: None },
+        // D5b: the gobos (a texture array with mips) and their sampler.
+        wgpu::BindGroupLayoutEntry { binding: 11, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: true }, view_dimension: wgpu::TextureViewDimension::D2Array, multisampled: false }, count: None },
+        wgpu::BindGroupLayoutEntry { binding: 12, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering), count: None },
     ] });
     // n (4) — D2a-1: the spots in their own storage buffer (MAX_LIGHTS × 16); D3a-1: the shadow slots in theirs.
     let light_buf = d.create_buffer(&wgpu::BufferDescriptor { label: Some("lights"), size: 32, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
@@ -1658,6 +1695,28 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
     let ccount_buf = d.create_buffer(&wgpu::BufferDescriptor { label: Some("cluster counts"), size: CL_N as u64 * 4, usage: wgpu::BufferUsages::STORAGE, mapped_at_creation: false });
     let cidx_buf = d.create_buffer(&wgpu::BufferDescriptor { label: Some("cluster lights"), size: (CL_N * CL_MAX) as u64 * 4, usage: wgpu::BufferUsages::STORAGE, mapped_at_creation: false });
     let env_view = room_env(&gpu).create_view(&Default::default());
+    // D5b: the gobos, uploaded once — every layer and its mips; a key → layer map for the spots.
+    let gobos = crate::gobos::load();
+    let gobo_layers: HashMap<u64, u32> = gobos.as_ref().map(|g| g.keys.iter().enumerate().map(|(i, k)| (crate::gobos::key_id(k), i as u32)).collect()).unwrap_or_default();
+    let gobo_view = {
+        let (size, layers, mips) = gobos.as_ref().map_or((1, 1, 1), |g| (g.size, g.keys.len().max(1) as u32, g.levels.first().map_or(1, |l| l.len() as u32)));
+        let t = d.create_texture(&wgpu::TextureDescriptor { label: Some("gobos"), size: wgpu::Extent3d { width: size, height: size, depth_or_array_layers: layers },
+            mip_level_count: mips, sample_count: 1, dimension: wgpu::TextureDimension::D2, format: wgpu::TextureFormat::R8Unorm, usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST, view_formats: &[] });
+        if let Some(g) = &gobos {
+            for (layer, chain) in g.levels.iter().enumerate() {
+                for (mip, px) in chain.iter().enumerate() {
+                    let s = (g.size >> mip).max(1);
+                    gpu.queue.write_texture(wgpu::TexelCopyTextureInfo { texture: &t, mip_level: mip as u32, origin: wgpu::Origin3d { x: 0, y: 0, z: layer as u32 }, aspect: wgpu::TextureAspect::All },
+                        px, wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(s), rows_per_image: Some(s) }, wgpu::Extent3d { width: s, height: s, depth_or_array_layers: 1 });
+                }
+            }
+            eprintln!("artlux-engine: 3D view gobos: {} at {}² with {} mips", g.keys.len(), g.size, mips);
+        } else { eprintln!("artlux-engine: 3D view gobos: the pack did not load — heads draw no gobo"); }
+        t.create_view(&wgpu::TextureViewDescriptor { dimension: Some(wgpu::TextureViewDimension::D2Array), ..Default::default() })
+    };
+    let gobo_samp = d.create_sampler(&wgpu::SamplerDescriptor { mag_filter: wgpu::FilterMode::Linear, min_filter: wgpu::FilterMode::Linear, mipmap_filter: wgpu::MipmapFilterMode::Linear,
+        address_mode_u: wgpu::AddressMode::ClampToEdge, address_mode_v: wgpu::AddressMode::ClampToEdge, ..Default::default() });
+    let started = std::time::Instant::now();
     let light_bind = d.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: &light_layout, entries: &[
         wgpu::BindGroupEntry { binding: 0, resource: light_buf.as_entire_binding() },
         wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&shadow_all) },
@@ -1666,6 +1725,8 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
         wgpu::BindGroupEntry { binding: 4, resource: wgpu::BindingResource::TextureView(&dfg_view) },
         wgpu::BindGroupEntry { binding: 5, resource: wgpu::BindingResource::Sampler(&dfg_samp) },
         wgpu::BindGroupEntry { binding: 6, resource: wgpu::BindingResource::TextureView(&env_view) },
+        wgpu::BindGroupEntry { binding: 11, resource: wgpu::BindingResource::TextureView(&gobo_view) },
+        wgpu::BindGroupEntry { binding: 12, resource: wgpu::BindingResource::Sampler(&gobo_samp) },
         wgpu::BindGroupEntry { binding: 7, resource: shadow_buf.as_entire_binding() },
         wgpu::BindGroupEntry { binding: 8, resource: clu_buf.as_entire_binding() },
         wgpu::BindGroupEntry { binding: 9, resource: ccount_buf.as_entire_binding() },
@@ -2226,6 +2287,8 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
             [cam.target[0], cam.target[1], cam.target[2], cam.yaw, cam.pitch, cam.dist, cam.fov].map(f32::to_bits).hash(&mut h);
             for f in &flats { [f.target[0], f.target[1], f.target[2], f.zoom].map(f32::to_bits).hash(&mut h); f.framed.hash(&mut h); }
             active.hash(&mut h);
+            // D5b: a spinning gobo (or prism) turns with time — every frame is a new picture while one does.
+            if beam_states.values().any(|b| b.gobo_spin.is_some_and(|s| s != 0.0) || b.prism_spin.is_some_and(|s| s != 0.0)) { started.elapsed().as_nanos().hash(&mut h); }
             // Pictures, order-free (a cloned map need not iterate in the same order).
             pics.iter().map(|(sid, (g, _))| { let mut e = std::collections::hash_map::DefaultHasher::new(); (sid, g).hash(&mut e); e.finish() }).fold(0u64, |a, x| a ^ x).hash(&mut h);
             if let Some(dg) = &drag { format!("{dg:?}").hash(&mut h); }
@@ -2379,7 +2442,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
         }
         // The heads as lights, this frame (moved with a drag, as the beams are) — and how many (D2a-2: the clusters test each).
         let n_lights = {
-            let (mut v, n, idx) = scene.as_ref().map(|s| crate::beams::spots(moved_lights.as_deref().unwrap_or(&s.lights), &beam_states, s.look.light_gain)).unwrap_or((vec![0.0; crate::beams::MAX_LIGHTS * crate::beams::SPOT_FLOATS], 0, Vec::new()));
+            let (mut v, n, idx) = scene.as_ref().map(|s| crate::beams::spots(moved_lights.as_deref().unwrap_or(&s.lights), &beam_states, s.look.light_gain, &|id| gobo_layers.get(&id).copied(), started.elapsed().as_secs_f64())).unwrap_or((vec![0.0; crate::beams::MAX_LIGHTS * crate::beams::SPOT_FLOATS], 0, Vec::new()));
             // ARTLUX_VIEW3D_SHADOWS=0: the spots light the room WITHOUT shadow maps — a diagnostic, to measure what the
             // shadows cost while heads move (2026-11-28 chase bench); the look is wrong with it (light through trusses).
             static SHADOWS: std::sync::OnceLock<bool> = std::sync::OnceLock::new();

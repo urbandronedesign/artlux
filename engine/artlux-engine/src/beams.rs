@@ -230,9 +230,13 @@ pub const MAX_SPOTS: usize = 8;
 /// (owner, 2026-11-28: every head a light; the first MAX_SPOTS, the brightest, shadowed, the rest not, until D3):
 /// 1 024 × 64 B in a storage buffer; the clusters keep the per-pixel cost to the spots that reach it.
 pub const MAX_LIGHTS: usize = 1024;
-pub const SPOT_FLOATS: usize = 16;
+/// D5b: 24 — the first 16 as before, then the head's GOBO (its cone-space right axis + its layer, −1 none) and OPTICS
+/// (the gobo's angle in radians, the iris's open fraction, the softness as a mip level, the prism's facets).
+pub const SPOT_FLOATS: usize = 24;
 /// D3a-3: also which light each spot is — its index in `lights`, spot by spot (shadow tiles follow a head, not a rank).
-pub fn spots(lights: &[LightFix], states: &HashMap<String, Beam>, gain: f32) -> (Vec<f32>, usize, Vec<usize>) {
+/// D5b: `gobo_layer` finds a gobo's layer in the 3D view's array (by `Beam::gobo_id`); `t` (seconds) turns a spinning
+/// gobo (`gobo_spin`, turns a second) from its angle.
+pub fn spots(lights: &[LightFix], states: &HashMap<String, Beam>, gain: f32, gobo_layer: &dyn Fn(u64) -> Option<u32>, t: f64) -> (Vec<f32>, usize, Vec<usize>) {
     let deg = std::f32::consts::PI / 180.0;
     let mut lit: Vec<(&crate::view3d::BeamFix, &Beam, usize)> = lights.iter().enumerate().filter_map(|(i, l)| {
         let b = l.beam.as_ref()?;
@@ -252,6 +256,15 @@ pub fn spots(lights: &[LightFix], states: &HashMap<String, Beam>, gain: f32) -> 
         let o = k * SPOT_FLOATS;
         out[o..o + 16].copy_from_slice(&[b.apex[0], b.apex[1], b.apex[2], 30.0, dir[0], dir[1], dir[2], 1.2,
             st.r as f32 * i, st.g as f32 * i, st.b as f32 * i, 0.0, angle.cos(), (angle * (1.0 - 0.4)).cos(), 0.0, 0.0]);
+        // D5b — the gobo, seen down the head: its right axis turns with the head (pan / tilt); the image turns by the
+        // gobo's angle and its spin; the iris clips it; a frost softens it; a prism repeats it.
+        let right = qrot(aim, [1.0, 0.0, 0.0]);
+        let layer = st.gobo_id.and_then(gobo_layer).map_or(-1.0, |l| l as f32);
+        let turn = (st.gobo_angle.unwrap_or(0.0).to_radians() + st.gobo_spin.unwrap_or(0.0) * std::f64::consts::TAU * t) as f32;
+        // Softness: a frost's diffusion as a coarser mip. (Focus is resolved but not drawn: how sharp a gobo lands depends
+        // on the throw, which the library does not give — a guessed defocus would blur gobos that are sharp on the real head.)
+        let soft = 5.0 * st.frost.unwrap_or(0.0) as f32;
+        out[o + 16..o + 24].copy_from_slice(&[right[0], right[1], right[2], layer, turn, st.iris.unwrap_or(1.0) as f32, soft, st.prism.unwrap_or(0.0) as f32]);
     }
     let n = lit.len();
     (out, n, lit.iter().map(|l| l.2).collect())
@@ -364,7 +377,7 @@ mod spot_tests {
             lights.push(LightFix { id: id.clone(), pos: [i as f32, 5.0, 0.0], beam: Some(crate::view3d::BeamFix { apex: [i as f32, 5.0, 0.0], q: [0.0, 0.0, 0.0, 1.0], pan_mid: 0.0, tilt_mid: 0.0, lens_half: 10.0 }), body: None });
             st.insert(id, Beam { intensity: (i + 1) as f64 / 10.0, r: 1.0, g: 0.5, b: 0.0, pan: 0.0, tilt: -90.0, zoom: None, blackout: false, ..Default::default() });
         }
-        let (v, n, _) = spots(&lights, &st, 6.0);
+        let (v, n, _) = spots(&lights, &st, 6.0, &|_| None, 0.0);
         // D2a-3: all ten, not the editor's 8 — the first MAX_SPOTS of them are the ones with shadow maps.
         assert_eq!(n, 10);
         // The brightest first: h9 at full, intensity = 1 × 6 × 14, its colour, aimed straight down.
@@ -373,7 +386,7 @@ mod spot_tests {
         assert!((v[8] - 84.0).abs() < 1e-4 && (v[9] - 42.0).abs() < 1e-4 && v[10] == 0.0);
         assert!((v[12] - 10f32.to_radians().cos()).abs() < 1e-6 && (v[13] - 6f32.to_radians().cos()).abs() < 1e-6);
         // No gain: no lights.
-        assert_eq!(spots(&lights, &st, 0.0).1, 0);
+        assert_eq!(spots(&lights, &st, 0.0, &|_| None, 0.0).1, 0);
     }
     #[test]
     fn past_the_budget_the_brightest_are_kept() {
@@ -385,7 +398,7 @@ mod spot_tests {
             lights.push(LightFix { id: id.clone(), pos: [0.0, 5.0, 0.0], beam: Some(crate::view3d::BeamFix { apex: [i as f32, 5.0, 0.0], q: [0.0, 0.0, 0.0, 1.0], pan_mid: 0.0, tilt_mid: 0.0, lens_half: 10.0 }), body: None });
             st.insert(id, Beam { intensity: 0.5 + i as f64 / (2 * total) as f64, r: 1.0, g: 1.0, b: 1.0, pan: 0.0, tilt: -90.0, zoom: None, blackout: false, ..Default::default() });
         }
-        let (v, n, _) = spots(&lights, &st, 1.0);
+        let (v, n, _) = spots(&lights, &st, 1.0, &|_| None, 0.0);
         assert_eq!(n, MAX_LIGHTS);
         assert_eq!(v.len(), MAX_LIGHTS * SPOT_FLOATS);
         // Brightest first (the last head), the dimmest kept is head 5 — heads 0..4 fall outside the budget.

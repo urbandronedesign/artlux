@@ -64,3 +64,18 @@ big one and needs D5b's gobo array; D5d reuses D5b's cookie path.
 > prismSpin / prismAngle (and the engine its gobo: the band that selects it). **test:light-pack-parity** compares them
 > and the gobo key on every mode of the library: 6732 states, 0 difference; mutation-probed (the band interpolation
 > halved: goboSpin / prismSpin / goboAngle mismatches). Nothing is drawn from them yet (D5b). Guarded.
+
+> **D5b built (2026-11-29) — gobos on surfaces.** `scripts/gen-gobos.cjs` (npm run gen:gobos) rasterises the library's 46
+> gobos (17 PNG, 29 SVG via the existing @resvg/resvg-js dev dependency) to 256² grey — the image composited over white,
+> its luminance the light passed (black is the metal, white or transparent the opening, as the library draws them) — into
+> `engine/artlux-engine/assets/gobos.bin` (2.9 MB, embedded like room-env.png). `gobos.rs` loads it with box-filtered mips
+> (9 levels) into an R8 texture array; a head's gobo is found by `key_id` (FNV-1a of the key), which lightpack now puts in
+> `Beam::gobo_id`. `beams::spots` grows to 24 floats a spot: the head's right axis (turns with pan / tilt) + its layer, and
+> the gobo's angle (+ spin × 2π × t, a spinning gobo redrawing every frame), the iris's open fraction, the frost as a mip
+> level (5 × frost; focus is resolved but not drawn — how sharp a gobo lands depends on the throw), the prism's facets.
+> `gobo_light` (LIGHTS_WGSL, so forward, deferred and glass alike): the point seen down the cone (the cone's edge the image's
+> inscribed circle), the iris clipping it, the image turned and sampled at the frost's mip, a prism's facets as copies
+> pushed out half a radius; the image's surround beyond 0.94 of the radius is not an opening (a thin ring circled every
+> pool before). **test:engine-gobo** (new): two Hero Spot 230s aimed down — the open one's pool round (0.72 × 0.89 m), the
+> bar gobo's a bar (0.05 × 0.70 m). The editor unchanged (owner). Guarded (the spot layout on all three sides, the shared
+> key_id, the pack's count against the library's).

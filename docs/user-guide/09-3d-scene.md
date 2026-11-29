@@ -178,6 +178,10 @@ machine, not the project. If that screen is no longer connected, it opens at its
   surface through its **Mesh UVs** or **projected** (from view or from a calibrated projector, with the
   same edge fade, back-face option and shadowing), and every **projector frustum** is drawn — the
   calibrated ones and the projectors placed in the model file.
+- **Gobos, as the heads are set.** In the engine window a moving head's light passes through the gobo its wheel has
+  selected — the fixture's own gobo image from the library — turning with the gobo's rotation channel, cut by its iris,
+  softened by its frost, multiplied by its prism; the pool on the floor or the wall shows the pattern. (The editor's own
+  view keeps plain pools.)
 - **Four views follow the editor.** Switch the editor's 3D view to [four views](#four-views-at-once) (its header
   button or **Ctrl+Alt+Q**) and the engine window shows the same four — Top, Perspective, Front and Right, each
   titled in its corner — Shaded, as the editor's are. Top, Front and Right open framed on the venue; Perspective is

@@ -219,7 +219,11 @@ by main to the editor). Shaded (2026-11-29): `lit_from` is Lighting.tsx — ambi
 editor's Environment toggle) × diffuse / π, the heads through the same MeshStandard BRDF as Rendered; the background
 #0d0d0d; the heads MoverBodies' base / yoke / barrel (`house_insts`, the body sent by engineView, turned by pan / tilt
 every frame). The housing pipelines share `mesh_pl` — a layout with empty groups gave them another DX12 root slot for
-the lights and they read the previous model's uniform. `node scripts/test-engine-shaded.cjs --packaged <exe>`. The window opens HIDDEN and is shown by its first presented frame (a 2 s
+the lights and they read the previous model's uniform. `node scripts/test-engine-shaded.cjs --packaged <exe>`. Gobos (D5b): `npm run gen:gobos` rasterises the library's
+gobos into `engine/artlux-engine/assets/gobos.bin` (committed; re-run when the library's gobos change — `verify:invariants`
+compares the counts); `gobos.rs` uploads them as a mipped texture array, `beams::spots` packs each head's gobo layer /
+axes / angle / iris / frost / prism (SPOT_FLOATS 24), `gobo_light` applies them. `node scripts/test-engine-gobo.cjs
+--packaged <exe>`. The window opens HIDDEN and is shown by its first presented frame (a 2 s
 backstop in `outputs.rs` about_to_wait) — shown at once it was white until that frame.
 Diagnostics: `ARTLUX_VIEW3D_SHADOWS=0` lights the spots without shadow maps (what shadows cost — the plan's 📏
 note); `ARTLUX_VIEW3D_BEAMS=0` draws no haze volumes (the floor's light alone); `ARTLUX_VIEW3D_GB=clusters` shows

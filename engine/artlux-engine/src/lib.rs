@@ -52,6 +52,7 @@ pub mod ao;
 pub mod smaa;
 pub mod gputime;
 pub mod shadowslots;
+pub mod gobos;
 pub mod shader;
 pub mod blobs;
 pub mod comp;

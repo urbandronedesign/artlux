@@ -9621,6 +9621,32 @@ check(
 );
 
 check(
+  'the engine\'s heads project their gobos — the library\'s images, the same keys (D5b)',
+  'D5b (plans/engine-d5-volumetrics-gobos.md): a head\'s spot is multiplied by its gobo seen down the cone (gobo_light: ' +
+  'the iris clipping it, the frost softening it, a prism repeating it, the angle / spin turning it). The images are the ' +
+  'library\'s, rasterised by gen-gobos.cjs into assets/gobos.bin (committed) and found by the FNV-1a of the key ' +
+  'lightpack resolves — the same function on both sides. A pack older than the library, or a key hashed differently, ' +
+  'draws every gobo as an open spot with nothing failing; test:engine-gobo measures a bar gobo\'s pool.',
+  () => {
+    const problems = [];
+    const V = read('engine/artlux-engine/src/view3d.rs'), B = read('engine/artlux-engine/src/beams.rs'), L = read('engine/artlux-engine/src/lightpack.rs');
+    const GO = read('engine/artlux-engine/src/gobos.rs');
+    if (!/\* gobo_light\(sp, w\)\) \* brdf_direct\(s, ld\);/.test(V)) problems.push('the spots no longer pass through their gobo');
+    if (!/out\.gobo_id = c\.ranges\[k\]\.gobo_key\.as_deref\(\)\.map\(crate::gobos::key_id\);/.test(L) || !/crate::gobos::key_id\(k\), i as u32/.test(V)) problems.push('lightpack and the gobo array no longer name a gobo by the same key_id');
+    if (!/pub const SPOT_FLOATS: usize = 24;/.test(B) || !/struct Spot \{ pos: vec4<f32>, dir: vec4<f32>, color: vec4<f32>, cone: vec4<f32>, gob0: vec4<f32>, gob1: vec4<f32> \};/.test(V)
+      || !/struct CSpot \{ pos: vec4<f32>, dir: vec4<f32>, color: vec4<f32>, cone: vec4<f32>, gob0: vec4<f32>, gob1: vec4<f32> \};/.test(V)) problems.push('the spot layout differs between beams.rs, the lighting and the clusters');
+    if (!/include_bytes!\("\.\.\/assets\/gobos\.bin"\)/.test(GO) || !exists('engine/artlux-engine/assets/gobos.bin')) problems.push('the gobo pack is not embedded');
+    // The pack carries every gobo of the library (re-run npm run gen:gobos when the library's gobos change).
+    const fsm = require('fs'), pth = require('path');
+    const dir = pth.join(__dirname, '..', 'resources', 'fixture-library', 'gobos');
+    const lib = fsm.existsSync(dir) ? fsm.readdirSync(dir).filter((f) => /\.(png|svg)$/i.test(f)).length : 0;
+    const pack = fsm.readFileSync(pth.join(__dirname, '..', 'engine', 'artlux-engine', 'assets', 'gobos.bin'));
+    if (pack.readUInt32LE(12) !== lib) problems.push(`assets/gobos.bin holds ${pack.readUInt32LE(12)} gobos, the library ${lib} — npm run gen:gobos`);
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
   'a light\'s optics (gobo, iris, focus, frost, prism, rotations) resolve the same in the app and the engine (D5a)',
   'D5a (plans/engine-d5-volumetrics-gobos.md): the library now carries the optics as numbers (build-fixture-library ' +
   'opticsOf: ProfileRange q / a / facets, or a continuous channel\'s fraction / turns/s range) and BOTH resolvers read ' +

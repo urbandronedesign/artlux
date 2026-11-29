@@ -351,7 +351,7 @@ impl Head {
 /// `Head::gobo_key`), iris, focus, frost, the gobo's and the prism's spin / angle, the prism's facets.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Beam { pub intensity: f64, pub r: f64, pub g: f64, pub b: f64, pub pan: f64, pub tilt: f64, pub zoom: Option<f64>, pub blackout: bool,
-    pub gobo: Option<(usize, usize)>, pub iris: Option<f64>, pub focus: Option<f64>, pub frost: Option<f64>,
+    pub gobo: Option<(usize, usize)>, pub gobo_id: Option<u64>, pub iris: Option<f64>, pub focus: Option<f64>, pub frost: Option<f64>,
     pub gobo_spin: Option<f64>, pub gobo_angle: Option<f64>, pub prism: Option<f64>, pub prism_spin: Option<f64>, pub prism_angle: Option<f64> }
 
 /// profilePack.ts selectedRange — the range a discrete channel's value selects.
@@ -415,7 +415,10 @@ impl Head {
                     out.r = col[0]; out.g = col[1]; out.b = col[2]; has_emitter = true;
                 },
                 // D5a — fixtureSignal.ts, the same cases in the same order.
-                "goboWheel" => if let Some(k) = selected_index(c, v).filter(|&k| c.ranges[k].gobo_key.is_some()) { out.gobo = Some((i, k)); },
+                "goboWheel" => if let Some(k) = selected_index(c, v).filter(|&k| c.ranges[k].gobo_key.is_some()) {
+                    out.gobo = Some((i, k));
+                    out.gobo_id = c.ranges[k].gobo_key.as_deref().map(crate::gobos::key_id);   // D5b: the 3D view's layer
+                },
                 "iris" | "focus" | "frost" => {
                     let x = if c.min.is_some() { physical(c, v) } else { band_quantity(c, v, false) };
                     if let Some(x) = x { match c.role.as_str() { "iris" => out.iris = Some(x), "focus" => out.focus = Some(x), _ => out.frost = Some(x) } }
