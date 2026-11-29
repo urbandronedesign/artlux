@@ -1,0 +1,153 @@
+# R — path tracing and DLSS in the engine's 3D view (evaluation + plan, for the owner's review)
+
+**Status:** evaluation, 2026-11-29 — **not decided**. The owner's ask: *"I want DLSS 5 and realtime path tracing — evaluate
+a plan and research the state of the art of light-show sim rendering engines like disguise."* Follows D1–D6 of
+[engine-optimisation-and-deferred-3d.md](engine-optimisation-and-deferred-3d.md) (all done: deferred, clustered many
+lights, shadow atlas, bloom/AO/SMAA, four views, gobos, froxel haze, projector and LED lights). Branch `feat/e0-engine`.
+Windows only (the engine is).
+
+## 1. The short answer
+
+- **Real-time path tracing is feasible in our engine, and measured to be reachable from where we are.** wgpu 30 (the
+  version we pin) exposes hardware **ray queries on DX12** on the RTX 5090 — *but only with the DXC shader compiler*:
+  with the default FXC compiler it reports none (probe, this machine, 2026-11-29 — §4). DXC is one DLL we ship
+  (`dxcompiler.dll`). No backend change, no rewrite: the deferred G-buffer stays and rays are added to it.
+- **"DLSS 5" is not what makes path tracing possible.** DLSS 5 is NVIDIA's new *neural rendering* filter (it re-lights and
+  re-materials a finished frame to look photoreal). What makes real-time path tracing possible is **DLSS Ray
+  Reconstruction** (the AI denoiser) plus **DLSS Super Resolution** (render fewer pixels) — both in NVIDIA's shipping
+  Streamline SDK. DLSS 5 is a separate, optional layer on top, RTX 50 only, and its SDK is **not public yet** (§3).
+- **DLSS 5 is a risk for a previs tool.** It is a generative model trained on games (skin, hair, fabric, sky) that
+  *changes* lighting and materials. A previs is judged on whether it shows what the rig will really do — a model that
+  invents light, shifts a colour or softens a gobo is the opposite. It can be a "presentation" look, masked off LED
+  screens and projected content, never the reference. It must be measured on our scenes before anyone relies on it.
+- **The state of the art in show previs is not path traced.** disguise's own visualiser is a raster stage sim; for
+  photoreal it hands rendering to Unreal / Notch / Omniverse through RenderStream (Omniverse offers an RTX Path Tracing
+  mode). Depence R4 advertises "physically based real-time ray-traced beams". Capture, WYSIWYG and Vision are real-time
+  raster. Unreal (DMX plugin + MegaLights + its offline path tracer) is the high end. **ArtLux's engine is already level
+  with the raster previs tools** (shadowed volumetric haze with gobos, projector and LED lights are things most of them
+  do not do) — path tracing would put it past them.
+
+**Recommendation:** build it in five steps, each useful on its own — R1 ray foundation + ray-traced shadows → R2 a
+**progressive path tracer** (converges to the true image when the camera is still: the "photo" mode) → R3 DLSS Super
+Resolution + DLAA → R4 real-time ReSTIR lighting + DLSS Ray Reconstruction → R5 DLSS 5 as an optional presentation look,
+*after* NVIDIA grants the SDK and *after* it passes a look test on our scenes. ~4–5 months; R1 + R2 alone (~6 weeks)
+give "path-traced" stills and slow orbits.
+
+## 2. The state of the art — light-show previs renderers
+
+| Tool | How it renders | Path tracing | Notes |
+|---|---|---|---|
+| **disguise Designer** | own raster visualiser; photoreal through **RenderStream** (Unreal, Notch, Omniverse) | Omniverse **RTX Path Tracing** mode via RenderStream | disguise's Unreal guidance: *bake lighting, avoid real-time ray tracing* — temporal denoisers make seams across a render cluster |
+| **Depence R4** (Syncronorm) | real-time, PBR, tone mapping | "physically based real-time **ray-traced beams**", haze/cloud parameters, lens scattering | the closest to what we build; their rendering details are marketing-level only |
+| **Capture 2026** | real-time raster | none found | lighting + video + laser in real time |
+| **WYSIWYG / Vectorworks Vision** | real-time raster | none found | fed from grandMA3 via the viz-key; Vectorworks' Redshift is architectural, not previs |
+| **Unreal Engine 5** (DMX plugin) | Lumen + **MegaLights** (orders of magnitude more shadowed dynamic lights, stochastic, into volumetric fog) | offline path tracer (stills/sequences) | MegaLights: noise/ghosting with fast motion; "production-ready in 5.8" claimed by a third party, not confirmed |
+| **NVIDIA RTX Kit** (the building blocks) | RTXDI **ReSTIR DI / ReSTIR PT** (2026.2), SHaRC radiance cache, DLSS Ray Reconstruction; the open **RTX Path Tracing** sample (D3D12/Vulkan) | real time | the reference design for many-light path tracing |
+| Research | volumetric ReSTIR — interactive volumetric path tracing with arbitrary dynamic lights | real time (research) | exactly beams in haze; not in a shipping SDK |
+
+**What a show previs needs that games do not:** hundreds of *moving* spot lights with gobos, volumetric beams in haze as
+the main subject, emissive LED surfaces and projected pictures that must stay **colour-accurate**, glossy stage floors
+reflecting beams, and determinism (the same cue looks the same every time). Path tracing gives the reflections, the
+bounce light off a lit floor and the soft shadows; ReSTIR is what makes hundreds of lights tractable.
+
+## 3. DLSS — what each part is, and what it needs from us
+
+| | What it does | Needs | Hardware | SDK |
+|---|---|---|---|---|
+| **Super Resolution / DLAA** | renders at a lower resolution and reconstructs (or AA at native) | jittered frames, **motion vectors**, depth, exposure | RTX 20+ | Streamline, public |
+| **Ray Reconstruction** | replaces hand-made denoisers for path-traced lighting | the above + G-buffer (albedo, normals, roughness), specular hit distance | RTX 20+ | Streamline, public |
+| **Frame Generation** | invents frames between rendered ones | motion vectors, depth, the UI separate | RTX 40+/50 | Streamline, public |
+| **DLSS 5 (3D-guided neural rendering)** | re-lights and re-materials the final frame to look photoreal; intensity and semantic masks | colour + motion vectors, one frame in, one out | **RTX 50 only** | Streamline / UE5 plugin — **access via NVIDIA's developer program**; developers report the public Streamline packages list the feature without its runtime or guide (Oct 2026) |
+
+**Integration with our engine.** The engine is wgpu on **D3D12**. The Rust crate `dlss_wgpu` (Bevy's) is **Vulkan-only**
+— switching the engine to Vulkan would break the D3D12 shared-texture paths (Spout, the editor previews, the outputs).
+So we bind Streamline ourselves on D3D12, through wgpu-hal's raw device and command lists — the same `as_hal` route
+share.rs / spout.rs / preview.rs already take. Moderate work, no unknowns except the SDK's own. **Motion vectors** are
+the new requirement for everything DLSS: the G-buffer grows a velocity target (camera motion + moving heads, models under
+a gizmo drag).
+
+**Frame generation** adds latency; for the editor's interactive view that is the wrong trade. Listed, not proposed.
+
+## 4. Path tracing in our engine — what was measured
+
+**Probe** (wgpu 30.0.2, this machine, 2026-11-29): adapter features per backend.
+
+| Backend | ray query | ray hit vertex | passthrough shaders |
+|---|---|---|---|
+| Vulkan, RTX 5090 | ✅ | ✅ | ✅ |
+| DX12, RTX 5090, **FXC** (wgpu's fallback — what the engine runs today) | ❌ | ❌ | ✅ |
+| DX12, RTX 5090, **DXC** (`dxcompiler.dll`, the Windows SDK's) | ✅ | ❌ | ✅ |
+
+So: **inline ray queries (DXR 1.1) from WGSL compute and fragment shaders, on our backend, with DXC.** No ray-tracing
+*pipelines* on DX12 in wgpu (Vulkan only) — inline queries are enough for a compute path tracer and for ReSTIR.
+**Passthrough shaders** also mean NVIDIA's HLSL libraries (RTXDI, NRD) could be compiled with DXC to DXIL and used as-is,
+instead of being ported to WGSL. Risks: the ray API is marked *experimental* in wgpu (it may change on upgrade — we pin
+the version), and the engine must ship `dxcompiler.dll` (+ `dxil.dll` where Windows lacks it).
+
+**The architecture — hybrid, not "replace everything":**
+- Primary visibility stays the **G-buffer** (raster is cheaper and exact for the first hit; the LEDs, lines, labels,
+  gizmo stay forward).
+- **Acceleration structures:** one BLAS per glTF primitive (venue meshes, screens — static, built once), the heads'
+  housings and fixtures as instances in a TLAS rebuilt (refit) each frame.
+- **Rays replace the approximations**: shadow rays instead of the 64-slot atlas (every head shadowed, any number);
+  visibility in the froxel haze by rays; glossy reflections of beams and LED walls in the stage floor; one or two
+  bounces of indirect light (the lit floor lighting the set).
+- **Many lights:** ReSTIR DI picks, per pixel, the few lights worth tracing out of hundreds of heads + projector and LED
+  lights — the clusters become its candidate lists.
+- **Noise:** DLSS Ray Reconstruction on NVIDIA; a temporal denoiser of our own as the fallback (AMD / Intel, and
+  machines without the NVIDIA runtime) — the deferred raster look stays the fallback of last resort and the default
+  on any GPU without ray queries.
+- **Progressive mode:** when nothing moves (camera, show), keep tracing and **accumulate** — the image converges to the
+  noise-free truth in seconds (multi-bounce, volumetric scattering in the haze traced, not approximated). This is what
+  Omniverse's Path Tracing mode and Unreal's path tracer give; it is the cheapest route to "path-traced" pictures and
+  the natural engine for stills and the bake.
+
+## 5. The plan
+
+| Step | What | Gives | Size | Risk |
+|---|---|---|---|---|
+| **R1 — ray foundation** | DXC on (ship `dxcompiler.dll`), `EXPERIMENTAL_RAY_QUERY`, BLAS per primitive, TLAS per frame; **ray-traced shadows** for every lit head (the atlas stays the fallback); rays for the haze's visibility | every head shadowed (no 64 cap), sharper contact shadows | ~3 wk | wgpu's experimental RT on DX12 (tested only by the probe so far) |
+| **R2 — progressive path tracer** | a compute path tracer over the same scene (materials, spots with gobos, projector and LED lights, emissive screens, haze as a participating medium); accumulates while still, the deferred look while moving; usable by the bake | true multi-bounce, reflections, soft shadows, volumetric scattering — "photo" mode; path-traced bakes | ~3 wk | convergence time in dense haze |
+| **R3 — DLSS SR / DLAA** | Streamline bound on D3D12 via wgpu-hal; jitter + **motion vectors** in the G-buffer; DLAA replaces SMAA on NVIDIA, SR renders 4K from ~1440p | sharper AA, the headroom R4 needs at 4K | ~2–3 wk | Streamline + wgpu-hal plumbing |
+| **R4 — real-time path-traced lighting** | ReSTIR DI over the clusters' candidates, 1–2 bounce indirect (ReSTIR GI or a radiance cache), glossy reflections; **DLSS Ray Reconstruction** to denoise (own temporal denoiser as fallback) | path-traced look while the camera and the show move | ~5–6 wk | the biggest: noise/ghosting on fast-moving beams (MegaLights' known weakness), cost at 4K with hundreds of heads |
+| **R5 — DLSS 5** | the neural-rendering pass as an optional "presentation" look: masks keep LED screens, projected content and the beams' colours untouched; intensity exposed | a game-style photoreal finish for client presentations | ~1–2 wk *after* SDK access | SDK access (NVIDIA developer program); RTX 50 only; **whether it alters the show** — a look test on our scenes decides if it ships at all |
+
+**Order:** R1 → R2 → R3 → R4 → R5. R1 + R2 (~6 weeks) already give path-traced stills, slow orbits and bakes; R3 is
+independent and could move earlier if sharper 4K matters first; R5 can start whenever NVIDIA grants access (its
+integration rides on R3's Streamline binding).
+
+**Through every step:** the current deferred look stays the default on any machine without ray queries (AMD, older
+NVIDIA, Intel) and the fallback if anything fails; every look is A/B switchable (`ARTLUX_VIEW3D_*`) and measured with
+the existing scene tests (shadows, haze, gobos, projector/LED lights) re-based, as D1–D6 were.
+
+## 6. Questions for the owner
+
+1. **What is it for?** Interactive (the camera and the show moving, full speed) → all of R1–R4. Presentation quality
+   (stills, slow orbits, rendered videos for clients) → R1 + R2 first gives most of it in ~6 weeks.
+2. **Hardware.** Which GPUs will run the 3D view? Path tracing wants RTX 30/40/50-class; DLSS 5 needs **RTX 50**. If the
+   venue and design machines differ, the presentation features can live on the design machines only.
+3. **DLSS 5's changes to the picture.** OK as an optional presentation look with masks, or out — a previs must not lie?
+4. **NVIDIA developer access for DLSS 5.** It needs an application in the company's name to NVIDIA's developer program
+   (the public SDK lacks it). I can draft it; it is yours to send.
+5. **Order:** R1 → R2 → R3 → R4 → R5 (recommended), or DLSS first (R3), or stop after R2.
+
+## Sources
+
+- NVIDIA — DLSS 5 announcement and developer post: <https://nvidianews.nvidia.com/news/nvidia-dlss-5-delivers-ai-powered-breakthrough-in-visual-fidelity-for-games>,
+  <https://developer.nvidia.com/blog/whats-new-for-game-developers-dlss-5-with-3d-guided-neural-rendering-nvidia-ace-updates-and-new-rtx-kit-capabilities/>,
+  <https://www.nvidia.com/en-us/geforce/news/dlss-5-faster-ai-model-hogwarts-legacy-rtx-spark-laptops/>
+- DLSS 5 SDK access reports (NVIDIA developer forums): <https://forums.developer.nvidia.com/t/dlss-5-3d-guided-neural-rendering-for-an-indie-rust-wgpu-dx12-renderer-sdk-or-early-access/386792>,
+  <https://forums.developer.nvidia.com/t/dlss-5-neural-rendering-sdk-access-for-a-custom-windows-engine/384226>
+- RTX Kit, ReSTIR PT, RTX Path Tracing sample: <https://www.nvidia.com/en-us/geforce/news/gdc-2026-nvidia-geforce-rtx-announcements/>,
+  <https://github.com/NVIDIA-RTX/RTXPT/blob/main/Docs/intro-sample.md>
+- wgpu ray tracing: <https://github.com/gfx-rs/wgpu/issues/6762>, <https://github.com/gfx-rs/wgpu/blob/trunk/docs/api-specs/ray_tracing.md>;
+  `dlss_wgpu` (Vulkan only): <https://github.com/bevyengine/dlss_wgpu>
+- disguise: <https://help.disguise.one/workflows/renderstream/nvidia-omniverse/rtx-renderer>,
+  <https://help.disguise.one/workflows/renderstream/unreal-engine/ue-scene-optimisation>, <https://download.disguise.one/designer/release-notes/r31>
+- Depence R4: <https://pangolin.com/products/depence-stage-lighting-module>, <https://www.syncronorm.com/fileadmin/Public_Downloads/R4_Broschure_2025_web.pdf>
+- Capture: <https://www.capture.se/>, <https://clearlight.com.au/collections/capture>
+- Unreal MegaLights / DMX previs: <https://dev.epicgames.com/documentation/en-us/unreal-engine/megalights-in-unreal-engine>,
+  <https://www.provideocoalition.com/how-to-previsualize-complex-live-lighting-and-effects-with-unreal/>
+- grandMA3 viz-key (WYSIWYG, Vision): <https://www.malighting.com/news/article/grandma3-viz-key-announced-1093/>
+- Volumetric ReSTIR (research): <https://en.wikipedia.org/wiki/Volumetric_path_tracing> and the ReSTIR many-light literature
+  (<https://www.researchgate.net/publication/390922011_Many-Light_Rendering_Using_ReSTIR-Sampled_Shadow_Maps>)
