@@ -5394,22 +5394,26 @@
      {
       "from": 8,
       "to": 12,
-      "label": "8-facet"
+      "label": "8-facet",
+      "facets": 3
      },
      {
       "from": 13,
       "to": 130,
-      "label": "Prism"
+      "label": "Prism",
+      "facets": 3
      },
      {
       "from": 131,
       "to": 247,
-      "label": "Prism"
+      "label": "Prism",
+      "facets": 3
      },
      {
       "from": 248,
       "to": 255,
-      "label": "8-facet"
+      "label": "8-facet",
+      "facets": 3
      }
     ]
    },
@@ -5418,7 +5422,10 @@
     "label": "Focus",
     "role": "focus",
     "resolution": 1,
-    "default": 0
+    "default": 0,
+    "min": 1,
+    "max": 0.01,
+    "unit": "fraction"
    },
    {
     "key": "frost",
@@ -5435,7 +5442,11 @@
      {
       "from": 8,
       "to": 255,
-      "label": "Frost"
+      "label": "Frost",
+      "q": [
+       1,
+       1
+      ]
      }
     ]
    }
@@ -6550,22 +6561,26 @@
      {
       "from": 8,
       "to": 12,
-      "label": "16-facet"
+      "label": "16-facet",
+      "facets": 3
      },
      {
       "from": 13,
       "to": 120,
-      "label": "Prism"
+      "label": "Prism",
+      "facets": 3
      },
      {
       "from": 121,
       "to": 247,
-      "label": "Prism"
+      "label": "Prism",
+      "facets": 3
      },
      {
       "from": 248,
       "to": 255,
-      "label": "Prism"
+      "label": "Prism",
+      "facets": 3
      }
     ]
    },
@@ -6574,14 +6589,20 @@
     "label": "Focus",
     "role": "focus",
     "resolution": 1,
-    "default": 0
+    "default": 0,
+    "min": 0.01,
+    "max": 1,
+    "unit": "fraction"
    },
    {
     "key": "frost",
     "label": "Frost",
     "role": "frost",
     "resolution": 1,
-    "default": 0
+    "default": 0,
+    "min": 0,
+    "max": 1,
+    "unit": "fraction"
    },
    {
     "key": "programs",
@@ -7295,7 +7316,8 @@
      {
       "from": 16,
       "to": 255,
-      "label": "3-facet"
+      "label": "3-facet",
+      "facets": 3
      }
     ]
    },
@@ -7726,7 +7748,10 @@
     "label": "Focus",
     "role": "focus",
     "resolution": 1,
-    "default": 0
+    "default": 0,
+    "min": 0.01,
+    "max": 1,
+    "unit": "fraction"
    },
    {
     "key": "zoom",
@@ -8082,17 +8107,29 @@
      {
       "from": 4,
       "to": 127,
-      "label": "WheelSlotRotation"
+      "label": "WheelSlotRotation",
+      "q": [
+       1,
+       0.01
+      ]
      },
      {
       "from": 128,
       "to": 131,
-      "label": "WheelSlotRotation"
+      "label": "WheelSlotRotation",
+      "q": [
+       0,
+       0
+      ]
      },
      {
       "from": 132,
       "to": 255,
-      "label": "WheelSlotRotation"
+      "label": "WheelSlotRotation",
+      "q": [
+       -0.01,
+       -1
+      ]
      }
     ]
    },
@@ -8250,17 +8287,20 @@
      {
       "from": 64,
       "to": 127,
-      "label": "Prism On (3-facet)"
+      "label": "Prism On (3-facet)",
+      "facets": 3
      },
      {
       "from": 128,
       "to": 191,
-      "label": "Manual does not specify rotation direction"
+      "label": "Manual does not specify rotation direction",
+      "facets": 3
      },
      {
       "from": 192,
       "to": 255,
-      "label": "Prism"
+      "label": "Prism",
+      "facets": 3
      }
     ]
    },
@@ -8274,12 +8314,20 @@
      {
       "from": 0,
       "to": 127,
-      "label": "Frost"
+      "label": "Frost",
+      "q": [
+       0,
+       0
+      ]
      },
      {
       "from": 128,
       "to": 255,
-      "label": "Frost"
+      "label": "Frost",
+      "q": [
+       1,
+       1
+      ]
      }
     ]
    },

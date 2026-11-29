@@ -1388,6 +1388,12 @@ export interface ProfileRange {
   label: string;
   color?: string;      // colour-wheel slot, hex — drives the 3D beam tint
   goboKey?: string;    // gobo image key → resources/fixture-library/gobos/<key>.png
+  // D5a — the beam's optics as numbers (build-fixture-library.mjs `opticsOf`), at the range's `from` and `to`, linear
+  // between: an iris's open fraction, a focus 0 near … 1 far, a frost 0…1, a rotation's speed in turns a second (`q`)
+  // or its angle in degrees (`a`); a prism's facets.
+  q?: [number, number];
+  a?: [number, number];
+  facets?: number;
 }
 
 export interface ProfileChannel {

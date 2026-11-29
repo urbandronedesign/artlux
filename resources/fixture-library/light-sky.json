@@ -431,22 +431,38 @@
      {
       "from": 0,
       "to": 0,
-      "label": "WheelRotation"
+      "label": "WheelRotation",
+      "q": [
+       0,
+       0
+      ]
      },
      {
       "from": 1,
       "to": 127,
-      "label": "WheelRotation"
+      "label": "WheelRotation",
+      "q": [
+       1,
+       0.01
+      ]
      },
      {
       "from": 128,
       "to": 128,
-      "label": "No rotation"
+      "label": "No rotation",
+      "q": [
+       0,
+       0
+      ]
      },
      {
       "from": 129,
       "to": 255,
-      "label": "WheelRotation"
+      "label": "WheelRotation",
+      "q": [
+       -0.01,
+       -1
+      ]
      }
     ]
    },
@@ -753,22 +769,38 @@
      {
       "from": 0,
       "to": 127,
-      "label": "WheelSlotRotation"
+      "label": "WheelSlotRotation",
+      "a": [
+       0,
+       360
+      ]
      },
      {
       "from": 128,
       "to": 187,
-      "label": "WheelSlotRotation"
+      "label": "WheelSlotRotation",
+      "q": [
+       1,
+       0.01
+      ]
      },
      {
       "from": 188,
       "to": 195,
-      "label": "WheelSlotRotation"
+      "label": "WheelSlotRotation",
+      "q": [
+       0,
+       0
+      ]
      },
      {
       "from": 196,
       "to": 255,
-      "label": "WheelSlotRotation"
+      "label": "WheelSlotRotation",
+      "q": [
+       -0.01,
+       -1
+      ]
      }
     ]
    },
@@ -787,32 +819,38 @@
      {
       "from": 4,
       "to": 15,
-      "label": "8-facet 12° circular, indexing"
+      "label": "8-facet 12° circular, indexing",
+      "facets": 3
      },
      {
       "from": 16,
       "to": 27,
-      "label": "4-facet 12° circular, indexing"
+      "label": "4-facet 12° circular, indexing",
+      "facets": 3
      },
      {
       "from": 28,
       "to": 39,
-      "label": "6-facet linear, indexing"
+      "label": "6-facet linear, indexing",
+      "facets": 3
      },
      {
       "from": 40,
       "to": 51,
-      "label": "8-facet 12° circular, rotating"
+      "label": "8-facet 12° circular, rotating",
+      "facets": 3
      },
      {
       "from": 52,
       "to": 63,
-      "label": "4-facet 12° circular, rotating"
+      "label": "4-facet 12° circular, rotating",
+      "facets": 3
      },
      {
       "from": 64,
       "to": 75,
-      "label": "6-facet linear, rotating"
+      "label": "6-facet linear, rotating",
+      "facets": 3
      },
      {
       "from": 76,
@@ -846,12 +884,14 @@
      {
       "from": 4,
       "to": 15,
-      "label": "8-facet 18° circular, indexing"
+      "label": "8-facet 18° circular, indexing",
+      "facets": 3
      },
      {
       "from": 16,
       "to": 27,
-      "label": "8-facet 18° circular, rotating"
+      "label": "8-facet 18° circular, rotating",
+      "facets": 3
      },
      {
       "from": 28,
@@ -999,12 +1039,20 @@
      {
       "from": 1,
       "to": 50,
-      "label": "light frost"
+      "label": "light frost",
+      "q": [
+       0,
+       1
+      ]
      },
      {
       "from": 51,
       "to": 53,
-      "label": "light frost"
+      "label": "light frost",
+      "q": [
+       1,
+       1
+      ]
      },
      {
       "from": 54,
@@ -1029,12 +1077,20 @@
      {
       "from": 87,
       "to": 136,
-      "label": "medium frost"
+      "label": "medium frost",
+      "q": [
+       0,
+       1
+      ]
      },
      {
       "from": 137,
       "to": 139,
-      "label": "medium frost"
+      "label": "medium frost",
+      "q": [
+       1,
+       1
+      ]
      },
      {
       "from": 140,
@@ -1059,12 +1115,20 @@
      {
       "from": 173,
       "to": 222,
-      "label": "medium frost, 100% light frost"
+      "label": "medium frost, 100% light frost",
+      "q": [
+       0,
+       1
+      ]
      },
      {
       "from": 223,
       "to": 225,
-      "label": "medium frost, 100% light frost"
+      "label": "medium frost, 100% light frost",
+      "q": [
+       1,
+       1
+      ]
      },
      {
       "from": 226,
@@ -1095,14 +1159,20 @@
     "label": "Focus",
     "role": "focus",
     "resolution": 2,
-    "default": 0
+    "default": 0,
+    "min": 1,
+    "max": 0.01,
+    "unit": "fraction"
    },
    {
     "key": "focus-2",
     "label": "Focus 2",
     "role": "focus",
     "resolution": 1,
-    "default": 0
+    "default": 0,
+    "min": 1,
+    "max": 0.01,
+    "unit": "fraction"
    },
    {
     "key": "autofocus",

@@ -475,7 +475,10 @@
     "label": "Frost",
     "role": "frost",
     "resolution": 2,
-    "default": 0
+    "default": 0,
+    "min": 0,
+    "max": 1,
+    "unit": "fraction"
    },
    {
     "key": "pan",
@@ -1191,17 +1194,20 @@
      {
       "from": 20,
       "to": 79,
-      "label": "Prism"
+      "label": "Prism",
+      "facets": 3
      },
      {
       "from": 80,
       "to": 89,
-      "label": "Prism"
+      "label": "Prism",
+      "facets": 3
      },
      {
       "from": 90,
       "to": 149,
-      "label": "Prism"
+      "label": "Prism",
+      "facets": 3
      },
      {
       "from": 150,
@@ -1773,7 +1779,10 @@
     "label": "Frost",
     "role": "frost",
     "resolution": 2,
-    "default": 0
+    "default": 0,
+    "min": 0,
+    "max": 1,
+    "unit": "fraction"
    },
    {
     "key": "pan",
@@ -2271,7 +2280,11 @@
      {
       "from": 171,
       "to": 255,
-      "label": "Frost"
+      "label": "Frost",
+      "q": [
+       1,
+       1
+      ]
      }
     ]
    },
@@ -5721,12 +5734,20 @@
      {
       "from": 0,
       "to": 127,
-      "label": "Frost"
+      "label": "Frost",
+      "q": [
+       0,
+       0
+      ]
      },
      {
       "from": 128,
       "to": 255,
-      "label": "Frost"
+      "label": "Frost",
+      "q": [
+       1,
+       1
+      ]
      }
     ]
    },
@@ -5745,22 +5766,26 @@
      {
       "from": 11,
       "to": 20,
-      "label": "3-facet, between zoom and focus"
+      "label": "3-facet, between zoom and focus",
+      "facets": 3
      },
      {
       "from": 21,
       "to": 30,
-      "label": "8-facet, between zoom and focus"
+      "label": "8-facet, between zoom and focus",
+      "facets": 3
      },
      {
       "from": 31,
       "to": 40,
-      "label": "3-facet, in front of zoom"
+      "label": "3-facet, in front of zoom",
+      "facets": 3
      },
      {
       "from": 41,
       "to": 255,
-      "label": "8-facet, in front of zoom"
+      "label": "8-facet, in front of zoom",
+      "facets": 3
      }
     ]
    },
@@ -5774,27 +5799,47 @@
      {
       "from": 0,
       "to": 2,
-      "label": "PrismRotation"
+      "label": "PrismRotation",
+      "q": [
+       0,
+       0
+      ]
      },
      {
       "from": 3,
       "to": 126,
-      "label": "PrismRotation"
+      "label": "PrismRotation",
+      "q": [
+       1,
+       0.01
+      ]
      },
      {
       "from": 127,
       "to": 129,
-      "label": "PrismRotation"
+      "label": "PrismRotation",
+      "q": [
+       0,
+       0
+      ]
      },
      {
       "from": 130,
       "to": 253,
-      "label": "PrismRotation"
+      "label": "PrismRotation",
+      "q": [
+       -0.01,
+       -1
+      ]
      },
      {
       "from": 254,
       "to": 255,
-      "label": "PrismRotation"
+      "label": "PrismRotation",
+      "q": [
+       0,
+       0
+      ]
      }
     ]
    },
@@ -5817,7 +5862,10 @@
     "label": "Focus",
     "role": "focus",
     "resolution": 2,
-    "default": 0.5000076295109483
+    "default": 0.5000076295109483,
+    "min": 1,
+    "max": 0.01,
+    "unit": "fraction"
    },
    {
     "key": "pan",
@@ -6501,14 +6549,20 @@
     "label": "Frost",
     "role": "frost",
     "resolution": 1,
-    "default": 0
+    "default": 0,
+    "min": 0,
+    "max": 1,
+    "unit": "fraction"
    },
    {
     "key": "iris",
     "label": "Iris",
     "role": "iris",
     "resolution": 1,
-    "default": 0
+    "default": 0,
+    "min": 1,
+    "max": 0,
+    "unit": "fraction"
    },
    {
     "key": "zoom",
@@ -6525,7 +6579,10 @@
     "label": "Focus",
     "role": "focus",
     "resolution": 2,
-    "default": 0.5000076295109483
+    "default": 0.5000076295109483,
+    "min": 1,
+    "max": 0.01,
+    "unit": "fraction"
    },
    {
     "key": "framing-blade-1-insertion",
@@ -9013,37 +9070,65 @@
      {
       "from": 41,
       "to": 50,
-      "label": "Position 1"
+      "label": "Position 1",
+      "a": [
+       0,
+       0
+      ]
      },
      {
       "from": 51,
       "to": 60,
-      "label": "Position 2"
+      "label": "Position 2",
+      "a": [
+       -7,
+       -7
+      ]
      },
      {
       "from": 61,
       "to": 70,
-      "label": "Position 3"
+      "label": "Position 3",
+      "a": [
+       -14,
+       -14
+      ]
      },
      {
       "from": 71,
       "to": 80,
-      "label": "Position 4"
+      "label": "Position 4",
+      "a": [
+       -21,
+       -21
+      ]
      },
      {
       "from": 81,
       "to": 90,
-      "label": "Position 5"
+      "label": "Position 5",
+      "a": [
+       -28,
+       -28
+      ]
      },
      {
       "from": 91,
       "to": 100,
-      "label": "Position 6"
+      "label": "Position 6",
+      "a": [
+       -35,
+       -35
+      ]
      },
      {
       "from": 101,
       "to": 110,
-      "label": "Position 7"
+      "label": "Position 7",
+      "a": [
+       -42,
+       -42
+      ]
      },
      {
       "from": 111,
@@ -9062,27 +9147,47 @@
      {
       "from": 0,
       "to": 2,
-      "label": "WheelRotation"
+      "label": "WheelRotation",
+      "a": [
+       0,
+       0
+      ]
      },
      {
       "from": 3,
       "to": 126,
-      "label": "WheelRotation"
+      "label": "WheelRotation",
+      "q": [
+       1,
+       0.01
+      ]
      },
      {
       "from": 127,
       "to": 129,
-      "label": "WheelRotation"
+      "label": "WheelRotation",
+      "q": [
+       0,
+       0
+      ]
      },
      {
       "from": 130,
       "to": 253,
-      "label": "WheelRotation"
+      "label": "WheelRotation",
+      "q": [
+       -0.01,
+       -1
+      ]
      },
      {
       "from": 254,
       "to": 255,
-      "label": "WheelRotation"
+      "label": "WheelRotation",
+      "a": [
+       90,
+       90
+      ]
      }
     ]
    },
@@ -9239,7 +9344,10 @@
     "label": "Frost",
     "role": "frost",
     "resolution": 1,
-    "default": 0
+    "default": 0,
+    "min": 0,
+    "max": 1,
+    "unit": "fraction"
    },
    {
     "key": "prism",
@@ -9256,12 +9364,14 @@
      {
       "from": 11,
       "to": 138,
-      "label": "indexing"
+      "label": "indexing",
+      "facets": 3
      },
      {
       "from": 139,
       "to": 255,
-      "label": "rotation"
+      "label": "rotation",
+      "facets": 3
      }
     ]
    },
@@ -9275,17 +9385,29 @@
      {
       "from": 0,
       "to": 126,
-      "label": "PrismRotation"
+      "label": "PrismRotation",
+      "a": [
+       -360,
+       -3.6
+      ]
      },
      {
       "from": 127,
       "to": 128,
-      "label": "PrismRotation"
+      "label": "PrismRotation",
+      "a": [
+       0,
+       0
+      ]
      },
      {
       "from": 129,
       "to": 255,
-      "label": "PrismRotation"
+      "label": "PrismRotation",
+      "a": [
+       3.6,
+       360
+      ]
      }
     ]
    },
@@ -9294,7 +9416,10 @@
     "label": "Iris",
     "role": "iris",
     "resolution": 1,
-    "default": 0
+    "default": 0,
+    "min": 1,
+    "max": 0,
+    "unit": "fraction"
    },
    {
     "key": "zoom",
@@ -9311,7 +9436,10 @@
     "label": "Focus",
     "role": "focus",
     "resolution": 2,
-    "default": 0.5000076295109483
+    "default": 0.5000076295109483,
+    "min": 1,
+    "max": 0.01,
+    "unit": "fraction"
    },
    {
     "key": "pan",
@@ -10210,7 +10338,10 @@
     "label": "Iris",
     "role": "iris",
     "resolution": 1,
-    "default": 0
+    "default": 0,
+    "min": 1,
+    "max": 0,
+    "unit": "fraction"
    },
    {
     "key": "internal-barndoor-1",
@@ -10287,7 +10418,10 @@
     "label": "Focus",
     "role": "focus",
     "resolution": 1,
-    "default": 0
+    "default": 0,
+    "min": 1,
+    "max": 0.01,
+    "unit": "fraction"
    },
    {
     "key": "pan",
@@ -12032,17 +12166,20 @@
      {
       "from": 20,
       "to": 79,
-      "label": "3-facet"
+      "label": "3-facet",
+      "facets": 3
      },
      {
       "from": 80,
       "to": 89,
-      "label": "3-facet"
+      "label": "3-facet",
+      "facets": 3
      },
      {
       "from": 90,
       "to": 149,
-      "label": "3-facet"
+      "label": "3-facet",
+      "facets": 3
      },
      {
       "from": 150,
@@ -14236,147 +14373,176 @@
      {
       "from": 8,
       "to": 127,
-      "label": "Prism effect"
+      "label": "Prism effect",
+      "facets": 3
      },
      {
       "from": 128,
       "to": 132,
-      "label": "Rotation effects 1"
+      "label": "Rotation effects 1",
+      "facets": 3
      },
      {
       "from": 133,
       "to": 137,
-      "label": "Rotation effects 2"
+      "label": "Rotation effects 2",
+      "facets": 3
      },
      {
       "from": 138,
       "to": 141,
-      "label": "Rotation effects 3"
+      "label": "Rotation effects 3",
+      "facets": 3
      },
      {
       "from": 142,
       "to": 146,
-      "label": "Rotation effects 4"
+      "label": "Rotation effects 4",
+      "facets": 3
      },
      {
       "from": 147,
       "to": 150,
-      "label": "Rotation effects 5"
+      "label": "Rotation effects 5",
+      "facets": 3
      },
      {
       "from": 151,
       "to": 155,
-      "label": "Rotation effects 6"
+      "label": "Rotation effects 6",
+      "facets": 3
      },
      {
       "from": 156,
       "to": 159,
-      "label": "Rotation effects 7"
+      "label": "Rotation effects 7",
+      "facets": 3
      },
      {
       "from": 160,
       "to": 164,
-      "label": "Rotation effects 8"
+      "label": "Rotation effects 8",
+      "facets": 3
      },
      {
       "from": 165,
       "to": 168,
-      "label": "Rotation effects 9"
+      "label": "Rotation effects 9",
+      "facets": 3
      },
      {
       "from": 169,
       "to": 173,
-      "label": "Rotation effects 10"
+      "label": "Rotation effects 10",
+      "facets": 3
      },
      {
       "from": 174,
       "to": 177,
-      "label": "Rotation effects 11"
+      "label": "Rotation effects 11",
+      "facets": 3
      },
      {
       "from": 178,
       "to": 182,
-      "label": "Rotation effects 12"
+      "label": "Rotation effects 12",
+      "facets": 3
      },
      {
       "from": 183,
       "to": 187,
-      "label": "Rotation effects 13"
+      "label": "Rotation effects 13",
+      "facets": 3
      },
      {
       "from": 188,
       "to": 191,
-      "label": "Rotation effects 14"
+      "label": "Rotation effects 14",
+      "facets": 3
      },
      {
       "from": 192,
       "to": 196,
-      "label": "Rotation effects 15"
+      "label": "Rotation effects 15",
+      "facets": 3
      },
      {
       "from": 197,
       "to": 200,
-      "label": "Rotation effects 16"
+      "label": "Rotation effects 16",
+      "facets": 3
      },
      {
       "from": 201,
       "to": 205,
-      "label": "Rotation effects 17"
+      "label": "Rotation effects 17",
+      "facets": 3
      },
      {
       "from": 206,
       "to": 209,
-      "label": "Rotation effects 18"
+      "label": "Rotation effects 18",
+      "facets": 3
      },
      {
       "from": 210,
       "to": 214,
-      "label": "Rotation effects 19"
+      "label": "Rotation effects 19",
+      "facets": 3
      },
      {
       "from": 215,
       "to": 218,
-      "label": "Rotation effects 20"
+      "label": "Rotation effects 20",
+      "facets": 3
      },
      {
       "from": 219,
       "to": 223,
-      "label": "Rotation effects 21"
+      "label": "Rotation effects 21",
+      "facets": 3
      },
      {
       "from": 224,
       "to": 227,
-      "label": "Rotation effects 22"
+      "label": "Rotation effects 22",
+      "facets": 3
      },
      {
       "from": 228,
       "to": 232,
-      "label": "Rotation effects 23"
+      "label": "Rotation effects 23",
+      "facets": 3
      },
      {
       "from": 233,
       "to": 236,
-      "label": "Rotation effects 24"
+      "label": "Rotation effects 24",
+      "facets": 3
      },
      {
       "from": 237,
       "to": 241,
-      "label": "Rotation effects 25"
+      "label": "Rotation effects 25",
+      "facets": 3
      },
      {
       "from": 242,
       "to": 246,
-      "label": "Rotation effects 26"
+      "label": "Rotation effects 26",
+      "facets": 3
      },
      {
       "from": 247,
       "to": 250,
-      "label": "Rotation effects 27"
+      "label": "Rotation effects 27",
+      "facets": 3
      },
      {
       "from": 251,
       "to": 255,
-      "label": "Rotation effects 28"
+      "label": "Rotation effects 28",
+      "facets": 3
      }
     ]
    },
@@ -14390,22 +14556,38 @@
      {
       "from": 0,
       "to": 127,
-      "label": "PrismRotation"
+      "label": "PrismRotation",
+      "a": [
+       0,
+       360
+      ]
      },
      {
       "from": 128,
       "to": 189,
-      "label": "PrismRotation"
+      "label": "PrismRotation",
+      "q": [
+       1,
+       0.01
+      ]
      },
      {
       "from": 190,
       "to": 193,
-      "label": "PrismRotation"
+      "label": "PrismRotation",
+      "q": [
+       0,
+       0
+      ]
      },
      {
       "from": 194,
       "to": 255,
-      "label": "PrismRotation"
+      "label": "PrismRotation",
+      "q": [
+       -0.01,
+       -1
+      ]
      }
     ]
    },
@@ -14421,14 +14603,20 @@
     "label": "Focus",
     "role": "focus",
     "resolution": 1,
-    "default": 0
+    "default": 0,
+    "min": 0.01,
+    "max": 1,
+    "unit": "fraction"
    },
    {
     "key": "frost",
     "label": "Frost",
     "role": "frost",
     "resolution": 1,
-    "default": 0
+    "default": 0,
+    "min": 0,
+    "max": 1,
+    "unit": "fraction"
    },
    {
     "key": "shutter",
@@ -15377,12 +15565,14 @@
      {
       "from": 11,
       "to": 138,
-      "label": "3-facet, indexing"
+      "label": "3-facet, indexing",
+      "facets": 3
      },
      {
       "from": 139,
       "to": 255,
-      "label": "3-facet, rotating"
+      "label": "3-facet, rotating",
+      "facets": 3
      }
     ]
    },
@@ -15401,7 +15591,10 @@
     "label": "Focus",
     "role": "focus",
     "resolution": 1,
-    "default": 0
+    "default": 0,
+    "min": 1,
+    "max": 0.01,
+    "unit": "fraction"
    },
    {
     "key": "pan",
@@ -16209,27 +16402,47 @@
      {
       "from": 0,
       "to": 31,
-      "label": "WheelSlotRotation"
+      "label": "WheelSlotRotation",
+      "a": [
+       0,
+       0
+      ]
      },
      {
       "from": 32,
       "to": 93,
-      "label": "WheelSlotRotation"
+      "label": "WheelSlotRotation",
+      "q": [
+       1,
+       0.01
+      ]
      },
      {
       "from": 94,
       "to": 127,
-      "label": "WheelSlotRotation"
+      "label": "WheelSlotRotation",
+      "q": [
+       0,
+       0
+      ]
      },
      {
       "from": 128,
       "to": 189,
-      "label": "WheelSlotRotation"
+      "label": "WheelSlotRotation",
+      "q": [
+       -0.01,
+       -1
+      ]
      },
      {
       "from": 190,
       "to": 255,
-      "label": "WheelSlotRotation"
+      "label": "WheelSlotRotation",
+      "a": [
+       90,
+       90
+      ]
      }
     ]
    },
@@ -16492,22 +16705,26 @@
      {
       "from": 32,
       "to": 95,
-      "label": "4-facet, indexed"
+      "label": "4-facet, indexed",
+      "facets": 3
      },
      {
       "from": 96,
       "to": 127,
-      "label": "8-facet, indexed"
+      "label": "8-facet, indexed",
+      "facets": 3
      },
      {
       "from": 128,
       "to": 191,
-      "label": "4-facet, rotating"
+      "label": "4-facet, rotating",
+      "facets": 3
      },
      {
       "from": 192,
       "to": 255,
-      "label": "8-facet, rotating"
+      "label": "8-facet, rotating",
+      "facets": 3
      }
     ]
    },
@@ -16531,12 +16748,20 @@
      {
       "from": 0,
       "to": 127,
-      "label": "Frost"
+      "label": "Frost",
+      "q": [
+       0,
+       0
+      ]
      },
      {
       "from": 128,
       "to": 255,
-      "label": "Frost"
+      "label": "Frost",
+      "q": [
+       1,
+       1
+      ]
      }
     ]
    },
@@ -16552,7 +16777,10 @@
     "label": "Focus",
     "role": "focus",
     "resolution": 2,
-    "default": 0
+    "default": 0,
+    "min": 0.01,
+    "max": 1,
+    "unit": "fraction"
    },
    {
     "key": "pan",
@@ -18036,12 +18264,14 @@
      {
       "from": 11,
       "to": 138,
-      "label": "indexed"
+      "label": "indexed",
+      "facets": 3
      },
      {
       "from": 139,
       "to": 255,
-      "label": "rotating"
+      "label": "rotating",
+      "facets": 3
      }
     ]
    },
@@ -18060,7 +18290,10 @@
     "label": "Focus",
     "role": "focus",
     "resolution": 1,
-    "default": 0
+    "default": 0,
+    "min": 1,
+    "max": 0.01,
+    "unit": "fraction"
    },
    {
     "key": "pan",

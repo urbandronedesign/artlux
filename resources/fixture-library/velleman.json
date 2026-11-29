@@ -184,17 +184,29 @@
      {
       "from": 0,
       "to": 15,
-      "label": "WheelSlotRotation"
+      "label": "WheelSlotRotation",
+      "q": [
+       0,
+       0
+      ]
      },
      {
       "from": 16,
       "to": 135,
-      "label": "WheelSlotRotation"
+      "label": "WheelSlotRotation",
+      "q": [
+       0.01,
+       1
+      ]
      },
      {
       "from": 136,
       "to": 255,
-      "label": "WheelSlotRotation"
+      "label": "WheelSlotRotation",
+      "q": [
+       -0.01,
+       -1
+      ]
      }
     ]
    },
@@ -233,12 +245,20 @@
      {
       "from": 64,
       "to": 159,
-      "label": "PrismRotation"
+      "label": "PrismRotation",
+      "q": [
+       0.01,
+       1
+      ]
      },
      {
       "from": 160,
       "to": 255,
-      "label": "PrismRotation"
+      "label": "PrismRotation",
+      "q": [
+       -0.01,
+       -1
+      ]
      }
     ]
    },
@@ -247,7 +267,10 @@
     "label": "Focus",
     "role": "focus",
     "resolution": 1,
-    "default": 0
+    "default": 0,
+    "min": 0.01,
+    "max": 1,
+    "unit": "fraction"
    }
   ],
   "modes": [

@@ -28,6 +28,17 @@ export interface FixtureState {
   zoomDeg?: number;
   /** The gobo image key currently selected, if the wheel slot names one. */
   goboKey?: string;
+  /**
+   * D5a — THE BEAM'S OPTICS (plans/engine-d5-volumetrics-gobos.md), from the library's numbers (`ProfileRange.q / a /
+   * facets`, or a continuous channel's physical range in `fraction` / `turns/s` / `deg`). Absent when the mode has no
+   * such channel, or its value selects a band that says nothing (a macro, "no function"). The 3D view draws gobos and
+   * the beam's shape from these (the engine's lightpack resolves the same, held equal by test:light-pack-parity).
+   * iris: open fraction 0…1 · focus: 0 near … 1 far · frost: 0…1 · goboSpin / prismSpin: turns a second (CW +) ·
+   * goboAngle / prismAngle: degrees (indexed) · prism: facets (0 = out).
+   */
+  iris?: number; focus?: number; frost?: number;
+  goboSpin?: number; goboAngle?: number;
+  prism?: number; prismSpin?: number; prismAngle?: number;
   /** True while a strobe/shutter channel is closed — the beam should not be drawn at all. */
   blackout: boolean;
   /**
@@ -291,6 +302,25 @@ export function resolveFixture(
         if (slot?.goboKey) out.goboKey = slot.goboKey;
         break;
       }
+      // D5a — a continuous channel through its physical range; a banded one through its band's numbers.
+      case 'iris': case 'focus': case 'frost': {
+        const x = c.min !== undefined ? physicalValue(c, v) : bandQuantity(c, v, 'q');
+        if (x !== null && x !== undefined) out[c.role] = x;
+        break;
+      }
+      case 'goboRotation': case 'prismRotation': {
+        const [spin, angle] = c.role === 'goboRotation' ? ['goboSpin', 'goboAngle'] as const : ['prismSpin', 'prismAngle'] as const;
+        if (c.min !== undefined) {
+          const x = physicalValue(c, v);
+          if (x !== null) { if (c.unit === 'deg') out[angle] = x; else out[spin] = x; }
+        } else {
+          const s = bandQuantity(c, v, 'q'), a = bandQuantity(c, v, 'a');
+          if (s !== undefined) out[spin] = s;
+          if (a !== undefined) out[angle] = a;
+        }
+        break;
+      }
+      case 'prism': if (c.ranges?.length) out.prism = selectedRange(c, v)?.facets ?? 0; break;
       default: break;
     }
   }
@@ -315,6 +345,16 @@ export function resolveFixture(
   out.intensity = shutterOpen ? dimmer : 0;
   out.blackout = !shutterOpen || dimmer <= 0;
   return out;
+}
+
+/** D5a: a band's quantity (`q` or `a`) at the selected byte — linear between the band's two ends. */
+function bandQuantity(c: import('../types').ProfileChannel, v: number, k: 'q' | 'a'): number | undefined {
+  const slot = selectedRange(c, v);
+  const q = slot?.[k];
+  if (!slot || !q) return undefined;
+  const byte = Math.round(Math.max(0, Math.min(1, v)) * 255);
+  const t = slot.to > slot.from ? (byte - slot.from) / (slot.to - slot.from) : 0;
+  return q[0] + (q[1] - q[0]) * t;
 }
 
 function hexToRgb(hex: string): [number, number, number] | null {

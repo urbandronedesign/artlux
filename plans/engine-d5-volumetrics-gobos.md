@@ -53,3 +53,14 @@ big one and needs D5b's gobo array; D5d reuses D5b's cookie path.
 
 > ✅ **Decided by the owner 2026-11-29 — all four recommendations:** D5a → D5b → D5c → D5d, each signed off on its own; the
 > editor stays as it is (no gobos there); volumetrics by a froxel grid; the haze from the scene's slider only.
+
+> **D5a built (2026-11-29) — the beam's optics as numbers, the same in the app and the engine.** The library had only the
+> bands' LABELS for an iris, a focus, a frost, a rotation, a prism ("Iris", "WheelSlotRotation", "3-Facet"); OFL's
+> numbers were dropped. `build-fixture-library.mjs` `opticsOf` keeps them (OFL's keyword table, units Hz / rpm / % / deg):
+> a band's `q` / `a` / `facets`, a continuous channel's `fraction` / `turns/s` range. Rebuilt at the MANIFEST's pinned sha
+> (`e911c7f`): 31 files, and a check that every one differs from the committed library ONLY by those fields. Coverage:
+> prism 52 / 52 channels, prism rotation 41 / 41, gobo rotation 70 / 70, focus 58 / 66, iris 18 / 19, frost 35 / 35.
+> `FixtureState` (fixtureSignal.ts) and `lightpack::Beam` grew iris, focus, frost, goboSpin / goboAngle, prism,
+> prismSpin / prismAngle (and the engine its gobo: the band that selects it). **test:light-pack-parity** compares them
+> and the gobo key on every mode of the library: 6732 states, 0 difference; mutation-probed (the band interpolation
+> halved: goboSpin / prismSpin / goboAngle mismatches). Nothing is drawn from them yet (D5b). Guarded.

@@ -427,7 +427,10 @@
     "label": "Focus",
     "role": "focus",
     "resolution": 1,
-    "default": 0
+    "default": 0,
+    "min": 0.01,
+    "max": 1,
+    "unit": "fraction"
    },
    {
     "key": "shutter-a-rotation",
@@ -522,7 +525,10 @@
     "label": "Iris",
     "role": "iris",
     "resolution": 2,
-    "default": 0
+    "default": 0,
+    "min": 1,
+    "max": 0,
+    "unit": "fraction"
    },
    {
     "key": "external-dimmer-optional",

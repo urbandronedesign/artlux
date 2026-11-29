@@ -218,9 +218,66 @@ function goboKeyOf(slot) {
   return res.startsWith('gobos/') ? res.slice('gobos/'.length) : undefined;
 }
 
+// ── D5a — THE BEAM'S OPTICS AS NUMBERS (plans/engine-d5-volumetrics-gobos.md) ──────────────────────────────
+// OFL writes an iris, a focus, a frost, a rotation as a quantity at each end of a capability: a percentage, a unit
+// ("2Hz", "30rpm", "90deg"), or a keyword (OFL's own lib/model/Entity.js table: closed 0, open 100, near 1, far 100,
+// off 0, low 1, high 100, slow CW 1, fast CW 100, slow CCW −1, fast CCW −100, stop 0). They used to be dropped — only
+// the label survived — and the 3D view could draw neither an iris nor a gobo turning. Each is kept in ONE unit per role:
+//   iris    open fraction 0…1 (0 closed)        focus  0 near … 1 far          frost  0…1
+//   gobo / prism rotation  SPEED in turns a second (CW +; a percentage of a 1 turn/s full speed — OFL gives no
+//                          maximum) or an ANGLE in degrees (indexed)
+//   prism   its facets (a wheel slot's `facets`; a bare "Prism" capability: 3, the commonest — OFL does not say)
+const KEYWORD = { 'fast reverse': -100, 'slow reverse': -1, stop: 0, slow: 1, fast: 100, 'fast CCW': -100, 'slow CCW': -1,
+  'slow CW': 1, 'fast CW': 100, near: 1, far: 100, off: 0, low: 1, high: 100, closed: 0, open: 100, out: 0, in: 100 };
+/** An OFL entity as a percentage (keyword or "NN%"), or undefined. */
+function percentOf(e) {
+  if (typeof e !== 'string') return undefined;
+  if (e in KEYWORD) return KEYWORD[e];
+  const m = e.match(/^(-?[\d.]+)%$/);
+  return m ? Number(m[1]) : undefined;
+}
+/** A rotation speed as turns a second: Hz, rpm, or a percentage of 1 turn/s. */
+function turnsOf(e) {
+  if (typeof e !== 'string') return undefined;
+  let m = e.match(/^(-?[\d.]+)Hz$/); if (m) return Number(m[1]);
+  m = e.match(/^(-?[\d.]+)rpm$/); if (m) return Number(m[1]) / 60;
+  const p = percentOf(e);
+  return p === undefined ? undefined : p / 100;
+}
+/** An angle in degrees ("90deg", or a percentage of a turn). */
+function degOf(e) {
+  if (typeof e !== 'string') return undefined;
+  const m = e.match(/^(-?[\d.]+)deg$/); if (m) return Number(m[1]);
+  const p = percentOf(e);
+  return p === undefined ? undefined : p * 3.6;
+}
+/** A capability's start / end of one quantity (`name` or nameStart / nameEnd), through `conv`. */
+function pair(c, name, conv) {
+  const a = conv(c[`${name}Start`] ?? c[name]), b = conv(c[`${name}End`] ?? c[name]);
+  return a !== undefined && b !== undefined ? [a, b] : undefined;
+}
+/** The optics quantities of one capability for a channel of `role`: { q?, a?, facets? }. */
+function opticsOf(role, c, slot) {
+  const out = {};
+  const pct = (name) => pair(c, name, (e) => { const p = percentOf(e); return p === undefined ? undefined : p / 100; });
+  if (role === 'iris' && c.type === 'Iris') out.q = pct('openPercent');
+  if (role === 'focus' && c.type === 'Focus') out.q = pct('distance');
+  if (role === 'frost' && c.type === 'Frost') out.q = pct('frostIntensity');
+  if ((role === 'goboRotation' || role === 'prismRotation') && /^(WheelSlotRotation|WheelRotation|PrismRotation)$/.test(c.type)) {
+    out.q = pair(c, 'speed', turnsOf);
+    out.a = pair(c, 'angle', degOf);
+  }
+  if (role === 'prism') {
+    const facets = slot?.facets ?? ((c.type === 'Prism' || slot?.type === 'Prism') ? 3 : undefined);
+    if (facets !== undefined) out.facets = facets;
+  }
+  for (const k of Object.keys(out)) if (out[k] === undefined) delete out[k];
+  return out;
+}
+
 // The discrete bands of a channel, when it HAS discrete bands. A channel whose capabilities are one
 // continuous sweep (a dimmer) gets none — the UI shows it a slider, not a dropdown.
-function rangesOf(fixture, channelName, capabilities) {
+function rangesOf(fixture, channelName, capabilities, role) {
   if (capabilities.length < 2) return undefined;
   const out = [];
   for (const c of capabilities) {
@@ -251,6 +308,7 @@ function rangesOf(fixture, channelName, capabilities) {
     if (typeof color === 'string') entry.color = color;
     const gobo = goboKeyOf(slot);
     if (gobo) entry.goboKey = gobo;
+    Object.assign(entry, opticsOf(role, c, slot));   // D5a: q / a / facets
     out.push(entry);
   }
   return out.length ? out : undefined;
@@ -293,7 +351,7 @@ function convert(manufacturerKey, fixtureKey, fixture, manufacturers, extraAlias
     const resolution = Math.min(3, 1 + aliases.length);
     const key = keyFor(name);
     const role = channelRole(fixture, name, capabilities);
-    const ranges = rangesOf(fixture, name, capabilities);
+    const ranges = rangesOf(fixture, name, capabilities, role);
 
     // NORMALISING defaultValue / highlightValue — get this wrong and every moving head in the
     // library powers up pointing at its end stop.
@@ -324,6 +382,12 @@ function convert(manufacturerKey, fixtureKey, fixture, manufacturers, extraAlias
     const angleStart = num(single?.angleStart), angleEnd = num(single?.angleEnd);
     if (angleStart !== undefined && angleEnd !== undefined) {
       profileChannel.min = angleStart; profileChannel.max = angleEnd; profileChannel.unit = 'deg';
+    }
+    // D5a: a CONTINUOUS optics channel (one capability) carries its quantity as its physical range — an iris, a focus
+    // and a frost as a fraction, a rotation as turns a second (an indexed one is the angle above).
+    if (single && profileChannel.unit === undefined) {
+      const o = opticsOf(role, single, slotOfCapability(fixture, name, single));
+      if (o.q) { profileChannel.min = o.q[0]; profileChannel.max = o.q[1]; profileChannel.unit = /Rotation$/.test(role) ? 'turns/s' : 'fraction'; }
     }
     if (ranges) profileChannel.ranges = ranges;
 

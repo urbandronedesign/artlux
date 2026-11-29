@@ -1026,7 +1026,10 @@
     "label": "Focus",
     "role": "focus",
     "resolution": 1,
-    "default": 0
+    "default": 0,
+    "min": 0.01,
+    "max": 1,
+    "unit": "fraction"
    },
    {
     "key": "zoom",
@@ -1048,12 +1051,20 @@
      {
       "from": 0,
       "to": 126,
-      "label": "Iris"
+      "label": "Iris",
+      "q": [
+       1,
+       0
+      ]
      },
      {
       "from": 127,
       "to": 127,
-      "label": "Iris"
+      "label": "Iris",
+      "q": [
+       0,
+       0
+      ]
      },
      {
       "from": 128,
@@ -1063,7 +1074,11 @@
      {
       "from": 143,
       "to": 143,
-      "label": "Iris"
+      "label": "Iris",
+      "q": [
+       1,
+       1
+      ]
      },
      {
       "from": 144,
@@ -1073,7 +1088,11 @@
      {
       "from": 159,
       "to": 159,
-      "label": "Iris"
+      "label": "Iris",
+      "q": [
+       0,
+       0
+      ]
      },
      {
       "from": 160,
@@ -1083,7 +1102,11 @@
      {
       "from": 175,
       "to": 175,
-      "label": "Iris"
+      "label": "Iris",
+      "q": [
+       1,
+       1
+      ]
      },
      {
       "from": 176,
@@ -1093,7 +1116,11 @@
      {
       "from": 191,
       "to": 191,
-      "label": "Iris"
+      "label": "Iris",
+      "q": [
+       0,
+       0
+      ]
      },
      {
       "from": 192,
@@ -1103,7 +1130,11 @@
      {
       "from": 207,
       "to": 207,
-      "label": "Iris"
+      "label": "Iris",
+      "q": [
+       1,
+       1
+      ]
      },
      {
       "from": 208,
@@ -1113,7 +1144,11 @@
      {
       "from": 223,
       "to": 223,
-      "label": "Iris"
+      "label": "Iris",
+      "q": [
+       0,
+       0
+      ]
      },
      {
       "from": 224,
@@ -1123,7 +1158,11 @@
      {
       "from": 239,
       "to": 239,
-      "label": "Iris"
+      "label": "Iris",
+      "q": [
+       1,
+       1
+      ]
      },
      {
       "from": 240,
@@ -1133,7 +1172,11 @@
      {
       "from": 255,
       "to": 255,
-      "label": "Iris"
+      "label": "Iris",
+      "q": [
+       1,
+       1
+      ]
      }
     ]
    },
@@ -1260,22 +1303,38 @@
      {
       "from": 0,
       "to": 191,
-      "label": "WheelSlotRotation"
+      "label": "WheelSlotRotation",
+      "a": [
+       0,
+       540
+      ]
      },
      {
       "from": 192,
       "to": 222,
-      "label": "WheelSlotRotation"
+      "label": "WheelSlotRotation",
+      "q": [
+       1,
+       1
+      ]
      },
      {
       "from": 223,
       "to": 223,
-      "label": "WheelSlotRotation"
+      "label": "WheelSlotRotation",
+      "q": [
+       0,
+       0
+      ]
      },
      {
       "from": 224,
       "to": 255,
-      "label": "WheelSlotRotation"
+      "label": "WheelSlotRotation",
+      "q": [
+       -1,
+       -1
+      ]
      }
     ]
    },
@@ -1505,7 +1564,8 @@
      {
       "from": 8,
       "to": 255,
-      "label": "Prism"
+      "label": "Prism",
+      "facets": 3
      }
     ]
    },
@@ -1519,22 +1579,38 @@
      {
       "from": 0,
       "to": 191,
-      "label": "PrismRotation"
+      "label": "PrismRotation",
+      "a": [
+       0,
+       540
+      ]
      },
      {
       "from": 192,
       "to": 222,
-      "label": "PrismRotation"
+      "label": "PrismRotation",
+      "q": [
+       1,
+       1
+      ]
      },
      {
       "from": 223,
       "to": 223,
-      "label": "PrismRotation"
+      "label": "PrismRotation",
+      "q": [
+       0,
+       0
+      ]
      },
      {
       "from": 224,
       "to": 255,
-      "label": "PrismRotation"
+      "label": "PrismRotation",
+      "q": [
+       -1,
+       -1
+      ]
      }
     ]
    },
@@ -1548,12 +1624,20 @@
      {
       "from": 0,
       "to": 126,
-      "label": "Frost"
+      "label": "Frost",
+      "q": [
+       0,
+       1
+      ]
      },
      {
       "from": 127,
       "to": 127,
-      "label": "Frost"
+      "label": "Frost",
+      "q": [
+       1,
+       1
+      ]
      },
      {
       "from": 128,
@@ -1563,7 +1647,11 @@
      {
       "from": 143,
       "to": 143,
-      "label": "Frost"
+      "label": "Frost",
+      "q": [
+       0.01,
+       0.01
+      ]
      },
      {
       "from": 144,
@@ -1573,7 +1661,11 @@
      {
       "from": 159,
       "to": 159,
-      "label": "Frost"
+      "label": "Frost",
+      "q": [
+       1,
+       1
+      ]
      },
      {
       "from": 160,
@@ -1583,7 +1675,11 @@
      {
       "from": 175,
       "to": 175,
-      "label": "Frost"
+      "label": "Frost",
+      "q": [
+       0.01,
+       0.01
+      ]
      },
      {
       "from": 176,
@@ -1593,7 +1689,11 @@
      {
       "from": 191,
       "to": 191,
-      "label": "Frost"
+      "label": "Frost",
+      "q": [
+       1,
+       1
+      ]
      },
      {
       "from": 192,
@@ -1603,7 +1703,11 @@
      {
       "from": 207,
       "to": 207,
-      "label": "Frost"
+      "label": "Frost",
+      "q": [
+       0.01,
+       0.01
+      ]
      },
      {
       "from": 208,
@@ -1613,7 +1717,11 @@
      {
       "from": 223,
       "to": 223,
-      "label": "Frost"
+      "label": "Frost",
+      "q": [
+       1,
+       1
+      ]
      },
      {
       "from": 224,
@@ -1623,7 +1731,11 @@
      {
       "from": 239,
       "to": 239,
-      "label": "Frost"
+      "label": "Frost",
+      "q": [
+       0.01,
+       0.01
+      ]
      },
      {
       "from": 240,

@@ -2566,27 +2566,47 @@
      {
       "from": 0,
       "to": 9,
-      "label": "WheelSlotRotation"
+      "label": "WheelSlotRotation",
+      "q": [
+       0,
+       0
+      ]
      },
      {
       "from": 10,
       "to": 120,
-      "label": "WheelSlotRotation"
+      "label": "WheelSlotRotation",
+      "q": [
+       1,
+       0.01
+      ]
      },
      {
       "from": 121,
       "to": 134,
-      "label": "WheelSlotRotation"
+      "label": "WheelSlotRotation",
+      "q": [
+       0,
+       0
+      ]
      },
      {
       "from": 135,
       "to": 245,
-      "label": "WheelSlotRotation"
+      "label": "WheelSlotRotation",
+      "q": [
+       -0.01,
+       -1
+      ]
      },
      {
       "from": 246,
       "to": 255,
-      "label": "WheelSlotRotation"
+      "label": "WheelSlotRotation",
+      "q": [
+       0,
+       0
+      ]
      }
     ]
    },
@@ -9500,22 +9520,38 @@
      {
       "from": 0,
       "to": 127,
-      "label": "WheelSlotRotation"
+      "label": "WheelSlotRotation",
+      "a": [
+       0,
+       360
+      ]
      },
      {
       "from": 128,
       "to": 189,
-      "label": "WheelSlotRotation"
+      "label": "WheelSlotRotation",
+      "q": [
+       1,
+       0.01
+      ]
      },
      {
       "from": 190,
       "to": 193,
-      "label": "WheelSlotRotation"
+      "label": "WheelSlotRotation",
+      "q": [
+       0,
+       0
+      ]
      },
      {
       "from": 194,
       "to": 255,
-      "label": "WheelSlotRotation"
+      "label": "WheelSlotRotation",
+      "q": [
+       -0.01,
+       -1
+      ]
      }
     ]
    },
@@ -9534,7 +9570,8 @@
      {
       "from": 8,
       "to": 255,
-      "label": "3-facet"
+      "label": "3-facet",
+      "facets": 3
      }
     ]
    },
@@ -9548,22 +9585,38 @@
      {
       "from": 0,
       "to": 127,
-      "label": "PrismRotation"
+      "label": "PrismRotation",
+      "a": [
+       0,
+       360
+      ]
      },
      {
       "from": 128,
       "to": 189,
-      "label": "PrismRotation"
+      "label": "PrismRotation",
+      "q": [
+       -1,
+       -0.01
+      ]
      },
      {
       "from": 190,
       "to": 193,
-      "label": "PrismRotation"
+      "label": "PrismRotation",
+      "q": [
+       0,
+       0
+      ]
      },
      {
       "from": 194,
       "to": 255,
-      "label": "PrismRotation"
+      "label": "PrismRotation",
+      "q": [
+       0.01,
+       1
+      ]
      }
     ]
    },
@@ -9572,7 +9625,10 @@
     "label": "Focus",
     "role": "focus",
     "resolution": 1,
-    "default": 0
+    "default": 0,
+    "min": 1,
+    "max": 0.01,
+    "unit": "fraction"
    },
    {
     "key": "shutter-strobe",
@@ -18408,22 +18464,38 @@
      {
       "from": 0,
       "to": 127,
-      "label": "WheelSlotRotation"
+      "label": "WheelSlotRotation",
+      "a": [
+       0,
+       360
+      ]
      },
      {
       "from": 128,
       "to": 189,
-      "label": "WheelSlotRotation"
+      "label": "WheelSlotRotation",
+      "q": [
+       1,
+       0.01
+      ]
      },
      {
       "from": 190,
       "to": 193,
-      "label": "WheelSlotRotation"
+      "label": "WheelSlotRotation",
+      "q": [
+       0,
+       0
+      ]
      },
      {
       "from": 194,
       "to": 255,
-      "label": "WheelSlotRotation"
+      "label": "WheelSlotRotation",
+      "q": [
+       -0.01,
+       -1
+      ]
      }
     ]
    },
@@ -18452,7 +18524,11 @@
      {
       "from": 96,
       "to": 127,
-      "label": "Frost"
+      "label": "Frost",
+      "q": [
+       1,
+       1
+      ]
      },
      {
       "from": 128,
@@ -18546,22 +18622,38 @@
      {
       "from": 0,
       "to": 127,
-      "label": "PrismRotation"
+      "label": "PrismRotation",
+      "a": [
+       0,
+       360
+      ]
      },
      {
       "from": 128,
       "to": 189,
-      "label": "PrismRotation"
+      "label": "PrismRotation",
+      "q": [
+       1,
+       0.01
+      ]
      },
      {
       "from": 190,
       "to": 193,
-      "label": "PrismRotation"
+      "label": "PrismRotation",
+      "q": [
+       0,
+       0
+      ]
      },
      {
       "from": 194,
       "to": 255,
-      "label": "PrismRotation"
+      "label": "PrismRotation",
+      "q": [
+       -0.01,
+       -1
+      ]
      }
     ]
    },
@@ -18570,7 +18662,10 @@
     "label": "Focus",
     "role": "focus",
     "resolution": 1,
-    "default": 0.4980392156862745
+    "default": 0.4980392156862745,
+    "min": 1,
+    "max": 0.01,
+    "unit": "fraction"
    },
    {
     "key": "shutter-strobe",

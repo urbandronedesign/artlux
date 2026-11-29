@@ -9621,6 +9621,26 @@ check(
 );
 
 check(
+  'a light\'s optics (gobo, iris, focus, frost, prism, rotations) resolve the same in the app and the engine (D5a)',
+  'D5a (plans/engine-d5-volumetrics-gobos.md): the library now carries the optics as numbers (build-fixture-library ' +
+  'opticsOf: ProfileRange q / a / facets, or a continuous channel\'s fraction / turns/s range) and BOTH resolvers read ' +
+  'them — fixtureSignal.resolveFixture (the app) and lightpack Head::resolve (the engine\'s 3D view). A role handled on ' +
+  'one side only would draw a gobo or an iris in one window and not the other; test:light-pack-parity resolves every ' +
+  'mode of the library on both and compares the fields (mutation-probed: the band interpolation halved).',
+  () => {
+    const problems = [];
+    const FS = read('src/renderer/services/fixtureSignal.ts'), LP = read('engine/artlux-engine/src/lightpack.rs');
+    const G = read('scripts/build-fixture-library.mjs'), T = read('scripts/test-light-pack-parity.cjs');
+    if (!/case 'iris': case 'focus': case 'frost':/.test(FS) || !/"iris" \| "focus" \| "frost" =>/.test(LP)) problems.push('iris / focus / frost resolve on one side only');
+    if (!/case 'goboRotation': case 'prismRotation':/.test(FS) || !/"goboRotation" \| "prismRotation" =>/.test(LP)) problems.push('the rotations resolve on one side only');
+    if (!/case 'prism': if \(c\.ranges\?\.length\) out\.prism = selectedRange\(c, v\)\?\.facets \?\? 0;/.test(FS) || !/"prism" => if !c\.ranges\.is_empty\(\) \{ out\.prism = Some\(selected_range\(c, v\)\.and_then\(\|r\| r\.facets\)\.unwrap_or\(0\.0\)\); \}/.test(LP)) problems.push('the prism resolves differently');
+    if (!/function opticsOf\(role, c, slot\)/.test(G) || !/Object\.assign\(entry, opticsOf\(role, c, slot\)\);/.test(G)) problems.push('the library build no longer keeps the optics numbers');
+    for (const k of ['goboKey', 'iris', 'focus', 'frost', 'goboSpin', 'goboAngle', 'prism', 'prismSpin', 'prismAngle']) if (!T.includes(`'${k}'`)) problems.push(`test:light-pack-parity no longer compares ${k}`);
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
   'in four views the engine window\'s mouse belongs to the pane under it, as the editor\'s (D4d-2)',
   'D4d-2 (plans/engine-d4-beams-views.md): MultiView\'s input — a press belongs to the pane it went down in (and makes ' +
   'it the ACTIVE pane); left orbits Perspective only; right / middle pans that pane (a flat pane slides its target); ' +

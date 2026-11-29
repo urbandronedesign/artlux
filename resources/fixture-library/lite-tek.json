@@ -461,7 +461,8 @@
      {
       "from": 128,
       "to": 255,
-      "label": "Prism"
+      "label": "Prism",
+      "facets": 3
      }
     ]
    },
@@ -475,22 +476,38 @@
      {
       "from": 0,
       "to": 127,
-      "label": "PrismRotation"
+      "label": "PrismRotation",
+      "a": [
+       0,
+       540
+      ]
      },
      {
       "from": 128,
       "to": 190,
-      "label": "PrismRotation"
+      "label": "PrismRotation",
+      "q": [
+       -1,
+       -0.01
+      ]
      },
      {
       "from": 191,
       "to": 192,
-      "label": "PrismRotation"
+      "label": "PrismRotation",
+      "q": [
+       0,
+       0
+      ]
      },
      {
       "from": 193,
       "to": 255,
-      "label": "PrismRotation"
+      "label": "PrismRotation",
+      "q": [
+       0.01,
+       1
+      ]
      }
     ]
    },
@@ -511,12 +528,20 @@
      {
       "from": 0,
       "to": 127,
-      "label": "Frost"
+      "label": "Frost",
+      "q": [
+       0,
+       0
+      ]
      },
      {
       "from": 128,
       "to": 255,
-      "label": "Frost"
+      "label": "Frost",
+      "q": [
+       1,
+       1
+      ]
      }
     ]
    },
@@ -525,7 +550,10 @@
     "label": "Focus",
     "role": "focus",
     "resolution": 1,
-    "default": 0
+    "default": 0,
+    "min": 0.01,
+    "max": 1,
+    "unit": "fraction"
    },
    {
     "key": "pan",

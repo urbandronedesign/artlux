@@ -55,7 +55,9 @@ fn cmy_from_rgb(role: &str) -> Option<&'static str> {
 // ── The profile ────────────────────────────────────────────────────────────────────────────────────────
 
 #[derive(Clone, Debug)]
-pub struct Range { pub from: f64, pub to: f64, pub color: Option<String>, pub label: String }
+pub struct Range { pub from: f64, pub to: f64, pub color: Option<String>, pub label: String,
+    /// D5a: the gobo image the band selects, and the beam's optics as numbers (ProfileRange.q / a / facets).
+    pub gobo_key: Option<String>, pub q: Option<[f64; 2]>, pub a: Option<[f64; 2]>, pub facets: Option<f64> }
 
 #[derive(Clone, Debug)]
 pub struct Channel {
@@ -66,6 +68,8 @@ pub struct Channel {
     pub invert: bool,
     pub min: Option<f64>,
     pub max: Option<f64>,
+    /// D5a: the physical range's unit — 'deg', 'fraction', 'turns/s'.
+    pub unit: Option<String>,
     pub ranges: Vec<Range>,
 }
 
@@ -90,10 +94,16 @@ impl Profile {
                 default: f(&c["default"]).unwrap_or(f64::NAN),
                 invert: c["invert"].as_bool().unwrap_or(false),
                 min: f(&c["min"]), max: f(&c["max"]),
-                ranges: c["ranges"].as_array().into_iter().flatten().map(|r| Range {
-                    from: f(&r["from"]).unwrap_or(f64::NAN), to: f(&r["to"]).unwrap_or(f64::NAN),
-                    color: r["color"].as_str().map(str::to_string),
-                    label: r["label"].as_str().unwrap_or_default().to_string(),
+                unit: c["unit"].as_str().map(str::to_string),
+                ranges: c["ranges"].as_array().into_iter().flatten().map(|r| {
+                    let two = |k: &str| { let a = r[k].as_array()?; Some([f(a.first()?)?, f(a.get(1)?)?]) };
+                    Range {
+                        from: f(&r["from"]).unwrap_or(f64::NAN), to: f(&r["to"]).unwrap_or(f64::NAN),
+                        color: r["color"].as_str().map(str::to_string),
+                        label: r["label"].as_str().unwrap_or_default().to_string(),
+                        gobo_key: r["goboKey"].as_str().map(str::to_string),
+                        q: two("q"), a: two("a"), facets: f(&r["facets"]),
+                    }
                 }).collect(),
             }).collect(),
             modes: p["modes"].as_array().into_iter().flatten().map(|m| Mode {
@@ -336,16 +346,28 @@ impl Head {
     }
 }
 
-/// E4b — WHAT A LIGHT IS DOING, for the 3D view's beams: fixtureSignal.ts `FixtureState` (no gobo, no `emit` —
-/// the beam reads neither).
+/// E4b — WHAT A LIGHT IS DOING, for the 3D view's beams: fixtureSignal.ts `FixtureState` (no `emit` — the beam does
+/// not read it). D5a: and the beam's optics — the gobo (which band of which channel selects it: its key is
+/// `Head::gobo_key`), iris, focus, frost, the gobo's and the prism's spin / angle, the prism's facets.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct Beam { pub intensity: f64, pub r: f64, pub g: f64, pub b: f64, pub pan: f64, pub tilt: f64, pub zoom: Option<f64>, pub blackout: bool }
+pub struct Beam { pub intensity: f64, pub r: f64, pub g: f64, pub b: f64, pub pan: f64, pub tilt: f64, pub zoom: Option<f64>, pub blackout: bool,
+    pub gobo: Option<(usize, usize)>, pub iris: Option<f64>, pub focus: Option<f64>, pub frost: Option<f64>,
+    pub gobo_spin: Option<f64>, pub gobo_angle: Option<f64>, pub prism: Option<f64>, pub prism_spin: Option<f64>, pub prism_angle: Option<f64> }
 
 /// profilePack.ts selectedRange — the range a discrete channel's value selects.
-fn selected_range(c: &Channel, value: f64) -> Option<&Range> {
+fn selected_range(c: &Channel, value: f64) -> Option<&Range> { selected_index(c, value).map(|i| &c.ranges[i]) }
+fn selected_index(c: &Channel, value: f64) -> Option<usize> {
     if c.ranges.is_empty() { return None; }
     let byte = jround(jmax(0.0, jmin(1.0, value)) * 255.0);
-    c.ranges.iter().find(|r| byte >= r.from && byte <= r.to)
+    c.ranges.iter().position(|r| byte >= r.from && byte <= r.to)
+}
+/// fixtureSignal.ts bandQuantity (D5a): a band's `q` / `a` at the selected byte, linear between its two ends.
+fn band_quantity(c: &Channel, value: f64, angle: bool) -> Option<f64> {
+    let r = selected_range(c, value)?;
+    let q = if angle { r.a? } else { r.q? };
+    let byte = jround(jmax(0.0, jmin(1.0, value)) * 255.0);
+    let t = if r.to > r.from { (byte - r.from) / (r.to - r.from) } else { 0.0 };
+    Some(q[0] + (q[1] - q[0]) * t)
 }
 /// profilePack.ts physicalValue.
 fn physical(c: &Channel, value: f64) -> Option<f64> {
@@ -392,6 +414,22 @@ impl Head {
                 "colorWheel" => if let Some(col) = selected_range(c, v).and_then(|r| r.color.as_deref()).and_then(hex_rgb) {
                     out.r = col[0]; out.g = col[1]; out.b = col[2]; has_emitter = true;
                 },
+                // D5a — fixtureSignal.ts, the same cases in the same order.
+                "goboWheel" => if let Some(k) = selected_index(c, v).filter(|&k| c.ranges[k].gobo_key.is_some()) { out.gobo = Some((i, k)); },
+                "iris" | "focus" | "frost" => {
+                    let x = if c.min.is_some() { physical(c, v) } else { band_quantity(c, v, false) };
+                    if let Some(x) = x { match c.role.as_str() { "iris" => out.iris = Some(x), "focus" => out.focus = Some(x), _ => out.frost = Some(x) } }
+                }
+                "goboRotation" | "prismRotation" => {
+                    let gobo = c.role == "goboRotation";
+                    let (mut spin, mut angle) = (None, None);
+                    if c.min.is_some() {
+                        if let Some(x) = physical(c, v) { if c.unit.as_deref() == Some("deg") { angle = Some(x); } else { spin = Some(x); } }
+                    } else { spin = band_quantity(c, v, false); angle = band_quantity(c, v, true); }
+                    if gobo { if spin.is_some() { out.gobo_spin = spin; } if angle.is_some() { out.gobo_angle = angle; } }
+                    else { if spin.is_some() { out.prism_spin = spin; } if angle.is_some() { out.prism_angle = angle; } }
+                }
+                "prism" => if !c.ranges.is_empty() { out.prism = Some(selected_range(c, v).and_then(|r| r.facets).unwrap_or(0.0)); },
                 _ => {}
             }
         }
@@ -447,7 +485,10 @@ pub fn run_cases(cases: &Value) -> Value {
             let b = head.resolve(dmx, &o);
             // NaN as null, as JSON.stringify writes it.
             let n = |x: f64| if x.is_finite() { json!(x) } else { Value::Null };
-            json!({ "intensity": n(b.intensity), "r": n(b.r), "g": n(b.g), "b": n(b.b), "pan": n(b.pan), "tilt": n(b.tilt), "zoomDeg": b.zoom.map(n), "blackout": b.blackout })
+            json!({ "intensity": n(b.intensity), "r": n(b.r), "g": n(b.g), "b": n(b.b), "pan": n(b.pan), "tilt": n(b.tilt), "zoomDeg": b.zoom.map(n), "blackout": b.blackout,
+                "goboKey": b.gobo.and_then(|(ci, ri)| head.channels[ci].ranges[ri].gobo_key.clone()),
+                "iris": b.iris.map(n), "focus": b.focus.map(n), "frost": b.frost.map(n), "goboSpin": b.gobo_spin.map(n), "goboAngle": b.gobo_angle.map(n),
+                "prism": b.prism.map(n), "prismSpin": b.prism_spin.map(n), "prismAngle": b.prism_angle.map(n) })
         } else if let Some(r) = c.get("realise") {
             let prof = Profile::from_json(&r["profile"]);
             let Some(mode) = prof.mode_of(r["mode"].as_str()) else { return Value::Null };

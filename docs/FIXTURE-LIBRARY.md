@@ -239,6 +239,16 @@ Never edit `resources/fixture-library/` itself — the build wipes it.
 Current output: **519 profiles** (506 from OFL + 13 local), 117 manufacturers, 1662 modes, 46 gobos —
 but read `MANIFEST.json ▸ counts`, not this line, which is typed by hand.
 
+**The beam's optics as numbers (D5a).** OFL describes an iris, a focus, a frost and a gobo's or a prism's rotation as a
+quantity at each end of a capability (a percentage, a unit, or a keyword — OFL's own table: closed 0, open 100, near 1,
+far 100, off 0, low 1, high 100, slow CW 1, fast CW 100, slow CCW −1, fast CCW −100, stop 0). The build keeps them, one
+unit per role (`opticsOf`): on a BANDED channel each `ProfileRange` gets `q` (its quantity at `from` and `to`, linear
+between), `a` (an indexed rotation's angle, degrees) or `facets` (a prism's; a bare "Prism" capability counts 3); on a
+CONTINUOUS channel the quantity is its physical range — `min` / `max` in `fraction` (iris open 0…1, focus near 0 … far 1,
+frost 0…1) or `turns/s` (a rotation's speed, CW positive; a percentage is of 1 turn a second, OFL giving no maximum).
+`fixtureSignal.resolveFixture` and the engine's `lightpack` resolve them into a light's state (iris, focus, frost,
+goboSpin / goboAngle, prism, prismSpin / prismAngle), held equal by `test:light-pack-parity`.
+
 ### Read the skip report, not the profile count
 
 `MANIFEST.json` lists every fixture that did **not** convert, with why. A conversion that quietly

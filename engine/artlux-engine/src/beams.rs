@@ -285,7 +285,7 @@ mod tests {
     fn a_head_aimed_down_lands_its_ring_on_the_floor() {
         // Base rotation identity aims −Z; tilt −90° about X turns −Z to −Y (straight down).
         let l = light("a", [0.0, 5.0, 0.0]);
-        let st = Beam { intensity: 1.0, r: 1.0, g: 0.0, b: 0.0, pan: 0.0, tilt: -90.0, zoom: None, blackout: false };
+        let st = Beam { intensity: 1.0, r: 1.0, g: 0.0, b: 0.0, pan: 0.0, tilt: -90.0, zoom: None, blackout: false, ..Default::default() };
         let f = build(&[l], &HashMap::from([("a".to_string(), st)]), &BeamLook::default(), None);
         assert_eq!(f.cones.len(), CONE_FLOATS);
         // 32 ring segments, two vertices each.
@@ -302,7 +302,7 @@ mod tests {
         for i in 0..60 {
             let id = format!("h{i}");
             lights.push(light(&id, [i as f32, 5.0, 0.0]));
-            st.insert(id, Beam { intensity: i as f64 / 60.0, r: 1.0, g: 1.0, b: 1.0, pan: 0.0, tilt: 0.0, zoom: None, blackout: i == 59 });
+            st.insert(id, Beam { intensity: i as f64 / 60.0, r: 1.0, g: 1.0, b: 1.0, pan: 0.0, tilt: 0.0, zoom: None, blackout: i == 59, ..Default::default() });
         }
         // No view: every lit head (h59 is blacked out, h0 is at 0 — 58 lit).
         let f = build(&lights, &st, &BeamLook { cones: false, ..Default::default() }, None);
@@ -319,7 +319,7 @@ mod tests {
             let mut l = light(&id, [0.0, 0.0, 0.0]);
             l.beam.as_mut().unwrap().lens_half = 60.0;
             lights.push(l);
-            st.insert(id, Beam { intensity: (i + 1) as f64 / 100.0, r: 1.0, g: 1.0, b: 1.0, pan: 0.0, tilt: 0.0, zoom: None, blackout: false });
+            st.insert(id, Beam { intensity: (i + 1) as f64 / 100.0, r: 1.0, g: 1.0, b: 1.0, pan: 0.0, tilt: 0.0, zoom: None, blackout: false, ..Default::default() });
         }
         let f = build(&lights, &st, &BeamLook { cones: false, ..Default::default() }, Some(&IDENTITY));
         let n = f.cones.len() / CONE_FLOATS;
@@ -362,7 +362,7 @@ mod spot_tests {
         for i in 0..10 {
             let id = format!("h{i}");
             lights.push(LightFix { id: id.clone(), pos: [i as f32, 5.0, 0.0], beam: Some(crate::view3d::BeamFix { apex: [i as f32, 5.0, 0.0], q: [0.0, 0.0, 0.0, 1.0], pan_mid: 0.0, tilt_mid: 0.0, lens_half: 10.0 }), body: None });
-            st.insert(id, Beam { intensity: (i + 1) as f64 / 10.0, r: 1.0, g: 0.5, b: 0.0, pan: 0.0, tilt: -90.0, zoom: None, blackout: false });
+            st.insert(id, Beam { intensity: (i + 1) as f64 / 10.0, r: 1.0, g: 0.5, b: 0.0, pan: 0.0, tilt: -90.0, zoom: None, blackout: false, ..Default::default() });
         }
         let (v, n, _) = spots(&lights, &st, 6.0);
         // D2a-3: all ten, not the editor's 8 — the first MAX_SPOTS of them are the ones with shadow maps.
@@ -383,7 +383,7 @@ mod spot_tests {
         for i in 0..total {
             let id = format!("h{i}");
             lights.push(LightFix { id: id.clone(), pos: [0.0, 5.0, 0.0], beam: Some(crate::view3d::BeamFix { apex: [i as f32, 5.0, 0.0], q: [0.0, 0.0, 0.0, 1.0], pan_mid: 0.0, tilt_mid: 0.0, lens_half: 10.0 }), body: None });
-            st.insert(id, Beam { intensity: 0.5 + i as f64 / (2 * total) as f64, r: 1.0, g: 1.0, b: 1.0, pan: 0.0, tilt: -90.0, zoom: None, blackout: false });
+            st.insert(id, Beam { intensity: 0.5 + i as f64 / (2 * total) as f64, r: 1.0, g: 1.0, b: 1.0, pan: 0.0, tilt: -90.0, zoom: None, blackout: false, ..Default::default() });
         }
         let (v, n, _) = spots(&lights, &st, 1.0);
         assert_eq!(n, MAX_LIGHTS);

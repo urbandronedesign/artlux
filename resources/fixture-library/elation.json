@@ -1756,22 +1756,38 @@
      {
       "from": 0,
       "to": 127,
-      "label": "WheelSlotRotation"
+      "label": "WheelSlotRotation",
+      "a": [
+       0,
+       360
+      ]
      },
      {
       "from": 128,
       "to": 189,
-      "label": "WheelSlotRotation"
+      "label": "WheelSlotRotation",
+      "q": [
+       1,
+       0.01
+      ]
      },
      {
       "from": 190,
       "to": 193,
-      "label": "WheelSlotRotation"
+      "label": "WheelSlotRotation",
+      "q": [
+       0,
+       0
+      ]
      },
      {
       "from": 194,
       "to": 255,
-      "label": "WheelSlotRotation"
+      "label": "WheelSlotRotation",
+      "q": [
+       -0.01,
+       -1
+      ]
      }
     ]
    },
@@ -1939,27 +1955,32 @@
      {
       "from": 32,
       "to": 50,
-      "label": "8-facet rotating"
+      "label": "8-facet rotating",
+      "facets": 3
      },
      {
       "from": 51,
       "to": 69,
-      "label": "linear rotating"
+      "label": "linear rotating",
+      "facets": 3
      },
      {
       "from": 70,
       "to": 88,
-      "label": "10-facet static"
+      "label": "10-facet static",
+      "facets": 3
      },
      {
       "from": 89,
       "to": 107,
-      "label": "8-facet + 10-facet"
+      "label": "8-facet + 10-facet",
+      "facets": 3
      },
      {
       "from": 108,
       "to": 127,
-      "label": "10-facet + linear"
+      "label": "10-facet + linear",
+      "facets": 3
      },
      {
       "from": 128,
@@ -2053,22 +2074,38 @@
      {
       "from": 0,
       "to": 127,
-      "label": "PrismRotation"
+      "label": "PrismRotation",
+      "a": [
+       0,
+       360
+      ]
      },
      {
       "from": 128,
       "to": 189,
-      "label": "PrismRotation"
+      "label": "PrismRotation",
+      "q": [
+       1,
+       0.01
+      ]
      },
      {
       "from": 190,
       "to": 193,
-      "label": "PrismRotation"
+      "label": "PrismRotation",
+      "q": [
+       0,
+       0
+      ]
      },
      {
       "from": 194,
       "to": 255,
-      "label": "PrismRotation"
+      "label": "PrismRotation",
+      "q": [
+       -0.01,
+       -1
+      ]
      }
     ]
    },
@@ -2077,7 +2114,10 @@
     "label": "Focus",
     "role": "focus",
     "resolution": 2,
-    "default": 0
+    "default": 0,
+    "min": 0.01,
+    "max": 1,
+    "unit": "fraction"
    },
    {
     "key": "zoom",
@@ -2177,12 +2217,20 @@
      {
       "from": 0,
       "to": 127,
-      "label": "Frost"
+      "label": "Frost",
+      "q": [
+       0,
+       0
+      ]
      },
      {
       "from": 128,
       "to": 255,
-      "label": "Frost"
+      "label": "Frost",
+      "q": [
+       1,
+       1
+      ]
      }
     ]
    },
@@ -2836,22 +2884,38 @@
      {
       "from": 0,
       "to": 127,
-      "label": "WheelSlotRotation"
+      "label": "WheelSlotRotation",
+      "a": [
+       0,
+       360
+      ]
      },
      {
       "from": 128,
       "to": 189,
-      "label": "WheelSlotRotation"
+      "label": "WheelSlotRotation",
+      "q": [
+       1,
+       0.01
+      ]
      },
      {
       "from": 190,
       "to": 193,
-      "label": "WheelSlotRotation"
+      "label": "WheelSlotRotation",
+      "q": [
+       0,
+       0
+      ]
      },
      {
       "from": 194,
       "to": 255,
-      "label": "WheelSlotRotation"
+      "label": "WheelSlotRotation",
+      "q": [
+       -0.01,
+       -1
+      ]
      }
     ]
    },
@@ -3029,7 +3093,8 @@
      {
       "from": 32,
       "to": 127,
-      "label": "Rotating"
+      "label": "Rotating",
+      "facets": 3
      },
      {
       "from": 128,
@@ -3123,22 +3188,38 @@
      {
       "from": 0,
       "to": 127,
-      "label": "PrismRotation"
+      "label": "PrismRotation",
+      "a": [
+       0,
+       360
+      ]
      },
      {
       "from": 128,
       "to": 189,
-      "label": "PrismRotation"
+      "label": "PrismRotation",
+      "q": [
+       1,
+       0.01
+      ]
      },
      {
       "from": 190,
       "to": 193,
-      "label": "PrismRotation"
+      "label": "PrismRotation",
+      "q": [
+       0,
+       0
+      ]
      },
      {
       "from": 194,
       "to": 255,
-      "label": "PrismRotation"
+      "label": "PrismRotation",
+      "q": [
+       -0.01,
+       -1
+      ]
      }
     ]
    },
@@ -3147,7 +3228,10 @@
     "label": "Focus",
     "role": "focus",
     "resolution": 2,
-    "default": 0
+    "default": 0,
+    "min": 0.01,
+    "max": 1,
+    "unit": "fraction"
    },
    {
     "key": "zoom",
@@ -3223,7 +3307,11 @@
      {
       "from": 0,
       "to": 191,
-      "label": "Iris"
+      "label": "Iris",
+      "q": [
+       1,
+       0
+      ]
      },
      {
       "from": 192,
@@ -3248,7 +3336,11 @@
      {
       "from": 0,
       "to": 191,
-      "label": "Frost"
+      "label": "Frost",
+      "q": [
+       0,
+       1
+      ]
      },
      {
       "from": 192,
@@ -3263,7 +3355,11 @@
      {
       "from": 255,
       "to": 255,
-      "label": "Frost"
+      "label": "Frost",
+      "q": [
+       1,
+       1
+      ]
      }
     ]
    },
@@ -4229,22 +4325,38 @@
      {
       "from": 0,
       "to": 127,
-      "label": "WheelSlotRotation"
+      "label": "WheelSlotRotation",
+      "a": [
+       0,
+       360
+      ]
      },
      {
       "from": 128,
       "to": 189,
-      "label": "WheelSlotRotation"
+      "label": "WheelSlotRotation",
+      "q": [
+       -1,
+       -0.01
+      ]
      },
      {
       "from": 190,
       "to": 193,
-      "label": "WheelSlotRotation"
+      "label": "WheelSlotRotation",
+      "q": [
+       0,
+       0
+      ]
      },
      {
       "from": 194,
       "to": 255,
-      "label": "WheelSlotRotation"
+      "label": "WheelSlotRotation",
+      "q": [
+       0.01,
+       1
+      ]
      }
     ]
    },
@@ -4432,17 +4544,20 @@
      {
       "from": 32,
       "to": 64,
-      "label": "8-facet prism"
+      "label": "8-facet prism",
+      "facets": 3
      },
      {
       "from": 65,
       "to": 94,
-      "label": "4-facet linear prism"
+      "label": "4-facet linear prism",
+      "facets": 3
      },
      {
       "from": 95,
       "to": 127,
-      "label": "8-facet + 4-facet prisms"
+      "label": "8-facet + 4-facet prisms",
+      "facets": 3
      },
      {
       "from": 128,
@@ -4536,22 +4651,38 @@
      {
       "from": 0,
       "to": 127,
-      "label": "PrismRotation"
+      "label": "PrismRotation",
+      "a": [
+       0,
+       360
+      ]
      },
      {
       "from": 128,
       "to": 189,
-      "label": "PrismRotation"
+      "label": "PrismRotation",
+      "q": [
+       1,
+       0.01
+      ]
      },
      {
       "from": 190,
       "to": 193,
-      "label": "PrismRotation"
+      "label": "PrismRotation",
+      "q": [
+       0,
+       0
+      ]
      },
      {
       "from": 194,
       "to": 255,
-      "label": "PrismRotation"
+      "label": "PrismRotation",
+      "q": [
+       0.01,
+       1
+      ]
      }
     ]
    },
@@ -4560,7 +4691,10 @@
     "label": "Focus",
     "role": "focus",
     "resolution": 2,
-    "default": 0
+    "default": 0,
+    "min": 0.01,
+    "max": 1,
+    "unit": "fraction"
    },
    {
     "key": "zoom",
@@ -4659,12 +4793,20 @@
      {
       "from": 0,
       "to": 127,
-      "label": "Frost"
+      "label": "Frost",
+      "q": [
+       0,
+       0
+      ]
      },
      {
       "from": 128,
       "to": 255,
-      "label": "Frost"
+      "label": "Frost",
+      "q": [
+       1,
+       1
+      ]
      }
     ]
    },
@@ -4683,17 +4825,29 @@
      {
       "from": 8,
       "to": 127,
-      "label": "WheelRotation"
+      "label": "WheelRotation",
+      "q": [
+       1,
+       0.01
+      ]
      },
      {
       "from": 128,
       "to": 135,
-      "label": "WheelRotation"
+      "label": "WheelRotation",
+      "q": [
+       0,
+       0
+      ]
      },
      {
       "from": 136,
       "to": 255,
-      "label": "WheelRotation"
+      "label": "WheelRotation",
+      "q": [
+       -0.01,
+       -1
+      ]
      }
     ]
    },

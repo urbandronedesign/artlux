@@ -646,17 +646,29 @@
      {
       "from": 0,
       "to": 127,
-      "label": "WheelSlotRotation"
+      "label": "WheelSlotRotation",
+      "a": [
+       0,
+       360
+      ]
      },
      {
       "from": 128,
       "to": 191,
-      "label": "WheelSlotRotation"
+      "label": "WheelSlotRotation",
+      "q": [
+       0.01,
+       1
+      ]
      },
      {
       "from": 192,
       "to": 255,
-      "label": "WheelSlotRotation"
+      "label": "WheelSlotRotation",
+      "q": [
+       -1,
+       -0.01
+      ]
      }
     ]
    },
@@ -731,57 +743,68 @@
      {
       "from": 8,
       "to": 15,
-      "label": "Prism"
+      "label": "Prism",
+      "facets": 3
      },
      {
       "from": 16,
       "to": 39,
-      "label": "Macro 1"
+      "label": "Macro 1",
+      "facets": 3
      },
      {
       "from": 40,
       "to": 63,
-      "label": "Macro 2"
+      "label": "Macro 2",
+      "facets": 3
      },
      {
       "from": 64,
       "to": 87,
-      "label": "Macro 3"
+      "label": "Macro 3",
+      "facets": 3
      },
      {
       "from": 88,
       "to": 111,
-      "label": "Macro 4"
+      "label": "Macro 4",
+      "facets": 3
      },
      {
       "from": 112,
       "to": 135,
-      "label": "Macro 5"
+      "label": "Macro 5",
+      "facets": 3
      },
      {
       "from": 136,
       "to": 159,
-      "label": "Macro 6"
+      "label": "Macro 6",
+      "facets": 3
      },
      {
       "from": 160,
       "to": 183,
-      "label": "Macro 7"
+      "label": "Macro 7",
+      "facets": 3
      },
      {
       "from": 184,
       "to": 207,
-      "label": "Macro 8"
+      "label": "Macro 8",
+      "facets": 3
      },
      {
       "from": 208,
       "to": 231,
-      "label": "Macro 9"
+      "label": "Macro 9",
+      "facets": 3
      },
      {
       "from": 232,
       "to": 255,
-      "label": "Macro 10"
+      "label": "Macro 10",
+      "facets": 3
      }
     ]
    },
@@ -795,17 +818,29 @@
      {
       "from": 0,
       "to": 127,
-      "label": "PrismRotation"
+      "label": "PrismRotation",
+      "a": [
+       0,
+       360
+      ]
      },
      {
       "from": 128,
       "to": 191,
-      "label": "PrismRotation"
+      "label": "PrismRotation",
+      "q": [
+       0.01,
+       1
+      ]
      },
      {
       "from": 192,
       "to": 255,
-      "label": "PrismRotation"
+      "label": "PrismRotation",
+      "q": [
+       -1,
+       -0.01
+      ]
      }
     ]
    },
@@ -814,14 +849,20 @@
     "label": "Focus",
     "role": "focus",
     "resolution": 1,
-    "default": 0
+    "default": 0,
+    "min": 0.01,
+    "max": 1,
+    "unit": "fraction"
    },
    {
     "key": "iris",
     "label": "Iris",
     "role": "iris",
     "resolution": 1,
-    "default": 0
+    "default": 0,
+    "min": 1,
+    "max": 0,
+    "unit": "fraction"
    },
    {
     "key": "reset-lamp-control",

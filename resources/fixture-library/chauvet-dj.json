@@ -2845,12 +2845,20 @@
      {
       "from": 8,
       "to": 119,
-      "label": "WheelSlotRotation"
+      "label": "WheelSlotRotation",
+      "q": [
+       0.01,
+       1
+      ]
      },
      {
       "from": 120,
       "to": 231,
-      "label": "WheelSlotRotation"
+      "label": "WheelSlotRotation",
+      "q": [
+       -0.01,
+       -1
+      ]
      },
      {
       "from": 232,
@@ -3108,7 +3116,8 @@
      {
       "from": 16,
       "to": 255,
-      "label": "3-facet"
+      "label": "3-facet",
+      "facets": 3
      }
     ]
    },

@@ -82,7 +82,9 @@ function tsPack(profile, fixture, o, resolve = false) {
   if (resolve) {
     // fixtureSignal.resolveFixture with the override the packer used — what the 3D view's beams are drawn from (E4b).
     const st = ts.resolveFixture({ id: 'fx', ...fixture }, profile, override, live);
-    return { intensity: st.intensity, r: st.r, g: st.g, b: st.b, pan: st.pan, tilt: st.tilt, zoomDeg: st.zoomDeg, blackout: st.blackout };
+    return { intensity: st.intensity, r: st.r, g: st.g, b: st.b, pan: st.pan, tilt: st.tilt, zoomDeg: st.zoomDeg, blackout: st.blackout,
+      // D5a — the beam's optics.
+      goboKey: st.goboKey, iris: st.iris, focus: st.focus, frost: st.frost, goboSpin: st.goboSpin, goboAngle: st.goboAngle, prism: st.prism, prismSpin: st.prismSpin, prismAngle: st.prismAngle };
   }
   ts.packProfiled({ id: 'fx', ...fixture }, profile, mode, (v) => out.push(v), override, live);
   return out.map((v) => { const t = Math.trunc(Number(v)); return Number.isFinite(t) ? ((t % 256) + 256) % 256 : 0; });   // nativeLink's ToUint8
@@ -137,8 +139,8 @@ for (let i = 0; i < cases.length; i++) {
     if (e === null || g === null) { if (e !== g) fail(i, `ts ${JSON.stringify(e)}, engine ${JSON.stringify(g)}`); continue; }
     resolves++;
     // JSON carries a NaN as null and drops an undefined zoom; both sides are compared through that.
-    const same = (a, b) => (a === undefined || a === null || Number.isNaN(a)) ? (b === undefined || b === null) : typeof a === 'boolean' ? a === b : Math.abs(a - b) <= 1e-12;
-    for (const k of ['intensity', 'r', 'g', 'b', 'pan', 'tilt', 'zoomDeg', 'blackout']) {
+    const same = (a, b) => (a === undefined || a === null || Number.isNaN(a)) ? (b === undefined || b === null) : (typeof a === 'boolean' || typeof a === 'string') ? a === b : Math.abs(a - b) <= 1e-12;
+    for (const k of ['intensity', 'r', 'g', 'b', 'pan', 'tilt', 'zoomDeg', 'blackout', 'goboKey', 'iris', 'focus', 'frost', 'goboSpin', 'goboAngle', 'prism', 'prismSpin', 'prismAngle']) {
       if (!same(e[k], g[k])) { fail(i, `${k}: ts ${e[k]}, engine ${g[k]}`); break; }
     }
   } else {
