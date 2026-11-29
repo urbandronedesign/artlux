@@ -9620,6 +9620,25 @@ check(
 );
 
 check(
+  'the deferred frame\'s ambient occlusion reads the G-buffer\'s normals (D4c)',
+  'D4c (plans/engine-d4-beams-views.md, 2026-11-29): ao.rs rebuilt each pixel\'s normal from two neighbours\' depth ' +
+  'even in the deferred frame, which has the surface\'s own (GB1). Across every edge the neighbours lie on different ' +
+  'surfaces, so a small thing far off — a head\'s housing seen from the floor — occluded ITSELF (a dark blob, 195 against ' +
+  'open 205), and a grazing floor banded. test:engine-ao reads the whole frame from a low eye. The forward fallback has ' +
+  'no G-buffer and keeps the rebuilt normal (it must still fall back to it).',
+  () => {
+    const problems = [];
+    const A = read('engine/artlux-engine/src/ao.rs'), V = read('engine/artlux-engine/src/view3d.rs');
+    if (!/ao1\.run\(d, &gpu\.queue, &mut enc, &df\.depth, depth_gen, Some\(\(&df\.gb\[1\], &view_m\)\),/.test(V)) problems.push('the deferred AO is no longer handed GB1 and the view matrix');
+    if (!/ao\.run\(d, &gpu\.queue, &mut enc, depth, depth_gen, None,/.test(V)) problems.push('the forward AO is handed normals it does not have');
+    if (!/if \(p\.dbg\.y > 0\.5\) \{[\s\S]{0,400}textureLoad\(gnormal, px, 0\)\.xyz;[\s\S]{0,200}mat3x3<f32>\(p\.v0\.xyz, p\.v1\.xyz, p\.v2\.xyz\) \* g/.test(A)) problems.push('fs_ao no longer reads the G-buffer normal into view space');
+    if (!/if \(dot\(n, n\) < 0\.25\) \{[\s\S]{0,200}normalize\(cross\(rx\.xyz - c\.xyz, ry\.xyz - c\.xyz\)\)/.test(A)) problems.push('fs_ao lost its fallback to the depth-rebuilt normal');
+    if (!/normals\.is_some\(\) as u32 as f32/.test(A)) problems.push('the AO no longer says whether normals are bound (dbg.y)');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
   'the engine\'s bloom is three\'s BloomNode, line for line (D4a-1)',
   'D4a-1 (plans/engine-d4-beams-views.md, 2026-11-29): post.rs had the editor\'s bloom NUMBERS (strength, radius, ' +
   'threshold) but a 13-tap dual-filter chain where BloomNode blurs each of its five levels with a separable Gaussian ' +

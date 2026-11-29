@@ -2,7 +2,10 @@
 //! multiplied into the frame BEFORE bloom — `lit = color · ao`).
 //!
 //! A screen-space pass over the main pass's own depth (its MSAA depth, sample 0 — no second geometry pass): at half
-//! resolution, each pixel's view-space position is rebuilt from depth, its normal from its neighbours, and sixteen
+//! resolution, each pixel's view-space position is rebuilt from depth, its normal READ from the G-buffer in the deferred
+//! frame (D4c — GB1, the surface's own normal, turned into view space) or, in the forward fallback that has none,
+//! rebuilt from its neighbours (a cross product of two depth differences — wrong across every edge, where the two
+//! neighbours lie on different surfaces, and noisy on a grazing floor), and sixteen
 //! points of a hemisphere around it (RADIUS, turned per pixel by interleaved-gradient noise) are tested against the
 //! depth buffer; the fraction found buried darkens it, faded with distance so a far wall does not shade a near one.
 //! A 4 × 4 blur takes the noise out, and `apply` writes `lit = hdr · ao` for post.rs to bloom and tone-map.
@@ -13,9 +16,12 @@ const RADIUS: f32 = 0.35;
 const POWER: f32 = 3.0;
 
 const SHADER: &str = r#"
-struct P { proj: vec4<f32>, size: vec4<f32>, dbg: vec4<f32> };   // proj: f, aspect, A, B (z_view = -B / (d + A)); size: full w, h, radius, power; dbg.x: show the AO alone
+// proj: f, aspect, A, B (z_view = -B / (d + A)); size: full w, h, radius, power; dbg.x: show the AO alone, dbg.y: the
+// G-buffer's normals are bound (D4c); v0..v2: the view matrix's rotation columns (world → view, for those normals).
+struct P { proj: vec4<f32>, size: vec4<f32>, dbg: vec4<f32>, v0: vec4<f32>, v1: vec4<f32>, v2: vec4<f32> };
 @group(0) @binding(0) var depth: texture_depth_multisampled_2d;
 @group(0) @binding(1) var<uniform> p: P;
+@group(0) @binding(2) var gnormal: texture_2d<f32>;
 @group(1) @binding(0) var src: texture_2d<f32>;
 @group(1) @binding(1) var samp: sampler;
 @group(2) @binding(0) var hdr: texture_2d<f32>;
@@ -50,9 +56,19 @@ fn to_uv(v: vec3<f32>) -> vec2<f32> {
   let c = view_at(i.uv);
   if (c.w == 0.0) { return vec4<f32>(1.0); }
   let e = 1.0 / p.size.xy;
-  let rx = view_at(i.uv + vec2<f32>(e.x, 0.0));
-  let ry = view_at(i.uv + vec2<f32>(0.0, e.y));
-  var n = normalize(cross(rx.xyz - c.xyz, ry.xyz - c.xyz));
+  var n = vec3<f32>(0.0);
+  if (p.dbg.y > 0.5) {
+    // D4c: the surface's own normal, from the G-buffer pixel the depth came from (world → view by the camera's rotation).
+    let full = vec2<i32>(p.size.xy);
+    let px = clamp(vec2<i32>(i.uv * p.size.xy), vec2<i32>(0), full - 1);
+    let g = textureLoad(gnormal, px, 0).xyz;
+    if (dot(g, g) > 0.25) { n = normalize(mat3x3<f32>(p.v0.xyz, p.v1.xyz, p.v2.xyz) * g); }
+  }
+  if (dot(n, n) < 0.25) {
+    let rx = view_at(i.uv + vec2<f32>(e.x, 0.0));
+    let ry = view_at(i.uv + vec2<f32>(0.0, e.y));
+    n = normalize(cross(rx.xyz - c.xyz, ry.xyz - c.xyz));
+  }
   if (dot(n, -c.xyz) < 0.0) { n = -n; }
   // A per-pixel turn (interleaved gradient noise), then a frame around the normal.
   let noise = fract(52.9829189 * fract(dot(i.pos.xy, vec2<f32>(0.06711056, 0.00583715))));
@@ -106,6 +122,8 @@ pub struct Ao {
     apply: wgpu::RenderPipeline,
     ubuf: wgpu::Buffer,
     sized: Option<Sized>,
+    /// Bound at binding 2 when the frame has no G-buffer (the forward fallback): 1 × 1, never read (dbg.y = 0).
+    no_normals: wgpu::TextureView,
 }
 struct Sized { key: (u32, u32, usize), occl: wgpu::TextureView, blurred: wgpu::TextureView, b_depth: wgpu::BindGroup, b_occl: wgpu::BindGroup, b_blurred: wgpu::BindGroup, b_hdr: wgpu::BindGroup }
 
@@ -119,6 +137,7 @@ impl Ao {
         let l_depth = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some("ao depth"), entries: &[
             wgpu::BindGroupLayoutEntry { binding: 0, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Depth, view_dimension: wgpu::TextureViewDimension::D2, multisampled }, count: None },
             wgpu::BindGroupLayoutEntry { binding: 1, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Uniform, has_dynamic_offset: false, min_binding_size: None }, count: None },
+            wgpu::BindGroupLayoutEntry { binding: 2, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: false }, view_dimension: wgpu::TextureViewDimension::D2, multisampled: false }, count: None },
         ] });
         let l_tex = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some("ao tex"), entries: &[tex(0),
             wgpu::BindGroupLayoutEntry { binding: 1, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering), count: None }] });
@@ -133,14 +152,19 @@ impl Ao {
         });
         let sampler = d.create_sampler(&wgpu::SamplerDescriptor { mag_filter: wgpu::FilterMode::Linear, min_filter: wgpu::FilterMode::Linear,
             address_mode_u: wgpu::AddressMode::ClampToEdge, address_mode_v: wgpu::AddressMode::ClampToEdge, ..Default::default() });
-        let ubuf = d.create_buffer(&wgpu::BufferDescriptor { label: Some("ao params"), size: 48, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
+        let ubuf = d.create_buffer(&wgpu::BufferDescriptor { label: Some("ao params"), size: 96, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
+        let no_normals = d.create_texture(&wgpu::TextureDescriptor { label: Some("ao no normals"), size: wgpu::Extent3d { width: 1, height: 1, depth_or_array_layers: 1 },
+            mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format: crate::post::HDR, usage: wgpu::TextureUsages::TEXTURE_BINDING, view_formats: &[] }).create_view(&Default::default());
         Ao { ao: pipe("ao", &pl_ao, "fs_ao"), blur: pipe("ao blur", &pl_blur, "fs_blur"), apply: pipe("ao apply", &pl_apply, "fs_apply"),
-            l_depth, l_tex, l_hdr, sampler, ubuf, sized: None }
+            l_depth, l_tex, l_hdr, sampler, ubuf, sized: None, no_normals }
     }
 
-    /// `lit = hdr · ao`, from the main pass's depth. `depth_id` changes whenever the depth target is re-created.
+    /// `lit = hdr · ao`, from the main pass's depth. `depth_id` changes whenever the depth target is re-created (and with
+    /// it the G-buffer). `normals`: the G-buffer's world normals (GB1) and the view matrix (column-major) — the deferred
+    /// frame; `None` rebuilds them from depth (the forward fallback).
     #[allow(clippy::too_many_arguments)]
     pub fn run(&mut self, d: &wgpu::Device, q: &wgpu::Queue, enc: &mut wgpu::CommandEncoder, depth: &wgpu::TextureView, depth_id: usize,
+               normals: Option<(&wgpu::TextureView, &[f32; 16])>,
                hdr: &wgpu::TextureView, lit: &wgpu::TextureView, w: u32, h: u32, fov_deg: f32, near: f32, far: f32) {
         let key = (w, h, depth_id);
         if self.sized.as_ref().map(|s| s.key) != Some(key) {
@@ -150,7 +174,8 @@ impl Ao {
             let (occl, blurred) = (half("ao"), half("ao blurred"));
             let b_depth = d.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: &self.l_depth, entries: &[
                 wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(depth) },
-                wgpu::BindGroupEntry { binding: 1, resource: self.ubuf.as_entire_binding() } ] });
+                wgpu::BindGroupEntry { binding: 1, resource: self.ubuf.as_entire_binding() },
+                wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(normals.map_or(&self.no_normals, |n| n.0)) } ] });
             let tb = |v: &wgpu::TextureView| d.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: &self.l_tex, entries: &[
                 wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(v) },
                 wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(&self.sampler) } ] });
@@ -169,7 +194,9 @@ impl Ao {
         let (dbg, radius) = *ENV.get_or_init(|| (
             std::env::var("ARTLUX_VIEW3D_AO_ONLY").is_ok_and(|v| v == "1") as u32 as f32,
             std::env::var("ARTLUX_VIEW3D_AO_RADIUS").ok().and_then(|v| v.parse::<f32>().ok()).unwrap_or(RADIUS)));
-        let params = [f, w as f32 / h.max(1) as f32, far * nf, near * far * nf, w as f32, h as f32, radius, POWER, dbg, 0.0, 0.0, 0.0];
+        let v = normals.map_or([0.0; 16], |n| *n.1);
+        let params = [f, w as f32 / h.max(1) as f32, far * nf, near * far * nf, w as f32, h as f32, radius, POWER, dbg, normals.is_some() as u32 as f32, 0.0, 0.0,
+            v[0], v[1], v[2], 0.0, v[4], v[5], v[6], 0.0, v[8], v[9], v[10], 0.0];
         q.write_buffer(&self.ubuf, 0, &params.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<u8>>());
         let pass = |enc: &mut wgpu::CommandEncoder, view: &wgpu::TextureView, pipe: &wgpu::RenderPipeline, binds: &[&wgpu::BindGroup]| {
             let mut p = enc.begin_render_pass(&wgpu::RenderPassDescriptor { label: Some("view3d ao"),

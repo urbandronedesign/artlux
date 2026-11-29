@@ -1,6 +1,6 @@
 # D4 — beams for every head, the editor's glow, AO on real normals, four views (design, for the owner's review)
 
-**Status:** design, 2026-11-29 — **decided by the owner the same day** (below). D4a-1 pushed (`4e22509`); D4a-2 (`d6d1425`, D4a-3 closed by it) — D4a done; D4b built, the editor's cap lifted too. Parent plan:
+**Status:** design, 2026-11-29 — **decided by the owner the same day** (below). D4a-1 pushed (`4e22509`); D4a-2 (`d6d1425`, D4a-3 closed by it) — D4a done; D4b (`0a916e9`, the editor's cap lifted too); D4c built. Parent plan:
 [engine-optimisation-and-deferred-3d.md](engine-optimisation-and-deferred-3d.md) §4.5 (D4 row: *AO on G-buffer
 normals; beams kept as additive cones but fed by the light list (no 48 cap — a fill-rate budget instead); LED /
 overlay passes after lighting; four-view layout (3d-workbench Phase 2 on the engine)* — exit: *`test:engine-ao`
@@ -176,3 +176,13 @@ D2 opened (a lit floor with no beam); D4c is small; D4d last — it is a feature
 > volumes in view). Unit tests: coverage (centred / off / half / larger than the screen / behind / half behind), the
 > budget (100 one-screen cones → the 64 brightest, 36 counted). Guarded: no head cap on either side, the same
 > coverage and the same strict run in both (mutation-probed: the run made non-strict).
+
+> **D4c built (2026-11-29) — AO on the G-buffer's normals.** `ao.rs` `fs_ao`: in the deferred frame (`dbg.y` = 1) each
+> pixel's normal is GB1's — the surface's own, world → view by the camera's rotation (`v0..v2`, the view matrix's
+> columns) — with the depth-rebuilt normal kept as the fallback (no G-buffer normal, and the forward path, which binds a
+> 1 × 1 stand-in). **What it changes** (AO alone, `ARTLUX_VIEW3D_AO_ONLY=1`): on the car (`D2b/ao-d4b` · `ao-d4c`) the far
+> floor near the horizon is clean (σ 0.70 → 0.10, darkest 195 → 204) and the contact under the car darker (197.5 →
+> 193.7, σ 8.9 → 13.4 — the shading follows the body); open floor unchanged (205). **test:engine-ao re-based:** the box's
+> contact 188.7 → **184.5** against open 205.0 (forward fallback 188.3 — unchanged); a new low-eye capture (eye 0.9 m up,
+> across the room) reads the WHOLE frame but Base and the strip it hides: **204.0** — the D4b binary **195.0**, a dark blob
+> on the head's housing up in the air (FAIL). Guarded (the deferred call hands GB1 + the view; the fallback kept).

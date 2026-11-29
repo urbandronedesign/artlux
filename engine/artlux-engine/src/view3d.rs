@@ -2605,8 +2605,9 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
             if look.rendered {
                 if let (Some(hdr), Some(lit)) = (post.hdr(), post.lit()) {
                     match (deferred, defer.as_ref()) {
-                        (true, Some(df)) => ao1.run(d, &gpu.queue, &mut enc, &df.depth, depth_gen, hdr, lit, rsize.0, rsize.1, cam.fov, 0.03, 4000.0),
-                        _ => if let Some((_, depth)) = targets.as_ref() { ao.run(d, &gpu.queue, &mut enc, depth, depth_gen, hdr, lit, rsize.0, rsize.1, cam.fov, 0.03, 4000.0) },
+                        // D4c: the deferred frame's AO reads the G-buffer's own normals (GB1); the forward one rebuilds them from depth.
+                        (true, Some(df)) => ao1.run(d, &gpu.queue, &mut enc, &df.depth, depth_gen, Some((&df.gb[1], &view_m)), hdr, lit, rsize.0, rsize.1, cam.fov, 0.03, 4000.0),
+                        _ => if let Some((_, depth)) = targets.as_ref() { ao.run(d, &gpu.queue, &mut enc, depth, depth_gen, None, hdr, lit, rsize.0, rsize.1, cam.fov, 0.03, 4000.0) },
                     }
                     if let Some(t) = gt.as_mut() { t.mark(&mut enc, "gpu.ao"); }
                 }

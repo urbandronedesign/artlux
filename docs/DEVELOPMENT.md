@@ -206,7 +206,10 @@ its shell's 12 fan triangles rasterise (`coverage`, clipped in clip space), unti
 spent; a strict brightest-first run (no dimmer cone slips into the space left, or beams pop as the camera moves); off
 screen costs nothing and is not drawn. The engine logs `N volume(s) covering S screen(s)` (at most once a second — the
 count follows the camera) and `, M cut by the fill budget` when it bites; `ARTLUX_VIEW3D_BEAM_SCREENS=x` sets the budget
-when measuring (0 = none).
+when measuring (0 = none). Ambient occlusion (D4c, `ao.rs`): the deferred frame reads each pixel's normal from GB1
+(world → view by the camera's rotation); the forward fallback, with no G-buffer, rebuilds it from depth.
+`node scripts/test-engine-shadows.cjs --packaged <exe> --ao` also reads a whole frame from a low eye for false
+self-occlusion.
 Diagnostics: `ARTLUX_VIEW3D_SHADOWS=0` lights the spots without shadow maps (what shadows cost — the plan's 📏
 note); `ARTLUX_VIEW3D_BEAMS=0` draws no haze volumes (the floor's light alone); `ARTLUX_VIEW3D_GB=clusters` shows
 spots per cluster as a heat map; `ARTLUX_VIEW3D_RENDER_SCALE=2` draws the scene at 2× the window (4K work from a

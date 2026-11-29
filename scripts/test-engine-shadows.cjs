@@ -187,6 +187,35 @@ function toClient(eye, target, fov, p, w, h) {
       note(open > 100, 'open floor is unoccluded', open.toFixed(1));
       note(contact < open - 5, 'AMBIENT OCCLUSION darkens the floor where the box meets it', `${contact.toFixed(1)} vs ${open.toFixed(1)}`);
       console.log(`   screenshot: ${shot}`);
+      // D4c — SEEN FROM LOW, ACROSS THE ROOM: with normals rebuilt from depth (two neighbours' depth differences) a
+      // small thing far off — the head's housing up in the air — and a floor at a grazing angle occlude THEMSELVES (a
+      // dark blob on the housing: 202 against open 205, the D4b binary); the G-buffer's own normal leaves them open.
+      // The whole frame is read except Base and the strip of floor it hides from this low eye (true occlusion).
+      // Deferred only — the forward fallback has no G-buffer and keeps the rebuilt normal.
+      if (process.env.ARTLUX_VIEW3D_DEFERRED !== '0') {
+        const LOW = [0, 0.9, 14], LT = [0, 0, -30];
+        await page.evaluate((e, t, f) => window.artlux.nativeEngineView3d(true, { position: e, target: t, fov: f }), LOW, LT, FOV);
+        await sleep(2500);
+        const shot2 = path.join(WORK, 'engine-ao-grazing.png');
+        if (capture(shot2).startsWith('OK')) {
+          const im = PNG.sync.read(fs.readFileSync(shot2));
+          let bx0 = Infinity, by0 = Infinity, bx1 = -Infinity, by1 = -Infinity;
+          for (const x of [-2.5, 0.5]) for (const y of [0, 0.6]) for (const z of [-26, 1.5]) {
+            const [u, v] = toClient(LOW, LT, FOV, [x, y, z], im.width, im.height);
+            bx0 = Math.min(bx0, u); bx1 = Math.max(bx1, u); by0 = Math.min(by0, v); by1 = Math.max(by1, v);
+          }
+          let lo = 255, n = 0, at = null;
+          for (let v = 4; v < im.height - 4; v++) for (let u = 4; u < im.width - 4; u++) {
+            if (u >= bx0 - 12 && u <= bx1 + 12 && v >= by0 - 12 && v <= by1 + 12) continue;
+            const k = (v * im.width + u) * 4;
+            const l = 0.2126 * im.data[k] + 0.7152 * im.data[k + 1] + 0.0722 * im.data[k + 2]; n++;
+            if (l < lo) { lo = l; at = [u, v]; }
+          }
+          console.log(`   seen from low: darkest ${lo.toFixed(1)} at ${at} (of ${n} px), open floor ${open.toFixed(1)}`);
+          note(n > 10000 && lo > open - 2.5, 'seen from low across the room nothing occludes itself (the G-buffer\'s normals, D4c)', `${lo.toFixed(1)} vs ${open.toFixed(1)}`);
+          console.log(`   screenshot: ${shot2}`);
+        }
+      }
     } else if (cap.startsWith('OK')) {
       const img = PNG.sync.read(fs.readFileSync(shot));
       const { width: w, height: h } = img;
