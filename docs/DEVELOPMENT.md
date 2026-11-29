@@ -245,7 +245,9 @@ with FXC. The engine logs `shaders compiled by DXC (…) — hardware ray querie
 The scene for rays (R1-2, `rt.rs`): a BLAS per venue primitive and one for the unit quad (screens, Rendered's floor), a
 TLAS of the frame's placements rebuilt each drawn frame; `ARTLUX_VIEW3D_GB=rt` draws every lit pixel green where the
 ray from the eye hits the surface the raster drew (red: elsewhere, blue: nothing, magenta: no rays on this device).
-`node scripts/test-engine-rt.cjs --packaged <exe>`.
+`node scripts/test-engine-rt.cjs --packaged <exe>`. Ray-traced shadows (R1-3): with rays every lit head is shadowed by a
+shadow ray (no atlas, no 64-head cap; casters only — not screens, projected content or glass); `ARTLUX_VIEW3D_RT=0` brings
+the atlas back. `node scripts/test-engine-many-shadows.cjs --packaged <exe> --grid 10x10` (100 heads).
 
 **The editor's film preview from the engine** (engine `preview.rs`, main `enginePreview.ts`, the SDK's
 `createEnginePreviews` used by `plugins/hap` and `plugins/mp4`; protocol in preview.rs): while the engine owns the wire (or

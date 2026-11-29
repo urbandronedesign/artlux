@@ -33,7 +33,9 @@ const get = (u) => new Promise((res, rej) => { http.get(u, (r) => { let b = ''; 
 const puppeteer = require(path.join(ROOT, 'node_modules', 'puppeteer-core'));
 const { PNG } = require(path.join(ROOT, 'node_modules', 'pngjs'));
 
-const COLS = 6, ROWS = 4, STEP = 4, HEIGHT = 5;
+// `--grid CxR` (R1-3): a bigger rig — 10x10 = 100 heads is past the shadow atlas's 64 tiles: every pool shadowed only with rays.
+const GRID = (process.argv[process.argv.indexOf('--grid') + 1] || '').match(/^(\d+)x(\d+)$/);
+const COLS = GRID && process.argv.includes('--grid') ? +GRID[1] : 6, ROWS = GRID && process.argv.includes('--grid') ? +GRID[2] : 4, STEP = 4, HEIGHT = 5;
 const heads = [];
 for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) heads.push([(c - (COLS - 1) / 2) * STEP, (r - (ROWS - 1) / 2) * STEP]);
 
@@ -157,7 +159,8 @@ function toClient(eye, target, fov, p, w, h) {
     note(await page.evaluate(() => { const b = [...document.querySelectorAll('button')].find((x) => /in its own window/.test(x.getAttribute('title') || '') && /^Open/.test(x.getAttribute('title') || '')); b?.click(); return !!b; }), 'opened the engine window');
     await sleep(4000);
     // Straight down (a hair off vertical, so the camera's up is defined), the whole grid in view.
-    const EYE = [0, 30, 0.01], TARGET = [0, 0, 0], FOV = 50;
+    // Higher for a bigger grid: the whole rig in view (a 10 x 10 grid spans 36 m).
+    const EYE = [0, Math.max(30, (Math.max(COLS, ROWS) - 1) * STEP * 1.25), 0.01], TARGET = [0, 0, 0], FOV = 50;
     await page.evaluate((e, t, f) => window.artlux.nativeEngineView3d(true, { position: e, target: t, fov: f }), EYE, TARGET, FOV);
     await sleep(4000);
     const shot = path.join(WORK, 'engine-many-shadows.png');

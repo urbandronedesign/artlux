@@ -764,7 +764,11 @@ pub(crate) fn load_glb(path: &str) -> Result<CpuGlb, String> {
 // D1 (plans/engine-optimisation-and-deferred-3d.md §4.5): the scene shader is three texts — the head, the LIGHTS
 // (spots, shadows, the surface's shading) and the tail — so the deferred lighting pass (`deferred_wgsl`) shades with
 // the SAME text the forward pass does, not a copy that drifts.
-fn scene_wgsl() -> String { format!("{CAM_WGSL}{SHADER_HEAD}{LIGHTS_WGSL}{CLUSTER_WGSL}{SHADER_TAIL}") }
+/// R1-3: on a ray-tracing device every module that holds LIGHTS_WGSL also holds the ray core (RT_CORE_WGSL — the TLAS and
+/// `rt_visible`, which `spot_shadow` traces), opened by `enable wgpu_ray_query;`; elsewhere its stub.
+fn rt_prefix(rt: bool) -> &'static str { if rt { "enable wgpu_ray_query;\n" } else { "" } }
+fn rt_core(rt: bool) -> &'static str { if rt { RT_CORE_WGSL } else { RT_CORE_STUB_WGSL } }
+fn scene_wgsl(rt: bool) -> String { format!("{}{CAM_WGSL}{SHADER_HEAD}{LIGHTS_WGSL}{}{CLUSTER_WGSL}{SHADER_TAIL}", rt_prefix(rt), rt_core(rt)) }
 const CAM_WGSL: &str = r#"
 struct Cam { vp: mat4x4<f32>, eye: vec4<f32>, px: vec4<f32> };   // px.x = world units per pixel at 1 m; px.y = haze, px.z = 1 for the Rendered look; eye.w × px.w = the viewport in pixels
 @group(0) @binding(0) var<uniform> cam: Cam;
@@ -833,6 +837,12 @@ struct Shadow { m: mat4x4<f32>, tile: vec4<f32> };
 // D3a-1: the map is the spot's TILE of the atlas; every tap is kept half a texel inside the tile — what clamp-to-edge
 // gave the spot's own map, and never a read of the neighbour's.
 fn spot_shadow(k: u32, w: vec3<f32>, n: vec3<f32>) -> f32 {
+  // R1-3: a SHADOW RAY for every spot (lights.m.w: this frame traces them) — no 64-tile cap; an LED segment (an omni
+  // light, cos −2) casts none, as before. Else the atlas, as before.
+  if (lights.m.w > 0.5) {
+    if (lights.n.z < 0.5 || spots[k].cone.x < -1.0) { return 1.0; }
+    return rt_visible(w + n * 0.02, spots[k].pos.xyz);
+  }
   let slot = spots[k].cone.z;
   if (lights.n.z < 0.5 || slot < 0.5) { return 1.0; }
   let sh = shadows[u32(slot) - 1u];
@@ -1446,14 +1456,13 @@ struct SMOut { @builtin(position) pos: vec4<f32>, @location(0) uv: vec2<f32> };
 /// R1-2: on a ray-tracing device the lighting pass also reads the TLAS (RT_WGSL, after `enable wgpu_ray_query;`, which
 /// must open the module); elsewhere a stub stands in for its functions.
 fn deferred_wgsl(rt: bool) -> String {
-    if rt { format!("enable wgpu_ray_query;\n{CAM_WGSL}{LIGHTS_WGSL}{CLUSTER_WGSL}{RT_WGSL}{LIGHT_PASS_WGSL}") }
-    else { format!("{CAM_WGSL}{LIGHTS_WGSL}{CLUSTER_WGSL}{RT_STUB_WGSL}{LIGHT_PASS_WGSL}") }
+    if rt { format!("enable wgpu_ray_query;\n{CAM_WGSL}{LIGHTS_WGSL}{RT_CORE_WGSL}{CLUSTER_WGSL}{RT_WGSL}{LIGHT_PASS_WGSL}") }
+    else { format!("{CAM_WGSL}{LIGHTS_WGSL}{RT_CORE_STUB_WGSL}{CLUSTER_WGSL}{RT_STUB_WGSL}{LIGHT_PASS_WGSL}") }
 }
 /// R1-2 — RAYS (rt.rs builds the TLAS): the first hit along a ray, and the `ARTLUX_VIEW3D_GB=rt` check — every lit pixel's
 /// ray from the eye must first hit the surface the raster drew there (green), not nearer or further (red), not nothing
 /// (blue): the acceleration structures hold the scene where the raster draws it.
 const RT_WGSL: &str = r#"
-@group(3) @binding(16) var tlas: acceleration_structure;
 fn rt_first_hit(o: vec3<f32>, d: vec3<f32>, tmax: f32) -> f32 {
   var rq: ray_query;
   rayQueryInitialize(&rq, tlas, RayDesc(0u, 0xFFu, 0.0, tmax, o, d));
@@ -1475,8 +1484,27 @@ fn rt_debug(w: vec3<f32>) -> vec4<f32> {
 const RT_STUB_WGSL: &str = r#"
 fn rt_debug(w: vec3<f32>) -> vec4<f32> { return vec4<f32>(1.0, 0.0, 1.0, 1.0); }
 "#;
+/// R1-3 — THE SHADOW RAY: is the light at `l` seen from `o`? Only placements that CAST (mask bit 1, rt.rs) stop it, the
+/// first hit ends the search, and the ray stops 0.3 m short of the light — as the atlas's shadow camera began 0.5 m out,
+/// so a head's own housing round its lens never shadows it.
+const RT_CORE_WGSL: &str = r#"
+@group(3) @binding(16) var tlas: acceleration_structure;
+fn rt_visible(o: vec3<f32>, l: vec3<f32>) -> f32 {
+  let v = l - o;
+  let d = length(v);
+  if (d < 0.35) { return 1.0; }
+  var rq: ray_query;
+  rayQueryInitialize(&rq, tlas, RayDesc(RAY_FLAG_TERMINATE_ON_FIRST_HIT, 1u, 0.0, d - 0.3, o, v / d));
+  rayQueryProceed(&rq);
+  let h = rayQueryGetCommittedIntersection(&rq);
+  return select(1.0, 0.0, h.kind != RAY_QUERY_INTERSECTION_NONE);
+}
+"#;
+const RT_CORE_STUB_WGSL: &str = r#"
+fn rt_visible(o: vec3<f32>, l: vec3<f32>) -> f32 { return 1.0; }
+"#;
 fn cluster_cs_wgsl() -> String { format!("{CLUSTER_WGSL}{CLUSTER_CS_WGSL}") }
-fn volume_wgsl() -> String { format!("{LIGHTS_WGSL}{CLUSTER_WGSL}{VOLUME_WGSL}") }
+fn volume_wgsl(rt: bool) -> String { format!("{}{LIGHTS_WGSL}{}{CLUSTER_WGSL}{VOLUME_WGSL}", rt_prefix(rt), rt_core(rt)) }
 
 // D5c — THE HAZE AS A VOLUME (plans/engine-d5-volumetrics-gobos.md; owner 2026-11-29: a froxel grid, the haze the
 // scene's slider). The view's frustum cut into VOL_X × VOL_Y × VOL_Z cells — the depth in slices growing exponentially
@@ -1916,7 +1944,9 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
     // D2a-0: the GPU's own time per pass (gputime.rs) — only with ARTLUX_ENGINE_STATS=1 on an adapter that has it.
     let mut gt = crate::gputime::GpuTimer::new(&gpu);
     let mut depth_gen = 0usize;
-    let module = d.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("view3d"), source: wgpu::ShaderSource::Wgsl(scene_wgsl().into()) });
+    // R1: a ray-tracing device (DXC, an RT GPU, ARTLUX_VIEW3D_RT not 0) — every module holding the lighting traces rays.
+    let rt_on = gpu.has_rt();
+    let module = d.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("view3d"), source: wgpu::ShaderSource::Wgsl(scene_wgsl(rt_on).into()) });
 
     let cam_layout = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some("cam"), entries: &[wgpu::BindGroupLayoutEntry {
         binding: 0, visibility: wgpu::ShaderStages::VERTEX_FRAGMENT, ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Uniform, has_dynamic_offset: false, min_binding_size: None }, count: None }] });
@@ -1934,7 +1964,6 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
     // Group 2 is its own group (not a binding in the object's): the depth pass draws with the object
     // groups while writing the map, and a bind group naming the map would be a usage conflict there.
     // R1-2: a ray-tracing device (DXC, an RT GPU, ARTLUX_VIEW3D_RT not 0): the scene for rays (rt.rs), in the lights group.
-    let rt_on = gpu.has_rt();
     let mut rtsc = rt_on.then(|| crate::rt::RtScene::new(d));
     let light_layout = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some("lights"), entries: &[
         wgpu::BindGroupLayoutEntry { binding: 0, visibility: wgpu::ShaderStages::FRAGMENT | wgpu::ShaderStages::COMPUTE, ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Uniform, has_dynamic_offset: false, min_binding_size: None }, count: None },
@@ -2245,7 +2274,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
     let vol_samp = d.create_sampler(&wgpu::SamplerDescriptor { mag_filter: wgpu::FilterMode::Linear, min_filter: wgpu::FilterMode::Linear,
         address_mode_u: wgpu::AddressMode::ClampToEdge, address_mode_v: wgpu::AddressMode::ClampToEdge, address_mode_w: wgpu::AddressMode::ClampToEdge, ..Default::default() });
     let vol_scatter_pipe = {
-        let m = d.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("haze scatter"), source: wgpu::ShaderSource::Wgsl(volume_wgsl().into()) });
+        let m = d.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("haze scatter"), source: wgpu::ShaderSource::Wgsl(volume_wgsl(rt_on).into()) });
         let pl = d.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: None, bind_group_layouts: &[Some(&vs_layout), None, None, Some(&light_layout)], immediate_size: 0 });
         d.create_compute_pipeline(&wgpu::ComputePipelineDescriptor { label: Some("haze scatter"), layout: Some(&pl), module: &m, entry_point: Some("cs_scatter"), compilation_options: Default::default(), cache: None })
     };
@@ -2401,8 +2430,9 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
             }
             idx.extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
         }
-        let vb = buf_init(&gpu, "cube vb", &bytes(&v), wgpu::BufferUsages::VERTEX);
-        let ib = buf_init(&gpu, "cube ib", &idx.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<u8>>(), wgpu::BufferUsages::INDEX);
+        let rt = if rt_on { wgpu::BufferUsages::BLAS_INPUT } else { wgpu::BufferUsages::empty() };
+        let vb = buf_init(&gpu, "cube vb", &bytes(&v), wgpu::BufferUsages::VERTEX | rt);
+        let ib = buf_init(&gpu, "cube ib", &idx.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<u8>>(), wgpu::BufferUsages::INDEX | rt);
         (vb, ib, idx.len() as u32)
     };
     // MoverBodies' head: three's CylinderGeometry(1, 1, 1, 12, 1) turned onto Z — radius 1, length 1, capped, 12 sides.
@@ -2426,8 +2456,9 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
             // shader (double-sided: a back face's normal flipped) lit it from inside, by its own spot, white.
             for i in 0..SEG as u32 { if z > 0.0 { idx.extend_from_slice(&[centre, centre + 1 + i, centre + 2 + i]); } else { idx.extend_from_slice(&[centre, centre + 2 + i, centre + 1 + i]); } }
         }
-        let vb = buf_init(&gpu, "barrel vb", &bytes(&v), wgpu::BufferUsages::VERTEX);
-        let ib = buf_init(&gpu, "barrel ib", &idx.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<u8>>(), wgpu::BufferUsages::INDEX);
+        let rt = if rt_on { wgpu::BufferUsages::BLAS_INPUT } else { wgpu::BufferUsages::empty() };
+        let vb = buf_init(&gpu, "barrel vb", &bytes(&v), wgpu::BufferUsages::VERTEX | rt);
+        let ib = buf_init(&gpu, "barrel ib", &idx.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<u8>>(), wgpu::BufferUsages::INDEX | rt);
         (vb, ib, idx.len() as u32)
     };
     // The beams: one unit cone (instanced), and per-frame buffers for the instances and the diagram's lines,
@@ -2518,6 +2549,8 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
     let mut atlas = crate::shadowslots::Atlas::new();
     let mut slot_mats = vec![[0f32; 16]; SHADOW_SLOTS];
     let mut colors_gen = u64::MAX;
+    // R1-3: whether the shadows last fell back to the atlas for an alpha-masked caster (logged on a change).
+    let mut mask_logged = false;
     // D6a: how many LED lights were last logged, and when (at most once a second).
     let mut led_logged = usize::MAX;
     let mut last_led_log = std::time::Instant::now() - Duration::from_secs(2);
@@ -2790,6 +2823,16 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
         let (house_v, n_house_box, n_house_head) = scene.as_ref()
             .map(|s| house_insts(moved_lights.as_deref().unwrap_or(&s.lights), &beam_states, &s.look.selected)).unwrap_or((Vec::new(), 0, 0));
         grow(&mut house_buf, &house_v, "housings");
+        // R1-2 / R1-3: this frame's scene for rays begins here — the housings (base and yoke boxes, the head's barrel: casters,
+        // as in the shadow atlas), then the floor, the venue and the screens (the placements, below).
+        if let Some(r) = rtsc.as_mut() {
+            r.begin();
+            for (i, part) in house_v.chunks_exact(HOUSE_FLOATS).enumerate() {
+                let m: [f32; 16] = part[..16].try_into().expect("16 floats");
+                if (i as u32) < n_house_box { r.geom(d, "@cube", 0, &cube.0, &cube.1, cube.2, &m, crate::rt::CASTS | crate::rt::SEEN); }
+                else { r.geom(d, "@barrel", 0, &barrel.0, &barrel.1, barrel.2, &m, crate::rt::CASTS | crate::rt::SEEN); }
+            }
+        }
         let houses = house_buf.as_ref().filter(|_| !house_v.is_empty()).map(|b| (b, n_house_box, n_house_head));
         let house_key = { use std::hash::{Hash, Hasher}; let mut h = std::collections::hash_map::DefaultHasher::new(); house_v.iter().for_each(|x| x.to_bits().hash(&mut h)); h.finish() };
         // LED positions follow the drag (rewritten only while the offset changes).
@@ -2805,6 +2848,21 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
             drag_drawn = want_drawn;
         }
         // The heads as lights, this frame (moved with a drag, as the beams are) — and how many (D2a-2: the clusters test each).
+        // R1-3: shadows by RAY — unless a caster is alpha-MASKED (a cut-out leaf, a lattice texture): a shadow ray treats
+        // every caster as solid (no any-hit alpha test yet — R1-3b), so such a scene keeps the atlas, which cuts the holes.
+        let mask_caster = rt_on && scene.as_ref().is_some_and(|sc| sc.models.iter().any(|m| match &m.kind {
+            ModelKind::Glb(path) => glbs.get(path).and_then(|g| g.as_ref()).is_some_and(|g| g.prims.iter().any(|p| {
+                let content = m.content.as_ref().and_then(|c| c.mesh.get(p.slot)).is_some_and(|&k| k >= 0);
+                !content && !p.unlit && p.alpha.0 == 1
+            })),
+            _ => false,
+        }));
+        let rays_shadow = rt_on && !mask_caster;
+        if mask_caster != mask_logged {
+            mask_logged = mask_caster;
+            if mask_caster { eprintln!("artlux-engine: 3D view shadows: an alpha-masked material casts — shadows from the atlas (a ray cannot cut its holes yet)"); }
+            else if rt_on { eprintln!("artlux-engine: 3D view shadows: traced (every lit head)"); }
+        }
         let n_lights = {
             let (mut v, n, idx) = scene.as_ref().map(|s| crate::beams::spots(moved_lights.as_deref().unwrap_or(&s.lights), &beam_states, s.look.light_gain, &|id| gobo_layers.get(&id).copied(), started.elapsed().as_secs_f64())).unwrap_or((vec![0.0; crate::beams::MAX_LIGHTS * crate::beams::SPOT_FLOATS], 0, Vec::new()));
             // ARTLUX_VIEW3D_SHADOWS=0: the spots light the room WITHOUT shadow maps — a diagnostic, to measure what the
@@ -2813,7 +2871,8 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
             let shadows_on = *SHADOWS.get_or_init(|| std::env::var("ARTLUX_VIEW3D_SHADOWS").map_or(true, |v| v != "0"));
             shadow_dirty = Vec::new();
             let mut shadowed = 0usize;
-            if let (true, true, true, Some(sc)) = (look.rendered, shadows_on, n > 0, scene.as_ref()) {
+            // R1-3: with rays the shadows are traced — the atlas's maps are not drawn (rt_on: no tiles assigned, none redrawn).
+            if let (true, true, true, false, Some(sc)) = (look.rendered, shadows_on, n > 0, rays_shadow, scene.as_ref()) {
                 use std::hash::{Hash, Hasher};
                 const SF: usize = crate::beams::SPOT_FLOATS;
                 let lights_src = moved_lights.as_deref().unwrap_or(&sc.lights);
@@ -2906,7 +2965,9 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                     n += leds.len();
                 }
             }
-            gpu.queue.write_buffer(&light_buf, 0, &bytes(&[n as f32, look.rendered as u32 as f32, (shadowed > 0) as u32 as f32, shadowed as f32, clusters as u32 as f32, amb, hemi, 0.0]));
+            // R1-3: with rays every spot is shadowed (n.z), traced (m.w) — Rendered, shadows not switched off.
+            let rt_shadows = rays_shadow && look.rendered && shadows_on && n > 0;
+            gpu.queue.write_buffer(&light_buf, 0, &bytes(&[n as f32, look.rendered as u32 as f32, (shadowed > 0 || rt_shadows) as u32 as f32, shadowed as f32, clusters as u32 as f32, amb, hemi, rt_shadows as u32 as f32]));
             gpu.queue.write_buffer(&shadow_buf, 0, &bytes(&slots));
             gpu.queue.write_buffer(&spot_buf, 0, &bytes(&v[..n.max(1) * crate::beams::SPOT_FLOATS]));
             n
@@ -3043,8 +3104,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
         // a gizmo drag (E4b) is drawn moved by it (gizmo.rs Drag::matrix) until the committed scene arrives.
         // R1-2: this frame's placements are also the TLAS's (rt.rs) — the floor (Rendered draws it), each primitive, each screen.
         if let Some(r) = rtsc.as_mut() {
-            r.begin();
-            if look.rendered { r.quad(d, &quad.0, &quad.1, &FLOOR_M); }
+            if look.rendered { r.geom(d, "@quad", 0, &quad.0, &quad.1, 6, &FLOOR_M, crate::rt::CASTS | crate::rt::SEEN); }
         }
         if let Some(sc) = &scene {
             for m in &sc.models {
@@ -3054,12 +3114,17 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                         let list = insts.entry(m.id.clone()).or_insert_with(|| g.prims.iter().map(|_| { let ub = obj_ub(); let bind = obj_bind(&ub, &white_view); PrimInst { ub, bind, key: (i32::MIN, 0), cull: (CULL_NONE, CULL_NONE), mask: false, blend: false, at: [0.0; 3] } }).collect());
                         for (pi, (p, inst)) in g.prims.iter().zip(list.iter_mut()).enumerate() {
                             let world = mul(&mm, &p.local);
-                            if let Some(r) = rtsc.as_mut() { r.prim(d, path, pi, &p.vb, &p.ib, p.n, &world); }
                             // Which source this mesh shows (the editor's choice), or its own material.
                             let src = m.content.as_ref().and_then(|c| {
                                 let k = *c.mesh.get(p.slot)?;
                                 if k < 0 { None } else { c.src.get(k as usize).map(|s| (k, s)) }
                             });
+                            // R1-2 / R1-3: in the scene for rays — a shadow CASTER only as the atlas has them: its own
+                            // material, not unlit, not glass (a picture or projected content is the editor's MeshBasic: none).
+                            if let Some(r) = rtsc.as_mut() {
+                                let casts = src.is_none() && !p.unlit && p.alpha.0 != 2;
+                                r.geom(d, path, pi, &p.vb, &p.ib, p.n, &world, if casts { crate::rt::CASTS | crate::rt::SEEN } else { crate::rt::SEEN });
+                            }
                             match src {
                                 None => {
                                     if inst.key != (-1, 0) {
@@ -3110,7 +3175,8 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                             entry.bind = obj_bind(&entry.ub, &view);
                         }
                         let sm = mul(&mm, &[*w, 0., 0., 0., 0., *h, 0., 0., 0., 0., 1., 0., 0., 0., 0., 1.]);
-                        if let Some(r) = rtsc.as_mut() { r.quad(d, &quad.0, &quad.1, &sm); }
+                        // A flat screen shows a picture (unlit, the editor's MeshBasic): seen, casts no shadow.
+                        if let Some(r) = rtsc.as_mut() { r.geom(d, "@quad", 0, &quad.0, &quad.1, 6, &sm, crate::rt::SEEN); }
                         // Unlit, like the editor's MeshBasicMaterial: content shows at the colour it is sent.
                         let has = gen.is_some();
                         // No picture: the editor's #161616, in LINEAR (the target is sRGB — 0.086 came out mid-grey).

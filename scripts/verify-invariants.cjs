@@ -9621,6 +9621,29 @@ check(
 );
 
 check(
+  'with rays every lit head is shadowed by a shadow ray, through casters only — no 64-tile cap (R1-3)',
+  'R1-3 (plans/engine-r-pathtracing-dlss.md): on a ray-tracing device spot_shadow traces a ray from the surface (or the ' +
+  'haze cell) to the head, for EVERY spot — the atlas held 64 (test:engine-many-shadows --grid 10x10: 64 of 100 with it, ' +
+  '100 of 100 with rays). Only CASTERS stop it (instance mask bit 1) — the atlas\'s casters: a mesh in its own material, ' +
+  'a housing, the floor; not a picture, projected content or glass (the editor\'s MeshBasic screens cast none). The ray ' +
+  'stops 0.3 m short of the light (a head never shadows itself), and the atlas is not drawn while rays shadow.',
+  () => {
+    const problems = [];
+    const V = read('engine/artlux-engine/src/view3d.rs');
+    if (!/if \(lights\.m\.w > 0\.5\) \{\s*if \(lights\.n\.z < 0\.5 \|\| spots\[k\]\.cone\.x < -1\.0\) \{ return 1\.0; \}\s*return rt_visible\(w \+ n \* 0\.02, spots\[k\]\.pos\.xyz\);/.test(V)) problems.push('spot_shadow no longer traces a ray for every spot');
+    if (!/RayDesc\(RAY_FLAG_TERMINATE_ON_FIRST_HIT, 1u, 0\.0, d - 0\.3, o, v \/ d\)/.test(V)) problems.push('the shadow ray no longer looks for casters only, stopping short of the light');
+    if (!/let casts = src\.is_none\(\) && !p\.unlit && p\.alpha\.0 != 2;/.test(V)) problems.push('the venue\'s casters are no longer the atlas\'s');
+    if (!/r\.geom\(d, "@quad", 0, &quad\.0, &quad\.1, 6, &sm, crate::rt::SEEN\);/.test(V)) problems.push('a flat screen casts shadows');
+    if (!/\(look\.rendered, shadows_on, n > 0, rays_shadow, scene\.as_ref\(\)\)/.test(V)) problems.push('the atlas is drawn while rays shadow');
+    // An alpha-MASKED caster keeps the atlas (a shadow ray has no any-hit alpha test yet — test:engine-faces).
+    if (!/let rays_shadow = rt_on && !mask_caster;/.test(V) || !/!content && !p\.unlit && p\.alpha\.0 == 1/.test(V)) problems.push('an alpha-masked caster no longer falls back to the atlas');
+    // Every module holding the lighting holds the ray core (or its stub).
+    if (!/fn scene_wgsl\(rt: bool\) -> String \{ format!\("\{\}\{CAM_WGSL\}\{SHADER_HEAD\}\{LIGHTS_WGSL\}\{\}\{CLUSTER_WGSL\}\{SHADER_TAIL\}", rt_prefix\(rt\), rt_core\(rt\)\) \}/.test(V) || !/fn volume_wgsl\(rt: bool\)/.test(V)) problems.push('a module holding the lighting no longer holds the ray core');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
   'the scene for rays is the scene the raster draws: one placement list, the TLAS built before any pass reads it (R1-2)',
   'R1-2 (plans/engine-r-pathtracing-dlss.md, engine rt.rs): the TLAS is filled from the SAME placements loop that writes ' +
   'each primitive\'s draw matrix (and each screen\'s, and the floor\'s), so a ray and a pixel see one scene; it is built at ' +
@@ -9633,8 +9656,8 @@ check(
     const V = read('engine/artlux-engine/src/view3d.rs');
     const R = read('engine/artlux-engine/src/rt.rs');
     if (!/\[m\[0\], m\[4\], m\[8\], m\[12\], m\[1\], m\[5\], m\[9\], m\[13\], m\[2\], m\[6\], m\[10\], m\[14\]\]/.test(R)) problems.push('the TLAS instance transform is no longer the column-major matrix as 3×4 rows');
-    if (!/let world = mul\(&mm, &p\.local\);\s*if let Some\(r\) = rtsc\.as_mut\(\) \{ r\.prim\(d, path, pi, &p\.vb, &p\.ib, p\.n, &world\); \}/.test(V)) problems.push('the TLAS is no longer fed the primitive\'s own draw matrix');
-    if (!/if let Some\(r\) = rtsc\.as_mut\(\) \{ r\.quad\(d, &quad\.0, &quad\.1, &sm\); \}/.test(V)) problems.push('the screens are no longer in the TLAS');
+    if (!/r\.geom\(d, path, pi, &p\.vb, &p\.ib, p\.n, &world, if casts/.test(V)) problems.push('the TLAS is no longer fed the primitive\'s own draw matrix');
+    if (!/if let Some\(r\) = rtsc\.as_mut\(\) \{ r\.geom\(d, "@quad", 0, &quad\.0, &quad\.1, 6, &sm, crate::rt::SEEN\); \}/.test(V)) problems.push('the screens are no longer in the TLAS');
     if (!/if let Some\(t\) = gt\.as_mut\(\) \{ t\.begin\(&mut enc\); \}\s*\/\/[^\n]*\n\s*if let Some\(r\) = rtsc\.as_mut\(\) \{ r\.build\(&mut enc\); \}/.test(V) && !/t\.begin\(&mut enc\); \}[\s\S]{0,120}r\.build\(&mut enc\);/.test(V)) problems.push('the TLAS is no longer built at the start of the frame');
     if (!/if rt \{ format!\("enable wgpu_ray_query;\\n\{CAM_WGSL\}/.test(V)) problems.push('the ray-query module no longer opens with its enable directive');
     return problems.length ? problems.join('; ') : null;
@@ -9751,7 +9774,7 @@ check(
   () => {
     const problems = [];
     const V = read('engine/artlux-engine/src/view3d.rs');
-    if (!/fn volume_wgsl\(\) -> String \{ format!\("\{LIGHTS_WGSL\}\{CLUSTER_WGSL\}\{VOLUME_WGSL\}"\) \}/.test(V)) problems.push('the haze no longer shares the lighting\'s text (LIGHTS_WGSL) and clusters');
+    if (!/fn volume_wgsl\(rt: bool\) -> String \{ format!\("\{\}\{LIGHTS_WGSL\}\{\}\{CLUSTER_WGSL\}\{VOLUME_WGSL\}", rt_prefix\(rt\), rt_core\(rt\)\) \}/.test(V)) problems.push('the haze no longer shares the lighting\'s text (LIGHTS_WGSL) and clusters');
     if (!/return sp\.color\.rgb \* \(fall \* cone \* spot_shadow\(k, w, vec3<f32>\(0\.0\)\) \* gobo_light\(sp, w\)\);/.test(V)) problems.push('the haze is no longer lit through the shadow atlas and the gobos');
     if (!/let c = cluster_index\(gclu, f \* vol\.k\.yz, w\);/.test(V)) problems.push('the haze no longer reads its cluster\'s spots');
     if (!/let rest = PaneDraw \{ cones: if haze_vol \{ \(0, 0\) \} else \{ pd\.cones \}, \.\.\*pd \};/.test(V)) problems.push('the additive cones are drawn over the haze volume again');
@@ -10798,9 +10821,10 @@ check(
     const problems = [];
     const v = raw('engine/artlux-engine/src/view3d.rs');
     // D3b-2: the forward module also takes CLUSTER_WGSL — the glass is lit by the frame's cluster lists.
-    if (!/fn scene_wgsl\(\) -> String \{ format!\("\{CAM_WGSL\}\{SHADER_HEAD\}\{LIGHTS_WGSL\}\{CLUSTER_WGSL\}\{SHADER_TAIL\}"\) \}/.test(v)) problems.push('the forward shader is no longer CAM + HEAD + LIGHTS_WGSL + CLUSTER_WGSL + TAIL');
-    // R1-2: two variants (with rays: RT_WGSL after the enable directive; without: its stub) — both the same lighting text.
-    if (!/\{CAM_WGSL\}\{LIGHTS_WGSL\}\{CLUSTER_WGSL\}\{RT_WGSL\}\{LIGHT_PASS_WGSL\}/.test(v) || !/\{CAM_WGSL\}\{LIGHTS_WGSL\}\{CLUSTER_WGSL\}\{RT_STUB_WGSL\}\{LIGHT_PASS_WGSL\}/.test(v)) problems.push('the lighting pass no longer takes LIGHTS_WGSL');
+    // R1-3: the forward module carries the ray core (or its stub) after the lighting text, behind its enable directive.
+    if (!/fn scene_wgsl\(rt: bool\) -> String \{ format!\("\{\}\{CAM_WGSL\}\{SHADER_HEAD\}\{LIGHTS_WGSL\}\{\}\{CLUSTER_WGSL\}\{SHADER_TAIL\}", rt_prefix\(rt\), rt_core\(rt\)\) \}/.test(v)) problems.push('the forward shader is no longer CAM + HEAD + LIGHTS_WGSL + CLUSTER_WGSL + TAIL');
+    // R1-2 / R1-3: two variants (with rays: the ray core and RT_WGSL after the enable directive; without: their stubs) — both the same lighting text.
+    if (!/\{CAM_WGSL\}\{LIGHTS_WGSL\}\{RT_CORE_WGSL\}\{CLUSTER_WGSL\}\{RT_WGSL\}\{LIGHT_PASS_WGSL\}/.test(v) || !/\{CAM_WGSL\}\{LIGHTS_WGSL\}\{RT_CORE_STUB_WGSL\}\{CLUSTER_WGSL\}\{RT_STUB_WGSL\}\{LIGHT_PASS_WGSL\}/.test(v)) problems.push('the lighting pass no longer takes LIGHTS_WGSL');
     const pass = (v.split('const LIGHT_PASS_WGSL: &str = r#"')[1] || '').split('"#;')[0];
     if (!pass) problems.push('LIGHT_PASS_WGSL is gone');
     else {

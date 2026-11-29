@@ -184,3 +184,18 @@ the existing scene tests (shadows, haze, gobos, projector/LED lights) re-based, 
 > is the surface the raster drew), 1 red + 9 blue pixels of 876 619; with the instance matrix transposed (mutation) 88 %
 > wrong; with `ARTLUX_VIEW3D_RT=0` magenta (no rays) — both fail it. Guarded. Next R1-3: the heads' housings in the TLAS,
 > ray-traced shadows for every lit head, the haze's visibility.
+
+> **R1-3 done (2026-11-29) — ray-traced shadows for every head.** `spot_shadow` traces a shadow ray (`rt_visible`) from the
+> surface — and from each haze cell — to the head, for EVERY spot (the atlas held 64), through CASTERS only (an instance
+> mask: a mesh in its own material, a housing, the floor; not a picture, projected content or glass — the atlas's rule),
+> stopping 0.3 m short of the light; LED segments still cast none. The heads' housings (unit cube, barrel) are in the
+> TLAS; every module holding the lighting holds the ray core (a stub without rays); the atlas is not drawn while rays
+> shadow. **test:engine-many-shadows --grid 10x10** (new option): 100 heads, 100 of 100 shadowed with rays (3 runs; one
+> first-launch run captured before the boxes loaded), 64 of 100 with the atlas (`ARTLUX_VIEW3D_RT=0`). **Cost**, 100
+> moving narrow heads at 4K, orbiting: `gpu.light` 0.28 ms (atlas 0.27), `gpu.haze` 0.27 (atlas 0.32 — a ray is cheaper
+> than 9 PCF taps), `gpu.frame` 1.62 ms (1.46 — the TLAS build and, before the atlas was skipped, its maps too). Shadows
+> are hard (one ray to the lens's centre): soft shadows come with R4's sampling and Ray Reconstruction. **An alpha-MASKED
+> caster** (a cut-out texture — test:engine-faces caught it: the shadow ray treated the MASK quad as solid) keeps the
+> scene on the atlas, logged, until **R1-3b** gives the shadow ray an any-hit alpha test (the material's texture and UVs
+> reachable from the ray query). Guarded.
+> **R1 done.** Next R3: DLSS Super Resolution / DLAA (motion vectors, Streamline on D3D12).

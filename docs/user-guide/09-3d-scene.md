@@ -192,6 +192,9 @@ machine, not the project. If that screen is no longer connected, it opens at its
   bars — light what is around it in its own colours: the floor under a run of tape, the set beside a batten, the haze
   round them. A chase runs across the floor as it runs along the tape. **LED light** (beside Haze) sets how much: 1 is
   the standard brightness, 0 turns it off (the LEDs themselves still glow). The light does not cast shadows.
+- **Every head casts shadows.** In the Rendered look the engine window traces a ray from every lit surface — and through
+  the haze — to every head, so a truss, a set piece or another fixture shadows each beam, however big the rig (on a
+  graphics card that can trace rays — every RTX).
 - **Glow.** In the Rendered look bright things — lenses, LEDs, beams, lit screens — glow softly. **Glow** (beside Haze)
   sets how much: 1 is the standard look, 0 turns it off, higher blooms more. The viewport and the engine window follow
   the same setting.
