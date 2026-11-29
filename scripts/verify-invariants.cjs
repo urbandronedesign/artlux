@@ -9621,6 +9621,35 @@ check(
 );
 
 check(
+  'the engine\'s Shaded look is the editor\'s: its lights, its background, its fixture bodies — and the housings read the lights',
+  'Look fixes (2026-11-29, owner: "fix all"): the engine\'s Shaded was a hand-made studio light (sky + a key, matte) — the ' +
+  'car twice the editor\'s brightness, its glass white. It is now Lighting.tsx: ambient + hemisphere at the editor\'s ' +
+  'intensities (Environment on / off), three\'s irradiance × diffuse / π, the same MeshStandard BRDF for the heads as ' +
+  'Rendered. The background is #0d0d0d (it was 0.008 linear, #161616). The heads are MoverBodies\' base / yoke / barrel ' +
+  'from the profile\'s size, turned by pan / tilt. And the housings\' pipeline shares the MESH layout: with empty groups ' +
+  '1 / 2 its DX12 root signature put the lights at another slot, wgpu did not re-set the lights group, and every housing ' +
+  'since V5 read the last model\'s Obj uniform as its lights (an "ambient" of 6 — the car\'s scale), silently.',
+  () => {
+    const problems = [];
+    const V = read('engine/artlux-engine/src/view3d.rs'), L = read('src/renderer/components/Simulator3D/Lighting.tsx');
+    const SIM = read('src/renderer/components/Simulator3D/Simulator3D.tsx'), E = read('src/renderer/components/Simulator3D/engineView.tsx');
+    const MB = read('src/renderer/components/Simulator3D/MoverBodies.tsx');
+    if (!/ambientLight intensity=\{dim \? 0\.04 : env \? 0\.8 : 0\.35\}/.test(L) || !/hemisphereLight intensity=\{dim \? 0\.06 : env \? 0\.7 : 0\.3\}/.test(L)
+      || !/let \(amb, hemi\) = if look\.env \{ \(0\.8f32, 0\.7f32\) \} else \{ \(0\.35, 0\.3\) \};/.test(V)) problems.push('Shaded\'s ambient / hemisphere intensities differ from Lighting.tsx');
+    if (!/return \(vec3<f32>\(lights\.m\.y\) \+ hemi\) \* s\.base \* \(1\.0 - s\.metal\) \* 0\.31830988 \+ spots_in;/.test(V)) problems.push('Shaded is no longer three\'s ambient + hemisphere irradiance × diffuse / π');
+    if (/let sky = mix\(0\.18, 0\.42/.test(V)) problems.push('the old studio light is back');
+    if (!/env: !!scene3D\.environment,/.test(SIM) || !/env: !!beams\.env \}/.test(E)) problems.push('the editor no longer sends its Environment toggle');
+    if (!/<color attach="background" args=\{\['#0d0d0d'\]\} \/>/.test(SIM) || !/let bg = 0\.0039546;/.test(V)) problems.push('the background differs (#0d0d0d is 0.0039546 linear)');
+    if (!/let house_pl = &mesh_pl;/.test(V)) problems.push('the housings\' pipeline no longer shares the mesh layout — they read another object\'s uniform as their lights');
+    if (!/pass\.set_pipeline\(house\);\s*pass\.set_bind_group\(1, &house_obj, &\[\]\);\s*pass\.set_bind_group\(2, &no_depth_bind, &\[\]\);/.test(V)) problems.push('the housings no longer bind their (unused) groups 1 and 2');
+    for (const [c, hex] of [['BASE_COL', '232323'], ['YOKE_COL', '2e2e2e'], ['HEAD_COL', '1c1c1c']]) if (!new RegExp(`const ${c} = new THREE\\.Color\\('#${hex}'\\)`).test(MB)) problems.push(`MoverBodies' ${c} is no longer #${hex} (the engine's linear copy)`);
+    if (!/base: \[w, h \* 0\.30, dp\]/.test(MB) || !/yoke: \[w \* 0\.9, h \* 0\.40, dp \* 0\.22\]/.test(MB) || !/head: \[w \* 0\.30, w \* 0\.30, dp \* 1\.15\]/.test(MB)) problems.push('MoverBodies\' proportions changed — check engineView\'s body and the engine\'s stacking');
+    if (!/yokeY: r4\(\(d\.base\[1\] \* 0\.5 \+ d\.yoke\[1\] \* 0\.5\) \* s3\.y\), headY: r4\(\(d\.base\[1\] \* 0\.5 \+ d\.yoke\[1\]\) \* s3\.y\)/.test(E)) problems.push('the engine\'s body stacking differs from MoverBodies\'');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
   'the engine window\'s four views are the editor\'s four views (D4d)',
   'D4d (plans/engine-d4-beams-views.md, owner 2026-11-29): the engine window follows the editor\'s layout and draws the ' +
   'SAME four panes — services/view3d QUAD_PANES (Top top-left, Perspective top-right, Front bottom-left, Right bottom-' +
@@ -10674,7 +10703,8 @@ check(
     if (!/size: OBJ_BYTES, usage: wgpu::BufferUsages::UNIFORM/.test(v)) problems.push('the object uniform is no longer sized by OBJ_BYTES');
     if (!/pbr: \[pbr\.metallic_factor\(\), pbr\.roughness_factor\(\), em\[0\], em\[1\], em\[2\]\]/.test(v)) problems.push('load_glb no longer reads the metallic / roughness / emissive factors');
     if (!/o\.albedo = vec4<f32>\(m\.base, m\.metal\); o\.normal = vec4<f32>\(m\.n, m\.rough\); o\.emis = vec4<f32>\(m\.emis, 0\.0\);/.test(v)) problems.push('the G-buffer no longer carries metalness / roughness / emission');
-    if (!/fn house_mat\(i: HOut, front: bool\) -> Mat \{ return Mat\(i\.c, facing\(i\.n, front\), false, 0\.15, rough_of\(0\.7, /.test(v)) problems.push('the housings are no longer the editor\'s mover body (0.7 / 0.15)');
+    // Look fixes 2026-11-29: MoverBodies' three parts, each its own MeshStandard (base 0.7 / 0.15, yoke 0.65 / 0.2, head 0.5 / 0.25).
+    if (!/let rough = select\(select\(0\.5, 0\.65, k < 1\.5\), 0\.7, k < 0\.5\);\s*let metal = select\(select\(0\.25, 0\.2, k < 1\.5\), 0\.15, k < 0\.5\);/.test(v)) problems.push('the housings are no longer the editor\'s mover bodies (base 0.7 / 0.15, yoke 0.65 / 0.2, head 0.5 / 0.25)');
     if (!/const MAT_FLOOR: \[f32; 6\] = \[0\.0, 0\.8, /.test(v)) problems.push('the stage floor is no longer RenderedMode\'s (roughness 0.8, metalness 0)');
     return problems.length ? problems.join('; ') : null;
   },
@@ -10692,7 +10722,8 @@ check(
     const problems = [];
     const v = raw('engine/artlux-engine/src/view3d.rs');
     const lights = (v.split('const LIGHTS_WGSL: &str = r#"')[1] || '').split('"#;')[0];
-    if (!/fn brdf_direct\(s: Surf, l: vec3<f32>\) -> vec3<f32> \{\s*if \(lights\.n\.y < 0\.5\) \{ return s\.base \* 0\.31830988; \}\s*let f0 = mix\(vec3<f32>\(0\.04\), s\.base, s\.metal\);\s*return s\.base \* \(1\.0 - s\.metal\) \* 0\.31830988 \+ ggx_multi\(l, s\.v, s\.n, f0, s\.rough\);/.test(lights)) problems.push('brdf_direct is no longer Lambert in Shaded and three\'s diffuse + GGX multiscatter in Rendered');
+    // Look fixes 2026-11-29: the editor draws the same MeshStandardMaterial in Shaded — the heads light it through the same BRDF.
+    if (!/fn brdf_direct\(s: Surf, l: vec3<f32>\) -> vec3<f32> \{\s*let f0 = mix\(vec3<f32>\(0\.04\), s\.base, s\.metal\);\s*return s\.base \* \(1\.0 - s\.metal\) \* 0\.31830988 \+ ggx_multi\(l, s\.v, s\.n, f0, s\.rough\);/.test(lights)) problems.push('brdf_direct is no longer three\'s diffuse + GGX multiscatter (in both looks)');
     if (!/\* brdf_direct\(s, ld\);/.test(lights)) problems.push('one_spot no longer reflects through brdf_direct');
     if (!/let fres = exp2\(\(-5\.55473 \* vh - 6\.98316\) \* vh\);/.test(lights) || !/let V = 0\.5 \/ max\(gv \+ gl, 1e-6\);/.test(lights) || !/let D = a2 \/ \(den \* den\) \* 0\.31830988;/.test(lights)) problems.push('ggx() is no longer three\'s F_Schlick × V_GGX_SmithCorrelated × D_GGX');
     const ours = ((/pub const DFG_LUT: \[u16; 512\] = \[([\s\S]*?)\];/.exec(v) || [])[1] || '').match(/0x[0-9a-f]{4}/g) || [];
@@ -10843,11 +10874,12 @@ check(
     const problems = [];
     const v = raw('engine/artlux-engine/src/view3d.rs');
     if (/for \(_, b\) in &lights/.test(v)) problems.push('a per-head housing draw loop is back');
-    const draws = v.match(/pass\.draw_indexed\(0\.\.cube\.2, 0, 0\.\.\*n\);/g) || [];
-    if (draws.length !== 2) problems.push(`expected the cube drawn instanced twice (the shadow maps, the view) — found ${draws.length}`);
+    // The box (bases + yokes) and the barrel (heads), each one instanced draw — in the shadow maps and in the view.
+    const draws = v.match(/for \(mesh, r\) in \[\(&cube, 0\.\.\*nb\), \(&barrel, \*nb\.\.\*nb \+ \*nh\)\] \{[\s\S]{0,260}pass\.draw_indexed\(0\.\.mesh\.2, 0, r\);/g) || [];
+    if (draws.length !== 2) problems.push(`expected the box and the barrel drawn instanced in two places (the shadow maps, the view) — found ${draws.length}`);
     if (!/pass\.set_pipeline\(&house_shadow_pipe\);/.test(v)) problems.push('the shadow maps no longer draw the housings with house_shadow_pipe');
     if (!/draw_opaque\(&mut pass, &house_gbuf_pipe, &gbuf_pipes\);/.test(v) || !/draw_opaque\(&mut pass, &house_pipe, &mesh_pipes\);/.test(v)) problems.push('the deferred / forward passes no longer draw the housings with their instanced pipelines');
-    if (!/gpu\.queue\.write_buffer\(hb, 0, &bytes\(&house_insts\(s, mv\)\)\)/.test(v)) problems.push('a drag no longer moves the housings (their instances are not rewritten)');
+    if (!/house_insts\(moved_lights\.as_deref\(\)\.unwrap_or\(&s\.lights\), &beam_states, &s\.look\.selected\)/.test(v) || !/body: l\.body\.map\(\|b\| if mine \{ BodyFix \{ root: dg\.apply\(b\.root\), \.\.b \} \} else \{ b \}\),/.test(v)) problems.push('a drag no longer moves the housings, or pan / tilt no longer turns them (their instances are not rebuilt from the moved lights and the live states)');
     return problems.length ? problems.join('; ') : null;
   },
 );

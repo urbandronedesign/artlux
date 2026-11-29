@@ -213,7 +213,11 @@ self-occlusion. Four views (D4d, `view3d.rs` `pane_cams` / `quad_overlay`): the 
 (`layout`); the engine draws QUAD_PANES in one MSAA pass — one clear, a viewport + scissor + camera slot per pane, the
 beams / grid / gizmo as ranges of shared buffers — Shaded; a flat pane is an orthographic camera STANDOFF m back,
 its px term world-per-pixel / STANDOFF so the perspective sizing code holds. `node scripts/test-engine-quad.cjs
---packaged <exe>`.
+--packaged <exe>`. Shaded (2026-11-29): `lit_from` is Lighting.tsx — ambient + hemisphere (`Lights.m.y / .z`, from the
+editor's Environment toggle) × diffuse / π, the heads through the same MeshStandard BRDF as Rendered; the background
+#0d0d0d; the heads MoverBodies' base / yoke / barrel (`house_insts`, the body sent by engineView, turned by pan / tilt
+every frame). The housing pipelines share `mesh_pl` — a layout with empty groups gave them another DX12 root slot for
+the lights and they read the previous model's uniform. `node scripts/test-engine-shaded.cjs --packaged <exe>`.
 Diagnostics: `ARTLUX_VIEW3D_SHADOWS=0` lights the spots without shadow maps (what shadows cost — the plan's 📏
 note); `ARTLUX_VIEW3D_BEAMS=0` draws no haze volumes (the floor's light alone); `ARTLUX_VIEW3D_GB=clusters` shows
 spots per cluster as a heat map; `ARTLUX_VIEW3D_RENDER_SCALE=2` draws the scene at 2× the window (4K work from a

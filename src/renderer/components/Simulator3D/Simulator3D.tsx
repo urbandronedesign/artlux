@@ -1049,6 +1049,8 @@ const Simulator3D: React.FC<Props> = ({
           model: selectedModelId ? (scene3D.models ?? []).find((m) => m.id === selectedModelId) ?? null : null,
           modelMode: transformMode,
           lightGain: venueLit ? lightGain : 0,
+          // The Environment toggle, as <Lighting env> is given it: Shaded's fill is brighter with it on.
+          env: !!scene3D.environment,
         }} />}
         {/* Press-and-drag the selection itself, with object snaps — after the guard, whose window
             listener must decide "gizmo handle?" first. Not while picking calibration anchors or looking

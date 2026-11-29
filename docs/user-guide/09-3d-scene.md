@@ -149,6 +149,9 @@ machine, not the project. If that screen is no longer connected, it opens at its
   editor draws them — the lines follow your zoom (centimetres up close, tens of metres across a venue),
   whole metres are numbered along both axes where you are looking, and a small gnomon marks the origin;
   the editor's own grid and number settings turn them on and off — and follows every change you make in the editor within a quarter of a second.
+- **It looks like the editor's view.** In Shaded the venue is lit the way the editor lights it (the same fill, brighter
+  with **Environment** on), on the editor's background, and every moving head is the same body — base, yoke and head,
+  sized from its fixture profile — turning with its pan and tilt, its head glowing in the colour it is putting out.
 - **Every lit head throws its beam**, the way the editor draws it: the haze cone in the head's live colour
   (the same **Haze** setting; the **Rendered** look when the editor's 3D view is in Rendered — solid shafts to
   a dark stage floor, **every lit head** lighting the floor and the venue — up to 64 of them casting shadows,

@@ -47,8 +47,9 @@ interface Props {
   onSelectFixture: (id: string) => void;
 }
 
-/** Body proportions in metres, from the profile's physical size when it declares one. */
-function dims(profile: FixtureProfile | undefined) {
+/** Body proportions in metres, from the profile's physical size when it declares one. Exported for the engine's
+ *  3D window (engineView), which draws the same three parts. */
+export function dims(profile: FixtureProfile | undefined) {
   const d = profile?.physical?.dimsMm;
   // A generic mid-size head when the profile is silent — better than nothing, and clearly a fixture.
   const w = d ? Math.max(0.08, d[0] / 1000) : 0.3;

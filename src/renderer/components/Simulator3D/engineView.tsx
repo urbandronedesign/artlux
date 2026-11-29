@@ -2,7 +2,8 @@ import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { useThree } from '@react-three/fiber';
 import type { Fixture, FixtureProfile } from '../../types';
-import { computeLedPositions, effectivePos, effectiveRot, meanScale, authoredRot, effectiveScale } from '../../services/led3dLayout';
+import { computeLedPositions, effectivePos, effectiveRot, meanScale, authoredRot, effectiveScale, effectiveScale3 } from '../../services/led3dLayout';
+import { dims as moverDims } from './MoverBodies';
 import { gizmoDelta, gestureSummary, type GizmoBasis, type GizmoStart } from './gizmoDelta';
 import { setPreview, clearPreview, beginPreview, type FixtureTransform } from './fixturePreview';
 import { getLivePreview, type SnapSettings } from '../../services/scene3dQuality';
@@ -141,6 +142,15 @@ function buildScene(scene: THREE.Scene, fixtures: Fixture[], beams: EngineBeams)
       const apex = new THREE.Vector3(rm.lens.x * scale, rm.lens.y * scale, rm.lens.z * scale).applyQuaternion(q).add(p);
       apex.y += mountShift(f.mount, rm, scale);
       Object.assign(out, { apex: [r4(apex.x), r4(apex.y), r4(apex.z)], q: [q.x, q.y, q.z, q.w].map((x) => Math.round(x * 1e6) / 1e6), panMid: rm.panMid, tiltMid: rm.tiltMid, lensHalf: rm.lensHalf });
+      // MoverBodies' body: base, yoke and barrel head from the profile's physical size, × the fixture's per-axis scale,
+      // the base lifted so its MOUNTING face sits at position3D (mountShift on scale.y, as MoverBodies does); the yoke
+      // and the head's pivot stacked up the fixture's local Y. The engine turns them with the live pan / tilt.
+      const d = moverDims(beams.profiles.get(`${f.profileId}`));
+      const s3 = effectiveScale3(f);
+      const root = p.clone(); root.y += mountShift(f.mount, rm, s3.y);
+      const sz = (v: readonly number[]) => [r4(v[0] * s3.x), r4(v[1] * s3.y), r4(v[2] * s3.z)];
+      out.body = { root: [r4(root.x), r4(root.y), r4(root.z)], base: sz(d.base), yoke: sz(d.yoke), head: sz(d.head),
+        yokeY: r4((d.base[1] * 0.5 + d.yoke[1] * 0.5) * s3.y), headY: r4((d.base[1] * 0.5 + d.yoke[1]) * s3.y) };
     }
     return out;
   });
@@ -155,7 +165,7 @@ function buildScene(scene: THREE.Scene, fixtures: Fixture[], beams: EngineBeams)
   // align scale handles — gizmoDelta's scale is read in that frame). The snap is the one for this tool.
   const handleQ = g && (tool === 'scale' || g.space === 'local') ? [g.q.x, g.q.y, g.q.z, g.q.w] : [0, 0, 0, 1];
   const snap = gz?.snap?.on ? (tool === 'rotate' ? gz.snap.rotate : tool === 'scale' ? gz.snap.scale : gz.snap.move) : null;
-  return JSON.stringify({ models, leds, lights, lines, beams: { haze: r4(beams.haze), cones: beams.cones, rendered: beams.rendered, selected: beams.selected, lightGain: r4(beams.lightGain ?? 0) },
+  return JSON.stringify({ models, leds, lights, lines, beams: { haze: r4(beams.haze), cones: beams.cones, rendered: beams.rendered, selected: beams.selected, lightGain: r4(beams.lightGain ?? 0), env: !!beams.env },
     grid: { visible: beams.grid, labels: beams.gridLabels },
     gizmo: mg ?? (g ? { mode: tool, at: [r4(g.at.x), r4(g.at.y), r4(g.at.z)], q: handleQ.map((x) => Math.round(x * 1e6) / 1e6), snap } : null),
     selectedModel: beams.selectedModel ?? null,
@@ -269,6 +279,8 @@ export interface EngineBeams { profiles: ReadonlyMap<string, FixtureProfile>; ha
   gizmo?: { fixtures: readonly Fixture[]; mode: string; space: 'world' | 'local'; activeId: string | null | undefined; snap?: SnapSettings };
   /** The heads' spotlights' gain, as MoverLights is given it (0: the rig does not light the venue). */
   lightGain?: number;
+  /** The scene's Environment toggle (Lighting.tsx `env`) — Shaded's ambient / hemisphere fill, 0.8 / 0.7 or 0.35 / 0.3. */
+  env?: boolean;
   /** The venue model / screen selected in the editor — outlined in the engine window, with its own handles. */
   selectedModel?: string | null;
   model?: SceneModel | null;

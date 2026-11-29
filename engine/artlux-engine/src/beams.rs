@@ -97,14 +97,14 @@ pub fn coverage(vp: &[f32; 16], p: [f32; 3], aim: [f32; 4], radius: f32, len: f3
 }
 
 type Q = [f32; 4];
-fn qmul(a: Q, b: Q) -> Q {
+pub(crate) fn qmul(a: Q, b: Q) -> Q {
     [a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1],
      a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0],
      a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3],
      a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2]]
 }
-fn qaxis(axis: [f32; 3], rad: f32) -> Q { let s = (rad / 2.0).sin(); [axis[0] * s, axis[1] * s, axis[2] * s, (rad / 2.0).cos()] }
-fn qrot(q: Q, v: [f32; 3]) -> [f32; 3] {
+pub(crate) fn qaxis(axis: [f32; 3], rad: f32) -> Q { let s = (rad / 2.0).sin(); [axis[0] * s, axis[1] * s, axis[2] * s, (rad / 2.0).cos()] }
+pub(crate) fn qrot(q: Q, v: [f32; 3]) -> [f32; 3] {
     // v + 2w(q×v) + 2 q×(q×v)
     let u = [q[0], q[1], q[2]];
     let c = |a: [f32; 3], b: [f32; 3]| [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -113,7 +113,7 @@ fn qrot(q: Q, v: [f32; 3]) -> [f32; 3] {
     [v[0] + q[3] * t[0] + ct[0], v[1] + q[3] * t[1] + ct[1], v[2] + q[3] * t[2] + ct[2]]
 }
 /// three's Matrix4.compose(position, quaternion, scale).
-fn compose(p: [f32; 3], q: Q, s: [f32; 3]) -> [f32; 16] {
+pub(crate) fn compose(p: [f32; 3], q: Q, s: [f32; 3]) -> [f32; 16] {
     let (x, y, z, w) = (q[0], q[1], q[2], q[3]);
     let (x2, y2, z2) = (x + x, y + y, z + z);
     let (xx, xy, xz) = (x * x2, x * y2, x * z2);
@@ -279,7 +279,7 @@ pub fn unit_cone() -> (Vec<f32>, Vec<u32>) {
 mod tests {
     use super::*;
     fn light(id: &str, apex: [f32; 3]) -> LightFix {
-        LightFix { id: id.into(), pos: apex, beam: Some(crate::view3d::BeamFix { apex, q: [0.0, 0.0, 0.0, 1.0], pan_mid: 0.0, tilt_mid: 0.0, lens_half: 10.0 }) }
+        LightFix { id: id.into(), pos: apex, beam: Some(crate::view3d::BeamFix { apex, q: [0.0, 0.0, 0.0, 1.0], pan_mid: 0.0, tilt_mid: 0.0, lens_half: 10.0 }), body: None }
     }
     #[test]
     fn a_head_aimed_down_lands_its_ring_on_the_floor() {
@@ -361,7 +361,7 @@ mod spot_tests {
         let mut st = HashMap::new();
         for i in 0..10 {
             let id = format!("h{i}");
-            lights.push(LightFix { id: id.clone(), pos: [i as f32, 5.0, 0.0], beam: Some(crate::view3d::BeamFix { apex: [i as f32, 5.0, 0.0], q: [0.0, 0.0, 0.0, 1.0], pan_mid: 0.0, tilt_mid: 0.0, lens_half: 10.0 }) });
+            lights.push(LightFix { id: id.clone(), pos: [i as f32, 5.0, 0.0], beam: Some(crate::view3d::BeamFix { apex: [i as f32, 5.0, 0.0], q: [0.0, 0.0, 0.0, 1.0], pan_mid: 0.0, tilt_mid: 0.0, lens_half: 10.0 }), body: None });
             st.insert(id, Beam { intensity: (i + 1) as f64 / 10.0, r: 1.0, g: 0.5, b: 0.0, pan: 0.0, tilt: -90.0, zoom: None, blackout: false });
         }
         let (v, n, _) = spots(&lights, &st, 6.0);
@@ -382,7 +382,7 @@ mod spot_tests {
         let total = MAX_LIGHTS + 5;
         for i in 0..total {
             let id = format!("h{i}");
-            lights.push(LightFix { id: id.clone(), pos: [0.0, 5.0, 0.0], beam: Some(crate::view3d::BeamFix { apex: [i as f32, 5.0, 0.0], q: [0.0, 0.0, 0.0, 1.0], pan_mid: 0.0, tilt_mid: 0.0, lens_half: 10.0 }) });
+            lights.push(LightFix { id: id.clone(), pos: [0.0, 5.0, 0.0], beam: Some(crate::view3d::BeamFix { apex: [i as f32, 5.0, 0.0], q: [0.0, 0.0, 0.0, 1.0], pan_mid: 0.0, tilt_mid: 0.0, lens_half: 10.0 }), body: None });
             st.insert(id, Beam { intensity: 0.5 + i as f64 / (2 * total) as f64, r: 1.0, g: 1.0, b: 1.0, pan: 0.0, tilt: -90.0, zoom: None, blackout: false });
         }
         let (v, n, _) = spots(&lights, &st, 1.0);

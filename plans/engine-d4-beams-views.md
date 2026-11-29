@@ -259,3 +259,28 @@ D2 opened (a lit floor with no beam); D4c is small; D4d last — it is a feature
 > in one view (`D2b/shaded-single`) — and the floor numbers count differently (both pre-existing; for the owner).
 > Guarded (the panes, the views' dir / up, STANDOFF, the framing margin, Shaded both sides, the viewport loop —
 > mutation-probed: STANDOFF 1000 → 900).
+
+## Look fixes before D4d-2 (owner 2026-11-29: "fix all first then continue the plan")
+
+> **Shaded, the heads' bodies, the background — and a binding bug (built 2026-11-29).** The comparison list at D4d-1
+> named the engine's Shaded car brighter with white glass, grey boxes for the heads, a lighter background.
+> - **Shaded lighting:** the engine's Shaded was a hand-made studio light (sky 0.18–0.42 + a key over the shoulder,
+>   matte). The editor's (Lighting.tsx) is an ambient and a hemisphere light (0.8 / 0.7 with Environment on, 0.35 / 0.3
+>   off) on the SAME MeshStandard materials as Rendered. `lit_from` is now three's indirect diffuse for those two lights
+>   (irradiance × diffuse / π; the intensities in `Lights.m.y / .z`, the toggle sent as `beams.env`), and `brdf_direct`
+>   is three's in both looks. The car (`D2b/shaded-fx1`): door 53 · 56, hood 56 · 54, windscreen 21 · 20 (it was white).
+> - **Background:** 0.008 linear showed as #161616; the editor's #0d0d0d is 0.0039546 — sky 13 · 13 (was 22).
+> - **The heads:** MoverBodies' base / yoke / barrel head (from the profile's physical size × the fixture's per-axis
+>   scale, lifted to the mount — engineView sends `body`), turned by the live pan / tilt every frame (`house_insts`), the
+>   head in the light's colour × intensity, the base in the accent when selected; picked by the base. A head with no
+>   profile keeps the 0.3 m box. The barrel's lens-end cap was wound inward at first — the double-sided housing shader lit
+>   it from inside, by its own spot, white.
+> - **The bug:** the housings' pipeline layout left groups 1 / 2 empty. On DX12 that gave it another root slot for the
+>   lights group, and wgpu — the lights bind group already set — did not set it again: the housings read the LAST MODEL'S
+>   Obj uniform as their lights (a diagnostic shader read `lights.m.y` = 6.0, the car's scale, where 0.8 was written;
+>   the meshes read 0.8 in the same frame). Every housing since V5 was lit wrong, in Rendered too. They now share
+>   `mesh_pl` (a placeholder object group bound). Dark heads: editor 15 · engine 15 (was 45); a lit green head
+>   75/133/86 · 75/133/86 (was 163/255/186).
+> **test:engine-shaded** (new): a dark wash beside a × 6 cube, Shaded — the housing at most 30 (22; the editor 15–22).
+> Guarded: Lighting.tsx's intensities, three's formula, the Environment toggle sent, #0d0d0d, the shared layout
+> (mutation-probed: the empty-group layout back), MoverBodies' colours / proportions / stacking.

@@ -55,7 +55,12 @@ impl Default for GridLook { fn default() -> Self { GridLook { visible: true, lab
 /// computed it (engineView.tsx; Beams.tsx's maths): the lens apex in world space, the fixture's base rotation
 /// (a quaternion, x y z w), the pan / tilt mid-points and the lens half-angle, in degrees. The MOVING half is
 /// resolved by the engine every tick (`Shared::beams`).
-pub struct LightFix { pub id: String, pub pos: [f32; 3], pub beam: Option<BeamFix> }
+pub struct LightFix { pub id: String, pub pos: [f32; 3], pub beam: Option<BeamFix>, pub body: Option<BodyFix> }
+/// The editor's MoverBodies body of a resolved head (engineView sends it): the base's centre (lifted to its mount),
+/// the three parts' sizes (base and yoke boxes; the head a barrel: radius, radius, length) and how far up the fixture's
+/// local Y the yoke's centre and the head's pivot sit. Turned by the head's base rotation (BeamFix.q) and live pan / tilt.
+#[derive(Clone, Copy, Debug)]
+pub struct BodyFix { pub root: [f32; 3], pub base: [f32; 3], pub yoke: [f32; 3], pub head: [f32; 3], pub yoke_y: f32, pub head_y: f32 }
 #[derive(Clone, Copy)]
 pub struct BeamFix { pub apex: [f32; 3], pub q: [f32; 4], pub pan_mid: f32, pub tilt_mid: f32, pub lens_half: f32 }
 /// How the beams look — what Simulator3D hands its Beams: room haze, the cone diagram, the Rendered look, and
@@ -63,8 +68,10 @@ pub struct BeamFix { pub apex: [f32; 3], pub q: [f32; 4], pub pan_mid: f32, pub 
 #[derive(Clone)]
 pub struct BeamLook { pub haze: f32, pub cones: bool, pub rendered: bool, pub selected: std::collections::HashSet<String>,
     /// The heads' spotlights' gain (Simulator3D lightGain; 0 = the venue is not lit by the rig).
-    pub light_gain: f32 }
-impl Default for BeamLook { fn default() -> Self { BeamLook { haze: 0.35, cones: true, rendered: false, selected: Default::default(), light_gain: 0.0 } } }
+    pub light_gain: f32,
+    /// The scene's Environment toggle (scene3D.environment): Shaded's fill is brighter with it on (Lighting.tsx).
+    pub env: bool }
+impl Default for BeamLook { fn default() -> Self { BeamLook { haze: 0.35, cones: true, rendered: false, selected: Default::default(), light_gain: 0.0, env: true } } }
 
 /// E4a+: WHAT A VENUE GLB WEARS, as the editor decided it (engineView.tsx `engineContent`, which reads
 /// the same precedence modelScreens.assignContentMaterials applies): a list of content sources, and for
@@ -120,7 +127,7 @@ impl Scene {
         let v3 = |a: &serde_json::Value| -> Option<[f32; 3]> { let a = a.as_array()?; Some([a.first()?.as_f64()? as f32, a.get(1)?.as_f64()? as f32, a.get(2)?.as_f64()? as f32]) };
         let lights = v["lights"].as_array().into_iter().flatten().filter_map(|l| {
             // E4a sent a bare position; E4b an object.
-            if let Some(p) = v3(l) { return Some(LightFix { id: String::new(), pos: p, beam: None }); }
+            if let Some(p) = v3(l) { return Some(LightFix { id: String::new(), pos: p, beam: None, body: None }); }
             let beam = (|| {
                 let q = l["q"].as_array()?;
                 let g = |i: usize| q.get(i).and_then(|x| x.as_f64()).unwrap_or(0.0) as f32;
@@ -128,7 +135,10 @@ impl Scene {
                     pan_mid: l["panMid"].as_f64().unwrap_or(0.0) as f32, tilt_mid: l["tiltMid"].as_f64().unwrap_or(0.0) as f32,
                     lens_half: l["lensHalf"].as_f64().unwrap_or(7.0) as f32 })
             })();
-            Some(LightFix { id: l["id"].as_str().unwrap_or("").to_string(), pos: v3(&l["pos"])?, beam })
+            let bd = &l["body"];
+            let body = (|| Some(BodyFix { root: v3(&bd["root"])?, base: v3(&bd["base"])?, yoke: v3(&bd["yoke"])?, head: v3(&bd["head"])?,
+                yoke_y: bd["yokeY"].as_f64()? as f32, head_y: bd["headY"].as_f64()? as f32 }))();
+            Some(LightFix { id: l["id"].as_str().unwrap_or("").to_string(), pos: v3(&l["pos"])?, beam, body })
         }).collect();
         let b = &v["beams"];
         let look = BeamLook {
@@ -136,6 +146,7 @@ impl Scene {
             light_gain: b["lightGain"].as_f64().unwrap_or(0.0) as f32,
             cones: b["cones"].as_bool().unwrap_or(true),
             rendered: b["rendered"].as_bool().unwrap_or(false),
+            env: b["env"].as_bool().unwrap_or(true),
             selected: b["selected"].as_array().into_iter().flatten().filter_map(|x| x.as_str().map(str::to_string)).collect(),
         };
         let g = &v["grid"];
@@ -484,13 +495,15 @@ pub fn model_bounds(m: &Model, meshes: &HashMap<String, Arc<Vec<PickPrim>>>) -> 
 /// The fixture under the cursor: the NEAREST body the ray meets. `px` is world units per pixel at 1 m (the
 /// presenter's own figure), so a strip stays pickable — HALF_PX pixels either side — however far away it is.
 pub fn pick(sc: &Scene, o: [f32; 3], d: [f32; 3], px: f32) -> Option<String> {
-    const HOUSING: f32 = 0.15;     // the drawn housing is a 0.3 m box
+    const HOUSING: f32 = 0.15;     // a head with no body (unresolved profile) is drawn as a 0.3 m box
     const STRIP: f32 = 0.03;       // a strip's body: 3 cm either side of its LED line…
     const HALF_PX: f32 = 6.0;      // …or six pixels, whichever is wider at that distance
     let mut best: Option<(f32, &str)> = None;
     for l in &sc.lights {
         if l.id.is_empty() { continue; }
-        if let Some(t) = ray_box(o, d, l.pos, HOUSING) { if best.is_none_or(|b| t < b.0) { best = Some((t, &l.id)); } }
+        // MoverBodies: the BASE is the click target (a tilted head is a moving target; the base never moves).
+        let (c, e) = l.body.map_or((l.pos, HOUSING), |b| (b.root, 0.5 * b.base[0].max(b.base[1]).max(b.base[2])));
+        if let Some(t) = ray_box(o, d, c, e) { if best.is_none_or(|b| t < b.0) { best = Some((t, &l.id)); } }
     }
     for f in &sc.leds {
         let pts: Vec<[f32; 3]> = f.pos.chunks_exact(3).map(|p| [p[0], p[1], p[2]]).collect();
@@ -790,8 +803,9 @@ struct Surf { base: vec3<f32>, n: vec3<f32>, v: vec3<f32>, metal: f32, rough: f3
 // BRDF_Lambert(diffuseColor × (1 − metalness)), specular BRDF_GGX_Multiscatter(f0 = mix(0.04, albedo, metalness),
 // f90 = 1). Rendered only — Shaded keeps the plain Lambert it always had (the editor's Shaded is not the reference
 // for the engine's lighting; D2b changes Rendered).
+// The editor draws its venue with the SAME MeshStandardMaterial in Shaded and Rendered (only the lights around it
+// change), so a head lights a surface through three's BRDF in both looks.
 fn brdf_direct(s: Surf, l: vec3<f32>) -> vec3<f32> {
-  if (lights.n.y < 0.5) { return s.base * 0.31830988; }
   let f0 = mix(vec3<f32>(0.04), s.base, s.metal);
   return s.base * (1.0 - s.metal) * 0.31830988 + ggx_multi(l, s.v, s.n, f0, s.rough);
 }
@@ -939,18 +953,20 @@ fn spot_light(w: vec3<f32>, s: Surf) -> vec3<f32> {
   for (var k = 0u; k < min(u32(lights.n.x), 8u); k = k + 1u) { sum = sum + one_spot(k, w, s); }
   return sum;
 }
-// A lit surface's colour, at `w`. A soft studio light: sky / ground fill plus one key from over the viewer's shoulder
-// — or, in Rendered, a dark room where the rig is the light, with the editor's trace of fill and its RoomEnvironment
-// (env_light, D2b-3). Forward (fs_mesh) and deferred (fs_light) both call it.
+// A lit surface's colour, at `w`. Shaded: the editor's Lighting.tsx — an ambient and a hemisphere light (sky white,
+// ground #101010) at its intensities (0.8 / 0.7 with the scene's Environment on, 0.35 / 0.3 off: Lights.m.y / .z),
+// three's indirect diffuse (irradiance × the diffuse colour / π; no environment map, so no reflections), plus the heads.
+// It was a hand-made studio light (sky 0.18–0.42 + a key from over the shoulder, matte) — about twice the editor's
+// brightness on a car, its glass lit white. Rendered: a dark room where the rig is the light, with the editor's trace
+// of fill and its RoomEnvironment (env_light, D2b-3). Forward (fs_mesh) and deferred (fs_light) both call it.
 fn lit_surface(s: Surf, w: vec3<f32>) -> vec3<f32> {
   return lit_from(s, spot_light(w, s));
 }
 // The same, given the spots' summed reflected light (`spots_in`) — the deferred pass sums only its cluster's (D2a-2).
 fn lit_from(s: Surf, spots_in: vec3<f32>) -> vec3<f32> {
   if (lights.n.y > 0.5) { return env_light(s) + spots_in; }
-  let sky = mix(0.18, 0.42, s.n.y * 0.5 + 0.5);
-  let key = max(dot(s.n, normalize(vec3<f32>(-0.35, 0.85, 0.45))), 0.0) * 0.55;
-  return s.base * (sky + key) + spots_in;
+  let hemi = mix(vec3<f32>(0.0051815), vec3<f32>(1.0), s.n.y * 0.5 + 0.5) * lights.m.z;
+  return (vec3<f32>(lights.m.y) + hemi) * s.base * (1.0 - s.metal) * 0.31830988 + spots_in;
 }
 "#;
 const SHADER_TAIL: &str = r#"
@@ -1020,20 +1036,30 @@ fn shade(m: Mat, w: vec3<f32>) -> vec4<f32> {
 @fragment fn fs_mesh(i: VOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
   return shade(material(i, front), i.w);
 }
-// V5 — THE HOUSINGS, INSTANCED: every head's 0.3 m box in ONE draw per pass (and per shadow map) instead of one
-// draw — and one uniform buffer + bind group — per head. An instance is (centre, size) + its colour (grey, or the
-// selection accent): a housing is unrotated, plain colour, lit — exactly what its per-head Obj said before.
-struct HOut { @builtin(position) pos: vec4<f32>, @location(0) n: vec3<f32>, @location(1) w: vec3<f32>, @location(2) c: vec3<f32> };
-@vertex fn vs_house(@location(0) p: vec3<f32>, @location(1) n: vec3<f32>, @location(3) at: vec4<f32>, @location(4) c: vec4<f32>) -> HOut {
+// V5 — THE HOUSINGS, INSTANCED, as the editor's MoverBodies draws them: per head a BASE and a YOKE (boxes) and a
+// barrel HEAD, all bases and yokes in one draw and all heads in another, per pass and per shadow map. An instance is
+// its transform (base: the fixture's rotation; yoke: + pan; head: + tilt, pivoting at the yoke's top) and its colour
+// with the part in w (0 base, 1 yoke, 2 head — each MoverBodies' own MeshStandardMaterial roughness / metalness). The
+// instance scale is non-uniform, so the normal takes the inverse scale first (the beam's rule).
+struct HOut { @builtin(position) pos: vec4<f32>, @location(0) n: vec3<f32>, @location(1) w: vec3<f32>, @location(2) c: vec4<f32> };
+@vertex fn vs_house(@location(0) p: vec3<f32>, @location(1) n: vec3<f32>, @location(3) c0: vec4<f32>, @location(4) c1: vec4<f32>,
+                    @location(5) c2: vec4<f32>, @location(6) c3: vec4<f32>, @location(7) c: vec4<f32>) -> HOut {
+  let m = mat4x4<f32>(c0, c1, c2, c3);
   var o: HOut;
-  o.w = p * at.w + at.xyz;
+  o.w = (m * vec4<f32>(p, 1.0)).xyz;
   o.pos = cam.vp * vec4<f32>(o.w, 1.0);
-  o.n = n;
-  o.c = c.rgb;
+  let sc = max(vec3<f32>(length(c0.xyz), length(c1.xyz), length(c2.xyz)), vec3<f32>(1e-6));
+  o.n = normalize(mat3x3<f32>(c0.xyz / sc.x, c1.xyz / sc.y, c2.xyz / sc.z) * (n / sc));
+  o.c = c;
   return o;
 }
-// The editor's mover body (MoverBodies.tsx): MeshStandardMaterial roughness 0.7, metalness 0.15.
-fn house_mat(i: HOut, front: bool) -> Mat { return Mat(i.c, facing(i.n, front), false, 0.15, rough_of(0.7, normalize(i.n)), vec3<f32>(0.0), 1.0); }
+// MoverBodies' materials: base roughness 0.7 / metalness 0.15, yoke 0.65 / 0.2, head 0.5 / 0.25.
+fn house_mat(i: HOut, front: bool) -> Mat {
+  let k = i.c.w;
+  let rough = select(select(0.5, 0.65, k < 1.5), 0.7, k < 0.5);
+  let metal = select(select(0.25, 0.2, k < 1.5), 0.15, k < 0.5);
+  return Mat(i.c.rgb, facing(i.n, front), false, metal, rough_of(rough, normalize(i.n)), vec3<f32>(0.0), 1.0);
+}
 @fragment fn fs_house(i: HOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
   return shade(house_mat(i, front), i.w);
 }
@@ -1240,7 +1266,9 @@ struct SMOut { @builtin(position) pos: vec4<f32>, @location(0) uv: vec2<f32> };
   if (a < obj.pbr.z) { discard; }
 }
 @vertex fn vs_shadow(@location(0) p: vec3<f32>) -> @builtin(position) vec4<f32> { return cam.vp * (obj.model * vec4<f32>(p, 1.0)); }
-@vertex fn vs_house_shadow(@location(0) p: vec3<f32>, @location(3) at: vec4<f32>) -> @builtin(position) vec4<f32> { return cam.vp * vec4<f32>(p * at.w + at.xyz, 1.0); }
+@vertex fn vs_house_shadow(@location(0) p: vec3<f32>, @location(3) c0: vec4<f32>, @location(4) c1: vec4<f32>, @location(5) c2: vec4<f32>, @location(6) c3: vec4<f32>) -> @builtin(position) vec4<f32> {
+  return cam.vp * (mat4x4<f32>(c0, c1, c2, c3) * vec4<f32>(p, 1.0));
+}
 "#;
 
 // D1 — THE LIGHTING PASS: every G-buffer pixel shaded once, with the forward pass's own LIGHTS_WGSL. Groups: 0 the
@@ -1808,16 +1836,20 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
         depth_stencil: Some(wgpu::DepthStencilState { format: DEPTH, depth_write_enabled: Some(true), depth_compare: Some(wgpu::CompareFunction::Always), stencil: Default::default(), bias: Default::default() }),
         multisample: Default::default(), multiview_mask: None, cache: None,
     });
-    // V5: the housings' pipelines — the cube's vertices (32 B: position, normal, uv) + one instance per head (32 B:
-    // centre + size, colour). Groups: the camera and the lights; no per-object group at all.
+    // V5: the housings' pipelines — the box's or the barrel's vertices (32 B: position, normal, uv) + one instance per
+    // part (80 B: its transform's four columns, its colour + part). Groups: the camera and the lights; no per-object group.
     const HOUSE_V: [wgpu::VertexAttribute; 2] = wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x3];
     const HOUSE_V_SHADOW: [wgpu::VertexAttribute; 1] = wgpu::vertex_attr_array![0 => Float32x3];
-    const HOUSE_I: [wgpu::VertexAttribute; 2] = wgpu::vertex_attr_array![3 => Float32x4, 4 => Float32x4];
+    const HOUSE_I: [wgpu::VertexAttribute; 5] = wgpu::vertex_attr_array![3 => Float32x4, 4 => Float32x4, 5 => Float32x4, 6 => Float32x4, 7 => Float32x4];
     let house_vb = |inst: bool| [
         Some(wgpu::VertexBufferLayout { array_stride: 32, step_mode: wgpu::VertexStepMode::Vertex, attributes: if inst { &HOUSE_V } else { &HOUSE_V_SHADOW } }),
         Some(wgpu::VertexBufferLayout { array_stride: HOUSE_BYTES, step_mode: wgpu::VertexStepMode::Instance, attributes: &HOUSE_I }),
     ];
-    let house_pl = d.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: None, bind_group_layouts: &[Some(&cam_layout), None, None, Some(&light_layout)], immediate_size: 0 });
+    // The MESH layout, groups 1 and 2 unused by the housings' shaders: with empty slots there (as it was) the pipeline's
+    // DX12 root signature put the lights at another root slot than the meshes' — and wgpu, seeing the same lights bind
+    // group already set, does not set it again: the housings read the LAST MODEL'S Obj uniform as their lights (found
+    // 2026-11-29 — an "ambient" of 6, the car's scale; every housing since V5 was lit wrong). One layout, one signature.
+    let house_pl = &mesh_pl;
     let mk_house = |fs: &str, targets: &[Option<wgpu::ColorTargetState>], ms: wgpu::MultisampleState| d.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
         label: Some("housings"), layout: Some(&house_pl),
         vertex: wgpu::VertexState { module: &module, entry_point: Some("vs_house"), compilation_options: Default::default(), buffers: &house_vb(true) },
@@ -1868,6 +1900,9 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
     ] });
     let obj_bind = |ub: &wgpu::Buffer, view: &wgpu::TextureView| obj_bind_pbr(ub, view, &white_view, &white_view);
     // 288 bytes: the matrices, colour, flags and projection (256) + D2b-1's material block (pbr, emi).
+    let obj_ub_ = || d.create_buffer(&wgpu::BufferDescriptor { label: Some("obj"), size: OBJ_BYTES, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
+    // The housings' groups 1 and 2 (unused by their shaders, required by the shared mesh layout).
+    let house_obj = obj_bind(&obj_ub_(), &white_view);
     let obj_ub = || d.create_buffer(&wgpu::BufferDescriptor { label: Some("obj"), size: OBJ_BYTES, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
     let write_obj_p = |ub: &wgpu::Buffer, m: &[f32; 16], color: [f32; 4], flags: [f32; 4], proj: Option<(&Proj, bool)>, mat: [f32; 6]| {
         let mut v = Vec::with_capacity(64);
@@ -1905,6 +1940,31 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
         }
         let vb = buf_init(&gpu, "cube vb", &bytes(&v), wgpu::BufferUsages::VERTEX);
         let ib = buf_init(&gpu, "cube ib", &idx.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<u8>>(), wgpu::BufferUsages::INDEX);
+        (vb, ib, idx.len() as u32)
+    };
+    // MoverBodies' head: three's CylinderGeometry(1, 1, 1, 12, 1) turned onto Z — radius 1, length 1, capped, 12 sides.
+    let barrel = {
+        const SEG: usize = 12;
+        let mut v: Vec<f32> = Vec::new(); let mut idx: Vec<u32> = Vec::new();
+        for i in 0..=SEG {
+            let a = i as f32 / SEG as f32 * std::f32::consts::TAU;
+            let (c, s) = (a.cos(), a.sin());
+            v.extend_from_slice(&[c, s, -0.5, c, s, 0.0, 0.0, 0.0, c, s, 0.5, c, s, 0.0, 0.0, 0.0]);
+        }
+        for i in 0..SEG as u32 { let (a, b) = (i * 2, i * 2 + 2); idx.extend_from_slice(&[a, b, a + 1, a + 1, b, b + 1]); }
+        for z in [-0.5f32, 0.5] {
+            let centre = (v.len() / 8) as u32;
+            v.extend_from_slice(&[0.0, 0.0, z, 0.0, 0.0, z.signum(), 0.0, 0.0]);
+            for i in 0..=SEG {
+                let a = i as f32 / SEG as f32 * std::f32::consts::TAU;
+                v.extend_from_slice(&[a.cos(), a.sin(), z, 0.0, 0.0, z.signum(), 0.0, 0.0]);
+            }
+            // Counter-clockwise from OUTSIDE: the lens-end cap (z = −0.5) the other way round — wound inward, the housing
+            // shader (double-sided: a back face's normal flipped) lit it from inside, by its own spot, white.
+            for i in 0..SEG as u32 { if z > 0.0 { idx.extend_from_slice(&[centre, centre + 1 + i, centre + 2 + i]); } else { idx.extend_from_slice(&[centre, centre + 2 + i, centre + 1 + i]); } }
+        }
+        let vb = buf_init(&gpu, "barrel vb", &bytes(&v), wgpu::BufferUsages::VERTEX);
+        let ib = buf_init(&gpu, "barrel ib", &idx.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<u8>>(), wgpu::BufferUsages::INDEX);
         (vb, ib, idx.len() as u32)
     };
     // The beams: one unit cone (instanced), and per-frame buffers for the instances and the diagram's lines,
@@ -1978,7 +2038,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
     let mut plane_tex: HashMap<String, (u64, wgpu::Texture)> = HashMap::new();
     let mut depths: HashMap<String, DepthMap> = HashMap::new();         // model id → its projector's depth map
     let mut depth_dirty = true;
-    let mut houses: Option<(wgpu::Buffer, u32)> = None;   // V5: the housings' instances (house_insts)
+    let mut house_buf: Option<wgpu::Buffer> = None;   // V5: the housings' instances (house_insts), rewritten each frame
     let mut led_bufs: Option<(wgpu::Buffer, wgpu::Buffer, u32)> = None;
     let mut overlay: Option<(wgpu::Buffer, u32)> = None;
     let mut scene_ver = 0u64;
@@ -2058,11 +2118,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                         }
                     }
                 }
-                // Light housings: 0.3 m boxes at each light.
-                // Light housings: 0.3 m boxes at each light — in the ACCENT when the editor has it selected
-                // (E4b; FixtureBodies' #27b6c4, linear), so a click here shows what it picked.
-                let hv = house_insts(sc, |_, p| p);
-                houses = (!hv.is_empty()).then(|| (buf_init(&gpu, "housings", &bytes(&hv), wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST), sc.lights.len() as u32));
+                // (The light housings are built every frame — they turn with the heads: house_insts.)
                 // LED positions: one instance buffer for the whole rig (colours follow below).
                 let pos: Vec<f32> = sc.leds.iter().flat_map(|f| f.pos.iter().copied()).collect();
                 let n = (pos.len() / 3) as u32;
@@ -2227,6 +2283,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                     id: l.id.clone(),
                     pos: if mine { dg.apply(l.pos) } else { l.pos },
                     beam: l.beam.as_ref().map(|b| if mine { BeamFix { apex: dg.apply(b.apex), q: dg.turn(b.q), ..*b } } else { *b }),
+                    body: l.body.map(|b| if mine { BodyFix { root: dg.apply(b.root), ..b } } else { b }),
                 }
             }).collect()),
             _ => None,
@@ -2256,12 +2313,18 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
         }
         let n_handle_verts = (handle_verts.len() / 7) as u32;
         grow(&mut handle_buf, &handle_verts, "gizmo");
-        // Housings and LED positions follow the drag (rewritten only while the offset changes).
+        // The housings, every frame: MoverBodies' bodies turn with the live pan / tilt and follow a drag (the moved
+        // lights carry the moved roots and turned rotations). Their content keys the shadow maps' casters below.
+        let (house_v, n_house_box, n_house_head) = scene.as_ref()
+            .map(|s| house_insts(moved_lights.as_deref().unwrap_or(&s.lights), &beam_states, &s.look.selected)).unwrap_or((Vec::new(), 0, 0));
+        grow(&mut house_buf, &house_v, "housings");
+        let houses = house_buf.as_ref().filter(|_| !house_v.is_empty()).map(|b| (b, n_house_box, n_house_head));
+        let house_key = { use std::hash::{Hash, Hasher}; let mut h = std::collections::hash_map::DefaultHasher::new(); house_v.iter().for_each(|x| x.to_bits().hash(&mut h)); h.finish() };
+        // LED positions follow the drag (rewritten only while the offset changes).
         let want_drawn = drag.as_ref().map(|d| d.g);
         if want_drawn != drag_drawn {
             if let Some(s) = &scene {
                 let mv = |id: &str, p: [f32; 3]| -> [f32; 3] { match drag.as_ref().filter(|d| d.ids.contains(id)) { Some(d) => d.apply(p), None => p } };
-                if let Some((hb, _)) = &houses { gpu.queue.write_buffer(hb, 0, &bytes(&house_insts(s, mv))); }
                 if let Some((pb, _, _)) = &led_bufs {
                     let pos: Vec<f32> = s.leds.iter().flat_map(|f| f.pos.chunks_exact(3).flat_map(|p| mv(&f.id, [p[0], p[1], p[2]])).collect::<Vec<_>>()).collect();
                     gpu.queue.write_buffer(pb, 0, &bytes(&pos));
@@ -2305,7 +2368,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                 // shadow camera by CONTENT; a tile is drawn again only when its key moves.
                 let casters = {
                     let mut h = std::collections::hash_map::DefaultHasher::new();
-                    (scene_ver, loads).hash(&mut h);
+                    (scene_ver, loads, house_key).hash(&mut h);   // the housings turn with pan / tilt: a moved body moves its shadow
                     if let Some(dg) = &drag { format!("{dg:?}").hash(&mut h); }
                     h.finish()
                 };
@@ -2348,7 +2411,9 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
             }
             // m.x: the cluster lists are built this frame (deferred Rendered) — the glass reads them.
             let clusters = look.rendered && deferred_on();
-            gpu.queue.write_buffer(&light_buf, 0, &bytes(&[n as f32, look.rendered as u32 as f32, (shadowed > 0) as u32 as f32, shadowed as f32, clusters as u32 as f32, 0.0, 0.0, 0.0]));
+            // m.y / m.z: Shaded's ambient and hemisphere intensities (Lighting.tsx: Environment on 0.8 / 0.7, off 0.35 / 0.3).
+            let (amb, hemi) = if look.env { (0.8f32, 0.7f32) } else { (0.35, 0.3) };
+            gpu.queue.write_buffer(&light_buf, 0, &bytes(&[n as f32, look.rendered as u32 as f32, (shadowed > 0) as u32 as f32, shadowed as f32, clusters as u32 as f32, amb, hemi, 0.0]));
             gpu.queue.write_buffer(&shadow_buf, 0, &bytes(&slots));
             gpu.queue.write_buffer(&spot_buf, 0, &bytes(&v[..n.max(1) * crate::beams::SPOT_FLOATS]));
             n
@@ -2629,12 +2694,15 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                             }
                         }
                     }
-                    if let Some((hb, n)) = &houses {
+                    if let Some((hb, nb, nh)) = &houses {
                         pass.set_pipeline(&house_shadow_pipe);
-                        pass.set_vertex_buffer(0, cube.0.slice(..));
                         pass.set_vertex_buffer(1, hb.slice(..));
-                        pass.set_index_buffer(cube.1.slice(..), wgpu::IndexFormat::Uint32);
-                        pass.draw_indexed(0..cube.2, 0, 0..*n);
+                        for (mesh, r) in [(&cube, 0..*nb), (&barrel, *nb..*nb + *nh)] {
+                            if r.is_empty() { continue; }
+                            pass.set_vertex_buffer(0, mesh.0.slice(..));
+                            pass.set_index_buffer(mesh.1.slice(..), wgpu::IndexFormat::Uint32);
+                            pass.draw_indexed(0..mesh.2, 0, r);
+                        }
                     }
                     drop(pass);
                     // D3a-2: one `v.shadow.map` per map redrawn — its count per report is how many tiles were drawn.
@@ -2685,7 +2753,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
             if let Some(t) = gt.as_mut() { t.mark(&mut enc, "gpu.pdepth"); }
         }
         {
-            let bg = 0.008;   // #0d0d0d-ish in linear, the editor's background
+            let bg = 0.0039546;   // the editor's background #0d0d0d, in linear (13 / 255 / 12.92) — it was 0.008, which shows as #161616
             // The OPAQUE geometry — Rendered's floor, the venue models and screens, the housings — under the mesh layout
             // (whichever of fs_mesh / fs_gbuf the pass set), and everything ELSE drawn over it: the LEDs, the beams, the
             // lines, the labels, the gizmo — with the pipelines of the pass's sample count (`pp`).
@@ -2724,13 +2792,19 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                     }
                 }
             }
-            // The housings last: one instanced draw, under their own pipeline (the caller's is not restored).
-            if let Some((hb, n)) = &houses {
+            // The housings last: bases + yokes with the box, heads with the barrel — two instanced draws, under their own
+            // pipeline (the caller's is not restored).
+            if let Some((hb, nb, nh)) = &houses {
                 pass.set_pipeline(house);
-                pass.set_vertex_buffer(0, cube.0.slice(..));
+                pass.set_bind_group(1, &house_obj, &[]);
+                pass.set_bind_group(2, &no_depth_bind, &[]);
                 pass.set_vertex_buffer(1, hb.slice(..));
-                pass.set_index_buffer(cube.1.slice(..), wgpu::IndexFormat::Uint32);
-                pass.draw_indexed(0..cube.2, 0, 0..*n);
+                for (mesh, r) in [(&cube, 0..*nb), (&barrel, *nb..*nb + *nh)] {
+                    if r.is_empty() { continue; }
+                    pass.set_vertex_buffer(0, mesh.0.slice(..));
+                    pass.set_index_buffer(mesh.1.slice(..), wgpu::IndexFormat::Uint32);
+                    pass.draw_indexed(0..mesh.2, 0, r);
+                }
             }
             };
             // D3b-2: the glass, over the opaque scene — far to near by placement (three's transparent sort), a
@@ -2974,14 +3048,45 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
 
 /// V5: one housing instance per head — its centre (moved by `mv`, a drag in progress) and size, and its colour: the
 /// selection ACCENT when the editor has it selected (E4b; FixtureBodies' #27b6c4, linear), else the housing grey.
-const HOUSE_BYTES: u64 = 32;
+const HOUSE_BYTES: u64 = (HOUSE_FLOATS * 4) as u64;
+const HOUSE_FLOATS: usize = 20;
 const HOUSE_SIZE: f32 = 0.3;
-fn house_insts(sc: &Scene, mv: impl Fn(&str, [f32; 3]) -> [f32; 3]) -> Vec<f32> {
-    sc.lights.iter().flat_map(|l| {
-        let p = mv(&l.id, l.pos);
-        let c = if sc.look.selected.contains(&l.id) { [ACCENT[0], ACCENT[1], ACCENT[2], 1.0] } else { [0.16, 0.16, 0.17, 1.0] };
-        [p[0], p[1], p[2], HOUSE_SIZE, c[0], c[1], c[2], c[3]]
-    }).collect()
+/// MoverBodies' colours, linear (three's Color('#232323') etc. in the working space): base, yoke, head.
+const BASE_COL: [f32; 3] = [0.0168, 0.0168, 0.0168];
+const YOKE_COL: [f32; 3] = [0.0273, 0.0273, 0.0273];
+const HEAD_COL: [f32; 3] = [0.0116, 0.0116, 0.0116];
+/// The housings' instances for one frame (MoverBodies' useFrame): every resolved head's base, yoke and barrel head —
+/// pan turning the yoke about the fixture's up, tilt the head about the yoke's right, pivoting at the yoke's top — the
+/// base in the accent when selected, the head carrying the light's own colour × intensity (15 % of the way to the
+/// head grey: never quite black). A head with no body (an unresolved profile) is a 0.3 m grey box. Bases and yokes
+/// first (drawn with the box), then the heads (the barrel): (instances, boxes, heads).
+fn house_insts(lights: &[LightFix], states: &HashMap<String, crate::lightpack::Beam>, selected: &std::collections::HashSet<String>) -> (Vec<f32>, u32, u32) {
+    use crate::beams::{compose, qaxis, qmul, qrot};
+    let deg = std::f32::consts::PI / 180.0;
+    let (mut boxes, mut heads) = (Vec::new(), Vec::new());
+    let accent = [ACCENT[0], ACCENT[1], ACCENT[2]];
+    let put = |v: &mut Vec<f32>, m: [f32; 16], c: [f32; 3], part: f32| { v.extend_from_slice(&m); v.extend_from_slice(&[c[0], c[1], c[2], part]); };
+    for l in lights {
+        let sel = selected.contains(&l.id);
+        match (&l.body, &l.beam) {
+            (Some(b), Some(bf)) => {
+                let st = states.get(&l.id);
+                let (pan, tilt) = st.map_or((bf.pan_mid, bf.tilt_mid), |s| (s.pan as f32, s.tilt as f32));
+                let q = bf.q;
+                let yq = qmul(q, qaxis([0.0, 1.0, 0.0], (pan - bf.pan_mid) * deg));
+                let hq = qmul(yq, qaxis([1.0, 0.0, 0.0], (tilt - bf.tilt_mid) * deg));
+                put(&mut boxes, compose(b.root, q, b.base), if sel { accent } else { BASE_COL }, 0.0);
+                put(&mut boxes, compose(add(b.root, qrot(q, [0.0, b.yoke_y, 0.0])), yq, b.yoke), YOKE_COL, 1.0);
+                let lit = st.map_or(HEAD_COL, |s| { let k = s.intensity as f32; [s.r as f32 * k, s.g as f32 * k, s.b as f32 * k] });
+                let col = [0, 1, 2].map(|i| lit[i] + (HEAD_COL[i] - lit[i]) * 0.15);
+                put(&mut heads, compose(add(b.root, qrot(q, [0.0, b.head_y, 0.0])), hq, b.head), col, 2.0);
+            }
+            _ => put(&mut boxes, compose(l.pos, [0.0, 0.0, 0.0, 1.0], [HOUSE_SIZE; 3]), if sel { accent } else { [0.16, 0.16, 0.17] }, 0.0),
+        }
+    }
+    let (nb, nh) = ((boxes.len() / HOUSE_FLOATS) as u32, (heads.len() / HOUSE_FLOATS) as u32);
+    boxes.extend_from_slice(&heads);
+    (boxes, nb, nh)
 }
 
 /// The inverse of a column-major 4 × 4 (cofactors), or the identity for a singular one.
@@ -3036,7 +3141,7 @@ mod pick_tests {
             models: Vec::new(),
             // A strip along X at y = 2, z = 0, and a light housing in front of it (nearer the camera at +Z).
             leds: vec![LedFix { id: "strip".into(), pos: (0..10).flat_map(|i| [i as f32 * 0.1 - 0.5, 2.0, 0.0]).collect() }],
-            lights: vec![LightFix { id: "head".into(), pos: [0.2, 2.0, 2.0], beam: None }],
+            lights: vec![LightFix { id: "head".into(), pos: [0.2, 2.0, 2.0], beam: None, body: None }],
             lines: Vec::new(), look: BeamLook::default(), grid: GridLook::default(), gizmo: None, selected_model: None, quad: false,
         }
     }
