@@ -1,6 +1,6 @@
 # D4 — beams for every head, the editor's glow, AO on real normals, four views (design, for the owner's review)
 
-**Status:** design, 2026-11-29 — **decided by the owner the same day** (below). D4a-1 pushed (`4e22509`); D4a-2 (`d6d1425`, D4a-3 closed by it) — D4a done; D4b (`0a916e9`, the editor's cap lifted too); D4c (`7e1c1d7`); D4d designed and decided (§ D4d design); D4d-1 built. Parent plan:
+**Status:** design, 2026-11-29 — **decided by the owner the same day** (below). D4a-1 pushed (`4e22509`); D4a-2 (`d6d1425`, D4a-3 closed by it) — D4a done; D4b (`0a916e9`, the editor's cap lifted too); D4c (`7e1c1d7`); D4d designed and decided; D4d-1 (`a8d1271`), look fixes (`425fe6e`, `2ed0bd1`), D4d-2 (`f4c45ba`), D4d-3 measured — **D4 done**. Parent plan:
 [engine-optimisation-and-deferred-3d.md](engine-optimisation-and-deferred-3d.md) §4.5 (D4 row: *AO on G-buffer
 normals; beams kept as additive cones but fed by the light list (no 48 cap — a fill-rate budget instead); LED /
 overlay passes after lighting; four-view layout (3d-workbench Phase 2 on the engine)* — exit: *`test:engine-ao`
@@ -313,3 +313,17 @@ D2 opened (a lit floor with no beam); D4c is small; D4d last — it is a feature
 > Perspective unmoved (0.0 px); Ctrl+Alt+Q flips the editor to one view. (The test's synthetic keys carry SCAN codes —
 > winit names a key by its scan code; the engine also accepts the logical "q".) One view unchanged: beams 42, view-place
 > 10, shaded, faces pass. Guarded.
+
+> **D4d-3 measured (2026-11-29) — D4's exit met.** `E:/zaki/artlux-engine-test/D4/quad-bench.cjs`: the interactive-show
+> example (its video animates: a redraw on every new frame — 150 per 5 s, the content's 30 fps; the window presents on
+> change) in the engine window maximised and drawn at 2× (4K on the 1080p RTX box), Shaded, one view then four:
+>
+> | | one view | four views |
+> |---|---|---|
+> | `frame` (CPU) p50 / p99 | 1.67 / 3.17 ms | 2.02 / 3.20 ms |
+> | `gpu.frame` p50 / p99 | 0.53 / 1.21 ms | 0.38 / 0.87 ms |
+> | `gpu.scene` p50 | 0.38 ms | 0.25 ms |
+> | GPU memory in use | 3536 MiB | 3539 MiB |
+>
+> Four views at once with ONE scene resident: +3 MiB (four camera slots, the panes' grid / overlay buffers), +0.35 ms CPU
+> (four passes' encoding), less GPU (three flat panes draw little). A 60 Hz frame is 16.7 ms.
