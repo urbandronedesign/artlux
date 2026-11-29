@@ -51,12 +51,78 @@ const BEAM_LENGTH = 8;
 //   ·  24 movers, all beaming ....................  54 fps
 // Same ONE draw call in every case. The cost was overdraw, nothing else.
 //
-// So the beams get the same treatment as the spotlights: a hard cap, spent on the brightest, which
-// are the ones an audience reads. A rig larger than this still runs; its dimmest beams are simply
-// not drawn, which is far better than a viewport that cannot be navigated. Anyone tuning this should
-// re-measure rather than reason about it — the intuition that "one draw call means it is cheap" is
-// exactly the mistake these numbers exist to correct.
-const MAX_BEAMS = 48;
+// So the beams get a budget spent on the brightest, which are the ones an audience reads. A rig larger
+// than it still runs; its dimmest beams are simply not drawn, which is far better than a viewport that
+// cannot be navigated. Anyone tuning this should re-measure rather than reason about it — the intuition
+// that "one draw call means it is cheap" is exactly the mistake these numbers exist to correct.
+//
+// D4b (2026-11-29, owner: lift the 48 cap in the editor too): the budget is FILL, not heads — the screen
+// area the cones' shells actually rasterise (`coverage`), the brightest first, until BEAM_SCREENS whole
+// views are spent. It was a cap of 48 heads, sized for the case above (camera INSIDE the rig, where every
+// cone covers the view once or twice — 48 such cones are roughly 64 screens). That worst case is held where
+// it was; every other view now draws far more: a cone off screen costs nothing and is not drawn, a narrow
+// beam across the room costs a sliver (300 thin heads seen from outside: ~10 screens — all of them). The
+// SAME rule and number as the engine's 3D window (engine beams.rs), so both draw the same beams.
+const BEAM_SCREENS = 64;
+
+// What a cone's volume costs to draw, in screens — engine beams.rs `coverage`, line for line: each of the
+// shell's fan triangles (apex, ring i, ring i+1) through `vp` (column-major), clipped in CLIP space against
+// the four sides and the eye (w ≥ 1e-4), its area summed over the screen's (NDC 4). Both shells count — the
+// volume is double-sided, so a cone seen from the side costs about twice its silhouette.
+const FAN = 12;
+const cov = { clip: new Float64Array((FAN + 1) * 3), a: [] as number[], b: [] as number[] };
+const PLANE = [
+  (x: number, _y: number, w: number) => w - x, (x: number, _y: number, w: number) => w + x,
+  (_x: number, y: number, w: number) => w - y, (_x: number, y: number, w: number) => w + y,
+  (_x: number, _y: number, w: number) => w - 1e-4,
+];
+export function coverage(vp: ArrayLike<number>, p: THREE.Vector3, aim: THREE.Quaternion, radius: number, len: number, v: THREE.Vector3): number {
+  const c = cov.clip;
+  const put = (k: number, x: number, y: number, z: number) => {
+    c[k * 3] = vp[0] * x + vp[4] * y + vp[8] * z + vp[12];
+    c[k * 3 + 1] = vp[1] * x + vp[5] * y + vp[9] * z + vp[13];
+    c[k * 3 + 2] = vp[3] * x + vp[7] * y + vp[11] * z + vp[15];
+  };
+  put(FAN, p.x, p.y, p.z);
+  for (let i = 0; i < FAN; i++) {
+    const a = i / FAN * Math.PI * 2;
+    v.set(Math.cos(a) * radius, Math.sin(a) * radius, -len).applyQuaternion(aim);
+    put(i, p.x + v.x, p.y + v.y, p.z + v.z);
+  }
+  let total = 0;
+  for (let i = 0; i < FAN; i++) {
+    let poly = cov.a, out = cov.b;
+    poly.length = 0;
+    for (const k of [FAN, i, (i + 1) % FAN]) poly.push(c[k * 3], c[k * 3 + 1], c[k * 3 + 2]);
+    for (const d of PLANE) {
+      out.length = 0;
+      const n = poly.length / 3;
+      for (let k = 0; k < n; k++) {
+        const j = (k + 1) % n;
+        const ax = poly[k * 3], ay = poly[k * 3 + 1], aw = poly[k * 3 + 2];
+        const bx = poly[j * 3], by = poly[j * 3 + 1], bw = poly[j * 3 + 2];
+        const da = d(ax, ay, aw), db = d(bx, by, bw);
+        if (da >= 0) out.push(ax, ay, aw);
+        if ((da >= 0) !== (db >= 0)) {
+          const t = da / (da - db);
+          out.push(ax + (bx - ax) * t, ay + (by - ay) * t, aw + (bw - aw) * t);
+        }
+      }
+      const sw = poly; poly = out; out = sw;
+      if (poly.length < 9) break;
+    }
+    // (poly / out alternate between the two scratch arrays; keep both owned by `cov`.)
+    const n = poly.length / 3;
+    if (n < 3) continue;
+    let area = 0;
+    for (let k = 0; k < n; k++) {
+      const j = (k + 1) % n;
+      area += (poly[k * 3] / poly[k * 3 + 2]) * (poly[j * 3 + 1] / poly[j * 3 + 2]) - (poly[j * 3] / poly[j * 3 + 2]) * (poly[k * 3 + 1] / poly[k * 3 + 2]);
+    }
+    total += Math.abs(area) / 2;
+  }
+  return total / 4;
+}
 
 // ── THE CONE, AS A DIAGRAM ──────────────────────────────────────────────────────────────────────
 //
@@ -67,7 +133,7 @@ const MAX_BEAMS = 48;
 // and the ILLUMINATION BOUNDARY where the cone meets a surface.
 //
 // It is drawn as LINES, and that is the whole performance story. The shell is fill-rate bound (see
-// MAX_BEAMS); an outline covers a few hundred pixels whatever the throw, so every lit fixture can
+// BEAM_SCREENS); an outline covers a few hundred pixels whatever the throw, so every lit fixture can
 // have one with no budget at all — no cap, no ranking. One LineSegments, one draw call, a
 // LineBasicMaterial that renders on BOTH backends (three's node renderer rejects the fat-line
 // LineMaterial outright — the same trap that made every projector frustum vanish on WebGPU).
@@ -312,7 +378,7 @@ export const Beams: React.FC<Props> = ({ fixtures, profiles, hazeDensity, select
   useEffect(() => { setHaze(hazeDensity ?? 0.35); }, [setHaze, hazeDensity]);
   useEffect(() => { setSolid(rendered); }, [setSolid, rendered]);
 
-  // Reused per-frame ranking scratch — see MAX_BEAMS.
+  // Reused per-frame ranking scratch — see BEAM_SCREENS.
   const ranked = useRef<number[]>([]);
   const draw = useRef<Set<number>>(new Set());
   const scratch = useMemo(() => ({
@@ -323,13 +389,15 @@ export const Beams: React.FC<Props> = ({ fixtures, profiles, hazeDensity, select
     dir: new THREE.Vector3(), hit: new THREE.Vector3(),
     // Ring points in world space, reused: RING × (x,y,z).
     ring: new Float32Array(RING * 3),
+    vp: new THREE.Matrix4(),
   }), []);
+  const camera = useThree((st) => st.camera);
 
   useFrame(() => {
     const mesh = meshRef.current;
     if (!mesh || !count) return;
     const states = fixtureSignal.snapshot();
-    const { m, q, qp, qt, p, s, off, up, right, aim, dir, hit, ring } = scratch;
+    const { m, q, qp, qt, p, s, off, up, right, aim, dir, hit, ring, vp } = scratch;
     const tints = tintAttr.array as Float32Array;
     const lp = linePos.array as Float32Array;
     const lc = lineCol.array as Float32Array;
@@ -346,7 +414,34 @@ export const Beams: React.FC<Props> = ({ fixtures, profiles, hazeDensity, select
       seg++;
     };
 
-    // Rank the lit fixtures and keep only the brightest MAX_BEAMS — the fill-rate budget above.
+    // A lit head's beam: `aim` (its base rotation, panned then tilted), `p` (the lens, with the mount lift)
+    // and its half-angle in degrees (the lens, widened live by the zoom channel). Used by the budget AND
+    // the drawing below, so both see the same cone.
+    const pose = (f: Fixture, st: NonNullable<ReturnType<typeof states.get>>): number => {
+      const profile = profiles.get(f.profileId!)!;
+      // ONE number, not three: a beam is a cone whose apex sits at the lens, and there is no honest
+      // reading of "stretched twice as wide on X" for the light it throws. The mean equals the old
+      // uniform scale for any fixture nobody has stretched. See meanScale.
+      const scale = meanScale(f);
+      const rm = rigMetrics(profile);
+      q.setFromEuler(effectiveRot(f));
+      qp.setFromAxisAngle(up, (st.pan - rm.panMid) * DEG);
+      qt.setFromAxisAngle(right, (st.tilt - rm.tiltMid) * DEG);
+      aim.copy(q).multiply(qp).multiply(qt);
+      off.set(rm.lens.x * scale, rm.lens.y * scale, rm.lens.z * scale).applyQuaternion(q);
+      p.copy(effectivePos(f)).add(off);
+      p.y += mountShift(f.mount, rm, scale);
+      return halfAngle(rm, st.zoomDeg);
+    };
+    // The volume's length: Rendered runs to the floor (y = 0) along the axis, or RENDERED_THROW when it
+    // never gets there; Shaded is BEAM_LENGTH.
+    const volumeLen = (): number => {
+      if (!rendered) return BEAM_LENGTH;
+      dir.set(0, 0, -1).applyQuaternion(aim);
+      return dir.y < -1e-4 && p.y > 0 ? Math.min(p.y / -dir.y, RENDERED_THROW) : RENDERED_THROW;
+    };
+
+    // Rank the lit fixtures, brightest first, and spend the fill budget (BEAM_SCREENS) down that list.
     // Reused arrays: this runs every frame.
     const order = ranked.current;
     order.length = 0;
@@ -357,16 +452,25 @@ export const Beams: React.FC<Props> = ({ fixtures, profiles, hazeDensity, select
     order.sort((a, b) => (states.get(movers[b].id)!.intensity - states.get(movers[a].id)!.intensity));
     const drawn = draw.current;
     drawn.clear();
-    for (let k = 0; k < Math.min(order.length, MAX_BEAMS); k++) drawn.add(order[k]);
+    // A cone off screen costs nothing and is not drawn; once one does not fit, none dimmer is drawn (a
+    // strict brightest-first run — a smaller, dimmer cone slipping into the space left would make beams pop
+    // in and out as the camera moves). The brightest is always drawn.
+    vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    let spent = 0, full = false;
+    for (let k = 0; k < order.length && !full; k++) {
+      const f = movers[order[k]];
+      const half = pose(f, states.get(f.id)!);
+      const len = volumeLen();
+      const cover = coverage(vp.elements, p, aim, len * Math.tan(half * DEG), len, hit);
+      if (cover <= 0) continue;
+      if (spent > 0 && spent + cover > BEAM_SCREENS) { full = true; continue; }
+      spent += cover;
+      drawn.add(order[k]);
+    }
 
     for (let i = 0; i < count; i++) {
       const f = movers[i];
-      const profile = profiles.get(f.profileId!)!;
       const st = states.get(f.id);
-      // ONE number, not three: a beam is a cone whose apex sits at the lens, and there is no honest
-      // reading of "stretched twice as wide on X" for the light it throws. The mean equals the old
-      // uniform scale for any fixture nobody has stretched. See meanScale.
-      const scale = meanScale(f);
 
       // A fixture that is OUT contributes nothing to either representation. The shell still needs its
       // matrix collapsed — the instance count is fixed, so there is no "skip", and a stale matrix
@@ -378,25 +482,15 @@ export const Beams: React.FC<Props> = ({ fixtures, profiles, hazeDensity, select
         continue;
       }
 
-      const rm = rigMetrics(profile);
-      q.setFromEuler(effectiveRot(f));
-      qp.setFromAxisAngle(up, (st!.pan - rm.panMid) * DEG);
-      qt.setFromAxisAngle(right, (st!.tilt - rm.tiltMid) * DEG);
-      // Composed in place: `q.clone()` here allocated a quaternion per fixture per frame.
-      aim.copy(q).multiply(qp).multiply(qt);
-
-      // The beam leaves the LENS, not the fixture's origin — so it swings with the head instead of
-      // pivoting out of the middle of the base. Matches MoverBodies' head pivot.
-      off.set(rm.lens.x * scale, rm.lens.y * scale, rm.lens.z * scale).applyQuaternion(q);
-      // …and the same mounting lift the body gets, or the beam leaves from where the head is not.
-      p.copy(effectivePos(f)).add(off);
-      p.y += mountShift(f.mount, rm, scale);
-
+      // `pose`: the aim (composed in place — `q.clone()` here once allocated a quaternion per fixture per
+      // frame); the beam leaves the LENS, not the fixture's origin — so it swings with the head instead of
+      // pivoting out of the middle of the base (MoverBodies' head pivot) — with the same mounting lift the
+      // body gets, or the beam leaves from where the head is not.
       // THE BEAM ANGLE — the fixture's own lens, widened live by its zoom channel. Everything the
-      // diagram draws comes off this one number and the aim above, so dragging Zoom, Pan or Tilt on
+      // diagram draws comes off this one number and the aim, so dragging Zoom, Pan or Tilt on
       // the channel strip opens and swings the cone as you drag: the live layer feeds fixtureSignal,
       // and fixtureSignal is what this reads.
-      const half = halfAngle(rm, st!.zoomDeg);
+      const half = pose(f, st!);
       const tanH = Math.tan(half * DEG);
 
       // ── THE DIAGRAM ─────────────────────────────────────────────────────────────────────────
@@ -448,7 +542,7 @@ export const Beams: React.FC<Props> = ({ fixtures, profiles, hazeDensity, select
       }
 
       // ── THE VOLUME ──────────────────────────────────────────────────────────────────────────
-      // Capped, because unlike the outline this one is fill-rate bound. See MAX_BEAMS.
+      // Budgeted, because unlike the outline this one is fill-rate bound. See BEAM_SCREENS.
       if (!drawn.has(i)) {
         m.makeScale(0, 0, 0);
         mesh.setMatrixAt(i, m);

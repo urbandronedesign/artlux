@@ -200,7 +200,13 @@ with no depth write, lit through the frame's cluster lists (`cluster_index`, sha
 forward fallback, its 8. `node scripts/test-engine-faces.cjs --packaged <exe> [--forward]`. Bloom (D4a-1, `post.rs`):
 three's BloomNode line for line — a luminosity high-pass at half resolution, five levels each blurred by a separable
 Gaussian of 6/10/14/18/22 taps at its own size, composited with the radius-lerped factors × strength into a half-size
-glow the final pass adds before AgX; the same test measures the glow left of its panel.
+glow the final pass adds before AgX; the same test measures the glow left of its panel. Beam volumes (D4b,
+`beams.rs` + `Beams.tsx`, the same rule on both sides): no head cap — the brightest first, each costing the screen area
+its shell's 12 fan triangles rasterise (`coverage`, clipped in clip space), until `BEAM_SCREENS` (64) screens are
+spent; a strict brightest-first run (no dimmer cone slips into the space left, or beams pop as the camera moves); off
+screen costs nothing and is not drawn. The engine logs `N volume(s) covering S screen(s)` (at most once a second — the
+count follows the camera) and `, M cut by the fill budget` when it bites; `ARTLUX_VIEW3D_BEAM_SCREENS=x` sets the budget
+when measuring (0 = none).
 Diagnostics: `ARTLUX_VIEW3D_SHADOWS=0` lights the spots without shadow maps (what shadows cost — the plan's 📏
 note); `ARTLUX_VIEW3D_BEAMS=0` draws no haze volumes (the floor's light alone); `ARTLUX_VIEW3D_GB=clusters` shows
 spots per cluster as a heat map; `ARTLUX_VIEW3D_RENDER_SCALE=2` draws the scene at 2× the window (4K work from a

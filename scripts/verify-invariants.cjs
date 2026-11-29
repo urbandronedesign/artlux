@@ -3695,7 +3695,7 @@ check(
   'the beam cone diagram is uncapped lines',
   'Two representations, two costs, and the whole point is that they are not the same. The volumetric ' +
   'shell is FILL-RATE bound — 200 cones overlapping is 200 screenfuls of shaded pixels — so it is ' +
-  'hard-capped by MAX_BEAMS and only the brightest are drawn. The cone DIAGRAM (apex, beam angle, ' +
+  'held to a fill budget (BEAM_SCREENS, D4b) spent on the brightest. The cone DIAGRAM (apex, beam angle, ' +
   'optical axis, illumination boundary) is lines: a few hundred pixels whatever the throw, so every lit ' +
   'fixture gets one and no cap applies. Put the outline behind the volumetric cap and a rig of fifty ' +
   'heads silently stops showing where half of them are pointed, which is the one question the diagram ' +
@@ -3707,13 +3707,13 @@ check(
     const problems = [];
     if (!/lineBasicMaterial/.test(src)) problems.push(F + ' no longer draws the diagram with a lineBasicMaterial');
     if (/from '@react-three\/drei'/.test(src) && /<Line\b/.test(src)) problems.push(F + " uses drei's fat <Line>, which the node renderer rejects");
-    // The outline must be written BEFORE the MAX_BEAMS branch, or the cap silently applies to it too.
+    // The outline must be written BEFORE the budget's branch, or the budget silently applies to it too.
     const outline = src.indexOf('if (cones)');
     const cap = src.indexOf('if (!drawn.has(i))');
     if (outline < 0) problems.push(F + ' no longer builds the cone diagram');
-    else if (cap >= 0 && outline > cap) problems.push(F + ' builds the diagram AFTER the MAX_BEAMS cap — capped heads would lose their outline');
+    else if (cap >= 0 && outline > cap) problems.push(F + ' builds the diagram AFTER the beam budget — budgeted-out heads would lose their outline');
     // …and it must come off the fixture's own live parameters, not a constant.
-    if (!/halfAngle\(rm, st!\.zoomDeg\)/.test(src)) problems.push(F + ' no longer takes the beam angle from the fixture profile + its live zoom channel');
+    if (!/halfAngle\(rm, st!?\.zoomDeg\)/.test(src)) problems.push(F + ' no longer takes the beam angle from the fixture profile + its live zoom channel');
     return problems.length ? problems.join('; ') : null;
   },
 );
@@ -9472,12 +9472,18 @@ check(
     const L = 'engine/artlux-engine/src/lightpack.rs', T = 'engine/artlux-engine/src/runtime.rs';
     for (const f of [B, R, E, S, L, T]) if (!exists(f)) return `${f} is gone`;
     const b = read(B), r = read(R), e = read(E), s = read(S);
-    for (const k of ['BEAM_LENGTH', 'MAX_BEAMS', 'RING', 'RAYS', 'MAX_THROW', 'FLARE', 'RENDERED_THROW']) {
+    for (const k of ['BEAM_LENGTH', 'BEAM_SCREENS', 'RING', 'RAYS', 'MAX_THROW', 'FLARE', 'RENDERED_THROW']) {
       const ts = new RegExp('const ' + k + ' = ([0-9.]+);').exec(b), rs = new RegExp('const ' + k + ': [a-z0-9]+ = ([0-9.]+);').exec(r);
       if (!ts || !rs) { problems.push(`${k} not found in ${ts ? R : B}`); continue; }
       if (Number(ts[1]) !== Number(rs[1])) problems.push(`${k}: Beams.tsx ${ts[1]}, beams.rs ${rs[1]}`);
     }
     if (!/RENDERED_STRENGTH = 2\.2;/.test(b) || !read('engine/artlux-engine/src/view3d.rs').includes('mix(1.0, 2.2, solid)')) problems.push('the Rendered strength (2.2) no longer matches between Beams.tsx and view3d.rs');
+    // D4b: the volumes' budget is FILL — the same coverage (12 fan triangles clipped in clip space, w ≥ 1e-4, over
+    // NDC 4) and the same strict brightest-first run on both sides, so the editor and the engine draw the same beams.
+    // A head cap (the old MAX_BEAMS 48) must not come back on either side.
+    if (/MAX_BEAMS/.test(b) || /MAX_BEAMS/.test(r)) problems.push('a head cap (MAX_BEAMS) is back — the beams are budgeted by fill (BEAM_SCREENS)');
+    if (!/const FAN = 12;/.test(b) || !/const N: usize = 12;/.test(r) || !/w - 1e-4/.test(b) || !/v\[2\] - 1e-4/.test(r) || !/return total \/ 4;/.test(b) || !/total \/ 4\.0/.test(r)) problems.push('the beam coverage differs between Beams.tsx and beams.rs');
+    if (!/if \(spent > 0 && spent \+ cover > BEAM_SCREENS\) \{ full = true; continue; \}/.test(b) || !/if full \|\| \(spent > 0\.0 && spent \+ cover > budget\) \{ full = true;/.test(r)) problems.push('the budget is no longer a strict brightest-first run on both sides');
     // D4a-2: "t" down the beam is the cone's OWN z. On the node path three's InstanceNode overwrites positionLocal with
     // the instance-transformed position, so positionLocal there is the WORLD z — every beam cut by the plane z = 0 (the
     // wedge) and no falloff; the engine reads the cone's local z (i.local), the GLSL path vLocal = position.

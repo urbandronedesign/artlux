@@ -103,8 +103,9 @@ the spirit of Blender's rendered view. Use it to judge a look, not to judge cont
 **Colours are tone‑mapped** in Rendered, so they are not the exact values going to the wall: switch back
 (the same button or **Shift+Z** returns to the mode you were in) to judge a picture. Rendered works in
 **one view** and on the **WebGPU** renderer; in four views, or on the WebGL fallback, it draws as Shaded.
-In the editor's own 3D view the eight brightest heads cast real pools and shadows — on a bigger rig every
-beam still draws, the dimmer ones without a pool. The **engine's 3D window** (below) lights the room with
+In the editor's own 3D view the eight brightest heads cast real pools and shadows — on a bigger rig the
+beams still draw, the dimmer ones without a pool (brightest first, for as long as they fit the drawing budget: a
+rig of hundreds of narrow beams draws whole; a huge rig of wide washes filling the view drops its dimmest). The **engine's 3D window** (below) lights the room with
 **every** lit head, and up to **64** of them cast shadows — the brightest of those whose light you can see.
 
 ### Frame what you are working on
@@ -164,8 +165,10 @@ machine, not the project. If that screen is no longer connected, it opens at its
   beams veils the whole picture there too),
   and the same tone curve as the editor, so colours there are for looking, not for judging content), and the **cone outline** where the beam meets the floor. The heads selected in the editor
   get the whole outline — the beam's axis and its edges — so you can aim on the editor's channel strip and
-  watch the beam swing on the other screen. A head that is dark, or whose shutter is closed, throws nothing;
-  only the 48 brightest cones are drawn as haze, as in the editor.
+  watch the beam swing on the other screen. A head that is dark, or whose shutter is closed, throws nothing.
+  Haze cones are drawn brightest first for as long as they fit a drawing budget, the same one the editor uses:
+  a big rig of narrow beams is drawn whole, and only a huge rig of wide washes filling the view loses its
+  dimmest cones (their outline and the light on the floor stay).
 - **The projection preview comes with it.** Content on a venue model shows the way the editor shows it:
   a **screen named inside a Blender model** shows the picture you bound to it, a whole model shows its
   surface through its **Mesh UVs** or **projected** (from view or from a calibrated projector, with the

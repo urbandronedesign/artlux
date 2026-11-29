@@ -266,11 +266,14 @@ async function settle(fn, ms = 4000) {
     const cap = captureEngineWindow(shot);
     note(cap.startsWith('OK'), 'captured the engine window', cap);
 
-    await settle(() => /3D view beams:/.test(fs.readFileSync(logf, 'utf8')));
+    // The LATEST beam line: since D4b the count follows the camera (a cone off screen is not drawn), and the first
+    // line was written at the editor's camera, before the one above put the rig in frame (logged at most once a second).
+    const lastBeams = () => fs.readFileSync(logf, 'utf8').split(/\r?\n/).filter((l) => /3D view beams:/.test(l)).pop();
+    await settle(() => /\b5 volume\(s\)/.test(lastBeams() || ''));
     const lines = fs.readFileSync(logf, 'utf8').split(/\r?\n/);
-    const beamLine = lines.find((l) => /3D view beams:/.test(l));
+    const beamLine = lastBeams();
     console.log(`   engine: ${beamLine ? beamLine.replace(/^.*artlux-engine: /, '') : '(no beam line)'}`);
-    const m = beamLine && /(\d+) volume\(s\), (\d+) diagram segment\(s\)/.exec(beamLine);
+    const m = beamLine && /(\d+) volume\(s\)(?: covering [\d.]+ screen\(s\))?, (\d+) diagram segment\(s\)/.exec(beamLine);
     note(!!m && +m[1] === 5, 'five beam volumes — the dark head draws none', m ? `${m[1]}` : 'none');
     note(!!m && +m[2] === 5 * 32 + 1 + 8, 'the diagram: five rings, and the selected head\'s axis and edge rays', m ? `${m[2]} segments` : 'none');
     note(!lines.some((l) => /light bytes: differs/.test(l)), 'the engine\'s light bytes never differ from the app\'s');
@@ -494,7 +497,7 @@ async function settle(fn, ms = 4000) {
     const rl = fs.readFileSync(logf, 'utf8').split(/\r?\n/).filter((l) => /3D view beams:/.test(l));
     const last = rl[rl.length - 1] || '';
     console.log(`   engine: ${last.replace(/^.*artlux-engine: /, '')}`);
-    note(/5 volume\(s\), 0 diagram segment\(s\).*Rendered/.test(last), 'Rendered: five solid shafts, no diagram', last ? '' : 'no line');
+    note(/5 volume\(s\)(?: covering [\d.]+ screen\(s\))?, 0 diagram segment\(s\).*Rendered/.test(last), 'Rendered: five solid shafts, no diagram', last ? '' : 'no line');
     if (cap2.startsWith('OK')) {
       const img = PNG.sync.read(fs.readFileSync(shot2));
       let lit = 0;

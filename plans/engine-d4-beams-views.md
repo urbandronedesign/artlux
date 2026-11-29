@@ -1,6 +1,6 @@
 # D4 — beams for every head, the editor's glow, AO on real normals, four views (design, for the owner's review)
 
-**Status:** design, 2026-11-29 — **decided by the owner the same day** (below). D4a-1 pushed (`4e22509`); D4a-2 built (D4a-3 closed by it). Parent plan:
+**Status:** design, 2026-11-29 — **decided by the owner the same day** (below). D4a-1 pushed (`4e22509`); D4a-2 (`d6d1425`, D4a-3 closed by it) — D4a done; D4b built, the editor's cap lifted too. Parent plan:
 [engine-optimisation-and-deferred-3d.md](engine-optimisation-and-deferred-3d.md) §4.5 (D4 row: *AO on G-buffer
 normals; beams kept as additive cones but fed by the light list (no 48 cap — a fill-rate budget instead); LED /
 overlay passes after lighting; four-view layout (3d-workbench Phase 2 on the engine)* — exit: *`test:engine-ao`
@@ -153,3 +153,26 @@ D2 opened (a lit floor with no beam); D4c is small; D4d last — it is a feature
 > The Shaded look changes in the editor too (WebGPU): its (1 − t)² falloff used to reach 0 at world z = −1, so a beam
 > past it vanished; now it fades down its own 8 m, as the GLSL path and the engine always drew it.
 > Guarded (mutation-probed: positionLocal back).
+
+> **D4b built (2026-11-29) — beams by fill, not by head; the EDITOR's 48 cap lifted too** (owner, at "go": *"if possible
+> can we remove the 48 cap in the editor"* — reversing Question 4's answer). One rule, one number, both sides
+> (`beams.rs` `coverage` / `build`, `Beams.tsx` `coverage` / its useFrame): each lit head, brightest first, costs the
+> screen area its cone's 12 fan triangles rasterise — clipped in CLIP space against the four sides and the eye, so a
+> cone reaching past the camera costs what it covers (a first version that counted "a point behind the eye" as a
+> whole screen cut 300 washes to 12) — until **BEAM_SCREENS = 64** screens are spent; a strict brightest-first run (once
+> one does not fit none dimmer is drawn — else beams pop as the camera moves); off screen costs nothing and is not drawn.
+> **Measured** (engine, 4K = `bench.cjs --max --scale=2`, orbit, 300 heads, haze 0.6, Rendered): the old cap drew 48;
+> with no budget the 300 MAC 250 washes are ~266 volumes covering **~104 screens** (`gpu.forward` p50 1.47–1.74 ms),
+> 300 thin XS-1 beams ~260 covering **~10 screens** (0.23 ms) — drawn whole under the budget; at 64 the washes keep
+> their brightest 150–159 (`gpu.forward` 1.57 ms) and log *"107–119 cut by the fill budget (64 screens)"*. Why 64: the
+> editor's own old worst case (Beams.tsx: camera inside the rig, every cone covering the view once or twice) was 48
+> cones ≈ 64 screens — that worst case is held, every other view draws far more.
+> **The editor** (`E:/zaki/artlux-engine-test/D4/editor-fps.cjs`, packaged, window maximised, 1256 × 592 canvas,
+> Rendered and Shaded): 300 wide washes from outside and from INSIDE the rig, and 300 thin beams from across the room
+> (hundreds of beams visible) — **60 fps** in every case (vsync).
+> **The engine logs** the count with its cost — `N volume(s) covering S screen(s)` — at most once a second, since the count
+> now follows the camera; `ARTLUX_VIEW3D_BEAM_SCREENS` sets the budget when measuring (0 = none). test:engine-beams
+> reads the LATEST beam line (the first was written at the editor's camera, before the test framed the rig — 3 of 5
+> volumes in view). Unit tests: coverage (centred / off / half / larger than the screen / behind / half behind), the
+> budget (100 one-screen cones → the 64 brightest, 36 counted). Guarded: no head cap on either side, the same
+> coverage and the same strict run in both (mutation-probed: the run made non-strict).

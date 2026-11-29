@@ -1746,7 +1746,8 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
         }
         gpu.queue.write_buffer(slot.as_ref().unwrap(), 0, &bytes(data));
     };
-    let mut beams_logged = (0u32, 0u32, false);
+    let mut beams_logged = (0u32, 0u32, false, 0usize);
+    let mut beams_logged_at = std::time::Instant::now() - std::time::Duration::from_secs(2);
     // The floor numbers' glyph atlas, rasterised once (labels.rs), bound through an object group (its texture slot).
     let label_atlas = crate::labels::atlas();
     let label_bind = label_atlas.as_ref().map(|a| {
@@ -2010,7 +2011,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
             }).collect()),
             _ => None,
         };
-        let bf = scene.as_ref().map(|s| crate::beams::build(moved_lights.as_deref().unwrap_or(&s.lights), &beam_states, &s.look)).unwrap_or(crate::beams::Frame { cones: Vec::new(), lines: Vec::new() });
+        let bf = scene.as_ref().map(|s| crate::beams::build(moved_lights.as_deref().unwrap_or(&s.lights), &beam_states, &s.look, Some(&vp))).unwrap_or(crate::beams::Frame { cones: Vec::new(), lines: Vec::new(), capped: 0, screens: 0.0 });
         // The gizmo, at the anchor (moved with the drag), its held / hovered handle hot.
         let handle_verts = match scene.as_ref().and_then(|s| s.gizmo) {
             Some(mut g) => {
@@ -2147,11 +2148,15 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
         if !labels_logged && n_label_verts > 0 { labels_logged = true; eprintln!("artlux-engine: 3D view floor numbers: {} glyph(s)", n_label_verts / 6); }
         grow(&mut cone_inst, &bf.cones, "beam instances");
         grow(&mut beam_lines, &bf.lines, "beam lines");
-        // Logged on the first beams and again whenever the look or the count changes (a test reads it).
-        let beams_key = (n_cones, n_beam_verts, look.rendered);
-        if beams_key != beams_logged && (n_cones > 0 || n_beam_verts > 0) {
+        // Logged on the first beams and again whenever the look or the count changes (a test reads it) — at most once a
+        // second: since D4b the count follows the CAMERA (a cone off screen is not drawn), so an orbit changes it every
+        // frame. The budget biting is said, never silent: "N cut by the fill budget".
+        let beams_key = (n_cones, n_beam_verts, look.rendered, bf.capped);
+        if beams_key != beams_logged && (n_cones > 0 || n_beam_verts > 0) && beams_logged_at.elapsed().as_secs_f32() >= 1.0 {
             beams_logged = beams_key;
-            eprintln!("artlux-engine: 3D view beams: {} volume(s), {} diagram segment(s) (haze {}, {})", n_cones, n_beam_verts / 2, look.haze, if look.rendered { "Rendered" } else { "Shaded" });
+            beams_logged_at = std::time::Instant::now();
+            let cut = if bf.capped > 0 { format!(", {} cut by the fill budget ({} screens)", bf.capped, crate::beams::beam_screens()) } else { String::new() };
+            eprintln!("artlux-engine: 3D view beams: {} volume(s) covering {:.1} screen(s), {} diagram segment(s) (haze {}, {}){cut}", n_cones, bf.screens, n_beam_verts / 2, look.haze, if look.rendered { "Rendered" } else { "Shaded" });
         }
         gpu.queue.write_buffer(&cam_buf, 0, &bytes(&cu));
         if defer.is_some() {

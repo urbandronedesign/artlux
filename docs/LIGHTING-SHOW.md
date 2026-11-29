@@ -713,19 +713,22 @@ happened.
 
 ## The beam budget
 
-Two representations of the same beam, two completely different costs, and only one of them is capped.
+Two representations of the same beam, two completely different costs, and only one of them is budgeted.
 
 | | volumetric cone | cone diagram |
 |---|---|---|
 | what it is | an additive hollow shell — the haze the light passes through | lines: apex, edges, optical axis, illumination boundary |
 | cost | **fill rate.** A cone is metres across and drawn with depth writes off, so it shades every pixel it covers and they all overlap | a few hundred pixels, whatever the throw |
-| budget | hard-capped (`MAX_BEAMS`), spent on the brightest | none — every lit fixture gets one |
+| budget | **fill** (`BEAM_SCREENS` = 64 screens' worth of cone), spent on the brightest — the same rule in the editor and the engine's 3D window | none — every lit fixture gets one |
 | off switch | **Lighting ▸ Haze** = 0 | **Lighting ▸ Beam cones** |
 
 "One InstancedMesh means 200 beams cost one draw call" is the trap the cap exists to correct: draw calls
 were never the limit. The numbers in `Beams.tsx` were measured **on WebGL**, which is no longer the
 renderer the 3D scene defaults to; re-measured on WebGPU, 200 cones with the camera among them held
-**60 fps** (vsync) where WebGL had managed 10. Anyone tuning `MAX_BEAMS` should re-measure on the backend
+**60 fps** (vsync) where WebGL had managed 10. The head cap (48) became a fill budget in D4b
+(plans/engine-d4-beams-views.md): a cone off screen costs nothing, a narrow beam across the room a sliver, so a
+300-head rig of pencil beams seen from the house is drawn whole (~10 screens) while 300 wide washes keep their
+brightest ~150 (the engine logs *"N cut by the fill budget"*). Anyone tuning `BEAM_SCREENS` should re-measure on the backend
 they actually ship, and say which one — the intuition being corrected here has now been wrong twice, in
 opposite directions.
 

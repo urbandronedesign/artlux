@@ -3,8 +3,10 @@
 //!
 //! The editor draws two things per lit head, and so does this:
 //!   - THE VOLUME: an additive cone of haze from the lens — faint, gone by three-quarters of 8 m (Shaded), or the
-//!     Rendered look's solid shaft to the floor. Fill-rate bound, so only the MAX_BEAMS brightest are drawn
-//!     (Beams.tsx measured why; the cost was overdraw, never draw calls).
+//!     Rendered look's solid shaft to the floor. Fill-rate bound (Beams.tsx measured why; the cost was overdraw,
+//!     never draw calls) — so the brightest are drawn first until their estimated SCREEN COVERAGE spends a budget
+//!     of BEAM_SCREENS screens (D4b, plans/engine-d4-beams-views.md: it replaced a cap of 48 heads; a cone off
+//!     screen costs nothing and is not drawn, a narrow beam far away costs a sliver).
 //!   - THE DIAGRAM: the illumination boundary where the cone meets the floor (an ellipse on a tilted beam, each
 //!     rim ray intersected on its own), and for the heads being AIMED (the editor's selection) the optical axis
 //!     and eight edge rays. Lines, so every lit head gets one.
@@ -18,9 +20,17 @@ use crate::lightpack::Beam;
 use crate::view3d::{BeamLook, LightFix};
 use std::collections::HashMap;
 
-/// Beams.tsx BEAM_LENGTH / MAX_BEAMS / RING / RAYS / MAX_THROW / FLARE / RENDERED_THROW.
+/// Beams.tsx BEAM_LENGTH / BEAM_SCREENS / RING / RAYS / MAX_THROW / FLARE / RENDERED_THROW.
 const BEAM_LENGTH: f32 = 8.0;
-pub const MAX_BEAMS: usize = 48;
+/// D4b — the volumes' FILL-RATE budget, in screens: the brightest lit heads are drawn until the screen area their
+/// cones cover (both shells — the volume is double-sided) adds up to this many whole views. The brightest is always
+/// drawn. Owner 2026-11-29: a budget by coverage, logged when it bites, in place of the 48-head cap.
+pub const BEAM_SCREENS: f32 = 64.0;
+/// The budget in force: BEAM_SCREENS, or ARTLUX_VIEW3D_BEAM_SCREENS when measuring (0 = no budget — every lit head).
+pub fn beam_screens() -> f32 {
+    static V: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
+    *V.get_or_init(|| std::env::var("ARTLUX_VIEW3D_BEAM_SCREENS").ok().and_then(|v| v.parse::<f32>().ok()).map(|v| if v <= 0.0 { f32::INFINITY } else { v }).unwrap_or(BEAM_SCREENS))
+}
 const RING: usize = 32;
 const RAYS: usize = 8;
 const MAX_THROW: f32 = 25.0;
@@ -32,7 +42,59 @@ pub const CONE_FLOATS: usize = 20;
 /// Per line vertex: x y z r g b a — the overlay line layout.
 pub const LINE_FLOATS: usize = 7;
 
-pub struct Frame { pub cones: Vec<f32>, pub lines: Vec<f32> }
+/// `capped`: lit heads in view whose volume the budget left out this frame (0 = every one drawn).
+/// `screens`: what the drawn volumes cost, in screens (coverage); logged with the count.
+pub struct Frame { pub cones: Vec<f32>, pub lines: Vec<f32>, pub capped: usize, pub screens: f32 }
+
+/// D4b — what a cone's volume COSTS to draw, in screens: the area its shell's triangles rasterise (both shells — the
+/// volume is double-sided, every triangle is drawn whichever way it faces), apex `p`, turned by `aim`, opening to
+/// `radius` at `len` down −Z, through `vp` (column-major). Each fan triangle is clipped in CLIP space against the
+/// four sides and the eye (w > 0) — so a cone reaching past the camera costs what it really covers, not a guess —
+/// then its area summed over the screen's (NDC 4). A cone seen from the side costs about twice its silhouette.
+pub fn coverage(vp: &[f32; 16], p: [f32; 3], aim: [f32; 4], radius: f32, len: f32) -> f32 {
+    const N: usize = 12;
+    let clip = |w: [f32; 3]| -> [f32; 3] {
+        let c = |r: usize| vp[r] * w[0] + vp[4 + r] * w[1] + vp[8 + r] * w[2] + vp[12 + r];
+        [c(0), c(1), c(3)]
+    };
+    let apex = clip(p);
+    let ring: Vec<[f32; 3]> = (0..N).map(|i| {
+        let a = i as f32 / N as f32 * std::f32::consts::TAU;
+        let d = qrot(aim, [a.cos() * radius, a.sin() * radius, -len]);
+        clip([p[0] + d[0], p[1] + d[1], p[2] + d[2]])
+    }).collect();
+    // The inside of each clip plane, as a signed distance in clip space (x, y, w): the four sides, and w ≥ ε.
+    let planes: [fn([f32; 3]) -> f32; 5] = [|v| v[2] - v[0], |v| v[2] + v[0], |v| v[2] - v[1], |v| v[2] + v[1], |v| v[2] - 1e-4];
+    let mut total = 0.0f32;
+    let mut poly: Vec<[f32; 3]> = Vec::with_capacity(12);
+    let mut out: Vec<[f32; 3]> = Vec::with_capacity(12);
+    for i in 0..N {
+        poly.clear();
+        poly.extend_from_slice(&[apex, ring[i], ring[(i + 1) % N]]);
+        for d in planes {
+            out.clear();
+            for k in 0..poly.len() {
+                let (a, b) = (poly[k], poly[(k + 1) % poly.len()]);
+                let (da, db) = (d(a), d(b));
+                if da >= 0.0 { out.push(a); }
+                if (da >= 0.0) != (db >= 0.0) {
+                    let t = da / (da - db);
+                    out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]);
+                }
+            }
+            std::mem::swap(&mut poly, &mut out);
+            if poly.len() < 3 { break; }
+        }
+        if poly.len() < 3 { continue; }
+        let mut area = 0.0;
+        for k in 0..poly.len() {
+            let (a, b) = (poly[k], poly[(k + 1) % poly.len()]);
+            area += (a[0] / a[2]) * (b[1] / b[2]) - (b[0] / b[2]) * (a[1] / a[2]);
+        }
+        total += area.abs() / 2.0;
+    }
+    total / 4.0
+}
 
 type Q = [f32; 4];
 fn qmul(a: Q, b: Q) -> Q {
@@ -64,20 +126,35 @@ fn compose(p: [f32; 3], q: Q, s: [f32; 3]) -> [f32; 16] {
 }
 fn normalize(v: [f32; 3]) -> [f32; 3] { let l = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt(); if l > 0.0 { v.map(|x| x / l) } else { v } }
 
-/// Beams.tsx useFrame, for one frame of resolved states.
-pub fn build(lights: &[LightFix], states: &HashMap<String, Beam>, look: &BeamLook) -> Frame {
+/// Beams.tsx useFrame, for one frame of resolved states, seen through `vp` (the view-projection — the budget is spent
+/// on what THIS view covers; `None` draws every lit head, as a test with no camera wants).
+pub fn build(lights: &[LightFix], states: &HashMap<String, Beam>, look: &BeamLook, vp: Option<&[f32; 16]>) -> Frame {
     let deg = std::f32::consts::PI / 180.0;
     fn lit<'a>(l: &'a LightFix, states: &'a HashMap<String, Beam>) -> Option<(&'a crate::view3d::BeamFix, &'a Beam)> {
         let b = l.beam.as_ref()?;
         let st = states.get(&l.id)?;
         (!st.blackout && st.intensity > 0.001).then_some((b, st))
     }
-    // The fill-rate budget: the MAX_BEAMS brightest volumes (a stable sort, as Array.prototype.sort is).
+    // The fill-rate budget (D4b): the brightest volumes first (a stable sort, as Array.prototype.sort is), each spending
+    // the screen its two shells cover, until BEAM_SCREENS are spent. Off screen costs nothing and is not drawn.
     // (Each head's intensity looked up ONCE, not twice per comparison — O1-7.)
     let mut order: Vec<(usize, f64)> = (0..lights.len()).filter_map(|i| lit(&lights[i], states).map(|(_, st)| (i, st.intensity))).collect();
     order.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
-    order.truncate(MAX_BEAMS);
-    let drawn: std::collections::HashSet<usize> = order.into_iter().map(|o| o.0).collect();
+    let mut drawn = std::collections::HashSet::new();
+    let (mut spent, mut capped, mut full, budget) = (0.0f32, 0usize, false, beam_screens());
+    for (i, _) in order {
+        let Some(vp) = vp else { drawn.insert(i); continue };
+        let (b, st) = lit(&lights[i], states).expect("ordered from the lit heads");
+        let (aim, half) = aim_of(b, st);
+        let len = volume_len(look, b.apex, qrot(aim, [0.0, 0.0, -1.0]));
+        let cover = coverage(vp, b.apex, aim, len * (half * deg).tan(), len);
+        if cover <= 0.0 { continue; }
+        // Once one does not fit, none dimmer is drawn (a strict brightest-first run): letting a smaller, dimmer cone
+        // slip into the space left would make beams pop in and out as the camera moves.
+        if full || (spent > 0.0 && spent + cover > budget) { full = true; capped += 1; continue; }
+        spent += cover;
+        drawn.insert(i);
+    }
 
     let mut cones = Vec::new();
     let mut lines = Vec::new();
@@ -86,13 +163,8 @@ pub fn build(lights: &[LightFix], states: &HashMap<String, Beam>, look: &BeamLoo
     };
     for (i, l) in lights.iter().enumerate() {
         let Some((b, st)) = lit(l, states) else { continue };
-        let q = b.q;
-        let qp = qaxis([0.0, 1.0, 0.0], (st.pan as f32 - b.pan_mid) * deg);
-        let qt = qaxis([1.0, 0.0, 0.0], (st.tilt as f32 - b.tilt_mid) * deg);
-        let aim = qmul(qmul(q, qp), qt);
+        let (aim, half) = aim_of(b, st);
         let p = b.apex;
-        // profileRig.halfAngle: a live zoom channel overrides the fixed lens.
-        let half = match st.zoom { Some(z) if z > 0.0 => (z as f32 / 2.0).max(0.5), _ => b.lens_half };
         let tan_h = (half * deg).tan();
         let reach = |dir: [f32; 3], limit: f32| -> f32 {
             if dir[1] < -1e-4 && p[1] > 0.0 { let t = p[1] / -dir[1]; if t > 0.0 { return t.min(limit); } }
@@ -124,13 +196,27 @@ pub fn build(lights: &[LightFix], states: &HashMap<String, Beam>, look: &BeamLoo
         }
 
         if !drawn.contains(&i) { continue; }
-        let len = if look.rendered { if axis[1] < -1e-4 && p[1] > 0.0 { (p[1] / -axis[1]).min(RENDERED_THROW) } else { RENDERED_THROW } } else { BEAM_LENGTH };
+        let len = volume_len(look, p, axis);
         let radius = len * tan_h;
         cones.extend_from_slice(&compose(p, aim, [radius, radius, len]));
         let k = st.intensity as f32;
         cones.extend_from_slice(&[st.r as f32 * k, st.g as f32 * k, st.b as f32 * k, 0.0]);
     }
-    Frame { cones, lines }
+    Frame { cones, lines, capped, screens: spent }
+}
+
+/// A head's aim (its base rotation, panned then tilted) and its beam's half-angle (profileRig.halfAngle: a live zoom
+/// channel overrides the fixed lens).
+fn aim_of(b: &crate::view3d::BeamFix, st: &Beam) -> ([f32; 4], f32) {
+    let deg = std::f32::consts::PI / 180.0;
+    let qp = qaxis([0.0, 1.0, 0.0], (st.pan as f32 - b.pan_mid) * deg);
+    let qt = qaxis([1.0, 0.0, 0.0], (st.tilt as f32 - b.tilt_mid) * deg);
+    let half = match st.zoom { Some(z) if z > 0.0 => (z as f32 / 2.0).max(0.5), _ => b.lens_half };
+    (qmul(qmul(b.q, qp), qt), half)
+}
+/// The volume's length: Rendered runs to the floor along the axis (or RENDERED_THROW), Shaded is BEAM_LENGTH.
+fn volume_len(look: &BeamLook, p: [f32; 3], axis: [f32; 3]) -> f32 {
+    if look.rendered { if axis[1] < -1e-4 && p[1] > 0.0 { (p[1] / -axis[1]).min(RENDERED_THROW) } else { RENDERED_THROW } } else { BEAM_LENGTH }
 }
 
 /// E4b — THE HEADS AS REAL LIGHTS (the editor's MoverLights.tsx): the MAX_SPOTS brightest lit heads, each a three.js
@@ -200,7 +286,7 @@ mod tests {
         // Base rotation identity aims −Z; tilt −90° about X turns −Z to −Y (straight down).
         let l = light("a", [0.0, 5.0, 0.0]);
         let st = Beam { intensity: 1.0, r: 1.0, g: 0.0, b: 0.0, pan: 0.0, tilt: -90.0, zoom: None, blackout: false };
-        let f = build(&[l], &HashMap::from([("a".to_string(), st)]), &BeamLook::default());
+        let f = build(&[l], &HashMap::from([("a".to_string(), st)]), &BeamLook::default(), None);
         assert_eq!(f.cones.len(), CONE_FLOATS);
         // 32 ring segments, two vertices each.
         assert_eq!(f.lines.len(), RING * 2 * LINE_FLOATS);
@@ -218,12 +304,51 @@ mod tests {
             lights.push(light(&id, [i as f32, 5.0, 0.0]));
             st.insert(id, Beam { intensity: i as f64 / 60.0, r: 1.0, g: 1.0, b: 1.0, pan: 0.0, tilt: 0.0, zoom: None, blackout: i == 59 });
         }
-        let f = build(&lights, &st, &BeamLook { cones: false, ..Default::default() });
-        assert_eq!(f.cones.len() / CONE_FLOATS, MAX_BEAMS);
+        // No view: every lit head (h59 is blacked out, h0 is at 0 — 58 lit).
+        let f = build(&lights, &st, &BeamLook { cones: false, ..Default::default() }, None);
+        assert_eq!(f.cones.len() / CONE_FLOATS, 58);
+        assert_eq!(f.capped, 0);
         assert!(f.lines.is_empty());
-        // h59 is blacked out, h0 is at 0: the dimmest kept is h11 (58 lit, the 48 brightest are h11..h58).
+        // D4b — through a view where every cone fills the screen exactly once (an identity view-projection: NDC = world
+        // x / y; 100 heads at the origin, 60° half-angle — a disc far past the screen, its fan tiling it once): each costs
+        // 1 screen, so the 64 brightest are drawn (BEAM_SCREENS) and the other 36 counted.
+        let mut lights = Vec::new();
+        let mut st = HashMap::new();
+        for i in 0..100 {
+            let id = format!("w{i}");
+            let mut l = light(&id, [0.0, 0.0, 0.0]);
+            l.beam.as_mut().unwrap().lens_half = 60.0;
+            lights.push(l);
+            st.insert(id, Beam { intensity: (i + 1) as f64 / 100.0, r: 1.0, g: 1.0, b: 1.0, pan: 0.0, tilt: 0.0, zoom: None, blackout: false });
+        }
+        let f = build(&lights, &st, &BeamLook { cones: false, ..Default::default() }, Some(&IDENTITY));
+        let n = f.cones.len() / CONE_FLOATS;
+        assert_eq!(n, BEAM_SCREENS as usize);
+        assert!((f.screens - BEAM_SCREENS).abs() < 1e-2, "{}", f.screens);
+        assert_eq!(f.capped, 100 - n);
         let min_tint = f.cones.chunks_exact(CONE_FLOATS).map(|c| c[16]).fold(f32::MAX, f32::min);
-        assert!((min_tint - 11.0 / 60.0).abs() < 1e-6, "{min_tint}");
+        assert!((min_tint - (101 - n) as f32 / 100.0).abs() < 1e-6, "{min_tint}");
+    }
+    const IDENTITY: [f32; 16] = [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0];
+    #[test]
+    fn coverage_is_the_cone_s_share_of_the_screen() {
+        let id = [0.0, 0.0, 0.0, 1.0];
+        // Apex at the centre, a unit disc at its base: the 12-gon's area (3) over the screen's (4).
+        assert!((coverage(&IDENTITY, [0.0, 0.0, 0.0], id, 1.0, 1.0) - 0.75).abs() < 1e-4);
+        // Wholly off screen: nothing.
+        assert_eq!(coverage(&IDENTITY, [5.0, 5.0, 0.0], id, 1.0, 1.0), 0.0);
+        // Half on: the disc centred on the right edge — half the 12-gon.
+        assert!((coverage(&IDENTITY, [1.0, 0.0, 0.0], id, 0.5, 1.0) - 0.75 * 0.25 / 2.0).abs() < 1e-4);
+        // Larger than the screen: the whole screen, never more.
+        assert!((coverage(&IDENTITY, [0.0, 0.0, 0.0], id, 10.0, 1.0) - 1.0).abs() < 1e-4);
+        // Wholly behind the eye (w < 0 everywhere): nothing is drawn.
+        let mut behind = IDENTITY; behind[15] = -1.0;
+        assert_eq!(coverage(&behind, [0.0, 0.0, 0.0], id, 1.0, 1.0), 0.0);
+        // Half behind: w = −z here, the apex at z = +0.5 (behind), the base at z = −0.5 (in front) — only what is in
+        // front of the eye counts, and it is finite.
+        let persp = [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, -1.0, 0.0, 0.0, 0.0, 0.0];
+        let c = coverage(&persp, [0.0, 0.0, 0.5], id, 0.2, 1.0);
+        assert!(c > 0.0 && c <= 1.0 + 1e-4, "{c}");
     }
 }
 
