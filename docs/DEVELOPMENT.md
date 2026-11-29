@@ -194,7 +194,10 @@ with, so its shadow trails, never breaks). Stats: `v.shadow.map` counts maps dra
 backlog. `node scripts/test-engine-many-shadows.cjs --packaged <exe>` — 24 heads each over a box, all 24 shadowed.
 glTF faces and cut-outs (D3b-1): `doubleSided` false culls back faces in the view and draws the shadow from the back
 faces (three's `_shadowSide`), turned over for a mirrored placement; `alphaMode` MASK cuts out below `alphaCutoff`
-in the view and the shadow; BLEND casts no shadow. `node scripts/test-engine-faces.cjs --packaged <exe>`.
+in the view and the shadow; BLEND casts no shadow. Glass (D3b-2): BLEND meshes stay out of the opaque pass (the
+G-buffer) and are drawn after it — far to near by placement, double-sided panes back faces then front, alpha-blended
+with no depth write, lit through the frame's cluster lists (`cluster_index`, shared with the lighting pass) or, on the
+forward fallback, its 8. `node scripts/test-engine-faces.cjs --packaged <exe> [--forward]`.
 Diagnostics: `ARTLUX_VIEW3D_SHADOWS=0` lights the spots without shadow maps (what shadows cost — the plan's 📏
 note); `ARTLUX_VIEW3D_BEAMS=0` draws no haze volumes (the floor's light alone); `ARTLUX_VIEW3D_GB=clusters` shows
 spots per cluster as a heat map; `ARTLUX_VIEW3D_RENDER_SCALE=2` draws the scene at 2× the window (4K work from a

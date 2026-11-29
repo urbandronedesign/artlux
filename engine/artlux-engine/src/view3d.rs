@@ -559,7 +559,7 @@ pub(crate) fn load_glb(path: &str) -> Result<CpuGlb, String> {
 // D1 (plans/engine-optimisation-and-deferred-3d.md §4.5): the scene shader is three texts — the head, the LIGHTS
 // (spots, shadows, the surface's shading) and the tail — so the deferred lighting pass (`deferred_wgsl`) shades with
 // the SAME text the forward pass does, not a copy that drifts.
-fn scene_wgsl() -> String { format!("{CAM_WGSL}{SHADER_HEAD}{LIGHTS_WGSL}{SHADER_TAIL}") }
+fn scene_wgsl() -> String { format!("{CAM_WGSL}{SHADER_HEAD}{LIGHTS_WGSL}{CLUSTER_WGSL}{SHADER_TAIL}") }
 const CAM_WGSL: &str = r#"
 struct Cam { vp: mat4x4<f32>, eye: vec4<f32>, px: vec4<f32> };   // px.x = world units per pixel at 1 m; px.y = haze, px.z = 1 for the Rendered look; eye.w × px.w = the viewport in pixels
 @group(0) @binding(0) var<uniform> cam: Cam;
@@ -601,7 +601,8 @@ const LIGHTS_WGSL: &str = r#"
 struct Spot { pos: vec4<f32>, dir: vec4<f32>, color: vec4<f32>, cone: vec4<f32> };
 // n.x: spots in use; n.y: 1 = Rendered (a dark room); n.z: 1 = the spots cast SHADOWS (Rendered); n.w: how many have a
 // shadow map. WHICH ones is each spot's own cone.z (D3a-1): its slot in `shadows` + 1, 0 for none.
-struct Lights { n: vec4<f32> };
+// m.x (D3b-2): 1 when this frame's cluster lists are built (deferred Rendered) — the glass reads them then.
+struct Lights { n: vec4<f32>, m: vec4<f32> };
 @group(3) @binding(0) var<uniform> lights: Lights;
 // D3a-1 — THE SHADOW ATLAS (plans/engine-d3-shadows.md): one depth texture cut into tiles; a slot is the light's
 // shadow camera (three's SpotLightShadow) and its tile in atlas uv — (u0, v0, size, one texel).
@@ -818,7 +819,7 @@ const SHADER_TAIL: &str = r#"
 // A mesh fragment's MATERIAL — its colour after texture and projected content, its normal, whether it is unlit (a
 // picture: shown as sent), and (D2b-1) MeshStandardMaterial's metalness, roughness and emitted light. fs_mesh shades
 // it in place; fs_gbuf (D1) writes it to the G-buffer for fs_light.
-struct Mat { base: vec3<f32>, n: vec3<f32>, unlit: bool, metal: f32, rough: f32, emis: vec3<f32> };
+struct Mat { base: vec3<f32>, n: vec3<f32>, unlit: bool, metal: f32, rough: f32, emis: vec3<f32>, alpha: f32 };
 // three's getRoughness (nodes/functions/material/getRoughness.js): never under 0.0525 (a 256 cube map's base mip),
 // plus getGeometryRoughness — how fast the normal turns across the pixel — capped at 1. Three differentiates the
 // VIEW-space normal; this is the world-space one (no view matrix in Cam): the same length, a per-axis maximum that can
@@ -865,7 +866,7 @@ fn material(i: VOut, front: bool) -> Mat {
   base = vec4<f32>(base.rgb * vis, base.a);
   // D3b-1: a MASK material (GLTFLoader's alphaTest) is cut out where its alpha (factor × map) is under the cutoff.
   if (obj.pbr.z > 0.0 && base.a < obj.pbr.z) { discard; }
-  return Mat(base.rgb, facing(i.n, front), obj.flags.y > 0.5, obj.pbr.x * tmr.b, rough, obj.emi.rgb * to_linear(tem.rgb));
+  return Mat(base.rgb, facing(i.n, front), obj.flags.y > 0.5, obj.pbr.x * tmr.b, rough, obj.emi.rgb * to_linear(tem.rgb), base.a);
 }
 // The normal towards the viewer's side (a double-sided surface seen from behind is lit on that side).
 fn facing(n0: vec3<f32>, front: bool) -> vec3<f32> {
@@ -894,7 +895,7 @@ struct HOut { @builtin(position) pos: vec4<f32>, @location(0) n: vec3<f32>, @loc
   return o;
 }
 // The editor's mover body (MoverBodies.tsx): MeshStandardMaterial roughness 0.7, metalness 0.15.
-fn house_mat(i: HOut, front: bool) -> Mat { return Mat(i.c, facing(i.n, front), false, 0.15, rough_of(0.7, normalize(i.n)), vec3<f32>(0.0)); }
+fn house_mat(i: HOut, front: bool) -> Mat { return Mat(i.c, facing(i.n, front), false, 0.15, rough_of(0.7, normalize(i.n)), vec3<f32>(0.0), 1.0); }
 @fragment fn fs_house(i: HOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
   return shade(house_mat(i, front), i.w);
 }
@@ -904,6 +905,25 @@ fn house_mat(i: HOut, front: bool) -> Mat { return Mat(i.c, facing(i.n, front), 
 // rebuilt from the depth.
 struct GBOut { @location(0) albedo: vec4<f32>, @location(1) normal: vec4<f32>, @location(2) emis: vec4<f32> };
 @fragment fn fs_gbuf(i: VOut, @builtin(front_facing) front: bool) -> GBOut { return gbuf(material(i, front)); }
+// D3b-2 — GLASS (glTF BLEND: GLTFLoader's transparent, no depth write): drawn after the opaque scene, far to near, lit
+// as MeshStandard with the SAME lights — the frame's cluster lists when the frame is deferred (every head), the
+// forward loop's 8 otherwise — and blended over what is behind it by its alpha (three's NormalBlending).
+@group(3) @binding(8) var<uniform> gclu: Clu;
+@group(3) @binding(9) var<storage, read> gccount: array<u32>;
+@group(3) @binding(10) var<storage, read> gcidx: array<u32>;
+@fragment fn fs_glass(i: VOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
+  let m = material(i, front);
+  if (m.unlit) { return vec4<f32>(m.base, m.alpha); }
+  let s = Surf(m.base, m.n, normalize(cam.eye.xyz - i.w), m.metal, m.rough);
+  var sum = vec3<f32>(0.0);
+  if (lights.m.x > 0.5) {
+    let c = cluster_index(gclu, i.pos.xy, i.w);
+    for (var k = 0u; k < gccount[c]; k = k + 1u) { sum = sum + one_spot(gcidx[c * CMAX + k], i.w, s); }
+  } else {
+    sum = spot_light(i.w, s);
+  }
+  return vec4<f32>(lit_from(s, sum) + m.emis, m.alpha);
+}
 @fragment fn fs_house_gbuf(i: HOut, @builtin(front_facing) front: bool) -> GBOut { return gbuf(house_mat(i, front)); }
 fn gbuf(m: Mat) -> GBOut {
   var o: GBOut;
@@ -1082,6 +1102,15 @@ const CMAX: u32 = 128u;   // spots per cluster; past it the brightest CMAX are k
 // view: world → view; inv_proj: clip → view; zi: near, far, ln(far / near), debug (1 = the cluster heat map);
 // dim: the target's width, height in pixels, the spots in use.
 struct Clu { view: mat4x4<f32>, inv_proj: mat4x4<f32>, zi: vec4<f32>, dim: vec4<f32> };
+// The cluster of a pixel at `px` (pixels, top-left origin) whose surface is at world `w` — ONE text for the lighting
+// pass and (D3b-2) the glass drawn forward over it.
+fn cluster_index(c: Clu, px: vec2<f32>, w: vec3<f32>) -> u32 {
+  let vz = max(-(c.view * vec4<f32>(w, 1.0)).z, c.zi.x);
+  let z = min(u32(max(log(vz / c.zi.x) / c.zi.z * f32(CZ), 0.0)), CZ - 1u);
+  let x = min(u32(px.x / c.dim.x * f32(CX)), CX - 1u);
+  let y = min(u32(px.y / c.dim.y * f32(CY)), CY - 1u);
+  return (z * CY + y) * CX + x;
+}
 "#;
 const CLUSTER_CS_WGSL: &str = r#"
 // The same layout as LIGHTS_WGSL's Spot (pos + range, dir + decay, colour, cone cosines).
@@ -1151,14 +1180,7 @@ const LIGHT_PASS_WGSL: &str = r#"
 @group(1) @binding(5) var<uniform> clu: Clu;
 @group(1) @binding(6) var<storage, read> ccount: array<u32>;
 @group(1) @binding(7) var<storage, read> cidx: array<u32>;
-// The cluster of a pixel at `px` (pixels, top-left origin) whose surface is at world `w`.
-fn cluster_of(px: vec2<f32>, w: vec3<f32>) -> u32 {
-  let vz = max(-(clu.view * vec4<f32>(w, 1.0)).z, clu.zi.x);
-  let z = min(u32(max(log(vz / clu.zi.x) / clu.zi.z * f32(CZ), 0.0)), CZ - 1u);
-  let x = min(u32(px.x / clu.dim.x * f32(CX)), CX - 1u);
-  let y = min(u32(px.y / clu.dim.y * f32(CY)), CY - 1u);
-  return (z * CY + y) * CX + x;
-}
+fn cluster_of(px: vec2<f32>, w: vec3<f32>) -> u32 { return cluster_index(clu, px, w); }
 @vertex fn vs_full(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
   let xy = vec2<f32>(f32((i << 1u) & 2u), f32(i & 2u));
   return vec4<f32>(xy * 2.0 - 1.0, 0.0, 1.0);
@@ -1199,7 +1221,8 @@ struct GpuGlb { prims: Vec<GpuPrim>, texs: Vec<wgpu::TextureView>, _held: (Arc<c
 /// uniform buffer, so both drew wherever the last one was written.
 /// D3b-1: `cull` — which faces this placement draws (CULL_* index) in the view and in a shadow map, and whether it is a
 /// MASK (cut out below its cutoff, in both) or BLEND (no shadow) material.
-struct PrimInst { ub: wgpu::Buffer, bind: wgpu::BindGroup, key: (i32, u64), cull: (usize, usize), mask: bool, blend: bool }
+/// `at` (D3b-2): its world position — what three sorts transparent objects by.
+struct PrimInst { ub: wgpu::Buffer, bind: wgpu::BindGroup, key: (i32, u64), cull: (usize, usize), mask: bool, blend: bool, at: [f32; 3] }
 struct PlaneGpu { ub: wgpu::Buffer, bind: wgpu::BindGroup, pic_gen: u64 }
 /// A projected source's depth map (one per model that projects with occlusion on).
 struct DepthMap { view: wgpu::TextureView, bind: wgpu::BindGroup, _cam: wgpu::Buffer, cam_bind: wgpu::BindGroup, depth: wgpu::TextureView, key: String }
@@ -1373,13 +1396,17 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
         // D2b-2: three's DFG lookup and its linear, clamped sampler.
         wgpu::BindGroupLayoutEntry { binding: 4, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: true }, view_dimension: wgpu::TextureViewDimension::D2, multisampled: false }, count: None },
         wgpu::BindGroupLayoutEntry { binding: 5, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering), count: None },
+        // D3b-2: the frame's cluster grid and lists, for the glass lit forward over the deferred frame.
+        wgpu::BindGroupLayoutEntry { binding: 8, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Uniform, has_dynamic_offset: false, min_binding_size: None }, count: None },
+        wgpu::BindGroupLayoutEntry { binding: 9, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Storage { read_only: true }, has_dynamic_offset: false, min_binding_size: None }, count: None },
+        wgpu::BindGroupLayoutEntry { binding: 10, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Storage { read_only: true }, has_dynamic_offset: false, min_binding_size: None }, count: None },
         // D3a-1: the shadow slots (camera + tile).
         wgpu::BindGroupLayoutEntry { binding: 7, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Storage { read_only: true }, has_dynamic_offset: false, min_binding_size: None }, count: None },
         // D2b-3: the environment's cube-UV atlas.
         wgpu::BindGroupLayoutEntry { binding: 6, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: true }, view_dimension: wgpu::TextureViewDimension::D2, multisampled: false }, count: None },
     ] });
     // n (4) — D2a-1: the spots in their own storage buffer (MAX_LIGHTS × 16); D3a-1: the shadow slots in theirs.
-    let light_buf = d.create_buffer(&wgpu::BufferDescriptor { label: Some("lights"), size: 16, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
+    let light_buf = d.create_buffer(&wgpu::BufferDescriptor { label: Some("lights"), size: 32, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
     let shadow_buf = d.create_buffer(&wgpu::BufferDescriptor { label: Some("shadow slots"), size: (SHADOW_SLOTS * SHADOW_FLOATS * 4) as u64, usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
     let spot_buf = d.create_buffer(&wgpu::BufferDescriptor { label: Some("spots"), size: (crate::beams::MAX_LIGHTS * crate::beams::SPOT_FLOATS * 4) as u64, usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
     // E4b: the spots' shadow maps, and a camera per spot. D3a-1: ONE atlas, ATLAS² — each map a tile of it.
@@ -1397,6 +1424,9 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
     let dfg_view = dfg_tex.create_view(&Default::default());
     let dfg_samp = d.create_sampler(&wgpu::SamplerDescriptor { mag_filter: wgpu::FilterMode::Linear, min_filter: wgpu::FilterMode::Linear,
         address_mode_u: wgpu::AddressMode::ClampToEdge, address_mode_v: wgpu::AddressMode::ClampToEdge, ..Default::default() });
+    let clu_buf = d.create_buffer(&wgpu::BufferDescriptor { label: Some("clusters"), size: 160, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
+    let ccount_buf = d.create_buffer(&wgpu::BufferDescriptor { label: Some("cluster counts"), size: CL_N as u64 * 4, usage: wgpu::BufferUsages::STORAGE, mapped_at_creation: false });
+    let cidx_buf = d.create_buffer(&wgpu::BufferDescriptor { label: Some("cluster lights"), size: (CL_N * CL_MAX) as u64 * 4, usage: wgpu::BufferUsages::STORAGE, mapped_at_creation: false });
     let env_view = room_env(&gpu).create_view(&Default::default());
     let light_bind = d.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: &light_layout, entries: &[
         wgpu::BindGroupEntry { binding: 0, resource: light_buf.as_entire_binding() },
@@ -1407,6 +1437,9 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
         wgpu::BindGroupEntry { binding: 5, resource: wgpu::BindingResource::Sampler(&dfg_samp) },
         wgpu::BindGroupEntry { binding: 6, resource: wgpu::BindingResource::TextureView(&env_view) },
         wgpu::BindGroupEntry { binding: 7, resource: shadow_buf.as_entire_binding() },
+        wgpu::BindGroupEntry { binding: 8, resource: clu_buf.as_entire_binding() },
+        wgpu::BindGroupEntry { binding: 9, resource: ccount_buf.as_entire_binding() },
+        wgpu::BindGroupEntry { binding: 10, resource: cidx_buf.as_entire_binding() },
     ] });
     let shadow_cams: Vec<(wgpu::Buffer, wgpu::BindGroup)> = (0..SHADOW_SLOTS).map(|_| {
         let b = d.create_buffer(&wgpu::BufferDescriptor { label: Some("spot cam"), size: 96, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
@@ -1519,6 +1552,21 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
         primitive: wgpu::PrimitiveState { cull_mode: cull_face(c), ..Default::default() },
         depth_stencil: ds(true), multisample: ms1, multiview_mask: None, cache: None,
     }));
+    // D3b-2: the glass — GLTFLoader's transparent material: NormalBlending (src alpha, one minus src alpha), depth
+    // tested against the opaque scene, never written (depthWrite false). Three faces variants; MSAA (forward fallback)
+    // and single-sample (the deferred frame's forward pass).
+    let mk_glass = |ms: wgpu::MultisampleState| -> [wgpu::RenderPipeline; 3] { std::array::from_fn(|c| d.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: Some("glass"), layout: Some(&mesh_pl),
+        vertex: wgpu::VertexState { module: &module, entry_point: Some("vs_mesh"), compilation_options: Default::default(), buffers: &[Some(wgpu::VertexBufferLayout {
+            array_stride: 32, step_mode: wgpu::VertexStepMode::Vertex,
+            attributes: &wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x3, 2 => Float32x2] })] },
+        fragment: Some(wgpu::FragmentState { module: &module, entry_point: Some("fs_glass"), targets: &[Some(wgpu::ColorTargetState {
+            format, blend: Some(wgpu::BlendState::ALPHA_BLENDING), write_mask: wgpu::ColorWrites::ALL })], compilation_options: Default::default() }),
+        primitive: wgpu::PrimitiveState { cull_mode: cull_face(c), ..Default::default() },
+        depth_stencil: ds(false), multisample: ms, multiview_mask: None, cache: None,
+    })) };
+    let glass_pipes = mk_glass(ms);
+    let glass_pipes1 = mk_glass(ms1);
     let light_module = d.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("view3d lighting"), source: wgpu::ShaderSource::Wgsl(deferred_wgsl().into()) });
     let light_pl = d.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: None, bind_group_layouts: &[Some(&cam_layout), Some(&gb_layout), Some(&depth_layout), Some(&light_layout)], immediate_size: 0 });
     let light_pipe = d.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
@@ -1530,9 +1578,6 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
     let inv_vp_buf = d.create_buffer(&wgpu::BufferDescriptor { label: Some("inverse view-projection"), size: 64, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
     // D2a-2: the clusters — their uniform (Clu: view, inverse projection, depth slicing, the target, the spot count),
     // the spots-per-cluster counts and the per-cluster index lists (CL_MAX slots each), and the compute pass filling them.
-    let clu_buf = d.create_buffer(&wgpu::BufferDescriptor { label: Some("clusters"), size: 160, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
-    let ccount_buf = d.create_buffer(&wgpu::BufferDescriptor { label: Some("cluster counts"), size: CL_N as u64 * 4, usage: wgpu::BufferUsages::STORAGE, mapped_at_creation: false });
-    let cidx_buf = d.create_buffer(&wgpu::BufferDescriptor { label: Some("cluster lights"), size: (CL_N * CL_MAX) as u64 * 4, usage: wgpu::BufferUsages::STORAGE, mapped_at_creation: false });
     let cs_entry = |b: u32, ty: wgpu::BufferBindingType| wgpu::BindGroupLayoutEntry { binding: b, visibility: wgpu::ShaderStages::COMPUTE, ty: wgpu::BindingType::Buffer { ty, has_dynamic_offset: false, min_binding_size: None }, count: None };
     let cs_layout = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some("cluster build"), entries: &[
         cs_entry(0, wgpu::BufferBindingType::Uniform), cs_entry(1, wgpu::BufferBindingType::Storage { read_only: true }),
@@ -2065,7 +2110,9 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                 slots[sl * SHADOW_FLOATS..sl * SHADOW_FLOATS + 16].copy_from_slice(&slot_mats[sl]);
                 slots[sl * SHADOW_FLOATS + 16..(sl + 1) * SHADOW_FLOATS].copy_from_slice(&[tx as f32 / a, ty as f32 / a, ts as f32 / a, 1.0 / a]);
             }
-            gpu.queue.write_buffer(&light_buf, 0, &bytes(&[n as f32, look.rendered as u32 as f32, (shadowed > 0) as u32 as f32, shadowed as f32]));
+            // m.x: the cluster lists are built this frame (deferred Rendered) — the glass reads them.
+            let clusters = look.rendered && deferred_on();
+            gpu.queue.write_buffer(&light_buf, 0, &bytes(&[n as f32, look.rendered as u32 as f32, (shadowed > 0) as u32 as f32, shadowed as f32, clusters as u32 as f32, 0.0, 0.0, 0.0]));
             gpu.queue.write_buffer(&shadow_buf, 0, &bytes(&slots));
             gpu.queue.write_buffer(&spot_buf, 0, &bytes(&v[..n.max(1) * crate::beams::SPOT_FLOATS]));
             n
@@ -2155,7 +2202,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                 let mm = drag.as_ref().filter(|d| d.ids.contains(&m.id)).map_or(m.matrix, |d| mul(&d.matrix(), &m.matrix));
                 match &m.kind {
                     ModelKind::Glb(path) => if let Some(Some(g)) = glbs.get(path) {
-                        let list = insts.entry(m.id.clone()).or_insert_with(|| g.prims.iter().map(|_| { let ub = obj_ub(); let bind = obj_bind(&ub, &white_view); PrimInst { ub, bind, key: (i32::MIN, 0), cull: (CULL_NONE, CULL_NONE), mask: false, blend: false } }).collect());
+                        let list = insts.entry(m.id.clone()).or_insert_with(|| g.prims.iter().map(|_| { let ub = obj_ub(); let bind = obj_bind(&ub, &white_view); PrimInst { ub, bind, key: (i32::MIN, 0), cull: (CULL_NONE, CULL_NONE), mask: false, blend: false, at: [0.0; 3] } }).collect());
                         for (p, inst) in g.prims.iter().zip(list.iter_mut()) {
                             let world = mul(&mm, &p.local);
                             // Which source this mesh shows (the editor's choice), or its own material.
@@ -2178,6 +2225,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                                     inst.cull = if double { (CULL_NONE, CULL_NONE) } else if flip { (CULL_FRONT, CULL_BACK) } else { (CULL_BACK, CULL_FRONT) };
                                     inst.mask = mode == 1;
                                     inst.blend = mode == 2;
+                                    inst.at = [world[12], world[13], world[14]];
                                     write_obj(&inst.ub, &world, p.color, [p.image.is_some() as u32 as f32, p.unlit as u32 as f32, 1.0, 0.0],
                                         [p.pbr[0], p.pbr[1], p.pbr[2], p.pbr[3], p.pbr[4], if inst.mask { cutoff } else { 0.0 }]);
                                 }
@@ -2371,6 +2419,8 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                         ModelKind::Glb(path) => if let (Some(Some(g)), Some(list)) = (glbs.get(path), insts.get(&m.id)) {
                             pass.set_bind_group(2, depths.get(&m.id).map_or(&no_depth_bind, |dm| &dm.bind), &[]);
                             for (p, inst) in g.prims.iter().zip(list) {
+                                // D3b-2: glass is drawn after the opaque scene (draw_glass), never into it.
+                                if inst.blend { continue; }
                                 // D3b-1: the faces its material draws (a single-sided glTF material: the front).
                                 pass.set_pipeline(&meshes[inst.cull.0]);
                                 pass.set_bind_group(1, &inst.bind, &[]);
@@ -2398,6 +2448,32 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                 pass.set_index_buffer(cube.1.slice(..), wgpu::IndexFormat::Uint32);
                 pass.draw_indexed(0..cube.2, 0, 0..*n);
             }
+            };
+            // D3b-2: the glass, over the opaque scene — far to near by placement (three's transparent sort), a
+            // double-sided pane back faces first then front faces (three's two-pass transparent DoubleSide).
+            let draw_glass = |pass: &mut wgpu::RenderPass<'_>, pipes: &[wgpu::RenderPipeline; 3]| {
+                let Some(sc) = &scene else { return };
+                let mut glass: Vec<(f32, &GpuPrim, &PrimInst)> = Vec::new();
+                for m in &sc.models {
+                    if let ModelKind::Glb(path) = &m.kind {
+                        if let (Some(Some(g)), Some(list)) = (glbs.get(path), insts.get(&m.id)) {
+                            for (p, inst) in g.prims.iter().zip(list) {
+                                if inst.blend { let dd = sub(inst.at, eye); glass.push((dot(dd, dd), p, inst)); }
+                            }
+                        }
+                    }
+                }
+                if glass.is_empty() { return; }
+                glass.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
+                pass.set_bind_group(2, &no_depth_bind, &[]);
+                pass.set_bind_group(3, &light_bind, &[]);
+                for (_, p, inst) in glass {
+                    pass.set_bind_group(1, &inst.bind, &[]);
+                    pass.set_vertex_buffer(0, p.vb.slice(..));
+                    pass.set_index_buffer(p.ib.slice(..), wgpu::IndexFormat::Uint32);
+                    let faces: &[usize] = if inst.cull.0 == CULL_NONE { &[CULL_FRONT, CULL_BACK] } else { std::slice::from_ref(&inst.cull.0) };
+                    for &f in faces { pass.set_pipeline(&pipes[f]); pass.draw_indexed(0..p.n, 0, 0..1); }
+                }
             };
             type Pp<'p> = (&'p wgpu::RenderPipeline, &'p wgpu::RenderPipeline, &'p wgpu::RenderPipeline, &'p wgpu::RenderPipeline, &'p wgpu::RenderPipeline, bool);
             // A line list (`n` vertices, two per segment): as GPU lines under MSAA, or (pp.5, D1-2) as AA strips.
@@ -2498,6 +2574,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                         ..Default::default()
                     });
                     pass.set_bind_group(0, &cam_bind, &[]);
+                    draw_glass(&mut pass, &glass_pipes1);
                     draw_rest(&mut pass, (&led_pipe1, &beam_pipe1, &flat_line_pipe1, &label_pipe1, &handle_pipe1, true));
                 }
                 if let Some(t) = gt.as_mut() { t.mark(&mut enc, "gpu.forward"); }
@@ -2514,6 +2591,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                 pass.set_bind_group(2, &no_depth_bind, &[]);
                 pass.set_bind_group(3, &light_bind, &[]);
                 draw_opaque(&mut pass, &house_pipe, &mesh_pipes);
+                draw_glass(&mut pass, &glass_pipes);
                 draw_rest(&mut pass, (&led_pipe, &beam_pipe, &flat_line_pipe, &label_pipe, &handle_pipe, false));
                 drop(pass);
                 if let Some(t) = gt.as_mut() { t.mark(&mut enc, "gpu.scene"); }

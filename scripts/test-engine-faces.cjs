@@ -2,15 +2,19 @@
 // D3b-1 — GLASS AND FACES, part one: glTF's alphaMode MASK and doubleSided in the engine's Rendered look
 // (plans/engine-d3-shadows.md D3b).
 //
-//   node scripts/test-engine-faces.cjs --packaged <ArtLux.exe> [--keep]
+//   node scripts/test-engine-faces.cjs --packaged <ArtLux.exe> [--forward] [--keep]   (--forward: ARTLUX_VIEW3D_DEFERRED=0)
 //
 // One wash 5 m up, straight down. 1 m under it a 0.4 m DOUBLE-sided quad whose alpha is a 2 × 2 checker, MASK at
 // 0.5 (GLTFLoader's alphaTest): its shadow on the floor (5 × larger) must be a checker too — two quadrants dark, two
 // lit through the holes. (Double-sided: three draws a single-sided material's shadow from its BACK faces, so a flat
 // single-sided quad lit from its front casts nothing — in the editor and here.) Beside it, two SINGLE-sided glowing
 // panels: one facing the camera (drawn) and one facing away (culled — three's FrontSide). ARTLUX_VIEW3D_BEAMS=0.
+// D3b-2: a tinted GLASS pane (BLEND, alpha 0.4, blue, double-sided) half in front of the facing panel: through it the
+// panel is dimmer and still there (blended over it — GLTFLoader's transparent, NormalBlending; alpha-over, not
+// transmission, so a pane in a dark room darkens what is behind it more than it tints it). An opaque sheet would hide
+// the panel (≈ the pane's own dark blue), no glass would leave it at full brightness.
 // Before D3b-1 the engine drew every mesh opaque and from both sides: the quad's shadow was a solid square and the
-// far panel glowed. Packaged app, SCRATCH profile, own processes only.
+// far panel glowed; before D3b-2 the glass was a solid sheet. Packaged app, SCRATCH profile, own processes only.
 'use strict';
 const { spawn, execSync } = require('node:child_process');
 const fs = require('node:fs');
@@ -24,8 +28,9 @@ const pk = process.argv.indexOf('--packaged');
 const EXE = pk > 0 ? path.resolve(process.argv[pk + 1]) : null;
 if (!EXE) { console.error('usage: node scripts/test-engine-faces.cjs --packaged <ArtLux.exe>'); process.exit(2); }
 const KEEP = process.argv.includes('--keep');
+const FORWARD = process.argv.includes('--forward');
 const CDP_PORT = '9385';
-const WORK = path.join(os.tmpdir(), 'artlux-engine-faces');
+const WORK = path.join(os.tmpdir(), FORWARD ? 'artlux-engine-faces-fwd' : 'artlux-engine-faces');
 const PROFILE = path.join(WORK, 'profile');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const get = (u) => new Promise((res, rej) => { http.get(u, (r) => { let b = ''; r.on('data', (d) => (b += d)); r.on('end', () => res(b)); }).on('error', rej); });
@@ -71,15 +76,20 @@ function checker() {
 
 const S = 0.2;   // the mask quad's half side; it hangs at y = 4, the head at 5 → its shadow on the floor is 5 × as big
 function buildProject() {
-  const mask = path.join(WORK, 'mask.gltf'), front = path.join(WORK, 'front.gltf'), back = path.join(WORK, 'back.gltf');
+  const mask = path.join(WORK, 'mask.gltf'), front = path.join(WORK, 'front.gltf'), back = path.join(WORK, 'back.gltf'), glass = path.join(WORK, 'glass.gltf');
   // Horizontal, facing up (CCW from above); uv (0, 0) at (−S, −S): the opaque texels are the (x < 0, z < 0) and
   // (x > 0, z > 0) quadrants.
   quadGltf(mask, [[-S, 0, -S], [-S, 0, S], [S, 0, S], [S, 0, -S]], [0, 1, 0],
     { doubleSided: true, alphaMode: 'MASK', alphaCutoff: 0.5, pbrMetallicRoughness: { baseColorFactor: [0.02, 0.02, 0.02, 1], metallicFactor: 0, roughnessFactor: 1 } }, checker());
   const glow = () => ({ doubleSided: false, emissiveFactor: [0.6, 0.6, 0.6], pbrMetallicRoughness: { baseColorFactor: [0.5, 0.5, 0.5, 1], metallicFactor: 0, roughnessFactor: 1 } });
-  // Vertical 1 × 1 panels: one facing +z (toward the camera), one facing −z (away).
-  quadGltf(front, [[-0.5, 0, 0], [0.5, 0, 0], [0.5, 1, 0], [-0.5, 1, 0]], [0, 0, 1], glow());
-  quadGltf(back, [[-0.5, 0, 0], [-0.5, 1, 0], [0.5, 1, 0], [0.5, 0, 0]], [0, 0, -1], glow());
+  // Vertical 1 × 1 panels: one facing +z (toward the camera), one facing −z (away). Built CENTRED and placed at half
+  // their height: a model is placed by its bounding box's centre (as the editor places it), so a quad built from y = 0
+  // would sink half under the floor (measured: the first run's panels were half as tall as drawn).
+  quadGltf(front, [[-0.5, -0.5, 0], [0.5, -0.5, 0], [0.5, 0.5, 0], [-0.5, 0.5, 0]], [0, 0, 1], glow());
+  quadGltf(back, [[-0.5, -0.5, 0], [-0.5, 0.5, 0], [0.5, 0.5, 0], [0.5, -0.5, 0]], [0, 0, -1], glow());
+  // The glass pane, 0.5 m in front of the facing panel, over its right half as the camera sees it (x −2.4…−1.8, y 0…1.2).
+  quadGltf(glass, [[-0.3, -0.6, 0], [0.3, -0.6, 0], [0.3, 0.6, 0], [-0.3, 0.6, 0]], [0, 0, 1],
+    { doubleSided: true, alphaMode: 'BLEND', pbrMetallicRoughness: { baseColorFactor: [0.2, 0.4, 1.0, 0.4], metallicFactor: 0, roughnessFactor: 0.3 } });
   const model = (id, p, x, y, z) => ({ id, name: id, kind: 'mesh', path: p, position: { x, y, z }, rotation: { x: 0, y: 0, z: 0 }, scale: 1, visible: true });
   const file = path.join(WORK, 'faces.artlux');
   fs.writeFileSync(file, JSON.stringify({
@@ -89,7 +99,7 @@ function buildProject() {
       position3D: { x: 0, y: 5, z: 0 }, rotation3D: { pitch: -90, yaw: 0, roll: 0 }, controllerId: 'ctl' }],
     controllers: [{ id: 'ctl', name: 'Lighting interface', protocol: 'artnet', ip: '127.0.0.1', broadcast: false, startUniverse: 0, drives: 'light' }],
     globalBrightness: 1, groups: [], scenes: [], cueBanks: [],
-    scene3D: { models: [model('mask', mask, 0, 4, 0), model('front', front, -2.5, 0, 1), model('back', back, 2.5, 0, 1)],
+    scene3D: { models: [model('mask', mask, 0, 4, 0), model('front', front, -2.5, 0.5, 1), model('back', back, 2.5, 0.5, 1), model('glass', glass, -2.1, 0.6, 1.5)],
       lightIntensity: 1, environment: true, exposure: 1, gridVisible: false, reflectiveFloor: false, trackingViz: false, augmentaViz: false,
       trackingSmoothing: 0.6, trackingPredictMs: 50, hazeDensity: 0 },
     timeline: { layers: [], clips: [], duration: 60, fps: 30, markers: [], inPoint: null, outPoint: null, loop: false, trackingTakes: [], lightingTakes: [], lightingSequences: [] },
@@ -146,6 +156,7 @@ function toClient(eye, target, fov, p, w, h) {
   const log = fs.openSync(path.join(WORK, 'app.log'), 'w');
   const env = { ...process.env, ARTLUX_CDP_PORT: CDP_PORT, ARTLUX_VIEW3D_BEAMS: '0' };
   delete env.ELECTRON_RUN_AS_NODE; delete env.ARTLUX_VIEW3D_DEFERRED;
+  if (FORWARD) env.ARTLUX_VIEW3D_DEFERRED = '0';
   const child = spawn(EXE, [`--user-data-dir=${PROFILE}`, '--native-engine', `--project=${project}`], { env, stdio: ['ignore', log, log] });
   const failures = [];
   const note = (ok, label, detail) => { console.log(`   ${ok ? 'PASS' : 'FAIL'}  ${label}${detail ? ' — ' + detail : ''}`); if (!ok) failures.push(label); };
@@ -194,6 +205,22 @@ function toClient(eye, target, fov, p, w, h) {
       console.log(`   single-sided panels: facing the camera ${front.toFixed(0)}, facing away ${back.toFixed(0)}`);
       note(front > 60, 'a single-sided panel facing the camera is drawn', front.toFixed(0));
       note(back < 25, 'a single-sided panel facing away is culled (three\'s FrontSide)', back.toFixed(0));
+      // The facing panel's two halves, read on the panel (z = 1): the left in the clear, the right behind the glass.
+      const rgb = (q, rad) => {
+        const s = [0, 0, 0]; let n = 0;
+        for (let a = -rad; a <= rad; a += 0.02) for (let b = -rad; b <= rad; b += 0.02) {
+          const [u, v] = toClient(EYE, TARGET, FOV, [q[0] + a, q[1] + b, q[2]], w, h).map(Math.round);
+          if (u < 0 || v < 0 || u >= w || v >= h) continue;
+          const k = (v * w + u) * 4; for (let c = 0; c < 3; c++) s[c] += img.data[k + c]; n++;
+        }
+        return s.map((x) => x / Math.max(n, 1));
+      };
+      const clear = rgb([-2.75, 0.5, 1], 0.08), through = rgb([-2.25, 0.5, 1], 0.08);
+      const L = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+      console.log(`   the panel in the clear ${clear.map((x) => x.toFixed(0)).join('/')}, through the glass ${through.map((x) => x.toFixed(0)).join('/')}`);
+      // Alpha 0.4 over the panel keeps ~60 % of it plus the pane's own (dim) light — measured 0.78; the D3b-1 opaque sheet
+      // read 0.42 (its own blue-grey), no glass 1.0.
+      note(L(through) > 0.6 * L(clear) && L(through) < 0.92 * L(clear), 'GLASS: the panel shows through it, dimmed', `${L(through).toFixed(0)} of ${L(clear).toFixed(0)}`);
       console.log(`   screenshot: ${shot}`);
     }
   } catch (e) {

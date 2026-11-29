@@ -10446,7 +10446,8 @@ check(
   () => {
     const problems = [];
     const v = raw('engine/artlux-engine/src/view3d.rs');
-    if (!/fn scene_wgsl\(\) -> String \{ format!\("\{CAM_WGSL\}\{SHADER_HEAD\}\{LIGHTS_WGSL\}\{SHADER_TAIL\}"\) \}/.test(v)) problems.push('the forward shader is no longer CAM + HEAD + LIGHTS_WGSL + TAIL');
+    // D3b-2: the forward module also takes CLUSTER_WGSL — the glass is lit by the frame's cluster lists.
+    if (!/fn scene_wgsl\(\) -> String \{ format!\("\{CAM_WGSL\}\{SHADER_HEAD\}\{LIGHTS_WGSL\}\{CLUSTER_WGSL\}\{SHADER_TAIL\}"\) \}/.test(v)) problems.push('the forward shader is no longer CAM + HEAD + LIGHTS_WGSL + CLUSTER_WGSL + TAIL');
     if (!/fn deferred_wgsl\(\) -> String \{ format!\("\{CAM_WGSL\}\{LIGHTS_WGSL\}\{CLUSTER_WGSL\}\{LIGHT_PASS_WGSL\}"\) \}/.test(v)) problems.push('the lighting pass no longer takes LIGHTS_WGSL');
     const pass = (v.split('const LIGHT_PASS_WGSL: &str = r#"')[1] || '').split('"#;')[0];
     if (!pass) problems.push('LIGHT_PASS_WGSL is gone');
@@ -10692,6 +10693,27 @@ check(
     if (!/wgpu::VertexAttribute \{ format: wgpu::VertexFormat::Float32x2, offset: 24, shader_location: 2 \}/.test(v)) problems.push('the MASK shadow pipeline no longer reads the uv at byte 24');
     if (!/if p\.unlit \|\| inst\.key\.0 >= 0 \|\| inst\.blend \{ continue; \}/.test(v)) problems.push('a BLEND (glass) material casts a shadow again');
     if (!/pass\.set_pipeline\(&meshes\[inst\.cull\.0\]\);/.test(v)) problems.push('the view no longer draws each placement with its own faces');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
+  'glass (glTF BLEND) is drawn over the opaque scene, sorted, blended, lit by the same lights (D3b-2)',
+  'D3b-2 (plans/engine-d3-shadows.md, 2026-11-28): GLTFLoader makes BLEND transparent — out of the depth buffer, sorted ' +
+  'far to near by object, NormalBlending, a double-sided pane drawn back faces then front faces (three\'s two-pass ' +
+  'transparent DoubleSide). Drawn INTO the G-buffer it would be an opaque sheet (the D3b-1 binary: the panel behind it ' +
+  'read 0.42 of itself; blended, 0.78 — test:engine-faces). It is lit with the deferred frame\'s cluster lists through ' +
+  'cluster_index(), the ONE text the lighting pass uses too; on the forward fallback, the forward loop\'s 8.',
+  () => {
+    const problems = [];
+    const v = raw('engine/artlux-engine/src/view3d.rs');
+    if (!/\/\/ D3b-2: glass is drawn after the opaque scene \(draw_glass\), never into it\.\s*if inst\.blend \{ continue; \}/.test(v)) problems.push('glass is drawn into the opaque scene (the G-buffer) again');
+    if (!/glass\.sort_by\(\|a, b\| b\.0\.partial_cmp\(&a\.0\)/.test(v)) problems.push('glass is no longer sorted far to near');
+    if (!/if inst\.cull\.0 == CULL_NONE \{ &\[CULL_FRONT, CULL_BACK\] \}/.test(v)) problems.push('a double-sided pane is no longer drawn back faces first');
+    const gl = (v.split('let mk_glass = ')[1] || '').slice(0, 1500);
+    if (!/blend: Some\(wgpu::BlendState::ALPHA_BLENDING\)/.test(gl) || !/depth_stencil: ds\(false\)/.test(gl)) problems.push('the glass pipeline is no longer alpha-blended without a depth write');
+    if (!/draw_glass\(&mut pass, &glass_pipes1\);\s*draw_rest\(/.test(v) || !/draw_glass\(&mut pass, &glass_pipes\);\s*draw_rest\(/.test(v)) problems.push('the glass is no longer drawn in both paths, before the LEDs and beams');
+    if (!/fn cluster_of\(px: vec2<f32>, w: vec3<f32>\) -> u32 \{ return cluster_index\(clu, px, w\); \}/.test(v) || !/let c = cluster_index\(gclu, i\.pos\.xy, i\.w\);/.test(v)) problems.push('the lighting pass and the glass no longer share cluster_index()');
     return problems.length ? problems.join('; ') : null;
   },
 );

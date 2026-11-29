@@ -1,6 +1,6 @@
 # D3 — shadows for many heads, and glass, in the engine's 3D view (design, for the owner's review)
 
-**Status:** design, 2026-11-28 — **decided by the owner the same day** (below). D3a-1 pushed (`9c48995`), D3a-2 (`ba10582`); D3a-3 (`35965ea`) — D3a done; D3b-1 built. Parent plan:
+**Status:** design, 2026-11-28 — **decided by the owner the same day** (below). D3a-1 pushed (`9c48995`), D3a-2 (`ba10582`); D3a-3 (`35965ea`) — D3a done; D3b-1 (`9d0ce2b`); D3b-2 built — D3's exit met. Parent plan:
 [engine-optimisation-and-deferred-3d.md](engine-optimisation-and-deferred-3d.md) §4.5 (D3 row: *shadow atlas: top-N by
 importance, static casters cached, round-robin updates when many heads move; transparents (BLEND) forward over the
 clusters; `doubleSided` / `alphaMode` honoured* — exit: *`test:engine-shadows` re-based; a glTF with BLEND glass
@@ -244,3 +244,25 @@ tiles — the same pictures as today. Shaded has no shadows (unchanged).
 > many-lights, many-shadows 24/24, specular, beams; lighting / multi-projector examples within 2 levels (the example
 > venues are all double-sided, opaque); the car against the editor, heads dark, every patch as at D2b-3 (it is
 > double-sided). Guarded (mutation-probed: the uv offset back to 12).
+
+> **D3b-2 built (2026-11-28) — glass. D3's exit met.** BLEND placements leave `draw_opaque` (the G-buffer / the
+> forward opaque pass) and are drawn by `draw_glass` after it — in the deferred frame's forward pass before the LEDs
+> and beams, and in the forward fallback after the opaque scene: sorted far to near by placement (three's transparent
+> sort), a double-sided pane back faces then front faces (three's two-pass transparent DoubleSide), alpha-blended with
+> no depth write (`mk_glass`, three cull variants × MSAA / single-sample). `fs_glass` shades `material()` as
+> MeshStandard with the frame's cluster lists (`Lights.m.x` = the lists are built this frame) through
+> `cluster_index()` — moved into `CLUSTER_WGSL`, the one text `fs_light`'s `cluster_of` now calls — or the forward
+> loop's 8 on the fallback. `Mat` carries alpha; the light group binds the cluster grid and lists (bindings 8–10).
+> **test:engine-faces** grew a tinted glass pane (BLEND, alpha 0.4) over half the facing panel: through it the panel
+> reads 175 of 224 (0.78); the D3b-1 binary's opaque sheet 93 of 222 (0.42) — FAIL; `--forward` the same numbers.
+> (Found on the way: a model is placed by its bounding box's CENTRE, as the editor places it — the test's quads are
+> built centred.)
+> **The parity capture** (`D2b/compare.cjs --project=… --eye=0,6,8 --target=0,0.5,0`, the faces scene in the editor and
+> the engine from one camera): the single-sided panels (drawn / culled), the glass (dimming the panel behind it:
+> editor 180/181/184 · engine 174/176/179; the panel in the clear 211 · 222) and the cut-out shadow (a checker in
+> both) agree. **Not D3's, found here:** around a bright emissive panel the editor's bloom halo is much wider (the
+> floor 0.3 m from it: editor 33 · engine 6–7; far from it 7–9 · 6–7) — so the glass over that floor reads darker in
+> the engine (37/59/89 vs 69/82/104); and the wash's haze cone is brighter in the engine (D4's beam work).
+> **Unchanged:** shadows 132.8, AO 223.1, many-lights 24 / 8, many-shadows 24/24, specular (both paths), beams,
+> view-place; the lighting / multi-projector examples within 2 / 6 levels. Guarded (mutation-probed: glass drawn back
+> into the opaque pass).
