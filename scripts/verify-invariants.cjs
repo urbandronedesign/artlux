@@ -9603,7 +9603,34 @@ check(
     // Ambient occlusion: half resolution, multiplied in BEFORE the bloom (the editor's `lit = color · ao`, then bloom(lit)).
     const AO = read('engine/artlux-engine/src/ao.rs');
     if (!/aoPass\.resolutionScale = 0\.5;/.test(rm) || !/width: \(w \/ 2\)\.max\(1\)/.test(AO)) problems.push('the occlusion resolution differs (half in the editor)');
-    if (!/const glow = bloom\(lit/.test(rm) || !/down_binds\.push\(bind\(if i == 0 \{ &lit \}/.test(p)) problems.push('the occlusion is no longer laid in before the bloom');
+    if (!/const glow = bloom\(lit/.test(rm) || !/let high_bind = bind\(&lit, &uh\);/.test(p)) problems.push('the occlusion is no longer laid in before the bloom');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
+  'the engine\'s bloom is three\'s BloomNode, line for line (D4a-1)',
+  'D4a-1 (plans/engine-d4-beams-views.md, 2026-11-29): post.rs had the editor\'s bloom NUMBERS (strength, radius, ' +
+  'threshold) but a 13-tap dual-filter chain where BloomNode blurs each of its five levels with a separable Gaussian ' +
+  'of 6/10/14/18/22 taps — the same weights, a fraction of the spread. Next to an emissive panel the floor read 6 ' +
+  'where the editor reads 33, and the editor\'s veil over a hazy rig was missing; nothing failed. The kernel sizes, ' +
+  'the coefficient formula, the high-pass width, the half-resolution levels and the composite are held to three\'s ' +
+  'source here (test:engine-faces measures the glow).',
+  () => {
+    const problems = [];
+    const P = 'engine/artlux-engine/src/post.rs', BN = 'node_modules/three/examples/jsm/tsl/display/BloomNode.js';
+    for (const f of [P, BN]) if (!exists(f)) return `${f} is gone`;
+    const p = read(P), bn = read(BN);
+    const k3 = (bn.match(/const kernelSizeArray = \[([^\]]*)\]/) || [])[1], ke = (p.match(/const KERNELS: \[usize; LEVELS\] = \[([^\]]*)\]/) || [])[1];
+    if (!k3 || !ke || k3.replace(/\s/g, '') !== ke.replace(/\s/g, '')) problems.push(`the blur kernels differ (three [${k3}], post.rs [${ke}])`);
+    if (!/const sigma = kernelRadius \/ 3;/.test(bn) || !/let sigma = taps as f32 \/ 3\.0;/.test(p)) problems.push('the Gaussian sigma differs');
+    if (!/0\.39894 \* Math\.exp\( - 0\.5 \* i \* i \/ \( sigma \* sigma \) \) \/ sigma/.test(bn) || !/0\.39894 \* \(-0\.5 \* \(i \* i\) as f32 \/ \(sigma \* sigma\)\)\.exp\(\) \/ sigma/.test(p)) problems.push('the Gaussian coefficients differ');
+    if (!/this\.smoothWidth = uniform\( 0\.01 \)/.test(bn) || !/const SMOOTH_WIDTH: f32 = 0\.01;/.test(p)) problems.push('the high-pass width differs');
+    if (!/this\._nMips = 5;/.test(bn) || !/const LEVELS: usize = 5;/.test(p)) problems.push('the level count differs');
+    if (!/let resx = Math\.round\( width \/ 2 \);/.test(bn) || !/\(w as f32 \/ 2\.0\)\.round\(\)/.test(p)) problems.push('the levels no longer start at half resolution');
+    if (!/bloomFactors = uniformArray\( \[ 1\.0, 0\.8, 0\.6, 0\.4, 0\.2 \] \)/.test(bn) || !/\[1\.0f32, 0\.8, 0\.6, 0\.4, 0\.2\]\[i\]; \(f \+ \(1\.2 - f - f\) \* RADIUS\) \* STRENGTH/.test(p)) problems.push('the composite factors differ');
+    if (!/pass\(enc, &s\.horiz\[i\], clear, &self\.blur, &s\.blur_binds\[i\]\.0, None\);\s*pass\(enc, &s\.vert\[i\], clear, &self\.blur, &s\.blur_binds\[i\]\.1, None\);/.test(p)) problems.push('a level is no longer blurred across then down');
+    if (/fs_down|fs_up/.test(p)) problems.push('the dual-filter chain is back');
     return problems.length ? problems.join('; ') : null;
   },
 );

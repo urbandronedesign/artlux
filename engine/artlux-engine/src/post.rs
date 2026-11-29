@@ -2,11 +2,16 @@
 //! this turns it into what the window shows.
 //!
 //!   - SHADED: a straight copy — the swapchain is sRGB, so linear in, display out, exactly as before;
-//!   - RENDERED (the editor's RenderedMode.tsx): BLOOM (three's BloomNode(strength 0.8, radius 0.4, threshold 0.6):
-//!     a bright-pass, a chain of five half-size levels blurred down and added back up, weighted toward the wide
-//!     levels by the radius) laid over the frame, then AgX tone mapping at exposure 1.1 (three.js ToneMapping AgX,
+//!   - RENDERED (the editor's RenderedMode.tsx): BLOOM — three's BloomNode(strength 0.8, radius 0.4, threshold 0.6)
+//!     LINE FOR LINE (D4a-1, plans/engine-d4-beams-views.md): a luminosity high-pass at half resolution, then five
+//!     levels, each half the last, each blurred by a separable GAUSSIAN of 6 / 10 / 14 / 18 / 22 taps at its own
+//!     resolution (σ = taps / 3, three's coefficients), summed with the radius-lerped factors × the strength into a
+//!     half-resolution glow added to the frame — then AgX tone mapping at exposure 1.1 (three.js ToneMapping AgX,
 //!     line for line) — over EVERYTHING, screens included, as the editor's render pipeline does ("colours are tone-
 //!     mapped: use Shaded to judge content" says its button).
+//!     Before D4a-1 the bloom was a 13-tap dual-filter chain: the same five levels and weights, a fraction of the
+//!     spread — next to an emissive panel the floor read 6 where the editor reads 33, and the editor's veil over a
+//!     hazy rig (the wide levels reach ~700 px at 4K) was missing.
 //!
 //! One module, one bind layout (a texture, a sampler, a small uniform) for every pass.
 
@@ -17,6 +22,37 @@ const STRENGTH: f32 = 0.8;
 const RADIUS: f32 = 0.4;
 const THRESHOLD: f32 = 0.6;
 const EXPOSURE: f32 = 1.1;
+/// BloomNode's kernelSizeArray — the taps of each level's Gaussian (one side, centre included) — and smoothWidth.
+const KERNELS: [usize; LEVELS] = [6, 10, 14, 18, 22];
+const SMOOTH_WIDTH: f32 = 0.01;
+/// One blur pass's uniform: direction + 1 / the level's size, the tap count, 24 coefficients (6 × vec4).
+const BLUR_UBYTES: usize = 16 + 16 + 6 * 16;
+
+/// ARTLUX_VIEW3D_BLOOM=0: Rendered without the glow — a diagnostic (the ARTLUX_VIEW3D_BEAMS=0 pattern), so a test that
+/// measures LIGHT on a floor is not reading the glow of the pool next to it (D4a-1: three's wide levels spread a bright
+/// pool's glow over a shadow a metre away). ARTLUX_VIEW3D_AO_ONLY=1 implies it: that frame is the occlusion term alone.
+fn bloom_on() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("ARTLUX_VIEW3D_BLOOM").map_or(true, |v| v != "0")
+        && !std::env::var("ARTLUX_VIEW3D_AO_ONLY").is_ok_and(|v| v == "1"))
+}
+
+/// three's `_getSeparableBlurMaterial`: NOT normalised — 0.39894 · e^(−½ i² / σ²) / σ, σ = taps / 3.
+fn gaussian(taps: usize) -> Vec<f32> {
+    let sigma = taps as f32 / 3.0;
+    (0..taps).map(|i| 0.39894 * (-0.5 * (i * i) as f32 / (sigma * sigma)).exp() / sigma).collect()
+}
+/// three's setSize: half the drawing buffer, then each level half the last — Math.round each time.
+fn level_sizes(w: u32, h: u32) -> [(u32, u32); LEVELS] {
+    let mut out = [(1, 1); LEVELS];
+    let (mut x, mut y) = ((w as f32 / 2.0).round(), (h as f32 / 2.0).round());
+    for o in out.iter_mut() {
+        *o = ((x as u32).max(1), (y as u32).max(1));
+        x = (x / 2.0).round();
+        y = (y / 2.0).round();
+    }
+    out
+}
 
 const SHADER: &str = r#"
 @group(0) @binding(0) var src: texture_2d<f32>;
@@ -35,31 +71,10 @@ struct FOut { @builtin(position) pos: vec4<f32>, @location(0) uv: vec2<f32> };
 
 fn luma(c: vec3<f32>) -> f32 { return dot(c, vec3<f32>(0.2126, 0.7152, 0.0722)); }
 
-// Down: a 13-tap box (the "dual filter" downsample) — the first level keeps only what is over the threshold
-// (three's LuminosityHighPass, smoothWidth 0.01).
-@fragment fn fs_down(i: FOut) -> @location(0) vec4<f32> {
-  let d = 1.0 / vec2<f32>(textureDimensions(src));
-  var c = textureSample(src, samp, i.uv).rgb * 4.0;
-  c += textureSample(src, samp, i.uv + vec2<f32>(-d.x, -d.y)).rgb;
-  c += textureSample(src, samp, i.uv + vec2<f32>( d.x, -d.y)).rgb;
-  c += textureSample(src, samp, i.uv + vec2<f32>(-d.x,  d.y)).rgb;
-  c += textureSample(src, samp, i.uv + vec2<f32>( d.x,  d.y)).rgb;
-  c = c / 8.0;
-  if (p.y > 0.0) {
-    let l = luma(c);
-    c = c * smoothstep(p.y, p.y + 0.01, l);
-  }
-  return vec4<f32>(c, 1.0);
-}
-// Up: a tent over the coarser level, added onto the finer one (additive blend), weighted.
-@fragment fn fs_up(i: FOut) -> @location(0) vec4<f32> {
-  let d = 1.0 / vec2<f32>(textureDimensions(src));
-  var c = textureSample(src, samp, i.uv).rgb * 4.0;
-  c += (textureSample(src, samp, i.uv + vec2<f32>(-d.x, 0.0)).rgb + textureSample(src, samp, i.uv + vec2<f32>(d.x, 0.0)).rgb
-      + textureSample(src, samp, i.uv + vec2<f32>(0.0, -d.y)).rgb + textureSample(src, samp, i.uv + vec2<f32>(0.0, d.y)).rgb) * 2.0;
-  c += textureSample(src, samp, i.uv + vec2<f32>(-d.x, -d.y)).rgb + textureSample(src, samp, i.uv + vec2<f32>(d.x, -d.y)).rgb
-     + textureSample(src, samp, i.uv + vec2<f32>(-d.x, d.y)).rgb + textureSample(src, samp, i.uv + vec2<f32>(d.x, d.y)).rgb;
-  return vec4<f32>(c / 16.0 * p.z, 1.0);
+// BloomNode's luminosityHighPass, into the half-resolution bright target: mix(0, texel, smoothstep(t, t + w, lum)).
+@fragment fn fs_high(i: FOut) -> @location(0) vec4<f32> {
+  let c = textureSample(src, samp, i.uv);
+  return mix(vec4<f32>(0.0), c, smoothstep(p.y, p.y + p.z, luma(c.rgb)));
 }
 
 // three.js AgXToneMapping (src/renderers/shaders/ShaderChunk/tonemapping_pars_fragment.glsl.js).
@@ -89,12 +104,60 @@ fn agx(c0: vec3<f32>, exposure: f32) -> vec3<f32> {
   return clamp(c, vec3<f32>(0.0), vec3<f32>(1.0));
 }
 
+// RenderedMode: renderOutput(lit + glow) — the glow is BloomNode's output (its composite, strength already in it).
 @fragment fn fs_final(i: FOut) -> @location(0) vec4<f32> {
   var c = textureSample(src, samp, i.uv).rgb;
   if (p.x > 0.5) {
-    c = c + textureSample(bloom, samp, i.uv).rgb * p.z;
+    c = c + textureSample(bloom, samp, i.uv).rgb;
     c = agx(c, p.w);
   }
+  return vec4<f32>(c, 1.0);
+}
+"#;
+
+const FULL_VS: &str = r#"
+struct FOut { @builtin(position) pos: vec4<f32>, @location(0) uv: vec2<f32> };
+@vertex fn vs_full(@builtin(vertex_index) i: u32) -> FOut {
+  let xy = vec2<f32>(f32((i << 1u) & 2u), f32(i & 2u));
+  var o: FOut;
+  o.pos = vec4<f32>(xy * 2.0 - 1.0, 0.0, 1.0);
+  o.uv = vec2<f32>(xy.x, 1.0 - xy.y);
+  return o;
+}
+"#;
+
+// BloomNode's separableBlurPass: the centre × c[0], then each tap i both ways × c[i], the offset direction × invSize × i
+// — invSize being the OUTPUT level's texel, whatever the input's size (three's; the input is sampled bilinearly).
+const BLUR: &str = r#"
+struct B { dir: vec4<f32>, k: vec4<f32>, c: array<vec4<f32>, 6> };   // dir.xy direction, dir.zw 1 / level size; k.x taps
+@group(0) @binding(0) var src: texture_2d<f32>;
+@group(0) @binding(1) var samp: sampler;
+@group(0) @binding(2) var<uniform> b: B;
+fn coef(i: i32) -> f32 { return b.c[i / 4][i % 4]; }
+@fragment fn fs_blur(i: FOut) -> @location(0) vec4<f32> {
+  var sum = textureSample(src, samp, i.uv).rgb * coef(0);
+  let n = i32(b.k.x);
+  for (var k = 1; k < n; k = k + 1) {
+    let off = b.dir.xy * b.dir.zw * f32(k);
+    sum += (textureSample(src, samp, i.uv + off).rgb + textureSample(src, samp, i.uv - off).rgb) * coef(k);
+  }
+  return vec4<f32>(sum, 1.0);
+}
+"#;
+
+// BloomNode's compositePass: Σ lerp(factor_i, 1.2 − factor_i, radius) · blur_i, × strength (folded into f on the CPU).
+const COMPOSITE: &str = r#"
+@group(0) @binding(0) var b0: texture_2d<f32>;
+@group(0) @binding(1) var b1: texture_2d<f32>;
+@group(0) @binding(2) var b2: texture_2d<f32>;
+@group(0) @binding(3) var b3: texture_2d<f32>;
+@group(0) @binding(4) var b4: texture_2d<f32>;
+@group(0) @binding(5) var samp: sampler;
+@group(0) @binding(6) var<uniform> f: array<vec4<f32>, 2>;
+@fragment fn fs_comp(i: FOut) -> @location(0) vec4<f32> {
+  let c = textureSample(b0, samp, i.uv).rgb * f[0].x + textureSample(b1, samp, i.uv).rgb * f[0].y
+        + textureSample(b2, samp, i.uv).rgb * f[0].z + textureSample(b3, samp, i.uv).rgb * f[0].w
+        + textureSample(b4, samp, i.uv).rgb * f[1].x;
   return vec4<f32>(c, 1.0);
 }
 "#;
@@ -103,8 +166,10 @@ pub struct Post {
     layout: wgpu::BindGroupLayout,
     bloom_layout: wgpu::BindGroupLayout,
     sampler: wgpu::Sampler,
-    down: wgpu::RenderPipeline,
-    up: wgpu::RenderPipeline,
+    high: wgpu::RenderPipeline,
+    blur: wgpu::RenderPipeline,
+    comp: wgpu::RenderPipeline,
+    comp_layout: wgpu::BindGroupLayout,
     fin: wgpu::RenderPipeline,
     /// Per size: the HDR resolve target and the bloom chain (views), and their bind groups.
     sized: Option<Sized>,
@@ -115,10 +180,15 @@ struct Sized {
     hdr: wgpu::TextureView,
     /// Rendered: the frame with ambient occlusion laid in (ao.rs writes it) — what the bloom and the tone map read.
     lit: wgpu::TextureView,
-    levels: Vec<wgpu::TextureView>,
-    /// Down: level 0 reads the HDR (thresholded), level i reads level i-1. Up: level i reads level i+1.
-    down_binds: Vec<wgpu::BindGroup>,
-    up_binds: Vec<wgpu::BindGroup>,
+    /// BloomNode's targets: the bright pass (half size), and per level a horizontal and a vertical one; the
+    /// composite is written into horizontal[0] (three's — the glow the final pass adds).
+    bright: wgpu::TextureView,
+    horiz: Vec<wgpu::TextureView>,
+    vert: Vec<wgpu::TextureView>,
+    high_bind: wgpu::BindGroup,
+    /// Per level: the horizontal pass's bind (bright or the previous level's vertical) and the vertical's (horiz[i]).
+    blur_binds: Vec<(wgpu::BindGroup, wgpu::BindGroup)>,
+    comp_bind: wgpu::BindGroup,
     final_bind: wgpu::BindGroup,
     final_lit: wgpu::BindGroup,
     final_bloom: wgpu::BindGroup,
@@ -144,17 +214,33 @@ impl Post {
             fragment: Some(wgpu::FragmentState { module: &module, entry_point: Some(fs), targets: &[Some(wgpu::ColorTargetState { format: fmt, blend, write_mask: wgpu::ColorWrites::ALL })], compilation_options: Default::default() }),
             primitive: Default::default(), depth_stencil: None, multisample: Default::default(), multiview_mask: None, cache: None,
         });
-        let add = wgpu::BlendState { color: wgpu::BlendComponent { src_factor: wgpu::BlendFactor::One, dst_factor: wgpu::BlendFactor::One, operation: wgpu::BlendOperation::Add }, alpha: wgpu::BlendComponent::REPLACE };
         let sampler = d.create_sampler(&wgpu::SamplerDescriptor { mag_filter: wgpu::FilterMode::Linear, min_filter: wgpu::FilterMode::Linear,
             address_mode_u: wgpu::AddressMode::ClampToEdge, address_mode_v: wgpu::AddressMode::ClampToEdge, ..Default::default() });
         let t = d.create_texture(&wgpu::TextureDescriptor { label: Some("no bloom"), size: wgpu::Extent3d { width: 1, height: 1, depth_or_array_layers: 1 }, mip_level_count: 1, sample_count: 1,
             dimension: wgpu::TextureDimension::D2, format: HDR, usage: wgpu::TextureUsages::TEXTURE_BINDING, view_formats: &[] });
         let dummy_bloom = d.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: &bloom_layout, entries: &[wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&t.create_view(&Default::default())) }] });
+        let full = |name: &str, body: &str| d.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some(name), source: wgpu::ShaderSource::Wgsl(format!("{FULL_VS}{body}").into()) });
+        let blur_module = full("bloom blur", BLUR);
+        let comp_module = full("bloom composite", COMPOSITE);
+        let tex_entry = |b: u32| wgpu::BindGroupLayoutEntry { binding: b, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: true }, view_dimension: wgpu::TextureViewDimension::D2, multisampled: false }, count: None };
+        let comp_layout = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some("bloom composite"), entries: &[
+            tex_entry(0), tex_entry(1), tex_entry(2), tex_entry(3), tex_entry(4),
+            wgpu::BindGroupLayoutEntry { binding: 5, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering), count: None },
+            wgpu::BindGroupLayoutEntry { binding: 6, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Uniform, has_dynamic_offset: false, min_binding_size: None }, count: None },
+        ] });
+        let comp_pl = d.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: None, bind_group_layouts: &[Some(&comp_layout)], immediate_size: 0 });
+        let pipe_in = |label: &str, m: &wgpu::ShaderModule, pl: &wgpu::PipelineLayout, fs: &str| d.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some(label), layout: Some(pl),
+            vertex: wgpu::VertexState { module: m, entry_point: Some("vs_full"), buffers: &[], compilation_options: Default::default() },
+            fragment: Some(wgpu::FragmentState { module: m, entry_point: Some(fs), targets: &[Some(wgpu::ColorTargetState { format: HDR, blend: None, write_mask: wgpu::ColorWrites::ALL })], compilation_options: Default::default() }),
+            primitive: Default::default(), depth_stencil: None, multisample: Default::default(), multiview_mask: None, cache: None,
+        });
         Post {
-            down: pipe("bloom down", &one, "fs_down", HDR, None),
-            up: pipe("bloom up", &one, "fs_up", HDR, Some(add)),
+            high: pipe("bloom high pass", &one, "fs_high", HDR, None),
+            blur: pipe_in("bloom blur", &blur_module, &one, "fs_blur"),
+            comp: pipe_in("bloom composite", &comp_module, &comp_pl, "fs_comp"),
             fin: pipe("view3d final", &two, "fs_final", surface_format, None),
-            layout, bloom_layout, sampler, sized: None, dummy_bloom,
+            layout, bloom_layout, comp_layout, sampler, sized: None, dummy_bloom,
         }
     }
 
@@ -166,9 +252,12 @@ impl Post {
                 usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING, view_formats: &[] }).create_view(&Default::default());
             let hdr = tex("view3d hdr", w, h);
             let lit = tex("view3d lit", w, h);
-            let levels: Vec<wgpu::TextureView> = (0..LEVELS).map(|i| tex("bloom", w >> (i + 1), h >> (i + 1))).collect();
-            let ubuf = |v: [f32; 4]| {
-                let b = d.create_buffer(&wgpu::BufferDescriptor { label: Some("post params"), size: 16, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: true });
+            let sizes = level_sizes(w, h);
+            let bright = tex("bloom bright", sizes[0].0, sizes[0].1);
+            let horiz: Vec<wgpu::TextureView> = sizes.iter().map(|&(x, y)| tex("bloom h", x, y)).collect();
+            let vert: Vec<wgpu::TextureView> = sizes.iter().map(|&(x, y)| tex("bloom v", x, y)).collect();
+            let ubuf = |v: &[f32]| {
+                let b = d.create_buffer(&wgpu::BufferDescriptor { label: Some("post params"), size: (v.len() * 4) as u64, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: true });
                 b.slice(..).get_mapped_range_mut().expect("a buffer mapped at creation").copy_from_slice(&v.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<u8>>());
                 b.unmap();
                 b
@@ -179,27 +268,42 @@ impl Post {
                 wgpu::BindGroupEntry { binding: 2, resource: u.as_entire_binding() },
             ] });
             let mut ubufs = Vec::new();
-            let mut down_binds = Vec::new();
+            let uh = ubuf(&[0.0, THRESHOLD, SMOOTH_WIDTH, 0.0]);
+            let high_bind = bind(&lit, &uh);
+            ubufs.push(uh);
+            let mut blur_binds = Vec::new();
             for i in 0..LEVELS {
-                let u = ubuf([0.0, if i == 0 { THRESHOLD } else { 0.0 }, 0.0, 0.0]);
-                down_binds.push(bind(if i == 0 { &lit } else { &levels[i - 1] }, &u));
-                ubufs.push(u);
+                let (lw, lh) = sizes[i];
+                let coefs = gaussian(KERNELS[i]);
+                let blur_u = |dx: f32, dy: f32| {
+                    let mut v = vec![0f32; BLUR_UBYTES / 4];
+                    v[..4].copy_from_slice(&[dx, dy, 1.0 / lw as f32, 1.0 / lh as f32]);
+                    v[4] = KERNELS[i] as f32;
+                    v[8..8 + coefs.len()].copy_from_slice(&coefs);
+                    ubuf(&v)
+                };
+                let (ux, uy) = (blur_u(1.0, 0.0), blur_u(0.0, 1.0));
+                blur_binds.push((bind(if i == 0 { &bright } else { &vert[i - 1] }, &ux), bind(&horiz[i], &uy)));
+                ubufs.push(ux);
+                ubufs.push(uy);
             }
-            // UnrealBloom's bloomFactors (1, 0.8, 0.6, 0.4, 0.2) lerped toward their mirror by the radius: the wider
-            // levels weigh in more as the radius grows.
-            let factor = |i: usize| { let f = [1.0, 0.8, 0.6, 0.4, 0.2][i]; f + (1.2 - f - f) * RADIUS };
-            let mut up_binds = Vec::new();
-            for i in 0..LEVELS - 1 {
-                let u = ubuf([0.0, 0.0, factor(i + 1), 0.0]);
-                up_binds.push(bind(&levels[i + 1], &u));
-                ubufs.push(u);
-            }
-            let uf = ubuf([0.0, 0.0, STRENGTH, EXPOSURE]);
+            // UnrealBloom's bloomFactors (1, 0.8, 0.6, 0.4, 0.2) lerped toward their mirror (1.2 − f) by the radius: the
+            // wider levels weigh in more as the radius grows. × the strength, as compositePass ends.
+            let factor = |i: usize| { let f = [1.0f32, 0.8, 0.6, 0.4, 0.2][i]; (f + (1.2 - f - f) * RADIUS) * STRENGTH };
+            let uc = ubuf(&[factor(0), factor(1), factor(2), factor(3), factor(4), 0.0, 0.0, 0.0]);
+            fn tv(b: u32, v: &wgpu::TextureView) -> wgpu::BindGroupEntry<'_> { wgpu::BindGroupEntry { binding: b, resource: wgpu::BindingResource::TextureView(v) } }
+            let comp_bind = d.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("bloom composite"), layout: &self.comp_layout, entries: &[
+                tv(0, &vert[0]), tv(1, &vert[1]), tv(2, &vert[2]), tv(3, &vert[3]), tv(4, &vert[4]),
+                wgpu::BindGroupEntry { binding: 5, resource: wgpu::BindingResource::Sampler(&self.sampler) },
+                wgpu::BindGroupEntry { binding: 6, resource: uc.as_entire_binding() },
+            ] });
+            ubufs.push(uc);
+            let uf = ubuf(&[0.0, 0.0, 0.0, EXPOSURE]);
             let final_bind = bind(&hdr, &uf);
             let final_lit = bind(&lit, &uf);
             ubufs.push(uf);
-            let final_bloom = d.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: &self.bloom_layout, entries: &[wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&levels[0]) }] });
-            self.sized = Some(Sized { size: (w, h), hdr, lit, levels, down_binds, up_binds, final_bind, final_lit, final_bloom, ubufs });
+            let final_bloom = d.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: &self.bloom_layout, entries: &[wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&horiz[0]) }] });
+            self.sized = Some(Sized { size: (w, h), hdr, lit, bright, horiz, vert, high_bind, blur_binds, comp_bind, final_bind, final_lit, final_bloom, ubufs });
         }
     }
     /// The single-sample HDR target the scene's MSAA pass resolves into (after `ensure`).
@@ -221,10 +325,40 @@ impl Post {
             if let Some(b) = bloom { p.set_bind_group(1, b, &[]); }
             p.draw(0..3, 0..1);
         };
-        if rendered {
-            for i in 0..LEVELS { pass(enc, &s.levels[i], wgpu::LoadOp::Clear(wgpu::Color::BLACK), &self.down, &s.down_binds[i], None); }
-            for i in (0..LEVELS - 1).rev() { pass(enc, &s.levels[i], wgpu::LoadOp::Load, &self.up, &s.up_binds[i], None); }
+        let bloom = rendered && bloom_on();
+        if bloom {
+            // BloomNode.updateBefore: 1. the bright areas, 2. each level blurred across then down (the next level reads
+            // this one's vertical result), 3. the composite into horizontal[0].
+            let clear = wgpu::LoadOp::Clear(wgpu::Color::BLACK);
+            pass(enc, &s.bright, clear, &self.high, &s.high_bind, None);
+            for i in 0..LEVELS {
+                pass(enc, &s.horiz[i], clear, &self.blur, &s.blur_binds[i].0, None);
+                pass(enc, &s.vert[i], clear, &self.blur, &s.blur_binds[i].1, None);
+            }
+            pass(enc, &s.horiz[0], clear, &self.comp, &s.comp_bind, None);
         }
-        pass(enc, out, wgpu::LoadOp::Clear(wgpu::Color::BLACK), &self.fin, if rendered { &s.final_lit } else { &s.final_bind }, Some(if rendered { &s.final_bloom } else { &self.dummy_bloom }));
+        pass(enc, out, wgpu::LoadOp::Clear(wgpu::Color::BLACK), &self.fin, if rendered { &s.final_lit } else { &s.final_bind }, Some(if bloom { &s.final_bloom } else { &self.dummy_bloom }));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn levels_are_three_s_sizes() {
+        // 1920 × 1080: 960 × 540, 480 × 270, 240 × 135, 120 × 68 (135 / 2 = 67.5 → 68), 60 × 34.
+        assert_eq!(level_sizes(1920, 1080), [(960, 540), (480, 270), (240, 135), (120, 68), (60, 34)]);
+    }
+    #[test]
+    fn the_gaussians_are_three_s_and_sum_near_one() {
+        for &k in &KERNELS {
+            let c = gaussian(k);
+            assert_eq!(c.len(), k);
+            assert!(c.len() <= 24, "the uniform holds 24 coefficients");
+            let sum = c[0] + 2.0 * c[1..].iter().sum::<f32>();
+            assert!((sum - 1.0).abs() < 0.01, "{k}: {sum}");
+        }
+        // σ = 2: c[0] = 0.39894 / 2.
+        assert!((gaussian(6)[0] - 0.19947).abs() < 1e-5);
     }
 }

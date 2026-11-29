@@ -137,7 +137,8 @@ function toClient(eye, target, fov, p, w, h) {
   const project = buildProject();
   const logf = path.join(WORK, 'app.log');
   const log = fs.openSync(logf, 'w');
-  const env = { ...process.env, ARTLUX_CDP_PORT: CDP_PORT, ...(AO ? { ARTLUX_VIEW3D_AO_ONLY: '1' } : {}) }; delete env.ELECTRON_RUN_AS_NODE;
+  // ARTLUX_VIEW3D_BLOOM=0: the floor's LIGHT, not the glow of the pool beside it (D4a-1's bloom spreads a metre and more).
+  const env = { ...process.env, ARTLUX_CDP_PORT: CDP_PORT, ARTLUX_VIEW3D_BLOOM: '0', ...(AO ? { ARTLUX_VIEW3D_AO_ONLY: '1' } : {}) }; delete env.ELECTRON_RUN_AS_NODE;
   const child = spawn(EXE, [`--user-data-dir=${PROFILE}`, '--native-engine', `--project=${project}`], { env, stdio: ['ignore', log, log] });
   const failures = [];
   const note = (ok, label, detail) => { console.log(`   ${ok ? 'PASS' : 'FAIL'}  ${label}${detail ? ' — ' + detail : ''}`); if (!ok) failures.push(label); };

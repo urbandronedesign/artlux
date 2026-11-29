@@ -197,7 +197,10 @@ faces (three's `_shadowSide`), turned over for a mirrored placement; `alphaMode`
 in the view and the shadow; BLEND casts no shadow. Glass (D3b-2): BLEND meshes stay out of the opaque pass (the
 G-buffer) and are drawn after it — far to near by placement, double-sided panes back faces then front, alpha-blended
 with no depth write, lit through the frame's cluster lists (`cluster_index`, shared with the lighting pass) or, on the
-forward fallback, its 8. `node scripts/test-engine-faces.cjs --packaged <exe> [--forward]`.
+forward fallback, its 8. `node scripts/test-engine-faces.cjs --packaged <exe> [--forward]`. Bloom (D4a-1, `post.rs`):
+three's BloomNode line for line — a luminosity high-pass at half resolution, five levels each blurred by a separable
+Gaussian of 6/10/14/18/22 taps at its own size, composited with the radius-lerped factors × strength into a half-size
+glow the final pass adds before AgX; the same test measures the glow left of its panel.
 Diagnostics: `ARTLUX_VIEW3D_SHADOWS=0` lights the spots without shadow maps (what shadows cost — the plan's 📏
 note); `ARTLUX_VIEW3D_BEAMS=0` draws no haze volumes (the floor's light alone); `ARTLUX_VIEW3D_GB=clusters` shows
 spots per cluster as a heat map; `ARTLUX_VIEW3D_RENDER_SCALE=2` draws the scene at 2× the window (4K work from a

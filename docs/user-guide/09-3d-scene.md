@@ -160,7 +160,8 @@ machine, not the project. If that screen is no longer connected, it opens at its
   model's single-sided faces disappear from behind and its cut-out parts (leaves, mesh, lettering — "alpha
   clip" in the file) leave holes in it and in its shadow, and its glass (see-through "alpha blend" materials) shows
   what is behind it, lit by the heads and casting no shadow, as in the editor — corners
-  and contacts darkened, a glow on what is bright,
+  and contacts darkened, a glow on what is bright that spreads as far as the editor's (a hazy rig full of bright
+  beams veils the whole picture there too),
   and the same tone curve as the editor, so colours there are for looking, not for judging content), and the **cone outline** where the beam meets the floor. The heads selected in the editor
   get the whole outline — the beam's axis and its edges — so you can aim on the editor's channel strip and
   watch the beam swing on the other screen. A head that is dark, or whose shutter is closed, throws nothing;

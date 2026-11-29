@@ -14,7 +14,7 @@
 // transmission, so a pane in a dark room darkens what is behind it more than it tints it). An opaque sheet would hide
 // the panel (≈ the pane's own dark blue), no glass would leave it at full brightness.
 // Before D3b-1 the engine drew every mesh opaque and from both sides: the quad's shadow was a solid square and the
-// far panel glowed; before D3b-2 the glass was a solid sheet. Packaged app, SCRATCH profile, own processes only.
+// far panel glowed; before D3b-2 the glass was a solid sheet; before D4a-1 the panel's glow stopped a few px past it. Packaged app, SCRATCH profile, own processes only.
 'use strict';
 const { spawn, execSync } = require('node:child_process');
 const fs = require('node:fs');
@@ -221,6 +221,12 @@ function toClient(eye, target, fov, p, w, h) {
       // Alpha 0.4 over the panel keeps ~60 % of it plus the pane's own (dim) light — measured 0.78; the D3b-1 opaque sheet
       // read 0.42 (its own blue-grey), no glass 1.0.
       note(L(through) > 0.6 * L(clear) && L(through) < 0.92 * L(clear), 'GLASS: the panel shows through it, dimmed', `${L(through).toFixed(0)} of ${L(clear).toFixed(0)}`);
+      // D4a-1 — THE GLOW (three's BloomNode, the editor's): the air left of the glowing panel, 0.3 m and 1.5 m out, against
+      // 3.5 m out. The editor's wide Gaussian levels light it well past the panel (the parity capture: 58 → 22 → 14 at
+      // 30 / 100 / 160 px); the 13-tap chain before D4a-1 left it at the background a few px out (16 → 7 → 7).
+      const near = luma([-3.3, 0.5, 1], 0.08, true), mid = luma([-4.5, 0.5, 1], 0.08, true), far = luma([-6.5, 0.5, 1], 0.08, true);
+      console.log(`   the glow left of the panel: 0.3 m ${near.toFixed(0)}, 1.5 m ${mid.toFixed(0)}, 3.5 m ${far.toFixed(0)}`);
+      note(near > far + 15 && mid > far + 3 && near > mid, 'GLOW: the panel blooms well past its edge, falling off (three\'s BloomNode)', `${near.toFixed(0)} / ${mid.toFixed(0)} / ${far.toFixed(0)}`);
       console.log(`   screenshot: ${shot}`);
     }
   } catch (e) {
