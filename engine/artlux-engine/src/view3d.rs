@@ -3119,10 +3119,11 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                                 let k = *c.mesh.get(p.slot)?;
                                 if k < 0 { None } else { c.src.get(k as usize).map(|s| (k, s)) }
                             });
-                            // R1-2 / R1-3: in the scene for rays — a shadow CASTER only as the atlas has them: its own
-                            // material, not unlit, not glass (a picture or projected content is the editor's MeshBasic: none).
+                            // R1-2 / R1-3: in the scene for rays — every solid mesh CASTS (a screen, projected content and an
+                            // unlit mesh too: the owner, 2026-11-29 — "the beams go through the screens"); only glass lets
+                            // the light through. (The editor's MeshBasic pictures cast none; the engine is the reference.)
                             if let Some(r) = rtsc.as_mut() {
-                                let casts = src.is_none() && !p.unlit && p.alpha.0 != 2;
+                                let casts = p.alpha.0 != 2;
                                 r.geom(d, path, pi, &p.vb, &p.ib, p.n, &world, if casts { crate::rt::CASTS | crate::rt::SEEN } else { crate::rt::SEEN });
                             }
                             match src {
@@ -3175,8 +3176,8 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                             entry.bind = obj_bind(&entry.ub, &view);
                         }
                         let sm = mul(&mm, &[*w, 0., 0., 0., 0., *h, 0., 0., 0., 0., 1., 0., 0., 0., 0., 1.]);
-                        // A flat screen shows a picture (unlit, the editor's MeshBasic): seen, casts no shadow.
-                        if let Some(r) = rtsc.as_mut() { r.geom(d, "@quad", 0, &quad.0, &quad.1, 6, &sm, crate::rt::SEEN); }
+                        // A flat screen: a solid panel — it stops the light (and the beams in the haze) behind it.
+                        if let Some(r) = rtsc.as_mut() { r.geom(d, "@quad", 0, &quad.0, &quad.1, 6, &sm, crate::rt::CASTS | crate::rt::SEEN); }
                         // Unlit, like the editor's MeshBasicMaterial: content shows at the colour it is sent.
                         let has = gen.is_some();
                         // No picture: the editor's #161616, in LINEAR (the target is sRGB — 0.086 came out mid-grey).
@@ -3304,8 +3305,9 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                         if let ModelKind::Glb(path) = &m.kind {
                             if let (Some(Some(g)), Some(list)) = (glbs.get(path), insts.get(&m.id)) {
                                 for (p, inst) in g.prims.iter().zip(list) {
-                                    // D3b-1: glass (BLEND) casts no shadow — RenderedMode's "transparent → no cast".
-                                    if p.unlit || inst.key.0 >= 0 || inst.blend { continue; }
+                                    // D3b-1: glass (BLEND) casts no shadow — RenderedMode's "transparent → no cast". Every other
+                                    // mesh does, a screen's or projected content's too (the owner: beams went through screens).
+                                    if inst.blend { continue; }
                                     pass.set_pipeline(if inst.mask { &shadow_mask_pipes[inst.cull.1] } else { &shadow_pipes[inst.cull.1] });
                                     pass.set_bind_group(1, &inst.bind, &[]);
                                     pass.set_vertex_buffer(0, p.vb.slice(..));
@@ -3313,6 +3315,16 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                                     pass.draw_indexed(0..p.n, 0, 0..1);
                                 }
                             }
+                        }
+                    }
+                    // The flat screens: solid panels, double-sided casters (the same rule as the rays').
+                    for m in &sc.models {
+                        if let (ModelKind::Plane { .. }, Some(pg)) = (&m.kind, planes.get(&m.id)) {
+                            pass.set_pipeline(&shadow_pipes[CULL_NONE]);
+                            pass.set_bind_group(1, &pg.bind, &[]);
+                            pass.set_vertex_buffer(0, quad.0.slice(..));
+                            pass.set_index_buffer(quad.1.slice(..), wgpu::IndexFormat::Uint32);
+                            pass.draw_indexed(0..6, 0, 0..1);
                         }
                     }
                     if let Some((hb, nb, nh)) = &houses {

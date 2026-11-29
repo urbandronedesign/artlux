@@ -13,6 +13,8 @@
 // captured with the box and again with it hidden (the editor's own Hide) — the shadow must lift when the box goes,
 // and the order of that ring and one further out must flip. Packaged app, SCRATCH profile, own processes only.
 //
+// --screen: a SCREEN (a flat plane, lying face-down where the box hangs) must stop the light like the box — the floor
+// under it brightens when it is hidden (the owner, 2026-11-29: "the beams of the lights go through the screens").
 // --ao: AMBIENT OCCLUSION (ao.rs). Under Rendered's bloom a box's lit top swamps the contact darkening, so this run
 // starts the engine with ARTLUX_VIEW3D_AO_ONLY=1 (the window shows the occlusion term alone), shows a box RESTING on
 // the floor instead of the hanging one, and judges the floor along its base against open floor the same distance
@@ -31,6 +33,7 @@ const EXE = pk > 0 ? path.resolve(process.argv[pk + 1]) : null;
 if (!EXE) { console.error('usage: node scripts/test-engine-shadows.cjs --packaged <ArtLux.exe>'); process.exit(2); }
 const KEEP = process.argv.includes('--keep');
 const AO = process.argv.includes('--ao');
+const SCREEN = process.argv.includes('--screen');
 const CDP_PORT = '9379';
 const WORK = path.join(os.tmpdir(), AO ? 'artlux-engine-ao' : 'artlux-engine-shadows');
 const PROFILE = path.join(WORK, 'profile');
@@ -81,7 +84,9 @@ function buildProject() {
     globalBrightness: 1, groups: [], scenes: [], cueBanks: [],
     // 'base' rests ON the floor inside the pool, hidden at first: showing it must darken the floor along its lit side
     // (ambient occlusion — ao.rs), where its shadow does not fall.
-    scene3D: { models: [{ id: 'box', name: 'Box', kind: 'mesh', path: box, position: { x: 0, y: 3, z: 0 }, rotation: { x: 0, y: 0, z: 0 }, scale: 0.5, visible: !AO },
+    scene3D: { models: [SCREEN
+        ? { id: 'box', name: 'Box', kind: 'plane', path: '', position: { x: 0, y: 3, z: 0 }, rotation: { x: -90, y: 0, z: 0 }, scale: 0.5, visible: true }
+        : { id: 'box', name: 'Box', kind: 'mesh', path: box, position: { x: 0, y: 3, z: 0 }, rotation: { x: 0, y: 0, z: 0 }, scale: 0.5, visible: !AO },
       { id: 'base', name: 'Base', kind: 'mesh', path: box, position: { x: -1.0, y: 0.25, z: 0 }, rotation: { x: 0, y: 0, z: 0 }, scale: 0.5, visible: AO }],
       lightIntensity: 1, environment: true, exposure: 1, gridVisible: false, reflectiveFloor: false, trackingViz: false, augmentaViz: false, trackingSmoothing: 0.6, trackingPredictMs: 50, hazeDensity: 0.35 },
     timeline: { layers: [], clips: [], duration: 60, fps: 30, markers: [], inPoint: null, outPoint: null, loop: false, trackingTakes: [], lightingTakes: [], lightingSequences: [] },
@@ -162,7 +167,7 @@ function toClient(eye, target, fov, p, w, h) {
     await page.evaluate((e, t, f) => window.artlux.nativeEngineView3d(true, { position: e, target: t, fov: f }), EYE, TARGET, FOV);
     // The box's file loads off the presenter; give it, and the shadow maps, time.
     for (let i = 0; i < 30 && !/3D view loaded .*box\.gltf/.test(fs.readFileSync(logf, 'utf8')); i++) await sleep(500);
-    note(/3D view loaded .*box\.gltf/.test(fs.readFileSync(logf, 'utf8')), 'the engine loaded the box');
+    if (!SCREEN) note(/3D view loaded .*box\.gltf/.test(fs.readFileSync(logf, 'utf8')), 'the engine loaded the box');
     await sleep(2500);
     const shot = path.join(WORK, 'engine-shadow.png');
     const cap = capture(shot);
@@ -234,7 +239,7 @@ function toClient(eye, target, fov, p, w, h) {
       };
       // Pool radius at the floor: 5 · tan 20° ≈ 1.82 m. The box's shadow (its top face, 3.25 m up) reaches
       // 0.25 · 5 / 1.75 ≈ 0.71 m.
-      const inner = ring(0.5, 0.62), outer = ring(1.05, 1.35), far = ring(2.6, 3.0);
+      const inner = ring(0.5, 0.62), outer = ring(1.05, 1.35), far = ring(2.6, 3.0), centre = ring(0.0, 0.15);
       console.log(`   with the box: the shadowed ring ${inner.toFixed(1)}, a lit ring ${outer.toFixed(1)}, outside the pool ${far.toFixed(1)}`);
       note(outer > far + 4, 'the pool lights the floor', `${outer.toFixed(1)} vs ${far.toFixed(1)}`);
       console.log(`   screenshot: ${shot}`);
@@ -252,11 +257,16 @@ function toClient(eye, target, fov, p, w, h) {
       img.data = img2.data;
       const inner2 = ring(0.5, 0.62), outer2 = ring(1.05, 1.35);
       console.log(`   without it:   the same ring ${inner2.toFixed(1)}, the lit ring ${outer2.toFixed(1)}`);
-      note(inner2 - inner > 3, 'the box SHADOWS the floor: the ring brightens when it goes', `${inner.toFixed(1)} → ${inner2.toFixed(1)}`);
+      if (!SCREEN) note(inner2 - inner > 3, 'the box SHADOWS the floor: the ring brightens when it goes', `${inner.toFixed(1)} → ${inner2.toFixed(1)}`);
       // The order of the two rings FLIPS: with the box the shadowed ring is the darker one; without it the middle of
       // a downward pool is the brighter (nearer the lens, square on). (The outer ring does not stay equal: the box's lit
       // top adds bloom around it, which goes with it — which is also why the inner ring brightening is a fair proof.)
-      note(inner < outer && inner2 > outer2, 'the shadowed ring is darker only while the box is there', `with ${inner.toFixed(1)} < ${outer.toFixed(1)}, without ${inner2.toFixed(1)} > ${outer2.toFixed(1)}`);
+      if (SCREEN) {
+        const c1 = centre, c2 = ring(0.0, 0.15);
+        console.log(`   under the screen: ${c1.toFixed(1)} with it, ${c2.toFixed(1)} hidden`);
+        note(c2 - c1 > 10, 'the SCREEN stops the light: the floor under it brightens when it is hidden', `${c1.toFixed(1)} → ${c2.toFixed(1)}`);
+      }
+      if (!SCREEN) note(inner < outer && inner2 > outer2, 'the shadowed ring is darker only while the box is there', `with ${inner.toFixed(1)} < ${outer.toFixed(1)}, without ${inner2.toFixed(1)} > ${outer2.toFixed(1)}`);
     }
   } catch (e) {
     note(false, 'run', e.message);

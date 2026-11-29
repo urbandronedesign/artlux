@@ -5,8 +5,8 @@
 //! screen and Rendered's stage floor are drawn from. A TLAS (top level) of their PLACEMENTS — each a BLAS and its world
 //! matrix — refilled from the frame's placements and rebuilt every frame the view draws (hundreds of instances: a
 //! fraction of a millisecond), the heads' housings (R1-3: the unit cube and barrel) among them. Each placement carries a
-//! MASK: `CASTS` for what throws a shadow (a mesh in its own material, a housing, the floor — the shadow atlas's casters:
-//! not a picture, projected content or glass, as the editor's MeshBasic screens cast none), `SEEN` for everything.
+//! MASK: `CASTS` for what throws a shadow — every solid thing: a mesh, a screen, projected content, a housing, the floor;
+//! not glass (the owner, 2026-11-29: the beams went through the screens) — and `SEEN` for everything.
 //! Shaders read it through `acceleration_structure`
 //! (binding 16 of the lights group) with inline ray queries (DXR 1.1) — only on a device that offers them (Gpu::has_rt).
 use std::collections::HashMap;

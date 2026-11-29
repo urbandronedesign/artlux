@@ -9624,16 +9624,18 @@ check(
   'with rays every lit head is shadowed by a shadow ray, through casters only — no 64-tile cap (R1-3)',
   'R1-3 (plans/engine-r-pathtracing-dlss.md): on a ray-tracing device spot_shadow traces a ray from the surface (or the ' +
   'haze cell) to the head, for EVERY spot — the atlas held 64 (test:engine-many-shadows --grid 10x10: 64 of 100 with it, ' +
-  '100 of 100 with rays). Only CASTERS stop it (instance mask bit 1) — the atlas\'s casters: a mesh in its own material, ' +
-  'a housing, the floor; not a picture, projected content or glass (the editor\'s MeshBasic screens cast none). The ray ' +
+  '100 of 100 with rays). Only CASTERS stop it (instance mask bit 1): every solid thing — a mesh, a SCREEN, projected ' +
+  'content, a housing, the floor; not glass (the owner, 2026-11-29: the beams went through the screens). The ray ' +
   'stops 0.3 m short of the light (a head never shadows itself), and the atlas is not drawn while rays shadow.',
   () => {
     const problems = [];
     const V = read('engine/artlux-engine/src/view3d.rs');
     if (!/if \(lights\.m\.w > 0\.5\) \{\s*if \(lights\.n\.z < 0\.5 \|\| spots\[k\]\.cone\.x < -1\.0\) \{ return 1\.0; \}\s*return rt_visible\(w \+ n \* 0\.02, spots\[k\]\.pos\.xyz\);/.test(V)) problems.push('spot_shadow no longer traces a ray for every spot');
     if (!/RayDesc\(RAY_FLAG_TERMINATE_ON_FIRST_HIT, 1u, 0\.0, d - 0\.3, o, v \/ d\)/.test(V)) problems.push('the shadow ray no longer looks for casters only, stopping short of the light');
-    if (!/let casts = src\.is_none\(\) && !p\.unlit && p\.alpha\.0 != 2;/.test(V)) problems.push('the venue\'s casters are no longer the atlas\'s');
-    if (!/r\.geom\(d, "@quad", 0, &quad\.0, &quad\.1, 6, &sm, crate::rt::SEEN\);/.test(V)) problems.push('a flat screen casts shadows');
+    // Every solid mesh casts — a screen and projected content too (the owner: "the beams go through the screens"); glass alone not.
+    if (!/let casts = p\.alpha\.0 != 2;/.test(V)) problems.push('a screen or projected content no longer stops the light (rays)');
+    if (!/r\.geom\(d, "@quad", 0, &quad\.0, &quad\.1, 6, &sm, crate::rt::CASTS \| crate::rt::SEEN\);/.test(V)) problems.push('a flat screen no longer stops the light (rays)');
+    if (/if p\.unlit \|\| inst\.key\.0 >= 0 \|\| inst\.blend \{ continue; \}/.test(V) || !/if inst\.blend \{ continue; \}/.test(V) || !/if let \(ModelKind::Plane \{ \.\. \}, Some\(pg\)\) = \(&m\.kind, planes\.get\(&m\.id\)\)/.test(V)) problems.push('the atlas no longer draws screens and projected content as casters');
     if (!/\(look\.rendered, shadows_on, n > 0, rays_shadow, scene\.as_ref\(\)\)/.test(V)) problems.push('the atlas is drawn while rays shadow');
     // An alpha-MASKED caster keeps the atlas (a shadow ray has no any-hit alpha test yet — test:engine-faces).
     if (!/let rays_shadow = rt_on && !mask_caster;/.test(V) || !/!content && !p\.unlit && p\.alpha\.0 == 1/.test(V)) problems.push('an alpha-masked caster no longer falls back to the atlas');
@@ -9657,7 +9659,7 @@ check(
     const R = read('engine/artlux-engine/src/rt.rs');
     if (!/\[m\[0\], m\[4\], m\[8\], m\[12\], m\[1\], m\[5\], m\[9\], m\[13\], m\[2\], m\[6\], m\[10\], m\[14\]\]/.test(R)) problems.push('the TLAS instance transform is no longer the column-major matrix as 3×4 rows');
     if (!/r\.geom\(d, path, pi, &p\.vb, &p\.ib, p\.n, &world, if casts/.test(V)) problems.push('the TLAS is no longer fed the primitive\'s own draw matrix');
-    if (!/if let Some\(r\) = rtsc\.as_mut\(\) \{ r\.geom\(d, "@quad", 0, &quad\.0, &quad\.1, 6, &sm, crate::rt::SEEN\); \}/.test(V)) problems.push('the screens are no longer in the TLAS');
+    if (!/if let Some\(r\) = rtsc\.as_mut\(\) \{ r\.geom\(d, "@quad", 0, &quad\.0, &quad\.1, 6, &sm, crate::rt::CASTS \| crate::rt::SEEN\); \}/.test(V)) problems.push('the screens are no longer in the TLAS');
     if (!/if let Some\(t\) = gt\.as_mut\(\) \{ t\.begin\(&mut enc\); \}\s*\/\/[^\n]*\n\s*if let Some\(r\) = rtsc\.as_mut\(\) \{ r\.build\(&mut enc\); \}/.test(V) && !/t\.begin\(&mut enc\); \}[\s\S]{0,120}r\.build\(&mut enc\);/.test(V)) problems.push('the TLAS is no longer built at the start of the frame');
     if (!/if rt \{ format!\("enable wgpu_ray_query;\\n\{CAM_WGSL\}/.test(V)) problems.push('the ray-query module no longer opens with its enable directive');
     return problems.length ? problems.join('; ') : null;
@@ -11069,7 +11071,8 @@ check(
     if (!/if \(obj\.pbr\.z > 0\.0 && base\.a < obj\.pbr\.z\) \{ discard; \}/.test(v)) problems.push('a MASK material is no longer cut out in the view');
     if (!/if \(a < obj\.pbr\.z\) \{ discard; \}/.test(v) || !/pass\.set_pipeline\(if inst\.mask \{ &shadow_mask_pipes\[inst\.cull\.1\] \} else \{ &shadow_pipes\[inst\.cull\.1\] \}\);/.test(v)) problems.push('a MASK material\'s shadow is no longer cut out');
     if (!/wgpu::VertexAttribute \{ format: wgpu::VertexFormat::Float32x2, offset: 24, shader_location: 2 \}/.test(v)) problems.push('the MASK shadow pipeline no longer reads the uv at byte 24');
-    if (!/if p\.unlit \|\| inst\.key\.0 >= 0 \|\| inst\.blend \{ continue; \}/.test(v)) problems.push('a BLEND (glass) material casts a shadow again');
+    // 2026-11-29: screens and projected content cast now (the owner: beams went through screens) — glass still does not.
+    if (!/if inst\.blend \{ continue; \}/.test(v) || !/let casts = p\.alpha\.0 != 2;/.test(v)) problems.push('a BLEND (glass) material casts a shadow again');
     if (!/pass\.set_pipeline\(&meshes\[inst\.cull\.0\]\);/.test(v)) problems.push('the view no longer draws each placement with its own faces');
     return problems.length ? problems.join('; ') : null;
   },
