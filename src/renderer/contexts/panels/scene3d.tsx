@@ -672,6 +672,8 @@ export const SceneLightingPanel: React.FC = () => {
         onChange={(v) => a.sceneConfig({ glowStrength: Math.max(0, Math.min(4, v)) })} />
       <NumRow label="Projector beams" value={scene3D.projectorBeams ?? 1} step={0.1} helpId="scene3d.projector-beams"
         onChange={(v) => a.sceneConfig({ projectorBeams: Math.max(0, Math.min(4, v)) })} />
+      <NumRow label="LED light" value={scene3D.ledLights ?? 1} step={0.1} helpId="scene3d.led-lights"
+        onChange={(v) => a.sceneConfig({ ledLights: Math.max(0, Math.min(4, v)) })} />
       <Toggle label="Beam cones" checked={scene3D.beamCones !== false} helpId="scene3d.beam-cones"
         onChange={(v) => a.sceneConfig({ beamCones: v })} />
       <Toggle label="Ambient (env)" checked={scene3D.environment} helpId="scene3d.ambient-env" onChange={(v) => a.sceneConfig({ environment: v })} />

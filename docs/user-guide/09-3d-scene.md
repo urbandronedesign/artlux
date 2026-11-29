@@ -188,6 +188,10 @@ machine, not the project. If that screen is no longer connected, it opens at its
   something halfway between the projector and its screen catches it about four times as bright. **Projector beams**
   (in the scene's lighting settings, beside Haze) sets how strongly the beams show in the air — 1 is the same as the
   heads' beams, lower is subtler, 0 hides them — without changing what the projectors light.
+- **LED fixtures light the room.** In the Rendered look the engine window lets every pixel fixture — tape, battens,
+  bars — light what is around it in its own colours: the floor under a run of tape, the set beside a batten, the haze
+  round them. A chase runs across the floor as it runs along the tape. **LED light** (beside Haze) sets how much: 1 is
+  the standard brightness, 0 turns it off (the LEDs themselves still glow). The light does not cast shadows.
 - **Glow.** In the Rendered look bright things — lenses, LEDs, beams, lit screens — glow softly. **Glow** (beside Haze)
   sets how much: 1 is the standard look, 0 turns it off, higher blooms more. The viewport and the engine window follow
   the same setting.

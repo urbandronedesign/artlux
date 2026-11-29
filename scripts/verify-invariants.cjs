@@ -9621,6 +9621,27 @@ check(
 );
 
 check(
+  'the LED fixtures light the room as LINE lights in the heads\' clusters, after the heads (D6a)',
+  'D6a (plans/engine-d6-led-lights.md; owner: LED bars as lights, 0.5 m / 8 a fixture / 256 a frame, the editor ' +
+  'unchanged, a LED light slider): beams::led_lights cuts each pixel fixture into segments, each a LINE light (axis + ' +
+  'half length) appended AFTER the heads — never taking a head\'s place or shadow slot — and lit by the SAME one_spot / ' +
+  'spot_air (line_light: the integrated 1 / r² and the nearest point). The cluster build treats such an omni light as a ' +
+  'sphere: the cone test would drop every cluster behind its axis (half the room unlit). test:engine-led-light.',
+  () => {
+    const problems = [];
+    const V = read('engine/artlux-engine/src/view3d.rs');
+    const B = read('engine/artlux-engine/src/beams.rs');
+    if ((V.match(/if \(sp\.cone\.w > 0\.0\) \{ let q = line_light\(sp, w\); lp = q\.xyz; lf = q\.w; \}/g) || []).length !== 2) problems.push('one_spot and spot_air no longer both light a segment as a line');
+    if (!/if \(s\.cone\.x < -1\.0\) \{ if \(length\(v\) > rad \+ range \+ s\.cone\.w\) \{ continue; \} \}/.test(V)) problems.push('the cluster build no longer treats an omni light as a sphere');
+    if (!/crate::beams::led_lights\(&sc\.leds, &color, look\.led_lights, crate::beams::MAX_LIGHTS - n\)/.test(V)) problems.push('the LED lights are no longer appended after the heads, within MAX_LIGHTS');
+    const num = (re) => (B.match(re) || [])[1];
+    if (num(/pub const LED_SEG: f32 = ([\d.]+);/) !== '0.5' || num(/pub const LED_SEG_MAX: usize = (\d+);/) !== '8' || num(/pub const LED_LIGHTS: usize = (\d+);/) !== '256') problems.push('the owner\'s granularity (0.5 m, 8 a fixture, 256 a frame) changed');
+    if (!/ledLights: r4\(beams\.ledLights \?\? 1\)/.test(read('src/renderer/components/Simulator3D/engineView.tsx'))) problems.push('the editor no longer sends the LED light strength');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
   'a projector lights the room with its picture, shadowed by the depth map its content tests against (D5d)',
   'D5d (plans/engine-d5-volumetrics-gobos.md): every projected source with a picture is a light at its projector — ' +
   'proj_one: the picture (a layer of the lights\' array) × the throw\'s 1 / w² × N·L, cut by the SAME projector depth ' +

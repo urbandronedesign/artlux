@@ -907,7 +907,7 @@ and an embedded `sharedTexture` in the editor are presentation targets of the sa
 > frame). Neither is worth doing for speed; they are PLUMBING for D1's G-buffer, and land with it. The visible limit
 > at 100 heads is the 48-beam cap (D2), and the biggest 3D cost on the machine is the EDITOR's own WebGL view (52–63 %
 > of a core while its 3D context is up) — outside this plan ("What is NOT in this plan").
-| **D6** | Optional: LED bars as line lights; TAA if SMAA is judged insufficient; GPU-driven draws (indirect) if O0/D2 show the CPU submits matter | — | as decided then |
+| **D6** ([design](engine-d6-led-lights.md)) — D6a ✅ 2026-11-29 | Optional: LED bars as line lights (**D6a, built**); TAA if SMAA is judged insufficient; GPU-driven draws (indirect) if O0/D2 show the CPU submits matter (**both not built — owner 2026-11-29: no evidence they are needed**) | — | as decided then |
 
 > 🔧 **D1-1 built 2026-11-28 (owner: "go" on D1) — behind `ARTLUX_VIEW3D_DEFERRED=1`, the forward path still the
 > default.** Rendered can draw its opaque geometry (floor, venue meshes, screens, housings) into a G-buffer —

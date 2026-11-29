@@ -1216,6 +1216,9 @@ export interface Scene3D {
   // HOW BRIGHT A PROJECTOR'S BEAM IS IN THE HAZE (engine 3D window, Rendered — D5d): a multiplier on the light a
   // projector scatters in the air. Absent ⇒ 1; 0 = no projector beams (the light on surfaces is unchanged).
   projectorBeams?: number;
+  // HOW MUCH THE LED FIXTURES LIGHT THE ROOM (engine 3D window, Rendered — D6a): each pixel fixture cut into ~0.5 m
+  // segments, each a light in its pixels' colour on the floor, the set and the haze. A multiplier; absent ⇒ 1, 0 = none.
+  ledLights?: number;
   // LOOK THROUGH A CALIBRATED PROJECTOR. The surfaceId of a projector output whose pose has solved,
   // or absent/'' for the free editor camera. The 3D viewport then renders from that projector's
   // exact recovered camera (pose + intrinsic projection, letterboxed to the pane), so an operator

@@ -306,6 +306,17 @@ export const scene3dHelp: HelpEntry[] = [
     keywords: ['projector', 'beam', 'haze', 'volumetric', 'rendered', 'strength'],
   },
   {
+    id: 'scene3d.led-lights',
+    title: 'LED light',
+    short: 'How much the LED fixtures light the room (engine window, Rendered).',
+    body: 'In the Rendered look the engine window lets every LED fixture — pixel tape, battens, bars — light what is around '
+      + 'it in its own colours: the floor, the set, the haze. A chase runs across the room as it runs along the tape. '
+      + '1 is the standard brightness, lower is subtler, 0 turns it off; the LEDs themselves still glow. It changes the '
+      + 'PREVIEW only.',
+    group: '3D Scene',
+    keywords: ['led', 'pixel', 'tape', 'bar', 'light', 'spill', 'rendered', 'strength'],
+  },
+  {
     id: 'scene3d.beam-cones',
     title: 'Beam cones',
     short: 'Draw each lit fixture as the cone diagram: beam angle, optical axis, illumination boundary.',

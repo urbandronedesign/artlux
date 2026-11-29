@@ -231,7 +231,10 @@ lights the room (`proj_one`: the picture × (throw / w)² × N·L, cut by the pr
 map's farthest of five taps round its centre), up to `PROJ_MAX` = 4, in the surfaces and the haze;
 `ARTLUX_VIEW3D_PROJ_LIGHTS=0` turns them off. `scene3D.projectorBeams` scales their light in the haze (`plights.n.y`);
 `scene3D.glowStrength` scales the bloom's composite factors in both the editor (`RenderedMode` `glow`, the BloomNode's
-strength uniform) and the engine (`post.rs` `finish(.., glow)`; 0 skips the bloom passes). `node scripts/test-engine-projector-light.cjs --packaged <exe>`. The window opens HIDDEN and is shown by its first presented frame (a 2 s
+strength uniform) and the engine (`post.rs` `finish(.., glow)`; 0 skips the bloom passes). LED lights (D6a, Rendered):
+`beams::led_lights` cuts each pixel fixture into ~0.5 m segments (≤ 8 a fixture, ≤ 256 a frame, brightest first), each
+a line light after the heads (`line_light`: integrated 1 / r²), × `scene3D.ledLights`; `ARTLUX_VIEW3D_LED_LIGHTS=0`
+turns them off. `node scripts/test-engine-led-light.cjs --packaged <exe>`. `node scripts/test-engine-projector-light.cjs --packaged <exe>`. The window opens HIDDEN and is shown by its first presented frame (a 2 s
 backstop in `outputs.rs` about_to_wait) — shown at once it was white until that frame.
 Diagnostics: `ARTLUX_VIEW3D_SHADOWS=0` lights the spots without shadow maps (what shadows cost — the plan's 📏
 note); `ARTLUX_VIEW3D_BEAMS=0` draws no haze volumes (the floor's light alone); `ARTLUX_VIEW3D_GB=clusters` shows

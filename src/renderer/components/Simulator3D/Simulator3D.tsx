@@ -1055,6 +1055,7 @@ const Simulator3D: React.FC<Props> = ({
           env: !!scene3D.environment,
           glow: scene3D.glowStrength ?? 1,
           projBeams: scene3D.projectorBeams ?? 1,
+          ledLights: scene3D.ledLights ?? 1,
         }} />}
         {/* Press-and-drag the selection itself, with object snaps — after the guard, whose window
             listener must decide "gizmo handle?" first. Not while picking calibration anchors or looking

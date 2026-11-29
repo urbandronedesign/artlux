@@ -74,8 +74,10 @@ pub struct BeamLook { pub haze: f32, pub cones: bool, pub rendered: bool, pub se
     /// scene3D.glowStrength: the Rendered bloom's strength × this (1 = BloomNode's 0.8; 0 = none).
     pub glow: f32,
     /// scene3D.projectorBeams: the projectors' light in the haze × this (D5d; 1 = the heads' physics, 0 = none).
-    pub proj_beams: f32 }
-impl Default for BeamLook { fn default() -> Self { BeamLook { haze: 0.35, cones: true, rendered: false, selected: Default::default(), light_gain: 0.0, env: true, glow: 1.0, proj_beams: 1.0 } } }
+    pub proj_beams: f32,
+    /// scene3D.ledLights: the LED fixtures' light × this (D6a; 1 = beams::LED_PIXEL a pixel, 0 = they light nothing).
+    pub led_lights: f32 }
+impl Default for BeamLook { fn default() -> Self { BeamLook { haze: 0.35, cones: true, rendered: false, selected: Default::default(), light_gain: 0.0, env: true, glow: 1.0, proj_beams: 1.0, led_lights: 1.0 } } }
 
 /// E4a+: WHAT A VENUE GLB WEARS, as the editor decided it (engineView.tsx `engineContent`, which reads
 /// the same precedence modelScreens.assignContentMaterials applies): a list of content sources, and for
@@ -156,6 +158,7 @@ impl Scene {
             env: b["env"].as_bool().unwrap_or(true),
             glow: b["glow"].as_f64().unwrap_or(1.0).max(0.0) as f32,
             proj_beams: b["projBeams"].as_f64().unwrap_or(1.0).max(0.0) as f32,
+            led_lights: b["ledLights"].as_f64().unwrap_or(1.0).max(0.0) as f32,
             selected: b["selected"].as_array().into_iter().flatten().filter_map(|x| x.as_str().map(str::to_string)).collect(),
         };
         let g = &v["grid"];
@@ -900,14 +903,32 @@ fn ggx_multi(l: vec3<f32>, v: vec3<f32>, n: vec3<f32>, f0: vec3<f32>, rough: f32
 // Spot k's light at `w` reflected by surface `s` toward the eye: zero outside its cone, past its range, or facing
 // away. Irradiance (N·L × colour × falloff × cone × shadow) × the BRDF. ONE text for both loops — the forward pass's
 // over every spot (spot_light) and the deferred pass's over its cluster's (D2a-2).
+// D6a — an LED segment as a LINE light (plans/engine-d6-led-lights.md): its centre pos, its axis dir, its half length
+// cone.w; its intensity spread evenly along it. The 1 / r² of every element integrated over the line, at `w` (s along the
+// axis from the centre, p off it): (atan((h − s) / p) + atan((h + s) / p)) / (2h · p) — 1 / d² far off, 1 / d beside it —
+// and the point of the segment nearest `w`, which N·L is taken towards (the representative point).
+fn line_light(sp: Spot, w: vec3<f32>) -> vec4<f32> {
+  let a = sp.dir.xyz;
+  let h = sp.cone.w;
+  let v = w - sp.pos.xyz;
+  let s = dot(v, a);
+  let p = max(length(v - a * s), 0.02);
+  let f = (atan((h - s) / p) + atan((h + s) / p)) / (2.0 * h * p);
+  return vec4<f32>(sp.pos.xyz + a * clamp(s, -h, h), f);
+}
 fn one_spot(k: u32, w: vec3<f32>, s: Surf) -> vec3<f32> {
   let sp = spots[k];
-  let l = sp.pos.xyz - w;
+  // D6a: a LINE source (an LED segment) is lit from its point nearest `w`, with the line's own falloff.
+  var lp = sp.pos.xyz;
+  var lf = -1.0;
+  if (sp.cone.w > 0.0) { let q = line_light(sp, w); lp = q.xyz; lf = q.w; }
+  let l = lp - w;
   let d = length(l);
   let ld = l / max(d, 1e-5);
   let ndl = max(dot(s.n, ld), 0.0);
   if (ndl <= 0.0) { return vec3<f32>(0.0); }
   var fall = 1.0 / max(pow(d, sp.dir.w), 0.01);
+  if (lf >= 0.0) { fall = lf; }
   if (sp.pos.w > 0.0) { let r = clamp(1.0 - pow(d / sp.pos.w, 4.0), 0.0, 1.0); fall = fall * r * r; }
   let cone = smoothstep(sp.cone.x, sp.cone.y, dot(ld, -sp.dir.xyz));
   if (cone <= 0.0) { return vec3<f32>(0.0); }
@@ -1463,10 +1484,15 @@ fn slice_depth(z: f32) -> f32 { return vol.z.x * exp(vol.z.z * z / f32(VZ)); }
 // One spot's light reaching the air at `w` (no surface: no N·L, no BRDF) — the cone, the distance, the shadow atlas, the gobo.
 fn spot_air(k: u32, w: vec3<f32>) -> vec3<f32> {
   let sp = spots[k];
-  let l = sp.pos.xyz - w;
+  // D6a: a LINE source (an LED segment) is lit from its point nearest `w`, with the line's own falloff.
+  var lp = sp.pos.xyz;
+  var lf = -1.0;
+  if (sp.cone.w > 0.0) { let q = line_light(sp, w); lp = q.xyz; lf = q.w; }
+  let l = lp - w;
   let d = length(l);
   let ld = l / max(d, 1e-5);
   var fall = 1.0 / max(pow(d, sp.dir.w), 0.01);
+  if (lf >= 0.0) { fall = lf; }
   if (sp.pos.w > 0.0) { let r = clamp(1.0 - pow(d / sp.pos.w, 4.0), 0.0, 1.0); fall = fall * r * r; }
   let cone = smoothstep(sp.cone.x, sp.cone.y, dot(ld, -sp.dir.xyz));
   if (cone <= 0.0) { return vec3<f32>(0.0); }
@@ -1611,7 +1637,10 @@ fn at_depth(ndc: vec2<f32>, z: f32) -> vec3<f32> {
     let v = centre - apex;
     let v1 = dot(v, axis);
     let dc = cos_o * sqrt(max(dot(v, v) - v1 * v1, 0.0)) - v1 * sin_o;
-    if (dc > rad || v1 > rad + range || v1 < -rad) { continue; }
+    // D6a: an OMNI light (an LED segment: its cone the whole sphere, cos −2) is a sphere of its range round its centre,
+    // grown by its half length — the cone test would drop the clusters behind its axis.
+    if (s.cone.x < -1.0) { if (length(v) > rad + range + s.cone.w) { continue; } }
+    else if (dc > rad || v1 > rad + range || v1 < -rad) { continue; }
     if (cnt < CMAX) { cidx[c * CMAX + cnt] = k; }
     cnt = cnt + 1u;
   }
@@ -1677,6 +1706,11 @@ struct DepthMap { view: wgpu::TextureView, bind: wgpu::BindGroup, _cam: wgpu::Bu
 /// D5d: how many projectors light the room (the WGSL's PLights array), and their pictures' and depth maps' layer size.
 pub const PROJ_MAX: usize = 4;
 const PROJ_PIC: u32 = 1024;
+/// D6a: `ARTLUX_VIEW3D_LED_LIGHTS=0` — the LED fixtures light nothing again (A/B, the tests).
+fn led_lights_on() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("ARTLUX_VIEW3D_LED_LIGHTS").map_or(true, |v| v != "0"))
+}
 /// D5d: `ARTLUX_VIEW3D_PROJ_LIGHTS=0` — the projectors light nothing but their targets again (A/B, the tests).
 fn proj_lights_on() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
@@ -2441,6 +2475,9 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
     let mut atlas = crate::shadowslots::Atlas::new();
     let mut slot_mats = vec![[0f32; 16]; SHADOW_SLOTS];
     let mut colors_gen = u64::MAX;
+    // D6a: how many LED lights were last logged, and when (at most once a second).
+    let mut led_logged = usize::MAX;
+    let mut last_led_log = std::time::Instant::now() - Duration::from_secs(2);
     let mut scene: Option<Arc<Scene>> = None;
 
     // A surface's live picture as a texture, re-uploaded only when its generation moves. Shared by the
@@ -2805,6 +2842,27 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
             let clusters = look.rendered && deferred_on();
             // m.y / m.z: Shaded's ambient and hemisphere intensities (Lighting.tsx: Environment on 0.8 / 0.7, off 0.35 / 0.3).
             let (amb, hemi) = if look.env { (0.8f32, 0.7f32) } else { (0.35, 0.3) };
+            // D6a — THE LED FIXTURES AS LIGHTS (Rendered): their segments after the heads (whose places and shadow slots
+            // they never take), in the same clusters, lighting the same surfaces and haze.
+            let mut n = n;
+            if look.rendered && led_lights_on() {
+                if let (Some(sc), Some((_, raw, bases))) = (scene.as_ref(), colors.as_ref()) {
+                    let color = |f: usize, i: usize| -> [u8; 3] {
+                        sc.leds.get(f).and_then(|fx| bases.get(&fx.id)).map(|b| (b + i) * 4).filter(|&k| k + 2 < raw.len()).map_or([0, 0, 0], |k| [raw[k], raw[k + 1], raw[k + 2]])
+                    };
+                    let leds = crate::beams::led_lights(&sc.leds, &color, look.led_lights, crate::beams::MAX_LIGHTS - n);
+                    for (j, l) in leds.iter().enumerate() {
+                        let o = (n + j) * crate::beams::SPOT_FLOATS;
+                        v[o..o + crate::beams::SPOT_FLOATS].copy_from_slice(l);
+                    }
+                    if leds.len() != led_logged && last_led_log.elapsed() > Duration::from_secs(1) {
+                        eprintln!("artlux-engine: 3D view LED lights: {} segment light(s) from {} LED fixture(s)", leds.len(), sc.leds.len());
+                        led_logged = leds.len();
+                        last_led_log = std::time::Instant::now();
+                    }
+                    n += leds.len();
+                }
+            }
             gpu.queue.write_buffer(&light_buf, 0, &bytes(&[n as f32, look.rendered as u32 as f32, (shadowed > 0) as u32 as f32, shadowed as f32, clusters as u32 as f32, amb, hemi, 0.0]));
             gpu.queue.write_buffer(&shadow_buf, 0, &bytes(&slots));
             gpu.queue.write_buffer(&spot_buf, 0, &bytes(&v[..n.max(1) * crate::beams::SPOT_FLOATS]));

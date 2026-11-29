@@ -270,6 +270,64 @@ pub fn spots(lights: &[LightFix], states: &HashMap<String, Beam>, gain: f32, gob
     (out, n, lit.iter().map(|l| l.2).collect())
 }
 
+/// D6a (plans/engine-d6-led-lights.md) — LED FIXTURES AS LIGHTS: a fixture cut into segments of about LED_SEG metres
+/// (at most LED_SEG_MAX a fixture, by pixel count), each one omni light at its pixels' centre, coloured by their average
+/// and as bright as their sum; at most LED_LIGHTS a frame, the brightest kept.
+pub const LED_SEG: f32 = 0.5;
+pub const LED_SEG_MAX: usize = 8;
+pub const LED_LIGHTS: usize = 256;
+/// One full-white pixel's intensity (the spots' units): a metre of 60-pixel tape a metre from a white wall lights it
+/// about mid-grey (radiance 0.5 = 60 · k / π).
+pub const LED_PIXEL: f32 = 0.026;
+/// The light a segment still gives at the edge of its range (where `range` cuts it off: the clusters' reach).
+const LED_FLOOR: f32 = 0.002;
+
+/// The LED lights of a frame, packed as spots (SPOT_FLOATS each, brightest first): `leds` the fixtures' pixel
+/// positions, `color(fixture, pixel)` a pixel's colour (display-encoded bytes), `gain` the scene's LED light strength.
+/// A segment is a LINE light: its cone the whole sphere (cos −2 / −1.5), no shadow slot, no gobo; dir its axis and cone.w
+/// its half length (view3d's line_light — so a tape lights the floor as a strip, not a row of bulbs).
+pub fn led_lights(leds: &[crate::view3d::LedFix], color: &dyn Fn(usize, usize) -> [u8; 3], gain: f32, budget: usize) -> Vec<[f32; SPOT_FLOATS]> {
+    if gain <= 0.0 || budget == 0 { return Vec::new(); }
+    let lin = |b: u8| (b as f32 / 255.0).powf(2.2);
+    let mut out: Vec<(f32, [f32; SPOT_FLOATS])> = Vec::new();
+    for (fi, f) in leds.iter().enumerate() {
+        let n = f.pos.len() / 3;
+        if n == 0 { continue; }
+        let p = |i: usize| [f.pos[i * 3], f.pos[i * 3 + 1], f.pos[i * 3 + 2]];
+        let len: f32 = (1..n).map(|i| { let (a, b) = (p(i - 1), p(i)); ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt() }).sum();
+        let segs = ((len / LED_SEG).ceil() as usize).clamp(1, LED_SEG_MAX).min(n);
+        for s in 0..segs {
+            let (i0, i1) = (s * n / segs, (s + 1) * n / segs);
+            let (mut c, mut rgb) = ([0f32; 3], [0f32; 3]);
+            for i in i0..i1 {
+                let q = p(i);
+                let px = color(fi, i);
+                for k in 0..3 { c[k] += q[k]; rgb[k] += lin(px[k]); }
+            }
+            let m = (i1 - i0) as f32;
+            // Its size: half the distance from its first pixel to its last (a light of that radius, not a point).
+            let (a, b) = (p(i0), p(i1 - 1));
+            let span = ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt();
+            // The segment runs to half a pixel pitch beyond its end pixels: its lines meet the next segment's.
+            let pitch = if m > 1.0 { span / (m - 1.0) } else { 0.0 };
+            let half = ((span + pitch) / 2.0).max(0.05);
+            let axis = if span > 1e-4 { [(b[0] - a[0]) / span, (b[1] - a[1]) / span, (b[2] - a[2]) / span] } else { [1.0, 0.0, 0.0] };
+            let rgb = rgb.map(|x| x * LED_PIXEL * gain);
+            let power = rgb[0] + rgb[1] + rgb[2];
+            if power < 1e-4 { continue; }
+            let range = (power / 3.0 / LED_FLOOR).sqrt().clamp(0.5, 15.0);
+            let mut o = [0f32; SPOT_FLOATS];
+            o[..16].copy_from_slice(&[c[0] / m, c[1] / m, c[2] / m, range, axis[0], axis[1], axis[2], 2.0,
+                rgb[0], rgb[1], rgb[2], 0.0, -2.0, -1.5, 0.0, half]);
+            o[16..24].copy_from_slice(&[1.0, 0.0, 0.0, -1.0, 0.0, 1.0, 0.0, 0.0]);
+            out.push((power, o));
+        }
+    }
+    out.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
+    out.truncate(budget.min(LED_LIGHTS));
+    out.into_iter().map(|x| x.1).collect()
+}
+
 /// three's ConeGeometry(1, 1, 28, 1, true), apex moved to the origin and the base sent to −Z (Beams.tsx
 /// UNIT_CONE): position + normal per vertex, triangles. Open-ended — a capped cone shows a bright disc in mid-air.
 pub fn unit_cone() -> (Vec<f32>, Vec<u32>) {
@@ -293,6 +351,26 @@ mod tests {
     use super::*;
     fn light(id: &str, apex: [f32; 3]) -> LightFix {
         LightFix { id: id.into(), pos: apex, beam: Some(crate::view3d::BeamFix { apex, q: [0.0, 0.0, 0.0, 1.0], pan_mid: 0.0, tilt_mid: 0.0, lens_half: 10.0 }), body: None }
+    }
+    #[test]
+    fn led_fixtures_become_segment_lights() {
+        use crate::view3d::LedFix;
+        // A 2 m bar of 40 pixels → 4 segments; a 10 m run of 200 → 8 (the cap); a single pixel → 1; a dark bar → none.
+        let bar = |id: &str, n: usize, len: f32, y: f32| LedFix { id: id.into(), pos: (0..n).flat_map(|i| [i as f32 * len / (n - 1).max(1) as f32, y, 0.0]).collect() };
+        let leds = vec![bar("a", 40, 2.0, 1.0), bar("b", 200, 10.0, 2.0), bar("c", 1, 0.0, 3.0), bar("d", 20, 1.0, 4.0)];
+        let col = |f: usize, _i: usize| if f == 3 { [0, 0, 0] } else { [255, 0, 0] };
+        let l = led_lights(&leds, &col, 1.0, 1000);
+        assert_eq!(l.len(), 4 + 8 + 1);
+        // Red only, an omni cone, no shadow slot, no gobo; the 25-pixel segments of b are the brightest, first.
+        for s in &l { assert!(s[8] > 0.0 && s[9] == 0.0 && s[10] == 0.0); assert_eq!((s[12], s[13], s[14], s[19]), (-2.0, -1.5, 0.0, -1.0)); }
+        assert!((l[0][8] - 25.0 * LED_PIXEL).abs() < 1e-5, "{}", l[0][8]);
+        // The first segment of a sits at the centre of its first 10 pixels.
+        let a0 = l.iter().find(|s| s[1] == 1.0 && s[0] < 0.5).unwrap();
+        assert!((a0[0] - 4.5 * 2.0 / 39.0).abs() < 1e-4, "{}", a0[0]);
+        // The budget keeps the brightest; the strength scales; 0 is none.
+        assert_eq!(led_lights(&leds, &col, 1.0, 3).len(), 3);
+        assert!((led_lights(&leds, &col, 2.0, 1)[0][8] - 50.0 * LED_PIXEL).abs() < 1e-5);
+        assert!(led_lights(&leds, &col, 0.0, 100).is_empty());
     }
     #[test]
     fn a_head_aimed_down_lands_its_ring_on_the_floor() {
