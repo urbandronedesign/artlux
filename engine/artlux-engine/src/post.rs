@@ -18,9 +18,13 @@
 pub const HDR: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 const LEVELS: usize = 5;
 /// three's BloomNode as RenderedMode uses it: strength, radius, threshold; RenderedMode's exposure.
-const STRENGTH: f32 = 0.8;
+/// V1 (owner 2026-11-29: "the bloom is washing out the rendered scene"): the glow round a light is the HAZE's now —
+/// traced per pixel, equiangular at the lens (view3d cs_beams) — so the bloom is only what a lens does to a light it
+/// looks at: from 2.0 (well past white), a quarter of three's strength, and no pixel feeding it more than 8 (the shader's BLOOM_CAP). Three's
+/// 0.6 / 0.8, uncapped, spread every lit pool and beam over the whole frame once beams kept their flux (Q1).
+const STRENGTH: f32 = 0.2;
 const RADIUS: f32 = 0.4;
-const THRESHOLD: f32 = 0.6;
+const THRESHOLD: f32 = 2.0;
 const EXPOSURE: f32 = 1.1;
 /// UnrealBloom's bloomFactors (1, 0.8, 0.6, 0.4, 0.2) lerped toward their mirror (1.2 − f) by the radius: the wider
 /// levels weigh in more as the radius grows. × the strength, as compositePass ends (and × scene3D.glowStrength, in finish).
@@ -72,12 +76,15 @@ struct FOut { @builtin(position) pos: vec4<f32>, @location(0) uv: vec2<f32> };
   return o;
 }
 
+const BLOOM_CAP: f32 = 8.0;
 fn luma(c: vec3<f32>) -> f32 { return dot(c, vec3<f32>(0.2126, 0.7152, 0.0722)); }
 
 // BloomNode's luminosityHighPass, into the half-resolution bright target: mix(0, texel, smoothstep(t, t + w, lum)).
 @fragment fn fs_high(i: FOut) -> @location(0) vec4<f32> {
   let c = textureSample(src, samp, i.uv);
-  return mix(vec4<f32>(0.0), c, smoothstep(p.y, p.y + p.z, luma(c.rgb)));
+  let l = luma(c.rgb);
+  // V1: capped — a beam seen head-on is thousands; its glare is not.
+  return vec4<f32>(c.rgb * min(1.0, BLOOM_CAP / max(l, 1e-4)) * smoothstep(p.y, p.y + p.z, l), c.a);
 }
 
 // three.js AgXToneMapping (src/renderers/shaders/ShaderChunk/tonemapping_pars_fragment.glsl.js).
@@ -332,6 +339,9 @@ impl Post {
             s.glow.set(glow);
             let f: Vec<f32> = (0..LEVELS).map(|i| bloom_factor(i) * glow).chain([0.0; 3]).collect();
             q.write_buffer(&s.comp_u, 0, &f.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<u8>>());
+            // V1: the Glow slider also lowers where the glare starts — at 1 (the default) from 2.0, a lens's glare on
+            // what is past white; at 3 from ~0.67, near three's 0.6 — so turning it up still makes the picture glow.
+            q.write_buffer(&s.ubufs[0], 4, &(THRESHOLD / glow.max(1.0)).to_le_bytes());
         }
         // The final pass's mode (x): written each frame, the rest is fixed per size.
         q.write_buffer(s.ubufs.last().unwrap(), 0, &(if rendered { 1.0f32 } else { 0.0 }).to_le_bytes());
@@ -379,5 +389,18 @@ mod tests {
         }
         // σ = 2: c[0] = 0.39894 / 2.
         assert!((gaussian(6)[0] - 0.19947).abs() < 1e-5);
+    }
+}
+#[cfg(test)]
+mod shader_tests {
+    // The post shader through naga's WGSL front, validator and HLSL back — what DX12 pipeline creation does (view3d's
+    // shader_tests: a type the HLSL writer cannot name panics the view).
+    #[test]
+    fn post_writes_hlsl() {
+        let module = naga::front::wgsl::parse_str(super::SHADER).unwrap_or_else(|e| panic!("{}", e.emit_to_string(super::SHADER)));
+        let info = naga::valid::Validator::new(naga::valid::ValidationFlags::all(), naga::valid::Capabilities::all()).validate(&module).expect("valid");
+        let mut out = String::new();
+        naga::back::hlsl::Writer::new(&mut out, &naga::back::hlsl::Options { shader_model: naga::back::hlsl::ShaderModel::V6_5, ..Default::default() },
+            &naga::back::hlsl::PipelineOptions { entry_point: None }).write(&module, &info, None).expect("hlsl");
     }
 }

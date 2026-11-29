@@ -226,7 +226,11 @@ function toClient(eye, target, fov, p, w, h) {
       // 30 / 100 / 160 px); the 13-tap chain before D4a-1 left it at the background a few px out (16 → 7 → 7).
       const near = luma([-3.3, 0.5, 1], 0.08, true), mid = luma([-4.5, 0.5, 1], 0.08, true), far = luma([-6.5, 0.5, 1], 0.08, true);
       console.log(`   the glow left of the panel: 0.3 m ${near.toFixed(0)}, 1.5 m ${mid.toFixed(0)}, 3.5 m ${far.toFixed(0)}`);
-      note(near > far + 15 && mid > far + 3 && near > mid, 'GLOW: the panel blooms well past its edge, falling off (three\'s BloomNode)', `${near.toFixed(0)} / ${mid.toFixed(0)} / ${far.toFixed(0)}`);
+      // V1 (owner 2026-11-29: "the bloom is washing out the rendered scene"): the engine's bloom is now a lens's glare on
+      // what is past white (2.0) — a panel at its own brightness no longer spreads over the air beside it at the default
+      // Glow (three's 0.6 / 0.8 lit it 58 → 22 at 0.3 / 1.5 m). The haze makes the glow round lights (test:engine-haze);
+      // Glow 3 still spreads a picture's light (test:engine-projector-light).
+      note(near < far + 6 && mid < far + 3, 'GLOW: at the default Glow the panel does not wash the air beside it (V1)', `${near.toFixed(0)} / ${mid.toFixed(0)} / ${far.toFixed(0)}`);
       console.log(`   screenshot: ${shot}`);
     }
   } catch (e) {

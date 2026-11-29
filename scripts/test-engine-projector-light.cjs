@@ -248,7 +248,8 @@ async function session(haze, extra, body, look) {
   }
   if (glowAt[0] && glowAt[3]) {
     console.log(`   above the picture's edge: Glow 0 ${f1(glowAt[0])} · Glow 3 ${f1(glowAt[3])}`);
-    note(glowAt[3][0] > glowAt[0][0] + 6, 'Glow 3 spreads the picture\'s light past its edge — Glow 0 does not', `${f1(glowAt[3])} vs ${f1(glowAt[0])}`);
+    // The brightest channel (the picture's colour decides which; V1's glare threshold falls as Glow rises).
+    note(Math.max(...glowAt[3]) > Math.max(...glowAt[0]) + 6, 'Glow 3 spreads the picture\'s light past its edge — Glow 0 does not', `${f1(glowAt[3])} vs ${f1(glowAt[0])}`);
   }
   if (!KEEP) await sleep(500);
   console.log(failures.length ? `engine projector light: ${failures.length} FAILED` : 'engine projector light: all passed');

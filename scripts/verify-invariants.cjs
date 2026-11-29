@@ -9608,7 +9608,10 @@ check(
     if (!/L\.distance = 30;/.test(ml) || !/L\.decay = 1\.2;/.test(ml) || !/b\.apex\[2\], 30\.0, dir\[0\], dir\[1\], dir\[2\], 1\.2,/.test(b)) problems.push('the range or decay differs');
     if (!/st\.intensity \* gain \* 14;/.test(ml) || !/st\.intensity as f32 \* gain \* 14\.0 \* flux;/.test(b)) problems.push('the intensity scale differs');
     if (!/toneMappingExposure = 1\.1;/.test(rm) || !/const EXPOSURE: f32 = 1\.1;/.test(p)) problems.push('the exposure differs');
-    if (!/bloom\(lit as never, 0\.8 \* glowValue\.current, 0\.4, 0\.6\)/.test(rm) || !/const STRENGTH: f32 = 0\.8;/.test(p) || !/const RADIUS: f32 = 0\.4;/.test(p) || !/const THRESHOLD: f32 = 0\.6;/.test(p)) problems.push('the bloom differs');
+    // V1 (owner 2026-11-29: "the bloom is washing out the rendered scene"): the engine's glow is the haze's (traced per
+    // pixel); its bloom is a lens's glare only — from 2.0, strength 0.2, each pixel capped at 8. The editor keeps three's.
+    if (!/bloom\(lit as never, 0\.8 \* glowValue\.current, 0\.4, 0\.6\)/.test(rm)) problems.push('the editor\'s bloom differs');
+    if (!/const STRENGTH: f32 = 0\.2;/.test(p) || !/const RADIUS: f32 = 0\.4;/.test(p) || !/const THRESHOLD: f32 = 2\.0;/.test(p) || !/c\.rgb \* min\(1\.0, BLOOM_CAP \/ max\(l, 1e-4\)\)/.test(p)) problems.push('the engine\'s bloom is no longer a capped glare from 2.0 (V1) — it washed the frame out');
     if (!/AgXToneMapping/.test(rm)) problems.push('the editor no longer tone-maps Rendered with AgX (post.rs ports AgX)');
     const V = read('engine/artlux-engine/src/view3d.rs');
     // D3a-3: the editor's "high" 1024 is the atlas's TOP class (the 8 most important); the rest are smaller tiles.
@@ -9640,7 +9643,10 @@ check(
     if (!/let inner = \(2\.0 \* half \* deg - field\)\.max\(0\.0\);/.test(B)) problems.push('the cone is no longer half at the beam angle and gone at the field angle (Q1)');
     if (!/let flux = if flux_on\(\) \{ \(\(1\.0 - \(REF_HALF \* deg\)\.cos\(\)\) \/ \(1\.0 - \(half \* deg\)\.cos\(\)\)/.test(B)) problems.push('a head\'s intensity no longer keeps its flux across angles (Q1)');
     if ((V.match(/let cone = spot_cone\(sp, w\);/g) || []).length !== 2) problems.push('the surfaces and the haze no longer share spot_cone (the lens-wide cone) (Q1)');
-    if (!/if \(vol\.k2\.z > 0\.5 && spots\[k\]\.cone\.x >= -1\.0\) \{ continue; \}/.test(V) || !/fn cs_beams\(/.test(V)) problems.push('the heads\' beams are no longer traced per pixel (Q2)');
+    if (!/if \(vol\.k2\.z > 0\.5\) \{ continue; \}/.test(V) || !/fn cs_beams\(/.test(V)) problems.push('the heads\' beams are no longer traced per pixel (Q2)');
+    // V1: the glow at a lens is the haze's — equiangular samples (they crowd where the light does), and the LED lights'
+    // glow in closed form per pixel — not the bloom's (it washed the frame out).
+    if (!/let t = t0 \+ hh \* tan\(th\);/.test(V) || !/sum = sum \+ omni_glow\(sp, o, r, z0 \* rl, z1 \* rl\);/.test(V)) problems.push('the lights\' glow in the haze is no longer volumetric (equiangular beams, closed-form LED glow) (V1)');
     if (!/cp\.set_pipeline\(&ba_pipe\);/.test(V) || !/let bt = &acc\[wr\];/.test(V)) problems.push('the per-pixel beams are no longer resolved over frames before DLAA (Q2b)');
     if (!/rt_visible\(w \+ n \* 0\.02, sp\.pos\.xyz \+ \(u \* cos\(ph\) \+ v \* sin\(ph\)\) \* \(lr \* sqrt\(xi\.x\)\)\)/.test(V)) problems.push('the shadow rays no longer aim at the lens\'s disc (Q3)');
     if (!/if \(lights\.q\.w > 0\.5\) \{ ao = rt_ao\(w, nrm, length\(cam\.eye\.xyz - w\)\); \}/.test(V)) problems.push('the AO is no longer traced in the lighting pass (Q4)');

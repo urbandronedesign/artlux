@@ -59,3 +59,20 @@
   specular and gobo (bloom off; gobo at dimmer 0.18 — flux saturated its pools), haze (a 1.2 m box; measured about the
   drawn axis, the lens 5 cm off the fixture), the grazing AO check (excludes the housing: yoke against barrel is real).
 - Open: a fine grain left in soft penumbras after the 48 settle frames; LED lights and projectors still in the grid.
+
+## V1 (2026-11-29) — the glow is the haze's, not the bloom's
+
+Owner: *"we need a volumetric shader for the lights the bloom is washing out the rendered scene."* Q1's flux (a 3°
+beam ×177) fed three's bloom (from 0.6, strength 0.8, uncapped) and it tinted the whole frame.
+
+- **Beams sample equiangularly** (Kulla & Fajardo 2012) — evenly in the angle seen from the lens, so the samples crowd
+  where the light is densest: each lens gets its glow in the haze, clean.
+- **LED lights' glow in closed form, per pixel** (`omni_glow`: ∫ dt / (h² + (t − t0)²), clipped to the range) — crisp
+  tubes with a halo; the grid keeps only the projectors.
+- **Bloom is a lens's glare**: from 2.0, strength 0.2, a pixel feeding it at most 8; the Glow slider also lowers the
+  threshold (2.0 / Glow — Glow 3 ≈ three's 0.6), so turning it up still glows a picture.
+- Shadow rays: 2 a pixel on surfaces (with DLAA), 1 per haze sample (the beams' accumulation averages them); while the
+  view is still the beams' history is a running mean (1 / n, down to 0.04).
+- 4K orbit, 100 heads, haze: gpu.haze 2.02 ms p50 / 6.1 worst (Q: 1.73 / 6.0), frame 3.59 / 7.5 ms.
+- test:engine-faces now asserts the panel does NOT wash the air at the default Glow; projector-light reads the
+  brightest channel. Open: the haze glow of very bright LED bars tints the sky at haze 0.6; ~2 % grain in lit pools.

@@ -822,6 +822,8 @@ struct Lights { n: vec4<f32>, m: vec4<f32>, q: vec4<f32> };
 @group(3) @binding(0) var<uniform> lights: Lights;
 // Q3: the pixel the shading is for (set by the entry points that have one) — the soft shadows' noise.
 var<private> g_px: vec2<f32>;
+// V1: shadow rays a sample when set (> 0) — the haze's beams take one (their own accumulation averages them), surfaces lights.q.y.
+var<private> g_rays: f32 = 0.0;
 fn noise_l(p: vec2<f32>) -> f32 { return fract(52.9829189 * fract(dot(p, vec2<f32>(0.06711056, 0.00583715)))); }
 // Q3: two independent uniforms per (pixel, frame, salt) — a PCG hash (Jarzynski & Olano 2020). Interleaved-gradient
 // noise with its axes swapped varied too slowly along a row: a whole row aimed at the same point of the lens, and where
@@ -875,7 +877,7 @@ fn spot_shadow(k: u32, w: vec3<f32>, n: vec3<f32>) -> f32 {
     let d = sp.dir.xyz;
     let u = normalize(cross(d, select(vec3<f32>(1.0, 0.0, 0.0), vec3<f32>(0.0, 1.0, 0.0), abs(d.x) > 0.9)));
     let v = cross(d, u);
-    let nr = max(lights.q.y, 1.0);
+    let nr = select(max(lights.q.y, 1.0), g_rays, g_rays > 0.0);
     let r2 = vec2<f32>(0.7548777, 0.5698403);
     let base = rand2(g_px, k * 2654435761u);
     var vis = 0.0;
@@ -1671,8 +1673,8 @@ fn spot_air(k: u32, w: vec3<f32>) -> vec3<f32> {
   let n = min(gccount[c], CMAX);
   for (var i = 0u; i < n; i = i + 1u) {
     let k = gcidx[c * CMAX + i];
-    // Q2: the heads' cones are traced per pixel (cs_beams); the grid keeps the omni LED lights.
-    if (vol.k2.z > 0.5 && spots[k].cone.x >= -1.0) { continue; }
+    // Q2 / V1: the heads' cones AND the LED lights are per pixel (cs_beams); the grid keeps the projectors.
+    if (vol.k2.z > 0.5) { continue; }
     sum = sum + spot_air(k, w);
   }
   sum = sum + proj_air(w);   // D5d: the projectors' beams
@@ -1730,10 +1732,25 @@ fn cone_span(sp: Spot, o: vec3<f32>, r: vec3<f32>, a: f32, b: f32) -> vec2<f32> 
   if (p2.x < p2.y) { return p2; }
   return none;
 }
+// V1 — an LED segment's GLOW in the haze, in closed form: its light (a point at the segment's centre, 1 / d², no
+// shadow) integrated along the ray between a and b — ∫ dt / (h² + (t − t0)²) = (atan((b − t0) / h) − atan((a − t0) / h)) / h,
+// the ray clipped to the light's range. Exact, so no noise; the grid's 5 × 5 px cells blurred it into a smear.
+fn omni_glow(sp: Spot, o: vec3<f32>, r: vec3<f32>, a: f32, b: f32) -> vec3<f32> {
+  let t0 = dot(sp.pos.xyz - o, r);
+  let h2 = max(dot(o + r * t0 - sp.pos.xyz, o + r * t0 - sp.pos.xyz), 0.0025);   // not closer than 5 cm: it is a segment
+  let range = select(1e6, sp.pos.w, sp.pos.w > 0.0);
+  let half = sqrt(max(range * range - h2, 0.0));
+  let lo = max(a, t0 - half);
+  let hi = min(b, t0 + half);
+  if (lo >= hi) { return vec3<f32>(0.0); }
+  let h = sqrt(h2);
+  return sp.color.rgb * ((atan((hi - t0) / h) - atan((lo - t0) / h)) / h) * exp(-vol.z.w * max(t0, 0.0));
+}
 @compute @workgroup_size(8, 8, 1) fn cs_beams(@builtin(global_invocation_id) g: vec3<u32>) {
   let size = vec2<u32>(u32(vol.k.y), u32(vol.k.z));
   if (g.x >= size.x || g.y >= size.y) { return; }
   if (vol.k2.z < 0.5) { textureStore(beam_out, vec2<i32>(g.xy), vec4<f32>(0.0)); return; }
+  g_rays = 1.0;
   let px = vec2<f32>(g.xy) + 0.5;
   let f = px / vol.k.yz;
   let ray = vol.fwd.xyz + vol.right.xyz * (f.x * 2.0 - 1.0) + vol.up.xyz * (1.0 - f.y * 2.0);
@@ -1755,14 +1772,22 @@ fn cone_span(sp: Spot, o: vec3<f32>, r: vec3<f32>, a: f32, b: f32) -> vec2<f32> 
     for (var i = 0u; i < n; i = i + 1u) {
       let k = gcidx[c * CMAX + i];
       let sp = spots[k];
-      if (sp.cone.x < -1.0) { continue; }   // an omni LED light: the grid's
+      if (sp.cone.x < -1.0) { sum = sum + omni_glow(sp, o, r, z0 * rl, z1 * rl); continue; }
       let span = cone_span(sp, o, r, z0 * rl, z1 * rl);
       if (span.x >= span.y) { continue; }
-      let dt = (span.y - span.x) / nn;
+      // V1 — EQUIANGULAR sampling (Kulla & Fajardo 2012): the points spread evenly in the ANGLE seen from the lens, so
+      // they crowd where the light does — near the lens, where the haze glows hardest. Spread evenly along the ray
+      // they missed that glow, or hit it once and spiked; then the bloom had to fake it.
+      let t0 = dot(sp.pos.xyz - o, r);
+      let hh = max(length(o + r * t0 - sp.pos.xyz), 1e-3);
+      let ta = atan((span.x - t0) / hh);
+      let tb = atan((span.y - t0) / hh);
       for (var j = 0.0; j < nn; j = j + 1.0) {
-        let t = span.x + (j + jit) * dt;
+        let th = mix(ta, tb, (j + jit) / nn);
+        let t = t0 + hh * tan(th);
+        let w_t = (tb - ta) * (hh * hh + (t - t0) * (t - t0)) / (hh * nn);   // 1 / (pdf · n)
         g_px = px + vec2<f32>(j * 37.0, f32(s) * 11.0);   // Q3: each sample its own point of the lens
-        sum = sum + spot_air(k, o + r * t) * (dt * exp(-vol.z.w * t));
+        sum = sum + spot_air(k, o + r * t) * (w_t * exp(-vol.z.w * t));
       }
     }
   }
@@ -2547,6 +2572,8 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
     let mut haze_frame = 0u32;
     let mut beam_acc_size = (0u32, 0u32);
     let mut beam_last = 0u32;
+    // V1: frames drawn since the view last changed — while still, the beams average as a running mean.
+    let mut beam_still = 0u32;
     let vs_bind = d.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("haze scatter"), layout: &vs_layout, entries: &[
         wgpu::BindGroupEntry { binding: 0, resource: vol_buf.as_entire_binding() }, wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&vol_scat) }] });
     let vi_bind = d.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("haze integrate"), layout: &vi_layout, entries: &[
@@ -2979,7 +3006,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
         };
         // R3-2: with DLSS, a still view keeps drawing a few dozen frames after a change — its jittered history converges.
         // (48: the beams' own accumulation (Q2b, ~20 frames) and then DLAA's.)
-        if key != last_key { dlss_settle = 48; }
+        if key != last_key { dlss_settle = 48; beam_still = 0; } else { beam_still = beam_still.saturating_add(1); }
         if key == last_key && dlss_settle == 0 && last_present.elapsed() < Duration::from_millis(250) { std::thread::sleep(Duration::from_millis(4)); continue; }
         if dlss_settle > 0 { dlss_settle -= 1; }
         if dlss.is_none() && dlss_settle > 0 && !(dlss_mode.is_some() && !dlss_failed) { dlss_settle = 0; }
@@ -3269,7 +3296,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
             rt_ao_frame = rays_shadow && look.rendered && deferred_on() && rt_ao_on();
             // Q3: the frame (the soft shadows' noise turns), rays a spot (DLAA accumulates one; alone four), soft on.
             gpu.queue.write_buffer(&light_buf, 0, &bytes(&[n as f32, look.rendered as u32 as f32, (shadowed > 0 || rt_shadows) as u32 as f32, shadowed as f32, clusters as u32 as f32, amb, hemi, rt_shadows as u32 as f32,
-                (light_frame % 4096) as f32, if dlss_want { 1.0 } else { 4.0 }, soft_shadows_on() as u32 as f32,
+                (light_frame % 4096) as f32, if dlss_want { 2.0 } else { 4.0 }, soft_shadows_on() as u32 as f32,
                 if rt_ao_frame { 1.0 + crate::ao::ao_only() as u32 as f32 } else { 0.0 }]));
             light_frame = light_frame.wrapping_add(1);
             gpu.queue.write_buffer(&shadow_buf, 0, &bytes(&slots));
@@ -3954,7 +3981,10 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                     let mv_view = motion.as_ref().filter(|_| motion_ran).and_then(|m| m.view());
                     // History only from the frame just before (a frame without the haze leaves none) with its vectors.
                     let hist_ok = beam_hist_ok && beam_last.wrapping_add(1) == light_frame && mv_view.is_some() && !motion.as_ref().is_some_and(|m| m.was_reset_frame());
-                    gpu.queue.write_buffer(&ba_buf, 0, &bytes(&[rsize.0 as f32, rsize.1 as f32, if hist_ok { BEAM_ALPHA } else { 1.0 }, 0.0]));
+                    // Moving (the camera, a light): BEAM_ALPHA, so nothing trails; still: a running mean (1 / n, down to 0.04) —
+                    // the frames drawn after a change all count, and the grain of a few samples a frame averages out.
+                    let alpha = (1.0 / (beam_still as f32 + 1.0)).clamp(0.04, BEAM_ALPHA);
+                    gpu.queue.write_buffer(&ba_buf, 0, &bytes(&[rsize.0 as f32, rsize.1 as f32, if hist_ok { alpha } else { 1.0 }, 0.0]));
                     {
                         let bind = d.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("beam accum"), layout: &ba_layout, entries: &[
                             wgpu::BindGroupEntry { binding: 0, resource: ba_buf.as_entire_binding() },
