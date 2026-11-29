@@ -9621,6 +9621,28 @@ check(
 );
 
 check(
+  'a projector lights the room with its picture, shadowed by the depth map its content tests against (D5d)',
+  'D5d (plans/engine-d5-volumetrics-gobos.md): every projected source with a picture is a light at its projector — ' +
+  'proj_one: the picture (a layer of the lights\' array) × the throw\'s 1 / w² × N·L, cut by the SAME projector depth ' +
+  'map the projected content is occluded with (copied into a layer). It lights the surfaces in all three lit paths ' +
+  '(forward lit_surface, deferred fs_light, the glass) and the haze (cs_scatter). A depth map is made for EVERY ' +
+  'projected source, occlusion on or off — a light without one would shine through walls. test:engine-projector-light.',
+  () => {
+    const problems = [];
+    const V = read('engine/artlux-engine/src/view3d.rs');
+    if (!/if \(pc\.w > textureLoad\(proj_depth, px, i32\(i\), 0\)\.r \+ bias\) \{ return vec3<f32>\(0\.0\); \}/.test(V)) problems.push('the projector light is no longer cut by its depth map');
+    if (!/return lit_from\(s, spot_light\(w, s\) \+ proj_light\(w, s\)\);/.test(V)) problems.push('forward lighting (lit_surface) no longer adds the projectors');
+    if ((V.match(/lit_from\(s, sum \+ proj_light\(/g) || []).length !== 2) problems.push('the deferred pass or the glass no longer adds the projectors');
+    if (!/sum = sum \+ proj_air\(w\);/.test(V)) problems.push('the haze no longer carries the projectors\' beams');
+    if (!/let want = m\.content\.as_ref\(\)\.and_then\(\|c\| c\.src\.iter\(\)\.find_map\(\|s\| s\.proj\.as_ref\(\)\)\);/.test(V)) problems.push('depth maps are made only for occluding content again — a projector light without one shines through walls');
+    const n = (V.match(/pub const PROJ_MAX: usize = (\d+);/) || [])[1];
+    const w = (V.match(/struct PLights \{ n: vec4<f32>, l: array<PLight, (\d+)> \};/) || [])[1];
+    if (!n || n !== w) problems.push(`PROJ_MAX (${n}) differs from the WGSL's PLights array (${w})`);
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
   'Rendered\'s haze is a volume lit by the same spots, shadows and gobos as the surfaces (D5c)',
   'D5c (plans/engine-d5-volumetrics-gobos.md; owner: a froxel grid, the haze the scene slider): a cell of the view\'s ' +
   'froxel grid is lit by spot_air — the spots its CLUSTER lists, through spot_shadow (the atlas: a truss cuts a beam) ' +
@@ -10685,7 +10707,7 @@ check(
       // D2a-2: fs_light sums its CLUSTER's spots with LIGHTS_WGSL's one_spot() and shades with its lit_from() — the
       // same two functions the forward pass's lit_surface() is made of.
       // D2b-2: the surface record (Surf) is what both loops hand one_spot(); the BRDF lives in LIGHTS_WGSL alone.
-      if (!/sum = sum \+ one_spot\(cidx\[c \* CMAX \+ i\], w, s\);/.test(pass) || !/lit_from\(s, sum\)/.test(pass)) problems.push('fs_light no longer shades its cluster\'s spots with one_spot() + lit_from()');
+      if (!/sum = sum \+ one_spot\(cidx\[c \* CMAX \+ i\], w, s\);/.test(pass) || !/lit_from\(s, sum \+ proj_light\(w, s\)\)/.test(pass)) problems.push('fs_light no longer shades its cluster\'s spots with one_spot() + lit_from()');
       if (/spot_light|spot_shadow|mix\(0\.18, 0\.42|smoothstep\(sp?\.cone|fn ggx|-5\.55473/.test(pass)) problems.push('the lighting pass carries its own copy of the spots / shadows / fill / BRDF');
     }
     // V5 split the tail into shade(Mat) / gbuf(Mat) so the instanced housings share them: every opaque fragment —
@@ -10698,7 +10720,7 @@ check(
     if (!/@fragment fn fs_house_gbuf\(i: HOut, @builtin\(front_facing\) front: bool\) -> GBOut \{ return gbuf\(house_mat\(i, front\)\); \}/.test(v)) problems.push('fs_house_gbuf no longer writes through gbuf()');
     if ((v.match(/lit_surface\(/g) || []).length !== 2) problems.push('lit_surface() is called from somewhere new (expected: its definition and shade()) — a second shading path');
     const lights = (v.split('const LIGHTS_WGSL: &str = r#"')[1] || '').split('"#;')[0];
-    if (!/fn lit_surface\(s: Surf, w: vec3<f32>\) -> vec3<f32> \{\s*return lit_from\(s, spot_light\(w, s\)\);\s*\}/.test(lights)) problems.push('lit_surface() is no longer lit_from() over spot_light()');
+    if (!/fn lit_surface\(s: Surf, w: vec3<f32>\) -> vec3<f32> \{\s*return lit_from\(s, spot_light\(w, s\) \+ proj_light\(w, s\)\);\s*\}/.test(lights)) problems.push('lit_surface() is no longer lit_from() over spot_light() (+ D5d\'s proj_light())');
     if (!/for \(var k = 0u; k < min\(u32\(lights\.n\.x\), 8u\); k = k \+ 1u\) \{ sum = sum \+ one_spot\(k, w, s\); \}/.test(lights)) problems.push('spot_light() no longer sums one_spot() over the spots');
     if (!/const GBUF: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;/.test(v)) problems.push('the G-buffer is no longer 16-bit float — the re-plumb would round shades the forward path does not');
     return problems.length ? problems.join('; ') : null;

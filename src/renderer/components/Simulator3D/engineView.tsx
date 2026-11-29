@@ -47,7 +47,9 @@ interface EngineSrc {
   surface: string | null;
   /** The timeline layer a null `surface` is bound to (E6f: a calibrated output draws it — venueLink). */
   layer?: string;
-  proj?: { view: number[]; eye: number[]; soft: number; cull: boolean; occlude: boolean; bias: number };
+  /** `throw` (D5d): clip w of the model's bounds centre — how far along the projector's axis its target sits; the
+   *  engine's projector LIGHT lands at the picture's own brightness there. */
+  proj?: { view: number[]; eye: number[]; soft: number; cull: boolean; occlude: boolean; bias: number; throw?: number };
 }
 
 /**
@@ -58,6 +60,15 @@ interface EngineSrc {
  * `exact`: the projection unrounded (E6f: a calibrated OUTPUT is held to the projector window's pixels; the
  * view's 1e-4 is ~0.06 texel at 1280 — fine for a preview, a visible ±1 on the wall).
  */
+/** D5d: clip w of `root`'s world bounds centre under a projector's view-projection (column-major, three's) — the
+ *  distance along the projector's axis to what it is projecting onto. 0 when the bounds are empty or behind it. */
+function projThrow(root: THREE.Object3D, vp: number[]): number {
+  const box = new THREE.Box3().setFromObject(root);
+  if (box.isEmpty()) return 0;
+  const c = box.getCenter(new THREE.Vector3());
+  return Math.max(0, vp[3] * c.x + vp[7] * c.y + vp[11] * c.z + vp[15]);
+}
+
 export function engineContent(root: THREE.Object3D, model: SceneModel, exact = false): { src: EngineSrc[]; mesh: number[] } | null {
   const src: EngineSrc[] = [];
   const r = exact ? (v: number) => v : r4;
@@ -71,6 +82,7 @@ export function engineContent(root: THREE.Object3D, model: SceneModel, exact = f
         view: model.uvProjView!.map(r), eye: (model.uvProjEye ?? [0, 0, 0]).map(r),
         soft: model.uvProjSoft ?? 0, cull: !!model.uvProjCull,
         occlude: usesProjectedOcclusion(model), bias: model.uvProjBias ?? DEFAULT_BIAS_M,
+        throw: r(projThrow(root, model.uvProjView!)),
       } : undefined,
     });
   }

@@ -84,7 +84,9 @@ pub struct Content { pub src: Vec<Src>, pub mesh: Vec<i32> }
 /// shown dark, as the editor shows a binding with no frame), through the mesh's own UVs or PROJECTED from
 /// a projector's view-projection (three / GL clip space, z in −1…1).
 pub struct Src { pub surface: Option<String>, pub proj: Option<Proj> }
-pub struct Proj { pub view: [f32; 16], pub eye: [f32; 3], pub soft: f32, pub cull: bool, pub occlude: bool, pub bias: f32 }
+/// `throw` (D5d): how far along the projector's view axis its target sits (clip w of the target's bounds centre, metres;
+/// 0 = unknown) — where its light, as a light, lands at the picture's own brightness.
+pub struct Proj { pub view: [f32; 16], pub eye: [f32; 3], pub soft: f32, pub cull: bool, pub occlude: bool, pub bias: f32, pub throw: f32 }
 
 impl Scene {
     pub fn parse(v: &serde_json::Value) -> Scene {
@@ -112,6 +114,7 @@ impl Scene {
                         cull: p.get("cull").and_then(|x| x.as_bool()).unwrap_or(false),
                         occlude: p.get("occlude").and_then(|x| x.as_bool()).unwrap_or(true),
                         bias: p.get("bias").and_then(|x| x.as_f64()).unwrap_or(0.02) as f32,
+                        throw: p.get("throw").and_then(|x| x.as_f64()).unwrap_or(0.0) as f32,
                     }),
                 }).collect(),
                 mesh: c.get("mesh").and_then(|s| s.as_array()).into_iter().flatten().map(|x| x.as_i64().unwrap_or(-1) as i32).collect(),
@@ -1035,8 +1038,71 @@ fn spot_light(w: vec3<f32>, s: Surf) -> vec3<f32> {
 // It was a hand-made studio light (sky 0.18–0.42 + a key from over the shoulder, matte) — about twice the editor's
 // brightness on a car, its glass lit white. Rendered: a dark room where the rig is the light, with the editor's trace
 // of fill and its RoomEnvironment (env_light, D2b-3). Forward (fs_mesh) and deferred (fs_light) both call it.
+// D5d — THE PROJECTORS AS LIGHTS (plans/engine-d5-volumetrics-gobos.md): a calibrated projector throws its PICTURE into
+// the room — onto its target (which shows it as content, unlit: untouched here), and onto everything else in its frame:
+// the floor, a model, a truss, the haze. A cookie light at its pose: the picture is the cookie, its depth map (the one
+// the projected content already tests against) is its shadow. Up to PROJ_MAX of them; the engine's PROJ_MAX in Rust.
+// THE THROW — where the light lands at the picture's own brightness (falling off as 1 / w² from there, at most 16×): what
+// the projector's depth map sees at its frame's centre and four taps around it, the farthest of them (the target is
+// what it is aimed at; a truss or a performer in front of the centre is nearer, not the screen); k.x, the editor's
+// estimate (clip w of the target's bounds centre), only when none of them sees anything. k.y: the self-shadow bias (m).
+struct PLight { vp: mat4x4<f32>, eye: vec4<f32>, k: vec4<f32> };
+struct PLights { n: vec4<f32>, l: array<PLight, 4> };
+@group(3) @binding(13) var<uniform> plights: PLights;
+@group(3) @binding(14) var proj_pic: texture_2d_array<f32>;
+@group(3) @binding(15) var proj_depth: texture_2d_array<f32>;
+// How much of projector i's light reaches w (before the surface's albedo): its picture (linear) × the throw's falloff ×
+// the frame's edge ramp × N·L — 0 outside its frame, behind it, or where its depth map sees something nearer (its shadow).
+// n = the surface's normal; zero in the AIR (no N·L, the plain bias).
+fn proj_one(i: u32, w: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
+  let p = plights.l[i];
+  let pc = p.vp * vec4<f32>(w, 1.0);
+  if (pc.w <= 0.0) { return vec3<f32>(0.0); }
+  let ndc = pc.xyz / pc.w;
+  if (abs(ndc.x) >= 1.0 || abs(ndc.y) >= 1.0) { return vec3<f32>(0.0); }
+  let uv = vec2<f32>(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5);
+  let e = max(p.eye.w, 1e-4);
+  let edge = (1.0 - smoothstep(1.0 - e, 1.0, abs(ndc.x))) * (1.0 - smoothstep(1.0 - e, 1.0, abs(ndc.y)));
+  var ndl = 1.0;
+  var bias = p.k.y;
+  if (dot(n, n) > 0.0) {
+    ndl = max(dot(n, normalize(p.eye.xyz - w)), 0.0);
+    bias = p.k.y * (1.0 + 4.0 * (1.0 - ndl));
+  }
+  if (ndl <= 0.0) { return vec3<f32>(0.0); }
+  let dim = vec2<f32>(textureDimensions(proj_depth));
+  let px = clamp(vec2<i32>(uv * dim), vec2<i32>(0), vec2<i32>(dim) - 1);
+  if (pc.w > textureLoad(proj_depth, px, i32(i), 0).r + bias) { return vec3<f32>(0.0); }
+  let c = textureSampleLevel(proj_pic, gobo_samp, uv, i32(i), 0.0).rgb;
+  var thr = 0.0;
+  for (var j = 0; j < 5; j = j + 1) {
+    let o = select(vec2<f32>(0.0), vec2<f32>(select(-0.25, 0.25, (j & 1) == 1), select(-0.25, 0.25, (j & 2) == 2)), j > 0);
+    let s = textureLoad(proj_depth, vec2<i32>((vec2<f32>(0.5) + o) * dim), i32(i), 0).r;
+    if (s < 1e8) { thr = max(thr, s); }
+  }
+  if (thr <= 0.0) { thr = p.k.x; }
+  var g = 1.0;
+  if (thr > 0.0) { let t = thr / pc.w; g = min(t * t, 16.0); }
+  return pow(max(c, vec3<f32>(0.0)), vec3<f32>(2.2)) * (g * edge * ndl);
+}
+// A surface's light from the projectors (Rendered): Lambert — on a white surface at the throw, facing the projector,
+// exactly the picture its target shows.
+fn proj_light(w: vec3<f32>, s: Surf) -> vec3<f32> {
+  if (lights.n.y < 0.5) { return vec3<f32>(0.0); }
+  var sum = vec3<f32>(0.0);
+  for (var i = 0u; i < u32(plights.n.x); i = i + 1u) { sum = sum + proj_one(i, w, s.n); }
+  return sum * s.base * (1.0 - s.metal);
+}
+// The same light in the air (the haze volume): π × it — the intensity whose Lambert reflection is proj_light's, as a
+// spot's colour × intensity is.
+fn proj_air(w: vec3<f32>) -> vec3<f32> {
+  if (lights.n.y < 0.5) { return vec3<f32>(0.0); }
+  var sum = vec3<f32>(0.0);
+  for (var i = 0u; i < u32(plights.n.x); i = i + 1u) { sum = sum + proj_one(i, w, vec3<f32>(0.0)); }
+  return sum * 3.14159265;
+}
 fn lit_surface(s: Surf, w: vec3<f32>) -> vec3<f32> {
-  return lit_from(s, spot_light(w, s));
+  return lit_from(s, spot_light(w, s) + proj_light(w, s));
 }
 // The same, given the spots' summed reflected light (`spots_in`) — the deferred pass sums only its cluster's (D2a-2).
 fn lit_from(s: Surf, spots_in: vec3<f32>) -> vec3<f32> {
@@ -1162,7 +1228,7 @@ struct GBOut { @location(0) albedo: vec4<f32>, @location(1) normal: vec4<f32>, @
   } else {
     sum = spot_light(i.w, s);
   }
-  return vec4<f32>(lit_from(s, sum) + m.emis, m.alpha);
+  return vec4<f32>(lit_from(s, sum + proj_light(i.w, s)) + m.emis, m.alpha);
 }
 @fragment fn fs_house_gbuf(i: HOut, @builtin(front_facing) front: bool) -> GBOut { return gbuf(house_mat(i, front)); }
 fn gbuf(m: Mat) -> GBOut {
@@ -1409,6 +1475,7 @@ fn spot_air(k: u32, w: vec3<f32>) -> vec3<f32> {
   var sum = vec3<f32>(0.0);
   let n = min(gccount[c], CMAX);
   for (var i = 0u; i < n; i = i + 1u) { sum = sum + spot_air(gcidx[c * CMAX + i], w); }
+  sum = sum + proj_air(w);   // D5d: the projectors' beams
   // Isotropic phase (1 / 4π) × the in-scattering coefficient; alpha: the extinction.
   textureStore(scat_out, g, vec4<f32>(sum * vol.k.x * 0.0795775, vol.z.w));
 }
@@ -1581,7 +1648,7 @@ fn cluster_of(px: vec2<f32>, w: vec3<f32>) -> u32 { return cluster_index(clu, px
   }
   var sum = vec3<f32>(0.0);
   for (var i = 0u; i < cnt; i = i + 1u) { sum = sum + one_spot(cidx[c * CMAX + i], w, s); }
-  return vec4<f32>(lit_from(s, sum) + e.rgb, 1.0);
+  return vec4<f32>(lit_from(s, sum + proj_light(w, s)) + e.rgb, 1.0);
 }
 "#;
 
@@ -1599,7 +1666,30 @@ struct GpuGlb { prims: Vec<GpuPrim>, texs: Vec<wgpu::TextureView>, _held: (Arc<c
 struct PrimInst { ub: wgpu::Buffer, bind: wgpu::BindGroup, key: (i32, u64), cull: (usize, usize), mask: bool, blend: bool, at: [f32; 3] }
 struct PlaneGpu { ub: wgpu::Buffer, bind: wgpu::BindGroup, pic_gen: u64 }
 /// A projected source's depth map (one per model that projects with occlusion on).
-struct DepthMap { view: wgpu::TextureView, bind: wgpu::BindGroup, _cam: wgpu::Buffer, cam_bind: wgpu::BindGroup, depth: wgpu::TextureView, key: String }
+struct DepthMap { view: wgpu::TextureView, bind: wgpu::BindGroup, _cam: wgpu::Buffer, cam_bind: wgpu::BindGroup, depth: wgpu::TextureView, key: String, tex: wgpu::Texture }
+/// D5d: how many projectors light the room (the WGSL's PLights array), and their pictures' and depth maps' layer size.
+pub const PROJ_MAX: usize = 4;
+const PROJ_PIC: u32 = 1024;
+/// D5d: `ARTLUX_VIEW3D_PROJ_LIGHTS=0` — the projectors light nothing but their targets again (A/B, the tests).
+fn proj_lights_on() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("ARTLUX_VIEW3D_PROJ_LIGHTS").map_or(true, |v| v != "0"))
+}
+/// D5d: a picture into a layer of the projector lights' array — a full-screen triangle, the picture's mips filtering it.
+const PROJ_BLIT_WGSL: &str = r#"
+@group(0) @binding(0) var src: texture_2d<f32>;
+@group(0) @binding(1) var smp: sampler;
+struct BO { @builtin(position) p: vec4<f32>, @location(0) uv: vec2<f32> };
+@vertex fn vs_blit(@builtin(vertex_index) i: u32) -> BO {
+  let x = f32((i << 1u) & 2u);
+  let y = f32(i & 2u);
+  var o: BO;
+  o.p = vec4<f32>(x * 2.0 - 1.0, 1.0 - y * 2.0, 0.0, 1.0);
+  o.uv = vec2<f32>(x, y);
+  return o;
+}
+@fragment fn fs_blit(i: BO) -> @location(0) vec4<f32> { return textureSample(src, smp, i.uv); }
+"#;
 const DEPTH_SIZE: u32 = 1024;   // as the editor's (projectorDepth.ts)
 /// GL clip (z −1…1, what three's matrices produce) → WebGPU clip (z 0…1): z' = (z + w) / 2.
 const GL_TO_WGPU: [f32; 16] = [1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 0.5, 0., 0., 0., 0.5, 1.];
@@ -1785,6 +1875,10 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
         // D5b: the gobos (a texture array with mips) and their sampler.
         wgpu::BindGroupLayoutEntry { binding: 11, visibility: wgpu::ShaderStages::FRAGMENT | wgpu::ShaderStages::COMPUTE, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: true }, view_dimension: wgpu::TextureViewDimension::D2Array, multisampled: false }, count: None },
         wgpu::BindGroupLayoutEntry { binding: 12, visibility: wgpu::ShaderStages::FRAGMENT | wgpu::ShaderStages::COMPUTE, ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering), count: None },
+        // D5d: the projectors as lights — their poses, their pictures, their depth maps (a layer each).
+        wgpu::BindGroupLayoutEntry { binding: 13, visibility: wgpu::ShaderStages::FRAGMENT | wgpu::ShaderStages::COMPUTE, ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Uniform, has_dynamic_offset: false, min_binding_size: None }, count: None },
+        wgpu::BindGroupLayoutEntry { binding: 14, visibility: wgpu::ShaderStages::FRAGMENT | wgpu::ShaderStages::COMPUTE, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: true }, view_dimension: wgpu::TextureViewDimension::D2Array, multisampled: false }, count: None },
+        wgpu::BindGroupLayoutEntry { binding: 15, visibility: wgpu::ShaderStages::FRAGMENT | wgpu::ShaderStages::COMPUTE, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: false }, view_dimension: wgpu::TextureViewDimension::D2Array, multisampled: false }, count: None },
     ] });
     // n (4) — D2a-1: the spots in their own storage buffer (MAX_LIGHTS × 16); D3a-1: the shadow slots in theirs.
     let light_buf = d.create_buffer(&wgpu::BufferDescriptor { label: Some("lights"), size: 32, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
@@ -1830,6 +1924,31 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
     };
     let gobo_samp = d.create_sampler(&wgpu::SamplerDescriptor { mag_filter: wgpu::FilterMode::Linear, min_filter: wgpu::FilterMode::Linear, mipmap_filter: wgpu::MipmapFilterMode::Linear,
         address_mode_u: wgpu::AddressMode::ClampToEdge, address_mode_v: wgpu::AddressMode::ClampToEdge, ..Default::default() });
+    // D5d: the projector lights' uniform (n + PROJ_MAX × 24 floats), their pictures (blitted in when a picture moves)
+    // and their depth maps (copied in when a map is redrawn) — fixed arrays, so the light group never rebinds.
+    let pl_buf = d.create_buffer(&wgpu::BufferDescriptor { label: Some("projector lights"), size: ((4 + PROJ_MAX * 24) * 4) as u64, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
+    let pl_ext = wgpu::Extent3d { width: PROJ_PIC, height: PROJ_PIC, depth_or_array_layers: PROJ_MAX as u32 };
+    let pl_pic = d.create_texture(&wgpu::TextureDescriptor { label: Some("projector light pictures"), size: pl_ext, mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2,
+        format: wgpu::TextureFormat::Rgba8Unorm, usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING, view_formats: &[] });
+    let pl_depth = d.create_texture(&wgpu::TextureDescriptor { label: Some("projector light depths"), size: wgpu::Extent3d { width: DEPTH_SIZE, height: DEPTH_SIZE, depth_or_array_layers: PROJ_MAX as u32 },
+        mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format: wgpu::TextureFormat::R32Float, usage: wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::TEXTURE_BINDING, view_formats: &[] });
+    let pl_pic_all = pl_pic.create_view(&wgpu::TextureViewDescriptor { dimension: Some(wgpu::TextureViewDimension::D2Array), ..Default::default() });
+    let pl_depth_all = pl_depth.create_view(&wgpu::TextureViewDescriptor { dimension: Some(wgpu::TextureViewDimension::D2Array), ..Default::default() });
+    let pl_layers: Vec<wgpu::TextureView> = (0..PROJ_MAX as u32).map(|i| pl_pic.create_view(&wgpu::TextureViewDescriptor { dimension: Some(wgpu::TextureViewDimension::D2), base_array_layer: i, array_layer_count: Some(1), ..Default::default() })).collect();
+    let pl_blit_layout = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some("projector light blit"), entries: &[
+        wgpu::BindGroupLayoutEntry { binding: 0, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: true }, view_dimension: wgpu::TextureViewDimension::D2, multisampled: false }, count: None },
+        wgpu::BindGroupLayoutEntry { binding: 1, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering), count: None },
+    ] });
+    let pl_blit = {
+        let m = d.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("projector light blit"), source: wgpu::ShaderSource::Wgsl(PROJ_BLIT_WGSL.into()) });
+        let pl = d.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: None, bind_group_layouts: &[Some(&pl_blit_layout)], immediate_size: 0 });
+        d.create_render_pipeline(&wgpu::RenderPipelineDescriptor { label: Some("projector light blit"), layout: Some(&pl),
+            vertex: wgpu::VertexState { module: &m, entry_point: Some("vs_blit"), compilation_options: Default::default(), buffers: &[] },
+            fragment: Some(wgpu::FragmentState { module: &m, entry_point: Some("fs_blit"), compilation_options: Default::default(), targets: &[Some(wgpu::TextureFormat::Rgba8Unorm.into())] }),
+            primitive: Default::default(), depth_stencil: None, multisample: Default::default(), multiview_mask: None, cache: None })
+    };
+    // Which projector each layer holds and the picture generation blitted into it (D5d).
+    let mut pl_slot: Vec<(String, u64)> = vec![(String::new(), u64::MAX); PROJ_MAX];
     let started = std::time::Instant::now();
     let light_bind = d.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: &light_layout, entries: &[
         wgpu::BindGroupEntry { binding: 0, resource: light_buf.as_entire_binding() },
@@ -1841,6 +1960,9 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
         wgpu::BindGroupEntry { binding: 6, resource: wgpu::BindingResource::TextureView(&env_view) },
         wgpu::BindGroupEntry { binding: 11, resource: wgpu::BindingResource::TextureView(&gobo_view) },
         wgpu::BindGroupEntry { binding: 12, resource: wgpu::BindingResource::Sampler(&gobo_samp) },
+        wgpu::BindGroupEntry { binding: 13, resource: pl_buf.as_entire_binding() },
+        wgpu::BindGroupEntry { binding: 14, resource: wgpu::BindingResource::TextureView(&pl_pic_all) },
+        wgpu::BindGroupEntry { binding: 15, resource: wgpu::BindingResource::TextureView(&pl_depth_all) },
         wgpu::BindGroupEntry { binding: 7, resource: shadow_buf.as_entire_binding() },
         wgpu::BindGroupEntry { binding: 8, resource: clu_buf.as_entire_binding() },
         wgpu::BindGroupEntry { binding: 9, resource: ccount_buf.as_entire_binding() },
@@ -2780,7 +2902,9 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
         // re-solve or a different projector makes a new one; a moved mesh re-renders via depth_dirty).
         if let Some(sc) = &scene {
             for m in &sc.models {
-                let want = m.content.as_ref().and_then(|c| c.src.iter().find_map(|s| s.proj.as_ref().filter(|p| p.occlude)));
+                // D5d: for every projected source, occlusion on or off — the projector as a LIGHT needs its shadow;
+                // the content still tests against it only with occlusion on (write_obj_p's pj.occlude).
+                let want = m.content.as_ref().and_then(|c| c.src.iter().find_map(|s| s.proj.as_ref()));
                 match want {
                     None => { depths.remove(&m.id); }
                     Some(p) => {
@@ -2788,7 +2912,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                         if depths.get(&m.id).map(|x| x.key.as_str()) != Some(key.as_str()) {
                             let ext = wgpu::Extent3d { width: DEPTH_SIZE, height: DEPTH_SIZE, depth_or_array_layers: 1 };
                             let color = d.create_texture(&wgpu::TextureDescriptor { label: Some("projector depth"), size: ext, mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2,
-                                format: wgpu::TextureFormat::R32Float, usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING, view_formats: &[] });
+                                format: wgpu::TextureFormat::R32Float, usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_SRC, view_formats: &[] });
                             let zbuf = d.create_texture(&wgpu::TextureDescriptor { label: Some("projector z"), size: ext, mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2,
                                 format: DEPTH, usage: wgpu::TextureUsages::RENDER_ATTACHMENT, view_formats: &[] });
                             let view = color.create_view(&Default::default());
@@ -2798,7 +2922,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                             gpu.queue.write_buffer(&cam, 0, &bytes(&cv));
                             let cam_bind = d.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: &cam_layout, entries: &[wgpu::BindGroupEntry { binding: 0, resource: cam.as_entire_binding() }] });
                             let bind = mk_depth_bind(&view);
-                            depths.insert(m.id.clone(), DepthMap { view, bind, _cam: cam, cam_bind, depth: zbuf.create_view(&Default::default()), key });
+                            depths.insert(m.id.clone(), DepthMap { view, bind, _cam: cam, cam_bind, depth: zbuf.create_view(&Default::default()), key, tex: color });
                             insts.remove(&m.id);   // its prims must bind the new map
                             depth_dirty = true;
                         }
@@ -2922,6 +3046,57 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
         let mut enc = d.create_command_encoder(&Default::default());
         if let Some(t) = gt.as_mut() { t.begin(&mut enc); }
 
+        // D5d — THE PROJECTORS AS LIGHTS (Rendered): every projected source with a picture and a depth map, one light
+        // per projector and picture (two models projected by one projector are one light, not two), up to PROJ_MAX.
+        let mut pls: Vec<(String, String, String, [f32; 24])> = Vec::new();   // key, model (its depth map), surface, uniform
+        if look.rendered && proj_lights_on() {
+            if let Some(sc) = &scene {
+                for m in &sc.models {
+                    let Some(c) = &m.content else { continue };
+                    for s in &c.src {
+                        let (Some(p), Some(sid)) = (&s.proj, &s.surface) else { continue };
+                        if !plane_tex.contains_key(sid) || !depths.contains_key(&m.id) { continue; }
+                        let key = format!("{:?}{sid}", p.view);
+                        if pls.len() >= PROJ_MAX || pls.iter().any(|x| x.0 == key) { continue; }
+                        let mut u = [0f32; 24];
+                        u[..16].copy_from_slice(&p.view);
+                        u[16..20].copy_from_slice(&[p.eye[0], p.eye[1], p.eye[2], p.soft]);
+                        u[20..24].copy_from_slice(&[p.throw, p.bias, 0.0, 0.0]);
+                        pls.push((key, m.id.clone(), sid.clone(), u));
+                    }
+                }
+            }
+        }
+        {
+            let mut u = vec![pls.len() as f32, 0.0, 0.0, 0.0];
+            for x in &pls { u.extend_from_slice(&x.3); }
+            u.resize(4 + PROJ_MAX * 24, 0.0);
+            gpu.queue.write_buffer(&pl_buf, 0, &bytes(&u));
+        }
+        // A layer's picture is re-blitted when its projector or its picture's generation moves; its depth map is
+        // re-copied when the projector moves into the layer or the maps are redrawn (below, after they are).
+        let mut pl_moved = [false; PROJ_MAX];
+        for (i, x) in pls.iter().enumerate() {
+            let gen = plane_tex[&x.2].0;
+            pl_moved[i] = pl_slot[i].0 != x.0;
+            if pl_moved[i] || pl_slot[i].1 != gen {
+                let src = plane_tex[&x.2].1.create_view(&Default::default());
+                let bg = d.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: &pl_blit_layout, entries: &[
+                    wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&src) },
+                    wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(&gobo_samp) },
+                ] });
+                let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor { label: Some("projector light picture"),
+                    color_attachments: &[Some(wgpu::RenderPassColorAttachment { view: &pl_layers[i], depth_slice: None, resolve_target: None,
+                        ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::BLACK), store: wgpu::StoreOp::Store } })],
+                    ..Default::default() });
+                pass.set_pipeline(&pl_blit);
+                pass.set_bind_group(0, &bg, &[]);
+                pass.draw(0..3, 0..1);
+            }
+            pl_slot[i] = (x.0.clone(), gen);
+        }
+        let pdepth_redrawn = depth_dirty && !depths.is_empty();
+
         // E4b: the spots' shadow maps (Rendered): every caster seen from each spot — the venue meshes that wear their
         // own material (a picture is a MeshBasic screen in the editor: no shadow), and the heads' housings.
         if !shadow_dirty.is_empty() {
@@ -3014,6 +3189,15 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
             }
             depth_dirty = false;
             if let Some(t) = gt.as_mut() { t.mark(&mut enc, "gpu.pdepth"); }
+        }
+        // D5d: each projector light's depth map into its layer — the same map its content tests against.
+        for (i, x) in pls.iter().enumerate() {
+            if !(pl_moved[i] || pdepth_redrawn) { continue; }
+            if let Some(dm) = depths.get(&x.1) {
+                enc.copy_texture_to_texture(dm.tex.as_image_copy(),
+                    wgpu::TexelCopyTextureInfo { texture: &pl_depth, mip_level: 0, origin: wgpu::Origin3d { x: 0, y: 0, z: i as u32 }, aspect: wgpu::TextureAspect::All },
+                    wgpu::Extent3d { width: DEPTH_SIZE, height: DEPTH_SIZE, depth_or_array_layers: 1 });
+            }
         }
         {
             let bg = 0.0039546;   // the editor's background #0d0d0d, in linear (13 / 255 / 12.92) — it was 0.008, which shows as #161616

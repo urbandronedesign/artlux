@@ -226,7 +226,10 @@ axes / angle / iris / frost / prism (SPOT_FLOATS 24), `gobo_light` applies them.
 --packaged <exe>`. Haze (D5c, Rendered): a VOL_X × VOL_Y × VOL_Z froxel grid (exponential slices 0.3…60 m) lit by
 `spot_air` (the cluster's spots × shadow atlas × gobo), integrated per column, composited by depth (`fs_vol_apply`);
 the additive cones are not drawn under it. `ARTLUX_VIEW3D_VOLUME=0` brings the cones back. `node
-scripts/test-engine-haze.cjs --packaged <exe>`. The window opens HIDDEN and is shown by its first presented frame (a 2 s
+scripts/test-engine-haze.cjs --packaged <exe>`. Projector lights (D5d, Rendered): every projected source with a picture
+lights the room (`proj_one`: the picture × (throw / w)² × N·L, cut by the projector's depth map; the throw is the depth
+map's farthest of five taps round its centre), up to `PROJ_MAX` = 4, in the surfaces and the haze;
+`ARTLUX_VIEW3D_PROJ_LIGHTS=0` turns them off. `node scripts/test-engine-projector-light.cjs --packaged <exe>`. The window opens HIDDEN and is shown by its first presented frame (a 2 s
 backstop in `outputs.rs` about_to_wait) — shown at once it was white until that frame.
 Diagnostics: `ARTLUX_VIEW3D_SHADOWS=0` lights the spots without shadow maps (what shadows cost — the plan's 📏
 note); `ARTLUX_VIEW3D_BEAMS=0` draws no haze volumes (the floor's light alone); `ARTLUX_VIEW3D_GB=clusters` shows

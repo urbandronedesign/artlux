@@ -181,6 +181,11 @@ machine, not the project. If that screen is no longer connected, it opens at its
 - **Haze you can see the light in.** In the Rendered look the engine window fills the room with the scene's **Haze**:
   each head's beam is the light scattered in it — cut off where a truss or a model stands in its way, carrying its gobo's
   pattern through the air, fading as it spreads. (The editor's own view keeps its cones.)
+- **Projectors light the room.** In the Rendered look a projector does more than paint its picture on the surface it
+  projects onto: everything else in its frame catches the picture too — the floor in front of the screen, a set piece,
+  a performer standing in the beam — and whatever stands in the way casts a shadow behind it. In haze you see the beam
+  itself, in the picture's colours. Up to four projectors light the room this way. The brightness follows the picture:
+  something halfway between the projector and its screen catches it about four times as bright.
 - **Gobos, as the heads are set.** In the engine window a moving head's light passes through the gobo its wheel has
   selected — the fixture's own gobo image from the library — turning with the gobo's rotation channel, cut by its iris,
   softened by its frost, multiplied by its prism; the pool on the floor or the wall shows the pattern. (The editor's own

@@ -95,3 +95,19 @@ big one and needs D5b's gobo array; D5d reuses D5b's cookie path.
 > below it the covered half 47 against the open 179 (background 10), above it both lit (197 · 222); head B's bar gobo's
 > beam seen edge on 0.07 m wide against the open beam's 0.42. Guarded (one lighting text, the cluster spots, the shadow +
 > gobo factors, no cones under the volume, the grid's size Rust ↔ WGSL).
+
+> **D5d-1 built (2026-11-29) — the projectors light the room; D5 done.** Every projected source with a picture is a light
+> at its projector (up to `PROJ_MAX` = 4, one per projector + picture): `proj_one` (LIGHTS_WGSL) — the picture (blitted
+> into a layer of a 1024² array when its generation moves) × (throw / w)² capped at 16 × N·L × the frame's edge ramp,
+> cut by the projector's depth map (copied into a layer of an R32F array after it is redrawn: the SAME map the projected
+> content is occluded with — now made for every projected source, occlusion on or off). The throw: the farthest of five
+> depth-map taps round the frame's centre (the editor's bounds-centre estimate, `proj.throw`, only when they see
+> nothing) — a white surface facing the projector at the throw shows exactly the picture its target shows. It lights all
+> three lit paths (forward, deferred, glass) and the haze (`proj_air`, π × it, as a spot's intensity). Rendered only;
+> its target, unlit content, is untouched. `ARTLUX_VIEW3D_PROJ_LIGHTS=0` turns them off.
+> **test:engine-projector-light** (new): a red | green picture on a wall — the box in front lit red (243 145 132), the
+> one behind it in its shadow (red over green 10 vs 98), the one in the open green, the floor red | green, the beam in
+> the haze 246 207 158 against 1 above its frame; all five fail on D5c, and the shadow check alone on a build without the
+> depth test. Guarded. **Cost** at 4K, one projector, orbiting: `gpu.light` p50 0.14 → 0.20 ms, `gpu.haze` 0.29 → 0.32.
+> **Noted:** a frame wider than its target throws a sliver of light past its edges for 60 m (real, and it aliases into
+> dots in the froxel grid); the beams are strong — the same physics as the heads', and Rendered keeps haze ≥ 0.35.

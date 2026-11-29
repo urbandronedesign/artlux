@@ -105,6 +105,7 @@
     "test:engine-shaded": "node scripts/test-engine-shaded.cjs",
     "test:engine-gobo": "node scripts/test-engine-gobo.cjs",
     "test:engine-haze": "node scripts/test-engine-haze.cjs",
+    "test:engine-projector-light": "node scripts/test-engine-projector-light.cjs",
     "gen:gobos": "node scripts/gen-gobos.cjs",
     "test:fade-over-lane-wire": "node scripts/test-fade-over-lane-wire.cjs",
     "test:showctl": "node scripts/test-show-control.cjs",
