@@ -129,11 +129,15 @@ struct View {
     /// E4b: the place last reported, its un-maximised rect, and when it last changed — reported to main
     /// PLACE_SETTLE after the last move / resize (a drag is hundreds of events; main writes a prefs file).
     reported: Option<crate::view3d::Place>, normal: Option<(i32, i32, u32, u32)>, moved_at: Option<std::time::Instant>,
+    /// When it was opened (hidden): the backstop shows it VIEW_SHOW_BACKSTOP later if its first frame has not.
+    opened_at: std::time::Instant,
     /// E4b: a gizmo drag — the handle, the gizmo as grabbed, where along the axis the press was, the offset last
     /// sent and when (moves are sent at most every MOVE_EVERY).
     grab: Option<Grab>,
 }
 const MOVE_EVERY: Duration = Duration::from_millis(16);
+/// The 3D view is shown by its first presented frame; if that has not come this long after opening, it is shown anyway.
+const VIEW_SHOW_BACKSTOP: Duration = Duration::from_millis(2000);
 /// A held gizmo handle: which, the gizmo as grabbed, the reading at the press and the last one (a rotate's angle
 /// unwrapped across ±π), the gesture last sent and when.
 struct Grab { axis: usize, g: crate::gizmo::Gizmo, r0: f32, r_prev: f32, unwrapped: f32, last: crate::gizmo::Gesture, sent: std::time::Instant }
@@ -232,7 +236,10 @@ impl App {
         let mut attrs = Window::default_attributes()
             .with_title("ArtLux — 3D view (engine)")
             .with_inner_size(winit::dpi::LogicalSize::new(1280.0, 760.0))
-            .with_visible(true);
+            // HIDDEN until its first frame is presented (view3d.rs `present` shows it), with a backstop in about_to_wait:
+            // shown at once, Windows painted the client white until that frame — a capture in that gap was a white
+            // window (seen once in D3). CLAUDE.md's rule for a window that must appear: reveal on the real signal AND a timer.
+            .with_visible(false);
         // E4b: where the operator had it, if that screen is still here (view3d.rs Place).
         let place = self.view_shared.lock().unwrap().place;
         let monitors: Vec<(i32, i32, u32, u32)> = el.available_monitors().map(|m| (m.position().x, m.position().y, m.size().width, m.size().height)).collect();
@@ -253,7 +260,7 @@ impl App {
         self.view_open.store(true, Ordering::SeqCst);
         let reported = place.filter(|p| p.on_screen(&monitors));
         self.view = Some(View { window, stop, thread, cursor: None, orbit: false, pan: false, press: None, travel: 0.0, additive: false,
-            reported, normal: reported.map(|p| (p.x, p.y, p.w, p.h)), moved_at: None, grab: None });
+            reported, normal: reported.map(|p| (p.x, p.y, p.w, p.h)), moved_at: None, grab: None, opened_at: std::time::Instant::now() });
     }
     /// E4b: the window's place now — its un-maximised rect while maximised.
     fn place_now(v: &mut View) -> Option<crate::view3d::Place> {
@@ -484,10 +491,17 @@ impl ApplicationHandler<Cmd> for App {
         }
     }
     fn about_to_wait(&mut self, el: &ActiveEventLoop) {
+        // The backstop: a 3D view whose first frame never came (a stalled GPU, a lost device) still appears; until then
+        // the loop wakes for it.
+        let backstop = self.view.as_ref().filter(|v| v.window.is_visible() == Some(false)).and_then(|v| {
+            if v.opened_at.elapsed() >= VIEW_SHOW_BACKSTOP { v.window.set_visible(true); eprintln!("artlux-engine: 3D view shown by the backstop (no frame yet)"); None }
+            else { Some(v.opened_at + VIEW_SHOW_BACKSTOP) }
+        });
         self.reap();
         self.report_place(false);
         self.report_outputs(false);
-        let settle = self.view.as_ref().and_then(|v| v.moved_at).into_iter().chain(self.outs.values().filter_map(|o| o.moved_at)).min().map(|t| t + PLACE_SETTLE);
+        let settle = self.view.as_ref().and_then(|v| v.moved_at).into_iter().chain(self.outs.values().filter_map(|o| o.moved_at)).min().map(|t| t + PLACE_SETTLE)
+            .into_iter().chain(backstop).min();
         el.set_control_flow(if !self.closing.is_empty() { ControlFlow::WaitUntil(std::time::Instant::now() + Duration::from_millis(5)) }
             else if let Some(t) = settle { ControlFlow::WaitUntil(t) } else { ControlFlow::Wait });
     }

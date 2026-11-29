@@ -9621,6 +9621,23 @@ check(
 );
 
 check(
+  'the engine\'s 3D window is never shown white: hidden until its first frame, with a backstop',
+  'Look fixes (2026-11-29): the 3D view window was created visible, so Windows painted its client white until the first ' +
+  'frame was presented — a capture in that gap was a white window (seen once in D3). It opens hidden, the presenter ' +
+  'shows it after its first present, and a 2 s backstop in the window loop shows it anyway (a stalled GPU must not mean ' +
+  'an invisible window) — CLAUDE.md\'s rule for a window that must appear: the real signal AND a timer.',
+  () => {
+    const problems = [];
+    const O = read('engine/artlux-engine/src/outputs.rs'), V = read('engine/artlux-engine/src/view3d.rs');
+    const open = (O.split('fn open_view(')[1] || '').slice(0, 1200);
+    if (!/\.with_title\("ArtLux — 3D view \(engine\)"\)[\s\S]{0,500}\.with_visible\(false\);/.test(open)) problems.push('the 3D view window is created visible again');
+    if (!/gpu\.queue\.present\(frame\);[\s\S]{0,200}if !shown \{ shown = true; window\.set_visible\(true\); \}/.test(V)) problems.push('the presenter no longer shows the window after its first frame');
+    if (!/const VIEW_SHOW_BACKSTOP: Duration = Duration::from_millis\(\d+\);/.test(O) || !/v\.opened_at\.elapsed\(\) >= VIEW_SHOW_BACKSTOP \{ v\.window\.set_visible\(true\);/.test(O)) problems.push('the backstop that shows a window whose first frame never came is gone');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
   'the engine\'s Shaded look is the editor\'s: its lights, its background, its fixture bodies — and the housings read the lights',
   'Look fixes (2026-11-29, owner: "fix all"): the engine\'s Shaded was a hand-made studio light (sky + a key, matte) — the ' +
   'car twice the editor\'s brightness, its glass white. It is now Lighting.tsx: ambient + hemisphere at the editor\'s ' +

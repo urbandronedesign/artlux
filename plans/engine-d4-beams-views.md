@@ -284,3 +284,18 @@ D2 opened (a lit floor with no beam); D4c is small; D4d last — it is a feature
 > **test:engine-shaded** (new): a dark wash beside a × 6 cube, Shaded — the housing at most 30 (22; the editor 15–22).
 > Guarded: Lighting.tsx's intensities, three's formula, the Environment toggle sent, #0d0d0d, the shared layout
 > (mutation-probed: the empty-group layout back), MoverBodies' colours / proportions / stacking.
+
+> **The rest of the list (2026-11-29).**
+> - **The floor numbers, the horizon band, the far glow — not faults: the comparison's sizes.** The captures put the editor's
+>   776 × 460 canvas beside a 1280 × 760 engine window; the floor numbers' decade, the grid's density and the bloom's
+>   reach are all set in PIXELS. `compare.cjs --engine-size=776x460` (the engine window's saved place) draws both at one
+>   size: the grid row by row 52.2 · 52.2, 36.9 · 36.9, 25.0 · 25.0; the faces scene far from the panel 20 · 20, 9 · 8,
+>   the beam's apex 72 · 72; the dark car 4 · 4 (sky), 7 · 7 (floor), car within 1–4. **Left, small:** within 10–60 px of a
+>   glowing panel's edge the engine's glow is 4–8 levels under the editor's (97 / 61 / 41 · 89 / 55 / 37) — the panel itself
+>   equal (median 173 · 174); every BloomNode term checked, the cause not found.
+> - **interactive-show "differs on its video" — not a fault:** that was the engine against its own earlier builds, on an
+>   animated screen (its frame moves between runs).
+> - **The white capture:** the 3D view window was created VISIBLE, so Windows painted its client white until the first
+>   frame was presented. It now opens hidden; the presenter shows it after its first present; a 2 s backstop in the window
+>   loop shows it anyway (CLAUDE.md's rule for a window that must appear). view-place (reopen, maximised), beams, quad,
+>   shaded, faces pass; the backstop never fired. Guarded.

@@ -2007,6 +2007,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
     let mut quad_grid_buf: Option<wgpu::Buffer> = None;
     let mut quad_ui_buf: Option<wgpu::Buffer> = None;
     let mut was_quad = false;
+    let mut shown = false;   // the window is shown by its first presented frame
     let mut frame_settle = (String::new(), std::time::Instant::now());
     // E4b: how many spots cast shadows this frame (Rendered only, as in the editor).
     #[allow(unused_assignments)]
@@ -3040,6 +3041,8 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
         crate::prof::add("v.encode", encode_at.elapsed());
         window.pre_present_notify();
         gpu.queue.present(frame);   // wgpu 30: presenting is the queue's, after the submit
+        // The window opens hidden (outputs.rs open_view): shown once it has a frame to show — never a white client.
+        if !shown { shown = true; window.set_visible(true); }
         last_key = key; last_present = std::time::Instant::now();
         crate::prof::add("frame", frame_at.elapsed());
         crate::prof::report("view3d");
