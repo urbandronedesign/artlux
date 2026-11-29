@@ -64,12 +64,14 @@ function buildProject() {
     dmx: { pan: 0.5, tilt: 0.5, dimmer: 1, 'shutter-strobe': 1, 'gobo-wheel': 0, 'rotatable-gobo-wheel': h.gobo, focus: 0.5 },
     position3D: { x: h.x, y: 5, z: 0 }, rotation3D: { pitch: -90, yaw: 0, roll: 0 } }));
   const file = path.join(WORK, 'haze.artlux');
-  // The box: 0.3 × 2.7 = 0.81 m, centred 0.4 m right of head A's axis, 2.5 m up — the right half of A's beam.
+  // The box: 0.3 × 4 = 1.2 m, its left side on head A's axis, 2.5 m up — the right half of A's beam.
   fs.writeFileSync(file, JSON.stringify({
     version: '1.2', timestamp: '2026-01-01T00:00:00.000Z', surfaces: [], fixtures,
     controllers: [{ id: 'ctl', name: 'Lighting interface', protocol: 'artnet', ip: '127.0.0.1', broadcast: false, startUniverse: 0, drives: 'light' }],
     globalBrightness: 1, groups: [], scenes: [], cueBanks: [],
-    scene3D: { models: [{ id: 'truss', name: 'truss', kind: 'mesh', path: f, position: { x: A + 0.405, y: 2.5, z: 0 }, rotation: { x: 0, y: 0, z: 0 }, scale: 2.7, visible: true }],
+    // 1.2 m (its left side on the beam's axis): Q1's beam — out to the field angle, from the lens's width — is wider
+    // than the 0.81 m box was, and the haze past it along the line of sight lit the 'shadowed' half.
+    scene3D: { models: [{ id: 'truss', name: 'truss', kind: 'mesh', path: f, position: { x: A + 0.6, y: 2.5, z: 0 }, rotation: { x: 0, y: 0, z: 0 }, scale: 4, visible: true }],
       lightIntensity: 1, environment: true, exposure: 1, gridVisible: false, reflectiveFloor: false, trackingViz: false, augmentaViz: false,
       trackingSmoothing: 0.6, trackingPredictMs: 50, hazeDensity: 0.6 },
     timeline: { layers: [], clips: [], duration: 60, fps: 30, markers: [], inPoint: null, outPoint: null, loop: false, trackingTakes: [], lightingTakes: [], lightingSequences: [] },
@@ -158,8 +160,14 @@ function toClient(eye, target, fov, p, w, h) {
       const lum = (p) => { let s = 0, n = 0; const [u0, v0] = toClient(EYE, TARGET, FOV, p, w, h).map(Math.round);
         for (let dv = -2; dv <= 2; dv++) for (let du = -2; du <= 2; du++) { const u = u0 + du, v = v0 + dv; if (u < 0 || v < 0 || u >= w || v >= h) continue; const k = (v * w + u) * 4; s += 0.2126 * img.data[k] + 0.7152 * img.data[k + 1] + 0.0722 * img.data[k + 2]; n++; }
         return n ? s / n : 0; };
-      // The haze in the air (z = 0, the beams' plane), 12 cm either side of A's axis — below the box and above it.
-      const [bl, br, al, ar] = [lum([A - 0.12, 1.2, 0]), lum([A + 0.12, 1.2, 0]), lum([A - 0.05, 3.6, 0]), lum([A + 0.05, 3.6, 0])];
+      // The beam's AXIS as drawn — the brightness centroid across it above the box — not the fixture's x: the lens sits a
+      // few cm off it, and since Q1/Q3 the shadow's edge is the lens's penumbra (~7 cm), so a sample 12 cm from the
+      // fixture's x landed on it.
+      const rowAt = (y) => { let sw = 0, sx = 0; for (let x = A - 0.4; x <= A + 0.4; x += 0.005) { const l = lum([x, y, 0]); sw += l; sx += l * x; } return sx / Math.max(sw, 1e-6); };
+      const ax = rowAt(3.6);
+      // The haze in the air (z = 0, the beams' plane), 15 cm either side of the axis — below the box and above it.
+      const [bl, br, al, ar] = [lum([ax - 0.15, 1.2, 0]), lum([ax + 0.15, 1.2, 0]), lum([ax - 0.05, 3.6, 0]), lum([ax + 0.05, 3.6, 0])];
+      console.log(`   head A's beam axis at x ${ax.toFixed(3)} (the fixture at ${A})`);
       const bg = lum([0, 1.2, 0]);
       console.log(`   head A's haze: below the box left ${bl.toFixed(1)} · right ${br.toFixed(1)}; above it left ${al.toFixed(1)} · right ${ar.toFixed(1)}; between the heads ${bg.toFixed(1)}`);
       note(bl > bg + 8 && (br - bg) < 0.5 * (bl - bg), 'the box SHADOWS the haze below it — its half of the beam is dark', `left ${bl.toFixed(1)}, right ${br.toFixed(1)} (background ${bg.toFixed(1)})`);

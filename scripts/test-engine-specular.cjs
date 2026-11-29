@@ -130,7 +130,9 @@ function toClient(eye, target, fov, p, w, h) {
   fs.writeFileSync(path.join(PROFILE, 'artlux-prefs.json'), JSON.stringify({ appSettings: { outputEnabled: false } }));
   const project = buildProject();
   const log = fs.openSync(path.join(WORK, 'app.log'), 'w');
-  const env = { ...process.env, ARTLUX_CDP_PORT: CDP_PORT, ARTLUX_VIEW3D_BEAMS: '0' };
+  // Bloom off: the surfaces' light alone. Q1's cone (half at the beam angle, not at 0.8 × it) made the highlight at the
+  // mirror point (16.7° off the axis) brighter and wider, and its bloom lifted the metal 'away' reading by a quarter.
+  const env = { ...process.env, ARTLUX_CDP_PORT: CDP_PORT, ARTLUX_VIEW3D_BEAMS: '0', ARTLUX_VIEW3D_BLOOM: '0' };
   delete env.ELECTRON_RUN_AS_NODE; delete env.ARTLUX_VIEW3D_DEFERRED;
   if (FORWARD) env.ARTLUX_VIEW3D_DEFERRED = '0';
   const child = spawn(EXE, [`--user-data-dir=${PROFILE}`, '--native-engine', `--project=${project}`], { env, stdio: ['ignore', log, log] });

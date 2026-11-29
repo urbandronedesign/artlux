@@ -225,6 +225,13 @@ fn volume_len(look: &BeamLook, p: [f32; 3], axis: [f32; 3]) -> f32 {
 /// least 1 in Rendered — Simulator3D's lightGain). Packed for the mesh shader: per spot position + range, direction
 /// + decay, colour × intensity, cos(outer) + cos(inner); then the count.
 pub const MAX_SPOTS: usize = 8;
+/// Q1: the half-angle (degrees) whose cone keeps three's intensity — a 40° wash; narrower heads are brighter by the
+/// ratio of solid angles, wider ones dimmer.
+pub const REF_HALF: f32 = 20.0;
+fn flux_on() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("ARTLUX_VIEW3D_FLUX").map_or(true, |v| v != "0"))
+}
 /// D2a (plans/engine-d2-many-lights.md): the ENGINE's light budget — how many lit heads light the room, a constant of
 /// its own, separate from the editor's MAX_SPOTS (which stays the count with SHADOW MAPS until D3's atlas). D2a-3
 /// (owner, 2026-11-28: every head a light; the first MAX_SPOTS, the brightest, shadowed, the rest not, until D3):
@@ -251,11 +258,23 @@ pub fn spots(lights: &[LightFix], states: &HashMap<String, Beam>, gain: f32, gob
         let aim = qmul(qmul(b.q, qaxis([0.0, 1.0, 0.0], (st.pan as f32 - b.pan_mid) * deg)), qaxis([1.0, 0.0, 0.0], (st.tilt as f32 - b.tilt_mid) * deg));
         let dir = qrot(aim, [0.0, 0.0, -1.0]);
         let half = match st.zoom { Some(z) if z > 0.0 => (z as f32 / 2.0).max(0.5), _ => b.lens_half };
-        let angle = (half * deg).min(std::f32::consts::FRAC_PI_2 - 0.01);
-        let i = st.intensity as f32 * gain * 14.0;
+        // Q1 (plans/engine-q-quality.md): the light is half at the BEAM angle and gone at the FIELD angle (the profile's
+        // ratio) — the smoothstep's middle on the beam angle — where three's penumbra 0.4 put the half at 0.8 × the beam
+        // angle (a pool a fifth too small, with a wide soft rim). The cone's apex sits behind the lens by the lens's
+        // radius over the field's tangent: the beam leaves the lens's whole disc.
+        let field = (half * b.field_ratio * deg).min(std::f32::consts::FRAC_PI_2 - 0.02);
+        let inner = (2.0 * half * deg - field).max(0.0);
+        let back = b.lens_r / field.tan().max(1e-3);
+        // Q1 — THE SAME LUMENS, WHATEVER THE ANGLE: a head spreads its light over its cone, so a narrow beam is far more
+        // intense than a wash (three gives every SpotLight the same intensity whatever its angle — a 3° beam put out a
+        // 177th of a 40° wash's light, and traced per pixel (Q2) its shaft came out a third as bright as the grid's
+        // smeared one). Intensity × the reference cone's solid angle over this one's — the reference a 40° wash, so a
+        // wash lights as it always did; a 20° spot ×4, a 3° beam ×177. ARTLUX_VIEW3D_FLUX=0: three's flat intensity.
+        let flux = if flux_on() { ((1.0 - (REF_HALF * deg).cos()) / (1.0 - (half * deg).cos()).max(1e-7)).clamp(0.05, 600.0) } else { 1.0 };
+        let i = st.intensity as f32 * gain * 14.0 * flux;
         let o = k * SPOT_FLOATS;
         out[o..o + 16].copy_from_slice(&[b.apex[0], b.apex[1], b.apex[2], 30.0, dir[0], dir[1], dir[2], 1.2,
-            st.r as f32 * i, st.g as f32 * i, st.b as f32 * i, 0.0, angle.cos(), (angle * (1.0 - 0.4)).cos(), 0.0, 0.0]);
+            st.r as f32 * i, st.g as f32 * i, st.b as f32 * i, back, field.cos(), inner.cos(), 0.0, 0.0]);
         // D5b — the gobo, seen down the head: its right axis turns with the head (pan / tilt); the image turns by the
         // gobo's angle and its spin; the iris clips it; a frost softens it; a prism repeats it.
         let right = qrot(aim, [1.0, 0.0, 0.0]);
@@ -350,7 +369,7 @@ pub fn unit_cone() -> (Vec<f32>, Vec<u32>) {
 mod tests {
     use super::*;
     fn light(id: &str, apex: [f32; 3]) -> LightFix {
-        LightFix { id: id.into(), pos: apex, beam: Some(crate::view3d::BeamFix { apex, q: [0.0, 0.0, 0.0, 1.0], pan_mid: 0.0, tilt_mid: 0.0, lens_half: 10.0 }), body: None }
+        LightFix { id: id.into(), pos: apex, beam: Some(crate::view3d::BeamFix { apex, q: [0.0, 0.0, 0.0, 1.0], pan_mid: 0.0, tilt_mid: 0.0, lens_half: 10.0, field_ratio: 1.25, lens_r: 0.0 }), body: None }
     }
     #[test]
     fn led_fixtures_become_segment_lights() {
@@ -452,7 +471,7 @@ mod spot_tests {
         let mut st = HashMap::new();
         for i in 0..10 {
             let id = format!("h{i}");
-            lights.push(LightFix { id: id.clone(), pos: [i as f32, 5.0, 0.0], beam: Some(crate::view3d::BeamFix { apex: [i as f32, 5.0, 0.0], q: [0.0, 0.0, 0.0, 1.0], pan_mid: 0.0, tilt_mid: 0.0, lens_half: 10.0 }), body: None });
+            lights.push(LightFix { id: id.clone(), pos: [i as f32, 5.0, 0.0], beam: Some(crate::view3d::BeamFix { apex: [i as f32, 5.0, 0.0], q: [0.0, 0.0, 0.0, 1.0], pan_mid: 0.0, tilt_mid: 0.0, lens_half: 10.0, field_ratio: 1.25, lens_r: 0.0 }), body: None });
             st.insert(id, Beam { intensity: (i + 1) as f64 / 10.0, r: 1.0, g: 0.5, b: 0.0, pan: 0.0, tilt: -90.0, zoom: None, blackout: false, ..Default::default() });
         }
         let (v, n, _) = spots(&lights, &st, 6.0, &|_| None, 0.0);
@@ -461,8 +480,11 @@ mod spot_tests {
         // The brightest first: h9 at full, intensity = 1 × 6 × 14, its colour, aimed straight down.
         assert_eq!(&v[0..4], &[9.0, 5.0, 0.0, 30.0]);
         assert!((v[5] + 1.0).abs() < 1e-5 && (v[7] - 1.2).abs() < 1e-6);
-        assert!((v[8] - 84.0).abs() < 1e-4 && (v[9] - 42.0).abs() < 1e-4 && v[10] == 0.0);
-        assert!((v[12] - 10f32.to_radians().cos()).abs() < 1e-6 && (v[13] - 6f32.to_radians().cos()).abs() < 1e-6);
+        // Q1: × the flux ratio — a 10° half-angle against the 40° wash: (1 − cos 20°) / (1 − cos 10°) ≈ 3.97.
+        let fx = (1.0 - REF_HALF.to_radians().cos()) / (1.0 - 10f32.to_radians().cos());
+        assert!((v[8] - 84.0 * fx).abs() < 1e-2 && (v[9] - 42.0 * fx).abs() < 1e-2 && v[10] == 0.0, "{} {}", v[8], fx);
+        // Q1: a 10° half-angle at ratio 1.25 — gone at 12.5°, the smoothstep's middle on 10° (inner 7.5°); no lens, no offset.
+        assert!((v[12] - 12.5f32.to_radians().cos()).abs() < 1e-6 && (v[13] - 7.5f32.to_radians().cos()).abs() < 1e-6 && v[11] == 0.0);
         // No gain: no lights.
         assert_eq!(spots(&lights, &st, 0.0, &|_| None, 0.0).1, 0);
     }
@@ -473,7 +495,7 @@ mod spot_tests {
         let total = MAX_LIGHTS + 5;
         for i in 0..total {
             let id = format!("h{i}");
-            lights.push(LightFix { id: id.clone(), pos: [0.0, 5.0, 0.0], beam: Some(crate::view3d::BeamFix { apex: [i as f32, 5.0, 0.0], q: [0.0, 0.0, 0.0, 1.0], pan_mid: 0.0, tilt_mid: 0.0, lens_half: 10.0 }), body: None });
+            lights.push(LightFix { id: id.clone(), pos: [0.0, 5.0, 0.0], beam: Some(crate::view3d::BeamFix { apex: [i as f32, 5.0, 0.0], q: [0.0, 0.0, 0.0, 1.0], pan_mid: 0.0, tilt_mid: 0.0, lens_half: 10.0, field_ratio: 1.25, lens_r: 0.0 }), body: None });
             st.insert(id, Beam { intensity: 0.5 + i as f64 / (2 * total) as f64, r: 1.0, g: 1.0, b: 1.0, pan: 0.0, tilt: -90.0, zoom: None, blackout: false, ..Default::default() });
         }
         let (v, n, _) = spots(&lights, &st, 1.0, &|_| None, 0.0);

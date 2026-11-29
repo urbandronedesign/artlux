@@ -33,7 +33,9 @@ const HEADS = [{ id: 'fx_open', x: -1.6, gobo: 0 }, { id: 'fx_bar', x: 1.6, gobo
 function buildProject() {
   const fixtures = HEADS.map((h, i) => ({ id: h.id, name: h.id, x: 0, y: 0, width: 0.02, height: 0.02, rotation: 0, universe: 0, startAddress: 1 + i * 18, ledCount: 1,
     reverse: false, colorData: [], profileId: 'varytec/hero-spot-230', profileMode: '18ch', controllerId: 'ctl',
-    dmx: { pan: 0.5, tilt: 0.5, dimmer: 1, 'shutter-strobe': 1, 'gobo-wheel': 0, 'rotatable-gobo-wheel': h.gobo, focus: 0.5 },
+    // Dimmer 0.18: Q1 keeps a head's flux across angles, and this spot's narrow lens makes it ~5.5 × a wash — at full
+    // its pools saturate, and 'above half the centre' then measures the glow, not the shape.
+    dmx: { pan: 0.5, tilt: 0.5, dimmer: 0.18, 'shutter-strobe': 1, 'gobo-wheel': 0, 'rotatable-gobo-wheel': h.gobo, focus: 0.5 },
     position3D: { x: h.x, y: 4, z: 0 }, rotation3D: { pitch: -90, yaw: 0, roll: 0 } }));
   const file = path.join(WORK, 'gobo.artlux');
   fs.writeFileSync(file, JSON.stringify({
@@ -94,7 +96,8 @@ function toClient(eye, target, fov, p, w, h) {
   fs.writeFileSync(path.join(PROFILE, 'artlux-prefs.json'), JSON.stringify({ appSettings: { outputEnabled: false } }));
   const project = buildProject();
   const log = fs.openSync(path.join(WORK, 'app.log'), 'w');
-  const env = { ...process.env, ARTLUX_CDP_PORT: CDP_PORT, ARTLUX_VIEW3D_BEAMS: '0' };
+  // Bloom off: the pools' shape, not their glow.
+  const env = { ...process.env, ARTLUX_CDP_PORT: CDP_PORT, ARTLUX_VIEW3D_BEAMS: '0', ARTLUX_VIEW3D_BLOOM: '0' };
   delete env.ELECTRON_RUN_AS_NODE; delete env.ARTLUX_VIEW3D_DEFERRED;
   const child = spawn(EXE, [`--user-data-dir=${PROFILE}`, '--native-engine', `--project=${project}`], { env, stdio: ['ignore', log, log] });
   const failures = [];

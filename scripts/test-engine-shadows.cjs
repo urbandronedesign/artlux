@@ -209,9 +209,17 @@ function toClient(eye, target, fov, p, w, h) {
             const [u, v] = toClient(LOW, LT, FOV, [x, y, z], im.width, im.height);
             bx0 = Math.min(bx0, u); bx1 = Math.max(bx1, u); by0 = Math.min(by0, v); by1 = Math.max(by1, v);
           }
+          // Q4: the head's housing too — traced AO sees its yoke against its barrel (real contact, not a surface
+          // occluding itself, which is what this checks).
+          let hx0 = Infinity, hy0 = Infinity, hx1 = -Infinity, hy1 = -Infinity;
+          for (const x of [-0.4, 0.4]) for (const y of [4.6, 5.4]) for (const z of [-0.4, 0.4]) {
+            const [u, v] = toClient(LOW, LT, FOV, [x, y, z], im.width, im.height);
+            hx0 = Math.min(hx0, u); hx1 = Math.max(hx1, u); hy0 = Math.min(hy0, v); hy1 = Math.max(hy1, v);
+          }
           let lo = 255, n = 0, at = null;
           for (let v = 4; v < im.height - 4; v++) for (let u = 4; u < im.width - 4; u++) {
             if (u >= bx0 - 12 && u <= bx1 + 12 && v >= by0 - 12 && v <= by1 + 12) continue;
+            if (u >= hx0 - 6 && u <= hx1 + 6 && v >= hy0 - 6 && v <= hy1 + 6) continue;
             const k = (v * im.width + u) * 4;
             const l = 0.2126 * im.data[k] + 0.7152 * im.data[k + 1] + 0.0722 * im.data[k + 2]; n++;
             if (l < lo) { lo = l; at = [u, v]; }

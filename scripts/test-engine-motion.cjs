@@ -199,7 +199,9 @@ function floorAt(eye, target, fov, px, w, h) {
   const B = { eye: [0.4, 3, 8], target: [0.4, 0.5, 0], fov: 50 };
   const got = {};
   for (const jit of ['0', '1']) {
-    await session(0.35, { ARTLUX_VIEW3D_MV_PROBE: PROBE.join(','), ARTLUX_VIEW3D_JITTER: jit, ARTLUX_VIEW3D_VOLUME: '0' }, async (shoot, page, logf) => {
+    // DLSS off: it turns the jitter on, and this run sets the jitter itself (a jittered pixel's floor point moves by a
+    // slightly different amount — the 'off' run would not be).
+    await session(0.35, { ARTLUX_VIEW3D_MV_PROBE: PROBE.join(','), ARTLUX_VIEW3D_JITTER: jit, ARTLUX_VIEW3D_VOLUME: '0', ARTLUX_VIEW3D_DLSS: 'off' }, async (shoot, page, logf) => {
       const at = await shoot(A.eye, A.target, A.fov, `motion-a-${jit}.png`);
       if (!at) return;
       const img = PNG.sync.read(fs.readFileSync(path.join(WORK, `motion-a-${jit}.png`)));
@@ -220,7 +222,9 @@ function floorAt(eye, target, fov, px, w, h) {
       got[jit] = moved;
     }, { jitter: jit });
   }
-  if (got['0'] && got['1']) note(Math.hypot(got['0'][0] - got['1'][0], got['0'][1] - got['1'][1]) < 0.02, 'the vectors exclude the jitter — the same with it on', `${got['1'][0].toFixed(3)}, ${got['1'][1].toFixed(3)}`);
+  if (got['0'] && got['1']) // Within one half-float step at 60 px (0.03125): a jittered pixel's floor point is a fraction of a pixel away, its move
+  // a hair different — the vector rounds to the next RG16F value as often as not.
+  note(Math.hypot(got['0'][0] - got['1'][0], got['0'][1] - got['1'][1]) < 0.035, 'the vectors exclude the jitter — the same with it on', `${got['1'][0].toFixed(3)}, ${got['1'][1].toFixed(3)}`);
   if (!KEEP) await sleep(500);
   console.log(failures.length ? `engine motion: ${failures.length} FAILED` : 'engine motion: all passed');
   process.exit(failures.length ? 1 : 0);

@@ -18,6 +18,14 @@ export interface RigMetrics {
   tiltMid: number;
   /** Degrees. Beam half-angle from the fixture's lens, when it declares one. */
   lensHalf: number;
+  /**
+   * Q1 (plans/engine-q-quality.md): the FIELD angle over the BEAM angle — where the light ends (10 %) against where it
+   * is half (50 %). From the profile's own field angle when it has one, else from its lens kind (a beam fixture's edge
+   * is hard, a wash's long), else a profile spot's 1.25. A zoom keeps the ratio.
+   */
+  fieldRatio: number;
+  /** Q1: metres. The lens's radius — the beam leaves a disc this wide, and a shadow's softness grows from it. */
+  lensR: number;
   /** Metres. Body height, from the profile's physical dimensions. */
   bodyH: number;
   /**
@@ -52,6 +60,17 @@ export function rigMetrics(profile: FixtureProfile): RigMetrics {
   // A GDTF carries the real lens position; prefer it over the procedural guess.
   const beamNode = profile.geometry?.nodes.find((n) => n.kind === 'beam');
 
+  // Q1 — the beam's edge and the lens's size.
+  const beamDeg = lensMin !== undefined && lensMax !== undefined ? (lensMin + lensMax) / 2 : undefined;
+  const kind = (profile.physical?.beamType ?? '').toLowerCase();
+  const kindRatio = kind === 'beam' ? 1.08 : kind === 'wash' || kind === 'fresnel' || kind === 'pc' ? 1.6 : 1.25;
+  const fieldDeg = profile.physical?.fieldDeg;
+  const fieldRatio = fieldDeg !== undefined && beamDeg !== undefined && beamDeg > 0 && fieldDeg >= beamDeg
+    ? Math.min(fieldDeg / beamDeg, 3) : kindRatio;
+  const bodyW = d ? Math.max(0.08, d[0] / 1000) : 0.3;
+  // MoverBodies' barrel is bodyW × 0.30 in radius; its lens most of that.
+  const lensR = profile.physical?.beamRadiusMm ? Math.min(Math.max(profile.physical.beamRadiusMm / 1000, 0.005), 0.5) : bodyW * 0.24;
+
   const m: RigMetrics = {
     panMid: mid('pan', 0),
     tiltMid: mid('tilt', 0),
@@ -60,6 +79,8 @@ export function rigMetrics(profile: FixtureProfile): RigMetrics {
     lensHalf: lensMin !== undefined && lensMax !== undefined
       ? Math.max(0.5, ((lensMin + lensMax) / 2) / 2)
       : 7,
+    fieldRatio,
+    lensR,
     bodyH,
     // Must match MoverBodies' head pivot, or the beam leaves from somewhere the head is not.
     lensY: proceduralLensY,

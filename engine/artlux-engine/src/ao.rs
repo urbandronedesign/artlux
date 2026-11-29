@@ -112,6 +112,13 @@ fn to_uv(v: vec3<f32>) -> vec2<f32> {
 }
 "#;
 
+/// ARTLUX_VIEW3D_AO_ONLY=1: the frame IS the occlusion term (white = open, dark = occluded) — screen-space here, traced
+/// in the lighting pass (Q4).
+pub fn ao_only() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("ARTLUX_VIEW3D_AO_ONLY").is_ok_and(|v| v == "1"))
+}
+
 pub struct Ao {
     l_depth: wgpu::BindGroupLayout,
     l_tex: wgpu::BindGroupLayout,
@@ -165,7 +172,7 @@ impl Ao {
     #[allow(clippy::too_many_arguments)]
     pub fn run(&mut self, d: &wgpu::Device, q: &wgpu::Queue, enc: &mut wgpu::CommandEncoder, depth: &wgpu::TextureView, depth_id: usize,
                normals: Option<(&wgpu::TextureView, &[f32; 16])>,
-               hdr: &wgpu::TextureView, lit: &wgpu::TextureView, w: u32, h: u32, fov_deg: f32, near: f32, far: f32) {
+               hdr: &wgpu::TextureView, lit: &wgpu::TextureView, w: u32, h: u32, fov_deg: f32, near: f32, far: f32, traced: bool) {
         let key = (w, h, depth_id);
         if self.sized.as_ref().map(|s| s.key) != Some(key) {
             let half = |label: &str| d.create_texture(&wgpu::TextureDescriptor { label: Some(label), size: wgpu::Extent3d { width: (w / 2).max(1), height: (h / 2).max(1), depth_or_array_layers: 1 },
@@ -190,10 +197,10 @@ impl Ao {
         // ARTLUX_VIEW3D_AO_ONLY=1: the frame IS the occlusion term (white = open, dark = occluded) — for tuning, and
         // for test:engine-shadows --ao, which cannot see the term under Rendered's bloom otherwise.
         // Read once per process (O1-7: they were two environment reads on every frame).
-        static ENV: std::sync::OnceLock<(f32, f32)> = std::sync::OnceLock::new();
-        let (dbg, radius) = *ENV.get_or_init(|| (
-            std::env::var("ARTLUX_VIEW3D_AO_ONLY").is_ok_and(|v| v == "1") as u32 as f32,
-            std::env::var("ARTLUX_VIEW3D_AO_RADIUS").ok().and_then(|v| v.parse::<f32>().ok()).unwrap_or(RADIUS)));
+        static ENV: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
+        let radius = *ENV.get_or_init(|| std::env::var("ARTLUX_VIEW3D_AO_RADIUS").ok().and_then(|v| v.parse::<f32>().ok()).unwrap_or(RADIUS));
+        // Q4: traced, the lighting pass already wrote the AO (and its AO-only view): only the copy into `lit` is left.
+        let dbg = if traced { 0.0 } else { ao_only() as u32 as f32 };
         let v = normals.map_or([0.0; 16], |n| *n.1);
         let params = [f, w as f32 / h.max(1) as f32, far * nf, near * far * nf, w as f32, h as f32, radius, POWER, dbg, normals.is_some() as u32 as f32, 0.0, 0.0,
             v[0], v[1], v[2], 0.0, v[4], v[5], v[6], 0.0, v[8], v[9], v[10], 0.0];
@@ -206,8 +213,15 @@ impl Ao {
             for (i, b) in binds.iter().enumerate() { p.set_bind_group(i as u32, *b, &[]); }
             p.draw(0..3, 0..1);
         };
-        pass(enc, &s.occl, &self.ao, &[&s.b_depth]);
-        pass(enc, &s.blurred, &self.blur, &[&s.b_depth, &s.b_occl]);
+        if traced {
+            // The occlusion all open (the pass's white clear, nothing drawn): fs_apply copies the frame.
+            drop(enc.begin_render_pass(&wgpu::RenderPassDescriptor { label: Some("view3d ao (traced)"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment { view: &s.blurred, depth_slice: None, resolve_target: None, ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::WHITE), store: wgpu::StoreOp::Store } })],
+                ..Default::default() }));
+        } else {
+            pass(enc, &s.occl, &self.ao, &[&s.b_depth]);
+            pass(enc, &s.blurred, &self.blur, &[&s.b_depth, &s.b_occl]);
+        }
         pass(enc, lit, &self.apply, &[&s.b_depth, &s.b_blurred, &s.b_hdr]);
     }
 }

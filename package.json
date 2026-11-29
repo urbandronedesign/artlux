@@ -111,6 +111,7 @@
     "test:engine-rt": "node scripts/test-engine-rt.cjs",
     "test:engine-motion": "node scripts/test-engine-motion.cjs",
     "test:engine-dlss": "node scripts/test-engine-dlss.cjs",
+    "test:engine-beam-shape": "node scripts/test-engine-beam-shape.cjs",
     "gen:gobos": "node scripts/gen-gobos.cjs",
     "test:fade-over-lane-wire": "node scripts/test-fade-over-lane-wire.cjs",
     "test:showctl": "node scripts/test-show-control.cjs",

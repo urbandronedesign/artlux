@@ -1484,7 +1484,11 @@ export interface FixtureProfile {
     weightKg?: number;
     dimsMm?: [number, number, number];
     powerW?: number;
-    lensDegMin?: number; lensDegMax?: number;   // beam cone half-angle range
+    lensDegMin?: number; lensDegMax?: number;   // the BEAM angle (full, degrees: 50 % of the centre's intensity), its zoom range
+    // Q1 (plans/engine-q-quality.md) — the optics the 3D view draws a beam from, when the source says (GDTF's <Beam>):
+    // the FIELD angle (full, degrees: where the light falls to 10 %), the lens's radius (mm), and its kind
+    // ('Spot' | 'Wash' | 'Beam' | 'PC' | 'Fresnel' | 'None' | 'Glow' …, GDTF's BeamType).
+    fieldDeg?: number; beamRadiusMm?: number; beamType?: string;
   };
   geometry?: ProfileGeometry;
   source: {

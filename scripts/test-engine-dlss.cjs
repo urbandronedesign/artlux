@@ -186,7 +186,9 @@ function sharpness(img) {
 const EYE = [0, 2.2, 5], TARGET = [0, 0.8, 0], FOV = 50;
 async function run(tag, extra) {
   let out = null;
-  await session(0, { ARTLUX_VIEW3D_VOLUME: '0', ...extra }, async (shoot, page, logf) => {
+  // Q3 / Q4: soft shadows and traced AO off in every run — without DLSS they are grainy (a few rays a pixel), and the
+  // grain would count as edges in the reference: this compares the antialiasing alone.
+  await session(0, { ARTLUX_VIEW3D_VOLUME: '0', ARTLUX_VIEW3D_SOFT: '0', ARTLUX_VIEW3D_RTAO: '0', ...extra }, async (shoot, page, logf) => {
     if (!await shoot(EYE, TARGET, FOV, `dlss-${tag}-1.png`)) return;
     await sleep(1500);
     capture(path.join(WORK, `dlss-${tag}-2.png`));

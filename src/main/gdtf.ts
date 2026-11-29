@@ -356,6 +356,12 @@ function physicalOf(
   const beam = findBeamXml(ft);
   const angle = Number(beam?.attrs.BeamAngle);
   if (Number.isFinite(angle) && angle > 0) { out.lensDegMin = angle; out.lensDegMax = angle; }
+  // Q1 — the rest of the optics the 3D view draws a beam from: the field angle, the lens radius (GDTF: metres), the kind.
+  const field = Number(beam?.attrs.FieldAngle);
+  if (Number.isFinite(field) && field > 0) out.fieldDeg = field;
+  const radius = Number(beam?.attrs.BeamRadius);
+  if (Number.isFinite(radius) && radius > 0) out.beamRadiusMm = radius * 1000;
+  if (beam?.attrs.BeamType) out.beamType = String(beam.attrs.BeamType);
   const power = Number(beam?.attrs.PowerConsumption);
   if (Number.isFinite(power) && power > 0) out.powerW = power;
   const weight = Number(find(find(ft, 'PhysicalDescriptions'), 'Properties')?.children

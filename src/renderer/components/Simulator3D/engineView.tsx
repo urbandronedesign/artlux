@@ -153,7 +153,9 @@ function buildScene(scene: THREE.Scene, fixtures: Fixture[], beams: EngineBeams)
       const q = new THREE.Quaternion().setFromEuler(effectiveRot(f));
       const apex = new THREE.Vector3(rm.lens.x * scale, rm.lens.y * scale, rm.lens.z * scale).applyQuaternion(q).add(p);
       apex.y += mountShift(f.mount, rm, scale);
-      Object.assign(out, { apex: [r4(apex.x), r4(apex.y), r4(apex.z)], q: [q.x, q.y, q.z, q.w].map((x) => Math.round(x * 1e6) / 1e6), panMid: rm.panMid, tiltMid: rm.tiltMid, lensHalf: rm.lensHalf });
+      Object.assign(out, { apex: [r4(apex.x), r4(apex.y), r4(apex.z)], q: [q.x, q.y, q.z, q.w].map((x) => Math.round(x * 1e6) / 1e6), panMid: rm.panMid, tiltMid: rm.tiltMid, lensHalf: rm.lensHalf,
+        // Q1: the beam's field edge and the lens's radius (× the fixture's scale).
+        fieldRatio: rm.fieldRatio, lensR: r4(rm.lensR * scale) });
       // MoverBodies' body: base, yoke and barrel head from the profile's physical size, × the fixture's per-axis scale,
       // the base lifted so its MOUNTING face sits at position3D (mountShift on scale.y, as MoverBodies does); the yoke
       // and the head's pivot stacked up the fixture's local Y. The engine turns them with the live pan / tilt.

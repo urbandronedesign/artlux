@@ -62,7 +62,10 @@ pub struct LightFix { pub id: String, pub pos: [f32; 3], pub beam: Option<BeamFi
 #[derive(Clone, Copy, Debug)]
 pub struct BodyFix { pub root: [f32; 3], pub base: [f32; 3], pub yoke: [f32; 3], pub head: [f32; 3], pub yoke_y: f32, pub head_y: f32 }
 #[derive(Clone, Copy)]
-pub struct BeamFix { pub apex: [f32; 3], pub q: [f32; 4], pub pan_mid: f32, pub tilt_mid: f32, pub lens_half: f32 }
+pub struct BeamFix { pub apex: [f32; 3], pub q: [f32; 4], pub pan_mid: f32, pub tilt_mid: f32, pub lens_half: f32,
+    /// Q1 (plans/engine-q-quality.md): the field angle over the beam angle (the light's 10 % edge against its 50 %), and
+    /// the lens's radius in metres (the beam leaves a disc, not a point).
+    pub field_ratio: f32, pub lens_r: f32 }
 /// How the beams look — what Simulator3D hands its Beams: room haze, the cone diagram, the Rendered look, and
 /// the heads being aimed (they get the whole diagram: axis and edge rays).
 #[derive(Clone)]
@@ -142,7 +145,9 @@ impl Scene {
                 let g = |i: usize| q.get(i).and_then(|x| x.as_f64()).unwrap_or(0.0) as f32;
                 Some(BeamFix { apex: v3(&l["apex"])?, q: [g(0), g(1), g(2), g(3)],
                     pan_mid: l["panMid"].as_f64().unwrap_or(0.0) as f32, tilt_mid: l["tiltMid"].as_f64().unwrap_or(0.0) as f32,
-                    lens_half: l["lensHalf"].as_f64().unwrap_or(7.0) as f32 })
+                    lens_half: l["lensHalf"].as_f64().unwrap_or(7.0) as f32,
+                    field_ratio: l["fieldRatio"].as_f64().unwrap_or(1.25).clamp(1.0, 3.0) as f32,
+                    lens_r: l["lensR"].as_f64().unwrap_or(0.072).clamp(0.0, 0.5) as f32 })
             })();
             let bd = &l["body"];
             let body = (|| Some(BodyFix { root: v3(&bd["root"])?, base: v3(&bd["base"])?, yoke: v3(&bd["yoke"])?, head: v3(&bd["head"])?,
@@ -811,8 +816,27 @@ struct Spot { pos: vec4<f32>, dir: vec4<f32>, color: vec4<f32>, cone: vec4<f32>,
 // n.x: spots in use; n.y: 1 = Rendered (a dark room); n.z: 1 = the spots cast SHADOWS (Rendered); n.w: how many have a
 // shadow map. WHICH ones is each spot's own cone.z (D3a-1): its slot in `shadows` + 1, 0 for none.
 // m.x (D3b-2): 1 when this frame's cluster lists are built (deferred Rendered) — the glass reads them then.
-struct Lights { n: vec4<f32>, m: vec4<f32> };
+// q (Q3): the frame (the noise's turn), shadow rays a spot, soft shadows on; q.w (Q4): ray-traced AO — 1 on, 2 the
+// frame shows the AO term alone (ARTLUX_VIEW3D_AO_ONLY).
+struct Lights { n: vec4<f32>, m: vec4<f32>, q: vec4<f32> };
 @group(3) @binding(0) var<uniform> lights: Lights;
+// Q3: the pixel the shading is for (set by the entry points that have one) — the soft shadows' noise.
+var<private> g_px: vec2<f32>;
+fn noise_l(p: vec2<f32>) -> f32 { return fract(52.9829189 * fract(dot(p, vec2<f32>(0.06711056, 0.00583715)))); }
+// Q3: two independent uniforms per (pixel, frame, salt) — a PCG hash (Jarzynski & Olano 2020). Interleaved-gradient
+// noise with its axes swapped varied too slowly along a row: a whole row aimed at the same point of the lens, and where
+// that point's ray was cut the row went dark together (a line across the haze).
+fn pcg3(v0: vec3<u32>) -> vec3<u32> {
+  var v = v0 * 1664525u + 1013904223u;
+  v.x = v.x + v.y * v.z; v.y = v.y + v.z * v.x; v.z = v.z + v.x * v.y;
+  v = v ^ (v >> vec3<u32>(16u));
+  v.x = v.x + v.y * v.z; v.y = v.y + v.z * v.x; v.z = v.z + v.x * v.y;
+  return v;
+}
+fn rand2(p: vec2<f32>, salt: u32) -> vec2<f32> {
+  let h = pcg3(vec3<u32>(vec2<u32>(max(p, vec2<f32>(0.0))), salt + u32(lights.q.x) * 7919u));
+  return vec2<f32>(h.xy >> vec2<u32>(8u)) / 16777216.0;
+}
 // D3a-1 — THE SHADOW ATLAS (plans/engine-d3-shadows.md): one depth texture cut into tiles; a slot is the light's
 // shadow camera (three's SpotLightShadow) and its tile in atlas uv — (u0, v0, size, one texel).
 struct Shadow { m: mat4x4<f32>, tile: vec4<f32> };
@@ -841,7 +865,26 @@ fn spot_shadow(k: u32, w: vec3<f32>, n: vec3<f32>) -> f32 {
   // light, cos −2) casts none, as before. Else the atlas, as before.
   if (lights.m.w > 0.5) {
     if (lights.n.z < 0.5 || spots[k].cone.x < -1.0) { return 1.0; }
-    return rt_visible(w + n * 0.02, spots[k].pos.xyz);
+    // Q3 (plans/engine-q-quality.md) — SOFT: the ray aims at a point of the LENS's disc (its radius: the cone's apex
+    // offset × the field's tangent), a new point each frame and pixel; DLAA's accumulation turns the few rays into the
+    // penumbra a real lens throws (without DLSS, lights.q.y rays a pixel).
+    let sp = spots[k];
+    let c = sp.cone.x;
+    let lr = sp.color.w * sqrt(max(1.0 - c * c, 0.0)) / max(c, 1e-4);
+    if (lights.q.z < 0.5 || lr <= 1e-4) { return rt_visible(w + n * 0.02, sp.pos.xyz); }
+    let d = sp.dir.xyz;
+    let u = normalize(cross(d, select(vec3<f32>(1.0, 0.0, 0.0), vec3<f32>(0.0, 1.0, 0.0), abs(d.x) > 0.9)));
+    let v = cross(d, u);
+    let nr = max(lights.q.y, 1.0);
+    let r2 = vec2<f32>(0.7548777, 0.5698403);
+    let base = rand2(g_px, k * 2654435761u);
+    var vis = 0.0;
+    for (var i = 0.0; i < nr; i = i + 1.0) {
+      let xi = fract(base + r2 * (i * 17.0));
+      let ph = 6.2831853 * xi.y;
+      vis = vis + rt_visible(w + n * 0.02, sp.pos.xyz + (u * cos(ph) + v * sin(ph)) * (lr * sqrt(xi.x)));
+    }
+    return vis / nr;
   }
   let slot = spots[k].cone.z;
   if (lights.n.z < 0.5 || slot < 0.5) { return 1.0; }
@@ -917,6 +960,16 @@ fn ggx_multi(l: vec3<f32>, v: vec3<f32>, n: vec3<f32>, f0: vec3<f32>, rough: f32
 // cone.w; its intensity spread evenly along it. The 1 / r² of every element integrated over the line, at `w` (s along the
 // axis from the centre, p off it): (atan((h − s) / p) + atan((h + s) / p)) / (2h · p) — 1 / d² far off, 1 / d beside it —
 // and the point of the segment nearest `w`, which N·L is taken towards (the representative point).
+// Q1 (plans/engine-q-quality.md) — how much of a head's beam reaches `w` across it: 1 inside, a half at the BEAM angle,
+// nothing past the FIELD angle (cone.x = cos field half-angle, cone.y = cos of the angle that puts the half at the beam
+// angle). The cone's apex sits color.w behind the lens — so the beam leaves a disc the lens's width, not a point — and
+// nothing behind the lens is lit. An omni light (an LED segment: cone.x −2) is lit all round.
+fn spot_cone(sp: Spot, w: vec3<f32>) -> f32 {
+  if (sp.cone.x < -1.0) { return 1.0; }
+  if (dot(w - sp.pos.xyz, sp.dir.xyz) <= 0.0) { return 0.0; }
+  let v = w - (sp.pos.xyz - sp.dir.xyz * sp.color.w);
+  return smoothstep(sp.cone.x, sp.cone.y, dot(v, sp.dir.xyz) / max(length(v), 1e-5));
+}
 fn line_light(sp: Spot, w: vec3<f32>) -> vec4<f32> {
   let a = sp.dir.xyz;
   let h = sp.cone.w;
@@ -940,7 +993,7 @@ fn one_spot(k: u32, w: vec3<f32>, s: Surf) -> vec3<f32> {
   var fall = 1.0 / max(pow(d, sp.dir.w), 0.01);
   if (lf >= 0.0) { fall = lf; }
   if (sp.pos.w > 0.0) { let r = clamp(1.0 - pow(d / sp.pos.w, 4.0), 0.0, 1.0); fall = fall * r * r; }
-  let cone = smoothstep(sp.cone.x, sp.cone.y, dot(ld, -sp.dir.xyz));
+  let cone = spot_cone(sp, w);
   if (cone <= 0.0) { return vec3<f32>(0.0); }
   return sp.color.rgb * (ndl * fall * cone * spot_shadow(k, w, s.n) * gobo_light(sp, w)) * brdf_direct(s, ld);
 }
@@ -952,7 +1005,7 @@ fn gobo_light(sp: Spot, w: vec3<f32>) -> f32 {
   let g0 = sp.gob0; let g1 = sp.gob1;
   if (g0.w < 0.0 && g1.y >= 0.999 && g1.w < 0.5) { return 1.0; }
   let d = sp.dir.xyz;
-  let l = w - sp.pos.xyz;
+  let l = w - (sp.pos.xyz - d * sp.color.w);   // Q1: from the cone's apex, behind the lens
   let z = max(dot(l, d), 1e-4);
   let u = g0.xyz;
   let v = cross(u, d);
@@ -1489,6 +1542,38 @@ fn rt_debug(w: vec3<f32>) -> vec4<f32> { return vec4<f32>(1.0, 0.0, 1.0, 1.0); }
 /// so a head's own housing round its lens never shadows it.
 const RT_CORE_WGSL: &str = r#"
 @group(3) @binding(16) var tlas: acceleration_structure;
+// Q4 (plans/engine-q-quality.md) — RAY-TRACED AMBIENT OCCLUSION: cosine-distributed rays of RT_AO_R metres from the
+// surface against the scene's casters (no halo past an edge; what is off screen still occludes), each hit weighed by
+// how near it is; a new set of directions each frame and pixel, which DLAA's accumulation averages (lights.q.y rays
+// a pixel: 1 with DLSS, 4 alone).
+const RT_AO_R: f32 = 0.6;
+fn rt_ao(w: vec3<f32>, n: vec3<f32>, dist: f32) -> f32 {
+  // Off the surface by more the further it is: the depth it was rebuilt from loses precision with distance, and a far
+  // floor seen at a grazing angle must not occlude itself.
+  let o = w + n * (0.01 + 0.002 * dist);   // dist: the eye's distance (this text has no camera of its own)
+  let u = normalize(cross(n, select(vec3<f32>(1.0, 0.0, 0.0), vec3<f32>(0.0, 1.0, 0.0), abs(n.x) > 0.9)));
+  let v = cross(n, u);
+  let nr = max(lights.q.y, 1.0);
+  let r2 = vec2<f32>(0.7548777, 0.5698403);
+  let base = rand2(g_px, 0x9e3779b9u);
+  var occ = 0.0;
+  // At function scope: declared in the loop, naga's HLSL writer zero-fills it each turn and cannot name the type (a
+  // panic at pipeline creation — shader_tests).
+  var rq: ray_query;
+  for (var i = 0.0; i < nr; i = i + 1.0) {
+    let xi = fract(base + r2 * (i * 17.0));
+    let rr = sqrt(xi.x);
+    let ph = 6.2831853 * xi.y;
+    let d = u * (rr * cos(ph)) + v * (rr * sin(ph)) + n * sqrt(max(1.0 - xi.x, 0.0));
+    rayQueryInitialize(&rq, tlas, RayDesc(0u, 1u, 0.001, RT_AO_R, o, d));
+    rayQueryProceed(&rq);
+    let h = rayQueryGetCommittedIntersection(&rq);
+    if (h.kind != RAY_QUERY_INTERSECTION_NONE) { occ = occ + (1.0 - h.t / RT_AO_R); }
+  }
+  // Squared: about the strength of the screen-space term it replaces (POWER 3 over its own estimate).
+  let a = clamp(1.0 - occ / nr, 0.0, 1.0);
+  return a * a;
+}
 fn rt_visible(o: vec3<f32>, l: vec3<f32>) -> f32 {
   let v = l - o;
   let d = length(v);
@@ -1502,6 +1587,7 @@ fn rt_visible(o: vec3<f32>, l: vec3<f32>) -> f32 {
 "#;
 const RT_CORE_STUB_WGSL: &str = r#"
 fn rt_visible(o: vec3<f32>, l: vec3<f32>) -> f32 { return 1.0; }
+fn rt_ao(w: vec3<f32>, n: vec3<f32>, dist: f32) -> f32 { return 1.0; }
 "#;
 fn cluster_cs_wgsl() -> String { format!("{CLUSTER_WGSL}{CLUSTER_CS_WGSL}") }
 fn volume_wgsl(rt: bool) -> String { format!("{}{LIGHTS_WGSL}{}{CLUSTER_WGSL}{VOLUME_WGSL}", rt_prefix(rt), rt_core(rt)) }
@@ -1516,11 +1602,28 @@ pub const VOL_X: u32 = 256;
 pub const VOL_Y: u32 = 144;
 pub const VOL_Z: u32 = 64;
 const VOL_NEAR: f32 = 0.3;
+/// Q2b: this frame's share of the accumulated beams (the rest the moved history) — ~20 frames to settle.
+const BEAM_ALPHA: f32 = 0.15;
 const VOL_FAR: f32 = 60.0;
 /// The haze's look at the slider's value h: in-scattering VOL_SCATTER × h (an isotropic phase), extinction
 /// VOL_EXTINCT × h a metre — a stage haze barely dims what is behind it; tuned against the D4 cones' brightness.
 const VOL_SCATTER: f32 = 0.9;
 const VOL_EXTINCT: f32 = 0.025;
+/// Q4: ARTLUX_VIEW3D_RTAO=0 — the screen-space AO (ao.rs) again where rays could trace it (an A / B).
+fn rt_ao_on() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("ARTLUX_VIEW3D_RTAO").map_or(true, |v| v != "0"))
+}
+/// Q3: ARTLUX_VIEW3D_SOFT=0 — the shadow rays aim at the lens's centre again (hard shadows; an A / B).
+fn soft_shadows_on() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("ARTLUX_VIEW3D_SOFT").map_or(true, |v| v != "0"))
+}
+/// Q2: ARTLUX_VIEW3D_BEAMS_PX=0 puts the heads' beams back in the froxel grid (an A / B).
+fn beams_px_on() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("ARTLUX_VIEW3D_BEAMS_PX").map_or(true, |v| v != "0"))
+}
 /// ARTLUX_VIEW3D_VOLUME=0: Rendered draws the additive cones again (an A / B, and a fallback).
 fn volume_on() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
@@ -1553,7 +1656,7 @@ fn spot_air(k: u32, w: vec3<f32>) -> vec3<f32> {
   var fall = 1.0 / max(pow(d, sp.dir.w), 0.01);
   if (lf >= 0.0) { fall = lf; }
   if (sp.pos.w > 0.0) { let r = clamp(1.0 - pow(d / sp.pos.w, 4.0), 0.0, 1.0); fall = fall * r * r; }
-  let cone = smoothstep(sp.cone.x, sp.cone.y, dot(ld, -sp.dir.xyz));
+  let cone = spot_cone(sp, w);
   if (cone <= 0.0) { return vec3<f32>(0.0); }
   return sp.color.rgb * (fall * cone * spot_shadow(k, w, vec3<f32>(0.0)) * gobo_light(sp, w));
 }
@@ -1566,10 +1669,141 @@ fn spot_air(k: u32, w: vec3<f32>) -> vec3<f32> {
   let c = cluster_index(gclu, f * vol.k.yz, w);
   var sum = vec3<f32>(0.0);
   let n = min(gccount[c], CMAX);
-  for (var i = 0u; i < n; i = i + 1u) { sum = sum + spot_air(gcidx[c * CMAX + i], w); }
+  for (var i = 0u; i < n; i = i + 1u) {
+    let k = gcidx[c * CMAX + i];
+    // Q2: the heads' cones are traced per pixel (cs_beams); the grid keeps the omni LED lights.
+    if (vol.k2.z > 0.5 && spots[k].cone.x >= -1.0) { continue; }
+    sum = sum + spot_air(k, w);
+  }
   sum = sum + proj_air(w);   // D5d: the projectors' beams
   // Isotropic phase (1 / 4π) × the in-scattering coefficient; alpha: the extinction.
   textureStore(scat_out, g, vec4<f32>(sum * vol.k.x * 0.0795775, vol.z.w));
+}
+
+// Q2 (plans/engine-q-quality.md) — THE HEADS' BEAMS PER PIXEL. The froxel grid samples a cell (~5 × 5 px) once: a beam
+// narrower than a cell came out stair-stepped, or as beads. Here each pixel walks its tile's clusters from the eye to
+// its surface; in each depth slice, every spot the cluster lists is clipped to the stretch of the view ray inside its
+// cone (the cone's two sides, in front of the lens, within its range) and that stretch sampled at Q2_N jittered points
+// through spot_air — the same light the grid used (distance, cone, shadow, gobo). The jitter moves every frame; DLAA's
+// accumulation smooths it (without DLSS, more points). Output: the light scattered toward the eye, for fs_vol_apply.
+@group(0) @binding(2) var bdepth: texture_depth_2d;
+@group(0) @binding(3) var beam_out: texture_storage_2d<rgba16float, write>;
+fn ign(p: vec2<f32>) -> f32 { return fract(52.9829189 * fract(dot(p, vec2<f32>(0.06711056, 0.00583715)))); }
+// The stretch [lo, hi] of o + t·r (t in [a, b]) inside spot `sp`'s cone, in front of its lens and within its range; lo > hi: none.
+fn cone_span(sp: Spot, o: vec3<f32>, r: vec3<f32>, a: f32, b: f32) -> vec2<f32> {
+  let none = vec2<f32>(1.0, 0.0);
+  let dd = sp.dir.xyz;
+  var lo = a;
+  var hi = b;
+  // In front of the lens, and short of the range (planes across the axis).
+  let rd = dot(r, dd);
+  let h0 = dot(o - sp.pos.xyz, dd);
+  let range = select(1e6, sp.pos.w, sp.pos.w > 0.0);
+  if (abs(rd) < 1e-6) { if (h0 < 0.0 || h0 > range) { return none; } }
+  else if (rd > 0.0) { lo = max(lo, -h0 / rd); hi = min(hi, (range - h0) / rd); }
+  else { hi = min(hi, -h0 / rd); lo = max(lo, (range - h0) / rd); }
+  if (lo >= hi) { return none; }
+  // Inside the cone: ((p − A)·D)² ≥ cos² · |p − A|² — a quadratic in t; the lens clip above keeps its forward nappe.
+  let c2 = sp.cone.x * sp.cone.x;
+  let co = o - (sp.pos.xyz - dd * sp.color.w);
+  let cd = dot(co, dd);
+  let qa = rd * rd - c2;
+  let qb = 2.0 * (rd * cd - c2 * dot(r, co));
+  let qc = cd * cd - c2 * dot(co, co);
+  if (abs(qa) < 1e-7) {
+    if (abs(qb) < 1e-9) { return select(none, vec2<f32>(lo, hi), qc >= 0.0); }
+    let t = -qc / qb;
+    if (qb > 0.0) { lo = max(lo, t); } else { hi = min(hi, t); }
+    return vec2<f32>(lo, hi);
+  }
+  let disc = qb * qb - 4.0 * qa * qc;
+  if (disc < 0.0) { return select(none, vec2<f32>(lo, hi), qa > 0.0); }
+  let sq = sqrt(disc);
+  let t0 = min((-qb - sq) / (2.0 * qa), (-qb + sq) / (2.0 * qa));
+  let t1 = max((-qb - sq) / (2.0 * qa), (-qb + sq) / (2.0 * qa));
+  if (qa < 0.0) { return vec2<f32>(max(lo, t0), min(hi, t1)); }
+  // qa > 0 (the ray runs steeper than the cone's side): inside before t0 or after t1 — one of them the forward nappe.
+  let p1 = vec2<f32>(lo, min(hi, t0));
+  let p2 = vec2<f32>(max(lo, t1), hi);
+  let fwd1 = dot(o + r * (0.5 * (p1.x + p1.y)) - (sp.pos.xyz - dd * sp.color.w), dd) > 0.0;
+  if (p1.x < p1.y && fwd1) { return p1; }
+  if (p2.x < p2.y) { return p2; }
+  return none;
+}
+@compute @workgroup_size(8, 8, 1) fn cs_beams(@builtin(global_invocation_id) g: vec3<u32>) {
+  let size = vec2<u32>(u32(vol.k.y), u32(vol.k.z));
+  if (g.x >= size.x || g.y >= size.y) { return; }
+  if (vol.k2.z < 0.5) { textureStore(beam_out, vec2<i32>(g.xy), vec4<f32>(0.0)); return; }
+  let px = vec2<f32>(g.xy) + 0.5;
+  let f = px / vol.k.yz;
+  let ray = vol.fwd.xyz + vol.right.xyz * (f.x * 2.0 - 1.0) + vol.up.xyz * (1.0 - f.y * 2.0);
+  let rl = length(ray);
+  let r = ray / rl;
+  let o = vol.eye.xyz;
+  let zs = min(vol.k2.x / (textureLoad(bdepth, vec2<i32>(g.xy), 0) + vol.k.w), 200.0);   // the surface's view depth (sky: 200 m)
+  let nn = max(vol.k2.w, 1.0);
+  let jit = fract(ign(px) + vol.k2.y * 0.6180340);
+  let tx = min(u32(px.x / gclu.dim.x * f32(CX)), CX - 1u);
+  let ty = min(u32(px.y / gclu.dim.y * f32(CY)), CY - 1u);
+  var sum = vec3<f32>(0.0);
+  for (var s = 0u; s < CZ; s = s + 1u) {
+    let z0 = select(gclu.zi.x * exp(gclu.zi.z * f32(s) / f32(CZ)), 0.0, s == 0u);
+    if (z0 >= zs) { break; }
+    let z1 = min(gclu.zi.x * exp(gclu.zi.z * f32(s + 1u) / f32(CZ)), zs);
+    let c = (s * CY + ty) * CX + tx;
+    let n = min(gccount[c], CMAX);
+    for (var i = 0u; i < n; i = i + 1u) {
+      let k = gcidx[c * CMAX + i];
+      let sp = spots[k];
+      if (sp.cone.x < -1.0) { continue; }   // an omni LED light: the grid's
+      let span = cone_span(sp, o, r, z0 * rl, z1 * rl);
+      if (span.x >= span.y) { continue; }
+      let dt = (span.y - span.x) / nn;
+      for (var j = 0.0; j < nn; j = j + 1.0) {
+        let t = span.x + (j + jit) * dt;
+        g_px = px + vec2<f32>(j * 37.0, f32(s) * 11.0);   // Q3: each sample its own point of the lens
+        sum = sum + spot_air(k, o + r * t) * (dt * exp(-vol.z.w * t));
+      }
+    }
+  }
+  textureStore(beam_out, vec2<i32>(g.xy), vec4<f32>(sum * vol.k.x * 0.0795775, 1.0));
+}
+"#;
+// Q2b — THE BEAMS ACCUMULATED OVER FRAMES. A few jittered points per crossing make the per-pixel beams flicker frame
+// to frame — worst on a thin feature (a gobo's sheet seen edge on: most frames miss it, one hits it hard), and DLAA
+// clamps flicker as aliasing: it kept a third of such a sheet's light, and left a seam across it. So the beams are
+// resolved here first: the last result, moved by the motion vectors, blended with this frame's (BEAM_ALPHA new),
+// clamped to this frame's neighbourhood (mean ± 2.5 σ over 3 × 3) so a moving beam leaves no trail.
+const BEAM_ACCUM_WGSL: &str = r#"
+struct BA { size: vec4<f32> };   // w, h, alpha (1 = no history), 0
+@group(0) @binding(0) var<uniform> ba: BA;
+@group(0) @binding(1) var bcur: texture_2d<f32>;
+@group(0) @binding(2) var bhist: texture_2d<f32>;
+@group(0) @binding(3) var bmv: texture_2d<f32>;
+@group(0) @binding(4) var bsamp: sampler;
+@group(0) @binding(5) var bout: texture_storage_2d<rgba16float, write>;
+@compute @workgroup_size(8, 8, 1) fn cs_beam_accum(@builtin(global_invocation_id) g: vec3<u32>) {
+  let size = vec2<i32>(ba.size.xy);
+  let p = vec2<i32>(g.xy);
+  if (p.x >= size.x || p.y >= size.y) { return; }
+  let c = textureLoad(bcur, p, 0).rgb;
+  var m1 = vec3<f32>(0.0);
+  var m2 = vec3<f32>(0.0);
+  for (var y = -1; y <= 1; y = y + 1) {
+    for (var x = -1; x <= 1; x = x + 1) {
+      let s = textureLoad(bcur, clamp(p + vec2<i32>(x, y), vec2<i32>(0), size - 1), 0).rgb;
+      m1 = m1 + s; m2 = m2 + s * s;
+    }
+  }
+  m1 = m1 / 9.0;
+  let sd = sqrt(max(m2 / 9.0 - m1 * m1, vec3<f32>(0.0)));
+  let prev = (vec2<f32>(p) + 0.5 + textureLoad(bmv, p, 0).xy) / ba.size.xy;
+  var outc = c;
+  if (ba.size.z < 1.0 && all(prev >= vec2<f32>(0.0)) && all(prev <= vec2<f32>(1.0))) {
+    let h = clamp(textureSampleLevel(bhist, bsamp, prev, 0.0).rgb, max(m1 - 2.5 * sd, vec3<f32>(0.0)), m1 + 2.5 * sd);
+    outc = mix(h, c, ba.size.z);
+  }
+  textureStore(bout, p, vec4<f32>(outc, 1.0));
 }
 "#;
 const VOLUME_INTEGRATE_WGSL: &str = r#"
@@ -1608,6 +1842,7 @@ struct Vol { eye: vec4<f32>, fwd: vec4<f32>, right: vec4<f32>, up: vec4<f32>, z:
 @group(0) @binding(1) var integ: texture_3d<f32>;
 @group(0) @binding(2) var vsamp: sampler;
 @group(0) @binding(3) var vdepth: texture_depth_2d;
+@group(0) @binding(4) var vbeams: texture_2d<f32>;   // Q2: the heads' beams, per pixel (cs_beams)
 @vertex fn vs_full(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
   let xy = vec2<f32>(f32((i << 1u) & 2u), f32(i & 2u));
   return vec4<f32>(xy * 2.0 - 1.0, 0.0, 1.0);
@@ -1620,7 +1855,7 @@ struct Vol { eye: vec4<f32>, fwd: vec4<f32>, right: vec4<f32>, up: vec4<f32>, z:
   let s = clamp(log(max(zv, vol.z.x) / vol.z.x) / vol.z.z, 0.0, 1.0);
   let uv = pos.xy / vol.k.yz;
   let v = textureSampleLevel(integ, vsamp, vec3<f32>(uv, s), 0.0);
-  return vec4<f32>(v.rgb, v.a);
+  return vec4<f32>(v.rgb + textureLoad(vbeams, vec2<i32>(pos.xy), 0).rgb, v.a);
 }
 "#;
 // D2a-2 — CLUSTERED LIGHTING (plans/engine-d2-many-lights.md): the view cut into CX × CY screen tiles × CZ depth
@@ -1685,7 +1920,7 @@ fn at_depth(ndc: vec2<f32>, z: f32) -> vec3<f32> {
   var cnt = 0u;
   for (var k = 0u; k < u32(clu.dim.z); k = k + 1u) {
     let s = spots[k];
-    let apex = (clu.view * vec4<f32>(s.pos.xyz, 1.0)).xyz;
+    let apex = (clu.view * vec4<f32>(s.pos.xyz - s.dir.xyz * max(s.color.w, 0.0), 1.0)).xyz;   // Q1: the cone's apex
     let axis = normalize((clu.view * vec4<f32>(s.dir.xyz, 0.0)).xyz);
     let range = select(1e9, s.pos.w, s.pos.w > 0.0);
     let cos_o = clamp(s.cone.x, -1.0, 1.0);
@@ -1699,7 +1934,7 @@ fn at_depth(ndc: vec2<f32>, z: f32) -> vec3<f32> {
     // D6a: an OMNI light (an LED segment: its cone the whole sphere, cos −2) is a sphere of its range round its centre,
     // grown by its half length — the cone test would drop the clusters behind its axis.
     if (s.cone.x < -1.0) { if (length(v) > rad + range + s.cone.w) { continue; } }
-    else if (dc > rad || v1 > rad + range || v1 < -rad) { continue; }
+    else if (dc > rad || v1 > rad + range + max(s.color.w, 0.0) || v1 < -rad) { continue; }
     if (cnt < CMAX) { cidx[c * CMAX + cnt] = k; }
     cnt = cnt + 1u;
   }
@@ -1722,10 +1957,11 @@ fn cluster_of(px: vec2<f32>, w: vec3<f32>) -> u32 { return cluster_index(clu, px
   return vec4<f32>(xy * 2.0 - 1.0, 0.0, 1.0);
 }
 @fragment fn fs_light(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
+  g_px = pos.xy;
   let px = vec2<i32>(pos.xy);
   let e = textureLoad(gb2, px, 0);
-  // Unlit (a picture) or nothing drawn (the background, the clear colour): emitted as is.
-  if (e.a > 0.5) { return vec4<f32>(e.rgb, 1.0); }
+  // Unlit (a picture) or nothing drawn (the background, the clear colour): emitted as is (open, in the AO-only view).
+  if (e.a > 0.5) { return select(vec4<f32>(e.rgb, 1.0), vec4<f32>(1.0), lights.q.w > 1.5); }
   let d = textureLoad(gdepth, px, 0);
   let uv = pos.xy / vec2<f32>(textureDimensions(gdepth));
   let h = inv_vp * vec4<f32>(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, d, 1.0);
@@ -1745,7 +1981,11 @@ fn cluster_of(px: vec2<f32>, w: vec3<f32>) -> u32 { return cluster_index(clu, px
   }
   var sum = vec3<f32>(0.0);
   for (var i = 0u; i < cnt; i = i + 1u) { sum = sum + one_spot(cidx[c * CMAX + i], w, s); }
-  return vec4<f32>(lit_from(s, sum + proj_light(w, s)) + e.rgb, 1.0);
+  // Q4: traced AO on the surface's light (not its emission, not the haze in front of it); ao.rs then only copies.
+  var ao = 1.0;
+  if (lights.q.w > 0.5) { ao = rt_ao(w, nrm, length(cam.eye.xyz - w)); }
+  if (lights.q.w > 1.5) { return vec4<f32>(vec3<f32>(ao), 1.0); }
+  return vec4<f32>(lit_from(s, sum + proj_light(w, s)) * ao + e.rgb, 1.0);
 }
 "#;
 
@@ -2005,7 +2245,9 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
         rt_on.then_some(wgpu::BindGroupLayoutEntry { binding: 16, visibility: wgpu::ShaderStages::FRAGMENT | wgpu::ShaderStages::COMPUTE, ty: wgpu::BindingType::AccelerationStructure { vertex_return: false }, count: None })
     ).collect::<Vec<_>>() });
     // n (4) — D2a-1: the spots in their own storage buffer (MAX_LIGHTS × 16); D3a-1: the shadow slots in theirs.
-    let light_buf = d.create_buffer(&wgpu::BufferDescriptor { label: Some("lights"), size: 32, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
+    let mut light_frame = 0u32;
+    let mut rt_ao_frame: bool;
+    let light_buf = d.create_buffer(&wgpu::BufferDescriptor { label: Some("lights"), size: 48, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
     let shadow_buf = d.create_buffer(&wgpu::BufferDescriptor { label: Some("shadow slots"), size: (SHADOW_SLOTS * SHADOW_FLOATS * 4) as u64, usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
     let spot_buf = d.create_buffer(&wgpu::BufferDescriptor { label: Some("spots"), size: (crate::beams::MAX_LIGHTS * crate::beams::SPOT_FLOATS * 4) as u64, usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
     // E4b: the spots' shadow maps, and a camera per spot. D3a-1: ONE atlas, ATLAS² — each map a tile of it.
@@ -2277,7 +2519,34 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
     let vi_layout = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some("haze integrate"), entries: &[ub_entry(0, wgpu::ShaderStages::COMPUTE), t3_entry(1, wgpu::ShaderStages::COMPUTE, false), st_entry(2)] });
     let va_layout = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some("haze apply"), entries: &[ub_entry(0, wgpu::ShaderStages::FRAGMENT), t3_entry(1, wgpu::ShaderStages::FRAGMENT, true),
         wgpu::BindGroupLayoutEntry { binding: 2, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering), count: None },
-        wgpu::BindGroupLayoutEntry { binding: 3, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Depth, view_dimension: wgpu::TextureViewDimension::D2, multisampled: false }, count: None }] });
+        wgpu::BindGroupLayoutEntry { binding: 3, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Depth, view_dimension: wgpu::TextureViewDimension::D2, multisampled: false }, count: None },
+        wgpu::BindGroupLayoutEntry { binding: 4, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: false }, view_dimension: wgpu::TextureViewDimension::D2, multisampled: false }, count: None }] });
+    // Q2 — the beams per pixel: the haze's uniform, the frame's depth, the beams out (render size, made on first need).
+    let vb_layout = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some("haze beams"), entries: &[ub_entry(0, wgpu::ShaderStages::COMPUTE),
+        wgpu::BindGroupLayoutEntry { binding: 2, visibility: wgpu::ShaderStages::COMPUTE, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Depth, view_dimension: wgpu::TextureViewDimension::D2, multisampled: false }, count: None },
+        wgpu::BindGroupLayoutEntry { binding: 3, visibility: wgpu::ShaderStages::COMPUTE, ty: wgpu::BindingType::StorageTexture { access: wgpu::StorageTextureAccess::WriteOnly, format: wgpu::TextureFormat::Rgba16Float, view_dimension: wgpu::TextureViewDimension::D2 }, count: None }] });
+    let mut beam_tex: Option<(wgpu::TextureView, (u32, u32))> = None;
+    // Q2b: the accumulated beams, two (this frame writes one, reads the other), and whether the history is good.
+    let mut beam_acc: Option<[wgpu::TextureView; 2]> = None;
+    let mut beam_hist_ok = false;
+    let ba_buf = d.create_buffer(&wgpu::BufferDescriptor { label: Some("beam accum"), size: 16, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
+    let ba_layout = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some("beam accum"), entries: &[ub_entry(0, wgpu::ShaderStages::COMPUTE),
+        wgpu::BindGroupLayoutEntry { binding: 1, visibility: wgpu::ShaderStages::COMPUTE, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: false }, view_dimension: wgpu::TextureViewDimension::D2, multisampled: false }, count: None },
+        wgpu::BindGroupLayoutEntry { binding: 2, visibility: wgpu::ShaderStages::COMPUTE, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: true }, view_dimension: wgpu::TextureViewDimension::D2, multisampled: false }, count: None },
+        wgpu::BindGroupLayoutEntry { binding: 3, visibility: wgpu::ShaderStages::COMPUTE, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: false }, view_dimension: wgpu::TextureViewDimension::D2, multisampled: false }, count: None },
+        wgpu::BindGroupLayoutEntry { binding: 4, visibility: wgpu::ShaderStages::COMPUTE, ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering), count: None },
+        wgpu::BindGroupLayoutEntry { binding: 5, visibility: wgpu::ShaderStages::COMPUTE, ty: wgpu::BindingType::StorageTexture { access: wgpu::StorageTextureAccess::WriteOnly, format: wgpu::TextureFormat::Rgba16Float, view_dimension: wgpu::TextureViewDimension::D2 }, count: None }] });
+    let ba_pipe = {
+        let m = d.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("beam accum"), source: wgpu::ShaderSource::Wgsl(BEAM_ACCUM_WGSL.into()) });
+        let pl = d.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: None, bind_group_layouts: &[Some(&ba_layout)], immediate_size: 0 });
+        d.create_compute_pipeline(&wgpu::ComputePipelineDescriptor { label: Some("beam accum"), layout: Some(&pl), module: &m, entry_point: Some("cs_beam_accum"), compilation_options: Default::default(), cache: None })
+    };
+    // A zero vector field for a frame without motion vectors (no history is used then anyway).
+    let no_mv = d.create_texture(&wgpu::TextureDescriptor { label: Some("no motion"), size: wgpu::Extent3d { width: 1, height: 1, depth_or_array_layers: 1 },
+        mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format: wgpu::TextureFormat::Rg16Float, usage: wgpu::TextureUsages::TEXTURE_BINDING, view_formats: &[] }).create_view(&Default::default());
+    let mut haze_frame = 0u32;
+    let mut beam_acc_size = (0u32, 0u32);
+    let mut beam_last = 0u32;
     let vs_bind = d.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("haze scatter"), layout: &vs_layout, entries: &[
         wgpu::BindGroupEntry { binding: 0, resource: vol_buf.as_entire_binding() }, wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&vol_scat) }] });
     let vi_bind = d.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("haze integrate"), layout: &vi_layout, entries: &[
@@ -2289,6 +2558,11 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
         let m = d.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("haze scatter"), source: wgpu::ShaderSource::Wgsl(volume_wgsl(rt_on).into()) });
         let pl = d.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: None, bind_group_layouts: &[Some(&vs_layout), None, None, Some(&light_layout)], immediate_size: 0 });
         d.create_compute_pipeline(&wgpu::ComputePipelineDescriptor { label: Some("haze scatter"), layout: Some(&pl), module: &m, entry_point: Some("cs_scatter"), compilation_options: Default::default(), cache: None })
+    };
+    let vol_beams_pipe = {
+        let m = d.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("haze beams"), source: wgpu::ShaderSource::Wgsl(volume_wgsl(rt_on).into()) });
+        let pl = d.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: None, bind_group_layouts: &[Some(&vb_layout), None, None, Some(&light_layout)], immediate_size: 0 });
+        d.create_compute_pipeline(&wgpu::ComputePipelineDescriptor { label: Some("haze beams"), layout: Some(&pl), module: &m, entry_point: Some("cs_beams"), compilation_options: Default::default(), cache: None })
     };
     let vol_integrate_pipe = {
         let m = d.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("haze integrate"), source: wgpu::ShaderSource::Wgsl(VOLUME_INTEGRATE_WGSL.into()) });
@@ -2704,7 +2978,8 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
             h.finish()
         };
         // R3-2: with DLSS, a still view keeps drawing a few dozen frames after a change — its jittered history converges.
-        if key != last_key { dlss_settle = 32; }
+        // (48: the beams' own accumulation (Q2b, ~20 frames) and then DLAA's.)
+        if key != last_key { dlss_settle = 48; }
         if key == last_key && dlss_settle == 0 && last_present.elapsed() < Duration::from_millis(250) { std::thread::sleep(Duration::from_millis(4)); continue; }
         if dlss_settle > 0 { dlss_settle -= 1; }
         if dlss.is_none() && dlss_settle > 0 && !(dlss_mode.is_some() && !dlss_failed) { dlss_settle = 0; }
@@ -2990,7 +3265,13 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
             }
             // R1-3: with rays every spot is shadowed (n.z), traced (m.w) — Rendered, shadows not switched off.
             let rt_shadows = rays_shadow && look.rendered && shadows_on && n > 0;
-            gpu.queue.write_buffer(&light_buf, 0, &bytes(&[n as f32, look.rendered as u32 as f32, (shadowed > 0 || rt_shadows) as u32 as f32, shadowed as f32, clusters as u32 as f32, amb, hemi, rt_shadows as u32 as f32]));
+            // Q4: the deferred Rendered frame's AO is traced wherever the scene is (an alpha-masked caster: the screen-space one).
+            rt_ao_frame = rays_shadow && look.rendered && deferred_on() && rt_ao_on();
+            // Q3: the frame (the soft shadows' noise turns), rays a spot (DLAA accumulates one; alone four), soft on.
+            gpu.queue.write_buffer(&light_buf, 0, &bytes(&[n as f32, look.rendered as u32 as f32, (shadowed > 0 || rt_shadows) as u32 as f32, shadowed as f32, clusters as u32 as f32, amb, hemi, rt_shadows as u32 as f32,
+                (light_frame % 4096) as f32, if dlss_want { 1.0 } else { 4.0 }, soft_shadows_on() as u32 as f32,
+                if rt_ao_frame { 1.0 + crate::ao::ao_only() as u32 as f32 } else { 0.0 }]));
+            light_frame = light_frame.wrapping_add(1);
             gpu.queue.write_buffer(&shadow_buf, 0, &bytes(&slots));
             gpu.queue.write_buffer(&spot_buf, 0, &bytes(&v[..n.max(1) * crate::beams::SPOT_FLOATS]));
             n
@@ -3620,7 +3901,8 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                 if let Some(t) = gt.as_mut() { t.mark(&mut enc, "gpu.forward"); }
                 // D5c — THE HAZE: scattering per cell (the clusters built above list its spots), integrated per column,
                 // laid over the frame by its depth.
-                if volume_on() && beams_on() && look.haze > 0.0 {
+                // (Not in the traced AO-only view — the frame is the occlusion term, as ao.rs shows it.)
+                if volume_on() && beams_on() && look.haze > 0.0 && !(rt_ao_frame && crate::ao::ao_only()) {
                     let (near, far) = (0.03f32, 4000.0f32);
                     let nf = 1.0 / (near - far);
                     let t = (cam.fov.to_radians() / 2.0).tan();
@@ -3629,7 +3911,10 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                     let vu: Vec<f32> = [eye[0], eye[1], eye[2], 0.0, main.fwd[0], main.fwd[1], main.fwd[2], 0.0,
                         rt[0] * t * aspect_r, rt[1] * t * aspect_r, rt[2] * t * aspect_r, 0.0, upv[0] * t, upv[1] * t, upv[2] * t, 0.0,
                         VOL_NEAR, VOL_FAR, (VOL_FAR / VOL_NEAR).ln(), VOL_EXTINCT * look.haze,
-                        VOL_SCATTER * look.haze, rsize.0 as f32, rsize.1 as f32, far * nf, near * far * nf, 0.0, 0.0, 0.0].to_vec();
+                        // k2: B; Q2's frame (the jitter's turn), the beams per pixel on, the points per crossing (DLAA smooths 3; alone 8).
+                        VOL_SCATTER * look.haze, rsize.0 as f32, rsize.1 as f32, far * nf, near * far * nf, (haze_frame % 4096) as f32, if beams_px_on() { 1.0 } else { 0.0 },
+                        if dlss_want { 3.0 } else { 8.0 }].to_vec();
+                    haze_frame = haze_frame.wrapping_add(1);
                     gpu.queue.write_buffer(&vol_buf, 0, &bytes(&vu));
                     {
                         let mut cp = enc.begin_compute_pass(&wgpu::ComputePassDescriptor { label: Some("haze scatter"), timestamp_writes: None });
@@ -3638,6 +3923,54 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                         cp.set_bind_group(3, &light_bind, &[]);
                         cp.dispatch_workgroups(VOL_X.div_ceil(8), VOL_Y.div_ceil(8), VOL_Z);
                     }
+                    if beam_tex.as_ref().is_none_or(|b| b.1 != rsize) {
+                        beam_tex = Some((d.create_texture(&wgpu::TextureDescriptor { label: Some("haze beams"), size: wgpu::Extent3d { width: rsize.0, height: rsize.1, depth_or_array_layers: 1 },
+                            mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format: wgpu::TextureFormat::Rgba16Float,
+                            usage: wgpu::TextureUsages::STORAGE_BINDING | wgpu::TextureUsages::TEXTURE_BINDING, view_formats: &[] }).create_view(&Default::default()), rsize));
+                    }
+                    if beam_acc_size != rsize {
+                        let mk = || d.create_texture(&wgpu::TextureDescriptor { label: Some("haze beams accumulated"), size: wgpu::Extent3d { width: rsize.0, height: rsize.1, depth_or_array_layers: 1 },
+                            mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format: wgpu::TextureFormat::Rgba16Float,
+                            usage: wgpu::TextureUsages::STORAGE_BINDING | wgpu::TextureUsages::TEXTURE_BINDING, view_formats: &[] }).create_view(&Default::default());
+                        beam_acc = Some([mk(), mk()]);
+                        beam_acc_size = rsize;
+                        beam_hist_ok = false;
+                    }
+                    let bt = &beam_tex.as_ref().expect("made above").0;
+                    {
+                        // Q2: the heads' beams per pixel (off: a black texture — the grid keeps them).
+                        let vb_bind = d.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("haze beams"), layout: &vb_layout, entries: &[
+                            wgpu::BindGroupEntry { binding: 0, resource: vol_buf.as_entire_binding() }, wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(&df.depth) },
+                            wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::TextureView(bt) }] });
+                        let mut cp = enc.begin_compute_pass(&wgpu::ComputePassDescriptor { label: Some("haze beams"), timestamp_writes: None });
+                        cp.set_pipeline(&vol_beams_pipe);
+                        cp.set_bind_group(0, &vb_bind, &[]);
+                        cp.set_bind_group(3, &light_bind, &[]);
+                        cp.dispatch_workgroups(rsize.0.div_ceil(8), rsize.1.div_ceil(8), 1);
+                    }
+                    // Q2b: resolved over frames (history from the other texture, moved by this frame's motion vectors).
+                    let acc = beam_acc.as_ref().expect("made above");
+                    let (wr, rd) = (haze_frame as usize % 2, 1 - haze_frame as usize % 2);
+                    let mv_view = motion.as_ref().filter(|_| motion_ran).and_then(|m| m.view());
+                    // History only from the frame just before (a frame without the haze leaves none) with its vectors.
+                    let hist_ok = beam_hist_ok && beam_last.wrapping_add(1) == light_frame && mv_view.is_some() && !motion.as_ref().is_some_and(|m| m.was_reset_frame());
+                    gpu.queue.write_buffer(&ba_buf, 0, &bytes(&[rsize.0 as f32, rsize.1 as f32, if hist_ok { BEAM_ALPHA } else { 1.0 }, 0.0]));
+                    {
+                        let bind = d.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("beam accum"), layout: &ba_layout, entries: &[
+                            wgpu::BindGroupEntry { binding: 0, resource: ba_buf.as_entire_binding() },
+                            wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(bt) },
+                            wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(&acc[rd]) },
+                            wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::TextureView(mv_view.unwrap_or(&no_mv)) },
+                            wgpu::BindGroupEntry { binding: 4, resource: wgpu::BindingResource::Sampler(&vol_samp) },
+                            wgpu::BindGroupEntry { binding: 5, resource: wgpu::BindingResource::TextureView(&acc[wr]) }] });
+                        let mut cp = enc.begin_compute_pass(&wgpu::ComputePassDescriptor { label: Some("beam accum"), timestamp_writes: None });
+                        cp.set_pipeline(&ba_pipe);
+                        cp.set_bind_group(0, &bind, &[]);
+                        cp.dispatch_workgroups(rsize.0.div_ceil(8), rsize.1.div_ceil(8), 1);
+                    }
+                    beam_hist_ok = true;
+                    beam_last = light_frame;
+                    let bt = &acc[wr];
                     {
                         let mut cp = enc.begin_compute_pass(&wgpu::ComputePassDescriptor { label: Some("haze integrate"), timestamp_writes: None });
                         cp.set_pipeline(&vol_integrate_pipe);
@@ -3646,7 +3979,8 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                     }
                     let va_bind = d.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("haze apply"), layout: &va_layout, entries: &[
                         wgpu::BindGroupEntry { binding: 0, resource: vol_buf.as_entire_binding() }, wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&vol_integ) },
-                        wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::Sampler(&vol_samp) }, wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::TextureView(&df.depth) }] });
+                        wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::Sampler(&vol_samp) }, wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::TextureView(&df.depth) },
+                        wgpu::BindGroupEntry { binding: 4, resource: wgpu::BindingResource::TextureView(bt) }] });
                     let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor { label: Some("haze apply"),
                         color_attachments: &[Some(wgpu::RenderPassColorAttachment { view: hdr, depth_slice: None, resolve_target: None, ops: wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store } })],
                         ..Default::default() });
@@ -3704,8 +4038,8 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                 if let (Some(hdr), Some(lit)) = (post.hdr(), post.lit()) {
                     match (deferred, defer.as_ref()) {
                         // D4c: the deferred frame's AO reads the G-buffer's own normals (GB1); the forward one rebuilds them from depth.
-                        (true, Some(df)) => ao1.run(d, &gpu.queue, &mut enc, &df.depth, depth_gen, Some((&df.gb[1], &view_m)), hdr, lit, rsize.0, rsize.1, cam.fov, 0.03, 4000.0),
-                        _ => if let Some((_, depth)) = targets.as_ref() { ao.run(d, &gpu.queue, &mut enc, depth, depth_gen, None, hdr, lit, rsize.0, rsize.1, cam.fov, 0.03, 4000.0) },
+                        (true, Some(df)) => ao1.run(d, &gpu.queue, &mut enc, &df.depth, depth_gen, Some((&df.gb[1], &view_m)), hdr, lit, rsize.0, rsize.1, cam.fov, 0.03, 4000.0, rt_ao_frame),
+                        _ => if let Some((_, depth)) = targets.as_ref() { ao.run(d, &gpu.queue, &mut enc, depth, depth_gen, None, hdr, lit, rsize.0, rsize.1, cam.fov, 0.03, 4000.0, false) },
                     }
                     if let Some(t) = gt.as_mut() { t.mark(&mut enc, "gpu.ao"); }
                 }
@@ -3980,5 +4314,33 @@ mod model_pick_tests {
         assert_eq!(pick_any(&sc, &meshes, eye, toward([2.5, 1.7, 0.0]), px), None);
         let (lo, hi) = model_bounds(&sc.models[0], &meshes).unwrap();
         assert_eq!((lo, hi), ([-2.0, 0.0, 0.0], [2.0, 2.0, 0.0]));
+    }
+}
+#[cfg(test)]
+mod shader_tests {
+    // Every 3D-view shader module through naga's WGSL front, its validator and its HLSL back — what the engine does at
+    // pipeline creation on DX12, where a type the HLSL writer cannot name PANICS the view's thread (Q2-4 hit one: the
+    // view came up white). With and without rays (`enable wgpu_ray_query;` and the TLAS, or the stubs).
+    fn hlsl(name: &str, src: &str) {
+        eprintln!("shader: {name}");
+        let module = naga::front::wgsl::parse_str(src).unwrap_or_else(|e| panic!("{name}: {}", e.emit_to_string(src)));
+        let info = naga::valid::Validator::new(naga::valid::ValidationFlags::all(), naga::valid::Capabilities::all())
+            .validate(&module).unwrap_or_else(|e| panic!("{name}: {e:?}"));
+        let options = naga::back::hlsl::Options { shader_model: naga::back::hlsl::ShaderModel::V6_5, ..Default::default() };
+        let pipeline = naga::back::hlsl::PipelineOptions { entry_point: None };
+        let mut out = String::new();
+        naga::back::hlsl::Writer::new(&mut out, &options, &pipeline).write(&module, &info, None).unwrap_or_else(|e| panic!("{name}: {e:?}"));
+    }
+    #[test]
+    fn every_view3d_module_writes_hlsl() {
+        for rt in [false, true] {
+            hlsl(&format!("scene rt={rt}"), &super::scene_wgsl(rt));
+            hlsl(&format!("deferred rt={rt}"), &super::deferred_wgsl(rt));
+            hlsl(&format!("volume rt={rt}"), &super::volume_wgsl(rt));
+        }
+        hlsl("volume integrate", super::VOLUME_INTEGRATE_WGSL);
+        hlsl("volume apply", super::VOLUME_APPLY_WGSL);
+        hlsl("beam accum", super::BEAM_ACCUM_WGSL);
+        hlsl("cluster", &super::cluster_cs_wgsl());
     }
 }

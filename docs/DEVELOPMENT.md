@@ -259,6 +259,13 @@ engine (`ARTLUX_DLSS_DLL_DIR`, else next to the SDK). Built in, the 3D view anti
 SMAA's place; `ARTLUX_VIEW3D_DLSS=off` keeps SMAA, a GPU or driver without DLSS logs `DLSS unavailable` and keeps
 SMAA. `ARTLUX_NGX_LOG=1` shows NGX's own log. `node scripts/test-engine-dlss.cjs --packaged <exe>` (DLAA up, like the
 SMAA frame, still while the jitter cycles, edges kept; the shipped jitter sign the sharper).
+Light quality (Q, `plans/engine-q-quality.md`): a head's light is half at its beam angle and gone at its field angle
+(GDTF `FieldAngle`, else by `BeamType`, else 1.25 ×), from a lens of real width (`BeamRadius`, else from the body), with
+the same flux whatever its angle (`ARTLUX_VIEW3D_FLUX=0`: three's flat intensity); the heads' beams in the haze are
+traced per pixel and resolved over frames (`ARTLUX_VIEW3D_BEAMS_PX=0`: back in the froxel grid); shadow rays aim at
+points of the lens (`ARTLUX_VIEW3D_SOFT=0`: hard); AO is traced (`ARTLUX_VIEW3D_RTAO=0`: screen-space; `…_AO_ONLY=1`
+shows either). `cargo test -p artlux-engine shader_tests` puts every 3D-view shader through naga's HLSL writer (a type
+it cannot name panics the view at pipeline creation). `node scripts/test-engine-beam-shape.cjs --packaged <exe>`.
 
 **The editor's film preview from the engine** (engine `preview.rs`, main `enginePreview.ts`, the SDK's
 `createEnginePreviews` used by `plugins/hap` and `plugins/mp4`; protocol in preview.rs): while the engine owns the wire (or

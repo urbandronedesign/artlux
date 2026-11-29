@@ -9593,7 +9593,10 @@ check(
   'editor\'s MoverLights) and finishes the frame with bloom and AgX (engine post.rs, the editor\'s RenderedMode). ' +
   'Their numbers are COPIED: eight spots, penumbra 0.4, range 30 m, decay 1.2, intensity × 14; exposure 1.1; bloom ' +
   'strength 0.8, radius 0.4, threshold 0.6. Change one in the editor and the two windows light the show differently ' +
-  'with nothing failing; so are its shadows (1024² maps, bias −0.0005, normal bias 0.02). They are compared here.',
+  'with nothing failing; so are its shadows (1024² maps, bias −0.0005, normal bias 0.02). They are compared here. ' +
+  'EXCEPT the cone\'s edge since Q1 (plans/engine-q-quality.md, owner 2026-11-29 "fix the cones"): three\'s penumbra ' +
+  '0.4 put half the light at 0.8 × the beam angle (pools a fifth too small); the engine puts it AT the beam angle and ' +
+  'ends it at the field angle, from a lens of real width — its intensity (× 14 at a 40° wash) keeping its flux across angles — checked in the Q check; the editor keeps three\'s.',
   () => {
     const problems = [];
     const ML = 'src/renderer/components/Simulator3D/MoverLights.tsx', RM = 'src/renderer/components/Simulator3D/RenderedMode.tsx';
@@ -9601,9 +9604,9 @@ check(
     for (const f of [ML, RM, B, P]) if (!exists(f)) return `${f} is gone`;
     const ml = read(ML), rm = read(RM), b = read(B), p = read(P);
     if (!/const MAX_SPOTS = 8;/.test(ml) || !/pub const MAX_SPOTS: usize = 8;/.test(b)) problems.push('the spot count differs (MoverLights MAX_SPOTS vs beams.rs)');
-    if (!/L\.penumbra = 0\.4;/.test(ml) || !/\(angle \* \(1\.0 - 0\.4\)\)\.cos\(\)/.test(b)) problems.push('the penumbra differs');
+    if (!/L\.penumbra = 0\.4;/.test(ml)) problems.push('the editor\'s penumbra differs');
     if (!/L\.distance = 30;/.test(ml) || !/L\.decay = 1\.2;/.test(ml) || !/b\.apex\[2\], 30\.0, dir\[0\], dir\[1\], dir\[2\], 1\.2,/.test(b)) problems.push('the range or decay differs');
-    if (!/st\.intensity \* gain \* 14;/.test(ml) || !/st\.intensity as f32 \* gain \* 14\.0;/.test(b)) problems.push('the intensity scale differs');
+    if (!/st\.intensity \* gain \* 14;/.test(ml) || !/st\.intensity as f32 \* gain \* 14\.0 \* flux;/.test(b)) problems.push('the intensity scale differs');
     if (!/toneMappingExposure = 1\.1;/.test(rm) || !/const EXPOSURE: f32 = 1\.1;/.test(p)) problems.push('the exposure differs');
     if (!/bloom\(lit as never, 0\.8 \* glowValue\.current, 0\.4, 0\.6\)/.test(rm) || !/const STRENGTH: f32 = 0\.8;/.test(p) || !/const RADIUS: f32 = 0\.4;/.test(p) || !/const THRESHOLD: f32 = 0\.6;/.test(p)) problems.push('the bloom differs');
     if (!/AgXToneMapping/.test(rm)) problems.push('the editor no longer tone-maps Rendered with AgX (post.rs ports AgX)');
@@ -9616,6 +9619,32 @@ check(
     const AO = read('engine/artlux-engine/src/ao.rs');
     if (!/aoPass\.resolutionScale = 0\.5;/.test(rm) || !/width: \(w \/ 2\)\.max\(1\)/.test(AO)) problems.push('the occlusion resolution differs (half in the editor)');
     if (!/const glow = bloom\(lit/.test(rm) || !/let high_bind = bind\(&lit, &uh\);/.test(p)) problems.push('the occlusion is no longer laid in before the bloom');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
+  'the 3D view\'s light quality: cones to the field angle from a lens, beams per pixel and resolved, soft shadows, traced AO (Q)',
+  'Q (plans/engine-q-quality.md; owner 2026-11-29: "fix the shadows and AO quality and also fix the cones"). Q1: three\'s ' +
+  'penumbra put half the light at 0.8 × the beam angle (pools a fifth small) and a head\'s intensity ignored its angle (a ' +
+  '3° beam a 177th of a wash\'s light) — now half AT the beam angle, gone at the field angle, from a lens of real width, ' +
+  'the same flux whatever the angle (test:engine-beam-shape). Q2: the froxel grid sampled a 5 × 5 px cell once — narrow ' +
+  'beams stair-stepped, thin ones beaded — so spots are traced per pixel, then resolved over frames (Q2b): DLAA alone kept ' +
+  'a third of a thin gobo sheet\'s light and drew a seam across it. Q3: shadow rays aim at points of the lens\'s disc. ' +
+  'Q4: AO from rays, not the screen (no halo; off-screen occluders count). A ray query declared inside a loop panicked ' +
+  'naga\'s HLSL writer (the view came up white) — every module now goes through it in a unit test.',
+  () => {
+    const problems = [];
+    const V = read('engine/artlux-engine/src/view3d.rs');
+    const B = read('engine/artlux-engine/src/beams.rs');
+    if (!/let inner = \(2\.0 \* half \* deg - field\)\.max\(0\.0\);/.test(B)) problems.push('the cone is no longer half at the beam angle and gone at the field angle (Q1)');
+    if (!/let flux = if flux_on\(\) \{ \(\(1\.0 - \(REF_HALF \* deg\)\.cos\(\)\) \/ \(1\.0 - \(half \* deg\)\.cos\(\)\)/.test(B)) problems.push('a head\'s intensity no longer keeps its flux across angles (Q1)');
+    if ((V.match(/let cone = spot_cone\(sp, w\);/g) || []).length !== 2) problems.push('the surfaces and the haze no longer share spot_cone (the lens-wide cone) (Q1)');
+    if (!/if \(vol\.k2\.z > 0\.5 && spots\[k\]\.cone\.x >= -1\.0\) \{ continue; \}/.test(V) || !/fn cs_beams\(/.test(V)) problems.push('the heads\' beams are no longer traced per pixel (Q2)');
+    if (!/cp\.set_pipeline\(&ba_pipe\);/.test(V) || !/let bt = &acc\[wr\];/.test(V)) problems.push('the per-pixel beams are no longer resolved over frames before DLAA (Q2b)');
+    if (!/rt_visible\(w \+ n \* 0\.02, sp\.pos\.xyz \+ \(u \* cos\(ph\) \+ v \* sin\(ph\)\) \* \(lr \* sqrt\(xi\.x\)\)\)/.test(V)) problems.push('the shadow rays no longer aim at the lens\'s disc (Q3)');
+    if (!/if \(lights\.q\.w > 0\.5\) \{ ao = rt_ao\(w, nrm, length\(cam\.eye\.xyz - w\)\); \}/.test(V)) problems.push('the AO is no longer traced in the lighting pass (Q4)');
+    if (!/fn every_view3d_module_writes_hlsl\(\)/.test(V)) problems.push('the 3D view\'s shaders are no longer put through naga\'s HLSL writer in a test');
     return problems.length ? problems.join('; ') : null;
   },
 );
@@ -9671,7 +9700,8 @@ check(
   () => {
     const problems = [];
     const V = read('engine/artlux-engine/src/view3d.rs');
-    if (!/if \(lights\.m\.w > 0\.5\) \{\s*if \(lights\.n\.z < 0\.5 \|\| spots\[k\]\.cone\.x < -1\.0\) \{ return 1\.0; \}\s*return rt_visible\(w \+ n \* 0\.02, spots\[k\]\.pos\.xyz\);/.test(V)) problems.push('spot_shadow no longer traces a ray for every spot');
+    // Q3: towards the lens's centre (ARTLUX_VIEW3D_SOFT=0), or to points of its disc (soft — the Q3 check).
+    if (!/if \(lights\.m\.w > 0\.5\) \{\s*if \(lights\.n\.z < 0\.5 \|\| spots\[k\]\.cone\.x < -1\.0\) \{ return 1\.0; \}[\s\S]{0,700}return rt_visible\(w \+ n \* 0\.02, sp\.pos\.xyz\);/.test(V)) problems.push('spot_shadow no longer traces a ray for every spot');
     if (!/RayDesc\(RAY_FLAG_TERMINATE_ON_FIRST_HIT, 1u, 0\.0, d - 0\.3, o, v \/ d\)/.test(V)) problems.push('the shadow ray no longer looks for casters only, stopping short of the light');
     // Every solid mesh casts — a screen and projected content too (the owner: "the beams go through the screens"); glass alone not.
     if (!/let casts = p\.alpha\.0 != 2;/.test(V)) problems.push('a screen or projected content no longer stops the light (rays)');

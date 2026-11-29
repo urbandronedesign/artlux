@@ -108,7 +108,7 @@ export const MoverBodies: React.FC<Props> = ({ fixtures, profiles, selectedIds, 
 
       // Cached per profile — see services/profileRig. Re-deriving these with two channel scans per
       // fixture per frame cost more than everything else in this loop at 200 movers.
-      const rm = profile ? rigMetrics(profile) : { panMid: 0, tiltMid: 0, lensHalf: 7, bodyH: 0.45, lensY: 0.3, lens: { x: 0, y: 0.3, z: 0 } };
+      const rm = profile ? rigMetrics(profile) : { panMid: 0, tiltMid: 0, lensHalf: 7, fieldRatio: 1.25, lensR: 0.072, bodyH: 0.45, lensY: 0.3, lens: { x: 0, y: 0.3, z: 0 } };
       const panMid = rm.panMid, tiltMid = rm.tiltMid;
 
       // The body is lifted so its MOUNTING FACE sits at position3D — the underside of the base for a
