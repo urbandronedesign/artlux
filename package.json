@@ -233,6 +233,14 @@
           "to": "engine/artlux-engine.exe"
         },
         {
+          "from": "engine/target/release/dxcompiler.dll",
+          "to": "engine/dxcompiler.dll"
+        },
+        {
+          "from": "engine/target/release/dxil.dll",
+          "to": "engine/dxil.dll"
+        },
+        {
           "from": "native/audio-engine/artlux_audio.dll",
           "to": "engine/artlux_audio.dll"
         },

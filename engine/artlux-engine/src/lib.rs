@@ -239,14 +239,33 @@ fn new_instance(backends: wgpu::Backends) -> wgpu::Instance {
 /// A window system's display (X11 / Wayland need it to make surfaces; Windows and macOS do not).
 pub type Display = Box<dyn wgpu::wgt::WgpuHasDisplayHandle>;
 
+/// R1-1 (plans/engine-r-pathtracing-dlss.md) — THE DX12 SHADER COMPILER. DXC (`dxcompiler.dll` beside the engine, with its
+/// `dxil.dll`) where it is there: hardware ray queries need Shader Model 6.5, which FXC cannot target — wgpu 30 reports
+/// NO ray queries on DX12 with FXC, and offers them with DXC (probe on the RTX 5090, 2026-11-29). Else FXC, as before,
+/// and the 3D view keeps its raster look. `ARTLUX_ENGINE_DXC=0` forces FXC (A/B). An explicit path, never wgpu's `Auto`
+/// (which would take whichever dxcompiler.dll the PATH happens to hold).
+pub fn dx12_compiler() -> (wgpu::Dx12Compiler, Option<std::path::PathBuf>) {
+    if std::env::var("ARTLUX_ENGINE_DXC").is_ok_and(|v| v == "0") { return (wgpu::Dx12Compiler::Fxc, None); }
+    let beside = std::env::current_exe().ok().and_then(|e| e.parent().map(|d| d.join("dxcompiler.dll")));
+    match beside.filter(|p| p.exists()) {
+        Some(p) => (wgpu::Dx12Compiler::DynamicDxc { dxc_path: p.to_string_lossy().into_owned() }, Some(p)),
+        None => (wgpu::Dx12Compiler::Fxc, None),
+    }
+}
+
 fn new_instance_with(backends: wgpu::Backends, display: Option<Display>) -> wgpu::Instance {
     let mut desc = match display {
         Some(d) => wgpu::InstanceDescriptor::new_with_display_handle(d),
         None => wgpu::InstanceDescriptor::new_without_display_handle(),
     };
     desc.backends = backends;
+    desc.backend_options.dx12.shader_compiler = dx12_compiler().0;
     wgpu::Instance::new(desc)
 }
+
+/// R1-1: hardware ray queries asked of the device (`EXPERIMENTAL_RAY_QUERY` — DXR 1.1 inline rays from WGSL) where the
+/// adapter offers them; `ARTLUX_VIEW3D_RT=0` keeps them off (the raster look, as before).
+pub fn rt_wanted() -> bool { std::env::var("ARTLUX_VIEW3D_RT").map_or(true, |v| v != "0") }
 
 /// The engine's one device.
 pub struct Gpu {
@@ -258,6 +277,9 @@ pub struct Gpu {
 }
 
 impl Gpu {
+    /// R1: the device can trace rays (DXC on DX12, an RT GPU, not turned off).
+    pub fn has_rt(&self) -> bool { self.device.features().contains(wgpu::Features::EXPERIMENTAL_RAY_QUERY) }
+
     pub fn open(policy: AdapterPolicy) -> Result<Gpu, EngineError> {
         Self::open_with(policy, None)
     }
@@ -291,13 +313,23 @@ impl Gpu {
         // calibrated venue's post pass is held to (calib3d.rs).
         // D2a-0: GPU timestamps, only when measuring (ARTLUX_ENGINE_STATS=1) — gputime.rs; off, nothing more is asked of the device.
         let timing = if crate::prof::on() { crate::gputime::FEATURES } else { wgpu::Features::empty() };
-        let wanted = (wgpu::Features::TEXTURE_COMPRESSION_BC | wgpu::Features::TEXTURE_FORMAT_NV12 | wgpu::Features::TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES | timing) & pick.features();
+        // R1-1: ray queries where offered (DXC on DX12) and wanted — an experimental wgpu feature, opted into explicitly.
+        let rt = if rt_wanted() { wgpu::Features::EXPERIMENTAL_RAY_QUERY & pick.features() } else { wgpu::Features::empty() };
+        let wanted = (wgpu::Features::TEXTURE_COMPRESSION_BC | wgpu::Features::TEXTURE_FORMAT_NV12 | wgpu::Features::TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES | timing) & pick.features() | rt;
         let (device, queue) = pollster::block_on(pick.request_device(&wgpu::DeviceDescriptor {
             label: Some("artlux-engine"),
             required_features: wanted,
+            // SAFETY: wgpu's "experimental" covers its own unfinished validation of these features; the engine uses ray
+            // queries only behind `Gpu::has_rt` and ARTLUX_VIEW3D_RT, and every path keeps its raster fallback.
+            experimental_features: if rt.is_empty() { wgpu::ExperimentalFeatures::disabled() } else { unsafe { wgpu::ExperimentalFeatures::enabled() } },
             ..Default::default()
         }))
         .map_err(|e| EngineError::Device(e.to_string()))?;
+        if info.backend == wgpu::Backend::Dx12 {
+            let (_, dxc) = dx12_compiler();
+            eprintln!("artlux-engine: shaders compiled by {} — hardware ray queries {}", dxc.as_ref().map_or("FXC (no dxcompiler.dll beside the engine)".to_string(), |p| format!("DXC ({})", p.display())),
+                if !rt.is_empty() { "ON" } else if !rt_wanted() { "off (ARTLUX_VIEW3D_RT=0)" } else { "not offered" });
+        }
         Ok(Gpu { instance, adapter: pick, device, queue, info })
     }
 
