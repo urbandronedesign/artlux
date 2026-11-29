@@ -84,7 +84,8 @@ instead of decoding the file. (The same applies to MP4 — see the MP4 section.)
 - **What you see:** the same film on the Stage, a little softer when you zoom right in. The output is unaffected — it
   comes from the engine's own full-size frame.
 - **Measured** (one 4K film, the engine owning the wire): HAP Q — the editor's processes 146 % → 27 % of a core;
-  H.264 MP4 — the graphics card's video decoder 17.5 % → 5.4 % (the engine's decode alone), the editor 26 % → 16 %.
+  H.264 MP4 — the graphics card's video decoder does one decode of the film instead of two (14 % → 9.5 % over a
+  two-minute run; it swings with the film's bitrate), and the editor's CPU stays about the same.
 - `ARTLUX_ENGINE_PREVIEW=0` turns it off (the editor decodes, as before). Checked by `test:engine-preview` (HAP) and
   `test:engine-preview --mp4 <film>`.
 
