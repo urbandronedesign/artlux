@@ -299,3 +299,17 @@ D2 opened (a lit floor with no beam); D4c is small; D4d last — it is a feature
 >   frame was presented. It now opens hidden; the presenter shows it after its first present; a 2 s backstop in the window
 >   loop shows it anyway (CLAUDE.md's rule for a window that must appear). view-place (reopen, maximised), beams, quad,
 >   shaded, faces pass; the backstop never fired. Guarded.
+
+> **D4d-2 built (2026-11-29) — the mouse per pane.** `outputs.rs`: a press belongs to the pane it went down in
+> (`input_panes` / `pane_under`: the frame's panes at the window's own pixels) and makes it the ACTIVE pane (`Shared::active`,
+> its title chip in the accent); left orbits Perspective only; right / middle pans — Perspective its orbit camera (by its
+> pane's height), a flat pane its target (`flat_pan`); the wheel dollies Perspective and zooms a flat pane about the
+> cursor (`flat_zoom`, MultiView's × 1.0015^−deltaY, a notch 100); a click picks and the gizmo hovers / grabs through that
+> pane's camera (`PaneCam::ray` — Perspective `Cam::ray` in its quarter, a flat pane unprojected: a parallel ray), a grab
+> keeping its pane to the release. Ctrl+Alt+Q in the window → `view3dLayout` → main → the editor's `setLayout` (the window
+> follows the editor back). **test:engine-quad** grew the input: a click in Front picks the cyan cube *in the Front pane*;
+> a click in Top picks the head; its Y handle grabbed in Front and pulled 60 px moves it **0.869 m (want 0.869)**; two
+> notches in Top zoom about the cursor (each cube from the cursor × 1.35, ±0.6 px); a right drag in Front pans it 40.0 px;
+> Perspective unmoved (0.0 px); Ctrl+Alt+Q flips the editor to one view. (The test's synthetic keys carry SCAN codes —
+> winit names a key by its scan code; the engine also accepts the logical "q".) One view unchanged: beams 42, view-place
+> 10, shaded, faces pass. Guarded.

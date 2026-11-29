@@ -215,8 +215,8 @@ impl Cam {
 // density, the pick tolerance) is handed px = world-per-pixel / STANDOFF, which holds to ~1 % across a venue's depth:
 // one code path, not a second set of shaders. Shaded in all four (owner 2026-11-29: the editor's rule).
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum PaneView { Persp, Top, Front, Right }
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, Hash)]
+pub enum PaneView { #[default] Persp, Top, Front, Right }
 /// QUAD_PANES: (view, column, row).
 pub const QUAD_PANES: [(PaneView, u32, u32); 4] = [(PaneView::Top, 0, 0), (PaneView::Persp, 1, 0), (PaneView::Front, 0, 1), (PaneView::Right, 1, 1)];
 /// MultiView.tsx STANDOFF: how far back a flat pane's eye sits.
@@ -286,6 +286,46 @@ pub fn pane_cams(cam: &Cam, flats: &[Flat; 3], quad: bool, w: u32, h: u32, sf: f
         let proj_m = ortho(rect.2 as f32 * wpp / 2.0, rect.3 as f32 * wpp / 2.0, 1.0, 2.0 * STANDOFF + 2000.0);
         PaneCam { view, rect, vp: mul(&proj_m, &view_m), view_m, proj_m, eye, fwd: scale(d, -1.0), up, px: wpp / STANDOFF, zoom: Some(f.zoom), target: f.target }
     }).collect()
+}
+
+impl PaneCam {
+    /// D4d-2: the ray under a WINDOW point (x, y in the window's pixels) through this pane's camera — Perspective as the
+    /// orbit camera casts it (`Cam::ray` in the pane), a flat pane unprojected through its inverse view-projection: a
+    /// parallel ray from the standoff.
+    pub fn ray(&self, cam: &Cam, x: f32, y: f32) -> ([f32; 3], [f32; 3]) {
+        let (rx, ry, rw, rh) = (self.rect.0 as f32, self.rect.1 as f32, self.rect.2.max(1) as f32, self.rect.3.max(1) as f32);
+        if self.zoom.is_none() { return cam.ray(x - rx, y - ry, rw, rh); }
+        let ndc = [(x - rx) / rw * 2.0 - 1.0, 1.0 - (y - ry) / rh * 2.0];
+        let inv = invert(&self.vp);
+        let un = |z: f32| { let r = |i: usize| inv[i] * ndc[0] + inv[4 + i] * ndc[1] + inv[8 + i] * z + inv[12 + i]; let w = r(3); [r(0) / w, r(1) / w, r(2) / w] };
+        let (a, b) = (un(0.0), un(1.0));
+        (a, norm(sub(b, a)))
+    }
+    /// The pane's screen right and up (unit, world).
+    pub fn right(&self) -> [f32; 3] { norm(cross(self.fwd, self.up)) }
+}
+/// D4d-2: the panes of the window's frame for INPUT — at the window's size in its own pixels (`sf`: its scale factor) —
+/// and which one is under (x, y).
+pub fn input_panes(cam: &Cam, flats: &[Flat; 3], quad: bool, w: u32, h: u32, sf: f32) -> Vec<PaneCam> { pane_cams(cam, flats, quad, w, h, sf) }
+pub fn pane_under(panes: &[PaneCam], quad: bool, x: f32, y: f32, w: u32, h: u32) -> usize {
+    let v = if quad { pane_at(x, y, w as f32, h as f32) } else { PaneView::Persp };
+    panes.iter().position(|p| p.view == v).unwrap_or(0)
+}
+/// D4d-2: a flat pane's wheel — MultiView's zoom ABOUT THE CURSOR (zoom × 1.0015^−deltaY; a wheel notch is 100 of
+/// deltaY), the world point under the cursor kept under it. `notches` > 0 zooms in.
+pub fn flat_zoom(f: &mut Flat, p: &PaneCam, sf: f32, x: f32, y: f32, notches: f32) {
+    let (rx, ry, rw, rh) = (p.rect.0 as f32, p.rect.1 as f32, p.rect.2.max(1) as f32, p.rect.3.max(1) as f32);
+    let (u, v) = ((x - rx) / rw * 2.0 - 1.0, 1.0 - (y - ry) / rh * 2.0);
+    let (right, up) = (p.right(), p.up);
+    let at = |zoom: f32| add(scale(right, u * rw / (2.0 * zoom * sf)), scale(up, v * rh / (2.0 * zoom * sf)));
+    let before = at(f.zoom);
+    f.zoom = (f.zoom * 1.0015f32.powf(100.0 * notches)).clamp(1e-3, 1e5);
+    f.target = add(f.target, sub(before, at(f.zoom)));
+}
+/// D4d-2: a flat pane's right / middle drag — MultiView's pan: the target slides so the world follows the cursor.
+pub fn flat_pan(f: &mut Flat, p: &PaneCam, sf: f32, dx: f32, dy: f32) {
+    let k = 1.0 / (f.zoom.max(1e-4) * sf);
+    f.target = add(f.target, add(scale(p.right(), -dx * k), scale(p.up, dy * k)));
 }
 
 /// D4d — the four views' chrome, as the editor's Simulator3D draws it over its canvas, in NDC over the whole w × h
@@ -545,6 +585,8 @@ pub struct Shared {
     /// D4d: the four views' flat cameras (Top, Front, Right — `PaneView::flat`), engine-owned: framed on the venue when
     /// the four views open, and moved by their own panes' mouse.
     pub flats: [Flat; 3],
+    /// D4d-2: the ACTIVE pane of the four views (the last clicked — Rhino's; its title chip in the accent).
+    pub active: PaneView,
 }
 
 // ── Math (column-major, three.js / WGSL order) ──────────────────────────────────────────────────────
@@ -2094,9 +2136,9 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
 
         // What the render thread and the window published.
         let frame_at = std::time::Instant::now();
-        let (sc, colors, pics, cam, beam_states, hover_axis, mut drag, beams_gen, mut flats) = {
+        let (sc, colors, pics, cam, beam_states, hover_axis, mut drag, beams_gen, mut flats, active) = {
             let s = shared.lock().unwrap();
-            (s.scene.clone(), s.colors.clone(), s.pictures.clone(), s.cam, s.beams.clone(), s.hover_axis, s.drag.clone(), s.beams_gen, s.flats)
+            (s.scene.clone(), s.colors.clone(), s.pictures.clone(), s.cam, s.beams.clone(), s.hover_axis, s.drag.clone(), s.beams_gen, s.flats, s.active)
         };
         // A finished drag's offset is drawn until the scene that carries the committed positions arrives.
         if let (Some(dg), Some((ver, _))) = (&drag, &sc) {
@@ -2183,6 +2225,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
             (size.width, size.height, sc.as_ref().map(|s| s.0), colors.as_ref().map(|c| c.0), beams_gen, hover_axis, loads).hash(&mut h);
             [cam.target[0], cam.target[1], cam.target[2], cam.yaw, cam.pitch, cam.dist, cam.fov].map(f32::to_bits).hash(&mut h);
             for f in &flats { [f.target[0], f.target[1], f.target[2], f.zoom].map(f32::to_bits).hash(&mut h); f.framed.hash(&mut h); }
+            active.hash(&mut h);
             // Pictures, order-free (a cloned map need not iterate in the same order).
             pics.iter().map(|(sid, (g, _))| { let mut e = std::collections::hash_map::DefaultHasher::new(); (sid, g).hash(&mut e); e.finish() }).fold(0u64, |a, x| a ^ x).hash(&mut h);
             if let Some(dg) = &drag { format!("{dg:?}").hash(&mut h); }
@@ -2217,6 +2260,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
         // The flat panes, framed on the venue when the four views open — MultiView: the models' bounding sphere, once
         // their bounds have held still (files load late) for half a second.
         if four && !was_quad { flats.iter_mut().for_each(|f| f.framed = false); shared.lock().unwrap().flats.iter_mut().for_each(|f| f.framed = false); }
+        if !four && was_quad { shared.lock().unwrap().active = PaneView::Persp; }   // MultiView: back to one view, Perspective active
         was_quad = four;
         if four && flats.iter().any(|f| !f.framed) {
             if let Some(sc) = &scene {
@@ -2480,7 +2524,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
             crate::labels::build(&mut label_state, &vpm, eye, fwd, up, css_h, cell_aspect)
         } else { Vec::new() };
         // D4d: the titles and rules over the four views.
-        let quad_ui = if four && label_bind.is_some() { quad_overlay(rsize.0, rsize.1, sf, PaneView::Persp, cell_aspect) } else { Vec::new() };
+        let quad_ui = if four && label_bind.is_some() { quad_overlay(rsize.0, rsize.1, sf, active, cell_aspect) } else { Vec::new() };
         let n_quad_ui = (quad_ui.len() / OVERLAY_FLOATS) as u32;
         grow(&mut quad_ui_buf, &quad_ui, "four views overlay");
         // What each pane draws of the shared buffers.
@@ -3093,7 +3137,7 @@ fn house_insts(lights: &[LightFix], states: &HashMap<String, crate::lightpack::B
 }
 
 /// The inverse of a column-major 4 × 4 (cofactors), or the identity for a singular one.
-fn invert(m: &[f32; 16]) -> [f32; 16] {
+pub(crate) fn invert(m: &[f32; 16]) -> [f32; 16] {
     let a: Vec<f64> = m.iter().map(|&x| x as f64).collect();
     let mut inv = [0f64; 16];
     inv[0] = a[5]*a[10]*a[15] - a[5]*a[11]*a[14] - a[9]*a[6]*a[15] + a[9]*a[7]*a[14] + a[13]*a[6]*a[11] - a[13]*a[7]*a[10];

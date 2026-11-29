@@ -302,6 +302,8 @@ export const IPC = {
   /** E4b — main → renderer: a click in the engine's 3D view picked this fixture (null: empty space), `add` when
    *  Shift / Ctrl was held. The editor applies it to its own selection. */
   NATIVE_ENGINE_VIEW3D_PICK: 'native-engine:view3d-pick',
+  /** D4d-2: Ctrl+Alt+Q pressed in the engine's 3D view window — the editor flips its 3D layout (one view ↔ four). */
+  NATIVE_ENGINE_VIEW3D_LAYOUT: 'native-engine:view3d-layout',
   /** E6i — main → renderer (push) and renderer → main (invoke): the projector outputs whose app windows are COVERED
    *  (the engine shows them, or holds its last picture there across a restart). The editor's frame pump streams them
    *  nothing — they draw nothing (measured: 25 bitmaps a second per window, made and thrown away). */
@@ -2006,6 +2008,8 @@ export interface ArtluxApi {
   /** E4b: a click in the engine's 3D view window picked a fixture, or (`model`) a venue model / screen; both null:
    *  empty space. `add` = Shift / Ctrl. */
   onNativeEngineView3dPick?(cb: (id: string | null, add: boolean, model: string | null) => void): () => void;
+  /** D4d-2: Ctrl+Alt+Q in the engine's 3D view window — flip the editor's 3D layout (the window follows it). */
+  onNativeEngineView3dLayout?(cb: () => void): () => void;
   /** E6i: the projector outputs (surface ids) whose app windows are covered — now, and on every change. */
   nativeEngineProjectorsCovered?(): Promise<string[]>;
   onNativeEngineProjectorsCovered?(cb: (ids: string[]) => void): () => void;

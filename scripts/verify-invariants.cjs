@@ -9621,6 +9621,30 @@ check(
 );
 
 check(
+  'in four views the engine window\'s mouse belongs to the pane under it, as the editor\'s (D4d-2)',
+  'D4d-2 (plans/engine-d4-beams-views.md): MultiView\'s input — a press belongs to the pane it went down in (and makes ' +
+  'it the ACTIVE pane); left orbits Perspective only; right / middle pans that pane (a flat pane slides its target); ' +
+  'the wheel dollies Perspective and zooms a flat pane ABOUT THE CURSOR (× 1.0015^−deltaY, a notch 100); a click picks ' +
+  'and the gizmo hovers / grabs through that pane\'s camera, a drag keeping its pane to the end; Ctrl+Alt+Q pressed in ' +
+  'the window flips the EDITOR\'s layout (main relays view3dLayout). A gesture routed to the whole window would orbit ' +
+  'the perspective camera from a flat pane or pick through the wrong camera — test:engine-quad drives each one.',
+  () => {
+    const problems = [];
+    const O = read('engine/artlux-engine/src/outputs.rs'), V = read('engine/artlux-engine/src/view3d.rs');
+    const MV = read('src/renderer/components/Simulator3D/MultiView.tsx');
+    if (!/MouseButton::Left => v\.orbit = down && v\.pane == crate::view3d::PaneView::Persp/.test(O)) problems.push('left orbits outside Perspective again');
+    if (!/if quad \{ self\.view_shared\.lock\(\)\.unwrap\(\)\.active = v\.pane; \}/.test(O)) problems.push('a press no longer makes its pane the active one');
+    if (!/let \(o, d\) = pane\.ray\(&s\.cam, x as f32, y as f32\);\s*crate::view3d::pick_any\(sc, &s\.meshes, o, d, pane\.px\)/.test(O)) problems.push('a click no longer picks through its pane\'s camera');
+    if (!/let pane = panes\.iter\(\)\.find\(\|p\| p\.view == gr\.pane\)/.test(O)) problems.push('a gizmo drag no longer keeps the pane it was grabbed in');
+    if (!/crate::gizmo::hit\(&g, &p\.vp, p\.eye, p\.px, p\.rect\.2 as f32, p\.rect\.3 as f32,/.test(O)) problems.push('the gizmo hover no longer reads the pane under the cursor');
+    if (!/Some\(i\) => \{ let mut f = s\.flats\[i\]; crate::view3d::flat_zoom\(/.test(O) || !/Some\(i\) => \{ let mut f = s\.flats\[i\]; crate::view3d::flat_pan\(/.test(O)) problems.push('a flat pane no longer zooms / pans itself');
+    if (!/f\.zoom = \(f\.zoom \* 1\.0015f32\.powf\(100\.0 \* notches\)\)/.test(V) || !/f\.cam\.zoom \* Math\.pow\(1\.0015, -e\.deltaY\)/.test(MV)) problems.push('the flat panes\' wheel zoom differs from MultiView\'s');
+    if (!/"type":"view3dLayout"/.test(O) || !/m\.type === 'view3dLayout'/.test(read('src/main/engineHost.ts')) || !/onNativeEngineView3dLayout\?\.\(\(\) => setLayout\(getLayout\(\) === 'quad' \? 'single' : 'quad'\)\)/.test(read('src/renderer/components/Simulator3D/Simulator3D.tsx'))) problems.push('Ctrl+Alt+Q in the engine window no longer reaches the editor\'s layout');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
   'the engine\'s 3D window is never shown white: hidden until its first frame, with a backstop',
   'Look fixes (2026-11-29): the 3D view window was created visible, so Windows painted its client white until the first ' +
   'frame was presented — a capture in that gap was a white window (seen once in D3). It opens hidden, the presenter ' +

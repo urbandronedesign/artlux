@@ -404,6 +404,8 @@ const Simulator3D: React.FC<Props> = ({
     if (!g.onCommitFixture3D) return;
     applyEngineGizmo(phase, gesture, { fixtures: g.fixtures, mode: g.mode, space: g.space, activeId: g.activeId, onRecordHistory: g.onRecordHistory ?? (() => {}), onCommit: g.onCommitFixture3D });
   }), []);
+  // D4d-2: Ctrl+Alt+Q pressed in the engine's window flips THIS view's layout — one state; the window follows it.
+  useEffect(() => window.artlux?.onNativeEngineView3dLayout?.(() => setLayout(getLayout() === 'quad' ? 'single' : 'quad')), []);
   const pickRef = useRef({ selectedFixtureIds, onSelectFixture, onSelectFixtures, onSelectModel });
   pickRef.current = { selectedFixtureIds, onSelectFixture, onSelectFixtures, onSelectModel };
   useEffect(() => window.artlux?.onNativeEngineView3dPick?.((id, add, model) => {

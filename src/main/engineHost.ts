@@ -646,6 +646,10 @@ function spawnEngine(): void {
       } else if (m.type === 'view3dPlace') {
         // E4b: the operator moved / resized the window (reported once it settles). Per MACHINE — screens are.
         if (m.place && typeof m.place === 'object') setPrefs({ engineView3dPlace: m.place });
+      } else if (m.type === 'view3dLayout') {
+        // D4d-2: Ctrl+Alt+Q in the engine's 3D view window. The EDITOR owns the layout (its four views); relayed, and the
+        // window follows the editor back through the view message.
+        for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send(IPC.NATIVE_ENGINE_VIEW3D_LAYOUT);
       } else if (m.type === 'view3dPick') {
         // E4b: a click in the engine's 3D view. The EDITOR owns the selection, so it is only relayed: every
         // window gets it, and the one whose 3D view opened the engine's window applies it.

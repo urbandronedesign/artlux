@@ -131,6 +131,9 @@ struct View {
     reported: Option<crate::view3d::Place>, normal: Option<(i32, i32, u32, u32)>, moved_at: Option<std::time::Instant>,
     /// When it was opened (hidden): the backstop shows it VIEW_SHOW_BACKSTOP later if its first frame has not.
     opened_at: std::time::Instant,
+    /// D4d-2: the pane a press went down in (four views) — an orbit / pan / click belongs to it until release; and Ctrl
+    /// and Alt held (Ctrl+Alt+Q flips the editor's layout).
+    pane: crate::view3d::PaneView, ctrl: bool, alt: bool,
     /// E4b: a gizmo drag — the handle, the gizmo as grabbed, where along the axis the press was, the offset last
     /// sent and when (moves are sent at most every MOVE_EVERY).
     grab: Option<Grab>,
@@ -140,7 +143,9 @@ const MOVE_EVERY: Duration = Duration::from_millis(16);
 const VIEW_SHOW_BACKSTOP: Duration = Duration::from_millis(2000);
 /// A held gizmo handle: which, the gizmo as grabbed, the reading at the press and the last one (a rotate's angle
 /// unwrapped across ±π), the gesture last sent and when.
-struct Grab { axis: usize, g: crate::gizmo::Gizmo, r0: f32, r_prev: f32, unwrapped: f32, last: crate::gizmo::Gesture, sent: std::time::Instant }
+struct Grab { axis: usize, g: crate::gizmo::Gizmo, r0: f32, r_prev: f32, unwrapped: f32, last: crate::gizmo::Gesture, sent: std::time::Instant,
+    /// D4d-2: the pane the handle was grabbed in — the drag reads its rays through that pane's camera to the end.
+    pane: crate::view3d::PaneView }
 const PLACE_SETTLE: Duration = Duration::from_millis(500);
 const CLICK_PX: f64 = 4.0;
 
@@ -260,7 +265,8 @@ impl App {
         self.view_open.store(true, Ordering::SeqCst);
         let reported = place.filter(|p| p.on_screen(&monitors));
         self.view = Some(View { window, stop, thread, cursor: None, orbit: false, pan: false, press: None, travel: 0.0, additive: false,
-            reported, normal: reported.map(|p| (p.x, p.y, p.w, p.h)), moved_at: None, grab: None, opened_at: std::time::Instant::now() });
+            reported, normal: reported.map(|p| (p.x, p.y, p.w, p.h)), moved_at: None, grab: None, opened_at: std::time::Instant::now(),
+            pane: crate::view3d::PaneView::Persp, ctrl: false, alt: false });
     }
     /// E4b: the window's place now — its un-maximised rect while maximised.
     fn place_now(v: &mut View) -> Option<crate::view3d::Place> {
@@ -365,28 +371,52 @@ impl ApplicationHandler<Cmd> for App {
         use winit::event::{ElementState, MouseButton, MouseScrollDelta};
         match e {
             WindowEvent::CloseRequested => { self.close_view(); (self.view_event)(r#"{"type":"view3d","open":false}"#.to_string()); }
-            WindowEvent::ModifiersChanged(m) => { v.additive = m.state().shift_key() || m.state().control_key(); }
+            WindowEvent::ModifiersChanged(m) => { v.additive = m.state().shift_key() || m.state().control_key(); v.ctrl = m.state().control_key(); v.alt = m.state().alt_key(); }
+            // D4d-2: Ctrl+Alt+Q — the editor's four-view shortcut, pressed in this window, flips the EDITOR's layout (one state:
+            // this window follows it back).
+            WindowEvent::KeyboardInput { event, .. } => {
+                use winit::keyboard::{KeyCode, PhysicalKey};
+                let q = event.physical_key == PhysicalKey::Code(KeyCode::KeyQ) || event.logical_key.to_text().is_some_and(|t| t.eq_ignore_ascii_case("q"));
+                if event.state == ElementState::Pressed && !event.repeat && v.ctrl && v.alt && q {
+                    eprintln!("artlux-engine: 3D view: Ctrl+Alt+Q — the editor's layout flipped");
+                    (self.view_event)(r#"{"type":"view3dLayout","toggle":true}"#.to_string());
+                }
+            }
             WindowEvent::Moved(_) | WindowEvent::Resized(_) => { v.moved_at = Some(std::time::Instant::now()); }
             WindowEvent::MouseInput { state, button, .. } => {
                 let down = state == ElementState::Pressed;
-                match button { MouseButton::Left => v.orbit = down, MouseButton::Right | MouseButton::Middle => v.pan = down, _ => {} }
+                // D4d-2: the panes as the window has them now (one, or the four), at its own pixels.
+                let size = v.window.inner_size();
+                let sf = v.window.scale_factor() as f32;
+                let (quad, flats, cam0) = { let s = self.view_shared.lock().unwrap(); (s.scene.as_ref().is_some_and(|(_, sc)| sc.quad), s.flats, s.cam) };
+                let panes = crate::view3d::input_panes(&cam0, &flats, quad, size.width, size.height, sf);
+                // A press belongs to the pane it went down in (MultiView: and that pane becomes the ACTIVE one).
+                if down {
+                    if let Some((cx, cy)) = v.cursor {
+                        v.pane = panes[crate::view3d::pane_under(&panes, quad, cx as f32, cy as f32, size.width, size.height)].view;
+                        if quad { self.view_shared.lock().unwrap().active = v.pane; }
+                    }
+                }
+                let pane = panes.iter().find(|p| p.view == v.pane).unwrap_or(&panes[0]);
+                // Left orbits in Perspective only — over a flat pane it only selects (MultiView holds the orbit off there).
+                match button { MouseButton::Left => v.orbit = down && v.pane == crate::view3d::PaneView::Persp, MouseButton::Right | MouseButton::Middle => v.pan = down, _ => {} }
                 // E4b: a press on a gizmo handle grabs it — no orbit, no pick.
                 if button == MouseButton::Left && down {
                     if let Some((cx, cy)) = v.cursor {
-                        let size = v.window.inner_size();
                         let mut s = self.view_shared.lock().unwrap();
                         let g = s.scene.as_ref().and_then(|(_, sc)| sc.gizmo);
                         if let (Some(g), Some(axis)) = (g, s.hover_axis) {
-                            let (o, d) = s.cam.ray(cx as f32, cy as f32, size.width as f32, size.height as f32);
+                            let (o, d) = pane.ray(&s.cam, cx as f32, cy as f32);
                             if let Some(r0) = crate::gizmo::reading(&g, axis, o, d) {
                                 // Whose drawing the drag moves: the selected venue model's (a model gizmo), else the fixtures'.
                                 let ids = s.scene.as_ref().map(|(_, sc)| if g.model { sc.selected_model.iter().cloned().collect() } else { sc.look.selected.clone() }).unwrap_or_default();
                                 s.drag = Some(crate::gizmo::Drag { ids, at: g.at, q: g.q, g: crate::gizmo::Gesture::NONE, axis, ended_at_scene: None });
                                 drop(s);
-                                v.grab = Some(Grab { axis, g, r0, r_prev: r0, unwrapped: r0, last: crate::gizmo::Gesture::NONE, sent: std::time::Instant::now() });
+                                v.grab = Some(Grab { axis, g, r0, r_prev: r0, unwrapped: r0, last: crate::gizmo::Gesture::NONE, sent: std::time::Instant::now(), pane: v.pane });
                                 v.orbit = false;
                                 v.press = None;
-                                eprintln!("artlux-engine: 3D view gizmo: grabbed the {} {} handle", ["X", "Y", "Z"][axis], match g.mode { crate::gizmo::Mode::Move => "move", crate::gizmo::Mode::Rotate => "rotate", crate::gizmo::Mode::Scale => "scale" });
+                                eprintln!("artlux-engine: 3D view gizmo: grabbed the {} {} handle{}", ["X", "Y", "Z"][axis], match g.mode { crate::gizmo::Mode::Move => "move", crate::gizmo::Mode::Rotate => "rotate", crate::gizmo::Mode::Scale => "scale" },
+                                    if quad { format!(" in the {} pane", pane.view.title()) } else { String::new() });
                                 (self.view_event)(format!(r#"{{"type":"view3dGizmo","phase":"start",{}}}"#, crate::gizmo::Gesture::NONE.to_json()));
                                 return;
                             }
@@ -410,14 +440,12 @@ impl ApplicationHandler<Cmd> for App {
                 if button == MouseButton::Left {
                     if down { v.press = v.cursor; v.travel = 0.0; }
                     else if let (Some((x, y)), true) = (v.press.take(), v.travel <= CLICK_PX) {
-                        // A click: the fixture under it, from the camera as it is now. None = empty space, which
-                        // clears the editor's selection — what a click on nothing does in the editor's view.
-                        let size = v.window.inner_size();
+                        // A click: the fixture under it, through the camera of the pane it was made in, as it is now. None =
+                        // empty space, which clears the editor's selection — what a click on nothing does in the editor's view.
                         let s = self.view_shared.lock().unwrap();
                         let picked = s.scene.as_ref().and_then(|(_, sc)| {
-                            let (o, d) = s.cam.ray(x as f32, y as f32, size.width as f32, size.height as f32);
-                            let px = 2.0 * (s.cam.fov.to_radians() / 2.0).tan() / (size.height as f32).max(1.0);
-                            crate::view3d::pick_any(sc, &s.meshes, o, d, px)
+                            let (o, d) = pane.ray(&s.cam, x as f32, y as f32);
+                            crate::view3d::pick_any(sc, &s.meshes, o, d, pane.px)
                         });
                         drop(s);
                         let js = |x: &str| serde_json::to_string(x).unwrap_or_else(|_| "null".into());
@@ -426,7 +454,7 @@ impl ApplicationHandler<Cmd> for App {
                             Some(crate::view3d::Picked::Model(m)) => ("null".to_string(), js(m), format!("model {m}")),
                             None => ("null".to_string(), "null".to_string(), "(nothing)".to_string()),
                         };
-                        eprintln!("artlux-engine: 3D view pick: {what}{}", if v.additive { " (add)" } else { "" });
+                        eprintln!("artlux-engine: 3D view pick: {what}{}{}", if v.additive { " (add)" } else { "" }, if quad { format!(" in the {} pane", pane.view.title()) } else { String::new() });
                         (self.view_event)(format!(r#"{{"type":"view3dPick","id":{id},"model":{model},"add":{}}}"#, v.additive));
                     }
                 }
@@ -435,11 +463,16 @@ impl ApplicationHandler<Cmd> for App {
                 if let Some((x, y)) = v.cursor {
                     let (dx, dy) = ((position.x - x) as f32, (position.y - y) as f32);
                     if v.press.is_some() { v.travel += ((dx * dx + dy * dy) as f64).sqrt(); }
-                    // E4b: a gizmo drag — the pull along the held axis, read off the cursor's ray each move.
+                    let size = v.window.inner_size();
+                    let sf = v.window.scale_factor() as f32;
+                    let mut s = self.view_shared.lock().unwrap();
+                    let quad = s.scene.as_ref().is_some_and(|(_, sc)| sc.quad);
+                    let panes = crate::view3d::input_panes(&s.cam, &s.flats, quad, size.width, size.height, sf);
+                    // E4b: a gizmo drag — the pull along the held axis, read off the cursor's ray each move (D4d-2: through
+                    // the pane it was grabbed in).
                     if let Some(gr) = v.grab.as_mut() {
-                        let size = v.window.inner_size();
-                        let mut s = self.view_shared.lock().unwrap();
-                        let (o, d) = s.cam.ray(position.x as f32, position.y as f32, size.width as f32, size.height as f32);
+                        let pane = panes.iter().find(|p| p.view == gr.pane).unwrap_or(&panes[0]);
+                        let (o, d) = pane.ray(&s.cam, position.x as f32, position.y as f32);
                         if let Some(r) = crate::gizmo::reading(&gr.g, gr.axis, o, d) {
                             // A rotate's angle is unwrapped: a drag past half a turn keeps counting.
                             let r = if gr.g.mode == crate::gizmo::Mode::Rotate {
@@ -462,22 +495,23 @@ impl ApplicationHandler<Cmd> for App {
                         v.cursor = Some((position.x, position.y));
                         return;
                     }
-                    // Hover: which handle a press would grab.
+                    // Hover: which handle a press would grab — in the pane under the cursor, through its camera, in its pixels.
                     if !v.orbit && !v.pan {
-                        let size = v.window.inner_size();
-                        let mut s = self.view_shared.lock().unwrap();
+                        let k = crate::view3d::pane_under(&panes, quad, position.x as f32, position.y as f32, size.width, size.height);
+                        let p = &panes[k];
                         let hot = s.scene.as_ref().and_then(|(_, sc)| sc.gizmo).and_then(|g| {
-                            let (w, h) = (size.width as f32, size.height as f32);
-                            let (vp, _, _) = crate::view3d::camera_frame(&s.cam, w / h.max(1.0));
-                            let px = 2.0 * (s.cam.fov.to_radians() / 2.0).tan() / h.max(1.0);
-                            crate::gizmo::hit(&g, &vp, s.cam.eye(), px, w, h, position.x as f32, position.y as f32)
+                            crate::gizmo::hit(&g, &p.vp, p.eye, p.px, p.rect.2 as f32, p.rect.3 as f32, position.x as f32 - p.rect.0 as f32, position.y as f32 - p.rect.1 as f32)
                         });
                         s.hover_axis = hot;
                     }
-                    if v.orbit || v.pan {
-                        let h = v.window.inner_size().height as f32;
-                        let mut s = self.view_shared.lock().unwrap();
-                        if v.orbit { s.cam.orbit(dx, dy); } else { s.cam.pan(dx, dy, h); }
+                    if v.orbit { s.cam.orbit(dx, dy); }
+                    if v.pan {
+                        // Perspective pans its orbit camera (by its pane's height); a flat pane slides its own target.
+                        let p = panes.iter().find(|p| p.view == v.pane).unwrap_or(&panes[0]);
+                        match v.pane.flat() {
+                            None => { let h = p.rect.3 as f32; s.cam.pan(dx, dy, h); }
+                            Some(i) => { let mut f = s.flats[i]; crate::view3d::flat_pan(&mut f, p, sf, dx, dy); s.flats[i] = f; }
+                        }
                     }
                 }
                 v.cursor = Some((position.x, position.y));
@@ -485,7 +519,18 @@ impl ApplicationHandler<Cmd> for App {
             WindowEvent::CursorLeft { .. } => { v.cursor = None; }
             WindowEvent::MouseWheel { delta, .. } => {
                 let n = match delta { MouseScrollDelta::LineDelta(_, y) => y, MouseScrollDelta::PixelDelta(p) => (p.y / 60.0) as f32 };
-                self.view_shared.lock().unwrap().cam.zoom(n);
+                // D4d-2: the pane under the cursor — Perspective dollies its orbit camera, a flat pane zooms about the cursor.
+                let size = v.window.inner_size();
+                let sf = v.window.scale_factor() as f32;
+                let mut s = self.view_shared.lock().unwrap();
+                let quad = s.scene.as_ref().is_some_and(|(_, sc)| sc.quad);
+                let panes = crate::view3d::input_panes(&s.cam, &s.flats, quad, size.width, size.height, sf);
+                let (cx, cy) = v.cursor.map_or((size.width as f32 / 2.0, size.height as f32 / 2.0), |(x, y)| (x as f32, y as f32));
+                let p = &panes[crate::view3d::pane_under(&panes, quad, cx, cy, size.width, size.height)];
+                match p.view.flat() {
+                    None => s.cam.zoom(n),
+                    Some(i) => { let mut f = s.flats[i]; crate::view3d::flat_zoom(&mut f, p, sf, cx, cy, n); s.flats[i] = f; }
+                }
             }
             _ => {}
         }

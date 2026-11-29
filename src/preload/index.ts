@@ -57,6 +57,11 @@ const api: ArtluxApi = {
         ipcRenderer.on(IPC.NATIVE_ENGINE_PROJECTORS_COVERED, listener);
         return () => { ipcRenderer.removeListener(IPC.NATIVE_ENGINE_PROJECTORS_COVERED, listener); };
     },
+    onNativeEngineView3dLayout: (cb: () => void) => {
+        const listener = () => cb();
+        ipcRenderer.on(IPC.NATIVE_ENGINE_VIEW3D_LAYOUT, listener);
+        return () => { ipcRenderer.removeListener(IPC.NATIVE_ENGINE_VIEW3D_LAYOUT, listener); };
+    },
     onNativeEngineView3dPick: (cb: (id: string | null, add: boolean, model: string | null) => void) => {
         const listener = (_e: unknown, id: string | null, add: boolean, model: string | null) => cb(id, !!add, model ?? null);
         ipcRenderer.on(IPC.NATIVE_ENGINE_VIEW3D_PICK, listener);

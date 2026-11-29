@@ -213,7 +213,9 @@ self-occlusion. Four views (D4d, `view3d.rs` `pane_cams` / `quad_overlay`): the 
 (`layout`); the engine draws QUAD_PANES in one MSAA pass — one clear, a viewport + scissor + camera slot per pane, the
 beams / grid / gizmo as ranges of shared buffers — Shaded; a flat pane is an orthographic camera STANDOFF m back,
 its px term world-per-pixel / STANDOFF so the perspective sizing code holds. `node scripts/test-engine-quad.cjs
---packaged <exe>`. Shaded (2026-11-29): `lit_from` is Lighting.tsx — ambient + hemisphere (`Lights.m.y / .z`, from the
+--packaged <exe>` (it also drives each pane's mouse, the gizmo in Front, and Ctrl+Alt+Q — D4d-2: `outputs.rs` routes a
+press to the pane under it via `view3d::input_panes` / `PaneCam::ray`, `flat_zoom`, `flat_pan`; `view3dLayout` is relayed
+by main to the editor). Shaded (2026-11-29): `lit_from` is Lighting.tsx — ambient + hemisphere (`Lights.m.y / .z`, from the
 editor's Environment toggle) × diffuse / π, the heads through the same MeshStandard BRDF as Rendered; the background
 #0d0d0d; the heads MoverBodies' base / yoke / barrel (`house_insts`, the body sent by engineView, turned by pan / tilt
 every frame). The housing pipelines share `mesh_pl` — a layout with empty groups gave them another DX12 root slot for
