@@ -9625,19 +9625,27 @@ check(
   'The editor\'s HAP preview from the engine (engine preview.rs, main enginePreview.ts, plugins/hap enginePreview.ts): ' +
   'the editor\'s picture of a film also feeds the app\'s own LED sampling and the projector windows it keeps — so previews ' +
   'are asked for ONLY while the engine owns the wire (or the output is off) and every projector output (previewBlocker). ' +
-  'A slot is freed only once the editor REPLACED the frame it showed (never while on screen); a frame is announced only ' +
-  'after its GPU work (on_submitted_work_done); every imported texture released on settle and every VideoFrame closed ' +
+  'The texture main imports is the Spout addon kind — D3D11 with a KEYED MUTEX, written only under key 0 (bare D3D12 ' +
+  'textures killed the Chromium GPU process 1–3 times a run); copied only after its D3D12 draw is done (on_submitted_work_done); ' +
+  'every imported texture released on settle and every VideoFrame closed ' +
   '(a leak per frame exhausts the GPU process — the Spout lesson); the player\'s clock runs on (the engine follows it).',
   () => {
     const problems = [];
     const H = read('src/main/engineHost.ts'), M = read('src/main/enginePreview.ts'), E = read('engine/artlux-engine/src/preview.rs');
-    const R = read('plugins/hap/src/enginePreview.ts'), P = read('plugins/hap/src/hapPlayer.ts');
+    const R = read('packages/sdk/src/renderer.ts'), P = read('plugins/hap/src/hapPlayer.ts');
     if (!/if \(!owns && doc\.outputEnabled !== false\) return 'the app keeps the wire';/.test(H) || !/if \(ids\.some\(\(id\) => !projOwns\?\.ids\.has\(id\)\)\) return 'the app keeps a projector output';/.test(H)) problems.push('previews are no longer held off while the app keeps the wire or a projector output');
     if (!/enginePreview\.refresh\(status\.state === 'up' && !!child, previewBlocker\(\)\)/.test(H)) problems.push('previews are turned on without previewBlocker');
-    if (!/if \(r\.shown !== null && r\.shown !== slot\) free\(rid, r\.shown\);/.test(M)) problems.push('a slot is freed before the editor replaced the frame shown from it');
+    // The texture main imports is SPOUT'S KIND (a keyed mutex — Chromium syncs on key 0): bare D3D12 textures killed the
+    // GPU process 1–3 times a run. The engine writes only under the key, flushed before it goes back.
+    if (!/D3D11_RESOURCE_MISC_SHARED_NTHANDLE\.0 \| D3D11_RESOURCE_MISC_SHARED_KEYEDMUTEX\.0/.test(E) || !/mutex\.AcquireSync\(MUTEX_KEY, ACQUIRE_MS\)/.test(E) || !/ctx\.CopyResource\(&r\.dest, &r\.mids11\[i\]\);[\s\S]{0,200}?ctx\.Flush\(\);\s*let _ = mutex\.ReleaseSync\(MUTEX_KEY\);/.test(E)) problems.push('the preview texture is no longer a keyed-mutex texture written under its key (Chromium\'s GPU process dies without it)');
     if (!/\.finally\(\(\) => \{ try \{ sent\.release\(\); \}/.test(M)) problems.push('the imported preview texture is not released on settle');
-    if (!/gpu\.queue\.on_submitted_work_done\(move \|\| say\(serde_json::json!\(\{ "type": "preview"/.test(E)) problems.push('a preview is announced before its GPU work is done');
+    if (!/gpu\.queue\.on_submitted_work_done\(move \|\| flag\.store\(at, Ordering::Release\)\);/.test(E) || !/r\.done\[i\]\.load\(Ordering::Acquire\) == r\.pending\[i\]/.test(E)) problems.push('a preview is copied before its D3D12 draw is done');
     if (!/finally \{\s*try \{ frame\.close\(\); \}/.test(R)) problems.push('the renderer no longer closes every preview frame');
+    // One channel name on both sides (the SDK cannot import shared/protocol).
+    const ch = (t) => (t.match(/export const ENGINE_PREVIEW_CHANNEL = '([^']+)';/) || [])[1];
+    if (!ch(R) || ch(R) !== ch(read('shared/protocol.ts'))) problems.push('the SDK\'s preview channel differs from shared/protocol\'s');
+    // MP4: a preview canvas is never JUDGED (the kept verdict answers) — or the engine drops the film it previews.
+    if (!/const own = frame === undefined \|\| \(typeof frame === 'object' && frame !== null && typeof \(frame as VideoFrame\)\.format !== 'undefined'\);/.test(read('plugins/mp4/src/mp4Codec.ts'))) problems.push('the MP4 verdict judges a preview canvas again (an on / off oscillation)');
     // The clock is computed BEFORE the preview short-cut (the engine follows it).
     const tick = (P.split('function tick(')[1] || '').split('\n}')[0];
     if (!(tick.indexOf('clock = (now - clockOriginMs) / 1000') >= 0 && tick.indexOf('clock = (now - clockOriginMs) / 1000') < tick.indexOf('enginePreview.fresh(path)'))) problems.push('the player\'s clock no longer runs ahead of the preview short-cut');

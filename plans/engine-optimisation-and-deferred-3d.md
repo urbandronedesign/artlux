@@ -758,7 +758,19 @@ E6h hold and the stall watchdog still pass (`test:engine-hold` phases incl. S).
   the output is off) and every projector output, so nothing the app draws can show a preview; back to decoding 400 ms
   after the last frame. Slots freed only once the editor replaced the frame shown from them; main's handle copies
   closed by the engine after main's `previewForget`. `test:engine-preview` (4K HAP Q): the app **146 → 27 %** of a core,
-  the Stage the same film. `ARTLUX_ENGINE_PREVIEW=0` off.
+  the Stage the same film. `ARTLUX_ENGINE_PREVIEW=0` off. **MP4 too** (owner: "same for mp4"): the rings carry the codec,
+  the receiver moved into the SDK (`createEnginePreviews(kind)`, one copy for both plugins), and an MP4's colour verdict
+  is kept per file so a preview canvas is never judged (judging it said "no decoded frame yet": the engine would drop
+  the film it previews — an on / off oscillation). `test:engine-preview --mp4` (4K H.264): the GPU's video decoder
+  **17.5 → 5.4 %** (the engine's decode alone), the editor 26 → 16 % of a core. **Found and fixed the same day — the first version
+  (`6e38a84`, pushed) KILLED CHROMIUM'S GPU PROCESS:** it shared the engine's own D3D12 textures (NT handle, no keyed
+  mutex) in a ring freed from main; it imported and showed, and the GPU process exited (exit_code=34) 1–3 times in EVERY
+  preview run within seconds (never with previews off) — the Stage went dark, the app's "CPU saving" was partly a dead
+  process. More slots and a later free changed nothing. Now the texture main imports is the Spout addon's kind: a D3D11
+  texture with a KEYED MUTEX per film; the frame is drawn on D3D12 into one of two shared intermediates and, once that
+  work is done, a D3D11 device on the engine's adapter takes key 0, copies, flushes, releases (Dawn reads under key 0).
+  3 runs + a 3-minute soak (film playing throughout, 23–31 % vs 142–156 % of a core): 0 GPU-process exits;
+  `test:engine-preview` now fails on any. (The soak also found the test project's 60 s timeline stopping the film.)
 - **The editor's own WebGL 3D view while the engine's 3D window is open** (D0 bench, 2026-11-27: 52–63 % of a core
   and most of the machine's GPU load with 100 heads, against the engine's 1–10 %) — it keeps drawing the same rig
   behind the engine window. An app-side change (pause it while the engine's window shows the scene). Listed so it is

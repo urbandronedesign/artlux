@@ -1,11 +1,11 @@
 // THE EDITOR'S PREVIEW OF THE ENGINE'S FILMS, main half (engine half: engine/artlux-engine/src/preview.rs — the
-// protocol is written out there; renderer half: plugins/hap/src/enginePreview.ts).
+// protocol is written out there; renderer half: the SDK's createEnginePreviews, in plugins/hap and plugins/mp4).
 //
-// While the engine draws the show, the editor decoded every HAP film a second time only to show it on its Stage: ~300 %
-// of a core for a 4K HAP Q scene (the H4K soak), against a few percent for the engine's own decode. The engine already
-// has each frame on the GPU, so it shrinks it (≤ PREVIEW_MAX on its longer side) into a small ring of shareable
-// textures; this module imports each frame as an Electron shared texture and relays it to the editor window over the
-// preload's shared-texture relay — the Spout plugin's road — and the editor stops decoding that film while they come.
+// While the engine draws the show, the editor decoded every HAP / MP4 film a second time only to show it on its Stage:
+// ~300 % of a core for a 4K HAP Q scene (the H4K soak). The engine already has each frame on the GPU, so it shrinks it
+// (≤ PREVIEW_MAX on its longer side) into a keyed-mutex D3D11 texture per film — the Spout addon's kind; this module
+// imports it per frame as an Electron shared texture and relays it to the editor window over the preload's
+// shared-texture relay — the Spout plugin's road — and the editor stops decoding that film while they come.
 //
 // WHEN (`wanted`): only while nothing the APP draws could show a preview — the engine owns the wire (or the output is
 // off) AND every projector output. The editor's picture of a film also feeds the app's own LED sampling and the
@@ -13,18 +13,18 @@
 // the engine refusing a document, an output it could not open, the engine dying — turns previews off, and the editor
 // is decoding again within its freshness window (enginePreview.ts FRESH_MS).
 //
-// SLOTS: the engine draws into a slot only while it is free, and a slot is freed here only once the editor has
-// REPLACED the frame it showed from it (the next frame of that ring was delivered) — never while it is on screen.
-// HANDLES: the engine duplicated each slot's handle into THIS process and closes them itself after `previewForget`
-// (Node cannot close a handle); a handle is never imported after its ring's `previewGone`.
+// SYNC is the texture's KEYED MUTEX (key 0): the engine takes it to write a frame, Chromium to read one — nothing to
+// free here. (A first version shared bare D3D12 textures in a ring freed from here: Chromium's GPU process died 1–3
+// times a run — preview.rs has the account.)
+// HANDLES: the engine duplicated each film's handle into THIS process and closes it itself after `previewForget`
+// (Node cannot close a handle); a handle is never imported after its film's `previewGone`.
 import { BrowserWindow, sharedTexture } from 'electron';
 import { ENGINE_PREVIEW_CHANNEL } from '../../shared/protocol';
 import * as logger from './logger';
 
 /** The preview's longer side, in pixels — the Stage shows a film at a fraction of a 4K monitor. */
 export const PREVIEW_MAX = 1024;
-
-interface Ring { path: string; w: number; h: number; handles: Buffer[]; shown: number | null }
+interface Ring { path: string; kind: string; w: number; h: number; handles: Buffer[] }
 const rings = new Map<number, Ring>();
 let on = false;
 let write: (line: string) => void = () => { /* not attached */ };
@@ -77,7 +77,7 @@ export function message(m: Record<string, unknown>): boolean {
     case 'previewSlots': {
       const rid = Number(m.rid);
       const handles = Array.isArray(m.handles) ? (m.handles as unknown[]).map((h) => { const b = Buffer.alloc(8); b.writeBigUInt64LE(BigInt(String(h))); return b; }) : [];
-      rings.set(rid, { path: String(m.path ?? ''), w: Number(m.w), h: Number(m.h), handles, shown: null });
+      rings.set(rid, { path: String(m.path ?? ''), kind: String(m.kind ?? 'hap'), w: Number(m.w), h: Number(m.h), handles });
       return true;
     }
     case 'previewGone': {
@@ -94,35 +94,28 @@ export function message(m: Record<string, unknown>): boolean {
   }
 }
 
-function free(rid: number, slot: number): void { write(JSON.stringify({ type: 'previewFree', rid, slot })); }
-
 function deliver(rid: number, slot: number, idx: number): void {
   const r = rings.get(rid);
   const handle = r?.handles[slot];
   if (!r || !handle) return;   // a ring already gone: the engine forgets it on our previewForget
   const win = on ? editor() : null;
-  if (!win) { free(rid, slot); return; }
+  if (!win) return;
   let imported: Electron.SharedTextureImported | null = null;
   try {
     const frame = win.webContents.mainFrame;
-    if (!frame) { free(rid, slot); return; }
+    if (!frame) return;
     void frame.url;   // a disposed frame throws here rather than inside the send (see the Spout plugin's deliver)
     imported = sharedTexture.importSharedTexture({
       textureInfo: { pixelFormat: 'bgra', codedSize: { width: r.w, height: r.h }, visibleRect: { x: 0, y: 0, width: r.w, height: r.h }, handle: { ntHandle: handle } },
     });
     const sent = imported;
-    sharedTexture.sendSharedTexture({ frame, importedSharedTexture: sent }, ENGINE_PREVIEW_CHANNEL, { path: r.path, idx, w: r.w, h: r.h })
-      .then(() => {
-        // The editor now shows THIS slot: the one it showed before is free to draw into again.
-        if (r.shown !== null && r.shown !== slot) free(rid, r.shown);
-        r.shown = slot;
-        if (++delivered === 1) console.log(`[engine] preview: first frame delivered — ${r.path} at ${r.w}×${r.h}`);
-      }, () => free(rid, slot))
+    sharedTexture.sendSharedTexture({ frame, importedSharedTexture: sent }, ENGINE_PREVIEW_CHANNEL, { path: r.path, kind: r.kind, idx, w: r.w, h: r.h })
+      .then(() => { if (++delivered === 1) console.log(`[engine] preview: first frame delivered — ${r.path} at ${r.w}×${r.h}`); },
+        () => { /* a dropped frame — the next one follows */ })
       // Our reference released on settle — never earlier (a send in flight), never forgotten (a leak per frame).
       .finally(() => { try { sent.release(); } catch { /* already gone */ } });
   } catch (e) {
     try { imported?.release(); } catch { /* already gone */ }
-    free(rid, slot);
     // A frame disposed mid-teardown is not a refusal (the window is closing); anything else turns previews off.
     if (/disposed|destroyed/i.test((e as Error)?.message ?? '')) return;
     if (!warned) { warned = true; console.warn('[engine] preview import failed — the editor decodes its films itself:', (e as Error)?.message ?? e); logger.log('warn', 'engine', 'preview-import-failed', { detail: String((e as Error)?.message ?? e) }); }

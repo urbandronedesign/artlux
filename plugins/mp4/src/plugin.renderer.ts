@@ -3,12 +3,15 @@
 
 import type { RendererPlugin, RendererPluginContext, VideoCodecContribution } from '@artlux/sdk/renderer';
 import { mp4Codec } from './mp4Codec';
+import * as enginePreview from './enginePreview';
 
 export const plugin: RendererPlugin = {
   manifest: { id: 'mp4', name: 'MP4 (WebCodecs)', version: '0.0.0' },
 
   activate(ctx: RendererPluginContext): void {
     ctx.videoCodecs.register(mp4Codec as VideoCodecContribution);
+    // The native engine's previews of the films it draws (main enginePreview.ts) — the editor stops decoding them.
+    enginePreview.listen();
     // The "Video" Preferences section (the GPU-decode toggle) is the UI half's (ui.ts), so Preferences
     // shows it in any window.
   },

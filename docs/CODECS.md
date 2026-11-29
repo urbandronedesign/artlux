@@ -72,18 +72,21 @@ the open-time check: the ring remembers failed indices and gives up on a file af
 
 ### With the native engine, the editor shows the engine's frame instead of decoding
 
-When the native engine draws the show (Windows), it already decodes every HAP film for the LEDs and the projectors.
-The editor used to decode each one a second time, at full size, only to show it on the Stage — about three CPU cores
-for a 4K HAP Q film. Now the engine sends the editor a **preview** of each new frame (at most 1024 pixels on its longer
-side) and the editor shows that instead of decoding the file.
+When the native engine draws the show (Windows), it already decodes every HAP and MP4 film for the LEDs and the
+projectors. The editor used to decode each one a second time, at full size, only to show it on the Stage — about three
+CPU cores for a 4K HAP Q film, and a second session on the graphics card's video decoder for an MP4. Now the engine
+sends the editor a **preview** of each new frame (at most 1024 pixels on its longer side) and the editor shows that
+instead of decoding the file. (The same applies to MP4 — see the MP4 section.)
 
 - **Only while nothing the app draws itself could show the preview:** the engine owns the LED output (or the output is
   off) and every projector output. If the app keeps the LEDs or a projector output — the engine refused the show, an
   output it could not open, the engine restarting — the editor decodes at full size again within half a second.
 - **What you see:** the same film on the Stage, a little softer when you zoom right in. The output is unaffected — it
   comes from the engine's own full-size frame.
-- **Measured** (one 4K HAP Q film, the engine owning the wire): the editor's processes 146 % → 27 % of a core.
-- `ARTLUX_ENGINE_PREVIEW=0` turns it off (the editor decodes, as before). Checked by `test:engine-preview`.
+- **Measured** (one 4K film, the engine owning the wire): HAP Q — the editor's processes 146 % → 27 % of a core;
+  H.264 MP4 — the graphics card's video decoder 17.5 % → 5.4 % (the engine's decode alone), the editor 26 % → 16 %.
+- `ARTLUX_ENGINE_PREVIEW=0` turns it off (the editor decodes, as before). Checked by `test:engine-preview` (HAP) and
+  `test:engine-preview --mp4 <film>`.
 
 ### One decode serves every window
 
@@ -147,6 +150,9 @@ visible before it was understood: measured codec residency climbed **past the si
 pool**, which is only possible if one file is resident several times over.
 
 ## MP4 / WebCodecs (`@artlux/plugin-mp4`)
+
+> With the native engine drawing the show, the editor shows the engine's preview of an MP4 instead of decoding it — as
+> for HAP (see "With the native engine, the editor shows the engine's frame instead of decoding" above).
 
 Frame-accurate `.mp4` decode via the browser **WebCodecs** API + `mp4box` demux — an alternative to the
 default `<video>` element.

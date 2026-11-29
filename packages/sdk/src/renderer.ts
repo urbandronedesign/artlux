@@ -1578,3 +1578,83 @@ export function useDraggable(opts?: {
     handleProps: { onPointerDown, onDoubleClick },
   };
 }
+
+// ─── THE NATIVE ENGINE'S PREVIEW OF A FILM ─────────────────────────────────────────────────────────────────────
+// While the native engine draws the show it sends the editor each new frame of every HAP / MP4 film it draws, shrunk to
+// at most 1024 pixels on its longer side, as a GPU texture over the preload's shared-texture relay (engine preview.rs,
+// main enginePreview.ts — the protocol and WHEN are written out there). A codec that gets a FRESH preview of a file
+// shows it instead of decoding the file itself (the HAP one cost ~300 % of a core for a 4K HAP Q scene; an MP4 one a
+// second decoder session per film). FRESHNESS is the switch back: frames stop whenever the app draws something a
+// preview could reach (its LEDs, a projector window it keeps) or the engine dies, and after FRESH_MS the codec decodes
+// again — no message has to arrive for that.
+//
+// ⚠ EVERY FRAME IS CLOSED AT ONCE: it is copied into the file's own canvas (a GPU copy at preview size), which is what
+// consumers keep — a canvas, as a decoder gives them — and the engine's slot is free again.
+
+/** The relay channel the engine's previews arrive on (shared/protocol.ts ENGINE_PREVIEW_CHANNEL — the same string). */
+export const ENGINE_PREVIEW_CHANNEL = 'engine-preview';
+
+export interface EnginePreview {
+  canvas: OffscreenCanvas | HTMLCanvasElement;
+  /** The frame the engine drew: a HAP frame's index, an MP4 frame's absolute presentation time in µs. */
+  idx: number;
+  /** Bumps with every new frame drawn into `canvas`. */
+  gen: number;
+  at: number;
+}
+
+export interface EnginePreviews {
+  /** The engine's current preview of `path`, or null when none came within `freshMs` — then decode it yourself. */
+  fresh(path: string): EnginePreview | null;
+  /** A file no longer played: its canvas goes. */
+  forget(path: string): void;
+  readonly freshMs: number;
+}
+
+/** The receiver for one codec's films (`kind`: the engine's "hap" / "mp4"). Idempotent per kind. */
+export function createEnginePreviews(kind: string, freshMs = 400): EnginePreviews {
+  const byPath = new Map<string, EnginePreview & { ctx: OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D }>();
+  let shown = 0;
+  const canvasOf = (w: number, h: number): OffscreenCanvas | HTMLCanvasElement => {
+    if (typeof OffscreenCanvas !== 'undefined') return new OffscreenCanvas(w, h);
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    return c;
+  };
+  const onMessage = (e: MessageEvent): void => {
+    const d = e.data as { kind?: string; channel?: string; meta?: { path?: string; kind?: string; idx?: number; w?: number; h?: number }; frame?: VideoFrame };
+    if (d?.kind !== 'artlux:shared-texture' || d.channel !== ENGINE_PREVIEW_CHANNEL || !d.frame) return;
+    const frame = d.frame;
+    // Another codec's film: not ours to draw — and not ours to close either (its own receiver closes it).
+    if ((d.meta?.kind ?? 'hap') !== kind) return;
+    try {
+      const path = d.meta?.path;
+      const w = d.meta?.w ?? frame.displayWidth, h = d.meta?.h ?? frame.displayHeight;
+      if (!path || !(w > 0) || !(h > 0)) return;
+      let p = byPath.get(path);
+      if (!p || p.canvas.width !== w || p.canvas.height !== h) {
+        const canvas = canvasOf(w, h);
+        const ctx = canvas.getContext('2d') as OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D | null;
+        if (!ctx) return;
+        p = { canvas, ctx, idx: -1, gen: p?.gen ?? 0, at: 0 };
+        byPath.set(path, p);
+      }
+      p.ctx.clearRect(0, 0, w, h);
+      p.ctx.drawImage(frame, 0, 0, w, h);
+      p.idx = d.meta?.idx ?? p.idx;
+      p.gen++;
+      p.at = performance.now();
+      if (++shown === 1) console.log(`[${kind}] showing the engine's preview of ${path} (${w}×${h}) — not decoding it here`);
+    } catch {
+      /* a frame we could not draw is a dropped frame — the next one, or the decoder after freshMs, follows */
+    } finally {
+      try { frame.close(); } catch { /* already closed */ }
+    }
+  };
+  if (typeof window !== 'undefined') window.addEventListener('message', onMessage);
+  return {
+    fresh: (path) => { const p = byPath.get(path); return p && performance.now() - p.at < freshMs ? p : null; },
+    forget: (path) => { byPath.delete(path); },
+    freshMs,
+  };
+}

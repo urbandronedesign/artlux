@@ -1,6 +1,7 @@
 import type { VideoCodecContribution } from '@artlux/sdk/renderer';
 import type { NativeSource } from '@artlux/sdk/renderer';
 import * as dec from './mp4Decoder';
+import * as enginePreview from './enginePreview';
 
 // SDK v2 (E6d) — WHAT THE NATIVE ENGINE DRAWS FOR AN MP4 (it was core's, contentSource.mp4NativeSource). The engine
 // decodes the file itself (mf.rs — the same pictures, test:mp4-parity) and converts it as Chromium does, for what was
@@ -13,13 +14,17 @@ import * as dec from './mp4Decoder';
 // against 6–8 % app-only, four films). A file's colour space does not change; its first decoded frame decides.
 const verdicts = new Map<string, NativeSource>();
 function mp4NativeSource(path: string, frame?: unknown): NativeSource {
-  if (frame === undefined) {
+  // A frame that is NOT the app's own decoded VideoFrame — the engine's PREVIEW of the film (a canvas, enginePreview.ts)
+  // — cannot be judged: the file's kept verdict answers. Judging it would say "no decoded frame yet", the engine would
+  // drop the film, its previews would stop, the app would decode again and judge it fine: an oscillation.
+  const own = frame === undefined || (typeof frame === 'object' && frame !== null && typeof (frame as VideoFrame).format !== 'undefined');
+  if (frame === undefined || !own) {
     const v = verdicts.get(path);
     if (v) return v;
   }
-  const r = judge(path, frame);
+  const r = judge(path, own ? frame : undefined);
   // Only a FINAL answer is kept: "no decoded frame yet" / "duration not known yet" are asked again.
-  if (frame === undefined && !/yet$/.test('why' in r ? r.why : '')) verdicts.set(path, r);
+  if (!/yet$/.test('why' in r ? r.why : '')) verdicts.set(path, r);
   return r;
 }
 function judge(path: string, frame?: unknown): NativeSource {
@@ -45,6 +50,8 @@ function judge(path: string, frame?: unknown): NativeSource {
 // safe; without it an unsupported profile demuxed fine and then produced no frames at all.
 
 let enabled = false; // until the setting is pushed on boot — see App's mp4SetEnabled effect
+// The layers showing the engine's preview this frame, and its frame time (their generation) — enginePreview.ts.
+const layerPreview = new Map<string, number>();
 export function setEnabled(on: boolean): void { enabled = on; }
 
 // Surface playback clock (free-running; paused via setPlaying) — mirrors hapPlayer's monotonic clock.
@@ -79,22 +86,31 @@ export const mp4Codec: VideoCodecContribution = {
     surfaces.add(path); ensureRaf();
     return true;
   },
-  surfaceFrame: (path) => dec.frame(path, clock),
+  // The native engine draws this film and sends the editor its frame (enginePreview.ts): show THAT and decode nothing —
+  // the decoder is not asked, so it does not advance (the clock above still runs; the engine follows it).
+  surfaceFrame: (path) => enginePreview.fresh(path)?.canvas ?? dec.frame(path, clock),
   // The decoded frame's own timestamp — changes only when the decoder actually advanced. Consumers
   // that pay per frame (the 3D texture upload, the projector pump's createImageBitmap) skip repeats
-  // on it; see mp4Decoder.generation.
-  surfaceGeneration: (path) => dec.generation(path),
+  // on it; see mp4Decoder.generation. A preview's is the engine's frame time (µs), new with each frame it sends.
+  surfaceGeneration: (path) => { const pv = enginePreview.fresh(path); return pv ? pv.idx : dec.generation(path); },
   // E6i: the free-running surface clock the native engine follows (it picks the frame itself — mf.rs frame_at).
   surfaceClockUs: (path) => (surfaces.has(path) ? Math.round(clock * 1e6) : undefined),
   // E6j: the same clock with no surface playing — where a film of the NEXT scene will be when it appears.
   clockUs: () => Math.round(clock * 1e6),
-  closeSurface: (path) => { surfaces.delete(path); verdicts.delete(path); dec.close(path); },
+  closeSurface: (path) => { surfaces.delete(path); verdicts.delete(path); enginePreview.forget(path); dec.close(path); },
 
   // Timeline layer: playhead-exact, on a DEDICATED per-layer decoder (keyed by layerKey) so a scrub
   // seeks frame-exactly without disturbing the playing surface's decoder, and layers scrub independently.
-  layerFrame: (layerKey, path, clipTimeSec) => dec.layerFrame(layerKey, path, clipTimeSec),
-  releaseLayer: (layerKey) => dec.releaseLayer(layerKey),
-  layerGeneration: (layerKey) => dec.layerGeneration(layerKey),
+  // The engine's preview of the file stands in when it is the frame this layer wants (its time within ~2 frames of the
+  // clip time — the engine picks a clip's frame from the playhead itself); else the layer decodes, as before.
+  layerFrame: (layerKey, path, clipTimeSec) => {
+    const pv = enginePreview.fresh(path);
+    if (pv && Math.abs(pv.idx / 1e6 - clipTimeSec) <= 0.08) { layerPreview.set(layerKey, pv.idx); return pv.canvas; }
+    layerPreview.delete(layerKey);
+    return dec.layerFrame(layerKey, path, clipTimeSec);
+  },
+  releaseLayer: (layerKey) => { layerPreview.delete(layerKey); dec.releaseLayer(layerKey); },
+  layerGeneration: (layerKey) => layerPreview.get(layerKey) ?? dec.layerGeneration(layerKey),
 
   setPlaying: (p) => { if (p === playing) return; playing = p; if (p) clockOriginMs = performance.now() - clock * 1000; },
   // Holds the file's shared PARSE, not a decoder: it used to open a SURFACE decoder (a full copy of the

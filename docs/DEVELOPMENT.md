@@ -236,11 +236,14 @@ strength uniform) and the engine (`post.rs` `finish(.., glow)`; 0 skips the bloo
 a line light after the heads (`line_light`: integrated 1 / r²), × `scene3D.ledLights`; `ARTLUX_VIEW3D_LED_LIGHTS=0`
 turns them off. `node scripts/test-engine-led-light.cjs --packaged <exe>`.
 
-**The editor's film preview from the engine** (engine `preview.rs`, main `enginePreview.ts`, `plugins/hap/src/enginePreview.ts`;
-protocol in preview.rs): while the engine owns the wire (or the output is off) and every projector output, it shrinks each
-HAP film's new frame (≤ 1024 px) into a ring of 3 shareable BGRA textures, main relays each as an Electron shared texture
-on the `engine-preview` channel, and the HAP player / layers show it instead of decoding (back to decoding 400 ms after the
-last one). `ARTLUX_ENGINE_PREVIEW=0` turns it off. `node scripts/test-engine-preview.cjs --packaged <exe> --hap <4K HAP .mov>`. `node scripts/test-engine-projector-light.cjs --packaged <exe>`. The window opens HIDDEN and is shown by its first presented frame (a 2 s
+**The editor's film preview from the engine** (engine `preview.rs`, main `enginePreview.ts`, the SDK's
+`createEnginePreviews` used by `plugins/hap` and `plugins/mp4`; protocol in preview.rs): while the engine owns the wire (or
+the output is off) and every projector output, it shrinks each HAP / MP4 film's new frame (≤ 1024 px) on D3D12 and copies it, under the
+texture's KEYED MUTEX, into a D3D11 texture per film tagged with the codec (the Spout addon's kind — bare D3D12 textures
+killed Chromium's GPU process), main relays each as an Electron shared texture on the `engine-preview`
+channel, and that codec's surface player / layers show it instead of decoding (back to decoding 400 ms after the last
+one). An MP4's colour verdict is kept per file, so a preview canvas is never judged. `ARTLUX_ENGINE_PREVIEW=0` turns it
+off. `node scripts/test-engine-preview.cjs --packaged <exe> [--hap <4K HAP .mov> | --mp4 <4K .mp4>]`. `node scripts/test-engine-projector-light.cjs --packaged <exe>`. The window opens HIDDEN and is shown by its first presented frame (a 2 s
 backstop in `outputs.rs` about_to_wait) — shown at once it was white until that frame.
 Diagnostics: `ARTLUX_VIEW3D_SHADOWS=0` lights the spots without shadow maps (what shadows cost — the plan's 📏
 note); `ARTLUX_VIEW3D_BEAMS=0` draws no haze volumes (the floor's light alone); `ARTLUX_VIEW3D_GB=clusters` shows

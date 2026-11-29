@@ -72,7 +72,7 @@ pub fn send(name: &str, run_for: Option<Duration>) -> Result<(), String> {
 }
 
 /// A D3D11 device on the adapter the engine's D3D12 device runs on (a shared texture opens only there).
-fn d3d11_on_engine_adapter(gpu: &Gpu) -> Result<(ID3D11Device, ID3D11DeviceContext), String> {
+pub(crate) fn d3d11_on_engine_adapter(gpu: &Gpu) -> Result<(ID3D11Device, ID3D11DeviceContext), String> {
     let luid = {
         let hal = unsafe { gpu.device.as_hal::<wgpu::hal::api::Dx12>() }.ok_or("the engine device is not D3D12")?;
         unsafe { hal.raw_device().GetAdapterLuid() }

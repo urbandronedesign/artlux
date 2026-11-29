@@ -563,15 +563,15 @@ impl Runtime {
     }
 
     /// E1f-3: publish the projected surfaces' pictures and each output's settings for this tick.
-    /// The editor's previews (preview.rs): every HAP film drawn this tick — a surface's or a timeline clip's — once per
-    /// file, at the frame drawn (the `gens` key: index << 2 | 1).
+    /// The editor's previews (preview.rs): every HAP or MP4 film drawn this tick — a surface's or a timeline clip's — once
+    /// per file, at the frame drawn (the `gens` key >> 2: a HAP frame's index, an MP4 frame's absolute time in µs).
     #[cfg(windows)]
     fn publish_previews(&mut self, doc: &Doc) {
-        let mut films: Vec<(String, u64, &Picture)> = Vec::new();
+        let mut films: Vec<(String, &'static str, u64, &Picture)> = Vec::new();
         for (sid, src) in &doc.sources {
-            let Source::Hap(p) = src else { continue };
+            let (p, kind) = match src { Source::Hap(p) => (p, "hap"), Source::Mp4(p, _) => (p, "mp4"), _ => continue };
             if films.iter().any(|f| &f.0 == p) { continue; }
-            if let (Some(pic), Some(g)) = (self.pictures.get(sid), self.gens.get(sid)) { films.push((p.clone(), g >> 2, pic)); }
+            if let (Some(pic), Some(g)) = (self.pictures.get(sid), self.gens.get(sid)) { films.push((p.clone(), kind, g >> 2, pic)); }
         }
         self.previews.publish(&self.gpu, &films);
     }

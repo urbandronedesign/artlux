@@ -1,52 +1,85 @@
 //! THE EDITOR'S PREVIEW OF THE ENGINE'S FILMS (plans/engine-optimisation-and-deferred-3d.md "What is NOT in this plan":
-//! the editor's own 4K HAP preview decode — ~300 % of a core in a HAP Q scene of the H4K soak).
+//! the editor's own 4K HAP preview decode — ~300 % of a core in a HAP Q scene of the H4K soak; MP4 too, on the owner's
+//! ask: its WebCodecs decode is on the GPU, but a second decoder per film is a second session on the video engine).
 //!
-//! While the engine draws the show, the editor still decoded every HAP film itself, at full size, only to show it on
-//! its Stage: the main process read and unpacked each frame, copied it across IPC to the renderer (~8 MB a 4K HAP Q
-//! frame), and the renderer uploaded it. The engine already has that frame on the GPU. So the engine hands the editor
-//! a PREVIEW of it — the frame shrunk to at most `max` pixels on its longer side, into a texture main can import —
-//! and the editor stops decoding that film while previews keep coming (plugins/hap enginePreview.ts).
+//! While the engine draws the show, the editor still decoded every film itself, at full size, only to show it on its
+//! Stage. The engine already has that frame on the GPU. So the engine hands the editor a PREVIEW of it — the frame
+//! shrunk to at most `max` pixels on its longer side, into a texture main can import — and the editor stops decoding
+//! that film while previews keep coming (the SDK's createEnginePreviews, used by plugins/hap and plugins/mp4).
 //!
-//! Main decides WHEN (engineHost.ts `previewWanted`): only while nothing the APP draws could show the preview — the
+//! Main decides WHEN (engineHost.ts `previewBlocker`): only while nothing the APP draws could show the preview — the
 //! engine owns the wire (or the output is off) and every projector output — because the editor's picture of a film
 //! also feeds the app's own LEDs and the projector windows it keeps, and those must stay full size.
 //!
+//! THE TEXTURE MAIN IMPORTS IS SPOUT'S KIND — A D3D11 TEXTURE WITH A KEYED MUTEX. The first version shared the engine's
+//! own D3D12 textures (share.rs slots: NT handle, no mutex) in a ring of three, freed once the editor had replaced the
+//! frame. It imported and showed fine — and Chromium's GPU process died 1–3 times in every run within seconds
+//! (exit_code=34, measured over six runs; never with the previews off); more slots and a later free changed nothing.
+//! Chromium (Dawn) synchronises an imported texture on its keyed mutex, key 0 — the Spout addon's protocol
+//! (native/spout-receiver/src/share.rs), an hour clean in the venue soak. So: the frame is drawn on D3D12 into one of two
+//! shared intermediates, and once that GPU work is DONE a D3D11 device on the engine's adapter (spout.rs
+//! `d3d11_on_engine_adapter`) takes the film's keyed mutex, copies it in, flushes, releases — then announces it.
+//!
 //! The protocol (newline-delimited JSON, as every message):
 //!   main → engine   {"type":"previewOn","pid":P,"max":M}   previews for main's process P; {"type":"previewOff"}
-//!   engine → main   {"type":"previewSlots","rid":R,"path":…,"w":W,"h":H,"handles":["0x…",…]}   a RING for a film:
-//!                   PREVIEW_SLOTS shareable BGRA textures, their handles duplicated INTO main's process
-//!   engine → main   {"type":"preview","rid":R,"slot":I,"idx":N}   slot I holds frame N of the film, its GPU work done
-//!   main → engine   {"type":"previewFree","rid":R,"slot":I}   the editor no longer shows slot I — reuse it
-//!   engine → main   {"type":"previewGone","rid":R}            the ring is dropped (the film left, previews off)
-//!   main → engine   {"type":"previewForget","rid":R}          main will import none of its handles again
-//! A slot is drawn into only while FREE, and main frees a slot only once the editor has REPLACED the frame it showed
-//! from it — so the engine never writes into a picture on screen (with three slots: one shown, one in flight, one to
-//! draw). The handles main holds are closed by the ENGINE (DuplicateHandle with DUPLICATE_CLOSE_SOURCE — Node cannot
-//! close a handle), and only after main's `previewForget`: closing on `previewGone` could close a handle main is
-//! still about to import from an earlier `preview`, and a reused handle value would import another object.
+//!   engine → main   {"type":"previewSlots","rid":R,"path":…,"kind":"hap"|"mp4","w":W,"h":H,"handles":["0x…"]}   a film's
+//!                   keyed-mutex texture, its handle duplicated INTO main's process
+//!   engine → main   {"type":"preview","rid":R,"slot":0,"idx":N}   it holds frame N (a HAP frame's index, an MP4 frame's
+//!                   absolute time in µs — runtime.rs `gens` >> 2), copied and released
+//!   engine → main   {"type":"previewGone","rid":R}            the film is dropped (it left, previews off)
+//!   main → engine   {"type":"previewForget","rid":R}          main will import its handle no more
+//! The handle main holds is closed by the ENGINE (DuplicateHandle with DUPLICATE_CLOSE_SOURCE — Node cannot close a
+//! handle), and only after main's `previewForget`: closing on `previewGone` could close a handle main is still about to
+//! import from an earlier `preview`, and a reused handle value would import another object.
 use crate::compose::Picture;
 use crate::Gpu;
 use std::collections::HashMap;
 use std::io::Write;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
+use windows::core::Interface;
+use windows::Win32::Foundation::{CloseHandle, HANDLE};
+use windows::Win32::Graphics::Direct3D11::*;
+use windows::Win32::Graphics::Dxgi::Common::{DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_SAMPLE_DESC};
+use windows::Win32::Graphics::Dxgi::{IDXGIKeyedMutex, IDXGIResource1};
 
-/// Slots per film: one the editor shows, one on its way, one to draw into.
-pub const PREVIEW_SLOTS: usize = 3;
+/// The D3D12 intermediates a film's frames are drawn into, in turn — one copied while the next is drawn.
+const MIDS: usize = 2;
+/// The keyed mutex's key (Dawn's, with no fence handle — the Spout addon's MUTEX_KEY).
+const MUTEX_KEY: u64 = 0;
+/// How long the render thread waits for the editor to let go of the texture before trying again next tick.
+const ACQUIRE_MS: u32 = 4;
+const DXGI_SHARED_RESOURCE_READ: u32 = 0x8000_0000;
+const DXGI_SHARED_RESOURCE_WRITE: u32 = 0x0000_0001;
+/// No frame waiting in an intermediate.
+const NONE: u64 = u64::MAX;
 
 struct Ring {
     path: String,
+    /// The codec ("hap" / "mp4"): which of the editor's players takes the frames.
+    kind: &'static str,
     w: u32,
     h: u32,
-    slots: Vec<crate::share::Slot>,
-    /// The slot handles' values in MAIN's process (closed there by `forget`).
-    remote: Vec<u64>,
-    free: Vec<bool>,
+    /// The D3D12 intermediates (the engine draws them) and the same textures opened on the D3D11 device.
+    mids: Vec<crate::share::Slot>,
+    mids11: Vec<ID3D11Texture2D>,
+    /// Per intermediate: the frame drawn into it whose GPU work is DONE (set by on_submitted_work_done), NONE if none.
+    done: Vec<Arc<AtomicU64>>,
+    /// Per intermediate: the frame drawn into it, still on the GPU or not yet copied (NONE: free to draw).
+    pending: Vec<u64>,
     next: usize,
-    /// The frame last drawn into the ring (its index; u64::MAX none).
+    /// The keyed-mutex texture main imports, our handle to it, and that handle's value in MAIN's process.
+    dest: ID3D11Texture2D,
+    dest_local: HANDLE,
+    remote: u64,
+    /// The frame last drawn (its index / time; NONE none).
     drawn: u64,
-    /// Dropped: waiting for main's `previewForget` before its handles are closed.
+    /// Dropped: waiting for main's `previewForget` before its handle is closed.
     gone: bool,
-    /// The process `remote` lives in (kept per ring: a `previewOff` forgets the pid before main answers).
     pid: u32,
+}
+impl Drop for Ring {
+    fn drop(&mut self) { unsafe { let _ = CloseHandle(self.dest_local); } }
 }
 
 pub struct Previews {
@@ -55,13 +88,13 @@ pub struct Previews {
     rings: HashMap<u64, Ring>,
     next_rid: u64,
     pipe: Option<(wgpu::RenderPipeline, wgpu::BindGroupLayout, wgpu::Sampler)>,
+    d3d11: Option<(ID3D11Device, ID3D11DeviceContext)>,
     /// Films a ring could not be made for (a shared texture refused) — not tried again until previews restart.
     failed: std::collections::HashSet<String>,
-    shown: u64,
 }
 
 impl Default for Previews {
-    fn default() -> Self { Previews { pid: None, max: 1024, rings: HashMap::new(), next_rid: 1, pipe: None, failed: Default::default(), shown: 0 } }
+    fn default() -> Self { Previews { pid: None, max: 1024, rings: HashMap::new(), next_rid: 1, pipe: None, d3d11: None, failed: Default::default() } }
 }
 
 fn say(line: serde_json::Value) {
@@ -71,7 +104,7 @@ fn say(line: serde_json::Value) {
 
 /// Close a handle that lives in process `pid` (a duplicate we made there).
 fn close_remote(pid: u32, value: u64) {
-    use windows::Win32::Foundation::{CloseHandle, DuplicateHandle, DUPLICATE_CLOSE_SOURCE, HANDLE};
+    use windows::Win32::Foundation::{DuplicateHandle, DUPLICATE_CLOSE_SOURCE};
     use windows::Win32::System::Threading::{OpenProcess, PROCESS_DUP_HANDLE};
     unsafe {
         if let Ok(p) = OpenProcess(PROCESS_DUP_HANDLE, false, pid) {
@@ -81,8 +114,8 @@ fn close_remote(pid: u32, value: u64) {
     }
 }
 
-/// The frame shrunk into a slot: each output pixel the average of n × n bilinear taps over its footprint (a 4K frame
-/// into a 1024 preview is ~3.75 source pixels a side — one tap would alias), the picture's premultiplied colour
+/// The frame shrunk into an intermediate: each output pixel the average of n × n bilinear taps over its footprint (a 4K
+/// frame into a 1024 preview is ~3.75 source pixels a side — one tap would alias), the picture's premultiplied colour
 /// divided back to straight alpha (what a VideoFrame is drawn as).
 const BLIT_WGSL: &str = r#"
 @group(0) @binding(0) var src: texture_2d<f32>;
@@ -116,7 +149,7 @@ struct O { @builtin(position) pos: vec4<f32>, @location(0) uv: vec2<f32> };
 "#;
 
 impl Previews {
-    /// `previewOn` / `previewOff` / `previewFree` / `previewForget`.
+    /// `previewOn` / `previewOff` / `previewForget`.
     pub fn message(&mut self, m: &serde_json::Value) {
         match m["type"].as_str() {
             Some("previewOn") => {
@@ -127,14 +160,11 @@ impl Previews {
                 self.failed.clear();
             }
             Some("previewOff") => { self.drop_all(); self.pid = None; }
-            Some("previewFree") => {
-                if let (Some(r), Some(i)) = (m["rid"].as_u64().and_then(|r| self.rings.get_mut(&r)), m["slot"].as_u64()) {
-                    if let Some(f) = r.free.get_mut(i as usize) { *f = true; }
-                }
-            }
             Some("previewForget") => {
                 if let Some(rid) = m["rid"].as_u64() {
-                    if self.rings.get(&rid).is_some_and(|r| r.gone) { self.forget(rid); }
+                    if self.rings.get(&rid).is_some_and(|r| r.gone) {
+                        if let Some(r) = self.rings.remove(&rid) { close_remote(r.pid, r.remote); }
+                    }
                 }
             }
             _ => {}
@@ -144,14 +174,6 @@ impl Previews {
     /// Previews asked for (main has said where to send them).
     pub fn on(&self) -> bool { self.pid.is_some() }
 
-    fn forget(&mut self, rid: u64) {
-        if let Some(r) = self.rings.remove(&rid) {
-            for v in &r.remote { close_remote(r.pid, *v); }
-            drop(r);   // our own handles close with the slots
-        }
-    }
-
-    /// Every live ring announced gone (main answers each with `previewForget`).
     fn drop_all(&mut self) {
         let live: Vec<u64> = self.rings.iter().filter(|(_, r)| !r.gone).map(|(k, _)| *k).collect();
         for rid in live { self.gone(rid); }
@@ -163,34 +185,62 @@ impl Previews {
         }
     }
 
-    /// This tick's films: (path, frame index, picture) — each film once. A new frame of a film is shrunk into a free slot
-    /// of its ring and announced once the GPU has finished it; a film no longer drawn drops its ring.
-    pub fn publish(&mut self, gpu: &Gpu, films: &[(String, u64, &Picture)]) {
-        // Completed work announces itself (on_submitted_work_done) from inside a poll.
+    /// This tick's films: (path, codec, frame, picture) — each film once. A new frame is shrunk into a free intermediate;
+    /// an intermediate whose GPU work is done is copied into the film's keyed-mutex texture and announced; a film no
+    /// longer drawn drops its texture.
+    pub fn publish(&mut self, gpu: &Gpu, films: &[(String, &'static str, u64, &Picture)]) {
+        // Finished draws flag themselves (on_submitted_work_done) from inside a poll.
         let _ = gpu.device.poll(wgpu::PollType::Poll);
         let Some(pid) = self.pid else { return };
         let stale: Vec<u64> = self.rings.iter().filter(|(_, r)| !r.gone && !films.iter().any(|f| f.0 == r.path)).map(|(k, _)| *k).collect();
         for rid in stale { self.gone(rid); }
-        for (path, idx, pic) in films {
+        // 1. Copy what the GPU finished (the newest per film) into its keyed-mutex texture, and announce it.
+        if let Some((_, ctx)) = self.d3d11.as_ref() {
+            for (rid, r) in self.rings.iter_mut().filter(|(_, r)| !r.gone) {
+                let ready = (0..MIDS).filter(|&i| r.pending[i] != NONE && r.done[i].load(Ordering::Acquire) == r.pending[i]).max_by_key(|&i| r.pending[i]);
+                let Some(i) = ready else { continue };
+                let Ok(mutex) = r.dest.cast::<IDXGIKeyedMutex>() else { continue };
+                // The editor (Dawn) holds the key while it reads: skip this tick, never block the render thread.
+                if unsafe { mutex.AcquireSync(MUTEX_KEY, ACQUIRE_MS) }.is_err() { continue; }
+                unsafe {
+                    ctx.CopyResource(&r.dest, &r.mids11[i]);
+                    // Submitted before the key goes back: the mutex orders only work handed to the GPU.
+                    ctx.Flush();
+                    let _ = mutex.ReleaseSync(MUTEX_KEY);
+                }
+                let idx = r.pending[i];
+                // Every finished intermediate at or before this frame is free again (an older one is superseded).
+                for k in 0..MIDS { if r.pending[k] != NONE && r.done[k].load(Ordering::Acquire) == r.pending[k] && r.pending[k] <= idx { r.pending[k] = NONE; } }
+                say(serde_json::json!({ "type": "preview", "rid": rid, "slot": 0, "idx": idx }));
+            }
+        }
+        // 2. Draw each film's new frame into a free intermediate.
+        for (path, kind, idx, pic) in films {
             let Some(tex) = pic.tex.as_ref() else { continue };
             if self.failed.contains(path) { continue; }
             let [cx, cy, cw, ch] = pic.crop.unwrap_or([0, 0, pic.w, pic.h]);
             if cw == 0 || ch == 0 { continue; }
             let s = (self.max as f32 / cw.max(ch) as f32).min(1.0);
             let (w, h) = (((cw as f32 * s).round() as u32).max(1), ((ch as f32 * s).round() as u32).max(1));
-            // The film's ring, made (or remade at a new size) here.
-            let rid = match self.rings.iter().find(|(_, r)| !r.gone && &r.path == path).map(|(k, r)| (*k, r.w == w && r.h == h)) {
+            let rid = match self.rings.iter().find(|(_, r)| !r.gone && &r.path == path).map(|(k, r)| (*k, r.w == w && r.h == h && r.kind == *kind)) {
                 Some((rid, true)) => rid,
                 found => {
                     if let Some((old, _)) = found { self.gone(old); }
-                    match make_ring(gpu, pid, w, h) {
-                        Ok((slots, remote)) => {
+                    if self.d3d11.is_none() {
+                        match crate::spout::d3d11_on_engine_adapter(gpu) {
+                            Ok(d) => self.d3d11 = Some(d),
+                            Err(e) => { eprintln!("artlux-engine: preview: no D3D11 device ({e}) — the editor decodes its films itself"); self.failed.insert(path.clone()); continue; }
+                        }
+                    }
+                    let dev = &self.d3d11.as_ref().expect("made above").0;
+                    match make_ring(gpu, dev, pid, w, h) {
+                        Ok((mids, mids11, dest, dest_local, remote)) => {
                             let rid = self.next_rid;
                             self.next_rid += 1;
-                            say(serde_json::json!({ "type": "previewSlots", "rid": rid, "path": path, "w": w, "h": h,
-                                "handles": remote.iter().map(|v| format!("{v:#x}")).collect::<Vec<_>>() }));
+                            say(serde_json::json!({ "type": "previewSlots", "rid": rid, "path": path, "kind": kind, "w": w, "h": h, "handles": [format!("{remote:#x}")] }));
                             eprintln!("artlux-engine: preview: {path} → the editor at {w}×{h} (from {cw}×{ch})");
-                            self.rings.insert(rid, Ring { path: path.clone(), w, h, slots, remote, free: vec![true; PREVIEW_SLOTS], next: 0, drawn: u64::MAX, gone: false, pid });
+                            self.rings.insert(rid, Ring { path: path.clone(), kind, w, h, mids, mids11, done: (0..MIDS).map(|_| Arc::new(AtomicU64::new(NONE))).collect(),
+                                pending: vec![NONE; MIDS], next: 0, dest, dest_local, remote, drawn: NONE, gone: false, pid });
                             rid
                         }
                         Err(e) => {
@@ -203,8 +253,7 @@ impl Previews {
             };
             let r = self.rings.get_mut(&rid).expect("made above");
             if r.drawn == *idx { continue; }
-            let Some(i) = (0..PREVIEW_SLOTS).map(|k| (r.next + k) % PREVIEW_SLOTS).find(|&i| r.free[i]) else { continue };
-            // The pipeline, once.
+            let Some(i) = (0..MIDS).map(|k| (r.next + k) % MIDS).find(|&i| r.pending[i] == NONE) else { continue };
             if self.pipe.is_none() {
                 let d = &gpu.device;
                 let m = d.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("preview"), source: wgpu::ShaderSource::Wgsl(BLIT_WGSL.into()) });
@@ -237,7 +286,7 @@ impl Previews {
             let mut enc = gpu.device.create_command_encoder(&Default::default());
             {
                 let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor { label: Some("preview"),
-                    color_attachments: &[Some(wgpu::RenderPassColorAttachment { view: &r.slots[i].view, depth_slice: None, resolve_target: None,
+                    color_attachments: &[Some(wgpu::RenderPassColorAttachment { view: &r.mids[i].view, depth_slice: None, resolve_target: None,
                         ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT), store: wgpu::StoreOp::Store } })],
                     ..Default::default() });
                 pass.set_pipeline(pipe);
@@ -245,30 +294,43 @@ impl Previews {
                 pass.draw(0..3, 0..1);
             }
             gpu.queue.submit([enc.finish()]);
-            r.free[i] = false;
-            r.next = (i + 1) % PREVIEW_SLOTS;
+            r.pending[i] = *idx;
+            r.next = (i + 1) % MIDS;
             r.drawn = *idx;
-            self.shown += 1;
-            // Announced only once the GPU has FINISHED it: the editor may read the texture the moment it hears.
-            let (idx, slot) = (*idx, i);
-            gpu.queue.on_submitted_work_done(move || say(serde_json::json!({ "type": "preview", "rid": rid, "slot": slot, "idx": idx })));
+            // Copied (step 1, a later tick) only once the GPU has FINISHED drawing it.
+            let (flag, at) = (r.done[i].clone(), *idx);
+            gpu.queue.on_submitted_work_done(move || flag.store(at, Ordering::Release));
         }
     }
 }
 
-fn make_ring(gpu: &Gpu, pid: u32, w: u32, h: u32) -> Result<(Vec<crate::share::Slot>, Vec<u64>), String> {
-    let mut slots = Vec::new();
-    let mut remote = Vec::new();
-    for _ in 0..PREVIEW_SLOTS {
-        let s = crate::share::create_slot_as(gpu, w, h, windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM, wgpu::TextureFormat::Bgra8Unorm, wgpu::TextureUsages::RENDER_ATTACHMENT)?;
-        match crate::share::duplicate_into(s.local, pid) {
-            Ok(v) => remote.push(v),
-            Err(e) => {
-                for v in &remote { close_remote(pid, *v); }
-                return Err(e);
-            }
-        }
-        slots.push(s);
+type RingParts = (Vec<crate::share::Slot>, Vec<ID3D11Texture2D>, ID3D11Texture2D, HANDLE, u64);
+
+/// A film's textures: MIDS D3D12 intermediates (also opened on D3D11) and the keyed-mutex D3D11 texture main imports.
+fn make_ring(gpu: &Gpu, dev: &ID3D11Device, pid: u32, w: u32, h: u32) -> Result<RingParts, String> {
+    let d1: ID3D11Device1 = dev.cast().map_err(|e| e.to_string())?;
+    let mut mids = Vec::new();
+    let mut mids11 = Vec::new();
+    for _ in 0..MIDS {
+        let s = crate::share::create_slot_as(gpu, w, h, DXGI_FORMAT_B8G8R8A8_UNORM, wgpu::TextureFormat::Bgra8Unorm, wgpu::TextureUsages::RENDER_ATTACHMENT)?;
+        let t: ID3D11Texture2D = unsafe { d1.OpenSharedResource1(s.local) }.map_err(|e| format!("D3D11 OpenSharedResource1: {e}"))?;
+        mids.push(s);
+        mids11.push(t);
     }
-    Ok((slots, remote))
+    // The Spout addon's texture (native/spout-receiver/src/share.rs make_dest): an NT handle and a keyed mutex beside it.
+    let desc = D3D11_TEXTURE2D_DESC {
+        Width: w, Height: h, MipLevels: 1, ArraySize: 1, Format: DXGI_FORMAT_B8G8R8A8_UNORM,
+        SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 }, Usage: D3D11_USAGE_DEFAULT,
+        BindFlags: (D3D11_BIND_SHADER_RESOURCE.0 | D3D11_BIND_RENDER_TARGET.0) as u32, CPUAccessFlags: 0,
+        MiscFlags: (D3D11_RESOURCE_MISC_SHARED_NTHANDLE.0 | D3D11_RESOURCE_MISC_SHARED_KEYEDMUTEX.0) as u32,
+    };
+    let mut dest: Option<ID3D11Texture2D> = None;
+    unsafe { dev.CreateTexture2D(&desc, None, Some(&mut dest)) }.map_err(|e| format!("D3D11 keyed texture: {e}"))?;
+    let dest = dest.ok_or("no keyed texture")?;
+    let res: IDXGIResource1 = dest.cast().map_err(|e| e.to_string())?;
+    let local = unsafe { res.CreateSharedHandle(None, DXGI_SHARED_RESOURCE_READ | DXGI_SHARED_RESOURCE_WRITE, None) }.map_err(|e| format!("CreateSharedHandle: {e}"))?;
+    match crate::share::duplicate_into(local, pid) {
+        Ok(remote) => Ok((mids, mids11, dest, local, remote)),
+        Err(e) => { unsafe { let _ = CloseHandle(local); } Err(e) }
+    }
 }
