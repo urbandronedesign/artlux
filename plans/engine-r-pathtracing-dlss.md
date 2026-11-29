@@ -152,3 +152,17 @@ the existing scene tests (shadows, haze, gobos, projector/LED lights) re-based, 
 - grandMA3 viz-key (WYSIWYG, Vision): <https://www.malighting.com/news/article/grandma3-viz-key-announced-1093/>
 - Volumetric ReSTIR (research): <https://en.wikipedia.org/wiki/Volumetric_path_tracing> and the ReSTIR many-light literature
   (<https://www.researchgate.net/publication/390922011_Many-Light_Rendering_Using_ReSTIR-Sampled_Shadow_Maps>)
+
+> ✅ **Decided by the owner 2026-11-29.** **Real-time first:** R1 ray foundation + ray-traced shadows → R3 DLSS Super
+> Resolution / DLAA (motion vectors) → R4 real-time path-traced lighting (ReSTIR + DLSS Ray Reconstruction) → R2 the
+> progressive path tracer → R5 DLSS 5. **RTX 50 on every machine** (design and venue): DLSS everywhere, no non-NVIDIA
+> denoiser needed — the deferred raster look stays only as the fallback (no ray queries, `ARTLUX_VIEW3D_RT=0`).
+> **DLSS 5: optional, masked, tested** — a switchable presentation look, masked off LED screens and projected content,
+> shipped only if a look test on our scenes shows it does not change the show. **SDK:** the owner's NVIDIA developer
+> access includes the DLSS 5 neural-rendering SDK (asked for at R5).
+>
+> **R1, split:** R1-1 — DXC on (`dxcompiler.dll` beside the engine, an explicit path; FXC and no rays if it is missing,
+> logged), `EXPERIMENTAL_RAY_QUERY` requested where offered; EVERY existing shader is then compiled by DXC instead of FXC
+> — the whole engine suite must pass on it before anything else. R1-2 — acceleration structures: a BLAS per venue
+> primitive / screen / housing, a TLAS of their placements each frame; a debug view proves them. R1-3 — ray-traced
+> shadows for every lit head (no 64-tile cap; the atlas the fallback), and the haze's visibility by rays.
