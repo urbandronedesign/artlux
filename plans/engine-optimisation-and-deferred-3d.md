@@ -762,7 +762,8 @@ E6h hold and the stall watchdog still pass (`test:engine-hold` phases incl. S).
   the receiver moved into the SDK (`createEnginePreviews(kind)`, one copy for both plugins), and an MP4's colour verdict
   is kept per file so a preview canvas is never judged (judging it said "no decoded frame yet": the engine would drop
   the film it previews — an on / off oscillation). `test:engine-preview --mp4` (4K H.264): the GPU's video decoder
-  **17.5 → 5.4 %** (the engine's decode alone), the editor 26 → 16 % of a core. **Found and fixed the same day — the first version
+  17.5 → 5.4 % on the first version's one run; on the keyed-mutex version over a 2-minute soak **14.1 → 9.5 %** (noisy —
+  it follows the film's bitrate), the editor's CPU about level (the decode it saves was the GPU's). **Found and fixed the same day — the first version
   (`6e38a84`, pushed) KILLED CHROMIUM'S GPU PROCESS:** it shared the engine's own D3D12 textures (NT handle, no keyed
   mutex) in a ring freed from main; it imported and showed, and the GPU process exited (exit_code=34) 1–3 times in EVERY
   preview run within seconds (never with previews off) — the Stage went dark, the app's "CPU saving" was partly a dead
