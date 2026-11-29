@@ -158,7 +158,9 @@ function buildScene(scene: THREE.Scene, fixtures: Fixture[], beams: EngineBeams)
   return JSON.stringify({ models, leds, lights, lines, beams: { haze: r4(beams.haze), cones: beams.cones, rendered: beams.rendered, selected: beams.selected, lightGain: r4(beams.lightGain ?? 0) },
     grid: { visible: beams.grid, labels: beams.gridLabels },
     gizmo: mg ?? (g ? { mode: tool, at: [r4(g.at.x), r4(g.at.y), r4(g.at.z)], q: handleQ.map((x) => Math.round(x * 1e6) / 1e6), snap } : null),
-    selectedModel: beams.selectedModel ?? null });
+    selectedModel: beams.selectedModel ?? null,
+    // D4d: the four views (Top / Perspective / Front / Right) — the engine window draws them when the editor does.
+    layout: beams.quad ? 'quad' : 'single' });
 }
 
 /** E4b: a venue model's handles, as its TransformControls draws them — at the model's position; room axes for Move
@@ -272,7 +274,9 @@ export interface EngineBeams { profiles: ReadonlyMap<string, FixtureProfile>; ha
   model?: SceneModel | null;
   modelMode?: 'translate' | 'rotate' | 'scale';
   /** The editor's floor grid and its numbers (scene3D.gridVisible / gridLabels) — the engine view follows them. */
-  grid: boolean; gridLabels: boolean }
+  grid: boolean; gridLabels: boolean;
+  /** D4d: the editor's 3D view is in the four-view layout (services/view3d `quad`) — the engine window follows it. */
+  quad?: boolean }
 
 /** Mounted inside the Canvas while the engine's 3D view is open: keeps the engine's scene current. */
 export const EngineViewLink: React.FC<{ fixtures: Fixture[]; beams: EngineBeams }> = ({ fixtures, beams }) => {

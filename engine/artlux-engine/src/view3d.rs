@@ -44,7 +44,9 @@ pub struct Scene { pub models: Vec<Model>, pub leds: Vec<LedFix>, pub lights: Ve
     /// E4b: the editor's move gizmo, when it shows one (a selection, the Move tool) — gizmo.rs.
     pub gizmo: Option<crate::gizmo::Gizmo>,
     /// E4b: the venue model / screen selected in the editor (its bounds are outlined here).
-    pub selected_model: Option<String> }
+    pub selected_model: Option<String>,
+    /// D4d: the editor's 3D layout is the four views (Top / Perspective / Front / Right) — the window draws them too.
+    pub quad: bool }
 /// The editor's grid toggles (scene3D.gridVisible / gridLabels): the floor grid with its axes, and its numbers.
 #[derive(Clone, Copy)]
 pub struct GridLook { pub visible: bool, pub labels: bool }
@@ -140,7 +142,8 @@ impl Scene {
         let grid = GridLook { visible: g["visible"].as_bool().unwrap_or(true), labels: g["labels"].as_bool().unwrap_or(true) };
         let gizmo = crate::gizmo::Gizmo::from_json(&v["gizmo"]);
         let selected_model = v["selectedModel"].as_str().map(str::to_string);
-        Scene { models, leds, lights, lines, look, grid, gizmo, selected_model }
+        let quad = v["layout"].as_str() == Some("quad");
+        Scene { models, leds, lights, lines, look, grid, gizmo, selected_model, quad }
     }
 }
 
@@ -189,6 +192,138 @@ impl Cam {
         let right = norm(cross(f, [0.0, 1.0, 0.0]));
         (right, cross(right, f))
     }
+}
+
+// ── D4d — THE FOUR VIEWS (the editor's services/view3d.ts QUAD_PANES / ORTHO_VIEWS, MultiView.tsx) ─────────────
+//
+// The fixed Rhino four (owner 2026-11-24: "I only need the 4 views"): Top top-left, Perspective top-right, Front
+// bottom-left, Right bottom-right, a quarter each. Perspective is today's orbit camera; the three flat panes look
+// along ORTHO_VIEWS with their own target and zoom (css px a metre, three's OrthographicCamera.zoom). An ortho pane is
+// drawn as the editor's is — the eye STANDOFF metres back along the view's direction, an orthographic projection — and
+// every "pixels × distance" term the shaders and the CPU size things by (an LED's floor, the gizmo, the grid's
+// density, the pick tolerance) is handed px = world-per-pixel / STANDOFF, which holds to ~1 % across a venue's depth:
+// one code path, not a second set of shaders. Shaded in all four (owner 2026-11-29: the editor's rule).
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PaneView { Persp, Top, Front, Right }
+/// QUAD_PANES: (view, column, row).
+pub const QUAD_PANES: [(PaneView, u32, u32); 4] = [(PaneView::Top, 0, 0), (PaneView::Persp, 1, 0), (PaneView::Front, 0, 1), (PaneView::Right, 1, 1)];
+/// MultiView.tsx STANDOFF: how far back a flat pane's eye sits.
+pub const STANDOFF: f32 = 1000.0;
+impl PaneView {
+    /// ORTHO_VIEWS: where the eye sits from the target (unit), and the screen's up.
+    pub fn dir_up(self) -> ([f32; 3], [f32; 3]) {
+        match self {
+            PaneView::Top => ([0.0, 1.0, 0.0], [0.0, 0.0, -1.0]),
+            PaneView::Front => ([0.0, 0.0, 1.0], [0.0, 1.0, 0.0]),
+            PaneView::Right => ([1.0, 0.0, 0.0], [0.0, 1.0, 0.0]),
+            PaneView::Persp => ([0.0, 0.0, 1.0], [0.0, 1.0, 0.0]),
+        }
+    }
+    pub fn title(self) -> &'static str { match self { PaneView::Top => "Top", PaneView::Persp => "Perspective", PaneView::Front => "Front", PaneView::Right => "Right" } }
+    /// Which of `Shared::flats` is this pane's camera (None: Perspective, the orbit camera).
+    pub fn flat(self) -> Option<usize> { match self { PaneView::Top => Some(0), PaneView::Front => Some(1), PaneView::Right => Some(2), PaneView::Persp => None } }
+}
+/// A flat pane's camera: what it looks at, its zoom (css px a metre), and whether it has been framed on the venue.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Flat { pub target: [f32; 3], pub zoom: f32, pub framed: bool }
+impl Default for Flat { fn default() -> Self { Flat { target: [0.0; 3], zoom: 40.0, framed: false } } }
+/// paneRect, in the pixels of a w × h target: the left / top halves are w / 2, h / 2, the right / bottom the rest.
+pub fn pane_rect(col: u32, row: u32, w: u32, h: u32) -> (u32, u32, u32, u32) {
+    let (w0, h0) = (w / 2, h / 2);
+    (if col == 0 { 0 } else { w0 }, if row == 0 { 0 } else { h0 }, if col == 0 { w0 } else { w - w0 }, if row == 0 { h0 } else { h - h0 })
+}
+/// The pane under a point of a w × h window (paneAt).
+pub fn pane_at(x: f32, y: f32, w: f32, h: f32) -> PaneView {
+    let (c, r) = ((x >= w / 2.0) as u32, (y >= h / 2.0) as u32);
+    QUAD_PANES.iter().find(|p| p.1 == c && p.2 == r).map_or(PaneView::Persp, |p| p.0)
+}
+/// orthoFitZoom: the zoom that shows a sphere of `radius` (at least MIN_FRAME_RADIUS 0.5, × FRAME_MARGIN 1.15) in a pane.
+pub fn ortho_fit_zoom(radius: f32, w_css: f32, h_css: f32) -> f32 { (w_css.min(h_css) / (2.0 * radius.max(0.5) * 1.15)).max(1e-4) }
+/// An orthographic projection (WebGPU clip, z 0…1), half-extents in world units.
+fn ortho(hw: f32, hh: f32, near: f32, far: f32) -> [f32; 16] {
+    let nf = 1.0 / (near - far);
+    [1.0 / hw, 0., 0., 0., 0., 1.0 / hh, 0., 0., 0., 0., nf, 0., 0., 0., near * nf, 1.]
+}
+/// gridSpace.setGridPlane: a flat pane's grid lies across its view — local → world columns x, y (the view's dir), z (−up).
+pub fn grid_basis(v: PaneView) -> [[f32; 3]; 3] {
+    let (d, u) = v.dir_up();
+    let z = [-u[0], -u[1], -u[2]];
+    [cross(d, z), d, z]
+}
+/// A pane's camera for one frame: its pixels, its matrices, its eye, the screen basis and the px term.
+pub struct PaneCam { pub view: PaneView, pub rect: (u32, u32, u32, u32), pub vp: [f32; 16], pub view_m: [f32; 16], pub proj_m: [f32; 16],
+    pub eye: [f32; 3], pub fwd: [f32; 3], pub up: [f32; 3], pub px: f32, pub zoom: Option<f32>, pub target: [f32; 3] }
+/// The panes of a frame: the whole target (single view) or the four. `sf`: render pixels per css pixel.
+pub fn pane_cams(cam: &Cam, flats: &[Flat; 3], quad: bool, w: u32, h: u32, sf: f32) -> Vec<PaneCam> {
+    let persp = |rect: (u32, u32, u32, u32)| {
+        let eye = cam.eye();
+        let (proj_m, view_m) = (perspective(cam.fov, rect.2 as f32 / rect.3.max(1) as f32, 0.03, 4000.0), look_at(eye, cam.target));
+        let (_, up) = cam.basis();
+        PaneCam { view: PaneView::Persp, rect, vp: mul(&proj_m, &view_m), view_m, proj_m, eye, fwd: norm(sub(cam.target, eye)), up,
+            px: 2.0 * (cam.fov.to_radians() / 2.0).tan() / rect.3.max(1) as f32, zoom: None, target: cam.target }
+    };
+    if !quad { return vec![persp((0, 0, w, h))]; }
+    QUAD_PANES.iter().map(|&(view, c, r)| {
+        let rect = pane_rect(c, r, w, h);
+        let Some(k) = view.flat() else { return persp(rect) };
+        let f = flats[k];
+        let (d, up) = view.dir_up();
+        let eye = add(f.target, scale(d, STANDOFF));
+        let view_m = look_at(eye, f.target);
+        let wpp = 1.0 / (f.zoom.max(1e-4) * sf);   // world per render pixel
+        let proj_m = ortho(rect.2 as f32 * wpp / 2.0, rect.3 as f32 * wpp / 2.0, 1.0, 2.0 * STANDOFF + 2000.0);
+        PaneCam { view, rect, vp: mul(&proj_m, &view_m), view_m, proj_m, eye, fwd: scale(d, -1.0), up, px: wpp / STANDOFF, zoom: Some(f.zoom), target: f.target }
+    }).collect()
+}
+
+/// D4d — the four views' chrome, as the editor's Simulator3D draws it over its canvas, in NDC over the whole w × h
+/// target: a 1 px divider between the panes (line-2), and each pane's TITLE CHIP 6 css px in from its corner — 10 px
+/// text, 6 / 2 px padding, surface-1 at 80 %, a 1 px border (accent and text-1 on the active pane, line-1 and text-2
+/// on the others). Colours LINEAR (the frame is linear until post). Per vertex: x y (NDC) u v (u < 0: a solid fill)
+/// r g b a — two triangles per quad.
+pub const OVERLAY_FLOATS: usize = 8;
+pub fn quad_overlay(w: u32, h: u32, sf: f32, active: PaneView, cell_aspect: f32) -> Vec<f32> {
+    let (wf, hf) = (w as f32, h as f32);
+    let mut v = Vec::new();
+    let mut rect = |x0: f32, y0: f32, x1: f32, y1: f32, uv: [f32; 4], c: [f32; 4]| {
+        let (a, b) = ((x0 / wf * 2.0 - 1.0, 1.0 - y0 / hf * 2.0), (x1 / wf * 2.0 - 1.0, 1.0 - y1 / hf * 2.0));
+        for (x, y, u, t) in [(a.0, a.1, uv[0], uv[1]), (b.0, a.1, uv[2], uv[1]), (b.0, b.1, uv[2], uv[3]), (a.0, a.1, uv[0], uv[1]), (b.0, b.1, uv[2], uv[3]), (a.0, b.1, uv[0], uv[3])] {
+            v.extend_from_slice(&[x, y, u, t, c[0], c[1], c[2], c[3]]);
+        }
+    };
+    // tokens.css, sRGB → linear: line-2 #383838, line-1 #2a2a2a, surface-1 #161616, text-1 #e8e8e8, text-2 #9a9a9a.
+    let (line2, line1, surf1) = ([0.0395, 0.0395, 0.0395, 1.0], [0.0232, 0.0232, 0.0232, 1.0], [0.0076, 0.0076, 0.0076, 0.8]);
+    let (text1, text2) = ([0.807, 0.807, 0.807, 1.0], [0.323, 0.323, 0.323, 1.0]);
+    let solid = [-1.0, 0.0, -1.0, 0.0];
+    let px1 = sf.round().max(1.0);
+    let (mx, my) = ((wf / 2.0).floor(), (hf / 2.0).floor());
+    rect(mx, 0.0, mx + px1, hf, solid, line2);
+    rect(0.0, my, wf, my + px1, solid, line2);
+    let n = crate::labels::CHARS.chars().count() as f32;
+    for &(view, c, r) in &QUAD_PANES {
+        let (x, y, _, _) = pane_rect(c, r, w, h);
+        let on = view == active;
+        // The glyph cell is the atlas's (its line height), sized so its letters read as 10 px text.
+        let gh = (13.0 * sf).round();
+        let gw = gh * cell_aspect;
+        let (pad_x, pad_y) = ((6.0 * sf).round(), (2.0 * sf).round());
+        let title = view.title();
+        let (cx0, cy0) = (x as f32 + (6.0 * sf).round(), y as f32 + (6.0 * sf).round());
+        let (cx1, cy1) = (cx0 + 2.0 * px1 + 2.0 * pad_x + gw * title.chars().count() as f32, cy0 + 2.0 * px1 + 2.0 * pad_y + gh);
+        let border = if on { [ACCENT[0], ACCENT[1], ACCENT[2], 1.0] } else { line1 };
+        rect(cx0, cy0, cx1, cy1, solid, border);
+        rect(cx0 + px1, cy0 + px1, cx1 - px1, cy1 - px1, solid, surf1);
+        let mut tx = cx0 + px1 + pad_x;
+        let ty = cy0 + px1 + pad_y;
+        for ch in title.chars() {
+            if let Some(ci) = crate::labels::CHARS.find(ch) {
+                rect(tx, ty, tx + gw, ty + gh, [ci as f32 / n, 0.0, (ci + 1) as f32 / n, 1.0], if on { text1 } else { text2 });
+            }
+            tx += gw;
+        }
+    }
+    v
 }
 
 // ── The window's place (E4b) ────────────────────────────────────────────────────────────────────────
@@ -394,6 +529,9 @@ pub struct Shared {
     /// presenter when it loads a file, keyed by its path.
     pub meshes: HashMap<String, Arc<Vec<PickPrim>>>,
     pub drag: Option<crate::gizmo::Drag>,
+    /// D4d: the four views' flat cameras (Top, Front, Right — `PaneView::flat`), engine-owned: framed on the venue when
+    /// the four views open, and moved by their own panes' mouse.
+    pub flats: [Flat; 3],
 }
 
 // ── Math (column-major, three.js / WGSL order) ──────────────────────────────────────────────────────
@@ -1052,6 +1190,25 @@ struct TOut { @builtin(position) pos: vec4<f32>, @location(0) uv: vec2<f32>, @lo
   if (a < 0.01) { discard; }
   return vec4<f32>(i.c, a);
 }
+// D4d — the four views' titles and rules, in screen space (NDC) over everything: a glyph of the floor numbers' atlas
+// (u >= 0) or a solid fill (u < 0). Sampled unconditionally — a sample under a varying branch breaks uniformity.
+struct OOut { @builtin(position) pos: vec4<f32>, @location(0) uv: vec2<f32>, @location(1) c: vec4<f32> };
+@vertex fn vs_overlay(@location(0) p: vec2<f32>, @location(1) uv: vec2<f32>, @location(2) c: vec4<f32>) -> OOut {
+  var o: OOut; o.pos = vec4<f32>(p, 0.0, 1.0); o.uv = uv; o.c = c; return o;
+}
+@fragment fn fs_overlay(i: OOut) -> @location(0) vec4<f32> {
+  // The atlas has no mips and a cell is ~5x the text: a 3 x 3 box over the pixel's footprint, or the glyphs break up.
+  let uv = max(i.uv, vec2<f32>(0.0));
+  let du = dpdx(uv); let dv = dpdy(uv);
+  var g = 0.0;
+  for (var a = -1; a <= 1; a = a + 1) { for (var b = -1; b <= 1; b = b + 1) {
+    g = g + textureSample(tex, samp, uv + du * (f32(a) / 3.0) + dv * (f32(b) / 3.0)).a;
+  } }
+  g = g / 9.0;
+  let a = i.c.a * select(g, 1.0, i.uv.x < 0.0);
+  if (a < 0.01) { discard; }
+  return vec4<f32>(i.c.rgb, a);
+}
 
 // A projector's depth map: the venue seen from the projector, distance along its view axis per texel.
 struct DOut { @builtin(position) pos: vec4<f32>, @location(0) d: f32 };
@@ -1351,6 +1508,9 @@ fn gb_debug_clusters() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| std::env::var("ARTLUX_VIEW3D_GB").is_ok_and(|v| v == "clusters"))
 }
+/// D4d — what one pane draws of the frame's shared buffers: instance / vertex ranges, and whether the floor numbers.
+struct PaneDraw { cones: (u32, u32), blines: (u32, u32), grid: (u32, u32), gnomon: (u32, u32), handles: (u32, u32), labels: bool }
+
 /// D1's per-size targets: GB0 albedo, GB1 normal, GB2 emitted + UNLIT; their depth; the lighting pass's bind group.
 struct Defer { gb: [wgpu::TextureView; 3], depth: wgpu::TextureView, bind: wgpu::BindGroup }
 
@@ -1514,6 +1674,17 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
         depth_stencil: ds(false), multisample: ms, multiview_mask: None, cache: None,
     });
     let (label_pipe, label_pipe1) = (mk_label_pipe(ms), mk_label_pipe(ms1));
+    // D4d — the four views' titles and rules (Shaded, so the MSAA pass only).
+    let overlay_pipe = d.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: Some("four views overlay"), layout: Some(&depth_pl),
+        vertex: wgpu::VertexState { module: &module, entry_point: Some("vs_overlay"), compilation_options: Default::default(), buffers: &[Some(wgpu::VertexBufferLayout {
+            array_stride: (OVERLAY_FLOATS * 4) as u64, step_mode: wgpu::VertexStepMode::Vertex, attributes: &wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32x2, 2 => Float32x4] })] },
+        fragment: Some(wgpu::FragmentState { module: &module, entry_point: Some("fs_overlay"), targets: &[Some(wgpu::ColorTargetState {
+            format, blend: Some(wgpu::BlendState::ALPHA_BLENDING), write_mask: wgpu::ColorWrites::ALL })], compilation_options: Default::default() }),
+        primitive: wgpu::PrimitiveState { cull_mode: None, ..Default::default() },
+        depth_stencil: Some(wgpu::DepthStencilState { format: DEPTH, depth_write_enabled: Some(false), depth_compare: Some(wgpu::CompareFunction::Always), stencil: Default::default(), bias: Default::default() }),
+        multisample: ms, multiview_mask: None, cache: None,
+    });
     // The beams' volume: additive (three's AdditiveBlending: src x alpha + dst), depth-tested, never written.
     let additive = wgpu::BlendState {
         color: wgpu::BlendComponent { src_factor: wgpu::BlendFactor::SrcAlpha, dst_factor: wgpu::BlendFactor::One, operation: wgpu::BlendOperation::Add },
@@ -1675,6 +1846,12 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
 
     let cam_buf = d.create_buffer(&wgpu::BufferDescriptor { label: Some("cam"), size: 96, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
     let cam_bind = d.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: &cam_layout, entries: &[wgpu::BindGroupEntry { binding: 0, resource: cam_buf.as_entire_binding() }] });
+    // D4d: one camera per pane of the four views (QUAD_PANES order).
+    let pane_cam: Vec<(wgpu::Buffer, wgpu::BindGroup)> = (0..QUAD_PANES.len()).map(|_| {
+        let b = d.create_buffer(&wgpu::BufferDescriptor { label: Some("pane cam"), size: 96, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
+        let g = d.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: &cam_layout, entries: &[wgpu::BindGroupEntry { binding: 0, resource: b.as_entire_binding() }] });
+        (b, g)
+    }).collect();
     let sampler = d.create_sampler(&wgpu::SamplerDescriptor { mag_filter: wgpu::FilterMode::Linear, min_filter: wgpu::FilterMode::Linear,
         mipmap_filter: wgpu::MipmapFilterMode::Linear, address_mode_u: wgpu::AddressMode::Repeat, address_mode_v: wgpu::AddressMode::Repeat, ..Default::default() });
     let white = tex_rgba(&gpu, 1, 1, &[255, 255, 255, 255]);
@@ -1765,6 +1942,12 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
     let mut grid_key = (i64::MIN, i64::MIN, i64::MIN);
     let mut gnomon_buf: Option<wgpu::Buffer> = None;
     let mut handle_buf: Option<wgpu::Buffer> = None;
+    // D4d: the four views' grids (rebuilt each frame they are up) and their titles / rules; the layout last frame, and
+    // the venue's bounds while they settle (the flat panes are framed once they have held still for half a second).
+    let mut quad_grid_buf: Option<wgpu::Buffer> = None;
+    let mut quad_ui_buf: Option<wgpu::Buffer> = None;
+    let mut was_quad = false;
+    let mut frame_settle = (String::new(), std::time::Instant::now());
     // E4b: how many spots cast shadows this frame (Rendered only, as in the editor).
     #[allow(unused_assignments)]
     // D3a-2: the slots whose tile is redrawn this frame (set each frame from the per-tile keys).
@@ -1850,9 +2033,9 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
 
         // What the render thread and the window published.
         let frame_at = std::time::Instant::now();
-        let (sc, colors, pics, cam, beam_states, hover_axis, mut drag, beams_gen) = {
+        let (sc, colors, pics, cam, beam_states, hover_axis, mut drag, beams_gen, mut flats) = {
             let s = shared.lock().unwrap();
-            (s.scene.clone(), s.colors.clone(), s.pictures.clone(), s.cam, s.beams.clone(), s.hover_axis, s.drag.clone(), s.beams_gen)
+            (s.scene.clone(), s.colors.clone(), s.pictures.clone(), s.cam, s.beams.clone(), s.hover_axis, s.drag.clone(), s.beams_gen, s.flats)
         };
         // A finished drag's offset is drawn until the scene that carries the committed positions arrives.
         if let (Some(dg), Some((ver, _))) = (&drag, &sc) {
@@ -1942,6 +2125,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
             let mut h = std::collections::hash_map::DefaultHasher::new();
             (size.width, size.height, sc.as_ref().map(|s| s.0), colors.as_ref().map(|c| c.0), beams_gen, hover_axis, loads).hash(&mut h);
             [cam.target[0], cam.target[1], cam.target[2], cam.yaw, cam.pitch, cam.dist, cam.fov].map(f32::to_bits).hash(&mut h);
+            for f in &flats { [f.target[0], f.target[1], f.target[2], f.zoom].map(f32::to_bits).hash(&mut h); f.framed.hash(&mut h); }
             // Pictures, order-free (a cloned map need not iterate in the same order).
             pics.iter().map(|(sid, (g, _))| { let mut e = std::collections::hash_map::DefaultHasher::new(); (sid, g).hash(&mut e); e.finish() }).fold(0u64, |a, x| a ^ x).hash(&mut h);
             if let Some(dg) = &drag { format!("{dg:?}").hash(&mut h); }
@@ -1970,13 +2154,49 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
         let aspect = size.width as f32 / size.height as f32;
         // The size the scene is DRAWN at (the window's, × ARTLUX_VIEW3D_RENDER_SCALE when measuring).
         let rsize = (size.width * render_scale(), size.height * render_scale());
-        let eye = cam.eye();
-        let (proj_m, view_m) = (perspective(cam.fov, aspect, 0.03, 4000.0), look_at(eye, cam.target));
-        let vp = mul(&proj_m, &view_m);
-        let px = 2.0 * (cam.fov.to_radians() / 2.0).tan() / rsize.1 as f32;
-        let mut cu = Vec::with_capacity(24);
-        let look = scene.as_ref().map(|s| s.look.clone()).unwrap_or_default();
-        cu.extend_from_slice(&vp); cu.extend_from_slice(&[eye[0], eye[1], eye[2], rsize.0 as f32]); cu.extend_from_slice(&[px, look.haze, look.rendered as u32 as f32, rsize.1 as f32]);
+        // D4d: the editor's layout. Four views are Shaded (owner 2026-11-29, the editor's rule — its Rendered is one view).
+        let four = scene.as_ref().is_some_and(|s| s.quad);
+        let sf = window.scale_factor().max(0.1) as f32 * render_scale() as f32;   // render px per css px
+        // The flat panes, framed on the venue when the four views open — MultiView: the models' bounding sphere, once
+        // their bounds have held still (files load late) for half a second.
+        if four && !was_quad { flats.iter_mut().for_each(|f| f.framed = false); shared.lock().unwrap().flats.iter_mut().for_each(|f| f.framed = false); }
+        was_quad = four;
+        if four && flats.iter().any(|f| !f.framed) {
+            if let Some(sc) = &scene {
+                let meshes = shared.lock().unwrap().meshes.clone();
+                let (mut lo, mut hi) = ([f32::MAX; 3], [f32::MIN; 3]);
+                for m in &sc.models { if let Some((a, b)) = model_bounds(m, &meshes) { for i in 0..3 { lo[i] = lo[i].min(a[i]); hi[i] = hi[i].max(b[i]); } } }
+                if lo[0] <= hi[0] {
+                    let key = format!("{lo:?}{hi:?}");
+                    if key != frame_settle.0 { frame_settle = (key, std::time::Instant::now()); }
+                    else if frame_settle.1.elapsed() >= Duration::from_millis(500) {
+                        let (c, r) = (scale(add(lo, hi), 0.5), len(sub(hi, lo)) / 2.0);
+                        let mut s = shared.lock().unwrap();
+                        for &(view, col, row) in &QUAD_PANES {
+                            let Some(i) = view.flat() else { continue };
+                            let (_, _, pw, ph) = pane_rect(col, row, rsize.0, rsize.1);
+                            flats[i] = Flat { target: c, zoom: ortho_fit_zoom(r, pw as f32 / sf, ph as f32 / sf), framed: true };
+                            s.flats[i] = flats[i];
+                        }
+                        eprintln!("artlux-engine: 3D view four views: the flat panes framed on the venue (centre [{:.2}, {:.2}, {:.2}], radius {:.2} m, zoom {:.2} px/m)", c[0], c[1], c[2], r, flats[0].zoom);
+                    }
+                }
+            }
+        }
+        let panes = pane_cams(&cam, &flats, four, rsize.0, rsize.1, sf);
+        // The MAIN pane — the whole view, or Perspective of the four: what the deferred frame, its clusters and AO use.
+        let main_k = panes.iter().position(|p| p.view == PaneView::Persp).expect("a perspective pane");
+        let main = &panes[main_k];
+        let (eye, proj_m, view_m, vp) = (main.eye, main.proj_m, main.view_m, main.vp);
+        let mut look = scene.as_ref().map(|s| s.look.clone()).unwrap_or_default();
+        if four { look.rendered = false; }
+        // A pane's camera uniform: its view-projection, its eye and width, its px term, the look, its height.
+        let cam_u = |p: &PaneCam| -> Vec<f32> {
+            let mut cu = Vec::with_capacity(24);
+            cu.extend_from_slice(&p.vp); cu.extend_from_slice(&[p.eye[0], p.eye[1], p.eye[2], p.rect.2 as f32]); cu.extend_from_slice(&[p.px, look.haze, look.rendered as u32 as f32, p.rect.3 as f32]);
+            cu
+        };
+        let cu = cam_u(main);
 
         // The beams, from this tick's resolved states.
         // The selected model's outline: the twelve edges of its world bounds, in the accent.
@@ -2011,15 +2231,29 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
             }).collect()),
             _ => None,
         };
-        let bf = scene.as_ref().map(|s| crate::beams::build(moved_lights.as_deref().unwrap_or(&s.lights), &beam_states, &s.look, Some(&vp))).unwrap_or(crate::beams::Frame { cones: Vec::new(), lines: Vec::new(), capped: 0, screens: 0.0 });
-        // The gizmo, at the anchor (moved with the drag), its held / hovered handle hot.
-        let handle_verts = match scene.as_ref().and_then(|s| s.gizmo) {
-            Some(mut g) => {
-                if let Some(dg) = &drag { g.at = add(g.at, dg.g.delta); }
-                crate::gizmo::geometry(&g, eye, px, drag.as_ref().map(|d| d.axis).or(hover_axis))
+        // D4d: each pane spends the beams' budget on what IT sees (in its own screens); one buffer, a range per pane.
+        let mut bf = crate::beams::Frame { cones: Vec::new(), lines: Vec::new(), capped: 0, screens: 0.0 };
+        let mut pane_beams: Vec<((u32, u32), (u32, u32))> = Vec::with_capacity(panes.len());
+        for p in &panes {
+            let (c0, l0) = ((bf.cones.len() / crate::beams::CONE_FLOATS) as u32, (bf.lines.len() / crate::beams::LINE_FLOATS) as u32);
+            if let Some(s) = &scene {
+                let f = crate::beams::build(moved_lights.as_deref().unwrap_or(&s.lights), &beam_states, &s.look, Some(&p.vp));
+                bf.cones.extend_from_slice(&f.cones); bf.lines.extend_from_slice(&f.lines); bf.capped += f.capped; bf.screens += f.screens;
             }
-            None => Vec::new(),
-        };
+            pane_beams.push(((c0, (bf.cones.len() / crate::beams::CONE_FLOATS) as u32), (l0, (bf.lines.len() / crate::beams::LINE_FLOATS) as u32)));
+        }
+        // The gizmo, at the anchor (moved with the drag), its held / hovered handle hot.
+        // D4d: sized and oriented for each pane's camera (the editor hands each pane's pass the gizmo its own camera).
+        let mut handle_verts = Vec::new();
+        let mut pane_handles: Vec<(u32, u32)> = Vec::with_capacity(panes.len());
+        for p in &panes {
+            let h0 = (handle_verts.len() / 7) as u32;
+            if let Some(mut g) = scene.as_ref().and_then(|s| s.gizmo) {
+                if let Some(dg) = &drag { g.at = add(g.at, dg.g.delta); }
+                handle_verts.extend(crate::gizmo::geometry(&g, p.eye, p.px, drag.as_ref().map(|d| d.axis).or(hover_axis)));
+            }
+            pane_handles.push((h0, (handle_verts.len() / 7) as u32));
+        }
         let n_handle_verts = (handle_verts.len() / 7) as u32;
         grow(&mut handle_buf, &handle_verts, "gizmo");
         // Housings and LED positions follow the drag (rewritten only while the offset changes).
@@ -2057,10 +2291,11 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                     (mul(&perspective((2.0 * angle).to_degrees().clamp(1.0, 179.0), 1.0, 0.5, v[o + 3].max(1.0)), &look_at(p, add(p, dir))), p)
                 };
                 // D3a-3 — IMPORTANCE: the light it puts out (colour × intensity), if any of its cone can be seen.
-                let planes = frustum_sides(&camera_frame(&cam, aspect).0);
+                // D4d: seen in ANY pane of the four views.
+                let planes: Vec<[[f32; 4]; 4]> = panes.iter().map(|p| frustum_sides(&p.vp)).collect();
                 let mut ranked: Vec<(f32, usize)> = (0..n).filter_map(|k| {
                     let o = k * SF;
-                    cone_in_view(&planes, [v[o], v[o + 1], v[o + 2]], [v[o + 4], v[o + 5], v[o + 6]], v[o + 12], v[o + 3].max(1.0))
+                    planes.iter().any(|pl| cone_in_view(pl, [v[o], v[o + 1], v[o + 2]], [v[o + 4], v[o + 5], v[o + 6]], v[o + 12], v[o + 3].max(1.0)))
                         .then_some((v[o + 8] + v[o + 9] + v[o + 10], k))
                 }).collect();
                 ranked.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
@@ -2124,8 +2359,39 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
         let grid_look = scene.as_ref().map(|s| s.grid).unwrap_or_default();
         // The floor grid and the gnomon, against the same reference the numbers use.
         let css_h0 = size.height as f32 / window.scale_factor().max(0.1) as f32;
-        let reference = { let (vpm, fwd, up) = camera_frame(&cam, aspect); crate::labels::reference(&vpm, eye, fwd, up, css_h0) };
         let mut n_gnomon = 0u32;
+        // D4d: per pane, the grid's lines and the gnomon (ranges into one buffer each).
+        let mut pane_grid: Vec<((u32, u32), (u32, u32))> = Vec::with_capacity(panes.len());
+        if four {
+            // The four views: every pane's grid against its own camera, each frame — a flat pane's across its view
+            // (gridSpace.setGridPlane), its density the pane's zoom, centred on its target.
+            grid_key = (i64::MIN, i64::MIN, i64::MIN);   // back to one view, its grid is built afresh
+            const VF: usize = crate::grid::VERT_FLOATS;
+            let (mut gl, mut gn) = (Vec::new(), Vec::new());
+            for p in &panes {
+                let (g0, n0) = ((gl.len() / VF) as u32, (gn.len() / VF) as u32);
+                if grid_look.visible {
+                    let refp = match p.zoom {
+                        None => crate::labels::reference(&p.vp, p.eye, p.fwd, p.up, p.rect.3 as f32 / sf),
+                        Some(z) => { let b = grid_basis(p.view); Some(([dot(p.target, b[0]), 0.0, dot(p.target, b[2])], z)) }
+                    };
+                    if let Some((at, ppm)) = refp {
+                        let mut lv = crate::grid::lines(at, ppm);
+                        if p.zoom.is_some() {
+                            let b = grid_basis(p.view);
+                            for q in lv.chunks_exact_mut(VF) { let l = [q[0], q[1], q[2]]; for i in 0..3 { q[i] = b[0][i] * l[0] + b[1][i] * l[1] + b[2][i] * l[2]; } }
+                        }
+                        gl.extend_from_slice(&lv);
+                        gn.extend_from_slice(&crate::grid::gnomon(ppm, p.eye));
+                    }
+                }
+                pane_grid.push(((g0, (gl.len() / VF) as u32), (n0, (gn.len() / VF) as u32)));
+            }
+            grow(&mut quad_grid_buf, &gl, "four views grid");
+            n_gnomon = (gn.len() / VF) as u32;
+            grow(&mut gnomon_buf, &gn, "gnomon");
+        }
+        let reference = if four { None } else { let (vpm, fwd, up) = camera_frame(&cam, aspect); crate::labels::reference(&vpm, eye, fwd, up, css_h0) };
         if let (Some((at, ppm)), true) = (reference, grid_look.visible) {
             let fine = crate::grid::families(ppm).first().map_or(1.0, |f| f.0);
             let key = (((ppm.max(1e-6)).log2() * 32.0).round() as i64, (at[0] / fine * 4.0).round() as i64, (at[2] / fine * 4.0).round() as i64);
@@ -2138,11 +2404,23 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
             n_gnomon = (g.len() / crate::grid::VERT_FLOATS) as u32;
             grow(&mut gnomon_buf, &g, "gnomon");
         }
+        if !four { pane_grid.push(((0, grid_lines.as_ref().map_or(0, |g| g.1)), (0, n_gnomon))); }
+        // The floor numbers: the one view's, or Perspective's of the four (the editor keeps them there).
         let label_verts = if grid_look.visible && grid_look.labels && label_bind.is_some() {
-            let (vpm, fwd, up) = camera_frame(&cam, aspect);
-            let css_h = size.height as f32 / window.scale_factor().max(0.1) as f32;
+            let (vpm, fwd, up, css_h) = if four { (main.vp, main.fwd, main.up, main.rect.3 as f32 / sf) } else {
+                let (vpm, fwd, up) = camera_frame(&cam, aspect);
+                (vpm, fwd, up, size.height as f32 / window.scale_factor().max(0.1) as f32)
+            };
             crate::labels::build(&mut label_state, &vpm, eye, fwd, up, css_h, cell_aspect)
         } else { Vec::new() };
+        // D4d: the titles and rules over the four views.
+        let quad_ui = if four && label_bind.is_some() { quad_overlay(rsize.0, rsize.1, sf, PaneView::Persp, cell_aspect) } else { Vec::new() };
+        let n_quad_ui = (quad_ui.len() / OVERLAY_FLOATS) as u32;
+        grow(&mut quad_ui_buf, &quad_ui, "four views overlay");
+        // What each pane draws of the shared buffers.
+        let pane_draws: Vec<PaneDraw> = (0..panes.len()).map(|k| PaneDraw {
+            cones: pane_beams[k].0, blines: pane_beams[k].1, grid: pane_grid[k].0, gnomon: pane_grid[k].1, handles: pane_handles[k], labels: k == main_k,
+        }).collect();
         let n_label_verts = (label_verts.len() / crate::labels::VERT_FLOATS) as u32;
         grow(&mut label_buf, &label_verts, "floor numbers");
         if !labels_logged && n_label_verts > 0 { labels_logged = true; eprintln!("artlux-engine: 3D view floor numbers: {} glyph(s)", n_label_verts / 6); }
@@ -2159,6 +2437,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
             eprintln!("artlux-engine: 3D view beams: {} volume(s) covering {:.1} screen(s), {} diagram segment(s) (haze {}, {}){cut}", n_cones, bf.screens, n_beam_verts / 2, look.haze, if look.rendered { "Rendered" } else { "Shaded" });
         }
         gpu.queue.write_buffer(&cam_buf, 0, &bytes(&cu));
+        if four { for (k, p) in panes.iter().enumerate() { gpu.queue.write_buffer(&pane_cam[k].0, 0, &bytes(&cam_u(p))); } }
         if defer.is_some() {
             gpu.queue.write_buffer(&inv_vp_buf, 0, &bytes(&invert(&vp)));
             // D2a-2: the clusters' frame — the camera the grid is cut from, its depth range, the target, the spots.
@@ -2456,7 +2735,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
             };
             // D3b-2: the glass, over the opaque scene — far to near by placement (three's transparent sort), a
             // double-sided pane back faces first then front faces (three's two-pass transparent DoubleSide).
-            let draw_glass = |pass: &mut wgpu::RenderPass<'_>, pipes: &[wgpu::RenderPipeline; 3]| {
+            let draw_glass = |pass: &mut wgpu::RenderPass<'_>, pipes: &[wgpu::RenderPipeline; 3], eye: [f32; 3]| {
                 let Some(sc) = &scene else { return };
                 let mut glass: Vec<(f32, &GpuPrim, &PrimInst)> = Vec::new();
                 for m in &sc.models {
@@ -2482,45 +2761,48 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
             };
             type Pp<'p> = (&'p wgpu::RenderPipeline, &'p wgpu::RenderPipeline, &'p wgpu::RenderPipeline, &'p wgpu::RenderPipeline, &'p wgpu::RenderPipeline, bool);
             // A line list (`n` vertices, two per segment): as GPU lines under MSAA, or (pp.5, D1-2) as AA strips.
-            let lines = |pass: &mut wgpu::RenderPass<'_>, pp: &Pp<'_>, b: &wgpu::Buffer, n: u32| {
+            // D4d: vertices s..e of it (a pane's range of a shared buffer).
+            let lines = |pass: &mut wgpu::RenderPass<'_>, pp: &Pp<'_>, b: &wgpu::Buffer, s: u32, e: u32| {
+                if e <= s { return; }
                 pass.set_vertex_buffer(0, b.slice(..));
-                if pp.5 { pass.set_pipeline(&aaline_pipe); pass.draw(0..6, 0..n / 2); } else { pass.set_pipeline(pp.2); pass.draw(0..n, 0..1); }
+                if pp.5 { pass.set_pipeline(&aaline_pipe); pass.draw(0..6, s / 2..e / 2); } else { pass.set_pipeline(pp.2); pass.draw(s..e, 0..1); }
             };
-            let draw_rest = |pass: &mut wgpu::RenderPass<'_>, pp: Pp<'_>| {
+            let grid_vb = if four { quad_grid_buf.as_ref() } else { grid_lines.as_ref().map(|g| &g.0) };
+            let draw_rest = |pass: &mut wgpu::RenderPass<'_>, pp: Pp<'_>, r: &PaneDraw| {
             if let Some((pb, cb, n)) = &led_bufs {
                 pass.set_pipeline(pp.0);
                 pass.set_vertex_buffer(0, pb.slice(..));
                 pass.set_vertex_buffer(1, cb.slice(..));
                 pass.draw(0..6, 0..*n);
             }
-            if let (Some(ib), true, true) = (&cone_inst, n_cones > 0, beams_on()) {
+            if let (Some(ib), true, true) = (&cone_inst, r.cones.1 > r.cones.0 && n_cones > 0, beams_on()) {
                 pass.set_pipeline(pp.1);
                 pass.set_vertex_buffer(0, cone.0.slice(..));
                 pass.set_vertex_buffer(1, ib.slice(..));
                 pass.set_index_buffer(cone.1.slice(..), wgpu::IndexFormat::Uint32);
-                pass.draw_indexed(0..cone.2, 0, 0..n_cones);
+                pass.draw_indexed(0..cone.2, 0, r.cones.0..r.cones.1);
             }
-            if let (Some(lb), true) = (&beam_lines, n_beam_verts > 0) { lines(pass, &pp, lb, n_beam_verts); }
+            if let (Some(lb), true) = (&beam_lines, n_beam_verts > 0) { lines(pass, &pp, lb, r.blines.0, r.blines.1); }
             if scene.as_ref().is_none_or(|s| s.grid.visible) {
-                if let Some((gb, n)) = &grid_lines { lines(pass, &pp, gb, *n); }
+                if let Some(gb) = grid_vb { lines(pass, &pp, gb, r.grid.0, r.grid.1); }
             }
-            if let (Some(lb), Some(bind), true) = (&label_buf, &label_bind, n_label_verts > 0) {
+            if let (Some(lb), Some(bind), true) = (&label_buf, &label_bind, r.labels && n_label_verts > 0) {
                 pass.set_pipeline(pp.3);
                 pass.set_bind_group(1, bind, &[]);
                 pass.set_vertex_buffer(0, lb.slice(..));
                 pass.draw(0..n_label_verts, 0..1);
             }
-            if let Some((ob, n)) = &overlay { lines(pass, &pp, ob, *n); }
-            if let Some((ob, n)) = &model_outline { lines(pass, &pp, ob, *n); }
-            if let (Some(gb), true) = (&gnomon_buf, n_gnomon > 0) {
+            if let Some((ob, n)) = &overlay { lines(pass, &pp, ob, 0, *n); }
+            if let Some((ob, n)) = &model_outline { lines(pass, &pp, ob, 0, *n); }
+            if let (Some(gb), true) = (&gnomon_buf, n_gnomon > 0 && r.gnomon.1 > r.gnomon.0) {
                 pass.set_pipeline(pp.4);
                 pass.set_vertex_buffer(0, gb.slice(..));
-                pass.draw(0..n_gnomon, 0..1);
+                pass.draw(r.gnomon.0..r.gnomon.1, 0..1);
             }
-            if let (Some(hb), true) = (&handle_buf, n_handle_verts > 0) {
+            if let (Some(hb), true) = (&handle_buf, n_handle_verts > 0 && r.handles.1 > r.handles.0) {
                 pass.set_pipeline(pp.4);
                 pass.set_vertex_buffer(0, hb.slice(..));
-                pass.draw(0..n_handle_verts, 0..1);
+                pass.draw(r.handles.0..r.handles.1, 0..1);
             }
             };
             let deferred = look.rendered && defer.is_some();
@@ -2579,8 +2861,8 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                         ..Default::default()
                     });
                     pass.set_bind_group(0, &cam_bind, &[]);
-                    draw_glass(&mut pass, &glass_pipes1);
-                    draw_rest(&mut pass, (&led_pipe1, &beam_pipe1, &flat_line_pipe1, &label_pipe1, &handle_pipe1, true));
+                    draw_glass(&mut pass, &glass_pipes1, eye);
+                    draw_rest(&mut pass, (&led_pipe1, &beam_pipe1, &flat_line_pipe1, &label_pipe1, &handle_pipe1, true), &pane_draws[main_k]);
                 }
                 if let Some(t) = gt.as_mut() { t.mark(&mut enc, "gpu.forward"); }
             } else if let Some((msaa, depth)) = targets.as_ref() {
@@ -2591,13 +2873,38 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                     depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment { view: depth, depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Clear(1.0), store: wgpu::StoreOp::Store }), stencil_ops: None }),
                     ..Default::default()
                 });
-                pass.set_bind_group(0, &cam_bind, &[]);
-                pass.set_pipeline(&mesh_pipes[CULL_NONE]);
-                pass.set_bind_group(2, &no_depth_bind, &[]);
-                pass.set_bind_group(3, &light_bind, &[]);
-                draw_opaque(&mut pass, &house_pipe, &mesh_pipes);
-                draw_glass(&mut pass, &glass_pipes);
-                draw_rest(&mut pass, (&led_pipe, &beam_pipe, &flat_line_pipe, &label_pipe, &handle_pipe, false));
+                if !four {
+                    pass.set_bind_group(0, &cam_bind, &[]);
+                    pass.set_pipeline(&mesh_pipes[CULL_NONE]);
+                    pass.set_bind_group(2, &no_depth_bind, &[]);
+                    pass.set_bind_group(3, &light_bind, &[]);
+                    draw_opaque(&mut pass, &house_pipe, &mesh_pipes);
+                    draw_glass(&mut pass, &glass_pipes, eye);
+                    draw_rest(&mut pass, (&led_pipe, &beam_pipe, &flat_line_pipe, &label_pipe, &handle_pipe, false), &pane_draws[0]);
+                } else {
+                    // D4d — THE FOUR VIEWS: one clear (the pass's), then each pane in its own viewport and scissor, through
+                    // its own camera — the scene resident once, drawn four times.
+                    for (k, p) in panes.iter().enumerate() {
+                        let (x, y, w, h) = p.rect;
+                        pass.set_viewport(x as f32, y as f32, w.max(1) as f32, h.max(1) as f32, 0.0, 1.0);
+                        pass.set_scissor_rect(x, y, w.max(1), h.max(1));
+                        pass.set_bind_group(0, &pane_cam[k].1, &[]);
+                        pass.set_pipeline(&mesh_pipes[CULL_NONE]);
+                        pass.set_bind_group(2, &no_depth_bind, &[]);
+                        pass.set_bind_group(3, &light_bind, &[]);
+                        draw_opaque(&mut pass, &house_pipe, &mesh_pipes);
+                        draw_glass(&mut pass, &glass_pipes, p.eye);
+                        draw_rest(&mut pass, (&led_pipe, &beam_pipe, &flat_line_pipe, &label_pipe, &handle_pipe, false), &pane_draws[k]);
+                    }
+                    pass.set_viewport(0.0, 0.0, rsize.0 as f32, rsize.1 as f32, 0.0, 1.0);
+                    pass.set_scissor_rect(0, 0, rsize.0, rsize.1);
+                    if let (Some(ub), Some(bind), true) = (&quad_ui_buf, &label_bind, n_quad_ui > 0) {
+                        pass.set_pipeline(&overlay_pipe);
+                        pass.set_bind_group(1, bind, &[]);
+                        pass.set_vertex_buffer(0, ub.slice(..));
+                        pass.draw(0..n_quad_ui, 0..1);
+                    }
+                }
                 drop(pass);
                 if let Some(t) = gt.as_mut() { t.mark(&mut enc, "gpu.scene"); }
             }
@@ -2730,7 +3037,7 @@ mod pick_tests {
             // A strip along X at y = 2, z = 0, and a light housing in front of it (nearer the camera at +Z).
             leds: vec![LedFix { id: "strip".into(), pos: (0..10).flat_map(|i| [i as f32 * 0.1 - 0.5, 2.0, 0.0]).collect() }],
             lights: vec![LightFix { id: "head".into(), pos: [0.2, 2.0, 2.0], beam: None }],
-            lines: Vec::new(), look: BeamLook::default(), grid: GridLook::default(), gizmo: None, selected_model: None,
+            lines: Vec::new(), look: BeamLook::default(), grid: GridLook::default(), gizmo: None, selected_model: None, quad: false,
         }
     }
     #[test]
@@ -2787,7 +3094,7 @@ mod model_pick_tests {
         let sc = Scene {
             models: vec![screen],
             leds: vec![LedFix { id: "strip".into(), pos: (0..10).flat_map(|i| [i as f32 * 0.2 - 1.0, 1.0, 0.02]).collect() }],
-            lights: Vec::new(), lines: Vec::new(), look: BeamLook::default(), grid: GridLook::default(), gizmo: None, selected_model: None,
+            lights: Vec::new(), lines: Vec::new(), look: BeamLook::default(), grid: GridLook::default(), gizmo: None, selected_model: None, quad: false,
         };
         let meshes = HashMap::new();
         let px = 0.001;

@@ -1,6 +1,6 @@
 # D4 — beams for every head, the editor's glow, AO on real normals, four views (design, for the owner's review)
 
-**Status:** design, 2026-11-29 — **decided by the owner the same day** (below). D4a-1 pushed (`4e22509`); D4a-2 (`d6d1425`, D4a-3 closed by it) — D4a done; D4b (`0a916e9`, the editor's cap lifted too); D4c built. Parent plan:
+**Status:** design, 2026-11-29 — **decided by the owner the same day** (below). D4a-1 pushed (`4e22509`); D4a-2 (`d6d1425`, D4a-3 closed by it) — D4a done; D4b (`0a916e9`, the editor's cap lifted too); D4c (`7e1c1d7`); D4d designed and decided (§ D4d design); D4d-1 built. Parent plan:
 [engine-optimisation-and-deferred-3d.md](engine-optimisation-and-deferred-3d.md) §4.5 (D4 row: *AO on G-buffer
 normals; beams kept as additive cones but fed by the light list (no 48 cap — a fill-rate budget instead); LED /
 overlay passes after lighting; four-view layout (3d-workbench Phase 2 on the engine)* — exit: *`test:engine-ao`
@@ -186,3 +186,76 @@ D2 opened (a lit floor with no beam); D4c is small; D4d last — it is a feature
 > contact 188.7 → **184.5** against open 205.0 (forward fallback 188.3 — unchanged); a new low-eye capture (eye 0.9 m up,
 > across the room) reads the WHOLE frame but Base and the strip it hides: **204.0** — the D4b binary **195.0**, a dark blob
 > on the head's housing up in the air (FAIL). Guarded (the deferred call hands GB1 + the view; the fallback kept).
+
+## D4d design — four views in the engine window (2026-11-29)
+
+### Where it starts
+
+- **The editor's four views** (3d-workbench Phase 2, `MultiView.tsx` + `services/view3d.ts`; closed by the owner
+  2026-11-24 — fixed Top / Perspective / Front / Right, no per-pane switching): one canvas, `QUAD_PANES` (Top top-left,
+  Perspective top-right, Front bottom-left, Right bottom-right, each a quarter), `ORTHO_VIEWS` (dir + screen-up per
+  flat view). Perspective holds the orbit; each flat pane has its own ORTHOGRAPHIC camera (target + zoom, framed on
+  Home), wheel zooms it about the cursor, right / middle drag pans it, a click selects through it; the gizmo works in
+  whichever pane the pointer is over (locked while a handle is held); the grid is re-solved per pane, its NUMBERS in
+  Perspective only; the corner widget hidden. **Rendered is off in four views** (`renderedLook = … && !quad`) — the
+  editor draws all four Shaded.
+- **The engine window** draws one perspective view: `Cam` (target / yaw / pitch / dist / fov), its mouse in
+  `outputs.rs` (left orbit, right / middle pan, wheel dolly, a click picks through `Cam::ray`, a press on a gizmo handle
+  grabs it), the frame in `view3d::present`. It knows nothing of the editor's layout, and has no orthographic camera.
+- **Everything sized on screen assumes perspective** — `px × distance` (the LEDs' 12 mm floor, the gizmo's handle
+  length, the grid's and the floor numbers' density, the pick tolerance).
+
+### The shape
+
+| Piece | How |
+|---|---|
+| **The toggle** | the editor's layout rides the view message (`layout: 'quad' | 'single'`); the engine follows it. Ctrl+Alt+Q pressed IN the engine window asks the editor to flip it (one state, the editor's — Question 2). |
+| **Cameras** | Perspective = today's `Cam` (orbit, unchanged). Three flat cameras, engine-owned: target + world-per-pixel, framed on the scene's extents when four views first open and on Home. Ortho as perspective's limit: an eye at a 1 000 m STANDOFF along the view's `dir` (the editor's own `STANDOFF`) with an ortho projection — so every "`px × distance`" term (LED size, gizmo, grid density, pick tolerance) is fed `px = world_per_px / STANDOFF` and stays right to ~1 % across a venue's depth, with no second code path in the shaders. |
+| **Drawing** | one frame, one target, ONE clear, four viewports (scissored) — the editor spike's finding (WebGPU clears an attachment, not a scissor). Per pane: its camera uniform (a 4-slot buffer, dynamic offset), its beams (D4b's budget is spent per pane, on what THAT pane sees), its grid; the floor numbers in Perspective only, as in the editor. Shared across panes: the scene resident ONCE (`SceneGpu`), the lights, the shadow atlas (lights are view-independent; the importance test asks "in ANY pane"). Pane titles + the active pane's outline drawn with the floor numbers' glyph atlas. |
+| **The look** | per Question 1: Shaded in all four (the editor's rule) — the forward path, MSAA, cost ≈ one view; the deferred Rendered frame stays single-view. |
+| **Input** | the pane under the pointer owns it (locked for a drag): left in Perspective orbits, in a flat pane does nothing but click-select (the editor's); right / middle pans that pane; wheel dollies Perspective, zooms a flat pane about the cursor; a click picks through that pane's ray (ortho: parallel rays from the standoff); a gizmo handle hovers / grabs through that pane's camera. The active pane is the last clicked. |
+| **One scene resident** | measured: VRAM with four views vs one (the exit's "one scene resident") — the panes add four camera slots and per-pane beam / grid buffers, nothing per model. |
+
+### Steps
+
+| Step | What | Check |
+|---|---|---|
+| D4d-1 | the layout message; flat cameras (standoff ortho, framed on extents); one clear + four viewports, Shaded; grid per pane, numbers in Perspective; beams per pane; titles + active outline | `test:engine-quad` (new): the editor flips to four views → the engine window shows four panes; a known object lands where each pane's projection puts it (Top / Front / Right, ±2 px); back to one view → identical to today's single-view capture |
+| D4d-2 | input per pane: orbit / pan / wheel / pick / gizmo hover + drag; the active pane; Ctrl+Alt+Q from the engine window | the test picks a fixture in each flat pane (the editor's selection follows), drags a gizmo handle in Front (the editor's object moves on the right axis), wheel-zooms Top without moving Perspective |
+| D4d-3 | measured: 60 Hz at 4K with the interactive-show example, VRAM vs one view; docs (the user guide's engine-window section) | the D0 bench with `--quad`: `frame` / `gpu.frame` p50 / p99; VRAM delta |
+
+### Questions for the owner
+
+1. **The look in four views:** Shaded in all four, as the editor (recommended — the editor's Rendered is single-view
+   too; cost ≈ one view) · Rendered in the Perspective pane only, Shaded in the flat ones (more work: the deferred frame
+   into one quarter) · Rendered in all four (four G-buffers' worth of lighting).
+2. **The toggle:** follow the editor's layout, and Ctrl+Alt+Q in the engine window flips the editor's too — one state
+   (recommended) · follow the editor only.
+3. **Maximise a pane** (the editor's increment 1 had double-click a title → that view, single): include it (a small
+   addition) · leave it out (recommended — the owner closed Phase 2 at "only the 4 views").
+
+> ✅ **Decided by the owner 2026-11-29 — all three recommendations:** Shaded in all four panes (the editor's rule;
+> Rendered stays single-view); the engine follows the editor's layout and Ctrl+Alt+Q in the engine window flips the
+> editor's too (one state); no maximise-a-pane.
+
+> **D4d-1 built (2026-11-29) — the four views drawn.** The editor's layout rides the view message (`layout`,
+> engineView.tsx ← Simulator3D's `quad`); `Scene.quad`. `view3d.rs`: `PaneView` / `QUAD_PANES` / `dir_up` (ORTHO_VIEWS),
+> `Flat` cameras in `Shared::flats` (engine-owned), `pane_cams` (one pane, or the four: Perspective = the orbit `Cam` at
+> its quarter's aspect, a flat pane an `ortho` projection with its eye `STANDOFF` m back and px = world-per-pixel /
+> STANDOFF — the LEDs, gizmo, grid density and pick tolerance size themselves through it unchanged). The frame: the
+> flat panes framed on the models' bounds (MultiView's rule — once they have held still 0.5 s; logged), one MSAA pass,
+> ONE clear, each pane its viewport + scissor + camera slot (`pane_cam`), the beams (each pane spends D4b's budget on
+> what it sees), the gizmo and the grid as RANGES of the shared buffers (`PaneDraw`) — a flat pane's grid across its
+> view (`grid_basis`, gridSpace.setGridPlane), the floor numbers in Perspective only; the shadow atlas's importance asks
+> "in ANY pane"; the chrome (`quad_overlay`, `vs_overlay` / `fs_overlay`): 1 px dividers (line-2) and each pane's title
+> chip (the editor's: 6 px in, surface-1, accent border on the active pane) in the floor numbers' glyphs — `labels::CHARS`
+> grew the titles' letters, the overlay box-filters the mip-less atlas. Four views are Shaded (`look.rendered = false`).
+> **test:engine-quad** (new): two glowing cubes; one view captured; the editor flipped to four views → framed on the
+> cubes' bounds (centre [0.25, 0.75, 0.25] — exact), dividers 100 % / 100 %, every cube in every pane within **0.3–1.1 px**
+> of where that pane's camera puts it (Top / Front / Right ortho at the logged zoom × devicePixelRatio, Perspective the
+> camera at its quarter's aspect); flipped back → **identical** to the first capture (mean 0.000 levels). The parity
+> capture (`D2b/compare.cjs --quad`, the car, 8 thin heads): the same four pictures as the editor's — layout, framing,
+> projections. **Found, not D4d's:** the engine's SHADED car is brighter than the editor's with white glass — the same
+> in one view (`D2b/shaded-single`) — and the floor numbers count differently (both pre-existing; for the owner).
+> Guarded (the panes, the views' dir / up, STANDOFF, the framing margin, Shaded both sides, the viewport loop —
+> mutation-probed: STANDOFF 1000 → 900).

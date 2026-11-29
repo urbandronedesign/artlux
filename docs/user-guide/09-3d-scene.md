@@ -175,6 +175,10 @@ machine, not the project. If that screen is no longer connected, it opens at its
   surface through its **Mesh UVs** or **projected** (from view or from a calibrated projector, with the
   same edge fade, back-face option and shadowing), and every **projector frustum** is drawn — the
   calibrated ones and the projectors placed in the model file.
+- **Four views follow the editor.** Switch the editor's 3D view to [four views](#four-views-at-once) (its header
+  button or **Ctrl+Alt+Q**) and the engine window shows the same four — Top, Perspective, Front and Right, each
+  titled in its corner — Shaded, as the editor's are. Top, Front and Right open framed on the venue; Perspective is
+  the window's own camera. Switch back and the window is one view again, as it was.
 - **While it is open, the editor's own 3D view rests.** It says *The 3D view is in its own window* and stops
   drawing, so the editor stays light — drawing the same scene twice cost far more than the engine window
   itself. Everything you do in the editor still reaches the engine window. **Draw here too** brings the

@@ -209,7 +209,11 @@ count follows the camera) and `, M cut by the fill budget` when it bites; `ARTLU
 when measuring (0 = none). Ambient occlusion (D4c, `ao.rs`): the deferred frame reads each pixel's normal from GB1
 (world → view by the camera's rotation); the forward fallback, with no G-buffer, rebuilds it from depth.
 `node scripts/test-engine-shadows.cjs --packaged <exe> --ao` also reads a whole frame from a low eye for false
-self-occlusion.
+self-occlusion. Four views (D4d, `view3d.rs` `pane_cams` / `quad_overlay`): the editor's layout rides the view message
+(`layout`); the engine draws QUAD_PANES in one MSAA pass — one clear, a viewport + scissor + camera slot per pane, the
+beams / grid / gizmo as ranges of shared buffers — Shaded; a flat pane is an orthographic camera STANDOFF m back,
+its px term world-per-pixel / STANDOFF so the perspective sizing code holds. `node scripts/test-engine-quad.cjs
+--packaged <exe>`.
 Diagnostics: `ARTLUX_VIEW3D_SHADOWS=0` lights the spots without shadow maps (what shadows cost — the plan's 📏
 note); `ARTLUX_VIEW3D_BEAMS=0` draws no haze volumes (the floor's light alone); `ARTLUX_VIEW3D_GB=clusters` shows
 spots per cluster as a heat map; `ARTLUX_VIEW3D_RENDER_SCALE=2` draws the scene at 2× the window (4K work from a

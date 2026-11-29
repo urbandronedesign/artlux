@@ -24,7 +24,8 @@ const L_FADE: f32 = 10.0;
 const RUN_STICK: f32 = 1.25;
 const MAX_W: f32 = 0.8;
 const Y: f32 = 0.002;
-pub const CHARS: &str = "0123456789-XZ";
+/// D4d: and the letters of the four views' titles (Top, Perspective, Front, Right).
+pub const CHARS: &str = "0123456789-XZTopPersctivFnRgh";
 const CELL_H: u32 = 64;
 const PAD_X: u32 = 3;
 /// The inks, in LINEAR (#b4b4b4, #ff6b7f, #6fa8f8 as three keeps them).

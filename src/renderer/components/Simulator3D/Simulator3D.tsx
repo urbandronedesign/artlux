@@ -1040,6 +1040,7 @@ const Simulator3D: React.FC<Props> = ({
           haze: renderedLook ? Math.max(scene3D.hazeDensity ?? 0.35, 0.35) : (scene3D.hazeDensity ?? 0.35),
           cones: scene3D.beamCones !== false && !renderedLook,
           rendered: !!renderedLook,
+          quad,
           selected: selectedFixtureIds,
           grid: scene3D.gridVisible !== false,
           gridLabels: scene3D.gridLabels !== false,

@@ -9537,7 +9537,8 @@ check(
       if (Number(a[1]) !== Number(b[1])) problems.push(`${k}: editor ${a[1]}, engine ${b[1]}`);
     }
     const chars = /const CHARS = '([^']+)'/.exec(read(G)), rchars = /pub const CHARS: &str = "([^"]+)"/.exec(r);
-    if (!chars || !rchars || chars[1] !== rchars[1]) problems.push('the glyph set differs');
+    // D4d: the engine's atlas also carries the letters of the four views' titles — after the editor's set, which must lead it.
+    if (!chars || !rchars || !rchars[1].startsWith(chars[1])) problems.push('the glyph set differs');
     return problems.length ? problems.join('; ') : null;
   },
 );
@@ -9615,6 +9616,42 @@ check(
     const AO = read('engine/artlux-engine/src/ao.rs');
     if (!/aoPass\.resolutionScale = 0\.5;/.test(rm) || !/width: \(w \/ 2\)\.max\(1\)/.test(AO)) problems.push('the occlusion resolution differs (half in the editor)');
     if (!/const glow = bloom\(lit/.test(rm) || !/let high_bind = bind\(&lit, &uh\);/.test(p)) problems.push('the occlusion is no longer laid in before the bloom');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
+  'the engine window\'s four views are the editor\'s four views (D4d)',
+  'D4d (plans/engine-d4-beams-views.md, owner 2026-11-29): the engine window follows the editor\'s layout and draws the ' +
+  'SAME four panes — services/view3d QUAD_PANES (Top top-left, Perspective top-right, Front bottom-left, Right bottom-' +
+  'right) looking along ORTHO_VIEWS, framed as MultiView frames them (the models\' bounding sphere, FRAME_MARGIN, ' +
+  'MIN_FRAME_RADIUS, the eye STANDOFF metres back) — all Shaded, as the editor\'s are. A pane moved, a view turned or a ' +
+  'margin changed on one side only would show a different picture in each window with nothing failing; test:engine-quad ' +
+  'measures where things land.',
+  () => {
+    const problems = [];
+    const V = read('engine/artlux-engine/src/view3d.rs'), S = read('src/renderer/services/view3d.ts');
+    const E = read('src/renderer/components/Simulator3D/engineView.tsx'), SIM = read('src/renderer/components/Simulator3D/Simulator3D.tsx');
+    const MV = read('src/renderer/components/Simulator3D/MultiView.tsx');
+    if (!/layout: beams\.quad \? 'quad' : 'single'/.test(E) || !/rendered: !!renderedLook,\s*quad,/.test(SIM)) problems.push('the editor no longer sends its layout to the engine window');
+    if (!/let quad = v\["layout"\]\.as_str\(\) == Some\("quad"\);/.test(V)) problems.push('the engine no longer reads the layout');
+    // The panes: the same views in the same corners.
+    const tsPanes = [...S.matchAll(/\{ id: '(\w+)', view: '(\w+)', col: (\d), row: (\d) \}/g)].map((m) => `${m[2]}:${m[3]}${m[4]}`).join(' ');
+    const rsName = { Top: 'top', Persp: 'persp', Front: 'front', Right: 'right' };
+    const rsBlock = (V.match(/pub const QUAD_PANES: \[\(PaneView, u32, u32\); 4\] = \[([^\n]*)\];/) || [])[1] || '';
+    const rsPanes = [...rsBlock.matchAll(/\(PaneView::(\w+), (\d), (\d)\)/g)].map((m) => `${rsName[m[1]]}:${m[2]}${m[3]}`).join(' ');
+    if (!tsPanes || tsPanes !== rsPanes) problems.push(`the panes differ (editor ${tsPanes}, engine ${rsPanes})`);
+    // The flat views' directions and screen-ups.
+    for (const [ts, rs] of [['top', 'Top'], ['front', 'Front'], ['right', 'Right']]) {
+      const t = new RegExp(`${ts}:\\s+\\{ label: '\\w+',\\s+dir: \\[([^\\]]*)\\],\\s+up: \\[([^\\]]*)\\] \\}`).exec(S);
+      const r = new RegExp(`PaneView::${rs} => \\(\\[([^\\]]*)\\], \\[([^\\]]*)\\]\\)`).exec(V);
+      const nums = (x) => x.split(',').map(Number).join(',');
+      if (!t || !r || nums(t[1]) !== nums(r[1]) || nums(t[2]) !== nums(r[2])) problems.push(`the ${ts} view looks along a different direction or up`);
+    }
+    if (!/const STANDOFF = 1000/.test(MV) || !/pub const STANDOFF: f32 = 1000\.0;/.test(V)) problems.push('the flat panes\' standoff differs');
+    if (!/export const FRAME_MARGIN = 1\.15;/.test(S) || !/export const MIN_FRAME_RADIUS = 0\.5;/.test(S) || !/radius\.max\(0\.5\) \* 1\.15/.test(V)) problems.push('the flat panes are framed with a different margin or minimum');
+    if (!/const renderedLook = displayMode === 'rendered' && !quad;/.test(SIM) || !/if four \{ look\.rendered = false; \}/.test(V)) problems.push('four views are no longer Shaded on both sides');
+    if (!/for \(k, p\) in panes\.iter\(\)\.enumerate\(\) \{\s*let \(x, y, w, h\) = p\.rect;\s*pass\.set_viewport\(/.test(V)) problems.push('the four panes are no longer drawn in their own viewports of one pass');
     return problems.length ? problems.join('; ') : null;
   },
 );
@@ -10550,7 +10587,7 @@ check(
     if (/textureSample\(/.test(shader)) problems.push('smaa.rs samples with textureSample( — use textureSampleLevel(…, 0.0): the searches are non-uniform control flow');
     if (!/Some\(\(sm, ldr\)\) => \{\s*post\.finish\(&gpu\.queue, &mut enc, ldr, true\);[^}]*\}\s*sm\.run\(&mut enc, &view\);/.test(v)) problems.push('deferred Rendered no longer tone-maps into SMAA\'s input and then runs SMAA to the window');
     if (!/filter\(\|_\| look\.rendered && defer\.is_some\(\)\)/.test(v)) problems.push('SMAA is no longer tied to deferred Rendered (it would double the forward path\'s MSAA, or leave deferred aliased)');
-    if (!/&handle_pipe1, true\)\)/.test(v) || !/&handle_pipe, false\)\)/.test(v)) problems.push('the deferred pass no longer draws its lines as AA strips (or the MSAA pass does)');
+    if (!/&handle_pipe1, true\)(, &pane_draws\[\w+\])?\)/.test(v) || !/&handle_pipe, false\)(, &pane_draws\[\w+\])?\)/.test(v)) problems.push('the deferred pass no longer draws its lines as AA strips (or the MSAA pass does)');
     if (!/array_stride: 56, step_mode: wgpu::VertexStepMode::Instance/.test(v) || !/pub const VERT_FLOATS: usize = 7;/.test(raw('engine/artlux-engine/src/grid.rs')))
       problems.push('the AA-line instance (56 bytes = two 7-float line vertices) no longer matches the line lists\' vertex');
     // D1-3 (2026-11-28, owner "go"): deferred is Rendered's DEFAULT, =0 the way back; each look's targets are made
@@ -10769,7 +10806,7 @@ check(
     if (!/if inst\.cull\.0 == CULL_NONE \{ &\[CULL_FRONT, CULL_BACK\] \}/.test(v)) problems.push('a double-sided pane is no longer drawn back faces first');
     const gl = (v.split('let mk_glass = ')[1] || '').slice(0, 1500);
     if (!/blend: Some\(wgpu::BlendState::ALPHA_BLENDING\)/.test(gl) || !/depth_stencil: ds\(false\)/.test(gl)) problems.push('the glass pipeline is no longer alpha-blended without a depth write');
-    if (!/draw_glass\(&mut pass, &glass_pipes1\);\s*draw_rest\(/.test(v) || !/draw_glass\(&mut pass, &glass_pipes\);\s*draw_rest\(/.test(v)) problems.push('the glass is no longer drawn in both paths, before the LEDs and beams');
+    if (!/draw_glass\(&mut pass, &glass_pipes1, eye\);\s*draw_rest\(/.test(v) || !/draw_glass\(&mut pass, &glass_pipes, (eye|p\.eye)\);\s*draw_rest\(/.test(v)) problems.push('the glass is no longer drawn in both paths, before the LEDs and beams');
     if (!/fn cluster_of\(px: vec2<f32>, w: vec3<f32>\) -> u32 \{ return cluster_index\(clu, px, w\); \}/.test(v) || !/let c = cluster_index\(gclu, i\.pos\.xy, i\.w\);/.test(v)) problems.push('the lighting pass and the glass no longer share cluster_index()');
     return problems.length ? problems.join('; ') : null;
   },

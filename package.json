@@ -101,6 +101,7 @@
     "test:engine-many-shadows": "node scripts/test-engine-many-shadows.cjs",
     "test:engine-faces": "node scripts/test-engine-faces.cjs",
     "test:engine-ao": "node scripts/test-engine-shadows.cjs --ao",
+    "test:engine-quad": "node scripts/test-engine-quad.cjs",
     "test:fade-over-lane-wire": "node scripts/test-fade-over-lane-wire.cjs",
     "test:showctl": "node scripts/test-show-control.cjs",
     "test:showctl:ui": "node scripts/test-show-control-ui.cjs",
