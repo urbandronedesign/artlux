@@ -9656,6 +9656,27 @@ check(
 );
 
 check(
+  'DLSS Super Resolution: the scene at the render size, the bloom / tone map / window at the output size (R3-3, R3-4)',
+  'R3-3 (plans/engine-r-pathtracing-dlss.md): Quality / Balanced / Performance / Ultra draw the scene SMALLER (NGX\'s ' +
+  'optimal size for the mode) and DLSS rebuilds the window\'s. Every scene target (G-buffer, lighting, haze, AO, motion ' +
+  'vectors) must be at the render size and be rebuilt when it changes (it is only known once DLSS is made — the first ' +
+  'Rendered frame); the bloom and tone map run on a second post chain at the output size. R3-4: the operator picks the ' +
+  'mode — scene3D.upscaling, the 3D panel\'s Upscaling — and ARTLUX_VIEW3D_DLSS overrides it. 4K orbit, 100 heads in ' +
+  'haze: frame worst 7.5 ms (DLAA) → 4.2 (Quality) → 3.1 (Performance). test:engine-dlss runs Performance from the project.',
+  () => {
+    const problems = [];
+    const V = read('engine/artlux-engine/src/view3d.rs');
+    const D = read('engine/artlux-engine/src/dlss.rs');
+    if (!/if scene_size != rsize \{ targets = None; defer = None; depth_gen \+= 1; scene_size = rsize; \}/.test(V)) problems.push('the scene\'s targets no longer follow the render size');
+    if (!/post_out\.finish\(&gpu\.queue, &mut enc, &view, true, look\.glow\);/.test(V) || !/let out_size = osize;/.test(V)) problems.push('the upscaled frame is no longer finished at the output size');
+    if (!/dlss_mode = crate::dlss::Mode::choose\(scene\.as_ref\(\)\.map_or\("dlaa", \|s\| s\.look\.upscaling\.as_str\(\)\)\);/.test(V)) problems.push('the project\'s Upscaling no longer chooses the mode');
+    if (!/Mode::env_override\(\)\.unwrap_or_else\(\|\| Mode::parse\(project\)\)/.test(D)) problems.push('ARTLUX_VIEW3D_DLSS no longer overrides the project');
+    if (!/upscaling\?: 'off' \| 'dlaa' \| 'quality' \| 'balanced' \| 'performance' \| 'ultra';/.test(read('shared/protocol.ts'))) problems.push('scene3D.upscaling is gone from the protocol');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
   'DLAA runs on the jittered frame through NGX, and its output is not put through SMAA again (R3-2)',
   'R3-2 (plans/engine-r-pathtracing-dlss.md, engine dlss.rs): Streamline needs a hooked DXGI swapchain wgpu does not ' +
   'give, so DLSS goes through NGX on the engine\'s own D3D12 queue: the scene\'s encoder ends with the frame, depth and ' +

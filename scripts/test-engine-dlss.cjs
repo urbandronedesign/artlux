@@ -184,7 +184,7 @@ function sharpness(img) {
   return s / n;
 }
 const EYE = [0, 2.2, 5], TARGET = [0, 0.8, 0], FOV = 50;
-async function run(tag, extra) {
+async function run(tag, extra, look = {}) {
   let out = null;
   // Q3 / Q4: soft shadows and traced AO off in every run — without DLSS they are grainy (a few rays a pixel), and the
   // grain would count as edges in the reference: this compares the antialiasing alone.
@@ -195,8 +195,9 @@ async function run(tag, extra) {
     const a = PNG.sync.read(fs.readFileSync(path.join(WORK, `dlss-${tag}-1.png`))), b = PNG.sync.read(fs.readFileSync(path.join(WORK, `dlss-${tag}-2.png`)));
     const log = fs.readFileSync(logf, 'utf8');
     out = { img: a, still: diff(a, b), sharp: sharpness(a), ready: /DLSS ready/.test(log), made: (log.match(/DLSS \w+ \(preset \w\): [^\r\n]+/) || [])[0], fail: (log.match(/DLSS (unavailable|failed)[^\r\n]*/) || [])[0], ngx: (log.match(/ngx: [^\r\n]*/g) || []).slice(0, 3) };
+    out.sr = (log.match(/DLSS \w+ draws the scene at (\d+)×(\d+) for (\d+)×(\d+)/) || []).slice(1).map(Number);
     console.log(`   ${tag}: sharpness ${out.sharp.toFixed(1)}, still ${out.still.toFixed(2)}${out.made ? ' — ' + out.made : ''}${out.fail ? ' — ' + out.fail : ''}${out.ngx.length ? ' — ' + out.ngx.join(' | ') : ''}`);
-  }, { tag });
+  }, { tag, ...look });
   return out;
 }
 
@@ -207,6 +208,8 @@ async function run(tag, extra) {
   const ref = await run('smaa', { ARTLUX_VIEW3D_DLSS: 'off' });
   const dl = await run('dlaa', { ARTLUX_VIEW3D_DLSS: 'dlaa' });
   const flip = await run('dlaa-flipped', { ARTLUX_VIEW3D_DLSS: 'dlaa', ARTLUX_VIEW3D_DLSS_JSIGN: '-1' });
+  // R3-3 / R3-4: Super Resolution chosen by the PROJECT (scene3D.upscaling, the 3D panel's Upscaling), no environment.
+  const sr = await run('performance', {}, { upscaling: 'performance' });
   if (ref && dl) {
     note(dl.ready && !!dl.made && !dl.fail, 'DLAA is up (NGX, preset K, render size = output size)', dl.made || dl.fail || 'no DLSS line');
     const d = diff(ref.img, dl.img);
@@ -214,6 +217,14 @@ async function run(tag, extra) {
     note(dl.still < 1, 'the converged frame holds still while the jitter cycles', `mean |Δ| ${dl.still.toFixed(2)} (< 1)`);
     note(dl.sharp > ref.sharp * 0.85, 'DLAA keeps the edges (≥ 85 % of the reference\'s edge energy)', `${dl.sharp.toFixed(1)} vs ${ref.sharp.toFixed(1)}`);
     if (flip) note(dl.sharp >= flip.sharp, 'the shipped jitter sign is the sharper one', `${dl.sharp.toFixed(1)} vs flipped ${flip.sharp.toFixed(1)}`);
+    if (sr) {
+      const [rw, rh, ow, oh] = sr.sr || [];
+      note(!!sr.made && /Performance/.test(sr.made) && rw && Math.abs(rw / ow - 0.5) < 0.02 && Math.abs(rh / oh - 0.5) < 0.02,
+        'the project\'s Upscaling (Performance) draws the scene at half the window\'s size and DLSS rebuilds it', sr.made || 'no DLSS line');
+      const ds = diff(dl.img, sr.img);
+      note(ds < 4, 'Performance looks like DLAA', `mean |Δ| ${ds.toFixed(2)} (< 4)`);
+      note(sr.still < 1, 'and holds still', `mean |Δ| ${sr.still.toFixed(2)}`);
+    }
   } else note(false, 'the runs', 'a run captured nothing');
   console.log(failures.length ? `engine dlss: ${failures.length} FAILED` : 'engine dlss: all passed');
   process.exit(failures.length ? 1 : 0);

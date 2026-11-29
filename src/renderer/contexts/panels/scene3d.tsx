@@ -674,6 +674,22 @@ export const SceneLightingPanel: React.FC = () => {
         onChange={(v) => a.sceneConfig({ projectorBeams: Math.max(0, Math.min(4, v)) })} />
       <NumRow label="LED light" value={scene3D.ledLights ?? 1} step={0.1} helpId="scene3d.led-lights"
         onChange={(v) => a.sceneConfig({ ledLights: Math.max(0, Math.min(4, v)) })} />
+      {/* R3 — the engine window's antialiasing / upscaling (DLSS on an RTX GPU; SMAA elsewhere). */}
+      <Tooltip id="scene3d.upscaling">
+        <div className="flex items-center justify-between gap-2 text-mini" {...help('scene3d.upscaling')}>
+          <span className="text-fg-2">Upscaling</span>
+          <select value={scene3D.upscaling ?? 'dlaa'}
+            onChange={(e) => a.sceneConfig({ upscaling: e.target.value as NonNullable<typeof scene3D.upscaling> })}
+            className="w-32 bg-surface-0 border border-line-1 rounded px-1.5 py-1 text-fg-1 text-micro focus:border-accent focus:outline-none">
+            <option value="dlaa">DLAA (full size)</option>
+            <option value="quality">Quality</option>
+            <option value="balanced">Balanced</option>
+            <option value="performance">Performance</option>
+            <option value="ultra">Ultra performance</option>
+            <option value="off">Off (SMAA)</option>
+          </select>
+        </div>
+      </Tooltip>
       <Toggle label="Beam cones" checked={scene3D.beamCones !== false} helpId="scene3d.beam-cones"
         onChange={(v) => a.sceneConfig({ beamCones: v })} />
       <Toggle label="Ambient (env)" checked={scene3D.environment} helpId="scene3d.ambient-env" onChange={(v) => a.sceneConfig({ environment: v })} />

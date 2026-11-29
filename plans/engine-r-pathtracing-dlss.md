@@ -244,3 +244,13 @@ the existing scene tests (shadows, haze, gobos, projector/LED lights) re-based, 
 > default** wherever the engine is built with DLSS (owner, 2026-11-29 — plans/engine-q-quality.md: the soft shadows and
 > traced AO lean on its accumulation); `ARTLUX_VIEW3D_DLSS=off` keeps SMAA. All 17 engine tests pass with it on.
 > Next in R3 — after Q (the owner put the light quality first): R3-3 Super Resolution.
+
+> **R3-3 + R3-4 done (2026-11-30) — Super Resolution, chosen by the operator.** Quality / Balanced / Performance /
+> Ultra draw the scene at NGX's optimal render size (Quality 853×507 and Performance 640×380 for 1280×760; presets K /
+> M / L) and DLSS rebuilds the window's; every scene target follows the render size (rebuilt when it changes — it is
+> known only once DLSS is made), and a second post chain runs the bloom and tone map at the output size. The mode is
+> the project's **scene3D.upscaling** — the 3D panel's **Upscaling** (DLAA default, Off = SMAA) — switchable live;
+> `ARTLUX_VIEW3D_DLSS` overrides it. 4K orbit, 100 heads in haze: frame p50 / worst 3.61 / 7.5 ms (DLAA) → 2.48 / 4.2
+> (Quality) → 2.16 / 3.1 (Performance). test:engine-dlss runs Performance from the project (half size, |Δ| 0.29 from
+> DLAA, still). User guide ch. 9 documents it. Open: a negative texture LOD bias at the reduced sizes (venue textures a
+> touch soft); the editor's own viewport has no DLSS. R3 DONE — next per the plan: R4 (ReSTIR + Ray Reconstruction).

@@ -79,8 +79,10 @@ pub struct BeamLook { pub haze: f32, pub cones: bool, pub rendered: bool, pub se
     /// scene3D.projectorBeams: the projectors' light in the haze × this (D5d; 1 = the heads' physics, 0 = none).
     pub proj_beams: f32,
     /// scene3D.ledLights: the LED fixtures' light × this (D6a; 1 = beams::LED_PIXEL a pixel, 0 = they light nothing).
-    pub led_lights: f32 }
-impl Default for BeamLook { fn default() -> Self { BeamLook { haze: 0.35, cones: true, rendered: false, selected: Default::default(), light_gain: 0.0, env: true, glow: 1.0, proj_beams: 1.0, led_lights: 1.0 } } }
+    pub led_lights: f32,
+    /// scene3D.upscaling (R3-4): 'dlaa' (absent), a Super Resolution mode, or 'off' — dlss::Mode::choose reads it.
+    pub upscaling: String }
+impl Default for BeamLook { fn default() -> Self { BeamLook { haze: 0.35, cones: true, rendered: false, selected: Default::default(), light_gain: 0.0, env: true, glow: 1.0, proj_beams: 1.0, led_lights: 1.0, upscaling: "dlaa".into() } } }
 
 /// E4a+: WHAT A VENUE GLB WEARS, as the editor decided it (engineView.tsx `engineContent`, which reads
 /// the same precedence modelScreens.assignContentMaterials applies): a list of content sources, and for
@@ -164,6 +166,7 @@ impl Scene {
             glow: b["glow"].as_f64().unwrap_or(1.0).max(0.0) as f32,
             proj_beams: b["projBeams"].as_f64().unwrap_or(1.0).max(0.0) as f32,
             led_lights: b["ledLights"].as_f64().unwrap_or(1.0).max(0.0) as f32,
+            upscaling: b["upscaling"].as_str().unwrap_or("dlaa").to_string(),
             selected: b["selected"].as_array().into_iter().flatten().filter_map(|x| x.as_str().map(str::to_string)).collect(),
         };
         let g = &v["grid"];
@@ -2202,6 +2205,11 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
     // Rendered) — so every scene pipeline below targets the HDR format, and only the last pass the surface's.
     let format = crate::post::HDR;
     let mut post = crate::post::Post::new(d, surf_format);
+    // R3-3: with DLSS Super Resolution the scene is drawn SMALLER than the window — `post` holds its frame (render size),
+    // `post_out` the upscaled one, where the bloom, the tone map and the copy to the window run (output size).
+    let mut post_out = crate::post::Post::new(d, surf_format);
+    let mut sr_size: Option<((u32, u32), crate::dlss::Mode, (u32, u32))> = None;
+    let mut scene_size = (0u32, 0u32);
     let mut ao = crate::ao::Ao::new(d, true);
     let mut ao1 = crate::ao::Ao::new(d, false);   // D1: over the G-buffer's single-sample depth
     // D1-2: the deferred path's anti-aliasing — the editor's SMAA, after the tone map (smaa.rs).
@@ -2212,7 +2220,8 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
     // R3-2: DLSS (dlss.rs) — asked for by ARTLUX_VIEW3D_DLSS, made on first need (deferred Rendered, one view); a failure is
     // logged once and the view keeps SMAA. Its output (the output size, writable), and frames to draw after a change so
     // its history converges while nothing moves (the view draws only on change).
-    let dlss_mode = crate::dlss::Mode::from_env();
+    // R3-4: chosen each frame from the project (scene3D.upscaling), ARTLUX_VIEW3D_DLSS overriding it.
+    let mut dlss_mode = crate::dlss::Mode::choose("dlaa");
     let mut dlss: Option<crate::dlss::Dlss> = None;
     let mut dlss_failed = false;
     let mut dlss_out: Option<(wgpu::Texture, (u32, u32))> = None;
@@ -3030,11 +3039,38 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
 
         // The camera.
         let aspect = size.width as f32 / size.height as f32;
-        // The size the scene is DRAWN at (the window's, × ARTLUX_VIEW3D_RENDER_SCALE when measuring).
-        let rsize = (size.width * render_scale(), size.height * render_scale());
         // D4d: the editor's layout. Four views are Shaded (owner 2026-11-29, the editor's rule — its Rendered is one view).
         let four = scene.as_ref().is_some_and(|s| s.quad);
-        let sf = window.scale_factor().max(0.1) as f32 * render_scale() as f32;   // render px per css px
+        // The size the frame is SHOWN at (the window's, × ARTLUX_VIEW3D_RENDER_SCALE when measuring) — and (R3-3) the size
+        // the scene is DRAWN at: the same, or with DLSS Super Resolution (ARTLUX_VIEW3D_DLSS=quality | balanced |
+        // performance | ultra) the smaller one NGX picks for the mode, upscaled to the output after the AO.
+        let osize = (size.width * render_scale(), size.height * render_scale());
+        let rendered_pre = scene.as_ref().is_some_and(|s| s.look.rendered) && !four;
+        dlss_mode = crate::dlss::Mode::choose(scene.as_ref().map_or("dlaa", |s| s.look.upscaling.as_str()));
+        if rendered_pre && deferred_on() && dlss_mode.is_some() && !dlss_failed && dlss.is_none() {
+            match crate::dlss::Dlss::new(&gpu) {
+                Ok(x) => { eprintln!("artlux-engine: DLSS ready (NGX) — {}", dlss_mode.map_or("", |m| m.name())); dlss = Some(x); }
+                Err(e) => { eprintln!("artlux-engine: DLSS unavailable — {e}; the 3D view keeps SMAA"); dlss_failed = true; }
+            }
+        }
+        let sr_mode = dlss_mode.filter(|m| *m != crate::dlss::Mode::Dlaa && rendered_pre && deferred_on() && !dlss_failed && dlss.is_some());
+        let rsize = match (sr_mode, dlss.as_mut()) {
+            (Some(m), Some(dl)) => {
+                if sr_size.is_none_or(|s| s.0 != osize || s.1 != m) {
+                    let r = dl.render_size(m, osize);
+                    eprintln!("artlux-engine: DLSS {} draws the scene at {}×{} for {}×{}", m.name(), r.0, r.1, osize.0, osize.1);
+                    sr_size = Some((osize, m, r));
+                }
+                sr_size.expect("set above").2
+            }
+            _ => osize,
+        };
+        // The scene's targets at the render size, the upscaled frame's at the output size (both no-ops once sized).
+        post.ensure(d, rsize.0, rsize.1);
+        if rsize != osize { post_out.ensure(d, osize.0, osize.1); }
+        // The scene's targets follow the render size (a resize, or DLSS picking its size after the first frames).
+        if scene_size != rsize { targets = None; defer = None; depth_gen += 1; scene_size = rsize; }
+        let sf = window.scale_factor().max(0.1) as f32 * rsize.0 as f32 / size.width.max(1) as f32;   // render px per css px
         // The flat panes, framed on the venue when the four views open — MultiView: the models' bounding sphere, once
         // their bounds have held still (files load late) for half a second.
         if four && !was_quad { flats.iter_mut().for_each(|f| f.framed = false); shared.lock().unwrap().flats.iter_mut().for_each(|f| f.framed = false); }
@@ -4080,16 +4116,11 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
         // submitted, DLSS runs on its own list on the same queue, and the post chain continues on a new encoder from the
         // output copied back into the frame — no SMAA after it.
         let mut dlss_done = false;
+        let mut sr_done = false;
         if dlss_want {
-            if dlss.is_none() {
-                match crate::dlss::Dlss::new(&gpu) {
-                    Ok(x) => { eprintln!("artlux-engine: DLSS ready (NGX) — {}", dlss_mode.map_or("", |m| m.name())); dlss = Some(x); }
-                    Err(e) => { eprintln!("artlux-engine: DLSS unavailable — {e}; the 3D view keeps SMAA"); dlss_failed = true; }
-                }
-            }
             if let (Some(dl), Some(mode), Some(df), Some(mo), Some(lit_tex)) = (dlss.as_mut(), dlss_mode, defer.as_ref(), motion.as_ref(), post.lit_tex()) {
                 if let Some(mv) = mo.texture() {
-                    let out_size = rsize;
+                    let out_size = osize;   // R3-3: the window's; = rsize for DLAA
                     if dlss_out.as_ref().is_none_or(|o| o.1 != out_size) {
                         dlss_out = Some((d.create_texture(&wgpu::TextureDescriptor { label: Some("dlss output"), size: wgpu::Extent3d { width: out_size.0, height: out_size.1, depth_or_array_layers: 1 },
                             mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format: wgpu::TextureFormat::Rgba16Float,
@@ -4110,8 +4141,13 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                         jitter: jitter_px.unwrap_or([0.0, 0.0]), reset: mo.was_reset_frame(), frame_ms };
                     match dl.evaluate(&gpu, mode, &inputs) {
                         Ok(()) => {
-                            enc.copy_texture_to_texture(out.as_image_copy(), lit_tex.as_image_copy(), wgpu::Extent3d { width: out_size.0, height: out_size.1, depth_or_array_layers: 1 });
-                            dlss_done = true;
+                            // DLAA: back into the frame it came from; Super Resolution: into the output-size frame.
+                            let dst = if out_size == rsize { Some(lit_tex) } else { post_out.lit_tex() };
+                            if let Some(dst) = dst {
+                                enc.copy_texture_to_texture(out.as_image_copy(), dst.as_image_copy(), wgpu::Extent3d { width: out_size.0, height: out_size.1, depth_or_array_layers: 1 });
+                                dlss_done = true;
+                                sr_done = out_size != rsize;
+                            }
                         }
                         Err(e) => { eprintln!("artlux-engine: DLSS failed — {e}; the 3D view keeps SMAA"); dlss_failed = true; dlss = None; }
                     }
@@ -4122,6 +4158,11 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
         last_frame_at = std::time::Instant::now();
         // The last step: bloom + AgX in Rendered, a straight copy in Shaded (post.rs).
         // D1-2: deferred Rendered has no MSAA — the tone-mapped frame goes through SMAA on its way to the window (not after DLSS).
+        if sr_done {
+            // R3-3: the bloom, the tone map and the copy to the window at the output size, from the upscaled frame.
+            post_out.finish(&gpu.queue, &mut enc, &view, true, look.glow);
+            if let Some(t) = gt.as_mut() { t.mark(&mut enc, "gpu.post"); }
+        } else {
         match smaa.as_ref().filter(|_| look.rendered && defer.is_some() && !dlss_done).and_then(|sm| sm.ldr().map(|l| (sm, l))) {
             Some((sm, ldr)) => {
                 post.finish(&gpu.queue, &mut enc, ldr, true, look.glow);
@@ -4133,6 +4174,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                 post.finish(&gpu.queue, &mut enc, &view, look.rendered, look.glow);
                 if let Some(t) = gt.as_mut() { t.mark(&mut enc, "gpu.post"); }
             }
+        }
         }
         if let Some(t) = gt.as_mut() { t.end(&mut enc); }
         gpu.queue.submit([enc.finish()]);

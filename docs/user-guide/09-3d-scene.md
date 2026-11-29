@@ -194,10 +194,21 @@ machine, not the project. If that screen is no longer connected, it opens at its
   the standard brightness, 0 turns it off (the LEDs themselves still glow). The light does not cast shadows.
 - **Every head casts shadows.** In the Rendered look the engine window traces a ray from every lit surface — and through
   the haze — to every head, so a truss, a set piece or another fixture shadows each beam, however big the rig (on a
-  graphics card that can trace rays — every RTX).
-- **Glow.** In the Rendered look bright things — lenses, LEDs, beams, lit screens — glow softly. **Glow** (beside Haze)
-  sets how much: 1 is the standard look, 0 turns it off, higher blooms more. The viewport and the engine window follow
-  the same setting.
+  graphics card that can trace rays — every RTX). The shadows are soft-edged, as a real lens makes them, and corners
+  and contacts darken naturally (ambient occlusion from the real geometry, not a halo).
+- **Beams the size and brightness of the fixture.** In the engine window a head's pool is as wide as its lens says —
+  half as bright at the beam angle, fading out at the field angle — and the beam leaves the whole lens, not a point. A
+  narrow head is as much brighter as a real one is: the same light squeezed into a tighter cone, so a beam fixture
+  punches through the haze and a wash spreads softly.
+- **Glow.** In the engine window a light's glow is the haze it lights — round each lens, along each LED bar — so it is
+  as strong as the haze is. **Glow** (beside Haze) adds the glare a camera sees on very bright things: 1 is the standard
+  look (only what is past white), 0 turns it off, higher spreads it further and to less bright things. The editor's
+  viewport uses the same setting for its own bloom.
+- **Upscaling (sharpness against speed).** On an NVIDIA RTX graphics card the engine window smooths its edges with
+  DLSS. **Upscaling** (beside Glow) chooses how: **DLAA** draws at the window's full size — the sharpest, and the
+  default; **Quality**, **Balanced**, **Performance** and **Ultra performance** draw the scene smaller and let DLSS
+  rebuild the full picture — each faster and a little softer, for a 4K window or a big rig in haze; **Off** uses the
+  plain edge smoothing. Without DLSS the window always uses the plain smoothing.
 - **Gobos, as the heads are set.** In the engine window a moving head's light passes through the gobo its wheel has
   selected — the fixture's own gobo image from the library — turning with the gobo's rotation channel, cut by its iris,
   softened by its frost, multiplied by its prism; the pool on the floor or the wall shows the pattern. (The editor's own

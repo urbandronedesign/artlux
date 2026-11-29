@@ -295,6 +295,18 @@ export const scene3dHelp: HelpEntry[] = [
     keywords: ['glow', 'bloom', 'halo', 'rendered', 'bright', 'lights'],
   },
   {
+    id: 'scene3d.upscaling',
+    title: 'Upscaling',
+    short: 'How the engine window smooths edges, and whether it draws smaller to go faster (DLSS).',
+    body: 'For the engine\u2019s 3D window in the Rendered look, on an NVIDIA RTX graphics card. DLAA draws the scene at '
+      + 'the window\u2019s full size and smooths it with DLSS \u2014 the sharpest, and what it does by default. Quality, '
+      + 'Balanced, Performance and Ultra performance draw the scene smaller and let DLSS rebuild the full picture: each '
+      + 'step is faster and a little softer \u2014 use them for a 4K window or a big rig in haze. Off uses the plain '
+      + 'edge smoothing (SMAA). On a computer without DLSS the window always uses SMAA. It changes the PREVIEW only.',
+    group: '3D Scene',
+    keywords: ['dlss', 'dlaa', 'upscaling', 'antialiasing', 'performance', 'resolution', 'nvidia', 'rtx', 'smaa'],
+  },
+  {
     id: 'scene3d.projector-beams',
     title: 'Projector beams',
     short: 'How bright a projector’s beam is in the haze (engine window, Rendered).',

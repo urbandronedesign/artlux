@@ -20,6 +20,22 @@
 pub enum Mode { Dlaa, Quality, Balanced, Performance, Ultra }
 
 impl Mode {
+    /// A mode by name ('dlaa' | 'quality' | 'balanced' | 'performance' | 'ultra'); 'off' and anything else: none.
+    pub fn parse(s: &str) -> Option<Mode> {
+        match s { "dlaa" => Some(Mode::Dlaa), "quality" => Some(Mode::Quality), "balanced" => Some(Mode::Balanced),
+            "performance" => Some(Mode::Performance), "ultra" => Some(Mode::Ultra), _ => None }
+    }
+    /// R3-4: ARTLUX_VIEW3D_DLSS when it is set (it overrides the project's scene3D.upscaling): Some(the mode, or none).
+    pub fn env_override() -> Option<Option<Mode>> {
+        static M: std::sync::OnceLock<Option<Option<Mode>>> = std::sync::OnceLock::new();
+        *M.get_or_init(|| std::env::var("ARTLUX_VIEW3D_DLSS").ok().map(|v| Mode::parse(&v)))
+    }
+    /// The project's choice (scene3D.upscaling, absent → DLAA) unless the environment overrides it — none without the
+    /// DLSS feature built in.
+    pub fn choose(project: &str) -> Option<Mode> {
+        if !cfg!(feature = "dlss") { return None; }
+        Mode::env_override().unwrap_or_else(|| Mode::parse(project))
+    }
     pub fn from_env() -> Option<Mode> {
         static M: std::sync::OnceLock<Option<Mode>> = std::sync::OnceLock::new();
         *M.get_or_init(|| match std::env::var("ARTLUX_VIEW3D_DLSS").as_deref() {

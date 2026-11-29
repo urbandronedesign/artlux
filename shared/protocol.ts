@@ -1222,6 +1222,10 @@ export interface Scene3D {
   // HOW MUCH THE LED FIXTURES LIGHT THE ROOM (engine 3D window, Rendered — D6a): each pixel fixture cut into ~0.5 m
   // segments, each a light in its pixels' colour on the floor, the set and the haze. A multiplier; absent ⇒ 1, 0 = none.
   ledLights?: number;
+  // HOW THE ENGINE'S 3D WINDOW ANTIALIASES AND SCALES (Rendered, an RTX GPU with DLSS — R3): 'dlaa' draws at the
+  // window's size and cleans it with DLSS; 'quality' / 'balanced' / 'performance' / 'ultra' draw SMALLER and let DLSS
+  // rebuild the window's size (faster, for 4K and big rigs); 'off' is SMAA. Absent ⇒ 'dlaa'. Without DLSS: SMAA.
+  upscaling?: 'off' | 'dlaa' | 'quality' | 'balanced' | 'performance' | 'ultra';
   // LOOK THROUGH A CALIBRATED PROJECTOR. The surfaceId of a projector output whose pose has solved,
   // or absent/'' for the free editor camera. The 3D viewport then renders from that projector's
   // exact recovered camera (pose + intrinsic projection, letterboxed to the pane), so an operator
