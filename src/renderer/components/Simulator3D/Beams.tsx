@@ -265,7 +265,7 @@ export const Beams: React.FC<Props> = ({ fixtures, profiles, hazeDensity, select
     }
 
     const { MeshBasicNodeMaterial } = mods.webgpu;
-    const { uniform, float, vec3, positionLocal, positionView, normalView, normalize, abs, dot, clamp, smoothstep, Discard, instancedDynamicBufferAttribute, mix, pow } = mods.tsl;
+    const { uniform, float, vec3, positionGeometry, positionView, normalView, normalize, abs, dot, clamp, smoothstep, Discard, instancedDynamicBufferAttribute, mix, pow } = mods.tsl;
     const uHaze = uniform(0.35);
     const uSolid = uniform(0);   // 0 = Shaded's haze, 1 = the Rendered look (see RENDERED_THROW)
     const m = new MeshBasicNodeMaterial();
@@ -279,7 +279,13 @@ export const Beams: React.FC<Props> = ({ fixtures, profiles, hazeDensity, select
     // The node path needs no hand-written instancing: three applies instanceMatrix itself, and
     // `normalView` is already the correctly un-skewed normal — which is precisely the fiddly part the
     // GLSL has to do by hand (see the inverse-scale comment in VERT).
-    const t = clamp(positionLocal.z.negate(), float(0), float(1));
+    // "t", the fraction of the way down the beam, from the cone's OWN z — positionGEOMETRY, the raw attribute.
+    // NOT positionLocal: three's InstanceNode ASSIGNS positionLocal = instanceMatrix × position, so on an
+    // InstancedMesh it is the instance-space (here: world) position. Reading it, every beam was cut by the
+    // world plane z = 0 (t = 0 there, the throat discards — a straight-edged wedge) and had no falloff
+    // along its length; found against the engine's cone (D4a-2, plans/engine-d4-beams-views.md). The GLSL
+    // path's vLocal = position was always right. Guarded by verify:invariants.
+    const t = clamp(positionGeometry.z.negate(), float(0), float(1));
     const facing0 = abs(dot(normalize(normalView), normalize(positionView.negate())));
     // Rendered: a softer edge (facing^0.6 — the shaft reads as a solid, not a hollow tube) and a falloff
     // that keeps ~45% at the floor instead of (1-t)², which is 0 there.

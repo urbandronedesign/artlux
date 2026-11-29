@@ -1,6 +1,6 @@
 # D4 — beams for every head, the editor's glow, AO on real normals, four views (design, for the owner's review)
 
-**Status:** design, 2026-11-29 — **decided by the owner the same day** (below). D4a-1 built. Parent plan:
+**Status:** design, 2026-11-29 — **decided by the owner the same day** (below). D4a-1 pushed (`4e22509`); D4a-2 built (D4a-3 closed by it). Parent plan:
 [engine-optimisation-and-deferred-3d.md](engine-optimisation-and-deferred-3d.md) §4.5 (D4 row: *AO on G-buffer
 normals; beams kept as additive cones but fed by the light list (no 48 cap — a fill-rate budget instead); LED /
 overlay passes after lighting; four-view layout (3d-workbench Phase 2 on the engine)* — exit: *`test:engine-ao`
@@ -141,3 +141,15 @@ D2 opened (a lit floor with no beam); D4c is small; D4d last — it is a feature
 > **test:engine-faces** grew a glow check (0.3 / 1.5 / 3.5 m left of the panel): 81 / 20 / 9; the D3b-2 binary 34 / 7 / 7 — FAIL. Guarded: the kernels, σ, the
 > coefficients, the high-pass width, the level count and sizes, the composite factors held to three's BloomNode source
 > (mutation-probed: a kernel 22 → 20).
+
+> **D4a-2 built (2026-11-29) — the editor's beams are cones again.** `Beams.tsx`'s node build reads t from
+> `positionGeometry.z` (the raw attribute) instead of `positionLocal.z` (which three's InstanceNode overwrites with the
+> instance-space position). Verified in the packaged Show (`npm run build`, the `out/` folder repacked into
+> show-test14's app.asar; the previous asar kept at `O34/app-before-d4a2.asar`): the 12-wash car at haze 0.6 and 0.35
+> (`car12-d4a2`, `wash-h0-d4a2`) — the editor now draws the same round cones, ellipses on the floor and falloff as the
+> engine; the faces scene: next to the beam's apex editor 72 · engine 67 (was 16 · 67), the panel's glow 97/61/41/26/18
+> · 93/61/35/23/14. **D4a-3 closed by it:** the engine's "brighter haze" was the editor's half-discarded cone. Left: the
+> editor reads 2–5 levels brighter across the dark room (far corners 9 · 7, 20 · 16) — within tolerance, noted.
+> The Shaded look changes in the editor too (WebGPU): its (1 − t)² falloff used to reach 0 at world z = −1, so a beam
+> past it vanished; now it fades down its own 8 m, as the GLSL path and the engine always drew it.
+> Guarded (mutation-probed: positionLocal back).

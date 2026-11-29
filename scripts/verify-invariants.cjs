@@ -9478,6 +9478,11 @@ check(
       if (Number(ts[1]) !== Number(rs[1])) problems.push(`${k}: Beams.tsx ${ts[1]}, beams.rs ${rs[1]}`);
     }
     if (!/RENDERED_STRENGTH = 2\.2;/.test(b) || !read('engine/artlux-engine/src/view3d.rs').includes('mix(1.0, 2.2, solid)')) problems.push('the Rendered strength (2.2) no longer matches between Beams.tsx and view3d.rs');
+    // D4a-2: "t" down the beam is the cone's OWN z. On the node path three's InstanceNode overwrites positionLocal with
+    // the instance-transformed position, so positionLocal there is the WORLD z — every beam cut by the plane z = 0 (the
+    // wedge) and no falloff; the engine reads the cone's local z (i.local), the GLSL path vLocal = position.
+    if (!/const t = clamp\(positionGeometry\.z\.negate\(\), float\(0\), float\(1\)\);/.test(b) || /positionLocal/.test(b.replace(/\/\/[^\n]*/g, ''))) problems.push('the editor\'s beam reads "how far down the beam" from positionLocal (world z on an InstancedMesh) — use positionGeometry');
+    if (!/let t = clamp\(-i\.local\.z, 0\.0, 1\.0\);/.test(read('engine/artlux-engine/src/view3d.rs'))) problems.push('the engine\'s beam no longer reads the cone\'s own z');
     if (!read(L).includes('pub fn resolve(&self, dmx: &Value, o: &Over) -> Beam')) problems.push('lightpack.rs no longer resolves a light\'s state');
     if (!read(T).includes('sh.beams = Arc::new(self.light_beams.clone());')) problems.push('runtime.rs no longer publishes the resolved states to the 3D view');
     if (!/beams: \{ haze: r4\(beams\.haze\), cones: beams\.cones, rendered: beams\.rendered, selected: beams\.selected, lightGain: /.test(e)) problems.push('engineView no longer sends the beams\' look (and the rig\'s light gain)');
