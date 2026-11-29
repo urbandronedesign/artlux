@@ -10,5 +10,11 @@ fn main() {
         println!("cargo:rustc-link-arg-bins=/DELAYLOAD:Processing.NDI.Lib.x64.dll");
         println!("cargo:rustc-link-arg-bins=delayimp.lib");
     }
+    // R3-2: DLSS through NGX (dlss.rs) — the NGX SDK's import library, from NGX_SDK_DIR (its root: include/ and lib/).
+    if std::env::var_os("CARGO_FEATURE_DLSS").is_some() {
+        let dir = std::env::var("NGX_SDK_DIR").expect("the `dlss` feature needs NGX_SDK_DIR (the NGX SDK's root)");
+        println!("cargo:rustc-link-search=native={dir}/lib/Windows_x86_64");
+        println!("cargo:rerun-if-env-changed=NGX_SDK_DIR");
+    }
     println!("cargo:rerun-if-changed=build.rs");
 }

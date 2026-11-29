@@ -252,6 +252,13 @@ Motion vectors and jitter (R3-1, `motion.rs`, for DLSS): each deferred Rendered 
 pixels, previous − current, from the unjittered cameras) by depth reprojection; `ARTLUX_VIEW3D_JITTER=1` turns the
 Halton (2, 3) camera jitter on (DLSS will); `ARTLUX_VIEW3D_MV_PROBE=x,y` logs one pixel's vector.
 `node scripts/test-engine-motion.cjs --packaged <exe>`.
+DLSS (R3-2, `dlss.rs`, NVIDIA NGX — Streamline needs a hooked swapchain wgpu does not give): the cargo feature `dlss`,
+which `build:engine` turns on when `NGX_SDK_DIR` names an NGX SDK (the folder with `include/` and
+`lib/Windows_x86_64/nvsdk_ngx_d.lib` — Streamline's `external/ngx-sdk`) and then copies `nvngx_dlss.dll` beside the
+engine (`ARTLUX_DLSS_DLL_DIR`, else next to the SDK). Built in, the 3D view antialiases with **DLAA** (preset K) in
+SMAA's place; `ARTLUX_VIEW3D_DLSS=off` keeps SMAA, a GPU or driver without DLSS logs `DLSS unavailable` and keeps
+SMAA. `ARTLUX_NGX_LOG=1` shows NGX's own log. `node scripts/test-engine-dlss.cjs --packaged <exe>` (DLAA up, like the
+SMAA frame, still while the jitter cycles, edges kept; the shipped jitter sign the sharper).
 
 **The editor's film preview from the engine** (engine `preview.rs`, main `enginePreview.ts`, the SDK's
 `createEnginePreviews` used by `plugins/hap` and `plugins/mp4`; protocol in preview.rs): while the engine owns the wire (or

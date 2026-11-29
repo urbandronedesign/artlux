@@ -9621,6 +9621,27 @@ check(
 );
 
 check(
+  'DLAA runs on the jittered frame through NGX, and its output is not put through SMAA again (R3-2)',
+  'R3-2 (plans/engine-r-pathtracing-dlss.md, engine dlss.rs): Streamline needs a hooked DXGI swapchain wgpu does not ' +
+  'give, so DLSS goes through NGX on the engine\'s own D3D12 queue: the scene\'s encoder ends with the frame, depth and ' +
+  'motion vectors readable and the output writable, is submitted, DLSS runs, and the post chain reads its output. Its ' +
+  'accumulation NEEDS the camera jitter (without it DLAA has nothing to resolve) and the jitter sign NGX wants was ' +
+  'chosen on the picture (test:engine-dlss: the flipped sign\'s edges 15.4 against 18.2); SMAA after it would blur ' +
+  'what it resolved. DLAA is the default (owner 2026-11-29: soft shadows and traced AO lean on its accumulation).',
+  () => {
+    const problems = [];
+    const V = read('engine/artlux-engine/src/view3d.rs');
+    const D = read('engine/artlux-engine/src/dlss.rs');
+    if (!/let jitter_px = \(look\.rendered && !four && deferred_on\(\) && \(crate::motion::jitter_env\(\) \|\| dlss_want\)\)/.test(V)) problems.push('the jitter is no longer on whenever DLSS is');
+    if (!/look\.rendered && defer\.is_some\(\) && !dlss_done/.test(V)) problems.push('SMAA no longer stands aside after DLSS');
+    if (!/gpu\.queue\.submit\(\[scene_enc\.finish\(\)\]\);[\s\S]{0,600}dl\.evaluate\(/.test(V)) problems.push('the scene is no longer submitted before DLSS evaluates');
+    if (!/_ => if cfg!\(feature = "dlss"\) \{ Some\(Mode::Dlaa\) \} else \{ None \}/.test(D)) problems.push('DLAA is no longer the default with DLSS built in');
+    if (!/c!\("Jitter\.Offset\.X"\), js \* i\.jitter\[0\]\)/.test(D)) problems.push('the jitter is no longer handed to NGX (with its tested sign)');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
   'the motion vectors are previous − current in render pixels, from the UNJITTERED cameras (R3-1)',
   'R3-1 (plans/engine-r-pathtracing-dlss.md, engine motion.rs): DLSS reads motion vectors whose convention must match ' +
   'what Streamline is told — render pixels, previous − current, no jitter (motionVectorsJittered false), jitter handed ' +
@@ -10618,7 +10639,8 @@ check(
     if (!/if calib_drawn != Some\(ck\) \|\| r\.loading\(\) \{/.test(out)) problems.push('outputs.rs: a calibrated venue is drawn on every pass again (O2-3)');
     if (!/calib_drawn = None;   \/\/ O2-3: a new raster is empty/.test(out)) problems.push('outputs.rs: a reconfigured raster no longer forgets the venue key — the venue would stay BLACK after a swapchain is remade at the same size');
     if (!/let draw_maps = dk != self\.dmap_key;/.test(c3)) problems.push('calib3d.rs: the occlusion maps are redrawn every frame again (O2-4)');
-    if (!/if key == last_key && last_present\.elapsed\(\) < Duration::from_millis\(250\)/.test(v3)) problems.push('view3d.rs: the 3D view draws every vblank again (O2-5)');
+    // R3-2: with DLSS a still view draws a few dozen frames after a change (its history converging, `dlss_settle`), then idles.
+    if (!/if key == last_key && dlss_settle == 0 && last_present\.elapsed\(\) < Duration::from_millis\(250\)/.test(v3)) problems.push('view3d.rs: the 3D view draws every vblank again (O2-5)');
     // D3a-2: per tile — a map is redrawn only when its own key (camera, tile, casters) changed.
     if (!/shadow_dirty = atlas\.plan\(&keys\);/.test(v3) || !/if self\.drawn\[s\] == Some\(\(o, k\)\) \{ self\.waited\[s\] = 0; continue; \}/.test(raw('engine/artlux-engine/src/shadowslots.rs'))) problems.push('view3d.rs: the shadow maps are redrawn on every frame again (O2-5)');
     if (!/proj_hold_at\.elapsed\(\) >= crate::hold::PROJ_EVERY && hold_dirty/.test(out)) problems.push('outputs.rs: the hold re-reads an unchanged raster (O2-6)');
@@ -10890,7 +10912,8 @@ check(
     if (!shader) problems.push('smaa.rs has no SHADER');
     if (/textureSample\(/.test(shader)) problems.push('smaa.rs samples with textureSample( — use textureSampleLevel(…, 0.0): the searches are non-uniform control flow');
     if (!/Some\(\(sm, ldr\)\) => \{\s*post\.finish\(&gpu\.queue, &mut enc, ldr, true, look\.glow\);[^}]*\}\s*sm\.run\(&mut enc, &view\);/.test(v)) problems.push('deferred Rendered no longer tone-maps into SMAA\'s input and then runs SMAA to the window');
-    if (!/filter\(\|_\| look\.rendered && defer\.is_some\(\)\)/.test(v)) problems.push('SMAA is no longer tied to deferred Rendered (it would double the forward path\'s MSAA, or leave deferred aliased)');
+    // R3-2: … unless DLAA resolved the frame (it replaces SMAA; the R3-2 check).
+    if (!/filter\(\|_\| look\.rendered && defer\.is_some\(\) && !dlss_done\)/.test(v)) problems.push('SMAA is no longer tied to deferred Rendered (it would double the forward path\'s MSAA, or leave deferred aliased)');
     if (!/&handle_pipe1, true\)(, &(pane_draws\[\w+\]|rest))?\)/.test(v) || !/&handle_pipe, false\)(, &pane_draws\[\w+\])?\)/.test(v)) problems.push('the deferred pass no longer draws its lines as AA strips (or the MSAA pass does)');
     if (!/array_stride: 56, step_mode: wgpu::VertexStepMode::Instance/.test(v) || !/pub const VERT_FLOATS: usize = 7;/.test(raw('engine/artlux-engine/src/grid.rs')))
       problems.push('the AA-line instance (56 bytes = two 7-float line vertices) no longer matches the line lists\' vertex');

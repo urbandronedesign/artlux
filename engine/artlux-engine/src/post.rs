@@ -183,6 +183,8 @@ struct Sized {
     hdr: wgpu::TextureView,
     /// Rendered: the frame with ambient occlusion laid in (ao.rs writes it) — what the bloom and the tone map read.
     lit: wgpu::TextureView,
+    /// R3-2: the same as a texture — DLSS reads it and DLAA's output is copied back into it.
+    lit_tex: wgpu::Texture,
     /// BloomNode's targets: the bright pass (half size), and per level a horizontal and a vertical one; the
     /// composite is written into horizontal[0] (three's — the glow the final pass adds).
     bright: wgpu::TextureView,
@@ -257,7 +259,10 @@ impl Post {
                 mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format: HDR,
                 usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING, view_formats: &[] }).create_view(&Default::default());
             let hdr = tex("view3d hdr", w, h);
-            let lit = tex("view3d lit", w, h);
+            let lit_tex = d.create_texture(&wgpu::TextureDescriptor { label: Some("view3d lit"), size: wgpu::Extent3d { width: w.max(1), height: h.max(1), depth_or_array_layers: 1 },
+                mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format: HDR,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST, view_formats: &[] });
+            let lit = lit_tex.create_view(&Default::default());
             let sizes = level_sizes(w, h);
             let bright = tex("bloom bright", sizes[0].0, sizes[0].1);
             let horiz: Vec<wgpu::TextureView> = sizes.iter().map(|&(x, y)| tex("bloom h", x, y)).collect();
@@ -309,13 +314,15 @@ impl Post {
             let final_lit = bind(&lit, &uf);
             ubufs.push(uf);
             let final_bloom = d.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: &self.bloom_layout, entries: &[wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&horiz[0]) }] });
-            self.sized = Some(Sized { size: (w, h), hdr, lit, bright, horiz, vert, high_bind, blur_binds, comp_bind, final_bind, final_lit, final_bloom, ubufs, comp_u, glow: std::cell::Cell::new(1.0) });
+            self.sized = Some(Sized { size: (w, h), hdr, lit, lit_tex, bright, horiz, vert, high_bind, blur_binds, comp_bind, final_bind, final_lit, final_bloom, ubufs, comp_u, glow: std::cell::Cell::new(1.0) });
         }
     }
     /// The single-sample HDR target the scene's MSAA pass resolves into (after `ensure`).
     pub fn hdr(&self) -> Option<&wgpu::TextureView> { self.sized.as_ref().map(|s| &s.hdr) }
     /// The Rendered frame with ambient occlusion in it (written by ao.rs before `finish`).
     pub fn lit(&self) -> Option<&wgpu::TextureView> { self.sized.as_ref().map(|s| &s.lit) }
+    /// R3-2: the AO'd frame as a texture (DLSS's colour input).
+    pub fn lit_tex(&self) -> Option<&wgpu::Texture> { self.sized.as_ref().map(|s| &s.lit_tex) }
 
     /// The frame's last passes into `out`: bloom (Rendered only) and the final copy / tone map.
     /// `glow`: scene3D.glowStrength — the composite's factors × it (0: no bloom passes at all).

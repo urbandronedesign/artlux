@@ -88,6 +88,7 @@ pub struct Motion {
     probe_last: Option<[u16; 2]>,
     /// The frame the texel in flight belongs to.
     probe_frame: u64,
+    last_reset: bool,
     pub frame: u64,
 }
 
@@ -103,11 +104,15 @@ impl Motion {
         let pipe = d.create_compute_pipeline(&wgpu::ComputePipelineDescriptor { label: Some("motion vectors"), layout: Some(&pl), module: &m, entry_point: Some("cs_mv"), compilation_options: Default::default(), cache: None });
         let ubuf = d.create_buffer(&wgpu::BufferDescriptor { label: Some("motion vectors"), size: 208, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
         let probe_buf = d.create_buffer(&wgpu::BufferDescriptor { label: Some("mv probe"), size: 256, usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
-        Motion { pipe, layout, ubuf, tex: None, prev_vp: None, probe: probe_env(), probe_buf, probe_state: Default::default(), probe_last: None, probe_frame: 0, frame: 0 }
+        Motion { pipe, layout, ubuf, tex: None, prev_vp: None, probe: probe_env(), probe_buf, probe_state: Default::default(), probe_last: None, probe_frame: 0, last_reset: true, frame: 0 }
     }
 
     /// The vectors (render pixels, previous − current), once a frame has made them.
     pub fn view(&self) -> Option<&wgpu::TextureView> { self.tex.as_ref().map(|t| &t.1) }
+    /// The same as a texture (DLSS's input).
+    pub fn texture(&self) -> Option<&wgpu::Texture> { self.tex.as_ref().map(|t| &t.0) }
+    /// Whether the LAST `run` had no history (its vectors are zero): DLSS's `reset` for that frame.
+    pub fn was_reset_frame(&self) -> bool { self.last_reset }
 
     /// No history: the next frame's vectors are zero (a cut, a resize, the look switched) — DLSS's `reset`.
     pub fn reset(&mut self) { self.prev_vp = None; }
@@ -127,6 +132,7 @@ impl Motion {
             self.tex = Some((t, v, (w, h)));
             self.prev_vp = None;   // a new size: no history
         }
+        self.last_reset = self.prev_vp.is_none();
         let prev = self.prev_vp.unwrap_or(*vp);
         let inv = crate::view3d::invert(vp_j);
         let mut u: Vec<f32> = Vec::with_capacity(52);

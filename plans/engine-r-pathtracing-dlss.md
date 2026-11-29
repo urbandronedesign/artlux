@@ -232,3 +232,15 @@ the existing scene tests (shadows, haze, gobos, projector/LED lights) re-based, 
 > Ray Reconstruction (`dlssd`). **DLSS 5 (`sl.dlss_nr`) exists only as a Streamline plugin** — R5 meets the present hook
 > again (a decision for then: present through our own DXGI swap chain for the 3D window, or a Streamline build path).
 > The NGX lib is linked behind a cargo feature (`dlss`, like `ndi`): an engine built without the SDK draws with SMAA.
+
+> **R3-2 done (2026-11-29) — DLAA through NGX, the default.** Streamline 2.14.16 wants `presentCommon` through a DXGI
+> swapchain it wraps — wgpu owns the 3D view's swapchain — so `dlss.rs` drives NGX's C API directly
+> (`nvsdk_ngx_d.lib`, linked statically, `nvngx_dlss.dll` beside the engine). The scene's encoder transitions the AO'd
+> HDR frame, depth and motion vectors to shader-readable and the output to UAV and is submitted; NGX evaluates on our own
+> D3D12 command list on wgpu's queue; the post chain continues from the output copied back into the frame, without
+> SMAA. The jitter (R3-1) is on with DLSS; NGX's sign judged on the picture. Preset K. **test:engine-dlss** (new): up,
+> mean |Δ| 0.03 from the SMAA frame, still (0.01) while the jitter cycles, edges 18.2 vs SMAA's 18.7 and the flipped
+> sign's 15.4. 4K orbit, 100 heads: `gpu.dlss` 1.09 ms; the frame 1.65 → 1.82 ms (SMAA's 0.21 ms gone). **DLAA is the
+> default** wherever the engine is built with DLSS (owner, 2026-11-29 — plans/engine-q-quality.md: the soft shadows and
+> traced AO lean on its accumulation); `ARTLUX_VIEW3D_DLSS=off` keeps SMAA. All 17 engine tests pass with it on.
+> Next in R3 — after Q (the owner put the light quality first): R3-3 Super Resolution.

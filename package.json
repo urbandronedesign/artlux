@@ -110,6 +110,7 @@
     "test:engine-preview": "node scripts/test-engine-preview.cjs",
     "test:engine-rt": "node scripts/test-engine-rt.cjs",
     "test:engine-motion": "node scripts/test-engine-motion.cjs",
+    "test:engine-dlss": "node scripts/test-engine-dlss.cjs",
     "gen:gobos": "node scripts/gen-gobos.cjs",
     "test:fade-over-lane-wire": "node scripts/test-fade-over-lane-wire.cjs",
     "test:showctl": "node scripts/test-show-control.cjs",
@@ -241,6 +242,10 @@
         {
           "from": "engine/target/release/dxil.dll",
           "to": "engine/dxil.dll"
+        },
+        {
+          "from": "engine/target/release/nvngx_dlss.dll",
+          "to": "engine/nvngx_dlss.dll"
         },
         {
           "from": "native/audio-engine/artlux_audio.dll",

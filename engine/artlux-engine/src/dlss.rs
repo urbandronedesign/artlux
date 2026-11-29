@@ -1,0 +1,330 @@
+//! R3-2 (plans/engine-r-pathtracing-dlss.md) — DLSS IN THE 3D VIEW, through NGX.
+//!
+//! NGX is DLSS's own API (Streamline is built on it): initialised on the engine's D3D12 device, a DLSS feature created
+//! for a render size → output size and quality, evaluated on a command list with its inputs — the HDR colour before the
+//! tone map, the depth, the motion vectors (motion.rs: render pixels, previous − current, unjittered), the jitter, a
+//! reset. Not Streamline: Streamline must run its `presentCommon()` every frame through a wrapper of the app's DXGI swap
+//! chain, and the engine's swap chain is wgpu's own (the plan has the account).
+//!
+//! THE COMMAND LIST IS OUR OWN. wgpu-hal 30 exposes the D3D12 device and queue but not an encoder's command list, so NGX
+//! records into an allocator + list of this module's, executed on the SAME queue between two wgpu submissions — the scene
+//! (ending with `transition_resources`: the inputs readable, the output writable, the states NGX expects) and the post
+//! chain. A queue runs its submissions in order; caches are flushed between ExecuteCommandLists. A fence guards each
+//! allocator's reuse.
+//!
+//! DLSS 4.5's transformer presets: K for DLAA / Quality / Balanced, M for Performance, L for Ultra Performance.
+//! `ARTLUX_VIEW3D_DLSS` = off (default until signed off) | dlaa | quality | balanced | performance | ultra.
+
+/// The quality the operator asked for (`ARTLUX_VIEW3D_DLSS`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mode { Dlaa, Quality, Balanced, Performance, Ultra }
+
+impl Mode {
+    pub fn from_env() -> Option<Mode> {
+        static M: std::sync::OnceLock<Option<Mode>> = std::sync::OnceLock::new();
+        *M.get_or_init(|| match std::env::var("ARTLUX_VIEW3D_DLSS").as_deref() {
+            Ok("dlaa") => Some(Mode::Dlaa), Ok("quality") => Some(Mode::Quality), Ok("balanced") => Some(Mode::Balanced),
+            Ok("performance") => Some(Mode::Performance), Ok("ultra") => Some(Mode::Ultra),
+            // Owner, 2026-11-29 (soft shadows, ray-traced AO): DLAA is the 3D view's antialiasing wherever the engine was
+            // built with DLSS — its accumulation is what cleans the stochastic shadows and AO. "off" (or "0") keeps SMAA.
+            Ok("off") | Ok("0") => None,
+            _ => if cfg!(feature = "dlss") { Some(Mode::Dlaa) } else { None },
+        })
+    }
+    /// NVSDK_NGX_PerfQuality_Value.
+    fn perf_quality(self) -> i32 { match self { Mode::Performance => 0, Mode::Balanced => 1, Mode::Quality => 2, Mode::Ultra => 3, Mode::Dlaa => 5 } }
+    pub fn name(self) -> &'static str { match self { Mode::Dlaa => "DLAA", Mode::Quality => "Quality", Mode::Balanced => "Balanced", Mode::Performance => "Performance", Mode::Ultra => "Ultra Performance" } }
+}
+
+/// One frame's DLSS inputs (wgpu textures; their D3D12 resources are taken here).
+pub struct Inputs<'a> {
+    pub color: &'a wgpu::Texture,
+    pub depth: &'a wgpu::Texture,
+    pub motion: &'a wgpu::Texture,
+    pub output: &'a wgpu::Texture,
+    pub render: (u32, u32),
+    pub out: (u32, u32),
+    pub jitter: [f32; 2],
+    pub reset: bool,
+    pub frame_ms: f32,
+}
+
+#[cfg(feature = "dlss")]
+mod ngx {
+    use std::ffi::{c_char, c_void};
+    pub type Result = u32;
+    pub fn failed(r: Result) -> bool { (r & 0xFFF0_0000) == 0xBAD0_0000 }
+    #[repr(C)] pub struct PathListInfo { pub path: *const *const u16, pub length: u32 }
+    #[repr(C)] pub struct LoggingInfo { pub callback: Option<unsafe extern "C" fn(*const c_char, u32, u32)>, pub min_level: u32, pub disable_other_sinks: bool }
+    #[repr(C)] pub struct FeatureCommonInfo { pub paths: PathListInfo, pub internal: *mut c_void, pub logging: LoggingInfo }
+    pub const VERSION_API: u32 = 0x15;
+    pub const ENGINE_CUSTOM: u32 = 0;
+    pub const FEATURE_SUPER_SAMPLING: u32 = 1;
+    pub const FLAG_HDR: i32 = 1 << 0;
+    pub const FLAG_MV_LOW_RES: i32 = 1 << 1;
+    pub const FLAG_AUTO_EXPOSURE: i32 = 1 << 6;
+    #[link(name = "nvsdk_ngx_d", kind = "static")]
+    unsafe extern "C" {
+        pub fn NVSDK_NGX_D3D12_Init_with_ProjectID(project: *const c_char, engine: u32, engine_version: *const c_char, data_path: *const u16, device: *mut c_void, info: *const FeatureCommonInfo, version: u32) -> Result;
+        pub fn NVSDK_NGX_D3D12_Shutdown1(device: *mut c_void) -> Result;
+        pub fn NVSDK_NGX_D3D12_GetCapabilityParameters(out: *mut *mut c_void) -> Result;
+        pub fn NVSDK_NGX_D3D12_DestroyParameters(p: *mut c_void) -> Result;
+        pub fn NVSDK_NGX_D3D12_CreateFeature(list: *mut c_void, feature: u32, params: *mut c_void, out: *mut *mut c_void) -> Result;
+        pub fn NVSDK_NGX_D3D12_ReleaseFeature(handle: *mut c_void) -> Result;
+        pub fn NVSDK_NGX_D3D12_EvaluateFeature_C(list: *mut c_void, handle: *const c_void, params: *const c_void, progress: *const c_void) -> Result;
+        pub fn NVSDK_NGX_Parameter_SetUI(p: *mut c_void, name: *const c_char, v: u32);
+        pub fn NVSDK_NGX_Parameter_SetI(p: *mut c_void, name: *const c_char, v: i32);
+        pub fn NVSDK_NGX_Parameter_SetF(p: *mut c_void, name: *const c_char, v: f32);
+        pub fn NVSDK_NGX_Parameter_SetD3d12Resource(p: *mut c_void, name: *const c_char, v: *mut c_void);
+        pub fn NVSDK_NGX_Parameter_GetI(p: *mut c_void, name: *const c_char, out: *mut i32) -> Result;
+        pub fn NVSDK_NGX_Parameter_GetUI(p: *mut c_void, name: *const c_char, out: *mut u32) -> Result;
+        pub fn NVSDK_NGX_Parameter_GetVoidPointer(p: *mut c_void, name: *const c_char, out: *mut *mut c_void) -> Result;
+    }
+}
+
+#[cfg(feature = "dlss")]
+pub use imp::Dlss;
+#[cfg(not(feature = "dlss"))]
+pub use stub::Dlss;
+
+#[cfg(not(feature = "dlss"))]
+mod stub {
+    pub struct Dlss;
+    impl Dlss {
+        pub fn new(_gpu: &crate::Gpu) -> Result<Dlss, String> { Err("this engine build has no DLSS (built without the NGX SDK)".into()) }
+        pub fn render_size(&mut self, _mode: super::Mode, out: (u32, u32)) -> (u32, u32) { out }
+        pub fn evaluate(&mut self, _gpu: &crate::Gpu, _mode: super::Mode, _i: &super::Inputs) -> Result<(), String> { Err("no DLSS".into()) }
+    }
+}
+
+#[cfg(feature = "dlss")]
+mod imp {
+    use super::{ngx, Inputs, Mode};
+    use std::ffi::{c_void, CString};
+    use windows::core::Interface;
+    use windows::Win32::Graphics::Direct3D12::*;
+    use windows::Win32::System::Threading::{CreateEventW, WaitForSingleObject, INFINITE};
+
+    macro_rules! c { ($s:expr) => { concat!($s, "\0").as_ptr() as *const std::ffi::c_char } }
+
+    /// Allocators in the ring: one recording while the GPU may still run the others.
+    const RING: usize = 3;
+
+    pub struct Dlss {
+        device: ID3D12Device,
+        queue: ID3D12CommandQueue,
+        allocs: Vec<ID3D12CommandAllocator>,
+        list: ID3D12GraphicsCommandList,
+        fence: ID3D12Fence,
+        fence_val: u64,
+        /// The fence value each allocator was last submitted with.
+        alloc_val: [u64; RING],
+        slot: usize,
+        params: *mut c_void,
+        handle: *mut c_void,
+        /// What the feature was created for: render size, output size, mode.
+        made: Option<((u32, u32), (u32, u32), Mode)>,
+        event: windows::Win32::Foundation::HANDLE,
+    }
+    unsafe impl Send for Dlss {}
+
+    fn raw_device(gpu: &crate::Gpu) -> Result<ID3D12Device, String> {
+        let hal = unsafe { gpu.device.as_hal::<wgpu::hal::api::Dx12>() }.ok_or("the engine device is not D3D12")?;
+        Ok(hal.raw_device().clone())
+    }
+    fn raw_queue(gpu: &crate::Gpu) -> Result<ID3D12CommandQueue, String> {
+        let hal = unsafe { gpu.queue.as_hal::<wgpu::hal::api::Dx12>() }.ok_or("the engine queue is not D3D12")?;
+        Ok(hal.as_raw().clone())
+    }
+    fn raw_tex(t: &wgpu::Texture) -> Result<*mut c_void, String> {
+        let hal = unsafe { t.as_hal::<wgpu::hal::api::Dx12>() }.ok_or("a texture is not D3D12")?;
+        Ok(unsafe { hal.raw_resource() }.as_raw())
+    }
+    unsafe extern "C" fn log(msg: *const std::ffi::c_char, _level: u32, _feature: u32) {
+        if msg.is_null() { return; }
+        let s = unsafe { std::ffi::CStr::from_ptr(msg) }.to_string_lossy();
+        let s = s.trim_end();
+        // NGX probes for its core beside the exe (`_nvngx.dll`, `nvngx.dll`) and for every feature's model in the OTA cache
+        // before it falls back to the driver's — "errors" on every start that mean nothing; our own failures are logged by
+        // the caller. ARTLUX_NGX_LOG=1 shows NGX's lines.
+        static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        if *ON.get_or_init(|| std::env::var("ARTLUX_NGX_LOG").as_deref() == Ok("1")) { eprintln!("artlux-engine: ngx: {s}"); }
+    }
+
+    impl Dlss {
+        pub fn new(gpu: &crate::Gpu) -> Result<Dlss, String> {
+            let device = raw_device(gpu)?;
+            let queue = raw_queue(gpu)?;
+            // nvngx_dlss.dll beside the engine (the build copies it there), and NGX's own data next to it.
+            let dir = std::env::current_exe().ok().and_then(|e| e.parent().map(|d| d.to_path_buf())).ok_or("no engine directory")?;
+            if !dir.join("nvngx_dlss.dll").exists() { return Err(format!("no nvngx_dlss.dll beside the engine ({})", dir.display())); }
+            let wide = |s: &std::path::Path| s.as_os_str().to_string_lossy().encode_utf16().chain(std::iter::once(0)).collect::<Vec<u16>>();
+            let dirw = wide(&dir);
+            let data = std::env::temp_dir().join("artlux-ngx");
+            let _ = std::fs::create_dir_all(&data);
+            let dataw = wide(&data);
+            let paths = [dirw.as_ptr()];
+            let info = ngx::FeatureCommonInfo { paths: ngx::PathListInfo { path: paths.as_ptr(), length: 1 }, internal: std::ptr::null_mut(),
+                logging: ngx::LoggingInfo { callback: Some(log), min_level: 1, disable_other_sinks: true } };
+            let project = CString::new("7c1d5b8e-3a4f-4e2b-9d61-a7f0c2e4b913").unwrap();
+            let version = CString::new(env!("CARGO_PKG_VERSION")).unwrap();
+            let r = unsafe { ngx::NVSDK_NGX_D3D12_Init_with_ProjectID(project.as_ptr(), ngx::ENGINE_CUSTOM, version.as_ptr(), dataw.as_ptr(), device.as_raw(), &info, ngx::VERSION_API) };
+            if ngx::failed(r) { return Err(format!("NGX init failed ({r:#x})")); }
+            let mut params = std::ptr::null_mut();
+            let r = unsafe { ngx::NVSDK_NGX_D3D12_GetCapabilityParameters(&mut params) };
+            if ngx::failed(r) || params.is_null() { unsafe { ngx::NVSDK_NGX_D3D12_Shutdown1(device.as_raw()); } return Err(format!("NGX capability parameters ({r:#x})")); }
+            let (mut avail, mut needs_driver) = (0i32, 0i32);
+            unsafe {
+                ngx::NVSDK_NGX_Parameter_GetI(params, c!("SuperSampling.Available"), &mut avail);
+                ngx::NVSDK_NGX_Parameter_GetI(params, c!("SuperSampling.NeedsUpdatedDriver"), &mut needs_driver);
+            }
+            if avail == 0 {
+                unsafe { ngx::NVSDK_NGX_D3D12_DestroyParameters(params); ngx::NVSDK_NGX_D3D12_Shutdown1(device.as_raw()); }
+                return Err(if needs_driver != 0 { "DLSS needs a newer NVIDIA driver".into() } else { "DLSS is not available on this GPU".into() });
+            }
+            let allocs: Vec<ID3D12CommandAllocator> = (0..RING).map(|_| unsafe { device.CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT) }).collect::<Result<_, _>>().map_err(|e| format!("command allocator: {e}"))?;
+            let list: ID3D12GraphicsCommandList = unsafe { device.CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, &allocs[0], None) }.map_err(|e| format!("command list: {e}"))?;
+            unsafe { list.Close() }.map_err(|e| format!("close: {e}"))?;
+            let fence: ID3D12Fence = unsafe { device.CreateFence(0, D3D12_FENCE_FLAG_NONE) }.map_err(|e| format!("fence: {e}"))?;
+            let event = unsafe { CreateEventW(None, false, false, None) }.map_err(|e| format!("event: {e}"))?;
+            Ok(Dlss { device, queue, allocs, list, fence, fence_val: 0, alloc_val: [0; RING], slot: 0, params, handle: std::ptr::null_mut(), made: None, event })
+        }
+
+        /// The render size DLSS wants for `mode` at output `out` (DLAA: the output itself).
+        pub fn render_size(&mut self, mode: Mode, out: (u32, u32)) -> (u32, u32) {
+            if mode == Mode::Dlaa { return out; }
+            let mut cb = std::ptr::null_mut();
+            unsafe { ngx::NVSDK_NGX_Parameter_GetVoidPointer(self.params, c!("DLSSOptimalSettingsCallback"), &mut cb); }
+            if cb.is_null() { return out; }
+            unsafe {
+                ngx::NVSDK_NGX_Parameter_SetUI(self.params, c!("Width"), out.0);
+                ngx::NVSDK_NGX_Parameter_SetUI(self.params, c!("Height"), out.1);
+                ngx::NVSDK_NGX_Parameter_SetI(self.params, c!("PerfQualityValue"), mode.perf_quality());
+                ngx::NVSDK_NGX_Parameter_SetI(self.params, c!("RTXValue"), 0);
+                let f: unsafe extern "C" fn(*mut c_void) -> ngx::Result = std::mem::transmute(cb);
+                if ngx::failed(f(self.params)) { return out; }
+                let (mut w, mut h) = (0u32, 0u32);
+                ngx::NVSDK_NGX_Parameter_GetUI(self.params, c!("OutWidth"), &mut w);
+                ngx::NVSDK_NGX_Parameter_GetUI(self.params, c!("OutHeight"), &mut h);
+                if w == 0 || h == 0 { out } else { (w, h) }
+            }
+        }
+
+        /// The next allocator, once the GPU is done with what it last held; the list reset onto it.
+        fn begin(&mut self) -> Result<(), String> {
+            self.slot = (self.slot + 1) % RING;
+            let want = self.alloc_val[self.slot];
+            unsafe {
+                if self.fence.GetCompletedValue() < want {
+                    self.fence.SetEventOnCompletion(want, self.event).map_err(|e| e.to_string())?;
+                    WaitForSingleObject(self.event, INFINITE);
+                }
+                self.allocs[self.slot].Reset().map_err(|e| format!("allocator reset: {e}"))?;
+                self.list.Reset(&self.allocs[self.slot], None).map_err(|e| format!("list reset: {e}"))?;
+            }
+            Ok(())
+        }
+        /// Close, execute on the engine's queue, signal.
+        fn submit(&mut self) -> Result<(), String> {
+            unsafe {
+                self.list.Close().map_err(|e| format!("close: {e}"))?;
+                let l: ID3D12CommandList = self.list.cast().map_err(|e| e.to_string())?;
+                self.queue.ExecuteCommandLists(&[Some(l)]);
+                self.fence_val += 1;
+                self.queue.Signal(&self.fence, self.fence_val).map_err(|e| format!("signal: {e}"))?;
+            }
+            self.alloc_val[self.slot] = self.fence_val;
+            Ok(())
+        }
+
+        fn create(&mut self, mode: Mode, render: (u32, u32), out: (u32, u32)) -> Result<(), String> {
+            if !self.handle.is_null() {
+                // The old feature may still be in flight: wait for everything submitted so far.
+                unsafe {
+                    if self.fence.GetCompletedValue() < self.fence_val {
+                        self.fence.SetEventOnCompletion(self.fence_val, self.event).map_err(|e| e.to_string())?;
+                        WaitForSingleObject(self.event, INFINITE);
+                    }
+                    ngx::NVSDK_NGX_D3D12_ReleaseFeature(self.handle);
+                }
+                self.handle = std::ptr::null_mut();
+            }
+            let p = self.params;
+            unsafe {
+                ngx::NVSDK_NGX_Parameter_SetUI(p, c!("CreationNodeMask"), 1);
+                ngx::NVSDK_NGX_Parameter_SetUI(p, c!("VisibilityNodeMask"), 1);
+                ngx::NVSDK_NGX_Parameter_SetUI(p, c!("Width"), render.0);
+                ngx::NVSDK_NGX_Parameter_SetUI(p, c!("Height"), render.1);
+                ngx::NVSDK_NGX_Parameter_SetUI(p, c!("OutWidth"), out.0);
+                ngx::NVSDK_NGX_Parameter_SetUI(p, c!("OutHeight"), out.1);
+                ngx::NVSDK_NGX_Parameter_SetI(p, c!("PerfQualityValue"), mode.perf_quality());
+                // HDR linear colour; vectors at the render size (unjittered, motion.rs); depth not inverted; no exposure
+                // texture — DLSS's auto exposure.
+                ngx::NVSDK_NGX_Parameter_SetI(p, c!("DLSS.Feature.Create.Flags"), ngx::FLAG_HDR | ngx::FLAG_MV_LOW_RES | ngx::FLAG_AUTO_EXPOSURE);
+                ngx::NVSDK_NGX_Parameter_SetI(p, c!("DLSS.Enable.Output.Subrects"), 0);
+                // DLSS 4.5's transformer presets.
+                ngx::NVSDK_NGX_Parameter_SetUI(p, c!("DLSS.Hint.Render.Preset.DLAA"), 11);
+                ngx::NVSDK_NGX_Parameter_SetUI(p, c!("DLSS.Hint.Render.Preset.Quality"), 11);
+                ngx::NVSDK_NGX_Parameter_SetUI(p, c!("DLSS.Hint.Render.Preset.Balanced"), 11);
+                ngx::NVSDK_NGX_Parameter_SetUI(p, c!("DLSS.Hint.Render.Preset.Performance"), 13);
+                ngx::NVSDK_NGX_Parameter_SetUI(p, c!("DLSS.Hint.Render.Preset.UltraPerformance"), 12);
+            }
+            self.begin()?;
+            let mut h = std::ptr::null_mut();
+            let r = unsafe { ngx::NVSDK_NGX_D3D12_CreateFeature(self.list.as_raw(), ngx::FEATURE_SUPER_SAMPLING, p, &mut h) };
+            self.submit()?;
+            if ngx::failed(r) || h.is_null() { return Err(format!("DLSS feature creation failed ({r:#x})")); }
+            self.handle = h;
+            self.made = Some((render, out, mode));
+            eprintln!("artlux-engine: DLSS {} (preset {}): {}×{} → {}×{}", mode.name(), match mode { Mode::Performance => "M", Mode::Ultra => "L", _ => "K" }, render.0, render.1, out.0, out.1);
+            Ok(())
+        }
+
+        /// This frame's DLSS, on our own list between the scene's submission and the post chain's.
+        fn jitter_sign() -> f32 {
+            static S: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
+            *S.get_or_init(|| if std::env::var("ARTLUX_VIEW3D_DLSS_JSIGN").as_deref() == Ok("-1") { -1.0 } else { 1.0 })
+        }
+        pub fn evaluate(&mut self, _gpu: &crate::Gpu, mode: Mode, i: &Inputs) -> Result<(), String> {
+            if self.made != Some((i.render, i.out, mode)) { self.create(mode, i.render, i.out)?; }
+            let p = self.params;
+            unsafe {
+                ngx::NVSDK_NGX_Parameter_SetD3d12Resource(p, c!("Color"), raw_tex(i.color)?);
+                ngx::NVSDK_NGX_Parameter_SetD3d12Resource(p, c!("Output"), raw_tex(i.output)?);
+                ngx::NVSDK_NGX_Parameter_SetD3d12Resource(p, c!("Depth"), raw_tex(i.depth)?);
+                ngx::NVSDK_NGX_Parameter_SetD3d12Resource(p, c!("MotionVectors"), raw_tex(i.motion)?);
+                // The camera's jitter in render pixels (motion.rs `jittered`: the picture moves by +j, y down). The sign
+                // NGX wants is judged on the picture: ARTLUX_VIEW3D_DLSS_JSIGN=-1 flips it (test:engine-dlss compares).
+                let js = Self::jitter_sign();
+                ngx::NVSDK_NGX_Parameter_SetF(p, c!("Jitter.Offset.X"), js * i.jitter[0]);
+                ngx::NVSDK_NGX_Parameter_SetF(p, c!("Jitter.Offset.Y"), js * i.jitter[1]);
+                ngx::NVSDK_NGX_Parameter_SetF(p, c!("Sharpness"), 0.0);
+                ngx::NVSDK_NGX_Parameter_SetI(p, c!("Reset"), i.reset as i32);
+                ngx::NVSDK_NGX_Parameter_SetF(p, c!("MV.Scale.X"), 1.0);
+                ngx::NVSDK_NGX_Parameter_SetF(p, c!("MV.Scale.Y"), 1.0);
+                ngx::NVSDK_NGX_Parameter_SetUI(p, c!("DLSS.Render.Subrect.Dimensions.Width"), i.render.0);
+                ngx::NVSDK_NGX_Parameter_SetUI(p, c!("DLSS.Render.Subrect.Dimensions.Height"), i.render.1);
+                ngx::NVSDK_NGX_Parameter_SetF(p, c!("FrameTimeDeltaInMsec"), i.frame_ms);
+                ngx::NVSDK_NGX_Parameter_SetF(p, c!("DLSS.Pre.Exposure"), 1.0);
+                ngx::NVSDK_NGX_Parameter_SetF(p, c!("DLSS.Exposure.Scale"), 1.0);
+            }
+            self.begin()?;
+            let r = unsafe { ngx::NVSDK_NGX_D3D12_EvaluateFeature_C(self.list.as_raw(), self.handle, p, std::ptr::null()) };
+            self.submit()?;
+            if ngx::failed(r) { return Err(format!("DLSS evaluation failed ({r:#x})")); }
+            Ok(())
+        }
+    }
+
+    impl Drop for Dlss {
+        fn drop(&mut self) {
+            unsafe {
+                if self.fence.GetCompletedValue() < self.fence_val && self.fence.SetEventOnCompletion(self.fence_val, self.event).is_ok() { WaitForSingleObject(self.event, INFINITE); }
+                if !self.handle.is_null() { ngx::NVSDK_NGX_D3D12_ReleaseFeature(self.handle); }
+                ngx::NVSDK_NGX_D3D12_DestroyParameters(self.params);
+                ngx::NVSDK_NGX_D3D12_Shutdown1(self.device.as_raw());
+                let _ = windows::Win32::Foundation::CloseHandle(self.event);
+            }
+        }
+    }
+}

@@ -13,8 +13,16 @@ const ROOT = path.resolve(__dirname, '..');
 const forced = process.env.ARTLUX_ENGINE_NDI;
 const sdk = process.env.NDI_SDK_DIR && fs.existsSync(process.env.NDI_SDK_DIR);
 const ndi = forced === '1' || (forced !== '0' && sdk);
-const args = ['build', '--release', '--manifest-path', path.join(ROOT, 'engine', 'Cargo.toml'), '-p', 'artlux-engine', ...(ndi ? ['--features', 'ndi'] : [])];
+// R3-2 (plans/engine-r-pathtracing-dlss.md): DLSS is the cargo feature `dlss` — it links NVIDIA's NGX library from the
+// NGX SDK (NGX_SDK_DIR: the folder holding include/ and lib/Windows_x86_64/, e.g. Streamline's external/ngx-sdk) and
+// ships nvngx_dlss.dll beside the engine (ARTLUX_DLSS_DLL_DIR, else found next to the SDK). No SDK → no DLSS, the 3D
+// view keeps SMAA. Forced off with ARTLUX_ENGINE_DLSS=0.
+const ngx = process.env.NGX_SDK_DIR && fs.existsSync(path.join(process.env.NGX_SDK_DIR, 'lib', 'Windows_x86_64', 'nvsdk_ngx_d.lib')) ? process.env.NGX_SDK_DIR : null;
+const dlss = process.platform === 'win32' && process.env.ARTLUX_ENGINE_DLSS !== '0' && !!ngx;
+const features = [...(ndi ? ['ndi'] : []), ...(dlss ? ['dlss'] : [])];
+const args = ['build', '--release', '--manifest-path', path.join(ROOT, 'engine', 'Cargo.toml'), '-p', 'artlux-engine', ...(features.length ? ['--features', features.join(',')] : [])];
 console.log(`[build-engine] NDI ${ndi ? 'ON' : 'off'}${ndi ? '' : sdk === false && !forced ? ' (no NDI_SDK_DIR — the engine will leave NDI shows to the app)' : ''}`);
+console.log(`[build-engine] DLSS ${dlss ? 'ON' : 'off'}${dlss ? '' : ' (no NGX_SDK_DIR — the 3D view keeps SMAA)'}`);
 const r = spawnSync('cargo', args, { stdio: 'inherit', cwd: ROOT, shell: process.platform === 'win32' });
 if (r.status !== 0) process.exit(r.status ?? 1);
 
@@ -35,5 +43,13 @@ if (process.platform === 'win32') {
   } else {
     console.log('[build-engine] no DXC found (Windows SDK) — the engine compiles with FXC and draws without rays');
   }
+}
+// The DLSS runtime beside the engine: NGX loads nvngx_dlss.dll from the exe's folder (the driver supplies the rest).
+if (dlss) {
+  const out = path.join(ROOT, 'engine', 'target', 'release');
+  const cands = [process.env.ARTLUX_DLSS_DLL_DIR, path.join(ngx, '..', '..', 'bin', 'x64'), path.join(ngx, 'lib', 'Windows_x86_64', 'rel')].filter(Boolean);
+  const dir = cands.find((d) => fs.existsSync(path.join(d, 'nvngx_dlss.dll')));
+  if (dir) { fs.copyFileSync(path.join(dir, 'nvngx_dlss.dll'), path.join(out, 'nvngx_dlss.dll')); console.log(`[build-engine] nvngx_dlss.dll from ${dir}`); }
+  else console.log('[build-engine] DLSS built but no nvngx_dlss.dll found (ARTLUX_DLSS_DLL_DIR) — the engine will log DLSS unavailable and keep SMAA');
 }
 process.exit(0);

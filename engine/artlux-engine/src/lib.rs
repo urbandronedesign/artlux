@@ -74,6 +74,8 @@ pub mod preview;
 pub mod rt;
 pub mod motion;
 #[cfg(windows)]
+pub mod dlss;
+#[cfg(windows)]
 pub mod spout;
 
 /// BUILT ONCE PER DEVICE, AND KEPT — plans/engine-optimisation-and-deferred-3d.md O1-1. A pipeline (with its sampler,

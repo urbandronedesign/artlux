@@ -1925,7 +1925,7 @@ const FLOOR_M: [f32; 16] = [400., 0., 0., 0., 0., 0., -400., 0., 0., 1., 0., 0.,
 struct PaneDraw { cones: (u32, u32), blines: (u32, u32), grid: (u32, u32), gnomon: (u32, u32), handles: (u32, u32), labels: bool }
 
 /// D1's per-size targets: GB0 albedo, GB1 normal, GB2 emitted + UNLIT; their depth; the lighting pass's bind group.
-struct Defer { gb: [wgpu::TextureView; 3], depth: wgpu::TextureView, bind: wgpu::BindGroup }
+struct Defer { gb: [wgpu::TextureView; 3], depth: wgpu::TextureView, depth_tex: wgpu::Texture, bind: wgpu::BindGroup }
 
 /// One open 3D view: draw `shared` into `window` until `stop`. Never returns early on a missing file or
 /// a refused texture — the view just shows less (logged once).
@@ -1944,6 +1944,15 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
     // R3-1: the deferred frame's motion vectors (and jitter) — what DLSS reads (motion.rs).
     let mut motion = deferred_on().then(|| crate::motion::Motion::new(d));
     let mut motion_ran = false;
+    // R3-2: DLSS (dlss.rs) — asked for by ARTLUX_VIEW3D_DLSS, made on first need (deferred Rendered, one view); a failure is
+    // logged once and the view keeps SMAA. Its output (the output size, writable), and frames to draw after a change so
+    // its history converges while nothing moves (the view draws only on change).
+    let dlss_mode = crate::dlss::Mode::from_env();
+    let mut dlss: Option<crate::dlss::Dlss> = None;
+    let mut dlss_failed = false;
+    let mut dlss_out: Option<(wgpu::Texture, (u32, u32))> = None;
+    let mut dlss_settle = 0u32;
+    let mut last_frame_at = std::time::Instant::now();
     // D2a-0: the GPU's own time per pass (gputime.rs) — only with ARTLUX_ENGINE_STATS=1 on an adapter that has it.
     let mut gt = crate::gputime::GpuTimer::new(&gpu);
     let mut depth_gen = 0usize;
@@ -2694,7 +2703,11 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
             if let Some(dg) = &drag { format!("{dg:?}").hash(&mut h); }
             h.finish()
         };
-        if key == last_key && last_present.elapsed() < Duration::from_millis(250) { std::thread::sleep(Duration::from_millis(4)); continue; }
+        // R3-2: with DLSS, a still view keeps drawing a few dozen frames after a change — its jittered history converges.
+        if key != last_key { dlss_settle = 32; }
+        if key == last_key && dlss_settle == 0 && last_present.elapsed() < Duration::from_millis(250) { std::thread::sleep(Duration::from_millis(4)); continue; }
+        if dlss_settle > 0 { dlss_settle -= 1; }
+        if dlss.is_none() && dlss_settle > 0 && !(dlss_mode.is_some() && !dlss_failed) { dlss_settle = 0; }
         // LED colours: the composed buffer, fixture by fixture at the packer's offsets.
         if let (Some((g, raw, bases)), Some((_, cb, n)), Some(sc)) = (&colors, &led_bufs, &scene) {
             if *g != colors_gen {
@@ -2763,7 +2776,8 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
         let mut cu = cam_u(main);
         // R3-1: the Rendered frame's JITTER (motion.rs) — the camera it is drawn with offset by a sub-pixel amount; the
         // unjittered `vp` stays the reference (motion vectors, clusters, AO). Deferred Rendered, one view only.
-        let jitter_px = (look.rendered && !four && deferred_on() && crate::motion::jitter_env())
+        let dlss_want = look.rendered && !four && deferred_on() && dlss_mode.is_some() && !dlss_failed;
+        let jitter_px = (look.rendered && !four && deferred_on() && (crate::motion::jitter_env() || dlss_want))
             .then(|| crate::motion::jitter(motion.as_ref().map_or(0, |m| m.frame)));
         let vp_j = jitter_px.map_or(vp, |j| crate::motion::jittered(&vp, j, rsize.0, rsize.1));
         cu[..16].copy_from_slice(&vp_j);
@@ -3215,7 +3229,10 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                 let mk1 = |f: wgpu::TextureFormat, label: &str| d.create_texture(&wgpu::TextureDescriptor { label: Some(label), size: wgpu::Extent3d { width: rsize.0, height: rsize.1, depth_or_array_layers: 1 },
                     mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format: f, usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING, view_formats: &[] }).create_view(&Default::default());
                 let gb = [mk1(GBUF, "gb0 albedo"), mk1(GBUF, "gb1 normal"), mk1(GBUF, "gb2 emitted")];
-                let depth = mk1(DEPTH, "gbuffer depth");
+                // R3-2: the depth as a texture too — DLSS's depth input.
+                let depth_tex = d.create_texture(&wgpu::TextureDescriptor { label: Some("gbuffer depth"), size: wgpu::Extent3d { width: rsize.0, height: rsize.1, depth_or_array_layers: 1 },
+                    mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format: DEPTH, usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING, view_formats: &[] });
+                let depth = depth_tex.create_view(&Default::default());
                 let bind = d.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("gbuffer"), layout: &gb_layout, entries: &[
                     wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&gb[0]) },
                     wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&gb[1]) },
@@ -3226,7 +3243,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                     wgpu::BindGroupEntry { binding: 6, resource: ccount_buf.as_entire_binding() },
                     wgpu::BindGroupEntry { binding: 7, resource: cidx_buf.as_entire_binding() },
                 ] });
-                defer = Some(Defer { gb, depth, bind });
+                defer = Some(Defer { gb, depth, depth_tex, bind });
                 if let Some(sm) = smaa.as_mut() { sm.ensure(d, rsize.0, rsize.1); }
             }
         } else if targets.is_none() {
@@ -3694,9 +3711,54 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                 }
             }
         }
+        // R3-2 — DLSS (dlss.rs), DLAA for now (the render size is the output's): the AO'd HDR frame, its depth and motion
+        // vectors in; the scene's encoder ends with them readable and the output writable (the states NGX expects) and is
+        // submitted, DLSS runs on its own list on the same queue, and the post chain continues on a new encoder from the
+        // output copied back into the frame — no SMAA after it.
+        let mut dlss_done = false;
+        if dlss_want {
+            if dlss.is_none() {
+                match crate::dlss::Dlss::new(&gpu) {
+                    Ok(x) => { eprintln!("artlux-engine: DLSS ready (NGX) — {}", dlss_mode.map_or("", |m| m.name())); dlss = Some(x); }
+                    Err(e) => { eprintln!("artlux-engine: DLSS unavailable — {e}; the 3D view keeps SMAA"); dlss_failed = true; }
+                }
+            }
+            if let (Some(dl), Some(mode), Some(df), Some(mo), Some(lit_tex)) = (dlss.as_mut(), dlss_mode, defer.as_ref(), motion.as_ref(), post.lit_tex()) {
+                if let Some(mv) = mo.texture() {
+                    let out_size = rsize;
+                    if dlss_out.as_ref().is_none_or(|o| o.1 != out_size) {
+                        dlss_out = Some((d.create_texture(&wgpu::TextureDescriptor { label: Some("dlss output"), size: wgpu::Extent3d { width: out_size.0, height: out_size.1, depth_or_array_layers: 1 },
+                            mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format: wgpu::TextureFormat::Rgba16Float,
+                            usage: wgpu::TextureUsages::STORAGE_BINDING | wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_SRC, view_formats: &[] }), out_size));
+                    }
+                    let out = &dlss_out.as_ref().expect("made above").0;
+                    enc.transition_resources(std::iter::empty(), [
+                        wgpu::wgt::TextureTransition { texture: lit_tex, selector: None, state: wgpu::wgt::TextureUses::RESOURCE },
+                        wgpu::wgt::TextureTransition { texture: &df.depth_tex, selector: None, state: wgpu::wgt::TextureUses::RESOURCE },
+                        wgpu::wgt::TextureTransition { texture: mv, selector: None, state: wgpu::wgt::TextureUses::RESOURCE },
+                        wgpu::wgt::TextureTransition { texture: out, selector: None, state: wgpu::wgt::TextureUses::STORAGE_READ_WRITE },
+                    ].into_iter());
+                    let scene_enc = std::mem::replace(&mut enc, d.create_command_encoder(&Default::default()));
+                    gpu.queue.submit([scene_enc.finish()]);
+                    let now = std::time::Instant::now();
+                    let frame_ms = (now - last_frame_at).as_secs_f32() * 1000.0;
+                    let inputs = crate::dlss::Inputs { color: lit_tex, depth: &df.depth_tex, motion: mv, output: out, render: rsize, out: out_size,
+                        jitter: jitter_px.unwrap_or([0.0, 0.0]), reset: mo.was_reset_frame(), frame_ms };
+                    match dl.evaluate(&gpu, mode, &inputs) {
+                        Ok(()) => {
+                            enc.copy_texture_to_texture(out.as_image_copy(), lit_tex.as_image_copy(), wgpu::Extent3d { width: out_size.0, height: out_size.1, depth_or_array_layers: 1 });
+                            dlss_done = true;
+                        }
+                        Err(e) => { eprintln!("artlux-engine: DLSS failed — {e}; the 3D view keeps SMAA"); dlss_failed = true; dlss = None; }
+                    }
+                    if let Some(t) = gt.as_mut() { t.mark(&mut enc, "gpu.dlss"); }
+                }
+            }
+        }
+        last_frame_at = std::time::Instant::now();
         // The last step: bloom + AgX in Rendered, a straight copy in Shaded (post.rs).
-        // D1-2: deferred Rendered has no MSAA — the tone-mapped frame goes through SMAA on its way to the window.
-        match smaa.as_ref().filter(|_| look.rendered && defer.is_some()).and_then(|sm| sm.ldr().map(|l| (sm, l))) {
+        // D1-2: deferred Rendered has no MSAA — the tone-mapped frame goes through SMAA on its way to the window (not after DLSS).
+        match smaa.as_ref().filter(|_| look.rendered && defer.is_some() && !dlss_done).and_then(|sm| sm.ldr().map(|l| (sm, l))) {
             Some((sm, ldr)) => {
                 post.finish(&gpu.queue, &mut enc, ldr, true, look.glow);
                 if let Some(t) = gt.as_mut() { t.mark(&mut enc, "gpu.post"); }
