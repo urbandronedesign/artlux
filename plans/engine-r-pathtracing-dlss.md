@@ -166,3 +166,11 @@ the existing scene tests (shadows, haze, gobos, projector/LED lights) re-based, 
 > — the whole engine suite must pass on it before anything else. R1-2 — acceleration structures: a BLAS per venue
 > primitive / screen / housing, a TLAS of their placements each frame; a debug view proves them. R1-3 — ray-traced
 > shadows for every lit head (no 64-tile cap; the atlas the fallback), and the haze's visibility by rays.
+
+> **R1-1 done (2026-11-29) — DXC on, ray queries offered.** `lib.rs` `dx12_compiler`: `dxcompiler.dll` from beside the
+> engine (explicit path), else FXC; `EXPERIMENTAL_RAY_QUERY` requested where the adapter offers it (opted in as wgpu's
+> experimental feature). `build-engine.cjs` copies DXC from the newest Windows SDK; the installer ships it. On the RTX 5090:
+> `shaders compiled by DXC — hardware ray queries ON`. **Every shader now goes through DXC instead of FXC:** the whole
+> engine suite passes on it (shadows, AO, faces, many-lights, many-shadows, specular, shaded, four views, beams, gobo,
+> haze, projector-light, led-light, view-place, hold, preview, video-frame-clock, native-projectors plain / windowed /
+> calibrated / hold, takeover). Guarded. Next R1-2: acceleration structures.

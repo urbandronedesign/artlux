@@ -236,6 +236,13 @@ strength uniform) and the engine (`post.rs` `finish(.., glow)`; 0 skips the bloo
 a line light after the heads (`line_light`: integrated 1 / r²), × `scene3D.ledLights`; `ARTLUX_VIEW3D_LED_LIGHTS=0`
 turns them off. `node scripts/test-engine-led-light.cjs --packaged <exe>`.
 
+**DXC and ray queries (R1-1, plans/engine-r-pathtracing-dlss.md):** the engine compiles its DX12 shaders with the
+`dxcompiler.dll` (+ `dxil.dll`) beside it — `npm run build:engine` copies them from the newest Windows SDK
+(`ARTLUX_ENGINE_DXC_DIR` overrides) and the installer ships them; without them it uses FXC and draws without rays.
+Hardware ray queries (`EXPERIMENTAL_RAY_QUERY`) are asked for where the adapter offers them — wgpu 30 offers none on DX12
+with FXC. The engine logs `shaders compiled by DXC (…) — hardware ray queries ON`. `ARTLUX_ENGINE_DXC=0` forces FXC,
+`ARTLUX_VIEW3D_RT=0` keeps rays off. A manual `cargo build` does not copy DXC — copy the two DLLs beside the exe.
+
 **The editor's film preview from the engine** (engine `preview.rs`, main `enginePreview.ts`, the SDK's
 `createEnginePreviews` used by `plugins/hap` and `plugins/mp4`; protocol in preview.rs): while the engine owns the wire (or
 the output is off) and every projector output, it shrinks each HAP / MP4 film's new frame (≤ 1024 px) on D3D12 and copies it, under the

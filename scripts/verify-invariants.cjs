@@ -9621,6 +9621,25 @@ check(
 );
 
 check(
+  'the engine compiles its DX12 shaders with the DXC it ships, and asks for ray queries only where offered (R1-1)',
+  'R1-1 (plans/engine-r-pathtracing-dlss.md): hardware ray queries on DX12 need Shader Model 6.5 — wgpu 30 offers NONE ' +
+  'with FXC and offers them with DXC (probe, RTX 5090, 2026-11-29). So the engine takes dxcompiler.dll from BESIDE ITSELF ' +
+  '(an explicit path — the Auto setting would take whatever DLL the PATH holds), the build copies it from the Windows SDK ' +
+  'and the installer ships it; without it the engine compiles with FXC and draws without rays, as before. Ray queries ' +
+  'are an experimental wgpu feature, asked for only where the adapter offers them (ARTLUX_VIEW3D_RT=0 off).',
+  () => {
+    const problems = [];
+    const L = read('engine/artlux-engine/src/lib.rs');
+    if (!/let beside = std::env::current_exe\(\)\.ok\(\)\.and_then\(\|e\| e\.parent\(\)\.map\(\|d\| d\.join\("dxcompiler\.dll"\)\)\);/.test(L) || !/desc\.backend_options\.dx12\.shader_compiler = dx12_compiler\(\)\.0;/.test(L)) problems.push('the engine no longer takes DXC from beside itself');
+    if (!/wgpu::Features::EXPERIMENTAL_RAY_QUERY & pick\.features\(\)/.test(L)) problems.push('ray queries are asked for whether the adapter offers them or not');
+    const P = read('package.json');
+    if (!/"from": "engine\/target\/release\/dxcompiler\.dll"/.test(P) || !/"from": "engine\/target\/release\/dxil\.dll"/.test(P)) problems.push('the installer no longer ships DXC beside the engine');
+    if (!/for \(const f of \['dxcompiler\.dll', 'dxil\.dll'\]\)/.test(read('scripts/build-engine.cjs'))) problems.push('the engine build no longer copies DXC');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
   'the editor shows the engine\'s preview of a film only where nothing the app draws can reach it',
   'The editor\'s HAP preview from the engine (engine preview.rs, main enginePreview.ts, plugins/hap enginePreview.ts): ' +
   'the editor\'s picture of a film also feeds the app\'s own LED sampling and the projector windows it keeps — so previews ' +
