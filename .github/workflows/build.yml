@@ -8,12 +8,35 @@ name: Build
 # "Build audio engine" step. That build is MANDATORY here: plugins/audio graceful-degrades when
 # the addon is missing, so a release cut without it would ship a full audio UI that makes NO SOUND,
 # silently. If the audio engine fails to build, the release must fail with it.
+#
+# TWO LINES, ONE WORKFLOW (docs/BRANCHES.md):
+#   stable  a `v*` tag (from main) → ArtLux Show + ArtLux Calibrator → the `release` job publishes them.
+#           Unchanged by the dev line below — same jobs, same names, same /releases/latest.
+#   dev     every push to feat/e0-engine (or a manual run on it) → package "ArtLux Dev" on all three OSes
+#           AS A BUILD CHECK ONLY: nothing is uploaded and nothing is published. Dev installers are built
+#           locally (they carry DLSS, which may not be distributed publicly until NVIDIA has agreed), so CI
+#           builds without DLSS (ARTLUX_NO_DLSS) and only proves the branch still packages everywhere.
+#   The branch name is written out in each `if:` below (expressions there cannot read env); keep them in
+#   step with each other and with docs/BRANCHES.md if the dev line ever moves to another branch.
 
 on:
   workflow_dispatch:
   push:
     tags:
       - 'v*'
+    branches:
+      - 'feat/e0-engine'
+    # Branch pushes only (path filters are not evaluated for tags): a docs or plans commit on the dev
+    # line does not rebuild three OSes.
+    paths-ignore:
+      - 'docs/**'
+      - 'plans/**'
+      - '**/*.md'
+
+# A newer push to the dev line cancels the build check it supersedes. A tag build is NEVER cancelled.
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ startsWith(github.ref, 'refs/heads/') }}
 
 jobs:
   package:
@@ -22,6 +45,10 @@ jobs:
       matrix:
         os: [windows-latest, macos-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
+    env:
+      # Dev line only: DLSS is not built in CI, so its two DLLs are not required (scripts/
+      # verify-package-resources.cjs, scripts/package-app.cjs). Empty — i.e. unset — for a stable tag.
+      ARTLUX_NO_DLSS: ${{ github.ref == 'refs/heads/feat/e0-engine' && '1' || '' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -175,18 +202,29 @@ jobs:
       # unchanged; the Calibrator publishes ArtLux-Calibrator-<v>-<arch> and calibrator.yml.
       # --ci: the steps above already staged the redistributables, OpenCV and the audio engine.
       - name: Package ArtLux Show
+        if: github.ref != 'refs/heads/feat/e0-engine'
         run: node scripts/package-app.cjs show --ci
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Package ArtLux Calibrator
+        if: github.ref != 'refs/heads/feat/e0-engine'
         run: node scripts/package-app.cjs calibrator --ci
         env:
           # No Developer ID in CI -- do not let electron-builder hunt the keychain for one. macOS
           # artifacts are still AD-HOC signed (package.json `mac.identity: "-"`), which is not a
           # nicety: an arm64 Mach-O must carry a valid signature to execute at all. They are not
           # notarized, so first launch needs the Gatekeeper bypass documented in README.
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # The dev line: package ArtLux Dev (its own appId/folder/profile, installable beside the stable
+      # ArtLux) into release/dev — to prove it still builds on this OS. Not uploaded, not published.
+      - name: Package ArtLux Dev (build check)
+        if: github.ref == 'refs/heads/feat/e0-engine'
+        run: node scripts/package-app.cjs show --ci --channel=dev
+        env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -200,7 +238,10 @@ jobs:
         if: runner.os == 'macOS'
         run: npm run verify:macsign
 
+      # Stable only. A dev-line run is a build check: its installers are NOT uploaded — run artifacts of
+      # a public repo are downloadable by any signed-in GitHub user, and dev builds are not distributed.
       - name: Upload artifacts
+        if: github.ref != 'refs/heads/feat/e0-engine'
         uses: actions/upload-artifact@v4
         with:
           name: artlux-${{ matrix.os }}

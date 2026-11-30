@@ -24,6 +24,7 @@
  * Output: release/<app>/ — the two never overwrite each other.
  */
 const { execSync } = require('node:child_process');
+const fs = require('node:fs');
 const path = require('node:path');
 
 const ROOT = path.join(__dirname, '..');
@@ -32,8 +33,14 @@ const DIR_ONLY = flags.includes('--dir');
 // --ci: the release workflow stages the redistributables, the OpenCV DLL and the audio engine itself
 // (.github/workflows/build.yml), per OS, and runs the licence gate — so here only build, check, package.
 const CI = flags.includes('--ci');
-if (!['show', 'calibrator'].includes(app)) {
-  console.error('usage: node scripts/package-app.cjs <show|calibrator> [--dir] [--ci]');
+// --config-only: write release/builder-<app>[-dev].json and stop — no build, no package. It is how a stable
+// config is proven unchanged by an edit here (diff the file), and how CI can inspect the dev identity.
+const CONFIG_ONLY = flags.includes('--config-only');
+// --channel=dev: the DEVELOPMENT line (docs/BRANCHES.md) — a separate installed app, "ArtLux Dev", that
+// lives beside the stable one instead of replacing it. Show only: the dev line builds no Calibrator.
+const CHANNEL = (flags.find((f) => f.startsWith('--channel=')) ?? '--channel=stable').slice('--channel='.length);
+if (!['show', 'calibrator'].includes(app) || !['stable', 'dev'].includes(CHANNEL) || (CHANNEL === 'dev' && app !== 'show')) {
+  console.error('usage: node scripts/package-app.cjs <show|calibrator> [--dir] [--ci] [--config-only] [--channel=stable|dev]  (dev: show only)');
   process.exit(2);
 }
 
@@ -79,7 +86,6 @@ if (app === 'show') {
   config.extraMetadata = { ...(base.extraMetadata ?? {}), name: 'artlux-calibrator' };
   // The icon is the Calibrator's own once build/icon-calibrator.* exists (Phase 3, icons); until then the
   // shared mark, so a build never fails for want of artwork.
-  const fs = require('node:fs');
   if (fs.existsSync(path.join(ROOT, 'build/icon-calibrator.ico'))) config.win.icon = 'build/icon-calibrator.ico';
   if (fs.existsSync(path.join(ROOT, 'build/icon-calibrator.png'))) {
     config.mac = { ...config.mac, icon: 'build/icon-calibrator.png' }; // config.mac, not base: keep the filtered list
@@ -87,9 +93,42 @@ if (app === 'show') {
   }
 }
 
+// ArtLux Dev — every name that decides "which installed app is this" differs from stable's, so the two
+// never share an install folder, an uninstall entry, a userData folder (prefs, logs, the single-instance
+// lock — Electron derives it from productName) or an updater cache.
+//   publish: NONE. Dev builds are made locally and not distributed (docs/BRANCHES.md), so there is no feed
+//   to update from; src/main/updater.ts says so instead of checking. Without `publish: null` it would
+//   inherit stable's github feed and offer a dev install the stable release.
+if (CHANNEL === 'dev') {
+  config.appId = 'com.urbandronedesign.artlux.dev';
+  config.productName = 'ArtLux Dev';
+  config.artifactName = 'ArtLux-Dev-${version}-${arch}.${ext}';
+  config.nsis = { ...base.nsis, shortcutName: 'ArtLux Dev', uninstallDisplayName: 'ArtLux Dev ${version}' };
+  config.publish = null;
+  config.extraMetadata = { ...(base.extraMetadata ?? {}), name: 'artlux-dev' };
+  config.directories = { ...config.directories, output: 'release/dev' };
+}
+
+// ARTLUX_NO_DLSS=1 (CI's dev build check): leave NVIDIA's DLSS runtime out rather than let electron-builder
+// skip a missing glob silently — the same rule scripts/verify-package-resources.cjs applies.
+if (process.env.ARTLUX_NO_DLSS === '1') {
+  const noDlss = (list) => (list ?? []).filter((r) => !/(^|\/)nvngx_dlssd?\.dll$/i.test(typeof r === 'string' ? r : r.from));
+  config.win = { ...config.win, extraResources: noDlss(config.win.extraResources) };
+}
+
+const OUT = CHANNEL === 'dev' ? 'dev' : app;
+const cfgFile = path.join(ROOT, 'release', `builder-${OUT}.json`);
+if (CONFIG_ONLY && flags.includes('--stdout')) { process.stdout.write(JSON.stringify(config)); process.exit(0); } // verify-invariants reads it
+if (CONFIG_ONLY) {
+  fs.mkdirSync(path.dirname(cfgFile), { recursive: true });
+  fs.writeFileSync(cfgFile, JSON.stringify(config, null, 2));
+  console.log(`[package] ${app}: config only → ${path.relative(ROOT, cfgFile)}`);
+  process.exit(0);
+}
+
 const run = (cmd, env = {}) => execSync(cmd, { cwd: ROOT, stdio: 'inherit', env: { ...process.env, ...env } });
 
-console.log(`[package] ${app}${DIR_ONLY ? ' (unpacked)' : ''} → release/${app}`);
+console.log(`[package] ${app}${CHANNEL === 'dev' ? ' (dev channel)' : ''}${DIR_ONLY ? ' (unpacked)' : ''} → release/${OUT}`);
 // The guards first, as `npm run package` does — a build that breaks an invariant must not be packaged.
 run('node scripts/verify-invariants.cjs');
 if (!DIR_ONLY && !CI) {
@@ -99,7 +138,7 @@ if (!DIR_ONLY && !CI) {
   run('node scripts/build-audio.cjs');
   run('npm run verify:asio');
 }
-run('npx electron-vite build', { ARTLUX_APP: app });
+run('npx electron-vite build', { ARTLUX_APP: app, ARTLUX_CHANNEL: CHANNEL });
 if (!DIR_ONLY) run('npm run verify:resources');
 run('node scripts/verify-plugins.cjs', { ARTLUX_APP: app });
 
@@ -107,9 +146,7 @@ run('node scripts/verify-plugins.cjs', { ARTLUX_APP: app });
 // electron-builder still merges package.json `build` underneath it, concatenating the extraResources
 // arrays — every resource was copied twice, concurrently, to the same path (EBUSY), and the Show build
 // would have carried the OpenCV DLL it is meant to drop. With --config, package.json `build` is ignored.
-const fs = require('node:fs');
-const cfgFile = path.join(ROOT, 'release', `builder-${app}.json`);
 fs.mkdirSync(path.dirname(cfgFile), { recursive: true });
 fs.writeFileSync(cfgFile, JSON.stringify(config, null, 2));
 run(`npx electron-builder --config "${cfgFile}" ${DIR_ONLY ? '--dir' : ''} --publish never`);
-console.log(`[package] ${app}: done → release/${app}`);
+console.log(`[package] ${app}: done → release/${OUT}`);

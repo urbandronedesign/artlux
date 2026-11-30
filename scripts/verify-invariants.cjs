@@ -11504,6 +11504,42 @@ check(
   },
 );
 
+// ── Two lines: ArtLux Dev never leaks into a stable package, and nothing from the dev line is published ──
+check(
+  'the dev channel is a separate, unpublished app, and the stable products and release are untouched by it',
+  'ArtLux Dev (docs/BRANCHES.md) installs BESIDE the stable app only because every name that identifies ' +
+  'an installed app differs: appId, productName (exe, folder, userData, single-instance lock), updater ' +
+  'cache. If the dev identity ever reached `show`, a dev build would install over a venue; if `show` lost ' +
+  'its historical names every installed ArtLux would stop updating. Dev builds carry DLSS, which may not ' +
+  'be distributed publicly until NVIDIA agrees — so the dev line has no feed, CI uploads and publishes ' +
+  'nothing from it, and only a CI build check may leave DLSS out (ARTLUX_NO_DLSS).',
+  () => {
+    const { execFileSync } = require('node:child_process');
+    const pkg = JSON.parse(raw('package.json')).build;
+    const env = { ...process.env }; delete env.ARTLUX_NO_DLSS;
+    const cfg = (...a) => JSON.parse(execFileSync(process.execPath, ['scripts/package-app.cjs', ...a, '--config-only', '--stdout'], { cwd: ROOT, encoding: 'utf8', env }));
+    const bad = [];
+    const show = cfg('show'), cal = cfg('calibrator'), dev = cfg('show', '--channel=dev');
+    if (show.appId !== pkg.appId || show.productName !== pkg.productName || JSON.stringify(show.publish) !== JSON.stringify(pkg.publish))
+      bad.push(`stable show identity changed (appId ${show.appId}, productName ${show.productName}, publish ${JSON.stringify(show.publish)})`);
+    if (cal.appId !== 'com.urbandronedesign.artlux.calibrator' || cal.publish?.channel !== 'calibrator') bad.push('calibrator identity changed');
+    for (const k of ['appId', 'productName', 'artifactName']) {
+      if (dev[k] === show[k] || dev[k] === cal[k]) bad.push(`dev ${k} equals a stable product's (${dev[k]})`);
+    }
+    if (dev.extraMetadata?.name === show.extraMetadata?.name) bad.push('dev shares the stable updater cache name');
+    if (dev.publish !== null) bad.push(`dev must publish nothing (publish: null), got ${JSON.stringify(dev.publish)}`);
+    // CRLF → LF: a Windows checkout (core.autocrlf) has CRLF, and these patterns are line-anchored.
+    const ci = raw('.github/workflows/build.yml').replace(/\r\n/g, '\n');
+    if (!/\n  release:\n[\s\S]*?\n    if: startsWith\(github\.ref, 'refs\/tags\/v'\)\n/.test(ci)) bad.push('build.yml: the stable release job is no longer tag-only');
+    if (/dev-latest|gh release (create|upload)/.test(ci)) bad.push('build.yml: the dev line must not publish a release');
+    if (!/- name: Upload artifacts\n\s+if: github\.ref != 'refs\/heads\/feat\/e0-engine'\n/.test(ci)) bad.push('build.yml: a dev-line run must not upload its installers as artifacts');
+    if (!/ARTLUX_NO_DLSS: \$\{\{ github\.ref == 'refs\/heads\/feat\/e0-engine' && '1' \|\| '' \}\}/.test(ci)) bad.push('build.yml: ARTLUX_NO_DLSS must be set for the dev line only');
+    const nsis = raw('build/installer.nsh').replace(/\r\n/g, '\n');
+    if (!/!if "\$\{PRODUCT_NAME\}" == "ArtLux Dev"[\s\S]*?!define ARTLUX_RULE "ArtLux"\s/.test(nsis)) bad.push('build/installer.nsh: stable rule names no longer compile to "ArtLux"');
+    return bad.length ? bad.join('; ') : null;
+  },
+);
+
 const ok = (m) => console.log(`\x1b[32m✓\x1b[0m ${m}`);
 const bad = (m) => console.error(`\x1b[31m✗\x1b[0m ${m}`);
 

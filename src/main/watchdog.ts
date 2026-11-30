@@ -39,6 +39,7 @@ import type { OutputStats, RendererFault, UnattendedPrefs, WatchdogEvent, Watchd
 import { relaunchArgs } from './runProfile';
 import { deactivateMainPlugins } from './host/plugins';
 import * as logger from './logger';
+import { ARTLUX_CHANNEL } from '../../shared/appIdentity';
 
 export const WATCHDOG_DEFAULTS: UnattendedPrefs = {
   enabled: false,
@@ -49,7 +50,8 @@ export const WATCHDOG_DEFAULTS: UnattendedPrefs = {
   maxRelaunchesPerHour: 6,
 };
 
-const TASK_NAME = 'ArtLux Watchdog';
+// ArtLux Dev (docs/BRANCHES.md) has its own task, so arming the watchdog in Dev never replaces stable's.
+const TASK_NAME = ARTLUX_CHANNEL === 'dev' ? 'ArtLux Dev Watchdog' : 'ArtLux Watchdog';
 const HOUR_MS = 3_600_000;
 // How long a freshly-loaded document may take to produce its FIRST heartbeat before we call it dead.
 // Deliberately not renderStallSec: that pref answers "the frame loop froze mid-show", where 10 s is
@@ -493,12 +495,12 @@ function runTaskScript(name: string, extraArgs: string[]): { ok: boolean; messag
 }
 
 export function installTask(): { ok: boolean; message: string } {
-  return runTaskScript('install-watchdog-task.ps1', ['-Exe', process.execPath, '-Project', project || '']);
+  return runTaskScript('install-watchdog-task.ps1', ['-Exe', process.execPath, '-Project', project || '', '-TaskName', TASK_NAME]);
 }
 
 export function uninstallTask(): { ok: boolean; message: string } {
   // Uninstalling is also the operator's "clean up + reset" — clear a tripped breaker so a future
   // re-enable starts fresh.
   try { if (existsSync(trippedFlag())) unlinkSync(trippedFlag()); } catch { /* ignore */ }
-  return runTaskScript('uninstall-watchdog-task.ps1', []);
+  return runTaskScript('uninstall-watchdog-task.ps1', ['-TaskName', TASK_NAME]);
 }

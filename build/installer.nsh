@@ -31,6 +31,23 @@
 ;   Art-Net 6454/UDP (docs/OUTPUTS.md) - sACN 5568/UDP - OSC 10000/UDP (docs/OSC.md)
 ;   show-control 8788/TCP (plugins/show-control/src/types.ts DEFAULT_PORT)
 
+; NAMES PER INSTALLED APP. ArtLux Dev (the development line, docs/BRANCHES.md) installs BESIDE the stable
+; app, so its firewall rules, its program path, its preflight report and its watchdog task must be its
+; own -- otherwise installing Dev would re-point stable's rules at the Dev exe, and uninstalling Dev would
+; delete stable's rules and its watchdog task. Every other product compiles to the historical names
+; (PRODUCT_NAME is electron-builder's productName; scripts/package-app.cjs sets "ArtLux Dev").
+!if "${PRODUCT_NAME}" == "ArtLux Dev"
+  !define ARTLUX_RULE "ArtLux Dev"
+  !define ARTLUX_EXE "ArtLux Dev.exe"
+  !define ARTLUX_DATA "ArtLux Dev"
+  !define ARTLUX_TASK_ARG ' -TaskName "ArtLux Dev Watchdog"'
+!else
+  !define ARTLUX_RULE "ArtLux"
+  !define ARTLUX_EXE "ArtLux.exe"
+  !define ARTLUX_DATA "artlux"
+  !define ARTLUX_TASK_ARG ""
+!endif
+
 !macro customInstall
 
   ; ---------------------------------------------------------------------------------------------
@@ -80,18 +97,18 @@
   ; cover the app's own traffic; the explicit port rules keep OSC and the tablet remote reachable even
   ; when the sender is a device whose traffic Windows cannot attribute to ArtLux.exe.
   DetailPrint "Configuring Windows Firewall rules for ArtLux..."
-  nsExec::ExecToLog 'netsh advfirewall firewall delete rule name="ArtLux"'
-  nsExec::ExecToLog 'netsh advfirewall firewall delete rule name="ArtLux - Art-Net"'
-  nsExec::ExecToLog 'netsh advfirewall firewall delete rule name="ArtLux - sACN"'
-  nsExec::ExecToLog 'netsh advfirewall firewall delete rule name="ArtLux - OSC"'
-  nsExec::ExecToLog 'netsh advfirewall firewall delete rule name="ArtLux - Show Control"'
+  nsExec::ExecToLog 'netsh advfirewall firewall delete rule name="${ARTLUX_RULE}"'
+  nsExec::ExecToLog 'netsh advfirewall firewall delete rule name="${ARTLUX_RULE} - Art-Net"'
+  nsExec::ExecToLog 'netsh advfirewall firewall delete rule name="${ARTLUX_RULE} - sACN"'
+  nsExec::ExecToLog 'netsh advfirewall firewall delete rule name="${ARTLUX_RULE} - OSC"'
+  nsExec::ExecToLog 'netsh advfirewall firewall delete rule name="${ARTLUX_RULE} - Show Control"'
 
-  nsExec::ExecToLog 'netsh advfirewall firewall add rule name="ArtLux" dir=in action=allow program="$INSTDIR\ArtLux.exe" enable=yes profile=any'
-  nsExec::ExecToLog 'netsh advfirewall firewall add rule name="ArtLux" dir=out action=allow program="$INSTDIR\ArtLux.exe" enable=yes profile=any'
-  nsExec::ExecToLog 'netsh advfirewall firewall add rule name="ArtLux - Art-Net" dir=in action=allow protocol=UDP localport=6454 profile=any'
-  nsExec::ExecToLog 'netsh advfirewall firewall add rule name="ArtLux - sACN" dir=in action=allow protocol=UDP localport=5568 profile=any'
-  nsExec::ExecToLog 'netsh advfirewall firewall add rule name="ArtLux - OSC" dir=in action=allow protocol=UDP localport=10000 profile=any'
-  nsExec::ExecToLog 'netsh advfirewall firewall add rule name="ArtLux - Show Control" dir=in action=allow protocol=TCP localport=8788 profile=any'
+  nsExec::ExecToLog 'netsh advfirewall firewall add rule name="${ARTLUX_RULE}" dir=in action=allow program="$INSTDIR\${ARTLUX_EXE}" enable=yes profile=any'
+  nsExec::ExecToLog 'netsh advfirewall firewall add rule name="${ARTLUX_RULE}" dir=out action=allow program="$INSTDIR\${ARTLUX_EXE}" enable=yes profile=any'
+  nsExec::ExecToLog 'netsh advfirewall firewall add rule name="${ARTLUX_RULE} - Art-Net" dir=in action=allow protocol=UDP localport=6454 profile=any'
+  nsExec::ExecToLog 'netsh advfirewall firewall add rule name="${ARTLUX_RULE} - sACN" dir=in action=allow protocol=UDP localport=5568 profile=any'
+  nsExec::ExecToLog 'netsh advfirewall firewall add rule name="${ARTLUX_RULE} - OSC" dir=in action=allow protocol=UDP localport=10000 profile=any'
+  nsExec::ExecToLog 'netsh advfirewall firewall add rule name="${ARTLUX_RULE} - Show Control" dir=in action=allow protocol=TCP localport=8788 profile=any'
 
   ; ---------------------------------------------------------------------------------------------
   ; 4. Post-install preflight report
@@ -100,8 +117,8 @@
   ; "feature X does nothing" report later has an answer already sitting on disk.
   IfFileExists "$INSTDIR\resources\scripts\preflight.ps1" 0 preflight_done
   DetailPrint "Running dependency preflight..."
-  nsExec::ExecToLog 'powershell -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\resources\scripts\preflight.ps1" -Mode runtime -Json -OutFile "$APPDATA\artlux\preflight.json" -InstallDir "$INSTDIR"'
-  DetailPrint "Preflight report written to $APPDATA\artlux\preflight.json"
+  nsExec::ExecToLog 'powershell -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\resources\scripts\preflight.ps1" -Mode runtime -Json -OutFile "$APPDATA\${ARTLUX_DATA}\preflight.json" -InstallDir "$INSTDIR"'
+  DetailPrint "Preflight report written to $APPDATA\${ARTLUX_DATA}\preflight.json"
   preflight_done:
 
 !macroend
@@ -111,16 +128,16 @@
   ; Remove only the firewall rules we created. The NDI Runtime and the VC++ redistributable are shared
   ; system components other applications may depend on -- uninstalling them here would be hostile.
   DetailPrint "Removing ArtLux firewall rules..."
-  nsExec::ExecToLog 'netsh advfirewall firewall delete rule name="ArtLux"'
-  nsExec::ExecToLog 'netsh advfirewall firewall delete rule name="ArtLux - Art-Net"'
-  nsExec::ExecToLog 'netsh advfirewall firewall delete rule name="ArtLux - sACN"'
-  nsExec::ExecToLog 'netsh advfirewall firewall delete rule name="ArtLux - OSC"'
-  nsExec::ExecToLog 'netsh advfirewall firewall delete rule name="ArtLux - Show Control"'
+  nsExec::ExecToLog 'netsh advfirewall firewall delete rule name="${ARTLUX_RULE}"'
+  nsExec::ExecToLog 'netsh advfirewall firewall delete rule name="${ARTLUX_RULE} - Art-Net"'
+  nsExec::ExecToLog 'netsh advfirewall firewall delete rule name="${ARTLUX_RULE} - sACN"'
+  nsExec::ExecToLog 'netsh advfirewall firewall delete rule name="${ARTLUX_RULE} - OSC"'
+  nsExec::ExecToLog 'netsh advfirewall firewall delete rule name="${ARTLUX_RULE} - Show Control"'
 
   ; The watchdog Scheduled Task (docs/WATCHDOG.md) outlives the app otherwise -- it would keep trying
   ; to relaunch a binary that no longer exists, once a minute, forever.
   IfFileExists "$INSTDIR\resources\scripts\uninstall-watchdog-task.ps1" 0 wd_done
-  nsExec::ExecToLog 'powershell -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\resources\scripts\uninstall-watchdog-task.ps1"'
+  nsExec::ExecToLog 'powershell -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\resources\scripts\uninstall-watchdog-task.ps1"${ARTLUX_TASK_ARG}'
   wd_done:
 
 !macroend

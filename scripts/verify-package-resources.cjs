@@ -74,8 +74,16 @@ if (!declarations.length) {
 let missing = 0;
 let checked = 0;
 
+// ARTLUX_NO_DLSS=1: a build made WITHOUT DLSS on purpose — CI's dev-line build check (docs/BRANCHES.md).
+// NVIDIA's DLSS runtime (nvngx_dlss*.dll) comes from the NGX SDK, which CI does not fetch: those builds are
+// not distributed, and DLSS may not be distributed publicly until NVIDIA has agreed. Only those two files
+// become optional, and only when asked — every other declaration stays a hard gate.
+const NO_DLSS = process.env.ARTLUX_NO_DLSS === '1';
+const isDlss = (from) => /(^|\/)nvngx_dlssd?\.dll$/i.test(from);
+
 for (const { from, to, scope } of declarations) {
   const abs = path.join(ROOT, from);
+  if (NO_DLSS && isDlss(from)) { warn(`[${scope}] skipped  ${from}  (ARTLUX_NO_DLSS: built without DLSS)`); continue; }
 
   // A `from` containing glob metacharacters is a directory/pattern copy; we can only assert that its
   // literal prefix exists (a pattern legitimately matching zero files is the author's problem, not ours).

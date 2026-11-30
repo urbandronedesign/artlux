@@ -1,6 +1,7 @@
 import { app, ipcMain, shell, type BrowserWindow } from 'electron';
 import electronUpdater from 'electron-updater';
 import { IPC, type UpdateEvent } from '../../shared/protocol';
+import { ARTLUX_CHANNEL } from '../../shared/appIdentity';
 
 // User-gated auto-update via electron-updater (GitHub Releases provider). Nothing
 // downloads or installs without an explicit renderer request: autoDownload is off,
@@ -26,6 +27,13 @@ export function setupUpdater(getWindow: () => BrowserWindow | null): void {
   // whoever started the check, and the toast hides only checking/not-available.
   let quiet = false;
   const fail = (err: unknown) => { if (!quiet) send({ status: 'error', message: String((err as Error)?.message ?? err) }); };
+
+  // ArtLux Dev (docs/BRANCHES.md) is built locally and has no update feed (package-app.cjs publishes
+  // nothing for it): never check, and say so when asked instead of failing on a missing app-update.yml.
+  if (ARTLUX_CHANNEL === 'dev') {
+    ipcMain.on(IPC.UPDATE_CHECK, () => send({ status: 'error', message: 'ArtLux Dev is built locally and has no updates — rebuild it from the dev branch.' }));
+    return;
+  }
 
   // In-place updates only apply to packaged, non-macOS builds.
   const supported = app.isPackaged && process.platform !== 'darwin';

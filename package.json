@@ -12,6 +12,7 @@
   ],
   "scripts": {
     "dev": "electron-vite dev",
+    "dev:isolated": "node scripts/dev-isolated.cjs",
     "dev:broadcast": "electron-vite build && electron . --broadcast",
     "build": "electron-vite build",
     "preview": "electron-vite preview",

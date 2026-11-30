@@ -11,16 +11,17 @@
 
 param(
   [string]$Exe = '',
-  [string]$Project = ''
+  [string]$Project = '',
+  # 'ArtLux Dev Watchdog' for the development line (docs/BRANCHES.md), so it never replaces stable's task.
+  [string]$TaskName = 'ArtLux Watchdog'
 )
 $ErrorActionPreference = 'Stop'
-$TaskName = 'ArtLux Watchdog'
 
 # Self-elevate if not already admin.
 $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
 $principalCheck = New-Object Security.Principal.WindowsPrincipal($identity)
 if (-not $principalCheck.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
-  $relaunch = "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`" -Exe `"$Exe`" -Project `"$Project`""
+  $relaunch = "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`" -Exe `"$Exe`" -Project `"$Project`" -TaskName `"$TaskName`""
   Start-Process powershell.exe -Verb RunAs -ArgumentList $relaunch
   exit
 }

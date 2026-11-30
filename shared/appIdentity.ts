@@ -21,6 +21,8 @@
 declare global {
   /** Replaced at build time with 'suite' | 'show' | 'calibrator' (electron.vite.config.ts `define`). */
   const __ARTLUX_APP__: ArtluxApp;
+  /** Replaced at build time with 'stable' | 'dev' (electron.vite.config.ts `define`). */
+  const __ARTLUX_CHANNEL__: ArtluxChannel;
 }
 
 export type ArtluxApp = 'suite' | 'show' | 'calibrator';
@@ -28,9 +30,22 @@ export type ArtluxApp = 'suite' | 'show' | 'calibrator';
 /** The app this build is. Outside a vite build (a tsx script, a unit check) it is the combined app. */
 export const ARTLUX_APP: ArtluxApp = typeof __ARTLUX_APP__ !== 'undefined' ? __ARTLUX_APP__ : 'suite';
 
-/** The name an operator sees: window titles, the menu, dialogs, the machine log. */
+// WHICH LINE THIS BUILD COMES FROM — orthogonal to the app above (docs/BRANCHES.md).
+//   stable  `main`, released from `v*` tags. Every build before channels existed, and the default.
+//   dev     the development line (feat/e0-engine), built locally — never published.
+//           A SEPARATE INSTALLED APP, "ArtLux Dev": its own appId, install folder, userData (so its own
+//           prefs and single-instance lock) and no update feed — scripts/package-app.cjs --channel=dev.
+//           It installs BESIDE stable and never updates into it, or it into stable.
+export type ArtluxChannel = 'stable' | 'dev';
+
+/** The line this build comes from. Outside a vite build it is stable. */
+export const ARTLUX_CHANNEL: ArtluxChannel = typeof __ARTLUX_CHANNEL__ !== 'undefined' ? __ARTLUX_CHANNEL__ : 'stable';
+
+/** The name an operator sees: window titles, the menu, dialogs, the machine log. A dev build always says
+ *  so, so nobody runs a show on it believing it is the stable app. */
 export const APP_DISPLAY_NAME: string =
-  ARTLUX_APP === 'show' ? 'ArtLux Show' : ARTLUX_APP === 'calibrator' ? 'ArtLux Calibrator' : 'ArtLux';
+  ARTLUX_CHANNEL === 'dev' ? 'ArtLux Dev'
+    : ARTLUX_APP === 'show' ? 'ArtLux Show' : ARTLUX_APP === 'calibrator' ? 'ArtLux Calibrator' : 'ArtLux';
 
 /** This build can PRODUCE a calibration (wizards, camera, OpenCV, recalibration). Show cannot. */
 export const HAS_CALIBRATION_AUTHORING: boolean = ARTLUX_APP !== 'show';

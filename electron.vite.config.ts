@@ -58,7 +58,13 @@ const ARTLUX_APP = process.env.ARTLUX_APP ?? 'suite';
 if (!['suite', 'show', 'calibrator'].includes(ARTLUX_APP)) {
   throw new Error(`ARTLUX_APP must be suite, show or calibrator — got "${ARTLUX_APP}"`);
 }
-const define = { __ARTLUX_APP__: JSON.stringify(ARTLUX_APP) };
+// WHICH LINE (shared/appIdentity.ts ARTLUX_CHANNEL): `ARTLUX_CHANNEL=dev` from package-app.cjs
+// --channel=dev. Same rule: an unknown value fails the build.
+const ARTLUX_CHANNEL = process.env.ARTLUX_CHANNEL ?? 'stable';
+if (!['stable', 'dev'].includes(ARTLUX_CHANNEL)) {
+  throw new Error(`ARTLUX_CHANNEL must be stable or dev — got "${ARTLUX_CHANNEL}"`);
+}
+const define = { __ARTLUX_APP__: JSON.stringify(ARTLUX_APP), __ARTLUX_CHANNEL__: JSON.stringify(ARTLUX_CHANNEL) };
 
 export default defineConfig({
   main: {

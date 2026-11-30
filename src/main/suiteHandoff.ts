@@ -19,13 +19,16 @@ import { app, dialog, type BrowserWindow } from 'electron';
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
-import { ARTLUX_APP } from '../../shared/appIdentity';
+import { ARTLUX_APP, ARTLUX_CHANNEL, APP_DISPLAY_NAME } from '../../shared/appIdentity';
 import { relaunchArgs } from './runProfile';
 import { IPC, type SuiteOtherApp } from '../../shared/protocol';
 
 const RELEASES = 'https://github.com/urbandronedesign/artlux/releases/latest';
 
-const OTHER = ARTLUX_APP === 'show' ? 'calibrator' : ARTLUX_APP === 'calibrator' ? 'show' : null;
+// ArtLux Dev has no partner: the dev line ships no Calibrator, and handing a dev project to the STABLE
+// Calibrator (found by these same names) would cross the two lines (docs/BRANCHES.md).
+const OTHER = ARTLUX_CHANNEL === 'dev' ? null
+  : ARTLUX_APP === 'show' ? 'calibrator' : ARTLUX_APP === 'calibrator' ? 'show' : null;
 const NAME = { show: 'ArtLux Show', calibrator: 'ArtLux Calibrator' } as const;
 // Show keeps the historical exe and folder names (scripts/package-app.cjs explains why).
 const EXE_NAME = { show: 'ArtLux.exe', calibrator: 'ArtLux Calibrator.exe' } as const;
@@ -34,7 +37,7 @@ const DEFAULT_DIR = { show: 'ArtLux', calibrator: 'ArtLux Calibrator' } as const
 /** Which app this one hands over to, or null in the combined app. */
 export function otherApp(): 'show' | 'calibrator' | null { return OTHER; }
 export function otherAppName(): string | null { return OTHER ? NAME[OTHER] : null; }
-export function thisAppName(): string { return ARTLUX_APP === 'calibrator' ? NAME.calibrator : ARTLUX_APP === 'show' ? NAME.show : 'ArtLux'; }
+export function thisAppName(): string { return APP_DISPLAY_NAME; }
 
 function fromRegistry(other: 'show' | 'calibrator'): string | null {
   if (process.platform !== 'win32') return null;
