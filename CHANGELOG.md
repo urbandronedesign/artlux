@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.38.0
+
+### A different NDI stream on each layer
+
+Several NDI streams can now play at once. Put an NDI clip on one timeline layer and another on a
+second layer, pick a different stream for each, and both play, stacked like any other layers. The same
+goes for surfaces: each can watch its own stream. Until now ArtLux had a single NDI receiver, so the
+last stream asked for replaced the others. Layers and surfaces that pick the same stream share one
+connection; every extra stream costs network bandwidth and processing time. Two overlapping NDI clips
+on different streams no longer get the conflict warning. See [NDI](docs/NDI.md).
+
 ## v0.37.2
 
 ### BeamZ Kratos LED tube
