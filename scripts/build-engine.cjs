@@ -51,5 +51,8 @@ if (dlss) {
   const dir = cands.find((d) => fs.existsSync(path.join(d, 'nvngx_dlss.dll')));
   if (dir) { fs.copyFileSync(path.join(dir, 'nvngx_dlss.dll'), path.join(out, 'nvngx_dlss.dll')); console.log(`[build-engine] nvngx_dlss.dll from ${dir}`); }
   else console.log('[build-engine] DLSS built but no nvngx_dlss.dll found (ARTLUX_DLSS_DLL_DIR) — the engine will log DLSS unavailable and keep SMAA');
+  // R4-1: Ray Reconstruction's model — beside it, from the same folder (without it: DLSS without the denoiser, logged).
+  if (dir && fs.existsSync(path.join(dir, 'nvngx_dlssd.dll'))) { fs.copyFileSync(path.join(dir, 'nvngx_dlssd.dll'), path.join(out, 'nvngx_dlssd.dll')); console.log(`[build-engine] nvngx_dlssd.dll from ${dir}`); }
+  else if (dir) console.log('[build-engine] no nvngx_dlssd.dll beside nvngx_dlss.dll — DLSS without Ray Reconstruction');
 }
 process.exit(0);

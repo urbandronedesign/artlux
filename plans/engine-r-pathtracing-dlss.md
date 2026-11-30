@@ -254,3 +254,47 @@ the existing scene tests (shadows, haze, gobos, projector/LED lights) re-based, 
 > (Quality) → 2.16 / 3.1 (Performance). test:engine-dlss runs Performance from the project (half size, |Δ| 0.29 from
 > DLAA, still). User guide ch. 9 documents it. Open: a negative texture LOD bias at the reduced sizes (venue textures a
 > touch soft); the editor's own viewport has no DLSS. R3 DONE — next per the plan: R4 (ReSTIR + Ray Reconstruction).
+
+> **R4 designed (2026-11-30) — read in NVIDIA's DLSS-RR Integration Guide (SDK 2.14.16 `docs/`) and the NGX headers
+> (`nvsdk_ngx_helpers_dlssd_d3d.h`; `nvngx_dlssd.dll` ships in the same `bin/x64`).** Ray Reconstruction is DLSS with
+> its denoiser: the same quality modes and render sizes (DLAA … Ultra), so it REPLACES R3's DLSS on the ray-traced
+> Rendered path rather than adding a knob — the Upscaling setting stays the one choice. What it needs that we do not
+> have: a diffuse and a specular albedo guide (the specular one is the DFG term the shading already uses), the normals
+> with LINEAR roughness packed in alpha (GB1 is that), hardware depth, the motion vectors, the world→view and view→clip
+> matrices (row-major, unjittered). Its rules that bind us: white, uncorrelated noise per pixel and frame (PCG — Q3
+> already); ≥ 32 jitter phases (Halton 32 — R3-1 already); no exposure / sharpening; the input is the RAW noisy frame
+> (no pre-denoise); ReSTIR's reuse must be permuted (it assumes independent samples). Volumetrics are the trap:
+> demodulated by the surface's albedo the haze would be smeared like lighting — the guide's TRANSPARENCY LAYER
+> (premultiplied rgb + the blend factor, "upscaled, not denoised") is where the haze goes, as (L, 1 − T).
+>
+> **The split:**
+> - **R4-1 — Ray Reconstruction in DLSS's place.** `dlss.rs` creates the RayReconstruction feature (denoise mode
+>   DLUnified, roughness packed, HW depth, preset default) when the engine can trace and `nvngx_dlssd.dll` is beside
+>   it; fs_light writes the two albedo guides (pictures: their colour as the diffuse guide, so a video is not smeared
+>   as "lighting"; the sky 0.5 grey, specular 0, normal 0); the haze is drawn into the transparency layer instead of
+>   over the frame. The soft shadows and the AO drop to ONE ray a pixel (RR is the denoiser). Fallback: no dlssd, no
+>   rays, or `ARTLUX_VIEW3D_RR=0` → R3's DLSS. Test: grain in a lit pool below DLAA's, the picture on a screen as
+>   sharp as DLAA's, a moved light's old pool gone within a few frames (no ghost), the haze present.
+> - **R4-2 — every light's shadow from ONE ray: ReSTIR DI.** The unshadowed light of a pixel's cluster is cheap and
+>   exact; the rays are the cost (one per light per pixel today). Pick ONE light ∝ its unshadowed contribution (RIS),
+>   trace its shadow, weight it — unbiased, one ray whatever the rig — then reuse reservoirs over time (permuted, as RR
+>   asks) and space. 100 heads overlapping cost what one does.
+> - **R4-3 — one bounce of light.** A diffuse ray per pixel; at its hit the light that lands there (the same RIS over
+>   every light — a world-space pick, the hit may be off screen), times the hit's albedo: a pool on the floor lights
+>   the walls and the truss. Needs the hit's MATERIAL from the ray: a per-instance material table (colour, texture,
+>   alpha cut-off) indexed by the TLAS instance — which is also R1-3b's alpha-masked shadow (R1-3b folds in here).
+> - **R4-4 — glossy reflections.** A GGX-sampled ray from the G-buffer, shaded at the hit as R4-3; the specular hit
+>   distance to RR (its specular motion).
+> - **R4-5 — measured and defaulted.** 4K, 100 heads in haze, each mode; the docs.
+>
+> **R4-1 done (2026-11-30) — Ray Reconstruction in DLSS's place.** `dlss.rs` makes the RayReconstruction feature
+> (DLUnified, roughness packed in GB1's alpha, hardware depth, the default preset) wherever the engine traces and
+> `nvngx_dlssd.dll` is beside it (`build-engine.cjs` copies it, the installer ships it) — every Upscaling mode but Off;
+> `ARTLUX_VIEW3D_RR=0` is R3's DLSS. fs_light writes the diffuse / specular albedo guides (the specular one the shading's
+> own DFG term; a picture's colour as its diffuse guide, the sky 0.5); the haze goes to RR's transparency layer as
+> (L, 1 − T) (`ARTLUX_VIEW3D_RR_LAYER=0` lays it over the frame instead — measured: the same beam, and the edge the same
+> by eye; the layer kept as the documented route); the soft shadows and the traced AO take ONE ray a pixel.
+> **test:engine-rr** (new): grain over the penumbra / AO band 0.67 against DLAA's 1.53 (with two rays; DLAA with one:
+> 1.55 vs RR 0.57 in the measuring run), pool 117.0 vs 117.2, shadow ×7.16 vs ×7.21, beam 94.8 vs 95.6, still, no lag
+> after a camera move (0.03 vs 0.03). Mutant — RR's inputs withheld (plain DLAA on one ray): no RR, and the haze drawn
+> into a layer nobody composites is LOST (13.6 vs 95.6). Guarded. Next: R4-2 (ReSTIR DI — one shadow ray whatever the rig).

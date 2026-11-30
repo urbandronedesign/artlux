@@ -13,6 +13,11 @@
 //! allocator's reuse.
 //!
 //! DLSS 4.5's transformer presets: K for DLAA / Quality / Balanced, M for Performance, L for Ultra Performance.
+//!
+//! R4-1 — RAY RECONSTRUCTION (`nvngx_dlssd.dll`): DLSS with its denoiser, the same modes and render sizes. Created
+//! instead of Super Resolution when the frame is ray traced (the caller asks, `rr`): it also takes the diffuse and
+//! specular albedo guides, the normals with the roughness in alpha (GB1), the camera's matrices and the haze as a
+//! TRANSPARENCY LAYER (premultiplied, upscaled but not denoised — the DLSS-RR Integration Guide, 3.4.10).
 //! `ARTLUX_VIEW3D_DLSS` = off (default until signed off) | dlaa | quality | balanced | performance | ultra.
 
 /// The quality the operator asked for (`ARTLUX_VIEW3D_DLSS`).
@@ -63,6 +68,19 @@ pub struct Inputs<'a> {
     pub jitter: [f32; 2],
     pub reset: bool,
     pub frame_ms: f32,
+    /// R4-1: Ray Reconstruction's extra inputs — Some: denoise as well (the feature made for it).
+    pub rr: Option<RrInputs<'a>>,
+}
+/// Ray Reconstruction's guides (render size): diffuse albedo, specular albedo (rgb), normals + roughness (GB1, packed),
+/// the haze over the frame (rgb premultiplied, a = its opacity) when there is any; the camera, unjittered, column-major
+/// (= NGX's row-major with the row vector on the left).
+pub struct RrInputs<'a> {
+    pub diffuse: &'a wgpu::Texture,
+    pub specular: &'a wgpu::Texture,
+    pub normals: &'a wgpu::Texture,
+    pub layer: Option<&'a wgpu::Texture>,
+    pub world_to_view: [f32; 16],
+    pub view_to_clip: [f32; 16],
 }
 
 #[cfg(feature = "dlss")]
@@ -79,6 +97,7 @@ mod ngx {
     pub const FLAG_HDR: i32 = 1 << 0;
     pub const FLAG_MV_LOW_RES: i32 = 1 << 1;
     pub const FLAG_AUTO_EXPOSURE: i32 = 1 << 6;
+    pub const FEATURE_RAY_RECONSTRUCTION: u32 = 13;
     #[link(name = "nvsdk_ngx_d", kind = "static")]
     unsafe extern "C" {
         pub fn NVSDK_NGX_D3D12_Init_with_ProjectID(project: *const c_char, engine: u32, engine_version: *const c_char, data_path: *const u16, device: *mut c_void, info: *const FeatureCommonInfo, version: u32) -> Result;
@@ -92,6 +111,7 @@ mod ngx {
         pub fn NVSDK_NGX_Parameter_SetI(p: *mut c_void, name: *const c_char, v: i32);
         pub fn NVSDK_NGX_Parameter_SetF(p: *mut c_void, name: *const c_char, v: f32);
         pub fn NVSDK_NGX_Parameter_SetD3d12Resource(p: *mut c_void, name: *const c_char, v: *mut c_void);
+        pub fn NVSDK_NGX_Parameter_SetVoidPointer(p: *mut c_void, name: *const c_char, v: *mut c_void);
         pub fn NVSDK_NGX_Parameter_GetI(p: *mut c_void, name: *const c_char, out: *mut i32) -> Result;
         pub fn NVSDK_NGX_Parameter_GetUI(p: *mut c_void, name: *const c_char, out: *mut u32) -> Result;
         pub fn NVSDK_NGX_Parameter_GetVoidPointer(p: *mut c_void, name: *const c_char, out: *mut *mut c_void) -> Result;
@@ -108,7 +128,8 @@ mod stub {
     pub struct Dlss;
     impl Dlss {
         pub fn new(_gpu: &crate::Gpu) -> Result<Dlss, String> { Err("this engine build has no DLSS (built without the NGX SDK)".into()) }
-        pub fn render_size(&mut self, _mode: super::Mode, out: (u32, u32)) -> (u32, u32) { out }
+        pub fn render_size(&mut self, _mode: super::Mode, out: (u32, u32), _rr: bool) -> (u32, u32) { out }
+        pub fn rr_available(&self) -> bool { false }
         pub fn evaluate(&mut self, _gpu: &crate::Gpu, _mode: super::Mode, _i: &super::Inputs) -> Result<(), String> { Err("no DLSS".into()) }
     }
 }
@@ -138,8 +159,12 @@ mod imp {
         slot: usize,
         params: *mut c_void,
         handle: *mut c_void,
-        /// What the feature was created for: render size, output size, mode.
-        made: Option<((u32, u32), (u32, u32), Mode)>,
+        /// What the feature was created for: render size, output size, mode, Ray Reconstruction.
+        made: Option<((u32, u32), (u32, u32), Mode, bool)>,
+        /// R4-1: Ray Reconstruction can be made here (the GPU and driver offer it, nvngx_dlssd.dll is beside the engine).
+        rr_ok: bool,
+        /// The camera matrices NGX reads through pointers during an evaluation (kept alive here).
+        mats: [[f32; 16]; 2],
         event: windows::Win32::Foundation::HANDLE,
     }
     unsafe impl Send for Dlss {}
@@ -194,6 +219,11 @@ mod imp {
                 ngx::NVSDK_NGX_Parameter_GetI(params, c!("SuperSampling.Available"), &mut avail);
                 ngx::NVSDK_NGX_Parameter_GetI(params, c!("SuperSampling.NeedsUpdatedDriver"), &mut needs_driver);
             }
+            // R4-1: Ray Reconstruction — its own model DLL beside the engine and the driver's say-so.
+            let mut rr_avail = 0i32;
+            unsafe { ngx::NVSDK_NGX_Parameter_GetI(params, c!("SuperSamplingDenoising.Available"), &mut rr_avail); }
+            let rr_ok = rr_avail != 0 && dir.join("nvngx_dlssd.dll").exists();
+            if !rr_ok { eprintln!("artlux-engine: DLSS Ray Reconstruction unavailable ({}) — DLSS without it", if rr_avail == 0 { "the driver does not offer it" } else { "no nvngx_dlssd.dll beside the engine" }); }
             if avail == 0 {
                 unsafe { ngx::NVSDK_NGX_D3D12_DestroyParameters(params); ngx::NVSDK_NGX_D3D12_Shutdown1(device.as_raw()); }
                 return Err(if needs_driver != 0 { "DLSS needs a newer NVIDIA driver".into() } else { "DLSS is not available on this GPU".into() });
@@ -203,14 +233,16 @@ mod imp {
             unsafe { list.Close() }.map_err(|e| format!("close: {e}"))?;
             let fence: ID3D12Fence = unsafe { device.CreateFence(0, D3D12_FENCE_FLAG_NONE) }.map_err(|e| format!("fence: {e}"))?;
             let event = unsafe { CreateEventW(None, false, false, None) }.map_err(|e| format!("event: {e}"))?;
-            Ok(Dlss { device, queue, allocs, list, fence, fence_val: 0, alloc_val: [0; RING], slot: 0, params, handle: std::ptr::null_mut(), made: None, event })
+            Ok(Dlss { device, queue, allocs, list, fence, fence_val: 0, alloc_val: [0; RING], slot: 0, params, handle: std::ptr::null_mut(), made: None, rr_ok, mats: [[0.0; 16]; 2], event })
         }
 
-        /// The render size DLSS wants for `mode` at output `out` (DLAA: the output itself).
-        pub fn render_size(&mut self, mode: Mode, out: (u32, u32)) -> (u32, u32) {
+        pub fn rr_available(&self) -> bool { self.rr_ok }
+        /// The render size DLSS (`rr`: Ray Reconstruction) wants for `mode` at output `out` (DLAA: the output itself).
+        pub fn render_size(&mut self, mode: Mode, out: (u32, u32), rr: bool) -> (u32, u32) {
             if mode == Mode::Dlaa { return out; }
             let mut cb = std::ptr::null_mut();
-            unsafe { ngx::NVSDK_NGX_Parameter_GetVoidPointer(self.params, c!("DLSSOptimalSettingsCallback"), &mut cb); }
+            let name = if rr && self.rr_ok { c!("DLSSDOptimalSettingsCallback") } else { c!("DLSSOptimalSettingsCallback") };
+            unsafe { ngx::NVSDK_NGX_Parameter_GetVoidPointer(self.params, name, &mut cb); }
             if cb.is_null() { return out; }
             unsafe {
                 ngx::NVSDK_NGX_Parameter_SetUI(self.params, c!("Width"), out.0);
@@ -253,7 +285,7 @@ mod imp {
             Ok(())
         }
 
-        fn create(&mut self, mode: Mode, render: (u32, u32), out: (u32, u32)) -> Result<(), String> {
+        fn create(&mut self, mode: Mode, render: (u32, u32), out: (u32, u32), rr: bool) -> Result<(), String> {
             if !self.handle.is_null() {
                 // The old feature may still be in flight: wait for everything submitted so far.
                 unsafe {
@@ -276,7 +308,8 @@ mod imp {
                 ngx::NVSDK_NGX_Parameter_SetI(p, c!("PerfQualityValue"), mode.perf_quality());
                 // HDR linear colour; vectors at the render size (unjittered, motion.rs); depth not inverted; no exposure
                 // texture — DLSS's auto exposure.
-                ngx::NVSDK_NGX_Parameter_SetI(p, c!("DLSS.Feature.Create.Flags"), ngx::FLAG_HDR | ngx::FLAG_MV_LOW_RES | ngx::FLAG_AUTO_EXPOSURE);
+                // (Ray Reconstruction has no exposure: the guide, 3.7.)
+                ngx::NVSDK_NGX_Parameter_SetI(p, c!("DLSS.Feature.Create.Flags"), ngx::FLAG_HDR | ngx::FLAG_MV_LOW_RES | if rr { 0 } else { ngx::FLAG_AUTO_EXPOSURE });
                 ngx::NVSDK_NGX_Parameter_SetI(p, c!("DLSS.Enable.Output.Subrects"), 0);
                 // DLSS 4.5's transformer presets.
                 ngx::NVSDK_NGX_Parameter_SetUI(p, c!("DLSS.Hint.Render.Preset.DLAA"), 11);
@@ -284,15 +317,29 @@ mod imp {
                 ngx::NVSDK_NGX_Parameter_SetUI(p, c!("DLSS.Hint.Render.Preset.Balanced"), 11);
                 ngx::NVSDK_NGX_Parameter_SetUI(p, c!("DLSS.Hint.Render.Preset.Performance"), 13);
                 ngx::NVSDK_NGX_Parameter_SetUI(p, c!("DLSS.Hint.Render.Preset.UltraPerformance"), 12);
+                if rr {
+                    // R4-1: the unified denoiser; roughness in the normals' alpha (GB1); the hardware depth (D32, 0 near).
+                    ngx::NVSDK_NGX_Parameter_SetI(p, c!("DLSS.Denoise.Mode"), 1);
+                    ngx::NVSDK_NGX_Parameter_SetUI(p, c!("DLSS.Roughness.Mode"), 1);
+                    ngx::NVSDK_NGX_Parameter_SetUI(p, c!("DLSS.Use.HW.Depth"), 1);
+                    // The default preset (the guide recommends it: F, "RR2", in this SDK).
+                    for k in [c!("RayReconstruction.Hint.Render.Preset.DLAA"), c!("RayReconstruction.Hint.Render.Preset.Quality"), c!("RayReconstruction.Hint.Render.Preset.Balanced"),
+                        c!("RayReconstruction.Hint.Render.Preset.Performance"), c!("RayReconstruction.Hint.Render.Preset.UltraPerformance")] { ngx::NVSDK_NGX_Parameter_SetUI(p, k, 0); }
+                } else {
+                    // The parameter block is shared: a Super Resolution made after a Ray Reconstruction must not denoise.
+                    ngx::NVSDK_NGX_Parameter_SetI(p, c!("DLSS.Denoise.Mode"), 0);
+                }
             }
             self.begin()?;
             let mut h = std::ptr::null_mut();
-            let r = unsafe { ngx::NVSDK_NGX_D3D12_CreateFeature(self.list.as_raw(), ngx::FEATURE_SUPER_SAMPLING, p, &mut h) };
+            let feature = if rr { ngx::FEATURE_RAY_RECONSTRUCTION } else { ngx::FEATURE_SUPER_SAMPLING };
+            let r = unsafe { ngx::NVSDK_NGX_D3D12_CreateFeature(self.list.as_raw(), feature, p, &mut h) };
             self.submit()?;
-            if ngx::failed(r) || h.is_null() { return Err(format!("DLSS feature creation failed ({r:#x})")); }
+            if ngx::failed(r) || h.is_null() { return Err(format!("DLSS {}feature creation failed ({r:#x})", if rr { "Ray Reconstruction " } else { "" })); }
             self.handle = h;
-            self.made = Some((render, out, mode));
-            eprintln!("artlux-engine: DLSS {} (preset {}): {}×{} → {}×{}", mode.name(), match mode { Mode::Performance => "M", Mode::Ultra => "L", _ => "K" }, render.0, render.1, out.0, out.1);
+            self.made = Some((render, out, mode, rr));
+            if rr { eprintln!("artlux-engine: DLSS Ray Reconstruction {}: {}×{} → {}×{}", mode.name(), render.0, render.1, out.0, out.1); }
+            else { eprintln!("artlux-engine: DLSS {} (preset {}): {}×{} → {}×{}", mode.name(), match mode { Mode::Performance => "M", Mode::Ultra => "L", _ => "K" }, render.0, render.1, out.0, out.1); }
             Ok(())
         }
 
@@ -302,8 +349,22 @@ mod imp {
             *S.get_or_init(|| if std::env::var("ARTLUX_VIEW3D_DLSS_JSIGN").as_deref() == Ok("-1") { -1.0 } else { 1.0 })
         }
         pub fn evaluate(&mut self, _gpu: &crate::Gpu, mode: Mode, i: &Inputs) -> Result<(), String> {
-            if self.made != Some((i.render, i.out, mode)) { self.create(mode, i.render, i.out)?; }
+            let rr = i.rr.is_some() && self.rr_ok;
+            if self.made != Some((i.render, i.out, mode, rr)) { self.create(mode, i.render, i.out, rr)?; }
             let p = self.params;
+            if let Some(g) = i.rr.as_ref().filter(|_| rr) {
+                self.mats = [g.world_to_view, g.view_to_clip];
+                let nul = std::ptr::null_mut();
+                unsafe {
+                    ngx::NVSDK_NGX_Parameter_SetD3d12Resource(p, c!("DLSS.Input.DiffuseAlbedo"), raw_tex(g.diffuse)?);
+                    ngx::NVSDK_NGX_Parameter_SetD3d12Resource(p, c!("DLSS.Input.SpecularAlbedo"), raw_tex(g.specular)?);
+                    ngx::NVSDK_NGX_Parameter_SetD3d12Resource(p, c!("GBuffer.Normals"), raw_tex(g.normals)?);
+                    ngx::NVSDK_NGX_Parameter_SetD3d12Resource(p, c!("GBuffer.Roughness"), raw_tex(g.normals)?);
+                    ngx::NVSDK_NGX_Parameter_SetD3d12Resource(p, c!("DLSS.TransparencyLayer"), match g.layer { Some(t) => raw_tex(t)?, None => nul });
+                    ngx::NVSDK_NGX_Parameter_SetVoidPointer(p, c!("WorldToViewMatrix"), self.mats[0].as_mut_ptr() as *mut c_void);
+                    ngx::NVSDK_NGX_Parameter_SetVoidPointer(p, c!("ViewToClipMatrix"), self.mats[1].as_mut_ptr() as *mut c_void);
+                }
+            }
             unsafe {
                 ngx::NVSDK_NGX_Parameter_SetD3d12Resource(p, c!("Color"), raw_tex(i.color)?);
                 ngx::NVSDK_NGX_Parameter_SetD3d12Resource(p, c!("Output"), raw_tex(i.output)?);

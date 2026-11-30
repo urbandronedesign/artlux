@@ -9677,6 +9677,32 @@ check(
 );
 
 check(
+  'On a ray-tracing GPU DLSS is Ray Reconstruction: the guides, one ray a pixel, the haze as its layer (R4-1)',
+  'R4-1 (plans/engine-r-pathtracing-dlss.md, engine dlss.rs): DLSS Ray Reconstruction (nvngx_dlssd.dll) is DLSS with its ' +
+  'denoiser — the same modes. It divides the light by the DIFFUSE and SPECULAR ALBEDO guides fs_light writes (a picture ' +
+  'its own colour, so a video is not smoothed as lighting), reads GB1 as normals + roughness, and wants the RAW frame: ' +
+  'the soft shadows and traced AO drop to ONE ray a pixel (two under DLAA, which cannot denoise). The haze goes to its ' +
+  'TRANSPARENCY LAYER (premultiplied, upscaled not denoised): demodulated by a surface’s albedo it would be smeared as ' +
+  'lighting — and a frame that draws the haze into the layer but evaluates without RR LOSES the haze (the mutant: air ' +
+  '13.6 against 95.6). test:engine-rr: grain 0.67 against DLAA’s 1.53 with half the rays; pool, shadow, beam, stillness, ' +
+  'lag unchanged. ARTLUX_VIEW3D_RR=0 is R3’s DLSS.',
+  () => {
+    const problems = [];
+    const V = read('engine/artlux-engine/src/view3d.rs');
+    const D = read('engine/artlux-engine/src/dlss.rs');
+    if (!/let rr_frame = dlss_want && rr_pre;/.test(V)) problems.push('Ray Reconstruction is no longer chosen per frame');
+    if (!/if rr_frame \{ 1\.0 \} else if dlss_want \{ 2\.0 \} else \{ 4\.0 \}/.test(V)) problems.push('the rays a pixel no longer follow the denoiser');
+    if (!/rr: rr_frame\.then\(\|\| crate::dlss::RrInputs \{ diffuse: &df\.guide_tex\[0\], specular: &df\.guide_tex\[1\], normals: &df\.gb_tex\[1\], layer,/.test(V)) problems.push('the RR guides are no longer handed to DLSS');
+    if (!/haze_layer\.as_ref\(\)\.filter\(\|_\| rr_frame && rr_haze_layer_on\(\)\)/.test(V)) problems.push('the haze no longer goes to the layer only on an RR frame');
+    if (!/let spec_g = mix\(vec3<f32>\(0\.04\), s\.base, s\.metal\) \* fab\.x \+ vec3<f32>\(fab\.y\);/.test(V)) problems.push('the specular albedo guide is no longer the shading’s DFG term');
+    if (!/ngx::FEATURE_RAY_RECONSTRUCTION \} else \{ ngx::FEATURE_SUPER_SAMPLING \}/.test(D) || !/c!\("DLSS\.Roughness\.Mode"\), 1\)/.test(D)) problems.push('dlss.rs no longer makes the Ray Reconstruction feature (packed roughness)');
+    if (!/c!\("DLSS\.Denoise\.Mode"\), 0\)/.test(D)) problems.push('a Super Resolution made after RR may denoise (the shared parameter block)');
+    if (!/nvngx_dlssd\.dll/.test(read('scripts/build-engine.cjs')) || !/engine\/target\/release\/nvngx_dlssd\.dll/.test(read('package.json'))) problems.push('nvngx_dlssd.dll is no longer built beside the engine and shipped');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
   'DLAA runs on the jittered frame through NGX, and its output is not put through SMAA again (R3-2)',
   'R3-2 (plans/engine-r-pathtracing-dlss.md, engine dlss.rs): Streamline needs a hooked DXGI swapchain wgpu does not ' +
   'give, so DLSS goes through NGX on the engine\'s own D3D12 queue: the scene\'s encoder ends with the frame, depth and ' +
@@ -9690,7 +9716,7 @@ check(
     const D = read('engine/artlux-engine/src/dlss.rs');
     if (!/let jitter_px = \(look\.rendered && !four && deferred_on\(\) && \(crate::motion::jitter_env\(\) \|\| dlss_want\)\)/.test(V)) problems.push('the jitter is no longer on whenever DLSS is');
     if (!/look\.rendered && defer\.is_some\(\) && !dlss_done/.test(V)) problems.push('SMAA no longer stands aside after DLSS');
-    if (!/gpu\.queue\.submit\(\[scene_enc\.finish\(\)\]\);[\s\S]{0,600}dl\.evaluate\(/.test(V)) problems.push('the scene is no longer submitted before DLSS evaluates');
+    if (!/gpu\.queue\.submit\(\[scene_enc\.finish\(\)\]\);[\s\S]{0,1200}dl\.evaluate\(/.test(V)) problems.push('the scene is no longer submitted before DLSS evaluates');
     if (!/_ => if cfg!\(feature = "dlss"\) \{ Some\(Mode::Dlaa\) \} else \{ None \}/.test(D)) problems.push('DLAA is no longer the default with DLSS built in');
     if (!/c!\("Jitter\.Offset\.X"\), js \* i\.jitter\[0\]\)/.test(D)) problems.push('the jitter is no longer handed to NGX (with its tested sign)');
     return problems.length ? problems.join('; ') : null;

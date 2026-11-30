@@ -208,7 +208,9 @@ machine, not the project. If that screen is no longer connected, it opens at its
   DLSS. **Upscaling** (beside Glow) chooses how: **DLAA** draws at the window's full size — the sharpest, and the
   default; **Quality**, **Balanced**, **Performance** and **Ultra performance** draw the scene smaller and let DLSS
   rebuild the full picture — each faster and a little softer, for a 4K window or a big rig in haze; **Off** uses the
-  plain edge smoothing. Without DLSS the window always uses the plain smoothing.
+  plain edge smoothing. Without DLSS the window always uses the plain smoothing. On a card that traces rays, DLSS also
+  **cleans the picture** (Ray Reconstruction): the soft shadow edges and the darkening where things meet come out
+  smooth instead of grainy, in every Upscaling choice but Off.
 - **Gobos, as the heads are set.** In the engine window a moving head's light passes through the gobo its wheel has
   selected — the fixture's own gobo image from the library — turning with the gobo's rotation channel, cut by its iris,
   softened by its frost, multiplied by its prism; the pool on the floor or the wall shows the pattern. (The editor's own

@@ -110,6 +110,7 @@
     "test:engine-preview": "node scripts/test-engine-preview.cjs",
     "test:engine-rt": "node scripts/test-engine-rt.cjs",
     "test:engine-motion": "node scripts/test-engine-motion.cjs",
+    "test:engine-rr": "node scripts/test-engine-rr.cjs",
     "test:engine-dlss": "node scripts/test-engine-dlss.cjs",
     "test:engine-beam-shape": "node scripts/test-engine-beam-shape.cjs",
     "gen:gobos": "node scripts/gen-gobos.cjs",
@@ -247,6 +248,10 @@
         {
           "from": "engine/target/release/nvngx_dlss.dll",
           "to": "engine/nvngx_dlss.dll"
+        },
+        {
+          "from": "engine/target/release/nvngx_dlssd.dll",
+          "to": "engine/nvngx_dlssd.dll"
         },
         {
           "from": "native/audio-engine/artlux_audio.dll",

@@ -1624,6 +1624,16 @@ fn soft_shadows_on() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| std::env::var("ARTLUX_VIEW3D_SOFT").map_or(true, |v| v != "0"))
 }
+/// R4-1: ARTLUX_VIEW3D_RR=0 — DLSS without Ray Reconstruction where it could denoise (R3's, an A / B).
+fn rr_on() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("ARTLUX_VIEW3D_RR").map_or(true, |v| v != "0"))
+}
+/// R4-1: ARTLUX_VIEW3D_RR_LAYER=0 — under Ray Reconstruction the haze is laid over the frame it denoises (an A / B).
+fn rr_haze_layer_on() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("ARTLUX_VIEW3D_RR_LAYER").map_or(true, |v| v != "0"))
+}
 /// Q2: ARTLUX_VIEW3D_BEAMS_PX=0 puts the heads' beams back in the froxel grid (an A / B).
 fn beams_px_on() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
@@ -1877,13 +1887,20 @@ struct Vol { eye: vec4<f32>, fwd: vec4<f32>, right: vec4<f32>, up: vec4<f32>, z:
 }
 // The pixel takes the haze in front of its surface (the sky: all of it, to the volume's far end): out = in·T + L, by
 // the blend (src One, dst SrcAlpha).
-@fragment fn fs_vol_apply(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
+fn vol_at(pos: vec4<f32>) -> vec4<f32> {
   let d = textureLoad(vdepth, vec2<i32>(pos.xy), 0);
   let zv = vol.k2.x / (d + vol.k.w);
   let s = clamp(log(max(zv, vol.z.x) / vol.z.x) / vol.z.z, 0.0, 1.0);
   let uv = pos.xy / vol.k.yz;
   let v = textureSampleLevel(integ, vsamp, vec3<f32>(uv, s), 0.0);
   return vec4<f32>(v.rgb + textureLoad(vbeams, vec2<i32>(pos.xy), 0).rgb, v.a);
+}
+@fragment fn fs_vol_apply(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> { return vol_at(pos); }
+// R4-1: the same haze as DLSS Ray Reconstruction's TRANSPARENCY LAYER — premultiplied (the light it scatters to the
+// eye) with its opacity 1 − T, so RR lays it over the frame it denoised and does not smooth the beams as lighting.
+@fragment fn fs_vol_layer(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
+  let v = vol_at(pos);
+  return vec4<f32>(v.rgb, 1.0 - v.a);
 }
 "#;
 // D2a-2 — CLUSTERED LIGHTING (plans/engine-d2-many-lights.md): the view cut into CX × CY screen tiles × CZ depth
@@ -1984,13 +2001,22 @@ fn cluster_of(px: vec2<f32>, w: vec3<f32>) -> u32 { return cluster_index(clu, px
   let xy = vec2<f32>(f32((i << 1u) & 2u), f32(i & 2u));
   return vec4<f32>(xy * 2.0 - 1.0, 0.0, 1.0);
 }
-@fragment fn fs_light(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
+// R4-1: the lit frame and DLSS Ray Reconstruction's two guides — the diffuse and the specular albedo (the DFG term the
+// shading uses: F0 · A + B), what RR divides the light by so the noise it removes is the LIGHTING's, not the texture's.
+struct LightOut { @location(0) c: vec4<f32>, @location(1) diff: vec4<f32>, @location(2) spec: vec4<f32> };
+fn lo(c: vec4<f32>, diff: vec3<f32>, spec: vec3<f32>) -> LightOut { return LightOut(c, vec4<f32>(diff, 1.0), vec4<f32>(spec, 1.0)); }
+@fragment fn fs_light(@builtin(position) pos: vec4<f32>) -> LightOut {
   g_px = pos.xy;
   let px = vec2<i32>(pos.xy);
   let e = textureLoad(gb2, px, 0);
-  // Unlit (a picture) or nothing drawn (the background, the clear colour): emitted as is (open, in the AO-only view).
-  if (e.a > 0.5) { return select(vec4<f32>(e.rgb, 1.0), vec4<f32>(1.0), lights.q.w > 1.5); }
   let d = textureLoad(gdepth, px, 0);
+  // Unlit (a picture) or nothing drawn (the background, the clear colour): emitted as is (open, in the AO-only view).
+  // RR's guides: a picture's own colour as its diffuse albedo (a video is detail, not light to smooth — divided by it
+  // the picture is flat), the sky the guide's 0.5 grey; neither reflects.
+  if (e.a > 0.5) {
+    let dg = select(clamp(e.rgb, vec3<f32>(0.0), vec3<f32>(1.0)), vec3<f32>(0.5), d >= 1.0);
+    return lo(select(vec4<f32>(e.rgb, 1.0), vec4<f32>(1.0), lights.q.w > 1.5), dg, vec3<f32>(0.0));
+  }
   let uv = pos.xy / vec2<f32>(textureDimensions(gdepth));
   let h = inv_vp * vec4<f32>(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, d, 1.0);
   let w = h.xyz / h.w;
@@ -1998,22 +2024,25 @@ fn cluster_of(px: vec2<f32>, w: vec3<f32>) -> u32 { return cluster_index(clu, px
   let g1 = textureLoad(gb1, px, 0);
   let nrm = g1.xyz;
   let s = Surf(g0.rgb, nrm, normalize(cam.eye.xyz - w), g0.a, g1.w);
+  let fab = dfg(s.rough, clamp(dot(s.n, s.v), 0.0, 1.0));
+  let diff_g = s.base * (1.0 - s.metal);
+  let spec_g = mix(vec3<f32>(0.04), s.base, s.metal) * fab.x + vec3<f32>(fab.y);
   let c = cluster_of(pos.xy, w);
   let cnt = ccount[c];
   // R1-2, ARTLUX_VIEW3D_GB=rt: the TLAS against the raster (rt_debug).
-  if (clu.zi.w > 1.5) { return rt_debug(w); }
+  if (clu.zi.w > 1.5) { return lo(rt_debug(w), diff_g, spec_g); }
   // ARTLUX_VIEW3D_GB=clusters: how many spots each cluster lists — dark blue none, through green, to red at 8+.
   if (clu.zi.w > 0.5) {
     let t = clamp(f32(cnt) / 8.0, 0.0, 1.0);
-    return vec4<f32>(select(vec3<f32>(0.0, 0.0, 0.05), mix(vec3<f32>(0.0, 0.6, 0.1), vec3<f32>(1.0, 0.05, 0.0), t), cnt > 0u), 1.0);
+    return lo(vec4<f32>(select(vec3<f32>(0.0, 0.0, 0.05), mix(vec3<f32>(0.0, 0.6, 0.1), vec3<f32>(1.0, 0.05, 0.0), t), cnt > 0u), 1.0), diff_g, spec_g);
   }
   var sum = vec3<f32>(0.0);
   for (var i = 0u; i < cnt; i = i + 1u) { sum = sum + one_spot(cidx[c * CMAX + i], w, s); }
   // Q4: traced AO on the surface's light (not its emission, not the haze in front of it); ao.rs then only copies.
   var ao = 1.0;
   if (lights.q.w > 0.5) { ao = rt_ao(w, nrm, length(cam.eye.xyz - w)); }
-  if (lights.q.w > 1.5) { return vec4<f32>(vec3<f32>(ao), 1.0); }
-  return vec4<f32>(lit_from(s, sum + proj_light(w, s)) * ao + e.rgb, 1.0);
+  if (lights.q.w > 1.5) { return lo(vec4<f32>(vec3<f32>(ao), 1.0), diff_g, spec_g); }
+  return lo(vec4<f32>(lit_from(s, sum + proj_light(w, s)) * ao + e.rgb, 1.0), diff_g, spec_g);
 }
 "#;
 
@@ -2193,7 +2222,9 @@ const FLOOR_M: [f32; 16] = [400., 0., 0., 0., 0., 0., -400., 0., 0., 1., 0., 0.,
 struct PaneDraw { cones: (u32, u32), blines: (u32, u32), grid: (u32, u32), gnomon: (u32, u32), handles: (u32, u32), labels: bool }
 
 /// D1's per-size targets: GB0 albedo, GB1 normal, GB2 emitted + UNLIT; their depth; the lighting pass's bind group.
-struct Defer { gb: [wgpu::TextureView; 3], depth: wgpu::TextureView, depth_tex: wgpu::Texture, bind: wgpu::BindGroup }
+/// R4-1: the textures too (DLSS Ray Reconstruction reads GB1 as its normals + roughness) and the lighting pass's two
+/// guides — `guide` diffuse and specular albedo.
+struct Defer { gb: [wgpu::TextureView; 3], gb_tex: [wgpu::Texture; 3], guide: [wgpu::TextureView; 2], guide_tex: [wgpu::Texture; 2], depth: wgpu::TextureView, depth_tex: wgpu::Texture, bind: wgpu::BindGroup }
 
 /// One open 3D view: draw `shared` into `window` until `stop`. Never returns early on a missing file or
 /// a refused texture — the view just shows less (logged once).
@@ -2208,7 +2239,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
     // R3-3: with DLSS Super Resolution the scene is drawn SMALLER than the window — `post` holds its frame (render size),
     // `post_out` the upscaled one, where the bloom, the tone map and the copy to the window run (output size).
     let mut post_out = crate::post::Post::new(d, surf_format);
-    let mut sr_size: Option<((u32, u32), crate::dlss::Mode, (u32, u32))> = None;
+    let mut sr_size: Option<((u32, u32), crate::dlss::Mode, (u32, u32), bool)> = None;
     let mut scene_size = (0u32, 0u32);
     let mut ao = crate::ao::Ao::new(d, true);
     let mut ao1 = crate::ao::Ao::new(d, false);   // D1: over the G-buffer's single-sample depth
@@ -2510,7 +2541,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
     let light_pipe = d.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
         label: Some("lighting"), layout: Some(&light_pl),
         vertex: wgpu::VertexState { module: &light_module, entry_point: Some("vs_full"), compilation_options: Default::default(), buffers: &[] },
-        fragment: Some(wgpu::FragmentState { module: &light_module, entry_point: Some("fs_light"), targets: &[Some(format.into())], compilation_options: Default::default() }),
+        fragment: Some(wgpu::FragmentState { module: &light_module, entry_point: Some("fs_light"), targets: &[Some(format.into()), Some(GBUF.into()), Some(GBUF.into())], compilation_options: Default::default() }),
         primitive: Default::default(), depth_stencil: None, multisample: ms1, multiview_mask: None, cache: None,
     });
     let inv_vp_buf = d.create_buffer(&wgpu::BufferDescriptor { label: Some("inverse view-projection"), size: 64, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
@@ -2615,6 +2646,16 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
             fragment: Some(wgpu::FragmentState { module: &m, entry_point: Some("fs_vol_apply"), targets: &[Some(wgpu::ColorTargetState { format: crate::post::HDR, blend: Some(blend), write_mask: wgpu::ColorWrites::ALL })], compilation_options: Default::default() }),
             primitive: Default::default(), depth_stencil: None, multisample: Default::default(), multiview_mask: None, cache: None })
     };
+    // R4-1: the haze into Ray Reconstruction's transparency layer (no blend — the layer is cleared and written whole).
+    let vol_layer_pipe = {
+        let m = d.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("haze layer"), source: wgpu::ShaderSource::Wgsl(VOLUME_APPLY_WGSL.into()) });
+        let pl = d.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: None, bind_group_layouts: &[Some(&va_layout)], immediate_size: 0 });
+        d.create_render_pipeline(&wgpu::RenderPipelineDescriptor { label: Some("haze layer"), layout: Some(&pl),
+            vertex: wgpu::VertexState { module: &m, entry_point: Some("vs_full"), buffers: &[], compilation_options: Default::default() },
+            fragment: Some(wgpu::FragmentState { module: &m, entry_point: Some("fs_vol_layer"), targets: &[Some(wgpu::ColorTargetState { format: crate::post::HDR, blend: None, write_mask: wgpu::ColorWrites::ALL })], compilation_options: Default::default() }),
+            primitive: Default::default(), depth_stencil: None, multisample: Default::default(), multiview_mask: None, cache: None })
+    };
+    let mut haze_layer: Option<(wgpu::Texture, wgpu::TextureView, (u32, u32))> = None;
     let shadow_pipes: [wgpu::RenderPipeline; 3] = std::array::from_fn(|c| d.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
         label: Some("spot shadow"), layout: Some(&depth_pl),
         vertex: wgpu::VertexState { module: &module, entry_point: Some("vs_shadow"), compilation_options: Default::default(), buffers: &[Some(wgpu::VertexBufferLayout {
@@ -3053,13 +3094,15 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                 Err(e) => { eprintln!("artlux-engine: DLSS unavailable — {e}; the 3D view keeps SMAA"); dlss_failed = true; }
             }
         }
+        // R4-1: on a ray-tracing GPU DLSS is Ray Reconstruction (it denoises as well) where NGX offers it.
+        let rr_pre = rt_on && rr_on() && dlss.as_ref().is_some_and(|dl| dl.rr_available());
         let sr_mode = dlss_mode.filter(|m| *m != crate::dlss::Mode::Dlaa && rendered_pre && deferred_on() && !dlss_failed && dlss.is_some());
         let rsize = match (sr_mode, dlss.as_mut()) {
             (Some(m), Some(dl)) => {
-                if sr_size.is_none_or(|s| s.0 != osize || s.1 != m) {
-                    let r = dl.render_size(m, osize);
+                if sr_size.is_none_or(|s| s.0 != osize || s.1 != m || s.3 != rr_pre) {
+                    let r = dl.render_size(m, osize, rr_pre);
                     eprintln!("artlux-engine: DLSS {} draws the scene at {}×{} for {}×{}", m.name(), r.0, r.1, osize.0, osize.1);
-                    sr_size = Some((osize, m, r));
+                    sr_size = Some((osize, m, r, rr_pre));
                 }
                 sr_size.expect("set above").2
             }
@@ -3115,6 +3158,10 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
         // R3-1: the Rendered frame's JITTER (motion.rs) — the camera it is drawn with offset by a sub-pixel amount; the
         // unjittered `vp` stays the reference (motion vectors, clusters, AO). Deferred Rendered, one view only.
         let dlss_want = look.rendered && !four && deferred_on() && dlss_mode.is_some() && !dlss_failed;
+        // R4-1: this frame's DLSS is Ray Reconstruction (the guides, the haze as its layer, one ray a pixel).
+        let rr_frame = dlss_want && rr_pre;
+        // R4-1: the haze went into RR's transparency layer this frame (set where it is drawn).
+        let mut haze_in_layer = false;
         let jitter_px = (look.rendered && !four && deferred_on() && (crate::motion::jitter_env() || dlss_want))
             .then(|| crate::motion::jitter(motion.as_ref().map_or(0, |m| m.frame)));
         let vp_j = jitter_px.map_or(vp, |j| crate::motion::jittered(&vp, j, rsize.0, rsize.1));
@@ -3332,7 +3379,8 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
             rt_ao_frame = rays_shadow && look.rendered && deferred_on() && rt_ao_on();
             // Q3: the frame (the soft shadows' noise turns), rays a spot (DLAA accumulates one; alone four), soft on.
             gpu.queue.write_buffer(&light_buf, 0, &bytes(&[n as f32, look.rendered as u32 as f32, (shadowed > 0 || rt_shadows) as u32 as f32, shadowed as f32, clusters as u32 as f32, amb, hemi, rt_shadows as u32 as f32,
-                (light_frame % 4096) as f32, if dlss_want { 2.0 } else { 4.0 }, soft_shadows_on() as u32 as f32,
+                // R4-1: Ray Reconstruction is the denoiser — one ray a pixel is its input (the guide: raw, independent samples).
+                (light_frame % 4096) as f32, if rr_frame { 1.0 } else if dlss_want { 2.0 } else { 4.0 }, soft_shadows_on() as u32 as f32,
                 if rt_ao_frame { 1.0 + crate::ao::ao_only() as u32 as f32 } else { 0.0 }]));
             light_frame = light_frame.wrapping_add(1);
             gpu.queue.write_buffer(&shadow_buf, 0, &bytes(&slots));
@@ -3571,8 +3619,11 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
         if look.rendered && deferred_on() {
             if defer.is_none() {
                 let mk1 = |f: wgpu::TextureFormat, label: &str| d.create_texture(&wgpu::TextureDescriptor { label: Some(label), size: wgpu::Extent3d { width: rsize.0, height: rsize.1, depth_or_array_layers: 1 },
-                    mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format: f, usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING, view_formats: &[] }).create_view(&Default::default());
-                let gb = [mk1(GBUF, "gb0 albedo"), mk1(GBUF, "gb1 normal"), mk1(GBUF, "gb2 emitted")];
+                    mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format: f, usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING, view_formats: &[] });
+                let gb_tex = [mk1(GBUF, "gb0 albedo"), mk1(GBUF, "gb1 normal"), mk1(GBUF, "gb2 emitted")];
+                let gb = [gb_tex[0].create_view(&Default::default()), gb_tex[1].create_view(&Default::default()), gb_tex[2].create_view(&Default::default())];
+                let guide_tex = [mk1(GBUF, "rr diffuse albedo"), mk1(GBUF, "rr specular albedo")];
+                let guide = [guide_tex[0].create_view(&Default::default()), guide_tex[1].create_view(&Default::default())];
                 // R3-2: the depth as a texture too — DLSS's depth input.
                 let depth_tex = d.create_texture(&wgpu::TextureDescriptor { label: Some("gbuffer depth"), size: wgpu::Extent3d { width: rsize.0, height: rsize.1, depth_or_array_layers: 1 },
                     mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format: DEPTH, usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING, view_formats: &[] });
@@ -3587,7 +3638,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                     wgpu::BindGroupEntry { binding: 6, resource: ccount_buf.as_entire_binding() },
                     wgpu::BindGroupEntry { binding: 7, resource: cidx_buf.as_entire_binding() },
                 ] });
-                defer = Some(Defer { gb, depth, depth_tex, bind });
+                defer = Some(Defer { gb, gb_tex, guide, guide_tex, depth, depth_tex, bind });
                 if let Some(sm) = smaa.as_mut() { sm.ensure(d, rsize.0, rsize.1); }
             }
         } else if targets.is_none() {
@@ -3935,7 +3986,9 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                 {
                     let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
                         label: Some("view3d lighting"),
-                        color_attachments: &[Some(wgpu::RenderPassColorAttachment { view: hdr, depth_slice: None, resolve_target: None, ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::BLACK), store: wgpu::StoreOp::Store } })],
+                        color_attachments: &[Some(wgpu::RenderPassColorAttachment { view: hdr, depth_slice: None, resolve_target: None, ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::BLACK), store: wgpu::StoreOp::Store } }),
+                            Some(wgpu::RenderPassColorAttachment { view: &df.guide[0], depth_slice: None, resolve_target: None, ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::BLACK), store: wgpu::StoreOp::Store } }),
+                            Some(wgpu::RenderPassColorAttachment { view: &df.guide[1], depth_slice: None, resolve_target: None, ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::BLACK), store: wgpu::StoreOp::Store } })],
                         ..Default::default()
                     });
                     pass.set_pipeline(&light_pipe);
@@ -4047,10 +4100,21 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                         wgpu::BindGroupEntry { binding: 0, resource: vol_buf.as_entire_binding() }, wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&vol_integ) },
                         wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::Sampler(&vol_samp) }, wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::TextureView(&df.depth) },
                         wgpu::BindGroupEntry { binding: 4, resource: wgpu::BindingResource::TextureView(bt) }] });
+                    // R4-1: with Ray Reconstruction the haze is its transparency layer (cleared, written whole), not over the frame.
+                    if rr_frame && haze_layer.as_ref().is_none_or(|l| l.2 != rsize) {
+                        let t = d.create_texture(&wgpu::TextureDescriptor { label: Some("rr haze layer"), size: wgpu::Extent3d { width: rsize.0, height: rsize.1, depth_or_array_layers: 1 },
+                            mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format: crate::post::HDR,
+                            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING, view_formats: &[] });
+                        let v = t.create_view(&Default::default());
+                        haze_layer = Some((t, v, rsize));
+                    }
+                    let layer_view = haze_layer.as_ref().filter(|_| rr_frame && rr_haze_layer_on()).map(|l| &l.1);
+                    let (target, load) = match layer_view { Some(v) => (v, wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT)), None => (hdr, wgpu::LoadOp::Load) };
+                    haze_in_layer = layer_view.is_some();
                     let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor { label: Some("haze apply"),
-                        color_attachments: &[Some(wgpu::RenderPassColorAttachment { view: hdr, depth_slice: None, resolve_target: None, ops: wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store } })],
+                        color_attachments: &[Some(wgpu::RenderPassColorAttachment { view: target, depth_slice: None, resolve_target: None, ops: wgpu::Operations { load, store: wgpu::StoreOp::Store } })],
                         ..Default::default() });
-                    pass.set_pipeline(&vol_apply_pipe);
+                    pass.set_pipeline(if haze_in_layer { &vol_layer_pipe } else { &vol_apply_pipe });
                     pass.set_bind_group(0, &va_bind, &[]);
                     pass.draw(0..3, 0..1);
                     drop(pass);
@@ -4127,18 +4191,21 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                             usage: wgpu::TextureUsages::STORAGE_BINDING | wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_SRC, view_formats: &[] }), out_size));
                     }
                     let out = &dlss_out.as_ref().expect("made above").0;
-                    enc.transition_resources(std::iter::empty(), [
-                        wgpu::wgt::TextureTransition { texture: lit_tex, selector: None, state: wgpu::wgt::TextureUses::RESOURCE },
-                        wgpu::wgt::TextureTransition { texture: &df.depth_tex, selector: None, state: wgpu::wgt::TextureUses::RESOURCE },
-                        wgpu::wgt::TextureTransition { texture: mv, selector: None, state: wgpu::wgt::TextureUses::RESOURCE },
-                        wgpu::wgt::TextureTransition { texture: out, selector: None, state: wgpu::wgt::TextureUses::STORAGE_READ_WRITE },
-                    ].into_iter());
+                    let layer = haze_layer.as_ref().filter(|_| haze_in_layer).map(|l| &l.0);
+                    let res = |t| wgpu::wgt::TextureTransition { texture: t, selector: None, state: wgpu::wgt::TextureUses::RESOURCE };
+                    let mut tr = vec![res(lit_tex), res(&df.depth_tex), res(mv),
+                        wgpu::wgt::TextureTransition { texture: out, selector: None, state: wgpu::wgt::TextureUses::STORAGE_READ_WRITE }];
+                    // R4-1: Ray Reconstruction's guides readable too.
+                    if rr_frame { tr.extend([res(&df.guide_tex[0]), res(&df.guide_tex[1]), res(&df.gb_tex[1])]); tr.extend(layer.map(res)); }
+                    enc.transition_resources(std::iter::empty(), tr.into_iter());
                     let scene_enc = std::mem::replace(&mut enc, d.create_command_encoder(&Default::default()));
                     gpu.queue.submit([scene_enc.finish()]);
                     let now = std::time::Instant::now();
                     let frame_ms = (now - last_frame_at).as_secs_f32() * 1000.0;
                     let inputs = crate::dlss::Inputs { color: lit_tex, depth: &df.depth_tex, motion: mv, output: out, render: rsize, out: out_size,
-                        jitter: jitter_px.unwrap_or([0.0, 0.0]), reset: mo.was_reset_frame(), frame_ms };
+                        jitter: jitter_px.unwrap_or([0.0, 0.0]), reset: mo.was_reset_frame(), frame_ms,
+                        rr: rr_frame.then(|| crate::dlss::RrInputs { diffuse: &df.guide_tex[0], specular: &df.guide_tex[1], normals: &df.gb_tex[1], layer,
+                            world_to_view: view_m, view_to_clip: proj_m }) };
                     match dl.evaluate(&gpu, mode, &inputs) {
                         Ok(()) => {
                             // DLAA: back into the frame it came from; Super Resolution: into the output-size frame.

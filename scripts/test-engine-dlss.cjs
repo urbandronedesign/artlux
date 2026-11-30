@@ -188,7 +188,8 @@ async function run(tag, extra, look = {}) {
   let out = null;
   // Q3 / Q4: soft shadows and traced AO off in every run — without DLSS they are grainy (a few rays a pixel), and the
   // grain would count as edges in the reference: this compares the antialiasing alone.
-  await session(0, { ARTLUX_VIEW3D_VOLUME: '0', ARTLUX_VIEW3D_SOFT: '0', ARTLUX_VIEW3D_RTAO: '0', ...extra }, async (shoot, page, logf) => {
+  // R4-1: Ray Reconstruction off — this is R3's DLSS (Super Resolution / DLAA); test:engine-rr has the denoiser.
+  await session(0, { ARTLUX_VIEW3D_VOLUME: '0', ARTLUX_VIEW3D_SOFT: '0', ARTLUX_VIEW3D_RTAO: '0', ARTLUX_VIEW3D_RR: '0', ...extra }, async (shoot, page, logf) => {
     if (!await shoot(EYE, TARGET, FOV, `dlss-${tag}-1.png`)) return;
     await sleep(1500);
     capture(path.join(WORK, `dlss-${tag}-2.png`));
