@@ -176,6 +176,12 @@ async function session(haze, extra, body, look) {
 /** Rendered's floor: 3 mm under the grid (view3d.rs FLOOR_M). */
 const FLOOR_Y = -0.003;
 /** The floor point the camera sees at client pixel `px` (a pixel's CENTRE is i + 0.5): Newton on toClient. */
+/** motion.rs `jitter(n)`: frame n's offset in pixels — Halton (2, 3), a cycle of 32, each axis in [−0.5, 0.5). */
+function jitterOf(n) {
+  const halton = (i, b) => { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r; };
+  const i = (n % 32) + 1;
+  return [halton(i, 2) - 0.5, halton(i, 3) - 0.5];
+}
 function floorAt(eye, target, fov, px, w, h) {
   let p = [0, FLOOR_Y, 0];
   for (let it = 0; it < 50; it++) {
@@ -211,10 +217,16 @@ function floorAt(eye, target, fov, px, w, h) {
       await sleep(2500);
       const lines = fs.readFileSync(logf, 'utf8').slice(mark).split(/\r?\n/).map((l) => l.match(/mv probe \(\d+, \d+\): (-?[\d.]+) (-?[\d.]+) \(frame (\d+)\)/)).filter(Boolean).map((m) => [+m[1], +m[2], +m[3]]);
       const centre = [PROBE[0] + 0.5, PROBE[1] + 0.5];
-      const P = floorAt(B.eye, B.target, B.fov, centre, w, h);
-      const pa = toClient(A.eye, A.target, A.fov, P, w, h);
-      const want = [pa[0] - centre[0], pa[1] - centre[1]];
       const moved = lines.find((l) => Math.hypot(l[0], l[1]) > 1);
+      // The floor point the pixel SHOWS: with the jitter on, the one at the pixel's centre + that frame's offset (motion.rs
+      // jitter(n): Halton 2, 3 over 32 — the engine's convention, measured: R4-4, 2026-11-30). The vector is that point's
+      // move. Expected at the centre instead, the right answer drifted by up to 0.07 px with the phase the move landed on
+      // — R4-4's longer shader compile drew one frame fewer before it (frame 37, not 38) and failed a 0.05 px check.
+      const j = jit === '1' && moved ? jitterOf(moved[2]) : [0, 0];
+      const shown = [centre[0] + j[0], centre[1] + j[1]];
+      const P = floorAt(B.eye, B.target, B.fov, shown, w, h);
+      const pa = toClient(A.eye, A.target, A.fov, P, w, h), pb = toClient(B.eye, B.target, B.fov, P, w, h);
+      const want = [pa[0] - pb[0], pa[1] - pb[1]];
       const still = lines.find((l) => moved && l[2] > moved[2] && Math.hypot(l[0], l[1]) < 0.01);
       console.log(`   jitter ${jit === '1' ? 'ON ' : 'off'}: window ${w}×${h}; the floor at the probe moved ${want.map((x) => x.toFixed(3)).join(', ')} px (expected); the engine's vector ${moved ? moved.slice(0, 2).map((x) => x.toFixed(3)).join(', ') : 'none'} (frame ${moved?.[2]}); then ${still ? 'zero (frame ' + still[2] + ')' : 'no zero line'}`);
       note(!!moved && Math.hypot(moved[0] - want[0], moved[1] - want[1]) < 0.05, `the vector is the floor point's move between frames (jitter ${jit === '1' ? 'on' : 'off'})`, moved ? `${moved[0].toFixed(3)}, ${moved[1].toFixed(3)} vs ${want[0].toFixed(3)}, ${want[1].toFixed(3)}` : 'no probe line');

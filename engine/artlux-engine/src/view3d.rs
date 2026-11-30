@@ -822,6 +822,7 @@ struct Spot { pos: vec4<f32>, dir: vec4<f32>, color: vec4<f32>, cone: vec4<f32>,
 // q (Q3): the frame (the noise's turn), shadow rays a spot, soft shadows on; q.w (Q4): ray-traced AO — 1 on, 2 the
 // frame shows the AO term alone (ARTLUX_VIEW3D_AO_ONLY).
 // r.x (R4-2): 1 when the deferred pass traces its shadows by ReSTIR (ris_spots) — lights.q.y picks, not rays a light;
+// r.y (R4-4): 1 when the deferred pass traces glossy reflections (rt_reflect);
 // r.z (R4-3): 1 when the deferred pass adds one bounce of light (rt_bounce); r.w (R4-3b): the screens sampled as area
 // lights (rt_screens).
 struct Lights { n: vec4<f32>, m: vec4<f32>, q: vec4<f32>, r: vec4<f32> };
@@ -832,6 +833,9 @@ var<private> g_px: vec2<f32>;
 var<private> g_rays: f32 = 0.0;
 // R4-2: added to a shadow's lens-point seed — two ReSTIR picks of one light aim at two points of its lens.
 var<private> g_salt: u32 = 0u;
+// R4-4: how much of the environment's prefiltered REFLECTION a surface keeps (env_light) — 1 but where the lighting pass
+// traced the reflection itself (rt_reflect), which then stands in for it.
+var<private> g_env_spec: f32 = 1.0;
 fn noise_l(p: vec2<f32>) -> f32 { return fract(52.9829189 * fract(dot(p, vec2<f32>(0.06711056, 0.00583715)))); }
 // Q3: two independent uniforms per (pixel, frame, salt) — a PCG hash (Jarzynski & Olano 2020). Interleaved-gradient
 // noise with its axes swapped varied too slowly along a row: a whole row aimed at the same point of the lens, and where
@@ -1129,7 +1133,7 @@ fn env_light(s: Surf) -> vec3<f32> {
   let msm = ssm * favm / (1.0 - ems * favm) * ems;
   let single = mix(ssd, ssm, s.metal);
   let multi = mix(msd, msm, s.metal);
-  o = o + radiance * single + multi * cos_irr + diffc * (1.0 - (ssd + msd)) * cos_irr;
+  o = o + radiance * single * g_env_spec + multi * cos_irr + diffc * (1.0 - (ssd + msd)) * cos_irr;
   return o;
 }
 // The forward pass's loop (Shaded, and Rendered with ARTLUX_VIEW3D_DEFERRED=0): every spot up to the EDITOR's 8 —
@@ -1616,6 +1620,67 @@ fn bounce_light(p: vec3<f32>, hs: Surf) -> vec3<f32> {
   g_salt = 0u;
   return sum + pu * (vis * wsum * f32(nl) / (f32(m) * pw));
 }
+// R4-4 (plans/engine-r-pathtracing-dlss.md) — GLOSSY REFLECTIONS. One ray a glossy pixel, its direction drawn from the
+// surface's GGX microfacets as the eye sees them (visible-normal sampling, Dupuy & Benyoub 2023 — a mirror's ray is the
+// mirror direction, a satin floor's a spread lobe), shaded where it lands: a screen or a picture its picture there (the
+// atlas, blurrier the rougher), a lit surface its own light (the room's fill + the stage lights by the bounce's RIS
+// pick), an unlit mesh its colour. A ray that meets nothing keeps the environment's PREFILTERED reflection — what the
+// pixel had (no noise where nothing is mirrored). The caller weighs it by the specular albedo (the split sum env_light
+// uses) and drops env_light's own reflection where it traced. .a: the hit distance (Ray Reconstruction's specular).
+fn hit_uv(rec: RtInst, prim: u32, b: vec2<f32>) -> vec2<f32> {
+  let t3 = rec.off.y + prim * 3u;
+  return rt_vuv(rec.off.x + rt_idx[t3]) * (1.0 - b.x - b.y) + rt_vuv(rec.off.x + rt_idx[t3 + 1u]) * b.x + rt_vuv(rec.off.x + rt_idx[t3 + 2u]) * b.y;
+}
+fn rt_reflect(w: vec3<f32>, s: Surf, dist: f32) -> vec4<f32> {
+  let n = s.n;
+  let tu = normalize(cross(n, select(vec3<f32>(1.0, 0.0, 0.0), vec3<f32>(0.0, 1.0, 0.0), abs(n.x) > 0.9)));
+  let tv = cross(n, tu);
+  let vl = vec3<f32>(dot(s.v, tu), dot(s.v, tv), max(dot(s.v, n), 1e-4));
+  let a = max(s.rough * s.rough, 1e-3);
+  let xi = rand2(g_px, 0x2b1f6e4du);
+  let vh = normalize(vec3<f32>(a * vl.x, a * vl.y, vl.z));
+  let phi = 6.2831853 * xi.x;
+  let z = (1.0 - xi.y) * (1.0 + vh.z) - vh.z;
+  let st = sqrt(clamp(1.0 - z * z, 0.0, 1.0));
+  let hh = vec3<f32>(st * cos(phi), st * sin(phi), z) + vh;
+  let hl = normalize(vec3<f32>(a * hh.x, a * hh.y, max(hh.z, 0.0)));
+  let h = normalize(tu * hl.x + tv * hl.y + n * hl.z);
+  let d = reflect(-s.v, h);
+  // The environment's own answer (env_light's direction: the mirror bent toward the normal by roughness⁴).
+  let r4 = s.rough * s.rough * s.rough * s.rough;
+  let env = env_sample(normalize(mix(reflect(-s.v, n), n, r4)), s.rough) * ENV_INTENSITY;
+  if (dot(d, n) <= 0.0) { return vec4<f32>(env, 1000.0); }
+  let o = w + n * (0.01 + 0.002 * dist);
+  var rq: ray_query;
+  rayQueryInitialize(&rq, tlas, RayDesc(0u, 2u, 0.001, BOUNCE_MAX, o, d));
+  rayQueryProceed(&rq);
+  let hit = rayQueryGetCommittedIntersection(&rq);
+  if (hit.kind == RAY_QUERY_INTERSECTION_NONE) { return vec4<f32>(env, 1000.0); }
+  let rec = rt_inst[hit.instance_custom_data];
+  if (rec.off.z == 3u) { return vec4<f32>(rec.alb.rgb, hit.t); }   // an unlit mesh: its colour
+  if (rec.off.z != 0u) {
+    // A picture or a screen: its picture at the hit (projected content: its average), as sharp as the surface is smooth.
+    if (rec.off.w == 0u) { return vec4<f32>(rec.alb.rgb, hit.t); }
+    let top = f32(textureNumLevels(emit_tex) - 1u);
+    var uv = vec2<f32>(0.5);
+    var lod = top;
+    if (rec.off.z != 2u && rec.off.x != 0xffffffffu) { uv = hit_uv(rec, hit.primitive_index, hit.barycentrics); lod = min(s.rough * 6.0, top); }
+    return vec4<f32>(rec.alb.rgb * textureSampleLevel(emit_tex, emit_samp, uv, i32(rec.off.w - 1u), lod).rgb, hit.t);
+  }
+  var hn = -d;
+  if (rec.off.x != 0xffffffffu) {
+    let t3 = rec.off.y + hit.primitive_index * 3u;
+    let b = hit.barycentrics;
+    let no = rt_vnormal(rec.off.x + rt_idx[t3]) * (1.0 - b.x - b.y) + rt_vnormal(rec.off.x + rt_idx[t3 + 1u]) * b.x
+      + rt_vnormal(rec.off.x + rt_idx[t3 + 2u]) * b.y;
+    let nw = (no * hit.world_to_object).xyz;
+    if (dot(nw, nw) > 1e-12) { hn = normalize(nw); }
+    if (dot(hn, d) > 0.0) { hn = -hn; }
+  }
+  let hs = Surf(rec.alb.rgb, hn, -d, 0.0, 1.0);
+  let p = o + d * hit.t;
+  return vec4<f32>(env_light(hs) + bounce_light(p, hs), hit.t);
+}
 fn rt_bounce(w: vec3<f32>, n: vec3<f32>, dist: f32) -> vec3<f32> {
   let o = w + n * (0.01 + 0.002 * dist);
   let u = normalize(cross(n, select(vec3<f32>(1.0, 0.0, 0.0), vec3<f32>(0.0, 1.0, 0.0), abs(n.x) > 0.9)));
@@ -1679,6 +1744,7 @@ const RT_STUB_WGSL: &str = r#"
 fn rt_debug(w: vec3<f32>) -> vec4<f32> { return vec4<f32>(1.0, 0.0, 1.0, 1.0); }
 fn rt_bounce(w: vec3<f32>, n: vec3<f32>, dist: f32) -> vec3<f32> { return vec3<f32>(0.0); }
 fn rt_screens(w: vec3<f32>, n: vec3<f32>, dist: f32) -> vec3<f32> { return vec3<f32>(0.0); }
+fn rt_reflect(w: vec3<f32>, s: Surf, dist: f32) -> vec4<f32> { return vec4<f32>(0.0, 0.0, 0.0, 1000.0); }
 "#;
 /// R1-3 — THE SHADOW RAY: is the light at `l` seen from `o`? Only placements that CAST (mask bit 1, rt.rs) stop it, the
 /// first hit ends the search, and the ray stops 0.3 m short of the light — as the atlas's shadow camera began 0.5 m out,
@@ -1767,6 +1833,17 @@ fn soft_shadows_on() -> bool {
 fn bounce_mode() -> u8 {
     static M: std::sync::OnceLock<u8> = std::sync::OnceLock::new();
     *M.get_or_init(|| match std::env::var("ARTLUX_VIEW3D_BOUNCE").as_deref() { Ok("0") => 0, Ok("all") => 2, _ => 1 })
+}
+/// R4-4: ARTLUX_VIEW3D_RR_SPEC_HIT=0 — Ray Reconstruction is not given the reflections' hit distance (an A / B).
+fn spec_hit_on() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("ARTLUX_VIEW3D_RR_SPEC_HIT").map_or(true, |v| v != "0"))
+}
+/// R4-4: ARTLUX_VIEW3D_REFLECT — 0 no traced reflections (the environment's alone); 'all' in every ray-traced Rendered
+/// frame; else (the default) where Ray Reconstruction denoises them.
+fn reflect_mode() -> u8 {
+    static M: std::sync::OnceLock<u8> = std::sync::OnceLock::new();
+    *M.get_or_init(|| match std::env::var("ARTLUX_VIEW3D_REFLECT").as_deref() { Ok("0") => 0, Ok("all") => 2, _ => 1 })
 }
 /// R4-3b: ARTLUX_VIEW3D_SCREEN_NEE=0 — the screens' light is found by the bounce rays alone (no direct sampling; an A / B).
 fn screen_nee_on() -> bool {
@@ -2222,8 +2299,12 @@ fn ris_spots(c: u32, cnt: u32, w: vec3<f32>, s: Surf) -> vec3<f32> {
 }
 // R4-1: the lit frame and DLSS Ray Reconstruction's two guides — the diffuse and the specular albedo (the DFG term the
 // shading uses: F0 · A + B), what RR divides the light by so the noise it removes is the LIGHTING's, not the texture's.
-struct LightOut { @location(0) c: vec4<f32>, @location(1) diff: vec4<f32>, @location(2) spec: vec4<f32> };
-fn lo(c: vec4<f32>, diff: vec3<f32>, spec: vec3<f32>) -> LightOut { return LightOut(c, vec4<f32>(diff, 1.0), vec4<f32>(spec, 1.0)); }
+// R4-4: and the reflection's hit distance (0 where none was traced).
+struct LightOut { @location(0) c: vec4<f32>, @location(1) diff: vec4<f32>, @location(2) spec: vec4<f32>, @location(3) hit: vec4<f32> };
+// R4-4: traced reflections below REFL_FULL roughness, blended into the environment's up to REFL_MAX.
+const REFL_FULL: f32 = 0.45;
+const REFL_MAX: f32 = 0.75;
+fn lo(c: vec4<f32>, diff: vec3<f32>, spec: vec3<f32>) -> LightOut { return LightOut(c, vec4<f32>(diff, 1.0), vec4<f32>(spec, 1.0), vec4<f32>(0.0)); }
 @fragment fn fs_light(@builtin(position) pos: vec4<f32>) -> LightOut {
   g_px = pos.xy;
   let px = vec2<i32>(pos.xy);
@@ -2255,6 +2336,17 @@ fn lo(c: vec4<f32>, diff: vec3<f32>, spec: vec3<f32>) -> LightOut { return Light
     let t = clamp(f32(cnt) / 8.0, 0.0, 1.0);
     return lo(vec4<f32>(select(vec3<f32>(0.0, 0.0, 0.05), mix(vec3<f32>(0.0, 0.6, 0.1), vec3<f32>(1.0, 0.05, 0.0), t), cnt > 0u), 1.0), diff_g, spec_g);
   }
+  // R4-4: a glossy surface's reflection traced (lights.r.y) — fully below REFL_FULL roughness, blended into the
+  // environment's prefiltered one up to REFL_MAX (no seam), none above (a matte surface's reflection is the env's blur).
+  var refl = vec3<f32>(0.0);
+  var hitd = 0.0;
+  if (lights.r.y > 0.5 && s.rough < REFL_MAX) {
+    let t = smoothstep(REFL_FULL, REFL_MAX, s.rough);
+    let rr = rt_reflect(w, s, length(cam.eye.xyz - w));
+    refl = spec_g * rr.rgb * (1.0 - t);
+    g_env_spec = t;
+    hitd = rr.a;
+  }
   var sum = vec3<f32>(0.0);
   if (lights.r.x > 0.5) { sum = ris_spots(c, cnt, w, s); }
   else { for (var i = 0u; i < cnt; i = i + 1u) { sum = sum + one_spot(cidx[c * CMAX + i], w, s); } }
@@ -2266,7 +2358,9 @@ fn lo(c: vec4<f32>, diff: vec3<f32>, spec: vec3<f32>) -> LightOut { return Light
   // the AO (that darkens the ambient fill, which this is not).
   var ind = vec3<f32>(0.0);
   if (lights.r.z > 0.5) { let dist = length(cam.eye.xyz - w); ind = diff_g * (rt_bounce(w, nrm, dist) + rt_screens(w, nrm, dist)); }
-  return lo(vec4<f32>(lit_from(s, sum + proj_light(w, s)) * ao + ind + e.rgb, 1.0), diff_g, spec_g);
+  var out = lo(vec4<f32>(lit_from(s, sum + proj_light(w, s)) * ao + ind + refl + e.rgb, 1.0), diff_g, spec_g);
+  out.hit = vec4<f32>(hitd, 0.0, 0.0, 0.0);
+  return out;
 }
 "#;
 
@@ -2513,7 +2607,7 @@ struct PaneDraw { cones: (u32, u32), blines: (u32, u32), grid: (u32, u32), gnomo
 /// R4-1: the textures too (DLSS Ray Reconstruction reads GB1 as its normals + roughness) and the lighting pass's two
 /// guides — `guide` diffuse and specular albedo.
 /// `pool_gen` (R4-3): the rt pools' generation `bind` names — made again when a pool is replaced.
-struct Defer { gb: [wgpu::TextureView; 3], gb_tex: [wgpu::Texture; 3], guide: [wgpu::TextureView; 2], guide_tex: [wgpu::Texture; 2], depth: wgpu::TextureView, depth_tex: wgpu::Texture, bind: wgpu::BindGroup, pool_gen: u64 }
+struct Defer { gb: [wgpu::TextureView; 3], gb_tex: [wgpu::Texture; 3], guide: [wgpu::TextureView; 3], guide_tex: [wgpu::Texture; 3], depth: wgpu::TextureView, depth_tex: wgpu::Texture, bind: wgpu::BindGroup, pool_gen: u64 }
 
 /// One open 3D view: draw `shared` into `window` until `stop`. Never returns early on a missing file or
 /// a refused texture — the view just shows less (logged once).
@@ -2860,7 +2954,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
     let light_pipe = d.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
         label: Some("lighting"), layout: Some(&light_pl),
         vertex: wgpu::VertexState { module: &light_module, entry_point: Some("vs_full"), compilation_options: Default::default(), buffers: &[] },
-        fragment: Some(wgpu::FragmentState { module: &light_module, entry_point: Some("fs_light"), targets: &[Some(format.into()), Some(GBUF.into()), Some(GBUF.into())], compilation_options: Default::default() }),
+        fragment: Some(wgpu::FragmentState { module: &light_module, entry_point: Some("fs_light"), targets: &[Some(format.into()), Some(GBUF.into()), Some(GBUF.into()), Some(wgpu::TextureFormat::R16Float.into())], compilation_options: Default::default() }),
         primitive: Default::default(), depth_stencil: None, multisample: ms1, multiview_mask: None, cache: None,
     });
     let inv_vp_buf = d.create_buffer(&wgpu::BufferDescriptor { label: Some("inverse view-projection"), size: 64, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
@@ -3506,6 +3600,8 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
         let rr_frame = dlss_want && rr_pre;
         // R4-1: the haze went into RR's transparency layer this frame (set where it is drawn).
         let mut haze_in_layer = false;
+        // R4-4: the glossy reflections are traced this frame (set with the lights block).
+        let refl_frame: bool;
         let jitter_px = (look.rendered && !four && deferred_on() && (crate::motion::jitter_env() || dlss_want))
             .then(|| crate::motion::jitter(motion.as_ref().map_or(0, |m| m.frame)));
         let vp_j = jitter_px.map_or(vp, |j| crate::motion::jittered(&vp, j, rsize.0, rsize.1));
@@ -3718,6 +3814,8 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                     n += leds.len();
                 }
             }
+            // R4-4: the glossy reflections are traced this frame (lights.r.y; and their hit distance goes to RR).
+            refl_frame = rt_on && look.rendered && deferred_on() && match reflect_mode() { 0 => false, 2 => true, _ => rr_frame };
             // R1-3: with rays every spot is shadowed (n.z), traced (m.w) — Rendered, shadows not switched off.
             let rt_shadows = rays_shadow && look.rendered && shadows_on && n > 0;
             // Q4: the deferred Rendered frame's AO is traced wherever the scene is (an alpha-masked caster: the screen-space one).
@@ -3731,7 +3829,9 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                 // R4-3: one bounce, where Ray Reconstruction denoises it (ARTLUX_VIEW3D_BOUNCE=all: under any DLSS too).
                 // R4-3b: not tied to the spots' traced shadows — a screen lights the room with no head on, and an alpha-masked
                 // caster (which keeps the shadows on the atlas) does not switch the bounce off.
-                (rt_shadows && ris_on()) as u32 as f32, 0.0, (rt_on && look.rendered && deferred_on() && match bounce_mode() { 0 => false, 2 => true, _ => rr_frame }) as u32 as f32, 0.0]));
+                // R4-4: the glossy reflections, under the same rule (ARTLUX_VIEW3D_REFLECT: 0 off, 'all' under any DLSS).
+                (rt_shadows && ris_on()) as u32 as f32, refl_frame as u32 as f32,
+                (rt_on && look.rendered && deferred_on() && match bounce_mode() { 0 => false, 2 => true, _ => rr_frame }) as u32 as f32, 0.0]));
             light_frame = light_frame.wrapping_add(1);
             gpu.queue.write_buffer(&shadow_buf, 0, &bytes(&slots));
             gpu.queue.write_buffer(&spot_buf, 0, &bytes(&v[..n.max(1) * crate::beams::SPOT_FLOATS]));
@@ -3901,7 +4001,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                                         let layer = gen.map_or(0, |(sid, g)| emit_assign(&mut emit_slot, sid, g, light_frame, &mut emit_blit));
                                         (if s.proj.is_some() { crate::rt::PICTURE_MEAN } else { crate::rt::PICTURE }, if gen.is_some() { [1.0; 3] } else { [0.008; 3] }, layer)
                                     }
-                                    None if p.unlit => (crate::rt::DARK, [0.0; 3], 0),
+                                    None if p.unlit => (crate::rt::DARK, p.albedo, 0),
                                     None => (crate::rt::LIT, p.albedo, 0),
                                 };
                                 r.geom(d, path, pi, &p.vb, &p.ib, p.n, &world, if casts { crate::rt::CASTS | crate::rt::SEEN } else { crate::rt::SEEN }, kind, alb, layer);
@@ -3999,8 +4099,9 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                     mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format: f, usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING, view_formats: &[] });
                 let gb_tex = [mk1(GBUF, "gb0 albedo"), mk1(GBUF, "gb1 normal"), mk1(GBUF, "gb2 emitted")];
                 let gb = [gb_tex[0].create_view(&Default::default()), gb_tex[1].create_view(&Default::default()), gb_tex[2].create_view(&Default::default())];
-                let guide_tex = [mk1(GBUF, "rr diffuse albedo"), mk1(GBUF, "rr specular albedo")];
-                let guide = [guide_tex[0].create_view(&Default::default()), guide_tex[1].create_view(&Default::default())];
+                // R4-4: and the reflections' hit distance (FP16 metres; 0 where none was traced).
+                let guide_tex = [mk1(GBUF, "rr diffuse albedo"), mk1(GBUF, "rr specular albedo"), mk1(wgpu::TextureFormat::R16Float, "rr specular hit distance")];
+                let guide = [guide_tex[0].create_view(&Default::default()), guide_tex[1].create_view(&Default::default()), guide_tex[2].create_view(&Default::default())];
                 // R3-2: the depth as a texture too — DLSS's depth input.
                 let depth_tex = d.create_texture(&wgpu::TextureDescriptor { label: Some("gbuffer depth"), size: wgpu::Extent3d { width: rsize.0, height: rsize.1, depth_or_array_layers: 1 },
                     mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format: DEPTH, usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING, view_formats: &[] });
@@ -4385,7 +4486,8 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                         label: Some("view3d lighting"),
                         color_attachments: &[Some(wgpu::RenderPassColorAttachment { view: hdr, depth_slice: None, resolve_target: None, ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::BLACK), store: wgpu::StoreOp::Store } }),
                             Some(wgpu::RenderPassColorAttachment { view: &df.guide[0], depth_slice: None, resolve_target: None, ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::BLACK), store: wgpu::StoreOp::Store } }),
-                            Some(wgpu::RenderPassColorAttachment { view: &df.guide[1], depth_slice: None, resolve_target: None, ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::BLACK), store: wgpu::StoreOp::Store } })],
+                            Some(wgpu::RenderPassColorAttachment { view: &df.guide[1], depth_slice: None, resolve_target: None, ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::BLACK), store: wgpu::StoreOp::Store } }),
+                            Some(wgpu::RenderPassColorAttachment { view: &df.guide[2], depth_slice: None, resolve_target: None, ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::BLACK), store: wgpu::StoreOp::Store } })],
                         ..Default::default()
                     });
                     pass.set_pipeline(&light_pipe);
@@ -4597,7 +4699,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                     let mut tr = vec![res(lit_tex), res(&df.depth_tex), res(mv),
                         wgpu::wgt::TextureTransition { texture: out, selector: None, state: wgpu::wgt::TextureUses::STORAGE_READ_WRITE }];
                     // R4-1: Ray Reconstruction's guides readable too.
-                    if rr_frame { tr.extend([res(&df.guide_tex[0]), res(&df.guide_tex[1]), res(&df.gb_tex[1])]); tr.extend(layer.map(res)); }
+                    if rr_frame { tr.extend([res(&df.guide_tex[0]), res(&df.guide_tex[1]), res(&df.guide_tex[2]), res(&df.gb_tex[1])]); tr.extend(layer.map(res)); }
                     enc.transition_resources(std::iter::empty(), tr.into_iter());
                     let scene_enc = std::mem::replace(&mut enc, d.create_command_encoder(&Default::default()));
                     gpu.queue.submit([scene_enc.finish()]);
@@ -4606,6 +4708,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                     let inputs = crate::dlss::Inputs { color: lit_tex, depth: &df.depth_tex, motion: mv, output: out, render: rsize, out: out_size,
                         jitter: jitter_px.unwrap_or([0.0, 0.0]), reset: mo.was_reset_frame(), frame_ms,
                         rr: rr_frame.then(|| crate::dlss::RrInputs { diffuse: &df.guide_tex[0], specular: &df.guide_tex[1], normals: &df.gb_tex[1], layer,
+                            spec_hit: (refl_frame && spec_hit_on()).then_some(&df.guide_tex[2]),
                             world_to_view: view_m, view_to_clip: proj_m }) };
                     match dl.evaluate(&gpu, mode, &inputs) {
                         Ok(()) => {

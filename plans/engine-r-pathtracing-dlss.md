@@ -375,3 +375,24 @@ the existing scene tests (shadows, haze, gobos, projector/LED lights) re-based, 
 > the red half +44.2 / 14.6 / 2.5, before the green +18.6 / 39.3 / 3.9; the bounce-only estimator agrees (+44.3 red);
 > specks 0 against 116; still. 4K bench: gpu.light 0.68 → 0.72 ms, frame 9.37. Not yet: content MESHES sampled directly
 > (they are found by the bounce rays — specks possible far from a small one), alpha-masked leaves (R1-3b), pool reclaim.
+
+> **R4-4 done (2026-11-30) — glossy reflections.** Under Ray Reconstruction (`ARTLUX_VIEW3D_REFLECT`: 0 off, `all` under
+> any DLSS) a pixel smoother than REFL_MAX (0.75) traces one ray drawn from its GGX visible normals (Dupuy & Benyoub
+> 2023) and shows what it meets — a screen / picture from the emission atlas (blurrier the rougher), a lit surface its
+> room fill + the stage lights (the bounce's RIS pick, one shadow ray), an unlit mesh its average colour (DARK now
+> carries it — for reflections only; the bounce still ignores it). A miss keeps the environment's PREFILTERED reflection
+> (no noise where nothing is mirrored). The traced term REPLACES env_light's reflection (`g_env_spec`), blended from
+> REFL_FULL (0.45) to REFL_MAX — no seam, never on top of it — weighted by the specular albedo (spec_g: the split sum RR
+> demodulates by). The hit distance (FP16, a third guide) goes to RR as `DLSSD.SpecularHitDistance` with the matrices
+> (`ARTLUX_VIEW3D_RR_SPEC_HIT=0` withholds it — measured the same lag here, 0.25 both; kept as the guide's route).
+> **test:engine-reflect** (new): a metal mirror floor (0.1) shows the red | green screen (221/92/74 and 134/201/102 —
+> the screen itself 225/96/77) and the lit box (116 vs 65) where without them the spots are neutral grey (76); a rough
+> floor (0.9) unchanged (|Δ| 0.03); still; caught up 0.4 s after a camera move (0.25). 4K bench: gpu.light 0.80 →
+> 0.87 ms (this venue is mostly rough; a glossy one costs about another bounce). **Not yet:** the beams in the haze in a
+> reflection (marching the volume along the reflected ray), a second bounce inside a reflection, the sparkle at a
+> reflected edge on a mirror (a few specks left — RR's to clean).
+> **Found on the way — test:engine-motion was phase-lucky.** With the jitter on it expected the vector of the floor point at
+> the pixel's CENTRE; the pixel shows the point at centre + that frame's Halton offset, whose move differs by up to
+> 0.07 px with the phase. R4-4's longer shader compile drew one frame fewer before the move (frame 37, phase 5: 60.344
+> against 60.410) and failed its 0.05 px check; HEAD's engine, built and run the same, measured at frame 38 (60.406).
+> The vectors were right in both (a logged jitter per frame showed it); the test now expects the jittered point's move.

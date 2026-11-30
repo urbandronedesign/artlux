@@ -219,6 +219,11 @@ machine, not the project. If that screen is no longer connected, it opens at its
   faces it: an LED wall that is red on the left and green on the right lights the floor in front of it red on the left
   and green on the right, and brighter the closer it is. A mesh wearing content lights the room too; projected content
   throws its picture's average colour. An unlit model with no content (a baked venue) throws nothing.
+- **Glossy surfaces reflect the room.** On the same cards, a shiny surface — a polished floor, metal truss, a glossy
+  set piece — shows what is in front of it: the screens' pictures, lit objects, the heads' bodies. The shinier the
+  material, the sharper the reflection; a satin finish blurs it, and a matte one (roughness from about 0.75 up) keeps
+  only the soft room reflection it always had. The beams in the haze are not reflected yet. Rendered's own stage floor
+  is matte, so the reflections show on a venue's own glossy materials.
 - **Gobos, as the heads are set.** In the engine window a moving head's light passes through the gobo its wheel has
   selected — the fixture's own gobo image from the library — turning with the gobo's rotation channel, cut by its iris,
   softened by its frost, multiplied by its prism; the pool on the floor or the wall shows the pattern. (The editor's own

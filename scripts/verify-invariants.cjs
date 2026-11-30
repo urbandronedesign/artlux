@@ -9706,6 +9706,28 @@ check(
 );
 
 check(
+  'Glossy reflections are traced in place of the environment’s, never on top of it, and handed to RR with their hit distance (R4-4)',
+  'R4-4 (plans/engine-r-pathtracing-dlss.md, view3d.rs rt_reflect): a glossy pixel traces one ray from its GGX visible ' +
+  'normals and shows what it meets (a picture from the atlas, a lit surface’s env + RIS light, an unlit mesh’s colour); ' +
+  'a miss keeps the PREFILTERED environment (no noise where nothing is mirrored). The traced term REPLACES env_light’s ' +
+  'reflection (g_env_spec), blended by roughness REFL_FULL…REFL_MAX — added on top it would double the reflection. ' +
+  'Weighted by the specular albedo (spec_g — the split sum RR demodulates by). The hit distance goes to RR (DLSSD.' +
+  'SpecularHitDistance). test:engine-reflect: a metal mirror floor shows the red | green screen (221/92/74, 134/201/102) ' +
+  'and the lit box (116 vs 65); a rough floor unchanged (|Δ| 0.03); no trail 0.4 s after a camera move.',
+  () => {
+    const problems = [];
+    const V = read('engine/artlux-engine/src/view3d.rs');
+    const D = read('engine/artlux-engine/src/dlss.rs');
+    if (!/o = o \+ radiance \* single \* g_env_spec \+ multi \* cos_irr/.test(V)) problems.push('env_light’s reflection no longer yields to the traced one (it would be counted twice)');
+    if (!/refl = spec_g \* rr\.rgb \* \(1\.0 - t\);\s*g_env_spec = t;/.test(V)) problems.push('the traced reflection and the environment’s are no longer blended by roughness, weighted by the specular albedo');
+    if (!/if \(hit\.kind == RAY_QUERY_INTERSECTION_NONE\) \{ return vec4<f32>\(env, 1000\.0\); \}/.test(V)) problems.push('a reflection ray that misses no longer keeps the prefiltered environment');
+    if (!/let hl = normalize\(vec3<f32>\(a \* hh\.x, a \* hh\.y, max\(hh\.z, 0\.0\)\)\);/.test(V)) problems.push('the reflection ray is no longer drawn from the GGX visible normals');
+    if (!/c!\("DLSSD\.SpecularHitDistance"\)/.test(D) || !/spec_hit: \(refl_frame && spec_hit_on\(\)\)\.then_some\(&df\.guide_tex\[2\]\)/.test(V)) problems.push('Ray Reconstruction is no longer given the reflections’ hit distance');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
   'Screens light the room: their pictures in the emission atlas, flat screens sampled directly, never counted twice (R4-3b)',
   'R4-3b (plans/engine-r-pathtracing-dlss.md): each picture a screen shows is downsampled (linear, mipped) into a layer of ' +
   'an atlas a bounce ray reads at the hit’s UV (projected content: the layer’s average; an unlit mesh without content is ' +
@@ -9720,7 +9742,7 @@ check(
     if (!/ind = diff_g \* \(rt_bounce\(w, nrm, dist\) \+ rt_screens\(w, nrm, dist\)\);/.test(V)) problems.push('the screens are no longer sampled directly');
     if (!/return le \* \(cs \* cl \* area \/ d2 \* f32\(ne\) \* 0\.31830988\);/.test(V)) problems.push('the screens’ direct light is no longer Le·cosθ·cosθ′·A/d²·n/π');
     if (!/if nee \{ crate::rt::SCREEN \} else \{ crate::rt::PICTURE \}/.test(V)) problems.push('a screen sampled directly is not marked SCREEN for the bounce');
-    if (!/None if p\.unlit => \(crate::rt::DARK, \[0\.0; 3\], 0\),/.test(V)) problems.push('an unlit mesh without content lights the room (a baked venue would flood it)');
+    if (!/None if p\.unlit => \(crate::rt::DARK, p\.albedo, 0\),/.test(V) || !/if \(rec\.off\.z == 3u \|\| rec\.off\.z == 4u\) \{ return vec3<f32>\(0\.0\); \}/.test(V)) problems.push('an unlit mesh without content lights the room (a baked venue would flood it) — DARK carries its colour for reflections only');
     if (!/\(rt_on && look\.rendered && deferred_on\(\) && match bounce_mode\(\)/.test(V)) problems.push('the bounce is tied to something past rays + Rendered (with no head lit, a screen lit nothing)');
     if (!/fs_emit_pic[\s\S]{0,120}pow\(max\(box4\(i\.uv\), vec3<f32>\(0\.0\)\), vec3<f32>\(2\.2\)\)/.test(V)) problems.push('the pictures enter the atlas without the raster’s to_linear');
     return problems.length ? problems.join('; ') : null;

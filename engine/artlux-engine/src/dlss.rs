@@ -90,6 +90,8 @@ pub struct RrInputs<'a> {
     pub specular: &'a wgpu::Texture,
     pub normals: &'a wgpu::Texture,
     pub layer: Option<&'a wgpu::Texture>,
+    /// R4-4: the traced reflections' hit distance (world metres, FP16) — RR reprojects the reflections by it.
+    pub spec_hit: Option<&'a wgpu::Texture>,
     pub world_to_view: [f32; 16],
     pub view_to_clip: [f32; 16],
 }
@@ -372,6 +374,9 @@ mod imp {
                     ngx::NVSDK_NGX_Parameter_SetD3d12Resource(p, c!("GBuffer.Normals"), raw_tex(g.normals)?);
                     ngx::NVSDK_NGX_Parameter_SetD3d12Resource(p, c!("GBuffer.Roughness"), raw_tex(g.normals)?);
                     ngx::NVSDK_NGX_Parameter_SetD3d12Resource(p, c!("DLSS.TransparencyLayer"), match g.layer { Some(t) => raw_tex(t)?, None => nul });
+                    // R4-4 (nvsdk_ngx_defs_dlssd.h NVSDK_NGX_Parameter_DLSSD_SpecularHitDistance; the RR guide 4.1.9: with the
+                    // world→view and view→clip matrices, in place of specular motion vectors).
+                    ngx::NVSDK_NGX_Parameter_SetD3d12Resource(p, c!("DLSSD.SpecularHitDistance"), match g.spec_hit { Some(t) => raw_tex(t)?, None => nul });
                     ngx::NVSDK_NGX_Parameter_SetVoidPointer(p, c!("WorldToViewMatrix"), self.mats[0].as_mut_ptr() as *mut c_void);
                     ngx::NVSDK_NGX_Parameter_SetVoidPointer(p, c!("ViewToClipMatrix"), self.mats[1].as_mut_ptr() as *mut c_void);
                 }
