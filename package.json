@@ -114,6 +114,7 @@
     "test:engine-ris": "node scripts/test-engine-ris.cjs",
     "test:engine-bounce": "node scripts/test-engine-bounce.cjs",
     "test:engine-reflect": "node scripts/test-engine-reflect.cjs",
+    "test:engine-photo": "node scripts/test-engine-photo.cjs",
     "test:engine-dlss": "node scripts/test-engine-dlss.cjs",
     "test:engine-beam-shape": "node scripts/test-engine-beam-shape.cjs",
     "gen:gobos": "node scripts/gen-gobos.cjs",

@@ -222,11 +222,17 @@ function floorAt(eye, target, fov, px, w, h) {
       // jitter(n): Halton 2, 3 over 32 — the engine's convention, measured: R4-4, 2026-11-30). The vector is that point's
       // move. Expected at the centre instead, the right answer drifted by up to 0.07 px with the phase the move landed on
       // — R4-4's longer shader compile drew one frame fewer before it (frame 37, not 38) and failed a 0.05 px check.
-      const j = jit === '1' && moved ? jitterOf(moved[2]) : [0, 0];
-      const shown = [centre[0] + j[0], centre[1] + j[1]];
-      const P = floorAt(B.eye, B.target, B.fov, shown, w, h);
-      const pa = toClient(A.eye, A.target, A.fov, P, w, h), pb = toClient(B.eye, B.target, B.fov, P, w, h);
-      const want = [pa[0] - pb[0], pa[1] - pb[1]];
+      // The probe's frame label is the readback's and can sit one frame from the vector it reports (seen: the suite's run
+      // read frame 37's phase labelled 36): the expected move is taken at the labelled frame's jitter OR a neighbour's —
+      // still 0.05 px, so a vector that kept the jitter (up to 0.5 px off) fails as before.
+      const wantAt = (fr) => {
+        const j = jit === '1' ? jitterOf(fr) : [0, 0];
+        const P = floorAt(B.eye, B.target, B.fov, [centre[0] + j[0], centre[1] + j[1]], w, h);
+        const pa = toClient(A.eye, A.target, A.fov, P, w, h), pb = toClient(B.eye, B.target, B.fov, P, w, h);
+        return [pa[0] - pb[0], pa[1] - pb[1]];
+      };
+      const cands = moved ? (jit === '1' ? [moved[2], moved[2] - 1, moved[2] + 1] : [moved[2]]).map(wantAt) : [wantAt(0)];
+      const want = moved ? cands.reduce((best, c) => (Math.hypot(moved[0] - c[0], moved[1] - c[1]) < Math.hypot(moved[0] - best[0], moved[1] - best[1]) ? c : best)) : cands[0];
       const still = lines.find((l) => moved && l[2] > moved[2] && Math.hypot(l[0], l[1]) < 0.01);
       console.log(`   jitter ${jit === '1' ? 'ON ' : 'off'}: window ${w}×${h}; the floor at the probe moved ${want.map((x) => x.toFixed(3)).join(', ')} px (expected); the engine's vector ${moved ? moved.slice(0, 2).map((x) => x.toFixed(3)).join(', ') : 'none'} (frame ${moved?.[2]}); then ${still ? 'zero (frame ' + still[2] + ')' : 'no zero line'}`);
       note(!!moved && Math.hypot(moved[0] - want[0], moved[1] - want[1]) < 0.05, `the vector is the floor point's move between frames (jitter ${jit === '1' ? 'on' : 'off'})`, moved ? `${moved[0].toFixed(3)}, ${moved[1].toFixed(3)} vs ${want[0].toFixed(3)}, ${want[1].toFixed(3)}` : 'no probe line');

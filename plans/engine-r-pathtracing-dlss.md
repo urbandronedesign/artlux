@@ -419,3 +419,43 @@ the existing scene tests (shadows, haze, gobos, projector/LED lights) re-based, 
 > typed into prose rot. **Open after R4:** the beams in a reflection; alpha-masked leaves (R1-3b); content meshes
 > sampled directly as lights; fewer beam points without DLSS (Off's 20 ms); the pools' space when a file is dropped;
 > R5 (DLSS 5) when NVIDIA grants the SDK; R2 (the progressive path tracer) — per the decided order.
+
+> **R2 designed (2026-11-30) — PHOTO MODE, the owner's three decisions:** (1) a **"Refine when still"** toggle in the 3D
+> panel, **off by default** (the picture visibly changes when refining starts); (2) the **haze stays today's beams**,
+> drawn over the refined surfaces (no volumetric path tracing — dense haze converges slowly, the plan's named risk);
+> (3) **rendered videos of the 3D view are a later step** of their own (R2 ships the refined still + saving it as a PNG).
+> The design builds on R4's pieces rather than a second renderer:
+> - **One more entry point of the lighting pass, `fs_path`** — same bindings, same G-buffer: each pixel's PRIMARY hit is
+>   the G-buffer's (no primary ray), and a path of up to 3 bounces follows through R4-3's pools and records. At every
+>   vertex: the stage lights by RIS (the cluster's at the primary, the whole rig's further on), one soft shadow ray; the
+>   projectors' light; the flat screens by direct sampling for the DIFFUSE lobe. The next direction is drawn by lobe —
+>   cosine for diffuse, GGX visible normals for specular — and a specular ray that meets a screen counts its picture
+>   (the diffuse lobe's share came from the direct sampling: the two never overlap). A miss sees the room: the
+>   environment map + the editor's fill as radiance. Russian roulette past the second bounce.
+> - **Accumulation**: a storage buffer of running sums (the sample count in .w), the picture = the mean; the first
+>   sample after any change resets it. **Photo frames** draw at the window's full size, jitter on (the accumulation is
+>   the antialiasing), DLSS off (the accumulation is the denoiser), and keep drawing until the sample cap; anything that
+>   moves (the camera, the show, a light) ends the photo frame that instant — the real-time look returns.
+> - Steps: **R2-1** the path tracer + accumulation behind `ARTLUX_VIEW3D_PHOTO=1` (test: converges — the noise falls
+>   as 1 / √n; the open scene's light matches the real-time look's; what only paths give — the room lit through two
+>   bounces — appears; moving drops it at once). **R2-2** the toggle in the 3D panel (scene3D) and the progress
+>   (samples) + Save PNG; docs. **R2-3** the hits' own materials (metalness / roughness in the records: a metal truss
+>   reflecting in a reflection), measured convergence times at 4K.
+
+> **R2-1 done (2026-11-30) — the path tracer, behind `ARTLUX_VIEW3D_PHOTO=1`.** `fs_path` (PATH_WGSL, the lighting pass's
+> module on a ray-tracing device) as designed above; the photo pipeline takes the lighting pass's place once the key has
+> not moved for PHOTO_DELAY (0.3 s), up to PHOTO_SAMPLES (1024) drawn without pause, 3 bounces. Found and fixed on the
+> way: (1) the diffuse lobe read the SHARP room map — its small bright panels left a grain of 3.7 after ~700 samples;
+> read prefiltered (rough 1; a glossy lobe at its own roughness) it is 0.52 — the hemisphere average is the same; (2) a
+> photo frame's beams took 8 points a crossing (DLSS off) — 13.8 ms of a 23 ms sample at 4K; the beams' own accumulation
+> averages a still view, so 3 (5.6 ms); (3) the key is now named PARTS (window, scene, LED colours, heads, camera,
+> pictures, pointer / loads / drag) — photo mode's log says which moved when it ends. **test:engine-photo** (new):
+> starts; converges (grain 1.22 → 0.52), settles (|Δ| 0.19); the directly lit pool the real-time look's (228.0 vs
+> 228.4); the wall more than the real-time single bounce (117.3 vs 112.1); the camera moved, it ends at once (the log
+> names the camera) and the picture is the real-time look again (|Δ| 4.4). Mutant (no running sum): grain 13.8 → 13.6,
+> fails. **4K: 1024 samples in 17.1 s** on the 100-wide-head venue and on the thin rig alike — the present's 60 Hz is the
+> cap (a sample a presented frame): several samples a present is R2-3's first lever. Next: R2-2 (the toggle, the
+> progress, Save PNG, docs).
+> test:engine-motion again: the suite's run read frame 37's jitter phase under the label 36 — the probe's readback label
+> can sit a frame from the vector (the engine's G-buffer and vectors share one jittered camera a frame, as the per-frame
+> log showed); the test now takes the labelled frame's phase or a neighbour's, still within 0.05 px.

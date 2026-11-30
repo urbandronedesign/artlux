@@ -9706,6 +9706,30 @@ check(
 );
 
 check(
+  'Photo mode: the still view’s paths are AVERAGED from its first sample, at full size, without DLSS, and end the instant anything moves (R2-1)',
+  'R2-1 (plans/engine-r-pathtracing-dlss.md, view3d.rs fs_path): a path tracer in the lighting pass’s place while the view ' +
+  'is still (ARTLUX_VIEW3D_PHOTO=1; R2-2 a toggle). Each frame adds one sample to a running sum (count in .w); pt.x = 1 starts ' +
+  'it again — without the sum the grain never falls (the mutant: 13.80 → 13.62). A photo frame is drawn at the window’s full ' +
+  'size with the jitter on and DLSS off (the accumulation is the antialiasing AND the denoiser — RR would smear a ' +
+  'converging picture), and DLSS’s history is reset on the first frame after. The diffuse lobe reads the PREFILTERED room ' +
+  '(rough 1): the sharp map’s small bright panels left a grain of 3.7 after ~700 samples (0.52 with it). The ray query is ' +
+  'declared at function scope (in the loop it panics naga’s HLSL writer). The key is kept in named parts: the log says ' +
+  'what moved. test:engine-photo: converges (1.22 → 0.52), the lit pool the real-time look’s (228.0 vs 228.4), the wall ' +
+  'more than one bounce (117.3 vs 112.1), the camera ends it at once.',
+  () => {
+    const problems = [];
+    const V = read('engine/artlux-engine/src/view3d.rs');
+    if (!/if \(lights\.pt\.x > 1\.5\) \{ a = pt_acc\[i\] \+ a; \}\s*pt_acc\[i\] = a;\s*return lo\(vec4<f32>\(a\.rgb \/ a\.w, 1\.0\)/.test(V)) problems.push('fs_path no longer shows the running mean of its samples');
+    if (!/dlss\.is_some\(\) && !photo\);/.test(V) || !/dlss_mode\.is_some\(\) && !dlss_failed && !photo;/.test(V)) problems.push('a photo frame is upscaled or denoised by DLSS (it must be full size, DLSS off)');
+    if (!/reset: mo\.was_reset_frame\(\) \|\| photo_was/.test(V)) problems.push('DLSS’s history is not reset after a photo');
+    if (!/l = l \+ thr \* pt_sky\(d, select\(1\.0, s\.rough, spec\)\); break;/.test(V)) problems.push('a diffuse path that leaves the room reads the sharp environment (slow grain)');
+    if (!/photo = photo_enabled && key == last_key && still_at\.elapsed\(\) >= PHOTO_DELAY/.test(V)) problems.push('photo mode no longer waits for a still view');
+    if (!/fn pt_path[\s\S]{0,200}var rq: ray_query;/.test(V)) problems.push('the path’s ray query is not at function scope (naga’s HLSL writer panics in a loop)');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
   'Glossy reflections are traced in place of the environment’s, never on top of it, and handed to RR with their hit distance (R4-4)',
   'R4-4 (plans/engine-r-pathtracing-dlss.md, view3d.rs rt_reflect): a glossy pixel traces one ray from its GGX visible ' +
   'normals and shows what it meets (a picture from the atlas, a lit surface’s env + RIS light, an unlit mesh’s colour); ' +
@@ -9785,7 +9809,7 @@ check(
     if (!/if \(lights\.r\.x > 0\.5\) \{ sum = ris_spots\(c, cnt, w, s\); \}/.test(V)) problems.push('fs_light no longer gathers its spots by RIS');
     if (!/est = est \+ pu\[j\] \* \(spot_shadow\(pick\[j\], w, s\.n\) \* wsum \/ pw\[j\]\);/.test(V)) problems.push('a pick is no longer weighted by its probability (Σw / w) — biased');
     if (!/if \(spots\[k\]\.cone\.x < -1\.0\) \{ sum = sum \+ u; continue; \}/.test(V)) problems.push('a light without a shadow is no longer added as is');
-    if (!/\(rt_shadows && ris_on\(\)\) as u32 as f32/.test(V) || !/label: Some\("lights"\), size: 64,/.test(V)) problems.push('lights.r.x is no longer written (or the lights buffer is short of it)');
+    if (!/\(rt_shadows && ris_on\(\)\) as u32 as f32/.test(V) || !/label: Some\("lights"\), size: (64|80),/.test(V)) problems.push('lights.r.x is no longer written (or the lights buffer is short of it)');
     return problems.length ? problems.join('; ') : null;
   },
 );
@@ -9828,7 +9852,7 @@ check(
     const problems = [];
     const V = read('engine/artlux-engine/src/view3d.rs');
     const D = read('engine/artlux-engine/src/dlss.rs');
-    if (!/let jitter_px = \(look\.rendered && !four && deferred_on\(\) && \(crate::motion::jitter_env\(\) \|\| dlss_want\)\)/.test(V)) problems.push('the jitter is no longer on whenever DLSS is');
+    if (!/let jitter_px = \(look\.rendered && !four && deferred_on\(\) && \(crate::motion::jitter_env\(\) \|\| dlss_want( \|\| photo)?\)\)/.test(V)) problems.push('the jitter is no longer on whenever DLSS is');
     if (!/look\.rendered && defer\.is_some\(\) && !dlss_done/.test(V)) problems.push('SMAA no longer stands aside after DLSS');
     if (!/gpu\.queue\.submit\(\[scene_enc\.finish\(\)\]\);[\s\S]{0,1200}dl\.evaluate\(/.test(V)) problems.push('the scene is no longer submitted before DLSS evaluates');
     if (!/_ => if cfg!\(feature = "dlss"\) \{ Some\(Mode::Dlaa\) \} else \{ None \}/.test(D)) problems.push('DLAA is no longer the default with DLSS built in');
@@ -10837,7 +10861,8 @@ check(
     if (!/calib_drawn = None;   \/\/ O2-3: a new raster is empty/.test(out)) problems.push('outputs.rs: a reconfigured raster no longer forgets the venue key — the venue would stay BLACK after a swapchain is remade at the same size');
     if (!/let draw_maps = dk != self\.dmap_key;/.test(c3)) problems.push('calib3d.rs: the occlusion maps are redrawn every frame again (O2-4)');
     // R3-2: with DLSS a still view draws a few dozen frames after a change (its history converging, `dlss_settle`), then idles.
-    if (!/if key == last_key && dlss_settle == 0 && last_present\.elapsed\(\) < Duration::from_millis\(250\)/.test(v3)) problems.push('view3d.rs: the 3D view draws every vblank again (O2-5)');
+    // R2: … and photo mode draws without pause only while it refines (up to PHOTO_SAMPLES), then idles too.
+    if (!/if key == last_key && dlss_settle == 0 && (!\(photo && pt_n < PHOTO_SAMPLES\) && )?last_present\.elapsed\(\) < Duration::from_millis\(250\)/.test(v3)) problems.push('view3d.rs: the 3D view draws every vblank again (O2-5)');
     // D3a-2: per tile — a map is redrawn only when its own key (camera, tile, casters) changed.
     if (!/shadow_dirty = atlas\.plan\(&keys\);/.test(v3) || !/if self\.drawn\[s\] == Some\(\(o, k\)\) \{ self\.waited\[s\] = 0; continue; \}/.test(raw('engine/artlux-engine/src/shadowslots.rs'))) problems.push('view3d.rs: the shadow maps are redrawn on every frame again (O2-5)');
     if (!/proj_hold_at\.elapsed\(\) >= crate::hold::PROJ_EVERY && hold_dirty/.test(out)) problems.push('outputs.rs: the hold re-reads an unchanged raster (O2-6)');
@@ -11140,7 +11165,7 @@ check(
     }
     const spot = /struct Spot \{ ([^}]*) \};/.exec(v), cs = /struct CSpot \{ ([^}]*) \};/.exec(v);
     if (!spot || !cs || spot[1] !== cs[1]) problems.push('the compute pass\'s CSpot no longer matches LIGHTS_WGSL\'s Spot');
-    const iC = v.indexOf('cp.dispatch_workgroups(CL_N.div_ceil(64), 1, 1);'), iL = v.indexOf('pass.set_pipeline(&light_pipe);');
+    const iC = v.indexOf('cp.dispatch_workgroups(CL_N.div_ceil(64), 1, 1);'), iL = v.indexOf('pass.set_pipeline(match (&path_pipe, photo) { (Some(pp), true) => pp, _ => &light_pipe });');
     if (iC < 0 || iL < 0 || iC > iL) problems.push('the cluster pass is no longer dispatched before the lighting pass');
     return problems.length ? problems.join('; ') : null;
   },
