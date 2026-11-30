@@ -74,7 +74,9 @@ pub fn classify(display: &str) -> Option<(&'static str, &'static str, bool)> {
         Some(("calibrator", "ArtLux Calibrator.exe", true))
     } else if display.starts_with("ArtLux Show") {
         Some(("show", "ArtLux.exe", true))
-    } else if display.starts_with("ArtLux Launcher") {
+    } else if display.starts_with("ArtLux Launcher") || display.starts_with("ArtLux Dev") {
+        // ArtLux Dev is the development line (docs/BRANCHES.md), installed beside the stable app — the
+        // launcher manages the stable suite only, so a Dev install is neither Show nor a duplicate of it.
         None
     } else if display.starts_with("ArtLux") {
         Some(("show", "ArtLux.exe", false))
@@ -210,6 +212,7 @@ mod tests {
         // The one ArtLux from before the suite: Show's exe and folder, calibration behind --calibrate.
         assert_eq!(classify("ArtLux 0.34.1"), Some(("show", "ArtLux.exe", false)));
         assert_eq!(classify("ArtLux Launcher 0.1.3"), None);
+        assert_eq!(classify("ArtLux Dev 0.39.0-dev.12"), None);
         assert_eq!(classify("Something Else"), None);
     }
 }
