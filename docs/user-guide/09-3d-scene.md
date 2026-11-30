@@ -162,7 +162,8 @@ machine, not the project. If that screen is no longer connected, it opens at its
   wall spreads it evenly, and a venue model's own shine and glow (as its file sets them) come through; even
   where no head points, shiny paint and glass softly reflect the same faint room as the editor's; a venue
   model's single-sided faces disappear from behind and its cut-out parts (leaves, mesh, lettering — "alpha
-  clip" in the file) leave holes in it and in its shadow, and its glass (see-through "alpha blend" materials) shows
+  clip" in the file) leave holes in it and in its shadow — and, on a card that traces rays, in the bounced light,
+  the reflections, photo mode and the beams in the haze too — and its glass (see-through "alpha blend" materials) shows
   what is behind it, lit by the heads and casting no shadow, as in the editor — corners
   and contacts darkened (and only those — a far floor or a small fixture seen across the room stays clean), a glow
   on what is bright that spreads as far as the editor's (a hazy rig full of bright

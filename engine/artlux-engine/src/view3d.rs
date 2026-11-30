@@ -1652,7 +1652,7 @@ fn pt_path(w0: vec3<f32>, s0: Surf, c: u32, cnt: u32, px: vec2<f32>) -> vec3<f32
     }
     let o = p + s.n * (0.01 + 0.002 * dist);
     rayQueryInitialize(&rq, tlas, RayDesc(0u, 2u, 0.001, BOUNCE_MAX, o, d));
-    rayQueryProceed(&rq);
+    while (rayQueryProceed(&rq)) { let cand = rayQueryGetCandidateIntersection(&rq); if (rt_alpha_ok(cand.instance_custom_data, cand.primitive_index, cand.barycentrics)) { rayQueryConfirmIntersection(&rq); } }
     let h = rayQueryGetCommittedIntersection(&rq);
     if (h.kind == RAY_QUERY_INTERSECTION_NONE) { l = l + thr * pt_sky(d, select(1.0, s.rough, spec)); break; }
     let rec = rt_inst[h.instance_custom_data];
@@ -1739,10 +1739,6 @@ const RT_WGSL: &str = r#"
 // own light there — the emission atlas at the hit's UV (PICTURE_MEAN: the layer's last mip, its average), × its tint;
 // an LED wall lights the floor in front of it in its colours, left to right. Noisy by design: Ray Reconstruction is its
 // denoiser (a small bright screen far off is found by few rays — no light sampling of screens yet).
-struct RtInst { off: vec4<u32>, alb: vec4<f32> };
-@group(1) @binding(8) var<storage, read> rt_inst: array<RtInst>;
-@group(1) @binding(9) var<storage, read> rt_vtx: array<f32>;
-@group(1) @binding(10) var<storage, read> rt_idx: array<u32>;
 @group(1) @binding(11) var emit_tex: texture_2d_array<f32>;
 @group(1) @binding(12) var emit_samp: sampler;
 // R4-3b — THE SCREENS AS AREA LIGHTS (next-event estimation): a bounce ray finds a screen by chance — far from it, rarely,
@@ -1776,7 +1772,7 @@ fn rt_screens(w: vec3<f32>, n: vec3<f32>, dist: f32) -> vec3<f32> {
   // Seen from here: anything in between (the screen itself casts — the ray stops just short of it).
   var rq: ray_query;
   rayQueryInitialize(&rq, tlas, RayDesc(RAY_FLAG_TERMINATE_ON_FIRST_HIT, 1u, 0.0, max(dl - 0.01, 0.0), o, ld));
-  rayQueryProceed(&rq);
+  while (rayQueryProceed(&rq)) { let cand = rayQueryGetCandidateIntersection(&rq); if (rt_alpha_ok(cand.instance_custom_data, cand.primitive_index, cand.barycentrics)) { rayQueryConfirmIntersection(&rq); } }
   if (rayQueryGetCommittedIntersection(&rq).kind != RAY_QUERY_INTERSECTION_NONE) { return vec3<f32>(0.0); }
   return le * (cs * cl * area / d2 * f32(ne) * 0.31830988);
 }
@@ -1787,7 +1783,6 @@ fn rec_rm(rec: RtInst) -> vec2<f32> {
   let m = floor(v / 256.0);
   return vec2<f32>((v - m * 256.0) / 255.0, m / 255.0);
 }
-fn rt_vuv(i: u32) -> vec2<f32> { return vec2<f32>(rt_vtx[i * 8u + 6u], rt_vtx[i * 8u + 7u]); }
 const BOUNCE_MAX: f32 = 60.0;
 const BOUNCE_M: u32 = 8u;
 fn rt_vnormal(i: u32) -> vec3<f32> { return vec3<f32>(rt_vtx[i * 8u + 3u], rt_vtx[i * 8u + 4u], rt_vtx[i * 8u + 5u]); }
@@ -1856,7 +1851,7 @@ fn rt_reflect(w: vec3<f32>, s: Surf, dist: f32) -> vec4<f32> {
   let o = w + n * (0.01 + 0.002 * dist);
   var rq: ray_query;
   rayQueryInitialize(&rq, tlas, RayDesc(0u, 2u, 0.001, BOUNCE_MAX, o, d));
-  rayQueryProceed(&rq);
+  while (rayQueryProceed(&rq)) { let cand = rayQueryGetCandidateIntersection(&rq); if (rt_alpha_ok(cand.instance_custom_data, cand.primitive_index, cand.barycentrics)) { rayQueryConfirmIntersection(&rq); } }
   let hit = rayQueryGetCommittedIntersection(&rq);
   if (hit.kind == RAY_QUERY_INTERSECTION_NONE) { return vec4<f32>(env, 1000.0); }
   let rec = rt_inst[hit.instance_custom_data];
@@ -1895,7 +1890,7 @@ fn rt_bounce(w: vec3<f32>, n: vec3<f32>, dist: f32) -> vec3<f32> {
   let d = normalize(u * (rr * cos(ph)) + v * (rr * sin(ph)) + n * sqrt(max(1.0 - xi.x, 0.0)));
   var rq: ray_query;
   rayQueryInitialize(&rq, tlas, RayDesc(0u, 2u, 0.001, BOUNCE_MAX, o, d));
-  rayQueryProceed(&rq);
+  while (rayQueryProceed(&rq)) { let cand = rayQueryGetCandidateIntersection(&rq); if (rt_alpha_ok(cand.instance_custom_data, cand.primitive_index, cand.barycentrics)) { rayQueryConfirmIntersection(&rq); } }
   let h = rayQueryGetCommittedIntersection(&rq);
   if (h.kind == RAY_QUERY_INTERSECTION_NONE) { return vec3<f32>(0.0); }
   let rec = rt_inst[h.instance_custom_data];
@@ -1931,7 +1926,7 @@ fn rt_bounce(w: vec3<f32>, n: vec3<f32>, dist: f32) -> vec3<f32> {
 fn rt_first_hit(o: vec3<f32>, d: vec3<f32>, tmax: f32) -> f32 {
   var rq: ray_query;
   rayQueryInitialize(&rq, tlas, RayDesc(0u, 0xFFu, 0.0, tmax, o, d));
-  rayQueryProceed(&rq);
+  while (rayQueryProceed(&rq)) { let cand = rayQueryGetCandidateIntersection(&rq); if (rt_alpha_ok(cand.instance_custom_data, cand.primitive_index, cand.barycentrics)) { rayQueryConfirmIntersection(&rq); } }
   let h = rayQueryGetCommittedIntersection(&rq);
   if (h.kind == RAY_QUERY_INTERSECTION_NONE) { return -1.0; }
   return h.t;
@@ -1957,6 +1952,26 @@ fn rt_reflect(w: vec3<f32>, s: Surf, dist: f32) -> vec4<f32> { return vec4<f32>(
 /// so a head's own housing round its lens never shadows it.
 const RT_CORE_WGSL: &str = r#"
 @group(3) @binding(16) var tlas: acceleration_structure;
+// R4-3 / R1-3b — what a ray hit (rt.rs): the instance records, the vertex and index pools — in the lights group, so every
+// module that traces reads them (R1-3b: the shadow rays of the forward pass and the haze too) — and the alpha masks.
+struct RtInst { off: vec4<u32>, alb: vec4<f32> };
+@group(3) @binding(17) var<storage, read> rt_inst: array<RtInst>;
+@group(3) @binding(18) var<storage, read> rt_vtx: array<f32>;
+@group(3) @binding(19) var<storage, read> rt_idx: array<u32>;
+@group(3) @binding(20) var mask_tex: texture_2d_array<f32>;
+@group(3) @binding(21) var mask_samp: sampler;
+fn rt_vuv(i: u32) -> vec2<f32> { return vec2<f32>(rt_vtx[i * 8u + 6u], rt_vtx[i * 8u + 7u]); }
+// R1-3b — ALPHA-MASKED LEAVES: a candidate hit on a masked material (its BLAS not opaque) counts only where its texture is
+// solid — the mask atlas at the hit's UV against the material's cutoff (rt::mask_code); every other hit counts. Each ray
+// query proceeds through its candidates with this (`while rayQueryProceed … confirm`): an opaque scene has none.
+fn rt_alpha_ok(inst: u32, prim: u32, b: vec2<f32>) -> bool {
+  let rec = rt_inst[inst];
+  let mw = rec.off.w & 0xffffu;
+  if ((rec.off.z != 0u && rec.off.z != 3u) || mw == 0u || rec.off.x == 0xffffffffu) { return true; }
+  let t3 = rec.off.y + prim * 3u;
+  let uv = rt_vuv(rec.off.x + rt_idx[t3]) * (1.0 - b.x - b.y) + rt_vuv(rec.off.x + rt_idx[t3 + 1u]) * b.x + rt_vuv(rec.off.x + rt_idx[t3 + 2u]) * b.y;
+  return textureSampleLevel(mask_tex, mask_samp, uv, i32(mw - 1u), 0.0).r >= f32(rec.off.w >> 16u) / 255.0;
+}
 // Q4 (plans/engine-q-quality.md) — RAY-TRACED AMBIENT OCCLUSION: cosine-distributed rays of RT_AO_R metres from the
 // surface against the scene's casters (no halo past an edge; what is off screen still occludes), each hit weighed by
 // how near it is; a new set of directions each frame and pixel, which DLAA's accumulation averages (lights.q.y rays
@@ -1981,7 +1996,7 @@ fn rt_ao(w: vec3<f32>, n: vec3<f32>, dist: f32) -> f32 {
     let ph = 6.2831853 * xi.y;
     let d = u * (rr * cos(ph)) + v * (rr * sin(ph)) + n * sqrt(max(1.0 - xi.x, 0.0));
     rayQueryInitialize(&rq, tlas, RayDesc(0u, 1u, 0.001, lights.env.y, o, d));
-    rayQueryProceed(&rq);
+    while (rayQueryProceed(&rq)) { let cand = rayQueryGetCandidateIntersection(&rq); if (rt_alpha_ok(cand.instance_custom_data, cand.primitive_index, cand.barycentrics)) { rayQueryConfirmIntersection(&rq); } }
     let h = rayQueryGetCommittedIntersection(&rq);
     if (h.kind != RAY_QUERY_INTERSECTION_NONE) { occ = occ + (1.0 - h.t / lights.env.y); }
   }
@@ -1995,7 +2010,7 @@ fn rt_visible(o: vec3<f32>, l: vec3<f32>) -> f32 {
   if (d < 0.35) { return 1.0; }
   var rq: ray_query;
   rayQueryInitialize(&rq, tlas, RayDesc(RAY_FLAG_TERMINATE_ON_FIRST_HIT, 1u, 0.0, d - 0.3, o, v / d));
-  rayQueryProceed(&rq);
+  while (rayQueryProceed(&rq)) { let cand = rayQueryGetCandidateIntersection(&rq); if (rt_alpha_ok(cand.instance_custom_data, cand.primitive_index, cand.barycentrics)) { rayQueryConfirmIntersection(&rq); } }
   let h = rayQueryGetCommittedIntersection(&rq);
   return select(1.0, 0.0, h.kind != RAY_QUERY_INTERSECTION_NONE);
 }
@@ -2092,6 +2107,26 @@ fn save_frame(gpu: &Gpu, tex: &wgpu::Texture, format: wgpu::TextureFormat, id: u
         if let Ok(p) = &r { eprintln!("artlux-engine: 3D view saved {p} ({w}×{h})"); }
         answer(r);
     });
+}
+/// R1-3b: the alpha-mask atlas — layers (masked file images at once) and their size.
+const MASK_LAYERS: u32 = 64;
+const MASK_SIZE: u32 = 512;
+/// R1-3b: an RGBA8 image's ALPHA, box-filtered to MASK_SIZE² (each texel the mean of what it covers) — what a ray tests.
+fn mask_alpha(w: u32, h: u32, px: &[u8]) -> Vec<u8> {
+    let (w, h) = (w.max(1) as usize, h.max(1) as usize);
+    let n = MASK_SIZE as usize;
+    let mut out = vec![255u8; n * n];
+    if px.len() < w * h * 4 { return out; }
+    for ty in 0..n {
+        let (y0, y1) = (ty * h / n, ((ty + 1) * h / n).max(ty * h / n + 1).min(h));
+        for tx in 0..n {
+            let (x0, x1) = (tx * w / n, ((tx + 1) * w / n).max(tx * w / n + 1).min(w));
+            let (mut s, mut c) = (0u32, 0u32);
+            for y in y0..y1 { for x in x0..x1 { s += px[(y * w + x) * 4 + 3] as u32; c += 1; } }
+            out[ty * n + tx] = (s / c.max(1)) as u8;
+        }
+    }
+    out
 }
 /// R2: what a frame is drawn from, in parts (the key is their hash) — named for photo mode's log.
 const KEY_PARTS: usize = 7;
@@ -2644,7 +2679,8 @@ fn lo(c: vec4<f32>, diff: vec3<f32>, spec: vec3<f32>) -> LightOut { return Light
 /// A file's geometry, shared by every placement of it.
 /// `maps` / `pbr` (D2b-1): CpuPrim's — [base, emissive, metallic-roughness, occlusion, normal] images and the factors.
 /// `albedo` (R4-3): the average colour a bounce ray sees on it — the base colour × its texture's mean (linear).
-struct GpuPrim { vb: wgpu::Buffer, ib: wgpu::Buffer, n: u32, local: [f32; 16], color: [f32; 4], image: Option<usize>, unlit: bool, slot: usize, maps: [Option<usize>; 5], pbr: [f32; 5], alpha: (u8, f32, bool), albedo: [f32; 3] }
+/// `mask` (R1-3b): an alpha-MASKED material's layer in the mask atlas and its cutoff (÷ the colour's alpha) — rays cut it.
+struct GpuPrim { vb: wgpu::Buffer, ib: wgpu::Buffer, n: u32, local: [f32; 16], color: [f32; 4], image: Option<usize>, unlit: bool, slot: usize, maps: [Option<usize>; 5], pbr: [f32; 5], alpha: (u8, f32, bool), albedo: [f32; 3], mask: Option<(u32, f32)> }
 /// `_held` (O5-2a): the shared buffers and textures (scenegpu.rs) the prims and views are of — held while drawn.
 struct GpuGlb { prims: Vec<GpuPrim>, texs: Vec<wgpu::TextureView>, _held: (Arc<crate::scenegpu::GlbBufs>, Vec<Arc<wgpu::Texture>>) }
 /// One PLACEMENT's per-primitive state: its own uniforms (its matrix, its content) and the bind group for
@@ -2969,7 +3005,21 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
     ].into_iter().chain(
         // R1-2: the scene for rays (rt.rs), on a ray-tracing device.
         rt_on.then_some(wgpu::BindGroupLayoutEntry { binding: 16, visibility: wgpu::ShaderStages::FRAGMENT | wgpu::ShaderStages::COMPUTE, ty: wgpu::BindingType::AccelerationStructure { vertex_return: false }, count: None })
-    ).collect::<Vec<_>>() });
+    ).chain(
+        // R4-3 / R1-3b: what a ray hit — the instance records, the vertex and index pools — and the alpha masks, for every
+        // module that traces (the forward pass's and the haze's shadow rays cut the leaves' holes too).
+        (17..20).filter(|_| rt_on).map(|b| wgpu::BindGroupLayoutEntry { binding: b, visibility: wgpu::ShaderStages::FRAGMENT | wgpu::ShaderStages::COMPUTE, ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Storage { read_only: true }, has_dynamic_offset: false, min_binding_size: None }, count: None })
+    ).chain(rt_on.then_some([
+        wgpu::BindGroupLayoutEntry { binding: 20, visibility: wgpu::ShaderStages::FRAGMENT | wgpu::ShaderStages::COMPUTE, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: true }, view_dimension: wgpu::TextureViewDimension::D2Array, multisampled: false }, count: None },
+        wgpu::BindGroupLayoutEntry { binding: 21, visibility: wgpu::ShaderStages::FRAGMENT | wgpu::ShaderStages::COMPUTE, ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering), count: None },
+    ]).into_iter().flatten()).collect::<Vec<_>>() });
+    // R1-3b: the alpha masks — each masked material's texture alpha, a layer each (repeat-addressed: tiled leaves).
+    let mask_tex = d.create_texture(&wgpu::TextureDescriptor { label: Some("alpha masks"), size: wgpu::Extent3d { width: MASK_SIZE, height: MASK_SIZE, depth_or_array_layers: MASK_LAYERS },
+        mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format: wgpu::TextureFormat::R8Unorm, usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST, view_formats: &[] });
+    let mask_all = mask_tex.create_view(&wgpu::TextureViewDescriptor { dimension: Some(wgpu::TextureViewDimension::D2Array), ..Default::default() });
+    let mask_samp = d.create_sampler(&wgpu::SamplerDescriptor { mag_filter: wgpu::FilterMode::Linear, min_filter: wgpu::FilterMode::Linear,
+        address_mode_u: wgpu::AddressMode::Repeat, address_mode_v: wgpu::AddressMode::Repeat, ..Default::default() });
+    let mut mask_slots: HashMap<(String, usize), u32> = HashMap::new();
     // n (4) — D2a-1: the spots in their own storage buffer (MAX_LIGHTS × 16); D3a-1: the shadow slots in theirs.
     let mut light_frame = 0u32;
     let mut rt_ao_frame: bool;
@@ -3062,7 +3112,8 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
         (mk("fs_emit_pic"), mk("fs_emit_mip"))
     };
     let started = std::time::Instant::now();
-    let light_bind = d.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: &light_layout, entries: &[
+    // R4-3 / R1-3b: made again when a pool is replaced (rt.rs `gen`) — the group names the pools.
+    let mk_light_bind = |rt: Option<&crate::rt::RtScene>| d.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: &light_layout, entries: &[
         wgpu::BindGroupEntry { binding: 0, resource: light_buf.as_entire_binding() },
         wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&shadow_all) },
         wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::Sampler(&shadow_cmp) },
@@ -3079,7 +3130,16 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
         wgpu::BindGroupEntry { binding: 8, resource: clu_buf.as_entire_binding() },
         wgpu::BindGroupEntry { binding: 9, resource: ccount_buf.as_entire_binding() },
         wgpu::BindGroupEntry { binding: 10, resource: cidx_buf.as_entire_binding() },
-    ].into_iter().chain(rtsc.as_ref().map(|r| wgpu::BindGroupEntry { binding: 16, resource: r.tlas.as_binding() })).collect::<Vec<_>>() });
+    ].into_iter().chain(rt.into_iter().flat_map(|r| [
+        wgpu::BindGroupEntry { binding: 16, resource: r.tlas.as_binding() },
+        wgpu::BindGroupEntry { binding: 17, resource: r.inst_buf.as_entire_binding() },
+        wgpu::BindGroupEntry { binding: 18, resource: r.pool_v.as_entire_binding() },
+        wgpu::BindGroupEntry { binding: 19, resource: r.pool_i.as_entire_binding() },
+        wgpu::BindGroupEntry { binding: 20, resource: wgpu::BindingResource::TextureView(&mask_all) },
+        wgpu::BindGroupEntry { binding: 21, resource: wgpu::BindingResource::Sampler(&mask_samp) },
+    ])).collect::<Vec<_>>() });
+    let mut light_bind = mk_light_bind(rtsc.as_ref());
+    let mut light_gen = rtsc.as_ref().map_or(0, |r| r.gen);
     let shadow_cams: Vec<(wgpu::Buffer, wgpu::BindGroup)> = (0..SHADOW_SLOTS).map(|_| {
         let b = d.create_buffer(&wgpu::BufferDescriptor { label: Some("spot cam"), size: 96, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
         let g = d.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: &cam_layout, entries: &[wgpu::BindGroupEntry { binding: 0, resource: b.as_entire_binding() }] });
@@ -3192,11 +3252,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
         wgpu::BindGroupLayoutEntry { binding: 5, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Uniform, has_dynamic_offset: false, min_binding_size: None }, count: None },
         wgpu::BindGroupLayoutEntry { binding: 6, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Storage { read_only: true }, has_dynamic_offset: false, min_binding_size: None }, count: None },
         wgpu::BindGroupLayoutEntry { binding: 7, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Storage { read_only: true }, has_dynamic_offset: false, min_binding_size: None }, count: None },
-    ].into_iter().chain(
-        // R4-3: what a bounce ray hit (rt.rs) — the instance records, the vertex and the index pools; on a ray-tracing
-        // device only (it asks for the storage buffers they take past wgpu's default 8 a stage — lib.rs).
-        (8..11).filter(|_| rt_on).map(|b| wgpu::BindGroupLayoutEntry { binding: b, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Storage { read_only: true }, has_dynamic_offset: false, min_binding_size: None }, count: None })
-    ).chain(rt_on.then_some([
+    ].into_iter().chain(rt_on.then_some([
         // R4-3b: the pictures' light atlas and its sampler.
         wgpu::BindGroupLayoutEntry { binding: 11, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: true }, view_dimension: wgpu::TextureViewDimension::D2Array, multisampled: false }, count: None },
         wgpu::BindGroupLayoutEntry { binding: 12, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering), count: None },
@@ -3264,10 +3320,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
         wgpu::BindGroupEntry { binding: 5, resource: clu_buf.as_entire_binding() },
         wgpu::BindGroupEntry { binding: 6, resource: ccount_buf.as_entire_binding() },
         wgpu::BindGroupEntry { binding: 7, resource: cidx_buf.as_entire_binding() },
-    ].into_iter().chain(rt.into_iter().flat_map(|r| [
-        wgpu::BindGroupEntry { binding: 8, resource: r.inst_buf.as_entire_binding() },
-        wgpu::BindGroupEntry { binding: 9, resource: r.pool_v.as_entire_binding() },
-        wgpu::BindGroupEntry { binding: 10, resource: r.pool_i.as_entire_binding() },
+    ].into_iter().chain(rt.into_iter().flat_map(|_| [
         wgpu::BindGroupEntry { binding: 11, resource: wgpu::BindingResource::TextureView(&emit_all) },
         wgpu::BindGroupEntry { binding: 12, resource: wgpu::BindingResource::Sampler(&gobo_samp) },
         wgpu::BindGroupEntry { binding: 13, resource: emitter_buf.as_entire_binding() },
@@ -3762,7 +3815,25 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                     let prims = cpu.prims.iter().enumerate().map(|(i, p)| {
                         let m = p.image.and_then(|k| means.get(k)).copied().unwrap_or([1.0; 3]);
                         let albedo = [p.color[0] * m[0], p.color[1] * m[1], p.color[2] * m[2]];
-                        GpuPrim { vb: bufs.vb[i].clone(), ib: bufs.ib[i].clone(), n: p.idx.len() as u32, local: p.local, color: p.color, image: p.image, unlit: p.unlit, slot: p.slot, maps: p.maps, pbr: p.pbr, alpha: p.alpha, albedo }
+                        // R1-3b: an alpha-MASKED material's texture alpha into the mask atlas (once per file image).
+                        let mask = (rt_on && p.alpha.0 == 1).then_some(()).and_then(|_| p.image).and_then(|k| {
+                            let key = (path.clone(), k);
+                            let layer = match mask_slots.get(&key) {
+                                Some(&l) => l,
+                                None => {
+                                    if mask_slots.len() as u32 >= MASK_LAYERS { eprintln!("artlux-engine: 3D view: the alpha-mask atlas is full ({MASK_LAYERS}) — {path} image {k} casts solid"); return None; }
+                                    let l = mask_slots.len() as u32;
+                                    let (w, h, px) = &cpu.images[k];
+                                    gpu.queue.write_texture(wgpu::TexelCopyTextureInfo { texture: &mask_tex, mip_level: 0, origin: wgpu::Origin3d { x: 0, y: 0, z: l }, aspect: wgpu::TextureAspect::All },
+                                        &mask_alpha(*w, *h, px), wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(MASK_SIZE), rows_per_image: Some(MASK_SIZE) },
+                                        wgpu::Extent3d { width: MASK_SIZE, height: MASK_SIZE, depth_or_array_layers: 1 });
+                                    mask_slots.insert(key, l);
+                                    l
+                                }
+                            };
+                            Some((layer, (p.alpha.1 / p.color[3].max(1e-3)).clamp(0.0, 1.0)))
+                        });
+                        GpuPrim { vb: bufs.vb[i].clone(), ib: bufs.ib[i].clone(), n: p.idx.len() as u32, local: p.local, color: p.color, image: p.image, unlit: p.unlit, slot: p.slot, maps: p.maps, pbr: p.pbr, alpha: p.alpha, albedo, mask }
                     }).collect::<Vec<_>>();
                     eprintln!("artlux-engine: 3D view loaded {path} ({} meshes)", prims.iter().map(|p: &GpuPrim| p.slot + 1).max().unwrap_or(0));
                     // Placements of this file built before it loaded (none) or against an older load: rebuild.
@@ -3996,8 +4067,8 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
             for (i, part) in house_v.chunks_exact(HOUSE_FLOATS).enumerate() {
                 let m: [f32; 16] = part[..16].try_into().expect("16 floats");
                 // R4-3: the housings' colours as the bounce sees them (MoverBodies' greys — near black).
-                if (i as u32) < n_house_box { r.geom(d, "@cube", 0, &cube.0, &cube.1, cube.2, &m, crate::rt::CASTS | crate::rt::SEEN, crate::rt::LIT, YOKE_COL, 0, 0.0); }
-                else { r.geom(d, "@barrel", 0, &barrel.0, &barrel.1, barrel.2, &m, crate::rt::CASTS | crate::rt::SEEN, crate::rt::LIT, HEAD_COL, 0, 0.0); }
+                if (i as u32) < n_house_box { r.geom(d, "@cube", 0, &cube.0, &cube.1, cube.2, &m, crate::rt::CASTS | crate::rt::SEEN, crate::rt::LIT, YOKE_COL, 0, 0.0, false); }
+                else { r.geom(d, "@barrel", 0, &barrel.0, &barrel.1, barrel.2, &m, crate::rt::CASTS | crate::rt::SEEN, crate::rt::LIT, HEAD_COL, 0, 0.0, false); }
             }
         }
         let houses = house_buf.as_ref().filter(|_| !house_v.is_empty()).map(|b| (b, n_house_box, n_house_head));
@@ -4015,21 +4086,10 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
             drag_drawn = want_drawn;
         }
         // The heads as lights, this frame (moved with a drag, as the beams are) — and how many (D2a-2: the clusters test each).
-        // R1-3: shadows by RAY — unless a caster is alpha-MASKED (a cut-out leaf, a lattice texture): a shadow ray treats
-        // every caster as solid (no any-hit alpha test yet — R1-3b), so such a scene keeps the atlas, which cuts the holes.
-        let mask_caster = rt_on && scene.as_ref().is_some_and(|sc| sc.models.iter().any(|m| match &m.kind {
-            ModelKind::Glb(path) => glbs.get(path).and_then(|g| g.as_ref()).is_some_and(|g| g.prims.iter().any(|p| {
-                let content = m.content.as_ref().and_then(|c| c.mesh.get(p.slot)).is_some_and(|&k| k >= 0);
-                !content && !p.unlit && p.alpha.0 == 1
-            })),
-            _ => false,
-        }));
-        let rays_shadow = rt_on && !mask_caster;
-        if mask_caster != mask_logged {
-            mask_logged = mask_caster;
-            if mask_caster { eprintln!("artlux-engine: 3D view shadows: an alpha-masked material casts — shadows from the atlas (a ray cannot cut its holes yet)"); }
-            else if rt_on { eprintln!("artlux-engine: 3D view shadows: traced (every lit head)"); }
-        }
+        // R1-3: shadows by RAY wherever the device traces. R1-3b: an alpha-MASKED caster (a cut-out leaf, a lattice) no
+        // longer sends the scene back to the atlas — every ray query cuts its holes (rt_alpha_ok, the mask atlas).
+        let rays_shadow = rt_on;
+        if rt_on && !mask_logged { mask_logged = true; eprintln!("artlux-engine: 3D view shadows: traced (every lit head; alpha-masked materials cut by their textures)"); }
         let n_lights = {
             let (mut v, n, idx) = scene.as_ref().map(|s| crate::beams::spots(moved_lights.as_deref().unwrap_or(&s.lights), &beam_states, s.look.light_gain, &|id| gobo_layers.get(&id).copied(), started.elapsed().as_secs_f64())).unwrap_or((vec![0.0; crate::beams::MAX_LIGHTS * crate::beams::SPOT_FLOATS], 0, Vec::new()));
             // ARTLUX_VIEW3D_SHADOWS=0: the spots light the room WITHOUT shadow maps — a diagnostic, to measure what the
@@ -4293,7 +4353,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
         // a gizmo drag (E4b) is drawn moved by it (gizmo.rs Drag::matrix) until the committed scene arrives.
         // R1-2: this frame's placements are also the TLAS's (rt.rs) — the floor (Rendered draws it), each primitive, each screen.
         if let Some(r) = rtsc.as_mut() {
-            if look.rendered { r.geom(d, "@quad", 0, &quad.0, &quad.1, 6, &FLOOR_M, crate::rt::CASTS | crate::rt::SEEN, crate::rt::LIT, FLOOR_COL, 0, crate::rt::pack_rm(MAT_FLOOR[1], MAT_FLOOR[0])); }
+            if look.rendered { r.geom(d, "@quad", 0, &quad.0, &quad.1, 6, &FLOOR_M, crate::rt::CASTS | crate::rt::SEEN, crate::rt::LIT, FLOOR_COL, 0, crate::rt::pack_rm(MAT_FLOOR[1], MAT_FLOOR[0]), false); }
         }
         // R4-3b: this frame's flat screens as area lights (EMITTER_FLOATS each), for the lighting pass's direct sampling.
         let mut emitters: Vec<f32> = Vec::new();
@@ -4324,12 +4384,14 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                                         let layer = gen.map_or(0, |(sid, g)| emit_assign(&mut emit_slot, sid, g, light_frame, &mut emit_blit));
                                         (if s.proj.is_some() { crate::rt::PICTURE_MEAN } else { crate::rt::PICTURE }, if gen.is_some() { [1.0; 3] } else { [0.008; 3] }, layer)
                                     }
-                                    None if p.unlit => (crate::rt::DARK, p.albedo, 0),
-                                    None => (crate::rt::LIT, p.albedo, 0),
+                                    None if p.unlit => (crate::rt::DARK, p.albedo, p.mask.map_or(0, |(l, c)| crate::rt::mask_code(l, c))),
+                                    None => (crate::rt::LIT, p.albedo, p.mask.map_or(0, |(l, c)| crate::rt::mask_code(l, c))),
                                 };
+                                // R1-3b: its BLAS not opaque — a ray cuts its holes (rt_alpha_ok).
+                                let masked = src.is_none() && p.mask.is_some();
                                 // R2-3: its metalness and roughness (the factors — the material's maps are the raster's).
                                 let rm = if kind == crate::rt::LIT { crate::rt::pack_rm(p.pbr[1], p.pbr[0]) } else { 0.0 };
-                                r.geom(d, path, pi, &p.vb, &p.ib, p.n, &world, if casts { crate::rt::CASTS | crate::rt::SEEN } else { crate::rt::SEEN }, kind, alb, layer, rm);
+                                r.geom(d, path, pi, &p.vb, &p.ib, p.n, &world, if casts { crate::rt::CASTS | crate::rt::SEEN } else { crate::rt::SEEN }, kind, alb, layer, rm, masked);
                             }
                             match src {
                                 None => {
@@ -4394,7 +4456,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                                 let p0 = [sm[12] - 0.5 * (sm[0] + sm[4]), sm[13] - 0.5 * (sm[1] + sm[5]), sm[14] - 0.5 * (sm[2] + sm[6])];
                                 emitters.extend_from_slice(&[p0[0], p0[1], p0[2], layer as f32, sm[0], sm[1], sm[2], 0.0, sm[4], sm[5], sm[6], 0.0, tint[0], tint[1], tint[2], 0.0]);
                             }
-                            r.geom(d, "@quad", 0, &quad.0, &quad.1, 6, &sm, crate::rt::CASTS | crate::rt::SEEN, if nee { crate::rt::SCREEN } else { crate::rt::PICTURE }, tint, layer, 0.0);
+                            r.geom(d, "@quad", 0, &quad.0, &quad.1, 6, &sm, crate::rt::CASTS | crate::rt::SEEN, if nee { crate::rt::SCREEN } else { crate::rt::PICTURE }, tint, layer, 0.0, false);
                         }
                         // Unlit, like the editor's MeshBasicMaterial: content shows at the colour it is sent.
                         let has = gen.is_some();
@@ -4509,6 +4571,9 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
             }
             pl_slot[i] = (x.0.clone(), gen);
         }
+        // R1-3b: the lights group names the pools — made again when one was replaced by this frame's placements (before
+        // any pass reads it: the forward pass's and the haze's shadow rays read the records and pools too).
+        if let Some(r) = rtsc.as_ref() { if r.gen != light_gen { light_bind = mk_light_bind(Some(r)); light_gen = r.gen; } }
         // R4-3b: the screens as area lights, and how many (lights.r.w — the lights block was written before the placements).
         if rtsc.is_some() {
             if !emitters.is_empty() { gpu.queue.write_buffer(&emitter_buf, 0, &bytes(&emitters)); }

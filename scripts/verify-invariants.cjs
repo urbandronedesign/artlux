@@ -9700,7 +9700,7 @@ check(
     if (!/self\.tlas\[i\] = Some\(wgpu::TlasInstance::new\(blas, affine\(m\), i as u32 & 0xFF_FFFF, \*mask\)\);/.test(R) || !/queue\.write_buffer\(&self\.inst_buf, 0, &rec\)/.test(R)) problems.push('a TLAS instance’s custom index is no longer its record’s slot');
     if (!/for c in self\.copies\.drain\(\.\.\) \{ enc\.copy_buffer_to_buffer/.test(R)) problems.push('the pools are no longer filled from the BLAS inputs');
     if (!/max_storage_buffers_per_shader_stage: a\.max_storage_buffers_per_shader_stage/.test(L)) problems.push('lib.rs no longer asks for the storage buffers the lighting pass binds (the 3D view panics)');
-    if (!/\(8\.\.11\)\.filter\(\|_\| rt_on\)/.test(V)) problems.push('the pools are bound on a device without rays (past its 8 storage buffers)');
+    if (!/\(17\.\.20\)\.filter\(\|_\| rt_on\)/.test(V)) problems.push('the pools are bound on a device without rays (past its 8 storage buffers)');
     return problems.length ? problems.join('; ') : null;
   },
 );
@@ -9840,7 +9840,7 @@ check(
     if (!/ind = diff_g \* \(rt_bounce\(w, nrm, dist\) \+ rt_screens\(w, nrm, dist\)\);/.test(V)) problems.push('the screens are no longer sampled directly');
     if (!/return le \* \(cs \* cl \* area \/ d2 \* f32\(ne\) \* 0\.31830988\);/.test(V)) problems.push('the screens’ direct light is no longer Le·cosθ·cosθ′·A/d²·n/π');
     if (!/if nee \{ crate::rt::SCREEN \} else \{ crate::rt::PICTURE \}/.test(V)) problems.push('a screen sampled directly is not marked SCREEN for the bounce');
-    if (!/None if p\.unlit => \(crate::rt::DARK, p\.albedo, 0\),/.test(V) || !/if \(rec\.off\.z == 3u \|\| rec\.off\.z == 4u\) \{ return vec3<f32>\(0\.0\); \}/.test(V)) problems.push('an unlit mesh without content lights the room (a baked venue would flood it) — DARK carries its colour for reflections only');
+    if (!/None if p\.unlit => \(crate::rt::DARK, p\.albedo, /.test(V) || !/if \(rec\.off\.z == 3u \|\| rec\.off\.z == 4u\) \{ return vec3<f32>\(0\.0\); \}/.test(V)) problems.push('an unlit mesh without content lights the room (a baked venue would flood it) — DARK carries its colour for reflections only');
     if (!/\(rt_on && look\.rendered && deferred_on\(\) && (rp\.bounce && )?match bounce_mode\(\)/.test(V)) problems.push('the bounce is tied to something past rays + Rendered (with no head lit, a screen lit nothing)');
     if (!/fs_emit_pic[\s\S]{0,120}pow\(max\(box4\(i\.uv\), vec3<f32>\(0\.0\)\), vec3<f32>\(2\.2\)\)/.test(V)) problems.push('the pictures enter the atlas without the raster’s to_linear');
     return problems.length ? problems.join('; ') : null;
@@ -9970,11 +9970,12 @@ check(
     if (!/RayDesc\(RAY_FLAG_TERMINATE_ON_FIRST_HIT, 1u, 0\.0, d - 0\.3, o, v \/ d\)/.test(V)) problems.push('the shadow ray no longer looks for casters only, stopping short of the light');
     // Every solid mesh casts — a screen and projected content too (the owner: "the beams go through the screens"); glass alone not.
     if (!/let casts = p\.alpha\.0 != 2;/.test(V)) problems.push('a screen or projected content no longer stops the light (rays)');
-    if (!/r\.geom\(d, "@quad", 0, &quad\.0, &quad\.1, 6, &sm, crate::rt::CASTS \| crate::rt::SEEN, if nee \{ crate::rt::SCREEN \} else \{ crate::rt::PICTURE \}, tint, layer(, 0\.0)?\);/.test(V)) problems.push('a flat screen no longer stops the light (rays)');
+    if (!/r\.geom\(d, "@quad", 0, &quad\.0, &quad\.1, 6, &sm, crate::rt::CASTS \| crate::rt::SEEN, if nee \{ crate::rt::SCREEN \} else \{ crate::rt::PICTURE \}, tint, layer(, 0\.0)?(, false)?\);/.test(V)) problems.push('a flat screen no longer stops the light (rays)');
     if (/if p\.unlit \|\| inst\.key\.0 >= 0 \|\| inst\.blend \{ continue; \}/.test(V) || !/if inst\.blend \{ continue; \}/.test(V) || !/if let \(ModelKind::Plane \{ \.\. \}, Some\(pg\)\) = \(&m\.kind, planes\.get\(&m\.id\)\)/.test(V)) problems.push('the atlas no longer draws screens and projected content as casters');
     if (!/\(look\.rendered, shadows_on, n > 0, rays_shadow, scene\.as_ref\(\)\)/.test(V)) problems.push('the atlas is drawn while rays shadow');
     // An alpha-MASKED caster keeps the atlas (a shadow ray has no any-hit alpha test yet — test:engine-faces).
-    if (!/let rays_shadow = rt_on && !mask_caster;/.test(V) || !/!content && !p\.unlit && p\.alpha\.0 == 1/.test(V)) problems.push('an alpha-masked caster no longer falls back to the atlas');
+    // R1-3b: an alpha-masked caster no longer sends the scene back to the atlas — the rays cut its holes (rt_alpha_ok).
+    if (!/let rays_shadow = rt_on;/.test(V) || (V.match(/while \(rayQueryProceed\(&rq\)\) \{ let cand = rayQueryGetCandidateIntersection\(&rq\); if \(rt_alpha_ok\(cand\.instance_custom_data, cand\.primitive_index, cand\.barycentrics\)\) \{ rayQueryConfirmIntersection\(&rq\); \} \}/g) || []).length < 7 || /rayQueryProceed\(&rq\);/.test(V)) problems.push('a ray query no longer cuts the alpha-masked leaves (or a masked caster sends the scene back to the atlas)');
     // Every module holding the lighting holds the ray core (or its stub).
     if (!/fn scene_wgsl\(rt: bool\) -> String \{ format!\("\{\}\{CAM_WGSL\}\{SHADER_HEAD\}\{LIGHTS_WGSL\}\{\}\{CLUSTER_WGSL\}\{SHADER_TAIL\}", rt_prefix\(rt\), rt_core\(rt\)\) \}/.test(V) || !/fn volume_wgsl\(rt: bool\)/.test(V)) problems.push('a module holding the lighting no longer holds the ray core');
     return problems.length ? problems.join('; ') : null;

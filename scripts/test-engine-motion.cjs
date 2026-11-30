@@ -240,9 +240,11 @@ function floorAt(eye, target, fov, px, w, h) {
       got[jit] = moved;
     }, { jitter: jit });
   }
-  if (got['0'] && got['1']) // Within one half-float step at 60 px (0.03125): a jittered pixel's floor point is a fraction of a pixel away, its move
-  // a hair different — the vector rounds to the next RG16F value as often as not.
-  note(Math.hypot(got['0'][0] - got['1'][0], got['0'][1] - got['1'][1]) < 0.035, 'the vectors exclude the jitter — the same with it on', `${got['1'][0].toFixed(3)}, ${got['1'][1].toFixed(3)}`);
+  if (got['0'] && got['1']) // A jittered pixel shows a floor point a fraction of a pixel away, whose move differs by up to
+  // ~0.07 px with the jitter's phase (measured over the 32 phases), plus an RG16F step (0.03125) — 0.035 was phase luck
+  // (the leaves change drew a frame fewer before the move: 60.438 against 60.375). A vector that KEPT the jitter is up
+  // to 0.5 px off: 0.1 still catches it.
+  note(Math.hypot(got['0'][0] - got['1'][0], got['0'][1] - got['1'][1]) < 0.1, 'the vectors exclude the jitter — the same with it on', `${got['1'][0].toFixed(3)}, ${got['1'][1].toFixed(3)} (off: ${got['0'][0].toFixed(3)})`);
   if (!KEEP) await sleep(500);
   console.log(failures.length ? `engine motion: ${failures.length} FAILED` : 'engine motion: all passed');
   process.exit(failures.length ? 1 : 0);

@@ -44,6 +44,9 @@ pub const DARK: u32 = 3;
 /// R4-3b: a flat SCREEN whose light the lighting pass samples directly (view3d's emitter list, next-event estimation) —
 /// a bounce ray that hits it brings nothing back, or its light would be counted twice.
 pub const SCREEN: u32 = 4;
+/// R1-3b: a LIT record's alpha mask in its 4th offset — the mask atlas layer + 1 (low 16 bits, 0 = none) and the cutoff
+/// × 255 (high bits): the shader keeps a candidate hit where the mask's alpha reaches the cutoff.
+pub fn mask_code(layer: u32, cutoff: f32) -> u32 { (layer + 1) & 0xffff | (((cutoff.clamp(0.0, 1.0) * 255.0).round() as u32) << 16) }
 /// R2-3: a material's roughness and metalness packed into one float of the record (alb.w) — 1 + metal·255·256 +
 /// rough·255, exact in f32; 0 means none given (the shader's default: rough 1, metal 0).
 pub fn pack_rm(rough: f32, metal: f32) -> f32 {
@@ -81,14 +84,15 @@ fn pool(d: &wgpu::Device, label: &str, size: u64) -> wgpu::Buffer {
     d.create_buffer(&wgpu::BufferDescriptor { label: Some(label), size, usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::COPY_SRC, mapped_at_creation: false })
 }
 
-fn size_of(vb: &wgpu::Buffer, n_idx: u32) -> wgpu::BlasTriangleGeometrySizeDescriptor {
+/// R1-3b: `masked` — an alpha-masked material (leaves): NOT opaque, so every candidate hit comes back to the shader, which
+/// keeps it only where the material's texture is solid (rt_alpha_ok); everything else stays OPAQUE (no candidates at all).
+fn size_of(vb: &wgpu::Buffer, n_idx: u32, masked: bool) -> wgpu::BlasTriangleGeometrySizeDescriptor {
     wgpu::BlasTriangleGeometrySizeDescriptor {
         vertex_format: wgpu::VertexFormat::Float32x3,
         vertex_count: (vb.size() / STRIDE) as u32,
         index_format: Some(wgpu::IndexFormat::Uint32),
         index_count: Some(n_idx),
-        // Opaque: a hit is a hit — no any-hit pass (alpha-masked leaves are a later refinement).
-        flags: wgpu::AccelerationStructureGeometryFlags::OPAQUE,
+        flags: if masked { wgpu::AccelerationStructureGeometryFlags::empty() } else { wgpu::AccelerationStructureGeometryFlags::OPAQUE },
     }
 }
 
@@ -143,13 +147,15 @@ impl RtScene {
     /// `albedo` (linear rgb: the average colour, or a picture's tint) and `layer` (R4-3b: its picture's emission atlas
     /// layer + 1, 0 for none) are what the bounce sees where a ray hits this placement.
     #[allow(clippy::too_many_arguments)]
-    pub fn geom(&mut self, d: &wgpu::Device, file: &str, index: usize, vb: &wgpu::Buffer, ib: &wgpu::Buffer, n_idx: u32, world: &[f32; 16], mask: u8, kind: u32, albedo: [f32; 3], layer: u32, rm: f32) {
+    /// R1-3b: for a LIT placement `layer` may carry its ALPHA MASK — mask_code(atlas layer, cutoff); `masked` builds its BLAS
+    /// non-opaque (a geometry is masked or not once and for all: the key is the file's primitive).
+    pub fn geom(&mut self, d: &wgpu::Device, file: &str, index: usize, vb: &wgpu::Buffer, ib: &wgpu::Buffer, n_idx: u32, world: &[f32; 16], mask: u8, kind: u32, albedo: [f32; 3], layer: u32, rm: f32, masked: bool) {
         if n_idx < 3 { return; }
         let key = (file.to_string(), index);
         let (blas, vo, io) = match self.prims.get(&key) {
             Some(b) => b.clone(),
             None => {
-                let size = size_of(vb, n_idx);
+                let size = size_of(vb, n_idx, masked);
                 let b = make_blas(d, file, &size);
                 self.pending.push(Pending { blas: b.clone(), size, vb: vb.clone(), ib: ib.clone() });
                 let ibytes = n_idx as u64 * 4;

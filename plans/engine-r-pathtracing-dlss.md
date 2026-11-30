@@ -504,3 +504,16 @@ the existing scene tests (shadows, haze, gobos, projector/LED lights) re-based, 
 > Open: in ONE run the exposure frame read 104.3 / wall 210.7 (steady over two captures) where every other run reads
 > 112.1 / 229.6 — not reproduced in three runs since; the test waits for a settled picture (the suite's first launch
 > after a build once captured an unlit frame) and would catch it again.
+
+> **R1-3b done (2026-11-30, owner: "fix the alpha leaves") — the rays cut the alpha-masked materials.** A masked
+> material's BLAS is built NOT opaque (rt.rs `size_of(…, masked)`), so every candidate hit comes back to the shader;
+> each of the seven ray queries proceeds through them (`while rayQueryProceed … rayQueryConfirmIntersection`) and keeps
+> a hit only where the material's texture alpha reaches its cutoff (`rt_alpha_ok`): a 64-layer, 512² R8 MASK ATLAS
+> (each masked file image's alpha, box-filtered at load, repeat-addressed) at the hit's UV from the pools; the record's
+> 4th offset carries the layer and the cutoff ÷ the colour's alpha (`rt::mask_code`) for LIT and DARK records. Opaque
+> geometry reports no candidates — no cost where there are no leaves. The records, pools and masks moved from the
+> lighting pass's group to the LIGHTS group (17–21), so the forward pass's and the haze's shadow rays read them too;
+> that group is made again when a pool grows. The atlas fallback for a scene with a masked caster is gone (rays
+> everywhere). **test:engine-leaves** (new): a 1 × 1 m checker leaf (MASK 0.5) under a wash — the floor under its
+> holes 226.4 (no leaf: 226.4), under its solid squares 116.0 = the opaque panel's shadow; traced shadows kept. The
+> opaque run is the old behaviour (every hole dark).
