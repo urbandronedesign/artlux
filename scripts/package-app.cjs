@@ -105,7 +105,11 @@ if (CHANNEL === 'dev') {
   config.artifactName = 'ArtLux-Dev-${version}-${arch}.${ext}';
   config.nsis = { ...base.nsis, shortcutName: 'ArtLux Dev', uninstallDisplayName: 'ArtLux Dev ${version}' };
   config.publish = null;
-  config.extraMetadata = { ...(base.extraMetadata ?? {}), name: 'artlux-dev' };
+  // productName INTO the packaged package.json, not only the builder config: Electron names userData after
+  // it (falling back to `name`). Measured 2026-11-30 — without it the profile landed in %APPDATA%\artlux-dev,
+  // while the installer's preflight path, scripts/watchdog-check.ps1 (it derives the folder from the exe
+  // name) and `npm run dev:isolated` all use %APPDATA%\ArtLux Dev.
+  config.extraMetadata = { ...(base.extraMetadata ?? {}), name: 'artlux-dev', productName: 'ArtLux Dev' };
   config.directories = { ...config.directories, output: 'release/dev' };
 }
 

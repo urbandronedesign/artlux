@@ -11527,6 +11527,9 @@ check(
       if (dev[k] === show[k] || dev[k] === cal[k]) bad.push(`dev ${k} equals a stable product's (${dev[k]})`);
     }
     if (dev.extraMetadata?.name === show.extraMetadata?.name) bad.push('dev shares the stable updater cache name');
+    // Electron names userData after the PACKAGED package.json's productName (else its `name`), not the builder
+    // config's — measured: without this the Dev profile went to %APPDATA%\artlux-dev, not "ArtLux Dev".
+    if (dev.extraMetadata?.productName !== dev.productName) bad.push(`dev packaged productName (${dev.extraMetadata?.productName}) must equal its productName (${dev.productName}) — it names the profile folder`);
     if (dev.publish !== null) bad.push(`dev must publish nothing (publish: null), got ${JSON.stringify(dev.publish)}`);
     // CRLF → LF: a Windows checkout (core.autocrlf) has CRLF, and these patterns are line-anchored.
     const ci = raw('.github/workflows/build.yml').replace(/\r\n/g, '\n');

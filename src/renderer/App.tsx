@@ -198,7 +198,10 @@ registerCoreWorkspace();
 
 // The native title bar shows the page title. index.html says "ARTLux" — right for the combined app; the
 // suite's two apps say which one this is, so a machine running one never leaves anyone guessing.
-if (__ARTLUX_APP__ !== 'suite') document.title = __ARTLUX_APP__ === 'show' ? 'ARTLux Show' : 'ARTLux Calibrator';
+// The dev line says so first (docs/BRANCHES.md): ArtLux Dev runs beside the stable app, and a window that
+// reads "ARTLux Show" there is exactly the confusion the separate app exists to prevent.
+if (__ARTLUX_CHANNEL__ === 'dev') document.title = 'ARTLux Dev';
+else if (__ARTLUX_APP__ !== 'suite') document.title = __ARTLUX_APP__ === 'show' ? 'ARTLux Show' : 'ARTLux Calibrator';
 
 // The DMX monitor's panel id — View ▸ DMX Monitor targets it by id now that dock tabs are
 // panels rather than the core-only DockTab enum.
