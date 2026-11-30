@@ -1620,7 +1620,7 @@ fn pt_path(w0: vec3<f32>, s0: Surf, c: u32, cnt: u32, px: vec2<f32>) -> vec3<f32
       l = l + thr * e;
       break;
     }
-    // A lit surface: its average colour, matte (R2-3: its own metalness and roughness).
+    // A lit surface: its average colour, its own metalness and roughness (R2-3).
     var hn = -d;
     if (rec.off.x != 0xffffffffu) {
       let t3 = rec.off.y + h.primitive_index * 3u;
@@ -1632,7 +1632,8 @@ fn pt_path(w0: vec3<f32>, s0: Surf, c: u32, cnt: u32, px: vec2<f32>) -> vec3<f32
       if (dot(hn, d) > 0.0) { hn = -hn; }
     }
     p = o + d * h.t;
-    s = Surf(rec.alb.rgb, hn, -d, 0.0, 1.0);
+    let rm = rec_rm(rec);
+    s = Surf(rec.alb.rgb, hn, -d, rm.y, max(rm.x, 0.0525));
     // Russian roulette past the second bounce: a dim path ends early, a kept one is weighted up.
     if (b >= 1u) {
       let q = clamp(max(thr.x, max(thr.y, thr.z)), 0.05, 0.95);
@@ -1647,6 +1648,7 @@ fn pt_path(w0: vec3<f32>, s0: Surf, c: u32, cnt: u32, px: vec2<f32>) -> vec3<f32
   let px = vec2<i32>(pos.xy);
   let e = textureLoad(gb2, px, 0);
   let dd = textureLoad(gdepth, px, 0);
+  let nk = max(u32(lights.pt.z), 1u);
   var col = e.rgb;
   if (e.a <= 0.5) {
     let uv = pos.xy / vec2<f32>(textureDimensions(gdepth));
@@ -1656,12 +1658,15 @@ fn pt_path(w0: vec3<f32>, s0: Surf, c: u32, cnt: u32, px: vec2<f32>) -> vec3<f32
     let g1 = textureLoad(gb1, px, 0);
     let s = Surf(g0.rgb, g1.xyz, normalize(cam.eye.xyz - w), g0.a, g1.w);
     let c = cluster_of(pos.xy, w);
-    col = e.rgb + pt_path(w, s, c, ccount[c], pos.xy);
-  }
+    // R2-3: lights.pt.z paths a pixel this pass (the engine sizes it to the frame time) — each its own random numbers.
+    var sum = vec3<f32>(0.0);
+    for (var k = 0u; k < nk; k = k + 1u) { sum = sum + pt_path(w, s, c, ccount[c], pos.xy + vec2<f32>(f32(k) * 8191.0, f32(k) * 5813.0)); }
+    col = e.rgb * f32(nk) + sum;
+  } else { col = col * f32(nk); }
   // The running sum (the sample count in .w): the first sample of a still view starts it again.
   let dims = textureDimensions(gdepth);
   let i = u32(px.y) * dims.x + u32(px.x);
-  var a = vec4<f32>(col, 1.0);
+  var a = vec4<f32>(col, f32(nk));
   if (lights.pt.x > 1.5) { a = pt_acc[i] + a; }
   pt_acc[i] = a;
   return lo(vec4<f32>(a.rgb / a.w, 1.0), vec3<f32>(0.5), vec3<f32>(0.0));
@@ -1722,6 +1727,13 @@ fn rt_screens(w: vec3<f32>, n: vec3<f32>, dist: f32) -> vec3<f32> {
   rayQueryProceed(&rq);
   if (rayQueryGetCommittedIntersection(&rq).kind != RAY_QUERY_INTERSECTION_NONE) { return vec3<f32>(0.0); }
   return le * (cs * cl * area / d2 * f32(ne) * 0.31830988);
+}
+// R2-3: a record's material — alb.w packs 1 + metalness·255·256 + roughness·255 (0: the old default, rough and matte).
+fn rec_rm(rec: RtInst) -> vec2<f32> {
+  if (rec.alb.w < 0.5) { return vec2<f32>(1.0, 0.0); }
+  let v = rec.alb.w - 1.0;
+  let m = floor(v / 256.0);
+  return vec2<f32>((v - m * 256.0) / 255.0, m / 255.0);
 }
 fn rt_vuv(i: u32) -> vec2<f32> { return vec2<f32>(rt_vtx[i * 8u + 6u], rt_vtx[i * 8u + 7u]); }
 const BOUNCE_MAX: f32 = 60.0;
@@ -1816,7 +1828,8 @@ fn rt_reflect(w: vec3<f32>, s: Surf, dist: f32) -> vec4<f32> {
     if (dot(nw, nw) > 1e-12) { hn = normalize(nw); }
     if (dot(hn, d) > 0.0) { hn = -hn; }
   }
-  let hs = Surf(rec.alb.rgb, hn, -d, 0.0, 1.0);
+  let rm = rec_rm(rec);
+  let hs = Surf(rec.alb.rgb, hn, -d, rm.y, max(rm.x, 0.0525));
   let p = o + d * hit.t;
   return vec4<f32>(env_light(hs) + bounce_light(p, hs), hit.t);
 }
@@ -1859,7 +1872,8 @@ fn rt_bounce(w: vec3<f32>, n: vec3<f32>, dist: f32) -> vec3<f32> {
     if (dot(nw, nw) > 1e-12) { hn = normalize(nw); }
     if (dot(hn, d) > 0.0) { hn = -hn; }   // the side the ray came from (a back face, a two-sided leaf)
   }
-  return bounce_light(o + d * h.t, Surf(rec.alb.rgb, hn, -d, 0.0, 1.0));
+  let rm = rec_rm(rec);
+  return bounce_light(o + d * h.t, Surf(rec.alb.rgb, hn, -d, rm.y, max(rm.x, 0.0525)));
 }
 fn rt_first_hit(o: vec3<f32>, d: vec3<f32>, tmax: f32) -> f32 {
   var rq: ray_query;
@@ -2033,6 +2047,10 @@ const KEY_PART_NAMES: [&str; KEY_PARTS] = ["the window's size", "the scene", "th
 const PHOTO_DELAY: Duration = Duration::from_millis(300);
 const PHOTO_SAMPLES: u32 = 1024;
 const PHOTO_BOUNCES: u32 = 3;
+/// R2-3: the frame time photo mode aims at (several paths a pixel a frame, up to PHOTO_K_MAX) — short enough that a move
+/// is answered within a frame or two.
+const PHOTO_FRAME: Duration = Duration::from_millis(30);
+const PHOTO_K_MAX: u32 = 16;
 /// R4-4: ARTLUX_VIEW3D_RR_SPEC_HIT=0 — Ray Reconstruction is not given the reflections' hit distance (an A / B).
 fn spec_hit_on() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
@@ -3169,6 +3187,9 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
     let mut photo: bool;
     let mut photo_was = false;
     let mut pt_n = 0u32;
+    // R2-3: paths a pixel per photo frame (steered by the frame time), and how many the frame just drawn took.
+    let mut pt_k = 1u32;
+    let mut pt_k_drawn: u32;
     let mut photo_at = std::time::Instant::now();
     let mut last_parts = [0u64; KEY_PARTS];
     let mut still_at = std::time::Instant::now();
@@ -3724,7 +3745,8 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
             eprintln!("artlux-engine: 3D view photo: ended after {pt_n} samples ({} changed)", if moved.is_empty() { "the look".to_string() } else { moved.join(", ") });
             tell_host(photo_msg("idle", 0));
         }
-        if !photo { pt_n = 0; }
+        if !photo { pt_n = 0; pt_k = 1; }
+        pt_k_drawn = pt_k;
         // R2-2: a save asked for draws a frame (the window's picture as it stands, the refined one in photo mode).
         let save_now = shared.lock().unwrap().save.take();
         if key == last_key && dlss_settle == 0 && !(photo && pt_n < PHOTO_SAMPLES) && save_now.is_none() && last_present.elapsed() < Duration::from_millis(250) { std::thread::sleep(Duration::from_millis(4)); continue; }
@@ -3912,8 +3934,8 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
             for (i, part) in house_v.chunks_exact(HOUSE_FLOATS).enumerate() {
                 let m: [f32; 16] = part[..16].try_into().expect("16 floats");
                 // R4-3: the housings' colours as the bounce sees them (MoverBodies' greys — near black).
-                if (i as u32) < n_house_box { r.geom(d, "@cube", 0, &cube.0, &cube.1, cube.2, &m, crate::rt::CASTS | crate::rt::SEEN, crate::rt::LIT, YOKE_COL, 0); }
-                else { r.geom(d, "@barrel", 0, &barrel.0, &barrel.1, barrel.2, &m, crate::rt::CASTS | crate::rt::SEEN, crate::rt::LIT, HEAD_COL, 0); }
+                if (i as u32) < n_house_box { r.geom(d, "@cube", 0, &cube.0, &cube.1, cube.2, &m, crate::rt::CASTS | crate::rt::SEEN, crate::rt::LIT, YOKE_COL, 0, 0.0); }
+                else { r.geom(d, "@barrel", 0, &barrel.0, &barrel.1, barrel.2, &m, crate::rt::CASTS | crate::rt::SEEN, crate::rt::LIT, HEAD_COL, 0, 0.0); }
             }
         }
         let houses = house_buf.as_ref().filter(|_| !house_v.is_empty()).map(|b| (b, n_house_box, n_house_head));
@@ -4067,7 +4089,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                 (rt_shadows && ris_on()) as u32 as f32, refl_frame as u32 as f32,
                 (rt_on && look.rendered && deferred_on() && match bounce_mode() { 0 => false, 2 => true, _ => rr_frame }) as u32 as f32, 0.0]));
             // R2: the sample this photo frame adds (1 starts the sums again) and the bounces a path takes.
-            gpu.queue.write_buffer(&light_buf, 64, &bytes(&[if photo { pt_n as f32 + 1.0 } else { 0.0 }, PHOTO_BOUNCES as f32, photo as u32 as f32, 0.0]));
+            gpu.queue.write_buffer(&light_buf, 64, &bytes(&[if photo { pt_n as f32 + 1.0 } else { 0.0 }, PHOTO_BOUNCES as f32, pt_k as f32, 0.0]));
             light_frame = light_frame.wrapping_add(1);
             gpu.queue.write_buffer(&shadow_buf, 0, &bytes(&slots));
             gpu.queue.write_buffer(&spot_buf, 0, &bytes(&v[..n.max(1) * crate::beams::SPOT_FLOATS]));
@@ -4206,7 +4228,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
         // a gizmo drag (E4b) is drawn moved by it (gizmo.rs Drag::matrix) until the committed scene arrives.
         // R1-2: this frame's placements are also the TLAS's (rt.rs) — the floor (Rendered draws it), each primitive, each screen.
         if let Some(r) = rtsc.as_mut() {
-            if look.rendered { r.geom(d, "@quad", 0, &quad.0, &quad.1, 6, &FLOOR_M, crate::rt::CASTS | crate::rt::SEEN, crate::rt::LIT, FLOOR_COL, 0); }
+            if look.rendered { r.geom(d, "@quad", 0, &quad.0, &quad.1, 6, &FLOOR_M, crate::rt::CASTS | crate::rt::SEEN, crate::rt::LIT, FLOOR_COL, 0, crate::rt::pack_rm(MAT_FLOOR[1], MAT_FLOOR[0])); }
         }
         // R4-3b: this frame's flat screens as area lights (EMITTER_FLOATS each), for the lighting pass's direct sampling.
         let mut emitters: Vec<f32> = Vec::new();
@@ -4240,7 +4262,9 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                                     None if p.unlit => (crate::rt::DARK, p.albedo, 0),
                                     None => (crate::rt::LIT, p.albedo, 0),
                                 };
-                                r.geom(d, path, pi, &p.vb, &p.ib, p.n, &world, if casts { crate::rt::CASTS | crate::rt::SEEN } else { crate::rt::SEEN }, kind, alb, layer);
+                                // R2-3: its metalness and roughness (the factors — the material's maps are the raster's).
+                                let rm = if kind == crate::rt::LIT { crate::rt::pack_rm(p.pbr[1], p.pbr[0]) } else { 0.0 };
+                                r.geom(d, path, pi, &p.vb, &p.ib, p.n, &world, if casts { crate::rt::CASTS | crate::rt::SEEN } else { crate::rt::SEEN }, kind, alb, layer, rm);
                             }
                             match src {
                                 None => {
@@ -4305,7 +4329,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                                 let p0 = [sm[12] - 0.5 * (sm[0] + sm[4]), sm[13] - 0.5 * (sm[1] + sm[5]), sm[14] - 0.5 * (sm[2] + sm[6])];
                                 emitters.extend_from_slice(&[p0[0], p0[1], p0[2], layer as f32, sm[0], sm[1], sm[2], 0.0, sm[4], sm[5], sm[6], 0.0, tint[0], tint[1], tint[2], 0.0]);
                             }
-                            r.geom(d, "@quad", 0, &quad.0, &quad.1, 6, &sm, crate::rt::CASTS | crate::rt::SEEN, if nee { crate::rt::SCREEN } else { crate::rt::PICTURE }, tint, layer);
+                            r.geom(d, "@quad", 0, &quad.0, &quad.1, 6, &sm, crate::rt::CASTS | crate::rt::SEEN, if nee { crate::rt::SCREEN } else { crate::rt::PICTURE }, tint, layer, 0.0);
                         }
                         // Unlit, like the editor's MeshBasicMaterial: content shows at the colour it is sent.
                         let has = gen.is_some();
@@ -5033,13 +5057,20 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
         gpu.queue.present(frame);   // wgpu 30: presenting is the queue's, after the submit
         // The window opens hidden (outputs.rs open_view): shown once it has a frame to show — never a white client.
         if !shown { shown = true; window.set_visible(true); }
+        // R2-3: the time since the last present — a photo frame's length, steering its paths a pixel.
+        let present_gap = last_present.elapsed();
         last_key = key; last_parts = key_parts; last_present = std::time::Instant::now();
         // R2: a photo frame added a sample; the frame after the last one resets DLSS's history (it saw none of them).
         if photo {
-            pt_n = pt_n.saturating_add(1);
+            // R2-3: the paths a pixel the next frame takes, steered to PHOTO_FRAME — a frame that left time to spare (the
+            // 60 Hz present waits on its own) takes one more, one past it one fewer; a move still ends it within a frame.
+            let took = present_gap;
+            if pt_n > 0 { if took < PHOTO_FRAME.mul_f32(0.8) && pt_k < PHOTO_K_MAX { pt_k += 1; } else if took > PHOTO_FRAME.mul_f32(1.2) && pt_k > 1 { pt_k -= 1; } }
+            let before = pt_n;
+            pt_n = pt_n.saturating_add(pt_k_drawn);
+            if before / 32 != pt_n / 32 && pt_n < PHOTO_SAMPLES { tell_host(photo_msg("refining", pt_n)); }
             // R2-2: the editor's progress line — every 32 samples, and when the cap is reached.
-            if pt_n % 32 == 0 && pt_n < PHOTO_SAMPLES { tell_host(photo_msg("refining", pt_n)); }
-            if pt_n == PHOTO_SAMPLES { tell_host(photo_msg("done", pt_n)); eprintln!("artlux-engine: 3D view photo: {PHOTO_SAMPLES} samples in {:.1} s ({}×{})", photo_at.elapsed().as_secs_f32(), rsize.0, rsize.1); }
+            if before < PHOTO_SAMPLES && pt_n >= PHOTO_SAMPLES { tell_host(photo_msg("done", pt_n)); eprintln!("artlux-engine: 3D view photo: {PHOTO_SAMPLES} samples in {:.1} s ({}×{})", photo_at.elapsed().as_secs_f32(), rsize.0, rsize.1); }
         }
         photo_was = photo;
         crate::prof::add("frame", frame_at.elapsed());

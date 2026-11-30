@@ -473,3 +473,16 @@ the existing scene tests (shadows, haze, gobos, projector/LED lights) re-based, 
 > up to 1024 samples; the PNG 1280 × 760, |Δ| 0.19 from the window; everything R2-1 checked. The panel itself, in the
 > packaged app: the switch and the button are there, and clicking the switch starts the engine refining (its log).
 > Next: R2-3 (several samples a presented frame — the 60 Hz cap; the hits' own metalness / roughness).
+
+> **R2-3 done (2026-11-30) — R2 DONE.** (1) **Several paths a pixel a frame:** `fs_path` traces `lights.pt.z` paths a
+> pixel a pass (each its own random numbers) and adds their COUNT to the sum; the engine steers the count (1…16) to a
+> ~30 ms frame — the gap between presents — so a move is still answered within a frame or two. **1024 samples: 1.3 s at
+> 1280 × 760 (was ~17), 2.2 s at 4K on the 100-head venue (was 17.1), 1.2 s on the thin rig.** (2) **The hits' own
+> material:** each record carries the primitive's roughness and metalness (`rt::pack_rm` into alb.w — 1 + m·255·256 +
+> r·255, exact in f32, a round-trip unit test; 0 keeps the old matte default; the stage floor its 0.8), decoded by
+> `rec_rm` wherever a ray lands — the paths, R4-4's reflections, R4-3's bounce. Seen: a mirror-metal box beside the
+> screen is a dark mirror in the mirror floor's reflection, as it is seen directly — matte it is a grey box in both
+> (the material factors only: a material's maps stay the raster's). test:engine-photo: the converged grain (0.45; one
+> sample alone ~13.8) and 1024 samples in under 4 s at its size (1.3). **Open after R2:** rendered videos of the 3D view
+> (the owner's later step); the beams through a photo (volumetric paths — the owner chose today's beams); the haze in a
+> reflection; alpha-masked leaves (R1-3b); the material's maps at a hit; R5 (DLSS 5) when the SDK is granted.

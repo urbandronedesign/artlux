@@ -9706,6 +9706,25 @@ check(
 );
 
 check(
+  'Photo mode draws several paths a pixel a frame, counted in the sum; a hit is shaded with its own metalness and roughness (R2-3)',
+  'R2-3 (plans/engine-r-pathtracing-dlss.md): a sample a presented frame capped photo mode at the 60 Hz present (1024 ' +
+  'samples in 17 s at 4K); fs_path now traces lights.pt.z paths a pixel a pass — steered to a ~30 ms frame, so a move is ' +
+  'still answered within a frame — and adds their COUNT to the sum’s .w (adding 1 for k paths would brighten the picture ' +
+  'k-fold): 1024 samples in 2.2 s at 4K on the 100-head venue. The records carry each hit’s roughness and metalness ' +
+  '(rt::pack_rm into alb.w, rec_rm in the shader, a round-trip unit test; 0 = the old matte default): a metal box is a ' +
+  'mirror in a reflection too, where every hit used to be matte.',
+  () => {
+    const problems = [];
+    const V = read('engine/artlux-engine/src/view3d.rs');
+    if (!/var a = vec4<f32>\(col, f32\(nk\)\);/.test(V) || !/col = e\.rgb \* f32\(nk\) \+ sum;/.test(V)) problems.push('fs_path no longer counts its paths a pixel in the running sum');
+    if (!/pt_k as f32, 0\.0\]\)\);/.test(V) || !/const PHOTO_FRAME: Duration/.test(V)) problems.push('photo mode no longer steers its paths a pixel to the frame time');
+    if ((V.match(/let rm = rec_rm\(rec\);/g) || []).length < 3) problems.push('a hit is no longer shaded with its own material in the bounce, the reflections and the paths');
+    if (!/crate::rt::pack_rm\(p\.pbr\[1\], p\.pbr\[0\]\)/.test(V)) problems.push('a venue primitive’s record no longer carries its roughness and metalness');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
   'Photo mode is the project’s switch, its progress reaches the panel, and Save still writes only where MAIN chose (R2-2)',
   'R2-2 (plans/engine-r-pathtracing-dlss.md): scene3D.refineStill (the 3D panel’s Refine when still, off by default — the ' +
   'owner: the picture visibly changes when refining starts) reaches the engine in the scene (refineStill) and turns photo ' +
@@ -9919,7 +9938,7 @@ check(
     if (!/RayDesc\(RAY_FLAG_TERMINATE_ON_FIRST_HIT, 1u, 0\.0, d - 0\.3, o, v \/ d\)/.test(V)) problems.push('the shadow ray no longer looks for casters only, stopping short of the light');
     // Every solid mesh casts — a screen and projected content too (the owner: "the beams go through the screens"); glass alone not.
     if (!/let casts = p\.alpha\.0 != 2;/.test(V)) problems.push('a screen or projected content no longer stops the light (rays)');
-    if (!/r\.geom\(d, "@quad", 0, &quad\.0, &quad\.1, 6, &sm, crate::rt::CASTS \| crate::rt::SEEN, if nee \{ crate::rt::SCREEN \} else \{ crate::rt::PICTURE \}, tint, layer\);/.test(V)) problems.push('a flat screen no longer stops the light (rays)');
+    if (!/r\.geom\(d, "@quad", 0, &quad\.0, &quad\.1, 6, &sm, crate::rt::CASTS \| crate::rt::SEEN, if nee \{ crate::rt::SCREEN \} else \{ crate::rt::PICTURE \}, tint, layer(, 0\.0)?\);/.test(V)) problems.push('a flat screen no longer stops the light (rays)');
     if (/if p\.unlit \|\| inst\.key\.0 >= 0 \|\| inst\.blend \{ continue; \}/.test(V) || !/if inst\.blend \{ continue; \}/.test(V) || !/if let \(ModelKind::Plane \{ \.\. \}, Some\(pg\)\) = \(&m\.kind, planes\.get\(&m\.id\)\)/.test(V)) problems.push('the atlas no longer draws screens and projected content as casters');
     if (!/\(look\.rendered, shadows_on, n > 0, rays_shadow, scene\.as_ref\(\)\)/.test(V)) problems.push('the atlas is drawn while rays shadow');
     // An alpha-MASKED caster keeps the atlas (a shadow ray has no any-hit alpha test yet — test:engine-faces).

@@ -44,6 +44,11 @@ pub const DARK: u32 = 3;
 /// R4-3b: a flat SCREEN whose light the lighting pass samples directly (view3d's emitter list, next-event estimation) —
 /// a bounce ray that hits it brings nothing back, or its light would be counted twice.
 pub const SCREEN: u32 = 4;
+/// R2-3: a material's roughness and metalness packed into one float of the record (alb.w) — 1 + metal·255·256 +
+/// rough·255, exact in f32; 0 means none given (the shader's default: rough 1, metal 0).
+pub fn pack_rm(rough: f32, metal: f32) -> f32 {
+    1.0 + (metal.clamp(0.0, 1.0) * 255.0).round() * 256.0 + (rough.clamp(0.0, 1.0) * 255.0).round()
+}
 /// R4-3: a GPU copy for the next build — source, its offset, destination, its offset, bytes.
 struct Copy { src: wgpu::Buffer, src_at: u64, dst: wgpu::Buffer, dst_at: u64, size: u64 }
 
@@ -138,7 +143,7 @@ impl RtScene {
     /// `albedo` (linear rgb: the average colour, or a picture's tint) and `layer` (R4-3b: its picture's emission atlas
     /// layer + 1, 0 for none) are what the bounce sees where a ray hits this placement.
     #[allow(clippy::too_many_arguments)]
-    pub fn geom(&mut self, d: &wgpu::Device, file: &str, index: usize, vb: &wgpu::Buffer, ib: &wgpu::Buffer, n_idx: u32, world: &[f32; 16], mask: u8, kind: u32, albedo: [f32; 3], layer: u32) {
+    pub fn geom(&mut self, d: &wgpu::Device, file: &str, index: usize, vb: &wgpu::Buffer, ib: &wgpu::Buffer, n_idx: u32, world: &[f32; 16], mask: u8, kind: u32, albedo: [f32; 3], layer: u32, rm: f32) {
         if n_idx < 3 { return; }
         let key = (file.to_string(), index);
         let (blas, vo, io) = match self.prims.get(&key) {
@@ -160,7 +165,7 @@ impl RtScene {
                 (b, vo, io)
             }
         };
-        self.list.push((blas, *world, mask, [vo, io, kind, layer], [albedo[0], albedo[1], albedo[2], 0.0]));
+        self.list.push((blas, *world, mask, [vo, io, kind, layer], [albedo[0], albedo[1], albedo[2], rm]));
     }
 
     /// A venue file is gone: its BLASes go with it.
@@ -189,4 +194,18 @@ impl RtScene {
     }
 
     pub fn instances(&self) -> usize { self.used }
+}
+
+#[cfg(test)]
+mod tests {
+    /// R2-3: the record's packed material decodes as the shader's rec_rm does (exact in f32; 0 stays "none").
+    #[test]
+    fn packed_material_round_trips() {
+        let dec = |w: f32| { let v = w - 1.0; let m = (v / 256.0).floor(); ((v - m * 256.0) / 255.0, m / 255.0) };
+        for &(r, m) in &[(0.0f32, 0.0f32), (1.0, 0.0), (0.8, 0.0), (0.1, 1.0), (0.5, 0.5), (1.0, 1.0)] {
+            let (rr, mm) = dec(super::pack_rm(r, m));
+            assert!((rr - r).abs() < 0.5 / 255.0 + 1e-6 && (mm - m).abs() < 0.5 / 255.0 + 1e-6, "{r} {m} → {rr} {mm}");
+        }
+        assert!(super::pack_rm(0.0, 0.0) >= 1.0, "a packed material is never the 'none' 0");
+    }
 }

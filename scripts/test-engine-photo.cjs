@@ -241,6 +241,7 @@ async function run(tag, extra, photo) {
     // The LAST end: the test sets the camera again once the venue loads (an earlier, short refinement ends there).
     const ends = [...lg.matchAll(/3D view photo: ended after (\d+) samples \(([^)]*)\)/g)];
     out.ended = ends.length ? ends[ends.length - 1][1] : undefined;
+    out.secs = +((lg.match(/3D view photo: \d+ samples in ([\d.]+) s/) || [])[1]);
     out.why = ends.length ? ends[ends.length - 1][2] : '';
     const f = (m) => m ? `wall ${m.wall.toFixed(1)}, pool ${m.pool.toFixed(1)}, grain ${m.grain.toFixed(2)}` : '-';
     if (photo) console.log(`   ${tag}: early ${f(out.early)}; late ${f(out.late)}; settled |Δ| ${out.settle.toFixed(2)}; refining ${out.started}, ended after ${out.ended} samples`);
@@ -269,7 +270,9 @@ async function run(tag, extra, photo) {
     note(!!ph.save?.ok && !!ph.savedImg && ph.savedImg.width === ph.lateImg.width && ph.savedImg.height === ph.lateImg.height,
       'Save still writes the window’s picture as a PNG at its size', ph.save?.ok ? `${ph.save.path} ${ph.savedImg?.width}×${ph.savedImg?.height}` : `${ph.save?.error ?? 'no answer'}`);
     if (ph.savedImg) { const ds = diff(ph.savedImg, ph.lateImg); note(ds < 3, '… and it is the refined picture', `mean |Δ| ${ds.toFixed(2)} from the window`); }
-    note(ph.late.grain < ph.early.grain * 0.6, 'it converges: the floor\'s grain falls as the samples add up', `grain ${ph.early.grain.toFixed(2)} → ${ph.late.grain.toFixed(2)}`);
+    // (One sample a frame, unaveraged, measured 13.8 — R2-1's mutant; R2-3 refines so fast the 0.9 s capture is settled.)
+    note(ph.late.grain < 0.7, 'it converges: the floor\'s grain is the settled picture\'s', `grain ${ph.early.grain.toFixed(2)} at 0.9 s, ${ph.late.grain.toFixed(2)} later (one sample alone: ~13.8)`);
+    note(Number.isFinite(ph.secs) && ph.secs < 4, 'R2-3: 1024 samples in a few seconds (several paths a pixel a frame)', `${ph.secs} s`);
     note(ph.settle < 0.5, 'and settles (the refined picture holds)', `mean |Δ| ${ph.settle.toFixed(2)}`);
     note(Math.abs(ph.late.pool / rt.rt.pool - 1) < 0.1, 'the pool lit directly is the real-time look\'s (the same lights, the same materials)', `${ph.late.pool.toFixed(1)} vs ${rt.rt.pool.toFixed(1)}`);
     note(ph.late.wall >= rt.rt.wall * 0.97, 'the wall gets at least the real-time single bounce (paths bounce more)', `${ph.late.wall.toFixed(1)} vs ${rt.rt.wall.toFixed(1)}`);
