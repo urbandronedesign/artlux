@@ -30,12 +30,6 @@ in a venue does not go stale:
 | ArtLux Calibrator — macOS (Apple Silicon) | [`ArtLux-Calibrator-arm64.dmg`](https://github.com/urbandronedesign/artlux/releases/latest/download/ArtLux-Calibrator-arm64.dmg) |
 | ArtLux Calibrator — Linux | [`ArtLux-Calibrator-x86_64.AppImage`](https://github.com/urbandronedesign/artlux/releases/latest/download/ArtLux-Calibrator-x86_64.AppImage) |
 
-**Trying the development version?** It is a separate app, **ArtLux Dev**, published on the
-[`dev-latest`](https://github.com/urbandronedesign/artlux/releases/tag/dev-latest) pre-release
-([Windows](https://github.com/urbandronedesign/artlux/releases/download/dev-latest/ArtLux-Dev-Setup-x64.exe)).
-It installs **beside** ArtLux, with its own settings, and updates only from newer development builds —
-your ArtLux, its settings and its updates are not touched. It is for trying what is coming, not for shows.
-
 **Which do you need?** Every machine that plays a show needs **ArtLux Show**; it also plays a
 calibrated rig, live or from a calibration file. Add **ArtLux Calibrator** on the machine you align
 projectors with, and on a show machine that recalibrates on a schedule. The two install side by side

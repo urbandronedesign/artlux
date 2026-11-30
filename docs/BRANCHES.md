@@ -9,8 +9,8 @@ PC without them stepping on each other, and where each one's builds come from.
 | What it is | The released app: browser render engine | The native Rust render engine (`engine/`), plus everything on `main` once merged in |
 | Platforms | Windows, macOS, Linux | Windows runs the native engine. macOS and Linux build and run, but on the browser engine, the same as stable (decided 2026-11-26) |
 | Installed as | **ArtLux** (+ ArtLux Calibrator) | **ArtLux Dev**, a separate app beside it |
-| Builds come from | a `v*` tag → a GitHub release | every push to the branch → the rolling `dev-latest` pre-release |
-| Version | `0.38.0`, `0.38.1`… | `<next minor>-dev.<build>`, e.g. `0.39.0-dev.412`, always above stable |
+| Builds come from | a `v*` tag → a public GitHub release | **built locally, never published** (it carries DLSS — see below). CI only checks that it still builds on all three OSes |
+| Updates | in-app, from `/releases/latest` | none: rebuild from the branch |
 | Use it for | shows | trying the engine. Not for shows |
 
 ---
@@ -82,42 +82,50 @@ Unchanged: [DEVELOPMENT.md → Release process](DEVELOPMENT.md#release-process).
 Show + ArtLux Calibrator on three OSes and publishes them. That release becomes `/releases/latest`, which
 every installed ArtLux updates from.
 
-### Dev — every push to `feat/e0-engine`
+### Dev — built locally, checked by CI, never published
+
+**Why nothing is published.** Dev builds ship NVIDIA's DLSS runtime (`nvngx_dlss*.dll`, from the NGX SDK).
+NVIDIA's RTX SDKs licence allows that inside an application, but public distribution comes with
+obligations: NVIDIA marks on the splash screen and the About box (with NVIDIA's written approval first),
+licence terms at least as protective as NVIDIA's, and no licence that would make the SDK freely
+redistributable. Until NVIDIA has agreed (owner, 2026-11-30), **dev builds stay on our own machines**.
+The repo is public, so that also rules out a GitHub pre-release *and* CI run artifacts: any signed-in
+GitHub user can download those.
+
+**Building ArtLux Dev** (in the dev folder, after the rebuild steps above):
+
+```bash
+node scripts/package-app.cjs show --channel=dev          # installer → release/dev/
+node scripts/package-app.cjs show --channel=dev --dir    # unpacked only, quicker
+```
+
+**What CI does with the dev line** (`.github/workflows/build.yml`): every push to `feat/e0-engine` (docs
+and plans excepted) packages ArtLux Dev on Windows, macOS and Linux **as a build check**. Nothing is
+uploaded or published. It builds without DLSS (`ARTLUX_NO_DLSS=1`: the two NVIDIA DLLs become optional in
+that run only), and a newer push cancels the check it supersedes. A tag build is never cancelled. The
+stable release path is unchanged.
+
+**ArtLux Dev is its own app** (`scripts/package-app.cjs --channel=dev`), so it installs **beside** the
+stable ArtLux instead of over it:
+
+- appId `…artlux.dev`, install folder `Program Files\ArtLux Dev`, profile `%APPDATA%\ArtLux Dev`
+  (its own prefs and single-instance lock), updater cache `artlux-dev`;
+- no update feed (`publish: null`). Help ▸ Check for updates says it is built locally;
+- its installer manages only its own names (`build/installer.nsh`): firewall rules "ArtLux Dev - …",
+  the watchdog task "ArtLux Dev Watchdog", and `%APPDATA%\ArtLux Dev\preflight.json`. Uninstalling it
+  leaves stable's rules and task alone;
+- it never hands a project to the stable Calibrator (`suiteHandoff.ts`), and the Launcher ignores it
+  (`classify()`).
 
 > **This machinery lives on the dev branch only:** the `--channel=dev` packaging, the dev path in
 > `build.yml`, the installer names and the guard. GitHub runs the `build.yml` of the branch that was
 > pushed, so `main` needs none of it, and the stable release pipeline stays untouched. It reaches `main`
-> when the engine does.
+> when the engine does. Only the Launcher's `classify()` is on `main`, because the Launcher is released
+> from there.
 
-Each push (docs and plans excepted) builds **ArtLux Dev** on Windows, macOS and Linux
-(`.github/workflows/build.yml`). The `dev-release` job then replaces one pre-release, tag `dev-latest`:
-
-- `.../releases/download/dev-latest/ArtLux-Dev-Setup-x64.exe`, `ArtLux-Dev-arm64.dmg`, `ArtLux-Dev-x86_64.AppImage`
-- whatever platforms built are published. A starved macOS runner does not hold back Windows;
-- a newer push cancels the build it supersedes;
-- the version is stamped in CI only, never committed: next minor after the newest stable tag, `-dev.<run>`.
-
-**What keeps it away from stable:**
-
-- It is a **pre-release, never latest**: stable updaters, the README and INSTALL links, and the Launcher
-  never see it.
-- Retention only retires `v*` tags, so it never retires `dev-latest`.
-- **ArtLux Dev is its own app** (`scripts/package-app.cjs --channel=dev`): appId `…artlux.dev`, install
-  folder `Program Files\ArtLux Dev`, profile `%APPDATA%\ArtLux Dev`, updater cache `artlux-dev`, and update
-  feed `dev.yml` on `dev-latest` (generic provider). It updates only from dev builds, and stable never
-  updates into it.
-- **Its installer manages only its own names** (`build/installer.nsh`): firewall rules "ArtLux Dev - …",
-  the watchdog task "ArtLux Dev Watchdog", and `%APPDATA%\ArtLux Dev\preflight.json`. Uninstalling it
-  leaves stable's rules and task alone.
-- It never hands a project to the stable Calibrator (`suiteHandoff.ts`). The Launcher ignores it
-  (`classify()`).
-
-`npm run verify:invariants` guards all of this. The stable products' identity must equal
-`package.json build`; dev must differ in every name; the release job must stay tag-only; `dev-latest` must
-stay `--prerelease --latest=false`.
-
-Package ArtLux Dev locally: `node scripts/package-app.cjs show --channel=dev [--dir]` → `release/dev/`.
-See the merged config without building: add `--config-only`.
+On the dev branch, `npm run verify:invariants` guards all of this. Stable's identity must equal
+`package.json build`; dev must differ in every name and publish nothing; the release job must stay
+tag-only; a dev-line run must not upload or publish; `ARTLUX_NO_DLSS` must be set for the dev line only.
 
 ---
 
@@ -131,13 +139,13 @@ cd ../artlux-dev
 git pull                        # dev is also pushed from other machines (the RTX PC)
 git merge origin/main
 npm run verify                  # then rebuild whatever the merge changed (table above)
-git push origin feat/e0-engine  # this push builds a new dev-latest
+git push origin feat/e0-engine  # this push runs the three-OS build check
 ```
 
 Where the two sides touch the same code (check these by hand after a merge):
 
 - **`plugins/ndi/*`**: main has one receiver per stream; dev lets the engine take over NDI.
-- **`package.json`**: dev's version stays `x.y.0-dev.0`; CI stamps the real one.
+- **`package.json`**: keep dev's own version (`…-engine.N`); main's release bumps conflict here.
 - **`scripts/verify-invariants.cjs`, `CHANGELOG.md`, the fixture library**: mostly mechanical.
 
 > **Claude sessions:** the deny rules in `.claude/settings.local.json` block every `git merge` and any

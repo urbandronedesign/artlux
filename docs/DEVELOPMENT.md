@@ -597,8 +597,8 @@ open source.
   build — use `artlux_output_*` rather than a `dgram` listener when checking output here.
 
 ## Release process
-This is the **stable** line (`main`). The dev line (`feat/e0-engine`) is built on every push into the
-rolling `dev-latest` pre-release as a separate app, ArtLux Dev — see [BRANCHES.md](BRANCHES.md).
+This is the **stable** line (`main`). The dev line (`feat/e0-engine`) is never released: it is built
+locally as a separate app, ArtLux Dev, and CI only checks it builds — see [BRANCHES.md](BRANCHES.md).
 
 A `v*` tag drives `.github/workflows/build.yml` (matrix: windows/macos/ubuntu) → per-OS installers +
 `latest*.yml` auto-update metadata → a published GitHub Release (`softprops/action-gh-release`).
