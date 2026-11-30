@@ -80,9 +80,9 @@ pub struct BeamLook { pub haze: f32, pub cones: bool, pub rendered: bool, pub se
     pub proj_beams: f32,
     /// scene3D.ledLights: the LED fixtures' light × this (D6a; 1 = beams::LED_PIXEL a pixel, 0 = they light nothing).
     pub led_lights: f32,
-    /// scene3D.upscaling (R3-4): 'dlaa' (absent), a Super Resolution mode, or 'off' — dlss::Mode::choose reads it.
+    /// scene3D.upscaling (R3-4): 'auto' (absent; R4-5), 'dlaa', a Super Resolution mode, or 'off' — dlss::Mode::choose reads it.
     pub upscaling: String }
-impl Default for BeamLook { fn default() -> Self { BeamLook { haze: 0.35, cones: true, rendered: false, selected: Default::default(), light_gain: 0.0, env: true, glow: 1.0, proj_beams: 1.0, led_lights: 1.0, upscaling: "dlaa".into() } } }
+impl Default for BeamLook { fn default() -> Self { BeamLook { haze: 0.35, cones: true, rendered: false, selected: Default::default(), light_gain: 0.0, env: true, glow: 1.0, proj_beams: 1.0, led_lights: 1.0, upscaling: "auto".into() } } }
 
 /// E4a+: WHAT A VENUE GLB WEARS, as the editor decided it (engineView.tsx `engineContent`, which reads
 /// the same precedence modelScreens.assignContentMaterials applies): a list of content sources, and for
@@ -166,7 +166,7 @@ impl Scene {
             glow: b["glow"].as_f64().unwrap_or(1.0).max(0.0) as f32,
             proj_beams: b["projBeams"].as_f64().unwrap_or(1.0).max(0.0) as f32,
             led_lights: b["ledLights"].as_f64().unwrap_or(1.0).max(0.0) as f32,
-            upscaling: b["upscaling"].as_str().unwrap_or("dlaa").to_string(),
+            upscaling: b["upscaling"].as_str().unwrap_or("auto").to_string(),
             selected: b["selected"].as_array().into_iter().flatten().filter_map(|x| x.as_str().map(str::to_string)).collect(),
         };
         let g = &v["grid"];
@@ -2333,7 +2333,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
     // logged once and the view keeps SMAA. Its output (the output size, writable), and frames to draw after a change so
     // its history converges while nothing moves (the view draws only on change).
     // R3-4: chosen each frame from the project (scene3D.upscaling), ARTLUX_VIEW3D_DLSS overriding it.
-    let mut dlss_mode = crate::dlss::Mode::choose("dlaa");
+    let mut dlss_mode = crate::dlss::Mode::choose("auto", (0, 0));
     let mut dlss: Option<crate::dlss::Dlss> = None;
     let mut dlss_failed = false;
     let mut dlss_out: Option<(wgpu::Texture, (u32, u32))> = None;
@@ -3170,7 +3170,8 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
         // performance | ultra) the smaller one NGX picks for the mode, upscaled to the output after the AO.
         let osize = (size.width * render_scale(), size.height * render_scale());
         let rendered_pre = scene.as_ref().is_some_and(|s| s.look.rendered) && !four;
-        dlss_mode = crate::dlss::Mode::choose(scene.as_ref().map_or("dlaa", |s| s.look.upscaling.as_str()));
+        // R4-5: 'auto' (the default) picks by the output's size — DLAA up to 1440p, Quality above.
+        dlss_mode = crate::dlss::Mode::choose(scene.as_ref().map_or("auto", |s| s.look.upscaling.as_str()), osize);
         if rendered_pre && deferred_on() && dlss_mode.is_some() && !dlss_failed && dlss.is_none() {
             match crate::dlss::Dlss::new(&gpu) {
                 Ok(x) => { eprintln!("artlux-engine: DLSS ready (NGX) — {}", dlss_mode.map_or("", |m| m.name())); dlss = Some(x); }

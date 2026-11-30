@@ -205,8 +205,9 @@ machine, not the project. If that screen is no longer connected, it opens at its
   look (only what is past white), 0 turns it off, higher spreads it further and to less bright things. The editor's
   viewport uses the same setting for its own bloom.
 - **Upscaling (sharpness against speed).** On an NVIDIA RTX graphics card the engine window smooths its edges with
-  DLSS. **Upscaling** (beside Glow) chooses how: **DLAA** draws at the window's full size — the sharpest, and the
-  default; **Quality**, **Balanced**, **Performance** and **Ultra performance** draw the scene smaller and let DLSS
+  DLSS. **Upscaling** (beside Glow) chooses how: **Auto**, the default, draws at full size up to a 1440p window and
+  switches to Quality above it (a 4K window), where full size would halve the frame rate; **DLAA** draws at the
+  window's full size — the sharpest; **Quality**, **Balanced**, **Performance** and **Ultra performance** draw the scene smaller and let DLSS
   rebuild the full picture — each faster and a little softer, for a 4K window or a big rig in haze; **Off** uses the
   plain edge smoothing. Without DLSS the window always uses the plain smoothing. On a card that traces rays, DLSS also
   **cleans the picture** (Ray Reconstruction): the soft shadow edges and the darkening where things meet come out

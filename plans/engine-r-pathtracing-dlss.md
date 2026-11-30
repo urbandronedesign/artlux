@@ -333,3 +333,13 @@ the existing scene tests (shadows, haze, gobos, projector/LED lights) re-based, 
 > went 26.5 → 9.0 — one 0/1 visibility a crossing a frame against the beams' resolve, whose neighbourhood clamp pulls an
 > all-dark neighbourhood's history to black. Rays in the beams come back only with a resolve that keeps a penumbra
 > (or a denoiser that sees the beams). Ray Reconstruction at DLAA size (6.2 ms at 4K) is the other half — R4-5.
+
+> **R4-5a done (2026-11-30, owner: "set the RR size first") — Upscaling 'Auto', the new default.** DLAA up to a
+> 2560 × 1440 output, Quality above (`dlss::Mode::resolve`, chosen per frame for the output's size; AUTO_DLAA_MAX_PX).
+> Ray Reconstruction at DLAA size costs with the output's pixels, and so does everything drawn before it. 4K orbit,
+> 100 MAC 250 over the 694 k venue, haze: **DLAA 17.9 ms → Auto (Quality, 2560×1345) 9.25 ms p50 / 12.8 p99** (RR
+> 6.2 → 3.2, beams 10.0 → 5.0; Balanced 7.3); at 1080p Auto stays DLAA (5.3 ms). The 4K still A/B (DLAA vs Auto) on
+> this 1080p screen: mean |Δ| 0.08 — the softness of 1440p-in-4K is for a real 4K screen to judge. At 1080p a Quality
+> frame would come from 720p, so the owner's DLAA default (2026-11-29) holds there. A project that saved a mode keeps it;
+> absent → Auto (panel, Simulator3D, the engine). Guarded (the R3-4 check). Still open in R4-5: the docs' full pass and
+> the measured table per mode.

@@ -23,6 +23,8 @@
 /// The quality the operator asked for (`ARTLUX_VIEW3D_DLSS`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode { Dlaa, Quality, Balanced, Performance, Ultra }
+/// R4-5: the largest output 'auto' draws at DLAA (2560 × 1440); past it, Quality.
+pub const AUTO_DLAA_MAX_PX: u64 = 2560 * 1440;
 
 impl Mode {
     /// A mode by name ('dlaa' | 'quality' | 'balanced' | 'performance' | 'ultra'); 'off' and anything else: none.
@@ -30,16 +32,25 @@ impl Mode {
         match s { "dlaa" => Some(Mode::Dlaa), "quality" => Some(Mode::Quality), "balanced" => Some(Mode::Balanced),
             "performance" => Some(Mode::Performance), "ultra" => Some(Mode::Ultra), _ => None }
     }
-    /// R3-4: ARTLUX_VIEW3D_DLSS when it is set (it overrides the project's scene3D.upscaling): Some(the mode, or none).
-    pub fn env_override() -> Option<Option<Mode>> {
-        static M: std::sync::OnceLock<Option<Option<Mode>>> = std::sync::OnceLock::new();
-        *M.get_or_init(|| std::env::var("ARTLUX_VIEW3D_DLSS").ok().map(|v| Mode::parse(&v)))
+    /// R3-4: ARTLUX_VIEW3D_DLSS when it is set (it overrides the project's scene3D.upscaling).
+    pub fn env_override() -> Option<&'static str> {
+        static M: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+        M.get_or_init(|| std::env::var("ARTLUX_VIEW3D_DLSS").ok()).as_deref()
     }
-    /// The project's choice (scene3D.upscaling, absent → DLAA) unless the environment overrides it — none without the
-    /// DLSS feature built in.
-    pub fn choose(project: &str) -> Option<Mode> {
+    /// R4-5 — 'auto', the default: DLAA up to AUTO_DLAA_MAX_PX of output, QUALITY above. Ray Reconstruction at DLAA size
+    /// costs with the output's pixels — and so does everything drawn before it (the lighting, the beams in haze): 4K,
+    /// 100 wide heads, frame 17.9 ms at DLAA (RR 6.2) against 9.2 at Quality (RR 3.2, the beams 10.0 → 5.0). Quality
+    /// draws a 4K output from ~1440p — never less than DLAA itself draws at the threshold; at 1080p a Quality frame would
+    /// come from 720p, so there DLAA stays (owner 2026-11-29: DLAA the 3D view's default).
+    pub fn resolve(name: &str, out: (u32, u32)) -> Option<Mode> {
+        if name == "auto" { return Some(if out.0 as u64 * out.1 as u64 > AUTO_DLAA_MAX_PX { Mode::Quality } else { Mode::Dlaa }); }
+        Mode::parse(name)
+    }
+    /// The project's choice (scene3D.upscaling, absent → 'auto') for an output of `out` pixels, unless the environment
+    /// overrides it — none without the DLSS feature built in.
+    pub fn choose(project: &str, out: (u32, u32)) -> Option<Mode> {
         if !cfg!(feature = "dlss") { return None; }
-        Mode::env_override().unwrap_or_else(|| Mode::parse(project))
+        Mode::resolve(Mode::env_override().unwrap_or(project), out)
     }
     pub fn from_env() -> Option<Mode> {
         static M: std::sync::OnceLock<Option<Mode>> = std::sync::OnceLock::new();
@@ -403,5 +414,21 @@ mod imp {
                 let _ = windows::Win32::Foundation::CloseHandle(self.event);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Mode;
+    /// R4-5: 'auto' is DLAA up to 2560 × 1440 of output and Quality past it; a named mode is itself.
+    #[test]
+    fn auto_is_dlaa_to_1440p_then_quality() {
+        assert_eq!(Mode::resolve("auto", (1920, 1080)), Some(Mode::Dlaa));
+        assert_eq!(Mode::resolve("auto", (2560, 1440)), Some(Mode::Dlaa));
+        assert_eq!(Mode::resolve("auto", (3840, 2018)), Some(Mode::Quality));
+        assert_eq!(Mode::resolve("auto", (3840, 2160)), Some(Mode::Quality));
+        assert_eq!(Mode::resolve("dlaa", (3840, 2160)), Some(Mode::Dlaa));
+        assert_eq!(Mode::resolve("performance", (1920, 1080)), Some(Mode::Performance));
+        assert_eq!(Mode::resolve("off", (3840, 2160)), None);
     }
 }

@@ -678,9 +678,10 @@ export const SceneLightingPanel: React.FC = () => {
       <Tooltip id="scene3d.upscaling">
         <div className="flex items-center justify-between gap-2 text-mini" {...help('scene3d.upscaling')}>
           <span className="text-fg-2">Upscaling</span>
-          <select value={scene3D.upscaling ?? 'dlaa'}
+          <select value={scene3D.upscaling ?? 'auto'}
             onChange={(e) => a.sceneConfig({ upscaling: e.target.value as NonNullable<typeof scene3D.upscaling> })}
             className="w-32 bg-surface-0 border border-line-1 rounded px-1.5 py-1 text-fg-1 text-micro focus:border-accent focus:outline-none">
+            <option value="auto">Auto</option>
             <option value="dlaa">DLAA (full size)</option>
             <option value="quality">Quality</option>
             <option value="balanced">Balanced</option>

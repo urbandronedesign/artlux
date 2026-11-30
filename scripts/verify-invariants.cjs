@@ -9669,9 +9669,13 @@ check(
     const D = read('engine/artlux-engine/src/dlss.rs');
     if (!/if scene_size != rsize \{ targets = None; defer = None; depth_gen \+= 1; scene_size = rsize; \}/.test(V)) problems.push('the scene\'s targets no longer follow the render size');
     if (!/post_out\.finish\(&gpu\.queue, &mut enc, &view, true, look\.glow\);/.test(V) || !/let out_size = osize;/.test(V)) problems.push('the upscaled frame is no longer finished at the output size');
-    if (!/dlss_mode = crate::dlss::Mode::choose\(scene\.as_ref\(\)\.map_or\("dlaa", \|s\| s\.look\.upscaling\.as_str\(\)\)\);/.test(V)) problems.push('the project\'s Upscaling no longer chooses the mode');
-    if (!/Mode::env_override\(\)\.unwrap_or_else\(\|\| Mode::parse\(project\)\)/.test(D)) problems.push('ARTLUX_VIEW3D_DLSS no longer overrides the project');
-    if (!/upscaling\?: 'off' \| 'dlaa' \| 'quality' \| 'balanced' \| 'performance' \| 'ultra';/.test(read('shared/protocol.ts'))) problems.push('scene3D.upscaling is gone from the protocol');
+    // R4-5: the mode is chosen for the OUTPUT's size ('auto', the default: DLAA to 1440p, Quality above).
+    if (!/dlss_mode = crate::dlss::Mode::choose\(scene\.as_ref\(\)\.map_or\("auto", \|s\| s\.look\.upscaling\.as_str\(\)\), osize\);/.test(V)) problems.push('the project\'s Upscaling no longer chooses the mode (for the output\'s size)');
+    if (!/Mode::resolve\(Mode::env_override\(\)\.unwrap_or\(project\), out\)/.test(D)) problems.push('ARTLUX_VIEW3D_DLSS no longer overrides the project');
+    if (!/upscaling\?: 'off' \| 'auto' \| 'dlaa' \| 'quality' \| 'balanced' \| 'performance' \| 'ultra';/.test(read('shared/protocol.ts'))) problems.push('scene3D.upscaling is gone from the protocol');
+    // R4-5: Auto is the default everywhere the absent value is read — the panel, the scene sent to the engine, the engine.
+    if (!/if name == "auto" \{ return Some\(if out\.0 as u64 \* out\.1 as u64 > AUTO_DLAA_MAX_PX \{ Mode::Quality \} else \{ Mode::Dlaa \}\); \}/.test(D) || !/pub const AUTO_DLAA_MAX_PX: u64 = 2560 \* 1440;/.test(D)) problems.push('Auto no longer means DLAA to 1440p, Quality above');
+    if (!/upscaling: scene3D\.upscaling \?\? 'auto',/.test(read('src/renderer/components/Simulator3D/Simulator3D.tsx')) || !/<select value=\{scene3D\.upscaling \?\? 'auto'\}/.test(read('src/renderer/contexts/panels/scene3d.tsx')) || !/upscaling: "auto"\.into\(\)/.test(V)) problems.push('a project without an Upscaling is no longer Auto everywhere');
     return problems.length ? problems.join('; ') : null;
   },
 );
