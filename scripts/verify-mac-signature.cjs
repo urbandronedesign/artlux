@@ -27,7 +27,10 @@ const releaseDir = path.join(__dirname, '..', 'release');
 // electron-builder emits release/mac-arm64/ArtLux.app (or release/mac/ for x64) — and, for the suite's
 // two products (scripts/package-app.cjs), the same under release/show/ and release/calibrator/. Every
 // .app found is checked: a release ships both, and either one being unopenable is a failed release.
-const roots = [releaseDir, path.join(releaseDir, 'show'), path.join(releaseDir, 'calibrator')].filter((r) => fs.existsSync(r));
+// …and release/dev/: ArtLux Dev (package-app.cjs --channel=dev, docs/BRANCHES.md) is held to the same
+// rule — an arm64 build with a broken signature does not open at all. Missing it here failed the dev line's
+// first macOS build check with "no .app found" after a successful package.
+const roots = [releaseDir, ...['show', 'calibrator', 'dev'].map((d) => path.join(releaseDir, d))].filter((r) => fs.existsSync(r));
 const apps = roots.flatMap((root) =>
   fs
     .readdirSync(root)
