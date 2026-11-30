@@ -36,7 +36,18 @@ the rest of the app is unaffected.
 ### 2. Receive an NDI stream onto a Surface
 1. Select a Surface → Inspector → **Content** → **NDI**.
 2. Pick a source from the dropdown (refresh ↻ to re-scan), or leave **First source**.
-3. The stream drives the surface (and any fixtures sampling it). One live NDI source at a time.
+3. The stream drives the surface (and any fixtures sampling it).
+
+### 2b. Different NDI streams on different layers
+Several NDI streams can play at once. On the timeline, right-click an empty part of a layer ▸ **NDI**,
+select the clip and pick its stream in the content inspector; put a second NDI clip on another layer and
+pick a different stream. Both play, stacked like any other layers — the top layer is in front. The same
+works across surfaces: each surface can watch its own stream.
+
+- Layers and surfaces that pick the **same** stream share one connection to it.
+- Each different stream is its own network connection and its own decode, so every extra stream costs
+  bandwidth and processor time. Prefer a few streams at the size you need over many full-HD ones.
+- A stream that is not on the network yet is retried every 2 s, so boot order does not matter.
 
 ### 3. Send a projector output as NDI
 1. Open **Outputs**, enable a surface on a display (so its projector window is live).
@@ -99,25 +110,27 @@ machines still compile the crate.)
   cargo feature; stubs otherwise. `recvFrame` downscales to a runtime cap (≤1280×720 default,
   raised to ≤1920×1080 via `setRecvCap` in Broadcast mode).
 - **Main** `plugins/ndi/src/ndiManager.ts` (`@artlux/plugin-ndi/main`): loads `ndi.node` (graceful if absent),
-  60 Hz receive poll, multi-instance send. **`ensureNdiOnPath()`** prepends the NDI runtime dir
+  one receiver **per stream** (keyed by the stream name; `recvOpen/recvClose/recvFrameOf`), one 60 Hz
+  poll that drains every receiver without blocking, multi-instance send. Connects go through one
+  long-lived `Finder` instead of a fresh 2 s discovery each time. An older `ndi.node` without the keyed
+  exports falls back to the single receiver (last stream asked for wins) and logs it once. **`ensureNdiOnPath()`** prepends the NDI runtime dir
   (`NDI_RUNTIME_DIR_V6` + known fallbacks) so the linked `Processing.NDI.Lib.x64.dll` is found before
   `require`. IPC: `NDI_AVAILABLE/LIST/CONFIGURE/FRAME` (receive) + `NDI_SEND_CONFIGURE/NDI_SEND_FRAME`.
-- **Receive (renderer)**: `plugins/ndi/src/ndiReceiver.ts` → `getNdiCanvas()`; wired into `surfaceMedia` as a
-  single-live source (`SourceType.NDI`, `SurfaceContent.ndiName`); Inspector content button.
+- **Receive (renderer)**: `plugins/ndi/src/ndiReceiver.ts` → `getNdiCanvas(name)`, one canvas per stream;
+  `ndiContentSource` refcounts consumers (surfaces, timeline clips) per stream name, so two layers on
+  different streams each get a receiver (`SourceType.NDI`, `SurfaceContent.ndiName`). NDI is therefore
+  not in the timeline's live-source conflict badge (Spout/Syphon still are).
 - **Send (renderer)**: per-output `ProjectorOutput.ndiSend`; the projector window's
   `ProjectorGL.captureRGBA()` reads back the warped result (≤720p, or ≤1080p in Broadcast; Y-flipped) → `sendNdiFrame` IPC →
   `ndiManager`. App reconciles senders (named `ArtLux — <surface>`); `before-quit` tears them down.
 
-### Known weakness — a failed receive is silent (not fixed, by decision 2026-09-14)
-`recvConnect` (`native/ndi/src/lib.rs`) does not reuse the finder that filled the picker. It opens a
-**new** `Finder` and waits 2 s (`find_sources`) for the name to reappear, and a late mDNS answer
-throws `ndi source not found`. `ndiManager.startRecv` only logs `[ndi] connect failed` in main: it
-does not retry and sends nothing back to the renderer. A connect that succeeds but gets no frames
-(VPN, firewall) looks exactly the same, because `recvFrame` just keeps returning `null`. From the
-operator's side, both show up as "No signal". Measured with a standalone probe against a phone sender:
-the first connect failed while the source was listed, the second connected, and 0 frames arrived with
-the VPN on. If this is ever hardened: keep one long-lived finder, retry the connect, and report
-*not found* vs *connected, no frames* to the source picker.
+### Known weakness — a receive that gets no frames is silent
+A connect now goes through one long-lived finder (a lookup, then at most a 300 ms wait; 1.5 s the very
+first time), and a source that is not there yet is retried every 2 s. What is still not reported back to
+the renderer is the difference between *not found yet* and *connected, but no frames* (VPN, firewall):
+`recvFrameOf` just keeps returning nothing, and both show up as "No signal". Measured with a standalone
+probe against a phone sender: 0 frames arrived with the VPN on. If this is ever hardened: report that
+state to the source picker.
 
 ### Packaging
 `win.extraResources` ships `native/ndi/ndi.node` (the committed Windows prebuilt) and the NDI Runtime

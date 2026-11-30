@@ -46,6 +46,31 @@ A HAP clip whose width or height is not a multiple of 4 (a 1080×1350 portrait, 
 When a picture or video loads onto a surface of another shape, the surface fits itself to the picture.
 The LEDs on it kept sampling the surface's **old** outline until something else moved, so they showed a
 different part of the picture than the preview. They now follow the fitted surface at once.
+## v0.38.0
+
+### A different NDI stream on each layer
+
+Several NDI streams can now play at once. Put an NDI clip on one timeline layer and another on a
+second layer, pick a different stream for each, and both play, stacked like any other layers. The same
+goes for surfaces: each can watch its own stream. Until now ArtLux had a single NDI receiver, so the
+last stream asked for replaced the others. Layers and surfaces that pick the same stream share one
+connection; every extra stream costs network bandwidth and processing time. Two overlapping NDI clips
+on different streams no longer get the conflict warning. See [NDI](docs/NDI.md).
+
+## v0.37.2
+
+### BeamZ Kratos LED tube
+
+New profile for the **BeamZ Kratos LED Tube** (RGBW battery tube, set of 8), with its seven DMX
+modes: 2, 4, 6, 11, 32, 64 and 128 channels. It is a different tube from the Zelos added in
+v0.37.1, whose modes are 4 to 160 channels. See [Fixture library](docs/FIXTURE-LIBRARY.md).
+
+## v0.37.1
+
+### BeamZ Zelos LED tube
+
+New profile for the **BeamZ Zelos** battery tube (also sold as a set of 8), with its ten DMX modes
+from 4 to 160 channels. One fixture is one tube. See [Fixture library](docs/FIXTURE-LIBRARY.md).
 
 ## v0.37.0
 

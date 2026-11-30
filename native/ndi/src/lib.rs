@@ -47,7 +47,18 @@ mod imp {
         rx: Receiver,
     }
     unsafe impl Send for Recv {}
-    static RECV: Mutex<Option<Recv>> = Mutex::new(None);
+    // ONE RECEIVER PER STREAM, keyed by an id the caller chooses (the plugin uses the stream name).
+    // This used to be a single `Option<Recv>`, so the whole app could watch ONE NDI stream: two timeline
+    // layers (or two surfaces) asking for different senders fought, and the most recent one won. The
+    // legacy recvConnect/recvDisconnect/recvFrame exports below still drive the receiver under id "".
+    static RECVS: Mutex<Option<HashMap<String, Recv>>> = Mutex::new(None);
+    const LEGACY_ID: &str = "";
+
+    // ONE LONG-LIVED FINDER for every connect. Each connect used to open a fresh Finder and block the
+    // main process for 2 s while it rediscovered the network — tolerable for one receiver, not for
+    // several retrying at once. A finder that stays up keeps its source list current, so a connect is
+    // normally a lookup; when the name is not there yet we wait briefly and let the caller retry.
+    static FINDER: Mutex<Option<Finder>> = Mutex::new(None);
 
     struct Send1 {
         _ndi: NDI,
@@ -82,38 +93,67 @@ mod imp {
         }
     }
 
-    pub fn recv_connect(name: String) -> napi::Result<()> {
-        let ndi = NDI::new().map_err(reason("ndi init"))?;
-        let finder = Finder::new(&ndi, &FinderOptions::builder().show_local_sources(true).build())
-            .map_err(reason("ndi find"))?;
-        let sources = finder
-            .find_sources(Duration::from_millis(2000))
-            .map_err(reason("ndi sources"))?;
-        let source = if name.is_empty() {
-            sources.into_iter().next()
-        } else {
-            sources.into_iter().find(|s| s.name == name)
+    fn find_source(name: &str) -> napi::Result<grafton_ndi::Source> {
+        let mut g = FINDER.lock().unwrap();
+        let fresh = g.is_none();
+        if fresh {
+            let ndi = NDI::new().map_err(reason("ndi init"))?;
+            let f = Finder::new(&ndi, &FinderOptions::builder().show_local_sources(true).build())
+                .map_err(reason("ndi find"))?;
+            *g = Some(f);
         }
-        .ok_or_else(|| napi::Error::from_reason("ndi source not found"))?;
+        let finder = g.as_ref().unwrap();
+        let pick = |srcs: Vec<grafton_ndi::Source>| {
+            if name.is_empty() {
+                srcs.into_iter().next()
+            } else {
+                srcs.into_iter().find(|s| s.name == name)
+            }
+        };
+        if let Some(s) = pick(finder.current_sources().map_err(reason("ndi sources"))?) {
+            return Ok(s);
+        }
+        // A brand-new finder has heard nothing yet: give mDNS a moment. After that, keep the wait short —
+        // this runs on the main process, and the caller retries every 2 s anyway.
+        let wait = if fresh { 1500 } else { 300 };
+        let _ = finder.wait_for_sources(Duration::from_millis(wait));
+        pick(finder.current_sources().map_err(reason("ndi sources"))?)
+            .ok_or_else(|| napi::Error::from_reason("ndi source not found"))
+    }
 
+    pub fn recv_open(id: String, name: String) -> napi::Result<()> {
+        let source = find_source(&name)?;
+        let ndi = NDI::new().map_err(reason("ndi init"))?;
         let opts = ReceiverOptions::builder(source)
             .color(ReceiverColorFormat::RGBX_RGBA)
             .bandwidth(ReceiverBandwidth::Highest)
             .build();
         let rx = Receiver::new(&ndi, &opts).map_err(reason("ndi recv"))?;
-        *RECV.lock().unwrap() = Some(Recv { _ndi: ndi, rx });
+        RECVS
+            .lock()
+            .unwrap()
+            .get_or_insert_with(HashMap::new)
+            .insert(id, Recv { _ndi: ndi, rx });
         Ok(())
     }
 
-    pub fn recv_disconnect() {
-        *RECV.lock().unwrap() = None;
+    pub fn recv_close(id: String) {
+        if let Some(map) = RECVS.lock().unwrap().as_mut() {
+            map.remove(&id);
+        }
     }
 
-    pub fn recv_frame() -> Option<NdiFrame> {
-        let mut g = RECV.lock().unwrap();
-        let st = g.as_mut()?;
-        // Short timeout so the 60 Hz poll never blocks the main process.
-        let video = st.rx.video().capture(Duration::from_millis(5)).ok()?;
+    pub fn recv_frame_of(id: String) -> Option<NdiFrame> {
+        let g = RECVS.lock().unwrap();
+        let st = g.as_ref()?.get(&id)?;
+        // ZERO-WAIT, DRAINED. With one receiver a 5 ms blocking capture per 16 ms poll was affordable;
+        // with N it is N×5 ms of a stalled main process. Take whatever is queued without waiting and keep
+        // only the newest, so a source faster than the poll never builds latency.
+        let mut last = None;
+        while let Ok(Some(f)) = st.rx.video().try_capture_ref(Duration::from_millis(0)) {
+            last = Some(f);
+        }
+        let video = last?;
         let sw = video.width() as u32;
         let sh = video.height() as u32;
         if sw == 0 || sh == 0 {
@@ -129,6 +169,19 @@ mod imp {
             src_width: sw,
             src_height: sh,
         })
+    }
+
+    // Legacy single-receiver API — the receiver under id "".
+    pub fn recv_connect(name: String) -> napi::Result<()> {
+        recv_open(LEGACY_ID.to_string(), name)
+    }
+
+    pub fn recv_disconnect() {
+        recv_close(LEGACY_ID.to_string())
+    }
+
+    pub fn recv_frame() -> Option<NdiFrame> {
+        recv_frame_of(LEGACY_ID.to_string())
     }
 
     pub fn send_create(id: String, name: String) -> napi::Result<()> {
@@ -224,6 +277,13 @@ mod imp {
     pub fn recv_frame() -> Option<NdiFrame> {
         None
     }
+    pub fn recv_open(_id: String, _name: String) -> napi::Result<()> {
+        Ok(())
+    }
+    pub fn recv_close(_id: String) {}
+    pub fn recv_frame_of(_id: String) -> Option<NdiFrame> {
+        None
+    }
     pub fn send_create(_id: String, _name: String) -> napi::Result<()> {
         Ok(())
     }
@@ -261,6 +321,18 @@ pub fn recv_disconnect() {
 #[napi]
 pub fn recv_frame() -> Option<NdiFrame> {
     imp::recv_frame()
+}
+#[napi]
+pub fn recv_open(id: String, name: String) -> napi::Result<()> {
+    imp::recv_open(id, name)
+}
+#[napi]
+pub fn recv_close(id: String) {
+    imp::recv_close(id)
+}
+#[napi]
+pub fn recv_frame_of(id: String) -> Option<NdiFrame> {
+    imp::recv_frame_of(id)
 }
 #[napi]
 pub fn send_create(id: String, name: String) -> napi::Result<()> {

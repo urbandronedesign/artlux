@@ -82,9 +82,10 @@ export const contentHelp: HelpEntry[] = [
     id: 'content.ndi',
     title: 'NDI',
     short: 'Receive an NDI network video stream.',
-    body: 'Pulls a video source published on the network over NDI onto this surface.',
+    body: 'Pulls a video source published on the network over NDI onto this surface. Each surface or '
+      + 'timeline layer can watch its own stream; ones that pick the same stream share one connection.',
     group: 'Content',
-    keywords: ['network', 'video', 'stream'],
+    keywords: ['network', 'video', 'stream', 'layer', 'multiple'],
   },
   {
     id: 'content.effect',

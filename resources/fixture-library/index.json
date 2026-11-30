@@ -2680,6 +2680,63 @@
   ]
  },
  {
+  "id": "beamz/kratos",
+  "manufacturer": "BeamZ",
+  "model": "Kratos LED Tube",
+  "aliases": [
+   "Kratos",
+   "BeamZ Kratos",
+   "BeamZ Pro Kratos",
+   "beamzkratos",
+   "Kratos LED Tube",
+   "Kratos LED Tube Set",
+   "150.658",
+   "150658"
+  ],
+  "categories": [
+   "Color Changer"
+  ],
+  "modes": [
+   {
+    "key": "2ch",
+    "name": "2CH (dimmer, CCT)",
+    "footprint": 2
+   },
+   {
+    "key": "4ch",
+    "name": "4CH (RGBW)",
+    "footprint": 4
+   },
+   {
+    "key": "6ch",
+    "name": "6CH (dimmer, strobe, RGBW)",
+    "footprint": 6
+   },
+   {
+    "key": "11ch",
+    "name": "11CH (effects)",
+    "footprint": 11
+   },
+   {
+    "key": "32ch",
+    "name": "32CH (8 sections)",
+    "footprint": 32
+   },
+   {
+    "key": "64ch",
+    "name": "64CH (16 sections)",
+    "footprint": 64
+   },
+   {
+    "key": "128ch",
+    "name": "128CH (32 sections)",
+    "footprint": 128
+   }
+  ],
+  "origin": "pdf",
+  "verified": false
+ },
+ {
   "id": "beamz/panther-7r",
   "manufacturer": "BeamZ",
   "model": "Panther 7R",
@@ -2723,6 +2780,79 @@
     "footprint": 6
    }
   ]
+ },
+ {
+  "id": "beamz/zelos",
+  "manufacturer": "BeamZ",
+  "model": "Zelos",
+  "aliases": [
+   "Zelos",
+   "BeamZ Zelos",
+   "beamzzelos",
+   "Zelos LED Tube",
+   "Zelos LED Tube Set",
+   "150.654",
+   "150.656",
+   "150654",
+   "150656"
+  ],
+  "categories": [
+   "Color Changer"
+  ],
+  "modes": [
+   {
+    "key": "4ch-a",
+    "name": "4CH A (CCT)",
+    "footprint": 4
+   },
+   {
+    "key": "4ch-b",
+    "name": "4CH B (hue)",
+    "footprint": 4
+   },
+   {
+    "key": "5ch",
+    "name": "5CH (RGB CW WW)",
+    "footprint": 5
+   },
+   {
+    "key": "6ch-a",
+    "name": "6CH A (hue + CCT)",
+    "footprint": 6
+   },
+   {
+    "key": "6ch-b",
+    "name": "6CH B (dimmer + RGB CW WW)",
+    "footprint": 6
+   },
+   {
+    "key": "7ch",
+    "name": "7CH (dimmer, strobe, RGB CW WW)",
+    "footprint": 7
+   },
+   {
+    "key": "12ch",
+    "name": "12CH (effects)",
+    "footprint": 12
+   },
+   {
+    "key": "40ch",
+    "name": "40CH (8 sections)",
+    "footprint": 40
+   },
+   {
+    "key": "80ch",
+    "name": "80CH (16 sections)",
+    "footprint": 80
+   },
+   {
+    "key": "160ch",
+    "name": "160CH (32 sections)",
+    "footprint": 160
+   }
+  ],
+  "origin": "pdf",
+  "verified": false
  },
  {
   "id": "big-dipper/lp001",

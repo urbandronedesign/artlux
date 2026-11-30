@@ -21,7 +21,11 @@ export function setupUpdater(getWindow: () => BrowserWindow | null): void {
   // keeping the access in here means they never trigger electron-updater at all.
   const { autoUpdater } = electronUpdater;
   const send = (e: UpdateEvent) => getWindow()?.webContents.send(IPC.UPDATE_EVENT, e);
-  const fail = (err: unknown) => send({ status: 'error', message: String((err as Error)?.message ?? err) });
+  // QUIET while the launch-time background check runs: nobody asked for it, so an error from it (offline,
+  // a rate-limited GitHub API) surfaced as a red toast on every launch — the 'error' listener sends
+  // whoever started the check, and the toast hides only checking/not-available.
+  let quiet = false;
+  const fail = (err: unknown) => { if (!quiet) send({ status: 'error', message: String((err as Error)?.message ?? err) }); };
 
   // In-place updates only apply to packaged, non-macOS builds.
   const supported = app.isPackaged && process.platform !== 'darwin';
@@ -39,11 +43,13 @@ export function setupUpdater(getWindow: () => BrowserWindow | null): void {
   ipcMain.on(IPC.UPDATE_CHECK, () => {
     if (!app.isPackaged) { send({ status: 'not-available' }); return; } // dev: no metadata
     if (!supported) { send({ status: 'manual', url: RELEASES_URL }); return; }
+    quiet = false;
     autoUpdater.checkForUpdates().catch(fail);
   });
 
   ipcMain.on(IPC.UPDATE_DOWNLOAD, () => {
     if (!supported) { shell.openExternal(RELEASES_URL); return; }
+    quiet = false;
     autoUpdater.downloadUpdate().catch(fail);
   });
 
@@ -55,6 +61,9 @@ export function setupUpdater(getWindow: () => BrowserWindow | null): void {
   // Quietly check shortly after launch; the renderer only surfaces a prompt if an
   // update is actually available.
   if (supported) {
-    setTimeout(() => autoUpdater.checkForUpdates().catch(() => { /* offline — ignore */ }), 4000);
+    setTimeout(() => {
+      quiet = true;
+      autoUpdater.checkForUpdates().catch(() => { /* offline — ignore */ }).finally(() => { quiet = false; });
+    }, 4000);
   }
 }
