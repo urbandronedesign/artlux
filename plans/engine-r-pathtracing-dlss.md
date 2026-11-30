@@ -318,3 +318,18 @@ the existing scene tests (shadows, haze, gobos, projector/LED lights) re-based, 
 > DLAA was 1.1). The haze is the per-pixel beams (Q2/V1): every pixel samples every wide cone it crosses, each sample a
 > shadow ray — shadows off it is still 12.8 ms (p99 37): the SAMPLING is the base, the rays the spikes; the venue mesh
 > changes nothing. R3's 3.6 ms frame was the thin-beam rig, so this was unmeasured, not a regression of R4.
+
+> **B1 done (2026-11-30, owner: "fix the beam") — each beam crossing met ONCE.** `cs_beams` walked its 24 cluster slices
+> and, in each, clipped every listed spot to the slice and sampled that piece: a wide cone seen along its length was
+> cone-tested and sampled (3 points, each a shadow ray) in every slice it crossed — with 100 overlapping heads ~a
+> thousand cone tests a pixel, nearly all repeats. Now the 8 × 8 workgroup ORs its tiles' 24-slice columns into a
+> bitmask in workgroup memory (one bit a light of MAX_LIGHTS, asserted) and each pixel meets each spot once over its
+> whole ray: one cone test, the crossing (one stretch — a cone is convex, the lens plane cuts its back nappe) sampled
+> once. New GPU marks split gpu.haze into `.grid` / `.beams` / `.resolve`. 4K orbit, 100 MAC 250 over the 694 k venue:
+> **gpu.haze.beams 10.0 ms p50, p99 19 (was 16, p99 150–180); gpu.frame 17.9 / 26.3 (was 24 / 156).** The picture is
+> the same: the still frame A/B mean |Δ| 0.17 (average 201.3 both); test:engine-haze's shadowed half 28.1 vs 26.5.
+> Of the 10 ms, the shadow rays are ~5 (shadows off: 4.9). **Tried and dropped — B2, one shadow ray a crossing picked
+> along it (RIS, as R4-2):** 6.3 ms and frame 13.6, but the edge where a box cuts a beam shattered and the shadowed haze
+> went 26.5 → 9.0 — one 0/1 visibility a crossing a frame against the beams' resolve, whose neighbourhood clamp pulls an
+> all-dark neighbourhood's history to black. Rays in the beams come back only with a resolve that keeps a penumbra
+> (or a denoiser that sees the beams). Ray Reconstruction at DLAA size (6.2 ms at 4K) is the other half — R4-5.

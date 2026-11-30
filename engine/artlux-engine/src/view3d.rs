@@ -1774,10 +1774,45 @@ fn omni_glow(sp: Spot, o: vec3<f32>, r: vec3<f32>, a: f32, b: f32) -> vec3<f32> 
   let h = sqrt(h2);
   return sp.color.rgb * ((atan((hi - t0) / h) - atan((lo - t0) / h)) / h) * exp(-vol.z.w * max(t0, 0.0));
 }
-@compute @workgroup_size(8, 8, 1) fn cs_beams(@builtin(global_invocation_id) g: vec3<u32>) {
+// B1 (plans/engine-r-pathtracing-dlss.md, after R4-2) — EACH CROSSING ONCE. The beams used to walk the pixel's 24
+// cluster slices and, in each, clip every listed spot to the slice and sample that piece: a wide cone seen along its
+// length was tested and sampled in every slice it crossed (each sample a shadow ray) and, with 100 overlapping heads,
+// every pixel ran ~a thousand cone tests, nearly all repeats (4K, 100 wide heads: 16 ms, spikes past 150 ms). Now the
+// workgroup first gathers the UNION of what its tiles' columns list — a bitmask over the light budget, in workgroup
+// memory — and each pixel meets each of those spots once, over its whole ray to the surface: one cone test, and the
+// crossing (ONE stretch: a cone is convex, the lens plane cuts its back nappe) sampled once, whole. The union is a
+// superset for a given pixel; a spot its ray misses costs one cone test and adds nothing.
+const MASK_WORDS: u32 = 32u;   // beams::MAX_LIGHTS / 32 (asserted beside the pipeline)
+var<workgroup> wmask: array<atomic<u32>, 32>;
+@compute @workgroup_size(8, 8, 1) fn cs_beams(@builtin(global_invocation_id) g: vec3<u32>, @builtin(workgroup_id) wg: vec3<u32>,
+    @builtin(local_invocation_index) li: u32) {
   let size = vec2<u32>(u32(vol.k.y), u32(vol.k.z));
+  if (vol.k2.z < 0.5) {
+    if (g.x < size.x && g.y < size.y) { textureStore(beam_out, vec2<i32>(g.xy), vec4<f32>(0.0)); }
+    return;
+  }
+  // The union of the columns of the (at most 2 × 2) tiles this workgroup's 8 × 8 pixels fall in.
+  if (li < MASK_WORDS) { atomicStore(&wmask[li], 0u); }
+  workgroupBarrier();
+  let p0 = vec2<f32>(wg.xy * 8u);
+  let p1 = min(p0 + 7.5, vec2<f32>(size) - 0.5);
+  let t0x = min(u32(p0.x / gclu.dim.x * f32(CX)), CX - 1u);
+  let t1x = min(u32(p1.x / gclu.dim.x * f32(CX)), CX - 1u);
+  let t0y = min(u32(p0.y / gclu.dim.y * f32(CY)), CY - 1u);
+  let t1y = min(u32(p1.y / gclu.dim.y * f32(CY)), CY - 1u);
+  let ntx = t1x - t0x + 1u;
+  let ntiles = ntx * (t1y - t0y + 1u);
+  for (var q = li; q < ntiles * CZ; q = q + 64u) {
+    let tile = q % ntiles;
+    let c = ((q / ntiles) * CY + t0y + tile / ntx) * CX + t0x + tile % ntx;
+    let n = min(gccount[c], CMAX);
+    for (var i = 0u; i < n; i = i + 1u) {
+      let k = gcidx[c * CMAX + i];
+      atomicOr(&wmask[k >> 5u], 1u << (k & 31u));
+    }
+  }
+  workgroupBarrier();
   if (g.x >= size.x || g.y >= size.y) { return; }
-  if (vol.k2.z < 0.5) { textureStore(beam_out, vec2<i32>(g.xy), vec4<f32>(0.0)); return; }
   g_rays = 1.0;
   let px = vec2<f32>(g.xy) + 0.5;
   let f = px / vol.k.yz;
@@ -1786,22 +1821,18 @@ fn omni_glow(sp: Spot, o: vec3<f32>, r: vec3<f32>, a: f32, b: f32) -> vec3<f32> 
   let r = ray / rl;
   let o = vol.eye.xyz;
   let zs = min(vol.k2.x / (textureLoad(bdepth, vec2<i32>(g.xy), 0) + vol.k.w), 200.0);   // the surface's view depth (sky: 200 m)
+  let tz = zs * rl;
   let nn = max(vol.k2.w, 1.0);
   let jit = fract(ign(px) + vol.k2.y * 0.6180340);
-  let tx = min(u32(px.x / gclu.dim.x * f32(CX)), CX - 1u);
-  let ty = min(u32(px.y / gclu.dim.y * f32(CY)), CY - 1u);
   var sum = vec3<f32>(0.0);
-  for (var s = 0u; s < CZ; s = s + 1u) {
-    let z0 = select(gclu.zi.x * exp(gclu.zi.z * f32(s) / f32(CZ)), 0.0, s == 0u);
-    if (z0 >= zs) { break; }
-    let z1 = min(gclu.zi.x * exp(gclu.zi.z * f32(s + 1u) / f32(CZ)), zs);
-    let c = (s * CY + ty) * CX + tx;
-    let n = min(gccount[c], CMAX);
-    for (var i = 0u; i < n; i = i + 1u) {
-      let k = gcidx[c * CMAX + i];
+  for (var wi = 0u; wi < MASK_WORDS; wi = wi + 1u) {
+    var bits = atomicLoad(&wmask[wi]);
+    while (bits != 0u) {
+      let k = wi * 32u + firstTrailingBit(bits);
+      bits = bits & (bits - 1u);
       let sp = spots[k];
-      if (sp.cone.x < -1.0) { sum = sum + omni_glow(sp, o, r, z0 * rl, z1 * rl); continue; }
-      let span = cone_span(sp, o, r, z0 * rl, z1 * rl);
+      if (sp.cone.x < -1.0) { sum = sum + omni_glow(sp, o, r, 0.0, tz); continue; }
+      let span = cone_span(sp, o, r, 0.0, tz);
       if (span.x >= span.y) { continue; }
       // V1 — EQUIANGULAR sampling (Kulla & Fajardo 2012): the points spread evenly in the ANGLE seen from the lens, so
       // they crowd where the light does — near the lens, where the haze glows hardest. Spread evenly along the ray
@@ -1814,7 +1845,7 @@ fn omni_glow(sp: Spot, o: vec3<f32>, r: vec3<f32>, a: f32, b: f32) -> vec3<f32> 
         let th = mix(ta, tb, (j + jit) / nn);
         let t = t0 + hh * tan(th);
         let w_t = (tb - ta) * (hh * hh + (t - t0) * (t - t0)) / (hh * nn);   // 1 / (pdf · n)
-        g_px = px + vec2<f32>(j * 37.0, f32(s) * 11.0);   // Q3: each sample its own point of the lens
+        g_px = px + vec2<f32>(j * 37.0, f32(k) * 11.0);   // Q3: each sample its own point of the lens
         sum = sum + spot_air(k, o + r * t) * (w_t * exp(-vol.z.w * t));
       }
     }
@@ -2676,6 +2707,8 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
         let pl = d.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: None, bind_group_layouts: &[Some(&vs_layout), None, None, Some(&light_layout)], immediate_size: 0 });
         d.create_compute_pipeline(&wgpu::ComputePipelineDescriptor { label: Some("haze scatter"), layout: Some(&pl), module: &m, entry_point: Some("cs_scatter"), compilation_options: Default::default(), cache: None })
     };
+    // B1: cs_beams gathers its spots as a bitmask of MASK_WORDS (32) words — one bit a light of the budget.
+    const _: () = assert!(crate::beams::MAX_LIGHTS == 32 * 32, "cs_beams' MASK_WORDS no longer covers MAX_LIGHTS");
     let vol_beams_pipe = {
         let m = d.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("haze beams"), source: wgpu::ShaderSource::Wgsl(volume_wgsl(rt_on).into()) });
         let pl = d.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: None, bind_group_layouts: &[Some(&vb_layout), None, None, Some(&light_layout)], immediate_size: 0 });
@@ -4091,6 +4124,8 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                         cp.set_bind_group(3, &light_bind, &[]);
                         cp.dispatch_workgroups(VOL_X.div_ceil(8), VOL_Y.div_ceil(8), VOL_Z);
                     }
+                    // B1: the haze's stages timed apart (ARTLUX_ENGINE_STATS=1) — gpu.haze is what is left after them (the apply).
+                    if let Some(t) = gt.as_mut() { t.mark(&mut enc, "gpu.haze.grid"); }
                     if beam_tex.as_ref().is_none_or(|b| b.1 != rsize) {
                         beam_tex = Some((d.create_texture(&wgpu::TextureDescriptor { label: Some("haze beams"), size: wgpu::Extent3d { width: rsize.0, height: rsize.1, depth_or_array_layers: 1 },
                             mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format: wgpu::TextureFormat::Rgba16Float,
@@ -4116,6 +4151,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                         cp.set_bind_group(3, &light_bind, &[]);
                         cp.dispatch_workgroups(rsize.0.div_ceil(8), rsize.1.div_ceil(8), 1);
                     }
+                    if let Some(t) = gt.as_mut() { t.mark(&mut enc, "gpu.haze.beams"); }
                     // Q2b: resolved over frames (history from the other texture, moved by this frame's motion vectors).
                     let acc = beam_acc.as_ref().expect("made above");
                     let (wr, rd) = (haze_frame as usize % 2, 1 - haze_frame as usize % 2);
@@ -4148,6 +4184,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                         cp.set_bind_group(0, &vi_bind, &[]);
                         cp.dispatch_workgroups(VOL_X.div_ceil(8), VOL_Y.div_ceil(8), 1);
                     }
+                    if let Some(t) = gt.as_mut() { t.mark(&mut enc, "gpu.haze.resolve"); }
                     let va_bind = d.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("haze apply"), layout: &va_layout, entries: &[
                         wgpu::BindGroupEntry { binding: 0, resource: vol_buf.as_entire_binding() }, wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&vol_integ) },
                         wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::Sampler(&vol_samp) }, wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::TextureView(&df.depth) },

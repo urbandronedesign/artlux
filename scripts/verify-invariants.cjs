@@ -9646,7 +9646,7 @@ check(
     if (!/if \(vol\.k2\.z > 0\.5\) \{ continue; \}/.test(V) || !/fn cs_beams\(/.test(V)) problems.push('the heads\' beams are no longer traced per pixel (Q2)');
     // V1: the glow at a lens is the haze's — equiangular samples (they crowd where the light does), and the LED lights'
     // glow in closed form per pixel — not the bloom's (it washed the frame out).
-    if (!/let t = t0 \+ hh \* tan\(th\);/.test(V) || !/sum = sum \+ omni_glow\(sp, o, r, z0 \* rl, z1 \* rl\);/.test(V)) problems.push('the lights\' glow in the haze is no longer volumetric (equiangular beams, closed-form LED glow) (V1)');
+    if (!/let t = t0 \+ hh \* tan\(th\);/.test(V) || !/sum = sum \+ omni_glow\(sp, o, r, 0\.0, tz\);/.test(V)) problems.push('the lights\' glow in the haze is no longer volumetric (equiangular beams, closed-form LED glow) (V1)');
     if (!/cp\.set_pipeline\(&ba_pipe\);/.test(V) || !/let bt = &acc\[wr\];/.test(V)) problems.push('the per-pixel beams are no longer resolved over frames before DLAA (Q2b)');
     if (!/rt_visible\(w \+ n \* 0\.02, sp\.pos\.xyz \+ \(u \* cos\(ph\) \+ v \* sin\(ph\)\) \* \(lr \* sqrt\(xi\.x\)\)\)/.test(V)) problems.push('the shadow rays no longer aim at the lens\'s disc (Q3)');
     if (!/if \(lights\.q\.w > 0\.5\) \{ ao = rt_ao\(w, nrm, length\(cam\.eye\.xyz - w\)\); \}/.test(V)) problems.push('the AO is no longer traced in the lighting pass (Q4)');
@@ -9672,6 +9672,27 @@ check(
     if (!/dlss_mode = crate::dlss::Mode::choose\(scene\.as_ref\(\)\.map_or\("dlaa", \|s\| s\.look\.upscaling\.as_str\(\)\)\);/.test(V)) problems.push('the project\'s Upscaling no longer chooses the mode');
     if (!/Mode::env_override\(\)\.unwrap_or_else\(\|\| Mode::parse\(project\)\)/.test(D)) problems.push('ARTLUX_VIEW3D_DLSS no longer overrides the project');
     if (!/upscaling\?: 'off' \| 'dlaa' \| 'quality' \| 'balanced' \| 'performance' \| 'ultra';/.test(read('shared/protocol.ts'))) problems.push('scene3D.upscaling is gone from the protocol');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
+  'The haze’s beams meet each crossing ONCE: the workgroup’s union of spots, the whole ray, no per-slice sampling (B1)',
+  'B1 (plans/engine-r-pathtracing-dlss.md, after R4-2): cs_beams used to walk its 24 cluster slices and clip and sample every ' +
+  'listed spot in each — a wide cone seen along its length was tested and sampled in every slice it crossed, each sample a ' +
+  'shadow ray: 4K, 100 wide heads, gpu.haze 16 ms p50 with spikes of 150–180 ms. The workgroup now ORs its tiles’ columns ' +
+  'into a bitmask (one bit a light of MAX_LIGHTS — asserted) and each pixel meets each spot once over its whole ray: ' +
+  'beams 10.0 ms, p99 19; the frame the same (still A/B mean |Δ| 0.17; test:engine-haze’s shadowed half 28.1 vs 26.5). ' +
+  'Tried and DROPPED: one shadow ray a crossing picked along it (RIS) — 6.3 ms, but the box-cut edge of a beam shattered ' +
+  'and the shadowed haze went 26.5 → 9.0 (one 0/1 sample a crossing against the resolve’s neighbourhood clamp).',
+  () => {
+    const problems = [];
+    const V = read('engine/artlux-engine/src/view3d.rs');
+    const vol = (V.split('const VOLUME_WGSL: &str = r#"')[1] || '').split('"#;')[0];
+    if (!/var<workgroup> wmask: array<atomic<u32>, 32>;/.test(vol) || !/atomicOr\(&wmask\[k >> 5u\], 1u << \(k & 31u\)\);/.test(vol)) problems.push('cs_beams no longer gathers its workgroup’s spots as a bitmask');
+    if (!/let span = cone_span\(sp, o, r, 0\.0, tz\);/.test(vol)) problems.push('a crossing is no longer met once over the whole ray');
+    if (/cone_span\(sp, o, r, z0 \* rl, z1 \* rl\)/.test(vol)) problems.push('the beams sample a crossing per cluster slice again');
+    if (!/assert!\(crate::beams::MAX_LIGHTS == 32 \* 32/.test(V)) problems.push('the bitmask’s size is no longer held to MAX_LIGHTS');
     return problems.length ? problems.join('; ') : null;
   },
 );
