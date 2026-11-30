@@ -303,8 +303,10 @@ export const scene3dHelp: HelpEntry[] = [
       + 'DLAA draws the scene at the window\u2019s full size and smooths it with DLSS \u2014 the sharpest. Quality, '
       + 'Balanced, Performance and Ultra performance draw the scene smaller and let DLSS rebuild the full picture: each '
       + 'step is faster and a little softer \u2014 use them for a 4K window or a big rig in haze. Off uses the plain '
-      + 'edge smoothing (SMAA). On a computer without DLSS the window always uses SMAA. On a card that traces rays DLSS also '
-      + 'cleans the grain from the soft shadows and the contact darkening (Ray Reconstruction). It changes the PREVIEW only.',
+      + 'edge smoothing (SMAA) and turns off the traced light (bounces, screens lighting the room, reflections); it is '
+      + 'NOT the fast choice \u2014 without DLSS a big rig in haze is slower than on Auto. On a computer without DLSS the '
+      + 'window always uses SMAA. On a card that traces rays DLSS also cleans the grain from the soft shadows and the '
+      + 'contact darkening (Ray Reconstruction). It changes the PREVIEW only.',
     group: '3D Scene',
     keywords: ['dlss', 'dlaa', 'auto', 'upscaling', 'antialiasing', 'performance', 'resolution', 'nvidia', 'rtx', 'smaa'],
   },

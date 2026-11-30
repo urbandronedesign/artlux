@@ -204,26 +204,36 @@ machine, not the project. If that screen is no longer connected, it opens at its
   as strong as the haze is. **Glow** (beside Haze) adds the glare a camera sees on very bright things: 1 is the standard
   look (only what is past white), 0 turns it off, higher spreads it further and to less bright things. The editor's
   viewport uses the same setting for its own bloom.
-- **Upscaling (sharpness against speed).** On an NVIDIA RTX graphics card the engine window smooths its edges with
-  DLSS. **Upscaling** (beside Glow) chooses how: **Auto**, the default, draws at full size up to a 1440p window and
-  switches to Quality above it (a 4K window), where full size would halve the frame rate; **DLAA** draws at the
-  window's full size — the sharpest; **Quality**, **Balanced**, **Performance** and **Ultra performance** draw the scene smaller and let DLSS
-  rebuild the full picture — each faster and a little softer, for a 4K window or a big rig in haze; **Off** uses the
-  plain edge smoothing. Without DLSS the window always uses the plain smoothing. On a card that traces rays, DLSS also
-  **cleans the picture** (Ray Reconstruction): the soft shadow edges and the darkening where things meet come out
-  smooth instead of grainy, in every Upscaling choice but Off.
-- **Light bounces.** On a card that traces rays (with any Upscaling choice but Off), light that lands on a surface is
-  thrown on to what faces it: a pool on a pale floor lights the wall beside it, in the floor's colour — a red floor
-  throws red. Pale surfaces bounce the most; Rendered's own dark stage floor bounces almost nothing.
-- **Screens light the room.** On the same cards, a screen showing a picture throws that picture's light on to what
-  faces it: an LED wall that is red on the left and green on the right lights the floor in front of it red on the left
-  and green on the right, and brighter the closer it is. A mesh wearing content lights the room too; projected content
-  throws its picture's average colour. An unlit model with no content (a baked venue) throws nothing.
-- **Glossy surfaces reflect the room.** On the same cards, a shiny surface — a polished floor, metal truss, a glossy
-  set piece — shows what is in front of it: the screens' pictures, lit objects, the heads' bodies. The shinier the
-  material, the sharper the reflection; a satin finish blurs it, and a matte one (roughness from about 0.75 up) keeps
-  only the soft room reflection it always had. The beams in the haze are not reflected yet. Rendered's own stage floor
-  is matte, so the reflections show on a venue's own glossy materials.
+- **Upscaling (sharpness against speed).** On an NVIDIA RTX graphics card the engine window draws with DLSS.
+  **Upscaling** (beside Glow) chooses how:
+  - **Auto** — the default. Full size up to a 1440p window; above it (a 4K window) Quality, where full size would cost
+    twice the time. Leave it here unless the window is slow or you need the last bit of sharpness.
+  - **DLAA** — always full size: the sharpest, and the slowest on a 4K window.
+  - **Quality**, **Balanced**, **Performance**, **Ultra performance** — the scene drawn smaller and rebuilt to the full
+    window by DLSS: each step faster and a little softer. Reach for them when a 4K window with a big rig in haze is
+    not smooth.
+  - **Off** — plain edge smoothing, and none of the traced light below. It is **not** the fast choice: without DLSS the
+    beams in the haze need more samples, so a big rig in haze is slower on Off than on Auto. Without DLSS (another
+    graphics card) the window always works this way.
+
+  As a guide, with a hundred wide heads in haze on a 4K window: Auto takes about half the time of DLAA, Balanced and
+  Performance less again, and Off the longest of all.
+- **On a card that traces rays, the light is traced.** With any Upscaling choice but Off, the engine window follows
+  the light further than the editor's view does:
+  - **The grain is cleaned.** Soft shadow edges and the darkening where things meet come out smooth (DLSS Ray
+    Reconstruction does it).
+  - **Light bounces.** Light that lands on a surface is thrown on to what faces it: a pool on a pale floor lights the
+    wall beside it, in the floor's colour — a red floor throws red. Pale surfaces bounce the most; Rendered's own dark
+    stage floor bounces almost nothing.
+  - **Screens light the room.** A screen showing a picture throws that picture's light on to what faces it: an LED wall
+    that is red on the left and green on the right lights the floor in front of it red on the left and green on the
+    right, brighter the closer it is. A mesh wearing content lights the room too; projected content throws its
+    picture's average colour. An unlit model with no content (a baked venue) throws nothing.
+  - **Glossy surfaces reflect the room.** A shiny surface — a polished floor, metal truss, a glossy set piece — shows
+    what is in front of it: the screens' pictures, lit objects, the heads' bodies. The shinier the material, the
+    sharper the reflection; a satin finish blurs it, and a matte one (roughness from about 0.75 up) keeps only the soft
+    room reflection it always had. Rendered's own stage floor is matte, so the reflections show on a venue's own glossy
+    materials. The beams in the haze are not reflected yet.
 - **Gobos, as the heads are set.** In the engine window a moving head's light passes through the gobo its wheel has
   selected — the fixture's own gobo image from the library — turning with the gobo's rotation channel, cut by its iris,
   softened by its frost, multiplied by its prism; the pool on the floor or the wall shows the pattern. (The editor's own

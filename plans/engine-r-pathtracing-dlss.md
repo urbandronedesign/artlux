@@ -396,3 +396,26 @@ the existing scene tests (shadows, haze, gobos, projector/LED lights) re-based, 
 > 0.07 px with the phase. R4-4's longer shader compile drew one frame fewer before the move (frame 37, phase 5: 60.344
 > against 60.410) and failed its 0.05 px check; HEAD's engine, built and run the same, measured at frame 38 (60.406).
 > The vectors were right in both (a logged jitter per frame showed it); the test now expects the jittered point's move.
+
+> **R4-5 done (2026-11-30) — measured and defaulted. R4 DONE.** 4K (render × 2 on the maximised 1080p window: 3840 ×
+> 2018), orbit, 100 MAC 250 (`--wide`) in haze over the 694 k-triangle venue, everything on (RIS shadows, RR, bounce,
+> screens, reflections, B1 beams), D0-heads bench, RTX 5090:
+>
+> | Upscaling | renders at | gpu.frame p50 / p99 | RR (gpu.dlss) | beams | light | shown / 5 s |
+> |---|---|---|---|---|---|---|
+> | **Auto → Quality** (default) | 2560 × 1345 | **9.46 / 12.6 ms** | 3.26 | 4.83 | 0.88 | 301 (60/s) |
+> | Balanced | 2227 × 1170 | 7.60 / 10.5 | 2.72 | 3.78 | 0.65 | 300 |
+> | Performance | 1920 × 1009 | 5.91 / 7.8 | 2.21 | 2.81 | 0.50 | 300 |
+> | DLAA | 3840 × 2018 | 18.66 / 26.2 | 6.33 | 10.04 | 1.44 | 254 |
+> | Off (SMAA, no RR, no traced light) | 3840 × 2018 | 22.04 / 43.7 | — | 20.01 | 1.23 | 201 |
+>
+> The bounce + reflections cost 0.24 ms at Auto (9.22 without). The thin-beam rig (the bench's default) at Auto: 4.95 ms.
+> A still view redraws 4 / s at ~30 ms a frame (the GPU clocks down between them; 14 % load). Where R4 began (this
+> morning, DLAA default, before B1): 24 ms p50 with 150–180 ms spikes. **Defaults kept:** Auto (Quality past 1440p);
+> the bounce, the screens' light and the reflections on wherever Ray Reconstruction runs. **Off is the slowest mode,
+> not the fastest** — without DLSS the beams take 8 points a crossing (3 with it): the user guide and the Upscaling help
+> now say so, and TROUBLESHOOTING routes "the engine's 3D window is slow" and "no bounce / no reflections / grainy" to
+> ch. 9. The guide states the modes' costs as relations (Auto ~half DLAA; Off the longest), not milliseconds — numbers
+> typed into prose rot. **Open after R4:** the beams in a reflection; alpha-masked leaves (R1-3b); content meshes
+> sampled directly as lights; fewer beam points without DLSS (Off's 20 ms); the pools' space when a file is dropped;
+> R5 (DLSS 5) when NVIDIA grants the SDK; R2 (the progressive path tracer) — per the decided order.
