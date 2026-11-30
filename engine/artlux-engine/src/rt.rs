@@ -33,10 +33,17 @@ struct Pending { blas: wgpu::Blas, size: wgpu::BlasTriangleGeometrySizeDescripto
 pub const NO_POOL: u32 = u32::MAX;
 /// R4-3: an instance record — offsets (vertex, index, kind, 0) as u32, then the average colour (rgb, 0) as f32.
 pub const INST_BYTES: u64 = 32;
-/// R4-3: the material kinds a record carries — LIT reflects the lights by its colour; PICTURE (unlit: a screen, projected
-/// content, an unlit mesh) reflects nothing yet (its own light is a later step).
+/// R4-3: the material kinds a record carries — LIT reflects the lights by its colour. R4-3b: PICTURE (a screen, a mesh
+/// wearing content by its UVs) EMITS its picture at the hit's UV — the emission atlas layer is the record's 4th offset,
+/// 0 for none (then its colour alone); PICTURE_MEAN (projected content: its UVs are not the projection) emits its
+/// picture's average; DARK (an unlit mesh with no content — a baked venue) neither reflects nor emits.
 pub const LIT: u32 = 0;
 pub const PICTURE: u32 = 1;
+pub const PICTURE_MEAN: u32 = 2;
+pub const DARK: u32 = 3;
+/// R4-3b: a flat SCREEN whose light the lighting pass samples directly (view3d's emitter list, next-event estimation) —
+/// a bounce ray that hits it brings nothing back, or its light would be counted twice.
+pub const SCREEN: u32 = 4;
 /// R4-3: a GPU copy for the next build — source, its offset, destination, its offset, bytes.
 struct Copy { src: wgpu::Buffer, src_at: u64, dst: wgpu::Buffer, dst_at: u64, size: u64 }
 
@@ -127,10 +134,11 @@ impl RtScene {
 
     /// A geometry placed at `world` with `mask` — a venue primitive (file, index) or one of the 3D view's own meshes
     /// ("@quad" for screens and the floor, "@cube" / "@barrel" for housings). Its BLAS is made, and queued for building,
-    /// the first time it is seen — and (R4-3) its vertices and indices queued for the pools. `kind` (LIT / PICTURE) and
-    /// `albedo` (linear rgb, the average colour) are what the bounce sees where a ray hits this placement.
+    /// the first time it is seen — and (R4-3) its vertices and indices queued for the pools. `kind` (LIT / PICTURE / …),
+    /// `albedo` (linear rgb: the average colour, or a picture's tint) and `layer` (R4-3b: its picture's emission atlas
+    /// layer + 1, 0 for none) are what the bounce sees where a ray hits this placement.
     #[allow(clippy::too_many_arguments)]
-    pub fn geom(&mut self, d: &wgpu::Device, file: &str, index: usize, vb: &wgpu::Buffer, ib: &wgpu::Buffer, n_idx: u32, world: &[f32; 16], mask: u8, kind: u32, albedo: [f32; 3]) {
+    pub fn geom(&mut self, d: &wgpu::Device, file: &str, index: usize, vb: &wgpu::Buffer, ib: &wgpu::Buffer, n_idx: u32, world: &[f32; 16], mask: u8, kind: u32, albedo: [f32; 3], layer: u32) {
         if n_idx < 3 { return; }
         let key = (file.to_string(), index);
         let (blas, vo, io) = match self.prims.get(&key) {
@@ -152,7 +160,7 @@ impl RtScene {
                 (b, vo, io)
             }
         };
-        self.list.push((blas, *world, mask, [vo, io, kind, 0], [albedo[0], albedo[1], albedo[2], 0.0]));
+        self.list.push((blas, *world, mask, [vo, io, kind, layer], [albedo[0], albedo[1], albedo[2], 0.0]));
     }
 
     /// A venue file is gone: its BLASes go with it.

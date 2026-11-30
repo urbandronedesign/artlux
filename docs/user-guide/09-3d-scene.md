@@ -214,8 +214,11 @@ machine, not the project. If that screen is no longer connected, it opens at its
   smooth instead of grainy, in every Upscaling choice but Off.
 - **Light bounces.** On a card that traces rays (with any Upscaling choice but Off), light that lands on a surface is
   thrown on to what faces it: a pool on a pale floor lights the wall beside it, in the floor's colour — a red floor
-  throws red. Pale surfaces bounce the most; Rendered's own dark stage floor bounces almost nothing. Screens and
-  projected pictures do not throw their own light yet.
+  throws red. Pale surfaces bounce the most; Rendered's own dark stage floor bounces almost nothing.
+- **Screens light the room.** On the same cards, a screen showing a picture throws that picture's light on to what
+  faces it: an LED wall that is red on the left and green on the right lights the floor in front of it red on the left
+  and green on the right, and brighter the closer it is. A mesh wearing content lights the room too; projected content
+  throws its picture's average colour. An unlit model with no content (a baked venue) throws nothing.
 - **Gobos, as the heads are set.** In the engine window a moving head's light passes through the gobo its wheel has
   selected — the fixture's own gobo image from the library — turning with the gobo's rotation channel, cut by its iris,
   softened by its frost, multiplied by its prism; the pool on the floor or the wall shows the pattern. (The editor's own

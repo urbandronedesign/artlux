@@ -9696,11 +9696,33 @@ check(
     const L = read('engine/artlux-engine/src/lib.rs');
     if (!/let rec = rt_inst\[h\.instance_custom_data\];/.test(V) || !/let nw = \(no \* h\.world_to_object\)\.xyz;/.test(V)) problems.push('the bounce no longer reads its hit from the instance record and the pools (or turns the normal by the inverse)');
     if (!/return sum \+ pu \* \(vis \* wsum \* f32\(nl\) \/ \(f32\(m\) \* pw\)\);/.test(V)) problems.push('the bounce’s light pick is no longer weighted Σw·N/(M·w) — biased');
-    if (!/if \(lights\.r\.z > 0\.5\) \{ ind = diff_g \* rt_bounce\(w, nrm, length\(cam\.eye\.xyz - w\)\); \}/.test(V)) problems.push('fs_light no longer adds the bounce');
+    if (!/if \(lights\.r\.z > 0\.5\) \{ let dist = length\(cam\.eye\.xyz - w\); ind = diff_g \* \(rt_bounce\(w, nrm, dist\)/.test(V)) problems.push('fs_light no longer adds the bounce');
     if (!/self\.tlas\[i\] = Some\(wgpu::TlasInstance::new\(blas, affine\(m\), i as u32 & 0xFF_FFFF, \*mask\)\);/.test(R) || !/queue\.write_buffer\(&self\.inst_buf, 0, &rec\)/.test(R)) problems.push('a TLAS instance’s custom index is no longer its record’s slot');
     if (!/for c in self\.copies\.drain\(\.\.\) \{ enc\.copy_buffer_to_buffer/.test(R)) problems.push('the pools are no longer filled from the BLAS inputs');
     if (!/max_storage_buffers_per_shader_stage: a\.max_storage_buffers_per_shader_stage/.test(L)) problems.push('lib.rs no longer asks for the storage buffers the lighting pass binds (the 3D view panics)');
     if (!/\(8\.\.11\)\.filter\(\|_\| rt_on\)/.test(V)) problems.push('the pools are bound on a device without rays (past its 8 storage buffers)');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
+  'Screens light the room: their pictures in the emission atlas, flat screens sampled directly, never counted twice (R4-3b)',
+  'R4-3b (plans/engine-r-pathtracing-dlss.md): each picture a screen shows is downsampled (linear, mipped) into a layer of ' +
+  'an atlas a bounce ray reads at the hit’s UV (projected content: the layer’s average; an unlit mesh without content is ' +
+  'DARK — a baked venue must not light the room). Found by the bounce rays alone, a screen left SPECKS (116 on the test ' +
+  'floor) Ray Reconstruction kept, so flat screens are also sampled DIRECTLY as area lights (next-event estimation) and a ' +
+  'bounce ray that hits one returns nothing — counted once. The two estimators agree (+44.2 vs +44.3 red), 0 specks. The ' +
+  'bounce is not tied to the spots’ traced shadows: with no head lit (n = 0) it never ran and the screen lit nothing.',
+  () => {
+    const problems = [];
+    const V = read('engine/artlux-engine/src/view3d.rs');
+    if (!/if \(rec\.off\.z == 3u \|\| rec\.off\.z == 4u\) \{ return vec3<f32>\(0\.0\); \}/.test(V)) problems.push('a bounce ray that hits a directly sampled SCREEN brings its light back again (counted twice)');
+    if (!/ind = diff_g \* \(rt_bounce\(w, nrm, dist\) \+ rt_screens\(w, nrm, dist\)\);/.test(V)) problems.push('the screens are no longer sampled directly');
+    if (!/return le \* \(cs \* cl \* area \/ d2 \* f32\(ne\) \* 0\.31830988\);/.test(V)) problems.push('the screens’ direct light is no longer Le·cosθ·cosθ′·A/d²·n/π');
+    if (!/if nee \{ crate::rt::SCREEN \} else \{ crate::rt::PICTURE \}/.test(V)) problems.push('a screen sampled directly is not marked SCREEN for the bounce');
+    if (!/None if p\.unlit => \(crate::rt::DARK, \[0\.0; 3\], 0\),/.test(V)) problems.push('an unlit mesh without content lights the room (a baked venue would flood it)');
+    if (!/\(rt_on && look\.rendered && deferred_on\(\) && match bounce_mode\(\)/.test(V)) problems.push('the bounce is tied to something past rays + Rendered (with no head lit, a screen lit nothing)');
+    if (!/fs_emit_pic[\s\S]{0,120}pow\(max\(box4\(i\.uv\), vec3<f32>\(0\.0\)\), vec3<f32>\(2\.2\)\)/.test(V)) problems.push('the pictures enter the atlas without the raster’s to_linear');
     return problems.length ? problems.join('; ') : null;
   },
 );
@@ -9828,7 +9850,7 @@ check(
     if (!/RayDesc\(RAY_FLAG_TERMINATE_ON_FIRST_HIT, 1u, 0\.0, d - 0\.3, o, v \/ d\)/.test(V)) problems.push('the shadow ray no longer looks for casters only, stopping short of the light');
     // Every solid mesh casts — a screen and projected content too (the owner: "the beams go through the screens"); glass alone not.
     if (!/let casts = p\.alpha\.0 != 2;/.test(V)) problems.push('a screen or projected content no longer stops the light (rays)');
-    if (!/r\.geom\(d, "@quad", 0, &quad\.0, &quad\.1, 6, &sm, crate::rt::CASTS \| crate::rt::SEEN, crate::rt::PICTURE, \[0\.0; 3\]\);/.test(V)) problems.push('a flat screen no longer stops the light (rays)');
+    if (!/r\.geom\(d, "@quad", 0, &quad\.0, &quad\.1, 6, &sm, crate::rt::CASTS \| crate::rt::SEEN, if nee \{ crate::rt::SCREEN \} else \{ crate::rt::PICTURE \}, tint, layer\);/.test(V)) problems.push('a flat screen no longer stops the light (rays)');
     if (/if p\.unlit \|\| inst\.key\.0 >= 0 \|\| inst\.blend \{ continue; \}/.test(V) || !/if inst\.blend \{ continue; \}/.test(V) || !/if let \(ModelKind::Plane \{ \.\. \}, Some\(pg\)\) = \(&m\.kind, planes\.get\(&m\.id\)\)/.test(V)) problems.push('the atlas no longer draws screens and projected content as casters');
     if (!/\(look\.rendered, shadows_on, n > 0, rays_shadow, scene\.as_ref\(\)\)/.test(V)) problems.push('the atlas is drawn while rays shadow');
     // An alpha-MASKED caster keeps the atlas (a shadow ray has no any-hit alpha test yet — test:engine-faces).
@@ -9853,7 +9875,7 @@ check(
     const R = read('engine/artlux-engine/src/rt.rs');
     if (!/\[m\[0\], m\[4\], m\[8\], m\[12\], m\[1\], m\[5\], m\[9\], m\[13\], m\[2\], m\[6\], m\[10\], m\[14\]\]/.test(R)) problems.push('the TLAS instance transform is no longer the column-major matrix as 3×4 rows');
     if (!/r\.geom\(d, path, pi, &p\.vb, &p\.ib, p\.n, &world, if casts/.test(V)) problems.push('the TLAS is no longer fed the primitive\'s own draw matrix');
-    if (!/if let Some\(r\) = rtsc\.as_mut\(\) \{ r\.geom\(d, "@quad", 0, &quad\.0, &quad\.1, 6, &sm, crate::rt::CASTS \| crate::rt::SEEN, crate::rt::PICTURE, \[0\.0; 3\]\); \}/.test(V)) problems.push('the screens are no longer in the TLAS');
+    if (!/r\.geom\(d, \"@quad\", 0, &quad\.0, &quad\.1, 6, &sm, crate::rt::CASTS \| crate::rt::SEEN, if nee/.test(V)) problems.push('the screens are no longer in the TLAS');
     if (!/if let Some\(t\) = gt\.as_mut\(\) \{ t\.begin\(&mut enc\); \}\s*\/\/[^\n]*\n\s*if let Some\(r\) = rtsc\.as_mut\(\) \{ r\.build\(&gpu\.queue, &mut enc\); \}/.test(V) && !/t\.begin\(&mut enc\); \}[\s\S]{0,120}r\.build\(&gpu\.queue, &mut enc\);/.test(V)) problems.push('the TLAS is no longer built at the start of the frame');
     if (!/if rt \{ format!\("enable wgpu_ray_query;\\n\{CAM_WGSL\}/.test(V)) problems.push('the ray-query module no longer opens with its enable directive');
     return problems.length ? problems.join('; ') : null;

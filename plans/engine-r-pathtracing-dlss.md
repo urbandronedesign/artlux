@@ -360,3 +360,18 @@ the existing scene tests (shadows, haze, gobos, projector/LED lights) re-based, 
 > 9.3. Rendered's room fill is always on in the engine (the wall reads ~96 unbounced), so the gain is the measure.
 > **Not yet (R4-3b):** the LED walls' and pictures' own light (the per-frame mean of a picture — its last mip), alpha-
 > masked leaves cut out (R1-3b: needs the texture at the hit), reclaiming pool space when a file is dropped.
+
+> **R4-3b done (2026-11-30, owner: "LED walls lighting the room") — screens light the room.** Each picture a screen
+> shows is downsampled into a layer of a 32-layer, 32 × 32, mipped `Rgba16Float` atlas (to linear as the raster's
+> to_linear; re-blitted when the picture's generation moves; a picture not placed for a frame frees its layer). A bounce
+> ray that hits a PICTURE reads it at the hit's UV (from the pools); projected content (PICTURE_MEAN) its average; an
+> unlit mesh without content is DARK (a baked venue must not light the room). Found by the bounce rays alone the screen
+> left SPECKS Ray Reconstruction kept (116 on the test floor), so flat screens (planes, up to 16) are also sampled
+> DIRECTLY — next-event estimation: one screen, a point by area, its picture there, a shadow ray, Le·cosθ·cosθ′·A/d²·n/π —
+> and are marked SCREEN, so a bounce ray that hits one returns nothing (counted once). `ARTLUX_VIEW3D_SCREEN_NEE=0`
+> leaves them to the bounce. Trap: the bounce was switched on by the spots' traced shadows, which need a lit head — with
+> no head lit the screen lit nothing; it now needs only rays + Rendered + deferred (an alpha-masked caster no longer
+> switches it off either). **test:engine-bounce** (screen scene: red | green screen, the wash off): the floor before
+> the red half +44.2 / 14.6 / 2.5, before the green +18.6 / 39.3 / 3.9; the bounce-only estimator agrees (+44.3 red);
+> specks 0 against 116; still. 4K bench: gpu.light 0.68 → 0.72 ms, frame 9.37. Not yet: content MESHES sampled directly
+> (they are found by the bounce rays — specks possible far from a small one), alpha-masked leaves (R1-3b), pool reclaim.
