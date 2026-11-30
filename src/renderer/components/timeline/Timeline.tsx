@@ -1875,13 +1875,14 @@ export const Timeline: React.FC<Props> = ({ timeline, onChange, stateMachine, on
     // A LIVE SINGULAR SOURCE has exactly one receiver for the whole app, so two overlapping clips
     // asking it for different senders is a conflict the operator cannot see any other way — one
     // silently wins. Syphon belongs here for the same reason Spout does.
-    const LIVE_SINGULAR = new Set<string>([SourceType.SPOUT, SourceType.SYPHON, SourceType.NDI]);
+    // NDI does NOT: it runs one receiver per stream, so two layers on two different NDI senders both
+    // play. Badging them would warn about the very thing an operator puts NDI on separate layers to do.
+    const LIVE_SINGULAR = new Set<string>([SourceType.SPOUT, SourceType.SYPHON]);
     // Which field names the wanted source, per type. Syphon's identity is a PAIR — app + name — so
     // comparing the name alone would call two clips identical when they point at different servers.
-    const sourceKey = (c: { type: string; spoutName?: string; syphonName?: string; syphonAppName?: string; ndiName?: string }) =>
+    const sourceKey = (c: { type: string; spoutName?: string; syphonName?: string; syphonAppName?: string }) =>
       c.type === SourceType.SPOUT ? (c.spoutName ?? '')
-        : c.type === SourceType.SYPHON ? `${c.syphonName ?? ''}\u0001${c.syphonAppName ?? ''}`
-          : (c.ndiName ?? '');
+        : `${c.syphonName ?? ''}\u0001${c.syphonAppName ?? ''}`;
     const live = timeline.clips.filter(c => c.content && LIVE_SINGULAR.has(c.content.type));
     for (let i = 0; i < live.length; i++) for (let j = i + 1; j < live.length; j++) {
       const a = live[i], b = live[j];

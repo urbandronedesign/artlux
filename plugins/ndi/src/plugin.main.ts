@@ -14,10 +14,13 @@ export const plugin: MainPlugin = {
     // Receive: discovery (request/response), configure (start/stop), frame push to the renderer.
     ipc.handle('ndi:available', () => ndi.available());
     ipc.handle('ndi:list', () => ndi.listSources());
+    // One receiver per `id` (the renderer uses the stream name), so several streams play at once.
+    // Frames go back tagged with that id. An id-less configure is the old single-receiver message.
     ipc.on('ndi:configure', (cfg) => {
       const c = cfg as NdiConfig;
-      if (c.enabled) ndi.startRecv(c.name ?? '', (frame) => ipc.send('ndi:frame', frame));
-      else ndi.stopRecv();
+      const id = c.id ?? '';
+      if (c.enabled) ndi.startRecv(id, c.name ?? '', (frame) => ipc.send('ndi:frame', id, frame));
+      else ndi.stopRecv(c.id);
     });
 
     // Send: one named NDI source per projector output (binary frames over the generic bridge).

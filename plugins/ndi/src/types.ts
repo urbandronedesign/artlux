@@ -2,6 +2,7 @@
 // the plugin's own IPC channels, carried untyped over the generic plugin bridge).
 
 export interface NdiConfig {
+  id?: string;   // which receiver; omitted = all of them (stop) / the '' receiver (start)
   enabled: boolean;
   name?: string; // empty/undefined = first discovered source
 }

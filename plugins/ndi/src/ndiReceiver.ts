@@ -4,35 +4,43 @@ import type { NdiFrame } from './types';
 // bridge and assembles them into a canvas usable as surface content — mirrors spoutReceiver.ts.
 // Channels: 'ndi:configure' (send), 'ndi:frame' (on), 'ndi:list' / 'ndi:available' (invoke).
 
+// ONE ENTRY PER STREAM, keyed by stream name ('' = first discovered source). Main runs a receiver per
+// entry and tags each frame with that key, so two layers on two different streams each see their own
+// picture instead of fighting over the single receiver this used to be.
+interface Stream {
+  // OffscreenCanvas, not a DOM element: this is never displayed — it exists to be sampled — and an
+  // OffscreenCanvas is the version that can live in a worker once the engine moves there. Falls back to
+  // a detached <canvas> where the API is missing.
+  canvas: OffscreenCanvas | HTMLCanvasElement | null;
+  ctx: OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D | null;
+  imageData: ImageData | null;
+  latest: NdiFrame | null;
+  // `seq` counts arrivals, `painted` records which one the canvas holds. getNdiCanvas() is called once
+  // per consuming surface AND again inside the GPU sampler's per-surface closure, so without this the
+  // same unchanged bytes were re-packed and re-uploaded several times per frame — and on every frame
+  // while the source sat idle.
+  seq: number;
+  painted: number;
+}
+const streams = new Map<string, Stream>();
 let unsub: (() => void) | null = null;
-// OffscreenCanvas, not a DOM element: this is never displayed — it exists to be sampled — and an
-// OffscreenCanvas is the version that can live in a worker once the engine moves there. Falls back to
-// a detached <canvas> where the API is missing.
-let canvas: OffscreenCanvas | HTMLCanvasElement | null = null;
-let ctx: OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D | null = null;
-let imageData: ImageData | null = null;
-let latest: NdiFrame | null = null;
-// `seq` counts arrivals, `painted` records which one the canvas holds. getNdiCanvas() is called once
-// per consuming surface AND again inside the GPU sampler's per-surface closure, so without this the
-// same unchanged bytes were re-packed and re-uploaded several times per frame — and on every frame
-// while the source sat idle.
-let seq = 0;
-let painted = -1;
 
 export function startNdi(name: string): void {
   if (typeof window === 'undefined' || !window.artlux) return;
-  window.artlux.pluginSend?.('ndi:configure', { enabled: true, name });
+  if (!streams.has(name)) streams.set(name, { canvas: null, ctx: null, imageData: null, latest: null, seq: 0, painted: -1 });
+  window.artlux.pluginSend?.('ndi:configure', { id: name, enabled: true, name });
   if (!unsub) {
-    unsub = window.artlux.pluginOn?.('ndi:frame', (f) => { latest = f as NdiFrame; seq++; }) ?? null;
+    unsub = window.artlux.pluginOn?.('ndi:frame', (id, f) => {
+      const st = streams.get(id as string);
+      if (st) { st.latest = f as NdiFrame; st.seq++; }
+    }) ?? null;
   }
 }
 
-export function stopNdi(): void {
-  window.artlux?.pluginSend?.('ndi:configure', { enabled: false });
-  unsub?.();
-  unsub = null;
-  latest = null;
-  painted = -1;
+export function stopNdi(name: string): void {
+  if (!streams.delete(name)) return;
+  window.artlux?.pluginSend?.('ndi:configure', { id: name, enabled: false });
+  if (streams.size === 0) { unsub?.(); unsub = null; }
 }
 
 export async function listNdiSources(): Promise<string[]> {
@@ -43,30 +51,32 @@ export async function ndiAvailable(): Promise<boolean> {
   return ((await window.artlux?.pluginInvoke?.('ndi:available')) as boolean | undefined) ?? false;
 }
 
-// The active source's true aspect ratio (w/h), or null until a frame arrives.
-export function getNdiAspect(): number | null {
+// A stream's true aspect ratio (w/h), or null until a frame arrives.
+export function getNdiAspect(name: string): number | null {
+  const latest = streams.get(name)?.latest;
   if (!latest || !latest.srcWidth || !latest.srcHeight) return null;
   return latest.srcWidth / latest.srcHeight;
 }
 
-// Returns a canvas with the latest NDI frame, or null if none yet.
-export function getNdiCanvas(): OffscreenCanvas | HTMLCanvasElement | null {
-  if (!latest) return null;
-  const { width, height, data } = latest;
+// Returns a canvas with stream `name`'s latest frame, or null if none yet.
+export function getNdiCanvas(name: string): OffscreenCanvas | HTMLCanvasElement | null {
+  const st = streams.get(name);
+  if (!st?.latest) return null;
+  const { width, height, data } = st.latest;
   if (width <= 0 || height <= 0) return null;
-  if (!canvas || canvas.width !== width || canvas.height !== height) {
-    canvas = typeof OffscreenCanvas !== 'undefined'
+  if (!st.canvas || st.canvas.width !== width || st.canvas.height !== height) {
+    st.canvas = typeof OffscreenCanvas !== 'undefined'
       ? new OffscreenCanvas(width, height)
       : Object.assign(document.createElement('canvas'), { width, height });
-    ctx = canvas.getContext('2d') as OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D | null;
-    imageData = null;
-    painted = -1; // a new canvas holds nothing
+    st.ctx = st.canvas.getContext('2d') as OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D | null;
+    st.imageData = null;
+    st.painted = -1; // a new canvas holds nothing
   }
-  if (!ctx) return null;
-  if (painted === seq) return canvas; // no new frame since the last paint
-  if (!imageData) imageData = ctx.createImageData(width, height);
-  imageData.data.set(data);
-  ctx.putImageData(imageData, 0, 0);
-  painted = seq;
-  return canvas;
+  if (!st.ctx) return null;
+  if (st.painted === st.seq) return st.canvas; // no new frame since the last paint
+  if (!st.imageData) st.imageData = st.ctx.createImageData(width, height);
+  st.imageData.data.set(data);
+  st.ctx.putImageData(st.imageData, 0, 0);
+  st.painted = st.seq;
+  return st.canvas;
 }

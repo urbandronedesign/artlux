@@ -75,7 +75,7 @@ Select a surface, then pick a type in the Inspector's **Content** grid:
 | **Camera** | A **Device** (which webcam), plus **Size** / **Rate** | The OS asks for camera permission the first time. Leave the device on *Default camera* if the machine has only one — otherwise pick yours, and see the note below. **Camera controls** (exposure, white balance, brightness, zoom…) appear if the camera has them. |
 | **DMX In** | — | Shows incoming Art‑Net/sACN as content (input port set in Preferences). |
 | **Spout** | A Spout sender name (Windows) | Live GPU feed from Resolume/TouchDesigner etc. **Refresh** rescans; blank = active sender. *Requires a Spout sender running **on the same GPU as ArtLux** — see the note below.* |
-| **NDI** | An NDI source name | Network video. Requires the free **NDI Runtime/Tools**; if missing, the panel shows an install link. **Refresh** rescans; blank = first source. |
+| **NDI** | An NDI source name | Network video. Requires the free **NDI Runtime/Tools**; if missing, the panel shows an install link. **Refresh** rescans; blank = first source. Several streams can play at once — one per surface or timeline layer. |
 | **Layer** | One or more timeline tracks | Tick one and the surface shows whatever clip is under the playhead on it. Tick several and the surface **composites them**, back to front in timeline order — a title track over a video track, on this surface only. See *Stacking tracks on one surface* below. |
 | **Timeline** | — (the whole Program) | The full composited timeline (all contributing layers, z‑ordered). |
 | **Effect** | An effect + palette | A built‑in generative effect (solid, rainbow, wave, fire…) with **Speed** and **Intensity**. No media file needed. |

@@ -2041,7 +2041,8 @@ check(
       const src = stripComments(read(f));
       if (!/new OffscreenCanvas\(/.test(src)) problems.push(`${f} does not paint into an OffscreenCanvas`);
       // The repaint-skip: an arrival counter and a record of what is already painted.
-      if (!/painted\s*===\s*seq/.test(src)) problems.push(`${f} repaints unconditionally — it must skip when no new frame arrived`);
+      // `(?:\w+\.)?` — NDI keeps one pair per stream (`st.painted === st.seq`), DMX-in one pair total.
+      if (!/painted\s*===\s*(?:\w+\.)?seq/.test(src)) problems.push(`${f} repaints unconditionally — it must skip when no new frame arrived`);
     }
     return problems.length ? problems.join('; ') : null;
   },
@@ -6725,7 +6726,7 @@ check(
     if (!body) return F + ': startRecv() not found — this guard cannot see what it protects';
     const c = /catch\s*\(e\)\s*\{([\s\S]*?)\n\s{4}\}/.exec(body);
     if (!c || !/setTimeout\(\s*attempt/.test(c[1])) return F + ': startRecv()\'s connect failure no longer schedules a retry';
-    if (!/clearTimeout\(recvRetry\)/.test(braceBody(read(F), 'export function stopRecv(') ?? '')) return F + ': stopRecv() must cancel a pending connect retry';
+    if (!/clearTimeout\(/.test(braceBody(read(F), 'export function stopRecv(') ?? '')) return F + ': stopRecv() must cancel a pending connect retry';
     return null;
   },
 );

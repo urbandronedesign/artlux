@@ -15,6 +15,11 @@ interface NdiNative {
   recvConnect(name: string): void;
   recvDisconnect(): void;
   recvFrame(): NdiFrame | null;
+  // Keyed receivers (one per stream). Absent from an addon built before multi-receive: then only the
+  // legacy single receiver above exists, and startRecv falls back to it — see `multi`.
+  recvOpen?(id: string, name: string): void;
+  recvClose?(id: string): void;
+  recvFrameOf?(id: string): NdiFrame | null;
   sendCreate(id: string, name: string): void;
   sendFrame(id: string, width: number, height: number, data: Buffer): void;
   sendDestroy(id: string): void;
@@ -66,8 +71,10 @@ export function available(): boolean {
   try { return native ? native.runtimeAvailable() : false; } catch { return false; }
 }
 
-// ---- Receive (single live source, like Spout) ----
-let recvTimer: NodeJS.Timeout | null = null;
+// ---- Receive (one receiver per stream) ----
+// Several NDI streams can play at once — one per timeline layer or surface. Each receiver is keyed by an
+// id the renderer chooses (the stream name), so two layers on the SAME stream share one receiver and two
+// layers on different streams each get their own. One poll timer drains all of them.
 
 // Set the aspect-preserving receive cap (broadcast mode lifts it to 1080p).
 export function setRecvCap(w: number, h: number): void {
@@ -76,6 +83,33 @@ export function setRecvCap(w: number, h: number): void {
 
 export function listSources(): string[] {
   try { return native ? native.listSources() : []; } catch { return []; }
+}
+
+// Does the loaded addon have keyed receivers? An older prebuilt does not — then the LAST stream asked
+// for wins, exactly as before multi-receive, and we say so once in the log.
+const multi = !!native && typeof native.recvOpen === 'function' && typeof native.recvFrameOf === 'function';
+let warnedSingle = false;
+
+interface RecvState { name: string; connected: boolean; onFrame: (frame: NdiFrame) => void }
+const receivers = new Map<string, RecvState>();
+const retries = new Map<string, NodeJS.Timeout>();
+let recvTimer: NodeJS.Timeout | null = null;
+
+function poll(): void {
+  if (!native) return;
+  for (const [id, r] of receivers) {
+    if (!r.connected) continue;
+    try {
+      const f = multi ? native.recvFrameOf!(id) : native.recvFrame();
+      if (f) r.onFrame(f);
+    } catch { /* transient receive error */ }
+  }
+}
+
+function ensurePoll(): void {
+  const any = [...receivers.values()].some(r => r.connected);
+  if (any && !recvTimer) recvTimer = setInterval(poll, 16); // ~60 Hz poll
+  else if (!any && recvTimer) { clearInterval(recvTimer); recvTimer = null; }
 }
 
 // ⚠ A SOURCE THAT IS NOT THERE YET IS RETRIED, NOT GIVEN UP ON. recvConnect throws "ndi source not
@@ -87,36 +121,47 @@ export function listSources(): string[] {
 // surface lets go; log the first failure, then about once a minute, so a machine log shows the wait
 // without being flooded by it.
 const RECV_RETRY_MS = 2000;
-let recvRetry: NodeJS.Timeout | null = null;
 
-export function startRecv(name: string, onFrame: (frame: NdiFrame) => void): void {
+// Start (or re-point) receiver `id` on stream `name` ('' = first discovered source).
+export function startRecv(id: string, name: string, onFrame: (frame: NdiFrame) => void): void {
   if (!native) return;
-  if (recvRetry) { clearTimeout(recvRetry); recvRetry = null; }
+  const prev = receivers.get(id);
+  if (prev && prev.name === name && prev.connected) { prev.onFrame = onFrame; return; }
+  stopRecv(id);
+  if (!multi) {
+    // Legacy addon: one receiver for the whole app — drop the others so the poll reads only this one.
+    if (receivers.size && !warnedSingle) { warnedSingle = true; console.warn('[ndi] this ndi.node has a single receiver — only the last NDI stream asked for plays. Rebuild it (npm run build:ndi).'); }
+    for (const other of [...receivers.keys()]) stopRecv(other);
+  }
+  const st: RecvState = { name, connected: false, onFrame };
+  receivers.set(id, st);
   let attempts = 0;
   const attempt = (): void => {
-    recvRetry = null;
+    retries.delete(id);
+    if (receivers.get(id) !== st) return;                     // stopped or re-pointed while waiting
     attempts++;
-    try { native.recvConnect(name); } catch (e) {
-      if (attempts === 1 || attempts % 30 === 0) console.error(`[ndi] connect failed (attempt ${attempts}, retrying every ${RECV_RETRY_MS / 1000}s)`, e);
-      recvRetry = setTimeout(attempt, RECV_RETRY_MS);
+    try { if (multi) native.recvOpen!(id, name); else native.recvConnect(name); } catch (e) {
+      if (attempts === 1 || attempts % 30 === 0) console.error(`[ndi] connect "${name || 'first source'}" failed (attempt ${attempts}, retrying every ${RECV_RETRY_MS / 1000}s)`, e);
+      retries.set(id, setTimeout(attempt, RECV_RETRY_MS));
       return;
     }
     if (attempts > 1) console.info(`[ndi] connected to "${name || 'first source'}" after ${attempts} attempts`);
-    if (recvTimer) clearInterval(recvTimer);
-    recvTimer = setInterval(() => {
-      try {
-        const f = native.recvFrame();
-        if (f) onFrame(f);
-      } catch { /* transient receive error */ }
-    }, 16); // ~60 Hz poll
+    st.connected = true;
+    ensurePoll();
   };
   attempt();
 }
 
-export function stopRecv(): void {
-  if (recvRetry) { clearTimeout(recvRetry); recvRetry = null; }
-  if (recvTimer) { clearInterval(recvTimer); recvTimer = null; }
-  if (native) { try { native.recvDisconnect(); } catch { /* */ } }
+// Stop receiver `id`, or every receiver when no id is given.
+export function stopRecv(id?: string): void {
+  const ids = id === undefined ? [...receivers.keys()] : [id];
+  for (const k of ids) {
+    const t = retries.get(k);
+    if (t) { clearTimeout(t); retries.delete(k); }
+    if (!receivers.delete(k)) continue;
+    if (native) { try { if (multi) native.recvClose!(k); else native.recvDisconnect(); } catch { /* */ } }
+  }
+  ensurePoll();
 }
 
 // ---- Send (one named NDI source per projector output) ----
