@@ -517,3 +517,17 @@ the existing scene tests (shadows, haze, gobos, projector/LED lights) re-based, 
 > everywhere). **test:engine-leaves** (new): a 1 × 1 m checker leaf (MASK 0.5) under a wash — the floor under its
 > holes 226.4 (no leaf: 226.4), under its solid squares 116.0 = the opaque panel's shadow; traced shadows kept. The
 > opaque run is the old behaviour (every hole dark).
+
+> **Beams in reflections done (2026-11-30, owner: "fix the beams in reflections").** A traced reflection (R4-4) and
+> photo mode's specular rays now cross the haze: `ray_haze(o, d, tmax)` integrates the beams' in-scatter along the
+> reflected stretch — every light's crossing (cone_span, now shared in LIGHTS_WGSL with spot_air / spot_air_u and
+> omni_glow) weighed by its closed-form ∫ 1/d² × colour, ONE kept and evaluated in full (one equiangular point, gobo,
+> cone, its shadow) ÷ its share: unbiased, one shadow ray; the LED lights' glow in closed form. A HIT is dimmed by the
+> haze in front of it; a MISS — the environment, the room's light — is NOT (dimmed over the haze's whole 60 m range the
+> floor's room reflection fell to 0.54×, the floor dark). Cost (4K, 100 wide heads over the 694 k venue): evaluating
+> every crossing to weigh it, +2 ms on the lighting pass; with the cheap weight, +1.3 ms (frame 9.25 → ~10.4). A
+> stochastic ¼ (×4) saved little — a 32-pixel group runs as its slowest — so it is full quality, with a Rendering switch
+> (Beams in reflections, on; `reflectHaze`). `ARTLUX_VIEW3D_REFLECT_HAZE=0` is the A / B. **test:engine-reflect-haze**
+> (new): a metal mirror floor, one wash in haze 0.6 — the floor mirroring the beam 213 against 74; where the reflection
+> misses it 72.2 against 72.5; still. Not included: the projectors' beams in a reflection (proj_air), the haze's own
+> glow from the room light.

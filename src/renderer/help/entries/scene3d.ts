@@ -351,7 +351,8 @@ export const scene3dHelp: HelpEntry[] = [
     body: 'Room fill: the soft light from the room around the stage. Contact shadow reach: how far the darkening where '
       + 'things meet reaches, in metres. Reflections up to roughness: surfaces smoother than this show traced '
       + 'reflections. The switches turn each kind of light on or off: shadows, soft shadow edges, contact shadows, '
-      + 'light bouncing off surfaces, screens lighting the room, reflections, projectors lighting the room. Most of '
+      + 'light bouncing off surfaces, screens lighting the room, reflections, the beams in the haze seen in reflections, '
+      + 'projectors lighting the room. Most of '
       + 'them need an RTX card. Saved with the show.',
     group: '3D Scene',
     keywords: ['shadows', 'ao', 'ambient occlusion', 'bounce', 'reflections', 'environment', 'fill', 'render', 'rtx'],

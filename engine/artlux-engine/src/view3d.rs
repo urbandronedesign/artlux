@@ -82,6 +82,8 @@ pub struct Render {
     /// nothing is traced as a reflection; the switches (each ANDed with its ARTLUX_VIEW3D_* override).
     pub env_intensity: f32, pub ao_radius: f32, pub reflect_cutoff: f32,
     pub shadows: bool, pub soft_shadows: bool, pub traced_ao: bool, pub bounce: bool, pub screen_light: bool, pub reflections: bool, pub projector_light: bool,
+    /// The beams in the haze seen in reflections (ray_haze — ~1.3 ms at 4K with 100 wide heads over a glossy venue).
+    pub reflect_haze: bool,
     /// Photo mode (R2): the samples it refines to, a path's bounces, the stillness before it starts (s).
     pub photo_samples: u32, pub photo_bounces: u32, pub photo_delay: f32,
 }
@@ -89,7 +91,7 @@ impl Default for Render {
     fn default() -> Self {
         Render { haze_scatter: VOL_SCATTER, haze_absorb: VOL_EXTINCT, haze_range: VOL_FAR, beam_smoothing: 1.0 - BEAM_ALPHA, beam_samples: 0,
             bloom: crate::post::Bloom::default(), env_intensity: ENV_INTENSITY_DEFAULT, ao_radius: AO_RADIUS_DEFAULT, reflect_cutoff: REFL_CUTOFF_DEFAULT,
-            shadows: true, soft_shadows: true, traced_ao: true, bounce: true, screen_light: true, reflections: true, projector_light: true,
+            shadows: true, soft_shadows: true, traced_ao: true, bounce: true, screen_light: true, reflections: true, projector_light: true, reflect_haze: true,
             photo_samples: PHOTO_SAMPLES, photo_bounces: PHOTO_BOUNCES, photo_delay: PHOTO_DELAY.as_secs_f32() }
     }
 }
@@ -108,7 +110,7 @@ impl Render {
             env_intensity: f("envIntensity", d.env_intensity, 0.0, 2.0), ao_radius: f("aoRadius", d.ao_radius, 0.05, 5.0),
             reflect_cutoff: f("reflectCutoff", d.reflect_cutoff, 0.05, 1.0),
             shadows: b("shadows"), soft_shadows: b("softShadows"), traced_ao: b("tracedAO"), bounce: b("bounce"), screen_light: b("screenLight"),
-            reflections: b("reflections"), projector_light: b("projectorLight"),
+            reflections: b("reflections"), projector_light: b("projectorLight"), reflect_haze: b("reflectHaze"),
             photo_samples: f("photoSamples", d.photo_samples as f32, 16.0, 16384.0).round() as u32,
             photo_bounces: f("photoBounces", d.photo_bounces as f32, 1.0, 8.0).round() as u32, photo_delay: f("photoDelay", d.photo_delay, 0.0, 10.0),
         }
@@ -881,7 +883,8 @@ struct Spot { pos: vec4<f32>, dir: vec4<f32>, color: vec4<f32>, cone: vec4<f32>,
 // r.z (R4-3): 1 when the deferred pass adds one bounce of light (rt_bounce); r.w (R4-3b): the screens sampled as area
 // lights (rt_screens).
 // env / fl (the project's render settings): env.x the room fill's intensity, env.y the traced AO's reach (m), env.z / w
-// the roughness the traced reflections stop at / are full below; fl.x 1 when the screens light the room.
+// the roughness the traced reflections stop at / are full below; fl.x 1 when the screens light the room; fl.y / z / w the
+// haze a reflected ray crosses — in-scattering and extinction a metre (× Haze), its range (0 scattering: no haze there).
 struct Lights { n: vec4<f32>, m: vec4<f32>, q: vec4<f32>, r: vec4<f32>, pt: vec4<f32>, env: vec4<f32>, fl: vec4<f32> };
 @group(3) @binding(0) var<uniform> lights: Lights;
 // Q3: the pixel the shading is for (set by the entry points that have one) — the soft shadows' noise.
@@ -1279,6 +1282,86 @@ fn lit_from(s: Surf, spots_in: vec3<f32>) -> vec3<f32> {
   let hemi = mix(vec3<f32>(0.0051815), vec3<f32>(1.0), s.n.y * 0.5 + 0.5) * lights.m.z;
   return (vec3<f32>(lights.m.y) + hemi) * s.base * (1.0 - s.metal) * 0.31830988 + spots_in;
 }
+
+// Moved from the haze module (beams-in-reflections): the light in the air, a ray's stretch in a cone, an LED's glow —
+// shared by the haze passes and the reflections' haze (ray_haze). spot_air_u is spot_air without its shadow.
+// One spot's light reaching the air at `w` (no surface: no N·L, no BRDF) — the cone, the distance, the shadow atlas, the gobo.
+fn spot_air_u(k: u32, w: vec3<f32>) -> vec3<f32> {
+  let sp = spots[k];
+  // D6a: a LINE source (an LED segment) is lit from its point nearest `w`, with the line's own falloff.
+  var lp = sp.pos.xyz;
+  var lf = -1.0;
+  if (sp.cone.w > 0.0) { let q = line_light(sp, w); lp = q.xyz; lf = q.w; }
+  let l = lp - w;
+  let d = length(l);
+  let ld = l / max(d, 1e-5);
+  var fall = 1.0 / max(pow(d, sp.dir.w), 0.01);
+  if (lf >= 0.0) { fall = lf; }
+  if (sp.pos.w > 0.0) { let r = clamp(1.0 - pow(d / sp.pos.w, 4.0), 0.0, 1.0); fall = fall * r * r; }
+  let cone = spot_cone(sp, w);
+  if (cone <= 0.0) { return vec3<f32>(0.0); }
+  return sp.color.rgb * (fall * cone * gobo_light(sp, w));
+}
+fn spot_air(k: u32, w: vec3<f32>) -> vec3<f32> {
+  let u = spot_air_u(k, w);
+  if (all(u <= vec3<f32>(0.0))) { return u; }
+  return u * spot_shadow(k, w, vec3<f32>(0.0));
+}
+// The stretch [lo, hi] of o + t·r (t in [a, b]) inside spot `sp`'s cone, in front of its lens and within its range; lo > hi: none.
+fn cone_span(sp: Spot, o: vec3<f32>, r: vec3<f32>, a: f32, b: f32) -> vec2<f32> {
+  let none = vec2<f32>(1.0, 0.0);
+  let dd = sp.dir.xyz;
+  var lo = a;
+  var hi = b;
+  // In front of the lens, and short of the range (planes across the axis).
+  let rd = dot(r, dd);
+  let h0 = dot(o - sp.pos.xyz, dd);
+  let range = select(1e6, sp.pos.w, sp.pos.w > 0.0);
+  if (abs(rd) < 1e-6) { if (h0 < 0.0 || h0 > range) { return none; } }
+  else if (rd > 0.0) { lo = max(lo, -h0 / rd); hi = min(hi, (range - h0) / rd); }
+  else { hi = min(hi, -h0 / rd); lo = max(lo, (range - h0) / rd); }
+  if (lo >= hi) { return none; }
+  // Inside the cone: ((p − A)·D)² ≥ cos² · |p − A|² — a quadratic in t; the lens clip above keeps its forward nappe.
+  let c2 = sp.cone.x * sp.cone.x;
+  let co = o - (sp.pos.xyz - dd * sp.color.w);
+  let cd = dot(co, dd);
+  let qa = rd * rd - c2;
+  let qb = 2.0 * (rd * cd - c2 * dot(r, co));
+  let qc = cd * cd - c2 * dot(co, co);
+  if (abs(qa) < 1e-7) {
+    if (abs(qb) < 1e-9) { return select(none, vec2<f32>(lo, hi), qc >= 0.0); }
+    let t = -qc / qb;
+    if (qb > 0.0) { lo = max(lo, t); } else { hi = min(hi, t); }
+    return vec2<f32>(lo, hi);
+  }
+  let disc = qb * qb - 4.0 * qa * qc;
+  if (disc < 0.0) { return select(none, vec2<f32>(lo, hi), qa > 0.0); }
+  let sq = sqrt(disc);
+  let t0 = min((-qb - sq) / (2.0 * qa), (-qb + sq) / (2.0 * qa));
+  let t1 = max((-qb - sq) / (2.0 * qa), (-qb + sq) / (2.0 * qa));
+  if (qa < 0.0) { return vec2<f32>(max(lo, t0), min(hi, t1)); }
+  // qa > 0 (the ray runs steeper than the cone's side): inside before t0 or after t1 — one of them the forward nappe.
+  let p1 = vec2<f32>(lo, min(hi, t0));
+  let p2 = vec2<f32>(max(lo, t1), hi);
+  let fwd1 = dot(o + r * (0.5 * (p1.x + p1.y)) - (sp.pos.xyz - dd * sp.color.w), dd) > 0.0;
+  if (p1.x < p1.y && fwd1) { return p1; }
+  if (p2.x < p2.y) { return p2; }
+  return none;
+}
+// V1 — an LED segment's GLOW in the haze, in closed form: its light (a point at the segment's centre, 1 / d², no
+// shadow) integrated along the ray between a and b — ∫ dt / (h² + (t − t0)²) = (atan((b − t0) / h) − atan((a − t0) / h)) / h,
+// the ray clipped to the light's range. Exact, so no noise; the grid's 5 × 5 px cells blurred it into a smear.
+fn omni_glow(sp: Spot, o: vec3<f32>, r: vec3<f32>, a: f32, b: f32, ext: f32) -> vec3<f32> {
+  let t0 = dot(sp.pos.xyz - o, r);
+  let h2 = max(dot(o + r * t0 - sp.pos.xyz, o + r * t0 - sp.pos.xyz), 0.0025);   // not closer than 5 cm: it is a segment
+  let range = select(1e6, sp.pos.w, sp.pos.w > 0.0);
+  let half = sqrt(max(range * range - h2, 0.0));
+  let lo = max(a, t0 - half);
+  let hi = min(b, t0 + half);
+  if (lo >= hi) { return vec3<f32>(0.0); }
+  let h = sqrt(h2);
+  return sp.color.rgb * ((atan((hi - t0) / h) - atan((lo - t0) / h)) / h) * exp(-ext * max(t0, 0.0));
+}
 "#;
 const SHADER_TAIL: &str = r#"
 // A mesh fragment's MATERIAL — its colour after texture and projected content, its normal, whether it is unlit (a
@@ -1654,6 +1737,13 @@ fn pt_path(w0: vec3<f32>, s0: Surf, c: u32, cnt: u32, px: vec2<f32>) -> vec3<f32
     rayQueryInitialize(&rq, tlas, RayDesc(0u, 2u, 0.001, BOUNCE_MAX, o, d));
     while (rayQueryProceed(&rq)) { let cand = rayQueryGetCandidateIntersection(&rq); if (rt_alpha_ok(cand.instance_custom_data, cand.primitive_index, cand.barycentrics)) { rayQueryConfirmIntersection(&rq); } }
     let h = rayQueryGetCommittedIntersection(&rq);
+    // A mirrored ray crosses the haze: the beams' light along it, and what lies behind dimmed (the reflections' rule).
+    if (spec) {
+      let miss = h.kind == RAY_QUERY_INTERSECTION_NONE;
+      let hz = ray_haze(o, d, select(h.t, 1e9, miss));
+      l = l + thr * hz.rgb;
+      if (!miss) { thr = thr * hz.w; }   // the room (a miss) is not dimmed — the reflections' rule
+    }
     if (h.kind == RAY_QUERY_INTERSECTION_NONE) { l = l + thr * pt_sky(d, select(1.0, s.rough, spec)); break; }
     let rec = rt_inst[h.instance_custom_data];
     let kind = rec.off.z;
@@ -1841,6 +1931,58 @@ fn ggx_vndf(s: Surf, xi: vec2<f32>) -> vec3<f32> {
   let h = normalize(tu * hl.x + tv * hl.y + n * hl.z);
   return reflect(-s.v, h);
 }
+// BEAMS IN REFLECTIONS (owner 2026-11-30: "fix the beams in reflections") — the haze along a REFLECTED ray o + t·d
+// (t < tmax, the haze's range at most): what the beams scatter toward its origin, and how much of what lies behind gets
+// through (rgb, transmittance). Every light's crossing of the ray (cone_span) gets one equiangular point, UNSHADOWED;
+// one crossing is kept ∝ its light (RIS) and its shadow traced, weighted Σw / w — unbiased, one ray however many beams
+// cross; the LED lights' glow in closed form. Isotropic phase × the in-scattering coefficient, as the haze pass's.
+// The reflected stretch only — the view ray's own haze is the haze pass's, laid over the frame as before.
+fn ray_haze(o: vec3<f32>, d: vec3<f32>, tmax: f32) -> vec4<f32> {
+  let sig = lights.fl.y;
+  let ext = lights.fl.z;
+  let tm = min(tmax, lights.fl.w);
+  if (tm <= 0.0) { return vec4<f32>(0.0, 0.0, 0.0, 1.0); }
+  let tr = exp(-ext * tm);
+  if (sig <= 0.0) { return vec4<f32>(0.0, 0.0, 0.0, tr); }
+  let nl = u32(lights.n.x);
+  // The pick's weight is each crossing's ∫ 1 / d² along the ray — (tb − ta) / h, exact for a point light — × its colour
+  // and the haze before it: cheap (no gobo, no cone falloff), close to the light it brings. Only the PICKED crossing is
+  // evaluated in full (one equiangular point, its shadow), divided by its share of the weights: unbiased. Evaluating
+  // every crossing to weigh it cost 2 ms of the lighting pass at 4K with 100 wide heads.
+  var glow = vec3<f32>(0.0);
+  var wsum = 0.0;
+  var pw = 1.0;
+  var pk = 0u;
+  var pg = vec4<f32>(0.0);   // the pick's t0, h, ta, tb
+  let r = rand2(g_px, 0x5bd1e995u);
+  for (var k = 0u; k < nl; k = k + 1u) {
+    let sp = spots[k];
+    if (sp.cone.x < -1.0) { glow = glow + omni_glow(sp, o, d, 0.0, tm, ext); continue; }
+    let span = cone_span(sp, o, d, 0.0, tm);
+    if (span.x >= span.y) { continue; }
+    let t0 = dot(sp.pos.xyz - o, d);
+    let hh = max(length(o + d * t0 - sp.pos.xyz), 1e-3);
+    let ta = atan((span.x - t0) / hh);
+    let tb = atan((span.y - t0) / hh);
+    let wl = (tb - ta) / hh * dot(sp.color.rgb, vec3<f32>(0.2126, 0.7152, 0.0722)) * exp(-ext * max(span.x, 0.0));
+    if (wl <= 0.0) { continue; }
+    wsum = wsum + wl;
+    if (fract(r.y + f32(k) * 0.6180340) * wsum < wl) { pw = wl; pk = k; pg = vec4<f32>(t0, hh, ta, tb); }
+  }
+  var sc = glow;
+  if (wsum > 0.0) {
+    let t = pg.x + pg.y * tan(mix(pg.z, pg.w, r.x));
+    let u = spot_air_u(pk, o + d * t) * ((pg.w - pg.z) * (pg.y * pg.y + (t - pg.x) * (t - pg.x)) / pg.y * exp(-ext * t));
+    if (any(u > vec3<f32>(0.0))) {
+      g_rays = 1.0;
+      sc = sc + u * (spot_shadow(pk, o + d * t, vec3<f32>(0.0)) * wsum / pw);
+      g_rays = 0.0;
+    }
+  }
+  return vec4<f32>(sc * sig * 0.0795775, tr);
+}
+// What the reflected ray brings back (`c`, from `t` along it) seen through the haze it crosses.
+fn haze_over(c: vec3<f32>, o: vec3<f32>, d: vec3<f32>, t: f32) -> vec3<f32> { let h = ray_haze(o, d, t); return c * h.w + h.rgb; }
 fn rt_reflect(w: vec3<f32>, s: Surf, dist: f32) -> vec4<f32> {
   let n = s.n;
   let d = ggx_vndf(s, rand2(g_px, 0x2b1f6e4du));
@@ -1853,17 +1995,20 @@ fn rt_reflect(w: vec3<f32>, s: Surf, dist: f32) -> vec4<f32> {
   rayQueryInitialize(&rq, tlas, RayDesc(0u, 2u, 0.001, BOUNCE_MAX, o, d));
   while (rayQueryProceed(&rq)) { let cand = rayQueryGetCandidateIntersection(&rq); if (rt_alpha_ok(cand.instance_custom_data, cand.primitive_index, cand.barycentrics)) { rayQueryConfirmIntersection(&rq); } }
   let hit = rayQueryGetCommittedIntersection(&rq);
-  if (hit.kind == RAY_QUERY_INTERSECTION_NONE) { return vec4<f32>(env, 1000.0); }
+  // A miss sees the ENVIRONMENT — the room's light round the stage, not a wall 60 m off: the beams the ray crosses are
+  // added, nothing dims it (dimmed by the haze's whole range the floor's room reflection fell to 0.54×; the haze here
+  // adds no glow of its own from the room light to make up for it). A hit is dimmed by the haze in front of it.
+  if (hit.kind == RAY_QUERY_INTERSECTION_NONE) { return vec4<f32>(env + ray_haze(o, d, 1e9).rgb, 1000.0); }
   let rec = rt_inst[hit.instance_custom_data];
-  if (rec.off.z == 3u) { return vec4<f32>(rec.alb.rgb, hit.t); }   // an unlit mesh: its colour
+  if (rec.off.z == 3u) { return vec4<f32>(haze_over(rec.alb.rgb, o, d, hit.t), hit.t); }   // an unlit mesh: its colour
   if (rec.off.z != 0u) {
     // A picture or a screen: its picture at the hit (projected content: its average), as sharp as the surface is smooth.
-    if (rec.off.w == 0u) { return vec4<f32>(rec.alb.rgb, hit.t); }
+    if (rec.off.w == 0u) { return vec4<f32>(haze_over(rec.alb.rgb, o, d, hit.t), hit.t); }
     let top = f32(textureNumLevels(emit_tex) - 1u);
     var uv = vec2<f32>(0.5);
     var lod = top;
     if (rec.off.z != 2u && rec.off.x != 0xffffffffu) { uv = hit_uv(rec, hit.primitive_index, hit.barycentrics); lod = min(s.rough * 6.0, top); }
-    return vec4<f32>(rec.alb.rgb * textureSampleLevel(emit_tex, emit_samp, uv, i32(rec.off.w - 1u), lod).rgb, hit.t);
+    return vec4<f32>(haze_over(rec.alb.rgb * textureSampleLevel(emit_tex, emit_samp, uv, i32(rec.off.w - 1u), lod).rgb, o, d, hit.t), hit.t);
   }
   var hn = -d;
   if (rec.off.x != 0xffffffffu) {
@@ -1878,7 +2023,7 @@ fn rt_reflect(w: vec3<f32>, s: Surf, dist: f32) -> vec4<f32> {
   let rm = rec_rm(rec);
   let hs = Surf(rec.alb.rgb, hn, -d, rm.y, max(rm.x, 0.0525));
   let p = o + d * hit.t;
-  return vec4<f32>(env_light(hs) + bounce_light(p, hs), hit.t);
+  return vec4<f32>(haze_over(env_light(hs) + bounce_light(p, hs), o, d, hit.t), hit.t);
 }
 fn rt_bounce(w: vec3<f32>, n: vec3<f32>, dist: f32) -> vec3<f32> {
   let o = w + n * (0.01 + 0.002 * dist);
@@ -2151,6 +2296,11 @@ fn spec_hit_on() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| std::env::var("ARTLUX_VIEW3D_RR_SPEC_HIT").map_or(true, |v| v != "0"))
 }
+/// Beams in reflections: ARTLUX_VIEW3D_REFLECT_HAZE=0 — a reflected ray crosses no haze (an A / B).
+fn reflect_haze_on() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("ARTLUX_VIEW3D_REFLECT_HAZE").map_or(true, |v| v != "0"))
+}
 /// R4-4: ARTLUX_VIEW3D_REFLECT — 0 no traced reflections (the environment's alone); 'all' in every ray-traced Rendered
 /// frame; else (the default) where Ray Reconstruction denoises them.
 fn reflect_mode() -> u8 {
@@ -2201,23 +2351,6 @@ struct Vol { eye: vec4<f32>, fwd: vec4<f32>, right: vec4<f32>, up: vec4<f32>, z:
 @group(3) @binding(9) var<storage, read> gccount: array<u32>;
 @group(3) @binding(10) var<storage, read> gcidx: array<u32>;
 fn slice_depth(z: f32) -> f32 { return vol.z.x * exp(vol.z.z * z / f32(VZ)); }
-// One spot's light reaching the air at `w` (no surface: no N·L, no BRDF) — the cone, the distance, the shadow atlas, the gobo.
-fn spot_air(k: u32, w: vec3<f32>) -> vec3<f32> {
-  let sp = spots[k];
-  // D6a: a LINE source (an LED segment) is lit from its point nearest `w`, with the line's own falloff.
-  var lp = sp.pos.xyz;
-  var lf = -1.0;
-  if (sp.cone.w > 0.0) { let q = line_light(sp, w); lp = q.xyz; lf = q.w; }
-  let l = lp - w;
-  let d = length(l);
-  let ld = l / max(d, 1e-5);
-  var fall = 1.0 / max(pow(d, sp.dir.w), 0.01);
-  if (lf >= 0.0) { fall = lf; }
-  if (sp.pos.w > 0.0) { let r = clamp(1.0 - pow(d / sp.pos.w, 4.0), 0.0, 1.0); fall = fall * r * r; }
-  let cone = spot_cone(sp, w);
-  if (cone <= 0.0) { return vec3<f32>(0.0); }
-  return sp.color.rgb * (fall * cone * spot_shadow(k, w, vec3<f32>(0.0)) * gobo_light(sp, w));
-}
 @compute @workgroup_size(8, 8, 1) fn cs_scatter(@builtin(global_invocation_id) g: vec3<u32>) {
   if (g.x >= VX || g.y >= VY || g.z >= VZ) { return; }
   let f = vec2<f32>((f32(g.x) + 0.5) / f32(VX), (f32(g.y) + 0.5) / f32(VY));
@@ -2247,61 +2380,6 @@ fn spot_air(k: u32, w: vec3<f32>) -> vec3<f32> {
 @group(0) @binding(2) var bdepth: texture_depth_2d;
 @group(0) @binding(3) var beam_out: texture_storage_2d<rgba16float, write>;
 fn ign(p: vec2<f32>) -> f32 { return fract(52.9829189 * fract(dot(p, vec2<f32>(0.06711056, 0.00583715)))); }
-// The stretch [lo, hi] of o + t·r (t in [a, b]) inside spot `sp`'s cone, in front of its lens and within its range; lo > hi: none.
-fn cone_span(sp: Spot, o: vec3<f32>, r: vec3<f32>, a: f32, b: f32) -> vec2<f32> {
-  let none = vec2<f32>(1.0, 0.0);
-  let dd = sp.dir.xyz;
-  var lo = a;
-  var hi = b;
-  // In front of the lens, and short of the range (planes across the axis).
-  let rd = dot(r, dd);
-  let h0 = dot(o - sp.pos.xyz, dd);
-  let range = select(1e6, sp.pos.w, sp.pos.w > 0.0);
-  if (abs(rd) < 1e-6) { if (h0 < 0.0 || h0 > range) { return none; } }
-  else if (rd > 0.0) { lo = max(lo, -h0 / rd); hi = min(hi, (range - h0) / rd); }
-  else { hi = min(hi, -h0 / rd); lo = max(lo, (range - h0) / rd); }
-  if (lo >= hi) { return none; }
-  // Inside the cone: ((p − A)·D)² ≥ cos² · |p − A|² — a quadratic in t; the lens clip above keeps its forward nappe.
-  let c2 = sp.cone.x * sp.cone.x;
-  let co = o - (sp.pos.xyz - dd * sp.color.w);
-  let cd = dot(co, dd);
-  let qa = rd * rd - c2;
-  let qb = 2.0 * (rd * cd - c2 * dot(r, co));
-  let qc = cd * cd - c2 * dot(co, co);
-  if (abs(qa) < 1e-7) {
-    if (abs(qb) < 1e-9) { return select(none, vec2<f32>(lo, hi), qc >= 0.0); }
-    let t = -qc / qb;
-    if (qb > 0.0) { lo = max(lo, t); } else { hi = min(hi, t); }
-    return vec2<f32>(lo, hi);
-  }
-  let disc = qb * qb - 4.0 * qa * qc;
-  if (disc < 0.0) { return select(none, vec2<f32>(lo, hi), qa > 0.0); }
-  let sq = sqrt(disc);
-  let t0 = min((-qb - sq) / (2.0 * qa), (-qb + sq) / (2.0 * qa));
-  let t1 = max((-qb - sq) / (2.0 * qa), (-qb + sq) / (2.0 * qa));
-  if (qa < 0.0) { return vec2<f32>(max(lo, t0), min(hi, t1)); }
-  // qa > 0 (the ray runs steeper than the cone's side): inside before t0 or after t1 — one of them the forward nappe.
-  let p1 = vec2<f32>(lo, min(hi, t0));
-  let p2 = vec2<f32>(max(lo, t1), hi);
-  let fwd1 = dot(o + r * (0.5 * (p1.x + p1.y)) - (sp.pos.xyz - dd * sp.color.w), dd) > 0.0;
-  if (p1.x < p1.y && fwd1) { return p1; }
-  if (p2.x < p2.y) { return p2; }
-  return none;
-}
-// V1 — an LED segment's GLOW in the haze, in closed form: its light (a point at the segment's centre, 1 / d², no
-// shadow) integrated along the ray between a and b — ∫ dt / (h² + (t − t0)²) = (atan((b − t0) / h) − atan((a − t0) / h)) / h,
-// the ray clipped to the light's range. Exact, so no noise; the grid's 5 × 5 px cells blurred it into a smear.
-fn omni_glow(sp: Spot, o: vec3<f32>, r: vec3<f32>, a: f32, b: f32) -> vec3<f32> {
-  let t0 = dot(sp.pos.xyz - o, r);
-  let h2 = max(dot(o + r * t0 - sp.pos.xyz, o + r * t0 - sp.pos.xyz), 0.0025);   // not closer than 5 cm: it is a segment
-  let range = select(1e6, sp.pos.w, sp.pos.w > 0.0);
-  let half = sqrt(max(range * range - h2, 0.0));
-  let lo = max(a, t0 - half);
-  let hi = min(b, t0 + half);
-  if (lo >= hi) { return vec3<f32>(0.0); }
-  let h = sqrt(h2);
-  return sp.color.rgb * ((atan((hi - t0) / h) - atan((lo - t0) / h)) / h) * exp(-vol.z.w * max(t0, 0.0));
-}
 // B1 (plans/engine-r-pathtracing-dlss.md, after R4-2) — EACH CROSSING ONCE. The beams used to walk the pixel's 24
 // cluster slices and, in each, clip every listed spot to the slice and sample that piece: a wide cone seen along its
 // length was tested and sampled in every slice it crossed (each sample a shadow ray) and, with 100 overlapping heads,
@@ -2359,7 +2437,7 @@ var<workgroup> wmask: array<atomic<u32>, 32>;
       let k = wi * 32u + firstTrailingBit(bits);
       bits = bits & (bits - 1u);
       let sp = spots[k];
-      if (sp.cone.x < -1.0) { sum = sum + omni_glow(sp, o, r, 0.0, tz); continue; }
+      if (sp.cone.x < -1.0) { sum = sum + omni_glow(sp, o, r, 0.0, tz, vol.z.w); continue; }
       let span = cone_span(sp, o, r, 0.0, tz);
       if (span.x >= span.y) { continue; }
       // V1 — EQUIANGULAR sampling (Kulla & Fajardo 2012): the points spread evenly in the ANGLE seen from the lens, so
@@ -4212,7 +4290,10 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                 (rt_on && look.rendered && deferred_on() && rp.bounce && match bounce_mode() { 0 => false, 2 => true, _ => rr_frame }) as u32 as f32, 0.0]));
             // The project's render settings the shaders read (lights.env, lights.fl).
             gpu.queue.write_buffer(&light_buf, 80, &bytes(&[rp.env_intensity, rp.ao_radius, rp.reflect_cutoff, rp.reflect_cutoff * REFL_FULL_RATIO,
-                rp.screen_light as u32 as f32, 0.0, 0.0, 0.0]));
+                rp.screen_light as u32 as f32,
+                // Beams in reflections: the haze along a reflected ray (off with the haze, or ARTLUX_VIEW3D_REFLECT_HAZE=0).
+                if volume_on() && beams_on() && look.haze > 0.0 && reflect_haze_on() && rp.reflect_haze { rp.haze_scatter * look.haze } else { 0.0 },
+                if volume_on() && beams_on() && look.haze > 0.0 && reflect_haze_on() && rp.reflect_haze { rp.haze_absorb * look.haze } else { 0.0 }, rp.haze_range]));
             // R2: the sample this photo frame adds (1 starts the sums again) and the bounces a path takes.
             gpu.queue.write_buffer(&light_buf, 64, &bytes(&[if photo { pt_n as f32 + 1.0 } else { 0.0 }, rp.photo_bounces as f32, pt_k as f32, 0.0]));
             light_frame = light_frame.wrapping_add(1);

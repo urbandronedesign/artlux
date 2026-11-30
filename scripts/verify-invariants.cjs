@@ -9646,7 +9646,7 @@ check(
     if (!/if \(vol\.k2\.z > 0\.5\) \{ continue; \}/.test(V) || !/fn cs_beams\(/.test(V)) problems.push('the heads\' beams are no longer traced per pixel (Q2)');
     // V1: the glow at a lens is the haze's — equiangular samples (they crowd where the light does), and the LED lights'
     // glow in closed form per pixel — not the bloom's (it washed the frame out).
-    if (!/let t = t0 \+ hh \* tan\(th\);/.test(V) || !/sum = sum \+ omni_glow\(sp, o, r, 0\.0, tz\);/.test(V)) problems.push('the lights\' glow in the haze is no longer volumetric (equiangular beams, closed-form LED glow) (V1)');
+    if (!/let t = t0 \+ hh \* tan\(th\);/.test(V) || !/sum = sum \+ omni_glow\(sp, o, r, 0\.0, tz(, vol\.z\.w)?\);/.test(V)) problems.push('the lights\' glow in the haze is no longer volumetric (equiangular beams, closed-form LED glow) (V1)');
     if (!/cp\.set_pipeline\(&ba_pipe\);/.test(V) || !/let bt = &acc\[wr\];/.test(V)) problems.push('the per-pixel beams are no longer resolved over frames before DLAA (Q2b)');
     if (!/rt_visible\(w \+ n \* 0\.02, sp\.pos\.xyz \+ \(u \* cos\(ph\) \+ v \* sin\(ph\)\) \* \(lr \* sqrt\(xi\.x\)\)\)/.test(V)) problems.push('the shadow rays no longer aim at the lens\'s disc (Q3)');
     if (!/if \(lights\.q\.w > 0\.5\) \{ ao = rt_ao\(w, nrm, length\(cam\.eye\.xyz - w\)\); \}/.test(V)) problems.push('the AO is no longer traced in the lighting pass (Q4)');
@@ -9706,6 +9706,27 @@ check(
 );
 
 check(
+  'Beams in reflections: a reflected ray crosses the haze — the beams’ light added, a hit dimmed, the room not',
+  'Owner 2026-11-30: "fix the beams in reflections". ray_haze integrates the haze along a traced reflection (and photo ' +
+  'mode’s specular rays): every light’s crossing weighed by its closed-form ∫1/d² × colour, ONE kept and evaluated in ' +
+  'full with its shadow, ÷ its share (unbiased); the LED lights’ glow in closed form. A HIT is dimmed by the haze in ' +
+  'front of it; a MISS (the environment — the room’s light, not a wall 60 m off) is NOT: dimmed over the haze’s whole ' +
+  'range the floor’s room reflection fell to 0.54× and the floor went dark. Evaluating every crossing to weigh it cost ' +
+  '2 ms at 4K with 100 wide heads; the cheap weight 1.3 ms (Rendering ▸ Beams in reflections turns it off). ' +
+  'test:engine-reflect-haze: the floor mirroring the beam 213 against 74; where it misses, 72.2 against 72.5.',
+  () => {
+    const problems = [];
+    const V = read('engine/artlux-engine/src/view3d.rs');
+    if (!/if \(hit\.kind == RAY_QUERY_INTERSECTION_NONE\) \{ return vec4<f32>\(env \+ ray_haze\(o, d, 1e9\)\.rgb, 1000\.0\); \}/.test(V)) problems.push('a reflection that misses is dimmed by the haze (or gets no beams)');
+    if (!/return vec4<f32>\(haze_over\(env_light\(hs\) \+ bounce_light\(p, hs\), o, d, hit\.t\), hit\.t\);/.test(V)) problems.push('a reflection that hits no longer crosses the haze');
+    if (!/sc = sc \+ u \* \(spot_shadow\(pk, o \+ d \* t, vec3<f32>\(0\.0\)\) \* wsum \/ pw\);/.test(V)) problems.push('the reflections’ beam pick is no longer weighted by its share (biased)');
+    if (!/if \(!miss\) \{ thr = thr \* hz\.w; \}/.test(V)) problems.push('photo mode’s specular rays no longer follow the reflections’ haze rule');
+    if (!/reflect_haze_on\(\) && rp\.reflect_haze \{ rp\.haze_scatter \* look\.haze \}/.test(V)) problems.push('the Rendering switch (Beams in reflections) no longer turns it off');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
   'The rendering engine’s settings: one table of defaults on each side, held equal, and every one read by the engine',
   'Owner 2026-11-30: "expose the params of the volumetric shader, the haze, the bloom — all the params of the rendering ' +
   'engine". scene3D.render (the 3D inspector’s Rendering section) — saved with the show; an absent field keeps the value ' +
@@ -9727,9 +9748,9 @@ check(
     };
     for (const [k, v] of Object.entries(want)) { const t = ts(k); if (v == null || t == null || Math.abs(+t - v) > 1e-6) problems.push(`${k}: the panel says ${t}, the engine draws ${v}`); }
     if (!/PHOTO_DELAY: Duration = Duration::from_millis\(300\)/.test(V) || ts('photoDelay') !== '0.3') problems.push('photoDelay: the panel and the engine disagree');
-    for (const k of ['shadows', 'softShadows', 'tracedAO', 'bounce', 'screenLight', 'reflections', 'projectorLight']) if (ts(k) !== 'true') problems.push(`${k}: not on by default in the panel`);
+    for (const k of ['shadows', 'softShadows', 'tracedAO', 'bounce', 'screenLight', 'reflections', 'projectorLight', 'reflectHaze']) if (ts(k) !== 'true') problems.push(`${k}: not on by default in the panel`);
     // Every setting reaches the engine (the parse) and is used (no constant left where a setting should be).
-    for (const j of ['hazeScatter', 'hazeAbsorb', 'hazeRange', 'beamSmoothing', 'beamSamples', 'bloomStrength', 'bloomRadius', 'bloomThreshold', 'exposure', 'envIntensity', 'aoRadius', 'reflectCutoff', 'shadows', 'softShadows', 'tracedAO', 'bounce', 'screenLight', 'reflections', 'projectorLight', 'photoSamples', 'photoBounces', 'photoDelay'])
+    for (const j of ['hazeScatter', 'hazeAbsorb', 'hazeRange', 'beamSmoothing', 'beamSamples', 'bloomStrength', 'bloomRadius', 'bloomThreshold', 'exposure', 'envIntensity', 'aoRadius', 'reflectCutoff', 'shadows', 'softShadows', 'tracedAO', 'bounce', 'screenLight', 'reflections', 'projectorLight', 'reflectHaze', 'photoSamples', 'photoBounces', 'photoDelay'])
       if (!V.includes(`"${j}"`)) problems.push(`the engine no longer reads ${j}`);
     if (/\* ENV_INTENSITY\b/.test(V) || /RT_AO_R, o, d/.test(V) || /VOL_SCATTER \* look\.haze/.test(V)) problems.push('a shader or the frame uses a tuned constant again where the project’s setting belongs');
     if (!/post\.finish\(&gpu\.queue, &mut enc, &view, look\.rendered, look\.glow, rp\.bloom\);/.test(V)) problems.push('the bloom no longer takes the project’s settings');
@@ -9818,7 +9839,7 @@ check(
     const D = read('engine/artlux-engine/src/dlss.rs');
     if (!/o = o \+ radiance \* single \* g_env_spec \+ multi \* cos_irr/.test(V)) problems.push('env_light’s reflection no longer yields to the traced one (it would be counted twice)');
     if (!/refl = spec_g \* rr\.rgb \* \(1\.0 - t\);\s*g_env_spec = t;/.test(V)) problems.push('the traced reflection and the environment’s are no longer blended by roughness, weighted by the specular albedo');
-    if (!/if \(hit\.kind == RAY_QUERY_INTERSECTION_NONE\) \{ return vec4<f32>\(env, 1000\.0\); \}/.test(V)) problems.push('a reflection ray that misses no longer keeps the prefiltered environment');
+    if (!/if \(hit\.kind == RAY_QUERY_INTERSECTION_NONE\) \{ return vec4<f32>\(env( \+ ray_haze\(o, d, 1e9\)\.rgb)?, 1000\.0\); \}/.test(V)) problems.push('a reflection ray that misses no longer keeps the prefiltered environment');
     if (!/let hl = normalize\(vec3<f32>\(a \* hh\.x, a \* hh\.y, max\(hh\.z, 0\.0\)\)\);/.test(V)) problems.push('the reflection ray is no longer drawn from the GGX visible normals');
     if (!/c!\("DLSSD\.SpecularHitDistance"\)/.test(D) || !/spec_hit: \(refl_frame && spec_hit_on\(\)\)\.then_some\(&df\.guide_tex\[2\]\)/.test(V)) problems.push('Ray Reconstruction is no longer given the reflections’ hit distance');
     return problems.length ? problems.join('; ') : null;
@@ -10114,7 +10135,8 @@ check(
     const problems = [];
     const V = read('engine/artlux-engine/src/view3d.rs');
     if (!/fn volume_wgsl\(rt: bool\) -> String \{ format!\("\{\}\{LIGHTS_WGSL\}\{\}\{CLUSTER_WGSL\}\{VOLUME_WGSL\}", rt_prefix\(rt\), rt_core\(rt\)\) \}/.test(V)) problems.push('the haze no longer shares the lighting\'s text (LIGHTS_WGSL) and clusters');
-    if (!/return sp\.color\.rgb \* \(fall \* cone \* spot_shadow\(k, w, vec3<f32>\(0\.0\)\) \* gobo_light\(sp, w\)\);/.test(V)) problems.push('the haze is no longer lit through the shadow atlas and the gobos');
+    // (Beams in reflections: spot_air is spot_air_u — the cone, the distance, the gobo — × the shadow, shared with the reflections’ haze.)
+    if (!/return sp\.color\.rgb \* \(fall \* cone \* gobo_light\(sp, w\)\);/.test(V) || !/fn spot_air\(k: u32, w: vec3<f32>\) -> vec3<f32> \{\s*let u = spot_air_u\(k, w\);[\s\S]{0,80}return u \* spot_shadow\(k, w, vec3<f32>\(0\.0\)\);/.test(V)) problems.push('the haze is no longer lit through the shadow atlas and the gobos');
     if (!/let c = cluster_index\(gclu, f \* vol\.k\.yz, w\);/.test(V)) problems.push('the haze no longer reads its cluster\'s spots');
     if (!/let rest = PaneDraw \{ cones: if haze_vol \{ \(0, 0\) \} else \{ pd\.cones \}, \.\.\*pd \};/.test(V)) problems.push('the additive cones are drawn over the haze volume again');
     const n = (re) => (V.match(re) || [])[1];

@@ -2367,6 +2367,8 @@ export interface Scene3DRender {
   screenLight?: boolean;
   reflections?: boolean;
   projectorLight?: boolean;
+  /** The beams in the haze seen in glossy reflections. */
+  reflectHaze?: boolean;
   /** Photo mode: the samples it refines to, a path's bounces, the stillness before it starts (s). */
   photoSamples?: number;
   photoBounces?: number;
@@ -2376,6 +2378,6 @@ export const RENDER_DEFAULTS: Required<Scene3DRender> = {
   hazeScatter: 0.9, hazeAbsorb: 0.025, hazeRange: 60, beamSmoothing: 0.85, beamSamples: 0,
   bloomStrength: 0.2, bloomRadius: 0.4, bloomThreshold: 2.0, exposure: 1.1,
   envIntensity: 0.08, aoRadius: 0.6, reflectCutoff: 0.75,
-  shadows: true, softShadows: true, tracedAO: true, bounce: true, screenLight: true, reflections: true, projectorLight: true,
+  shadows: true, softShadows: true, tracedAO: true, bounce: true, screenLight: true, reflections: true, projectorLight: true, reflectHaze: true,
   photoSamples: 1024, photoBounces: 3, photoDelay: 0.3,
 };

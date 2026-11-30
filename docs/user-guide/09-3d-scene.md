@@ -234,7 +234,9 @@ machine, not the project. If that screen is no longer connected, it opens at its
     what is in front of it: the screens' pictures, lit objects, the heads' bodies. The shinier the material, the
     sharper the reflection; a satin finish blurs it, and a matte one (roughness from about 0.75 up) keeps only the soft
     room reflection it always had. Rendered's own stage floor is matte, so the reflections show on a venue's own glossy
-    materials. The beams in the haze are not reflected yet.
+    materials. The beams in the haze show in the reflections too — a mirror floor shows each beam rising from its
+    pool — and an object seen in a reflection through haze is dimmed by the haze in front of it. A big rig over a
+    glossy venue spends noticeably more time on this; **Beams in reflections** (Rendering ▸ Lighting) turns it off.
 - **Refine when still — a photo of the scene.** On the same cards, switch on **Refine when still** (under Upscaling).
   Once the camera and the show have not moved for a moment, the engine window keeps tracing the light — more bounces,
   truer soft light and reflections — and the picture settles over a few seconds; the line under the switch counts the
@@ -255,7 +257,7 @@ machine, not the project. If that screen is no longer connected, it opens at its
     threshold* (how bright something must be before it glows). **Glow** under Lighting still scales the bloom on top.
   - **Lighting** — *Room fill* (the soft light from the room around the stage), *Contact shadow reach*, *Reflections
     up to roughness*, and a switch for each kind of light: shadows, soft shadow edges, contact shadows, light bounces,
-    screens lighting the room, reflections, projectors lighting the room.
+    screens lighting the room, reflections, the beams seen in reflections, projectors lighting the room.
   - **Photo mode** — how far **Refine when still** goes: *Samples*, *Bounces*, and how long the view must be still
     before it starts.
 - **Gobos, as the heads are set.** In the engine window a moving head's light passes through the gobo its wheel has

@@ -730,6 +730,7 @@ export const SceneRenderingPanel: React.FC = () => {
         {tog('bounce', 'Light bounces', 'scene3d.render-lighting')}
         {tog('screenLight', 'Screens light the room', 'scene3d.render-lighting')}
         {tog('reflections', 'Reflections', 'scene3d.render-lighting')}
+        {tog('reflectHaze', 'Beams in reflections', 'scene3d.render-lighting')}
         {tog('projectorLight', 'Projectors light the room', 'scene3d.render-lighting')}
       </RenderGroup>
       <RenderGroup title="Photo mode">
