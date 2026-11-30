@@ -9677,6 +9677,26 @@ check(
 );
 
 check(
+  'The deferred pass traces its shadows by RIS: the picks, not a ray a light (R4-2)',
+  'R4-2 (plans/engine-r-pathtracing-dlss.md, engine view3d.rs ris_spots): ReSTIR DI’s first stage. Every light in a ' +
+  'pixel’s cluster is summed UNSHADOWED (one_spot_u, exact) and lights.q.y of them are drawn ∝ that light’s luminance ' +
+  '(weighted reservoir sampling); only those trace a shadow, weighted u · V · Σw / w — unbiased, so the rays a pixel ' +
+  'are the picks however many heads overlap. A light that casts no shadow (an LED segment) is added as is; two picks of ' +
+  'one light aim at two points of its lens (g_salt). Dropping the Σw / w weight darkens every overlap; summing one_spot ' +
+  'again traces a ray a light. test:engine-ris: 48 overlapping heads, the same picture as a ray a light (|Δ| 0.09, the ' +
+  'shadows patch by patch within 2.3 %), no grainier under RR. ARTLUX_VIEW3D_RIS=0 is R4-1’s.',
+  () => {
+    const problems = [];
+    const V = read('engine/artlux-engine/src/view3d.rs');
+    if (!/if \(lights\.r\.x > 0\.5\) \{ sum = ris_spots\(c, cnt, w, s\); \}/.test(V)) problems.push('fs_light no longer gathers its spots by RIS');
+    if (!/est = est \+ pu\[j\] \* \(spot_shadow\(pick\[j\], w, s\.n\) \* wsum \/ pw\[j\]\);/.test(V)) problems.push('a pick is no longer weighted by its probability (Σw / w) — biased');
+    if (!/if \(spots\[k\]\.cone\.x < -1\.0\) \{ sum = sum \+ u; continue; \}/.test(V)) problems.push('a light without a shadow is no longer added as is');
+    if (!/\(rt_shadows && ris_on\(\)\) as u32 as f32/.test(V) || !/label: Some\("lights"\), size: 64,/.test(V)) problems.push('lights.r.x is no longer written (or the lights buffer is short of it)');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
   'On a ray-tracing GPU DLSS is Ray Reconstruction: the guides, one ray a pixel, the haze as its layer (R4-1)',
   'R4-1 (plans/engine-r-pathtracing-dlss.md, engine dlss.rs): DLSS Ray Reconstruction (nvngx_dlssd.dll) is DLSS with its ' +
   'denoiser — the same modes. It divides the light by the DIFFUSE and SPECULAR ALBEDO guides fs_light writes (a picture ' +
@@ -10959,7 +10979,8 @@ check(
       // same two functions the forward pass's lit_surface() is made of.
       // D2b-2: the surface record (Surf) is what both loops hand one_spot(); the BRDF lives in LIGHTS_WGSL alone.
       if (!/sum = sum \+ one_spot\(cidx\[c \* CMAX \+ i\], w, s\);/.test(pass) || !/lit_from\(s, sum \+ proj_light\(w, s\)\)/.test(pass)) problems.push('fs_light no longer shades its cluster\'s spots with one_spot() + lit_from()');
-      if (/spot_light|spot_shadow|mix\(0\.18, 0\.42|smoothstep\(sp?\.cone|fn ggx|-5\.55473/.test(pass)) problems.push('the lighting pass carries its own copy of the spots / shadows / fill / BRDF');
+      // R4-2: ris_spots CALLS LIGHTS_WGSL's spot_shadow() for its picks — a call, not a copy; a definition is what drifts.
+      if (/spot_light|fn spot_shadow|mix\(0\.18, 0\.42|smoothstep\(sp?\.cone|fn ggx|-5\.55473/.test(pass)) problems.push('the lighting pass carries its own copy of the spots / shadows / fill / BRDF');
     }
     // V5 split the tail into shade(Mat) / gbuf(Mat) so the instanced housings share them: every opaque fragment —
     // a mesh's (material) or a housing's (house_mat) — is shaded by ONE shade() and packed by ONE gbuf().

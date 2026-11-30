@@ -821,12 +821,15 @@ struct Spot { pos: vec4<f32>, dir: vec4<f32>, color: vec4<f32>, cone: vec4<f32>,
 // m.x (D3b-2): 1 when this frame's cluster lists are built (deferred Rendered) — the glass reads them then.
 // q (Q3): the frame (the noise's turn), shadow rays a spot, soft shadows on; q.w (Q4): ray-traced AO — 1 on, 2 the
 // frame shows the AO term alone (ARTLUX_VIEW3D_AO_ONLY).
-struct Lights { n: vec4<f32>, m: vec4<f32>, q: vec4<f32> };
+// r.x (R4-2): 1 when the deferred pass traces its shadows by ReSTIR (ris_spots) — lights.q.y picks, not rays a light.
+struct Lights { n: vec4<f32>, m: vec4<f32>, q: vec4<f32>, r: vec4<f32> };
 @group(3) @binding(0) var<uniform> lights: Lights;
 // Q3: the pixel the shading is for (set by the entry points that have one) — the soft shadows' noise.
 var<private> g_px: vec2<f32>;
 // V1: shadow rays a sample when set (> 0) — the haze's beams take one (their own accumulation averages them), surfaces lights.q.y.
 var<private> g_rays: f32 = 0.0;
+// R4-2: added to a shadow's lens-point seed — two ReSTIR picks of one light aim at two points of its lens.
+var<private> g_salt: u32 = 0u;
 fn noise_l(p: vec2<f32>) -> f32 { return fract(52.9829189 * fract(dot(p, vec2<f32>(0.06711056, 0.00583715)))); }
 // Q3: two independent uniforms per (pixel, frame, salt) — a PCG hash (Jarzynski & Olano 2020). Interleaved-gradient
 // noise with its axes swapped varied too slowly along a row: a whole row aimed at the same point of the lens, and where
@@ -882,7 +885,7 @@ fn spot_shadow(k: u32, w: vec3<f32>, n: vec3<f32>) -> f32 {
     let v = cross(d, u);
     let nr = select(max(lights.q.y, 1.0), g_rays, g_rays > 0.0);
     let r2 = vec2<f32>(0.7548777, 0.5698403);
-    let base = rand2(g_px, k * 2654435761u);
+    let base = rand2(g_px, k * 2654435761u + g_salt);
     var vis = 0.0;
     for (var i = 0.0; i < nr; i = i + 1.0) {
       let xi = fract(base + r2 * (i * 17.0));
@@ -984,7 +987,9 @@ fn line_light(sp: Spot, w: vec3<f32>) -> vec4<f32> {
   let f = (atan((h - s) / p) + atan((h + s) / p)) / (2.0 * h * p);
   return vec4<f32>(sp.pos.xyz + a * clamp(s, -h, h), f);
 }
-fn one_spot(k: u32, w: vec3<f32>, s: Surf) -> vec3<f32> {
+// R4-2: the light WITHOUT its shadow (one_spot_u) — exact and cheap; the shadow is the ray, and ReSTIR (ris_spots)
+// decides which lights get one.
+fn one_spot_u(k: u32, w: vec3<f32>, s: Surf) -> vec3<f32> {
   let sp = spots[k];
   // D6a: a LINE source (an LED segment) is lit from its point nearest `w`, with the line's own falloff.
   var lp = sp.pos.xyz;
@@ -1000,7 +1005,12 @@ fn one_spot(k: u32, w: vec3<f32>, s: Surf) -> vec3<f32> {
   if (sp.pos.w > 0.0) { let r = clamp(1.0 - pow(d / sp.pos.w, 4.0), 0.0, 1.0); fall = fall * r * r; }
   let cone = spot_cone(sp, w);
   if (cone <= 0.0) { return vec3<f32>(0.0); }
-  return sp.color.rgb * (ndl * fall * cone * spot_shadow(k, w, s.n) * gobo_light(sp, w)) * brdf_direct(s, ld);
+  return sp.color.rgb * (ndl * fall * cone * gobo_light(sp, w)) * brdf_direct(s, ld);
+}
+fn one_spot(k: u32, w: vec3<f32>, s: Surf) -> vec3<f32> {
+  let u = one_spot_u(k, w, s);
+  if (all(u <= vec3<f32>(0.0))) { return u; }
+  return u * spot_shadow(k, w, s.n);
 }
 // D5b — what the head's optics let through to `w`: the point seen down the cone (−1…1 at the cone's edge, the edge the
 // gobo image's inscribed circle), cut by the iris (its open fraction of the radius), and — with a gobo — the image
@@ -1624,6 +1634,11 @@ fn soft_shadows_on() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| std::env::var("ARTLUX_VIEW3D_SOFT").map_or(true, |v| v != "0"))
 }
+/// R4-2: ARTLUX_VIEW3D_RIS=0 — every light in a pixel's cluster traces its own shadow rays again (an A / B).
+fn ris_on() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("ARTLUX_VIEW3D_RIS").map_or(true, |v| v != "0"))
+}
 /// R4-1: ARTLUX_VIEW3D_RR=0 — DLSS without Ray Reconstruction where it could denoise (R3's, an A / B).
 fn rr_on() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
@@ -1997,6 +2012,40 @@ const LIGHT_PASS_WGSL: &str = r#"
 @group(1) @binding(6) var<storage, read> ccount: array<u32>;
 @group(1) @binding(7) var<storage, read> cidx: array<u32>;
 fn cluster_of(px: vec2<f32>, w: vec3<f32>) -> u32 { return cluster_index(clu, px, w); }
+// R4-2 — ReSTIR DI's first stage (RIS over the cluster): every listed light's UNSHADOWED light is summed exactly (cheap);
+// lights.q.y of them are drawn ∝ its luminance by weighted reservoir sampling — one stream, a reservoir a pick — and
+// only those get a shadow ray, the pick's light × its visibility ÷ its probability (u · V · Σw / w: unbiased). A light
+// that casts no shadow (an LED segment) is added as is. So the rays a pixel are the picks whatever the rig: 100 heads
+// overlapping cost one; a lone head is exactly its old one-ray shadow.
+fn ris_spots(c: u32, cnt: u32, w: vec3<f32>, s: Surf) -> vec3<f32> {
+  let ns = u32(clamp(lights.q.y, 1.0, 4.0));
+  var sum = vec3<f32>(0.0);
+  var wsum = 0.0;
+  var pick = array<u32, 4>(0u, 0u, 0u, 0u);
+  var pu = array<vec3<f32>, 4>(vec3<f32>(0.0), vec3<f32>(0.0), vec3<f32>(0.0), vec3<f32>(0.0));
+  var pw = array<f32, 4>(1.0, 1.0, 1.0, 1.0);
+  for (var i = 0u; i < cnt; i = i + 1u) {
+    let k = cidx[c * CMAX + i];
+    let u = one_spot_u(k, w, s);
+    let wl = dot(u, vec3<f32>(0.2126, 0.7152, 0.0722));
+    if (wl <= 0.0) { continue; }
+    if (spots[k].cone.x < -1.0) { sum = sum + u; continue; }
+    wsum = wsum + wl;
+    for (var j = 0u; j < ns; j = j + 1u) {
+      if (rand2(g_px, 0x68bc21ebu + i * 8u + j).x * wsum < wl) { pick[j] = k; pu[j] = u; pw[j] = wl; }
+    }
+  }
+  if (wsum <= 0.0) { return sum; }
+  g_rays = 1.0;
+  var est = vec3<f32>(0.0);
+  for (var j = 0u; j < ns; j = j + 1u) {
+    g_salt = j * 0x9e3779b9u;
+    est = est + pu[j] * (spot_shadow(pick[j], w, s.n) * wsum / pw[j]);
+  }
+  g_rays = 0.0;
+  g_salt = 0u;
+  return sum + est / f32(ns);
+}
 @vertex fn vs_full(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
   let xy = vec2<f32>(f32((i << 1u) & 2u), f32(i & 2u));
   return vec4<f32>(xy * 2.0 - 1.0, 0.0, 1.0);
@@ -2037,7 +2086,8 @@ fn lo(c: vec4<f32>, diff: vec3<f32>, spec: vec3<f32>) -> LightOut { return Light
     return lo(vec4<f32>(select(vec3<f32>(0.0, 0.0, 0.05), mix(vec3<f32>(0.0, 0.6, 0.1), vec3<f32>(1.0, 0.05, 0.0), t), cnt > 0u), 1.0), diff_g, spec_g);
   }
   var sum = vec3<f32>(0.0);
-  for (var i = 0u; i < cnt; i = i + 1u) { sum = sum + one_spot(cidx[c * CMAX + i], w, s); }
+  if (lights.r.x > 0.5) { sum = ris_spots(c, cnt, w, s); }
+  else { for (var i = 0u; i < cnt; i = i + 1u) { sum = sum + one_spot(cidx[c * CMAX + i], w, s); } }
   // Q4: traced AO on the surface's light (not its emission, not the haze in front of it); ao.rs then only copies.
   var ao = 1.0;
   if (lights.q.w > 0.5) { ao = rt_ao(w, nrm, length(cam.eye.xyz - w)); }
@@ -2312,7 +2362,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
     // n (4) — D2a-1: the spots in their own storage buffer (MAX_LIGHTS × 16); D3a-1: the shadow slots in theirs.
     let mut light_frame = 0u32;
     let mut rt_ao_frame: bool;
-    let light_buf = d.create_buffer(&wgpu::BufferDescriptor { label: Some("lights"), size: 48, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
+    let light_buf = d.create_buffer(&wgpu::BufferDescriptor { label: Some("lights"), size: 64, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
     let shadow_buf = d.create_buffer(&wgpu::BufferDescriptor { label: Some("shadow slots"), size: (SHADOW_SLOTS * SHADOW_FLOATS * 4) as u64, usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
     let spot_buf = d.create_buffer(&wgpu::BufferDescriptor { label: Some("spots"), size: (crate::beams::MAX_LIGHTS * crate::beams::SPOT_FLOATS * 4) as u64, usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
     // E4b: the spots' shadow maps, and a camera per spot. D3a-1: ONE atlas, ATLAS² — each map a tile of it.
@@ -3381,7 +3431,9 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
             gpu.queue.write_buffer(&light_buf, 0, &bytes(&[n as f32, look.rendered as u32 as f32, (shadowed > 0 || rt_shadows) as u32 as f32, shadowed as f32, clusters as u32 as f32, amb, hemi, rt_shadows as u32 as f32,
                 // R4-1: Ray Reconstruction is the denoiser — one ray a pixel is its input (the guide: raw, independent samples).
                 (light_frame % 4096) as f32, if rr_frame { 1.0 } else if dlss_want { 2.0 } else { 4.0 }, soft_shadows_on() as u32 as f32,
-                if rt_ao_frame { 1.0 + crate::ao::ao_only() as u32 as f32 } else { 0.0 }]));
+                if rt_ao_frame { 1.0 + crate::ao::ao_only() as u32 as f32 } else { 0.0 },
+                // R4-2: the deferred pass's shadows by ReSTIR — q.y picks over the cluster, not q.y rays a light.
+                (rt_shadows && ris_on()) as u32 as f32, 0.0, 0.0, 0.0]));
             light_frame = light_frame.wrapping_add(1);
             gpu.queue.write_buffer(&shadow_buf, 0, &bytes(&slots));
             gpu.queue.write_buffer(&spot_buf, 0, &bytes(&v[..n.max(1) * crate::beams::SPOT_FLOATS]));

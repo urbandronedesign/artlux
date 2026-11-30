@@ -298,3 +298,23 @@ the existing scene tests (shadows, haze, gobos, projector/LED lights) re-based, 
 > 1.55 vs RR 0.57 in the measuring run), pool 117.0 vs 117.2, shadow ×7.16 vs ×7.21, beam 94.8 vs 95.6, still, no lag
 > after a camera move (0.03 vs 0.03). Mutant — RR's inputs withheld (plain DLAA on one ray): no RR, and the haze drawn
 > into a layer nobody composites is LOST (13.6 vs 95.6). Guarded. Next: R4-2 (ReSTIR DI — one shadow ray whatever the rig).
+
+> **R4-2 done (2026-11-30) — the surfaces' shadows by RIS (ReSTIR DI's first stage).** `ris_spots` in the deferred pass
+> sums every listed light's UNSHADOWED light exactly (`one_spot_u`) and draws `lights.q.y` of them ∝ luminance by
+> weighted reservoir sampling — one stream, a reservoir a pick; only the picks trace a shadow, weighted u · V · Σw / w
+> (unbiased). An LED segment (no shadow) is added as is; two picks of one light aim at two points of its lens. The rays
+> a pixel are the picks — one under RR — however many heads overlap; a lone head is exactly its old shadow.
+> `ARTLUX_VIEW3D_RIS=0` is R4-1's ray a light. **test:engine-ris** (new): 48 washes in four rings over one pool, a 1.2 m
+> box under them (a core in every shadow, a penumbra of 48): the same picture as a ray a light (whole-frame |Δ| 0.09;
+> lit floor 113.9 vs 113.7; the shadows patch by patch within 2.3 % of the lit floor), grain 0.14 vs 0.14 under RR, still;
+> gpu.light 0.38 vs 0.53 ms (there a ray that meets one box is nearly free — the 48 unshadowed lights are most of it).
+> 4K orbit, 100 MAC 250 (`--wide`) over the 694 k-triangle venue: gpu.light **0.95 vs 1.22 ms**.
+> **No reservoir reuse (temporal / spatial) yet, on purpose:** the candidates are already every light of the cluster,
+> evaluated exactly — reuse would only share VISIBILITY, which RR's own temporal accumulation already does; the test
+> shows no grain left to remove. It comes back if a rig measures grainy.
+>
+> **Found while measuring — the frame there is NOT the surfaces'** (4K, 100 wide heads, haze): gpu.frame **24 ms p50**,
+> of which **gpu.haze 16 ms (p99 150–180 ms)** and **gpu.dlss 6.2 ms** (Ray Reconstruction at DLAA size; R3's plain
+> DLAA was 1.1). The haze is the per-pixel beams (Q2/V1): every pixel samples every wide cone it crosses, each sample a
+> shadow ray — shadows off it is still 12.8 ms (p99 37): the SAMPLING is the base, the rays the spikes; the venue mesh
+> changes nothing. R3's 3.6 ms frame was the thin-beam rig, so this was unmeasured, not a regression of R4.
