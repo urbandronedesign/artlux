@@ -503,6 +503,20 @@ export function engineBake(op: string, body: string): Promise<{ ok: boolean; val
   write(`{"type":${JSON.stringify(op)},"req":${req}${body === '{}' ? '' : ',' + body.slice(1, -1)}}`);
   return p;
 }
+// ── R2-2: SAVE STILL — the engine writes its 3D window's frame as a PNG; the answer comes back by its id ─────
+let saveReq = 0;
+const savePending = new Map<number, (r: { ok: boolean; path?: string; error?: string }) => void>();
+export function saveView3d(path: string): Promise<{ ok: boolean; path?: string; error?: string }> {
+  if (!flag() || status.state !== 'up' || !child) return Promise.resolve({ ok: false, error: 'the native engine is not running' });
+  const id = ++saveReq;
+  const p = new Promise<{ ok: boolean; path?: string; error?: string }>((resolve) => {
+    savePending.set(id, resolve);
+    // A 4K PNG is compressed on a thread of its own; past this the engine has not answered.
+    setTimeout(() => { if (savePending.delete(id)) resolve({ ok: false, error: 'the engine did not answer' }); }, 30000);
+  });
+  write(JSON.stringify({ type: 'view3dSave', id, path }));
+  return p;
+}
 function failBakes(why: string): void {
   for (const r of bakePending.values()) r({ ok: false, error: why });
   bakePending.clear();
@@ -700,6 +714,16 @@ function spawnEngine(): void {
         const a = m as { req?: number; ok?: boolean; value?: unknown; error?: string };
         const p = a.req !== undefined ? audioPending.get(a.req) : undefined;
         if (p) { audioPending.delete(a.req!); if (a.ok) p.resolve(a.value); else p.reject(new Error(a.error ?? 'audio call failed')); }
+      } else if (m.type === 'view3dPhoto') {
+        // R2-2: photo mode's progress — to the editor's 3D panel.
+        const x = m as unknown as { state?: string; samples?: number; of?: number };
+        const ph = { state: String(x.state), samples: Number(x.samples) || 0, of: Number(x.of) || 0 };
+        for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send(IPC.NATIVE_ENGINE_VIEW3D_PHOTO, ph);
+      } else if (m.type === 'view3dSaved') {
+        // R2-2: the answer to a Save still.
+        const x = m as unknown as { id?: number; ok?: boolean; path?: string; error?: string };
+        const r = typeof x.id === 'number' ? savePending.get(x.id) : undefined;
+        if (r && typeof x.id === 'number') { savePending.delete(x.id); r({ ok: !!x.ok, path: typeof x.path === 'string' ? x.path : undefined, error: typeof x.error === 'string' ? x.error : undefined }); }
       } else if (m.type === 'bake') {
         // E6a: the answer to a bake message.
         const b = m as { req?: number; ok?: boolean; value?: unknown; error?: string };

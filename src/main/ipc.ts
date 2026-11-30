@@ -3,7 +3,7 @@ import { readFile, stat } from 'node:fs/promises';
 import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { IPC, type OutputConfig, type InputConfig, type ProjectData, type RigData, type Prefs, type OscConfig, type OscOutPacket, type AssetType, type WindowCommand, type RendererFault, type LogRecord, type BlendWatchEntry } from '../../shared/protocol';
 import * as output from './transport/outputManager';
-import { noteOutputConfig, noteDoc, noteTick, engineBake, noteScene3d, noteView3d, engineEnabled, noteBakedMap, noteRaster, engineWireStats, projectorsCovered } from './engineHost';
+import { noteOutputConfig, noteDoc, noteTick, engineBake, noteScene3d, noteView3d, saveView3d, engineEnabled, noteBakedMap, noteRaster, engineWireStats, projectorsCovered } from './engineHost';
 import * as input from './transport/input';
 import * as discovery from './transport/discovery';
 import * as osc from './transport/oscManager';
@@ -56,6 +56,20 @@ export function registerIpc(getWindow: () => BrowserWindow | null): void {
     ipcMain.handle(IPC.NATIVE_ENGINE_BAKE, (_e, op: string, body: string) => engineBake(String(op), typeof body === 'string' ? body : '{}'));
     ipcMain.on(IPC.NATIVE_ENGINE_SCENE3D, (_e, json: string) => { if (typeof json === 'string' && json.startsWith('{')) noteScene3d(json); });
     ipcMain.on(IPC.NATIVE_ENGINE_VIEW3D, (_e, open: boolean, camera: unknown) => noteView3d(!!open, camera));
+    // R2-2: Save still — the PATH is chosen here (a dialog), never sent by the renderer; the engine writes the PNG.
+    // ARTLUX_VIEW3D_SAVE_TO stands in for the dialog (the tests: no operator to answer it).
+    ipcMain.handle(IPC.NATIVE_ENGINE_VIEW3D_SAVE, async (e) => {
+        let path = process.env.ARTLUX_VIEW3D_SAVE_TO || '';
+        if (!path) {
+            const parent = BrowserWindow.fromWebContents(e.sender) ?? undefined;
+            const stamp = new Date().toISOString().slice(0, 19).replace(/[T:]/g, '-');
+            const opts = { title: 'Save the 3D view', defaultPath: `artlux-3d-${stamp}.png`, filters: [{ name: 'PNG image', extensions: ['png'] }] };
+            const res = parent ? await dialog.showSaveDialog(parent, opts) : await dialog.showSaveDialog(opts);
+            if (res.canceled || !res.filePath) return null;
+            path = res.filePath;
+        }
+        return saveView3d(path);
+    });
     ipcMain.on(IPC.NATIVE_ENGINE_RASTER, (_e, surfaceId: string, gen: number, w: number, h: number, rgba: Uint8Array) => {
         if (typeof surfaceId === 'string' && rgba instanceof Uint8Array && rgba.length === Number(w) * Number(h) * 4) noteRaster(surfaceId, Number(gen), Number(w), Number(h), rgba);
     });

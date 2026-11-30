@@ -459,3 +459,17 @@ the existing scene tests (shadows, haze, gobos, projector/LED lights) re-based, 
 > test:engine-motion again: the suite's run read frame 37's jitter phase under the label 36 — the probe's readback label
 > can sit a frame from the vector (the engine's G-buffer and vectors share one jittered camera a frame, as the per-frame
 > log showed); the test now takes the labelled frame's phase or a neighbour's, still within 0.05 px.
+
+> **R2-2 done (2026-11-30) — photo mode in the app.** `scene3D.refineStill` — **Refine when still** in the 3D panel's
+> Lighting section, under Upscaling, off by default — reaches the engine in the scene and turns photo mode on per frame
+> (`ARTLUX_VIEW3D_PHOTO=1` still forces it). The accumulation buffer is a stand-in until a still view first refines (then
+> sized to the frame). Progress: the engine says `view3dPhoto` (refining every 32 samples, done, idle) on stdout; main
+> relays it; the panel's line reads *Refining… n / 1024* then *Refined (1024 samples)*. **Save still…**: the renderer
+> asks with no argument, MAIN picks the path (a save dialog; `ARTLUX_VIEW3D_SAVE_TO` for the tests) and sends
+> `view3dSave`; the engine copies the next frame before it is presented (the surface configured COPY_SRC where offered),
+> writes the PNG on a thread of its own and answers `view3dSaved` (refused at once when its 3D window is closed).
+> What the window draws is saved — a selection's handles included (the docs say clear it first). Docs: user guide ch. 9
+> (Refine when still, Save still) and two help entries. test:engine-photo now drives the project's switch: progress heard
+> up to 1024 samples; the PNG 1280 × 760, |Δ| 0.19 from the window; everything R2-1 checked. The panel itself, in the
+> packaged app: the switch and the button are there, and clicking the switch starts the engine refining (its log).
+> Next: R2-3 (several samples a presented frame — the 60 Hz cap; the hits' own metalness / roughness).

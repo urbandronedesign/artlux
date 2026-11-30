@@ -46,6 +46,12 @@ const api: ArtluxApi = {
         ipcRenderer.on(IPC.NATIVE_ENGINE_VIEW3D_CLOSED, listener);
         return () => { ipcRenderer.removeListener(IPC.NATIVE_ENGINE_VIEW3D_CLOSED, listener); };
     },
+    onNativeEngineView3dPhoto: (cb: (p: { state: 'refining' | 'done' | 'idle'; samples: number; of: number }) => void) => {
+        const listener = (_e: unknown, p: { state: 'refining' | 'done' | 'idle'; samples: number; of: number }) => cb(p);
+        ipcRenderer.on(IPC.NATIVE_ENGINE_VIEW3D_PHOTO, listener);
+        return () => { ipcRenderer.removeListener(IPC.NATIVE_ENGINE_VIEW3D_PHOTO, listener); };
+    },
+    nativeEngineView3dSave: () => ipcRenderer.invoke(IPC.NATIVE_ENGINE_VIEW3D_SAVE) as Promise<{ ok: boolean; path?: string; error?: string } | null>,
     onNativeEngineView3dGizmo: (cb: (phase: 'start' | 'move' | 'end', gesture: EngineGizmoGesture) => void) => {
         const listener = (_e: unknown, phase: 'start' | 'move' | 'end', gesture: EngineGizmoGesture) => cb(phase, gesture);
         ipcRenderer.on(IPC.NATIVE_ENGINE_VIEW3D_GIZMO, listener);

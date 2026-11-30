@@ -70,6 +70,8 @@ pub struct BeamFix { pub apex: [f32; 3], pub q: [f32; 4], pub pan_mid: f32, pub 
 /// the heads being aimed (they get the whole diagram: axis and edge rays).
 #[derive(Clone)]
 pub struct BeamLook { pub haze: f32, pub cones: bool, pub rendered: bool, pub selected: std::collections::HashSet<String>,
+    /// R2-2: scene3D.refineStill — photo mode (the path tracer refines a still view, R2).
+    pub refine_still: bool,
     /// The heads' spotlights' gain (Simulator3D lightGain; 0 = the venue is not lit by the rig).
     pub light_gain: f32,
     /// The scene's Environment toggle (scene3D.environment): Shaded's fill is brighter with it on (Lighting.tsx).
@@ -82,7 +84,7 @@ pub struct BeamLook { pub haze: f32, pub cones: bool, pub rendered: bool, pub se
     pub led_lights: f32,
     /// scene3D.upscaling (R3-4): 'auto' (absent; R4-5), 'dlaa', a Super Resolution mode, or 'off' — dlss::Mode::choose reads it.
     pub upscaling: String }
-impl Default for BeamLook { fn default() -> Self { BeamLook { haze: 0.35, cones: true, rendered: false, selected: Default::default(), light_gain: 0.0, env: true, glow: 1.0, proj_beams: 1.0, led_lights: 1.0, upscaling: "auto".into() } } }
+impl Default for BeamLook { fn default() -> Self { BeamLook { haze: 0.35, cones: true, rendered: false, selected: Default::default(), light_gain: 0.0, env: true, glow: 1.0, proj_beams: 1.0, led_lights: 1.0, upscaling: "auto".into(), refine_still: false } } }
 
 /// E4a+: WHAT A VENUE GLB WEARS, as the editor decided it (engineView.tsx `engineContent`, which reads
 /// the same precedence modelScreens.assignContentMaterials applies): a list of content sources, and for
@@ -167,6 +169,7 @@ impl Scene {
             proj_beams: b["projBeams"].as_f64().unwrap_or(1.0).max(0.0) as f32,
             led_lights: b["ledLights"].as_f64().unwrap_or(1.0).max(0.0) as f32,
             upscaling: b["upscaling"].as_str().unwrap_or("auto").to_string(),
+            refine_still: b["refineStill"].as_bool().unwrap_or(false),
             selected: b["selected"].as_array().into_iter().flatten().filter_map(|x| x.as_str().map(str::to_string)).collect(),
         };
         let g = &v["grid"];
@@ -607,6 +610,8 @@ pub struct Shared {
     pub flats: [Flat; 3],
     /// D4d-2: the ACTIVE pane of the four views (the last clicked — Rhino's; its title chip in the accent).
     pub active: PaneView,
+    /// R2-2: a request to save the window's next frame as a PNG (the host's id, the path) — answered `view3dSaved`.
+    pub save: Option<(u64, String)>,
 }
 
 // ── Math (column-major, three.js / WGSL order) ──────────────────────────────────────────────────────
@@ -1973,6 +1978,54 @@ fn photo_env() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| std::env::var("ARTLUX_VIEW3D_PHOTO").is_ok_and(|v| v == "1"))
 }
+/// R2-2: one line of JSON to the host (main relays it to the editor) — as every engine message, under stdout's lock.
+fn tell_host(line: String) {
+    use std::io::Write;
+    let mut o = std::io::stdout().lock();
+    let _ = writeln!(o, "{line}").and_then(|_| o.flush());
+}
+/// R2-2: photo mode's progress for the editor's 3D panel: refining (samples so far), done, idle.
+fn photo_msg(state: &str, samples: u32) -> String {
+    format!(r#"{{"type":"view3dPhoto","state":"{state}","samples":{samples},"of":{PHOTO_SAMPLES}}}"#)
+}
+/// R2-2 — SAVE STILL: the frame about to be presented, copied out (the surface was configured COPY_SRC where it can be),
+/// read back, and written as a PNG on a thread of its own (a 4K PNG takes a while to compress); answered `view3dSaved`.
+/// What the window shows is what is saved — overlays (a selection's handles) included.
+fn save_frame(gpu: &Gpu, tex: &wgpu::Texture, format: wgpu::TextureFormat, id: u64, path: String) {
+    let answer = move |ok: Result<String, String>| tell_host(match ok {
+        Ok(p) => serde_json::json!({ "type": "view3dSaved", "id": id, "ok": true, "path": p }).to_string(),
+        Err(e) => serde_json::json!({ "type": "view3dSaved", "id": id, "ok": false, "error": e }).to_string(),
+    });
+    if !tex.usage().contains(wgpu::TextureUsages::COPY_SRC) { answer(Err("this window cannot be copied (the display driver does not allow it)".into())); return; }
+    let bgra = matches!(format, wgpu::TextureFormat::Bgra8Unorm | wgpu::TextureFormat::Bgra8UnormSrgb);
+    if !bgra && !matches!(format, wgpu::TextureFormat::Rgba8Unorm | wgpu::TextureFormat::Rgba8UnormSrgb) { answer(Err(format!("the window's format {format:?} is not 8-bit"))); return; }
+    let (w, h) = (tex.width(), tex.height());
+    let row = (w * 4).div_ceil(256) * 256;
+    let d = &gpu.device;
+    let buf = d.create_buffer(&wgpu::BufferDescriptor { label: Some("save still"), size: row as u64 * h as u64, usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
+    let mut enc = d.create_command_encoder(&Default::default());
+    enc.copy_texture_to_buffer(tex.as_image_copy(), wgpu::TexelCopyBufferInfo { buffer: &buf, layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(row), rows_per_image: Some(h) } },
+        wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 });
+    gpu.queue.submit([enc.finish()]);
+    let (tx, rx) = std::sync::mpsc::channel();
+    buf.slice(..).map_async(wgpu::MapMode::Read, move |r| { let _ = tx.send(r); });
+    let idx = gpu.queue.submit(std::iter::empty()); let _ = d.poll(wgpu::PollType::Wait { submission_index: Some(idx), timeout: None });
+    if !matches!(rx.recv(), Ok(Ok(()))) { answer(Err("the frame could not be read back".into())); return; }
+    let mut rgba = Vec::with_capacity((w * h * 4) as usize);
+    {
+        let Ok(data) = buf.slice(..).get_mapped_range() else { answer(Err("the frame could not be read back".into())); return; };
+        for y in 0..h as usize {
+            let line = &data[y * row as usize..y * row as usize + w as usize * 4];
+            for px in line.chunks_exact(4) { if bgra { rgba.extend_from_slice(&[px[2], px[1], px[0], 255]); } else { rgba.extend_from_slice(&[px[0], px[1], px[2], 255]); } }
+        }
+    }
+    buf.unmap();
+    let _ = std::thread::Builder::new().name("save still".into()).spawn(move || {
+        let r = image::save_buffer(&path, &rgba, w, h, image::ColorType::Rgba8).map(|_| path.clone()).map_err(|e| e.to_string());
+        if let Ok(p) = &r { eprintln!("artlux-engine: 3D view saved {p} ({w}×{h})"); }
+        answer(r);
+    });
+}
 /// R2: what a frame is drawn from, in parts (the key is their hash) — named for photo mode's log.
 const KEY_PARTS: usize = 7;
 const KEY_PART_NAMES: [&str; KEY_PARTS] = ["the window's size", "the scene", "the LED colours", "the heads", "the camera", "a picture", "the pointer, a load or a drag"];
@@ -3113,7 +3166,6 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
         fragment: Some(wgpu::FragmentState { module: &light_module, entry_point: Some("fs_path"), targets: &[Some(format.into()), Some(GBUF.into()), Some(GBUF.into()), Some(wgpu::TextureFormat::R16Float.into())], compilation_options: Default::default() }),
         primitive: Default::default(), depth_stencil: None, multisample: ms1, multiview_mask: None, cache: None,
     }));
-    let photo_enabled = rt_on && photo_env();
     let mut photo: bool;
     let mut photo_was = false;
     let mut pt_n = 0u32;
@@ -3541,7 +3593,8 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
         if size.width == 0 || size.height == 0 { std::thread::sleep(Duration::from_millis(50)); continue; }
         if configured != Some(size) {
             surface.configure(d, &wgpu::SurfaceConfiguration {
-                usage: wgpu::TextureUsages::RENDER_ATTACHMENT, format: surf_format, width: size.width, height: size.height,
+                // R2-2: COPY_SRC where the surface offers it — Save still copies the frame out before it is presented.
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT | (caps.usages & wgpu::TextureUsages::COPY_SRC), format: surf_format, width: size.width, height: size.height,
                 present_mode: wgpu::PresentMode::Fifo, desired_maximum_frame_latency: 2, alpha_mode: caps.alpha_modes[0],
                 view_formats: vec![], color_space: wgpu::SurfaceColorSpace::Auto,
             });
@@ -3663,15 +3716,18 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
         if key != last_key { dlss_settle = 48; beam_still = 0; still_at = std::time::Instant::now(); } else { beam_still = beam_still.saturating_add(1); }
         // R2: photo mode — the view still for PHOTO_DELAY (nothing in the key moved), Rendered, one view: the paths refine
         // the picture, a sample a frame, drawn without pause up to PHOTO_SAMPLES; anything that moves ends it that instant.
-        photo = photo_enabled && key == last_key && still_at.elapsed() >= PHOTO_DELAY && deferred_on()
-            && scene.as_ref().is_some_and(|s| s.look.rendered && !s.quad);
-        if photo && !photo_was { photo_at = std::time::Instant::now(); eprintln!("artlux-engine: 3D view photo: refining (paths of {PHOTO_BOUNCES} bounces, up to {PHOTO_SAMPLES} samples)"); }
+        photo = rt_on && key == last_key && still_at.elapsed() >= PHOTO_DELAY && deferred_on()
+            && scene.as_ref().is_some_and(|s| s.look.rendered && !s.quad && (s.look.refine_still || photo_env()));
+        if photo && !photo_was { photo_at = std::time::Instant::now(); tell_host(photo_msg("refining", 0)); eprintln!("artlux-engine: 3D view photo: refining (paths of {PHOTO_BOUNCES} bounces, up to {PHOTO_SAMPLES} samples)"); }
         if !photo && photo_was {
             let moved: Vec<&str> = KEY_PART_NAMES.iter().zip(key_parts.iter().zip(last_parts.iter())).filter(|(_, (a, b))| a != b).map(|(n, _)| *n).collect();
             eprintln!("artlux-engine: 3D view photo: ended after {pt_n} samples ({} changed)", if moved.is_empty() { "the look".to_string() } else { moved.join(", ") });
+            tell_host(photo_msg("idle", 0));
         }
         if !photo { pt_n = 0; }
-        if key == last_key && dlss_settle == 0 && !(photo && pt_n < PHOTO_SAMPLES) && last_present.elapsed() < Duration::from_millis(250) { std::thread::sleep(Duration::from_millis(4)); continue; }
+        // R2-2: a save asked for draws a frame (the window's picture as it stands, the refined one in photo mode).
+        let save_now = shared.lock().unwrap().save.take();
+        if key == last_key && dlss_settle == 0 && !(photo && pt_n < PHOTO_SAMPLES) && save_now.is_none() && last_present.elapsed() < Duration::from_millis(250) { std::thread::sleep(Duration::from_millis(4)); continue; }
         if dlss_settle > 0 { dlss_settle -= 1; }
         if dlss.is_none() && dlss_settle > 0 && !(dlss_mode.is_some() && !dlss_failed) { dlss_settle = 0; }
         // LED colours: the composed buffer, fixture by fixture at the packer's offsets.
@@ -4286,8 +4342,8 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                 let depth_tex = d.create_texture(&wgpu::TextureDescriptor { label: Some("gbuffer depth"), size: wgpu::Extent3d { width: rsize.0, height: rsize.1, depth_or_array_layers: 1 },
                     mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format: DEPTH, usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING, view_formats: &[] });
                 let depth = depth_tex.create_view(&Default::default());
-                let acc = d.create_buffer(&wgpu::BufferDescriptor { label: Some("photo accumulation"),
-                    size: if photo_enabled { rsize.0 as u64 * rsize.1 as u64 * 16 } else { 16 }, usage: wgpu::BufferUsages::STORAGE, mapped_at_creation: false });
+                // R2-2: a stand-in until photo mode first needs the sums (grown below, then kept at this size).
+                let acc = d.create_buffer(&wgpu::BufferDescriptor { label: Some("photo accumulation"), size: 16, usage: wgpu::BufferUsages::STORAGE, mapped_at_creation: false });
                 let bind = gb_bind(&gb, &depth, rtsc.as_ref(), &acc);
                 defer = Some(Defer { gb, gb_tex, guide, guide_tex, depth, depth_tex, bind, pool_gen: rtsc.as_ref().map_or(0, |r| r.gen), acc });
                 if let Some(sm) = smaa.as_mut() { sm.ensure(d, rsize.0, rsize.1); }
@@ -4295,6 +4351,14 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
             // R4-3: a pool grew (rt.rs) — the lighting pass's group names the new buffers; the G-buffer itself is kept.
             if let (Some(df), Some(r)) = (defer.as_mut(), rtsc.as_ref()) {
                 if df.pool_gen != r.gen { df.bind = gb_bind(&df.gb, &df.depth, Some(r), &df.acc); df.pool_gen = r.gen; }
+            }
+            // R2-2: photo mode's running sums, a vec4 a pixel — made the first time a still view refines at this size.
+            if let Some(df) = defer.as_mut().filter(|_| photo) {
+                let need = rsize.0 as u64 * rsize.1 as u64 * 16;
+                if df.acc.size() < need {
+                    df.acc = d.create_buffer(&wgpu::BufferDescriptor { label: Some("photo accumulation"), size: need, usage: wgpu::BufferUsages::STORAGE, mapped_at_creation: false });
+                    df.bind = gb_bind(&df.gb, &df.depth, rtsc.as_ref(), &df.acc);
+                }
             }
         } else if targets.is_none() {
             // The depth is also READ (ao.rs, Rendered's ambient occlusion), so it is a binding too.
@@ -4964,6 +5028,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
             }
         }
         crate::prof::add("v.encode", encode_at.elapsed());
+        if let Some((id, path)) = save_now { save_frame(&gpu, &frame.texture, surf_format, id, path); }
         window.pre_present_notify();
         gpu.queue.present(frame);   // wgpu 30: presenting is the queue's, after the submit
         // The window opens hidden (outputs.rs open_view): shown once it has a frame to show — never a white client.
@@ -4972,7 +5037,9 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
         // R2: a photo frame added a sample; the frame after the last one resets DLSS's history (it saw none of them).
         if photo {
             pt_n = pt_n.saturating_add(1);
-            if pt_n == PHOTO_SAMPLES { eprintln!("artlux-engine: 3D view photo: {PHOTO_SAMPLES} samples in {:.1} s ({}×{})", photo_at.elapsed().as_secs_f32(), rsize.0, rsize.1); }
+            // R2-2: the editor's progress line — every 32 samples, and when the cap is reached.
+            if pt_n % 32 == 0 && pt_n < PHOTO_SAMPLES { tell_host(photo_msg("refining", pt_n)); }
+            if pt_n == PHOTO_SAMPLES { tell_host(photo_msg("done", pt_n)); eprintln!("artlux-engine: 3D view photo: {PHOTO_SAMPLES} samples in {:.1} s ({}×{})", photo_at.elapsed().as_secs_f32(), rsize.0, rsize.1); }
         }
         photo_was = photo;
         crate::prof::add("frame", frame_at.elapsed());

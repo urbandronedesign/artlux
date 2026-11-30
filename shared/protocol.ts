@@ -315,6 +315,10 @@ export const IPC = {
    *  (an offset in world metres, a world rotation about the anchor, a scale per handle axis). The editor applies
    *  it as its own gizmo's. */
   NATIVE_ENGINE_VIEW3D_GIZMO: 'native-engine:view3d-gizmo',
+  /** R2-2 — main → renderer: photo mode's progress in the engine's 3D window (refining, samples so far / of; done; idle). */
+  NATIVE_ENGINE_VIEW3D_PHOTO: 'native-engine:view3d-photo',
+  /** R2-2 — renderer → main (invoke): save the engine's 3D window as a PNG (main asks where; the engine writes it). */
+  NATIVE_ENGINE_VIEW3D_SAVE: 'native-engine:view3d-save',
   /**
    * Main → renderer: this window's end of a MessagePort to the Show Host (src/showhost, E5/W3), the
    * process that holds the authoritative project document. Sent on every load; the preload relays it
@@ -1226,6 +1230,10 @@ export interface Scene3D {
   // window's size and cleans it with DLSS; 'quality' / 'balanced' / 'performance' / 'ultra' draw SMALLER and let DLSS
   // rebuild the window's size (faster, for 4K and big rigs); 'off' is SMAA. Absent ⇒ 'dlaa'. Without DLSS: SMAA.
   upscaling?: 'off' | 'auto' | 'dlaa' | 'quality' | 'balanced' | 'performance' | 'ultra';
+  // REFINE WHEN STILL (R2 photo mode): in the engine's 3D window, Rendered, on a card that traces rays — once nothing has
+  // moved for a moment, a path tracer refines the picture (more bounces, true soft light); anything moving returns the
+  // real-time look at once. Absent ⇒ off.
+  refineStill?: boolean;
   // LOOK THROUGH A CALIBRATED PROJECTOR. The surfaceId of a projector output whose pose has solved,
   // or absent/'' for the free editor camera. The 3D viewport then renders from that projector's
   // exact recovered camera (pose + intrinsic projection, letterboxed to the pane), so an operator
@@ -2032,6 +2040,10 @@ export interface ArtluxApi {
   nativeEngineView3d?(open: boolean, camera: { position: number[]; target: number[]; fov: number } | null): void;
   /** E4a: the operator closed the engine's 3D view window from its title bar. */
   onNativeEngineView3dClosed?(cb: () => void): () => void;
+  /** R2-2: photo mode's progress in the engine's 3D window. */
+  onNativeEngineView3dPhoto?(cb: (p: { state: 'refining' | 'done' | 'idle'; samples: number; of: number }) => void): () => void;
+  /** R2-2: save the engine's 3D window as a PNG — main asks where; null when the operator cancelled. */
+  nativeEngineView3dSave?(): Promise<{ ok: boolean; path?: string; error?: string } | null>;
   /** E4b: a click in the engine's 3D view window picked a fixture, or (`model`) a venue model / screen; both null:
    *  empty space. `add` = Shift / Ctrl. */
   onNativeEngineView3dPick?(cb: (id: string | null, add: boolean, model: string | null) => void): () => void;

@@ -311,6 +311,29 @@ export const scene3dHelp: HelpEntry[] = [
     keywords: ['dlss', 'dlaa', 'auto', 'upscaling', 'antialiasing', 'performance', 'resolution', 'nvidia', 'rtx', 'smaa'],
   },
   {
+    id: 'scene3d.refine-still',
+    title: 'Refine when still',
+    short: 'Let the engine window refine the picture whenever the view stops moving (photo mode).',
+    body: 'For the engine’s 3D window in the Rendered look, on an NVIDIA RTX card. Once the camera and the show have '
+      + 'not moved for a moment, the window keeps tracing light — more bounces, truer soft light and reflections — '
+      + 'and the picture settles over a few seconds; the line under the switch counts the progress. Anything that moves '
+      + '(the camera, a cue, a light) returns the real-time look at once. The beams in the haze stay as they are. Off by '
+      + 'default, because the picture visibly changes when refining starts. It changes the PREVIEW only.',
+    group: '3D Scene',
+    keywords: ['photo', 'path tracing', 'refine', 'still', 'render', 'quality', 'rtx'],
+  },
+  {
+    id: 'scene3d.save-still',
+    title: 'Save still',
+    short: 'Save the engine window’s picture as a PNG.',
+    body: 'Saves what the engine’s 3D window shows right now, at the window’s size, as a PNG wherever you choose — '
+      + 'with Refine when still on, wait for the progress line to say Refined for the cleanest picture. Whatever the window '
+      + 'draws is saved, a selected object’s handles included: clear the selection first for a clean shot. The engine’s '
+      + '3D window must be open.',
+    group: '3D Scene',
+    keywords: ['screenshot', 'png', 'image', 'export', 'photo', 'still', 'render'],
+  },
+  {
     id: 'scene3d.projector-beams',
     title: 'Projector beams',
     short: 'How bright a projector’s beam is in the haze (engine window, Rendered).',

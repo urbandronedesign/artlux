@@ -1,11 +1,13 @@
 #!/usr/bin/env node
-// R2-1 — PHOTO MODE (engine view3d.rs fs_path; plans/engine-r-pathtracing-dlss.md): with ARTLUX_VIEW3D_PHOTO=1 a view still
+// R2-1/R2-2 — PHOTO MODE (engine view3d.rs fs_path; plans/engine-r-pathtracing-dlss.md): with the project's Refine when still
+// (scene3D.refineStill — the 3D panel's switch) a view still
 // for 0.3 s is refined by a path tracer — the G-buffer's hit, then paths of up to 3 bounces through the pools and
 // records, a sample a frame averaged — and anything that moves ends it at once. The bounce test's scene (a white slab
 // lit by one wash, a white wall the cone misses), beams off. Two runs: the real-time look (Ray Reconstruction) and photo
 // mode. Photo mode must start; converge (the grain on the floor between the pool and the wall falls, the picture then
 // holds); keep the directly lit pool at the real-time look's brightness (±10 %); give the wall at least the real-time
-// single bounce; and, the camera moved, end at once (its log) with the picture the real-time look again.
+// single bounce; and, the camera moved, end at once (its log) with the picture the real-time look again. R2-2: the panel
+// hears its progress, and Save still (the panel's call; ARTLUX_VIEW3D_SAVE_TO for the dialog) writes the window's picture.
 //
 //   node scripts/test-engine-photo.cjs --packaged <ArtLux.exe> [--keep]
 'use strict';
@@ -126,7 +128,7 @@ function specks(img, eye, target, fov, lo, hi) {
 function diff(a, b) { let s = 0; const n = Math.min(a.data.length, b.data.length); for (let k = 0; k < n; k++) if ((k & 3) !== 3) s += Math.abs(a.data[k] - b.data[k]); return s / (n * 0.75); }
 
 
-function buildProject(tag) {
+function buildProject(tag, refine) {
   const slab = path.join(WORK, 'slab.gltf'), wall = path.join(WORK, 'wall.gltf');
   boxGltf(slab, [6, 0.1, 6], [0.8, 0.8, 0.8]);
   boxGltf(wall, [0.1, 3, 6], [0.8, 0.8, 0.8]);
@@ -141,7 +143,7 @@ function buildProject(tag) {
     scene3D: { models: [
         { id: 'slab', name: 'Slab', kind: 'mesh', path: slab, position: { x: 0, y: 0.05, z: 0 }, rotation: { x: 0, y: 0, z: 0 }, scale: 1, visible: true },
         { id: 'wall', name: 'Wall', kind: 'mesh', path: wall, position: { x: -3.05, y: 1.6, z: 0 }, rotation: { x: 0, y: 0, z: 0 }, scale: 1, visible: true }],
-      lightIntensity: 1, environment: false, exposure: 1, gridVisible: false, reflectiveFloor: false, trackingViz: false, augmentaViz: false, trackingSmoothing: 0.6, trackingPredictMs: 50, hazeDensity: 0 },
+      lightIntensity: 1, environment: false, exposure: 1, gridVisible: false, reflectiveFloor: false, trackingViz: false, augmentaViz: false, trackingSmoothing: 0.6, trackingPredictMs: 50, hazeDensity: 0, refineStill: !!refine },
     timeline: { layers: [], clips: [], duration: 60, fps: 30, markers: [], inPoint: null, outPoint: null, loop: false, trackingTakes: [], lightingTakes: [], lightingSequences: [] },
     schedule: [], assets: [], projectorOutputs: [], projectorFpsCap: 0, projectorBrightness: 1,
   }, null, 2));
@@ -171,13 +173,13 @@ const BAND = [[-2.4, 0.1, 1.6], [-0.4, 0.1, -1.6]];
 
 async function run(tag, extra, photo) {
   for (let i = 0; i < 40; i++) { try { await get(`http://127.0.0.1:${CDP_PORT}/json/version`); await sleep(500); } catch { break; } }
-  const project = buildProject(tag);
+  const project = buildProject(tag, photo);
   const logf = path.join(WORK, `app-${tag}.log`);
   const log = fs.openSync(logf, 'w');
   const env = { ...process.env };
   for (const k of Object.keys(env)) if (k.startsWith('ARTLUX_VIEW3D_')) delete env[k];
   delete env.ELECTRON_RUN_AS_NODE;
-  Object.assign(env, { ARTLUX_CDP_PORT: CDP_PORT, ARTLUX_VIEW3D_DLSS: 'dlaa', ARTLUX_VIEW3D_BEAMS: '0', ARTLUX_VIEW3D_BLOOM: '0', ARTLUX_NVWARP_PRETEND: '1' }, photo ? { ARTLUX_VIEW3D_PHOTO: '1' } : {}, extra);
+  Object.assign(env, { ARTLUX_CDP_PORT: CDP_PORT, ARTLUX_VIEW3D_DLSS: 'dlaa', ARTLUX_VIEW3D_BEAMS: '0', ARTLUX_VIEW3D_BLOOM: '0', ARTLUX_NVWARP_PRETEND: '1', ARTLUX_VIEW3D_SAVE_TO: path.join(WORK, `saved-${tag}.png`) }, extra);
   const child = spawn(EXE, [`--user-data-dir=${PROFILE}`, '--native-engine', `--project=${project}`], { env, stdio: ['ignore', log, log] });
   let browser = null, out = null;
   try {
@@ -196,6 +198,8 @@ async function run(tag, extra, photo) {
     if (!await page.evaluate(() => { const b = [...document.querySelectorAll('button')].find((x) => /in its own window/.test(x.getAttribute('title') || '') && /^Open/.test(x.getAttribute('title') || '')); b?.click(); return !!b; })) note(false, `${tag}: opened the engine window`);
     await sleep(4000);
     const cam = (v) => page.evaluate((e, t, f) => window.artlux.nativeEngineView3d(true, { position: e, target: t, fov: f }), v.eye, v.target, FOV);
+    // R2-2: photo mode's progress, as the 3D panel hears it.
+    await page.evaluate(() => { window.__photo = []; window.artlux.onNativeEngineView3dPhoto?.((p) => window.__photo.push(p)); });
     await cam(A);
     for (let i = 0; i < 30 && !/3D view loaded .*wall\.gltf/.test(fs.readFileSync(logf, 'utf8')); i++) await sleep(500);
     await sleep(1000); await cam(A);
@@ -213,6 +217,11 @@ async function run(tag, extra, photo) {
       await sleep(1500);
       const late2 = shot('late2');
       out.early = measure(early, A); out.late = measure(late, A); out.settle = diff(late, late2); out.lateImg = late;
+      // R2-2: Save still, as the panel's button does it (ARTLUX_VIEW3D_SAVE_TO stands in for the dialog).
+      out.save = await page.evaluate(() => window.artlux.nativeEngineView3dSave?.());
+      const f = path.join(WORK, `saved-${tag}.png`);
+      out.savedImg = fs.existsSync(f) ? read(f) : null;
+      out.progress = await page.evaluate(() => window.__photo);
       // Moving ends it: B, captured 150 ms after.
       await cam(B);
       await sleep(150);
@@ -253,7 +262,13 @@ async function run(tag, extra, photo) {
   const rt = await run('real-time', {}, false);
   const ph = await run('photo', {}, true);
   if (rt && ph && rt.rt && ph.late) {
-    note(ph.started, 'the still view starts refining (photo mode)');
+    note(ph.started, 'the project’s Refine when still starts refining a still view (photo mode)');
+    const pr = ph.progress || [];
+    const most = Math.max(0, ...pr.filter((x) => x.state === 'refining' || x.state === 'done').map((x) => x.samples));
+    note(pr.some((x) => x.state === 'refining') && most >= 64, 'the 3D panel hears the progress (refining, samples so far)', `${pr.length} messages, up to ${most} samples`);
+    note(!!ph.save?.ok && !!ph.savedImg && ph.savedImg.width === ph.lateImg.width && ph.savedImg.height === ph.lateImg.height,
+      'Save still writes the window’s picture as a PNG at its size', ph.save?.ok ? `${ph.save.path} ${ph.savedImg?.width}×${ph.savedImg?.height}` : `${ph.save?.error ?? 'no answer'}`);
+    if (ph.savedImg) { const ds = diff(ph.savedImg, ph.lateImg); note(ds < 3, '… and it is the refined picture', `mean |Δ| ${ds.toFixed(2)} from the window`); }
     note(ph.late.grain < ph.early.grain * 0.6, 'it converges: the floor\'s grain falls as the samples add up', `grain ${ph.early.grain.toFixed(2)} → ${ph.late.grain.toFixed(2)}`);
     note(ph.settle < 0.5, 'and settles (the refined picture holds)', `mean |Δ| ${ph.settle.toFixed(2)}`);
     note(Math.abs(ph.late.pool / rt.rt.pool - 1) < 0.1, 'the pool lit directly is the real-time look\'s (the same lights, the same materials)', `${ph.late.pool.toFixed(1)} vs ${rt.rt.pool.toFixed(1)}`);

@@ -234,6 +234,15 @@ machine, not the project. If that screen is no longer connected, it opens at its
     sharper the reflection; a satin finish blurs it, and a matte one (roughness from about 0.75 up) keeps only the soft
     room reflection it always had. Rendered's own stage floor is matte, so the reflections show on a venue's own glossy
     materials. The beams in the haze are not reflected yet.
+- **Refine when still — a photo of the scene.** On the same cards, switch on **Refine when still** (under Upscaling).
+  Once the camera and the show have not moved for a moment, the engine window keeps tracing the light — more bounces,
+  truer soft light and reflections — and the picture settles over a few seconds; the line under the switch counts the
+  progress and says **Refined** when it is done. Anything that moves — the camera, a cue, a light — returns the
+  real-time look at once, and refining starts again when it stops. The beams in the haze stay as they are. It is off by
+  default because the picture visibly changes when refining starts.
+- **Save still.** **Save still…** (under the switch) saves what the engine window shows as a PNG, at the window's size,
+  wherever you choose. For the cleanest picture, wait for **Refined**, and clear the selection first — a selected
+  object's handles are saved with it.
 - **Gobos, as the heads are set.** In the engine window a moving head's light passes through the gobo its wheel has
   selected — the fixture's own gobo image from the library — turning with the gobo's rotation channel, cut by its iris,
   softened by its frost, multiplied by its prism; the pool on the floor or the wall shows the pattern. (The editor's own

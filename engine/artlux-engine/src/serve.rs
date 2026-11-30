@@ -146,6 +146,7 @@ pub fn run(policy: AdapterPolicy) -> ExitCode {
                     Some("scene3d") => rt.scene3d(&m),
                     Some("raster") => rt.raster(&m),
                     Some("view3d") => rt.view3d(&m),
+                    Some("view3dSave") => rt.view3d_save(&m),
                     // The editor's previews of the films drawn here (preview.rs).
                     #[cfg(windows)]
                     Some("previewOn" | "previewOff" | "previewFree" | "previewForget") => rt.previews.message(&m),

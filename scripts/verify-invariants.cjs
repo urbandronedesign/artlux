@@ -9706,6 +9706,29 @@ check(
 );
 
 check(
+  'Photo mode is the project’s switch, its progress reaches the panel, and Save still writes only where MAIN chose (R2-2)',
+  'R2-2 (plans/engine-r-pathtracing-dlss.md): scene3D.refineStill (the 3D panel’s Refine when still, off by default — the ' +
+  'owner: the picture visibly changes when refining starts) reaches the engine in the scene (refineStill) and turns photo ' +
+  'mode on per frame; the engine reports its progress (view3dPhoto) and main relays it to the panel. Save still: the ' +
+  'renderer ASKS (no argument) and main picks the path — a save dialog, or ARTLUX_VIEW3D_SAVE_TO for the tests — so the ' +
+  'renderer can never name a file the engine writes. The engine copies the frame before it is presented (the surface ' +
+  'COPY_SRC where offered) and writes the PNG on a thread of its own. test:engine-photo drives all of it through the ' +
+  'project’s switch: progress up to 1024 samples, the PNG the window’s picture (|Δ| 0.19).',
+  () => {
+    const problems = [];
+    const V = read('engine/artlux-engine/src/view3d.rs');
+    const ipc = read('src/main/ipc.ts');
+    const pre = read('src/preload/index.ts');
+    if (!/s\.look\.refine_still \|\| photo_env\(\)/.test(V) || !/refine_still: b\["refineStill"\]\.as_bool\(\)\.unwrap_or\(false\)/.test(V)) problems.push('the project’s Refine when still no longer turns photo mode on');
+    if (!/refineStill: !!beams\.refineStill/.test(read('src/renderer/components/Simulator3D/engineView.tsx'))) problems.push('the scene sent to the engine no longer carries refineStill');
+    if (!/nativeEngineView3dSave: \(\) => ipcRenderer\.invoke\(IPC\.NATIVE_ENGINE_VIEW3D_SAVE\)/.test(pre)) problems.push('the renderer’s Save still takes an argument (it must never name the file)');
+    if (!/ipcMain\.handle\(IPC\.NATIVE_ENGINE_VIEW3D_SAVE, async \(e\) => \{\s*let path = process\.env\.ARTLUX_VIEW3D_SAVE_TO \|\| '';/.test(ipc) || !/showSaveDialog\(parent, opts\)[\s\S]{0,200}return saveView3d\(path\);/.test(ipc)) problems.push('main no longer picks Save still’s path itself (a dialog, or the tests’ variable)');
+    if (!/if let Some\(\(id, path\)\) = save_now \{ save_frame\(&gpu, &frame\.texture, surf_format, id, path\); \}\s*window\.pre_present_notify\(\);/.test(V)) problems.push('Save still no longer copies the frame before it is presented');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
   'Photo mode: the still view’s paths are AVERAGED from its first sample, at full size, without DLSS, and end the instant anything moves (R2-1)',
   'R2-1 (plans/engine-r-pathtracing-dlss.md, view3d.rs fs_path): a path tracer in the lighting pass’s place while the view ' +
   'is still (ARTLUX_VIEW3D_PHOTO=1; R2-2 a toggle). Each frame adds one sample to a running sum (count in .w); pt.x = 1 starts ' +
@@ -9723,7 +9746,7 @@ check(
     if (!/dlss\.is_some\(\) && !photo\);/.test(V) || !/dlss_mode\.is_some\(\) && !dlss_failed && !photo;/.test(V)) problems.push('a photo frame is upscaled or denoised by DLSS (it must be full size, DLSS off)');
     if (!/reset: mo\.was_reset_frame\(\) \|\| photo_was/.test(V)) problems.push('DLSS’s history is not reset after a photo');
     if (!/l = l \+ thr \* pt_sky\(d, select\(1\.0, s\.rough, spec\)\); break;/.test(V)) problems.push('a diffuse path that leaves the room reads the sharp environment (slow grain)');
-    if (!/photo = photo_enabled && key == last_key && still_at\.elapsed\(\) >= PHOTO_DELAY/.test(V)) problems.push('photo mode no longer waits for a still view');
+    if (!/photo = rt_on && key == last_key && still_at\.elapsed\(\) >= PHOTO_DELAY/.test(V)) problems.push('photo mode no longer waits for a still view');
     if (!/fn pt_path[\s\S]{0,200}var rq: ray_query;/.test(V)) problems.push('the path’s ray query is not at function scope (naga’s HLSL writer panics in a loop)');
     return problems.length ? problems.join('; ') : null;
   },
@@ -10862,7 +10885,7 @@ check(
     if (!/let draw_maps = dk != self\.dmap_key;/.test(c3)) problems.push('calib3d.rs: the occlusion maps are redrawn every frame again (O2-4)');
     // R3-2: with DLSS a still view draws a few dozen frames after a change (its history converging, `dlss_settle`), then idles.
     // R2: … and photo mode draws without pause only while it refines (up to PHOTO_SAMPLES), then idles too.
-    if (!/if key == last_key && dlss_settle == 0 && (!\(photo && pt_n < PHOTO_SAMPLES\) && )?last_present\.elapsed\(\) < Duration::from_millis\(250\)/.test(v3)) problems.push('view3d.rs: the 3D view draws every vblank again (O2-5)');
+    if (!/if key == last_key && dlss_settle == 0 && (!\(photo && pt_n < PHOTO_SAMPLES\) && (save_now\.is_none\(\) && )?)?last_present\.elapsed\(\) < Duration::from_millis\(250\)/.test(v3)) problems.push('view3d.rs: the 3D view draws every vblank again (O2-5)');
     // D3a-2: per tile — a map is redrawn only when its own key (camera, tile, casters) changed.
     if (!/shadow_dirty = atlas\.plan\(&keys\);/.test(v3) || !/if self\.drawn\[s\] == Some\(\(o, k\)\) \{ self\.waited\[s\] = 0; continue; \}/.test(raw('engine/artlux-engine/src/shadowslots.rs'))) problems.push('view3d.rs: the shadow maps are redrawn on every frame again (O2-5)');
     if (!/proj_hold_at\.elapsed\(\) >= crate::hold::PROJ_EVERY && hold_dirty/.test(out)) problems.push('outputs.rs: the hold re-reads an unchanged raster (O2-6)');

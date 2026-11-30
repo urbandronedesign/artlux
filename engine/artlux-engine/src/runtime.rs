@@ -410,6 +410,17 @@ impl Runtime {
         if summary != self.view_last_summary { eprintln!("artlux-engine: 3D view scene: {summary}"); self.view_last_summary = summary; }
         shared.lock().unwrap().scene = Some((self.view_scene_ver, Arc::new(sc)));
     }
+    /// R2-2: `{"type":"view3dSave","id":n,"path":p}` — save the 3D window's next frame as a PNG at `p` (the host chose it);
+    /// answered `{"type":"view3dSaved","id":n,"ok":…}` by the window's thread, or here at once when it is not open.
+    pub fn view3d_save(&mut self, v: &Value) {
+        let id = v["id"].as_u64().unwrap_or(0);
+        let path = v["path"].as_str().unwrap_or("").to_string();
+        let refuse = |e: &str| { use std::io::Write; let mut o = std::io::stdout().lock();
+            let _ = writeln!(o, "{}", serde_json::json!({ "type": "view3dSaved", "id": id, "ok": false, "error": e })).and_then(|_| o.flush()); };
+        if path.is_empty() { refuse("no file to save to"); return; }
+        if !self.view_open() { refuse("the engine's 3D window is not open"); return; }
+        if let Some((shared, _)) = &self.view { shared.lock().unwrap().save = Some((id, path)); }
+    }
     /// E4a: `{"type":"view3d","open":b,"camera":{position,target,fov}}` — open (where the editor looks
     /// from) or close the 3D view window.
     pub fn view3d(&mut self, v: &Value) {

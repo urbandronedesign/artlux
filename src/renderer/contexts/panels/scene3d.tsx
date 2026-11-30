@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Plus, Trash2, Eye, EyeOff, Box, Lightbulb, MonitorPlay, Radar, Pencil, Camera } from 'lucide-react';
 import { applyPose, capturePose, viewLabel } from '../../services/view3d';
 import { usePrompt } from '../../components/ui/feedback';
@@ -653,6 +653,26 @@ export const SceneViewsPanel: React.FC = () => {
   );
 };
 
+/** R2-2: photo mode's progress (the engine says how far it has refined) and Save still — the engine window's picture
+ *  as a PNG, wherever the operator chooses (main asks). */
+const PhotoStatus: React.FC = () => {
+  const [p, setP] = useState<{ state: string; samples: number; of: number } | null>(null);
+  const [said, setSaid] = useState<string | null>(null);
+  useEffect(() => window.artlux.onNativeEngineView3dPhoto?.((x) => setP(x)), []);
+  const save = async () => {
+    const r = await window.artlux.nativeEngineView3dSave?.();
+    if (r) setSaid(r.ok ? `Saved ${r.path ?? ''}` : `Not saved — ${r.error ?? 'unknown error'}`);
+  };
+  const line = !p || p.state === 'idle' ? null : p.state === 'done' ? `Refined (${p.samples} samples)` : `Refining… ${p.samples} / ${p.of}`;
+  return (
+    <div className="flex flex-col gap-1 py-0.5" {...help('scene3d.save-still')}>
+      {line && <div className="text-micro text-fg-2">{line}</div>}
+      <Button variant="tonal" size="sm" className="w-full" onClick={() => { void save(); }}><Camera size={12} /> Save still…</Button>
+      {said && <div className="text-micro text-fg-3 break-all">{said}</div>}
+    </div>
+  );
+};
+
 export const SceneLightingPanel: React.FC = () => {
   const { scene3D } = useEditorPick('scene3D');
   const a = useEditorActions();
@@ -691,6 +711,11 @@ export const SceneLightingPanel: React.FC = () => {
           </select>
         </div>
       </Tooltip>
+      {/* R2-2 — photo mode: once nothing moves, the engine window's path tracer refines the picture; anything moving
+          returns the real-time look. Off by default (the picture visibly changes when refining starts — owner). */}
+      <Toggle label="Refine when still" checked={!!scene3D.refineStill} helpId="scene3d.refine-still"
+        onChange={(v) => a.sceneConfig({ refineStill: v })} />
+      <PhotoStatus />
       <Toggle label="Beam cones" checked={scene3D.beamCones !== false} helpId="scene3d.beam-cones"
         onChange={(v) => a.sceneConfig({ beamCones: v })} />
       <Toggle label="Ambient (env)" checked={scene3D.environment} helpId="scene3d.ambient-env" onChange={(v) => a.sceneConfig({ environment: v })} />
