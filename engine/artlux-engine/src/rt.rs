@@ -9,6 +9,14 @@
 //! not glass (the owner, 2026-11-29: the beams went through the screens) — and `SEEN` for everything.
 //! Shaders read it through `acceleration_structure`
 //! (binding 16 of the lights group) with inline ray queries (DXR 1.1) — only on a device that offers them (Gpu::has_rt).
+//!
+//! R4-3 — WHAT A RAY HIT. A ray query returns an instance, a triangle and its barycentrics — not the surface. So every
+//! BLAS's vertices and indices are also COPIED (GPU to GPU, when its BLAS is built) into two POOLS, one storage buffer
+//! each, and every TLAS instance gets a RECORD (its custom index is its slot): where its geometry starts in the pools,
+//! and its material as the bounce sees it — the average colour (the base colour × its texture's mean, linear) and
+//! whether it is lit or a picture. The bounce rebuilds the hit's normal from the three vertices. A pool grows by
+//! doubling (the old contents copied on the GPU, `gen` bumped so the lighting pass rebinds); past the device's binding
+//! limit a geometry gets no pool (NO_POOL) and its hits face the ray. Space is not reclaimed when a file is dropped.
 use std::collections::HashMap;
 
 /// The most placements the TLAS holds (64 B each on the GPU, plus the build's scratch).
@@ -21,16 +29,44 @@ pub const SEEN: u8 = 2;
 
 /// A geometry waiting for its BLAS build (the next `build`).
 struct Pending { blas: wgpu::Blas, size: wgpu::BlasTriangleGeometrySizeDescriptor, vb: wgpu::Buffer, ib: wgpu::Buffer }
+/// R4-3: a geometry's place in the pools (in vertices and in indices), or NO_POOL.
+pub const NO_POOL: u32 = u32::MAX;
+/// R4-3: an instance record — offsets (vertex, index, kind, 0) as u32, then the average colour (rgb, 0) as f32.
+pub const INST_BYTES: u64 = 32;
+/// R4-3: the material kinds a record carries — LIT reflects the lights by its colour; PICTURE (unlit: a screen, projected
+/// content, an unlit mesh) reflects nothing yet (its own light is a later step).
+pub const LIT: u32 = 0;
+pub const PICTURE: u32 = 1;
+/// R4-3: a GPU copy for the next build — source, its offset, destination, its offset, bytes.
+struct Copy { src: wgpu::Buffer, src_at: u64, dst: wgpu::Buffer, dst_at: u64, size: u64 }
 
 pub struct RtScene {
     pub tlas: wgpu::Tlas,
-    /// Per geometry — (venue file, primitive), or ("@quad" / "@cube" / "@barrel", 0) for the 3D view's own meshes: its BLAS.
-    prims: HashMap<(String, usize), wgpu::Blas>,
+    /// Per geometry — (venue file, primitive), or ("@quad" / "@cube" / "@barrel", 0) for the 3D view's own meshes: its BLAS
+    /// and (R4-3) its place in the pools.
+    prims: HashMap<(String, usize), (wgpu::Blas, u32, u32)>,
     pending: Vec<Pending>,
-    /// This frame's placements: a BLAS, its world matrix (column-major, the 3D view's) and its mask.
-    list: Vec<(wgpu::Blas, [f32; 16], u8)>,
+    /// This frame's placements: a BLAS, its world matrix (column-major, the 3D view's), its mask and (R4-3) its record.
+    list: Vec<(wgpu::Blas, [f32; 16], u8, [u32; 4], [f32; 4])>,
     /// How many TLAS slots the last build filled (the rest are cleared).
     used: usize,
+    /// R4-3: the pools (vertices: 8 floats each; indices: u32), their capacity and fill in bytes, the device's binding limit.
+    pub pool_v: wgpu::Buffer,
+    pub pool_i: wgpu::Buffer,
+    cap: [u64; 2],
+    fill: [u64; 2],
+    max_bind: u64,
+    /// The GPU copies for the next build, IN ORDER: an append queued before a pool grew lands in the old pool, which the
+    /// grow's own copy (queued after it) then carries into the new one.
+    copies: Vec<Copy>,
+    /// R4-3: the instance records, a slot each.
+    pub inst_buf: wgpu::Buffer,
+    /// R4-3: bumped when a pool is replaced — the bind groups that name the pools are made again.
+    pub gen: u64,
+}
+
+fn pool(d: &wgpu::Device, label: &str, size: u64) -> wgpu::Buffer {
+    d.create_buffer(&wgpu::BufferDescriptor { label: Some(label), size, usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::COPY_SRC, mapped_at_creation: false })
 }
 
 fn size_of(vb: &wgpu::Buffer, n_idx: u32) -> wgpu::BlasTriangleGeometrySizeDescriptor {
@@ -59,7 +95,31 @@ impl RtScene {
     pub fn new(d: &wgpu::Device) -> RtScene {
         let tlas = d.create_tlas(&wgpu::CreateTlasDescriptor { label: Some("view3d tlas"), max_instances: MAX_INSTANCES,
             flags: wgpu::AccelerationStructureFlags::PREFER_FAST_TRACE, update_mode: wgpu::AccelerationStructureUpdateMode::Build });
-        RtScene { tlas, prims: HashMap::new(), pending: Vec::new(), list: Vec::new(), used: 0 }
+        let max_bind = (d.limits().max_storage_buffer_binding_size as u64).min(d.limits().max_buffer_size);
+        let cap = [(16u64 << 20).min(max_bind), (8u64 << 20).min(max_bind)];
+        RtScene { tlas, prims: HashMap::new(), pending: Vec::new(), list: Vec::new(), used: 0,
+            pool_v: pool(d, "rt vertex pool", cap[0]), pool_i: pool(d, "rt index pool", cap[1]), cap, fill: [0, 0], max_bind, copies: Vec::new(),
+            inst_buf: d.create_buffer(&wgpu::BufferDescriptor { label: Some("rt instances"), size: MAX_INSTANCES as u64 * INST_BYTES, usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false }),
+            gen: 0 }
+    }
+
+    /// R4-3: room for `bytes` more in pool `k` (0 vertices, 1 indices) — the offset in bytes, or None past the limit.
+    fn reserve(&mut self, d: &wgpu::Device, k: usize, bytes: u64) -> Option<u64> {
+        let need = self.fill[k] + bytes;
+        if need > self.max_bind { return None; }
+        if need > self.cap[k] {
+            let cap = (self.cap[k] * 2).max(need).min(self.max_bind);
+            let label = if k == 0 { "rt vertex pool" } else { "rt index pool" };
+            let new = pool(d, label, cap);
+            let old = if k == 0 { std::mem::replace(&mut self.pool_v, new.clone()) } else { std::mem::replace(&mut self.pool_i, new.clone()) };
+            if self.fill[k] > 0 { self.copies.push(Copy { src: old, src_at: 0, dst: new, dst_at: 0, size: self.fill[k] }); }
+            self.cap[k] = cap;
+            self.gen += 1;
+            eprintln!("artlux-engine: 3D view {label} grown to {} MiB", cap >> 20);
+        }
+        let at = self.fill[k];
+        self.fill[k] = need;
+        Some(at)
     }
 
     /// A new frame's placements.
@@ -67,32 +127,49 @@ impl RtScene {
 
     /// A geometry placed at `world` with `mask` — a venue primitive (file, index) or one of the 3D view's own meshes
     /// ("@quad" for screens and the floor, "@cube" / "@barrel" for housings). Its BLAS is made, and queued for building,
-    /// the first time it is seen.
-    pub fn geom(&mut self, d: &wgpu::Device, file: &str, index: usize, vb: &wgpu::Buffer, ib: &wgpu::Buffer, n_idx: u32, world: &[f32; 16], mask: u8) {
+    /// the first time it is seen — and (R4-3) its vertices and indices queued for the pools. `kind` (LIT / PICTURE) and
+    /// `albedo` (linear rgb, the average colour) are what the bounce sees where a ray hits this placement.
+    #[allow(clippy::too_many_arguments)]
+    pub fn geom(&mut self, d: &wgpu::Device, file: &str, index: usize, vb: &wgpu::Buffer, ib: &wgpu::Buffer, n_idx: u32, world: &[f32; 16], mask: u8, kind: u32, albedo: [f32; 3]) {
         if n_idx < 3 { return; }
         let key = (file.to_string(), index);
-        let blas = match self.prims.get(&key) {
+        let (blas, vo, io) = match self.prims.get(&key) {
             Some(b) => b.clone(),
             None => {
                 let size = size_of(vb, n_idx);
                 let b = make_blas(d, file, &size);
                 self.pending.push(Pending { blas: b.clone(), size, vb: vb.clone(), ib: ib.clone() });
-                self.prims.insert(key, b.clone());
-                b
+                let ibytes = n_idx as u64 * 4;
+                let (vo, io) = match (self.reserve(d, 0, vb.size()), self.reserve(d, 1, ibytes)) {
+                    (Some(v), Some(i)) => {
+                        self.copies.push(Copy { src: vb.clone(), src_at: 0, dst: self.pool_v.clone(), dst_at: v, size: vb.size() });
+                        self.copies.push(Copy { src: ib.clone(), src_at: 0, dst: self.pool_i.clone(), dst_at: i, size: ibytes });
+                        ((v / STRIDE) as u32, (i / 4) as u32)
+                    }
+                    _ => { eprintln!("artlux-engine: 3D view {file} #{index} is past the bounce's pools — its hits face the ray"); (NO_POOL, NO_POOL) }
+                };
+                self.prims.insert(key, (b.clone(), vo, io));
+                (b, vo, io)
             }
         };
-        self.list.push((blas, *world, mask));
+        self.list.push((blas, *world, mask, [vo, io, kind, 0], [albedo[0], albedo[1], albedo[2], 0.0]));
     }
 
     /// A venue file is gone: its BLASes go with it.
     pub fn forget_file(&mut self, file: &str) { self.prims.retain(|k, _| k.0 != file); }
 
-    /// Build what is new and the TLAS of this frame's placements (before any pass reads it).
-    pub fn build(&mut self, enc: &mut wgpu::CommandEncoder) {
+    /// Build what is new and the TLAS of this frame's placements (before any pass reads it), and (R4-3) fill the pools
+    /// and write the instance records.
+    pub fn build(&mut self, queue: &wgpu::Queue, enc: &mut wgpu::CommandEncoder) {
+        for c in self.copies.drain(..) { enc.copy_buffer_to_buffer(&c.src, c.src_at, &c.dst, c.dst_at, c.size); }
         let n = self.list.len().min(MAX_INSTANCES as usize);
-        for (i, (blas, m, mask)) in self.list.iter().take(n).enumerate() {
+        let mut rec: Vec<u8> = Vec::with_capacity(n * INST_BYTES as usize);
+        for (i, (blas, m, mask, off, alb)) in self.list.iter().take(n).enumerate() {
             self.tlas[i] = Some(wgpu::TlasInstance::new(blas, affine(m), i as u32 & 0xFF_FFFF, *mask));
+            for v in off { rec.extend_from_slice(&v.to_le_bytes()); }
+            for v in alb { rec.extend_from_slice(&v.to_le_bytes()); }
         }
+        if !rec.is_empty() { queue.write_buffer(&self.inst_buf, 0, &rec); }
         for i in n..self.used { self.tlas[i] = None; }
         self.used = n;
         let entries: Vec<wgpu::BlasBuildEntry> = self.pending.iter().map(|p| wgpu::BlasBuildEntry { blas: &p.blas,

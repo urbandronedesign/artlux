@@ -87,7 +87,8 @@ pub fn bufs(gpu: &crate::Gpu, l: &Loaded, flip_v: bool) -> Arc<GlbBufs> {
     let f32s = |v: &[f32]| v.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<u8>>();
     let mut b = GlbBufs { vb: Vec::new(), ib: Vec::new(), ex: Vec::new() };
     // R1-2: on a ray-tracing device the 3D view builds its BLASes from these very buffers (rt.rs).
-    let rt = if gpu.has_rt() { wgpu::BufferUsages::BLAS_INPUT } else { wgpu::BufferUsages::empty() };
+    // R4-3: COPY_SRC too — rt.rs copies each BLAS's vertices and indices into the bounce's pools.
+    let rt = if gpu.has_rt() { wgpu::BufferUsages::BLAS_INPUT | wgpu::BufferUsages::COPY_SRC } else { wgpu::BufferUsages::empty() };
     for p in &l.cpu.prims {
         let vb = if flip_v {
             let mut v = p.verts.clone();

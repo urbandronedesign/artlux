@@ -343,3 +343,20 @@ the existing scene tests (shadows, haze, gobos, projector/LED lights) re-based, 
 > frame would come from 720p, so the owner's DLAA default (2026-11-29) holds there. A project that saved a mode keeps it;
 > absent → Auto (panel, Simulator3D, the engine). Guarded (the R3-4 check). Still open in R4-5: the docs' full pass and
 > the measured table per mode.
+
+> **R4-3a done (2026-11-30) — one bounce of light.** Under Ray Reconstruction (`ARTLUX_VIEW3D_BOUNCE`: 0 off, `all` under
+> any DLSS) each lit pixel sends one cosine-distributed ray; the pixel gets its diffuse colour × the light leaving the hit
+> toward it. A ray query gives an instance, a triangle and barycentrics, not a surface: `rt.rs` now COPIES every BLAS's
+> vertices and indices (GPU to GPU) into two pools (growing by doubling, the lighting pass rebinding on `gen`) and writes
+> a RECORD per TLAS instance (custom index = slot): pool offsets, LIT / PICTURE, the average colour (base colour × the
+> texture's mean, linear — `image_mean`, ~64 k samples at load). The hit's normal is rebuilt from the three vertices and
+> turned by `world_to_object` (the inverse-transpose); the stage lights at the hit by RIS over EVERY light (the hit can
+> be off screen — no clusters): 8 drawn uniformly, one kept ∝ its unshadowed light, one shadow ray, Σw·N/(M·w);
+> projector light added exactly. A PICTURE (screen, projected content, unlit mesh) bounces nothing yet. Trap found: the
+> light pass then binds 9 storage buffers a stage — past wgpu's default 8 the 3D view's thread PANICKED (a white window);
+> lib.rs asks a ray-tracing device for up to 16, and the pools bind there only. **test:engine-bounce** (new): a lit white
+> slab lights a wall the cone misses +16.3 (grey: +16.3 / 16.3 / 16.2), a red slab +15.2 / 2.1 / 0.9; the pool itself
+> unchanged (228.3 vs 228.2); still. Cost (4K Auto, 100 wide heads, 694 k venue): gpu.light 0.53 → 0.68 ms, frame 9.2 →
+> 9.3. Rendered's room fill is always on in the engine (the wall reads ~96 unbounced), so the gain is the measure.
+> **Not yet (R4-3b):** the LED walls' and pictures' own light (the per-frame mean of a picture — its last mip), alpha-
+> masked leaves cut out (R1-3b: needs the texture at the hit), reclaiming pool space when a file is dropped.

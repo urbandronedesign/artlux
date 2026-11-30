@@ -327,7 +327,16 @@ impl Gpu {
             // queries only behind `Gpu::has_rt` and ARTLUX_VIEW3D_RT, and every path keeps its raster fallback.
             experimental_features: if rt.is_empty() { wgpu::ExperimentalFeatures::disabled() } else { unsafe { wgpu::ExperimentalFeatures::enabled() } },
             // R1-2: the acceleration structures' limits (wgpu's defaults are 0 — no BLAS, no TLAS).
-            required_limits: if rt.is_empty() { wgpu::Limits::default() } else { wgpu::Limits::default().using_minimum_supported_acceleration_structure_values() },
+            // R4-3: and room for the bounce's geometry pools (rt.rs) — every BLAS's vertices and indices in one storage buffer
+            // each: up to 1 GiB where the adapter allows (wgpu's default binding is 128 MiB, a heavy venue's worth).
+            required_limits: if rt.is_empty() { wgpu::Limits::default() } else {
+                let a = pick.limits();
+                // (and three more storage buffers in the lighting pass's fragment stage — wgpu's default allows 8).
+                wgpu::Limits { max_storage_buffer_binding_size: a.max_storage_buffer_binding_size.min(1 << 30).max(wgpu::Limits::default().max_storage_buffer_binding_size),
+                    max_storage_buffers_per_shader_stage: a.max_storage_buffers_per_shader_stage.min(16).max(wgpu::Limits::default().max_storage_buffers_per_shader_stage),
+                    max_buffer_size: a.max_buffer_size.min(1 << 30).max(wgpu::Limits::default().max_buffer_size),
+                    ..wgpu::Limits::default().using_minimum_supported_acceleration_structure_values() }
+            },
             ..Default::default()
         }))
         .map_err(|e| EngineError::Device(e.to_string()))?;
