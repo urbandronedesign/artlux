@@ -28,7 +28,11 @@ const THRESHOLD: f32 = 2.0;
 const EXPOSURE: f32 = 1.1;
 /// UnrealBloom's bloomFactors (1, 0.8, 0.6, 0.4, 0.2) lerped toward their mirror (1.2 − f) by the radius: the wider
 /// levels weigh in more as the radius grows. × the strength, as compositePass ends (and × scene3D.glowStrength, in finish).
-fn bloom_factor(i: usize) -> f32 { let f = [1.0f32, 0.8, 0.6, 0.4, 0.2][i]; (f + (1.2 - f - f) * RADIUS) * STRENGTH }
+fn bloom_factor(i: usize, strength: f32, radius: f32) -> f32 { let f = [1.0f32, 0.8, 0.6, 0.4, 0.2][i]; (f + (1.2 - f - f) * radius) * strength }
+/// The project's bloom and exposure (scene3D.render — the 3D inspector's Rendering section); absent, the constants above.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Bloom { pub strength: f32, pub radius: f32, pub threshold: f32, pub exposure: f32 }
+impl Default for Bloom { fn default() -> Self { Bloom { strength: STRENGTH, radius: RADIUS, threshold: THRESHOLD, exposure: EXPOSURE } } }
 /// BloomNode's kernelSizeArray — the taps of each level's Gaussian (one side, centre included) — and smoothWidth.
 const KERNELS: [usize; LEVELS] = [6, 10, 14, 18, 22];
 const SMOOTH_WIDTH: f32 = 0.01;
@@ -205,9 +209,9 @@ struct Sized {
     final_lit: wgpu::BindGroup,
     final_bloom: wgpu::BindGroup,
     ubufs: Vec<wgpu::Buffer>,
-    /// The composite's factors (bloom_factor × the glow) and the glow they were last written for.
+    /// The composite's factors (bloom_factor × the glow) and the glow and bloom they were last written for.
     comp_u: wgpu::Buffer,
-    glow: std::cell::Cell<f32>,
+    glow: std::cell::Cell<(f32, Bloom)>,
 }
 
 impl Post {
@@ -305,8 +309,8 @@ impl Post {
                 ubufs.push(ux);
                 ubufs.push(uy);
             }
-            let factor = bloom_factor;
-            // × scene3D.glowStrength: rewritten by `finish` when it changes (`glow`).
+            let factor = |i| bloom_factor(i, STRENGTH, RADIUS);
+            // × scene3D.glowStrength: rewritten by `finish` when it (or the project's bloom) changes (`glow`).
             let uc = ubuf(&[factor(0), factor(1), factor(2), factor(3), factor(4), 0.0, 0.0, 0.0]);
             let comp_u = uc.clone();
             fn tv(b: u32, v: &wgpu::TextureView) -> wgpu::BindGroupEntry<'_> { wgpu::BindGroupEntry { binding: b, resource: wgpu::BindingResource::TextureView(v) } }
@@ -321,7 +325,7 @@ impl Post {
             let final_lit = bind(&lit, &uf);
             ubufs.push(uf);
             let final_bloom = d.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: &self.bloom_layout, entries: &[wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&horiz[0]) }] });
-            self.sized = Some(Sized { size: (w, h), hdr, lit, lit_tex, bright, horiz, vert, high_bind, blur_binds, comp_bind, final_bind, final_lit, final_bloom, ubufs, comp_u, glow: std::cell::Cell::new(1.0) });
+            self.sized = Some(Sized { size: (w, h), hdr, lit, lit_tex, bright, horiz, vert, high_bind, blur_binds, comp_bind, final_bind, final_lit, final_bloom, ubufs, comp_u, glow: std::cell::Cell::new((1.0, Bloom::default())) });
         }
     }
     /// The single-sample HDR target the scene's MSAA pass resolves into (after `ensure`).
@@ -333,15 +337,17 @@ impl Post {
 
     /// The frame's last passes into `out`: bloom (Rendered only) and the final copy / tone map.
     /// `glow`: scene3D.glowStrength — the composite's factors × it (0: no bloom passes at all).
-    pub fn finish(&self, q: &wgpu::Queue, enc: &mut wgpu::CommandEncoder, out: &wgpu::TextureView, rendered: bool, glow: f32) {
+    pub fn finish(&self, q: &wgpu::Queue, enc: &mut wgpu::CommandEncoder, out: &wgpu::TextureView, rendered: bool, glow: f32, bl: Bloom) {
         let Some(s) = self.sized.as_ref() else { return };
-        if s.glow.get() != glow {
-            s.glow.set(glow);
-            let f: Vec<f32> = (0..LEVELS).map(|i| bloom_factor(i) * glow).chain([0.0; 3]).collect();
+        if s.glow.get() != (glow, bl) {
+            s.glow.set((glow, bl));
+            let f: Vec<f32> = (0..LEVELS).map(|i| bloom_factor(i, bl.strength, bl.radius) * glow).chain([0.0; 3]).collect();
             q.write_buffer(&s.comp_u, 0, &f.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<u8>>());
             // V1: the Glow slider also lowers where the glare starts — at 1 (the default) from 2.0, a lens's glare on
             // what is past white; at 3 from ~0.67, near three's 0.6 — so turning it up still makes the picture glow.
-            q.write_buffer(&s.ubufs[0], 4, &(THRESHOLD / glow.max(1.0)).to_le_bytes());
+            q.write_buffer(&s.ubufs[0], 4, &(bl.threshold / glow.max(1.0)).to_le_bytes());
+            // The tone map's exposure (the final pass's w).
+            q.write_buffer(s.ubufs.last().expect("the final pass's"), 12, &bl.exposure.to_le_bytes());
         }
         // The final pass's mode (x): written each frame, the rest is fixed per size.
         q.write_buffer(s.ubufs.last().unwrap(), 0, &(if rendered { 1.0f32 } else { 0.0 }).to_le_bytes());

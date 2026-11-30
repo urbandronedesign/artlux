@@ -9668,7 +9668,7 @@ check(
     const V = read('engine/artlux-engine/src/view3d.rs');
     const D = read('engine/artlux-engine/src/dlss.rs');
     if (!/if scene_size != rsize \{ targets = None; defer = None; depth_gen \+= 1; scene_size = rsize; \}/.test(V)) problems.push('the scene\'s targets no longer follow the render size');
-    if (!/post_out\.finish\(&gpu\.queue, &mut enc, &view, true, look\.glow\);/.test(V) || !/let out_size = osize;/.test(V)) problems.push('the upscaled frame is no longer finished at the output size');
+    if (!/post_out\.finish\(&gpu\.queue, &mut enc, &view, true, look\.glow(, rp\.bloom)?\);/.test(V) || !/let out_size = osize;/.test(V)) problems.push('the upscaled frame is no longer finished at the output size');
     // R4-5: the mode is chosen for the OUTPUT's size ('auto', the default: DLAA to 1440p, Quality above).
     if (!/dlss_mode = crate::dlss::Mode::choose\(scene\.as_ref\(\)\.map_or\("auto", \|s\| s\.look\.upscaling\.as_str\(\)\), osize\);/.test(V)) problems.push('the project\'s Upscaling no longer chooses the mode (for the output\'s size)');
     if (!/Mode::resolve\(Mode::env_override\(\)\.unwrap_or\(project\), out\)/.test(D)) problems.push('ARTLUX_VIEW3D_DLSS no longer overrides the project');
@@ -9701,6 +9701,38 @@ check(
     if (!/for c in self\.copies\.drain\(\.\.\) \{ enc\.copy_buffer_to_buffer/.test(R)) problems.push('the pools are no longer filled from the BLAS inputs');
     if (!/max_storage_buffers_per_shader_stage: a\.max_storage_buffers_per_shader_stage/.test(L)) problems.push('lib.rs no longer asks for the storage buffers the lighting pass binds (the 3D view panics)');
     if (!/\(8\.\.11\)\.filter\(\|_\| rt_on\)/.test(V)) problems.push('the pools are bound on a device without rays (past its 8 storage buffers)');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
+  'The rendering engine’s settings: one table of defaults on each side, held equal, and every one read by the engine',
+  'Owner 2026-11-30: "expose the params of the volumetric shader, the haze, the bloom — all the params of the rendering ' +
+  'engine". scene3D.render (the 3D inspector’s Rendering section) — saved with the show; an absent field keeps the value ' +
+  'the engine was tuned to. Those defaults are written TWICE — RENDER_DEFAULTS (protocol.ts: what the panel shows) and ' +
+  'view3d.rs Render::default (what the engine draws) — so a value changed on one side only would show one number and ' +
+  'draw another. This check holds the two tables equal, and that the engine reads each setting (no constant left).',
+  () => {
+    const problems = [];
+    const V = read('engine/artlux-engine/src/view3d.rs');
+    const P = read('engine/artlux-engine/src/post.rs');
+    const T = read('shared/protocol.ts');
+    const ts = (k) => { const m = new RegExp(`\\b${k}: ([\\d.]+|true|false)`).exec((T.split('export const RENDER_DEFAULTS')[1] || '')); return m ? m[1] : null; };
+    const rs = (name) => { const m = new RegExp(`const ${name}: [a-z0-9]+ = ([\\d.]+)`).exec(V + P); return m ? +m[1] : null; };
+    const want = {
+      hazeScatter: rs('VOL_SCATTER'), hazeAbsorb: rs('VOL_EXTINCT'), hazeRange: rs('VOL_FAR'), beamSmoothing: rs('BEAM_ALPHA') == null ? null : +(1 - rs('BEAM_ALPHA')).toFixed(4),
+      bloomStrength: rs('STRENGTH'), bloomRadius: rs('RADIUS'), bloomThreshold: rs('THRESHOLD'), exposure: rs('EXPOSURE'),
+      envIntensity: rs('ENV_INTENSITY_DEFAULT'), aoRadius: rs('AO_RADIUS_DEFAULT'), reflectCutoff: rs('REFL_CUTOFF_DEFAULT'),
+      photoSamples: rs('PHOTO_SAMPLES'), photoBounces: rs('PHOTO_BOUNCES'),
+    };
+    for (const [k, v] of Object.entries(want)) { const t = ts(k); if (v == null || t == null || Math.abs(+t - v) > 1e-6) problems.push(`${k}: the panel says ${t}, the engine draws ${v}`); }
+    if (!/PHOTO_DELAY: Duration = Duration::from_millis\(300\)/.test(V) || ts('photoDelay') !== '0.3') problems.push('photoDelay: the panel and the engine disagree');
+    for (const k of ['shadows', 'softShadows', 'tracedAO', 'bounce', 'screenLight', 'reflections', 'projectorLight']) if (ts(k) !== 'true') problems.push(`${k}: not on by default in the panel`);
+    // Every setting reaches the engine (the parse) and is used (no constant left where a setting should be).
+    for (const j of ['hazeScatter', 'hazeAbsorb', 'hazeRange', 'beamSmoothing', 'beamSamples', 'bloomStrength', 'bloomRadius', 'bloomThreshold', 'exposure', 'envIntensity', 'aoRadius', 'reflectCutoff', 'shadows', 'softShadows', 'tracedAO', 'bounce', 'screenLight', 'reflections', 'projectorLight', 'photoSamples', 'photoBounces', 'photoDelay'])
+      if (!V.includes(`"${j}"`)) problems.push(`the engine no longer reads ${j}`);
+    if (/\* ENV_INTENSITY\b/.test(V) || /RT_AO_R, o, d/.test(V) || /VOL_SCATTER \* look\.haze/.test(V)) problems.push('a shader or the frame uses a tuned constant again where the project’s setting belongs');
+    if (!/post\.finish\(&gpu\.queue, &mut enc, &view, look\.rendered, look\.glow, rp\.bloom\);/.test(V)) problems.push('the bloom no longer takes the project’s settings');
     return problems.length ? problems.join('; ') : null;
   },
 );
@@ -9765,7 +9797,7 @@ check(
     if (!/dlss\.is_some\(\) && !photo\);/.test(V) || !/dlss_mode\.is_some\(\) && !dlss_failed && !photo;/.test(V)) problems.push('a photo frame is upscaled or denoised by DLSS (it must be full size, DLSS off)');
     if (!/reset: mo\.was_reset_frame\(\) \|\| photo_was/.test(V)) problems.push('DLSS’s history is not reset after a photo');
     if (!/l = l \+ thr \* pt_sky\(d, select\(1\.0, s\.rough, spec\)\); break;/.test(V)) problems.push('a diffuse path that leaves the room reads the sharp environment (slow grain)');
-    if (!/photo = rt_on && key == last_key && still_at\.elapsed\(\) >= PHOTO_DELAY/.test(V)) problems.push('photo mode no longer waits for a still view');
+    if (!/photo = rt_on && key == last_key && still_at\.elapsed\(\)(\.as_secs_f32\(\) >= rp\.photo_delay| >= PHOTO_DELAY)/.test(V)) problems.push('photo mode no longer waits for a still view');
     if (!/fn pt_path[\s\S]{0,200}var rq: ray_query;/.test(V)) problems.push('the path’s ray query is not at function scope (naga’s HLSL writer panics in a loop)');
     return problems.length ? problems.join('; ') : null;
   },
@@ -9809,7 +9841,7 @@ check(
     if (!/return le \* \(cs \* cl \* area \/ d2 \* f32\(ne\) \* 0\.31830988\);/.test(V)) problems.push('the screens’ direct light is no longer Le·cosθ·cosθ′·A/d²·n/π');
     if (!/if nee \{ crate::rt::SCREEN \} else \{ crate::rt::PICTURE \}/.test(V)) problems.push('a screen sampled directly is not marked SCREEN for the bounce');
     if (!/None if p\.unlit => \(crate::rt::DARK, p\.albedo, 0\),/.test(V) || !/if \(rec\.off\.z == 3u \|\| rec\.off\.z == 4u\) \{ return vec3<f32>\(0\.0\); \}/.test(V)) problems.push('an unlit mesh without content lights the room (a baked venue would flood it) — DARK carries its colour for reflections only');
-    if (!/\(rt_on && look\.rendered && deferred_on\(\) && match bounce_mode\(\)/.test(V)) problems.push('the bounce is tied to something past rays + Rendered (with no head lit, a screen lit nothing)');
+    if (!/\(rt_on && look\.rendered && deferred_on\(\) && (rp\.bounce && )?match bounce_mode\(\)/.test(V)) problems.push('the bounce is tied to something past rays + Rendered (with no head lit, a screen lit nothing)');
     if (!/fs_emit_pic[\s\S]{0,120}pow\(max\(box4\(i\.uv\), vec3<f32>\(0\.0\)\), vec3<f32>\(2\.2\)\)/.test(V)) problems.push('the pictures enter the atlas without the raster’s to_linear');
     return problems.length ? problems.join('; ') : null;
   },
@@ -9851,7 +9883,7 @@ check(
     if (!/if \(lights\.r\.x > 0\.5\) \{ sum = ris_spots\(c, cnt, w, s\); \}/.test(V)) problems.push('fs_light no longer gathers its spots by RIS');
     if (!/est = est \+ pu\[j\] \* \(spot_shadow\(pick\[j\], w, s\.n\) \* wsum \/ pw\[j\]\);/.test(V)) problems.push('a pick is no longer weighted by its probability (Σw / w) — biased');
     if (!/if \(spots\[k\]\.cone\.x < -1\.0\) \{ sum = sum \+ u; continue; \}/.test(V)) problems.push('a light without a shadow is no longer added as is');
-    if (!/\(rt_shadows && ris_on\(\)\) as u32 as f32/.test(V) || !/label: Some\("lights"\), size: (64|80),/.test(V)) problems.push('lights.r.x is no longer written (or the lights buffer is short of it)');
+    if (!/\(rt_shadows && ris_on\(\)\) as u32 as f32/.test(V) || !/label: Some\("lights"\), size: (64|80|112),/.test(V)) problems.push('lights.r.x is no longer written (or the lights buffer is short of it)');
     return problems.length ? problems.join('; ') : null;
   },
 );
@@ -10062,7 +10094,7 @@ check(
     if (!/return sum \* \(3\.14159265 \* plights\.n\.y\);/.test(V)) problems.push('Projector beams (scene3D.projectorBeams) no longer scales the beams in the haze');
     if (!/glow: r4\(beams\.glow \?\? 1\), projBeams: r4\(beams\.projBeams \?\? 1\)/.test(read('src/renderer/components/Simulator3D/engineView.tsx'))) problems.push('the editor no longer sends Glow / Projector beams to the engine');
     if (!/bloom\(lit as never, 0\.8 \* glowValue\.current, 0\.4, 0\.6\)/.test(read('src/renderer/components/Simulator3D/RenderedMode.tsx'))) problems.push('the editor\'s bloom no longer follows Glow');
-    if (!/bloom_factor\(i\) \* glow/.test(read('engine/artlux-engine/src/post.rs'))) problems.push('the engine\'s bloom no longer follows Glow');
+    if (!/bloom_factor\(i(, bl\.strength, bl\.radius)?\) \* glow/.test(read('engine/artlux-engine/src/post.rs'))) problems.push('the engine\'s bloom no longer follows Glow');
     const n = (V.match(/pub const PROJ_MAX: usize = (\d+);/) || [])[1];
     const w = (V.match(/struct PLights \{ n: vec4<f32>, l: array<PLight, (\d+)> \};/) || [])[1];
     if (!n || n !== w) problems.push(`PROJ_MAX (${n}) differs from the WGSL's PLights array (${w})`);
@@ -10281,7 +10313,7 @@ check(
     if (!/this\.smoothWidth = uniform\( 0\.01 \)/.test(bn) || !/const SMOOTH_WIDTH: f32 = 0\.01;/.test(p)) problems.push('the high-pass width differs');
     if (!/this\._nMips = 5;/.test(bn) || !/const LEVELS: usize = 5;/.test(p)) problems.push('the level count differs');
     if (!/let resx = Math\.round\( width \/ 2 \);/.test(bn) || !/\(w as f32 \/ 2\.0\)\.round\(\)/.test(p)) problems.push('the levels no longer start at half resolution');
-    if (!/bloomFactors = uniformArray\( \[ 1\.0, 0\.8, 0\.6, 0\.4, 0\.2 \] \)/.test(bn) || !/\[1\.0f32, 0\.8, 0\.6, 0\.4, 0\.2\]\[i\]; \(f \+ \(1\.2 - f - f\) \* RADIUS\) \* STRENGTH/.test(p)) problems.push('the composite factors differ');
+    if (!/bloomFactors = uniformArray\( \[ 1\.0, 0\.8, 0\.6, 0\.4, 0\.2 \] \)/.test(bn) || !/\[1\.0f32, 0\.8, 0\.6, 0\.4, 0\.2\]\[i\]; \(f \+ \(1\.2 - f - f\) \* (RADIUS|radius)\) \* (STRENGTH|strength)/.test(p)) problems.push('the composite factors differ');
     if (!/pass\(enc, &s\.horiz\[i\], clear, &self\.blur, &s\.blur_binds\[i\]\.0, None\);\s*pass\(enc, &s\.vert\[i\], clear, &self\.blur, &s\.blur_binds\[i\]\.1, None\);/.test(p)) problems.push('a level is no longer blurred across then down');
     if (/fs_down|fs_up/.test(p)) problems.push('the dual-filter chain is back');
     return problems.length ? problems.join('; ') : null;
@@ -10904,7 +10936,7 @@ check(
     if (!/let draw_maps = dk != self\.dmap_key;/.test(c3)) problems.push('calib3d.rs: the occlusion maps are redrawn every frame again (O2-4)');
     // R3-2: with DLSS a still view draws a few dozen frames after a change (its history converging, `dlss_settle`), then idles.
     // R2: … and photo mode draws without pause only while it refines (up to PHOTO_SAMPLES), then idles too.
-    if (!/if key == last_key && dlss_settle == 0 && (!\(photo && pt_n < PHOTO_SAMPLES\) && (save_now\.is_none\(\) && )?)?last_present\.elapsed\(\) < Duration::from_millis\(250\)/.test(v3)) problems.push('view3d.rs: the 3D view draws every vblank again (O2-5)');
+    if (!/if key == last_key && dlss_settle == 0 && (!\(photo && pt_n < (PHOTO_SAMPLES|rp\.photo_samples)\) && (save_now\.is_none\(\) && )?)?last_present\.elapsed\(\) < Duration::from_millis\(250\)/.test(v3)) problems.push('view3d.rs: the 3D view draws every vblank again (O2-5)');
     // D3a-2: per tile — a map is redrawn only when its own key (camera, tile, casters) changed.
     if (!/shadow_dirty = atlas\.plan\(&keys\);/.test(v3) || !/if self\.drawn\[s\] == Some\(\(o, k\)\) \{ self\.waited\[s\] = 0; continue; \}/.test(raw('engine/artlux-engine/src/shadowslots.rs'))) problems.push('view3d.rs: the shadow maps are redrawn on every frame again (O2-5)');
     if (!/proj_hold_at\.elapsed\(\) >= crate::hold::PROJ_EVERY && hold_dirty/.test(out)) problems.push('outputs.rs: the hold re-reads an unchanged raster (O2-6)');
@@ -11176,7 +11208,7 @@ check(
     const shader = (sm.split('const SHADER: &str = r#"')[1] || '').split('"#;')[0];
     if (!shader) problems.push('smaa.rs has no SHADER');
     if (/textureSample\(/.test(shader)) problems.push('smaa.rs samples with textureSample( — use textureSampleLevel(…, 0.0): the searches are non-uniform control flow');
-    if (!/Some\(\(sm, ldr\)\) => \{\s*post\.finish\(&gpu\.queue, &mut enc, ldr, true, look\.glow\);[^}]*\}\s*sm\.run\(&mut enc, &view\);/.test(v)) problems.push('deferred Rendered no longer tone-maps into SMAA\'s input and then runs SMAA to the window');
+    if (!/Some\(\(sm, ldr\)\) => \{\s*post\.finish\(&gpu\.queue, &mut enc, ldr, true, look\.glow(, rp\.bloom)?\);[^}]*\}\s*sm\.run\(&mut enc, &view\);/.test(v)) problems.push('deferred Rendered no longer tone-maps into SMAA\'s input and then runs SMAA to the window');
     // R3-2: … unless DLAA resolved the frame (it replaces SMAA; the R3-2 check).
     if (!/filter\(\|_\| look\.rendered && defer\.is_some\(\) && !dlss_done\)/.test(v)) problems.push('SMAA is no longer tied to deferred Rendered (it would double the forward path\'s MSAA, or leave deferred aliased)');
     if (!/&handle_pipe1, true\)(, &(pane_draws\[\w+\]|rest))?\)/.test(v) || !/&handle_pipe, false\)(, &pane_draws\[\w+\])?\)/.test(v)) problems.push('the deferred pass no longer draws its lines as AA strips (or the MSAA pass does)');

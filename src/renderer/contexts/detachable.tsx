@@ -38,7 +38,7 @@ import { MediaBrowserPanel } from './panels/media';
 import { PreferencesViewport } from './panels/adapters';
 import {
   ModelsPanel, ModelsHeaderActions, Scene3DFixturesPanel, ModelTransformPanel,
-  SceneLightingPanel, SceneTrackingPanel, FixtureArrangePanel,
+  SceneLightingPanel, SceneRenderingPanel, SceneTrackingPanel, FixtureArrangePanel,
 } from './panels/scene3d';
 import { TimingPanel, TimingHeaderActions } from './panels/timing';
 import { TimelineDock } from '../components/timeline/TimelineDock';
@@ -97,6 +97,8 @@ export const DETACHABLE_PANELS: PanelContribution[] = [
   { id: 'core.inspector.model.transform', mount: 'inspector', detachable: true, title: 'Model', icon: <Box size={12} />, appliesTo: ['model'], Component: ModelTransformPanel },
   { id: 'core.inspector.fixture.arrange', mount: 'inspector', detachable: true, title: 'Arrange', icon: <Grid3x3 size={12} />, appliesTo: ['fixture'], Component: FixtureArrangePanel },
   { id: 'core.inspector.scene.lighting', mount: 'inspector', detachable: true, title: 'Lighting', icon: <Lightbulb size={12} />, defaultOpen: false, Component: SceneLightingPanel },
+  // The engine's render settings (scene3D.render) — beside Lighting: its everyday controls stay there.
+  { id: 'core.inspector.scene.rendering', mount: 'inspector', detachable: true, title: 'Rendering', icon: <SlidersHorizontal size={12} />, defaultOpen: false, Component: SceneRenderingPanel },
   { id: 'core.inspector.scene.tracking', mount: 'inspector', detachable: true, title: 'Tracking', icon: <Radar size={12} />, defaultOpen: false, Component: SceneTrackingPanel },
   // THE SHOW MACHINE — a viewport, but not a GPU one: an authoring surface for the state graph, which
   // on a second screen beside the stage is exactly where it is wanted. Its OSC learn and sender list

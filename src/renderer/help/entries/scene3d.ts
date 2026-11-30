@@ -323,6 +323,50 @@ export const scene3dHelp: HelpEntry[] = [
     keywords: ['photo', 'path tracing', 'refine', 'still', 'render', 'quality', 'rtx'],
   },
   {
+    id: 'scene3d.render-haze',
+    title: 'Rendering — Haze',
+    short: 'How the haze and the beams in it are drawn in the engine window.',
+    body: 'Scattering: how bright a beam is in the haze (× the Haze amount). Absorption: how fast light fades as it '
+      + 'travels through the haze — more makes far beams and far walls dimmer. Range: how far from the camera the haze '
+      + 'is drawn, in metres. Beam smoothing: how much the beams are averaged over frames while things move — more '
+      + 'is calmer but trails a little behind a moving head. Beam samples: how many points are taken along each beam — '
+      + 'more is cleaner and slower; 0 chooses for you. Saved with the show; ↺ puts a value back.',
+    group: '3D Scene',
+    keywords: ['haze', 'fog', 'volumetric', 'beam', 'scattering', 'absorption', 'density', 'render'],
+  },
+  {
+    id: 'scene3d.render-bloom',
+    title: 'Rendering — Bloom & exposure',
+    short: 'The engine window’s exposure and the glow round bright lights.',
+    body: 'Exposure: how bright the whole picture is. Bloom strength: how much a bright light glows on the lens. Bloom '
+      + 'radius: how far the glow spreads. Bloom threshold: how bright something must be before it glows — lower makes '
+      + 'more things glow. The Glow slider (Lighting) still scales the bloom on top. Saved with the show.',
+    group: '3D Scene',
+    keywords: ['bloom', 'glow', 'exposure', 'brightness', 'lens', 'threshold', 'render'],
+  },
+  {
+    id: 'scene3d.render-lighting',
+    title: 'Rendering — Lighting',
+    short: 'What light the engine window traces, and how.',
+    body: 'Room fill: the soft light from the room around the stage. Contact shadow reach: how far the darkening where '
+      + 'things meet reaches, in metres. Reflections up to roughness: surfaces smoother than this show traced '
+      + 'reflections. The switches turn each kind of light on or off: shadows, soft shadow edges, contact shadows, '
+      + 'light bouncing off surfaces, screens lighting the room, reflections, projectors lighting the room. Most of '
+      + 'them need an RTX card. Saved with the show.',
+    group: '3D Scene',
+    keywords: ['shadows', 'ao', 'ambient occlusion', 'bounce', 'reflections', 'environment', 'fill', 'render', 'rtx'],
+  },
+  {
+    id: 'scene3d.render-photo',
+    title: 'Rendering — Photo mode',
+    short: 'How far Refine when still refines the picture.',
+    body: 'Samples: how many it refines to before it stops — more is cleaner and takes longer. Bounces: how many times '
+      + 'the light is followed off surfaces — more lights deep corners, slower. Start after still: how long the view '
+      + 'must not move before refining starts, in seconds. Saved with the show.',
+    group: '3D Scene',
+    keywords: ['photo', 'path tracing', 'samples', 'bounces', 'refine', 'render'],
+  },
+  {
     id: 'scene3d.save-still',
     title: 'Save still',
     short: 'Save the engine window’s picture as a PNG.',

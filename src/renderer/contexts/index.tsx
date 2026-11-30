@@ -96,6 +96,7 @@ export function registerCoreWorkspace(): void {
   panelRegistry.register(detachablePanel('core.inspector.fixture.arrange'));
   // No appliesTo — scene lighting is a property of the SCENE, not of whatever is selected.
   panelRegistry.register(detachablePanel('core.inspector.scene.lighting'));
+  panelRegistry.register(detachablePanel('core.inspector.scene.rendering'));
   // Also no appliesTo — the tracking overlays are a property of the SCENE, not of a selection.
   panelRegistry.register(detachablePanel('core.inspector.scene.tracking'));
   // Saved views (3d-workbench Phase 1, item 5). NOT detachable: going to a view moves the editor's
@@ -274,7 +275,7 @@ export function registerCoreWorkspace(): void {
       'core.inspector.fixture.patch', 'core.inspector.fixture.routing',
       'core.inspector.fixture.position',
       'core.inspector.fixture.layout3d', 'core.inspector.fixture.arrange',
-      'core.inspector.scene.views', 'core.inspector.scene.lighting', 'core.inspector.scene.tracking',
+      'core.inspector.scene.views', 'core.inspector.scene.lighting', 'core.inspector.scene.rendering', 'core.inspector.scene.tracking',
     ],
     // BOTH recorders live here — this is the workbench where you can SEE the heads you are busking and
     // the blobs you are capturing, and they are what you want open WHILE aiming, not in a drawer you
@@ -285,7 +286,8 @@ export function registerCoreWorkspace(): void {
     // 3: gained patch + routing + position, so the light loop is one workbench.
     // 4: the two take panels arrived and the default dock tab changed with them.
     // 5: the Views panel (saved viewpoints, 3d-workbench Phase 1) joined the parameter column.
-    layoutRev: 5,
+    // 6: the Rendering section (the engine's render settings) joined it, after Lighting.
+    layoutRev: 6,
     hint: {
       en: 'The venue and the rig in 3D — place fixtures, aim them, track live blobs, and record takes from the Takes docks.',
       fr: 'Le lieu et le kit en 3D — placez les fixtures, visez, suivez les blobs, et enregistrez des takes depuis les docks Takes.',

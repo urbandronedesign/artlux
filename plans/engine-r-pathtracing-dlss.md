@@ -486,3 +486,21 @@ the existing scene tests (shadows, haze, gobos, projector/LED lights) re-based, 
 > sample alone ~13.8) and 1024 samples in under 4 s at its size (1.3). **Open after R2:** rendered videos of the 3D view
 > (the owner's later step); the beams through a photo (volumetric paths — the owner chose today's beams); the haze in a
 > reflection; alpha-masked leaves (R1-3b); the material's maps at a hit; R5 (DLSS 5) when the SDK is granted.
+
+> **The rendering engine's settings exposed (2026-11-30, owner: "expose the params of the volumetric shader, the haze,
+> the bloom — all the params of the rendering engine").** Owner's choices: the LOOK + QUALITY settings (debug views and
+> A/B switches stay environment variables), saved IN THE PROJECT (`scene3D.render` — the same look on every machine),
+> in a new **Rendering** section of the 3D inspector beside Lighting. Haze (scattering, absorption, range, beam
+> smoothing, beam samples), Bloom & exposure (strength, radius, threshold, exposure), Lighting (room fill, contact
+> shadow reach, reflections' roughness cut-off; switches for shadows, soft shadows, traced contact shadows, bounces,
+> screens' light, reflections, projectors' light), Photo mode (samples, bounces, start delay). Every field absent keeps
+> the value the engine was tuned to: `RENDER_DEFAULTS` (protocol.ts) and `Render::default` (view3d.rs) — two tables,
+> held equal by verify:invariants. The engine reads them per frame (`Render::parse`, clamped; a unit test); the
+> shaders' former constants (the room fill, the AO reach, the reflection cut-off) moved into the lights block, the
+> haze's into the volume uniform, the bloom's into post.rs `Bloom`. Each switch is ANDed with its ARTLUX_VIEW3D_*
+> override. ↺ per value, Reset all. **test:engine-render** (new): an empty settings object draws the same picture
+> (|Δ| 0.06); Exposure 2.2 brightens it (92.4 → 112.1); haze Scattering ×2 brightens the beam (175 → 202); Room fill 0
+> darkens it (92.4 → 81.2); Photo Samples 64 refines to 64. User guide ch. 9 and four help entries.
+> Open: in ONE run the exposure frame read 104.3 / wall 210.7 (steady over two captures) where every other run reads
+> 112.1 / 229.6 — not reproduced in three runs since; the test waits for a settled picture (the suite's first launch
+> after a build once captured an unlit frame) and would catch it again.

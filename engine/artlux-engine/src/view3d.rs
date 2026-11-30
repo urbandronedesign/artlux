@@ -68,8 +68,56 @@ pub struct BeamFix { pub apex: [f32; 3], pub q: [f32; 4], pub pan_mid: f32, pub 
     pub field_ratio: f32, pub lens_r: f32 }
 /// How the beams look — what Simulator3D hands its Beams: room haze, the cone diagram, the Rendered look, and
 /// the heads being aimed (they get the whole diagram: axis and edge rays).
+/// THE PROJECT'S RENDER SETTINGS (scene3D.render — the 3D inspector's Rendering section; owner 2026-11-30: "expose the
+/// params of the rendering engine"). Every field absent in the project keeps the value the engine was tuned to (the
+/// defaults here); the ARTLUX_VIEW3D_* switches still turn a feature OFF over them (A / B, the tests).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Render {
+    /// Haze: in-scattering and extinction a metre (× the Haze slider), the distance the haze is computed to, how much
+    /// the beams are smoothed over frames (1 − the newest frame's weight while moving), points a beam crossing (0 = auto).
+    pub haze_scatter: f32, pub haze_absorb: f32, pub haze_range: f32, pub beam_smoothing: f32, pub beam_samples: u32,
+    /// Bloom and exposure (post.rs).
+    pub bloom: crate::post::Bloom,
+    /// Lighting: the room's fill (the environment map's intensity), the traced AO's reach (m), the roughness past which
+    /// nothing is traced as a reflection; the switches (each ANDed with its ARTLUX_VIEW3D_* override).
+    pub env_intensity: f32, pub ao_radius: f32, pub reflect_cutoff: f32,
+    pub shadows: bool, pub soft_shadows: bool, pub traced_ao: bool, pub bounce: bool, pub screen_light: bool, pub reflections: bool, pub projector_light: bool,
+    /// Photo mode (R2): the samples it refines to, a path's bounces, the stillness before it starts (s).
+    pub photo_samples: u32, pub photo_bounces: u32, pub photo_delay: f32,
+}
+impl Default for Render {
+    fn default() -> Self {
+        Render { haze_scatter: VOL_SCATTER, haze_absorb: VOL_EXTINCT, haze_range: VOL_FAR, beam_smoothing: 1.0 - BEAM_ALPHA, beam_samples: 0,
+            bloom: crate::post::Bloom::default(), env_intensity: ENV_INTENSITY_DEFAULT, ao_radius: AO_RADIUS_DEFAULT, reflect_cutoff: REFL_CUTOFF_DEFAULT,
+            shadows: true, soft_shadows: true, traced_ao: true, bounce: true, screen_light: true, reflections: true, projector_light: true,
+            photo_samples: PHOTO_SAMPLES, photo_bounces: PHOTO_BOUNCES, photo_delay: PHOTO_DELAY.as_secs_f32() }
+    }
+}
+impl Render {
+    /// From the scene's `beams.render` — each value clamped to what the engine can draw; absent ⇒ the default.
+    pub fn parse(v: &serde_json::Value) -> Render {
+        let d = Render::default();
+        let f = |k: &str, def: f32, lo: f32, hi: f32| v[k].as_f64().map_or(def, |x| (x as f32).clamp(lo, hi));
+        let b = |k: &str| v[k].as_bool().unwrap_or(true);
+        Render {
+            haze_scatter: f("hazeScatter", d.haze_scatter, 0.0, 10.0), haze_absorb: f("hazeAbsorb", d.haze_absorb, 0.0, 1.0),
+            haze_range: f("hazeRange", d.haze_range, 5.0, 400.0), beam_smoothing: f("beamSmoothing", d.beam_smoothing, 0.0, 0.98),
+            beam_samples: f("beamSamples", 0.0, 0.0, 16.0).round() as u32,
+            bloom: crate::post::Bloom { strength: f("bloomStrength", d.bloom.strength, 0.0, 4.0), radius: f("bloomRadius", d.bloom.radius, 0.0, 1.0),
+                threshold: f("bloomThreshold", d.bloom.threshold, 0.0, 16.0), exposure: f("exposure", d.bloom.exposure, 0.05, 8.0) },
+            env_intensity: f("envIntensity", d.env_intensity, 0.0, 2.0), ao_radius: f("aoRadius", d.ao_radius, 0.05, 5.0),
+            reflect_cutoff: f("reflectCutoff", d.reflect_cutoff, 0.05, 1.0),
+            shadows: b("shadows"), soft_shadows: b("softShadows"), traced_ao: b("tracedAO"), bounce: b("bounce"), screen_light: b("screenLight"),
+            reflections: b("reflections"), projector_light: b("projectorLight"),
+            photo_samples: f("photoSamples", d.photo_samples as f32, 16.0, 16384.0).round() as u32,
+            photo_bounces: f("photoBounces", d.photo_bounces as f32, 1.0, 8.0).round() as u32, photo_delay: f("photoDelay", d.photo_delay, 0.0, 10.0),
+        }
+    }
+}
 #[derive(Clone)]
 pub struct BeamLook { pub haze: f32, pub cones: bool, pub rendered: bool, pub selected: std::collections::HashSet<String>,
+    /// The project's render settings (scene3D.render).
+    pub render: Render,
     /// R2-2: scene3D.refineStill — photo mode (the path tracer refines a still view, R2).
     pub refine_still: bool,
     /// The heads' spotlights' gain (Simulator3D lightGain; 0 = the venue is not lit by the rig).
@@ -84,7 +132,7 @@ pub struct BeamLook { pub haze: f32, pub cones: bool, pub rendered: bool, pub se
     pub led_lights: f32,
     /// scene3D.upscaling (R3-4): 'auto' (absent; R4-5), 'dlaa', a Super Resolution mode, or 'off' — dlss::Mode::choose reads it.
     pub upscaling: String }
-impl Default for BeamLook { fn default() -> Self { BeamLook { haze: 0.35, cones: true, rendered: false, selected: Default::default(), light_gain: 0.0, env: true, glow: 1.0, proj_beams: 1.0, led_lights: 1.0, upscaling: "auto".into(), refine_still: false } } }
+impl Default for BeamLook { fn default() -> Self { BeamLook { haze: 0.35, cones: true, rendered: false, selected: Default::default(), light_gain: 0.0, env: true, glow: 1.0, proj_beams: 1.0, led_lights: 1.0, upscaling: "auto".into(), refine_still: false, render: Render::default() } } }
 
 /// E4a+: WHAT A VENUE GLB WEARS, as the editor decided it (engineView.tsx `engineContent`, which reads
 /// the same precedence modelScreens.assignContentMaterials applies): a list of content sources, and for
@@ -170,6 +218,7 @@ impl Scene {
             led_lights: b["ledLights"].as_f64().unwrap_or(1.0).max(0.0) as f32,
             upscaling: b["upscaling"].as_str().unwrap_or("auto").to_string(),
             refine_still: b["refineStill"].as_bool().unwrap_or(false),
+            render: Render::parse(&b["render"]),
             selected: b["selected"].as_array().into_iter().flatten().filter_map(|x| x.as_str().map(str::to_string)).collect(),
         };
         let g = &v["grid"];
@@ -831,7 +880,9 @@ struct Spot { pos: vec4<f32>, dir: vec4<f32>, color: vec4<f32>, cone: vec4<f32>,
 // r.y (R4-4): 1 when the deferred pass traces glossy reflections (rt_reflect);
 // r.z (R4-3): 1 when the deferred pass adds one bounce of light (rt_bounce); r.w (R4-3b): the screens sampled as area
 // lights (rt_screens).
-struct Lights { n: vec4<f32>, m: vec4<f32>, q: vec4<f32>, r: vec4<f32>, pt: vec4<f32> };
+// env / fl (the project's render settings): env.x the room fill's intensity, env.y the traced AO's reach (m), env.z / w
+// the roughness the traced reflections stop at / are full below; fl.x 1 when the screens light the room.
+struct Lights { n: vec4<f32>, m: vec4<f32>, q: vec4<f32>, r: vec4<f32>, pt: vec4<f32>, env: vec4<f32>, fl: vec4<f32> };
 @group(3) @binding(0) var<uniform> lights: Lights;
 // Q3: the pixel the shading is for (set by the entry points that have one) — the soft shadows' noise.
 var<private> g_px: vec2<f32>;
@@ -1123,8 +1174,8 @@ fn env_light(s: Surf) -> vec3<f32> {
   let nv = clamp(dot(s.n, s.v), 0.0, 1.0);
   let r4 = s.rough * s.rough * s.rough * s.rough;
   let refl = normalize(mix(reflect(-s.v, s.n), s.n, r4));
-  let radiance = env_sample(refl, s.rough) * ENV_INTENSITY;
-  let cos_irr = env_sample(s.n, 1.0) * ENV_INTENSITY;   // iblIrradiance (× π) × 1 / π
+  let radiance = env_sample(refl, s.rough) * lights.env.x;
+  let cos_irr = env_sample(s.n, 1.0) * lights.env.x;   // iblIrradiance (× π) × 1 / π
   let fab = dfg(s.rough, nv);
   let ess = fab.x + fab.y;
   let ems = 1.0 - ess;
@@ -1558,7 +1609,7 @@ const PATH_WGSL: &str = r#"
 // at its own roughness.
 fn pt_sky(d: vec3<f32>, rough: f32) -> vec3<f32> {
   let hemi = mix(vec3<f32>(0.0051815), vec3<f32>(1.0), d.y * 0.5 + 0.5) * 0.06;
-  return env_sample(d, rough) * ENV_INTENSITY + (vec3<f32>(0.04) + hemi) * 0.31830988;
+  return env_sample(d, rough) * lights.env.x + (vec3<f32>(0.04) + hemi) * 0.31830988;
 }
 fn pt_lum(c: vec3<f32>) -> f32 { return dot(c, vec3<f32>(0.2126, 0.7152, 0.0722)); }
 fn pt_path(w0: vec3<f32>, s0: Surf, c: u32, cnt: u32, px: vec2<f32>) -> vec3<f32> {
@@ -1610,6 +1661,7 @@ fn pt_path(w0: vec3<f32>, s0: Surf, c: u32, cnt: u32, px: vec2<f32>) -> vec3<f32
     if (kind != 0u) {
       // A picture (its light at the hit: by its UVs, or its average when projected); a SCREEN only by a specular ray.
       if (kind == 4u && !spec) { break; }
+      if (!spec && lights.fl.x < 0.5) { break; }   // the screens do not light the room (Rendering): seen in a mirror only
       var e = rec.alb.rgb;
       if (rec.off.w > 0u) {
         var uv = vec2<f32>(0.5);
@@ -1703,7 +1755,7 @@ struct Emitter { p0: vec4<f32>, eu: vec4<f32>, ev: vec4<f32>, tint: vec4<f32> };
 @group(1) @binding(13) var<storage, read> screens: array<Emitter>;
 fn rt_screens(w: vec3<f32>, n: vec3<f32>, dist: f32) -> vec3<f32> {
   let ne = u32(lights.r.w);
-  if (ne == 0u) { return vec3<f32>(0.0); }
+  if (ne == 0u || lights.fl.x < 0.5) { return vec3<f32>(0.0); }
   let o = w + n * (0.01 + 0.002 * dist);
   let xi = rand2(g_px, 0x1b873593u);
   let st = rand2(g_px, 0xcc9e2d51u);
@@ -1799,7 +1851,7 @@ fn rt_reflect(w: vec3<f32>, s: Surf, dist: f32) -> vec4<f32> {
   let d = ggx_vndf(s, rand2(g_px, 0x2b1f6e4du));
   // The environment's own answer (env_light's direction: the mirror bent toward the normal by roughness⁴).
   let r4 = s.rough * s.rough * s.rough * s.rough;
-  let env = env_sample(normalize(mix(reflect(-s.v, n), n, r4)), s.rough) * ENV_INTENSITY;
+  let env = env_sample(normalize(mix(reflect(-s.v, n), n, r4)), s.rough) * lights.env.x;
   if (dot(d, n) <= 0.0) { return vec4<f32>(env, 1000.0); }
   let o = w + n * (0.01 + 0.002 * dist);
   var rq: ray_query;
@@ -1848,6 +1900,7 @@ fn rt_bounce(w: vec3<f32>, n: vec3<f32>, dist: f32) -> vec3<f32> {
   if (h.kind == RAY_QUERY_INTERSECTION_NONE) { return vec3<f32>(0.0); }
   let rec = rt_inst[h.instance_custom_data];
   if (rec.off.z == 3u || rec.off.z == 4u) { return vec3<f32>(0.0); }   // DARK; a SCREEN (rt_screens counts its light)
+  if (rec.off.z != 0u && lights.fl.x < 0.5) { return vec3<f32>(0.0); }   // the screens do not light the room (Rendering)
   if (rec.off.z != 0u) {
     // A PICTURE: its own light at the hit.
     if (rec.off.w == 0u) { return rec.alb.rgb; }
@@ -1927,10 +1980,10 @@ fn rt_ao(w: vec3<f32>, n: vec3<f32>, dist: f32) -> f32 {
     let rr = sqrt(xi.x);
     let ph = 6.2831853 * xi.y;
     let d = u * (rr * cos(ph)) + v * (rr * sin(ph)) + n * sqrt(max(1.0 - xi.x, 0.0));
-    rayQueryInitialize(&rq, tlas, RayDesc(0u, 1u, 0.001, RT_AO_R, o, d));
+    rayQueryInitialize(&rq, tlas, RayDesc(0u, 1u, 0.001, lights.env.y, o, d));
     rayQueryProceed(&rq);
     let h = rayQueryGetCommittedIntersection(&rq);
-    if (h.kind != RAY_QUERY_INTERSECTION_NONE) { occ = occ + (1.0 - h.t / RT_AO_R); }
+    if (h.kind != RAY_QUERY_INTERSECTION_NONE) { occ = occ + (1.0 - h.t / lights.env.y); }
   }
   // Squared: about the strength of the screen-space term it replaces (POWER 3 over its own estimate).
   let a = clamp(1.0 - occ / nr, 0.0, 1.0);
@@ -1999,8 +2052,8 @@ fn tell_host(line: String) {
     let _ = writeln!(o, "{line}").and_then(|_| o.flush());
 }
 /// R2-2: photo mode's progress for the editor's 3D panel: refining (samples so far), done, idle.
-fn photo_msg(state: &str, samples: u32) -> String {
-    format!(r#"{{"type":"view3dPhoto","state":"{state}","samples":{samples},"of":{PHOTO_SAMPLES}}}"#)
+fn photo_msg(state: &str, samples: u32, of: u32) -> String {
+    format!(r#"{{"type":"view3dPhoto","state":"{state}","samples":{samples},"of":{of}}}"#)
 }
 /// R2-2 — SAVE STILL: the frame about to be presented, copied out (the surface was configured COPY_SRC where it can be),
 /// read back, and written as a PNG on a thread of its own (a 4K PNG takes a while to compress); answered `view3dSaved`.
@@ -2047,6 +2100,13 @@ const KEY_PART_NAMES: [&str; KEY_PARTS] = ["the window's size", "the scene", "th
 const PHOTO_DELAY: Duration = Duration::from_millis(300);
 const PHOTO_SAMPLES: u32 = 1024;
 const PHOTO_BOUNCES: u32 = 3;
+/// The values the engine was tuned to, now the defaults of the project's render settings (the shaders read them from the
+/// lights block): the room fill's intensity, the traced AO's reach (m), the roughness traced reflections stop at, and
+/// the share of it below which they are full (0.45 of 0.75).
+const ENV_INTENSITY_DEFAULT: f32 = 0.08;
+const AO_RADIUS_DEFAULT: f32 = 0.6;
+const REFL_CUTOFF_DEFAULT: f32 = 0.75;
+const REFL_FULL_RATIO: f32 = 0.6;
 /// R2-3: the frame time photo mode aims at (several paths a pixel a frame, up to PHOTO_K_MAX) — short enough that a move
 /// is answered within a frame or two.
 const PHOTO_FRAME: Duration = Duration::from_millis(30);
@@ -2557,8 +2617,8 @@ fn lo(c: vec4<f32>, diff: vec3<f32>, spec: vec3<f32>) -> LightOut { return Light
   // environment's prefiltered one up to REFL_MAX (no seam), none above (a matte surface's reflection is the env's blur).
   var refl = vec3<f32>(0.0);
   var hitd = 0.0;
-  if (lights.r.y > 0.5 && s.rough < REFL_MAX) {
-    let t = smoothstep(REFL_FULL, REFL_MAX, s.rough);
+  if (lights.r.y > 0.5 && s.rough < lights.env.z) {
+    let t = smoothstep(lights.env.w, lights.env.z, s.rough);
     let rr = rt_reflect(w, s, length(cam.eye.xyz - w));
     refl = spec_g * rr.rgb * (1.0 - t);
     g_env_spec = t;
@@ -2913,7 +2973,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
     // n (4) — D2a-1: the spots in their own storage buffer (MAX_LIGHTS × 16); D3a-1: the shadow slots in theirs.
     let mut light_frame = 0u32;
     let mut rt_ao_frame: bool;
-    let light_buf = d.create_buffer(&wgpu::BufferDescriptor { label: Some("lights"), size: 80, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
+    let light_buf = d.create_buffer(&wgpu::BufferDescriptor { label: Some("lights"), size: 112, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
     let shadow_buf = d.create_buffer(&wgpu::BufferDescriptor { label: Some("shadow slots"), size: (SHADOW_SLOTS * SHADOW_FLOATS * 4) as u64, usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
     let spot_buf = d.create_buffer(&wgpu::BufferDescriptor { label: Some("spots"), size: (crate::beams::MAX_LIGHTS * crate::beams::SPOT_FLOATS * 4) as u64, usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
     // E4b: the spots' shadow maps, and a camera per spot. D3a-1: ONE atlas, ATLAS² — each map a tile of it.
@@ -3737,19 +3797,21 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
         if key != last_key { dlss_settle = 48; beam_still = 0; still_at = std::time::Instant::now(); } else { beam_still = beam_still.saturating_add(1); }
         // R2: photo mode — the view still for PHOTO_DELAY (nothing in the key moved), Rendered, one view: the paths refine
         // the picture, a sample a frame, drawn without pause up to PHOTO_SAMPLES; anything that moves ends it that instant.
-        photo = rt_on && key == last_key && still_at.elapsed() >= PHOTO_DELAY && deferred_on()
+        // The project's render settings (scene3D.render) for this frame.
+        let rp = scene.as_ref().map_or(Render::default(), |s| s.look.render);
+        photo = rt_on && key == last_key && still_at.elapsed().as_secs_f32() >= rp.photo_delay && deferred_on()
             && scene.as_ref().is_some_and(|s| s.look.rendered && !s.quad && (s.look.refine_still || photo_env()));
-        if photo && !photo_was { photo_at = std::time::Instant::now(); tell_host(photo_msg("refining", 0)); eprintln!("artlux-engine: 3D view photo: refining (paths of {PHOTO_BOUNCES} bounces, up to {PHOTO_SAMPLES} samples)"); }
+        if photo && !photo_was { photo_at = std::time::Instant::now(); tell_host(photo_msg("refining", 0, rp.photo_samples)); eprintln!("artlux-engine: 3D view photo: refining (paths of {} bounces, up to {} samples)", rp.photo_bounces, rp.photo_samples); }
         if !photo && photo_was {
             let moved: Vec<&str> = KEY_PART_NAMES.iter().zip(key_parts.iter().zip(last_parts.iter())).filter(|(_, (a, b))| a != b).map(|(n, _)| *n).collect();
             eprintln!("artlux-engine: 3D view photo: ended after {pt_n} samples ({} changed)", if moved.is_empty() { "the look".to_string() } else { moved.join(", ") });
-            tell_host(photo_msg("idle", 0));
+            tell_host(photo_msg("idle", 0, rp.photo_samples));
         }
         if !photo { pt_n = 0; pt_k = 1; }
         pt_k_drawn = pt_k;
         // R2-2: a save asked for draws a frame (the window's picture as it stands, the refined one in photo mode).
         let save_now = shared.lock().unwrap().save.take();
-        if key == last_key && dlss_settle == 0 && !(photo && pt_n < PHOTO_SAMPLES) && save_now.is_none() && last_present.elapsed() < Duration::from_millis(250) { std::thread::sleep(Duration::from_millis(4)); continue; }
+        if key == last_key && dlss_settle == 0 && !(photo && pt_n < rp.photo_samples) && save_now.is_none() && last_present.elapsed() < Duration::from_millis(250) { std::thread::sleep(Duration::from_millis(4)); continue; }
         if dlss_settle > 0 { dlss_settle -= 1; }
         if dlss.is_none() && dlss_settle > 0 && !(dlss_mode.is_some() && !dlss_failed) { dlss_settle = 0; }
         // LED colours: the composed buffer, fixture by fixture at the packer's offsets.
@@ -3973,7 +4035,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
             // ARTLUX_VIEW3D_SHADOWS=0: the spots light the room WITHOUT shadow maps — a diagnostic, to measure what the
             // shadows cost while heads move (2026-11-28 chase bench); the look is wrong with it (light through trusses).
             static SHADOWS: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-            let shadows_on = *SHADOWS.get_or_init(|| std::env::var("ARTLUX_VIEW3D_SHADOWS").map_or(true, |v| v != "0"));
+            let shadows_on = *SHADOWS.get_or_init(|| std::env::var("ARTLUX_VIEW3D_SHADOWS").map_or(true, |v| v != "0")) && rp.shadows;
             shadow_dirty = Vec::new();
             let mut shadowed = 0usize;
             // R1-3: with rays the shadows are traced — the atlas's maps are not drawn (rt_on: no tiles assigned, none redrawn).
@@ -4071,15 +4133,15 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                 }
             }
             // R4-4: the glossy reflections are traced this frame (lights.r.y; and their hit distance goes to RR).
-            refl_frame = rt_on && look.rendered && deferred_on() && match reflect_mode() { 0 => false, 2 => true, _ => rr_frame };
+            refl_frame = rt_on && look.rendered && deferred_on() && rp.reflections && match reflect_mode() { 0 => false, 2 => true, _ => rr_frame };
             // R1-3: with rays every spot is shadowed (n.z), traced (m.w) — Rendered, shadows not switched off.
             let rt_shadows = rays_shadow && look.rendered && shadows_on && n > 0;
             // Q4: the deferred Rendered frame's AO is traced wherever the scene is (an alpha-masked caster: the screen-space one).
-            rt_ao_frame = rays_shadow && look.rendered && deferred_on() && rt_ao_on();
+            rt_ao_frame = rays_shadow && look.rendered && deferred_on() && rt_ao_on() && rp.traced_ao;
             // Q3: the frame (the soft shadows' noise turns), rays a spot (DLAA accumulates one; alone four), soft on.
             gpu.queue.write_buffer(&light_buf, 0, &bytes(&[n as f32, look.rendered as u32 as f32, (shadowed > 0 || rt_shadows) as u32 as f32, shadowed as f32, clusters as u32 as f32, amb, hemi, rt_shadows as u32 as f32,
                 // R4-1: Ray Reconstruction is the denoiser — one ray a pixel is its input (the guide: raw, independent samples).
-                (light_frame % 4096) as f32, if rr_frame { 1.0 } else if dlss_want { 2.0 } else { 4.0 }, soft_shadows_on() as u32 as f32,
+                (light_frame % 4096) as f32, if rr_frame { 1.0 } else if dlss_want { 2.0 } else { 4.0 }, (soft_shadows_on() && rp.soft_shadows) as u32 as f32,
                 if rt_ao_frame { 1.0 + crate::ao::ao_only() as u32 as f32 } else { 0.0 },
                 // R4-2: the deferred pass's shadows by ReSTIR — q.y picks over the cluster, not q.y rays a light.
                 // R4-3: one bounce, where Ray Reconstruction denoises it (ARTLUX_VIEW3D_BOUNCE=all: under any DLSS too).
@@ -4087,9 +4149,12 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                 // caster (which keeps the shadows on the atlas) does not switch the bounce off.
                 // R4-4: the glossy reflections, under the same rule (ARTLUX_VIEW3D_REFLECT: 0 off, 'all' under any DLSS).
                 (rt_shadows && ris_on()) as u32 as f32, refl_frame as u32 as f32,
-                (rt_on && look.rendered && deferred_on() && match bounce_mode() { 0 => false, 2 => true, _ => rr_frame }) as u32 as f32, 0.0]));
+                (rt_on && look.rendered && deferred_on() && rp.bounce && match bounce_mode() { 0 => false, 2 => true, _ => rr_frame }) as u32 as f32, 0.0]));
+            // The project's render settings the shaders read (lights.env, lights.fl).
+            gpu.queue.write_buffer(&light_buf, 80, &bytes(&[rp.env_intensity, rp.ao_radius, rp.reflect_cutoff, rp.reflect_cutoff * REFL_FULL_RATIO,
+                rp.screen_light as u32 as f32, 0.0, 0.0, 0.0]));
             // R2: the sample this photo frame adds (1 starts the sums again) and the bounces a path takes.
-            gpu.queue.write_buffer(&light_buf, 64, &bytes(&[if photo { pt_n as f32 + 1.0 } else { 0.0 }, PHOTO_BOUNCES as f32, pt_k as f32, 0.0]));
+            gpu.queue.write_buffer(&light_buf, 64, &bytes(&[if photo { pt_n as f32 + 1.0 } else { 0.0 }, rp.photo_bounces as f32, pt_k as f32, 0.0]));
             light_frame = light_frame.wrapping_add(1);
             gpu.queue.write_buffer(&shadow_buf, 0, &bytes(&slots));
             gpu.queue.write_buffer(&spot_buf, 0, &bytes(&v[..n.max(1) * crate::beams::SPOT_FLOATS]));
@@ -4398,7 +4463,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
         // D5d — THE PROJECTORS AS LIGHTS (Rendered): every projected source with a picture and a depth map, one light
         // per projector and picture (two models projected by one projector are one light, not two), up to PROJ_MAX.
         let mut pls: Vec<(String, String, String, [f32; 24])> = Vec::new();   // key, model (its depth map), surface, uniform
-        if look.rendered && proj_lights_on() {
+        if look.rendered && proj_lights_on() && rp.projector_light {
             if let Some(sc) = &scene {
                 for m in &sc.models {
                     let Some(c) = &m.content else { continue };
@@ -4796,11 +4861,11 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                     let (rt, upv) = (norm(cross(main.fwd, main.up)), main.up);
                     let vu: Vec<f32> = [eye[0], eye[1], eye[2], 0.0, main.fwd[0], main.fwd[1], main.fwd[2], 0.0,
                         rt[0] * t * aspect_r, rt[1] * t * aspect_r, rt[2] * t * aspect_r, 0.0, upv[0] * t, upv[1] * t, upv[2] * t, 0.0,
-                        VOL_NEAR, VOL_FAR, (VOL_FAR / VOL_NEAR).ln(), VOL_EXTINCT * look.haze,
+                        VOL_NEAR, rp.haze_range, (rp.haze_range / VOL_NEAR).ln(), rp.haze_absorb * look.haze,
                         // k2: B; Q2's frame (the jitter's turn), the beams per pixel on, the points per crossing (DLAA smooths 3; alone 8).
-                        VOL_SCATTER * look.haze, rsize.0 as f32, rsize.1 as f32, far * nf, near * far * nf, (haze_frame % 4096) as f32, if beams_px_on() { 1.0 } else { 0.0 },
+                        rp.haze_scatter * look.haze, rsize.0 as f32, rsize.1 as f32, far * nf, near * far * nf, (haze_frame % 4096) as f32, if beams_px_on() { 1.0 } else { 0.0 },
                         // R2: a photo frame too (the beams' own accumulation averages a still view's frames).
-                        if dlss_want || photo { 3.0 } else { 8.0 }].to_vec();
+                        if rp.beam_samples > 0 { rp.beam_samples as f32 } else if dlss_want || photo { 3.0 } else { 8.0 }].to_vec();
                     haze_frame = haze_frame.wrapping_add(1);
                     gpu.queue.write_buffer(&vol_buf, 0, &bytes(&vu));
                     {
@@ -4846,7 +4911,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                     let hist_ok = beam_hist_ok && beam_last.wrapping_add(1) == light_frame && mv_view.is_some() && !motion.as_ref().is_some_and(|m| m.was_reset_frame());
                     // Moving (the camera, a light): BEAM_ALPHA, so nothing trails; still: a running mean (1 / n, down to 0.04) —
                     // the frames drawn after a change all count, and the grain of a few samples a frame averages out.
-                    let alpha = (1.0 / (beam_still as f32 + 1.0)).clamp(0.04, BEAM_ALPHA);
+                    let alpha = (1.0 / (beam_still as f32 + 1.0)).clamp(0.04, (1.0 - rp.beam_smoothing).max(0.04));
                     gpu.queue.write_buffer(&ba_buf, 0, &bytes(&[rsize.0 as f32, rsize.1 as f32, if hist_ok { alpha } else { 1.0 }, 0.0]));
                     {
                         let bind = d.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("beam accum"), layout: &ba_layout, entries: &[
@@ -5003,18 +5068,18 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
         // D1-2: deferred Rendered has no MSAA — the tone-mapped frame goes through SMAA on its way to the window (not after DLSS).
         if sr_done {
             // R3-3: the bloom, the tone map and the copy to the window at the output size, from the upscaled frame.
-            post_out.finish(&gpu.queue, &mut enc, &view, true, look.glow);
+            post_out.finish(&gpu.queue, &mut enc, &view, true, look.glow, rp.bloom);
             if let Some(t) = gt.as_mut() { t.mark(&mut enc, "gpu.post"); }
         } else {
         match smaa.as_ref().filter(|_| look.rendered && defer.is_some() && !dlss_done).and_then(|sm| sm.ldr().map(|l| (sm, l))) {
             Some((sm, ldr)) => {
-                post.finish(&gpu.queue, &mut enc, ldr, true, look.glow);
+                post.finish(&gpu.queue, &mut enc, ldr, true, look.glow, rp.bloom);
                 if let Some(t) = gt.as_mut() { t.mark(&mut enc, "gpu.post"); }
                 sm.run(&mut enc, &view);
                 if let Some(t) = gt.as_mut() { t.mark(&mut enc, "gpu.smaa"); }
             }
             None => {
-                post.finish(&gpu.queue, &mut enc, &view, look.rendered, look.glow);
+                post.finish(&gpu.queue, &mut enc, &view, look.rendered, look.glow, rp.bloom);
                 if let Some(t) = gt.as_mut() { t.mark(&mut enc, "gpu.post"); }
             }
         }
@@ -5068,9 +5133,9 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
             if pt_n > 0 { if took < PHOTO_FRAME.mul_f32(0.8) && pt_k < PHOTO_K_MAX { pt_k += 1; } else if took > PHOTO_FRAME.mul_f32(1.2) && pt_k > 1 { pt_k -= 1; } }
             let before = pt_n;
             pt_n = pt_n.saturating_add(pt_k_drawn);
-            if before / 32 != pt_n / 32 && pt_n < PHOTO_SAMPLES { tell_host(photo_msg("refining", pt_n)); }
+            if before / 32 != pt_n / 32 && pt_n < rp.photo_samples { tell_host(photo_msg("refining", pt_n, rp.photo_samples)); }
             // R2-2: the editor's progress line — every 32 samples, and when the cap is reached.
-            if before < PHOTO_SAMPLES && pt_n >= PHOTO_SAMPLES { tell_host(photo_msg("done", pt_n)); eprintln!("artlux-engine: 3D view photo: {PHOTO_SAMPLES} samples in {:.1} s ({}×{})", photo_at.elapsed().as_secs_f32(), rsize.0, rsize.1); }
+            if before < rp.photo_samples && pt_n >= rp.photo_samples { tell_host(photo_msg("done", pt_n, rp.photo_samples)); eprintln!("artlux-engine: 3D view photo: {} samples in {:.1} s ({}×{})", rp.photo_samples, photo_at.elapsed().as_secs_f32(), rsize.0, rsize.1); }
         }
         photo_was = photo;
         crate::prof::add("frame", frame_at.elapsed());
@@ -5274,5 +5339,22 @@ mod shader_tests {
         hlsl("beam accum", super::BEAM_ACCUM_WGSL);
         hlsl("cluster", &super::cluster_cs_wgsl());
         hlsl("picture light blit", super::EMIT_BLIT_WGSL);
+    }
+}
+
+#[cfg(test)]
+mod render_settings_tests {
+    use super::Render;
+    /// The project's render settings: absent ⇒ the engine's own defaults; out of range ⇒ clamped; a switch off stays off.
+    #[test]
+    fn absent_is_the_default_and_values_are_clamped() {
+        assert_eq!(Render::parse(&serde_json::json!({})), Render::default());
+        assert_eq!(Render::parse(&serde_json::Value::Null), Render::default());
+        let r = Render::parse(&serde_json::json!({ "hazeScatter": 99.0, "exposure": 0.0, "photoSamples": 5, "bounce": false, "bloomRadius": 0.25 }));
+        assert_eq!(r.haze_scatter, 10.0);
+        assert_eq!(r.bloom.exposure, 0.05);
+        assert_eq!(r.photo_samples, 16);
+        assert!(!r.bounce && r.shadows);
+        assert_eq!(r.bloom.radius, 0.25);
     }
 }

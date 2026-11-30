@@ -1230,6 +1230,10 @@ export interface Scene3D {
   // window's size and cleans it with DLSS; 'quality' / 'balanced' / 'performance' / 'ultra' draw SMALLER and let DLSS
   // rebuild the window's size (faster, for 4K and big rigs); 'off' is SMAA. Absent ⇒ 'dlaa'. Without DLSS: SMAA.
   upscaling?: 'off' | 'auto' | 'dlaa' | 'quality' | 'balanced' | 'performance' | 'ultra';
+  // THE RENDERING ENGINE'S SETTINGS (the 3D inspector's Rendering section — owner 2026-11-30): haze, bloom and exposure,
+  // lighting, photo mode. Each field absent keeps the value the engine was tuned to (RENDER_DEFAULTS); saved with the
+  // show, so the look is the same on every machine. Engine window, Rendered.
+  render?: Scene3DRender;
   // REFINE WHEN STILL (R2 photo mode): in the engine's 3D window, Rendered, on a card that traces rays — once nothing has
   // moved for a moment, a path tracer refines the picture (more bounces, true soft light); anything moving returns the
   // real-time look at once. Absent ⇒ off.
@@ -2330,3 +2334,48 @@ declare global {
     artlux?: ArtluxApi;
   }
 }
+
+/** The engine's render settings (scene3D.render) — every field optional; RENDER_DEFAULTS holds what an absent one means
+ *  (the engine's own defaults, view3d.rs `Render` — verify:invariants holds the two tables together). */
+export interface Scene3DRender {
+  /** Haze: in-scattering a metre (× Haze) — how bright a beam is in it. */
+  hazeScatter?: number;
+  /** Haze: extinction a metre (× Haze) — how fast light fades through it. */
+  hazeAbsorb?: number;
+  /** Haze: how far from the camera it is computed (m). */
+  hazeRange?: number;
+  /** Beams: how much they are smoothed over frames while things move (0 none … 0.98). */
+  beamSmoothing?: number;
+  /** Beams: points sampled along each crossing (0 = automatic: 3 with DLSS, 8 without). */
+  beamSamples?: number;
+  /** Bloom: strength, radius (0…1), threshold (how bright before it glows). */
+  bloomStrength?: number;
+  bloomRadius?: number;
+  bloomThreshold?: number;
+  /** The tone map's exposure. */
+  exposure?: number;
+  /** The room's fill light (the environment's intensity). */
+  envIntensity?: number;
+  /** The traced contact shadows' reach (m). */
+  aoRadius?: number;
+  /** Traced reflections on surfaces smoother than this roughness. */
+  reflectCutoff?: number;
+  shadows?: boolean;
+  softShadows?: boolean;
+  tracedAO?: boolean;
+  bounce?: boolean;
+  screenLight?: boolean;
+  reflections?: boolean;
+  projectorLight?: boolean;
+  /** Photo mode: the samples it refines to, a path's bounces, the stillness before it starts (s). */
+  photoSamples?: number;
+  photoBounces?: number;
+  photoDelay?: number;
+}
+export const RENDER_DEFAULTS: Required<Scene3DRender> = {
+  hazeScatter: 0.9, hazeAbsorb: 0.025, hazeRange: 60, beamSmoothing: 0.85, beamSamples: 0,
+  bloomStrength: 0.2, bloomRadius: 0.4, bloomThreshold: 2.0, exposure: 1.1,
+  envIntensity: 0.08, aoRadius: 0.6, reflectCutoff: 0.75,
+  shadows: true, softShadows: true, tracedAO: true, bounce: true, screenLight: true, reflections: true, projectorLight: true,
+  photoSamples: 1024, photoBounces: 3, photoDelay: 0.3,
+};

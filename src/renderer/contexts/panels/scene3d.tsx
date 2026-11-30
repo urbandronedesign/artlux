@@ -5,8 +5,8 @@ import { usePrompt } from '../../components/ui/feedback';
 import { nextNumberedName } from '@artlux/sdk/renderer';
 import { panelRegistry } from '../../host/registries';
 import { PROGRAM_LAYER_ID } from '../../services/programLayer';
-import { modelScaleXYZ } from '../../../../shared/protocol';
-import type { SceneModel, ScreenBinding } from '../../../../shared/protocol';
+import { modelScaleXYZ, RENDER_DEFAULTS } from '../../../../shared/protocol';
+import type { SceneModel, ScreenBinding, Scene3DRender } from '../../../../shared/protocol';
 import type { Surface, Timeline } from '../../types';
 import { useEditorPick, useEditorActions } from '../../state/EditorStore';
 import { Tooltip } from '../../components/ui/Tooltip';
@@ -670,6 +670,75 @@ const PhotoStatus: React.FC = () => {
       <Button variant="tonal" size="sm" className="w-full" onClick={() => { void save(); }}><Camera size={12} /> Save still…</Button>
       {said && <div className="text-micro text-fg-3 break-all">{said}</div>}
     </div>
+  );
+};
+
+/** THE RENDERING ENGINE'S SETTINGS (scene3D.render) — everything the engine window's Rendered look is tuned by, grouped;
+ *  a value set here shows ↺ (back to the default); "Reset all" clears them. Saved with the show. */
+type NumKey = { [K in keyof Scene3DRender]-?: Required<Scene3DRender>[K] extends number ? K : never }[keyof Scene3DRender];
+type BoolKey = { [K in keyof Scene3DRender]-?: Required<Scene3DRender>[K] extends boolean ? K : never }[keyof Scene3DRender];
+const RenderGroup: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => (
+  <div className="flex flex-col gap-1 pt-1">
+    <div className="text-micro text-fg-3 uppercase tracking-wide">{title}</div>
+    {children}
+  </div>
+);
+export const SceneRenderingPanel: React.FC = () => {
+  const { scene3D } = useEditorPick('scene3D');
+  const a = useEditorActions();
+  const r: Scene3DRender = scene3D.render ?? {};
+  const put = (next: Scene3DRender) => a.sceneConfig({ render: next });
+  const back = (k: keyof Scene3DRender) => { const next = { ...r }; delete next[k]; put(next); };
+  const resetBtn = (k: keyof Scene3DRender) => r[k] === undefined ? null : (
+    <button title="Back to the default" aria-label="Back to the default" onClick={() => back(k)} className="text-fg-3 hover:text-fg-1 text-micro px-0.5">↺</button>
+  );
+  const num = (k: NumKey, label: string, step: number, lo: number, hi: number, helpId: string) => (
+    <div className="flex items-center gap-1">
+      <div className="flex-1"><NumRow label={label} value={r[k] ?? RENDER_DEFAULTS[k]} step={step} helpId={helpId}
+        onChange={(v) => put({ ...r, [k]: Math.max(lo, Math.min(hi, v)) })} /></div>
+      {resetBtn(k)}
+    </div>
+  );
+  const tog = (k: BoolKey, label: string, helpId: string) => (
+    <div className="flex items-center gap-1">
+      <div className="flex-1"><Toggle label={label} checked={r[k] ?? RENDER_DEFAULTS[k]} helpId={helpId} onChange={(v) => put({ ...r, [k]: v })} /></div>
+      {resetBtn(k)}
+    </div>
+  );
+  return (
+    <>
+      <RenderGroup title="Haze">
+        {num('hazeScatter', 'Scattering', 0.05, 0, 10, 'scene3d.render-haze')}
+        {num('hazeAbsorb', 'Absorption', 0.005, 0, 1, 'scene3d.render-haze')}
+        {num('hazeRange', 'Range (m)', 5, 5, 400, 'scene3d.render-haze')}
+        {num('beamSmoothing', 'Beam smoothing', 0.05, 0, 0.98, 'scene3d.render-haze')}
+        {num('beamSamples', 'Beam samples (0 auto)', 1, 0, 16, 'scene3d.render-haze')}
+      </RenderGroup>
+      <RenderGroup title="Bloom & exposure">
+        {num('exposure', 'Exposure', 0.05, 0.05, 8, 'scene3d.render-bloom')}
+        {num('bloomStrength', 'Bloom strength', 0.05, 0, 4, 'scene3d.render-bloom')}
+        {num('bloomRadius', 'Bloom radius', 0.05, 0, 1, 'scene3d.render-bloom')}
+        {num('bloomThreshold', 'Bloom threshold', 0.1, 0, 16, 'scene3d.render-bloom')}
+      </RenderGroup>
+      <RenderGroup title="Lighting">
+        {num('envIntensity', 'Room fill', 0.01, 0, 2, 'scene3d.render-lighting')}
+        {num('aoRadius', 'Contact shadow reach (m)', 0.05, 0.05, 5, 'scene3d.render-lighting')}
+        {num('reflectCutoff', 'Reflections up to roughness', 0.05, 0.05, 1, 'scene3d.render-lighting')}
+        {tog('shadows', 'Shadows', 'scene3d.render-lighting')}
+        {tog('softShadows', 'Soft shadows', 'scene3d.render-lighting')}
+        {tog('tracedAO', 'Contact shadows (traced)', 'scene3d.render-lighting')}
+        {tog('bounce', 'Light bounces', 'scene3d.render-lighting')}
+        {tog('screenLight', 'Screens light the room', 'scene3d.render-lighting')}
+        {tog('reflections', 'Reflections', 'scene3d.render-lighting')}
+        {tog('projectorLight', 'Projectors light the room', 'scene3d.render-lighting')}
+      </RenderGroup>
+      <RenderGroup title="Photo mode">
+        {num('photoSamples', 'Samples', 64, 16, 16384, 'scene3d.render-photo')}
+        {num('photoBounces', 'Bounces', 1, 1, 8, 'scene3d.render-photo')}
+        {num('photoDelay', 'Start after still (s)', 0.1, 0, 10, 'scene3d.render-photo')}
+      </RenderGroup>
+      <Button variant="tonal" size="sm" className="w-full mt-1" disabled={Object.keys(r).length === 0} onClick={() => put({})}>Reset all to defaults</Button>
+    </>
   );
 };
 

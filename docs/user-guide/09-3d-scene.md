@@ -243,6 +243,20 @@ machine, not the project. If that screen is no longer connected, it opens at its
 - **Save still.** **Save still…** (under the switch) saves what the engine window shows as a PNG, at the window's size,
   wherever you choose. For the cleanest picture, wait for **Refined**, and clear the selection first — a selected
   object's handles are saved with it.
+- **Rendering settings — tune the engine window's look.** The **Rendering** section of the 3D inspector (beside
+  Lighting) holds everything the engine window's Rendered look is tuned by. They are saved with the show, so the look
+  is the same on the design machine and the venue machine. A value you have changed shows **↺** to put it back, and
+  **Reset all to defaults** puts them all back.
+  - **Haze** — *Scattering* (how bright a beam is in the haze), *Absorption* (how fast light fades through it: more
+    dims far beams and far walls), *Range* (how far from the camera the haze is drawn), *Beam smoothing* (calmer beams
+    while things move, at the cost of a slight trail), *Beam samples* (cleaner beams, slower; 0 chooses for you).
+  - **Bloom & exposure** — *Exposure* (the whole picture's brightness), *Bloom strength*, *Bloom radius* and *Bloom
+    threshold* (how bright something must be before it glows). **Glow** under Lighting still scales the bloom on top.
+  - **Lighting** — *Room fill* (the soft light from the room around the stage), *Contact shadow reach*, *Reflections
+    up to roughness*, and a switch for each kind of light: shadows, soft shadow edges, contact shadows, light bounces,
+    screens lighting the room, reflections, projectors lighting the room.
+  - **Photo mode** — how far **Refine when still** goes: *Samples*, *Bounces*, and how long the view must be still
+    before it starts.
 - **Gobos, as the heads are set.** In the engine window a moving head's light passes through the gobo its wheel has
   selected — the fixture's own gobo image from the library — turning with the gobo's rotation channel, cut by its iris,
   softened by its frost, multiplied by its prism; the pool on the floor or the wall shows the pattern. (The editor's own

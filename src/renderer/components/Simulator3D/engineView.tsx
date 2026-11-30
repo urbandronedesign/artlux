@@ -179,7 +179,7 @@ function buildScene(scene: THREE.Scene, fixtures: Fixture[], beams: EngineBeams)
   // align scale handles — gizmoDelta's scale is read in that frame). The snap is the one for this tool.
   const handleQ = g && (tool === 'scale' || g.space === 'local') ? [g.q.x, g.q.y, g.q.z, g.q.w] : [0, 0, 0, 1];
   const snap = gz?.snap?.on ? (tool === 'rotate' ? gz.snap.rotate : tool === 'scale' ? gz.snap.scale : gz.snap.move) : null;
-  return JSON.stringify({ models, leds, lights, lines, beams: { haze: r4(beams.haze), cones: beams.cones, rendered: beams.rendered, selected: beams.selected, lightGain: r4(beams.lightGain ?? 0), env: !!beams.env, glow: r4(beams.glow ?? 1), projBeams: r4(beams.projBeams ?? 1), ledLights: r4(beams.ledLights ?? 1), upscaling: beams.upscaling ?? 'auto', refineStill: !!beams.refineStill },
+  return JSON.stringify({ models, leds, lights, lines, beams: { haze: r4(beams.haze), cones: beams.cones, rendered: beams.rendered, selected: beams.selected, lightGain: r4(beams.lightGain ?? 0), env: !!beams.env, glow: r4(beams.glow ?? 1), projBeams: r4(beams.projBeams ?? 1), ledLights: r4(beams.ledLights ?? 1), upscaling: beams.upscaling ?? 'auto', refineStill: !!beams.refineStill, render: beams.render ?? {} },
     grid: { visible: beams.grid, labels: beams.gridLabels },
     gizmo: mg ?? (g ? { mode: tool, at: [r4(g.at.x), r4(g.at.y), r4(g.at.z)], q: handleQ.map((x) => Math.round(x * 1e6) / 1e6), snap } : null),
     selectedModel: beams.selectedModel ?? null,
@@ -304,6 +304,8 @@ export interface EngineBeams { profiles: ReadonlyMap<string, FixtureProfile>; ha
   upscaling?: string;
   /** scene3D.refineStill — photo mode: a path tracer refines the still view (R2). */
   refineStill?: boolean;
+  /** scene3D.render — the engine's render settings (the Rendering section). */
+  render?: Record<string, number | boolean>;
   /** The venue model / screen selected in the editor — outlined in the engine window, with its own handles. */
   selectedModel?: string | null;
   model?: SceneModel | null;
