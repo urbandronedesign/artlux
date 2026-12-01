@@ -2,6 +2,8 @@ import React, { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
 import { nodes, isWebGPURenderer } from './renderer3d';
+import type { Scene3DEnvironmentMap } from '../../../../shared/protocol';
+import { loadPanorama } from '../../services/envAtlas';
 
 // THE "RENDERED" DISPLAY MODE — a look for LIGHTING SIMULATION, not for judging content (owner,
 // 2026-11-24: "a good rendering for lighting simulations; it will not be used for the final show").
@@ -15,7 +17,7 @@ import { nodes, isWebGPURenderer } from './renderer3d';
 //   - THE RIG LIGHTS THE ROOM: the moving heads' spotlights on even at a scene Light gain of 0, and
 //     RENDERED_LIGHT_GAIN brighter; the flat fill (Lighting.tsx) drops to a trace;
 //   - an environment light (RoomEnvironment through PMREM) so the venue's PBR materials have
-//     something to reflect;
+//     something to reflect — or (P3, scene3D.environmentMap) an HDRI panorama, through the same PMREM;
 //   - SHADOWS from the moving-head spotlights (MoverLights), cast by the venue and the fixture bodies;
 //   - A STAGE FLOOR: a dark, slightly glossy plane just under the grid. The grid is lines, and a rig
 //     with no venue model (the lighting examples) had nothing to catch a beam — no pool of light, no
@@ -33,12 +35,13 @@ export const RENDERED_LIGHT_GAIN = 6;
 type Saved = {
   toneMapping: THREE.ToneMapping; exposure: number;
   shadows: boolean; shadowType: THREE.ShadowMapType;
-  env: THREE.Texture | null; envIntensity: number;
+  env: THREE.Texture | null; envIntensity: number; envRotation: THREE.Euler;
   casts: Map<THREE.Object3D, [boolean, boolean]>;
 };
 
 /** `glow`: scene3D.glowStrength — a multiplier on the bloom's strength (0.8 × it), set live on the node's uniform. */
-export const RenderedMode: React.FC<{ quality: 'high' | 'low'; glow?: number }> = ({ quality, glow = 1 }) => {
+/** `env` (P3): scene3D.environmentMap — an HDRI lights the scene in the studio room's place (intensity, rotation). */
+export const RenderedMode: React.FC<{ quality: 'high' | 'low'; glow?: number; env?: Scene3DEnvironmentMap }> = ({ quality, glow = 1, env }) => {
   const glowRef = useRef<{ strength: { value: number } } | null>(null);
   const glowValue = useRef(glow);
   glowValue.current = glow;
@@ -56,7 +59,7 @@ export const RenderedMode: React.FC<{ quality: 'high' | 'low'; glow?: number }> 
     const s: Saved = {
       toneMapping: r.toneMapping, exposure: r.toneMappingExposure,
       shadows: r.shadowMap.enabled, shadowType: r.shadowMap.type,
-      env: scene.environment, envIntensity: scene.environmentIntensity,
+      env: scene.environment, envIntensity: scene.environmentIntensity, envRotation: scene.environmentRotation.clone(),
       casts: new Map(),
     };
     saved.current = s;
@@ -65,31 +68,49 @@ export const RenderedMode: React.FC<{ quality: 'high' | 'low'; glow?: number }> 
     r.shadowMap.enabled = true;
     r.shadowMap.type = THREE.PCFSoftShadowMap;
 
-    let disposed = false;
-    let envTex: THREE.Texture | null = null;
-    void (async () => {
-      const { RoomEnvironment } = await import('three/examples/jsm/environments/RoomEnvironment.js');
-      const { PMREMGenerator } = nodes()!.webgpu;
-      if (disposed) return;
-      const pm = new PMREMGenerator(gl as never);
-      envTex = pm.fromScene(new RoomEnvironment(), 0.04).texture;
-      pm.dispose();
-      if (disposed) { envTex.dispose(); return; }
-      scene.environment = envTex;
-      scene.environmentIntensity = 0.08;   // a trace: enough for PBR materials to read, not enough to light the floor (0.35 turned it flat grey at a grazing angle)
-    })();
-
     return () => {
-      disposed = true;
       r.toneMapping = s.toneMapping; r.toneMappingExposure = s.exposure;
       r.shadowMap.enabled = s.shadows; r.shadowMap.type = s.shadowType;
-      if (scene.environment === envTex) { scene.environment = s.env; scene.environmentIntensity = s.envIntensity; }
-      envTex?.dispose();
+      scene.environment = s.env; scene.environmentIntensity = s.envIntensity; scene.environmentRotation.copy(s.envRotation);
       for (const [o, [c, rcv]] of s.casts) { o.castShadow = c; o.receiveShadow = rcv; }
       scene.traverse((o) => { const l = o as THREE.SpotLight; if (l.isSpotLight) l.castShadow = false; });
       saved.current = null;
     };
   }, [gl, scene]);
+
+  // ── The environment: the studio room, or (P3) the project's HDRI — prefiltered by three's PMREM, the same panorama
+  // (loadPanorama) the engine window's atlas is made from. A panorama that does not load keeps the studio room.
+  const envPath = env?.path ?? '';
+  useEffect(() => {
+    if (!isWebGPURenderer(gl) || !nodes()) return;
+    let disposed = false;
+    let tex: THREE.Texture | null = null;
+    void (async () => {
+      const pano = envPath ? await loadPanorama(envPath) : null;
+      const { RoomEnvironment } = pano ? { RoomEnvironment: null } : await import('three/examples/jsm/environments/RoomEnvironment.js');
+      if (disposed) { pano?.dispose(); return; }
+      const pm = new (nodes()!.webgpu.PMREMGenerator)(gl as never);
+      tex = pano ? pm.fromEquirectangular(pano as never).texture : pm.fromScene(new RoomEnvironment!(), 0.04).texture;
+      pm.dispose();
+      pano?.dispose();
+      if (disposed) { tex.dispose(); return; }
+      scene.environment = tex;
+    })();
+    return () => {
+      disposed = true;
+      if (tex && scene.environment === tex) scene.environment = saved.current?.env ?? null;
+      tex?.dispose();
+    };
+  }, [gl, scene, envPath]);
+  // The studio room at a trace (enough for PBR materials to read, not enough to light the floor — 0.35 turned it flat
+  // grey at a grazing angle); an HDRI at its own intensity (1 = as photographed), turned about the vertical.
+  const envIntensity = envPath ? (env?.intensity ?? 1) : 0.08;
+  const envTurn = envPath ? ((env?.rotation ?? 0) * Math.PI) / 180 : 0;
+  useEffect(() => {
+    if (!isWebGPURenderer(gl) || !nodes()) return;
+    scene.environmentIntensity = envIntensity;
+    scene.environmentRotation.set(0, envTurn, 0);
+  }, [gl, scene, envIntensity, envTurn]);
 
   // ── The post chain: scene (colour + normals) → AO → bloom. Rebuilt when the camera changes ──────
   useEffect(() => {

@@ -116,12 +116,46 @@ impl Render {
         }
     }
 }
+/// P3 (plans/engine-p-pbr-hdri.md) — AN HDRI AS THE ENVIRONMENT: the atlas the app made of it with three's own
+/// PMREMGenerator (src/renderer/services/envAtlas.ts → main/envAtlas.ts: "ALXENV01", w, h, RGBA half floats — the cube-UV
+/// layout env_sample reads), its intensity (in the room fill's place), its turn about the vertical (radians), and P4's
+/// background and blur.
+#[derive(Clone, Debug, PartialEq)]
+pub struct EnvMap { pub atlas: String, pub intensity: f32, pub rotation: f32, pub background: bool, pub blur: f32 }
+impl EnvMap {
+    fn parse(v: &serde_json::Value) -> Option<EnvMap> {
+        let atlas = v["atlas"].as_str().filter(|a| !a.is_empty())?.to_string();
+        let f = |k: &str, d: f32| v[k].as_f64().map_or(d, |x| x as f32);
+        Some(EnvMap { atlas, intensity: f("intensity", 1.0).clamp(0.0, 16.0), rotation: f("rotation", 0.0), background: v["background"].as_bool().unwrap_or(false),
+            blur: f("blur", 0.0).clamp(0.0, 1.0) })
+    }
+}
+/// P3: an environment atlas file (main/envAtlas.ts) as the texture env_map is — its size checked against three's cube-UV
+/// layout (height 4 × a power-of-two face ≥ 16, width 3 × max(face, 112)), or why not.
+fn env_atlas(gpu: &crate::Gpu, file: &str) -> Result<wgpu::Texture, String> {
+    let b = std::fs::read(file).map_err(|e| format!("{file}: {e}"))?;
+    if b.len() < 16 || &b[..8] != b"ALXENV01" { return Err(format!("{file}: not an environment atlas")); }
+    let w = u32::from_le_bytes([b[8], b[9], b[10], b[11]]);
+    let h = u32::from_le_bytes([b[12], b[13], b[14], b[15]]);
+    let face = h / 4;
+    if h % 4 != 0 || !face.is_power_of_two() || face < 16 || w != 3 * face.max(112) || h > 8192 {
+        return Err(format!("{file}: {w} x {h} is not three's cube-UV atlas"));
+    }
+    if b.len() as u64 != 16 + w as u64 * h as u64 * 8 { return Err(format!("{file}: {} bytes for {w} x {h}", b.len())); }
+    let t = gpu.device.create_texture(&wgpu::TextureDescriptor { label: Some("hdri environment"), size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+        mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format: wgpu::TextureFormat::Rgba16Float, usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST, view_formats: &[] });
+    gpu.queue.write_texture(wgpu::TexelCopyTextureInfo { texture: &t, mip_level: 0, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All }, &b[16..],
+        wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(w * 8), rows_per_image: Some(h) }, wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 });
+    Ok(t)
+}
 #[derive(Clone)]
 pub struct BeamLook { pub haze: f32, pub cones: bool, pub rendered: bool, pub selected: std::collections::HashSet<String>,
     /// The project's render settings (scene3D.render).
     pub render: Render,
     /// R2-2: scene3D.refineStill — photo mode (the path tracer refines a still view, R2).
     pub refine_still: bool,
+    /// P3: scene3D.environmentMap, once the app has prefiltered it — None: the built-in studio room.
+    pub env_map: Option<EnvMap>,
     /// The heads' spotlights' gain (Simulator3D lightGain; 0 = the venue is not lit by the rig).
     pub light_gain: f32,
     /// The scene's Environment toggle (scene3D.environment): Shaded's fill is brighter with it on (Lighting.tsx).
@@ -134,7 +168,7 @@ pub struct BeamLook { pub haze: f32, pub cones: bool, pub rendered: bool, pub se
     pub led_lights: f32,
     /// scene3D.upscaling (R3-4): 'auto' (absent; R4-5), 'dlaa', a Super Resolution mode, or 'off' — dlss::Mode::choose reads it.
     pub upscaling: String }
-impl Default for BeamLook { fn default() -> Self { BeamLook { haze: 0.35, cones: true, rendered: false, selected: Default::default(), light_gain: 0.0, env: true, glow: 1.0, proj_beams: 1.0, led_lights: 1.0, upscaling: "auto".into(), refine_still: false, render: Render::default() } } }
+impl Default for BeamLook { fn default() -> Self { BeamLook { env_map: None, haze: 0.35, cones: true, rendered: false, selected: Default::default(), light_gain: 0.0, env: true, glow: 1.0, proj_beams: 1.0, led_lights: 1.0, upscaling: "auto".into(), refine_still: false, render: Render::default() } } }
 
 /// E4a+: WHAT A VENUE GLB WEARS, as the editor decided it (engineView.tsx `engineContent`, which reads
 /// the same precedence modelScreens.assignContentMaterials applies): a list of content sources, and for
@@ -220,6 +254,7 @@ impl Scene {
             led_lights: b["ledLights"].as_f64().unwrap_or(1.0).max(0.0) as f32,
             upscaling: b["upscaling"].as_str().unwrap_or("auto").to_string(),
             refine_still: b["refineStill"].as_bool().unwrap_or(false),
+            env_map: EnvMap::parse(&b["envMap"]),
             render: Render::parse(&b["render"]),
             selected: b["selected"].as_array().into_iter().flatten().filter_map(|x| x.as_str().map(str::to_string)).collect(),
         };
@@ -785,8 +820,60 @@ fn node_matrix(n: &gltf::Node) -> [f32; 16] {
     r
 }
 
+/// P3 (found testing with three's own example models — BoomBox.glb) — `gltf::import`, plus EXT_texture_webp. gltf 1.4
+/// knows neither the extension nor WebP: a texture whose only image is the extension's has no `source` (the parse
+/// refuses the file), the file lists the extension as REQUIRED (refused again), and its images are decoded as PNG or
+/// JPEG only. So: the JSON's webp-only textures get the extension's image as their source, the extension leaves the
+/// required list, and WebP images are decoded here (the `image` crate's webp); every other image as gltf decodes it.
+/// A texture with both keeps its own source (the PNG / JPEG fallback the extension asks a loader to offer).
+fn import_gltf(path: &str) -> Result<(gltf::Document, Vec<gltf::buffer::Data>, Vec<gltf::image::Data>), String> {
+    let err = |e: &dyn std::fmt::Display| format!("{path}: {e}");
+    let bytes = std::fs::read(path).map_err(|e| err(&e))?;
+    let (json_bytes, blob) = if bytes.starts_with(b"glTF") {
+        let g = gltf::binary::Glb::from_slice(&bytes).map_err(|e| err(&e))?;
+        (g.json.into_owned(), g.bin.map(|b| b.into_owned()))
+    } else { (bytes, None) };
+    let mut json: serde_json::Value = serde_json::from_slice(&json_bytes).map_err(|e| err(&e))?;
+    if let Some(ts) = json.get_mut("textures").and_then(|t| t.as_array_mut()) {
+        for t in ts {
+            if t.get("source").is_none() {
+                if let Some(s) = t.pointer("/extensions/EXT_texture_webp/source").and_then(|s| s.as_u64()) { t["source"] = s.into(); }
+            }
+        }
+    }
+    if let Some(r) = json.get_mut("extensionsRequired").and_then(|r| r.as_array_mut()) { r.retain(|e| e != "EXT_texture_webp"); }
+    let doc = gltf::Gltf::from_slice(&serde_json::to_vec(&json).map_err(|e| err(&e))?).map_err(|e| err(&e))?.document;
+    let base = std::path::Path::new(path).parent();
+    let buffers = gltf::import_buffers(&doc, base, blob).map_err(|e| err(&e))?;
+    let mut images = Vec::new();
+    for im in doc.images() {
+        let encoded: Option<Vec<u8>> = match im.source() {
+            gltf::image::Source::View { view, mime_type } if mime_type == "image/webp" => {
+                let b = &buffers[view.buffer().index()].0;
+                Some(b.get(view.offset()..view.offset() + view.length()).ok_or_else(|| format!("{path}: image {} is past its buffer", im.index()))?.to_vec())
+            }
+            gltf::image::Source::Uri { uri, mime_type } if mime_type == Some("image/webp") || uri.starts_with("data:image/webp") || uri.to_ascii_lowercase().ends_with(".webp") => {
+                use base64::Engine;
+                Some(match uri.strip_prefix("data:").and_then(|d| d.split_once(";base64,")) {
+                    Some((_, b64)) => base64::engine::general_purpose::STANDARD.decode(b64).map_err(|e| err(&e))?,
+                    None => std::fs::read(base.unwrap_or(std::path::Path::new(".")).join(uri)).map_err(|e| err(&e))?,
+                })
+            }
+            _ => None,
+        };
+        images.push(match encoded {
+            Some(b) => {
+                let rgba = image::load_from_memory_with_format(&b, image::ImageFormat::WebP).map_err(|e| err(&e))?.to_rgba8();
+                gltf::image::Data { width: rgba.width(), height: rgba.height(), format: gltf::image::Format::R8G8B8A8, pixels: rgba.into_raw() }
+            }
+            None => gltf::image::Data::from_source(im.source(), base, &buffers).map_err(|e| err(&e))?,
+        });
+    }
+    Ok((doc, buffers, images))
+}
+
 pub(crate) fn load_glb(path: &str) -> Result<CpuGlb, String> {
-    let (doc, buffers, images) = gltf::import(path).map_err(|e| format!("{path}: {e}"))?;
+    let (doc, buffers, images) = import_gltf(path)?;
     let mut prims = Vec::new();
     let scene = doc.default_scene().or_else(|| doc.scenes().next()).ok_or("no scene")?;
     // Three.js's GLTFLoader turns every TRIANGLES / STRIP / FAN primitive into one Mesh (points and lines
@@ -950,7 +1037,8 @@ struct Spot { pos: vec4<f32>, dir: vec4<f32>, color: vec4<f32>, cone: vec4<f32>,
 // env / fl (the project's render settings): env.x the room fill's intensity, env.y the traced AO's reach (m), env.z / w
 // the roughness the traced reflections stop at / are full below; fl.x 1 when the screens light the room; fl.y / z / w the
 // haze a reflected ray crosses — in-scattering and extinction a metre (× Haze), its range (0 scattering: no haze there).
-struct Lights { n: vec4<f32>, m: vec4<f32>, q: vec4<f32>, r: vec4<f32>, pt: vec4<f32>, env: vec4<f32>, fl: vec4<f32> };
+// ev (P3): the environment's turn about the vertical — cos, sin — and (P4) its background switch and blur.
+struct Lights { n: vec4<f32>, m: vec4<f32>, q: vec4<f32>, r: vec4<f32>, pt: vec4<f32>, env: vec4<f32>, fl: vec4<f32>, ev: vec4<f32> };
 @group(3) @binding(0) var<uniform> lights: Lights;
 // Q3: the pixel the shading is for (set by the entry points that have one) — the soft shadows' noise.
 var<private> g_px: vec2<f32>;
@@ -1177,11 +1265,10 @@ fn gobo_light(sp: Spot, w: vec3<f32>) -> f32 {
   }
   return iris * acc / n;
 }
-// ── D2b-3: THE ENVIRONMENT — three r184 PMREMUtils.textureCubeUV, line for line, on a 768 × 1024 atlas ──────────
-// (PMREMNode's _generateCubeUVSize for a 1024-high image: maxMip 8, texel 1 / (3 × max(256, 112)) × 1 / 1024).
-const CUBEUV_MAX_MIP: f32 = 8.0;
-const CUBEUV_TW: f32 = 0.0013020833;   // 1 / 768
-const CUBEUV_TH: f32 = 0.0009765625;   // 1 / 1024
+// ── D2b-3: THE ENVIRONMENT — three r184 PMREMUtils.textureCubeUV, line for line, on the atlas bound ───────────────
+// (PMREMNode's _generateCubeUVSize: maxMip log2(height) − 2, texel 1 / width × 1 / height — the studio room's is
+// 768 × 1024, maxMip 8; P3: an HDRI's is sized by its panorama — a 2K one 1536 × 2048, maxMip 9).
+fn cubeuv_max_mip() -> f32 { return log2(f32(textureDimensions(env_map).y)) - 2.0; }
 // RenderedMode's scene.environmentIntensity — "a trace: enough for PBR materials to read".
 const ENV_INTENSITY: f32 = 0.08;
 fn cube_face(d: vec3<f32>) -> f32 {
@@ -1219,13 +1306,16 @@ fn bilinear_cube_uv(d: vec3<f32>, mip_in: f32) -> vec3<f32> {
   if (face > 2.0) { uv.y = uv.y + face_size; face = face - 3.0; }
   uv.x = uv.x + face * face_size;
   uv.x = uv.x + filter_int * 3.0 * 16.0;
-  uv.y = uv.y + 4.0 * (exp2(CUBEUV_MAX_MIP) - face_size);
-  return textureSampleLevel(env_map, dfg_samp, uv * vec2<f32>(CUBEUV_TW, CUBEUV_TH), 0.0).rgb;
+  uv.y = uv.y + 4.0 * (exp2(cubeuv_max_mip()) - face_size);
+  return textureSampleLevel(env_map, dfg_samp, uv / vec2<f32>(textureDimensions(env_map)), 0.0).rgb;
 }
 // The environment's light along world direction `dir` at `rough` (PMREMNode turns y over before the lookup).
+// P3: turned as three turns scene.environment — materialEnvRotation, the TRANSPOSE of the rotation about Y (lights.ev:
+// cos, sin), applied to the flipped direction.
 fn env_sample(dir: vec3<f32>, rough: f32) -> vec3<f32> {
-  let d = vec3<f32>(dir.x, -dir.y, dir.z);
-  let mip = clamp(rough_to_mip(rough), -2.0, CUBEUV_MAX_MIP);
+  let fl = vec3<f32>(dir.x, -dir.y, dir.z);
+  let d = vec3<f32>(lights.ev.x * fl.x - lights.ev.y * fl.z, fl.y, lights.ev.y * fl.x + lights.ev.x * fl.z);
+  let mip = clamp(rough_to_mip(rough), -2.0, cubeuv_max_mip());
   let f = fract(mip);
   let mi = floor(mip);
   var c = bilinear_cube_uv(d, mi);
@@ -3284,7 +3374,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
     // n (4) — D2a-1: the spots in their own storage buffer (MAX_LIGHTS × 16); D3a-1: the shadow slots in theirs.
     let mut light_frame = 0u32;
     let mut rt_ao_frame: bool;
-    let light_buf = d.create_buffer(&wgpu::BufferDescriptor { label: Some("lights"), size: 112, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
+    let light_buf = d.create_buffer(&wgpu::BufferDescriptor { label: Some("lights"), size: 128, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
     let shadow_buf = d.create_buffer(&wgpu::BufferDescriptor { label: Some("shadow slots"), size: (SHADOW_SLOTS * SHADOW_FLOATS * 4) as u64, usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
     let spot_buf = d.create_buffer(&wgpu::BufferDescriptor { label: Some("spots"), size: (crate::beams::MAX_LIGHTS * crate::beams::SPOT_FLOATS * 4) as u64, usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
     // E4b: the spots' shadow maps, and a camera per spot. D3a-1: ONE atlas, ATLAS² — each map a tile of it.
@@ -3305,7 +3395,10 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
     let clu_buf = d.create_buffer(&wgpu::BufferDescriptor { label: Some("clusters"), size: 160, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
     let ccount_buf = d.create_buffer(&wgpu::BufferDescriptor { label: Some("cluster counts"), size: CL_N as u64 * 4, usage: wgpu::BufferUsages::STORAGE, mapped_at_creation: false });
     let cidx_buf = d.create_buffer(&wgpu::BufferDescriptor { label: Some("cluster lights"), size: (CL_N * CL_MAX) as u64 * 4, usage: wgpu::BufferUsages::STORAGE, mapped_at_creation: false });
-    let env_view = room_env(&gpu).create_view(&Default::default());
+    // P3: the studio room, or the project's HDRI atlas (env_file: the atlas shown; env_view: what group 3 binds).
+    let room_view = room_env(&gpu).create_view(&Default::default());
+    let mut env_view = room_view.clone();
+    let mut env_file = String::new();
     // D5b: the gobos, uploaded once — every layer and its mips; a key → layer map for the spots.
     let gobos = crate::gobos::load();
     let gobo_layers: HashMap<u64, u32> = gobos.as_ref().map(|g| g.keys.iter().enumerate().map(|(i, k)| (crate::gobos::key_id(k), i as u32)).collect()).unwrap_or_default();
@@ -3374,14 +3467,14 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
     };
     let started = std::time::Instant::now();
     // R4-3 / R1-3b: made again when a pool is replaced (rt.rs `gen`) — the group names the pools.
-    let mk_light_bind = |rt: Option<&crate::rt::RtScene>| d.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: &light_layout, entries: &[
+    let mk_light_bind = |rt: Option<&crate::rt::RtScene>, env_view: &wgpu::TextureView| d.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: &light_layout, entries: &[
         wgpu::BindGroupEntry { binding: 0, resource: light_buf.as_entire_binding() },
         wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&shadow_all) },
         wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::Sampler(&shadow_cmp) },
         wgpu::BindGroupEntry { binding: 3, resource: spot_buf.as_entire_binding() },
         wgpu::BindGroupEntry { binding: 4, resource: wgpu::BindingResource::TextureView(&dfg_view) },
         wgpu::BindGroupEntry { binding: 5, resource: wgpu::BindingResource::Sampler(&dfg_samp) },
-        wgpu::BindGroupEntry { binding: 6, resource: wgpu::BindingResource::TextureView(&env_view) },
+        wgpu::BindGroupEntry { binding: 6, resource: wgpu::BindingResource::TextureView(env_view) },
         wgpu::BindGroupEntry { binding: 11, resource: wgpu::BindingResource::TextureView(&gobo_view) },
         wgpu::BindGroupEntry { binding: 12, resource: wgpu::BindingResource::Sampler(&gobo_samp) },
         wgpu::BindGroupEntry { binding: 13, resource: pl_buf.as_entire_binding() },
@@ -3399,7 +3492,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
         wgpu::BindGroupEntry { binding: 20, resource: wgpu::BindingResource::TextureView(&mask_all) },
         wgpu::BindGroupEntry { binding: 21, resource: wgpu::BindingResource::Sampler(&mask_samp) },
     ])).collect::<Vec<_>>() });
-    let mut light_bind = mk_light_bind(rtsc.as_ref());
+    let mut light_bind = mk_light_bind(rtsc.as_ref(), &env_view);
     let mut light_gen = rtsc.as_ref().map_or(0, |r| r.gen);
     let shadow_cams: Vec<(wgpu::Buffer, wgpu::BindGroup)> = (0..SHADOW_SLOTS).map(|_| {
         let b = d.create_buffer(&wgpu::BufferDescriptor { label: Some("spot cam"), size: 96, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
@@ -4517,7 +4610,11 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                 (rt_shadows && ris_on()) as u32 as f32, refl_frame as u32 as f32,
                 (rt_on && look.rendered && deferred_on() && rp.bounce && match bounce_mode() { 0 => false, 2 => true, _ => rr_frame }) as u32 as f32, 0.0]));
             // The project's render settings the shaders read (lights.env, lights.fl).
-            gpu.queue.write_buffer(&light_buf, 80, &bytes(&[rp.env_intensity, rp.ao_radius, rp.reflect_cutoff, rp.reflect_cutoff * REFL_FULL_RATIO,
+            // P3: an HDRI's own intensity in the room fill's place; its turn and (P4) backdrop in lights.ev.
+            let em = scene.as_ref().and_then(|s| s.look.env_map.clone());
+            gpu.queue.write_buffer(&light_buf, 112, &bytes(&[em.as_ref().map_or(1.0, |e| e.rotation.cos()), em.as_ref().map_or(0.0, |e| e.rotation.sin()),
+                em.as_ref().is_some_and(|e| e.background) as u32 as f32, em.as_ref().map_or(0.0, |e| e.blur)]));
+            gpu.queue.write_buffer(&light_buf, 80, &bytes(&[em.as_ref().map_or(rp.env_intensity, |e| e.intensity), rp.ao_radius, rp.reflect_cutoff, rp.reflect_cutoff * REFL_FULL_RATIO,
                 rp.screen_light as u32 as f32,
                 // Beams in reflections: the haze along a reflected ray (off with the haze, or ARTLUX_VIEW3D_REFLECT_HAZE=0).
                 if volume_on() && beams_on() && look.haze > 0.0 && reflect_haze_on() && rp.reflect_haze { rp.haze_scatter * look.haze } else { 0.0 },
@@ -4885,7 +4982,23 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
         }
         // R1-3b: the lights group names the pools — made again when one was replaced by this frame's placements (before
         // any pass reads it: the forward pass's and the haze's shadow rays read the records and pools too).
-        if let Some(r) = rtsc.as_ref() { if r.gen != light_gen { light_bind = mk_light_bind(Some(r)); light_gen = r.gen; } }
+        // P3: the project's HDRI changed (or went): its atlas in the studio room's place — group 3 made again with it.
+        let want_env = scene.as_ref().and_then(|s| s.look.env_map.as_ref()).map_or(String::new(), |e| e.atlas.clone());
+        let mut env_changed = false;
+        if want_env != env_file {
+            env_file = want_env;
+            env_view = if env_file.is_empty() { room_view.clone() } else {
+                match env_atlas(&gpu, &env_file) {
+                    Ok(t) => { eprintln!("artlux-engine: 3D view: the environment is {env_file} ({} x {})", t.width(), t.height()); t.create_view(&Default::default()) }
+                    Err(e) => { eprintln!("artlux-engine: 3D view: the HDRI atlas did not load ({e}) — the studio room stays"); room_view.clone() }
+                }
+            };
+            env_changed = true;
+        }
+        if env_changed || rtsc.as_ref().is_some_and(|r| r.gen != light_gen) {
+            light_bind = mk_light_bind(rtsc.as_ref(), &env_view);
+            if let Some(r) = rtsc.as_ref() { light_gen = r.gen; }
+        }
         // R4-3b: the screens as area lights, and how many (lights.r.w — the lights block was written before the placements).
         if rtsc.is_some() {
             if !emitters.is_empty() { gpu.queue.write_buffer(&emitter_buf, 0, &bytes(&emitters)); }
@@ -5608,6 +5721,41 @@ fn tex_rgba(gpu: &Gpu, w: u32, h: u32, px: &[u8]) -> wgpu::Texture {
     t
 }
 
+#[cfg(test)]
+mod webp_tests {
+    /// P3: a texture whose only image is EXT_texture_webp's (three's example models), the extension REQUIRED — the file
+    /// loads and the image decodes to its pixels.
+    #[test]
+    fn a_webp_only_texture_loads() {
+        use base64::Engine;
+        let px: Vec<u8> = vec![255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 255, 255];
+        let mut webp = Vec::new();
+        image::codecs::webp::WebPEncoder::new_lossless(&mut webp).encode(&px, 2, 2, image::ExtendedColorType::Rgba8).unwrap();
+        let pos: Vec<u8> = [0f32, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0].iter().flat_map(|f| f.to_le_bytes()).collect();
+        let b64 = |b: &[u8]| base64::engine::general_purpose::STANDARD.encode(b);
+        let json = serde_json::json!({
+            "asset": { "version": "2.0" }, "extensionsUsed": ["EXT_texture_webp"], "extensionsRequired": ["EXT_texture_webp"],
+            "scene": 0, "scenes": [{ "nodes": [0] }], "nodes": [{ "mesh": 0 }],
+            "meshes": [{ "primitives": [{ "attributes": { "POSITION": 0 }, "material": 0 }] }],
+            "materials": [{ "pbrMetallicRoughness": { "baseColorTexture": { "index": 0 } } }],
+            "textures": [{ "extensions": { "EXT_texture_webp": { "source": 0 } } }],
+            "images": [{ "uri": format!("data:image/webp;base64,{}", b64(&webp)) }],
+            "buffers": [{ "byteLength": 36, "uri": format!("data:application/octet-stream;base64,{}", b64(&pos)) }],
+            "bufferViews": [{ "buffer": 0, "byteLength": 36 }],
+            "accessors": [{ "bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3", "min": [0, 0, 0], "max": [1, 1, 0] }],
+        });
+        let f = std::env::temp_dir().join(format!("artlux-webp-{}.gltf", std::process::id()));
+        std::fs::write(&f, serde_json::to_vec(&json).unwrap()).unwrap();
+        let g = super::load_glb(f.to_str().unwrap());
+        let _ = std::fs::remove_file(&f);
+        let g = g.expect("a webp-only glTF loads");
+        assert_eq!(g.images.len(), 1);
+        assert_eq!((g.images[0].0, g.images[0].1), (2, 2));
+        assert_eq!(g.images[0].2, px, "the webp's pixels");
+        assert_eq!(g.prims.len(), 1);
+        assert_eq!(g.prims[0].image, Some(0), "the material's base map is the webp image");
+    }
+}
 #[cfg(test)]
 mod pick_tests {
     use super::*;

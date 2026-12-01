@@ -11,7 +11,7 @@ const EMPTY_PROFILES: ReadonlyMap<string, FixtureProfile> = new Map();
 import { lightState, profileOf } from '../../services/fixtureKind';
 import * as placement from '../../services/fixturePlacement';
 import { PlacementPlane } from './PlacementPlane';
-import { Scene3D, SceneModel, defaultScene3D, ProjectorCalibration } from '../../../../shared/protocol';
+import { Scene3D, SceneModel, defaultScene3D, ProjectorCalibration, ENV_MAP_DEFAULTS } from '../../../../shared/protocol';
 import { ProjectorFrustum } from './ProjectorFrustum';
 import { registerView } from '../../services/viewBus';
 import { cameraPose, glProjectionMatrix, resolveProjectedScene, calibSession } from '@artlux/plugin-calibration/playback';
@@ -40,6 +40,7 @@ import { setGridPlane, gridQuaternion, registerGridGroup } from './gridSpace';
 import { GizmoOrbitGuard } from './GizmoOrbitGuard';
 import { ObjectDrag, FixtureDragTarget } from './ObjectDrag';
 import { RenderedMode, RENDERED_LIGHT_GAIN } from './RenderedMode';
+import { envAtlasFile } from '../../services/envAtlas';
 import { MeasureTool } from './MeasureTool';
 import { EngineViewLink, EngineCameraBridge, currentEditorCamera, applyEngineGizmo, applyEngineModelGizmo } from './engineView';
 import { getOsnap, setOsnap, subscribeOsnap, toggleOsnapKind, OSNAP_KINDS, OSNAP_LABEL, OSNAP_HINT } from '../../services/snap3d';
@@ -381,6 +382,16 @@ const Simulator3D: React.FC<Props> = ({
   // calibration picks in this view; it lasts until the engine window closes.
   const [drawHereToo, setDrawHereToo] = useState(false);
   useEffect(() => { if (!engineView) setDrawHereToo(false); }, [engineView]);
+  // P3: the HDRI environment's prefiltered atlas for the engine window — made once per panorama (envAtlas.ts) while
+  // the window is open; until it is ready the engine keeps its studio room.
+  const envPath = scene3D.environmentMap?.path ?? '';
+  const [envAtlas, setEnvAtlas] = useState<{ path: string; file: string } | null>(null);
+  useEffect(() => {
+    if (!engineView || !envPath) return;
+    let live = true;
+    void envAtlasFile(envPath).then((file) => { if (live && file) setEnvAtlas({ path: envPath, file }); });
+    return () => { live = false; };
+  }, [engineView, envPath]);
   const engineCovers = engineView && !drawHereToo;
   useEffect(() => {
     let alive = true;
@@ -1059,6 +1070,13 @@ const Simulator3D: React.FC<Props> = ({
           upscaling: scene3D.upscaling ?? 'auto',
           refineStill: !!scene3D.refineStill,
           render: (scene3D.render ?? {}) as Record<string, number | boolean>,
+          envMap: envPath && envAtlas?.path === envPath ? {
+            atlas: envAtlas.file,
+            intensity: scene3D.environmentMap?.intensity ?? ENV_MAP_DEFAULTS.intensity,
+            rotation: ((scene3D.environmentMap?.rotation ?? ENV_MAP_DEFAULTS.rotation) * Math.PI) / 180,
+            background: scene3D.environmentMap?.background ?? ENV_MAP_DEFAULTS.background,
+            blur: scene3D.environmentMap?.blur ?? ENV_MAP_DEFAULTS.blur,
+          } : null,
         }} />}
         {/* Press-and-drag the selection itself, with object snaps — after the guard, whose window
             listener must decide "gizmo handle?" first. Not while picking calibration anchors or looking
@@ -1070,7 +1088,7 @@ const Simulator3D: React.FC<Props> = ({
         <DisplayModeController mode={displayMode} />
         {/* RENDERED — the lighting-simulation look (tone curve, bloom, AO, environment, mover shadows).
             One view, WebGPU only: the four-view renderer draws its own passes. */}
-        {renderedLook && <RenderedMode quality="high" glow={scene3D.glowStrength ?? 1} />}
+        {renderedLook && <RenderedMode quality="high" glow={scene3D.glowStrength ?? 1} env={scene3D.environmentMap} />}
         {quad && <MultiView orbitEnabled={dragPick == null && !viewFrom} />}
         <FrameController fixtures={fixtures} selectedFixtureIds={gizmoFixtures.map((f) => f.id)} selectedModelId={selectedModelId ?? null} view={shownView} />
         {/* drei's GizmoViewport builds its axis-head sprites through `gl.capabilities.getMaxAnisotropy()`,

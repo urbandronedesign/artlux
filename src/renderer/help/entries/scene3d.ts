@@ -348,7 +348,8 @@ export const scene3dHelp: HelpEntry[] = [
     id: 'scene3d.render-lighting',
     title: 'Rendering — Lighting',
     short: 'What light the engine window traces, and how.',
-    body: 'Room fill: the soft light from the room around the stage. Contact shadow reach: how far the darkening where '
+    body: 'Room fill: the soft light from the built-in studio room around the stage (an HDRI has its own Intensity, '
+      + 'under Environment). Contact shadow reach: how far the darkening where '
       + 'things meet reaches, in metres. Reflections up to roughness: surfaces smoother than this show traced '
       + 'reflections. The switches turn each kind of light on or off: shadows, soft shadow edges, contact shadows, '
       + 'light bouncing off surfaces, screens lighting the room, reflections, the beams in the haze seen in reflections, '
@@ -356,6 +357,19 @@ export const scene3dHelp: HelpEntry[] = [
       + 'them need an RTX card. Saved with the show.',
     group: '3D Scene',
     keywords: ['shadows', 'ao', 'ambient occlusion', 'bounce', 'reflections', 'environment', 'fill', 'render', 'rtx'],
+  },
+  {
+    id: 'scene3d.render-environment',
+    title: 'Rendering — Environment (HDRI)',
+    short: 'Light the scene with a photographed panorama instead of the built-in studio room.',
+    body: 'Choose HDRI… picks a panorama — an .hdr or .exr file, the kind HDRI libraries such as Poly Haven offer — and '
+      + 'the Rendered look is lit by it: its sky, its windows and its lamps light the venue and show in every glossy '
+      + 'surface. Intensity: how bright its light is (1 = as photographed). Rotation: turns it about the vertical, to '
+      + 'bring its sun or its brightest window round to where you want the light from. ↺ goes back to the studio room. '
+      + 'The file travels with the project when you collect it. The first time a panorama is used the engine window '
+      + 'takes a moment to prepare it. Saved with the show.',
+    group: '3D Scene',
+    keywords: ['hdri', 'hdr', 'exr', 'environment', 'panorama', 'sky', 'image based lighting', 'ibl', 'poly haven', 'render'],
   },
   {
     id: 'scene3d.render-photo',

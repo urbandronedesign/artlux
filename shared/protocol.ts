@@ -134,6 +134,10 @@ export const IPC = {
   UPDATE_EVENT: 'update:event',
   /** Renderer → main (invoke): pick a GLB/glTF venue model → absolute path. */
   SCENE_PICK_MODEL: 'scene:pick-model',
+  // P3 (plans/engine-p-pbr-hdri.md): an HDRI environment — pick a .hdr / .exr; the prefiltered atlas cache (main).
+  SCENE_PICK_ENV: 'scene:pick-env',
+  SCENE_ENV_ATLAS_GET: 'scene:env-atlas-get',
+  SCENE_ENV_ATLAS_PUT: 'scene:env-atlas-put',
   /** Renderer → main (invoke): read a model file's bytes by path. */
   SCENE_READ_MODEL: 'scene:read-model',
   /** Renderer → main (invoke): export a native .blend to .glb with Blender (main/blendImport.ts). */
@@ -1234,6 +1238,11 @@ export interface Scene3D {
   // lighting, photo mode. Each field absent keeps the value the engine was tuned to (RENDER_DEFAULTS); saved with the
   // show, so the look is the same on every machine. Engine window, Rendered.
   render?: Scene3DRender;
+  // AN HDRI AS THE ENVIRONMENT (P3, plans/engine-p-pbr-hdri.md — owner 2026-12-01 "full pbr and hdri"): the light
+  // round the stage comes from a photographed panorama (.hdr / .exr) instead of the built-in studio room — the editor's
+  // Rendered look and the engine window alike. Absent ⇒ the studio room, exactly as before. A look (scenes recall it);
+  // its path is an asset (relativised, resolved and collected with the project — projectFolder mapScene3D).
+  environmentMap?: Scene3DEnvironmentMap;
   // REFINE WHEN STILL (R2 photo mode): in the engine's 3D window, Rendered, on a card that traces rays — once nothing has
   // moved for a moment, a path tracer refines the picture (more bounces, true soft light); anything moving returns the
   // real-time look at once. Absent ⇒ off.
@@ -2217,6 +2226,13 @@ export interface ArtluxApi {
   onUpdate(cb: (e: UpdateEvent) => void): () => void;
   // 3D model import (used by the embedded 3D scene panel).
   pickModel(): Promise<string | null>;
+  /** P3: pick an HDRI (.hdr / .exr) for the 3D scene's environment. */
+  pickEnvironment?(): Promise<string | null>;
+  /** P3: the prefiltered environment atlas of an HDRI, from main's cache — its key (path, size, date, three's
+   *  revision) and the file when it is already made (null: the renderer makes it and stores it with envAtlasPut). */
+  envAtlasGet?(path: string, rev: string): Promise<{ key: string; file: string | null } | null>;
+  /** P3: store an atlas (RGBA half floats, w × h) under its key — returns the file the engine reads. */
+  envAtlasPut?(key: string, w: number, h: number, data: Uint8Array): Promise<string | null>;
   readModel(path: string): Promise<Uint8Array | null>;
   /** Export a .blend to .glb with Blender. `glbPath` defaults to a per-source file in userData. */
   convertBlend(blendPath: string, glbPath?: string): Promise<BlendConvertResult>;
@@ -2334,6 +2350,20 @@ declare global {
     artlux?: ArtluxApi;
   }
 }
+
+/** P3: an HDRI environment (Scene3D.environmentMap) — every field but the path optional (ENV_MAP_DEFAULTS). */
+export interface Scene3DEnvironmentMap {
+  /** The panorama: an equirectangular .hdr or .exr. */
+  path: string;
+  /** How bright its light is (1 = as photographed). */
+  intensity?: number;
+  /** Turned about the vertical, in degrees. */
+  rotation?: number;
+  /** P4: shown behind the scene (off: the scene's own background), and how blurred (0 sharp … 1). */
+  background?: boolean;
+  blur?: number;
+}
+export const ENV_MAP_DEFAULTS = { intensity: 1, rotation: 0, background: false, blur: 0 } as const;
 
 /** The engine's render settings (scene3D.render) — every field optional; RENDER_DEFAULTS holds what an absent one means
  *  (the engine's own defaults, view3d.rs `Render` — verify:invariants holds the two tables together). */

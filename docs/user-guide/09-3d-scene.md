@@ -260,12 +260,21 @@ machine, not the project. If that screen is no longer connected, it opens at its
   Lighting) holds everything the engine window's Rendered look is tuned by. They are saved with the show, so the look
   is the same on the design machine and the venue machine. A value you have changed shows **↺** to put it back, and
   **Reset all to defaults** puts them all back.
+  - **Environment** — the light round the stage. By default it is a built-in studio room, kept faint so the rig's
+    own light reads. **Choose HDRI…** lights the scene with a photographed panorama instead — an `.hdr` or `.exr` file,
+    the kind free HDRI libraries such as Poly Haven offer: its sky, windows and lamps light the venue and show in every
+    glossy surface, in the editor's Rendered view and the engine window alike. *Intensity* sets how bright its light is
+    (1 = as photographed — a sunny sky is far brighter than a studio); *Rotation* turns it about the vertical, to bring
+    its sun or brightest window round to where you want the light to come from. **↺** goes back to the studio room.
+    The panorama is part of the project: collect the project and the file travels with it. The first time a panorama
+    is used, the engine window takes a moment to prepare it (it keeps the studio room meanwhile); after that it is
+    instant. A 4K panorama is used at 2K — its light is blurred anyway.
   - **Haze** — *Scattering* (how bright a beam is in the haze), *Absorption* (how fast light fades through it: more
     dims far beams and far walls), *Range* (how far from the camera the haze is drawn), *Beam smoothing* (calmer beams
     while things move, at the cost of a slight trail), *Beam samples* (cleaner beams, slower; 0 chooses for you).
   - **Bloom & exposure** — *Exposure* (the whole picture's brightness), *Bloom strength*, *Bloom radius* and *Bloom
     threshold* (how bright something must be before it glows). **Glow** under Lighting still scales the bloom on top.
-  - **Lighting** — *Room fill* (the soft light from the room around the stage), *Contact shadow reach*, *Reflections
+  - **Lighting** — *Room fill* (the built-in studio room's light; an HDRI has its own *Intensity*), *Contact shadow reach*, *Reflections
     up to roughness*, and a switch for each kind of light: shadows, soft shadow edges, contact shadows, light bounces,
     screens lighting the room, reflections, the beams seen in reflections, projectors lighting the room.
   - **Photo mode** — how far **Refine when still** goes: *Samples*, *Bounces*, and how long the view must be still

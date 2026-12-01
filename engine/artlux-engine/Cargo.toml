@@ -27,8 +27,9 @@ serde_json = "1"
 libm = "0.2"
 # Atlas / buffer payloads in the parity batches.
 base64 = "0.22"
-# E1d: still images (PNG / JPEG) decoded in the engine.
-image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+# E1d: still images (PNG / JPEG) decoded in the engine. P3: and WebP — a glTF's EXT_texture_webp textures (view3d.rs
+# import_gltf; three's own example models carry nothing else).
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
 # E1c: the app's own Art-Net / sACN / USB send thread, linked without Node (its "napi" feature off).
 artlux-output-engine = { path = "../../native/output-engine", default-features = false }
 # Item 2b: NDI receive — the SAME crate and version as the app's addon (native/ndi), optional because it

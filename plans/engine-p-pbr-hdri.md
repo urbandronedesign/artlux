@@ -84,6 +84,27 @@ importance-sampled per level, three's roughness ↔ mip map), so every reader ch
 in main (portable projects). Browser: `RGBELoader` / `EXRLoader` → `PMREMGenerator.fromEquirectangular` →
 `scene.environment` + `environmentRotation`. UI under Rendering ▸ Environment. Docs.
 
+> **P3 done (2026-12-01) — with a change of route: the engine does NOT prefilter.** Porting three's PMREMGenerator
+> (equirect → cube, a GGX importance-sampled blur per level, the extra small LODs) would be a second implementation to
+> drift from the editor's. Instead the renderer runs THREE'S OWN prefilter (`services/envAtlas.ts`: a small
+> WebGPURenderer of its own, `fromEquirectangular`, `readRenderTargetPixelsAsync`) on the SAME texture the editor's
+> Rendered look prefilters (`loadPanorama`: three's HDRLoader / EXRLoader, ≤ 2048 wide), main caches the atlas
+> (`main/envAtlas.ts`, userData/env-atlas, key = path + size + date + three's revision, the newest 6 kept), and the
+> engine reads it exactly as it reads the studio room's (`env_atlas` checks three's cube-UV layout; `cubeuv_max_mip`
+> and the texel size now come from the bound texture — a 2K panorama's atlas is 1536 × 2048, maxMip 9). The same route
+> `gen-room-env.cjs` took for the room. Rotation: three's `materialEnvRotation` (Rᵀ about Y on the y-flipped
+> direction), `lights.ev` (cos, sin; P4's background and blur) — the lights block 112 → 128 B. An HDRI lights at its
+> own intensity (default 1) in the room fill's place. The path is a project asset (`mapScene3D`). The atlas is made
+> while the engine window is open; until then the studio room. **Found on the way:** three's own example models are
+> `EXT_texture_webp` with no fallback (BoomBox.glb) — gltf 1.4 refuses the file (no `source`, an unsupported required
+> extension, PNG / JPEG only): `import_gltf` points the texture at the extension's image, drops it from the required
+> list and decodes WebP (`image` feature `webp`); unit test `a_webp_only_texture_loads`. `test:engine-hdri` (assets:
+> Poly Haven CC0 studio_small_09 .hdr + .exr, kloofendal_48d_partly_cloudy_puresky; three's BoomBox.glb): studio HDRI
+> box 190 against the room's 110; .exr vs .hdr largest face Δ 0.2; the sky's sun (found from the panorama's brightest
+> pixel: azimuth 34.2°, 48° up) turned to +X lights +X 150.6 / +Z 106.4, to +Z +Z 150.5 / +X 107.1, the top 155 in
+> both; BoomBox loads, detail 62.9, 102 under the studio HDRI against 50 in the room; the editor's own view of it, by
+> eye, the same.
+
 **P4 — the backdrop.** "Show as background" + blur (three's `backgroundBlurriness`; the engine reads the atlas at
 the blur's roughness), both engines.
 

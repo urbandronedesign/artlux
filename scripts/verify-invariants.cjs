@@ -9733,6 +9733,35 @@ check(
 );
 
 check(
+  'P3: an HDRI lights the scene — three prefilters it once, the editor and the engine read that one atlas, turned alike',
+  'Owner 2026-12-01: "hdri environment support" (plans/engine-p-pbr-hdri.md). The engine does not re-implement three’s ' +
+  'PMREMGenerator (a GGX importance-sampled prefilter): the renderer runs three’s on the SAME panorama the editor’s ' +
+  'Rendered look prefilters (loadPanorama — one loader, one size cap), reads the cube-UV atlas back and main caches it ' +
+  'per file and three revision; the engine reads it as it reads the studio room, its size from the texture. The turn ' +
+  'is three’s materialEnvRotation (the TRANSPOSE of the rotation about Y) on both sides. The panorama is a project ' +
+  'asset: relativised, resolved and collected with the show, or it stays on the authoring machine.',
+  () => {
+    const problems = [];
+    const V = read('engine/artlux-engine/src/view3d.rs');
+    const E = read('src/renderer/services/envAtlas.ts');
+    const RM = read('src/renderer/components/Simulator3D/RenderedMode.tsx');
+    const M = read('src/main/envAtlas.ts');
+    const PF = read('src/main/projectFolder.ts');
+    if (!/const pano = envPath \? await loadPanorama\(envPath\) : null;/.test(RM) || !/pm\.fromEquirectangular\(pano as never\)/.test(RM)) problems.push('the editor no longer prefilters the shared panorama (loadPanorama)');
+    if (!/const tex = await loadPanorama\(path\);/.test(E) || !/pm\.fromEquirectangular\(tex as never\)/.test(E) || !/readRenderTargetPixelsAsync\(rt, 0, 0, rt\.width, rt\.height\)/.test(E)) problems.push('the engine’s atlas is no longer three’s prefilter of the shared panorama, read back whole');
+    if (!/envAtlasGet\(path, THREE\.REVISION\)/.test(E) || !/\$\{path\}\|\$\{st\.size\}\|\$\{st\.mtimeMs\}\|\$\{rev\}\|atlas1/.test(M)) problems.push('the atlas cache key lost the file’s size / date or three’s revision (a stale atlas would be read)');
+    if (!/scene\.environmentRotation\.set\(0, envTurn, 0\)/.test(RM)) problems.push('the editor no longer turns the environment about the vertical');
+    if (!/let d = vec3<f32>\(lights\.ev\.x \* fl\.x - lights\.ev\.y \* fl\.z, fl\.y, lights\.ev\.y \* fl\.x \+ lights\.ev\.x \* fl\.z\);/.test(V)) problems.push('env_sample no longer turns the direction by the transpose of the rotation (three’s materialEnvRotation)');
+    if (!/write_buffer\(&light_buf, 112, &bytes\(&\[em\.as_ref\(\)\.map_or\(1\.0, \|e\| e\.rotation\.cos\(\)\), em\.as_ref\(\)\.map_or\(0\.0, \|e\| e\.rotation\.sin\(\)\)/.test(V)) problems.push('lights.ev (the environment’s turn) is no longer written');
+    if (!/em\.as_ref\(\)\.map_or\(rp\.env_intensity, \|e\| e\.intensity\)/.test(V)) problems.push('an HDRI no longer lights at its own intensity');
+    if (!/w != 3 \* face\.max\(112\)/.test(V)) problems.push('the engine no longer checks an atlas against three’s cube-UV layout');
+    if (!/env_view = if env_file\.is_empty\(\) \{ room_view\.clone\(\) \}/.test(V)) problems.push('the engine no longer falls back to the studio room');
+    if (!/em\.path\)\s*\?\s*\{ environmentMap: \{ \.\.\.em, path: map\(em\.path\) \} \}/.test(PF)) problems.push('the HDRI is no longer a project asset (projectFolder mapScene3D)');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
   'P2: a ray’s hit is shaded by its material’s own maps — one bindless table, read by reflections, the bounce and photo mode',
   'Owner 2026-12-01: "full pbr" (plans/engine-p-pbr-hdri.md). A ray hit saw one average colour per mesh: a checkered ' +
   'wall was grey in the mirror. Now a LIT record names a row of the material table (rt.rs ext.x) and the hit samples ' +
@@ -9971,7 +10000,7 @@ check(
     if (!/if \(lights\.r\.x > 0\.5\) \{ sum = ris_spots\(c, cnt, w, s\); \}/.test(V)) problems.push('fs_light no longer gathers its spots by RIS');
     if (!/est = est \+ pu\[j\] \* \(spot_shadow\(pick\[j\], w, s\.n\) \* wsum \/ pw\[j\]\);/.test(V)) problems.push('a pick is no longer weighted by its probability (Σw / w) — biased');
     if (!/if \(spots\[k\]\.cone\.x < -1\.0\) \{ sum = sum \+ u; continue; \}/.test(V)) problems.push('a light without a shadow is no longer added as is');
-    if (!/\(rt_shadows && ris_on\(\)\) as u32 as f32/.test(V) || !/label: Some\("lights"\), size: (64|80|112),/.test(V)) problems.push('lights.r.x is no longer written (or the lights buffer is short of it)');
+    if (!/\(rt_shadows && ris_on\(\)\) as u32 as f32/.test(V) || !/label: Some\("lights"\), size: (64|80|112|128),/.test(V)) problems.push('lights.r.x is no longer written (or the lights buffer is short of it)');
     return problems.length ? problems.join('; ') : null;
   },
 );
@@ -11438,21 +11467,23 @@ check(
     const v = raw('engine/artlux-engine/src/view3d.rs');
     const rm = raw('src/renderer/components/Simulator3D/RenderedMode.tsx');
     const lt = raw('src/renderer/components/Simulator3D/Lighting.tsx');
-    const ei = /scene\.environmentIntensity = ([\d.]+);/.exec(rm), our = /const ENV_INTENSITY: f32 = ([\d.]+);/.exec(v);
+    // P3: the studio room's intensity — an HDRI has its own (RenderedMode's envIntensity, the engine's lights.env.x).
+    const ei = /const envIntensity = envPath \? \(env\?\.intensity \?\? 1\) : ([\d.]+);/.exec(rm), our = /const ENV_INTENSITY: f32 = ([\d.]+);/.exec(v);
     if (!ei || !our || +ei[1] !== +our[1]) problems.push(`ENV_INTENSITY (${our && our[1]}) is not RenderedMode's environmentIntensity (${ei && ei[1]})`);
-    if (!/fromScene\(new RoomEnvironment\(\), 0\.04\)/.test(rm) || !/pm\.fromScene\(new RoomEnvironment\(\), 0\.04\)/.test(raw('scripts/gen-room-env.cjs'))) problems.push('the atlas generator no longer makes what RenderedMode makes (RoomEnvironment, sigma 0.04)');
+    if (!/fromScene\(new RoomEnvironment!?\(\), 0\.04\)/.test(rm) || !/pm\.fromScene\(new RoomEnvironment\(\), 0\.04\)/.test(raw('scripts/gen-room-env.cjs'))) problems.push('the atlas generator no longer makes what RenderedMode makes (RoomEnvironment, sigma 0.04)');
     const amb = /<ambientLight intensity=\{dim \? ([\d.]+) :/.exec(lt), hem = /<hemisphereLight intensity=\{dim \? ([\d.]+) :[^}]*\} groundColor="#101010"/.exec(lt);
     if (!amb || !hem) problems.push('Lighting.tsx\'s Rendered fill changed shape — re-read it');
     else if (!new RegExp(`var o = \\(vec3<f32>\\(${amb[1]}\\) \\+ hemi\\) \\* diffc`).test(v) || !new RegExp(`mix\\(vec3<f32>\\(0\\.0051815\\), vec3<f32>\\(1\\.0\\), s\\.n\\.y \\* 0\\.5 \\+ 0\\.5\\) \\* ${hem[1]};`).test(v)) problems.push(`env_light's fill is not Lighting.tsx's Rendered ambient ${amb[1]} + hemisphere ${hem[1]}`);
     if (!/if \(lights\.n\.y > 0\.5\) \{ return env_light\(s\) \+ spots_in; \}/.test(v)) problems.push('Rendered no longer lights with env_light');
     if (/0\.05, lights\.n\.y > 0\.5/.test(v)) problems.push('the flat 0.05 fill is back');
-    if (!/let d = vec3<f32>\(dir\.x, -dir\.y, dir\.z\);/.test(v)) problems.push('env_sample no longer turns y over as PMREMNode does');
+    if (!/let fl = vec3<f32>\(dir\.x, -dir\.y, dir\.z\);/.test(v)) problems.push('env_sample no longer turns y over as PMREMNode does');
     // The atlas: a 768 × 1024, 16-bit RGBA PNG (its IHDR), the size the shader's texel constants assume.
     try {
       const png = require('fs').readFileSync(require('path').join(__dirname, '..', 'engine', 'artlux-engine', 'assets', 'room-env.png'));
       if (png.readUInt32BE(16) !== 768 || png.readUInt32BE(20) !== 1024 || png[24] !== 16 || png[25] !== 6) problems.push('assets/room-env.png is not a 768 × 1024 16-bit RGBA atlas');
     } catch { problems.push('assets/room-env.png is missing'); }
-    if (!/const CUBEUV_TW: f32 = 0\.0013020833;/.test(v) || !/const CUBEUV_TH: f32 = 0\.0009765625;/.test(v)) problems.push('the cube-UV texel sizes no longer match the 768 × 1024 atlas');
+    // P3: the texel sizes and the top mip are the bound atlas's (768 × 1024 for the room: 1 / 768, 1 / 1024, mip 8).
+    if (!/return log2\(f32\(textureDimensions\(env_map\)\.y\)\) - 2\.0;/.test(v) || !/uv \/ vec2<f32>\(textureDimensions\(env_map\)\), 0\.0\)/.test(v)) problems.push('the cube-UV texel sizes and top mip are no longer the bound atlas\'s');
     return problems.length ? problems.join('; ') : null;
   },
 );

@@ -5,8 +5,8 @@ import { usePrompt } from '../../components/ui/feedback';
 import { nextNumberedName } from '@artlux/sdk/renderer';
 import { panelRegistry } from '../../host/registries';
 import { PROGRAM_LAYER_ID } from '../../services/programLayer';
-import { modelScaleXYZ, RENDER_DEFAULTS } from '../../../../shared/protocol';
-import type { SceneModel, ScreenBinding, Scene3DRender } from '../../../../shared/protocol';
+import { modelScaleXYZ, RENDER_DEFAULTS, ENV_MAP_DEFAULTS } from '../../../../shared/protocol';
+import type { SceneModel, ScreenBinding, Scene3DRender, Scene3DEnvironmentMap } from '../../../../shared/protocol';
 import type { Surface, Timeline } from '../../types';
 import { useEditorPick, useEditorActions } from '../../state/EditorStore';
 import { Tooltip } from '../../components/ui/Tooltip';
@@ -705,8 +705,29 @@ export const SceneRenderingPanel: React.FC = () => {
       {resetBtn(k)}
     </div>
   );
+  // P3: the HDRI the scene is lit by (scene3D.environmentMap) — absent: the built-in studio room.
+  const em = scene3D.environmentMap;
+  const putEnv = (next: Scene3DEnvironmentMap | undefined) => a.sceneConfig({ environmentMap: next });
+  const chooseEnv = async () => {
+    const path = await window.artlux?.pickEnvironment?.();
+    if (path) putEnv({ ...(em ?? {}), path });
+  };
   return (
     <>
+      <RenderGroup title="Environment">
+        <div className="flex items-center gap-1 text-mini" {...help('scene3d.render-environment')}>
+          <span className="flex-1 min-w-0 truncate text-fg-2" title={em?.path ?? 'The built-in studio room'}>
+            {em ? em.path.split(/[\\/]/).pop() : 'Studio room (built in)'}
+          </span>
+          <Button variant="tonal" size="sm" onClick={() => { void chooseEnv(); }}>{em ? 'Change…' : 'Choose HDRI…'}</Button>
+          {em && <button title="Back to the studio room" aria-label="Back to the studio room" onClick={() => putEnv(undefined)}
+            className="text-fg-3 hover:text-fg-1 text-micro px-0.5">↺</button>}
+        </div>
+        {em && <NumRow label="Intensity" value={em.intensity ?? ENV_MAP_DEFAULTS.intensity} step={0.05} helpId="scene3d.render-environment"
+          onChange={(v) => putEnv({ ...em, intensity: Math.max(0, Math.min(16, v)) })} />}
+        {em && <NumRow label="Rotation (°)" value={em.rotation ?? ENV_MAP_DEFAULTS.rotation} step={5} helpId="scene3d.render-environment"
+          onChange={(v) => putEnv({ ...em, rotation: ((((v + 180) % 360) + 360) % 360) - 180 })} />}
+      </RenderGroup>
       <RenderGroup title="Haze">
         {num('hazeScatter', 'Scattering', 0.05, 0, 10, 'scene3d.render-haze')}
         {num('hazeAbsorb', 'Absorption', 0.005, 0, 1, 'scene3d.render-haze')}

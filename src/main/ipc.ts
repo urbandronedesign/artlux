@@ -11,6 +11,7 @@ import * as nvwarp from './nvwarpManager';
 import { buildMpcdi, parseMpcdi, type MpcdiRegion } from './mpcdi';
 import * as persistence from './persistence';
 import * as blendImport from './blendImport';
+import * as envAtlas from './envAtlas';
 import * as uiScale from './uiScale';
 import * as projectFolder from './projectFolder';
 import * as mediaAccess from './mediaAccess';
@@ -183,6 +184,17 @@ export function registerIpc(getWindow: () => BrowserWindow | null): void {
     ipcMain.handle(IPC.BLEND_CONVERT, (_e, blendPath: string, glbPath?: string) => blendImport.convertBlend(blendPath, glbPath));
     ipcMain.handle(IPC.BLEND_FIND, () => blendImport.findBlender());
     ipcMain.on(IPC.BLEND_WATCH, (_e, list: BlendWatchEntry[]) => blendImport.setWatched(Array.isArray(list) ? list : [], getWindow));
+    // P3 — AN HDRI ENVIRONMENT: pick the panorama; its prefiltered atlas (made by three in the renderer — envAtlas.ts)
+    // cached under userData/env-atlas by the file's path, size, date and three's revision, for the engine to read.
+    ipcMain.handle(IPC.SCENE_PICK_ENV, async () => {
+        const parent = BrowserWindow.getFocusedWindow() ?? getWindow();
+        const opts = { title: 'Choose an HDRI environment', properties: ['openFile' as const],
+            filters: [{ name: 'HDRI panorama', extensions: ['hdr', 'exr'] }] };
+        const res = parent ? await dialog.showOpenDialog(parent, opts) : await dialog.showOpenDialog(opts);
+        return res.canceled || !res.filePaths[0] ? null : res.filePaths[0];
+    });
+    ipcMain.handle(IPC.SCENE_ENV_ATLAS_GET, (_e, path: string, rev: string) => envAtlas.get(path, rev));
+    ipcMain.handle(IPC.SCENE_ENV_ATLAS_PUT, (_e, key: string, w: number, h: number, data: Uint8Array) => envAtlas.put(key, w, h, data));
     ipcMain.handle(IPC.SCENE_READ_MODEL, async (_e, path: string) => {
         try {
             return new Uint8Array(await readFile(path));

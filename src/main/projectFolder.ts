@@ -114,11 +114,16 @@ function mapSurfaces(surfaces: unknown, map: PathMap): unknown {
 // 3D scene: mesh model paths (planes have path '' → skipped by isFilePath's empty check), and a model's
 // native .blend `source` — relativised, resolved and collected exactly like the .glb it exports to, or
 // a project moved to the venue would carry the export but lose the file it is edited from.
+// P3: and its HDRI environment (environmentMap.path) — a panorama the look is lit by travels with the show.
 function mapScene3D(scene3D: unknown, map: PathMap): unknown {
   const s3d = scene3D as any;
-  if (!s3d || typeof s3d !== 'object' || Array.isArray(s3d) || !Array.isArray(s3d.models)) return scene3D;
+  if (!s3d || typeof s3d !== 'object' || Array.isArray(s3d)) return scene3D;
+  const em = s3d.environmentMap;
+  const env = em && typeof em === 'object' && !Array.isArray(em) && isFilePath(em.path) ? { environmentMap: { ...em, path: map(em.path) } } : {};
+  if (!Array.isArray(s3d.models)) return Object.keys(env).length ? { ...s3d, ...env } : scene3D;
   return {
     ...s3d,
+    ...env,
     models: s3d.models.map((m: any) => {
       let next = m;
       if (isFilePath(m?.path)) next = { ...next, path: map(m.path) };
