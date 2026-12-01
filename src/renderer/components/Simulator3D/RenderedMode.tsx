@@ -1,8 +1,8 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
 import { nodes, isWebGPURenderer } from './renderer3d';
-import type { Scene3DEnvironmentMap } from '../../../../shared/protocol';
+import { ENV_MAP_DEFAULTS, type Scene3DEnvironmentMap } from '../../../../shared/protocol';
 import { loadPanorama } from '../../services/envAtlas';
 
 // THE "RENDERED" DISPLAY MODE — a look for LIGHTING SIMULATION, not for judging content (owner,
@@ -21,7 +21,8 @@ import { loadPanorama } from '../../services/envAtlas';
 //   - SHADOWS from the moving-head spotlights (MoverLights), cast by the venue and the fixture bodies;
 //   - A STAGE FLOOR: a dark, slightly glossy plane just under the grid. The grid is lines, and a rig
 //     with no venue model (the lighting examples) had nothing to catch a beam — no pool of light, no
-//     shadow, which is most of what a lighting simulation is for.
+//     shadow, which is most of what a lighting simulation is for;
+//   - (P4) the HDRI SEEN — a backdrop, Sky or Grounded (Unreal's HDRI Backdrop): the engine's bd_dir, in TSL.
 //
 // SPIKE (plans/3d-workbench.md → Rendered mode): one view only — the four-view renderer draws its own
 // passes — and WebGPU only (the WebGL fallback keeps Shaded's look). Everything it changes on the
@@ -51,6 +52,8 @@ export const RenderedMode: React.FC<{ quality: 'high' | 'low'; glow?: number; en
   const camera = useThree((s) => s.camera);
   const pipeRef = useRef<{ render(): void; dispose?(): void } | null>(null);
   const saved = useRef<Saved | null>(null);
+  // P4: the HDRI's prefiltered texture (the one scene.environment holds) — what the backdrop reads.
+  const [envTex, setEnvTex] = useState<THREE.Texture | null>(null);
 
   // ── Renderer, environment, shadows: on while mounted, restored on unmount ─────────────────────
   useEffect(() => {
@@ -95,9 +98,11 @@ export const RenderedMode: React.FC<{ quality: 'high' | 'low'; glow?: number; en
       pano?.dispose();
       if (disposed) { tex.dispose(); return; }
       scene.environment = tex;
+      if (pano) setEnvTex(tex);
     })();
     return () => {
       disposed = true;
+      setEnvTex(null);
       if (tex && scene.environment === tex) scene.environment = saved.current?.env ?? null;
       tex?.dispose();
     };
@@ -182,6 +187,76 @@ export const RenderedMode: React.FC<{ quality: 'high' | 'low'; glow?: number; en
     });
   });
 
+  // ── P4 — THE BACKDROP (owner: "like the HDRI Backdrop plugin in Unreal Engine"): the panorama SEEN — Sky (at infinity
+  // behind everything) or Grounded (a dome of radius Size about C = (0, camera height, 0), cut flat by the floor, the
+  // panorama projected from C). view3d.rs's bd_dir, line for line, so the engine window and this view show one backdrop:
+  // the background is a node (the view ray from the camera), the ground replaces the stage floor's material. The
+  // ground CATCHES LIGHT AND SHADOWS: its colour is the albedo the photograph implies (what it shows ÷ the environment's
+  // light on a floor) for the heads and the fill, its emission the photograph itself in the environment's place (that
+  // material reads no scene.environment), so unlit and unshadowed it is exactly the panorama; the AO darkens it under
+  // things, a head's pool adds to it and a body's shadow takes that pool away. The rotation is three's own: pmremTexture
+  // turns its direction by scene.environmentRotation (materialEnvRotation) — no turn here.
+  const backdrop = envTex ? (env?.backdrop ?? ENV_MAP_DEFAULTS.backdrop) : 'off';
+  const u = useMemo(() => {
+    const T = nodes()?.tsl;
+    if (!T) return null;
+    return { mode: T.uniform(0), blur: T.uniform(0), h: T.uniform(1.7), r: T.uniform(100), k: T.uniform(1), cx: T.uniform(0), cz: T.uniform(0), ld: T.uniform(0.5) };
+  }, []);
+  useEffect(() => {
+    if (!u) return;
+    u.mode.value = backdrop === 'grounded' ? 2 : backdrop === 'sky' ? 1 : 0;
+    u.blur.value = Math.max(0, Math.min(1, env?.blur ?? ENV_MAP_DEFAULTS.blur));
+    u.r.value = Math.max(5, Math.min(2000, env?.groundSize ?? ENV_MAP_DEFAULTS.groundSize));
+    u.h.value = Math.max(0.05, Math.min(u.r.value * 0.9, env?.groundHeight ?? ENV_MAP_DEFAULTS.groundHeight));
+    u.k.value = envIntensity;
+    u.cx.value = Math.max(-u.r.value, Math.min(u.r.value, env?.groundX ?? ENV_MAP_DEFAULTS.groundX));
+    u.cz.value = Math.max(-u.r.value, Math.min(u.r.value, env?.groundZ ?? ENV_MAP_DEFAULTS.groundZ));
+    u.ld.value = Math.max(0.01, Math.min(1, env?.lightingDistance ?? ENV_MAP_DEFAULTS.lightingDistance));
+  }, [u, backdrop, env?.blur, env?.groundSize, env?.groundHeight, env?.groundX, env?.groundZ, env?.lightingDistance, envIntensity]);
+  // The nodes, made once per panorama: the background's and the ground's material.
+  const bd = useMemo(() => {
+    const N = nodes();
+    if (!N || !u || !envTex) return null;
+    // TSL's typings do not follow a node through Fn / toVar; the shapes are checked by the WGSL three writes.
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const T = N.tsl as any;
+    const { Fn, If, vec2, vec3, dot, sqrt, max, min, normalize, select, smoothstep, length, pmremTexture, cameraPosition, positionWorld, normalWorldGeometry } = T;
+    const dir = Fn(([o, d]: unknown[]) => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const [O, D] = [o, d] as any[];
+      const c = vec3(u.cx, u.h, u.cz);
+      const oc = O.sub(c);
+      const b = dot(oc, D);
+      const disc = b.mul(b).sub(dot(oc, oc).sub(u.r.mul(u.r)));
+      const p = O.add(D.mul(b.negate().add(sqrt(max(disc, 0))))).toVar();
+      // Below the floor: the ray met the dome's flat bottom first.
+      If(p.y.lessThan(0).and(D.y.lessThan(0)).and(O.y.greaterThanEqual(0)), () => { p.assign(O.add(D.mul(O.y.negate().div(D.y)))); });
+      return select(u.mode.lessThan(1.5).or(disc.lessThan(0)), D, normalize(p.sub(c)));
+    });
+    const radiance = (o: unknown, d: unknown) => pmremTexture(envTex, dir(o, d), max(u.blur, 0.001)).rgb.mul(u.k);
+    const background = radiance(cameraPosition, normalWorldGeometry);
+    const photo = radiance(cameraPosition, normalize(positionWorld.sub(cameraPosition)));
+    const floorLight = pmremTexture(envTex, vec3(0, 1, 0), 1).rgb.mul(u.k);
+    const ground = new N.webgpu.MeshStandardNodeMaterial({ roughness: 0.8, metalness: 0 });
+    // Unreal's Lighting Distance Factor: the ground catches the rig's light within ld × the radius of the centre (the
+    // engine's ground_fade — its albedo faded over the last 15 %), the bare photograph beyond.
+    const reach = u.ld.mul(u.r);
+    const fade = smoothstep(reach.mul(0.85), reach, length(positionWorld.xz.sub(vec2(u.cx, u.cz)))).oneMinus();
+    ground.colorNode = min(photo.div(max(floorLight, vec3(1e-4))), vec3(1)).mul(fade);
+    ground.emissiveNode = photo;
+    // Its room light is the photograph (emissiveNode): the scene's environment would light it a second time.
+    (ground as unknown as { setupEnvironment(): null }).setupEnvironment = () => null;
+    return { background, ground };
+  }, [u, envTex]);
+  useEffect(() => () => { bd?.ground.dispose(); }, [bd]);
+  useEffect(() => {
+    if (!bd || backdrop === 'off') return;
+    const s = scene as THREE.Scene & { backgroundNode: unknown };
+    const was = s.backgroundNode;
+    s.backgroundNode = bd.background;
+    return () => { s.backgroundNode = was ?? null; };
+  }, [scene, bd, backdrop]);
+
   const floor = React.useMemo(() => {
     const m = new THREE.Mesh(
       new THREE.PlaneGeometry(400, 400),
@@ -195,6 +270,13 @@ export const RenderedMode: React.FC<{ quality: 'high' | 'low'; glow?: number; en
     return m;
   }, []);
   useEffect(() => () => { floor.geometry.dispose(); (floor.material as THREE.Material).dispose(); }, [floor]);
+  // P4: Grounded — the photographed ground in the stage floor's place.
+  useEffect(() => {
+    if (!bd || backdrop !== 'grounded') return;
+    const was = floor.material;
+    floor.material = bd.ground as unknown as THREE.MeshStandardMaterial;
+    return () => { floor.material = was; };
+  }, [floor, bd, backdrop]);
 
   // Draw through the chain instead of r3f's plain render (priority 1 hands r3f's render to us).
   useFrame(() => {

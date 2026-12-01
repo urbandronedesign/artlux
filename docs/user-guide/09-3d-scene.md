@@ -269,6 +269,21 @@ machine, not the project. If that screen is no longer connected, it opens at its
     The panorama is part of the project: collect the project and the file travels with it. The first time a panorama
     is used, the engine window takes a moment to prepare it (it keeps the studio room meanwhile); after that it is
     instant. A 4K panorama is used at 2K — its light is blurred anyway.
+    **Backdrop** chooses whether you also *see* the panorama. **Off** (the default) keeps the dark stage — the panorama
+    only lights. **Sky** shows it behind everything, at infinity, and keeps the stage floor. **Grounded** works like the
+    HDRI backdrop of a game engine: the panorama is wrapped on a large dome whose bottom is flattened into the ground,
+    so the venue stands on the photograph's own floor. That ground replaces the stage floor and behaves like one — a
+    head's pool of light shows on it and the venue's shadows fall on it. *Camera height* is how high above its ground
+    the panorama was shot (about 1.5–2 m for most libraries): change it until the ground sits flat under the venue
+    instead of sliding or stretching as you orbit. *Size* is the dome's radius in metres — larger makes the ground reach
+    further before it turns into the walls. *Centre X* and *Centre Z* move the point the panorama is projected from
+    (with *Camera height* it is the projection centre a game engine's HDRI backdrop has): put it under the venue, so the
+    least-stretched part of the photo's ground is where the venue stands. **Move centre in 3D** puts a handle on that
+    point in the 3D view — drag it sideways to move the centre, up and down to change the camera height, and watch the
+    ground settle in both the editor's view and the engine window; the ring round its foot is the lighting distance.
+    *Lighting distance* is how far from the centre, as a share of *Size*, the ground catches the rig's light and
+    shadows; beyond it the ground is the bare photograph. *Blur* softens the backdrop (0 = sharp) without changing the
+    light.
   - **Haze** — *Scattering* (how bright a beam is in the haze), *Absorption* (how fast light fades through it: more
     dims far beams and far walls), *Range* (how far from the camera the haze is drawn), *Beam smoothing* (calmer beams
     while things move, at the cost of a slight trail), *Beam samples* (cleaner beams, slower; 0 chooses for you).

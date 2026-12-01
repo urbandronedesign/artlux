@@ -119,15 +119,24 @@ impl Render {
 /// P3 (plans/engine-p-pbr-hdri.md) — AN HDRI AS THE ENVIRONMENT: the atlas the app made of it with three's own
 /// PMREMGenerator (src/renderer/services/envAtlas.ts → main/envAtlas.ts: "ALXENV01", w, h, RGBA half floats — the cube-UV
 /// layout env_sample reads), its intensity (in the room fill's place), its turn about the vertical (radians), and P4's
-/// background and blur.
+/// BACKDROP: `backdrop` 0 off, 1 Sky (the panorama at infinity behind everything), 2 Grounded (Unreal's HDRI Backdrop /
+/// three's GroundedSkybox: a dome of radius `ground_size` m whose bottom is the floor, the panorama projected from a
+/// centre `ground_height` m above it — the ground replaces the stage floor and catches light and shadows), its `blur`.
+/// Unreal's Projection Center: (`ground_x`, `ground_height`, `ground_z`); its Lighting Distance Factor: `light_dist`, the
+/// share of the dome's radius round that centre where the ground catches the rig's light (beyond, the bare photograph).
 #[derive(Clone, Debug, PartialEq)]
-pub struct EnvMap { pub atlas: String, pub intensity: f32, pub rotation: f32, pub background: bool, pub blur: f32 }
+pub struct EnvMap { pub atlas: String, pub intensity: f32, pub rotation: f32, pub backdrop: u8, pub blur: f32, pub ground_height: f32, pub ground_size: f32,
+    pub ground_x: f32, pub ground_z: f32, pub light_dist: f32 }
 impl EnvMap {
     fn parse(v: &serde_json::Value) -> Option<EnvMap> {
         let atlas = v["atlas"].as_str().filter(|a| !a.is_empty())?.to_string();
         let f = |k: &str, d: f32| v[k].as_f64().map_or(d, |x| x as f32);
-        Some(EnvMap { atlas, intensity: f("intensity", 1.0).clamp(0.0, 16.0), rotation: f("rotation", 0.0), background: v["background"].as_bool().unwrap_or(false),
-            blur: f("blur", 0.0).clamp(0.0, 1.0) })
+        let backdrop = match v["backdrop"].as_str() { Some("sky") => 1, Some("grounded") => 2, _ => 0 };
+        let ground_size = f("groundSize", 100.0).clamp(5.0, 2000.0);
+        Some(EnvMap { atlas, intensity: f("intensity", 1.0).clamp(0.0, 16.0), rotation: f("rotation", 0.0), backdrop,
+            blur: f("blur", 0.0).clamp(0.0, 1.0), ground_height: f("groundHeight", 1.7).clamp(0.05, ground_size * 0.9), ground_size,
+            ground_x: f("groundX", 0.0).clamp(-ground_size, ground_size), ground_z: f("groundZ", 0.0).clamp(-ground_size, ground_size),
+            light_dist: f("lightingDistance", 0.5).clamp(0.01, 1.0) })
     }
 }
 /// P3: an environment atlas file (main/envAtlas.ts) as the texture env_map is — its size checked against three's cube-UV
@@ -1037,8 +1046,10 @@ struct Spot { pos: vec4<f32>, dir: vec4<f32>, color: vec4<f32>, cone: vec4<f32>,
 // env / fl (the project's render settings): env.x the room fill's intensity, env.y the traced AO's reach (m), env.z / w
 // the roughness the traced reflections stop at / are full below; fl.x 1 when the screens light the room; fl.y / z / w the
 // haze a reflected ray crosses — in-scattering and extinction a metre (× Haze), its range (0 scattering: no haze there).
-// ev (P3): the environment's turn about the vertical — cos, sin — and (P4) its background switch and blur.
-struct Lights { n: vec4<f32>, m: vec4<f32>, q: vec4<f32>, r: vec4<f32>, pt: vec4<f32>, env: vec4<f32>, fl: vec4<f32>, ev: vec4<f32> };
+// ev (P3): the environment's turn about the vertical — cos, sin — and (P4) the backdrop (0 off, 1 Sky, 2 Grounded) and
+// its blur; bd (P4): Grounded's projection height, dome radius and the projection centre's x, z (m); bd2.x: the lighting
+// distance (the share of the radius where the ground catches the rig's light).
+struct Lights { n: vec4<f32>, m: vec4<f32>, q: vec4<f32>, r: vec4<f32>, pt: vec4<f32>, env: vec4<f32>, fl: vec4<f32>, ev: vec4<f32>, bd: vec4<f32>, bd2: vec4<f32> };
 @group(3) @binding(0) var<uniform> lights: Lights;
 // Q3: the pixel the shading is for (set by the entry points that have one) — the soft shadows' noise.
 var<private> g_px: vec2<f32>;
@@ -1322,6 +1333,43 @@ fn env_sample(dir: vec3<f32>, rough: f32) -> vec3<f32> {
   if (f != 0.0) { c = mix(c, bilinear_cube_uv(d, mi + 1.0), f); }
   return c;
 }
+// P4 (plans/engine-p-pbr-hdri.md; owner: "like the HDRI Backdrop plugin in Unreal Engine") — THE BACKDROP. lights.ev.z:
+// 0 off, 1 SKY — the panorama at infinity behind everything; 2 GROUNDED — three's GroundedSkybox, Unreal's HDRI Backdrop:
+// a dome of radius bd.y about C = (bd.z, bd.x, bd.w) — Unreal's Projection Center — cut flat by the floor, the panorama projected onto it FROM C (the
+// camera that shot it stood bd.x above its ground): a ray from o along d leaving the scene meets the dome's wall or its
+// flat floor at p, and shows the panorama along p − C. Analytic, per pixel — no mesh: the wall is behind everything the
+// stage holds, and the editor's Rendered view (RenderedMode.tsx) evaluates the same function. The panorama is read from
+// the environment's atlas at the blur's roughness (0: its sharpest level — three's backgroundBlurriness).
+fn bd_dir(o: vec3<f32>, d: vec3<f32>) -> vec3<f32> {
+  if (lights.ev.z < 1.5) { return d; }
+  let c = vec3<f32>(lights.bd.z, lights.bd.x, lights.bd.w);
+  let oc = o - c;
+  let b = dot(oc, d);
+  let disc = b * b - (dot(oc, oc) - lights.bd.y * lights.bd.y);
+  if (disc < 0.0) { return d; }
+  var p = o + d * (-b + sqrt(disc));
+  // Below the floor: the ray met the dome's flat bottom first.
+  if (p.y < 0.0 && d.y < 0.0 && o.y >= 0.0) { p = o + d * (-o.y / d.y); }
+  return normalize(p - c);
+}
+// The backdrop's light along a ray that leaves the scene (× the environment's intensity: the panorama as it lights).
+fn bd_radiance(o: vec3<f32>, d: vec3<f32>) -> vec3<f32> { return env_sample(bd_dir(o, d), max(lights.ev.w, 1e-3)) * lights.env.x; }
+fn ground_on() -> bool { return lights.ev.z > 1.5; }
+// GROUNDED: the photographed ground replaces the stage floor and CATCHES LIGHT AND SHADOWS (owner). Its room light is the
+// photograph itself (env_light returns it, × the occlusion, + the editor's fill — g_gnd), so unlit and unshadowed it
+// is exactly the panorama; the heads, the projectors and the bounce light it through the albedo that photograph implies
+// — what it shows ÷ the environment's light on a floor (env_light's irradiance: the atlas along +Y at roughness 1).
+fn ground_albedo(photo: vec3<f32>) -> vec3<f32> {
+  return clamp(photo / max(env_sample(vec3<f32>(0.0, 1.0, 0.0), 1.0) * lights.env.x, vec3<f32>(1e-4)), vec3<f32>(0.0), vec3<f32>(1.0));
+}
+// Unreal's Lighting Distance Factor: inside bd2.x × the radius round the projection centre the ground catches the rig's
+// light (and so its shadows), beyond it the bare photograph — its albedo × this, faded over the last 15 %.
+fn ground_fade(p: vec3<f32>) -> f32 {
+  let l = lights.bd2.x * lights.bd.y;
+  return 1.0 - smoothstep(l * 0.85, l, length(p.xz - lights.bd.zw));
+}
+var<private> g_gnd: bool = false;
+var<private> g_gphoto: vec3<f32>;
 // Rendered's INDIRECT light on a MeshStandardMaterial, as three r184 computes it: Lighting.tsx's trace of fill (ambient
 // 0.04 + hemisphere 0.06, sky white, ground #101010 — linear 0.00518) through BRDF_Lambert, then EnvironmentNode's
 // radiance (the reflection bent toward the normal by roughness⁴, at the surface's roughness) and irradiance (along
@@ -1332,6 +1380,9 @@ fn env_light(s: Surf) -> vec3<f32> {
   let diffc = s.base * (1.0 - s.metal);
   let hemi = mix(vec3<f32>(0.0051815), vec3<f32>(1.0), s.n.y * 0.5 + 0.5) * 0.06;
   var o = (vec3<f32>(0.04) + hemi) * diffc * 0.31830988 * g_occ;
+  // P4: the Grounded backdrop's ground — the photograph in the environment's place (its reflection included: it IS the
+  // light leaving that ground), under the same occlusion.
+  if (g_gnd) { return o + g_gphoto * g_occ; }
   let nv = clamp(dot(s.n, s.v), 0.0, 1.0);
   // P1: three's computeSpecularOcclusion(dotNV, ambientOcclusion, roughness) — exactly 1 with no occlusion map.
   let spec_occ = clamp(pow(nv + g_occ, exp2(-16.0 * s.rough - 1.0)) - 1.0 + g_occ, 0.0, 1.0);
@@ -1602,6 +1653,12 @@ fn material(i: VOut, front: bool) -> Mat {
   }
   // aomap_fragment: ambientOcclusion = (texel.r − 1) × aoMapIntensity + 1.
   let occ = select(1.0, (tao.r - 1.0) * obj.nm.y + 1.0, obj.nm.w > 0.5);
+  // P4: Rendered's stage floor (obj.flags.w) under a Grounded backdrop is the photographed ground — its albedo for the
+  // direct light, and metalness −1 marking it for the lighting (shade, fs_light: the photograph as its room light).
+  if (obj.flags.w > 0.5 && ground_on()) {
+    let ph = bd_radiance(cam.eye.xyz, normalize(i.w - cam.eye.xyz));
+    return Mat(ground_albedo(ph) * ground_fade(i.w), n, false, -1.0, rough, vec3<f32>(0.0), 1.0, occ);
+  }
   return Mat(base.rgb, n, obj.flags.y > 0.5, obj.pbr.x * tmr.b, rough, obj.emi.rgb * to_linear(tem.rgb), base.a, occ);
 }
 // The normal towards the viewer's side (a double-sided surface seen from behind is lit on that side).
@@ -1614,7 +1671,11 @@ fn facing(n0: vec3<f32>, front: bool) -> vec3<f32> {
 fn shade(m: Mat, w: vec3<f32>) -> vec4<f32> {
   if (m.unlit) { return vec4<f32>(m.base, 1.0); }
   g_occ = m.occ;
-  return vec4<f32>(lit_surface(Surf(m.base, m.n, normalize(cam.eye.xyz - w), m.metal, m.rough), w) + m.emis, 1.0);
+  // P4: the Grounded backdrop's ground (material: metalness −1).
+  if (m.metal < -0.5) { g_gnd = true; g_gphoto = bd_radiance(cam.eye.xyz, normalize(w - cam.eye.xyz)); }
+  let c = lit_surface(Surf(m.base, m.n, normalize(cam.eye.xyz - w), max(m.metal, 0.0), m.rough), w);
+  g_gnd = false;
+  return vec4<f32>(c + m.emis, 1.0);
 }
 @fragment fn fs_mesh(i: VOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
   return shade(material(i, front), i.w);
@@ -1935,7 +1996,8 @@ fn pt_path(w0: vec3<f32>, s0: Surf, c: u32, cnt: u32, px: vec2<f32>) -> vec3<f32
       l = l + thr * hz.rgb;
       if (!miss) { thr = thr * hz.w; }   // the room (a miss) is not dimmed — the reflections' rule
     }
-    if (h.kind == RAY_QUERY_INTERSECTION_NONE) { l = l + thr * pt_sky(d, select(1.0, s.rough, spec)); break; }
+    // P4: a mirrored ray that leaves sees the backdrop where it meets it (the dome's wall, Grounded); the rest the room.
+    if (h.kind == RAY_QUERY_INTERSECTION_NONE) { l = l + thr * pt_sky(select(d, bd_dir(o, d), spec), select(1.0, s.rough, spec)); break; }
     let rec = rt_inst[h.instance_custom_data];
     let kind = rec.off.z;
     if (kind == 3u) { l = l + thr * hit_unlit(rec, h.primitive_index, h.barycentrics); break; }   // an unlit mesh: as shown
@@ -1955,7 +2017,7 @@ fn pt_path(w0: vec3<f32>, s0: Surf, c: u32, cnt: u32, px: vec2<f32>) -> vec3<f32
     }
     // A lit surface: its maps at the hit (P2 — hit_mat; the average colour and factors without a material), and its own
     // light (emission) seen along the path.
-    let hm = hit_mat(rec, h.primitive_index, h.barycentrics, d, h.object_to_world, h.world_to_object);
+    let hm = hit_mat(rec, h.primitive_index, h.barycentrics, o, d, h.object_to_world, h.world_to_object);
     l = l + thr * hm.emis;
     p = o + d * h.t;
     s = hm.s;
@@ -1981,13 +2043,14 @@ fn pt_path(w0: vec3<f32>, s0: Surf, c: u32, cnt: u32, px: vec2<f32>) -> vec3<f32
     let w = hw.xyz / hw.w;
     let g0 = textureLoad(gb0, px, 0);
     let g1 = textureLoad(gb1, px, 0);
-    let s = Surf(g0.rgb, g1.xyz, normalize(cam.eye.xyz - w), g0.a, g1.w);
+    // P4: the Grounded ground's marker (metalness −1) is a dielectric here — its photographed albedo, path traced.
+    let s = Surf(g0.rgb, g1.xyz, normalize(cam.eye.xyz - w), max(g0.a, 0.0), g1.w);
     let c = cluster_of(pos.xy, w);
     // R2-3: lights.pt.z paths a pixel this pass (the engine sizes it to the frame time) — each its own random numbers.
     var sum = vec3<f32>(0.0);
     for (var k = 0u; k < nk; k = k + 1u) { sum = sum + pt_path(w, s, c, ccount[c], pos.xy + vec2<f32>(f32(k) * 8191.0, f32(k) * 5813.0)); }
     col = e.rgb * f32(nk) + sum;
-  } else { col = col * f32(nk); }
+  } else { col = bd_pixel(pos.xy, dd, col) * f32(nk); }
   // The running sum (the sample count in .w): the first sample of a still view starts it again.
   let dims = textureDimensions(gdepth);
   let i = u32(px.y) * dims.x + u32(px.x);
@@ -2071,8 +2134,11 @@ struct RtMat { base: vec4<f32>, emis: vec4<f32>, pbr: vec4<f32>, tex: vec4<u32>,
 @group(4) @binding(0) var<storage, read> rt_mat: array<RtMat>;
 @group(4) @binding(1) var rt_tex: binding_array<texture_2d<f32>, 1024>;
 @group(4) @binding(2) var rt_samp: sampler;
-// The surface a ray hit, its own light (emission) and its occlusion map's value (the indirect light's, as g_occ).
-struct HitMat { s: Surf, emis: vec3<f32>, occ: f32 };
+// The surface a ray hit, its own light (emission) and its occlusion map's value (the indirect light's, as g_occ); gnd
+// (P4): the Grounded backdrop's ground there — the photograph (w 1), its room light (env_light's g_gphoto).
+struct HitMat { s: Surf, emis: vec3<f32>, occ: f32, gnd: vec4<f32> };
+// P4: rt.rs ext.x of Rendered's stage floor — not a material row.
+const GROUND_REC: u32 = 0xffffffffu;
 fn mat_uv(mi: u32, k: u32, uv: vec2<f32>) -> vec2<f32> {
   let a = rt_mat[mi].xf[k * 2u];
   let b = rt_mat[mi].xf[k * 2u + 1u];
@@ -2095,10 +2161,10 @@ fn hit_unlit(rec: RtInst, prim: u32, b: vec2<f32>) -> vec3<f32> {
   }
   return c;
 }
-// rec / prim / b: the record, triangle and barycentrics hit; d: the ray; o2w / w2o: the placement's transforms.
-fn hit_mat(rec: RtInst, prim: u32, b: vec2<f32>, d: vec3<f32>, o2w: mat4x3<f32>, w2o: mat4x3<f32>) -> HitMat {
+// rec / prim / b: the record, triangle and barycentrics hit; ro, d: the ray; o2w / w2o: the placement's transforms.
+fn hit_mat(rec: RtInst, prim: u32, b: vec2<f32>, ro: vec3<f32>, d: vec3<f32>, o2w: mat4x3<f32>, w2o: mat4x3<f32>) -> HitMat {
   let rm = rec_rm(rec);
-  var o = HitMat(Surf(rec.alb.rgb, -d, -d, rm.y, max(rm.x, 0.0525)), vec3<f32>(0.0), 1.0);
+  var o = HitMat(Surf(rec.alb.rgb, -d, -d, rm.y, max(rm.x, 0.0525)), vec3<f32>(0.0), 1.0, vec4<f32>(0.0));
   if (rec.off.x == 0xffffffffu) { return o; }
   let t3 = rec.off.y + prim * 3u;
   let i0 = rec.off.x + rt_idx[t3];
@@ -2109,6 +2175,15 @@ fn hit_mat(rec: RtInst, prim: u32, b: vec2<f32>, d: vec3<f32>, o2w: mat4x3<f32>,
   let nw = ((rt_vnormal(i0) * w0 + rt_vnormal(i1) * b.x + rt_vnormal(i2) * b.y) * w2o).xyz;
   if (dot(nw, nw) > 1e-12) { o.s.n = normalize(nw); }
   if (dot(o.s.n, d) > 0.0) { o.s.n = -o.s.n; }   // the side the ray came from (a back face, a two-sided leaf)
+  // P4: the stage floor — under a Grounded backdrop the photographed ground where the ray meets it (material()'s rule).
+  if (rec.ext.x == GROUND_REC) {
+    if (ground_on()) {
+      let ph = bd_radiance(ro, d);
+      o.s.base = ground_albedo(ph) * ground_fade(ro + d * (-ro.y / min(d.y, -1e-6)));
+      o.gnd = vec4<f32>(ph, 1.0);
+    }
+    return o;
+  }
   if (rec.ext.x == 0u) { return o; }
   let mi = rec.ext.x - 1u;
   let tx = rt_mat[mi].tex;
@@ -2264,9 +2339,10 @@ fn rt_reflect(w: vec3<f32>, s: Surf, dist: f32) -> vec4<f32> {
   let d = ggx_vndf(s, rand2(g_px, 0x2b1f6e4du));
   // The environment's own answer (env_light's direction: the mirror bent toward the normal by roughness⁴).
   let r4 = s.rough * s.rough * s.rough * s.rough;
-  let env = env_sample(normalize(mix(reflect(-s.v, n), n, r4)), s.rough) * lights.env.x;
-  if (dot(d, n) <= 0.0) { return vec4<f32>(env, 1000.0); }
   let o = w + n * (0.01 + 0.002 * dist);
+  // P4: the backdrop where the mirrored ray meets it (Grounded: the dome's wall), as sharp as the surface allows.
+  let env = env_sample(bd_dir(o, normalize(mix(reflect(-s.v, n), n, r4))), s.rough) * lights.env.x;
+  if (dot(d, n) <= 0.0) { return vec4<f32>(env, 1000.0); }
   var rq: ray_query;
   rayQueryInitialize(&rq, tlas, RayDesc(0u, 2u, 0.001, BOUNCE_MAX, o, d));
   while (rayQueryProceed(&rq)) { let cand = rayQueryGetCandidateIntersection(&rq); if (rt_alpha_ok(cand.instance_custom_data, cand.primitive_index, cand.barycentrics)) { rayQueryConfirmIntersection(&rq); } }
@@ -2287,11 +2363,14 @@ fn rt_reflect(w: vec3<f32>, s: Surf, dist: f32) -> vec4<f32> {
     return vec4<f32>(haze_over(rec.alb.rgb * textureSampleLevel(emit_tex, emit_samp, uv, i32(rec.off.w - 1u), lod).rgb, o, d, hit.t), hit.t);
   }
   // P2: the hit's own maps (hit_mat) — its occlusion map dims the room light there (env_light's g_occ, restored after).
-  let hm = hit_mat(rec, hit.primitive_index, hit.barycentrics, d, hit.object_to_world, hit.world_to_object);
+  let hm = hit_mat(rec, hit.primitive_index, hit.barycentrics, o, d, hit.object_to_world, hit.world_to_object);
   let p = o + d * hit.t;
   let occ0 = g_occ;
   g_occ = hm.occ;
+  g_gnd = hm.gnd.w > 0.5;
+  g_gphoto = hm.gnd.rgb;
   let env_hit = env_light(hm.s);
+  g_gnd = false;
   g_occ = occ0;
   return vec4<f32>(haze_over(env_hit + bounce_light(p, hm.s) + hm.emis, o, d, hit.t), hit.t);
 }
@@ -2325,7 +2404,7 @@ fn rt_bounce(w: vec3<f32>, n: vec3<f32>, dist: f32) -> vec3<f32> {
     return rec.alb.rgb * textureSampleLevel(emit_tex, emit_samp, uv, i32(rec.off.w - 1u), lod).rgb;
   }
   // P2: the hit's own maps (hit_mat); its glow lights the room as a picture's does (the same Rendering switch).
-  let hm = hit_mat(rec, h.primitive_index, h.barycentrics, d, h.object_to_world, h.world_to_object);
+  let hm = hit_mat(rec, h.primitive_index, h.barycentrics, o, d, h.object_to_world, h.world_to_object);
   return bounce_light(o + d * h.t, hm.s) + select(vec3<f32>(0.0), hm.emis, lights.fl.x > 0.5);
 }
 fn rt_first_hit(o: vec3<f32>, d: vec3<f32>, tmax: f32) -> f32 {
@@ -2955,6 +3034,13 @@ struct LightOut { @location(0) c: vec4<f32>, @location(1) diff: vec4<f32>, @loca
 const REFL_FULL: f32 = 0.45;
 const REFL_MAX: f32 = 0.75;
 fn lo(c: vec4<f32>, diff: vec3<f32>, spec: vec3<f32>) -> LightOut { return LightOut(c, vec4<f32>(diff, 1.0), vec4<f32>(spec, 1.0), vec4<f32>(0.0)); }
+// P4: what a pixel with nothing drawn shows — the backdrop along its view ray (its clear colour `c` with none).
+fn bd_pixel(px: vec2<f32>, d: f32, c: vec3<f32>) -> vec3<f32> {
+  if (d < 1.0 || lights.ev.z < 0.5) { return c; }
+  let uv = px / vec2<f32>(textureDimensions(gdepth));
+  let h = inv_vp * vec4<f32>(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, 0.5, 1.0);
+  return bd_radiance(cam.eye.xyz, normalize(h.xyz / h.w - cam.eye.xyz));
+}
 @fragment fn fs_light(@builtin(position) pos: vec4<f32>) -> LightOut {
   g_px = pos.xy;
   let px = vec2<i32>(pos.xy);
@@ -2965,7 +3051,7 @@ fn lo(c: vec4<f32>, diff: vec3<f32>, spec: vec3<f32>) -> LightOut { return Light
   // the picture is flat), the sky the guide's 0.5 grey; neither reflects.
   if (e.a > 0.5) {
     let dg = select(clamp(e.rgb, vec3<f32>(0.0), vec3<f32>(1.0)), vec3<f32>(0.5), d >= 1.0);
-    return lo(select(vec4<f32>(e.rgb, 1.0), vec4<f32>(1.0), lights.q.w > 1.5), dg, vec3<f32>(0.0));
+    return lo(select(vec4<f32>(bd_pixel(pos.xy, d, e.rgb), 1.0), vec4<f32>(1.0), lights.q.w > 1.5), dg, vec3<f32>(0.0));
   }
   let uv = pos.xy / vec2<f32>(textureDimensions(gdepth));
   let h = inv_vp * vec4<f32>(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, d, 1.0);
@@ -2974,7 +3060,9 @@ fn lo(c: vec4<f32>, diff: vec3<f32>, spec: vec3<f32>) -> LightOut { return Light
   let g1 = textureLoad(gb1, px, 0);
   let nrm = g1.xyz;
   g_occ = 1.0 - 2.0 * e.a;   // P1: the occlusion map (gbuf)
-  let s = Surf(g0.rgb, nrm, normalize(cam.eye.xyz - w), g0.a, g1.w);
+  // P4: metalness −1 — the Grounded backdrop's ground (material()).
+  let gnd = g0.a < -0.5;
+  let s = Surf(g0.rgb, nrm, normalize(cam.eye.xyz - w), max(g0.a, 0.0), g1.w);
   let fab = dfg(s.rough, clamp(dot(s.n, s.v), 0.0, 1.0));
   let diff_g = s.base * (1.0 - s.metal);
   let spec_g = mix(vec3<f32>(0.04), s.base, s.metal) * fab.x + vec3<f32>(fab.y);
@@ -2991,7 +3079,7 @@ fn lo(c: vec4<f32>, diff: vec3<f32>, spec: vec3<f32>) -> LightOut { return Light
   // environment's prefiltered one up to REFL_MAX (no seam), none above (a matte surface's reflection is the env's blur).
   var refl = vec3<f32>(0.0);
   var hitd = 0.0;
-  if (lights.r.y > 0.5 && s.rough < lights.env.z) {
+  if (lights.r.y > 0.5 && s.rough < lights.env.z && !gnd) {
     let t = smoothstep(lights.env.w, lights.env.z, s.rough);
     let rr = rt_reflect(w, s, length(cam.eye.xyz - w));
     refl = spec_g * rr.rgb * (1.0 - t);
@@ -3009,7 +3097,10 @@ fn lo(c: vec4<f32>, diff: vec3<f32>, spec: vec3<f32>) -> LightOut { return Light
   // the AO (that darkens the ambient fill, which this is not).
   var ind = vec3<f32>(0.0);
   if (lights.r.z > 0.5) { let dist = length(cam.eye.xyz - w); ind = diff_g * (rt_bounce(w, nrm, dist) + rt_screens(w, nrm, dist)) * g_occ; }
-  var out = lo(vec4<f32>(lit_from(s, sum + proj_light(w, s)) * ao + ind + refl + e.rgb, 1.0), diff_g, spec_g);
+  if (gnd) { g_gnd = true; g_gphoto = bd_radiance(cam.eye.xyz, normalize(w - cam.eye.xyz)); }
+  let lit = lit_from(s, sum + proj_light(w, s));
+  g_gnd = false;
+  var out = lo(vec4<f32>(lit * ao + ind + refl + e.rgb, 1.0), diff_g, spec_g);
   out.hit = vec4<f32>(hitd, 0.0, 0.0, 0.0);
   return out;
 }
@@ -3249,6 +3340,8 @@ fn gb_debug_mode() -> f32 {
 }
 /// Rendered's stage floor: the unit quad, 400 × 400 m, laid flat 3 mm under the grid (RenderedMode) — drawn, and (R1-2) traced.
 const FLOOR_M: [f32; 16] = [400., 0., 0., 0., 0., 0., -400., 0., 0., 1., 0., 0., 0., -0.003, 0., 1.];
+/// P4: the stage floor's ray record names this instead of a material row — the Grounded backdrop's ground (hit_mat).
+const GROUND_REC: u32 = u32::MAX;
 /// Rendered's stage floor colour (linear) — drawn, and (R4-3) what the bounce sees where a ray meets it.
 const FLOOR_COL: [f32; 3] = [0.0113, 0.0113, 0.0113];
 /// D4d — what one pane draws of the frame's shared buffers: instance / vertex ranges, and whether the floor numbers.
@@ -3374,7 +3467,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
     // n (4) — D2a-1: the spots in their own storage buffer (MAX_LIGHTS × 16); D3a-1: the shadow slots in theirs.
     let mut light_frame = 0u32;
     let mut rt_ao_frame: bool;
-    let light_buf = d.create_buffer(&wgpu::BufferDescriptor { label: Some("lights"), size: 128, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
+    let light_buf = d.create_buffer(&wgpu::BufferDescriptor { label: Some("lights"), size: 160, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
     let shadow_buf = d.create_buffer(&wgpu::BufferDescriptor { label: Some("shadow slots"), size: (SHADOW_SLOTS * SHADOW_FLOATS * 4) as u64, usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
     let spot_buf = d.create_buffer(&wgpu::BufferDescriptor { label: Some("spots"), size: (crate::beams::MAX_LIGHTS * crate::beams::SPOT_FLOATS * 4) as u64, usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
     // E4b: the spots' shadow maps, and a camera per spot. D3a-1: ONE atlas, ATLAS² — each map a tile of it.
@@ -4016,7 +4109,8 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
     let mut shadow_dirty: Vec<usize>;
     // E4b: Rendered's matte stage floor (RenderedMode: 400 × 400 m, #1c1c1c, 3 mm under the grid), lit by the rig.
     let floor_ub = obj_ub();
-    write_obj(&floor_ub, &FLOOR_M, [FLOOR_COL[0], FLOOR_COL[1], FLOOR_COL[2], 1.0], [0.0; 4], MAT_FLOOR, &ext_plain);
+    // P4: flags.w — the stage floor, the Grounded backdrop's ground when one is on (material()).
+    write_obj(&floor_ub, &FLOOR_M, [FLOOR_COL[0], FLOOR_COL[1], FLOOR_COL[2], 1.0], [0.0, 0.0, 0.0, 1.0], MAT_FLOOR, &ext_plain);
     let floor_bind = obj_bind(&floor_ub, &white_view);
     // E4b: the selected model's outline (its world bounds), rebuilt when the selection, the scene or a file changes.
     let mut model_outline: Option<(wgpu::Buffer, u32)> = None;
@@ -4610,10 +4704,14 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                 (rt_shadows && ris_on()) as u32 as f32, refl_frame as u32 as f32,
                 (rt_on && look.rendered && deferred_on() && rp.bounce && match bounce_mode() { 0 => false, 2 => true, _ => rr_frame }) as u32 as f32, 0.0]));
             // The project's render settings the shaders read (lights.env, lights.fl).
-            // P3: an HDRI's own intensity in the room fill's place; its turn and (P4) backdrop in lights.ev.
+            // P3: an HDRI's own intensity in the room fill's place; its turn and (P4) backdrop in lights.ev, Grounded's
+            // projection height and dome radius in lights.bd. The backdrop is Rendered's (the stage floor is).
             let em = scene.as_ref().and_then(|s| s.look.env_map.clone());
+            let backdrop = if look.rendered { em.as_ref().map_or(0, |e| e.backdrop) } else { 0 };
             gpu.queue.write_buffer(&light_buf, 112, &bytes(&[em.as_ref().map_or(1.0, |e| e.rotation.cos()), em.as_ref().map_or(0.0, |e| e.rotation.sin()),
-                em.as_ref().is_some_and(|e| e.background) as u32 as f32, em.as_ref().map_or(0.0, |e| e.blur)]));
+                backdrop as f32, em.as_ref().map_or(0.0, |e| e.blur),
+                em.as_ref().map_or(1.7, |e| e.ground_height), em.as_ref().map_or(100.0, |e| e.ground_size), em.as_ref().map_or(0.0, |e| e.ground_x), em.as_ref().map_or(0.0, |e| e.ground_z),
+                em.as_ref().map_or(0.5, |e| e.light_dist), 0.0, 0.0, 0.0]));
             gpu.queue.write_buffer(&light_buf, 80, &bytes(&[em.as_ref().map_or(rp.env_intensity, |e| e.intensity), rp.ao_radius, rp.reflect_cutoff, rp.reflect_cutoff * REFL_FULL_RATIO,
                 rp.screen_light as u32 as f32,
                 // Beams in reflections: the haze along a reflected ray (off with the haze, or ARTLUX_VIEW3D_REFLECT_HAZE=0).
@@ -4759,7 +4857,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
         // a gizmo drag (E4b) is drawn moved by it (gizmo.rs Drag::matrix) until the committed scene arrives.
         // R1-2: this frame's placements are also the TLAS's (rt.rs) — the floor (Rendered draws it), each primitive, each screen.
         if let Some(r) = rtsc.as_mut() {
-            if look.rendered { r.geom(d, "@quad", 0, &quad.0, &quad.1, 6, &FLOOR_M, crate::rt::CASTS | crate::rt::SEEN, crate::rt::LIT, FLOOR_COL, 0, crate::rt::pack_rm(MAT_FLOOR[1], MAT_FLOOR[0]), false, 0); }
+            if look.rendered { r.geom(d, "@quad", 0, &quad.0, &quad.1, 6, &FLOOR_M, crate::rt::CASTS | crate::rt::SEEN, crate::rt::LIT, FLOOR_COL, 0, crate::rt::pack_rm(MAT_FLOOR[1], MAT_FLOOR[0]), false, GROUND_REC); }
         }
         // R4-3b: this frame's flat screens as area lights (EMITTER_FLOATS each), for the lighting pass's direct sampling.
         let mut emitters: Vec<f32> = Vec::new();

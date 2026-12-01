@@ -1,12 +1,13 @@
 import React, { useEffect, useState } from 'react';
-import { Plus, Trash2, Eye, EyeOff, Box, Lightbulb, MonitorPlay, Radar, Pencil, Camera } from 'lucide-react';
+import { Plus, Trash2, Eye, EyeOff, Box, Lightbulb, MonitorPlay, Radar, Pencil, Camera, Move } from 'lucide-react';
+import { useBackdropGizmo, setBackdropGizmo } from '../../services/backdropGizmo';
 import { applyPose, capturePose, viewLabel } from '../../services/view3d';
 import { usePrompt } from '../../components/ui/feedback';
 import { nextNumberedName } from '@artlux/sdk/renderer';
 import { panelRegistry } from '../../host/registries';
 import { PROGRAM_LAYER_ID } from '../../services/programLayer';
 import { modelScaleXYZ, RENDER_DEFAULTS, ENV_MAP_DEFAULTS } from '../../../../shared/protocol';
-import type { SceneModel, ScreenBinding, Scene3DRender, Scene3DEnvironmentMap } from '../../../../shared/protocol';
+import type { SceneModel, ScreenBinding, Scene3DRender, Scene3DEnvironmentMap, Scene3DBackdrop } from '../../../../shared/protocol';
 import type { Surface, Timeline } from '../../types';
 import { useEditorPick, useEditorActions } from '../../state/EditorStore';
 import { Tooltip } from '../../components/ui/Tooltip';
@@ -707,6 +708,7 @@ export const SceneRenderingPanel: React.FC = () => {
   );
   // P3: the HDRI the scene is lit by (scene3D.environmentMap) — absent: the built-in studio room.
   const em = scene3D.environmentMap;
+  const moveCentre = useBackdropGizmo();
   const putEnv = (next: Scene3DEnvironmentMap | undefined) => a.sceneConfig({ environmentMap: next });
   const chooseEnv = async () => {
     const path = await window.artlux?.pickEnvironment?.();
@@ -727,6 +729,39 @@ export const SceneRenderingPanel: React.FC = () => {
           onChange={(v) => putEnv({ ...em, intensity: Math.max(0, Math.min(16, v)) })} />}
         {em && <NumRow label="Rotation (°)" value={em.rotation ?? ENV_MAP_DEFAULTS.rotation} step={5} helpId="scene3d.render-environment"
           onChange={(v) => putEnv({ ...em, rotation: ((((v + 180) % 360) + 360) % 360) - 180 })} />}
+        {/* P4 — the panorama SEEN (Unreal's HDRI Backdrop): behind everything, or a dome whose ground the venue stands on. */}
+        {em && (
+          <div className="flex items-center justify-between gap-2 text-mini" {...help('scene3d.render-backdrop')}>
+            <span className="text-fg-2">Backdrop</span>
+            <select value={em.backdrop ?? ENV_MAP_DEFAULTS.backdrop}
+              onChange={(e) => putEnv({ ...em, backdrop: e.target.value as Scene3DBackdrop })}
+              className="w-32 bg-surface-0 border border-line-1 rounded px-1.5 py-1 text-fg-1 text-micro focus:border-accent focus:outline-none">
+              <option value="off">Off</option>
+              <option value="sky">Sky</option>
+              <option value="grounded">Grounded</option>
+            </select>
+          </div>
+        )}
+        {em && (em.backdrop ?? 'off') !== 'off' && <NumRow label="Blur" value={em.blur ?? ENV_MAP_DEFAULTS.blur} step={0.05} helpId="scene3d.render-backdrop"
+          onChange={(v) => putEnv({ ...em, blur: Math.max(0, Math.min(1, v)) })} />}
+        {em && em.backdrop === 'grounded' && <NumRow label="Camera height (m)" value={em.groundHeight ?? ENV_MAP_DEFAULTS.groundHeight} step={0.1} helpId="scene3d.render-backdrop"
+          onChange={(v) => putEnv({ ...em, groundHeight: Math.max(0.05, Math.min(100, v)) })} />}
+        {em && em.backdrop === 'grounded' && <NumRow label="Size (m)" value={em.groundSize ?? ENV_MAP_DEFAULTS.groundSize} step={5} helpId="scene3d.render-backdrop"
+          onChange={(v) => putEnv({ ...em, groundSize: Math.max(5, Math.min(2000, v)) })} />}
+        {/* Unreal's Projection Center (x, height, z) — typed here or dragged in the 3D view — and Lighting Distance Factor. */}
+        {em && em.backdrop === 'grounded' && <NumRow label="Centre X (m)" value={em.groundX ?? ENV_MAP_DEFAULTS.groundX} step={0.1} helpId="scene3d.render-backdrop"
+          onChange={(v) => putEnv({ ...em, groundX: v })} />}
+        {em && em.backdrop === 'grounded' && <NumRow label="Centre Z (m)" value={em.groundZ ?? ENV_MAP_DEFAULTS.groundZ} step={0.1} helpId="scene3d.render-backdrop"
+          onChange={(v) => putEnv({ ...em, groundZ: v })} />}
+        {em && em.backdrop === 'grounded' && <NumRow label="Lighting distance" value={em.lightingDistance ?? ENV_MAP_DEFAULTS.lightingDistance} step={0.05} helpId="scene3d.render-backdrop"
+          onChange={(v) => putEnv({ ...em, lightingDistance: Math.max(0.01, Math.min(1, v)) })} />}
+        {em && em.backdrop === 'grounded' && (
+          <div {...help('scene3d.render-backdrop')}>
+            <Button variant={moveCentre ? 'primary' : 'tonal'} size="sm" className="w-full" onClick={() => setBackdropGizmo(!moveCentre)}>
+              <Move size={12} /> {moveCentre ? 'Done moving the centre' : 'Move centre in 3D'}
+            </Button>
+          </div>
+        )}
       </RenderGroup>
       <RenderGroup title="Haze">
         {num('hazeScatter', 'Scattering', 0.05, 0, 10, 'scene3d.render-haze')}

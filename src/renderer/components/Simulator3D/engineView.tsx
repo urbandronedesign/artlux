@@ -10,7 +10,7 @@ import { getLivePreview, type SnapSettings } from '../../services/scene3dQuality
 import { isResolvedLight } from '../../services/fixtureKind';
 import { rigMetrics, mountShift } from '../../services/profileRig';
 import { isLight } from '../../services/fixtureKind';
-import { modelScaleXYZ, type SceneModel, type EngineGizmoGesture } from '../../../../shared/protocol';
+import { modelScaleXYZ, type SceneModel, type EngineGizmoGesture, type Scene3DBackdrop } from '../../../../shared/protocol';
 import { findScreens } from './modelScreens';
 import { usesProjectedUv, usesProjectedOcclusion, DEFAULT_BIAS_M } from './projectedMapping';
 
@@ -307,8 +307,10 @@ export interface EngineBeams { profiles: ReadonlyMap<string, FixtureProfile>; ha
   /** scene3D.render — the engine's render settings (the Rendering section). */
   render?: Record<string, number | boolean>;
   /** P3: scene3D.environmentMap, once its prefiltered atlas is made (envAtlas.ts) — the atlas file, its intensity,
-   *  its turn about the vertical (radians), P4's background and blur. null: the studio room. */
-  envMap?: { atlas: string; intensity: number; rotation: number; background: boolean; blur: number } | null;
+   *  its turn about the vertical (radians), P4's backdrop (blur; Grounded's projection height and dome radius, m).
+   *  null: the studio room. */
+  envMap?: { atlas: string; intensity: number; rotation: number; backdrop: Scene3DBackdrop; blur: number; groundHeight: number; groundSize: number;
+    groundX: number; groundZ: number; lightingDistance: number } | null;
   /** The venue model / screen selected in the editor — outlined in the engine window, with its own handles. */
   selectedModel?: string | null;
   model?: SceneModel | null;

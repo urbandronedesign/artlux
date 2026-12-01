@@ -2359,11 +2359,24 @@ export interface Scene3DEnvironmentMap {
   intensity?: number;
   /** Turned about the vertical, in degrees. */
   rotation?: number;
-  /** P4: shown behind the scene (off: the scene's own background), and how blurred (0 sharp … 1). */
-  background?: boolean;
+  /** P4 — the panorama SEEN, Unreal's HDRI Backdrop (owner, 2026-12-01): 'off' (the dark stage), 'sky' (at infinity
+   *  behind everything, the stage floor kept) or 'grounded' (a dome of radius `groundSize` m cut flat by the floor, the
+   *  panorama projected from `groundHeight` m above it — the photo's ground replaces the stage floor and catches the
+   *  rig's light and shadows); `blur` 0 sharp … 1. Rendered look only, both renderers.
+   *  Unreal's Projection Center is (`groundX`, `groundHeight`, `groundZ`) — moved with a gizmo in the 3D view — and its
+   *  Lighting Distance Factor `lightingDistance`: the share of `groundSize` round that centre where the ground catches
+   *  the rig's light and shadows (beyond it, the bare photograph). */
+  backdrop?: Scene3DBackdrop;
   blur?: number;
+  groundHeight?: number;
+  groundSize?: number;
+  groundX?: number;
+  groundZ?: number;
+  lightingDistance?: number;
 }
-export const ENV_MAP_DEFAULTS = { intensity: 1, rotation: 0, background: false, blur: 0 } as const;
+export type Scene3DBackdrop = 'off' | 'sky' | 'grounded';
+export const ENV_MAP_DEFAULTS = { intensity: 1, rotation: 0, backdrop: 'off' as Scene3DBackdrop, blur: 0, groundHeight: 1.7, groundSize: 100,
+  groundX: 0, groundZ: 0, lightingDistance: 0.5 } as const;
 
 /** The engine's render settings (scene3D.render) — every field optional; RENDER_DEFAULTS holds what an absent one means
  *  (the engine's own defaults, view3d.rs `Render` — verify:invariants holds the two tables together). */

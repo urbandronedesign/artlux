@@ -40,6 +40,8 @@ import { setGridPlane, gridQuaternion, registerGridGroup } from './gridSpace';
 import { GizmoOrbitGuard } from './GizmoOrbitGuard';
 import { ObjectDrag, FixtureDragTarget } from './ObjectDrag';
 import { RenderedMode, RENDERED_LIGHT_GAIN } from './RenderedMode';
+import { BackdropGizmo } from './BackdropGizmo';
+import { useBackdropGizmo } from '../../services/backdropGizmo';
 import { envAtlasFile } from '../../services/envAtlas';
 import { MeasureTool } from './MeasureTool';
 import { EngineViewLink, EngineCameraBridge, currentEditorCamera, applyEngineGizmo, applyEngineModelGizmo } from './engineView';
@@ -680,6 +682,7 @@ const Simulator3D: React.FC<Props> = ({
   // Rendered (the lighting-simulation look) always lights the room from the rig — that is its purpose
   // — at the authored gain, or 1 when the scene had it at 0. See RenderedMode.tsx.
   const renderedLook = displayMode === 'rendered' && !quad;
+  const backdropGizmo = useBackdropGizmo();
   const venueLit = renderedLook || (scene3D.lightIntensity ?? 1) > 0;
   const lightGain = renderedLook ? Math.max(1, scene3D.lightIntensity ?? 1) * RENDERED_LIGHT_GAIN : scene3D.lightIntensity;
 
@@ -1074,8 +1077,13 @@ const Simulator3D: React.FC<Props> = ({
             atlas: envAtlas.file,
             intensity: scene3D.environmentMap?.intensity ?? ENV_MAP_DEFAULTS.intensity,
             rotation: ((scene3D.environmentMap?.rotation ?? ENV_MAP_DEFAULTS.rotation) * Math.PI) / 180,
-            background: scene3D.environmentMap?.background ?? ENV_MAP_DEFAULTS.background,
+            backdrop: scene3D.environmentMap?.backdrop ?? ENV_MAP_DEFAULTS.backdrop,
             blur: scene3D.environmentMap?.blur ?? ENV_MAP_DEFAULTS.blur,
+            groundHeight: scene3D.environmentMap?.groundHeight ?? ENV_MAP_DEFAULTS.groundHeight,
+            groundSize: scene3D.environmentMap?.groundSize ?? ENV_MAP_DEFAULTS.groundSize,
+            groundX: scene3D.environmentMap?.groundX ?? ENV_MAP_DEFAULTS.groundX,
+            groundZ: scene3D.environmentMap?.groundZ ?? ENV_MAP_DEFAULTS.groundZ,
+            lightingDistance: scene3D.environmentMap?.lightingDistance ?? ENV_MAP_DEFAULTS.lightingDistance,
           } : null,
         }} />}
         {/* Press-and-drag the selection itself, with object snaps — after the guard, whose window
@@ -1089,6 +1097,9 @@ const Simulator3D: React.FC<Props> = ({
         {/* RENDERED — the lighting-simulation look (tone curve, bloom, AO, environment, mover shadows).
             One view, WebGPU only: the four-view renderer draws its own passes. */}
         {renderedLook && <RenderedMode quality="high" glow={scene3D.glowStrength ?? 1} env={scene3D.environmentMap} />}
+        {/* P4: the Grounded backdrop's projection centre, dragged (Rendering ▸ Environment ▸ Move centre). */}
+        {renderedLook && backdropGizmo && scene3D.environmentMap?.backdrop === 'grounded' && onSceneConfig && !calibPickMode && !viewFrom &&
+          <BackdropGizmo env={scene3D.environmentMap} onSceneConfig={onSceneConfig} onRecordHistory={onRecordHistory} />}
         {quad && <MultiView orbitEnabled={dragPick == null && !viewFrom} />}
         <FrameController fixtures={fixtures} selectedFixtureIds={gizmoFixtures.map((f) => f.id)} selectedModelId={selectedModelId ?? null} view={shownView} />
         {/* drei's GizmoViewport builds its axis-head sprites through `gl.capabilities.getMaxAnisotropy()`,

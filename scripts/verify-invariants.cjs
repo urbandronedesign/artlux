@@ -9762,6 +9762,42 @@ check(
 );
 
 check(
+  'P4: the HDRI backdrop — one dome in both renderers, its ground the stage floor that catches light and shadows',
+  'Owner 2026-12-01: "like the HDRI Backdrop plugin in Unreal Engine" (plans/engine-p-pbr-hdri.md). Off / Sky / Grounded: ' +
+  'Grounded is a dome of radius Size about (0, camera height, 0) cut flat by the floor, the panorama projected from its ' +
+  'centre — computed per pixel by ONE function (view3d.rs bd_dir) that RenderedMode.tsx repeats in TSL, so the editor ' +
+  'and the engine window show one backdrop. Its ground replaces the stage floor and catches the rig’s light and the ' +
+  'venue’s shadows: the photograph is its ROOM light (env_light returns it — never the environment as well, which ' +
+  'would light it twice: three’s ground material reads no scene.environment) and the albedo it implies is what the ' +
+  'heads light. The floor is marked once (obj flags.w; its ray record GROUND_REC — not a material row, which would read ' +
+  'past the table) and the backdrop is Rendered’s only. test:engine-backdrop measures each.',
+  () => {
+    const problems = [];
+    const V = read('engine/artlux-engine/src/view3d.rs');
+    const RM = read('src/renderer/components/Simulator3D/RenderedMode.tsx');
+    const fnb = (name) => new RegExp(`fn ${name}\\([\\s\\S]*?\\n}\\n`).exec(V)?.[0] ?? '';
+    if (!/let disc = b \* b - \(dot\(oc, oc\) - lights\.bd\.y \* lights\.bd\.y\);/.test(fnb('bd_dir')) || !/if \(p\.y < 0\.0 && d\.y < 0\.0 && o\.y >= 0\.0\) \{ p = o \+ d \* \(-o\.y \/ d\.y\); \}/.test(fnb('bd_dir')))
+      problems.push('the engine’s bd_dir no longer meets the dome’s wall and its flat floor');
+    if (!/const disc = b\.mul\(b\)\.sub\(dot\(oc, oc\)\.sub\(u\.r\.mul\(u\.r\)\)\);/.test(RM) || !/If\(p\.y\.lessThan\(0\)\.and\(D\.y\.lessThan\(0\)\)\.and\(O\.y\.greaterThanEqual\(0\)\)/.test(RM))
+      problems.push('the editor’s backdrop is no longer the engine’s bd_dir');
+    if (!/if \(g_gnd\) \{ return o \+ g_gphoto \* g_occ; \}/.test(fnb('env_light'))) problems.push('the ground’s room light is no longer the photograph (env_light)');
+    if (!/setupEnvironment = \(\) => null/.test(RM) || !/ground\.emissiveNode = photo;/.test(RM)) problems.push('the editor’s ground is lit by the environment as well as showing the photograph (twice)');
+    if (!/s\.backgroundNode = was \?\? null;/.test(RM) || !/floor\.material = was;/.test(RM)) problems.push('leaving the backdrop no longer puts the background / the stage floor back');
+    if (!/if \(obj\.flags\.w > 0\.5 && ground_on\(\)\)/.test(fnb('material')) || !/MAT_FLOOR\[1\], MAT_FLOOR\[0\]\), false, GROUND_REC\); \}/.test(V) || !/\[0\.0, 0\.0, 0\.0, 1\.0\], MAT_FLOOR, &ext_plain\);/.test(V))
+      problems.push('the stage floor is no longer marked as the ground (raster flags.w, ray record GROUND_REC)');
+    if (!/if \(rec\.ext\.x == GROUND_REC\) \{/.test(fnb('hit_mat'))) problems.push('hit_mat would read the ground’s record as a material row (past the table)');
+    if (!/bd_pixel\(pos\.xy, d, e\.rgb\)/.test(V) || !/col = bd_pixel\(pos\.xy, dd, col\)/.test(V)) problems.push('the lighting pass or photo mode no longer shows the backdrop where nothing is drawn');
+    if (!/ev: vec4<f32>, bd: vec4<f32>, bd2: vec4<f32> \};/.test(V) || !/label: Some\("lights"\), size: 160,/.test(V)) problems.push('the lights block lost bd / bd2 (or the buffer is short of them)');
+    if (!/let c = vec3<f32>\(lights\.bd\.z, lights\.bd\.x, lights\.bd\.w\);/.test(fnb('bd_dir')) || !/const c = vec3\(u\.cx, u\.h, u\.cz\);/.test(RM))
+      problems.push('the projection centre is no longer (x, height, z) in both renderers');
+    if (!/ground_albedo\(ph\) \* ground_fade\(i\.w\)/.test(V) || !/\.mul\(fade\);/.test(RM)) problems.push('the lighting distance no longer limits where the ground catches the rig’s light');
+    if (!/let backdrop = if look\.rendered \{ em\.as_ref\(\)\.map_or\(0, \|e\| e\.backdrop\) \} else \{ 0 \};/.test(V)) problems.push('the backdrop is no longer Rendered’s only');
+    if (!/id: 'scene3d\.render-backdrop'/.test(read('src/renderer/help/entries/scene3d.ts'))) problems.push('the Backdrop’s help entry is gone');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
   'P2: a ray’s hit is shaded by its material’s own maps — one bindless table, read by reflections, the bounce and photo mode',
   'Owner 2026-12-01: "full pbr" (plans/engine-p-pbr-hdri.md). A ray hit saw one average colour per mesh: a checkered ' +
   'wall was grey in the mirror. Now a LIT record names a row of the material table (rt.rs ext.x) and the hit samples ' +
@@ -9913,7 +9949,7 @@ check(
     if (!/if \(lights\.pt\.x > 1\.5\) \{ a = pt_acc\[i\] \+ a; \}\s*pt_acc\[i\] = a;\s*return lo\(vec4<f32>\(a\.rgb \/ a\.w, 1\.0\)/.test(V)) problems.push('fs_path no longer shows the running mean of its samples');
     if (!/dlss\.is_some\(\) && !photo\);/.test(V) || !/dlss_mode\.is_some\(\) && !dlss_failed && !photo;/.test(V)) problems.push('a photo frame is upscaled or denoised by DLSS (it must be full size, DLSS off)');
     if (!/reset: mo\.was_reset_frame\(\) \|\| photo_was/.test(V)) problems.push('DLSS’s history is not reset after a photo');
-    if (!/l = l \+ thr \* pt_sky\(d, select\(1\.0, s\.rough, spec\)\); break;/.test(V)) problems.push('a diffuse path that leaves the room reads the sharp environment (slow grain)');
+    if (!/l = l \+ thr \* pt_sky\(select\(d, bd_dir\(o, d\), spec\), select\(1\.0, s\.rough, spec\)\); break;/.test(V)) problems.push('a diffuse path that leaves the room reads the sharp environment (slow grain)');
     if (!/photo = rt_on && key == last_key && still_at\.elapsed\(\)(\.as_secs_f32\(\) >= rp\.photo_delay| >= PHOTO_DELAY)/.test(V)) problems.push('photo mode no longer waits for a still view');
     if (!/fn pt_path[\s\S]{0,200}var rq: ray_query;/.test(V)) problems.push('the path’s ray query is not at function scope (naga’s HLSL writer panics in a loop)');
     return problems.length ? problems.join('; ') : null;
@@ -10000,7 +10036,7 @@ check(
     if (!/if \(lights\.r\.x > 0\.5\) \{ sum = ris_spots\(c, cnt, w, s\); \}/.test(V)) problems.push('fs_light no longer gathers its spots by RIS');
     if (!/est = est \+ pu\[j\] \* \(spot_shadow\(pick\[j\], w, s\.n\) \* wsum \/ pw\[j\]\);/.test(V)) problems.push('a pick is no longer weighted by its probability (Σw / w) — biased');
     if (!/if \(spots\[k\]\.cone\.x < -1\.0\) \{ sum = sum \+ u; continue; \}/.test(V)) problems.push('a light without a shadow is no longer added as is');
-    if (!/\(rt_shadows && ris_on\(\)\) as u32 as f32/.test(V) || !/label: Some\("lights"\), size: (64|80|112|128),/.test(V)) problems.push('lights.r.x is no longer written (or the lights buffer is short of it)');
+    if (!/\(rt_shadows && ris_on\(\)\) as u32 as f32/.test(V) || !/label: Some\("lights"\), size: (64|80|112|128|144|160),/.test(V)) problems.push('lights.r.x is no longer written (or the lights buffer is short of it)');
     return problems.length ? problems.join('; ') : null;
   },
 );
@@ -11298,7 +11334,7 @@ check(
     // V5 split the tail into shade(Mat) / gbuf(Mat) so the instanced housings share them: every opaque fragment —
     // a mesh's (material) or a housing's (house_mat) — is shaded by ONE shade() and packed by ONE gbuf().
     const fn_ = (name) => (v.split(`fn ${name}(`)[1] || '').split('\n}')[0];
-    if (!/lit_surface\(Surf\(m\.base, m\.n, normalize\(cam\.eye\.xyz - w\), m\.metal, m\.rough\), w\)/.test(fn_('shade'))) problems.push('shade() no longer lights a Mat with lit_surface()');
+    if (!/lit_surface\(Surf\(m\.base, m\.n, normalize\(cam\.eye\.xyz - w\), max\(m\.metal, 0\.0\), m\.rough\), w\)/.test(fn_('shade'))) problems.push('shade() no longer lights a Mat with lit_surface()');
     if (!/return shade\(material\(i, front\), i\.w\);/.test(fn_('fs_mesh'))) problems.push('fs_mesh no longer shades material() through shade()');
     if (!/return shade\(house_mat\(i, front\), i\.w\);/.test(fn_('fs_house'))) problems.push('fs_house no longer shades through shade()');
     if (!/@fragment fn fs_gbuf\(i: VOut, @builtin\(front_facing\) front: bool\) -> GBOut \{ return gbuf\(material\(i, front\)\); \}/.test(v)) problems.push('fs_gbuf no longer writes material() through gbuf()');

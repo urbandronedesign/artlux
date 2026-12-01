@@ -372,6 +372,26 @@ export const scene3dHelp: HelpEntry[] = [
     keywords: ['hdri', 'hdr', 'exr', 'environment', 'panorama', 'sky', 'image based lighting', 'ibl', 'poly haven', 'render'],
   },
   {
+    id: 'scene3d.render-backdrop',
+    title: 'Rendering — Backdrop (the HDRI seen)',
+    short: 'Show the HDRI panorama behind the scene — as a sky, or as a dome whose ground the venue stands on.',
+    body: 'Off (the default) keeps the dark stage: the panorama only lights the scene. Sky shows it behind everything, at '
+      + 'infinity, and keeps the stage floor. Grounded works like an HDRI backdrop in a game engine: the panorama is '
+      + 'wrapped on a large dome whose bottom is flattened into the ground, so the venue stands on the photograph\'s '
+      + 'floor — that ground replaces the stage floor, and the rig lights it and the venue shadows it. Camera height: how '
+      + 'high above its ground the panorama was shot (about 1.5–2 m for most libraries) — raise or lower it until the '
+      + 'ground sits flat under the venue instead of stretching. Size: the dome\'s radius in metres — larger makes the '
+      + 'photographed ground reach further before it turns into the walls. Centre X / Z move the point the panorama is '
+      + 'projected from (with Camera height, a game engine’s projection centre) — put it under the venue so its ground '
+      + 'is the least stretched; Move centre in 3D drags it with a handle in the 3D view, the ring round its foot showing '
+      + 'the lighting distance. Lighting distance: how far from the centre (a share of Size) the ground catches the rig’s '
+      + 'light and shadows — beyond it the ground is the bare photograph. Blur softens the backdrop (0 = sharp) without '
+      + 'changing the light. Seen in the Rendered look only — the editor\'s Rendered view and the engine window. Saved '
+      + 'with the show.',
+    group: '3D Scene',
+    keywords: ['hdri', 'backdrop', 'background', 'sky', 'skybox', 'grounded', 'dome', 'ground projection', 'unreal', 'panorama', 'blur', 'render'],
+  },
+  {
     id: 'scene3d.render-photo',
     title: 'Rendering — Photo mode',
     short: 'How far Refine when still refines the picture.',

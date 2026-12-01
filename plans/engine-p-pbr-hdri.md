@@ -108,6 +108,36 @@ in main (portable projects). Browser: `RGBELoader` / `EXRLoader` → `PMREMGener
 **P4 — the backdrop.** "Show as background" + blur (three's `backgroundBlurriness`; the engine reads the atlas at
 the blur's roughness), both engines.
 
+> **P4 re-decided (owner, 2026-12-01): "like the HDRI Backdrop plugin in Unreal Engine".** A three-way choice, both
+> engines: **Off** (default — today's dark stage), **Sky** (the panorama at infinity behind everything, the stage floor
+> kept), **Grounded** (Unreal's HDRI Backdrop / three's `GroundedSkybox`: a dome of radius *Size* whose bottom is
+> flattened into the ground, the panorama projected from a centre at *Projection height* above the floor — models stand
+> on the photo's ground). In Grounded **the ground replaces the stage floor and catches light and shadows**: heads'
+> pools and LED spill add light on it, models and heads shadow it (it darkens). **Blur** for both Sky and Grounded
+> (0 = the sharp photo; more reads the prefiltered atlas at that roughness).
+
+> **P4 done (2026-12-02).** One function, `bd_dir` (view3d.rs), repeated in TSL by RenderedMode.tsx: Sky → the view
+> direction; Grounded → the ray meets the dome (radius Size about C = (Centre X, Camera height, Centre Z)) or its flat
+> floor at p and reads the panorama along p − C — analytic per pixel, no mesh, from the environment's own atlas at the
+> blur's roughness. The engine shows it where nothing is drawn (fs_light / fs_path `bd_pixel`), in a reflection's or a
+> mirrored path's miss; three as `scene.backgroundNode`. The ground: Rendered's stage floor (obj flags.w; its ray record
+> `GROUND_REC`, not a material row) — its ROOM light is the photograph (env_light under `g_gnd`, + the editor's fill),
+> its albedo the photograph ÷ the environment's light on a floor (atlas +Y at roughness 1) for the heads, the projectors
+> and the bounce, × the LIGHTING DISTANCE fade (Unreal's Lighting Distance Factor: the share of Size round the centre).
+> three: a MeshStandardNodeMaterial, colour = that albedo × fade, emission = the photograph, `setupEnvironment` → null
+> (no second environment light). Unreal's Projection Center (owner asked, 2026-12-01: "a param to correct the projection
+> … with a gizmo"): X / Z beside Camera height, dragged by `BackdropGizmo` (TransformControls in the editor's 3D view,
+> throttled writes so both renderers follow the drag, one undo step a gesture; the ring = the lighting distance; a
+> session tool state, services/backdropGizmo.ts). lights 144 → 160 B (bd: h, R, cx, cz; bd2.x lighting distance).
+> `test:engine-backdrop`: Off dark (4.0); Sky blue (101, rgb 96/101/113) with the stage floor unchanged (15.9 / 15.9),
+> the editor's too (71.7 vs 12.9); blur detail 0.26 → 0.05 at mean 101 → 90; Grounded's ground the photo's white floor
+> (196 vs the stage floor's 56) with the dome's wall behind (208); two cameras read the same ground points (Δ ≤ 0.2);
+> a head's pool 195.5 → 242.0 with the slab's shadow left at 197.4; the centre moved 3 m changes the ground (88); a
+> lighting distance short of the pool leaves it unlit (198 vs 195.5). Gizmo dragged by CDP on ArtLux Dev: Centre X 0 →
+> 1.73, the ground moved. Engine suite (29 + hdri + backdrop + takeover): all pass. **Found on the way:** packaging
+> ArtLux Dev does NOT rebuild the engine — `node scripts/build-engine.cjs` (vcvars + NGX_SDK_DIR) first, or the window
+> runs the last engine.
+
 **P5 — the HDRI casts traced shadows.** A luminance CDF of the equirect (marginal + conditional, GPU-built). Realtime:
 the HDRI is split into its bright part (the sun, windows — above a luminance threshold), sampled as one more RIS
 candidate with a shadow ray, and the rest, kept image-based (prefiltered + AO) — stable under DLSS RR. Photo mode:
