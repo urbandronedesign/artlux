@@ -148,7 +148,9 @@ let polling = true;
     await new Promise((res) => execFile('powershell', ['-NoProfile', '-Command',
       "Get-NetUDPEndpoint -ErrorAction SilentlyContinue | ForEach-Object { $p = Get-Process -Id $_.OwningProcess -ErrorAction SilentlyContinue; if ($p) { \"$($_.LocalPort) $($p.ProcessName) $($p.Id)\" } }"],
       { encoding: 'utf8', windowsHide: true }, (err, out) => {
-        if (!err) for (const l of out.split(/\r?\n/)) { const m = /^(\d+) (\S+) (\d+)$/.exec(l.trim()); if (m) { portOwner.set(Number(m[1]), m[2]); if (/artlux-engine/i.test(m[2])) enginePids.add(Number(m[3])); } }
+        // (.+), not (\S+): the dev line's process is "ArtLux Dev" — a space (docs/BRANCHES.md); \S+ left its port
+        // unowned ("pending") and failed A and C on a working app.
+        if (!err) for (const l of out.split(/\r?\n/)) { const m = /^(\d+) (.+) (\d+)$/.exec(l.trim()); if (m) { portOwner.set(Number(m[1]), m[2]); if (/artlux-engine/i.test(m[2])) enginePids.add(Number(m[3])); } }
         res();
       }));
     await sleep(250);
