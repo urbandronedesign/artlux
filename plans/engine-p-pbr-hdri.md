@@ -57,6 +57,26 @@ from the pools, picks a LOD from the ray cone, and builds the normal map's frame
 Fallback if it fails: a fixed-size texture-array atlas (as the mask atlas). Test: a checker wall in a mirror floor —
 the reflection's variance (today ~0: the mean colour).
 
+> **P2 done (2026-12-01).** The device asks for ray queries only WITH bindless textures (TEXTURE_BINDING_ARRAY,
+> non-uniform indexing, PARTIALLY_BOUND) and a fifth bind group: the hits' materials are the lighting pass's GROUP 4 —
+> wgpu refuses a binding array in a layout that has a uniform buffer, and the lights group has three. Group 4: the
+> material table (`rtm_row`, 240 B: base, emission × strength, metal / rough / normal scale / occlusion strength, five
+> map slots, the five KHR_texture_transforms), `binding_array<texture_2d<f32>, 1024>` (RT_TEX_SLOTS; slot 0 white),
+> a repeat sampler. Rebuilt when a venue file loads, every file's textures in path order; a file past the slots gets
+> no rows (its average colours, logged). The instance record grew 32 → 48 B (`ext.x` = row + 1, LIT and DARK).
+> `hit_mat` shades a hit for `rt_reflect`, `rt_bounce` and `pt_path` (one function instead of three copies); the
+> normal map's frame is the triangle's dP/dU, dP/dV through the map's transform, green flipped (GLTFLoader with
+> derivative tangents); a hit's emission is seen in a reflection and along a path, and lights the room under the
+> screens' switch; its occlusion map dims env_light there. `hit_unlit`: a DARK (baked) mesh is reflected with its base
+> map, and still lights nothing. Mip 0 only — the venue's textures have no mips (the raster samples the same), so no
+> ray-cone LOD yet. **P1 bug found and fixed:** the raster normal map's frame was mirrored in X — WebGPU's `dpdy` runs
+> DOWN the frame (calib3d draws bottom-up, so its port was right) and GLTFLoader's green flip was missing: q1 / st1 now
+> negated, `− B · y`. `test:engine-pbr` grew u± / v± (the lean's direction: from +X, u+ 172 → 178 against u− 178 →
+> 172 — P1 had it backwards; green was right by the two errors cancelling) and a mirror floor facing a wall (high-pass
+> energy of its reflection, the plain wall 0.00): base-colour checker 0.32 → 25.9, emissive checker 22.5, normal-map
+> stripes 0.62 (faint as the room-lit wall itself), unlit checker 37.9 (DARK records named no row before). The engine suite (29 + pbr + reflect-haze)
+> on ArtLux Dev: all pass. Cost at 4K: measured in P6.
+
 **P3 — HDRI as the environment (image-based).** `scene3D.environmentMap { path, intensity, rotation, background,
 blur }` (absent = today's studio room, byte-identical). `.hdr` + `.exr` (`image` features `hdr`, `exr`). The engine
 loads the equirect and prefilters it on the GPU INTO THE SAME cube-UV atlas layout `env_sample` reads (GGX

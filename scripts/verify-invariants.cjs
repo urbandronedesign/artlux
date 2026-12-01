@@ -9695,7 +9695,8 @@ check(
     const V = read('engine/artlux-engine/src/view3d.rs');
     const R = read('engine/artlux-engine/src/rt.rs');
     const L = read('engine/artlux-engine/src/lib.rs');
-    if (!/let rec = rt_inst\[h\.instance_custom_data\];/.test(V) || !/let nw = \(no \* h\.world_to_object\)\.xyz;/.test(V)) problems.push('the bounce no longer reads its hit from the instance record and the pools (or turns the normal by the inverse)');
+    // P2: the hit's surface is hit_mat's (its normal still turned by world_to_object).
+    if (!/let rec = rt_inst\[h\.instance_custom_data\];/.test(V) || !/let nw = \(\(rt_vnormal\(i0\) \* w0 \+ rt_vnormal\(i1\) \* b\.x \+ rt_vnormal\(i2\) \* b\.y\) \* w2o\)\.xyz;/.test(V)) problems.push('the bounce no longer reads its hit from the instance record and the pools (or turns the normal by the inverse)');
     if (!/return sum \+ pu \* \(vis \* wsum \* f32\(nl\) \/ \(f32\(m\) \* pw\)\);/.test(V)) problems.push('the bounce’s light pick is no longer weighted Σw·N/(M·w) — biased');
     if (!/if \(lights\.r\.z > 0\.5\) \{ let dist = length\(cam\.eye\.xyz - w\); ind = diff_g \* \(rt_bounce\(w, nrm, dist\)/.test(V)) problems.push('fs_light no longer adds the bounce');
     if (!/self\.tlas\[i\] = Some\(wgpu::TlasInstance::new\(blas, affine\(m\), i as u32 & 0xFF_FFFF, \*mask\)\);/.test(R) || !/queue\.write_buffer\(&self\.inst_buf, 0, &rec\)/.test(R)) problems.push('a TLAS instance’s custom index is no longer its record’s slot');
@@ -9732,6 +9733,45 @@ check(
 );
 
 check(
+  'P2: a ray’s hit is shaded by its material’s own maps — one bindless table, read by reflections, the bounce and photo mode',
+  'Owner 2026-12-01: "full pbr" (plans/engine-p-pbr-hdri.md). A ray hit saw one average colour per mesh: a checkered ' +
+  'wall was grey in the mirror. Now a LIT record names a row of the material table (rt.rs ext.x) and the hit samples ' +
+  'the row’s maps from ONE binding array — a group of its own (wgpu refuses a binding array beside a uniform buffer), ' +
+  'asked of the device WITH ray queries (a hit without it would read an unbound slot). The record, the row and the ' +
+  'shader structs are sized by hand on both sides. The normal map’s frame is dP/dU, dP/dV with GLTFLoader’s green flip ' +
+  '— the raster’s too: its dpdy runs down the frame (P2 found its X lean mirrored). test:engine-pbr measures each.',
+  () => {
+    const problems = [];
+    const V = read('engine/artlux-engine/src/view3d.rs');
+    const R = read('engine/artlux-engine/src/rt.rs');
+    const L = read('engine/artlux-engine/src/lib.rs');
+    if (!/let rt_all = wgpu::Features::EXPERIMENTAL_RAY_QUERY \| bindless;/.test(L) || !/TEXTURE_BINDING_ARRAY[\s\S]{0,200}NON_UNIFORM_INDEXING[\s\S]{0,120}PARTIALLY_BOUND_BINDING_ARRAY/.test(L))
+      problems.push('ray queries are no longer asked for together with bindless textures');
+    if (!/max_bind_groups: 5/.test(L)) problems.push('the device no longer allows the fifth bind group (the hits’ materials)');
+    const ib = /pub const INST_BYTES: u64 = (\d+);/.exec(R);
+    const rs = /struct RtInst \{([^}]*)\}/.exec(V);
+    const vecs = (body) => (body.match(/vec4<[uf]32>/g) || []).length * 16 + [...body.matchAll(/array<vec4<f32>, (\d+)>/g)].reduce((a, m) => a + Number(m[1]) * 16, 0) - [...body.matchAll(/array<vec4<f32>, (\d+)>/g)].length * 16;
+    if (!ib || !rs || Number(ib[1]) !== vecs(rs[1])) problems.push(`rt.rs INST_BYTES (${ib?.[1]}) and the shader’s RtInst (${rs ? vecs(rs[1]) : '?'} bytes) disagree`);
+    const mb = /const RTM_BYTES: usize = (\d+);/.exec(V);
+    const ms = /struct RtMat \{([^}]*)\}/.exec(V);
+    if (!mb || !ms || Number(mb[1]) !== vecs(ms[1])) problems.push(`RTM_BYTES (${mb?.[1]}) and the shader’s RtMat (${ms ? vecs(ms[1]) : '?'} bytes) disagree`);
+    if (!/@group\(4\) @binding\(1\) var rt_tex: binding_array<texture_2d<f32>, (\d+)>/.test(V) || /binding_array<texture_2d<f32>, (\d+)>/.exec(V)?.[1] !== /pub const RT_TEX_SLOTS: u32 = (\d+);/.exec(L)?.[1])
+      problems.push('the shader’s binding array and RT_TEX_SLOTS differ in size');
+    if (!/enable wgpu_ray_query;\\nenable wgpu_binding_array;/.test(V)) problems.push('the lighting module no longer enables binding arrays');
+    if (!/if let Some\(b\) = rtm_bind\.as_ref\(\) \{ pass\.set_bind_group\(4, b, &\[\]\); \}/.test(V)) problems.push('the lighting pass no longer binds the hits’ materials (group 4)');
+    if (!/kind == crate::rt::LIT \|\| kind == crate::rt::DARK \{ rtm_base\.get\(path\)/.test(V)) problems.push('a glTF mesh’s record (lit or unlit) no longer names its material row');
+    const fnb = (name) => new RegExp(`fn ${name}\\([\\s\\S]*?\\n}\\n`).exec(V)?.[0] ?? '';
+    for (const f of ['pt_path', 'rt_reflect']) if (!/hit_unlit\(rec, /.test(fnb(f))) problems.push(`${f} no longer shows an unlit (baked) mesh with its map`);
+    for (const f of ['pt_path', 'rt_reflect', 'rt_bounce']) if (!/hit_mat\(rec, /.test(fnb(f))) problems.push(`${f} no longer shades its hit through hit_mat`);
+    const hm = fnb('hit_mat');
+    if (!/T \* \(mn\.x \* sc\) - B \* \(mn\.y \* sc\)/.test(hm)) problems.push('a hit’s normal map lost GLTFLoader’s green flip');
+    if (!/let q1 = -dpdy\(i\.w\);/.test(V) || !/let st1 = -dpdy\(nuv\);/.test(V) || !/T \* \(mn\.x \* obj\.nm\.x \* sc\) - B \* \(mn\.y \* obj\.nm\.x \* sc\)/.test(V))
+      problems.push('the raster normal map’s frame is mirrored again (dpdy runs down the frame; green is flipped)');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
   'Beams in reflections: a reflected ray crosses the haze — the beams’ light added, a hit dimmed, the room not',
   'Owner 2026-11-30: "fix the beams in reflections". ray_haze integrates the haze along a traced reflection (and photo ' +
   'mode’s specular rays): every light’s crossing weighed by its closed-form ∫1/d² × colour, ONE kept and evaluated in ' +
@@ -9744,7 +9784,7 @@ check(
     const problems = [];
     const V = read('engine/artlux-engine/src/view3d.rs');
     if (!/if \(hit\.kind == RAY_QUERY_INTERSECTION_NONE\) \{ return vec4<f32>\(env \+ ray_haze\(o, d, 1e9\)\.rgb, 1000\.0\); \}/.test(V)) problems.push('a reflection that misses is dimmed by the haze (or gets no beams)');
-    if (!/return vec4<f32>\(haze_over\(env_light\(hs\) \+ bounce_light\(p, hs\), o, d, hit\.t\), hit\.t\);/.test(V)) problems.push('a reflection that hits no longer crosses the haze');
+    if (!/return vec4<f32>\(haze_over\(env_hit \+ bounce_light\(p, hm\.s\) \+ hm\.emis, o, d, hit\.t\), hit\.t\);/.test(V)) problems.push('a reflection that hits no longer crosses the haze');
     if (!/sc = sc \+ u \* \(spot_shadow\(pk, o \+ d \* t, vec3<f32>\(0\.0\)\) \* wsum \/ pw\);/.test(V)) problems.push('the reflections’ beam pick is no longer weighted by its share (biased)');
     if (!/if \(!miss\) \{ thr = thr \* hz\.w; \}/.test(V)) problems.push('photo mode’s specular rays no longer follow the reflections’ haze rule');
     if (!/reflect_haze_on\(\) && rp\.reflect_haze \{ rp\.haze_scatter \* look\.haze \}/.test(V)) problems.push('the Rendering switch (Beams in reflections) no longer turns it off');
@@ -9797,7 +9837,8 @@ check(
     const V = read('engine/artlux-engine/src/view3d.rs');
     if (!/var a = vec4<f32>\(col, f32\(nk\)\);/.test(V) || !/col = e\.rgb \* f32\(nk\) \+ sum;/.test(V)) problems.push('fs_path no longer counts its paths a pixel in the running sum');
     if (!/pt_k as f32, 0\.0\]\)\);/.test(V) || !/const PHOTO_FRAME: Duration/.test(V)) problems.push('photo mode no longer steers its paths a pixel to the frame time');
-    if ((V.match(/let rm = rec_rm\(rec\);/g) || []).length < 3) problems.push('a hit is no longer shaded with its own material in the bounce, the reflections and the paths');
+    // P2: one place shades a hit — hit_mat (rec_rm without a material row), called by the bounce, the reflections, the paths.
+    if (!/fn hit_mat\([\s\S]{0,200}let rm = rec_rm\(rec\);/.test(V) || (V.match(/= hit_mat\(rec, /g) || []).length < 3) problems.push('a hit is no longer shaded with its own material in the bounce, the reflections and the paths');
     if (!/crate::rt::pack_rm\(p\.pbr\[1\], p\.pbr\[0\]\)/.test(V)) problems.push('a venue primitive’s record no longer carries its roughness and metalness');
     return problems.length ? problems.join('; ') : null;
   },
@@ -10017,7 +10058,7 @@ check(
     if (!/RayDesc\(RAY_FLAG_TERMINATE_ON_FIRST_HIT, 1u, 0\.0, d - 0\.3, o, v \/ d\)/.test(V)) problems.push('the shadow ray no longer looks for casters only, stopping short of the light');
     // Every solid mesh casts — a screen and projected content too (the owner: "the beams go through the screens"); glass alone not.
     if (!/let casts = p\.alpha\.0 != 2;/.test(V)) problems.push('a screen or projected content no longer stops the light (rays)');
-    if (!/r\.geom\(d, "@quad", 0, &quad\.0, &quad\.1, 6, &sm, crate::rt::CASTS \| crate::rt::SEEN, if nee \{ crate::rt::SCREEN \} else \{ crate::rt::PICTURE \}, tint, layer(, 0\.0)?(, false)?\);/.test(V)) problems.push('a flat screen no longer stops the light (rays)');
+    if (!/r\.geom\(d, "@quad", 0, &quad\.0, &quad\.1, 6, &sm, crate::rt::CASTS \| crate::rt::SEEN, if nee \{ crate::rt::SCREEN \} else \{ crate::rt::PICTURE \}, tint, layer(, 0\.0)?(, false)?(, 0)?\);/.test(V)) problems.push('a flat screen no longer stops the light (rays)');
     if (/if p\.unlit \|\| inst\.key\.0 >= 0 \|\| inst\.blend \{ continue; \}/.test(V) || !/if inst\.blend \{ continue; \}/.test(V) || !/if let \(ModelKind::Plane \{ \.\. \}, Some\(pg\)\) = \(&m\.kind, planes\.get\(&m\.id\)\)/.test(V)) problems.push('the atlas no longer draws screens and projected content as casters');
     if (!/\(look\.rendered, shadows_on, n > 0, rays_shadow, scene\.as_ref\(\)\)/.test(V)) problems.push('the atlas is drawn while rays shadow');
     // An alpha-MASKED caster keeps the atlas (a shadow ray has no any-hit alpha test yet — test:engine-faces).
@@ -10045,7 +10086,7 @@ check(
     if (!/r\.geom\(d, path, pi, &p\.vb, &p\.ib, p\.n, &world, if casts/.test(V)) problems.push('the TLAS is no longer fed the primitive\'s own draw matrix');
     if (!/r\.geom\(d, \"@quad\", 0, &quad\.0, &quad\.1, 6, &sm, crate::rt::CASTS \| crate::rt::SEEN, if nee/.test(V)) problems.push('the screens are no longer in the TLAS');
     if (!/if let Some\(t\) = gt\.as_mut\(\) \{ t\.begin\(&mut enc\); \}\s*\/\/[^\n]*\n\s*if let Some\(r\) = rtsc\.as_mut\(\) \{ r\.build\(&gpu\.queue, &mut enc\); \}/.test(V) && !/t\.begin\(&mut enc\); \}[\s\S]{0,120}r\.build\(&gpu\.queue, &mut enc\);/.test(V)) problems.push('the TLAS is no longer built at the start of the frame');
-    if (!/if rt \{ format!\("enable wgpu_ray_query;\\n\{CAM_WGSL\}/.test(V)) problems.push('the ray-query module no longer opens with its enable directive');
+    if (!/if rt \{ format!\("enable wgpu_ray_query;\\n(enable wgpu_binding_array;\\n)?\{CAM_WGSL\}/.test(V)) problems.push('the ray-query module no longer opens with its enable directive');
     return problems.length ? problems.join('; ') : null;
   },
 );
@@ -10061,7 +10102,8 @@ check(
     const problems = [];
     const L = read('engine/artlux-engine/src/lib.rs');
     if (!/let beside = std::env::current_exe\(\)\.ok\(\)\.and_then\(\|e\| e\.parent\(\)\.map\(\|d\| d\.join\("dxcompiler\.dll"\)\)\);/.test(L) || !/desc\.backend_options\.dx12\.shader_compiler = dx12_compiler\(\)\.0;/.test(L)) problems.push('the engine no longer takes DXC from beside itself');
-    if (!/wgpu::Features::EXPERIMENTAL_RAY_QUERY & pick\.features\(\)/.test(L)) problems.push('ray queries are asked for whether the adapter offers them or not');
+    // P2: with bindless textures, asked for only where the adapter offers all of them.
+    if (!/let rt = if rt_wanted\(\) && pick\.features\(\)\.contains\(rt_all\)/.test(L)) problems.push('ray queries are asked for whether the adapter offers them or not');
     const P = read('package.json');
     if (!/"from": "engine\/target\/release\/dxcompiler\.dll"/.test(P) || !/"from": "engine\/target\/release\/dxil\.dll"/.test(P)) problems.push('the installer no longer ships DXC beside the engine');
     if (!/for \(const f of \['dxcompiler\.dll', 'dxil\.dll'\]\)/.test(read('scripts/build-engine.cjs'))) problems.push('the engine build no longer copies DXC');

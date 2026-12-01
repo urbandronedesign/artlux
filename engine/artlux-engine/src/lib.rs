@@ -269,6 +269,8 @@ fn new_instance_with(backends: wgpu::Backends, display: Option<Display>) -> wgpu
 
 /// R1-1: hardware ray queries asked of the device (`EXPERIMENTAL_RAY_QUERY` — DXR 1.1 inline rays from WGSL) where the
 /// adapter offers them; `ARTLUX_VIEW3D_RT=0` keeps them off (the raster look, as before).
+/// P2: how many material textures a ray's hit can sample (the binding array's size — naga's HLSL needs it sized).
+pub const RT_TEX_SLOTS: u32 = 1024;
 pub fn rt_wanted() -> bool { std::env::var("ARTLUX_VIEW3D_RT").map_or(true, |v| v != "0") }
 
 /// The engine's one device.
@@ -318,7 +320,15 @@ impl Gpu {
         // D2a-0: GPU timestamps, only when measuring (ARTLUX_ENGINE_STATS=1) — gputime.rs; off, nothing more is asked of the device.
         let timing = if crate::prof::on() { crate::gputime::FEATURES } else { wgpu::Features::empty() };
         // R1-1: ray queries where offered (DXC on DX12) and wanted — an experimental wgpu feature, opted into explicitly.
-        let rt = if rt_wanted() { wgpu::Features::EXPERIMENTAL_RAY_QUERY & pick.features() } else { wgpu::Features::empty() };
+        // P2 (plans/engine-p-pbr-hdri.md): and BINDLESS textures with them — a ray's hit samples its material's own maps
+        // (a binding array indexed per pixel), so tracing is asked for only where both are offered (every DXR GPU on DX12
+        // offers both; where one is missing the view keeps its raster look, as without ray queries) — and a fifth bind
+        // group for them (a binding array may not share a group with a uniform buffer).
+        let bindless = wgpu::Features::TEXTURE_BINDING_ARRAY | wgpu::Features::SAMPLED_TEXTURE_AND_STORAGE_BUFFER_ARRAY_NON_UNIFORM_INDEXING
+            | wgpu::Features::PARTIALLY_BOUND_BINDING_ARRAY;
+        let rt_all = wgpu::Features::EXPERIMENTAL_RAY_QUERY | bindless;
+        let rt = if rt_wanted() && pick.features().contains(rt_all) && pick.limits().max_bind_groups >= 5
+            && pick.limits().max_binding_array_elements_per_shader_stage >= RT_TEX_SLOTS { rt_all } else { wgpu::Features::empty() };
         let wanted = (wgpu::Features::TEXTURE_COMPRESSION_BC | wgpu::Features::TEXTURE_FORMAT_NV12 | wgpu::Features::TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES | timing) & pick.features() | rt;
         let (device, queue) = pollster::block_on(pick.request_device(&wgpu::DeviceDescriptor {
             label: Some("artlux-engine"),
@@ -331,10 +341,13 @@ impl Gpu {
             // each: up to 1 GiB where the adapter allows (wgpu's default binding is 128 MiB, a heavy venue's worth).
             required_limits: if rt.is_empty() { wgpu::Limits::default() } else {
                 let a = pick.limits();
-                // (and three more storage buffers in the lighting pass's fragment stage — wgpu's default allows 8).
+                // (and more storage buffers in the lighting pass's fragment stage — wgpu's default allows 8; P2's materials one more).
                 wgpu::Limits { max_storage_buffer_binding_size: a.max_storage_buffer_binding_size.min(1 << 30).max(wgpu::Limits::default().max_storage_buffer_binding_size),
-                    max_storage_buffers_per_shader_stage: a.max_storage_buffers_per_shader_stage.min(16).max(wgpu::Limits::default().max_storage_buffers_per_shader_stage),
+                    max_storage_buffers_per_shader_stage: a.max_storage_buffers_per_shader_stage.min(24).max(wgpu::Limits::default().max_storage_buffers_per_shader_stage),
                     max_buffer_size: a.max_buffer_size.min(1 << 30).max(wgpu::Limits::default().max_buffer_size),
+                    // P2: the ray hits' material maps — a binding array of RT_TEX_SLOTS textures in group 4.
+                    max_bind_groups: 5,
+                    max_binding_array_elements_per_shader_stage: RT_TEX_SLOTS,
                     ..wgpu::Limits::default().using_minimum_supported_acceleration_structure_values() }
             },
             ..Default::default()

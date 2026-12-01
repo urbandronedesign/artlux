@@ -31,8 +31,9 @@ pub const SEEN: u8 = 2;
 struct Pending { blas: wgpu::Blas, size: wgpu::BlasTriangleGeometrySizeDescriptor, vb: wgpu::Buffer, ib: wgpu::Buffer }
 /// R4-3: a geometry's place in the pools (in vertices and in indices), or NO_POOL.
 pub const NO_POOL: u32 = u32::MAX;
-/// R4-3: an instance record — offsets (vertex, index, kind, 0) as u32, then the average colour (rgb, 0) as f32.
-pub const INST_BYTES: u64 = 32;
+/// R4-3: an instance record — offsets (vertex, index, kind, 0) as u32, then the average colour (rgb, 0) as f32. P2: then
+/// its MATERIAL (u32: its index in view3d's material table + 1, 0 for none — the record's colour alone) and 3 spare.
+pub const INST_BYTES: u64 = 48;
 /// R4-3: the material kinds a record carries — LIT reflects the lights by its colour. R4-3b: PICTURE (a screen, a mesh
 /// wearing content by its UVs) EMITS its picture at the hit's UV — the emission atlas layer is the record's 4th offset,
 /// 0 for none (then its colour alone); PICTURE_MEAN (projected content: its UVs are not the projection) emits its
@@ -62,7 +63,7 @@ pub struct RtScene {
     prims: HashMap<(String, usize), (wgpu::Blas, u32, u32)>,
     pending: Vec<Pending>,
     /// This frame's placements: a BLAS, its world matrix (column-major, the 3D view's), its mask and (R4-3) its record.
-    list: Vec<(wgpu::Blas, [f32; 16], u8, [u32; 4], [f32; 4])>,
+    list: Vec<(wgpu::Blas, [f32; 16], u8, [u32; 4], [f32; 4], u32)>,
     /// How many TLAS slots the last build filled (the rest are cleared).
     used: usize,
     /// R4-3: the pools (vertices: 8 floats each; indices: u32), their capacity and fill in bytes, the device's binding limit.
@@ -149,7 +150,8 @@ impl RtScene {
     #[allow(clippy::too_many_arguments)]
     /// R1-3b: for a LIT placement `layer` may carry its ALPHA MASK — mask_code(atlas layer, cutoff); `masked` builds its BLAS
     /// non-opaque (a geometry is masked or not once and for all: the key is the file's primitive).
-    pub fn geom(&mut self, d: &wgpu::Device, file: &str, index: usize, vb: &wgpu::Buffer, ib: &wgpu::Buffer, n_idx: u32, world: &[f32; 16], mask: u8, kind: u32, albedo: [f32; 3], layer: u32, rm: f32, masked: bool) {
+    /// P2: `mat` — a LIT placement's material (its maps sampled at the hit), view3d's table index + 1; 0 for none.
+    pub fn geom(&mut self, d: &wgpu::Device, file: &str, index: usize, vb: &wgpu::Buffer, ib: &wgpu::Buffer, n_idx: u32, world: &[f32; 16], mask: u8, kind: u32, albedo: [f32; 3], layer: u32, rm: f32, masked: bool, mat: u32) {
         if n_idx < 3 { return; }
         let key = (file.to_string(), index);
         let (blas, vo, io) = match self.prims.get(&key) {
@@ -171,7 +173,7 @@ impl RtScene {
                 (b, vo, io)
             }
         };
-        self.list.push((blas, *world, mask, [vo, io, kind, layer], [albedo[0], albedo[1], albedo[2], rm]));
+        self.list.push((blas, *world, mask, [vo, io, kind, layer], [albedo[0], albedo[1], albedo[2], rm], mat));
     }
 
     /// A venue file is gone: its BLASes go with it.
@@ -183,10 +185,11 @@ impl RtScene {
         for c in self.copies.drain(..) { enc.copy_buffer_to_buffer(&c.src, c.src_at, &c.dst, c.dst_at, c.size); }
         let n = self.list.len().min(MAX_INSTANCES as usize);
         let mut rec: Vec<u8> = Vec::with_capacity(n * INST_BYTES as usize);
-        for (i, (blas, m, mask, off, alb)) in self.list.iter().take(n).enumerate() {
+        for (i, (blas, m, mask, off, alb, mat)) in self.list.iter().take(n).enumerate() {
             self.tlas[i] = Some(wgpu::TlasInstance::new(blas, affine(m), i as u32 & 0xFF_FFFF, *mask));
             for v in off { rec.extend_from_slice(&v.to_le_bytes()); }
             for v in alb { rec.extend_from_slice(&v.to_le_bytes()); }
+            for v in [*mat, 0, 0, 0] { rec.extend_from_slice(&v.to_le_bytes()); }
         }
         if !rec.is_empty() { queue.write_buffer(&self.inst_buf, 0, &rec); }
         for i in n..self.used { self.tlas[i] = None; }

@@ -239,7 +239,9 @@ machine, not the project. If that screen is no longer connected, it opens at its
     right, brighter the closer it is. A mesh wearing content lights the room too; projected content throws its
     picture's average colour. An unlit model with no content (a baked venue) throws nothing.
   - **Glossy surfaces reflect the room.** A shiny surface — a polished floor, metal truss, a glossy set piece — shows
-    what is in front of it: the screens' pictures, lit objects, the heads' bodies. The shinier the material, the
+    what is in front of it: the screens' pictures, lit objects, the heads' bodies. A venue model is reflected with its
+    own textures — a patterned wall shows its pattern in a polished floor, with its relief and its glow — and the light
+    it bounces and the photo below see them too. The shinier the material, the
     sharper the reflection; a satin finish blurs it, and a matte one (roughness from about 0.75 up) keeps only the soft
     room reflection it always had. Rendered's own stage floor is matte, so the reflections show on a venue's own glossy
     materials. The beams in the haze show in the reflections too — a mirror floor shows each beam rising from its
