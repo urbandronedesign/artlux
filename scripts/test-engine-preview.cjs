@@ -54,13 +54,14 @@ function buildProject() {
   return file;
 }
 
-/** CPU seconds of every ArtLux process of THIS run (its scratch profile on the command line) — never the owner's. */
+/** CPU seconds of every ArtLux process of THIS run (its scratch profile on the command line) — never the owner's. By
+ *  the launched exe's own name: the dev line's is "ArtLux Dev.exe" (docs/BRANCHES.md), and "ArtLux.exe" read 0 % there. */
 function appCpu(profile) {
   const ps = path.join(WORK, 'cpu.ps1');
   fs.writeFileSync(ps, `
 $tag = '${profile.split(String.fromCharCode(92)).join('/')}'.ToLower()
 $sum = 0.0
-Get-CimInstance Win32_Process -Filter "Name='ArtLux.exe'" | ForEach-Object {
+Get-CimInstance Win32_Process -Filter "Name='${path.basename(EXE)}'" | ForEach-Object {
   $cl = ("" + $_.CommandLine).Replace([char]92, '/').ToLower()
   if ($cl.Contains($tag)) { $p = Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue; if ($p) { $sum += $p.TotalProcessorTime.TotalSeconds } }
 }
