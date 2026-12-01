@@ -219,6 +219,14 @@ machine, not the project. If that screen is no longer connected, it opens at its
 
   As a guide, with a hundred wide heads in haze on a 4K window: Auto takes about half the time of DLAA, Balanced and
   Performance less again, and Off the longest of all.
+- **A venue model's textures shape the light.** Besides its colour, shine, metal and glow, a model's file can carry a
+  *normal map* (fine relief — brick joints, panel seams, a woven fabric — that catches the light without extra
+  geometry) and an *ambient occlusion map* (darkness baked into its creases and corners). The engine window uses both:
+  the relief catches and loses the heads' light as the surface turns, and the baked darkness dims the soft room light
+  in the creases while a head's own light falls there as it would anyway. A glow set brighter than 1 in the file
+  (Blender's emission strength) and textures the file scales, moves or rotates come through as well. A map the file
+  puts on a **second UV map** (some baked ambient occlusion does) is left out, so a model exported with one UV map
+  shows everything.
 - **On a card that traces rays, the light is traced.** With any Upscaling choice but Off, the engine window follows
   the light further than the editor's view does:
   - **The grain is cleaned.** Soft shadow edges and the darkening where things meet come out smooth (DLSS Ray

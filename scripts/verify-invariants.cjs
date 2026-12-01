@@ -9707,6 +9707,31 @@ check(
 );
 
 check(
+  'P1: a venue material’s normal and occlusion maps, emissive strength and texture transforms reach the engine’s shading',
+  'Owner 2026-12-01: "full pbr" (plans/engine-p-pbr-hdri.md). The engine read all five glTF maps and shaded with three: ' +
+  'the normal and occlusion maps were loaded and never bound. The occlusion map is the INDIRECT light’s only (three’s ' +
+  'aoMap): on the heads it would double the traced shadows. In the deferred frame it rides GB2’s alpha as (1 − occ) / 2, ' +
+  'so 0 — what every other writer leaves — still means unoccluded and > 0.5 still means unlit. A map on TEXCOORD_1 is ' +
+  'left out (the vertex carries TEXCOORD_0): read through the wrong UVs it is noise. test:engine-pbr measures each.',
+  () => {
+    const problems = [];
+    const V = read('engine/artlux-engine/src/view3d.rs');
+    if (!/@group\(1\) @binding\(5\) var aotex[\s\S]*@group\(1\) @binding\(6\) var nmtex/.test(V)) problems.push('the occlusion / normal maps are no longer bound');
+    if (!/obj_bind_pbr\(&inst\.ub, [^;]*map\(2\), map\(1\), map\(3\), map\(4\)\)/.test(V)) problems.push('a glTF mesh no longer binds its occlusion and normal maps');
+    for (const k of ['0u', '1u', '2u', '3u', '4u']) if (!new RegExp(`map_uv\\(${k}, i\\.uv\\)`).test(V)) problems.push(`map ${k} no longer goes through its KHR_texture_transform`);
+    if (!/if \(obj\.nm\.z > 0\.5\) \{[\s\S]{0,600}n = normalize\(T \* /.test(V)) problems.push('the normal map no longer turns the normal');
+    if (!/o\.emis = vec4<f32>\(m\.emis, \(1\.0 - m\.occ\) \* 0\.5\)/.test(V) || !/g_occ = 1\.0 - 2\.0 \* e\.a;/.test(V)) problems.push('the G-buffer’s occlusion packing (GB2 alpha) changed on one side only');
+    const env = /fn env_light\(s: Surf\)[\s\S]*?\n}\n/.exec(V)?.[0] ?? '';
+    if (!/g_occ/.test(env)) problems.push('the occlusion map no longer dims the environment');
+    const spot = /fn one_spot\([\s\S]*?\n}\n/.exec(V)?.[0] ?? '';
+    if (/g_occ/.test(spot)) problems.push('the occlusion map dims a head’s DIRECT light (it is the indirect light’s only)');
+    if (!/if tc != 0 \{ eprintln!/.test(V)) problems.push('a map on another UV set is no longer left out');
+    if (!/mat\.emissive_strength\(\)\.unwrap_or\(1\.0\)/.test(V)) problems.push('KHR_materials_emissive_strength is no longer read');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
   'Beams in reflections: a reflected ray crosses the haze — the beams’ light added, a hit dimmed, the room not',
   'Owner 2026-11-30: "fix the beams in reflections". ray_haze integrates the haze along a traced reflection (and photo ' +
   'mode’s specular rays): every light’s crossing weighed by its closed-form ∫1/d² × colour, ONE kept and evaluated in ' +
@@ -9838,7 +9863,7 @@ check(
     const problems = [];
     const V = read('engine/artlux-engine/src/view3d.rs');
     const D = read('engine/artlux-engine/src/dlss.rs');
-    if (!/o = o \+ radiance \* single \* g_env_spec \+ multi \* cos_irr/.test(V)) problems.push('env_light’s reflection no longer yields to the traced one (it would be counted twice)');
+    if (!/o = o \+ radiance \* single \* g_env_spec \* spec_occ \+ \(multi \* cos_irr/.test(V)) problems.push('env_light’s reflection no longer yields to the traced one (it would be counted twice)');
     if (!/refl = spec_g \* rr\.rgb \* \(1\.0 - t\);\s*g_env_spec = t;/.test(V)) problems.push('the traced reflection and the environment’s are no longer blended by roughness, weighted by the specular albedo');
     if (!/if \(hit\.kind == RAY_QUERY_INTERSECTION_NONE\) \{ return vec4<f32>\(env( \+ ray_haze\(o, d, 1e9\)\.rgb)?, 1000\.0\); \}/.test(V)) problems.push('a reflection ray that misses no longer keeps the prefiltered environment');
     if (!/let hl = normalize\(vec3<f32>\(a \* hh\.x, a \* hh\.y, max\(hh\.z, 0\.0\)\)\);/.test(V)) problems.push('the reflection ray is no longer drawn from the GGX visible normals');
@@ -9859,7 +9884,7 @@ check(
     const problems = [];
     const V = read('engine/artlux-engine/src/view3d.rs');
     if (!/if \(rec\.off\.z == 3u \|\| rec\.off\.z == 4u\) \{ return vec3<f32>\(0\.0\); \}/.test(V)) problems.push('a bounce ray that hits a directly sampled SCREEN brings its light back again (counted twice)');
-    if (!/ind = diff_g \* \(rt_bounce\(w, nrm, dist\) \+ rt_screens\(w, nrm, dist\)\);/.test(V)) problems.push('the screens are no longer sampled directly');
+    if (!/ind = diff_g \* \(rt_bounce\(w, nrm, dist\) \+ rt_screens\(w, nrm, dist\)\) \* g_occ;/.test(V)) problems.push('the screens are no longer sampled directly');
     if (!/return le \* \(cs \* cl \* area \/ d2 \* f32\(ne\) \* 0\.31830988\);/.test(V)) problems.push('the screens’ direct light is no longer Le·cosθ·cosθ′·A/d²·n/π');
     if (!/if nee \{ crate::rt::SCREEN \} else \{ crate::rt::PICTURE \}/.test(V)) problems.push('a screen sampled directly is not marked SCREEN for the bounce');
     if (!/None if p\.unlit => \(crate::rt::DARK, p\.albedo, /.test(V) || !/if \(rec\.off\.z == 3u \|\| rec\.off\.z == 4u\) \{ return vec3<f32>\(0\.0\); \}/.test(V)) problems.push('an unlit mesh without content lights the room (a baked venue would flood it) — DARK carries its colour for reflections only');
@@ -10249,7 +10274,7 @@ check(
     const MB = read('src/renderer/components/Simulator3D/MoverBodies.tsx');
     if (!/ambientLight intensity=\{dim \? 0\.04 : env \? 0\.8 : 0\.35\}/.test(L) || !/hemisphereLight intensity=\{dim \? 0\.06 : env \? 0\.7 : 0\.3\}/.test(L)
       || !/let \(amb, hemi\) = if look\.env \{ \(0\.8f32, 0\.7f32\) \} else \{ \(0\.35, 0\.3\) \};/.test(V)) problems.push('Shaded\'s ambient / hemisphere intensities differ from Lighting.tsx');
-    if (!/return \(vec3<f32>\(lights\.m\.y\) \+ hemi\) \* s\.base \* \(1\.0 - s\.metal\) \* 0\.31830988 \+ spots_in;/.test(V)) problems.push('Shaded is no longer three\'s ambient + hemisphere irradiance × diffuse / π');
+    if (!/return \(vec3<f32>\(lights\.m\.y\) \+ hemi\) \* s\.base \* \(1\.0 - s\.metal\) \* 0\.31830988 \* g_occ \+ spots_in;/.test(V)) problems.push('Shaded is no longer three\'s ambient + hemisphere irradiance × diffuse / π');
     if (/let sky = mix\(0\.18, 0\.42/.test(V)) problems.push('the old studio light is back');
     if (!/env: !!scene3D\.environment,/.test(SIM) || !/env: !!beams\.env,/.test(E)) problems.push('the editor no longer sends its Environment toggle');
     if (!/<color attach="background" args=\{\['#0d0d0d'\]\} \/>/.test(SIM) || !/let bg = 0\.0039546;/.test(V)) problems.push('the background differs (#0d0d0d is 0.0039546 linear)');
@@ -11313,15 +11338,19 @@ check(
     const problems = [];
     const v = raw('engine/artlux-engine/src/view3d.rs');
     const obj = /struct Obj \{([^}]*)\};/.exec(v);
-    const bytes = /const OBJ_BYTES: u64 = (\d+);/.exec(v);
+    const bytes = /const OBJ_BYTES: u64 = (\d+)(?: \+ (\d+))?;/.exec(v);   // P1: '288 + 176' (the map block added)
     if (!obj || !bytes) problems.push('no WGSL Obj struct or no OBJ_BYTES');
     else {
-      const size = (obj[1].match(/mat4x4<f32>/g) || []).length * 64 + (obj[1].match(/vec4<f32>/g) || []).length * 16;
-      if (size !== +bytes[1]) problems.push(`the WGSL Obj is ${size} bytes, OBJ_BYTES says ${bytes[1]}`);
+      // P1: an array<vec4<f32>, N> is N vec4s.
+      const arr = [...obj[1].matchAll(/array<vec4<f32>, (\d+)>/g)].reduce((s, m) => s + +m[1] * 16, 0);
+      const flat = obj[1].replace(/array<vec4<f32>, \d+>/g, '');
+      const size = (flat.match(/mat4x4<f32>/g) || []).length * 64 + (flat.match(/vec4<f32>/g) || []).length * 16 + arr;
+      const want = +bytes[1] + (+bytes[2] || 0);
+      if (size !== want) problems.push(`the WGSL Obj is ${size} bytes, OBJ_BYTES says ${want}`);
     }
     if (!/size: OBJ_BYTES, usage: wgpu::BufferUsages::UNIFORM/.test(v)) problems.push('the object uniform is no longer sized by OBJ_BYTES');
     if (!/pbr: \[pbr\.metallic_factor\(\), pbr\.roughness_factor\(\), em\[0\], em\[1\], em\[2\]\]/.test(v)) problems.push('load_glb no longer reads the metallic / roughness / emissive factors');
-    if (!/o\.albedo = vec4<f32>\(m\.base, m\.metal\); o\.normal = vec4<f32>\(m\.n, m\.rough\); o\.emis = vec4<f32>\(m\.emis, 0\.0\);/.test(v)) problems.push('the G-buffer no longer carries metalness / roughness / emission');
+    if (!/o\.albedo = vec4<f32>\(m\.base, m\.metal\); o\.normal = vec4<f32>\(m\.n, m\.rough\); o\.emis = vec4<f32>\(m\.emis, \(1\.0 - m\.occ\) \* 0\.5\);/.test(v)) problems.push('the G-buffer no longer carries metalness / roughness / emission');
     // Look fixes 2026-11-29: MoverBodies' three parts, each its own MeshStandard (base 0.7 / 0.15, yoke 0.65 / 0.2, head 0.5 / 0.25).
     if (!/let rough = select\(select\(0\.5, 0\.65, k < 1\.5\), 0\.7, k < 0\.5\);\s*let metal = select\(select\(0\.25, 0\.2, k < 1\.5\), 0\.15, k < 0\.5\);/.test(v)) problems.push('the housings are no longer the editor\'s mover bodies (base 0.7 / 0.15, yoke 0.65 / 0.2, head 0.5 / 0.25)');
     if (!/const MAT_FLOOR: \[f32; 6\] = \[0\.0, 0\.8, /.test(v)) problems.push('the stage floor is no longer RenderedMode\'s (roughness 0.8, metalness 0)');

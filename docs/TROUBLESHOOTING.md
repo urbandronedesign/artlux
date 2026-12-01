@@ -40,6 +40,7 @@ Read down the left column until a line matches what is actually in front of you.
 | A shader holds still | [Shaders](SHADERS.md) — it advances with the transport; press play |
 | The engine's 3D window is slow or stutters (a 4K window, a big rig in haze) | [3D scene ▸ The 3D view on its own screen](user-guide/09-3d-scene.md#the-3d-view-on-its-own-screen) — **Upscaling**: Auto, then Balanced or Performance; Off is the slowest, not the fastest |
 | The engine window's soft shadows look grainy, or no light bounces, screens do not light the room, nothing reflects | [3D scene ▸ The 3D view on its own screen](user-guide/09-3d-scene.md#the-3d-view-on-its-own-screen) — all of it needs an RTX card and an Upscaling choice other than Off |
+| A venue model's baked ambient occlusion (or another of its maps) does not show in the engine window | [3D scene ▸ The 3D view on its own screen](user-guide/09-3d-scene.md#the-3d-view-on-its-own-screen) — a map on the model's second UV map is left out: export with one UV map |
 | A strip shows a vague wash where the shader looks good on screen | [`examples/shader/`](../examples/shader/README.md) — a strip samples one line across the picture |
 | Projected blobs are mirrored or rotated | [Tracking ▸ Tips & troubleshooting](user-guide/13-tracking.md#tips--troubleshooting) — Flip H / Flip V / Rotate on the content |
 | A projected edge does not match the physical one | [Calibration](user-guide/10-calibration.md), or corner-pin in [Projector outputs](user-guide/08-projector-outputs.md) |

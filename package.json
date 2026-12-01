@@ -119,6 +119,7 @@
     "test:engine-render": "node scripts/test-engine-render.cjs",
     "test:engine-leaves": "node scripts/test-engine-leaves.cjs",
     "test:engine-reflect-haze": "node scripts/test-engine-reflect-haze.cjs",
+    "test:engine-pbr": "node scripts/test-engine-pbr.cjs",
     "test:engine-dlss": "node scripts/test-engine-dlss.cjs",
     "test:engine-beam-shape": "node scripts/test-engine-beam-shape.cjs",
     "gen:gobos": "node scripts/gen-gobos.cjs",

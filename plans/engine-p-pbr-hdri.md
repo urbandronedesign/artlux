@@ -1,0 +1,79 @@
+# P — full PBR and HDRI environments (native engine + browser renderer)
+
+Owner, 2026-12-01: *"i want full pbr and hdri environment support"*. Branch `feat/e0-engine`.
+
+## Decisions (owner, 2026-12-01)
+
+| Question | Decision |
+|---|---|
+| How far "full PBR" goes | **glTF core everywhere**: normal + occlusion maps in the raster view, and every map at ray hits (reflections, bounce, photo mode); plus the cheap common extensions `KHR_materials_emissive_strength` and `KHR_texture_transform`. Clearcoat / transmission / sheen / specular are NOT in scope. |
+| An HDRI's sun | **Traced shadows**: the HDRI is importance-sampled like a light on RT GPUs, so its sun and bright windows cast ray-traced shadows; photo mode converges without fireflies. The rasterised fallback stays image-based. |
+| HDRI as the backdrop | **A switch, off by default** (a stage is usually indoors), with a blur amount. |
+| The browser renderer | **Both engines**: one project setting drives three.js too (editor Rendered view, macOS / Linux). |
+
+## Where it starts (measured in the source, 2026-12-01)
+
+- `view3d.rs` reads all five glTF maps per material (`CpuPrim.maps`: base, emissive, metallic-roughness, occlusion,
+  normal) but binds three: base (`tex`), MR (`mrtex`), emissive (`emtex`). **Normal and occlusion are loaded and
+  never used.** The vertex is 8 floats (pos, normal, uv) — no tangents.
+- Ray hits (`rt_inst` records) carry one albedo + packed rough/metal per instance (`PICTURE_MEAN` for a picture):
+  reflections, bounce and photo mode see flat colours.
+- The environment is three's RoomEnvironment, prefiltered by three on the build machine (`scripts/gen-room-env.cjs`)
+  into a 768 × 1024 cube-UV atlas (`assets/room-env.png`); `env_sample(dir, rough)` reads it everywhere (raster IBL,
+  reflections' misses, bounce misses, `pt_sky`). Intensity is `scene3D.render.envIntensity` (0.08).
+- The browser renderer (`RenderedMode.tsx`) does full glTF PBR already (three's MeshStandardMaterial) and lights it
+  with `PMREMGenerator.fromScene(new RoomEnvironment(), 0.04)`.
+
+## Steps
+
+**P1 — normal + occlusion maps, emissive strength, texture transform (raster).** Bind the normal and occlusion maps
+in group 1; the normal map's frame from screen derivatives (three's no-tangent path — `calib3d.rs` already ports it);
+occlusion multiplies the INDIRECT light only (env diffuse + specular, as three's aoMap), never the heads. Forward,
+deferred G-buffer and glass all take it. `gltf` features `KHR_materials_emissive_strength`, `KHR_texture_transform`.
+Test: a generated glTF wall with a bump normal map under a grazing head (lit variance up; flat without the map); an
+occlusion map darkens the env term only.
+
+> **P1 done (2026-12-01).** Group 1 binds the occlusion (5) and normal (6) maps; `Obj` grew a map block (`nm`: normal
+> scale, occlusion strength, has-normal, has-occlusion; `xf`: five 2 × 3 UV transforms) — `OBJ_BYTES` 288 + 176. The
+> normal map's frame is three's derivative one (`calib3d.rs`'s port), × faceDirection. Occlusion is `g_occ`: env_light's
+> diffuse and fill × occ, its reflection × three's `computeSpecularOcclusion` (exactly 1 with no map), the bounce × occ;
+> never a head. Deferred: GB2's alpha = (1 − occ) / 2, so every other writer's 0 still reads "unoccluded" and > 0.5
+> still "unlit". KHR_texture_transform in THREE's order (rotate, scale, offset — the browser renderer draws the same
+> project); the normal / occlusion slots read it from the raw extension JSON (gltf 1.4 types it on plain `Info` only). A
+> map on TEXCOORD_1 is left out with a log line. `test:engine-pbr` (before → after): normal-map ripple 0.10 → 4.23
+> (flat tile 0.10); the transform moves the stripes from 4 to 8 cycles a metre (2.93 / 0.18 → 0.22 / 2.92); occlusion,
+> env-lit, the occluded half 214 → 43.5 (unoccluded 214); head-lit 159 vs 163; emissive strength 5 vs 1: 137 → 205.
+> **Spike for P2 passed**: naga writes HLSL for a SIZED `binding_array<texture_2d<f32>, N>` (an unsized one hits an
+> `unreachable!` in the HLSL writer) beside ray queries; the RTX 5090's DX12 adapter offers TEXTURE_BINDING_ARRAY,
+> non-uniform indexing and PARTIALLY_BOUND (≈ 1 M elements). Kept as `bindless_beside_ray_queries_writes_hlsl`.
+> The engine suite (29 + pbr + reflect-haze) on a packaged ArtLux Dev with the P1 engine: all pass. RIS failed once in
+> the suite (its first run captured an unsettled frame: lit 34.4, grain 6.64) and passed alone (114.0 vs 113.7, |Δ| 0.10);
+> test:engine-preview read 0 % CPU on ArtLux Dev (it summed processes named `ArtLux.exe`) — now by the launched exe's name.
+
+**P2 — every map at a ray hit.** Material textures as a bindless `binding_array<texture_2d<f32>>` (wgpu
+`TEXTURE_BINDING_ARRAY` + non-uniform indexing, DX12), indices in the instance record; the hit interpolates the UV
+from the pools, picks a LOD from the ray cone, and builds the normal map's frame from the triangle's dP/dUV. Feeds
+`rt_reflect`, `bounce_light`'s hit, `pt_path`. **Spike first**: naga's HLSL for a binding array beside ray queries.
+Fallback if it fails: a fixed-size texture-array atlas (as the mask atlas). Test: a checker wall in a mirror floor —
+the reflection's variance (today ~0: the mean colour).
+
+**P3 — HDRI as the environment (image-based).** `scene3D.environmentMap { path, intensity, rotation, background,
+blur }` (absent = today's studio room, byte-identical). `.hdr` + `.exr` (`image` features `hdr`, `exr`). The engine
+loads the equirect and prefilters it on the GPU INTO THE SAME cube-UV atlas layout `env_sample` reads (GGX
+importance-sampled per level, three's roughness ↔ mip map), so every reader changes nothing. Asset path translation
+in main (portable projects). Browser: `RGBELoader` / `EXRLoader` → `PMREMGenerator.fromEquirectangular` →
+`scene.environment` + `environmentRotation`. UI under Rendering ▸ Environment. Docs.
+
+**P4 — the backdrop.** "Show as background" + blur (three's `backgroundBlurriness`; the engine reads the atlas at
+the blur's roughness), both engines.
+
+**P5 — the HDRI casts traced shadows.** A luminance CDF of the equirect (marginal + conditional, GPU-built). Realtime:
+the HDRI is split into its bright part (the sun, windows — above a luminance threshold), sampled as one more RIS
+candidate with a shadow ray, and the rest, kept image-based (prefiltered + AO) — stable under DLSS RR. Photo mode:
+full env importance sampling with MIS against the BRDF. Test: a generated sun HDRI — a box's shadow falls opposite the
+sun; photo mode's grain against BRDF-only sampling.
+
+**P6 — measured and defaulted; docs.** Cost at 4K with the heavy venue; troubleshooting rows.
+
+Each step ships its usage docs (09-3d-scene.md, help entries) in the same commit and is committed + pushed when
+verified (owner's engine-plan rule).
