@@ -266,6 +266,13 @@ traced per pixel and resolved over frames (`ARTLUX_VIEW3D_BEAMS_PX=0`: back in t
 points of the lens (`ARTLUX_VIEW3D_SOFT=0`: hard); AO is traced (`ARTLUX_VIEW3D_RTAO=0`: screen-space; `…_AO_ONLY=1`
 shows either). `cargo test -p artlux-engine shader_tests` puts every 3D-view shader through naga's HLSL writer (a type
 it cannot name panics the view at pipeline creation). `node scripts/test-engine-beam-shape.cjs --packaged <exe>`.
+Gaussian splats (G0, `splat.rs`, plans/engine-g-gaussian-splats.md — a spike: no project model yet, G1/G2 add one):
+`ARTLUX_VIEW3D_SPLAT=<file.ply|file.splat>` draws a splat scene unlit in the deferred Rendered look's forward pass (depth-
+tested against the meshes, before the glass; not in Shaded yet); `ARTLUX_VIEW3D_SPLAT_FLIP=1` turns COLMAP axes Y-up,
+`ARTLUX_VIEW3D_SPLAT_AT=x,y,z[,scale]` places it, `ARTLUX_VIEW3D_SPLAT_KEYS=16` sorts on 16-bit log-depth keys (half
+the sort, a few order flips). The engine logs `view3d splats — N drawn`; the GPU stats line gains `gpu.splat.sort`.
+`artlux-engine --splat-bench <file|synth:N> [--size WxH] [--keybits 16] [--png out.png]` times project / sort / draw
+headless and checks the sort (in order, stable, a permutation). `node scripts/test-engine-splats.cjs --packaged <exe>`.
 
 **The editor's film preview from the engine** (engine `preview.rs`, main `enginePreview.ts`, the SDK's
 `createEnginePreviews` used by `plugins/hap` and `plugins/mp4`; protocol in preview.rs): while the engine owns the wire (or

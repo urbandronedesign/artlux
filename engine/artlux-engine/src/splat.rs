@@ -1,0 +1,845 @@
+//! G0 (plans/engine-g-gaussian-splats.md) — GAUSSIAN SPLATS: the reader, the GPU projection, the GPU sort, the draw.
+//!
+//! A splat scene is millions of small 3D Gaussians (position, rotation, scale, opacity, colour), drawn as screen-space
+//! ellipses blended in depth order. Three things make that cost what it costs, and this module holds all three:
+//!   1. PROJECT (compute, one thread per splat): the 3D covariance R·S·Sᵀ·Rᵀ (made once on the CPU) seen through the
+//!      camera — EWA: Σ₂ = J·W·Σ·Wᵀ·Jᵀ, J the perspective's Jacobian at the splat — and its two eigen-axes at 3σ give the
+//!      quad. Each splat writes a depth KEY (culled = all ones, so it sorts last) and its own index as the VALUE, and the
+//!      visible ones are counted straight into the draw's indirect arguments.
+//!   2. SORT (compute): a stable LSD radix sort of the keys, 4 bits a pass — count (a 16-bin histogram per 1 024-key
+//!      block), scan (those counts, bin-major, exclusive: two levels), scatter (each key's rank among its block's
+//!      same-digit keys from a workgroup scan, so the order of equal keys is kept). 32-bit float keys take 8 passes;
+//!      `KeyBits::Sixteen` quantises the LOG of the depth to 16 bits over 0.05–5 000 (a 0.018 % step) and takes 4. Every splat is sorted, culled
+//!      or not (they sort last): the cost is the splat count's, which G3's LOD cut bounds — never the screen's.
+//!   3. DRAW: one instanced quad per visible splat, FAR TO NEAR (the keys are inverted depth), the Gaussian evaluated per
+//!      fragment, premultiplied over what is there. No depth write.
+//!
+//! G0 is the spike that measures it (`--splat-bench`, main.rs): what G2 puts into the 3D view, and the numbers that set
+//! G3's splat budget. Readers here: the 3DGS reference `.ply` (binary, the trainer's own properties) and antimatter15's
+//! `.splat` (32 bytes a splat); G1 adds the rest (compressed ply, SOG, SPZ, KHR glb, LCC, RAD).
+
+/// The zeroth spherical-harmonic band's constant: a 3DGS `.ply`'s colour is 0.5 + SH_C0 · f_dc.
+const SH_C0: f32 = 0.282_094_8;
+
+/// A splat scene on the CPU. Colours are display (sRGB) values 0–1 — what the capture was trained against.
+#[derive(Default, Clone)]
+pub struct Splats {
+    pub pos: Vec<[f32; 3]>,
+    /// Unit quaternions, (w, x, y, z).
+    pub rot: Vec<[f32; 4]>,
+    /// Linear standard deviations along the splat's own axes (metres, in the file's units).
+    pub scale: Vec<[f32; 3]>,
+    pub opacity: Vec<f32>,
+    pub color: Vec<[f32; 3]>,
+}
+
+impl Splats {
+    pub fn len(&self) -> usize { self.pos.len() }
+    pub fn is_empty(&self) -> bool { self.pos.is_empty() }
+    fn with_capacity(n: usize) -> Splats {
+        Splats { pos: Vec::with_capacity(n), rot: Vec::with_capacity(n), scale: Vec::with_capacity(n), opacity: Vec::with_capacity(n), color: Vec::with_capacity(n) }
+    }
+    /// Scaled by `k` about the origin, then moved by `at`.
+    pub fn place(&mut self, at: [f32; 3], k: f32) {
+        for p in &mut self.pos { for i in 0..3 { p[i] = p[i] * k + at[i]; } }
+        for sc in &mut self.scale { for v in sc.iter_mut() { *v *= k; } }
+    }
+    /// Turned 180° about X: a capture in COLMAP / OpenCV axes (Y down, Z forward) made Y-up.
+    pub fn flip_x180(&mut self) {
+        for p in &mut self.pos { p[1] = -p[1]; p[2] = -p[2]; }
+        // q' = (0, 1, 0, 0) ⊗ q
+        for q in &mut self.rot { let [w, x, y, z] = *q; *q = [-x, w, -z, y]; }
+    }
+}
+
+fn norm_q(q: [f32; 4]) -> [f32; 4] {
+    let l = (q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]).sqrt();
+    if l < 1e-12 { [1.0, 0.0, 0.0, 0.0] } else { q.map(|v| v / l) }
+}
+
+/// The file at `path`, by its extension.
+pub fn read(path: &str) -> Result<Splats, String> {
+    let bytes = std::fs::read(path).map_err(|e| format!("{path}: {e}"))?;
+    let lower = path.to_ascii_lowercase();
+    if lower.ends_with(".splat") { read_splat(&bytes) } else if lower.ends_with(".ply") { read_ply(&bytes) } else { Err(format!("{path}: G0 reads .ply and .splat")) }
+}
+
+/// antimatter15's `.splat`: per splat position f32×3, scale f32×3 (linear), RGBA u8 (A = opacity), rotation u8×4
+/// ((q·128)+128, w x y z).
+pub fn read_splat(b: &[u8]) -> Result<Splats, String> {
+    if b.len() % 32 != 0 { return Err(format!("a .splat file is whole 32-byte splats ({} bytes)", b.len())); }
+    let n = b.len() / 32;
+    let f = |o: usize| f32::from_le_bytes([b[o], b[o + 1], b[o + 2], b[o + 3]]);
+    let mut s = Splats::with_capacity(n);
+    for i in 0..n {
+        let o = i * 32;
+        s.pos.push([f(o), f(o + 4), f(o + 8)]);
+        s.scale.push([f(o + 12), f(o + 16), f(o + 20)]);
+        s.color.push([b[o + 24] as f32 / 255.0, b[o + 25] as f32 / 255.0, b[o + 26] as f32 / 255.0]);
+        s.opacity.push(b[o + 27] as f32 / 255.0);
+        s.rot.push(norm_q([0, 1, 2, 3].map(|k| (b[o + 28 + k] as f32 - 128.0) / 128.0)));
+    }
+    Ok(s)
+}
+
+/// A binary little-endian `.ply` with the 3DGS trainer's vertex properties: x y z, f_dc_0..2 (or red green blue),
+/// opacity (a logit), scale_0..2 (logs), rot_0..3 (w x y z). Other properties (normals, f_rest_*) are skipped.
+pub fn read_ply(b: &[u8]) -> Result<Splats, String> {
+    const END: &[u8] = b"end_header";
+    let he = b.windows(END.len()).position(|w| w == END).ok_or("not a ply (no end_header)")?;
+    let mut body = he + END.len();
+    while body < b.len() && b[body] != b'\n' { body += 1; }
+    body += 1;
+    let header = std::str::from_utf8(&b[..he]).map_err(|_| "ply header is not text")?;
+    let size = |t: &str| -> Option<usize> { Some(match t { "char" | "uchar" | "int8" | "uint8" => 1, "short" | "ushort" | "int16" | "uint16" => 2,
+        "int" | "uint" | "float" | "int32" | "uint32" | "float32" => 4, "double" | "float64" => 8, _ => return None }) };
+    // (name, count, [(property, type)])
+    let mut elems: Vec<(String, usize, Vec<(String, String)>)> = Vec::new();
+    let mut binary_le = false;
+    for line in header.lines() {
+        let w: Vec<&str> = line.split_whitespace().collect();
+        match w.as_slice() {
+            ["format", "binary_little_endian", ..] => binary_le = true,
+            ["format", f, ..] => return Err(format!("ply format {f} (G0 reads binary_little_endian)")),
+            ["element", name, n] => elems.push((name.to_string(), n.parse().map_err(|_| "bad element count")?, Vec::new())),
+            ["property", "list", ..] => match elems.last() {
+                Some((name, ..)) => return Err(format!("ply element '{name}' has a list property")),
+                None => return Err("ply property before any element".into()),
+            },
+            ["property", t, name] => elems.last_mut().ok_or("ply property before any element")?.2.push((name.to_string(), t.to_string())),
+            _ => {}
+        }
+    }
+    if !binary_le { return Err("ply without a format line".into()); }
+    let mut off = body;
+    let mut vert = None;
+    for (name, n, props) in &elems {
+        let stride: usize = props.iter().map(|(_, t)| size(t).ok_or(format!("ply type {t}"))).sum::<Result<usize, String>>()?;
+        if name == "vertex" { vert = Some((off, *n, stride, props)); break; }
+        off += n * stride;
+    }
+    let (start, n, stride, props) = vert.ok_or("ply without a vertex element")?;
+    if props.iter().any(|(p, _)| p == "packed_position") { return Err("a compressed ply (SuperSplat) — G1 reads it".into()); }
+    if start + n * stride > b.len() { return Err("ply shorter than its header says".into()); }
+    let field = |want: &str| -> Option<(usize, &str)> {
+        let mut o = 0;
+        for (p, t) in props.iter() { if p == want { return Some((o, t.as_str())); } o += size(t).unwrap_or(0); }
+        None
+    };
+    let rd = |at: usize, t: &str| -> f32 {
+        let s = &b[at..];
+        match t {
+            "float" | "float32" => f32::from_le_bytes([s[0], s[1], s[2], s[3]]),
+            "double" | "float64" => f64::from_le_bytes([s[0], s[1], s[2], s[3], s[4], s[5], s[6], s[7]]) as f32,
+            "uchar" | "uint8" => s[0] as f32, "char" | "int8" => s[0] as i8 as f32,
+            "ushort" | "uint16" => u16::from_le_bytes([s[0], s[1]]) as f32, "short" | "int16" => i16::from_le_bytes([s[0], s[1]]) as f32,
+            "uint" | "uint32" => u32::from_le_bytes([s[0], s[1], s[2], s[3]]) as f32, _ => i32::from_le_bytes([s[0], s[1], s[2], s[3]]) as f32,
+        }
+    };
+    let need = |k: &str| field(k).ok_or(format!("ply vertex has no '{k}'"));
+    let (px, py, pz) = (need("x")?, need("y")?, need("z")?);
+    // A splat file; a plain coloured point cloud (red green blue, no Gaussians) is not one.
+    let (s0, s1, s2) = (need("scale_0")?, need("scale_1")?, need("scale_2")?);
+    let (r0, r1, r2, r3) = (need("rot_0")?, need("rot_1")?, need("rot_2")?, need("rot_3")?);
+    let op = need("opacity")?;
+    let dc = match (field("f_dc_0"), field("f_dc_1"), field("f_dc_2")) {
+        (Some(a), Some(b), Some(c)) => Some([a, b, c]),
+        _ => None,
+    };
+    let rgb = [field("red"), field("green"), field("blue")];
+    if dc.is_none() && rgb.iter().any(|c| c.is_none()) { return Err("ply vertex has neither f_dc_0..2 nor red green blue".into()); }
+    let mut s = Splats::with_capacity(n);
+    for i in 0..n {
+        let v = start + i * stride;
+        let g = |(o, t): (usize, &str)| rd(v + o, t);
+        s.pos.push([g(px), g(py), g(pz)]);
+        s.scale.push([g(s0).exp(), g(s1).exp(), g(s2).exp()]);
+        s.rot.push(norm_q([g(r0), g(r1), g(r2), g(r3)]));
+        s.opacity.push(1.0 / (1.0 + (-g(op)).exp()));
+        s.color.push(match dc {
+            Some(d) => d.map(|c| (0.5 + SH_C0 * g(c)).clamp(0.0, 1.0)),
+            None => rgb.map(|c| (g(c.unwrap()) / 255.0).clamp(0.0, 1.0)),
+        });
+    }
+    Ok(s)
+}
+
+/// A synthetic VENUE of `n` splats — floor, three walls, eight columns, 2 % floaters — laid out as a trained capture
+/// is (thin splats on surfaces, blobs in the air), for measuring without a licensed capture. Y-up, metres.
+pub fn synth(n: usize) -> Splats {
+    let mut rng = 0x9E37_79B9_7F4A_7C15u64;
+    let mut rnd = move || { rng ^= rng << 13; rng ^= rng >> 7; rng ^= rng << 17; (rng >> 40) as f32 / (1u64 << 24) as f32 };
+    let mut s = Splats::with_capacity(n);
+    let h = std::f32::consts::FRAC_1_SQRT_2;
+    // (area, share) per surface; the floor 40 × 30, walls 10 high, columns r 0.5 × 8 high.
+    let surfaces: [(f32, f32); 5] = [(1200.0, 0.45), (400.0, 0.18), (300.0, 0.12), (300.0, 0.12), (8.0 * std::f32::consts::TAU * 0.5 * 8.0, 0.11)];
+    let checker = |a: f32, b: f32, base: [f32; 3]| { let c = ((a.floor() + b.floor()) as i64).rem_euclid(2) == 0; base.map(|v| if c { v } else { v * 0.55 }) };
+    let push = |s: &mut Splats, p: [f32; 3], q: [f32; 4], sc: [f32; 3], o: f32, c: [f32; 3]| { s.pos.push(p); s.rot.push(q); s.scale.push(sc); s.opacity.push(o); s.color.push(c); };
+    let mut made = 0usize;
+    for (k, &(area, share)) in surfaces.iter().enumerate() {
+        let m = (n as f32 * share) as usize;
+        let sp = (area / m.max(1) as f32).sqrt();
+        let sc = [sp * 0.7, sp * 0.7, sp * 0.06];
+        for _ in 0..m {
+            let (u, v) = (rnd(), rnd());
+            match k {
+                0 => { let p = [u * 40.0 - 20.0, 0.0, v * 30.0 - 15.0]; push(&mut s, p, [h, -h, 0.0, 0.0], sc, 0.95, checker(p[0], p[2], [0.35, 0.33, 0.30])); }
+                1 => { let p = [u * 40.0 - 20.0, v * 10.0, -15.0]; push(&mut s, p, [1.0, 0.0, 0.0, 0.0], sc, 0.95, checker(p[0], p[1], [0.55, 0.20, 0.18])); }
+                2 => { let p = [-20.0, v * 10.0, u * 30.0 - 15.0]; push(&mut s, p, [h, 0.0, h, 0.0], sc, 0.95, checker(p[2], p[1], [0.20, 0.30, 0.55])); }
+                3 => { let p = [20.0, v * 10.0, u * 30.0 - 15.0]; push(&mut s, p, [h, 0.0, -h, 0.0], sc, 0.95, checker(p[2], p[1], [0.25, 0.50, 0.25])); }
+                _ => {
+                    let col = (rnd() * 8.0) as usize % 8;
+                    let (cx, cz) = (-14.0 + 4.0 * col as f32, -6.0);
+                    let phi = u * std::f32::consts::TAU;
+                    let p = [cx + 0.5 * phi.sin(), v * 8.0, cz + 0.5 * phi.cos()];
+                    push(&mut s, p, [(phi * 0.5).cos(), 0.0, (phi * 0.5).sin(), 0.0], sc, 0.95, checker(phi * 2.0, p[1] * 2.0, [0.80, 0.78, 0.70]));
+                }
+            }
+            made += 1;
+        }
+    }
+    while made < n {
+        let p = [rnd() * 40.0 - 20.0, rnd() * 10.0, rnd() * 30.0 - 15.0];
+        let r = 0.02 + 0.06 * rnd();
+        let q = norm_q([rnd() - 0.5, rnd() - 0.5, rnd() - 0.5, rnd() - 0.5]);
+        push(&mut s, p, q, [r, r * (0.3 + rnd()), r * 0.5], 0.1 + 0.3 * rnd(), [0.6 + 0.3 * rnd(), 0.6, 0.55]);
+        made += 1;
+    }
+    s
+}
+
+/// The 3D covariance Σ = R·S·Sᵀ·Rᵀ, upper triangle (xx, xy, xz, yy, yz, zz).
+pub fn covariance(q: [f32; 4], s: [f32; 3]) -> [f32; 6] {
+    let [w, x, y, z] = q;
+    let r = [
+        [1.0 - 2.0 * (y * y + z * z), 2.0 * (x * y - w * z), 2.0 * (x * z + w * y)],
+        [2.0 * (x * y + w * z), 1.0 - 2.0 * (x * x + z * z), 2.0 * (y * z - w * x)],
+        [2.0 * (x * z - w * y), 2.0 * (y * z + w * x), 1.0 - 2.0 * (x * x + y * y)],
+    ];
+    let m = |i: usize, j: usize| r[i][j] * s[j];
+    let c = |i: usize, j: usize| (0..3).map(|k| m(i, k) * m(j, k)).sum::<f32>();
+    [c(0, 0), c(0, 1), c(0, 2), c(1, 1), c(1, 2), c(2, 2)]
+}
+
+/// Bytes per GPU splat: position + opacity, the covariance's six, the colour (RGBA8, sRGB, A = opacity), a pad.
+pub const SPLAT_BYTES: u64 = 48;
+/// Bytes per projected splat (the draw's input).
+const PROJ_BYTES: u64 = 48;
+
+/// The GPU form of `s` (SPLAT_BYTES each).
+pub fn pack(s: &Splats) -> Vec<u8> {
+    let mut out = Vec::with_capacity(s.len() * SPLAT_BYTES as usize);
+    for i in 0..s.len() {
+        let c = covariance(s.rot[i], s.scale[i]);
+        let p = s.pos[i];
+        let rgba = u32::from_le_bytes([0, 1, 2].map(|k| (s.color[i][k] * 255.0).round().clamp(0.0, 255.0) as u8).into_iter()
+            .chain([(s.opacity[i] * 255.0).round().clamp(0.0, 255.0) as u8]).collect::<Vec<u8>>().try_into().unwrap());
+        for v in [p[0], p[1], p[2], s.opacity[i], c[0], c[1], c[2], c[3], c[4], c[5]] { out.extend_from_slice(&v.to_le_bytes()); }
+        out.extend_from_slice(&rgba.to_le_bytes());
+        out.extend_from_slice(&0u32.to_le_bytes());
+    }
+    out
+}
+
+/// How many bits of depth the sort orders by.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum KeyBits {
+    /// The view depth's own float bits (8 passes).
+    ThirtyTwo,
+    /// The log of the depth over 0.05–5 000 in 16 bits — a 0.018 % step (4 passes).
+    Sixteen,
+}
+impl KeyBits { fn passes(self) -> u32 { match self { KeyBits::ThirtyTwo => 8, KeyBits::Sixteen => 4 } } }
+
+const PROJECT_WGSL: &str = r#"
+struct Splat { p: vec4<f32>, c0: vec4<f32>, c1: vec2<f32>, col: u32, pad: u32 };
+struct Proj { ndc: vec4<f32>, ax: vec4<f32>, col: u32, p0: u32, p1: u32, p2: u32 };
+struct U { view: mat4x4<f32>, proj: mat4x4<f32>, vp: vec4<f32>, misc: vec4<u32> };
+@group(0) @binding(0) var<uniform> u: U;
+@group(0) @binding(1) var<storage, read> splats: array<Splat>;
+@group(0) @binding(2) var<storage, read_write> proj: array<Proj>;
+@group(0) @binding(3) var<storage, read_write> keys: array<u32>;
+@group(0) @binding(4) var<storage, read_write> vals: array<u32>;
+@group(0) @binding(5) var<storage, read_write> args: array<atomic<u32>>;
+
+@compute @workgroup_size(256)
+fn cs_project(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(num_workgroups) nwg: vec3<u32>) {
+  let i = gid.x + gid.y * nwg.x * 256u;
+  if (i == 0u) { atomicStore(&args[0], 4u); }
+  if (i >= u.misc.x) { return; }
+  vals[i] = i;
+  keys[i] = 0xffffffffu;
+  let s = splats[i];
+  if (s.p.w < 1.0 / 255.0) { return; }
+  let t = (u.view * vec4<f32>(s.p.xyz, 1.0)).xyz;
+  let z = -t.z;
+  if (z < 0.05) { return; }
+  let clip = u.proj * vec4<f32>(t, 1.0);
+  let ndc = clip.xyz / clip.w;
+  if (abs(ndc.x) > 1.3 || abs(ndc.y) > 1.3 || ndc.z > 1.0) { return; }
+  // EWA: the perspective's Jacobian at the splat (its x / z clamped a little past the view, as the reference does,
+  // so a splat at the edge does not explode).
+  let fx = u.vp.z; let fy = u.vp.w;
+  let lx = 1.3 * 0.5 * u.vp.x / fx; let ly = 1.3 * 0.5 * u.vp.y / fy;
+  let tx = clamp(t.x / z, -lx, lx) * z; let ty = clamp(t.y / z, -ly, ly) * z;
+  let j0 = vec3<f32>(fx / z, 0.0, fx * tx / (z * z));
+  let j1 = vec3<f32>(0.0, fy / z, fy * ty / (z * z));
+  let w = mat3x3<f32>(u.view[0].xyz, u.view[1].xyz, u.view[2].xyz);
+  let sg = mat3x3<f32>(vec3<f32>(s.c0.x, s.c0.y, s.c0.z), vec3<f32>(s.c0.y, s.c0.w, s.c1.x), vec3<f32>(s.c0.z, s.c1.x, s.c1.y));
+  let v = w * sg * transpose(w);
+  // + 0.3 px² — the reference rasteriser's low-pass, so no splat is thinner than a pixel.
+  let a = dot(j0, v * j0) + 0.3; let b = dot(j0, v * j1); let d = dot(j1, v * j1) + 0.3;
+  let mid = 0.5 * (a + d); let r = length(vec2<f32>(0.5 * (a - d), b));
+  let l1 = mid + r; let l2 = max(mid - r, 0.1);
+  var v1 = vec2<f32>(1.0, 0.0);
+  if (abs(b) > 1e-12) { v1 = normalize(vec2<f32>(b, l1 - a)); } else if (d > a) { v1 = vec2<f32>(0.0, 1.0); }
+  let r1 = min(3.0 * sqrt(l1), 2048.0); let r2 = min(3.0 * sqrt(l2), 2048.0);
+  proj[i] = Proj(vec4<f32>(ndc, 0.0), vec4<f32>(v1 * r1, vec2<f32>(-v1.y, v1.x) * r2), s.col, 0u, 0u, 0u);
+  // FAR first: the key falls as the depth grows (culled = all ones, last).
+  // 16 bits: LOG depth over 0.05–5 000 — a constant relative step (0.018 %: 0.9 mm at 5 m), where linear steps over a
+  // fixed range flipped near splats' order (G0: 1.5 % of a capture's pixels moved by > 8 levels).
+  if (u.misc.y == 1u) { keys[i] = 0xfffeu - u32(clamp(log2(z / 0.05) / 16.6096, 0.0, 1.0) * 65533.0); }
+  else { keys[i] = 0xfffffffeu - bitcast<u32>(z); }
+  atomicAdd(&args[1], 1u);
+}
+"#;
+
+const SORT_WGSL: &str = r#"
+struct SU { n: u32, shift: u32, nblocks: u32, m: u32 };
+@group(0) @binding(0) var<uniform> su: SU;
+@group(0) @binding(1) var<storage, read> kin: array<u32>;
+@group(0) @binding(2) var<storage, read> vin: array<u32>;
+@group(0) @binding(3) var<storage, read_write> kout: array<u32>;
+@group(0) @binding(4) var<storage, read_write> vout: array<u32>;
+@group(0) @binding(5) var<storage, read_write> counts: array<u32>;
+@group(0) @binding(6) var<storage, read_write> sums: array<u32>;
+
+const PER: u32 = 8u;        // keys per thread, contiguous (the scatter's ranks follow the keys' order)
+const BLOCK: u32 = 1024u;   // keys per workgroup (128 threads)
+var<workgroup> hist: array<atomic<u32>, 16>;
+var<workgroup> loc: array<u32, 2048>;   // [digit][thread]
+var<workgroup> part: array<u32, 128>;
+
+// Exclusive scan of one value per thread across the workgroup; the total is part[127] afterwards.
+fn wg_scan(t: u32, v: u32) -> u32 {
+  part[t] = v;
+  workgroupBarrier();
+  for (var o = 1u; o < 128u; o = o << 1u) {
+    var x = 0u;
+    if (t >= o) { x = part[t - o]; }
+    workgroupBarrier();
+    part[t] = part[t] + x;
+    workgroupBarrier();
+  }
+  return part[t] - v;
+}
+
+@compute @workgroup_size(128)
+fn cs_count(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_index) t: u32) {
+  if (t < 16u) { atomicStore(&hist[t], 0u); }
+  workgroupBarrier();
+  let base = wid.x * BLOCK + t * PER;
+  for (var j = 0u; j < PER; j++) {
+    let i = base + j;
+    if (i < su.n) { atomicAdd(&hist[(kin[i] >> su.shift) & 15u], 1u); }
+  }
+  workgroupBarrier();
+  if (t < 16u) { counts[t * su.nblocks + wid.x] = atomicLoad(&hist[t]); }
+}
+
+@compute @workgroup_size(128)
+fn cs_scan_local(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_index) t: u32) {
+  let base = wid.x * BLOCK + t * PER;
+  var v: array<u32, 8>;
+  var s = 0u;
+  for (var j = 0u; j < PER; j++) {
+    let i = base + j;
+    var x = 0u;
+    if (i < su.m) { x = counts[i]; }
+    v[j] = x; s += x;
+  }
+  var p = wg_scan(t, s);
+  for (var j = 0u; j < PER; j++) {
+    let i = base + j;
+    if (i < su.m) { counts[i] = p; }
+    p += v[j];
+  }
+  if (t == 127u) { sums[wid.x] = part[127]; }
+}
+
+@compute @workgroup_size(128)
+fn cs_scan_sums(@builtin(local_invocation_index) t: u32) {
+  let n = (su.m + BLOCK - 1u) / BLOCK;
+  let k = (n + 127u) / 128u;
+  var s = 0u;
+  for (var j = 0u; j < k; j++) { let i = t * k + j; if (i < n) { s += sums[i]; } }
+  var p = wg_scan(t, s);
+  for (var j = 0u; j < k; j++) { let i = t * k + j; if (i < n) { let x = sums[i]; sums[i] = p; p += x; } }
+}
+
+@compute @workgroup_size(128)
+fn cs_scatter(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_index) t: u32) {
+  let blk = wid.x;
+  let base = blk * BLOCK + t * PER;
+  var c: array<u32, 16>;
+  var dg: array<u32, 8>;
+  for (var j = 0u; j < PER; j++) {
+    let i = base + j;
+    var d = 16u;
+    if (i < su.n) { d = (kin[i] >> su.shift) & 15u; c[d] += 1u; }
+    dg[j] = d;
+  }
+  for (var b = 0u; b < 16u; b++) { loc[b * 128u + t] = c[b]; }
+  workgroupBarrier();
+  // Bin-major exclusive scan of loc: [d][t] then holds the block's keys of a smaller digit + digit d's in threads < t.
+  var s = 0u;
+  for (var k = 0u; k < 16u; k++) { s += loc[t * 16u + k]; }
+  var p = wg_scan(t, s);
+  for (var k = 0u; k < 16u; k++) { let x = loc[t * 16u + k]; loc[t * 16u + k] = p; p += x; }
+  workgroupBarrier();
+  var seen: array<u32, 16>;
+  for (var j = 0u; j < PER; j++) {
+    let d = dg[j];
+    if (d < 16u) {
+      let i = base + j;
+      let rank = loc[d * 128u + t] - loc[d * 128u] + seen[d];
+      seen[d] += 1u;
+      let ci = d * su.nblocks + blk;
+      let dst = counts[ci] + sums[ci / BLOCK] + rank;
+      kout[dst] = kin[i];
+      vout[dst] = vin[i];
+    }
+  }
+}
+"#;
+
+const DRAW_WGSL: &str = r#"
+struct Proj { ndc: vec4<f32>, ax: vec4<f32>, col: u32, p0: u32, p1: u32, p2: u32 };
+struct U { view: mat4x4<f32>, proj: mat4x4<f32>, vp: vec4<f32>, misc: vec4<u32> };
+@group(0) @binding(0) var<uniform> u: U;
+@group(0) @binding(1) var<storage, read> proj: array<Proj>;
+@group(0) @binding(2) var<storage, read> order: array<u32>;
+struct VO { @builtin(position) pos: vec4<f32>, @location(0) uv: vec2<f32>, @location(1) col: vec4<f32> };
+fn lin(c: vec3<f32>) -> vec3<f32> {
+  return select(pow((c + 0.055) / 1.055, vec3<f32>(2.4)), c / 12.92, c <= vec3<f32>(0.04045));
+}
+@vertex
+fn vs_splat(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> VO {
+  let p = proj[order[ii]];
+  let c = vec2<f32>(f32(vi & 1u), f32(vi >> 1u)) * 2.0 - 1.0;
+  let off = (c.x * p.ax.xy + c.y * p.ax.zw) * 2.0 / u.vp.xy;
+  var o: VO;
+  o.pos = vec4<f32>(p.ndc.xy + off, p.ndc.z, 1.0);
+  o.uv = c;
+  let k = unpack4x8unorm(p.col);
+  o.col = vec4<f32>(lin(k.rgb), k.a);
+  return o;
+}
+@fragment
+fn fs_splat(i: VO) -> @location(0) vec4<f32> {
+  // The quad spans 3σ: exp(-½ (3r)²).
+  let r2 = dot(i.uv, i.uv);
+  if (r2 > 1.0) { discard; }
+  let a = i.col.a * exp(-4.5 * r2);
+  if (a < 1.0 / 255.0) { discard; }
+  return vec4<f32>(i.col.rgb * a, a);
+}
+"#;
+
+/// What one frame of splats costs to prepare: the per-view state (projected splats, keys, the sort's scratch).
+pub struct SplatGpu {
+    pub n: u32,
+    keybits: KeyBits,
+    ubuf: wgpu::Buffer,
+    sort_u: wgpu::Buffer,
+    args: wgpu::Buffer,
+    keys_a: wgpu::Buffer,
+    vals_a: wgpu::Buffer,
+    keys_b: wgpu::Buffer,
+    vals_b: wgpu::Buffer,
+    nblocks: u32,
+    proj_pipe: wgpu::ComputePipeline,
+    proj_bind: wgpu::BindGroup,
+    sort_pipes: [wgpu::ComputePipeline; 4],
+    sort_binds: [wgpu::BindGroup; 2],
+    draw_layout: wgpu::BindGroupLayout,
+    draw_bind: wgpu::BindGroup,
+    draw_module: wgpu::ShaderModule,
+    draw_pl: wgpu::PipelineLayout,
+}
+
+const SORT_U_STRIDE: u64 = 256;
+
+fn storage(binding: u32, read_only: bool, vis: wgpu::ShaderStages) -> wgpu::BindGroupLayoutEntry {
+    wgpu::BindGroupLayoutEntry { binding, visibility: vis, ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Storage { read_only }, has_dynamic_offset: false, min_binding_size: None }, count: None }
+}
+
+impl SplatGpu {
+    /// The largest scene one buffer binding holds on this device.
+    pub fn max_splats(d: &wgpu::Device) -> u64 { d.limits().max_storage_buffer_binding_size as u64 / SPLAT_BYTES.max(PROJ_BYTES) }
+
+    pub fn new(d: &wgpu::Device, q: &wgpu::Queue, packed: &[u8], keybits: KeyBits) -> SplatGpu {
+        let n = (packed.len() as u64 / SPLAT_BYTES) as u32;
+        let mk = |label: &'static str, size: u64, usage: wgpu::BufferUsages| d.create_buffer(&wgpu::BufferDescriptor { label: Some(label), size: size.max(16), usage, mapped_at_creation: false });
+        let st = wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::COPY_SRC;
+        let splats = mk("splats", n as u64 * SPLAT_BYTES, st);
+        q.write_buffer(&splats, 0, packed);
+        let proj = mk("splat proj", n as u64 * PROJ_BYTES, st);
+        let (keys_a, vals_a, keys_b, vals_b) = (mk("splat keys a", n as u64 * 4, st), mk("splat vals a", n as u64 * 4, st), mk("splat keys b", n as u64 * 4, st), mk("splat vals b", n as u64 * 4, st));
+        let nblocks = n.div_ceil(1024).max(1);
+        let m = 16 * nblocks;
+        let counts = mk("splat sort counts", m as u64 * 4, st);
+        let sums = mk("splat sort sums", m.div_ceil(1024) as u64 * 4, st);
+        let args = mk("splat draw args", 16, st | wgpu::BufferUsages::INDIRECT);
+        let ubuf = mk("splat cam", 160, wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST);
+        let sort_u = mk("splat sort pass", SORT_U_STRIDE * 8, wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST);
+        let passes = keybits.passes();
+        let mut su = vec![0u8; (SORT_U_STRIDE * 8) as usize];
+        for p in 0..passes as usize {
+            for (k, v) in [n, 4 * p as u32, nblocks, m].into_iter().enumerate() { su[p * SORT_U_STRIDE as usize + k * 4..][..4].copy_from_slice(&v.to_le_bytes()); }
+        }
+        q.write_buffer(&sort_u, 0, &su);
+
+        let cs = wgpu::ShaderStages::COMPUTE;
+        let uni = |binding: u32, dynamic: bool, vis: wgpu::ShaderStages| wgpu::BindGroupLayoutEntry { binding, visibility: vis, ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Uniform, has_dynamic_offset: dynamic, min_binding_size: None }, count: None };
+        let proj_layout = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some("splat project"), entries: &[
+            uni(0, false, cs), storage(1, true, cs), storage(2, false, cs), storage(3, false, cs), storage(4, false, cs), storage(5, false, cs)] });
+        let proj_module = d.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("splat project"), source: wgpu::ShaderSource::Wgsl(PROJECT_WGSL.into()) });
+        let proj_pl = d.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: None, bind_group_layouts: &[Some(&proj_layout)], immediate_size: 0 });
+        let proj_pipe = d.create_compute_pipeline(&wgpu::ComputePipelineDescriptor { label: Some("splat project"), layout: Some(&proj_pl), module: &proj_module, entry_point: Some("cs_project"), compilation_options: Default::default(), cache: None });
+        let proj_bind = d.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("splat project"), layout: &proj_layout, entries: &[
+            wgpu::BindGroupEntry { binding: 0, resource: ubuf.as_entire_binding() }, wgpu::BindGroupEntry { binding: 1, resource: splats.as_entire_binding() },
+            wgpu::BindGroupEntry { binding: 2, resource: proj.as_entire_binding() }, wgpu::BindGroupEntry { binding: 3, resource: keys_a.as_entire_binding() },
+            wgpu::BindGroupEntry { binding: 4, resource: vals_a.as_entire_binding() }, wgpu::BindGroupEntry { binding: 5, resource: args.as_entire_binding() }] });
+
+        let sort_layout = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some("splat sort"), entries: &[
+            uni(0, true, cs), storage(1, true, cs), storage(2, true, cs), storage(3, false, cs), storage(4, false, cs), storage(5, false, cs), storage(6, false, cs)] });
+        let sort_module = d.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("splat sort"), source: wgpu::ShaderSource::Wgsl(SORT_WGSL.into()) });
+        let sort_pl = d.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: None, bind_group_layouts: &[Some(&sort_layout)], immediate_size: 0 });
+        let sort_pipes = ["cs_count", "cs_scan_local", "cs_scan_sums", "cs_scatter"].map(|e| d.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+            label: Some(e), layout: Some(&sort_pl), module: &sort_module, entry_point: Some(e), compilation_options: Default::default(), cache: None }));
+        let ub = wgpu::BindingResource::Buffer(wgpu::BufferBinding { buffer: &sort_u, offset: 0, size: std::num::NonZeroU64::new(16) });
+        let sort_bind = |ki: &wgpu::Buffer, vi: &wgpu::Buffer, ko: &wgpu::Buffer, vo: &wgpu::Buffer| d.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("splat sort"), layout: &sort_layout, entries: &[
+            wgpu::BindGroupEntry { binding: 0, resource: ub.clone() }, wgpu::BindGroupEntry { binding: 1, resource: ki.as_entire_binding() },
+            wgpu::BindGroupEntry { binding: 2, resource: vi.as_entire_binding() }, wgpu::BindGroupEntry { binding: 3, resource: ko.as_entire_binding() },
+            wgpu::BindGroupEntry { binding: 4, resource: vo.as_entire_binding() }, wgpu::BindGroupEntry { binding: 5, resource: counts.as_entire_binding() },
+            wgpu::BindGroupEntry { binding: 6, resource: sums.as_entire_binding() }] });
+        let sort_binds = [sort_bind(&keys_a, &vals_a, &keys_b, &vals_b), sort_bind(&keys_b, &vals_b, &keys_a, &vals_a)];
+
+        let vf = wgpu::ShaderStages::VERTEX | wgpu::ShaderStages::FRAGMENT;
+        let draw_layout = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some("splat draw"), entries: &[
+            uni(0, false, vf), storage(1, true, wgpu::ShaderStages::VERTEX), storage(2, true, wgpu::ShaderStages::VERTEX)] });
+        let draw_module = d.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("splat draw"), source: wgpu::ShaderSource::Wgsl(DRAW_WGSL.into()) });
+        let draw_pl = d.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: None, bind_group_layouts: &[Some(&draw_layout)], immediate_size: 0 });
+        // After an even number of passes the sorted indices are back in A.
+        let draw_bind = d.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("splat draw"), layout: &draw_layout, entries: &[
+            wgpu::BindGroupEntry { binding: 0, resource: ubuf.as_entire_binding() }, wgpu::BindGroupEntry { binding: 1, resource: proj.as_entire_binding() },
+            wgpu::BindGroupEntry { binding: 2, resource: vals_a.as_entire_binding() }] });
+        SplatGpu { n, keybits, ubuf, sort_u, args, keys_a, vals_a, keys_b, vals_b, nblocks, proj_pipe, proj_bind, sort_pipes, sort_binds, draw_layout, draw_bind, draw_module, draw_pl }
+    }
+
+    /// A draw pipeline for a target format (premultiplied over, no depth write; `depth` tests against the meshes').
+    pub fn draw_pipeline(&self, d: &wgpu::Device, format: wgpu::TextureFormat, depth: Option<wgpu::TextureFormat>) -> wgpu::RenderPipeline {
+        let _ = &self.draw_layout;
+        d.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("splats"), layout: Some(&self.draw_pl),
+            vertex: wgpu::VertexState { module: &self.draw_module, entry_point: Some("vs_splat"), compilation_options: Default::default(), buffers: &[] },
+            fragment: Some(wgpu::FragmentState { module: &self.draw_module, entry_point: Some("fs_splat"), compilation_options: Default::default(), targets: &[Some(wgpu::ColorTargetState {
+                format, write_mask: wgpu::ColorWrites::ALL,
+                blend: Some(wgpu::BlendState { color: wgpu::BlendComponent { src_factor: wgpu::BlendFactor::One, dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha, operation: wgpu::BlendOperation::Add },
+                    alpha: wgpu::BlendComponent { src_factor: wgpu::BlendFactor::One, dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha, operation: wgpu::BlendOperation::Add } }) })] }),
+            primitive: wgpu::PrimitiveState { topology: wgpu::PrimitiveTopology::TriangleStrip, ..Default::default() },
+            depth_stencil: depth.map(|format| wgpu::DepthStencilState { format, depth_write_enabled: Some(false), depth_compare: Some(wgpu::CompareFunction::LessEqual), stencil: Default::default(), bias: Default::default() }),
+            multisample: Default::default(), multiview_mask: None, cache: None,
+        })
+    }
+
+    /// This frame's camera: `view` and `proj` column-major (proj: depth 0–1), the target `w` × `h`.
+    pub fn set_camera(&self, q: &wgpu::Queue, view: &[f32; 16], proj: &[f32; 16], w: u32, h: u32) {
+        let mut b = Vec::with_capacity(160);
+        for v in view.iter().chain(proj.iter()) { b.extend_from_slice(&v.to_le_bytes()); }
+        for v in [w as f32, h as f32, proj[0] * w as f32 * 0.5, proj[5] * h as f32 * 0.5] { b.extend_from_slice(&v.to_le_bytes()); }
+        for v in [self.n, (self.keybits == KeyBits::Sixteen) as u32, 0, 0] { b.extend_from_slice(&v.to_le_bytes()); }
+        q.write_buffer(&self.ubuf, 0, &b);
+    }
+
+    /// Project (compute) — after `set_camera`.
+    pub fn project(&self, enc: &mut wgpu::CommandEncoder) {
+        enc.clear_buffer(&self.args, 0, None);
+        let wg = self.n.div_ceil(256).max(1);
+        let mut p = enc.begin_compute_pass(&wgpu::ComputePassDescriptor { label: Some("splat project"), timestamp_writes: None });
+        p.set_pipeline(&self.proj_pipe);
+        p.set_bind_group(0, &self.proj_bind, &[]);
+        p.dispatch_workgroups(wg.min(65535), wg.div_ceil(65535), 1);
+    }
+
+    /// Sort (compute): the indices in A, far to near.
+    pub fn sort(&self, enc: &mut wgpu::CommandEncoder) {
+        let mut p = enc.begin_compute_pass(&wgpu::ComputePassDescriptor { label: Some("splat sort"), timestamp_writes: None });
+        let scan_groups = (16 * self.nblocks).div_ceil(1024);
+        for pass in 0..self.keybits.passes() {
+            let bind = &self.sort_binds[(pass % 2) as usize];
+            let off = [pass * SORT_U_STRIDE as u32];
+            for (k, groups) in [(0usize, self.nblocks), (1, scan_groups), (2, 1), (3, self.nblocks)] {
+                p.set_pipeline(&self.sort_pipes[k]);
+                p.set_bind_group(0, bind, &off);
+                p.dispatch_workgroups(groups, 1, 1);
+            }
+        }
+    }
+
+    /// Draw (in a render pass whose pipeline came from `draw_pipeline`).
+    pub fn draw(&self, pass: &mut wgpu::RenderPass<'_>, pipe: &wgpu::RenderPipeline) {
+        pass.set_pipeline(pipe);
+        pass.set_bind_group(0, &self.draw_bind, &[]);
+        pass.draw_indirect(&self.args, 0);
+    }
+}
+
+/// G0's way into the 3D view: `ARTLUX_VIEW3D_SPLAT=<file>` (a `.ply` / `.splat`), `ARTLUX_VIEW3D_SPLAT_FLIP=1` (COLMAP
+/// axes → Y-up), `ARTLUX_VIEW3D_SPLAT_AT=x,y,z[,scale]` — read and packed on its own thread (a million splats ≈ 0.4 s),
+/// the presenter takes the bytes when they land. G1/G2 replace it with a project model.
+pub fn env_load() -> Option<std::sync::mpsc::Receiver<Result<Vec<u8>, String>>> {
+    let path = std::env::var("ARTLUX_VIEW3D_SPLAT").ok().filter(|p| !p.is_empty())?;
+    let (tx, rx) = std::sync::mpsc::channel();
+    let _ = std::thread::Builder::new().name("splat load".into()).spawn(move || {
+        let r = read(&path).map(|mut s| {
+            if std::env::var("ARTLUX_VIEW3D_SPLAT_FLIP").is_ok_and(|v| v == "1") { s.flip_x180(); }
+            let at: Vec<f32> = std::env::var("ARTLUX_VIEW3D_SPLAT_AT").unwrap_or_default().split(',').filter_map(|v| v.trim().parse().ok()).collect();
+            if at.len() >= 3 { s.place([at[0], at[1], at[2]], at.get(3).copied().unwrap_or(1.0)); }
+            pack(&s)
+        });
+        let _ = tx.send(r);
+    });
+    Some(rx)
+}
+
+/// The sort's key width from `ARTLUX_VIEW3D_SPLAT_KEYS` (16 or 32, the default).
+pub fn keybits_env() -> KeyBits { if std::env::var("ARTLUX_VIEW3D_SPLAT_KEYS").is_ok_and(|v| v == "16") { KeyBits::Sixteen } else { KeyBits::ThirtyTwo } }
+
+// ── the bench (G0) ──────────────────────────────────────────────────────────────────────────────────────────────────
+
+pub fn look_at(eye: [f32; 3], at: [f32; 3]) -> [f32; 16] {
+    let sub = |a: [f32; 3], b: [f32; 3]| [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+    let nrm = |a: [f32; 3]| { let l = (a[0] * a[0] + a[1] * a[1] + a[2] * a[2]).sqrt().max(1e-9); a.map(|v| v / l) };
+    let cross = |a: [f32; 3], b: [f32; 3]| [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+    let dot = |a: [f32; 3], b: [f32; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    let f = nrm(sub(at, eye));
+    let s = nrm(cross(f, [0.0, 1.0, 0.0]));
+    let u = cross(s, f);
+    [s[0], u[0], -f[0], 0.0, s[1], u[1], -f[1], 0.0, s[2], u[2], -f[2], 0.0, -dot(s, eye), -dot(u, eye), dot(f, eye), 1.0]
+}
+
+pub fn perspective(fov_y: f32, aspect: f32, near: f32, far: f32) -> [f32; 16] {
+    let f = 1.0 / (fov_y * 0.5).tan();
+    [f / aspect, 0.0, 0.0, 0.0, 0.0, f, 0.0, 0.0, 0.0, 0.0, far / (near - far), -1.0, 0.0, 0.0, near * far / (near - far), 0.0]
+}
+
+fn pct(v: &mut [f64], p: f64) -> f64 { if v.is_empty() { return f64::NAN; } v.sort_by(|a, b| a.total_cmp(b)); v[((v.len() - 1) as f64 * p).round() as usize] }
+
+/// `--splat-bench <file.ply|file.splat|synth:N> [--size WxH] [--frames N] [--keybits 32|16] [--flip] [--orbit r,h]
+/// [--png out.png]`: the scene orbited headless, each stage timed by the GPU's own clock; the first frame's sort is
+/// checked (keys in order, the indices a permutation, the visible count = the keys not culled).
+pub fn bench_cli(args: &[String]) -> std::process::ExitCode {
+    use std::process::ExitCode;
+    let opt = |k: &str| args.iter().position(|a| a == k).and_then(|i| args.get(i + 1)).cloned();
+    let Some(src) = args.first().filter(|a| !a.starts_with("--")).cloned() else { eprintln!("usage: --splat-bench <file|synth:N> [--size WxH] [--frames N] [--keybits 32|16] [--flip] [--orbit r,h] [--png out.png]"); return ExitCode::from(2); };
+    let (w, h) = opt("--size").and_then(|s| s.split_once('x').and_then(|(a, b)| Some((a.parse().ok()?, b.parse().ok()?)))).unwrap_or((1920u32, 1080u32));
+    let frames: usize = opt("--frames").and_then(|s| s.parse().ok()).unwrap_or(200);
+    let keybits = if opt("--keybits").as_deref() == Some("16") { KeyBits::Sixteen } else { KeyBits::ThirtyTwo };
+    // The GPU's timestamps inside encoders are asked for only when measuring (lib.rs).
+    std::env::set_var("ARTLUX_ENGINE_STATS", "1");
+    let t0 = std::time::Instant::now();
+    let mut s = if let Some(n) = src.strip_prefix("synth:") { synth(n.parse().unwrap_or(1_000_000)) } else {
+        match read(&src) { Ok(s) => s, Err(e) => { eprintln!("{e}"); return ExitCode::from(2); } }
+    };
+    if args.iter().any(|a| a == "--flip") { s.flip_x180(); }
+    let read_ms = t0.elapsed().as_secs_f64() * 1e3;
+    let gpu = match crate::Gpu::open(crate::AdapterPolicy { allow_software: false, force_software: false }) { Ok(g) => g, Err(e) => { eprintln!("artlux-engine: {e}"); return ExitCode::from(2); } };
+    let d = &gpu.device;
+    if s.len() as u64 > SplatGpu::max_splats(d) { eprintln!("{} splats > {} (this device's largest storage binding)", s.len(), SplatGpu::max_splats(d)); return ExitCode::from(2); }
+    let timed = d.features().contains(crate::gputime::FEATURES);
+    // The orbit: round the synthetic venue from inside it; round a capture's robust centre (medians) at its median radius.
+    let med = |k: usize| { let mut v: Vec<f32> = s.pos.iter().map(|p| p[k]).collect(); let m = v.len() / 2; *v.select_nth_unstable_by(m, |a, b| a.total_cmp(b)).1 };
+    let (centre, mut radius, mut height) = if src.starts_with("synth:") { ([0.0, 2.0, 0.0], 10.0, 1.7) } else {
+        let c = [med(0), med(1), med(2)];
+        let mut ds: Vec<f32> = s.pos.iter().map(|p| ((p[0] - c[0]).powi(2) + (p[2] - c[2]).powi(2)).sqrt()).collect();
+        let m = ds.len() / 2;
+        (c, *ds.select_nth_unstable_by(m, |a, b| a.total_cmp(b)).1, c[1] + 0.5)
+    };
+    if let Some((r, hh)) = opt("--orbit").and_then(|o| o.split_once(',').and_then(|(a, b)| Some((a.parse().ok()?, b.parse().ok()?)))) { radius = r; height = hh; }
+    let t1 = std::time::Instant::now();
+    let packed = pack(&s);
+    let sg = SplatGpu::new(d, &gpu.queue, &packed, keybits);
+    drop(packed);
+    let upload_ms = t1.elapsed().as_secs_f64() * 1e3;
+    let fmt = wgpu::TextureFormat::Rgba16Float;
+    let target = d.create_texture(&wgpu::TextureDescriptor { label: Some("splat bench"), size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 }, mip_level_count: 1, sample_count: 1,
+        dimension: wgpu::TextureDimension::D2, format: fmt, usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC, view_formats: &[] });
+    let tview = target.create_view(&Default::default());
+    let pipe = sg.draw_pipeline(d, fmt, None);
+    let qs = timed.then(|| d.create_query_set(&wgpu::QuerySetDescriptor { label: Some("splat time"), ty: wgpu::QueryType::Timestamp, count: 4 }));
+    let resolve = d.create_buffer(&wgpu::BufferDescriptor { label: None, size: 32, usage: wgpu::BufferUsages::QUERY_RESOLVE | wgpu::BufferUsages::COPY_SRC, mapped_at_creation: false });
+    let read = d.create_buffer(&wgpu::BufferDescriptor { label: None, size: 32, usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
+    let args_read = d.create_buffer(&wgpu::BufferDescriptor { label: None, size: 16, usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
+    let period = gpu.queue.get_timestamp_period() as f64;
+    let proj = perspective(50f32.to_radians(), w as f32 / h as f32, 0.05, 500.0);
+    let cam = |k: usize| { let a = k as f32 / frames.max(1) as f32 * std::f32::consts::TAU; look_at([centre[0] + radius * a.cos(), height, centre[2] + radius * a.sin()], [centre[0], centre[1].min(height), centre[2]]) };
+    let (mut tp, mut ts, mut td, mut tt, mut vis) = (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    let mut sort_ok = None;
+    for k in 0..frames + 10 {
+        sg.set_camera(&gpu.queue, &cam(k), &proj, w, h);
+        let mut enc = d.create_command_encoder(&Default::default());
+        if let Some(q) = &qs { enc.write_timestamp(q, 0); }
+        sg.project(&mut enc);
+        if let Some(q) = &qs { enc.write_timestamp(q, 1); }
+        sg.sort(&mut enc);
+        if let Some(q) = &qs { enc.write_timestamp(q, 2); }
+        {
+            let mut p = enc.begin_render_pass(&wgpu::RenderPassDescriptor { label: Some("splat bench"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment { view: &tview, depth_slice: None, resolve_target: None, ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::BLACK), store: wgpu::StoreOp::Store } })],
+                ..Default::default() });
+            sg.draw(&mut p, &pipe);
+        }
+        if let Some(q) = &qs { enc.write_timestamp(q, 3); enc.resolve_query_set(q, 0..4, &resolve, 0); enc.copy_buffer_to_buffer(&resolve, 0, &read, 0, 32); }
+        enc.copy_buffer_to_buffer(&sg.args, 0, &args_read, 0, 16);
+        gpu.queue.submit([enc.finish()]);
+        let a = gpu.read_buffer(&args_read, 16).unwrap_or_default();
+        let visible = if a.len() >= 8 { u32::from_le_bytes([a[4], a[5], a[6], a[7]]) } else { 0 };
+        if k == 0 { sort_ok = Some(check_sort(&gpu, &sg, visible)); }
+        if timed {
+            let r = gpu.read_buffer(&read, 32).unwrap_or_default();
+            if k >= 10 && r.len() == 32 {
+                let t: Vec<u64> = r.chunks_exact(8).map(|c| u64::from_le_bytes(c.try_into().unwrap())).collect();
+                let ms = |a: u64, b: u64| b.saturating_sub(a) as f64 * period / 1e6;
+                tp.push(ms(t[0], t[1])); ts.push(ms(t[1], t[2])); td.push(ms(t[2], t[3])); tt.push(ms(t[0], t[3]));
+            }
+        }
+        if k >= 10 { vis.push(visible as f64); }
+    }
+    let vis_avg = vis.iter().sum::<f64>() / vis.len().max(1) as f64;
+    println!("splats {} ({}) read {:.0} ms, pack+upload {:.0} ms, {} × {}, keys {:?}, adapter {}", s.len(), src, read_ms, upload_ms, w, h, keybits, gpu.info.name);
+    println!("visible avg {:.0} ({:.0} %)", vis_avg, 100.0 * vis_avg / s.len().max(1) as f64);
+    match &sort_ok { Some(Ok(m)) => println!("sort check OK ({m})"), Some(Err(e)) => println!("sort check FAILED: {e}"), None => {} }
+    if timed {
+        for (name, v) in [("project", &mut tp), ("sort", &mut ts), ("draw", &mut td), ("total", &mut tt)] {
+            let (p50, p95) = (pct(v, 0.5), pct(v, 0.95));
+            println!("  gpu.{name:<8} p50 {p50:7.3} ms   p95 {p95:7.3} ms");
+        }
+    } else { println!("  (no GPU timestamps on this adapter)"); }
+    if let Some(png) = opt("--png") {
+        let srgb = wgpu::TextureFormat::Rgba8UnormSrgb;
+        let tex = d.create_texture(&wgpu::TextureDescriptor { label: Some("splat png"), size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 }, mip_level_count: 1, sample_count: 1,
+            dimension: wgpu::TextureDimension::D2, format: srgb, usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC, view_formats: &[] });
+        let view = tex.create_view(&Default::default());
+        let pipe8 = sg.draw_pipeline(d, srgb, None);
+        sg.set_camera(&gpu.queue, &cam(frames / 8), &proj, w, h);
+        let mut enc = d.create_command_encoder(&Default::default());
+        sg.project(&mut enc);
+        sg.sort(&mut enc);
+        {
+            let mut p = enc.begin_render_pass(&wgpu::RenderPassDescriptor { label: Some("splat png"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment { view: &view, depth_slice: None, resolve_target: None, ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color { r: 0.0, g: 0.0, b: 0.0, a: 1.0 }), store: wgpu::StoreOp::Store } })],
+                ..Default::default() });
+            sg.draw(&mut p, &pipe8);
+        }
+        gpu.queue.submit([enc.finish()]);
+        let px = crate::read_texture_rgba(&gpu, &tex, w, h);
+        match image::save_buffer(&png, &px, w, h, image::ExtendedColorType::Rgba8) { Ok(()) => println!("wrote {png}"), Err(e) => eprintln!("{png}: {e}") }
+    }
+    if matches!(sort_ok, Some(Err(_))) { ExitCode::from(1) } else { ExitCode::SUCCESS }
+}
+
+/// The first frame's sort, read back: keys non-decreasing, the indices a permutation, `visible` keys not culled.
+fn check_sort(gpu: &crate::Gpu, sg: &SplatGpu, visible: u32) -> Result<String, String> {
+    let d = &gpu.device;
+    let n = sg.n as u64;
+    let rb = |src: &wgpu::Buffer| -> Vec<u32> {
+        let b = d.create_buffer(&wgpu::BufferDescriptor { label: None, size: n * 4, usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
+        let mut enc = d.create_command_encoder(&Default::default());
+        enc.copy_buffer_to_buffer(src, 0, &b, 0, n * 4);
+        gpu.queue.submit([enc.finish()]);
+        gpu.read_buffer(&b, (n * 4) as usize).unwrap_or_default().chunks_exact(4).map(|c| u32::from_le_bytes(c.try_into().unwrap())).collect()
+    };
+    let (keys, vals) = (rb(&sg.keys_a), rb(&sg.vals_a));
+    let _ = (&sg.keys_b, &sg.vals_b, &sg.sort_u);
+    if keys.len() as u64 != n || vals.len() as u64 != n { return Err("readback short".into()); }
+    let mask = if sg.keybits == KeyBits::Sixteen { 0xffff } else { u32::MAX };
+    if let Some(i) = (1..keys.len()).find(|&i| keys[i - 1] & mask > keys[i] & mask) { return Err(format!("keys out of order at {i}: {:#x} > {:#x}", keys[i - 1] & mask, keys[i] & mask)); }
+    let mut seen = vec![false; n as usize];
+    for &v in &vals { if v as u64 >= n || std::mem::replace(&mut seen[v as usize], true) { return Err(format!("indices not a permutation ({v})")); } }
+    let kept = keys.iter().filter(|&&k| k & mask != mask).count();
+    if kept != visible as usize { return Err(format!("{kept} keys kept, {visible} counted visible")); }
+    // Stable: equal keys keep their index order (the projection wrote index i at i).
+    if let Some(i) = (1..keys.len()).find(|&i| keys[i - 1] & mask == keys[i] & mask && vals[i - 1] > vals[i]) { return Err(format!("not stable at {i}")); }
+    Ok(format!("{n} keys in order, a stable permutation, {visible} visible"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn splat_file_round_trip() {
+        let mut b = Vec::new();
+        for v in [1.0f32, 2.0, 3.0, 0.1, 0.2, 0.3] { b.extend_from_slice(&v.to_le_bytes()); }
+        b.extend_from_slice(&[255, 128, 0, 51, 128 + 127, 128, 128, 128]);
+        let s = read_splat(&b).unwrap();
+        assert_eq!(s.len(), 1);
+        assert_eq!(s.pos[0], [1.0, 2.0, 3.0]);
+        assert_eq!(s.scale[0], [0.1, 0.2, 0.3]);
+        assert!((s.opacity[0] - 0.2).abs() < 1e-6);
+        assert!((s.rot[0][0] - 1.0).abs() < 1e-6 && s.rot[0][1].abs() < 1e-6);
+        assert!(read_splat(&b[..31]).is_err());
+    }
+
+    #[test]
+    fn ply_reads_the_trainer_properties() {
+        let props = ["x", "y", "z", "nx", "ny", "nz", "f_dc_0", "f_dc_1", "f_dc_2", "opacity", "scale_0", "scale_1", "scale_2", "rot_0", "rot_1", "rot_2", "rot_3"];
+        let mut h = String::from("ply\nformat binary_little_endian 1.0\nelement vertex 2\n");
+        for p in props { h += &format!("property float {p}\n"); }
+        h += "end_header\n";
+        let mut b = h.into_bytes();
+        for k in 0..2 {
+            let vals = [k as f32, 1.0, 2.0, 0.0, 0.0, 0.0, 0.0, 0.0, (0.5 / SH_C0), 0.0, 0.0, (0.5f32).ln(), (2.0f32).ln(), 2.0, 0.0, 0.0, 0.0];
+            for v in vals { b.extend_from_slice(&v.to_le_bytes()); }
+        }
+        let s = read_ply(&b).unwrap();
+        assert_eq!(s.len(), 2);
+        assert_eq!(s.pos[1], [1.0, 1.0, 2.0]);
+        assert!((s.opacity[0] - 0.5).abs() < 1e-6, "sigmoid(0) = 0.5");
+        assert!((s.scale[0][1] - 0.5).abs() < 1e-5 && (s.scale[0][2] - 2.0).abs() < 1e-5, "scales are logs");
+        assert!((s.color[0][0] - 0.5).abs() < 1e-6 && (s.color[0][2] - 1.0).abs() < 1e-6, "0.5 + C0·dc, clamped");
+        assert_eq!(s.rot[0], [1.0, 0.0, 0.0, 0.0], "normalised");
+        // An ASCII ply and a missing property are refused, not misread.
+        assert!(read_ply(b"ply\nformat ascii 1.0\nelement vertex 0\nend_header\n").is_err());
+        assert!(read_ply(b"ply\nformat binary_little_endian 1.0\nelement vertex 0\nproperty float x\nend_header\n").is_err());
+    }
+
+    #[test]
+    fn covariance_is_rotated_scale_squared() {
+        // No rotation: diag(s²).
+        let c = covariance([1.0, 0.0, 0.0, 0.0], [1.0, 2.0, 3.0]);
+        assert_eq!(c, [1.0, 0.0, 0.0, 4.0, 0.0, 9.0]);
+        // 90° about Z swaps x and y.
+        let h = std::f32::consts::FRAC_1_SQRT_2;
+        let c = covariance([h, 0.0, 0.0, h], [1.0, 2.0, 3.0]);
+        assert!((c[0] - 4.0).abs() < 1e-5 && (c[3] - 1.0).abs() < 1e-5 && c[1].abs() < 1e-5);
+    }
+
+    #[test]
+    fn flip_turns_colmap_axes_y_up() {
+        let mut s = Splats { pos: vec![[1.0, 2.0, 3.0]], rot: vec![[1.0, 0.0, 0.0, 0.0]], scale: vec![[1.0, 2.0, 3.0]], opacity: vec![1.0], color: vec![[1.0; 3]] };
+        s.flip_x180();
+        assert_eq!(s.pos[0], [1.0, -2.0, -3.0]);
+        // The covariance of an axis-aligned splat is unchanged by a half turn.
+        let c = covariance(s.rot[0], s.scale[0]);
+        assert!((c[0] - 1.0).abs() < 1e-5 && (c[3] - 4.0).abs() < 1e-5 && (c[5] - 9.0).abs() < 1e-5);
+    }
+
+    #[test]
+    fn synth_makes_exactly_n() {
+        for n in [1000, 12345] { assert_eq!(synth(n).len(), n); }
+        assert_eq!(pack(&synth(10)).len() as u64, 10 * SPLAT_BYTES);
+    }
+}

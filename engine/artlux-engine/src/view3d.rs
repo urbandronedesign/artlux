@@ -4299,6 +4299,11 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
     let no_mv = d.create_texture(&wgpu::TextureDescriptor { label: Some("no motion"), size: wgpu::Extent3d { width: 1, height: 1, depth_or_array_layers: 1 },
         mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format: wgpu::TextureFormat::Rg16Float, usage: wgpu::TextureUsages::TEXTURE_BINDING, view_formats: &[] }).create_view(&Default::default());
     let mut haze_frame = 0u32;
+    // G0 (plans/engine-g-gaussian-splats.md): a splat scene from ARTLUX_VIEW3D_SPLAT, read off this thread and drawn
+    // unlit in the deferred forward pass — before the glass, depth-tested against the meshes, no depth write. The spike's
+    // way in; G1/G2 make it a project model (and draw it in Shaded too).
+    let splat_rx = crate::splat::env_load();
+    let mut splat_scene: Option<(crate::splat::SplatGpu, wgpu::RenderPipeline)> = None;
     let mut beam_acc_size = (0u32, 0u32);
     let mut beam_last = 0u32;
     // V1: frames drawn since the view last changed — while still, the beams average as a running mean.
@@ -4725,6 +4730,22 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                 depths.retain(|id, _| sc.models.iter().any(|m| &m.id == id));
                 depth_dirty = true;   // anything moved, anything re-projected
                 scene = Some(sc.clone());
+            }
+        }
+        // G0: the splats, once read and packed (a load counts in the frame key, so the view redraws with them).
+        if splat_scene.is_none() {
+            if let Some(r) = splat_rx.as_ref().and_then(|rx| rx.try_recv().ok()) {
+                match r {
+                    Ok(p) if (p.len() as u64 / crate::splat::SPLAT_BYTES) <= crate::splat::SplatGpu::max_splats(d) => {
+                        let sg = crate::splat::SplatGpu::new(d, &gpu.queue, &p, crate::splat::keybits_env());
+                        eprintln!("artlux-engine: view3d splats — {} drawn (G0, ARTLUX_VIEW3D_SPLAT)", sg.n);
+                        let pipe = sg.draw_pipeline(d, crate::post::HDR, Some(DEPTH));
+                        splat_scene = Some((sg, pipe));
+                        loads += 1;
+                    }
+                    Ok(p) => eprintln!("artlux-engine: view3d splats — {} is more than this device binds", p.len() as u64 / crate::splat::SPLAT_BYTES),
+                    Err(e) => eprintln!("artlux-engine: view3d splats — {e}"),
+                }
             }
         }
         // Files that finished loading: upload.
@@ -5960,6 +5981,14 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                     pass.draw(0..3, 0..1);
                 }
                 if let Some(t) = gt.as_mut() { t.mark(&mut enc, "gpu.light"); }
+                // G0: the splats projected and sorted for this camera (jittered as the G-buffer was).
+                if let Some((sg, _)) = splat_scene.as_ref() {
+                    let pj = jitter_px.map_or(proj_m, |j| crate::motion::jittered(&proj_m, j, rsize.0, rsize.1));
+                    sg.set_camera(&gpu.queue, &view_m, &pj, rsize.0, rsize.1);
+                    sg.project(&mut enc);
+                    sg.sort(&mut enc);
+                    if let Some(t) = gt.as_mut() { t.mark(&mut enc, "gpu.splat.sort"); }
+                }
                 {
                     let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
                         label: Some("view3d forward"),
@@ -5967,6 +5996,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                         depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment { view: &df.depth, depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store }), stencil_ops: None }),
                         ..Default::default()
                     });
+                    if let Some((sg, pipe)) = splat_scene.as_ref() { sg.draw(&mut pass, pipe); }
                     pass.set_bind_group(0, &cam_bind, &[]);
                     draw_glass(&mut pass, &glass_pipes1, eye);
                     // D5c: with the haze a volume, the additive cones are not drawn (the volume is the beams).

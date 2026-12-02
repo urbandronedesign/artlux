@@ -13,6 +13,7 @@
 //!   artlux-engine --encode-selftest <out.mp4> [--size WxH] [--fps F] [--frames N]   the MP4 encoder, round-tripped (E6a)
 //!   artlux-engine --mp4-compare <bake.mp4> <ref.mp4> [--start S]   a bake frame by frame against its source (E6a)
 //!   artlux-engine --serve                     ArtLux main's child: hello / ping / pong / quit on stdio (E1a)
+//!   artlux-engine --splat-bench <f.ply|f.splat|synth:N> [--size WxH] [--frames N] [--keybits 32|16] [--flip] [--png out]   splats project / sort / draw timed (G0)
 //!   artlux-engine --info                      every adapter the native API offers, best first
 //!   artlux-engine --selftest                  the headless test on the best HARDWARE adapter
 //!   artlux-engine --selftest --allow-software the same, falling back to WARP / lavapipe (CI)
@@ -106,6 +107,10 @@ fn main() -> ExitCode {
             println!("ok {k} {}", s["name"].as_str().unwrap_or(""));
         }
         return ExitCode::SUCCESS;
+    }
+    // G0 (plans/engine-g-gaussian-splats.md): a splat scene orbited headless, project / sort / draw timed on the GPU.
+    if let Some(i) = args.iter().position(|a| a == "--splat-bench") {
+        return artlux_engine::splat::bench_cli(&args[i + 1..]);
     }
     if has("--info") {
         println!("backend: {:?}", native_backends());

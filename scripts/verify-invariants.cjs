@@ -10267,6 +10267,28 @@ check(
 );
 
 check(
+  'Gaussian splats are sorted far to near and drawn over the meshes’ depth, before the glass (G0)',
+  'G0 (plans/engine-g-gaussian-splats.md): splats are blended in ORDER, so the radix sort must leave them far to near and ' +
+  'every culled splat last (its key all ones; the draw stops at the visible count the projection counted), and the ' +
+  'forward pass must draw them after the lighting (the meshes’ depth is there to test against — a mesh in front hides ' +
+  'them) and before the glass (glass over a splat refracts it; a splat drawn after the glass would sit on top). ' +
+  'test:engine-splats: a red splat wall, a blue box in front of it, a green patch in front of the box — wall red, box ' +
+  'blue, patch green; --splat-bench checks the sort in order, stable and a permutation.',
+  () => {
+    const problems = [];
+    const S = read('engine/artlux-engine/src/splat.rs');
+    const V = read('engine/artlux-engine/src/view3d.rs');
+    if (!/keys\[i\] = 0xffffffffu;/.test(S) || !/else \{ keys\[i\] = 0xfffffffeu - bitcast<u32>\(z\); \}/.test(S)) problems.push('the splat keys are no longer far-first with culled splats last');
+    if (!/atomicAdd\(&args\[1\], 1u\);/.test(S) || !/pass\.draw_indirect\(&self\.args, 0\);/.test(S)) problems.push('the splat draw no longer stops at the projected visible count');
+    if (!/let rank = loc\[d \* 128u \+ t\] - loc\[d \* 128u\] \+ seen\[d\];/.test(S)) problems.push('the splat sort’s scatter is no longer stable (ranked in key order)');
+    if (!/t\.mark\(&mut enc, "gpu\.light"\); \}\s*(?:\/\/[^\n]*\n\s*)?if let Some\(\(sg, _\)\) = splat_scene\.as_ref\(\) \{[\s\S]{0,400}sg\.project\(&mut enc\);\s*sg\.sort\(&mut enc\);/.test(V)) problems.push('the splats are no longer projected and sorted after the lighting');
+    if (!/if let Some\(\(sg, pipe\)\) = splat_scene\.as_ref\(\) \{ sg\.draw\(&mut pass, pipe\); \}\s*pass\.set_bind_group\(0, &cam_bind, &\[\]\);\s*draw_glass\(/.test(V)) problems.push('the splats are no longer drawn in the forward pass before the glass');
+    if (!/depth_write_enabled: Some\(false\), depth_compare: Some\(wgpu::CompareFunction::LessEqual\)/.test(S)) problems.push('the splats no longer test against the meshes’ depth without writing it');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
   'with rays every lit head is shadowed by a shadow ray, through casters only — no 64-tile cap (R1-3)',
   'R1-3 (plans/engine-r-pathtracing-dlss.md): on a ray-tracing device spot_shadow traces a ray from the surface (or the ' +
   'haze cell) to the head, for EVERY spot — the atlas held 64 (test:engine-many-shadows --grid 10x10: 64 of 100 with it, ' +

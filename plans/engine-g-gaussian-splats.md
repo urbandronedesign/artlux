@@ -13,7 +13,7 @@
 
 Still wanted: one real venue capture from the owner as the test asset (G0 uses a public capture until then).
 
-**Status:** decided 2026-12-02 — next is **G0**. The owner's ask: *"include ability to import and render gaussian
+**Status:** decided 2026-12-02 — **G0 done** (§5, measured) — next is **G1**. The owner's ask: *"include ability to import and render gaussian
 splats inside the 3D view and relight them — start with a plan, I need the latest technology, streaming etc."* Follows
 the T plan ([engine-t-transmission.md](engine-t-transmission.md), done). Branch `feat/e0-engine`. The engine part is
 Windows only (the engine is); §7 asks what the editor's own 3D view (the only one on macOS) should do.
@@ -216,6 +216,54 @@ Rendered. Picking: the picked-depth buffer read back at the click. If the owner 
 
 **Order:** G0 → G1 → G2 → G3 → G4 → G5 → G6 → G7 → G8 → G9 → G10 (G7 can run beside G4–G6). G1–G3 alone (~1 month) are already a
 usable feature: a real venue, any size, as captured, with our beams and haze in it.
+
+> ✅ **G0 done (2026-12-02) — splats in the engine, sorted on the GPU, measured.** `engine/artlux-engine/src/splat.rs`:
+> readers for the 3DGS `.ply` (binary, the trainer's properties; a compressed or ASCII ply is refused, not misread) and
+> `.splat`; the 3D covariance made on the CPU (48 B a splat on the GPU); **project** (compute: EWA 2D covariance, the
+> eigen-axes at 3σ, the visible count straight into the draw's indirect arguments); **sort** — our own stable LSD radix
+> sort, 4 bits a pass (count → two-level scan → scatter ranked by a workgroup scan, so equal keys keep their order),
+> keys = inverted view depth (far first, culled last); **draw** — instanced quads, the Gaussian per fragment,
+> premultiplied over, depth-tested against the meshes, no depth write. Into the 3D view through
+> `ARTLUX_VIEW3D_SPLAT=<file>` (+ `_FLIP`, `_AT`, `_KEYS`): read and packed on its own thread, projected and sorted after
+> the lighting, drawn in the deferred forward pass BEFORE the glass (`gpu.splat.sort` in the stats). Not in Shaded yet.
+> **Proof:** `--splat-bench` checks every sort (keys in order, a stable permutation, the visible count) — OK at every size
+> to 16M; `test:engine-splats` (the real app, packaged): a red splat wall, a blue box in front of it, green splats in
+> front of the box — the wall drawn, the box hides it, the green shows over the box and over the wall; no variable,
+> nothing drawn. verify:invariants pins the order (far first, culled last, stable scatter, after the lighting, before
+> the glass). Five unit tests (ply / splat readers, covariance, the COLMAP flip, the synthetic venue).
+>
+> **Measured** (RTX 5090, `--splat-bench`, a synthetic venue — floor, walls, columns, 2 % floaters — orbited from inside,
+> ~47 % of it in view; p50 ms):
+>
+> | splats | 1080p project / sort / draw / **total** | 4K project / sort / draw / **total** | 16-bit keys' sort |
+> |---|---|---|---|
+> | 1M | 0.05 / 0.32 / 0.34 / **0.71** | 0.06 / 0.32 / 0.92 / **1.30** | 0.16 |
+> | 3M | 0.20 / 0.76 / 0.80 / **1.77** | 0.23 / 0.76 / 1.30 / **2.29** | 0.38 |
+> | 6M | 0.46 / 1.36 / 1.52 / **3.36** | 0.49 / 1.36 / 1.93 / **3.79** | 0.67 |
+> | 10M | 0.81 / 2.25 / 2.49 / **5.61** | 0.84 / 2.26 / 2.92 / **6.03** | 1.11 |
+> | 16M | 1.33 / 3.54 / 3.96 / **8.94** | 1.36 / 3.54 / 4.45 / **9.41** | 1.75 |
+> | a REAL capture (1.03M, "train", 59 % in view) | 0.06 / 0.32 / 1.52 / **1.90** | 0.08 / 0.32 / **5.21** / **5.61** (p95 7.8) | 0.16 |
+>
+> What it says:
+> - **The sort is cheap and linear**: 0.22 ms per million splats (32-bit keys, 8 passes), whatever the screen size — the
+>   §8 risk is gone (the literature's 1–1.5 ms for 3M: we do 0.76). 16-bit keys halve it, but even LOG-spaced (a 0.018 %
+>   step) they flip a few near splats' order (0.17 % of a capture's pixels move by > 8 levels; linear 0–200 m: 1.5 %):
+>   **32-bit stays the default**, 16 the option for a big budget.
+> - **The draw is what costs, and it is FILL**: a real capture's big, overlapping, semi-transparent splats cost 3.4× at
+>   4K what they cost at 1080p (5.2 ms for 1M) where the synthetic venue's thin surface splats cost 1.3 ms. So G2 must
+>   cut fill, not sort: (1) a quad sized by the splat's OPACITY (the extent where α·e^(−½r²) reaches 1/255 —
+>   √(2 ln(255 α)) σ, not a flat 3σ: a faint splat's quad shrinks), (2) DLSS's render size (Auto renders 4K from ~1440p:
+>   the fill of 1440p), (3) G3's foveated LOD cut (distant splats merged, so fewer and bigger only where they are small
+>   on screen).
+> - **Budget:** at the 3M default proposed for G3 the whole splat cost is ~2.3 ms at 4K on the synthetic venue — the fill
+>   of a real capture decides the rest; G2 measures it again with the opacity-sized quads and DLSS.
+> - Reading + packing is CPU: ~0.4 s a million (G1's cache makes it a file map). The GPU binding limit (1 GiB here, 48 B a
+>   splat) caps one buffer at ~22M — G3's pages remove it.
+> - **Colour:** G0 blends in LINEAR light (the engine's HDR target); the trainers blend in sRGB, so soft edges come out a
+>   little different from the capture's own viewer — G2 decides (blend in display space for the Captured look).
+>
+> Test assets: the synthetic venue (`synth:N`, made by the engine — no licence) and, for looking only, antimatter15's
+> public `train.splat` demo (not committed; `E:/zaki/artlux-engine-test/G0-splats/`). **Next: G1** (import + placement).
 
 ## 6. Later, separate decisions
 

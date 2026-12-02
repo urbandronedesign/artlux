@@ -72,6 +72,8 @@ pub mod share;
 #[cfg(windows)]
 pub mod preview;
 pub mod rt;
+// G0 (plans/engine-g-gaussian-splats.md): Gaussian splats — reader, GPU projection + radix sort + draw, the bench.
+pub mod splat;
 pub mod motion;
 #[cfg(windows)]
 pub mod dlss;
