@@ -167,5 +167,31 @@ sun; photo mode's grain against BRDF-only sampling.
 
 **P6 — measured and defaulted; docs.** Cost at 4K with the heavy venue; troubleshooting rows.
 
+> **P6 done (2026-12-02) — measured and defaulted. P DONE.** R4-5's bench (`E:/zaki/artlux-engine-test/D0-heads/bench.cjs
+> --only=orbit --wide --venue=big --max --scale=2`: 4K work, 100 MAC 250 in haze 0.6 orbiting over the 694 k-triangle
+> venue — which carries base, metal-roughness, occlusion and normal maps, so P1 / P2 are in every run — Upscaling Auto,
+> everything on), on the packaged ArtLux Dev with P5's engine, RTX 5090; the bench grew `--hdri=sky|studio`,
+> `--backdrop=…`, `--nosun` and `--env=K=V`:
+>
+> | Run | gpu.light p50 | gpu.frame p50 / p99 |
+> |---|---|---|
+> | no HDRI (the studio room) | 2.58 | 10.24 / 13.8 |
+> | sky HDRI, its sun lifted as a light (P5) | 2.69 | 10.25 / 13.8 |
+> | sky HDRI, image-based (`ENV_SUNS=0`) | 2.60 | 10.00 / 13.2 |
+> | sky HDRI, Grounded backdrop | 2.70 | 10.58 / 14.0 |
+> | studio HDRI, three softboxes lifted | 2.74 | 10.65 / 14.1 |
+>
+> Every run shows 60 frames a second (301 / 5 s). **An HDRI costs ≈ 0.1 ms, its lifted lights ≈ 0.1 more, the Grounded
+> ground nothing measurable on the lighting pass** (the frame's ±0.4 ms is the beams' own spread between runs). The
+> lighting pass is 0.88 → 2.58 ms since R4-5, split by the switches (no HDRI): without the bounce 2.17, without the
+> reflections 1.14, without the beams in reflections 1.32, without both bounce and reflections 0.78. So: **beams in
+> reflections 1.26 ms** (shipped after R4-5, measured then at +1.3, its own Rendering switch), the bounce 0.41, the
+> reflections themselves 0.18, the rest 0.78. Against R4-5 (0.64 base + 0.24 bounce + reflections) the P plan's own
+> cost is ≈ 0.45 ms: the raster's normal / occlusion maps +0.14, every map at a ray hit +0.3. **Defaults kept**: no
+> HDRI (the studio room), Backdrop Off, the sun lights on wherever rays are traced; nothing worth a switch. The guide
+> says an HDRI "costs little" and names Beams in reflections as the costliest switch; TROUBLESHOOTING's "the engine's
+> 3D window is slow" row says the same. **Open after P:** glass gets no sun light; a ray-cone LOD for hit textures (the
+> venue's textures have no mips); the editor's Rendered view stays image-based (decided).
+
 Each step ships its usage docs (09-3d-scene.md, help entries) in the same commit and is committed + pushed when
 verified (owner's engine-plan rule).

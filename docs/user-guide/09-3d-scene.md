@@ -277,6 +277,9 @@ machine, not the project. If that screen is no longer connected, it opens at its
     Rendered view, a card without ray tracing — the whole panorama lights the scene evenly, with no sun shadow. Under a
     **Grounded** backdrop the photographed ground already shows the sunlight, so the venue only darkens it with its
     shadows.
+    **It costs little.** A panorama, its sun's shadows and either backdrop add only a small part to the engine window's
+    frame — far less than the beams in the haze, or the beams in reflections. When the window is slow, they are not
+    the thing to turn off: see *Upscaling* above and **Beams in reflections** under Lighting.
     **Backdrop** chooses whether you also *see* the panorama. **Off** (the default) keeps the dark stage — the panorama
     only lights. **Sky** shows it behind everything, at infinity, and keeps the stage floor. **Grounded** works like the
     HDRI backdrop of a game engine: the panorama is wrapped on a large dome whose bottom is flattened into the ground,
