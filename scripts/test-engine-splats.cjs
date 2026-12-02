@@ -109,6 +109,7 @@ public class W3 { public delegate bool EnumProc(IntPtr h, IntPtr l);
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
   [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
   [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
   [DllImport("user32.dll")] public static extern bool SetProcessDPIAware(); }
 "@
 [W3]::SetProcessDPIAware() | Out-Null
@@ -118,6 +119,10 @@ if (-not $eng) { Write-Output "NOENGINE"; exit 0 }
 $epid = [uint32]$eng.ProcessId; $script:h = [IntPtr]::Zero
 [W3]::EnumWindows({ param($hw, $l) $p = 0; [W3]::GetWindowThreadProcessId($hw, [ref]$p) | Out-Null; if ($p -eq $epid -and [W3]::IsWindowVisible($hw)) { $sb = New-Object Text.StringBuilder 256; [W3]::GetWindowText($hw, $sb, 256) | Out-Null; if ($sb.ToString() -match '3D view') { $script:h = $hw; return $false } }; return $true }, [IntPtr]::Zero) | Out-Null
 if ($script:h -eq [IntPtr]::Zero) { Write-Output "NOWINDOW"; exit 0 }
+if ($env:SPLAT_TEST_DEBUG) { [W3]::EnumWindows({ param($hw, $l) $p = 0; [W3]::GetWindowThreadProcessId($hw, [ref]$p) | Out-Null; if ($p -eq $epid) { $sb = New-Object Text.StringBuilder 256; [W3]::GetWindowText($hw, $sb, 256) | Out-Null; Write-Output ("  win " + $hw + " vis " + [W3]::IsWindowVisible($hw) + " '" + $sb.ToString() + "'") }; return $true }, [IntPtr]::Zero) | Out-Null; Write-Output ("  chose " + $script:h) }
+# The window ACTIVE first: an inactive engine window holds posted clicks until it is activated (a real click activates
+# it on its own — seen while the old capture, which raised the window, was what made this pass).
+[W3]::SetForegroundWindow($script:h) | Out-Null; Start-Sleep -Milliseconds 200
 $lp = [IntPtr](((${Math.round(y)}) -shl 16) -bor ((${Math.round(x)}) -band 0xffff))
 [W3]::PostMessage($script:h, 0x0200, [IntPtr]0, $lp) | Out-Null; Start-Sleep -Milliseconds 80
 [W3]::PostMessage($script:h, 0x0201, [IntPtr]1, $lp) | Out-Null; Start-Sleep -Milliseconds 80
@@ -301,7 +306,9 @@ async function run(tag) {
       for (const p of v.pickFloor) {
         const [x, y] = toClient(C0.eye, C0.target, FOV, turn(p), im.width, im.height);
         const r = engineClick(child.pid, x, y);
-        if (r !== 'OK') note(false, `${tag}: clicked the engine window`, r);
+        if (process.env.SPLAT_TEST_DEBUG) console.log(`   click ${Math.round(x)},${Math.round(y)}:
+${r}`);
+        if (!/OK$/.test(r)) note(false, `${tag}: clicked the engine window`, r);
         await sleep(900);
       }
       const after = await page.evaluate(() => [...document.querySelectorAll('div')].map((d) => d.textContent || '').find((t) => /^Levelled on the three points/.test(t)) ?? '');
@@ -310,10 +317,12 @@ async function run(tag) {
     }
     const f = path.join(WORK, `sp-${tag}.png`);
     let img = null;
-    // THE CAMERA, CHECKED: this one looks level from 1 m, so the floor's far edge — the horizon — is the middle row.
-    // A stable picture alone did not prove it: the editor's own view is stable too, and a run that lost the camera
-    // command (it raced the window) was measured in it. Until the horizon is mid-frame the camera is sent again.
-    const horizon = (im) => { for (let y = 0; y < im.height; y++) { const k = (y * im.width + 20) * 4; if (im.data[k] + im.data[k + 1] + im.data[k + 2] > 36) return y; } return -1; };
+    // THE CAMERA, CHECKED: the blue box (a mesh, in every variant) must be where this camera puts it. A stable picture
+    // alone did not prove it: the editor's own view is stable too, and a run that lost the camera command (it raced the
+    // window) was measured in it. Until the box is there the camera is sent again. (It once read the stage floor's
+    // horizon — with a scan in the scene there is no stage floor: G1-3c leaves it out.)
+    const horizon = (im) => { const [bx, by] = toClient(CAM.eye, CAM.target, FOV, [0.8, 1.15, -0.95], im.width, im.height); const k = (Math.round(by) * im.width + Math.round(bx)) * 4;
+      const [r, g, b] = [im.data[k], im.data[k + 1], im.data[k + 2]]; return b > 120 && b > r + 40 && b > g + 20 ? im.height / 2 : -1; };
     for (let i = 0; i < 12; i++) {
       const c = capture(f); if (!c.startsWith('OK')) throw new Error(`capture: ${c}`);
       const now = read(f);
@@ -331,7 +340,7 @@ async function run(tag) {
     note(false, `${tag}: the run`, e.message);
   } finally {
     if (browser) try { await browser.disconnect(); } catch { /* */ }
-    try { execSync(`taskkill /PID ${child.pid} /T /F`, { stdio: 'ignore' }); } catch { /* */ }
+    if (process.env.SPLAT_TEST_KEEP) console.log(`   KEPT app pid ${child.pid}`); else try { execSync(`taskkill /PID ${child.pid} /T /F`, { stdio: 'ignore' }); } catch { /* */ }
   }
   await sleep(1500);
   return out;

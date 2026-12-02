@@ -685,6 +685,8 @@ against the venue itself rather than a model of it.
   its own window — there, on the real splats. The crosses marking your picks, and the crop box while the scan is
   selected, show in both views; the scan's handles hide in both while a tool waits for a click. Keep the card itself
   in the editor window, not in a panel moved to its own window.
+- **A scan brings its own ground:** while one is in the scene, the Rendered look's dark stage floor is left out, in
+  both 3D views — it would bury the scan's own floor.
 - **For now it shows the light it was scanned in.** The stage lights do not light it yet, it casts no shadows,
   and projector calibration does not use it — calibrate on a venue model as before.
 - **The project carries it.** Collect Assets copies the scan with the show — the whole folder for an XGRIDS

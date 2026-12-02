@@ -5056,6 +5056,8 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
         let main = &panes[main_k];
         let (eye, proj_m, view_m, vp) = (main.eye, main.proj_m, main.view_m, main.vp);
         let mut look = scene.as_ref().map(|s| s.look.clone()).unwrap_or_default();
+        // G1-3c: a splat scan (a project model) is in the scene — Rendered's stage floor is left out (the scan's own ground).
+        let has_scan = scene.as_ref().is_some_and(|s| !s.splats.is_empty());
         if four { look.rendered = false; }
         // A pane's camera uniform: its view-projection, its eye and width, its px term, the look, its height.
         let cam_u = |p: &PaneCam| -> Vec<f32> {
@@ -5454,7 +5456,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
         // a gizmo drag (E4b) is drawn moved by it (gizmo.rs Drag::matrix) until the committed scene arrives.
         // R1-2: this frame's placements are also the TLAS's (rt.rs) — the floor (Rendered draws it), each primitive, each screen.
         if let Some(r) = rtsc.as_mut() {
-            if look.rendered { r.geom(d, "@quad", 0, &quad.0, &quad.1, 6, &FLOOR_M, crate::rt::CASTS | crate::rt::SEEN, crate::rt::LIT, FLOOR_COL, 0, crate::rt::pack_rm(MAT_FLOOR[1], MAT_FLOOR[0]), false, GROUND_REC); }
+            if look.rendered && !has_scan { r.geom(d, "@quad", 0, &quad.0, &quad.1, 6, &FLOOR_M, crate::rt::CASTS | crate::rt::SEEN, crate::rt::LIT, FLOOR_COL, 0, crate::rt::pack_rm(MAT_FLOOR[1], MAT_FLOOR[0]), false, GROUND_REC); }
         }
         // R4-3b: this frame's flat screens as area lights (EMITTER_FLOATS each), for the lighting pass's direct sampling.
         let mut emitters: Vec<f32> = Vec::new();
@@ -5884,8 +5886,9 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                 trans_src = Some((tex, rsize, mips, bind));
             }
             let draw_opaque = |pass: &mut wgpu::RenderPass<'_>, house: &wgpu::RenderPipeline, meshes: &[wgpu::RenderPipeline; 3]| {
-            // Rendered's floor, under everything.
-            if look.rendered {
+            // Rendered's floor, under everything — not with a splat scan in the scene (G1-3c: the scan brings its own ground,
+            // which the floor at 0 would bury; RenderedMode leaves it out too).
+            if look.rendered && !has_scan {
                 pass.set_bind_group(1, &floor_bind, &[]);
                 pass.set_vertex_buffer(0, quad.0.slice(..));
                 pass.set_index_buffer(quad.1.slice(..), wgpu::IndexFormat::Uint32);

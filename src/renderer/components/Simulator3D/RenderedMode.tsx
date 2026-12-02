@@ -42,7 +42,9 @@ type Saved = {
 
 /** `glow`: scene3D.glowStrength — a multiplier on the bloom's strength (0.8 × it), set live on the node's uniform. */
 /** `env` (P3): scene3D.environmentMap — an HDRI lights the scene in the studio room's place (intensity, rotation). */
-export const RenderedMode: React.FC<{ quality: 'high' | 'low'; glow?: number; env?: Scene3DEnvironmentMap }> = ({ quality, glow = 1, env }) => {
+/** `noFloor` (G1-3c): a Gaussian-splat scan is in the scene — it brings its own ground, which a stage floor at 0 would bury
+ *  (a levelled scan's floor sits ON it; the owner's truck was sunk to its windscreen). The engine leaves it out too. */
+export const RenderedMode: React.FC<{ quality: 'high' | 'low'; glow?: number; env?: Scene3DEnvironmentMap; noFloor?: boolean }> = ({ quality, glow = 1, env, noFloor = false }) => {
   const glowRef = useRef<{ strength: { value: number } } | null>(null);
   const glowValue = useRef(glow);
   glowValue.current = glow;
@@ -284,5 +286,5 @@ export const RenderedMode: React.FC<{ quality: 'high' | 'low'; glow?: number; en
     if (p) p.render(); else gl.render(scene, camera);
   }, 1);
 
-  return <primitive object={floor} />;
+  return noFloor ? null : <primitive object={floor} />;
 };

@@ -1135,7 +1135,8 @@ const Simulator3D: React.FC<Props> = ({
         <DisplayModeController mode={displayMode} />
         {/* RENDERED — the lighting-simulation look (tone curve, bloom, AO, environment, mover shadows).
             One view, WebGPU only: the four-view renderer draws its own passes. */}
-        {renderedLook && <RenderedMode quality="high" glow={scene3D.glowStrength ?? 1} env={scene3D.environmentMap} />}
+        {renderedLook && <RenderedMode quality="high" glow={scene3D.glowStrength ?? 1} env={scene3D.environmentMap}
+          noFloor={(scene3D.models ?? []).some((m) => isSplatModel(m) && m.visible)} />}
         {/* P4: the Grounded backdrop's projection centre, dragged (Rendering ▸ Environment ▸ Move centre). */}
         {renderedLook && backdropGizmo && scene3D.environmentMap?.backdrop === 'grounded' && onSceneConfig && !calibPickMode && !viewFrom &&
           <BackdropGizmo env={scene3D.environmentMap} onSceneConfig={onSceneConfig} onRecordHistory={onRecordHistory} />}

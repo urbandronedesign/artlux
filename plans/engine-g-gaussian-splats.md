@@ -351,7 +351,10 @@ usable feature: a real venue, any size, as captured, with our beams and haze in 
 > and `--packaged` may name electron.exe to test the tree's build while an installed ArtLux Dev runs. test:engine-splats
 > `pickfloor` (three clicks POSTED to the engine window level a 20°-tilted scan); a unit test for pick_splat; the test
 > scene's floor made the scan's largest plane (a realistic one — Level to floor once took its denser wall). Pending:
-> "Not the floor? Try another" for Level to floor (the top few planes), the stage floor hiding a levelled scan's floor.
+> "Not the floor? Try another" for Level to floor (the top few planes). **Done after:** the stage floor is left out
+> (editor RenderedMode `noFloor` + engine `has_scan`, drawn and traced) while a scan is in the scene — the owner's truck
+> was sunk to its windscreen in it; the harness's camera check moved from the stage floor's horizon to the blue box; an
+> INACTIVE engine window holds posted clicks until activated (a real click activates it) — the harness raises it first.
 
 ## 6. Later, separate decisions
 
