@@ -81,6 +81,19 @@ hint is what it is for), the full tint for a thin wall. The raster shadow maps (
 Test: the floor under an amber block — amber (R > B) and brighter than under an opaque block; under clear glass ≈ unlit by
 it; the beams in haze pass through it tinted.
 
+> **T3 done (2026-12-02).** Real glass enters the TLAS as SEEN | TINTS (rt.rs `TINTS` = 4), not CASTS; its BLAS is
+> non-opaque (as the alpha-masked leaves) with NO_DUPLICATE_ANY_HIT_INVOCATION, and its record's spare `ext.y` carries its
+> tint PER CROSSING (`glass_tint`, rgba8: (1 − F0) × transmission × the base colour's mean — a volume's square root of that
+> × Beer over thicknessFactor × the placement's scale, two crossings making the whole; a thin sheet's one crossing the
+> whole). The tint lives in the RECORD, not the material table, because the forward scene module and the haze module
+> trace shadows too and have no group 4. `shadow_ray` (RT_CORE) traces CASTS | TINTS (mask 5): a caster stops it, each glass
+> candidate multiplies its tint in, unconfirmed — and `rt_visible`, `sun_vis`, `spot_shadow` return a COLOUR now (every
+> caller already multiplied a colour by them; the bounce's `vis` became a vec3). Raster shadow maps: real glass casts none.
+> test:engine-transmission `shadow` (the sky HDRI's sun at +X, 1 m blocks): before (T2), the floor behind amber glass
+> 72.8 against 79.3 open, untinted; now 52.4 (opaque 32.8, open 79.2), (red − blue) / brightness 0.34 against −0.06.
+> Regression on ArtLux Dev: shadows, many-shadows, ris, bounce, photo, haze, gobo, beams, specular, leaves, faces,
+> reflect-haze, led-light, projector-light, sun — all pass.
+
 **T4 — where else a ray meets glass.** A reflection or a bounce that hits transmissive glass: its reflection + the
 environment along the refracted direction × the tint (one level — no recursion); photo mode (`pt_path`): a specular
 transmission lobe at every vertex (the path refracts, enters, leaves), so the refined still converges to real glass.

@@ -255,7 +255,10 @@ machine, not the project. If that screen is no longer connected, it opens at its
   figure is pale at its thin edges and deep where it is thick — and what is seen through it can be off screen.
   The editor's Rendered view shows real glass too, in its own simpler way (it bends only what is on screen behind
   the glass). Glass made the other way — "alpha blend", a see-through surface that does not bend — is drawn as
-  before. For now real glass casts no shadow, and *Refine when still* does not yet bend light through it.
+  before. Real glass lets the light of the heads and of an HDRI's sun through, coloured and dimmed by the glass — an
+  amber figure throws an amber shadow, a clear pane barely any — and the beams in the haze pass through it the same
+  way (the light is not focused into bright spots, as real glass would). Without ray tracing it casts no shadow.
+  For now *Refine when still* does not yet bend light through it.
 - **Refine when still — a photo of the scene.** On the same cards, switch on **Refine when still** (under Upscaling).
   Once the camera and the show have not moved for a moment, the engine window keeps tracing the light — more bounces,
   truer soft light and reflections — and the picture settles over a few seconds; the line under the switch counts the

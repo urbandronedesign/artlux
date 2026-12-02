@@ -100,7 +100,8 @@ export const scene3dHelp: HelpEntry[] = [
     title: 'Add GLB mesh',
     short: 'Import a GLB/GLTF mesh into the 3D scene.',
     body: 'Loads a 3D model of the real venue or a prop so fixtures and projections can be placed against it. Scale it to real-world size after import. '
-      + 'Real glass in the file (glTF transmission, as Blender exports it) is clear and bends what is behind it in the engine window on a ray-tracing graphics card.',
+      + 'Real glass in the file (glTF transmission, as Blender exports it) is clear and bends what is behind it in the engine window on a ray-tracing graphics card, '
+      + 'and the light through it is tinted by its colour (an amber figure throws an amber shadow).',
     group: '3D Scene',
     keywords: ['glb', 'gltf', 'mesh', 'import', 'model'],
   },

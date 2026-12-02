@@ -9824,6 +9824,32 @@ check(
 );
 
 check(
+  'T3: real glass passes the light TINTED — every shadow ray multiplies in each crossing, a caster still stops it',
+  'Owner 2026-12-02: real glass casts "tinted light through" (plans/engine-t-transmission.md). A KHR_materials_transmission ' +
+  'placement enters the TLAS as SEEN | TINTS (not CASTS), its BLAS non-opaque with NO_DUPLICATE_ANY_HIT_INVOCATION (a ' +
+  'crossing reported twice would tint twice), its record’s ext.y its tint per crossing (glass_tint: (1 − F0) × the ' +
+  'transmitted colour — a volume’s square root × Beer over its thickness hint, two crossings making the whole — order-' +
+  'free, since a query reports candidates in no order). shadow_ray (RT_CORE: the heads’ rt_visible, the HDRI sun’s ' +
+  'sun_vis, the haze’s beams, the bounce) traces CASTS | TINTS and returns a COLOUR: 0 behind a caster, else the product ' +
+  'of the tints. ext.y is in the instance record because the scene and haze modules trace shadows too and have no ' +
+  'bindless material table. test:engine-transmission shadow: behind amber glass 52.4 (opaque 32.8, open 79.2), amber.',
+  () => {
+    const problems = [];
+    const V = read('engine/artlux-engine/src/view3d.rs');
+    const R = read('engine/artlux-engine/src/rt.rs');
+    const fnb = (name) => new RegExp(`fn ${name}\\([\\s\\S]*?\\n}\\n`).exec(V)?.[0] ?? '';
+    const sr = fnb('shadow_ray');
+    if (!/RayDesc\(RAY_FLAG_TERMINATE_ON_FIRST_HIT, 5u, 0\.0, tmax, o, dir\)/.test(sr)) problems.push('the shadow ray no longer sees real glass (TINTS) beside the casters');
+    if (!/if \(tc != 0u\) \{ tint = tint \* unpack4x8unorm\(tc\)\.rgb; \}\s*else if \(rt_alpha_ok/.test(sr)) problems.push('a glass crossing no longer tints the light (or stops it as a caster)');
+    if (!/return select\(tint, vec3<f32>\(0\.0\), h\.kind != RAY_QUERY_INTERSECTION_NONE\);/.test(sr)) problems.push('a caster no longer stops the light whatever glass it crossed');
+    if (!/fn rt_visible\(o: vec3<f32>, l: vec3<f32>\) -> vec3<f32>/.test(V) || !/fn sun_vis\(p: vec3<f32>, n: vec3<f32>, l: vec3<f32>\) -> vec3<f32>/.test(V) || !/fn spot_shadow\(k: u32, w: vec3<f32>, n: vec3<f32>\) -> vec3<f32>/.test(V)) problems.push('a shadow is a scalar again (the tint is lost)');
+    if (!/pub const TINTS: u8 = 4;/.test(R) || !/NO_DUPLICATE_ANY_HIT_INVOCATION/.test(R) || !/for v in \[\*mat, \*tint, 0, 0\]/.test(R)) problems.push('rt.rs lost TINTS, the once-only crossing, or the record’s tint');
+    if (!/crate::rt::SEEN \| crate::rt::TINTS/.test(V) || !/r\.tint\(glass_tint\(p, &world\)\);/.test(V) || !/let masked = src\.is_none\(\) && \(p\.mask\.is_some\(\) \|\| trans\);/.test(V)) problems.push('real glass no longer enters the ray scene as tinting, non-opaque geometry');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
   'P5: glass is lit by the HDRI’s lifted lights, and glass never stops the sun',
   'Owner 2026-12-02: "fix the glass not getting sun light". Glass (glTF BLEND) is drawn forward over the deferred frame ' +
   'with the SAME light group — so where the rest atlas is bound (the sun lifted out of it) fs_glass lost the sun ' +
@@ -9840,7 +9866,7 @@ check(
     const glass = /@fragment fn fs_glass\([\s\S]*?\n}\n/.exec(V)?.[0] ?? '';
     if (!/env_suns_glass\(i\.w, s\)/.test(glass)) problems.push('fs_glass no longer adds the HDRI’s lifted lights (it lights with the rest atlas: no sun at all)');
     const vis = /fn sun_vis\([\s\S]*?\n}\n/.exec(V)?.[0] ?? '';
-    if (!/RayDesc\(RAY_FLAG_TERMINATE_ON_FIRST_HIT, 1u,/.test(vis)) problems.push('sun_vis no longer traces only what CASTS — glass would stop the sun');
+    if (!/return shadow_ray\(p \+ n \* /.test(vis) || !/RayDesc\(RAY_FLAG_TERMINATE_ON_FIRST_HIT, 5u, 0\.0, tmax, o, dir\)/.test(V)) problems.push('sun_vis no longer traces only what CASTS — glass would stop the sun');
     if (!/fn env_suns_glass\(p: vec3<f32>, s: Surf\) -> vec3<f32> \{ return vec3<f32>\(0\.0\); \}/.test(V)) problems.push('SUN_STUB_WGSL lost its env_suns_glass stub');
     return problems.length ? problems.join('; ') : null;
   },
@@ -10225,10 +10251,10 @@ check(
     const problems = [];
     const V = read('engine/artlux-engine/src/view3d.rs');
     // Q3: towards the lens's centre (ARTLUX_VIEW3D_SOFT=0), or to points of its disc (soft — the Q3 check).
-    if (!/if \(lights\.m\.w > 0\.5\) \{\s*if \(lights\.n\.z < 0\.5 \|\| spots\[k\]\.cone\.x < -1\.0\) \{ return 1\.0; \}[\s\S]{0,700}return rt_visible\(w \+ n \* 0\.02, sp\.pos\.xyz\);/.test(V)) problems.push('spot_shadow no longer traces a ray for every spot');
-    if (!/RayDesc\(RAY_FLAG_TERMINATE_ON_FIRST_HIT, 1u, 0\.0, d - 0\.3, o, v \/ d\)/.test(V)) problems.push('the shadow ray no longer looks for casters only, stopping short of the light');
+    if (!/if \(lights\.m\.w > 0\.5\) \{\s*if \(lights\.n\.z < 0\.5 \|\| spots\[k\]\.cone\.x < -1\.0\) \{ return vec3<f32>\(1\.0\); \}[\s\S]{0,700}return rt_visible\(w \+ n \* 0\.02, sp\.pos\.xyz\);/.test(V)) problems.push('spot_shadow no longer traces a ray for every spot');
+    if (!/return shadow_ray\(o, v \/ d, d - 0\.3\);/.test(V) || !/RayDesc\(RAY_FLAG_TERMINATE_ON_FIRST_HIT, 5u, 0\.0, tmax, o, dir\)/.test(V)) problems.push('the shadow ray no longer looks for casters only, stopping short of the light');
     // Every solid mesh casts — a screen and projected content too (the owner: "the beams go through the screens"); glass alone not.
-    if (!/let casts = p\.alpha\.0 != 2 && p\.tm\[0\] <= 0\.0;/.test(V)) problems.push('a screen or projected content no longer stops the light (rays)');
+    if (!/let casts = p\.alpha\.0 != 2 && !trans;/.test(V)) problems.push('a screen or projected content no longer stops the light (rays)');
     if (!/r\.geom\(d, "@quad", 0, &quad\.0, &quad\.1, 6, &sm, crate::rt::CASTS \| crate::rt::SEEN, if nee \{ crate::rt::SCREEN \} else \{ crate::rt::PICTURE \}, tint, layer(, 0\.0)?(, false)?(, 0)?\);/.test(V)) problems.push('a flat screen no longer stops the light (rays)');
     if (/if p\.unlit \|\| inst\.key\.0 >= 0 \|\| inst\.blend \{ continue; \}/.test(V) || !/if inst\.blend \{ continue; \}/.test(V) || !/if let \(ModelKind::Plane \{ \.\. \}, Some\(pg\)\) = \(&m\.kind, planes\.get\(&m\.id\)\)/.test(V)) problems.push('the atlas no longer draws screens and projected content as casters');
     if (!/\(look\.rendered, shadows_on, n > 0, rays_shadow, scene\.as_ref\(\)\)/.test(V)) problems.push('the atlas is drawn while rays shadow');
@@ -11526,7 +11552,7 @@ check(
     if (!/let shadow_cams: Vec<\(wgpu::Buffer, wgpu::BindGroup\)> = \(0\.\.SHADOW_SLOTS\)/.test(v) || !/size: \(SHADOW_SLOTS \* SHADOW_FLOATS \* 4\) as u64/.test(v)) problems.push('shadow cameras / slots are no longer sized by the atlas\'s slots');
     // D3a-1: which spots have a map is each spot's own cone.z (its slot + 1, 0 = none) — a spot without a slot is
     // unshadowed, never handed another light's map.
-    if (!/let slot = spots\[k\]\.cone\.z;\s*if \(lights\.n\.z < 0\.5 \|\| slot < 0\.5\) \{ return 1\.0; \}/.test(v)) problems.push('spot_shadow no longer leaves a light without a slot unshadowed');
+    if (!/let slot = spots\[k\]\.cone\.z;\s*if \(lights\.n\.z < 0\.5 \|\| slot < 0\.5\) \{ return vec3<f32>\(1\.0\); \}/.test(v)) problems.push('spot_shadow no longer leaves a light without a slot unshadowed');
     if (!/if !atlas\.ready\(sl\) \{ continue; \}\s*if let Some\(&k\) = atlas\.owner\(sl\)\.and_then\(\|o\| k_of\.get\(&o\)\) \{ v\[k \* SF \+ 14\] = \(sl \+ 1\) as f32;/.test(v)) problems.push('the shadowed spots no longer name their slot (only once it holds their map)');
     // D2a-3 (owner 2026-11-28): the budget is lifted — every lit head lights the deferred view — but the FORWARD
     // fallback keeps the editor's 8 (its plain loop would pay every spot on every fragment), and a cluster past its
@@ -11680,7 +11706,7 @@ check(
     if (!/if \(a < obj\.pbr\.z\) \{ discard; \}/.test(v) || !/pass\.set_pipeline\(if inst\.mask \{ &shadow_mask_pipes\[inst\.cull\.1\] \} else \{ &shadow_pipes\[inst\.cull\.1\] \}\);/.test(v)) problems.push('a MASK material\'s shadow is no longer cut out');
     if (!/wgpu::VertexAttribute \{ format: wgpu::VertexFormat::Float32x2, offset: 24, shader_location: 2 \}/.test(v)) problems.push('the MASK shadow pipeline no longer reads the uv at byte 24');
     // 2026-11-29: screens and projected content cast now (the owner: beams went through screens) — glass still does not.
-    if (!/if inst\.blend \{ continue; \}/.test(v) || !/let casts = p\.alpha\.0 != 2 && p\.tm\[0\] <= 0\.0;/.test(v)) problems.push('a BLEND (glass) material casts a shadow again');
+    if (!/if inst\.blend \{ continue; \}/.test(v) || !/let casts = p\.alpha\.0 != 2 && !trans;/.test(v)) problems.push('a BLEND (glass) material casts a shadow again');
     if (!/pass\.set_pipeline\(&meshes\[inst\.cull\.0\]\);/.test(v)) problems.push('the view no longer draws each placement with its own faces');
     return problems.length ? problems.join('; ') : null;
   },

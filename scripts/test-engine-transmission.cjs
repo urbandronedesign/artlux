@@ -9,8 +9,11 @@
 //   rough: the same pane frosted (roughness 0.5) — the red | blue edge seen through it blurred;
 //   tint:  a white board behind two amber blocks (attenuation 0.3 m), one 0.1 m deep, one 0.8 m — Beer's law over the
 //          REAL distance inside: the deep one far more amber.
+//   shadow (T3; needs --assets: the P3 sky HDRI, its sun turned to +X): an opaque block and an amber glass block on the
+//          floor, seen from above — the glass's shadow lighter than the opaque one's, darker than the open floor, and
+//          AMBER (tinted light through, not a hole and not a solid shadow).
 //
-//   node scripts/test-engine-transmission.cjs --packaged <ArtLux.exe> [--only a,b]
+//   node scripts/test-engine-transmission.cjs --packaged <ArtLux.exe> [--assets <dir>] [--only a,b]
 
 const { spawn, execSync } = require('node:child_process');
 const fs = require('node:fs');
@@ -139,7 +142,23 @@ function patch(img, eye, target, fov, p, r = 6) {
 function diff(a, b) { let s = 0; const n = Math.min(a.data.length, b.data.length); for (let k = 0; k < n; k++) if ((k & 3) !== 3) s += Math.abs(a.data[k] - b.data[k]); return s / (n * 0.75); }
 const fmt = (c) => c.map((x) => x.toFixed(0)).join('/');
 
+const ai = process.argv.indexOf('--assets');
+const ASSETS = ai > 0 ? path.resolve(process.argv[ai + 1]) : null;
+const A_SKY = ASSETS && path.join(ASSETS, 'kloofendal_48d_partly_cloudy_puresky_2k.hdr');
+/** The sky's sun azimuth (degrees, three's equirect convention) — the panorama's brightest pixel (test-engine-sun's). */
+async function sunAz(file) {
+  const THREE = await import('three');
+  const { HDRLoader } = await import('three/examples/jsm/loaders/HDRLoader.js');
+  const b = fs.readFileSync(file);
+  const l = new HDRLoader(); l.setDataType(THREE.FloatType);
+  const r = l.parse(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength));
+  let best = -1, bi = 0;
+  for (let i = 0; i < r.width * r.height; i++) { const L = 0.2126 * r.data[i * 4] + 0.7152 * r.data[i * 4 + 1] + 0.0722 * r.data[i * 4 + 2]; if (L > best) { best = L; bi = i; } }
+  return ((bi % r.width + 0.5) / r.width - 0.5) * 360;
+}
+let SUN_AZ = 0;
 const CAM = { eye: [0, 1, 3], target: [0, 1, 0] };
+const TOP = { eye: [0.3, 7.5, 2.5], target: [0, 0, 0] };
 const FOV = 50;
 const at = ([x, y, z]) => ({ x, y, z });
 const R0 = { x: 0, y: 0, z: 0 };
@@ -175,6 +194,15 @@ const VARIANTS = {
     return [...boardModels(true), { id: 'ta', name: 'Thin', kind: 'mesh', path: fa, position: at([-0.6, 1, 0]), rotation: R0, scale: 1, visible: true },
       { id: 'tb', name: 'Deep', kind: 'mesh', path: fb, position: at([0.6, 1, 0]), rotation: R0, scale: 1, visible: true }]; },
     pts: { thin: [-0.6, 1, 0.05], deep: [0.6, 1, 0.4], board: [0, 1.6, -2] } },
+  // T3: the sun at +X, 48° up — each 1 m block's shadow on the floor past it on −X.
+  shadow: { needs: 'assets', cam: TOP, env: () => ({ path: A_SKY, intensity: 1, rotation: SUN_AZ }),
+    models: () => {
+      const fo = path.join(WORK, 'block-opaque.gltf'); meshGltf(fo, box([1, 1, 1]), { pbrMetallicRoughness: { baseColorFactor: [0.8, 0.8, 0.8, 1], metallicFactor: 0, roughnessFactor: 1 } });
+      const fg = path.join(WORK, 'block-amber.gltf'); const [mg, ug] = glass(0, 1, { c: [0.9, 0.55, 0.1], d: 0.6 }); meshGltf(fg, box([1, 1, 1]), mg, ug);
+      return [{ id: 'bo', name: 'Opaque', kind: 'mesh', path: fo, position: at([0, 0.5, -1.2]), rotation: R0, scale: 1, visible: true },
+        { id: 'bg', name: 'Amber', kind: 'mesh', path: fg, position: at([0, 0.5, 1.2]), rotation: R0, scale: 1, visible: true }];
+    },
+    pts: { opaque: [-0.95, 0, -1.2], amber: [-0.95, 0, 1.2], open: [2.0, 0, 0] } },
 };
 
 async function run(tag) {
@@ -185,7 +213,8 @@ async function run(tag) {
   fs.writeFileSync(file, JSON.stringify({
     version: '1.2', timestamp: '2026-01-01T00:00:00.000Z', surfaces: [], fixtures: [], controllers: [],
     globalBrightness: 1, groups: [], scenes: [], cueBanks: [],
-    scene3D: { models, lightIntensity: 1, environment: true, exposure: 1, gridVisible: false, reflectiveFloor: false, trackingViz: false, augmentaViz: false, trackingSmoothing: 0.6, trackingPredictMs: 50, hazeDensity: 0, glowStrength: 0, render: { bloomStrength: 0 } },
+    scene3D: { models, lightIntensity: 1, environment: true, exposure: 1, gridVisible: false, reflectiveFloor: false, trackingViz: false, augmentaViz: false, trackingSmoothing: 0.6, trackingPredictMs: 50, hazeDensity: 0, glowStrength: 0, render: { bloomStrength: 0 },
+      ...(v.env ? { environmentMap: v.env() } : {}) },
     timeline: { layers: [], clips: [], duration: 60, fps: 30, markers: [], inPoint: null, outPoint: null, loop: false, trackingTakes: [], lightingTakes: [], lightingSequences: [] },
     schedule: [], assets: [], projectorOutputs: [], projectorFpsCap: 0, projectorBrightness: 1,
   }, null, 2));
@@ -212,9 +241,12 @@ async function run(tag) {
     await sleep(1500);
     if (!await page.evaluate(() => { const b = [...document.querySelectorAll('button')].find((x) => /in its own window/.test(x.getAttribute('title') || '') && /^Open/.test(x.getAttribute('title') || '')); b?.click(); return !!b; })) note(false, `${tag}: opened the engine window`);
     await sleep(4000);
-    const cam = () => page.evaluate((e, t, f) => window.artlux.nativeEngineView3d(true, { position: e, target: t, fov: f }), CAM.eye, CAM.target, FOV);
+    const C = v.cam ?? CAM;
+    const cam = () => page.evaluate((e, t, f) => window.artlux.nativeEngineView3d(true, { position: e, target: t, fov: f }), C.eye, C.target, FOV);
     await cam();
     for (let i = 0; i < 60 && (fs.readFileSync(logf, 'utf8').match(/3D view loaded /g) || []).length < new Set(models.map((m) => m.path)).size; i++) await sleep(500);
+    // The HDRI: its atlas, then (P5) its sun lifted out as a light — the engine's lines say so.
+    if (v.env) for (let i = 0; i < 160 && !/bright part is lit as lights/.test(fs.readFileSync(logf, 'utf8')); i++) await sleep(500);
     await sleep(1000); await cam();
     await sleep(6000);
     const f = path.join(WORK, `tm-${tag}.png`);
@@ -227,7 +259,7 @@ async function run(tag) {
       await sleep(2000);
     }
     out = {};
-    for (const [k, p] of Object.entries(v.pts)) out[k] = patch(img, CAM.eye, CAM.target, FOV, p, k.startsWith('e') ? 2 : 6);
+    for (const [k, p] of Object.entries(v.pts)) out[k] = patch(img, C.eye, C.target, FOV, p, k.startsWith('e') ? 2 : 6);
     console.log(`   ${tag}: ${Object.entries(out).map(([k, c]) => `${k} ${fmt(c)}`).join(', ')}`);
   } catch (e) {
     note(false, `${tag}: the run`, e.message);
@@ -245,8 +277,13 @@ async function run(tag) {
   fs.writeFileSync(path.join(PROFILE, 'artlux-prefs.json'), JSON.stringify({ appSettings: { outputEnabled: false } }));
   const oi = process.argv.indexOf('--only');
   const only = oi > 0 ? process.argv[oi + 1].split(',') : null;
+  if (A_SKY && fs.existsSync(A_SKY)) SUN_AZ = await sunAz(A_SKY);
   const r = {};
-  for (const tag of Object.keys(VARIANTS)) if (!only || only.includes(tag)) r[tag] = await run(tag);
+  for (const tag of Object.keys(VARIANTS)) {
+    if (only && !only.includes(tag)) continue;
+    if (VARIANTS[tag].needs === 'assets' && !(A_SKY && fs.existsSync(A_SKY))) { console.log(`   ${tag}: skipped (needs --assets with the sky HDRI)`); continue; }
+    r[tag] = await run(tag);
+  }
   const have = (...t) => t.every((k) => r[k]);
   const rb = (c) => c[0] - c[2];   // red minus blue: > 0 red, < 0 blue
   if (have('none')) note(rb(r.none.left) > 40 && rb(r.none.right) < -40, 'the board alone: red on the left, blue on the right', `left ${fmt(r.none.left)}, right ${fmt(r.none.right)}`);
@@ -260,6 +297,14 @@ async function run(tag) {
     const ratio = (c) => c[2] / Math.max(c[0], 1);
     note(ratio(r.tint.thin) < 0.95 && ratio(r.tint.deep) < ratio(r.tint.thin) * 0.6, 'amber glass: Beer’s law over the real distance inside (the deep block far more amber)',
       `blue / red: thin ${ratio(r.tint.thin).toFixed(2)} (${fmt(r.tint.thin)}), deep ${ratio(r.tint.deep).toFixed(2)} (${fmt(r.tint.deep)}), the board ${fmt(r.tint.board)}`);
+  }
+  if (have('shadow')) {
+    const L = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+    const { opaque, amber, open } = r.shadow;
+    note(L(opaque) < L(open) * 0.5, 'the opaque block casts the sun’s shadow', `floor ${L(opaque).toFixed(1)} against open ${L(open).toFixed(1)}`);
+    note(L(amber) > L(opaque) + 5 && L(amber) < L(open) * 0.9, 'amber glass passes the sun, dimmed (T3: neither a hole nor a solid shadow)', `floor behind it ${L(amber).toFixed(1)}, opaque ${L(opaque).toFixed(1)}, open ${L(open).toFixed(1)}`);
+    const warm = (c) => (c[0] - c[2]) / Math.max(L(c), 1);
+    note(warm(amber) > warm(open) + 0.15, '… and TINTED: the light through it is amber', `(red − blue) / brightness: behind the glass ${warm(amber).toFixed(2)} (${fmt(amber)}), open floor ${warm(open).toFixed(2)} (${fmt(open)})`);
   }
   if (!Object.keys(r).length || !Object.values(r).every(Boolean)) note(false, 'the runs', 'a run captured nothing');
   console.log(failures.length ? `engine transmission: ${failures.length} FAILED` : 'engine transmission: all passed');

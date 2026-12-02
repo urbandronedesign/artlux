@@ -827,6 +827,27 @@ const TM_NONE: [f32; 4] = [0.0, 1.5, 0.0, 0.0];
 fn tm_block(p: &GpuPrim) -> ([f32; 4], [f32; 4]) {
     ([p.tm[0], p.tm[1], p.tm[2], p.tm[3]], [p.tm[4], p.tm[5], p.tm[6], p.tmaps[0].is_some() as u32 as f32 + 2.0 * p.tmaps[1].is_some() as u32 as f32])
 }
+/// T3: real glass's shadow tint PER CROSSING (rgba8, alpha 255) — what a shadow ray keeps each time it passes one of its
+/// surfaces, order-free (a ray query reports its candidates in no order, so the stretch inside cannot be paired): (1 − F0)
+/// × the transmitted colour (transmission × the base colour — its texture's mean) — for a VOLUME the square root of that ×
+/// Beer over its thickness hint (thicknessFactor × the placement's scale, the spec's rasteriser hint), two crossings making
+/// the whole; a thin sheet's single crossing the whole.
+fn glass_tint(p: &GpuPrim, world: &[f32; 16]) -> u32 {
+    let ior = if p.tm[1] > 0.0 { p.tm[1] } else { 1.5 };
+    let f0 = ((ior - 1.0) / (ior + 1.0)).powi(2);
+    let scale = det3(world).abs().cbrt();
+    let t = p.tm[0].clamp(0.0, 1.0);
+    let c: [f32; 3] = std::array::from_fn(|k| {
+        let tr = t * p.albedo[k];
+        let v = if p.tm[2] > 0.0 {
+            let beer = if p.tm[3] > 0.0 { p.tm[4 + k].max(1e-4).powf(p.tm[2] * scale / p.tm[3]) } else { 1.0 };
+            (tr * beer).max(0.0).sqrt()
+        } else { tr };
+        ((1.0 - f0) * v).clamp(0.0, 1.0)
+    });
+    let b = |x: f32| (x * 255.0).round() as u32;
+    b(c[0]) | b(c[1]) << 8 | b(c[2]) << 16 | 255 << 24
+}
 /// What is not a glTF material (pictures, the floor, labels): no maps, identity transforms.
 fn ext_none() -> [f32; EXT_FLOATS] { obj_ext([1.0, 1.0, 0.0, 0.0], TM_NONE, [1.0, 1.0, 1.0, 0.0], &[XF_ID; 7]) }
 /// P2: one row of the ray hits' material table (RT_WGSL's RtMat) — base colour, emission (× strength), (metal, rough,
@@ -1157,11 +1178,11 @@ struct Shadow { m: mat4x4<f32>, tile: vec4<f32> };
 // 0.02 m): the point pushed along its normal, projected into the spot's map, a 3 × 3 comparison average.
 // D3a-1: the map is the spot's TILE of the atlas; every tap is kept half a texel inside the tile — what clamp-to-edge
 // gave the spot's own map, and never a read of the neighbour's.
-fn spot_shadow(k: u32, w: vec3<f32>, n: vec3<f32>) -> f32 {
+fn spot_shadow(k: u32, w: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
   // R1-3: a SHADOW RAY for every spot (lights.m.w: this frame traces them) — no 64-tile cap; an LED segment (an omni
   // light, cos −2) casts none, as before. Else the atlas, as before.
   if (lights.m.w > 0.5) {
-    if (lights.n.z < 0.5 || spots[k].cone.x < -1.0) { return 1.0; }
+    if (lights.n.z < 0.5 || spots[k].cone.x < -1.0) { return vec3<f32>(1.0); }
     // Q3 (plans/engine-q-quality.md) — SOFT: the ray aims at a point of the LENS's disc (its radius: the cone's apex
     // offset × the field's tangent), a new point each frame and pixel; DLAA's accumulation turns the few rays into the
     // penumbra a real lens throws (without DLSS, lights.q.y rays a pixel).
@@ -1175,7 +1196,7 @@ fn spot_shadow(k: u32, w: vec3<f32>, n: vec3<f32>) -> f32 {
     let nr = select(max(lights.q.y, 1.0), g_rays, g_rays > 0.0);
     let r2 = vec2<f32>(0.7548777, 0.5698403);
     let base = rand2(g_px, k * 2654435761u + g_salt);
-    var vis = 0.0;
+    var vis = vec3<f32>(0.0);
     for (var i = 0.0; i < nr; i = i + 1.0) {
       let xi = fract(base + r2 * (i * 17.0));
       let ph = 6.2831853 * xi.y;
@@ -1184,12 +1205,12 @@ fn spot_shadow(k: u32, w: vec3<f32>, n: vec3<f32>) -> f32 {
     return vis / nr;
   }
   let slot = spots[k].cone.z;
-  if (lights.n.z < 0.5 || slot < 0.5) { return 1.0; }
+  if (lights.n.z < 0.5 || slot < 0.5) { return vec3<f32>(1.0); }
   let sh = shadows[u32(slot) - 1u];
   let c = sh.m * vec4<f32>(w + n * 0.02, 1.0);
-  if (c.w <= 0.0) { return 1.0; }
+  if (c.w <= 0.0) { return vec3<f32>(1.0); }
   let p = c.xyz / c.w;
-  if (any(abs(p.xy) > vec2<f32>(1.0)) || p.z > 1.0) { return 1.0; }
+  if (any(abs(p.xy) > vec2<f32>(1.0)) || p.z > 1.0) { return vec3<f32>(1.0); }
   let uv = sh.tile.xy + vec2<f32>(p.x * 0.5 + 0.5, 0.5 - p.y * 0.5) * sh.tile.z;
   let texel = sh.tile.w;
   let lo = sh.tile.xy + vec2<f32>(0.5 * texel);
@@ -1200,7 +1221,7 @@ fn spot_shadow(k: u32, w: vec3<f32>, n: vec3<f32>) -> f32 {
       lit = lit + textureSampleCompareLevel(shadow_maps, shadow_cmp, clamp(uv + vec2<f32>(f32(x), f32(y)) * texel, lo, hi), p.z - 0.0005);
     }
   }
-  return lit / 9.0;
+  return vec3<f32>(lit / 9.0);
 }
 // D2b-2 — A SURFACE as the lighting sees it: albedo, normal (towards the viewer's side), the direction to the eye,
 // and MeshStandardMaterial's metalness and roughness (getRoughness already applied). The forward pass builds it from
@@ -2366,7 +2387,7 @@ fn bounce_light(p: vec3<f32>, hs: Surf) -> vec3<f32> {
     if (r.y * wsum < wl) { pu = u; pw = wl; psun = true; pl = l; }
   }
   if (wsum <= 0.0) { return sum; }
-  var vis = 1.0;
+  var vis = vec3<f32>(1.0);
   if (psun) { vis = sun_vis(p, hs.n, pl); }
   else {
     g_rays = 1.0;
@@ -2654,14 +2675,10 @@ fn sun_dir(k: u32, xi: vec2<f32>) -> vec3<f32> {
 fn sun_u(k: u32, l: vec3<f32>, s: Surf) -> vec3<f32> {
   return lights.sun[k * 2u + 1u].rgb * lights.env.x * brdf_direct(s, l) * max(dot(s.n, l), 0.0);
 }
-// Nothing that CASTS between p and the sky along l (alpha-cut leaves cut it). The CASTS mask (1, as rt_visible): glass
-// (BLEND) is in the scene only to be SEEN — with every mask a glass roof stopped the sun as if it were solid.
-fn sun_vis(p: vec3<f32>, n: vec3<f32>, l: vec3<f32>) -> f32 {
-  let o = p + n * (0.01 + 0.002 * length(cam.eye.xyz - p));
-  var rq: ray_query;
-  rayQueryInitialize(&rq, tlas, RayDesc(RAY_FLAG_TERMINATE_ON_FIRST_HIT, 1u, 0.0, 1e5, o, l));
-  while (rayQueryProceed(&rq)) { let cand = rayQueryGetCandidateIntersection(&rq); if (rt_alpha_ok(cand.instance_custom_data, cand.primitive_index, cand.barycentrics)) { rayQueryConfirmIntersection(&rq); } }
-  return select(1.0, 0.0, rayQueryGetCommittedIntersection(&rq).kind != RAY_QUERY_INTERSECTION_NONE);
+// What of the sky along l reaches p: nothing that CASTS in the way (alpha-cut leaves cut it) — glass (BLEND) is in the scene
+// only to be SEEN (with every mask a glass roof stopped the sun as if it were solid) — and (T3) real glass tinting it.
+fn sun_vis(p: vec3<f32>, n: vec3<f32>, l: vec3<f32>) -> vec3<f32> {
+  return shadow_ray(p + n * (0.01 + 0.002 * length(cam.eye.xyz - p)), l, 1e5);
 }
 // The HDRI's lights at a pixel: one picked ∝ its light (RIS over at most four), one ray. `gnd` — the Grounded backdrop's
 // ground, whose photograph ALREADY holds the sunlight: what it gets is only the shadow, the light × (V − 1).
@@ -2770,19 +2787,31 @@ fn rt_ao(w: vec3<f32>, n: vec3<f32>, dist: f32) -> f32 {
   let a = clamp(1.0 - occ / nr, 0.0, 1.0);
   return a * a;
 }
-fn rt_visible(o: vec3<f32>, l: vec3<f32>) -> f32 {
+fn rt_visible(o: vec3<f32>, l: vec3<f32>) -> vec3<f32> {
   let v = l - o;
   let d = length(v);
-  if (d < 0.35) { return 1.0; }
+  if (d < 0.35) { return vec3<f32>(1.0); }
+  return shadow_ray(o, v / d, d - 0.3);
+}
+// T3 (plans/engine-t-transmission.md) — what of a light reaches o along dir (tmax short of it), as a COLOUR: 0 where a
+// caster (CASTS) stands in the way, else the product of the real glass it crosses (TINTS — each crossing the record's
+// ext.y tint, view3d's glass_tint): an amber dragon throws an amber shadow; no caustics (the light is not focused).
+fn shadow_ray(o: vec3<f32>, dir: vec3<f32>, tmax: f32) -> vec3<f32> {
   var rq: ray_query;
-  rayQueryInitialize(&rq, tlas, RayDesc(RAY_FLAG_TERMINATE_ON_FIRST_HIT, 1u, 0.0, d - 0.3, o, v / d));
-  while (rayQueryProceed(&rq)) { let cand = rayQueryGetCandidateIntersection(&rq); if (rt_alpha_ok(cand.instance_custom_data, cand.primitive_index, cand.barycentrics)) { rayQueryConfirmIntersection(&rq); } }
+  rayQueryInitialize(&rq, tlas, RayDesc(RAY_FLAG_TERMINATE_ON_FIRST_HIT, 5u, 0.0, tmax, o, dir));
+  var tint = vec3<f32>(1.0);
+  while (rayQueryProceed(&rq)) {
+    let cand = rayQueryGetCandidateIntersection(&rq);
+    let tc = rt_inst[cand.instance_custom_data].ext.y;
+    if (tc != 0u) { tint = tint * unpack4x8unorm(tc).rgb; }
+    else if (rt_alpha_ok(cand.instance_custom_data, cand.primitive_index, cand.barycentrics)) { rayQueryConfirmIntersection(&rq); }
+  }
   let h = rayQueryGetCommittedIntersection(&rq);
-  return select(1.0, 0.0, h.kind != RAY_QUERY_INTERSECTION_NONE);
+  return select(tint, vec3<f32>(0.0), h.kind != RAY_QUERY_INTERSECTION_NONE);
 }
 "#;
 const RT_CORE_STUB_WGSL: &str = r#"
-fn rt_visible(o: vec3<f32>, l: vec3<f32>) -> f32 { return 1.0; }
+fn rt_visible(o: vec3<f32>, l: vec3<f32>) -> vec3<f32> { return vec3<f32>(1.0); }
 fn rt_ao(w: vec3<f32>, n: vec3<f32>, dist: f32) -> f32 { return 1.0; }
 "#;
 fn cluster_cs_wgsl() -> String { format!("{CLUSTER_WGSL}{CLUSTER_CS_WGSL}") }
@@ -5203,8 +5232,9 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                             // unlit mesh too: the owner, 2026-11-29 — "the beams go through the screens"); only glass lets
                             // the light through. (The editor's MeshBasic pictures cast none; the engine is the reference.)
                             if let Some(r) = rtsc.as_mut() {
-                                // T1: real glass (KHR_materials_transmission) casts no shadow yet — T3 tints the light through it.
-                                let casts = p.alpha.0 != 2 && p.tm[0] <= 0.0;
+                                // T3: real glass (KHR_materials_transmission) passes the light, tinted (TINTS, not CASTS).
+                                let trans = p.tm[0] > 0.0;
+                                let casts = p.alpha.0 != 2 && !trans;
                                 // R4-3: a mesh's average colour to the bounce. R4-3b: a mesh showing content EMITS it (its
                                 // picture's atlas layer — by its UVs, or its average when projected); an unlit mesh without
                                 // content is DARK (a baked venue must not light the room).
@@ -5218,12 +5248,13 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                                     None => (crate::rt::LIT, p.albedo, p.mask.map_or(0, |(l, c)| crate::rt::mask_code(l, c))),
                                 };
                                 // R1-3b: its BLAS not opaque — a ray cuts its holes (rt_alpha_ok).
-                                let masked = src.is_none() && p.mask.is_some();
+                                let masked = src.is_none() && (p.mask.is_some() || trans);
                                 // R2-3: its metalness and roughness (the factors — the material's maps are the raster's).
                                 let rm = if kind == crate::rt::LIT { crate::rt::pack_rm(p.pbr[1], p.pbr[0]) } else { 0.0 };
                                 // P2: a LIT (or unlit — DARK) mesh's material row — its maps at the hit.
                                 let mat = if kind == crate::rt::LIT || kind == crate::rt::DARK { rtm_base.get(path).map_or(0, |b| b + pi as u32 + 1) } else { 0 };
-                                r.geom(d, path, pi, &p.vb, &p.ib, p.n, &world, if casts { crate::rt::CASTS | crate::rt::SEEN } else { crate::rt::SEEN }, kind, alb, layer, rm, masked, mat);
+                                r.geom(d, path, pi, &p.vb, &p.ib, p.n, &world, if casts { crate::rt::CASTS | crate::rt::SEEN } else if trans && src.is_none() { crate::rt::SEEN | crate::rt::TINTS } else { crate::rt::SEEN }, kind, alb, layer, rm, masked, mat);
+                                if trans && src.is_none() { r.tint(glass_tint(p, &world)); }
                             }
                             match src {
                                 None => {

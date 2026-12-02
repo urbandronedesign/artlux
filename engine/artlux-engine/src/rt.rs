@@ -26,6 +26,9 @@ const STRIDE: u64 = 32;
 /// Instance masks: throws shadows (shadow rays look for this bit only), and is seen (every other ray).
 pub const CASTS: u8 = 1;
 pub const SEEN: u8 = 2;
+/// T3 (plans/engine-t-transmission.md): real glass (KHR_materials_transmission) — a shadow ray passes it, TINTED by each
+/// crossing (the record's ext.y: rgba8 — 0 for everything else); its BLAS is non-opaque so every crossing comes back.
+pub const TINTS: u8 = 4;
 
 /// A geometry waiting for its BLAS build (the next `build`).
 struct Pending { blas: wgpu::Blas, size: wgpu::BlasTriangleGeometrySizeDescriptor, vb: wgpu::Buffer, ib: wgpu::Buffer }
@@ -63,7 +66,7 @@ pub struct RtScene {
     prims: HashMap<(String, usize), (wgpu::Blas, u32, u32)>,
     pending: Vec<Pending>,
     /// This frame's placements: a BLAS, its world matrix (column-major, the 3D view's), its mask and (R4-3) its record.
-    list: Vec<(wgpu::Blas, [f32; 16], u8, [u32; 4], [f32; 4], u32)>,
+    list: Vec<(wgpu::Blas, [f32; 16], u8, [u32; 4], [f32; 4], u32, u32)>,
     /// How many TLAS slots the last build filled (the rest are cleared).
     used: usize,
     /// R4-3: the pools (vertices: 8 floats each; indices: u32), their capacity and fill in bytes, the device's binding limit.
@@ -87,13 +90,15 @@ fn pool(d: &wgpu::Device, label: &str, size: u64) -> wgpu::Buffer {
 
 /// R1-3b: `masked` — an alpha-masked material (leaves): NOT opaque, so every candidate hit comes back to the shader, which
 /// keeps it only where the material's texture is solid (rt_alpha_ok); everything else stays OPAQUE (no candidates at all).
+/// T3: real glass is non-opaque too (a shadow ray multiplies in each crossing) — and a candidate reported ONCE (a crossing
+/// counted twice would tint twice).
 fn size_of(vb: &wgpu::Buffer, n_idx: u32, masked: bool) -> wgpu::BlasTriangleGeometrySizeDescriptor {
     wgpu::BlasTriangleGeometrySizeDescriptor {
         vertex_format: wgpu::VertexFormat::Float32x3,
         vertex_count: (vb.size() / STRIDE) as u32,
         index_format: Some(wgpu::IndexFormat::Uint32),
         index_count: Some(n_idx),
-        flags: if masked { wgpu::AccelerationStructureGeometryFlags::empty() } else { wgpu::AccelerationStructureGeometryFlags::OPAQUE },
+        flags: if masked { wgpu::AccelerationStructureGeometryFlags::NO_DUPLICATE_ANY_HIT_INVOCATION } else { wgpu::AccelerationStructureGeometryFlags::OPAQUE },
     }
 }
 
@@ -173,8 +178,11 @@ impl RtScene {
                 (b, vo, io)
             }
         };
-        self.list.push((blas, *world, mask, [vo, io, kind, layer], [albedo[0], albedo[1], albedo[2], rm], mat));
+        self.list.push((blas, *world, mask, [vo, io, kind, layer], [albedo[0], albedo[1], albedo[2], rm], mat, 0));
     }
+
+    /// T3: the last placement's shadow tint per crossing (rgba8, alpha 255 — never 0, which means "not glass").
+    pub fn tint(&mut self, rgba8: u32) { if let Some(e) = self.list.last_mut() { e.6 = rgba8; } }
 
     /// A venue file is gone: its BLASes go with it.
     pub fn forget_file(&mut self, file: &str) { self.prims.retain(|k, _| k.0 != file); }
@@ -185,11 +193,11 @@ impl RtScene {
         for c in self.copies.drain(..) { enc.copy_buffer_to_buffer(&c.src, c.src_at, &c.dst, c.dst_at, c.size); }
         let n = self.list.len().min(MAX_INSTANCES as usize);
         let mut rec: Vec<u8> = Vec::with_capacity(n * INST_BYTES as usize);
-        for (i, (blas, m, mask, off, alb, mat)) in self.list.iter().take(n).enumerate() {
+        for (i, (blas, m, mask, off, alb, mat, tint)) in self.list.iter().take(n).enumerate() {
             self.tlas[i] = Some(wgpu::TlasInstance::new(blas, affine(m), i as u32 & 0xFF_FFFF, *mask));
             for v in off { rec.extend_from_slice(&v.to_le_bytes()); }
             for v in alb { rec.extend_from_slice(&v.to_le_bytes()); }
-            for v in [*mat, 0, 0, 0] { rec.extend_from_slice(&v.to_le_bytes()); }
+            for v in [*mat, *tint, 0, 0] { rec.extend_from_slice(&v.to_le_bytes()); }
         }
         if !rec.is_empty() { queue.write_buffer(&self.inst_buf, 0, &rec); }
         for i in n..self.used { self.tlas[i] = None; }
