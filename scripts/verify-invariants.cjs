@@ -9792,6 +9792,29 @@ check(
 );
 
 check(
+  'P5: glass is lit by the HDRI’s lifted lights, and glass never stops the sun',
+  'Owner 2026-12-02: "fix the glass not getting sun light". Glass (glTF BLEND) is drawn forward over the deferred frame ' +
+  'with the SAME light group — so where the rest atlas is bound (the sun lifted out of it) fs_glass lost the sun ' +
+  'altogether. SUN_WGSL (sun_dir … env_suns, env_suns_glass) is in the lighting pass AND the forward scene module on a ' +
+  'ray-tracing device (stubs elsewhere); fs_glass adds env_suns_glass: every lifted light at its cone’s centre, one ray ' +
+  'each — no per-pixel pick, the glass is blended after Ray Reconstruction’s guides. sun_vis traces the CASTS mask (1, ' +
+  'as rt_visible): glass is in the ray scene only to be SEEN, and with every mask a glass roof stopped the sun as solid. ' +
+  'test:engine-sun: the open pane as bright as image-based; the pane in a box’s shadow dark, only with the lights.',
+  () => {
+    const problems = [];
+    const V = read('engine/artlux-engine/src/view3d.rs');
+    if (!/fn scene_wgsl\(rt: bool\)[^\n]*if rt \{ SUN_WGSL \} else \{ SUN_STUB_WGSL \}/.test(V)) problems.push('the forward scene module (glass) no longer holds the HDRI’s lights on a ray-tracing device');
+    if (!/\{RT_CORE_WGSL\}\{SUN_WGSL\}/.test(V) || !/\{RT_CORE_STUB_WGSL\}\{SUN_STUB_WGSL\}/.test(V)) problems.push('the lighting pass lost SUN_WGSL (or its stub)');
+    const glass = /@fragment fn fs_glass\([\s\S]*?\n}\n/.exec(V)?.[0] ?? '';
+    if (!/env_suns_glass\(i\.w, s\)/.test(glass)) problems.push('fs_glass no longer adds the HDRI’s lifted lights (it lights with the rest atlas: no sun at all)');
+    const vis = /fn sun_vis\([\s\S]*?\n}\n/.exec(V)?.[0] ?? '';
+    if (!/RayDesc\(RAY_FLAG_TERMINATE_ON_FIRST_HIT, 1u,/.test(vis)) problems.push('sun_vis no longer traces only what CASTS — glass would stop the sun');
+    if (!/fn env_suns_glass\(p: vec3<f32>, s: Surf\) -> vec3<f32> \{ return vec3<f32>\(0\.0\); \}/.test(V)) problems.push('SUN_STUB_WGSL lost its env_suns_glass stub');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
   'a local package builds the native engine before packaging it — never ships whatever engine was last built',
   'electron-builder copies engine/target/release/artlux-engine.exe as it finds it. Packaging did not build it, so the ' +
   '2026-12-01 ArtLux Dev carried P4’s backdrop in the app and an engine from before it: the engine window showed no ' +
@@ -10181,7 +10204,7 @@ check(
     // R1-3b: an alpha-masked caster no longer sends the scene back to the atlas — the rays cut its holes (rt_alpha_ok).
     if (!/let rays_shadow = rt_on;/.test(V) || (V.match(/while \(rayQueryProceed\(&rq\)\) \{ let cand = rayQueryGetCandidateIntersection\(&rq\); if \(rt_alpha_ok\(cand\.instance_custom_data, cand\.primitive_index, cand\.barycentrics\)\) \{ rayQueryConfirmIntersection\(&rq\); \} \}/g) || []).length < 7 || /rayQueryProceed\(&rq\);/.test(V)) problems.push('a ray query no longer cuts the alpha-masked leaves (or a masked caster sends the scene back to the atlas)');
     // Every module holding the lighting holds the ray core (or its stub).
-    if (!/fn scene_wgsl\(rt: bool\) -> String \{ format!\("\{\}\{CAM_WGSL\}\{SHADER_HEAD\}\{LIGHTS_WGSL\}\{\}\{CLUSTER_WGSL\}\{SHADER_TAIL\}", rt_prefix\(rt\), rt_core\(rt\)\) \}/.test(V) || !/fn volume_wgsl\(rt: bool\)/.test(V)) problems.push('a module holding the lighting no longer holds the ray core');
+    if (!/fn scene_wgsl\(rt: bool\) -> String \{ format!\("\{\}\{CAM_WGSL\}\{SHADER_HEAD\}\{LIGHTS_WGSL\}\{\}\{\}\{CLUSTER_WGSL\}\{SHADER_TAIL\}", rt_prefix\(rt\), rt_core\(rt\), if rt \{ SUN_WGSL \} else \{ SUN_STUB_WGSL \}\) \}/.test(V) || !/fn volume_wgsl\(rt: bool\)/.test(V)) problems.push('a module holding the lighting no longer holds the ray core');
     return problems.length ? problems.join('; ') : null;
   },
 );
@@ -11369,9 +11392,9 @@ check(
     const v = raw('engine/artlux-engine/src/view3d.rs');
     // D3b-2: the forward module also takes CLUSTER_WGSL — the glass is lit by the frame's cluster lists.
     // R1-3: the forward module carries the ray core (or its stub) after the lighting text, behind its enable directive.
-    if (!/fn scene_wgsl\(rt: bool\) -> String \{ format!\("\{\}\{CAM_WGSL\}\{SHADER_HEAD\}\{LIGHTS_WGSL\}\{\}\{CLUSTER_WGSL\}\{SHADER_TAIL\}", rt_prefix\(rt\), rt_core\(rt\)\) \}/.test(v)) problems.push('the forward shader is no longer CAM + HEAD + LIGHTS_WGSL + CLUSTER_WGSL + TAIL');
+    if (!/fn scene_wgsl\(rt: bool\) -> String \{ format!\("\{\}\{CAM_WGSL\}\{SHADER_HEAD\}\{LIGHTS_WGSL\}\{\}\{\}\{CLUSTER_WGSL\}\{SHADER_TAIL\}", rt_prefix\(rt\), rt_core\(rt\), if rt \{ SUN_WGSL \} else \{ SUN_STUB_WGSL \}\) \}/.test(v)) problems.push('the forward shader is no longer CAM + HEAD + LIGHTS_WGSL + CLUSTER_WGSL + TAIL');
     // R1-2 / R1-3: two variants (with rays: the ray core and RT_WGSL after the enable directive; without: their stubs) — both the same lighting text.
-    if (!/\{CAM_WGSL\}\{LIGHTS_WGSL\}\{RT_CORE_WGSL\}\{CLUSTER_WGSL\}\{RT_WGSL\}\{LIGHT_PASS_WGSL\}/.test(v) || !/\{CAM_WGSL\}\{LIGHTS_WGSL\}\{RT_CORE_STUB_WGSL\}\{CLUSTER_WGSL\}\{RT_STUB_WGSL\}\{LIGHT_PASS_WGSL\}/.test(v)) problems.push('the lighting pass no longer takes LIGHTS_WGSL');
+    if (!/\{CAM_WGSL\}\{LIGHTS_WGSL\}\{RT_CORE_WGSL\}\{SUN_WGSL\}\{CLUSTER_WGSL\}\{RT_WGSL\}\{LIGHT_PASS_WGSL\}/.test(v) || !/\{CAM_WGSL\}\{LIGHTS_WGSL\}\{RT_CORE_STUB_WGSL\}\{SUN_STUB_WGSL\}\{CLUSTER_WGSL\}\{RT_STUB_WGSL\}\{LIGHT_PASS_WGSL\}/.test(v)) problems.push('the lighting pass no longer takes LIGHTS_WGSL');
     const pass = (v.split('const LIGHT_PASS_WGSL: &str = r#"')[1] || '').split('"#;')[0];
     if (!pass) problems.push('LIGHT_PASS_WGSL is gone');
     else {

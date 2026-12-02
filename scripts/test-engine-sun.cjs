@@ -7,6 +7,9 @@
 //           and the open floor (+X, ±Z) the SAME as with the sun lifted: the image and the lights add up to the panorama;
 //   photo:  photo mode (the path tracer, Refine when still) — the shadow too, the open floor as in real time;
 //   studio: the studio HDRI — its softboxes lifted as lights (the log says so).
+// GLASS (sun / nosun): two panes of glTF BLEND glass on the floor — drawn forward over the deferred frame, with the same
+// rest atlas — one in the open, one in a second box's shadow. Lifted, the open pane as bright as image-based (it once
+// lost the sun altogether: the rest atlas without env_suns), the shaded one dark; image-based, the two alike.
 //
 //   node scripts/test-engine-sun.cjs --packaged <ArtLux.exe> --assets <dir> [--only a,b]
 //   (the P3 assets: Poly Haven CC0 kloofendal_48d_partly_cloudy_puresky_2k.hdr, studio_small_09_2k.hdr)
@@ -31,7 +34,7 @@ const puppeteer = require(path.join(ROOT, 'node_modules', 'puppeteer-core'));
 const { PNG } = require(path.join(ROOT, 'node_modules', 'pngjs'));
 
 /** A box `sx × sy × sz` m centred on its origin, as an embedded glTF of one rough, non-metal colour. */
-function boxGltf(file, [sx, sy, sz], color, [metal, rough] = [0, 1]) {
+function boxGltf(file, [sx, sy, sz], color, [metal, rough] = [0, 1], alpha = 1) {
   const pos = [], nrm = [], idx = [];
   const faces = [[[1, 0, 0], [0, 1, 0], [0, 0, 1]], [[-1, 0, 0], [0, 1, 0], [0, 0, -1]], [[0, 1, 0], [0, 0, 1], [1, 0, 0]],
     [[0, -1, 0], [0, 0, -1], [1, 0, 0]], [[0, 0, 1], [1, 0, 0], [0, 1, 0]], [[0, 0, -1], [-1, 0, 0], [0, 1, 0]]];
@@ -46,7 +49,7 @@ function boxGltf(file, [sx, sy, sz], color, [metal, rough] = [0, 1]) {
   fs.writeFileSync(file, JSON.stringify({
     asset: { version: '2.0' }, scene: 0, scenes: [{ nodes: [0] }], nodes: [{ mesh: 0, name: 'box' }],
     meshes: [{ primitives: [{ attributes: { POSITION: 0, NORMAL: 1 }, indices: 2, material: 0 }] }],
-    materials: [{ pbrMetallicRoughness: { baseColorFactor: [...color, 1], metallicFactor: metal, roughnessFactor: rough } }],
+    materials: [{ pbrMetallicRoughness: { baseColorFactor: [...color, alpha], metallicFactor: metal, roughnessFactor: rough }, ...(alpha < 1 ? { alphaMode: 'BLEND' } : {}) }],
     buffers: [{ byteLength: buf.length, uri: 'data:application/octet-stream;base64,' + buf.toString('base64') }],
     bufferViews: [{ buffer: 0, byteOffset: 0, byteLength: pb.length }, { buffer: 0, byteOffset: pb.length, byteLength: nb.length }, { buffer: 0, byteOffset: pb.length + nb.length, byteLength: ib.length }],
     accessors: [{ bufferView: 0, componentType: 5126, count: 24, type: 'VEC3', min: s.map((x) => -x / 2), max: s.map((x) => x / 2) },
@@ -153,11 +156,14 @@ const CAM = { eye: [0.3, 7.5, 2.5], target: [0, 0, 0] };
 // Floor points: past the box on −X (the sun at +X, 48° up: the 1 m box's shadow reaches ~0.9 m beyond its −X face, to
 // x ≈ −1.4), on +X (lit), and on ±Z (open floor, lit).
 const SHADOW = [-0.95, 0, 0], LIT = [0.95, 0, 0], OPEN = [[0, 0, 1.2], [0, 0, -1.2], [1.2, 0, 0]];
+// The glass panes (0.5 × 0.04 × 0.5 m, their tops 6 cm up): one in a second box's shadow (the box at x 0.7…1.7, its
+// shadow reaching x ≈ −0.2), one in the open on the same row.
+const BOX2 = [1.2, 0.5, -2.2], PANE_SHADE = [0.25, 0.06, -2.2], PANE_OPEN = [-1.8, 0.06, -2.2];
 let VARIANTS = null;
 function variants(sun) {
   return {
-    sun: { env: { path: A_SKY, intensity: 0.25, rotation: sun.az } },
-    nosun: { env: { path: A_SKY, intensity: 0.25, rotation: sun.az }, extra: { ARTLUX_VIEW3D_ENV_SUNS: '0' } },
+    sun: { env: { path: A_SKY, intensity: 0.25, rotation: sun.az }, glass: true },
+    nosun: { env: { path: A_SKY, intensity: 0.25, rotation: sun.az }, extra: { ARTLUX_VIEW3D_ENV_SUNS: '0' }, glass: true },
     photo: { env: { path: A_SKY, intensity: 0.25, rotation: sun.az }, photo: true },
     studio: { env: { path: A_STUDIO, intensity: 1 } },
   };
@@ -167,11 +173,19 @@ function buildProject(tag) {
   const v = VARIANTS[tag];
   const box = path.join(WORK, 'box.gltf');
   boxGltf(box, [1, 1, 1], [0.8, 0.8, 0.8]);
+  const pane = path.join(WORK, 'pane.gltf');
+  boxGltf(pane, [0.5, 0.04, 0.5], [0.8, 0.8, 0.8], [0, 0.5], 0.85);
+  const at = ([x, y, z]) => ({ x, y, z });
+  const glass = v.glass ? [
+    { id: 'box2', name: 'Box 2', kind: 'mesh', path: box, position: at(BOX2), rotation: { x: 0, y: 0, z: 0 }, scale: 1, visible: true },
+    { id: 'pane1', name: 'Pane shaded', kind: 'mesh', path: pane, position: at([PANE_SHADE[0], 0.04, PANE_SHADE[2]]), rotation: { x: 0, y: 0, z: 0 }, scale: 1, visible: true },
+    { id: 'pane2', name: 'Pane open', kind: 'mesh', path: pane, position: at([PANE_OPEN[0], 0.04, PANE_OPEN[2]]), rotation: { x: 0, y: 0, z: 0 }, scale: 1, visible: true },
+  ] : [];
   const file = path.join(WORK, `sun-${tag}.artlux`);
   fs.writeFileSync(file, JSON.stringify({
     version: '1.2', timestamp: '2026-01-01T00:00:00.000Z', surfaces: [], fixtures: [], controllers: [],
     globalBrightness: 1, groups: [], scenes: [], cueBanks: [],
-    scene3D: { models: [{ id: 'box', name: 'Box', kind: 'mesh', path: box, position: { x: 0, y: 0.5, z: 0 }, rotation: { x: 0, y: 0, z: 0 }, scale: 1, visible: true }],
+    scene3D: { models: [{ id: 'box', name: 'Box', kind: 'mesh', path: box, position: { x: 0, y: 0.5, z: 0 }, rotation: { x: 0, y: 0, z: 0 }, scale: 1, visible: true }, ...glass],
       lightIntensity: 1, environment: true, exposure: 1, gridVisible: false, reflectiveFloor: false, trackingViz: false, augmentaViz: false, trackingSmoothing: 0.6, trackingPredictMs: 50, hazeDensity: 0,
       refineStill: !!v.photo, environmentMap: v.env },
     timeline: { layers: [], clips: [], duration: 60, fps: 30, markers: [], inPoint: null, outPoint: null, loop: false, trackingTakes: [], lightingTakes: [], lightingSequences: [] },
@@ -211,6 +225,7 @@ async function run(tag) {
     const cam = () => page.evaluate((e, t, f) => window.artlux.nativeEngineView3d(true, { position: e, target: t, fov: f }), CAM.eye, CAM.target, FOV);
     await cam();
     for (let i = 0; i < 60 && !/3D view loaded .*box\.gltf/.test(fs.readFileSync(logf, 'utf8')); i++) await sleep(500);
+    if (v.glass) for (let i = 0; i < 60 && !/3D view loaded .*pane\.gltf/.test(fs.readFileSync(logf, 'utf8')); i++) await sleep(500);
     // The whole atlas first, then (P5) the lifted one — wait for the engine to take it (or, with it off, the atlas only).
     const want = v.extra?.ARTLUX_VIEW3D_ENV_SUNS === '0' ? /3D view: the environment is/ : /bright part is lit as lights/;
     let ok = false;
@@ -230,6 +245,10 @@ async function run(tag) {
     const lum = (p, r = 10) => lumOf(patch(img, CAM.eye, CAM.target, FOV, p, r));
     out = { shadow: lum(SHADOW), lit: lum(LIT), open: OPEN.reduce((s, p) => s + lum(p), 0) / OPEN.length, log: fs.readFileSync(logf, 'utf8') };
     console.log(`   ${tag}: floor in the shadow ${out.shadow.toFixed(1)}, lit ${out.lit.toFixed(1)}, open ${out.open.toFixed(1)}`);
+    if (v.glass) {
+      out.paneShade = lum(PANE_SHADE, 6); out.paneOpen = lum(PANE_OPEN, 6);
+      console.log(`   ${tag}: glass pane in the shadow ${out.paneShade.toFixed(1)}, in the open ${out.paneOpen.toFixed(1)}`);
+    }
   } catch (e) {
     note(false, `${tag}: the run`, e.message);
   } finally {
@@ -255,6 +274,11 @@ async function run(tag) {
   if (have('sun')) {
     // A ratio, not a difference: the stage floor is dark (#1c1c1c) and the sky at a quarter of its intensity.
     note(r.sun.lit - r.sun.shadow > 10 && r.sun.shadow < r.sun.lit * 0.5, 'the sun casts the box’s shadow away from itself (traced)', `floor in the shadow ${r.sun.shadow.toFixed(1)} against lit ${r.sun.lit.toFixed(1)}`);
+  }
+  if (have('sun', 'nosun') && r.sun.paneOpen != null && r.nosun.paneOpen != null) {
+    note(Math.abs(r.sun.paneOpen - r.nosun.paneOpen) < r.nosun.paneOpen * 0.25, 'glass is lit by the HDRI’s sun (the open pane as bright as image-based)', `open pane ${r.sun.paneOpen.toFixed(1)} with the lights against ${r.nosun.paneOpen.toFixed(1)} image-based`);
+    // The glass is mostly the sky's reflection, so the sun is a share of it: the shaded pane loses that share, by a margin.
+    note(r.sun.paneOpen - r.sun.paneShade > Math.max(10, r.sun.paneOpen * 0.15) && Math.abs(r.nosun.paneOpen - r.nosun.paneShade) < 5, 'glass in a shadow is shaded from the sun (traced), and only then', `lights: shaded ${r.sun.paneShade.toFixed(1)} / open ${r.sun.paneOpen.toFixed(1)}; image-based: ${r.nosun.paneShade.toFixed(1)} / ${r.nosun.paneOpen.toFixed(1)}`);
   }
   if (have('sun', 'nosun')) {
     note(Math.abs(r.nosun.lit - r.nosun.shadow) < Math.max(10, (r.sun.lit - r.sun.shadow) * 0.3), 'image-based alone (ARTLUX_VIEW3D_ENV_SUNS=0) there is no such shadow', `shadow side ${r.nosun.shadow.toFixed(1)} against ${r.nosun.lit.toFixed(1)}`);

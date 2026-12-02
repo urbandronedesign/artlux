@@ -271,7 +271,9 @@ machine, not the project. If that screen is no longer connected, it opens at its
     instant. A 4K panorama is used at 2K — its light is blurred anyway.
     **Its sun casts shadows.** In the engine window, on a graphics card that traces rays (NVIDIA RTX and the like),
     the panorama's brightest patches — a sky's sun, a studio's softboxes — are lit as real lights: the venue casts
-    their shadows, sharp under a clear sun and soft under a big softbox, and they turn with *Rotation*. Nothing else
+    their shadows, sharp under a clear sun and soft under a big softbox, and they turn with *Rotation*. Glass catches
+    the sun too, and is shaded where something solid stands between it and the sun; glass itself lets the sun through
+    and casts no shadow. Nothing else
     changes: the rest of the panorama still lights the room, and the total light is the same. A panorama with no patch
     much brighter than the rest (an overcast sky) has nothing to lift and lights as before. Elsewhere — the editor's
     Rendered view, a card without ray tracing — the whole panorama lights the scene evenly, with no sun shadow. Under a

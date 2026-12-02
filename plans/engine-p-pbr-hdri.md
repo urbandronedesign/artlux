@@ -193,5 +193,20 @@ sun; photo mode's grain against BRDF-only sampling.
 > 3D window is slow" row says the same. **Open after P:** glass gets no sun light; a ray-cone LOD for hit textures (the
 > venue's textures have no mips); the editor's Rendered view stays image-based (decided).
 
+> **Glass lit by the sun (2026-12-02, owner: "fix the glass not getting sun light and make sure we are using the right
+> shader for glass").** Worse than "no sun shadow": glass (fs_glass, forward over the deferred frame) shares the light
+> group, so with the sun lifted it read the REST atlas and never added the lights back — the sun was missing from it.
+> The sun's text is now `SUN_WGSL` (sun_dir … env_suns + `env_suns_glass`), in the lighting pass AND the forward scene
+> module on a ray-tracing device (`SUN_STUB_WGSL` elsewhere); fs_glass adds every lifted light at its cone's centre,
+> one ray each (≤ 4) — no per-pixel pick, since the glass is blended after Ray Reconstruction's guides and a stochastic
+> pick would stay as grain (so its sun shadows are hard). A second bug on the way: `sun_vis` traced mask 0xFF, so glass
+> (in the ray scene as SEEN only) stopped the sun as if solid — now the CASTS mask, as `rt_visible`. **The shader is the
+> right one:** no local glTF uses KHR_materials_transmission; every glass is BLEND, which GLTFLoader makes a transparent
+> MeshStandardMaterial in the editor and fs_glass matches (glTF's BLEND is coverage — the whole lit colour × alpha,
+> three's NormalBlending). Real refractive glass (transmission) stays out of scope (P's decision). test:engine-sun grew
+> two BLEND panes (one in a second box's shadow): before, the open pane 105.7 with the lights against 146.5 image-based
+> and no shadow on the glass (105.7 / 105.7); after: the open pane 153.0 against 146.5, the shaded one 105.7 (the sky
+> without the sun), image-based 146.7 / 146.5. test:engine-sun all pass; faces (D3b glass, both paths), hdri, backdrop pass.
+
 Each step ships its usage docs (09-3d-scene.md, help entries) in the same commit and is committed + pushed when
 verified (owner's engine-plan rule).

@@ -997,7 +997,7 @@ pub(crate) fn load_glb(path: &str) -> Result<CpuGlb, String> {
 /// `rt_visible`, which `spot_shadow` traces), opened by `enable wgpu_ray_query;`; elsewhere its stub.
 fn rt_prefix(rt: bool) -> &'static str { if rt { "enable wgpu_ray_query;\n" } else { "" } }
 fn rt_core(rt: bool) -> &'static str { if rt { RT_CORE_WGSL } else { RT_CORE_STUB_WGSL } }
-fn scene_wgsl(rt: bool) -> String { format!("{}{CAM_WGSL}{SHADER_HEAD}{LIGHTS_WGSL}{}{CLUSTER_WGSL}{SHADER_TAIL}", rt_prefix(rt), rt_core(rt)) }
+fn scene_wgsl(rt: bool) -> String { format!("{}{CAM_WGSL}{SHADER_HEAD}{LIGHTS_WGSL}{}{}{CLUSTER_WGSL}{SHADER_TAIL}", rt_prefix(rt), rt_core(rt), if rt { SUN_WGSL } else { SUN_STUB_WGSL }) }
 const CAM_WGSL: &str = r#"
 struct Cam { vp: mat4x4<f32>, eye: vec4<f32>, px: vec4<f32> };   // px.x = world units per pixel at 1 m; px.y = haze, px.z = 1 for the Rendered look; eye.w × px.w = the viewport in pixels
 @group(0) @binding(0) var<uniform> cam: Cam;
@@ -1773,7 +1773,8 @@ struct GBOut { @location(0) albedo: vec4<f32>, @location(1) normal: vec4<f32>, @
   } else {
     sum = spot_light(i.w, s);
   }
-  return vec4<f32>(lit_from(s, sum + proj_light(i.w, s)) + m.emis, m.alpha);
+  // P5: the panorama's lifted lights (the sun) — the rest atlas bound for the deferred frame no longer holds them.
+  return vec4<f32>(lit_from(s, sum + proj_light(i.w, s) + env_suns_glass(i.w, s)) + m.emis, m.alpha);
 }
 @fragment fn fs_house_gbuf(i: HOut, @builtin(front_facing) front: bool) -> GBOut { return gbuf(house_mat(i, front)); }
 fn gbuf(m: Mat) -> GBOut {
@@ -1964,8 +1965,8 @@ struct SMOut { @builtin(position) pos: vec4<f32>, @location(0) uv: vec2<f32> };
 /// R1-2: on a ray-tracing device the lighting pass also reads the TLAS (RT_WGSL, after `enable wgpu_ray_query;`, which
 /// must open the module); elsewhere a stub stands in for its functions.
 fn deferred_wgsl(rt: bool) -> String {
-    if rt { format!("enable wgpu_ray_query;\nenable wgpu_binding_array;\n{CAM_WGSL}{LIGHTS_WGSL}{RT_CORE_WGSL}{CLUSTER_WGSL}{RT_WGSL}{LIGHT_PASS_WGSL}{PATH_WGSL}") }
-    else { format!("{CAM_WGSL}{LIGHTS_WGSL}{RT_CORE_STUB_WGSL}{CLUSTER_WGSL}{RT_STUB_WGSL}{LIGHT_PASS_WGSL}") }
+    if rt { format!("enable wgpu_ray_query;\nenable wgpu_binding_array;\n{CAM_WGSL}{LIGHTS_WGSL}{RT_CORE_WGSL}{SUN_WGSL}{CLUSTER_WGSL}{RT_WGSL}{LIGHT_PASS_WGSL}{PATH_WGSL}") }
+    else { format!("{CAM_WGSL}{LIGHTS_WGSL}{RT_CORE_STUB_WGSL}{SUN_STUB_WGSL}{CLUSTER_WGSL}{RT_STUB_WGSL}{LIGHT_PASS_WGSL}") }
 }
 /// R2 (plans/engine-r-pathtracing-dlss.md) — PHOTO MODE: the lighting pass's other entry point, a path tracer whose
 /// samples are averaged while the view is still (a storage buffer of running sums, the count in .w). The primary hit is
@@ -2269,52 +2270,6 @@ fn hit_mat(rec: RtInst, prim: u32, b: vec2<f32>, ro: vec3<f32>, d: vec3<f32>, o2
   o.emis = emis;
   return o;
 }
-// P5 (plans/engine-p-pbr-hdri.md) — THE HDRI'S BRIGHT PART AS LIGHTS (envAtlas.ts liftSuns: the sun, a studio's
-// softboxes — what was lifted out of env_map's atlas, so nothing is lit twice). Each is a disc of directions: a point of
-// it drawn per pixel and frame (its soft shadow, which Ray Reconstruction smooths), its light the irradiance it carries
-// × the surface's BRDF × the cosine, a ray to the sky for its shadow. Turned with the environment (lights.ev: azimuth φ
-// becomes φ − θ — P3's sun test).
-fn sun_dir(k: u32, xi: vec2<f32>) -> vec3<f32> {
-  let a = lights.sun[k * 2u];
-  let c = normalize(vec3<f32>(lights.ev.x * a.x + lights.ev.y * a.z, a.y, -lights.ev.y * a.x + lights.ev.x * a.z));
-  let ct = 1.0 - xi.x * (1.0 - a.w);
-  let st = sqrt(max(1.0 - ct * ct, 0.0));
-  let ph = 6.2831853 * xi.y;
-  let u = normalize(cross(c, select(vec3<f32>(1.0, 0.0, 0.0), vec3<f32>(0.0, 1.0, 0.0), abs(c.x) > 0.9)));
-  let v = cross(c, u);
-  return normalize(u * (st * cos(ph)) + v * (st * sin(ph)) + c * ct);
-}
-fn sun_u(k: u32, l: vec3<f32>, s: Surf) -> vec3<f32> {
-  return lights.sun[k * 2u + 1u].rgb * lights.env.x * brdf_direct(s, l) * max(dot(s.n, l), 0.0);
-}
-// Nothing between p and the sky along l (alpha-cut leaves cut it).
-fn sun_vis(p: vec3<f32>, n: vec3<f32>, l: vec3<f32>) -> f32 {
-  let o = p + n * (0.01 + 0.002 * length(cam.eye.xyz - p));
-  return select(1.0, 0.0, rt_first_hit(o, l, 1e5) >= 0.0);
-}
-// The HDRI's lights at a pixel: one picked ∝ its light (RIS over at most four), one ray. `gnd` — the Grounded backdrop's
-// ground, whose photograph ALREADY holds the sunlight: what it gets is only the shadow, the light × (V − 1).
-fn env_suns(p: vec3<f32>, s: Surf, gnd: bool) -> vec3<f32> {
-  let ns = u32(lights.bd2.y);
-  if (ns == 0u) { return vec3<f32>(0.0); }
-  var wsum = 0.0;
-  var pu = vec3<f32>(0.0);
-  var pw = 1.0;
-  var pl = vec3<f32>(0.0, 1.0, 0.0);
-  let r = rand2(g_px, 0x85ebca6bu);
-  for (var k = 0u; k < ns; k = k + 1u) {
-    let l = sun_dir(k, rand2(g_px, 0x9e3779b9u + k * 2u));
-    let u = sun_u(k, l, s);
-    let wl = dot(u, vec3<f32>(0.2126, 0.7152, 0.0722));
-    if (wl <= 0.0) { continue; }
-    wsum = wsum + wl;
-    if (fract(r.x + f32(k) * 0.6180340) * wsum < wl) { pu = u; pw = wl; pl = l; }
-  }
-  if (wsum <= 0.0) { return vec3<f32>(0.0); }
-  let e = pu * (wsum / pw);
-  let vis = sun_vis(p, s.n, pl);
-  return select(e * vis, e * (vis - 1.0), gnd);
-}
 // The light leaving hit surface `hs` at `p` toward the pixel: one RIS pick over every light — the rig's and (P5) the
 // HDRI's — its shadow traced. A head is drawn among the rig's (BOUNCE_M of them, uniformly: weight × N / M), the HDRI's
 // lights are all candidates; the pick is weighted Σw / its own — one ray however many.
@@ -2532,10 +2487,81 @@ fn rt_debug(w: vec3<f32>) -> vec4<f32> {
   return vec4<f32>(1.0, 0.0, 0.0, 1.0);
 }
 "#;
+/// P5 — the HDRI's lifted lights (sun_dir … env_suns), in every module that lights with the rest atlas on a ray-tracing
+/// device: the lighting pass, and (glass) the forward scene module.
+const SUN_WGSL: &str = r#"
+// P5 (plans/engine-p-pbr-hdri.md) — THE HDRI'S BRIGHT PART AS LIGHTS (envAtlas.ts liftSuns: the sun, a studio's
+// softboxes — what was lifted out of env_map's atlas, so nothing is lit twice). Each is a disc of directions: a point of
+// it drawn per pixel and frame (its soft shadow, which Ray Reconstruction smooths), its light the irradiance it carries
+// × the surface's BRDF × the cosine, a ray to the sky for its shadow. Turned with the environment (lights.ev: azimuth φ
+// becomes φ − θ — P3's sun test).
+fn sun_dir(k: u32, xi: vec2<f32>) -> vec3<f32> {
+  let a = lights.sun[k * 2u];
+  let c = normalize(vec3<f32>(lights.ev.x * a.x + lights.ev.y * a.z, a.y, -lights.ev.y * a.x + lights.ev.x * a.z));
+  let ct = 1.0 - xi.x * (1.0 - a.w);
+  let st = sqrt(max(1.0 - ct * ct, 0.0));
+  let ph = 6.2831853 * xi.y;
+  let u = normalize(cross(c, select(vec3<f32>(1.0, 0.0, 0.0), vec3<f32>(0.0, 1.0, 0.0), abs(c.x) > 0.9)));
+  let v = cross(c, u);
+  return normalize(u * (st * cos(ph)) + v * (st * sin(ph)) + c * ct);
+}
+fn sun_u(k: u32, l: vec3<f32>, s: Surf) -> vec3<f32> {
+  return lights.sun[k * 2u + 1u].rgb * lights.env.x * brdf_direct(s, l) * max(dot(s.n, l), 0.0);
+}
+// Nothing that CASTS between p and the sky along l (alpha-cut leaves cut it). The CASTS mask (1, as rt_visible): glass
+// (BLEND) is in the scene only to be SEEN — with every mask a glass roof stopped the sun as if it were solid.
+fn sun_vis(p: vec3<f32>, n: vec3<f32>, l: vec3<f32>) -> f32 {
+  let o = p + n * (0.01 + 0.002 * length(cam.eye.xyz - p));
+  var rq: ray_query;
+  rayQueryInitialize(&rq, tlas, RayDesc(RAY_FLAG_TERMINATE_ON_FIRST_HIT, 1u, 0.0, 1e5, o, l));
+  while (rayQueryProceed(&rq)) { let cand = rayQueryGetCandidateIntersection(&rq); if (rt_alpha_ok(cand.instance_custom_data, cand.primitive_index, cand.barycentrics)) { rayQueryConfirmIntersection(&rq); } }
+  return select(1.0, 0.0, rayQueryGetCommittedIntersection(&rq).kind != RAY_QUERY_INTERSECTION_NONE);
+}
+// The HDRI's lights at a pixel: one picked ∝ its light (RIS over at most four), one ray. `gnd` — the Grounded backdrop's
+// ground, whose photograph ALREADY holds the sunlight: what it gets is only the shadow, the light × (V − 1).
+fn env_suns(p: vec3<f32>, s: Surf, gnd: bool) -> vec3<f32> {
+  let ns = u32(lights.bd2.y);
+  if (ns == 0u) { return vec3<f32>(0.0); }
+  var wsum = 0.0;
+  var pu = vec3<f32>(0.0);
+  var pw = 1.0;
+  var pl = vec3<f32>(0.0, 1.0, 0.0);
+  let r = rand2(g_px, 0x85ebca6bu);
+  for (var k = 0u; k < ns; k = k + 1u) {
+    let l = sun_dir(k, rand2(g_px, 0x9e3779b9u + k * 2u));
+    let u = sun_u(k, l, s);
+    let wl = dot(u, vec3<f32>(0.2126, 0.7152, 0.0722));
+    if (wl <= 0.0) { continue; }
+    wsum = wsum + wl;
+    if (fract(r.x + f32(k) * 0.6180340) * wsum < wl) { pu = u; pw = wl; pl = l; }
+  }
+  if (wsum <= 0.0) { return vec3<f32>(0.0); }
+  let e = pu * (wsum / pw);
+  let vis = sun_vis(p, s.n, pl);
+  return select(e * vis, e * (vis - 1.0), gnd);
+}
+// GLASS (fs_glass, forward over the deferred frame): it reads the same rest atlas, so without these the panorama's sun
+// is missing from it altogether. Every lifted light at its cone's centre, one ray each (≤ 4) — no per-pixel pick: the
+// glass is blended over the frame after Ray Reconstruction's guides are laid down, so a stochastic pick would stay grain.
+fn env_suns_glass(p: vec3<f32>, s: Surf) -> vec3<f32> {
+  let ns = u32(lights.bd2.y);
+  var sum = vec3<f32>(0.0);
+  for (var k = 0u; k < ns; k = k + 1u) {
+    let l = sun_dir(k, vec2<f32>(0.0));
+    let u = sun_u(k, l, s);
+    if (dot(u, vec3<f32>(1.0)) <= 0.0) { continue; }
+    sum = sum + u * sun_vis(p, s.n, l);
+  }
+  return sum;
+}
+"#;
+const SUN_STUB_WGSL: &str = r#"
+fn env_suns(p: vec3<f32>, s: Surf, gnd: bool) -> vec3<f32> { return vec3<f32>(0.0); }
+fn env_suns_glass(p: vec3<f32>, s: Surf) -> vec3<f32> { return vec3<f32>(0.0); }
+"#;
 const RT_STUB_WGSL: &str = r#"
 fn rt_debug(w: vec3<f32>) -> vec4<f32> { return vec4<f32>(1.0, 0.0, 1.0, 1.0); }
 fn rt_bounce(w: vec3<f32>, n: vec3<f32>, dist: f32) -> vec3<f32> { return vec3<f32>(0.0); }
-fn env_suns(p: vec3<f32>, s: Surf, gnd: bool) -> vec3<f32> { return vec3<f32>(0.0); }
 fn rt_screens(w: vec3<f32>, n: vec3<f32>, dist: f32) -> vec3<f32> { return vec3<f32>(0.0); }
 fn rt_reflect(w: vec3<f32>, s: Surf, dist: f32) -> vec4<f32> { return vec4<f32>(0.0, 0.0, 0.0, 1000.0); }
 "#;
