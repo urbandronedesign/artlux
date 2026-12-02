@@ -247,6 +247,15 @@ machine, not the project. If that screen is no longer connected, it opens at its
     materials. The beams in the haze show in the reflections too — a mirror floor shows each beam rising from its
     pool — and an object seen in a reflection through haze is dimmed by the haze in front of it. A big rig over a
     glossy venue spends noticeably more time on this; **Beams in reflections** (Rendering ▸ Lighting) turns it off.
+- **Real glass bends what is behind it.** A model whose glass was exported as *real* glass — glTF's "transmission"
+  material, which Blender writes for a Principled BSDF with Transmission — is clear in the engine window on a card
+  that traces rays, and bends what is behind it the way glass does: a glass ball shows the room behind it upside down,
+  a thin sheet (a window pane) lets it straight through. Rough glass is frosted. Where the file gives the glass a
+  thickness and a tint (its "volume"), the colour deepens with the distance the light travels inside — an amber
+  figure is pale at its thin edges and deep where it is thick — and what is seen through it can be off screen.
+  The editor's Rendered view shows real glass too, in its own simpler way (it bends only what is on screen behind
+  the glass). Glass made the other way — "alpha blend", a see-through surface that does not bend — is drawn as
+  before. For now real glass casts no shadow, and *Refine when still* does not yet bend light through it.
 - **Refine when still — a photo of the scene.** On the same cards, switch on **Refine when still** (under Upscaling).
   Once the camera and the show have not moved for a moment, the engine window keeps tracing the light — more bounces,
   truer soft light and reflections — and the picture settles over a few seconds; the line under the switch counts the

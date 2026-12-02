@@ -1,0 +1,107 @@
+# T — real refractive glass (glTF KHR_materials_transmission + _ior + _volume) in the engine
+
+Owner, 2026-12-02: *"use the glTF extension for real refractive glass"*. Branch `feat/e0-engine`. Follows the P plan
+([engine-p-pbr-hdri.md](engine-p-pbr-hdri.md)), whose decision had left transmission out of scope.
+
+## Decisions (owner, 2026-12-02)
+
+| Question | Decision |
+|---|---|
+| How the engine window refracts | **Traced** on a ray-tracing GPU: the refracted ray enters the mesh, meets its REAL back face, leaves bent again and finds what is behind — on screen or not; rough glass is frosted; the tint deepens with the distance travelled inside. **Screen-space** (three's method — the picture already drawn behind, bent and blurred) only where rays are not traced. |
+| The shadow real glass casts | **Tinted light through**: the stage lights and the HDRI's sun pass through, coloured and dimmed by the glass (an amber dragon throws an amber shadow). No caustics (the light is not focused). |
+| The editor's Rendered view | Unchanged: three r184's GLTFLoader already makes these materials a `MeshPhysicalMaterial` with transmission, ior, thickness and attenuation, refracted in screen space by the WebGPU renderer (seen 2026-12-02 on Khronos' DragonAttenuation: amber, refracting). Its shadow is three's (solid). |
+
+## Where it starts (measured 2026-12-02)
+
+- The engine reads no transmission: `KHR_materials_transmission` keeps the material's `alphaMode` (OPAQUE), so a
+  transmissive dragon is drawn **solid white** (its base colour) in the engine window, refracting amber in the editor.
+- `gltf` 1.4.1 has the features `KHR_materials_transmission`, `KHR_materials_ior`, `KHR_materials_volume` (off today).
+- Every glass asset on the machine is BLEND (D3b-2's `fs_glass`, three's transparent MeshStandard — stays as it is);
+  test models: Khronos glTF-Sample-Assets in `E:\zaki\artlux-p3-assets\transmission\` — TransmissionTest,
+  DragonAttenuation (transmission 1, volume: thickness 2.27 + map, attenuation amber over 0.155), TransmissionRoughnessTest,
+  IORTestGrid.
+
+## What the extensions say (and what a tracer uses)
+
+- **transmission** (factor × texture R): the share of the DIELECTRIC part that is transmitted instead of diffusely
+  reflected — `fresnel_mix(ior, mix(diffuse, specular_btdf × baseColor, transmission), specular_brdf)`. The specular
+  reflection is unchanged; the diffuse is × (1 − transmission); the transmitted light is tinted by the base colour.
+- **ior** (default 1.5): the refraction, and F0 = ((ior − 1) / (ior + 1))² for the whole material (1.5 → 0.04, today's).
+- **volume**: thickness (factor × texture G, mesh units) — **"a hint for renderers that cannot trace"**: a tracer uses the
+  real geometry; `thicknessFactor` 0 means THIN-WALLED (no refraction, the ray goes straight on). Attenuation: Beer —
+  light × attenuationColor^(d / attenuationDistance) over the distance d travelled inside.
+
+## Steps
+
+**T1 — read and carry the material.** The three `gltf` features; `CpuPrim` gains transmission (factor, map), ior,
+thickness (factor, map), attenuation (colour, distance); `Obj` and the hits' material row (`rtm_row`) carry them (two more
+maps and their KHR_texture_transforms); the G-buffer gains a target for (transmission, ior, thin / volume). F0 from the
+ior everywhere a surface is lit (a `g_f0` beside `g_occ`; 0.04 when absent — no change for any other material). The
+transmissive BLAS is built non-opaque and enters the TLAS with a new mask bit (TINTS), not CASTS. Nothing refracts yet;
+the diffuse is already × (1 − transmission), so the dragon turns from white to a clear specular shell.
+Test: the dragon is no longer drawn solid (its diffuse gone), every other material byte-identical (pbr / hdri suites).
+
+**T2 — traced refraction in the lighting pass.** In `fs_light`, a transmissive pixel traces a refracted ray (a GGX
+microfacet per pixel for rough glass — Ray Reconstruction smooths it, as the reflections): into the volume, to the first
+hit — its own back face (the same record, facing away) → refracted out (total internal reflection → reflected inside, a
+few interfaces at most), Beer over the distance inside from the record's material row; thin-walled → straight through.
+The ray that leaves is shaded as `rt_reflect` shades its hit (hit_mat, env_light, bounce_light, the haze in front of it)
+or the backdrop on a miss. Tinted by the base colour, × (1 − F). RR's guides: the transmitted share is specular albedo.
+Test (new `test:engine-transmission`): a stripe board behind a glass sphere — the stripes reversed through it (a lens);
+a thin pane — the board straight through, unbent; DragonAttenuation — thin parts pale, thick parts deep amber; rough
+transmission — the board's high-pass energy down through frosted glass.
+
+> **T1 + T2 done (2026-12-02).** T1: the three gltf features; CpuPrim / GpuPrim `tm` (transmission, ior, thickness,
+> attenuation distance — glTF's +∞ kept as 0 — attenuation colour) and `tmaps` (transmission R, thickness G) with their
+> transforms as xf[5], xf[6]; Obj grew tm / ta and four xf rows (OBJ_BYTES 288 + 272, a const assert ties it to
+> EXT_FLOATS); group 1 binds the two maps (bindings 7, 8 — the mesh pass then reads 16 sampled textures a stage, wgpu's
+> default ceiling, so the device asks for the adapter's up to 32); the material row 240 → 336 B (tex2.y / z the maps'
+> slots); GB3 (Rgba16Float: transmission, ior, thickness). `g_f0` (((ior − 1) / (ior + 1))², 0.04 at 1.5) and `g_kd`
+> (1 − transmission) in brdf_direct, env_light, the RR guides and the path tracer; a hit's own, saved and restored round
+> its lighting (seen_at, rt_bounce). Real glass casts nothing in T1 (no CASTS, no shadow map) until T3. T2: `rt_refract`
+> — the transmitted share base × (1 − metal) × transmission × (1 − F) in fs_light, into RR's specular guide; a GGX
+> microfacet refraction FOLLOWED through every glass surface (leaving: Beer over the real stretch, bent out by the ior;
+> TIR back inside; entering more glass: its colour; a thin sheet straight through) up to REFR_STEPS = 8, then
+> `seen_at` (rt_reflect's hit shading, now shared) or the room — never black. **Two naga traps:** a `var rq: ray_query`
+> declared in a loop has no HLSL zero value (`unreachable!` in the writer), and ONE query re-initialised round a loop kept
+> answering its FIRST trace (the ball went flat grey, the amber blocks black) — each trace is now `trace_seen`, a function
+> with its own query; and copying a whole RtMat row out of storage also hits the writer's `unreachable!` (read field by
+> field). Measured (`test:engine-transmission`, DLAA): the ball lens reverses the board (left 90/128/208 blue, right
+> 209/105/95 red; the board alone 211/107/97 | 92/130/209); a thin pane straight through (209/105/95 | 91/128/208);
+> frosted (roughness 0.5) the red − blue step across the edge 226 → 10; amber over 0.3 m, blue / red 0.88 through 0.1 m,
+> 0.38 through 0.8 m. Khronos' DragonAttenuation refracts the cloth behind it, deep amber where thick. Regression on
+> ArtLux Dev: pbr, reflect, bounce, photo, shaded, rt, faces (both paths), rr, reflect-haze, leaves, hdri, sun, backdrop
+> all pass. Photo mode does not refract yet (T4); the no-rays fallback shows the room behind (T5).
+
+**T3 — tinted shadows.** Every shadow ray (the heads' `rt_visible`, the sun's `sun_vis`, the haze's beams, the bounce's
+pick) traces CASTS | TINTS: an opaque caster ends it (0); a transmissive candidate is NOT confirmed but multiplies the
+light by its crossing — (1 − F₀) × √(baseColor × attenuationColor^(thickness / attenuationDistance)) for a volume (two
+crossings make the whole: candidates come unordered, so the volume's real path cannot be paired — the spec's thickness
+hint is what it is for), the full tint for a thin wall. The raster shadow maps (no rays): glass casts none (as BLEND).
+Test: the floor under an amber block — amber (R > B) and brighter than under an opaque block; under clear glass ≈ unlit by
+it; the beams in haze pass through it tinted.
+
+**T4 — where else a ray meets glass.** A reflection or a bounce that hits transmissive glass: its reflection + the
+environment along the refracted direction × the tint (one level — no recursion); photo mode (`pt_path`): a specular
+transmission lobe at every vertex (the path refracts, enters, leaves), so the refined still converges to real glass.
+Test: a mirror floor shows the glass refracting; photo mode's sphere reverses the stripes.
+
+**T5 — screen-space where rays are not traced.** Without ray tracing (and the forward path): three's method — transmissive
+meshes drawn after the opaque scene, reading a mip-mapped copy of the frame behind them, offset by the refracted
+direction × thickness, blurred by roughness, tinted by Beer over the thickness. Test: the sphere's board bent, and
+`ARTLUX_VIEW3D_RT=0` matches the editor's look.
+
+**T6 — measured and defaulted; docs.** 4K with the heavy venue plus glass in view; a Rendering switch if it costs;
+the user guide (09-3d-scene: real glass, what each renderer does, the shadow), help entry, troubleshooting row.
+
+Each step ships its usage docs and test in the same commit and is committed + pushed when verified (the engine-plan rule).
+
+## Risks
+
+- **Ray Reconstruction on refracted content**: one specular hit distance per pixel (the reflection's); a moving camera may
+  smear what is seen through glass. Measured in T2 (test:engine-motion pattern); fallback: the refraction's own distance
+  where transmission dominates.
+- **Non-opaque BLAS cost**: only transmissive (and alpha-MASK) geometry is non-opaque; every opaque caster still commits
+  in hardware. Measured in T6.
+- **A mesh that is not closed** (a single-sided "glass" sheet marked as a volume): the refracted ray finds no back face —
+  treated as leaving at the first hit beyond (or the miss), logged once per file.

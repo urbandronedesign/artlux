@@ -777,7 +777,10 @@ fn bytes(v: &[f32]) -> Vec<u8> { v.iter().flat_map(|x| x.to_le_bytes()).collect(
 /// GLTFLoader's transparent / alphaTest / side.
 /// `xf` (P1, plans/engine-p-pbr-hdri.md): each map's KHR_texture_transform as an affine (uv_xf), in `maps`' order;
 /// `nmao`: the normal map's scale and the occlusion map's strength.
-pub(crate) struct CpuPrim { pub(crate) local: [f32; 16], pub(crate) verts: Vec<f32>, pub(crate) idx: Vec<u32>, pub(crate) color: [f32; 4], pub(crate) image: Option<usize>, pub(crate) unlit: bool, pub(crate) slot: usize, pub(crate) maps: [Option<usize>; 5], pub(crate) extra: Vec<f32>, pub(crate) pbr: [f32; 5], pub(crate) alpha: (u8, f32, bool), pub(crate) xf: [[f32; 6]; 5], pub(crate) nmao: [f32; 2] }
+/// `tm` (T1, plans/engine-t-transmission.md): KHR_materials_transmission / _ior / _volume — transmission factor, ior,
+/// thickness factor (0: thin-walled), attenuation distance (0: none — glTF's +∞), attenuation colour (rgb), 0;
+/// `tmaps` their transmission (R) and thickness (G) maps, whose transforms are `xf[5]` and `xf[6]`.
+pub(crate) struct CpuPrim { pub(crate) local: [f32; 16], pub(crate) verts: Vec<f32>, pub(crate) idx: Vec<u32>, pub(crate) color: [f32; 4], pub(crate) image: Option<usize>, pub(crate) unlit: bool, pub(crate) slot: usize, pub(crate) maps: [Option<usize>; 5], pub(crate) extra: Vec<f32>, pub(crate) pbr: [f32; 5], pub(crate) alpha: (u8, f32, bool), pub(crate) xf: [[f32; 6]; 7], pub(crate) nmao: [f32; 2], pub(crate) tm: [f32; 8], pub(crate) tmaps: [Option<usize>; 2] }
 pub(crate) struct CpuGlb { pub(crate) prims: Vec<CpuPrim>, pub(crate) images: Vec<(u32, u32, Vec<u8>)> }
 
 /// P1: one texture slot — its image, its UV set, and its KHR_texture_transform (offset, rotation, scale, UV-set override).
@@ -806,27 +809,40 @@ fn slot_map(s: MapSlot, what: &str) -> (Option<usize>, [f32; 6]) {
     (Some(img), xf)
 }
 /// P1: an object's map block after Obj's material block — nm (normal scale, occlusion strength, has a normal map, has
-/// an occlusion map), then each map's transform as two rows (a, b, c, 0), (d, e, f, 0), in `maps`' order.
-fn obj_ext(nm: [f32; 4], xf: &[[f32; 6]; 5]) -> [f32; 44] {
-    let mut v = [0f32; 44];
+/// an occlusion map), T1: tm (transmission, ior, thickness, attenuation distance) and ta (attenuation colour, the maps it
+/// has: 1 transmission + 2 thickness), then each map's transform as two rows (a, b, c, 0), (d, e, f, 0), in `maps`' order
+/// and then the transmission and thickness maps'.
+const EXT_FLOATS: usize = 12 + 7 * 8;
+fn obj_ext(nm: [f32; 4], tm: [f32; 4], ta: [f32; 4], xf: &[[f32; 6]; 7]) -> [f32; EXT_FLOATS] {
+    let mut v = [0f32; EXT_FLOATS];
     v[..4].copy_from_slice(&nm);
-    for (k, x) in xf.iter().enumerate() { let o = 4 + k * 8; v[o..o + 3].copy_from_slice(&x[..3]); v[o + 4..o + 7].copy_from_slice(&x[3..]); }
+    v[4..8].copy_from_slice(&tm);
+    v[8..12].copy_from_slice(&ta);
+    for (k, x) in xf.iter().enumerate() { let o = 12 + k * 8; v[o..o + 3].copy_from_slice(&x[..3]); v[o + 4..o + 7].copy_from_slice(&x[3..]); }
     v
 }
+/// T1: a material that is not transmissive — ior 1.5 (F0 0.04, glTF's default and every material's before T1).
+const TM_NONE: [f32; 4] = [0.0, 1.5, 0.0, 0.0];
+/// T1: a prim's (tm, ta) block of obj_ext.
+fn tm_block(p: &GpuPrim) -> ([f32; 4], [f32; 4]) {
+    ([p.tm[0], p.tm[1], p.tm[2], p.tm[3]], [p.tm[4], p.tm[5], p.tm[6], p.tmaps[0].is_some() as u32 as f32 + 2.0 * p.tmaps[1].is_some() as u32 as f32])
+}
 /// What is not a glTF material (pictures, the floor, labels): no maps, identity transforms.
-fn ext_none() -> [f32; 44] { obj_ext([1.0, 1.0, 0.0, 0.0], &[XF_ID; 5]) }
+fn ext_none() -> [f32; EXT_FLOATS] { obj_ext([1.0, 1.0, 0.0, 0.0], TM_NONE, [1.0, 1.0, 1.0, 0.0], &[XF_ID; 7]) }
 /// P2: one row of the ray hits' material table (RT_WGSL's RtMat) — base colour, emission (× strength), (metal, rough,
 /// normal scale, occlusion strength), the map slots (base, emissive, MR, occlusion | normal: `t0` + the file's image, 0
 /// none — a map on another UV set is already none), then the five KHR_texture_transforms as obj_ext packs them.
-const RTM_BYTES: usize = 240;
+/// T1: tex2 = (normal, transmission, thickness, 0) slots; then tm and ta (obj_ext's) and the seven transforms.
+const RTM_BYTES: usize = 336;
 fn rtm_row(p: &GpuPrim, t0: u32) -> [u8; RTM_BYTES] {
     let slot = |m: Option<usize>| m.map_or(0u32, |i| t0 + i as u32);
-    let ext = obj_ext([0.0; 4], &p.xf);
+    let (tm, ta) = tm_block(p);
+    let ext = obj_ext([0.0; 4], tm, ta, &p.xf);
     let mut f: Vec<f32> = Vec::with_capacity(RTM_BYTES / 4);
     f.extend_from_slice(&p.color);
     f.extend_from_slice(&[p.pbr[2], p.pbr[3], p.pbr[4], 0.0]);
     f.extend_from_slice(&[p.pbr[0], p.pbr[1], p.nmao[0], p.nmao[1]]);
-    for u in [slot(p.image), slot(p.maps[1]), slot(p.maps[2]), slot(p.maps[3]), slot(p.maps[4]), 0, 0, 0] { f.push(f32::from_bits(u)); }
+    for u in [slot(p.image), slot(p.maps[1]), slot(p.maps[2]), slot(p.maps[3]), slot(p.maps[4]), slot(p.tmaps[0]), slot(p.tmaps[1]), 0] { f.push(f32::from_bits(u)); }
     f.extend_from_slice(&ext[4..]);
     let mut out = [0u8; RTM_BYTES];
     for (k, x) in f.iter().enumerate() { out[k * 4..k * 4 + 4].copy_from_slice(&x.to_le_bytes()); }
@@ -958,8 +974,18 @@ pub(crate) fn load_glb(path: &str) -> Result<CpuGlb, String> {
                 let (m3, x3) = slot_map(mat.occlusion_texture().map(|t| (t.texture().source().index(), t.tex_coord(), raw_xf(t.extension_value("KHR_texture_transform")))), "occlusion");
                 let (m4, x4) = slot_map(mat.normal_texture().map(|t| (t.texture().source().index(), t.tex_coord(), raw_xf(t.extension_value("KHR_texture_transform")))), "normal");
                 let nmao = [mat.normal_texture().map_or(1.0, |t| t.scale()), mat.occlusion_texture().map_or(1.0, |t| t.strength())];
+                // T1: KHR_materials_transmission / _ior / _volume, as GLTFLoader reads them into MeshPhysicalMaterial
+                // (transmission, ior, thickness, attenuationDistance — +∞ by default, kept as 0 — and attenuationColor).
+                let tr = mat.transmission();
+                let vo = mat.volume();
+                let (m5, x5) = slot_map(info_slot(tr.as_ref().and_then(|t| t.transmission_texture())), "transmission");
+                let (m6, x6) = slot_map(info_slot(vo.as_ref().and_then(|v| v.thickness_texture())), "thickness");
+                let ad = vo.as_ref().map_or(0.0, |v| v.attenuation_distance());
+                let ac = vo.as_ref().map_or([1.0; 3], |v| v.attenuation_color());
+                let tm = [tr.as_ref().map_or(0.0, |t| t.transmission_factor()), mat.ior().unwrap_or(1.5), vo.as_ref().map_or(0.0, |v| v.thickness_factor()),
+                          if ad.is_finite() && ad > 0.0 { ad } else { 0.0 }, ac[0], ac[1], ac[2], 0.0];
                 out.push(CpuPrim {
-                    xf: [x0, x1, x2, x3, x4], nmao,
+                    xf: [x0, x1, x2, x3, x4, x5, x6], nmao, tm, tmaps: [m5, m6],
                     extra, pbr: [pbr.metallic_factor(), pbr.roughness_factor(), em[0], em[1], em[2]],
                     alpha: (match mat.alpha_mode() { gltf::material::AlphaMode::Opaque => 0, gltf::material::AlphaMode::Mask => 1, gltf::material::AlphaMode::Blend => 2 },
                             mat.alpha_cutoff().unwrap_or(0.5), mat.double_sided()),
@@ -1010,8 +1036,10 @@ const SHADER_HEAD: &str = r#"
 // alphaCutoff (0 = not a mask); emi.rgb = emissive (linear).
 // P1 (plans/engine-p-pbr-hdri.md): nm = (normal map scale, occlusion strength, has a normal map, has an occlusion map);
 // xf = each map's UV transform as two rows (a, b, c), (d, e, f) — base, emissive, metallic-roughness, occlusion, normal.
+// T1 (plans/engine-t-transmission.md): tm = (transmission, ior, thickness, attenuation distance), ta = (attenuation colour,
+// its maps: 1 transmission + 2 thickness); xf[10..14] the transmission and thickness maps' transforms.
 struct Obj { model: mat4x4<f32>, nrm: mat4x4<f32>, color: vec4<f32>, flags: vec4<f32>, proj: mat4x4<f32>, pe: vec4<f32>, pf: vec4<f32>, pbr: vec4<f32>, emi: vec4<f32>,
-             nm: vec4<f32>, xf: array<vec4<f32>, 10> };
+             nm: vec4<f32>, tm: vec4<f32>, ta: vec4<f32>, xf: array<vec4<f32>, 14> };
 @group(1) @binding(0) var<uniform> obj: Obj;
 @group(1) @binding(1) var tex: texture_2d<f32>;
 @group(1) @binding(2) var samp: sampler;
@@ -1022,6 +1050,9 @@ struct Obj { model: mat4x4<f32>, nrm: mat4x4<f32>, color: vec4<f32>, flags: vec4
 // P1: the occlusion map (R, linear) and the tangent-space normal map — white where the material has none (gated by nm).
 @group(1) @binding(5) var aotex: texture_2d<f32>;
 @group(1) @binding(6) var nmtex: texture_2d<f32>;
+// T1: the transmission map (R) and the thickness map (G) — white where none (gated by ta.w).
+@group(1) @binding(7) var trtex: texture_2d<f32>;
+@group(1) @binding(8) var thtex: texture_2d<f32>;
 fn map_uv(k: u32, uv: vec2<f32>) -> vec2<f32> { let a = obj.xf[k * 2u]; let b = obj.xf[k * 2u + 1u]; return vec2<f32>(dot(a.xy, uv) + a.z, dot(b.xy, uv) + b.z); }
 // The projector's view of the venue: distance along its view axis (clip w, metres) per texel.
 @group(2) @binding(0) var pdepth: texture_2d<f32>;
@@ -1077,6 +1108,14 @@ var<private> g_env_spec: f32 = 1.0;
 // P1: the surface's occlusion map (1 = none) — the INDIRECT light only (the environment, the room fill, the bounce), as
 // three's aoMap: the heads and the projectors are direct light and keep their own shadows.
 var<private> g_occ: f32 = 1.0;
+// T1 (plans/engine-t-transmission.md): the surface's dielectric F0 — from KHR_materials_ior, ((ior − 1) / (ior + 1))², 0.04
+// at glTF's default 1.5 (every material before T1) — and how much of its DIFFUSE is left, 1 − transmission (a transmissive
+// surface passes that share on instead of scattering it: fresnel_mix(ior, mix(diffuse, btdf, transmission), specular)).
+var<private> g_f0: f32 = 0.04;
+var<private> g_kd: f32 = 1.0;
+fn f0_of(ior: f32) -> f32 { if (ior <= 0.0) { return 0.04; } let r = (ior - 1.0) / (ior + 1.0); return r * r; }
+// Sets both for a surface of transmission tm.x and ior tm.y.
+fn set_tm(tm: vec4<f32>) { g_f0 = f0_of(tm.y); g_kd = 1.0 - clamp(tm.x, 0.0, 1.0); }
 fn noise_l(p: vec2<f32>) -> f32 { return fract(52.9829189 * fract(dot(p, vec2<f32>(0.06711056, 0.00583715)))); }
 // Q3: two independent uniforms per (pixel, frame, salt) — a PCG hash (Jarzynski & Olano 2020). Interleaved-gradient
 // noise with its axes swapped varied too slowly along a row: a whole row aimed at the same point of the lens, and where
@@ -1174,8 +1213,8 @@ struct Surf { base: vec3<f32>, n: vec3<f32>, v: vec3<f32>, metal: f32, rough: f3
 // The editor draws its venue with the SAME MeshStandardMaterial in Shaded and Rendered (only the lights around it
 // change), so a head lights a surface through three's BRDF in both looks.
 fn brdf_direct(s: Surf, l: vec3<f32>) -> vec3<f32> {
-  let f0 = mix(vec3<f32>(0.04), s.base, s.metal);
-  return s.base * (1.0 - s.metal) * 0.31830988 + ggx_multi(l, s.v, s.n, f0, s.rough);
+  let f0 = mix(vec3<f32>(g_f0), s.base, s.metal);
+  return s.base * (1.0 - s.metal) * g_kd * 0.31830988 + ggx_multi(l, s.v, s.n, f0, s.rough);
 }
 fn dfg(rough: f32, nv: f32) -> vec2<f32> { return textureSampleLevel(dfg_lut, dfg_samp, vec2<f32>(rough, nv), 0.0).rg; }
 // BRDF_GGX: F_Schlick (three's spherical-gaussian exponent) × V_GGX_SmithCorrelated × D_GGX, alpha = roughness².
@@ -1419,7 +1458,7 @@ var<private> g_gphoto: vec3<f32>;
 // — dielectric (F0 0.04) and metallic (F0 = albedo) computed apart and mixed by metalness, the diffuse kept by the
 // dielectric's leftover energy. (Its ambientOcclusion term is 1 with no aoMap.)
 fn env_light(s: Surf) -> vec3<f32> {
-  let diffc = s.base * (1.0 - s.metal);
+  let diffc = s.base * (1.0 - s.metal) * g_kd;
   let hemi = mix(vec3<f32>(0.0051815), vec3<f32>(1.0), s.n.y * 0.5 + 0.5) * 0.06;
   var o = (vec3<f32>(0.04) + hemi) * diffc * 0.31830988 * g_occ;
   // P4: the Grounded backdrop's ground — the photograph in the environment's place (its reflection included: it IS the
@@ -1436,7 +1475,7 @@ fn env_light(s: Surf) -> vec3<f32> {
   let ess = fab.x + fab.y;
   let ems = 1.0 - ess;
   // computeMultiscattering, dielectric then metallic (f90 = 1).
-  let fd = vec3<f32>(0.04);
+  let fd = vec3<f32>(g_f0);
   let ssd = fd * fab.x + vec3<f32>(fab.y);
   let favd = fd + (1.0 - fd) * 0.047619;
   let msd = ssd * favd / (1.0 - ems * favd) * ems;
@@ -1620,7 +1659,8 @@ const SHADER_TAIL: &str = r#"
 // A mesh fragment's MATERIAL — its colour after texture and projected content, its normal, whether it is unlit (a
 // picture: shown as sent), and (D2b-1) MeshStandardMaterial's metalness, roughness and emitted light. fs_mesh shades
 // it in place; fs_gbuf (D1) writes it to the G-buffer for fs_light.
-struct Mat { base: vec3<f32>, n: vec3<f32>, unlit: bool, metal: f32, rough: f32, emis: vec3<f32>, alpha: f32, occ: f32 };
+// T1: tm = (transmission × its map, ior, thickness × its map, 0).
+struct Mat { base: vec3<f32>, n: vec3<f32>, unlit: bool, metal: f32, rough: f32, emis: vec3<f32>, alpha: f32, occ: f32, tm: vec4<f32> };
 // three's getRoughness (nodes/functions/material/getRoughness.js): never under 0.0525 (a 256 cube map's base mip),
 // plus getGeometryRoughness — how fast the normal turns across the pixel — capped at 1. Three differentiates the
 // VIEW-space normal; this is the world-space one (no view matrix in Cam): the same length, a per-axis maximum that can
@@ -1637,6 +1677,8 @@ fn material(i: VOut, front: bool) -> Mat {
   let tao = textureSample(aotex, samp, map_uv(3u, i.uv));
   let nuv = map_uv(4u, i.uv);
   let tnm = textureSample(nmtex, samp, nuv);
+  let ttr = textureSample(trtex, samp, map_uv(5u, i.uv));
+  let tth = textureSample(thtex, samp, map_uv(6u, i.uv));
   // dpdy runs DOWN the frame here (WebGPU's framebuffer y; calib3d draws bottom-up, so its port needs no sign): negated,
   // q1 / st1 are GL's dFdy and getTangentFrame's T, B are three's — dP/dU, dP/dV (P2 found the X lean mirrored).
   let q0 = dpdx(i.w);
@@ -1699,9 +1741,13 @@ fn material(i: VOut, front: bool) -> Mat {
   // direct light, and metalness −1 marking it for the lighting (shade, fs_light: the photograph as its room light).
   if (obj.flags.w > 0.5 && ground_on()) {
     let ph = bd_radiance(cam.eye.xyz, normalize(i.w - cam.eye.xyz));
-    return Mat(ground_albedo(ph) * ground_fade(i.w), n, false, -1.0, rough, vec3<f32>(0.0), 1.0, occ);
+    return Mat(ground_albedo(ph) * ground_fade(i.w), n, false, -1.0, rough, vec3<f32>(0.0), 1.0, occ, vec4<f32>(0.0, 1.5, 0.0, 0.0));
   }
-  return Mat(base.rgb, n, obj.flags.y > 0.5, obj.pbr.x * tmr.b, rough, obj.emi.rgb * to_linear(tem.rgb), base.a, occ);
+  // T1: KHR_materials_transmission (× its map's R) and _volume's thickness (× its map's G) — three's transmissionmap /
+  // thicknessmap fragments.
+  let trm = obj.tm.x * select(1.0, ttr.r, (u32(obj.ta.w) & 1u) != 0u);
+  let thk = obj.tm.z * select(1.0, tth.g, (u32(obj.ta.w) & 2u) != 0u);
+  return Mat(base.rgb, n, obj.flags.y > 0.5, obj.pbr.x * tmr.b, rough, obj.emi.rgb * to_linear(tem.rgb), base.a, occ, vec4<f32>(trm, obj.tm.y, thk, 0.0));
 }
 // The normal towards the viewer's side (a double-sided surface seen from behind is lit on that side).
 fn facing(n0: vec3<f32>, front: bool) -> vec3<f32> {
@@ -1713,6 +1759,7 @@ fn facing(n0: vec3<f32>, front: bool) -> vec3<f32> {
 fn shade(m: Mat, w: vec3<f32>) -> vec4<f32> {
   if (m.unlit) { return vec4<f32>(m.base, 1.0); }
   g_occ = m.occ;
+  set_tm(m.tm);
   // P4: the Grounded backdrop's ground (material: metalness −1).
   if (m.metal < -0.5) { g_gnd = true; g_gphoto = bd_radiance(cam.eye.xyz, normalize(w - cam.eye.xyz)); }
   let c = lit_surface(Surf(m.base, m.n, normalize(cam.eye.xyz - w), max(m.metal, 0.0), m.rough), w);
@@ -1744,7 +1791,7 @@ fn house_mat(i: HOut, front: bool) -> Mat {
   let k = i.c.w;
   let rough = select(select(0.5, 0.65, k < 1.5), 0.7, k < 0.5);
   let metal = select(select(0.25, 0.2, k < 1.5), 0.15, k < 0.5);
-  return Mat(i.c.rgb, facing(i.n, front), false, metal, rough_of(rough, normalize(i.n)), vec3<f32>(0.0), 1.0, 1.0);
+  return Mat(i.c.rgb, facing(i.n, front), false, metal, rough_of(rough, normalize(i.n)), vec3<f32>(0.0), 1.0, 1.0, vec4<f32>(0.0, 1.5, 0.0, 0.0));
 }
 @fragment fn fs_house(i: HOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
   return shade(house_mat(i, front), i.w);
@@ -1753,7 +1800,8 @@ fn house_mat(i: HOut, front: bool) -> Mat {
 // metalness, GB1 the normal + roughness, GB2 emitted light + the UNLIT flag (a picture passes straight through —
 // never through an 8-bit albedo: all three are 16-bit float, so the re-plumb changes no shade). The world position is
 // rebuilt from the depth.
-struct GBOut { @location(0) albedo: vec4<f32>, @location(1) normal: vec4<f32>, @location(2) emis: vec4<f32> };
+// T1: GB3 — (transmission, ior, thickness, 0); zeros where nothing transmissive (ior 0 reads as 1.5: f0_of).
+struct GBOut { @location(0) albedo: vec4<f32>, @location(1) normal: vec4<f32>, @location(2) emis: vec4<f32>, @location(3) trn: vec4<f32> };
 @fragment fn fs_gbuf(i: VOut, @builtin(front_facing) front: bool) -> GBOut { return gbuf(material(i, front)); }
 // D3b-2 — GLASS (glTF BLEND: GLTFLoader's transparent, no depth write): drawn after the opaque scene, far to near, lit
 // as MeshStandard with the SAME lights — the frame's cluster lists when the frame is deferred (every head), the
@@ -1765,6 +1813,7 @@ struct GBOut { @location(0) albedo: vec4<f32>, @location(1) normal: vec4<f32>, @
   let m = material(i, front);
   if (m.unlit) { return vec4<f32>(m.base, m.alpha); }
   g_occ = m.occ;
+  set_tm(m.tm);
   let s = Surf(m.base, m.n, normalize(cam.eye.xyz - i.w), m.metal, m.rough);
   var sum = vec3<f32>(0.0);
   if (lights.m.x > 0.5) {
@@ -1784,6 +1833,7 @@ fn gbuf(m: Mat) -> GBOut {
   } else {
     // P1: GB2's alpha (unlit > 0.5) carries the occlusion map as (1 − occ) / 2 — 0, unoccluded, is what it always held.
     o.albedo = vec4<f32>(m.base, m.metal); o.normal = vec4<f32>(m.n, m.rough); o.emis = vec4<f32>(m.emis, (1.0 - m.occ) * 0.5);
+    o.trn = m.tm;
   }
   return o;
 }
@@ -2005,12 +2055,12 @@ fn pt_path(w0: vec3<f32>, s0: Surf, c: u32, cnt: u32, px: vec2<f32>) -> vec3<f32
     if (b == 0u) { l = l + thr * (ris_spots(c, cnt, p, s) + proj_light(p, s) + env_suns(p, s, false)); }
     else { l = l + thr * bounce_light(p, s); }
     // The flat screens, for the diffuse lobe.
-    let diff_w = s.base * (1.0 - s.metal);
+    let diff_w = s.base * (1.0 - s.metal) * g_kd;
     l = l + thr * diff_w * rt_screens(p, s.n, dist);
     if (b == nb) { break; }
     // The next direction.
     let fab = dfg(s.rough, clamp(dot(s.n, s.v), 0.0, 1.0));
-    let spec_w = mix(vec3<f32>(0.04), s.base, s.metal) * fab.x + vec3<f32>(fab.y);
+    let spec_w = mix(vec3<f32>(g_f0), s.base, s.metal) * fab.x + vec3<f32>(fab.y);
     let ps = clamp(pt_lum(spec_w) / max(pt_lum(spec_w) + pt_lum(diff_w), 1e-4), 0.05, 0.95);
     let xi = rand2(g_px, 0x6a09e667u);
     let xs = rand2(g_px, 0xbb67ae85u);
@@ -2064,6 +2114,7 @@ fn pt_path(w0: vec3<f32>, s0: Surf, c: u32, cnt: u32, px: vec2<f32>) -> vec3<f32
     l = l + thr * hm.emis;
     p = o + d * h.t;
     s = hm.s;
+    set_tm(hm.tm);   // T1: the vertex's own F0 and diffuse
     // Russian roulette past the second bounce: a dim path ends early, a kept one is weighted up.
     if (b >= 1u) {
       let q = clamp(max(thr.x, max(thr.y, thr.z)), 0.05, 0.95);
@@ -2089,9 +2140,10 @@ fn pt_path(w0: vec3<f32>, s0: Surf, c: u32, cnt: u32, px: vec2<f32>) -> vec3<f32
     // P4: the Grounded ground's marker (metalness −1) is a dielectric here — its photographed albedo, path traced.
     let s = Surf(g0.rgb, g1.xyz, normalize(cam.eye.xyz - w), max(g0.a, 0.0), g1.w);
     let c = cluster_of(pos.xy, w);
+    let tmv = textureLoad(gb3, px, 0);
     // R2-3: lights.pt.z paths a pixel this pass (the engine sizes it to the frame time) — each its own random numbers.
     var sum = vec3<f32>(0.0);
-    for (var k = 0u; k < nk; k = k + 1u) { sum = sum + pt_path(w, s, c, ccount[c], pos.xy + vec2<f32>(f32(k) * 8191.0, f32(k) * 5813.0)); }
+    for (var k = 0u; k < nk; k = k + 1u) { set_tm(tmv); sum = sum + pt_path(w, s, c, ccount[c], pos.xy + vec2<f32>(f32(k) * 8191.0, f32(k) * 5813.0)); }
     col = e.rgb * f32(nk) + sum;
   } else { col = bd_pixel(pos.xy, dd, col) * f32(nk); }
   // The running sum (the sample count in .w): the first sample of a still view starts it again.
@@ -2173,13 +2225,15 @@ fn rt_vpos(i: u32) -> vec3<f32> { return vec3<f32>(rt_vtx[i * 8u], rt_vtx[i * 8u
 // the triangle's own dP/dU, dP/dV (the exact form of three's derivative tangents — the raster's), green flipped as
 // GLTFLoader does. Mip 0: the venue's textures have no mips (the raster samples the same). Without a row — the floor, a
 // housing, a file past the slots — the record's average colour and factors, as before.
-struct RtMat { base: vec4<f32>, emis: vec4<f32>, pbr: vec4<f32>, tex: vec4<u32>, tex2: vec4<u32>, xf: array<vec4<f32>, 10> };
+// T1: tex2 = (normal, transmission, thickness, 0) map slots; tm / ta as Obj's; xf[10..14] those two maps' transforms.
+struct RtMat { base: vec4<f32>, emis: vec4<f32>, pbr: vec4<f32>, tex: vec4<u32>, tex2: vec4<u32>, tm: vec4<f32>, ta: vec4<f32>, xf: array<vec4<f32>, 14> };
 @group(4) @binding(0) var<storage, read> rt_mat: array<RtMat>;
 @group(4) @binding(1) var rt_tex: binding_array<texture_2d<f32>, 1024>;
 @group(4) @binding(2) var rt_samp: sampler;
 // The surface a ray hit, its own light (emission) and its occlusion map's value (the indirect light's, as g_occ); gnd
 // (P4): the Grounded backdrop's ground there — the photograph (w 1), its room light (env_light's g_gphoto).
-struct HitMat { s: Surf, emis: vec3<f32>, occ: f32, gnd: vec4<f32> };
+// T1: tm — the hit's (transmission × its map, ior, thickness × its map, 0), as Mat's.
+struct HitMat { s: Surf, emis: vec3<f32>, occ: f32, gnd: vec4<f32>, tm: vec4<f32> };
 // P4: rt.rs ext.x of Rendered's stage floor — not a material row.
 const GROUND_REC: u32 = 0xffffffffu;
 fn mat_uv(mi: u32, k: u32, uv: vec2<f32>) -> vec2<f32> {
@@ -2207,7 +2261,7 @@ fn hit_unlit(rec: RtInst, prim: u32, b: vec2<f32>) -> vec3<f32> {
 // rec / prim / b: the record, triangle and barycentrics hit; ro, d: the ray; o2w / w2o: the placement's transforms.
 fn hit_mat(rec: RtInst, prim: u32, b: vec2<f32>, ro: vec3<f32>, d: vec3<f32>, o2w: mat4x3<f32>, w2o: mat4x3<f32>) -> HitMat {
   let rm = rec_rm(rec);
-  var o = HitMat(Surf(rec.alb.rgb, -d, -d, rm.y, max(rm.x, 0.0525)), vec3<f32>(0.0), 1.0, vec4<f32>(0.0));
+  var o = HitMat(Surf(rec.alb.rgb, -d, -d, rm.y, max(rm.x, 0.0525)), vec3<f32>(0.0), 1.0, vec4<f32>(0.0), vec4<f32>(0.0, 1.5, 0.0, 0.0));
   if (rec.off.x == 0xffffffffu) { return o; }
   let t3 = rec.off.y + prim * 3u;
   let i0 = rec.off.x + rt_idx[t3];
@@ -2243,6 +2297,13 @@ fn hit_mat(rec: RtInst, prim: u32, b: vec2<f32>, ro: vec3<f32>, d: vec3<f32>, o2
   var rough = pb.y;
   if (tx.z > 0u) { let t = mat_tex(tx.z, mat_uv(mi, 2u, uv)); rough = rough * t.g; metal = metal * t.b; }
   if (tx.w > 0u) { o.occ = (mat_tex(tx.w, mat_uv(mi, 3u, uv)).r - 1.0) * pb.w + 1.0; }
+  // T1: the hit's transmission and thickness (× their maps), its ior.
+  let tmr = rt_mat[mi].tm;
+  var trm = tmr.x;
+  var thk = tmr.z;
+  if (rt_mat[mi].tex2.y > 0u) { trm = trm * mat_tex(rt_mat[mi].tex2.y, mat_uv(mi, 5u, uv)).r; }
+  if (rt_mat[mi].tex2.z > 0u) { thk = thk * mat_tex(rt_mat[mi].tex2.z, mat_uv(mi, 6u, uv)).g; }
+  o.tm = vec4<f32>(trm, tmr.y, thk, 0.0);
   let ns = rt_mat[mi].tex2.x;
   if (ns > 0u) {
     // T = dP/dU, B = dP/dV of the triangle (world space, through the normal map's own transform), scaled together as
@@ -2329,7 +2390,9 @@ fn hit_uv(rec: RtInst, prim: u32, b: vec2<f32>) -> vec2<f32> {
 }
 // A reflected direction drawn from surface s's GGX microfacets as the eye sees them (Dupuy & Benyoub 2023) — R4-4's
 // reflections and R2's paths.
-fn ggx_vndf(s: Surf, xi: vec2<f32>) -> vec3<f32> {
+fn ggx_vndf(s: Surf, xi: vec2<f32>) -> vec3<f32> { return reflect(-s.v, ggx_h(s, xi)); }
+// T2: the GGX visible microfacet normal itself — a reflection mirrors about it, a refraction bends through it.
+fn ggx_h(s: Surf, xi: vec2<f32>) -> vec3<f32> {
   let n = s.n;
   let tu = normalize(cross(n, select(vec3<f32>(1.0, 0.0, 0.0), vec3<f32>(0.0, 1.0, 0.0), abs(n.x) > 0.9)));
   let tv = cross(n, tu);
@@ -2341,8 +2404,7 @@ fn ggx_vndf(s: Surf, xi: vec2<f32>) -> vec3<f32> {
   let st = sqrt(clamp(1.0 - z * z, 0.0, 1.0));
   let hh = vec3<f32>(st * cos(phi), st * sin(phi), z) + vh;
   let hl = normalize(vec3<f32>(a * hh.x, a * hh.y, max(hh.z, 0.0)));
-  let h = normalize(tu * hl.x + tv * hl.y + n * hl.z);
-  return reflect(-s.v, h);
+  return normalize(tu * hl.x + tv * hl.y + n * hl.z);
 }
 // BEAMS IN REFLECTIONS (owner 2026-11-30: "fix the beams in reflections") — the haze along a REFLECTED ray o + t·d
 // (t < tmax, the haze's range at most): what the beams scatter toward its origin, and how much of what lies behind gets
@@ -2413,28 +2475,106 @@ fn rt_reflect(w: vec3<f32>, s: Surf, dist: f32) -> vec4<f32> {
   // added, nothing dims it (dimmed by the haze's whole range the floor's room reflection fell to 0.54×; the haze here
   // adds no glow of its own from the room light to make up for it). A hit is dimmed by the haze in front of it.
   if (hit.kind == RAY_QUERY_INTERSECTION_NONE) { return vec4<f32>(env + ray_haze(o, d, 1e9).rgb, 1000.0); }
-  let rec = rt_inst[hit.instance_custom_data];
-  if (rec.off.z == 3u) { return vec4<f32>(haze_over(hit_unlit(rec, hit.primitive_index, hit.barycentrics), o, d, hit.t), hit.t); }   // an unlit mesh: as shown
+  return vec4<f32>(seen_at(o, d, hit.t, hit.instance_custom_data, hit.primitive_index, hit.barycentrics, hit.object_to_world, hit.world_to_object, s.rough), hit.t);
+}
+// What a ray from o along d sees where it lands (t along it — instance ci, triangle prim, barycentrics bary, the
+// placement's transforms), through the haze in front of it: an unlit mesh as shown, a picture from the atlas (as sharp as
+// `rough` allows), a lit surface by its own maps, the room light and RIS — R4-4's reflection, shared by T2's refraction.
+fn seen_at(o: vec3<f32>, d: vec3<f32>, t: f32, ci: u32, prim: u32, bary: vec2<f32>, o2w: mat4x3<f32>, w2o: mat4x3<f32>, rough: f32) -> vec3<f32> {
+  let rec = rt_inst[ci];
+  if (rec.off.z == 3u) { return haze_over(hit_unlit(rec, prim, bary), o, d, t); }   // an unlit mesh: as shown
   if (rec.off.z != 0u) {
     // A picture or a screen: its picture at the hit (projected content: its average), as sharp as the surface is smooth.
-    if (rec.off.w == 0u) { return vec4<f32>(haze_over(rec.alb.rgb, o, d, hit.t), hit.t); }
+    if (rec.off.w == 0u) { return haze_over(rec.alb.rgb, o, d, t); }
     let top = f32(textureNumLevels(emit_tex) - 1u);
     var uv = vec2<f32>(0.5);
     var lod = top;
-    if (rec.off.z != 2u && rec.off.x != 0xffffffffu) { uv = hit_uv(rec, hit.primitive_index, hit.barycentrics); lod = min(s.rough * 6.0, top); }
-    return vec4<f32>(haze_over(rec.alb.rgb * textureSampleLevel(emit_tex, emit_samp, uv, i32(rec.off.w - 1u), lod).rgb, o, d, hit.t), hit.t);
+    if (rec.off.z != 2u && rec.off.x != 0xffffffffu) { uv = hit_uv(rec, prim, bary); lod = min(rough * 6.0, top); }
+    return haze_over(rec.alb.rgb * textureSampleLevel(emit_tex, emit_samp, uv, i32(rec.off.w - 1u), lod).rgb, o, d, t);
   }
   // P2: the hit's own maps (hit_mat) — its occlusion map dims the room light there (env_light's g_occ, restored after).
-  let hm = hit_mat(rec, hit.primitive_index, hit.barycentrics, o, d, hit.object_to_world, hit.world_to_object);
-  let p = o + d * hit.t;
+  let hm = hit_mat(rec, prim, bary, o, d, o2w, w2o);
+  let p = o + d * t;
   let occ0 = g_occ;
+  let f00 = g_f0;
+  let kd0 = g_kd;
   g_occ = hm.occ;
+  set_tm(hm.tm);   // T1: the hit's F0 and diffuse while it is lit, the pixel's after
   g_gnd = hm.gnd.w > 0.5;
   g_gphoto = hm.gnd.rgb;
   let env_hit = env_light(hm.s);
   g_gnd = false;
   g_occ = occ0;
-  return vec4<f32>(haze_over(env_hit + bounce_light(p, hm.s) + hm.emis, o, d, hit.t), hit.t);
+  let lit_hit = bounce_light(p, hm.s);
+  g_f0 = f00;
+  g_kd = kd0;
+  return haze_over(env_hit + lit_hit + hm.emis, o, d, t);
+}
+// T2 (plans/engine-t-transmission.md) — REAL GLASS (KHR_materials_transmission / _ior / _volume), traced. What a
+// transmissive pixel sees through itself (`tm` its GB3: transmission, ior, thickness — 0 thin-walled): the ray refracted
+// through a GGX microfacet (rough glass is frosted; Ray Reconstruction smooths it, as the reflections), into the volume,
+// to its REAL far side — the spec's thickness is a hint for rasterisers — where it bends out again (total internal
+// reflection turns it back inside), tinted on the way by Beer's law over the distance inside (attenuationColor ^
+// (d / attenuationDistance), the far side's material row). The ray is FOLLOWED through every glass surface it meets —
+// out of a concave shape and into it again (a dragon's coils), into another piece of glass, through a thin sheet — up to
+// REFR_STEPS interfaces; what it then meets is seen_at's, a miss the room, and a ray still in glass after the last
+// step the room along its way (never black: a lost path is the dark speck Ray Reconstruction keeps). Thin-walled: straight
+// on, a rough sheet spreading it as its reflection lobe mirrored through the surface; later glass is tinted by its base
+// colour as the first is (fs_light's weight). Something solid inside the glass is seen where the ray meets it.
+const REFR_STEPS: u32 = 8u;
+fn seen_room(o: vec3<f32>, d: vec3<f32>, rough: f32) -> vec3<f32> { return env_sample(bd_dir(o, d), rough) * lights.env.x + ray_haze(o, d, 1e9).rgb; }
+// One SEEN ray's hit, from a query of its own: one ray_query re-initialised round rt_refract's loop kept answering its
+// FIRST trace in the HLSL naga writes (the ball's far side found again and again: a grey ball — test:engine-transmission),
+// and declared inside the loop it has no zero value there. A function-local query is fresh at every call.
+struct RHit { hit: bool, t: f32, ci: u32, prim: u32, b: vec2<f32>, o2w: mat4x3<f32>, w2o: mat4x3<f32> };
+fn trace_seen(o: vec3<f32>, d: vec3<f32>) -> RHit {
+  var rq: ray_query;
+  rayQueryInitialize(&rq, tlas, RayDesc(0u, 2u, 0.0005, BOUNCE_MAX, o, d));
+  while (rayQueryProceed(&rq)) { let cand = rayQueryGetCandidateIntersection(&rq); if (rt_alpha_ok(cand.instance_custom_data, cand.primitive_index, cand.barycentrics)) { rayQueryConfirmIntersection(&rq); } }
+  let h = rayQueryGetCommittedIntersection(&rq);
+  return RHit(h.kind != RAY_QUERY_INTERSECTION_NONE, h.t, h.instance_custom_data, h.primitive_index, h.barycentrics, h.object_to_world, h.world_to_object);
+}
+// The hit's interpolated normal as the file has it (outward), unflipped — which side of the glass the ray met.
+fn hit_n_out(rec: RtInst, prim: u32, b: vec2<f32>, w2o: mat4x3<f32>) -> vec3<f32> {
+  let t3 = rec.off.y + prim * 3u;
+  let n = (rt_vnormal(rec.off.x + rt_idx[t3]) * (1.0 - b.x - b.y) + rt_vnormal(rec.off.x + rt_idx[t3 + 1u]) * b.x + rt_vnormal(rec.off.x + rt_idx[t3 + 2u]) * b.y) * w2o;
+  return n.xyz;
+}
+fn rt_refract(w: vec3<f32>, s: Surf, tm: vec4<f32>, dist: f32) -> vec3<f32> {
+  let xi = rand2(g_px, 0x1b873593u);
+  let eps = 0.01 + 0.002 * dist;
+  var d: vec3<f32>;
+  if (tm.z <= 0.0) { let r = ggx_vndf(s, xi); d = normalize(r - 2.0 * dot(r, s.n) * s.n); }
+  else { d = refract(-s.v, ggx_h(s, xi), 1.0 / max(tm.y, 1.0)); }
+  if (dot(d, d) < 1e-6) { return vec3<f32>(0.0); }
+  var o = w - s.n * eps;
+  var thr = vec3<f32>(1.0);
+  for (var k = 0u; k < REFR_STEPS; k = k + 1u) {
+    let h = trace_seen(o, d);
+    if (!h.hit) { return thr * seen_room(o, d, s.rough); }
+    let rec = rt_inst[h.ci];
+    // Not glass (a picture, something solid, the floor): seen where the ray meets it.
+    var glass = rec.off.z == 0u && rec.ext.x != 0u && rec.ext.x != GROUND_REC && rec.off.x != 0xffffffffu;
+    if (glass) { glass = rt_mat[rec.ext.x - 1u].tm.x > 0.0; }
+    if (!glass) { return thr * seen_at(o, d, h.t, h.ci, h.prim, h.b, h.o2w, h.w2o, s.rough); }
+    // (field by field: naga's HLSL writer cannot copy the whole row out of the storage buffer)
+    let mtm = rt_mat[rec.ext.x - 1u].tm;
+    let mta = rt_mat[rec.ext.x - 1u].ta;
+    let leaving = dot(hit_n_out(rec, h.prim, h.b, h.w2o), d) > 0.0;
+    // Beer's law over the stretch just crossed inside this glass (its far side's material).
+    if (leaving && mtm.w > 0.0) { thr = thr * pow(max(mta.rgb, vec3<f32>(1e-4)), vec3<f32>(h.t / mtm.w)); }
+    let hm = hit_mat(rec, h.prim, h.b, o, d, h.o2w, h.w2o);
+    let p = o + d * h.t;
+    let n = hm.s.n;   // toward the side the ray came from
+    if (!leaving) { thr = thr * hm.s.base; }   // entering more glass: its colour, as the first surface's
+    if (mtm.z <= 0.0) { o = p - n * 0.002; continue; }   // a thin sheet: straight through
+    let hx = ggx_h(Surf(hm.s.base, n, -d, 0.0, hm.s.rough), rand2(g_px, 0x5bd1e995u + k * 2u));
+    let out = refract(d, hx, select(1.0 / max(mtm.y, 1.0), max(mtm.y, 1.0), leaving));
+    if (dot(out, out) < 1e-6) { d = reflect(d, hx); o = p + n * 0.002; continue; }   // total internal reflection
+    d = out;
+    o = p - n * 0.002;
+  }
+  return thr * seen_room(o, d, s.rough);
 }
 fn rt_bounce(w: vec3<f32>, n: vec3<f32>, dist: f32) -> vec3<f32> {
   let o = w + n * (0.01 + 0.002 * dist);
@@ -2467,7 +2607,13 @@ fn rt_bounce(w: vec3<f32>, n: vec3<f32>, dist: f32) -> vec3<f32> {
   }
   // P2: the hit's own maps (hit_mat); its glow lights the room as a picture's does (the same Rendering switch).
   let hm = hit_mat(rec, h.primitive_index, h.barycentrics, o, d, h.object_to_world, h.world_to_object);
-  return bounce_light(o + d * h.t, hm.s) + select(vec3<f32>(0.0), hm.emis, lights.fl.x > 0.5);
+  let f00 = g_f0;
+  let kd0 = g_kd;
+  set_tm(hm.tm);   // T1: the hit's own F0 and diffuse
+  let lit_hit = bounce_light(o + d * h.t, hm.s);
+  g_f0 = f00;
+  g_kd = kd0;
+  return lit_hit + select(vec3<f32>(0.0), hm.emis, lights.fl.x > 0.5);
 }
 fn rt_first_hit(o: vec3<f32>, d: vec3<f32>, tmax: f32) -> f32 {
   var rq: ray_query;
@@ -2564,6 +2710,8 @@ fn rt_debug(w: vec3<f32>) -> vec4<f32> { return vec4<f32>(1.0, 0.0, 1.0, 1.0); }
 fn rt_bounce(w: vec3<f32>, n: vec3<f32>, dist: f32) -> vec3<f32> { return vec3<f32>(0.0); }
 fn rt_screens(w: vec3<f32>, n: vec3<f32>, dist: f32) -> vec3<f32> { return vec3<f32>(0.0); }
 fn rt_reflect(w: vec3<f32>, s: Surf, dist: f32) -> vec4<f32> { return vec4<f32>(0.0, 0.0, 0.0, 1000.0); }
+// T5 replaces it (screen-space): without rays, the room behind it.
+fn rt_refract(w: vec3<f32>, s: Surf, tm: vec4<f32>, dist: f32) -> vec3<f32> { return env_sample(-s.v, s.rough) * lights.env.x; }
 "#;
 /// R1-3 — THE SHADOW RAY: is the light at `l` seen from `o`? Only placements that CAST (mask bit 1, rt.rs) stop it, the
 /// first hit ends the search, and the ray stops 0.3 m short of the light — as the atlas's shadow camera began 0.5 m out,
@@ -3117,6 +3265,7 @@ const LIGHT_PASS_WGSL: &str = r#"
 @group(1) @binding(1) var gb1: texture_2d<f32>;
 @group(1) @binding(2) var gb2: texture_2d<f32>;
 @group(1) @binding(3) var gdepth: texture_depth_2d;
+@group(1) @binding(8) var gb3: texture_2d<f32>;
 @group(1) @binding(4) var<uniform> inv_vp: mat4x4<f32>;
 @group(1) @binding(5) var<uniform> clu: Clu;
 @group(1) @binding(6) var<storage, read> ccount: array<u32>;
@@ -3197,9 +3346,12 @@ fn bd_pixel(px: vec2<f32>, d: f32, c: vec3<f32>) -> vec3<f32> {
   // P4: metalness −1 — the Grounded backdrop's ground (material()).
   let gnd = g0.a < -0.5;
   let s = Surf(g0.rgb, nrm, normalize(cam.eye.xyz - w), max(g0.a, 0.0), g1.w);
+  // T1: KHR_materials_transmission / _ior (GB3): the F0 and the diffuse left (g_f0, g_kd — every lighting term reads them).
+  let tmv = textureLoad(gb3, px, 0);
+  set_tm(tmv);
   let fab = dfg(s.rough, clamp(dot(s.n, s.v), 0.0, 1.0));
-  let diff_g = s.base * (1.0 - s.metal);
-  let spec_g = mix(vec3<f32>(0.04), s.base, s.metal) * fab.x + vec3<f32>(fab.y);
+  let diff_g = s.base * (1.0 - s.metal) * g_kd;
+  let spec_g = mix(vec3<f32>(g_f0), s.base, s.metal) * fab.x + vec3<f32>(fab.y);
   let c = cluster_of(pos.xy, w);
   let cnt = ccount[c];
   // R1-2, ARTLUX_VIEW3D_GB=rt: the TLAS against the raster (rt_debug).
@@ -3236,7 +3388,16 @@ fn bd_pixel(px: vec2<f32>, d: f32, c: vec3<f32>) -> vec3<f32> {
   if (gnd) { g_gnd = true; g_gphoto = bd_radiance(cam.eye.xyz, normalize(w - cam.eye.xyz)); }
   let lit = lit_from(s, sum + proj_light(w, s));
   g_gnd = false;
-  var out = lo(vec4<f32>(lit * ao + ind + refl + e.rgb, 1.0), diff_g, spec_g);
+  // T2: real glass — the transmitted share (the dielectric's diffuse given over, past the Fresnel reflection, tinted by
+  // the base colour) × what is seen through it. RR's guide: that share is specular albedo (light passing a smooth
+  // interface), so the denoiser keeps the refracted picture's detail rather than smoothing it as diffuse.
+  var trn = vec3<f32>(0.0);
+  var trw = vec3<f32>(0.0);
+  if (tmv.x > 0.0) {
+    trw = s.base * ((1.0 - s.metal) * clamp(tmv.x, 0.0, 1.0) * max(1.0 - (g_f0 * fab.x + fab.y), 0.0));
+    trn = trw * rt_refract(w, s, tmv, length(cam.eye.xyz - w));
+  }
+  var out = lo(vec4<f32>(lit * ao + ind + refl + trn + e.rgb, 1.0), diff_g, spec_g + trw);
   out.hit = vec4<f32>(hitd, 0.0, 0.0, 0.0);
   return out;
 }
@@ -3246,7 +3407,7 @@ fn bd_pixel(px: vec2<f32>, d: f32, c: vec3<f32>) -> vec3<f32> {
 /// `maps` / `pbr` (D2b-1): CpuPrim's — [base, emissive, metallic-roughness, occlusion, normal] images and the factors.
 /// `albedo` (R4-3): the average colour a bounce ray sees on it — the base colour × its texture's mean (linear).
 /// `mask` (R1-3b): an alpha-MASKED material's layer in the mask atlas and its cutoff (÷ the colour's alpha) — rays cut it.
-struct GpuPrim { vb: wgpu::Buffer, ib: wgpu::Buffer, n: u32, local: [f32; 16], color: [f32; 4], image: Option<usize>, unlit: bool, slot: usize, maps: [Option<usize>; 5], pbr: [f32; 5], alpha: (u8, f32, bool), albedo: [f32; 3], mask: Option<(u32, f32)>, xf: [[f32; 6]; 5], nmao: [f32; 2] }
+struct GpuPrim { vb: wgpu::Buffer, ib: wgpu::Buffer, n: u32, local: [f32; 16], color: [f32; 4], image: Option<usize>, unlit: bool, slot: usize, maps: [Option<usize>; 5], pbr: [f32; 5], alpha: (u8, f32, bool), albedo: [f32; 3], mask: Option<(u32, f32)>, xf: [[f32; 6]; 7], nmao: [f32; 2], tm: [f32; 8], tmaps: [Option<usize>; 2] }
 /// `_held` (O5-2a): the shared buffers and textures (scenegpu.rs) the prims and views are of — held while drawn.
 struct GpuGlb { prims: Vec<GpuPrim>, texs: Vec<wgpu::TextureView>, _held: (Arc<crate::scenegpu::GlbBufs>, Vec<Arc<wgpu::Texture>>) }
 /// One PLACEMENT's per-primitive state: its own uniforms (its matrix, its content) and the bind group for
@@ -3255,7 +3416,8 @@ struct GpuGlb { prims: Vec<GpuPrim>, texs: Vec<wgpu::TextureView>, _held: (Arc<c
 /// D3b-1: `cull` — which faces this placement draws (CULL_* index) in the view and in a shadow map, and whether it is a
 /// MASK (cut out below its cutoff, in both) or BLEND (no shadow) material.
 /// `at` (D3b-2): its world position — what three sorts transparent objects by.
-struct PrimInst { ub: wgpu::Buffer, bind: wgpu::BindGroup, key: (i32, u64), cull: (usize, usize), mask: bool, blend: bool, at: [f32; 3] }
+/// `trans` (T1): a KHR_materials_transmission material — no shadow-map caster (T3 tints the rays' shadow).
+struct PrimInst { ub: wgpu::Buffer, bind: wgpu::BindGroup, key: (i32, u64), cull: (usize, usize), mask: bool, blend: bool, trans: bool, at: [f32; 3] }
 struct PlaneGpu { ub: wgpu::Buffer, bind: wgpu::BindGroup, pic_gen: u64 }
 /// A projected source's depth map (one per model that projects with occlusion on).
 struct DepthMap { view: wgpu::TextureView, bind: wgpu::BindGroup, _cam: wgpu::Buffer, cam_bind: wgpu::BindGroup, depth: wgpu::TextureView, key: String, tex: wgpu::Texture }
@@ -3394,7 +3556,8 @@ fn room_env(gpu: &crate::Gpu) -> wgpu::Texture {
 }
 const SAMPLES: u32 = 4;
 /// The Obj uniform (D2b-1): 256 bytes of matrices, colour, flags and projection, then pbr + emi.
-const OBJ_BYTES: u64 = 288 + 176;   // P1: + the map block (obj_ext)
+const OBJ_BYTES: u64 = 288 + 272;   // P1: + the map block (obj_ext); T1: + tm / ta and two maps' transforms
+const _: () = assert!(EXT_FLOATS * 4 == 272, "OBJ_BYTES and obj_ext disagree");
 /// D2b-1: [metalness, roughness, emissive rgb, D3b-1: MASK cutoff (0 = none)] for what is not a glTF material.
 /// Rendered's stage floor is RenderedMode's MeshStandardMaterial (roughness 0.8, metalness 0); a picture is unlit (the
 /// values are never read).
@@ -3494,7 +3657,7 @@ struct PaneDraw { cones: (u32, u32), blines: (u32, u32), grid: (u32, u32), gnomo
 /// guides — `guide` diffuse and specular albedo.
 /// `pool_gen` (R4-3): the rt pools' generation `bind` names — made again when a pool is replaced. `acc` (R2): photo mode's
 /// running sums, a vec4 a pixel (a stand-in of one when photo mode is not enabled).
-struct Defer { gb: [wgpu::TextureView; 3], gb_tex: [wgpu::Texture; 3], guide: [wgpu::TextureView; 3], guide_tex: [wgpu::Texture; 3], depth: wgpu::TextureView, depth_tex: wgpu::Texture, bind: wgpu::BindGroup, pool_gen: u64, acc: wgpu::Buffer }
+struct Defer { gb: [wgpu::TextureView; 4], gb_tex: [wgpu::Texture; 4], guide: [wgpu::TextureView; 3], guide_tex: [wgpu::Texture; 3], depth: wgpu::TextureView, depth_tex: wgpu::Texture, bind: wgpu::BindGroup, pool_gen: u64, acc: wgpu::Buffer }
 
 /// One open 3D view: draw `shared` into `window` until `stop`. Never returns early on a missing file or
 /// a refused texture — the view just shows less (logged once).
@@ -3547,6 +3710,9 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
         // P1: the occlusion and normal maps.
         wgpu::BindGroupLayoutEntry { binding: 5, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: true }, view_dimension: wgpu::TextureViewDimension::D2, multisampled: false }, count: None },
         wgpu::BindGroupLayoutEntry { binding: 6, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: true }, view_dimension: wgpu::TextureViewDimension::D2, multisampled: false }, count: None },
+        // T1: the transmission and thickness maps.
+        wgpu::BindGroupLayoutEntry { binding: 7, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: true }, view_dimension: wgpu::TextureViewDimension::D2, multisampled: false }, count: None },
+        wgpu::BindGroupLayoutEntry { binding: 8, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: true }, view_dimension: wgpu::TextureViewDimension::D2, multisampled: false }, count: None },
     ] });
     let depth_layout = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some("pdepth"), entries: &[
         wgpu::BindGroupLayoutEntry { binding: 0, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: false }, view_dimension: wgpu::TextureViewDimension::D2, multisampled: false }, count: None },
@@ -3841,7 +4007,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
     // opaque geometry into a G-buffer (fs_gbuf: the same material as fs_mesh), then one full-screen pass shading each
     // pixel once (fs_light: the same LIGHTS_WGSL), then everything else forward over it, single-sample.
     let gb_layout = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some("gbuffer"), entries: &[
-        gb_tex(0), gb_tex(1), gb_tex(2),
+        gb_tex(0), gb_tex(1), gb_tex(2), gb_tex(8),
         wgpu::BindGroupLayoutEntry { binding: 3, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Depth, view_dimension: wgpu::TextureViewDimension::D2, multisampled: false }, count: None },
         wgpu::BindGroupLayoutEntry { binding: 4, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Uniform, has_dynamic_offset: false, min_binding_size: None }, count: None },
         wgpu::BindGroupLayoutEntry { binding: 5, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Uniform, has_dynamic_offset: false, min_binding_size: None }, count: None },
@@ -3861,7 +4027,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
         vertex: wgpu::VertexState { module: &module, entry_point: Some("vs_mesh"), compilation_options: Default::default(), buffers: &[Some(wgpu::VertexBufferLayout {
             array_stride: 32, step_mode: wgpu::VertexStepMode::Vertex,
             attributes: &wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x3, 2 => Float32x2] })] },
-        fragment: Some(wgpu::FragmentState { module: &module, entry_point: Some("fs_gbuf"), targets: &[Some(GBUF.into()), Some(GBUF.into()), Some(GBUF.into())], compilation_options: Default::default() }),
+        fragment: Some(wgpu::FragmentState { module: &module, entry_point: Some("fs_gbuf"), targets: &[Some(GBUF.into()), Some(GBUF.into()), Some(GBUF.into()), Some(GBUF.into())], compilation_options: Default::default() }),
         primitive: wgpu::PrimitiveState { cull_mode: cull_face(c), ..Default::default() },
         depth_stencil: ds(true), multisample: ms1, multiview_mask: None, cache: None,
     }));
@@ -3909,10 +4075,11 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
     let mut still_at = std::time::Instant::now();
     let inv_vp_buf = d.create_buffer(&wgpu::BufferDescriptor { label: Some("inverse view-projection"), size: 64, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
     // R4-3: the lighting pass's group — the G-buffer, the clusters and (on a ray-tracing device) the bounce's pools.
-    let gb_bind = |gb: &[wgpu::TextureView; 3], depth: &wgpu::TextureView, rt: Option<&crate::rt::RtScene>, acc: &wgpu::Buffer| d.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("gbuffer"), layout: &gb_layout, entries: &[
+    let gb_bind = |gb: &[wgpu::TextureView; 4], depth: &wgpu::TextureView, rt: Option<&crate::rt::RtScene>, acc: &wgpu::Buffer| d.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("gbuffer"), layout: &gb_layout, entries: &[
         wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&gb[0]) },
         wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&gb[1]) },
         wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(&gb[2]) },
+        wgpu::BindGroupEntry { binding: 8, resource: wgpu::BindingResource::TextureView(&gb[3]) },
         wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::TextureView(depth) },
         wgpu::BindGroupEntry { binding: 4, resource: inv_vp_buf.as_entire_binding() },
         wgpu::BindGroupEntry { binding: 5, resource: clu_buf.as_entire_binding() },
@@ -4094,7 +4261,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
         depth_stencil: ds(true), multisample: ms, multiview_mask: None, cache: None,
     });
     let house_pipe = mk_house("fs_house", &[Some(format.into())], ms);
-    let house_gbuf_pipe = mk_house("fs_house_gbuf", &[Some(GBUF.into()), Some(GBUF.into()), Some(GBUF.into())], ms1);
+    let house_gbuf_pipe = mk_house("fs_house_gbuf", &[Some(GBUF.into()), Some(GBUF.into()), Some(GBUF.into()), Some(GBUF.into())], ms1);
     let house_shadow_pipe = d.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
         label: Some("housing shadows"), layout: Some(&cam_pl),
         vertex: wgpu::VertexState { module: &module, entry_point: Some("vs_house_shadow"), compilation_options: Default::default(), buffers: &house_vb(false) },
@@ -4127,7 +4294,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
 
     // A venue mesh in its own material binds its metallic-roughness and emissive maps too (obj_bind_pbr); everything
     // else (the floor, pictures, labels) white ones — the factor alone.
-    let obj_bind_pbr = |ub: &wgpu::Buffer, view: &wgpu::TextureView, mr: &wgpu::TextureView, em: &wgpu::TextureView, ao: &wgpu::TextureView, nm: &wgpu::TextureView| d.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: &obj_layout, entries: &[
+    let obj_bind_pbr = |ub: &wgpu::Buffer, view: &wgpu::TextureView, mr: &wgpu::TextureView, em: &wgpu::TextureView, ao: &wgpu::TextureView, nm: &wgpu::TextureView, trm: &wgpu::TextureView, thk: &wgpu::TextureView| d.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: &obj_layout, entries: &[
         wgpu::BindGroupEntry { binding: 0, resource: ub.as_entire_binding() },
         wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(view) },
         wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::Sampler(&sampler) },
@@ -4135,14 +4302,16 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
         wgpu::BindGroupEntry { binding: 4, resource: wgpu::BindingResource::TextureView(em) },
         wgpu::BindGroupEntry { binding: 5, resource: wgpu::BindingResource::TextureView(ao) },
         wgpu::BindGroupEntry { binding: 6, resource: wgpu::BindingResource::TextureView(nm) },
+        wgpu::BindGroupEntry { binding: 7, resource: wgpu::BindingResource::TextureView(trm) },
+        wgpu::BindGroupEntry { binding: 8, resource: wgpu::BindingResource::TextureView(thk) },
     ] });
-    let obj_bind = |ub: &wgpu::Buffer, view: &wgpu::TextureView| obj_bind_pbr(ub, view, &white_view, &white_view, &white_view, &white_view);
+    let obj_bind = |ub: &wgpu::Buffer, view: &wgpu::TextureView| obj_bind_pbr(ub, view, &white_view, &white_view, &white_view, &white_view, &white_view, &white_view);
     // 288 bytes: the matrices, colour, flags and projection (256) + D2b-1's material block (pbr, emi).
     let obj_ub_ = || d.create_buffer(&wgpu::BufferDescriptor { label: Some("obj"), size: OBJ_BYTES, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
     // The housings' groups 1 and 2 (unused by their shaders, required by the shared mesh layout).
     let house_obj = obj_bind(&obj_ub_(), &white_view);
     let obj_ub = || d.create_buffer(&wgpu::BufferDescriptor { label: Some("obj"), size: OBJ_BYTES, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
-    let write_obj_p = |ub: &wgpu::Buffer, m: &[f32; 16], color: [f32; 4], flags: [f32; 4], proj: Option<(&Proj, bool)>, mat: [f32; 6], ext: &[f32; 44]| {
+    let write_obj_p = |ub: &wgpu::Buffer, m: &[f32; 16], color: [f32; 4], flags: [f32; 4], proj: Option<(&Proj, bool)>, mat: [f32; 6], ext: &[f32; EXT_FLOATS]| {
         let mut v = Vec::with_capacity(64);
         v.extend_from_slice(m); v.extend_from_slice(&normal_matrix(m)); v.extend_from_slice(&color); v.extend_from_slice(&flags);
         match proj {
@@ -4158,7 +4327,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
         gpu.queue.write_buffer(ub, 0, &bytes(&v));
     };
     let ext_plain = ext_none();
-    let write_obj = |ub: &wgpu::Buffer, m: &[f32; 16], color: [f32; 4], flags: [f32; 4], mat: [f32; 6], ext: &[f32; 44]| write_obj_p(ub, m, color, flags, None, mat, ext);
+    let write_obj = |ub: &wgpu::Buffer, m: &[f32; 16], color: [f32; 4], flags: [f32; 4], mat: [f32; 6], ext: &[f32; EXT_FLOATS]| write_obj_p(ub, m, color, flags, None, mat, ext);
     // Every mesh draw binds a depth map; the ones that do not project bind this 1 × 1 stand-in.
     let mk_depth_bind = |view: &wgpu::TextureView| d.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: &depth_layout, entries: &[
         wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(view) }] });
@@ -4450,7 +4619,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                             };
                             Some((layer, (p.alpha.1 / p.color[3].max(1e-3)).clamp(0.0, 1.0)))
                         });
-                        GpuPrim { vb: bufs.vb[i].clone(), ib: bufs.ib[i].clone(), n: p.idx.len() as u32, local: p.local, color: p.color, image: p.image, unlit: p.unlit, slot: p.slot, maps: p.maps, pbr: p.pbr, alpha: p.alpha, albedo, mask, xf: p.xf, nmao: p.nmao }
+                        GpuPrim { vb: bufs.vb[i].clone(), ib: bufs.ib[i].clone(), n: p.idx.len() as u32, local: p.local, color: p.color, image: p.image, unlit: p.unlit, slot: p.slot, maps: p.maps, pbr: p.pbr, alpha: p.alpha, albedo, mask, xf: p.xf, nmao: p.nmao, tm: p.tm, tmaps: p.tmaps }
                     }).collect::<Vec<_>>();
                     eprintln!("artlux-engine: 3D view loaded {path} ({} meshes)", prims.iter().map(|p: &GpuPrim| p.slot + 1).max().unwrap_or(0));
                     // Placements of this file built before it loaded (none) or against an older load: rebuild.
@@ -5022,7 +5191,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                 let mm = drag.as_ref().filter(|d| d.ids.contains(&m.id)).map_or(m.matrix, |d| mul(&d.matrix(), &m.matrix));
                 match &m.kind {
                     ModelKind::Glb(path) => if let Some(Some(g)) = glbs.get(path) {
-                        let list = insts.entry(m.id.clone()).or_insert_with(|| g.prims.iter().map(|_| { let ub = obj_ub(); let bind = obj_bind(&ub, &white_view); PrimInst { ub, bind, key: (i32::MIN, 0), cull: (CULL_NONE, CULL_NONE), mask: false, blend: false, at: [0.0; 3] } }).collect());
+                        let list = insts.entry(m.id.clone()).or_insert_with(|| g.prims.iter().map(|_| { let ub = obj_ub(); let bind = obj_bind(&ub, &white_view); PrimInst { ub, bind, key: (i32::MIN, 0), cull: (CULL_NONE, CULL_NONE), mask: false, blend: false, trans: false, at: [0.0; 3] } }).collect());
                         for (pi, (p, inst)) in g.prims.iter().zip(list.iter_mut()).enumerate() {
                             let world = mul(&mm, &p.local);
                             // Which source this mesh shows (the editor's choice), or its own material.
@@ -5034,7 +5203,8 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                             // unlit mesh too: the owner, 2026-11-29 — "the beams go through the screens"); only glass lets
                             // the light through. (The editor's MeshBasic pictures cast none; the engine is the reference.)
                             if let Some(r) = rtsc.as_mut() {
-                                let casts = p.alpha.0 != 2;
+                                // T1: real glass (KHR_materials_transmission) casts no shadow yet — T3 tints the light through it.
+                                let casts = p.alpha.0 != 2 && p.tm[0] <= 0.0;
                                 // R4-3: a mesh's average colour to the bounce. R4-3b: a mesh showing content EMITS it (its
                                 // picture's atlas layer — by its UVs, or its average when projected); an unlit mesh without
                                 // content is DARK (a baked venue must not light the room).
@@ -5060,7 +5230,8 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                                     if inst.key != (-1, 0) {
                                         inst.key = (-1, 0);
                                         let map = |k: usize| p.maps[k].and_then(|i| g.texs.get(i)).unwrap_or(&white_view);
-                                        inst.bind = obj_bind_pbr(&inst.ub, p.image.and_then(|i| g.texs.get(i)).unwrap_or(&white_view), map(2), map(1), map(3), map(4));
+                                        let tmap = |m: Option<usize>| m.and_then(|i| g.texs.get(i)).unwrap_or(&white_view);
+                                        inst.bind = obj_bind_pbr(&inst.ub, p.image.and_then(|i| g.texs.get(i)).unwrap_or(&white_view), map(2), map(1), map(3), map(4), tmap(p.tmaps[0]), tmap(p.tmaps[1]));
                                     }
                                     // D3b-1: three's FrontSide for a single-sided material, its SHADOW from the back faces
                                     // (Renderer's _shadowSide: Front → Back); a mirrored placement (negative determinant)
@@ -5070,10 +5241,11 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                                     inst.cull = if double { (CULL_NONE, CULL_NONE) } else if flip { (CULL_FRONT, CULL_BACK) } else { (CULL_BACK, CULL_FRONT) };
                                     inst.mask = mode == 1;
                                     inst.blend = mode == 2;
+                                    inst.trans = p.tm[0] > 0.0;
                                     inst.at = [world[12], world[13], world[14]];
                                     write_obj(&inst.ub, &world, p.color, [p.image.is_some() as u32 as f32, p.unlit as u32 as f32, 1.0, 0.0],
                                         [p.pbr[0], p.pbr[1], p.pbr[2], p.pbr[3], p.pbr[4], if inst.mask { cutoff } else { 0.0 }],
-                                        &obj_ext([p.nmao[0], p.nmao[1], p.maps[4].is_some() as u32 as f32, p.maps[3].is_some() as u32 as f32], &p.xf));
+                                        &{ let (tm, ta) = tm_block(p); obj_ext([p.nmao[0], p.nmao[1], p.maps[4].is_some() as u32 as f32, p.maps[3].is_some() as u32 as f32], tm, ta, &p.xf) });
                                 }
                                 Some((k, s)) => {
                                     let gen = s.surface.as_deref().and_then(|sid| ensure_pic(&gpu, &mut plane_tex, &pics, sid));
@@ -5091,6 +5263,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                                     inst.cull = (CULL_NONE, CULL_NONE);
                                     inst.mask = false;
                                     inst.blend = false;
+                                    inst.trans = false;
                                     write_obj_p(&inst.ub, &world, color, [has as u32 as f32, 1.0, 1.0, 0.0], proj, MAT_NONE, &ext_plain);
                                 }
                             }
@@ -5147,8 +5320,8 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
             if defer.is_none() {
                 let mk1 = |f: wgpu::TextureFormat, label: &str| d.create_texture(&wgpu::TextureDescriptor { label: Some(label), size: wgpu::Extent3d { width: rsize.0, height: rsize.1, depth_or_array_layers: 1 },
                     mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format: f, usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING, view_formats: &[] });
-                let gb_tex = [mk1(GBUF, "gb0 albedo"), mk1(GBUF, "gb1 normal"), mk1(GBUF, "gb2 emitted")];
-                let gb = [gb_tex[0].create_view(&Default::default()), gb_tex[1].create_view(&Default::default()), gb_tex[2].create_view(&Default::default())];
+                let gb_tex = [mk1(GBUF, "gb0 albedo"), mk1(GBUF, "gb1 normal"), mk1(GBUF, "gb2 emitted"), mk1(GBUF, "gb3 transmission")];
+                let gb = [gb_tex[0].create_view(&Default::default()), gb_tex[1].create_view(&Default::default()), gb_tex[2].create_view(&Default::default()), gb_tex[3].create_view(&Default::default())];
                 // R4-4: and the reflections' hit distance (FP16 metres; 0 where none was traced).
                 let guide_tex = [mk1(GBUF, "rr diffuse albedo"), mk1(GBUF, "rr specular albedo"), mk1(wgpu::TextureFormat::R16Float, "rr specular hit distance")];
                 let guide = [guide_tex[0].create_view(&Default::default()), guide_tex[1].create_view(&Default::default()), guide_tex[2].create_view(&Default::default())];
@@ -5327,7 +5500,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                                 for (p, inst) in g.prims.iter().zip(list) {
                                     // D3b-1: glass (BLEND) casts no shadow — RenderedMode's "transparent → no cast". Every other
                                     // mesh does, a screen's or projected content's too (the owner: beams went through screens).
-                                    if inst.blend { continue; }
+                                    if inst.blend || inst.trans { continue; }
                                     pass.set_pipeline(if inst.mask { &shadow_mask_pipes[inst.cull.1] } else { &shadow_pipes[inst.cull.1] });
                                     pass.set_bind_group(1, &inst.bind, &[]);
                                     pass.set_vertex_buffer(0, p.vb.slice(..));
@@ -5550,7 +5723,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                     let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
                         label: Some("view3d gbuffer"),
                         // Nothing drawn = the background, emitted as is (GB2 alpha 1 = unlit).
-                        color_attachments: &[att(&df.gb[0], none), att(&df.gb[1], none), att(&df.gb[2], wgpu::Color { r: bg, g: bg, b: bg, a: 1.0 })],
+                        color_attachments: &[att(&df.gb[0], none), att(&df.gb[1], none), att(&df.gb[2], wgpu::Color { r: bg, g: bg, b: bg, a: 1.0 }), att(&df.gb[3], none)],
                         depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment { view: &df.depth, depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Clear(1.0), store: wgpu::StoreOp::Store }), stencil_ops: None }),
                         ..Default::default()
                     });

@@ -9719,7 +9719,7 @@ check(
     const problems = [];
     const V = read('engine/artlux-engine/src/view3d.rs');
     if (!/@group\(1\) @binding\(5\) var aotex[\s\S]*@group\(1\) @binding\(6\) var nmtex/.test(V)) problems.push('the occlusion / normal maps are no longer bound');
-    if (!/obj_bind_pbr\(&inst\.ub, [^;]*map\(2\), map\(1\), map\(3\), map\(4\)\)/.test(V)) problems.push('a glTF mesh no longer binds its occlusion and normal maps');
+    if (!/obj_bind_pbr\(&inst\.ub, [^;]*map\(2\), map\(1\), map\(3\), map\(4\), tmap\(p\.tmaps\[0\]\), tmap\(p\.tmaps\[1\]\)\)/.test(V)) problems.push('a glTF mesh no longer binds its occlusion and normal maps');
     for (const k of ['0u', '1u', '2u', '3u', '4u']) if (!new RegExp(`map_uv\\(${k}, i\\.uv\\)`).test(V)) problems.push(`map ${k} no longer goes through its KHR_texture_transform`);
     if (!/if \(obj\.nm\.z > 0\.5\) \{[\s\S]{0,600}n = normalize\(T \* /.test(V)) problems.push('the normal map no longer turns the normal');
     if (!/o\.emis = vec4<f32>\(m\.emis, \(1\.0 - m\.occ\) \* 0\.5\)/.test(V) || !/g_occ = 1\.0 - 2\.0 \* e\.a;/.test(V)) problems.push('the G-buffer’s occlusion packing (GB2 alpha) changed on one side only');
@@ -9787,6 +9787,38 @@ check(
     if (!/select\(e \* vis, e \* \(vis - 1\.0\), gnd\)/.test(fnb('env_suns'))) problems.push('the Grounded ground is lit by the sun on top of its photograph (it gets only the shadow)');
     if (!/env_suns\(p, s, false\)/.test(fnb('pt_path')) || !/psun = true/.test(fnb('bounce_light'))) problems.push('photo mode or the bounce no longer lights the HDRI’s lights');
     if (!/fn env_suns\(p: vec3<f32>, s: Surf, gnd: bool\) -> vec3<f32> \{ return vec3<f32>\(0\.0\); \}/.test(V)) problems.push('the no-rays lighting module lost its env_suns stub');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
+  'T1–T2: real glass (glTF KHR_materials_transmission / _ior / _volume) is read, and refracted by tracing through its real far side',
+  'Owner 2026-12-02: "use the glTF extension for real refractive glass" — traced (plans/engine-t-transmission.md). The ' +
+  'engine read no transmission, so a transmissive dragon was drawn SOLID WHITE beside the editor’s refracting amber one. ' +
+  'T1: the three gltf features; CpuPrim.tm / tmaps → Obj (tm, ta, two maps’ transforms), the hits’ material row, and GB3 ' +
+  '(transmission, ior, thickness); g_f0 (F0 from the ior, 0.04 at 1.5 — every other material unchanged) and g_kd ' +
+  '(1 − transmission: the diffuse it gives over) in brdf_direct and env_light. T2: fs_light adds the transmitted share ' +
+  '(base × (1 − metal) × transmission × (1 − F)) × rt_refract — a GGX microfacet refraction into the mesh, FOLLOWED ' +
+  'through every glass surface it meets (leaving: Beer’s law over the real distance inside, bent out; total internal ' +
+  'reflection back in; a thin sheet straight through) up to REFR_STEPS, then seen_at (the reflections’ own shading) or ' +
+  'the room — never black (a lost path is a dark speck RR keeps). RR’s specular guide takes the transmitted share. ' +
+  'test:engine-transmission: a ball lens reverses the board, a thin pane does not, frosted glass blurs, Beer deepens.',
+  () => {
+    const problems = [];
+    const V = read('engine/artlux-engine/src/view3d.rs');
+    const C = read('engine/artlux-engine/Cargo.toml');
+    const fnb = (name) => new RegExp(`fn ${name}\\([\\s\\S]*?\\n}\\n`).exec(V)?.[0] ?? '';
+    if (!['KHR_materials_transmission', 'KHR_materials_ior', 'KHR_materials_volume'].every((f) => C.includes(`"${f}"`))) problems.push('the gltf crate no longer reads transmission / ior / volume');
+    if (!/let tr = mat\.transmission\(\);/.test(V) || !/let vo = mat\.volume\(\);/.test(V) || !/mat\.ior\(\)\.unwrap_or\(1\.5\)/.test(V)) problems.push('load_glb no longer reads the transmission, volume and ior of a material');
+    if (!/struct RtMat \{[^}]*tm: vec4<f32>, ta: vec4<f32>, xf: array<vec4<f32>, 14> \};/.test(V) || !/const RTM_BYTES: usize = 336;/.test(V)) problems.push('the hits’ material row lost tm / ta (or RTM_BYTES no longer matches it)');
+    if (!/@location\(3\) trn: vec4<f32>/.test(V) || !/o\.trn = m\.tm;/.test(V) || !/let tmv = textureLoad\(gb3, px, 0\);\s*set_tm\(tmv\);/.test(V)) problems.push('the G-buffer no longer carries the transmission to the lighting pass');
+    const L = fnb('fs_light');
+    if (!/trn = trw \* rt_refract\(w, s, tmv, length\(cam\.eye\.xyz - w\)\);/.test(L) || !/diff_g, spec_g \+ trw\);/.test(L)) problems.push('fs_light no longer adds the refracted light (or RR’s specular guide lost its share)');
+    const RF = fnb('rt_refract');
+    if (!/refract\(-s\.v, ggx_h\(s, xi\), 1\.0 \/ max\(tm\.y, 1\.0\)\)/.test(RF)) problems.push('the refraction is no longer drawn through a GGX microfacet at the ior');
+    if (!/if \(leaving && mtm\.w > 0\.0\) \{ thr = thr \* pow\(max\(mta\.rgb, vec3<f32>\(1e-4\)\), vec3<f32>\(h\.t \/ mtm\.w\)\); \}/.test(RF)) problems.push('Beer’s law no longer runs over the real distance inside');
+    if (!/return thr \* seen_room\(o, d, s\.rough\);\s*}\s*$/.test(RF)) problems.push('a ray still in glass after the last step returns black again (a speck RR keeps)');
+    if (!/fn rt_refract\(w: vec3<f32>, s: Surf, tm: vec4<f32>, dist: f32\) -> vec3<f32> \{ return env_sample/.test(V)) problems.push('the no-rays lighting module lost its rt_refract stub');
     return problems.length ? problems.join('; ') : null;
   },
 );
@@ -9900,8 +9932,8 @@ check(
     if (!/if let Some\(b\) = rtm_bind\.as_ref\(\) \{ pass\.set_bind_group\(4, b, &\[\]\); \}/.test(V)) problems.push('the lighting pass no longer binds the hits’ materials (group 4)');
     if (!/kind == crate::rt::LIT \|\| kind == crate::rt::DARK \{ rtm_base\.get\(path\)/.test(V)) problems.push('a glTF mesh’s record (lit or unlit) no longer names its material row');
     const fnb = (name) => new RegExp(`fn ${name}\\([\\s\\S]*?\\n}\\n`).exec(V)?.[0] ?? '';
-    for (const f of ['pt_path', 'rt_reflect']) if (!/hit_unlit\(rec, /.test(fnb(f))) problems.push(`${f} no longer shows an unlit (baked) mesh with its map`);
-    for (const f of ['pt_path', 'rt_reflect', 'rt_bounce']) if (!/hit_mat\(rec, /.test(fnb(f))) problems.push(`${f} no longer shades its hit through hit_mat`);
+    for (const f of ['pt_path', 'seen_at']) if (!/hit_unlit\(rec, /.test(fnb(f))) problems.push(`${f} no longer shows an unlit (baked) mesh with its map`);
+    for (const f of ['pt_path', 'seen_at', 'rt_bounce']) if (!/hit_mat\(rec, /.test(fnb(f))) problems.push(`${f} no longer shades its hit through hit_mat`);
     const hm = fnb('hit_mat');
     if (!/T \* \(mn\.x \* sc\) - B \* \(mn\.y \* sc\)/.test(hm)) problems.push('a hit’s normal map lost GLTFLoader’s green flip');
     if (!/let q1 = -dpdy\(i\.w\);/.test(V) || !/let st1 = -dpdy\(nuv\);/.test(V) || !/T \* \(mn\.x \* obj\.nm\.x \* sc\) - B \* \(mn\.y \* obj\.nm\.x \* sc\)/.test(V))
@@ -9923,7 +9955,7 @@ check(
     const problems = [];
     const V = read('engine/artlux-engine/src/view3d.rs');
     if (!/if \(hit\.kind == RAY_QUERY_INTERSECTION_NONE\) \{ return vec4<f32>\(env \+ ray_haze\(o, d, 1e9\)\.rgb, 1000\.0\); \}/.test(V)) problems.push('a reflection that misses is dimmed by the haze (or gets no beams)');
-    if (!/return vec4<f32>\(haze_over\(env_hit \+ bounce_light\(p, hm\.s\) \+ hm\.emis, o, d, hit\.t\), hit\.t\);/.test(V)) problems.push('a reflection that hits no longer crosses the haze');
+    if (!/let lit_hit = bounce_light\(p, hm\.s\);[\s\S]{0,80}return haze_over\(env_hit \+ lit_hit \+ hm\.emis, o, d, t\);/.test(V)) problems.push('a reflection that hits no longer crosses the haze');
     if (!/sc = sc \+ u \* \(spot_shadow\(pk, o \+ d \* t, vec3<f32>\(0\.0\)\) \* wsum \/ pw\);/.test(V)) problems.push('the reflections’ beam pick is no longer weighted by its share (biased)');
     if (!/if \(!miss\) \{ thr = thr \* hz\.w; \}/.test(V)) problems.push('photo mode’s specular rays no longer follow the reflections’ haze rule');
     if (!/reflect_haze_on\(\) && rp\.reflect_haze \{ rp\.haze_scatter \* look\.haze \}/.test(V)) problems.push('the Rendering switch (Beams in reflections) no longer turns it off');
@@ -10133,7 +10165,7 @@ check(
     if (!/if rr_frame \{ 1\.0 \} else if dlss_want \{ 2\.0 \} else \{ 4\.0 \}/.test(V)) problems.push('the rays a pixel no longer follow the denoiser');
     if (!/rr: rr_frame\.then\(\|\| crate::dlss::RrInputs \{ diffuse: &df\.guide_tex\[0\], specular: &df\.guide_tex\[1\], normals: &df\.gb_tex\[1\], layer,/.test(V)) problems.push('the RR guides are no longer handed to DLSS');
     if (!/haze_layer\.as_ref\(\)\.filter\(\|_\| rr_frame && rr_haze_layer_on\(\)\)/.test(V)) problems.push('the haze no longer goes to the layer only on an RR frame');
-    if (!/let spec_g = mix\(vec3<f32>\(0\.04\), s\.base, s\.metal\) \* fab\.x \+ vec3<f32>\(fab\.y\);/.test(V)) problems.push('the specular albedo guide is no longer the shading’s DFG term');
+    if (!/let spec_g = mix\(vec3<f32>\(g_f0\), s\.base, s\.metal\) \* fab\.x \+ vec3<f32>\(fab\.y\);/.test(V)) problems.push('the specular albedo guide is no longer the shading’s DFG term');
     if (!/ngx::FEATURE_RAY_RECONSTRUCTION \} else \{ ngx::FEATURE_SUPER_SAMPLING \}/.test(D) || !/c!\("DLSS\.Roughness\.Mode"\), 1\)/.test(D)) problems.push('dlss.rs no longer makes the Ray Reconstruction feature (packed roughness)');
     if (!/c!\("DLSS\.Denoise\.Mode"\), 0\)/.test(D)) problems.push('a Super Resolution made after RR may denoise (the shared parameter block)');
     if (!/nvngx_dlssd\.dll/.test(read('scripts/build-engine.cjs')) || !/engine\/target\/release\/nvngx_dlssd\.dll/.test(read('package.json'))) problems.push('nvngx_dlssd.dll is no longer built beside the engine and shipped');
@@ -10196,7 +10228,7 @@ check(
     if (!/if \(lights\.m\.w > 0\.5\) \{\s*if \(lights\.n\.z < 0\.5 \|\| spots\[k\]\.cone\.x < -1\.0\) \{ return 1\.0; \}[\s\S]{0,700}return rt_visible\(w \+ n \* 0\.02, sp\.pos\.xyz\);/.test(V)) problems.push('spot_shadow no longer traces a ray for every spot');
     if (!/RayDesc\(RAY_FLAG_TERMINATE_ON_FIRST_HIT, 1u, 0\.0, d - 0\.3, o, v \/ d\)/.test(V)) problems.push('the shadow ray no longer looks for casters only, stopping short of the light');
     // Every solid mesh casts — a screen and projected content too (the owner: "the beams go through the screens"); glass alone not.
-    if (!/let casts = p\.alpha\.0 != 2;/.test(V)) problems.push('a screen or projected content no longer stops the light (rays)');
+    if (!/let casts = p\.alpha\.0 != 2 && p\.tm\[0\] <= 0\.0;/.test(V)) problems.push('a screen or projected content no longer stops the light (rays)');
     if (!/r\.geom\(d, "@quad", 0, &quad\.0, &quad\.1, 6, &sm, crate::rt::CASTS \| crate::rt::SEEN, if nee \{ crate::rt::SCREEN \} else \{ crate::rt::PICTURE \}, tint, layer(, 0\.0)?(, false)?(, 0)?\);/.test(V)) problems.push('a flat screen no longer stops the light (rays)');
     if (/if p\.unlit \|\| inst\.key\.0 >= 0 \|\| inst\.blend \{ continue; \}/.test(V) || !/if inst\.blend \{ continue; \}/.test(V) || !/if let \(ModelKind::Plane \{ \.\. \}, Some\(pg\)\) = \(&m\.kind, planes\.get\(&m\.id\)\)/.test(V)) problems.push('the atlas no longer draws screens and projected content as casters');
     if (!/\(look\.rendered, shadows_on, n > 0, rays_shadow, scene\.as_ref\(\)\)/.test(V)) problems.push('the atlas is drawn while rays shadow');
@@ -11552,7 +11584,7 @@ check(
     const v = raw('engine/artlux-engine/src/view3d.rs');
     const lights = (v.split('const LIGHTS_WGSL: &str = r#"')[1] || '').split('"#;')[0];
     // Look fixes 2026-11-29: the editor draws the same MeshStandardMaterial in Shaded — the heads light it through the same BRDF.
-    if (!/fn brdf_direct\(s: Surf, l: vec3<f32>\) -> vec3<f32> \{\s*let f0 = mix\(vec3<f32>\(0\.04\), s\.base, s\.metal\);\s*return s\.base \* \(1\.0 - s\.metal\) \* 0\.31830988 \+ ggx_multi\(l, s\.v, s\.n, f0, s\.rough\);/.test(lights)) problems.push('brdf_direct is no longer three\'s diffuse + GGX multiscatter (in both looks)');
+    if (!/fn brdf_direct\(s: Surf, l: vec3<f32>\) -> vec3<f32> \{\s*let f0 = mix\(vec3<f32>\(g_f0\), s\.base, s\.metal\);\s*return s\.base \* \(1\.0 - s\.metal\) \* g_kd \* 0\.31830988 \+ ggx_multi\(l, s\.v, s\.n, f0, s\.rough\);/.test(lights)) problems.push('brdf_direct is no longer three\'s diffuse + GGX multiscatter (in both looks)');
     if (!/\* brdf_direct\(s, ld\);/.test(lights)) problems.push('one_spot no longer reflects through brdf_direct');
     if (!/let fres = exp2\(\(-5\.55473 \* vh - 6\.98316\) \* vh\);/.test(lights) || !/let V = 0\.5 \/ max\(gv \+ gl, 1e-6\);/.test(lights) || !/let D = a2 \/ \(den \* den\) \* 0\.31830988;/.test(lights)) problems.push('ggx() is no longer three\'s F_Schlick × V_GGX_SmithCorrelated × D_GGX');
     const ours = ((/pub const DFG_LUT: \[u16; 512\] = \[([\s\S]*?)\];/.exec(v) || [])[1] || '').match(/0x[0-9a-f]{4}/g) || [];
@@ -11648,7 +11680,7 @@ check(
     if (!/if \(a < obj\.pbr\.z\) \{ discard; \}/.test(v) || !/pass\.set_pipeline\(if inst\.mask \{ &shadow_mask_pipes\[inst\.cull\.1\] \} else \{ &shadow_pipes\[inst\.cull\.1\] \}\);/.test(v)) problems.push('a MASK material\'s shadow is no longer cut out');
     if (!/wgpu::VertexAttribute \{ format: wgpu::VertexFormat::Float32x2, offset: 24, shader_location: 2 \}/.test(v)) problems.push('the MASK shadow pipeline no longer reads the uv at byte 24');
     // 2026-11-29: screens and projected content cast now (the owner: beams went through screens) — glass still does not.
-    if (!/if inst\.blend \{ continue; \}/.test(v) || !/let casts = p\.alpha\.0 != 2;/.test(v)) problems.push('a BLEND (glass) material casts a shadow again');
+    if (!/if inst\.blend \{ continue; \}/.test(v) || !/let casts = p\.alpha\.0 != 2 && p\.tm\[0\] <= 0\.0;/.test(v)) problems.push('a BLEND (glass) material casts a shadow again');
     if (!/pass\.set_pipeline\(&meshes\[inst\.cull\.0\]\);/.test(v)) problems.push('the view no longer draws each placement with its own faces');
     return problems.length ? problems.join('; ') : null;
   },

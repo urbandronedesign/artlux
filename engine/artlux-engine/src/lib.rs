@@ -339,7 +339,9 @@ impl Gpu {
             // R1-2: the acceleration structures' limits (wgpu's defaults are 0 — no BLAS, no TLAS).
             // R4-3: and room for the bounce's geometry pools (rt.rs) — every BLAS's vertices and indices in one storage buffer
             // each: up to 1 GiB where the adapter allows (wgpu's default binding is 128 MiB, a heavy venue's worth).
-            required_limits: if rt.is_empty() { wgpu::Limits::default() } else {
+            // T1 (plans/engine-t-transmission.md): the mesh pass's fragment stage reads 16 sampled textures with the
+            // transmission and thickness maps — wgpu's default ceiling — so it asks for the adapter's (up to 32).
+            required_limits: if rt.is_empty() { wgpu::Limits { max_sampled_textures_per_shader_stage: pick.limits().max_sampled_textures_per_shader_stage.clamp(16, 32), ..wgpu::Limits::default() } } else {
                 let a = pick.limits();
                 // (and more storage buffers in the lighting pass's fragment stage — wgpu's default allows 8; P2's materials one more).
                 wgpu::Limits { max_storage_buffer_binding_size: a.max_storage_buffer_binding_size.min(1 << 30).max(wgpu::Limits::default().max_storage_buffer_binding_size),
@@ -348,6 +350,7 @@ impl Gpu {
                     // P2: the ray hits' material maps — a binding array of RT_TEX_SLOTS textures in group 4.
                     max_bind_groups: 5,
                     max_binding_array_elements_per_shader_stage: RT_TEX_SLOTS,
+                    max_sampled_textures_per_shader_stage: a.max_sampled_textures_per_shader_stage.clamp(16, 32),
                     ..wgpu::Limits::default().using_minimum_supported_acceleration_structure_values() }
             },
             ..Default::default()

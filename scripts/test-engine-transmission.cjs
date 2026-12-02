@@ -1,0 +1,267 @@
+#!/usr/bin/env node
+// T — REAL REFRACTIVE GLASS (plans/engine-t-transmission.md): glTF KHR_materials_transmission + _ior + _volume, traced
+// in the engine window on a ray-tracing GPU. An UNLIT board behind the glass — its left half red, its right half blue —
+// seen from the front:
+//   none:  the board alone — left red, right blue (the reference);
+//   ball:  a glass sphere (ior 1.5, a volume) in front of it — a ball lens: the board behind it is seen REVERSED (its left
+//          half blue, its right half red), the ray bent in at the near side and out at the REAL far side;
+//   pane:  a thin-walled pane (no volume) — the board straight through, unbent (left red, right blue);
+//   rough: the same pane frosted (roughness 0.5) — the red | blue edge seen through it blurred;
+//   tint:  a white board behind two amber blocks (attenuation 0.3 m), one 0.1 m deep, one 0.8 m — Beer's law over the
+//          REAL distance inside: the deep one far more amber.
+//
+//   node scripts/test-engine-transmission.cjs --packaged <ArtLux.exe> [--only a,b]
+
+const { spawn, execSync } = require('node:child_process');
+const fs = require('node:fs');
+const http = require('node:http');
+const os = require('node:os');
+const path = require('node:path');
+
+if (process.platform !== 'win32') { console.log('Windows only — skipped'); process.exit(0); }
+const ROOT = path.resolve(__dirname, '..');
+const pk = process.argv.indexOf('--packaged');
+const EXE = pk > 0 ? path.resolve(process.argv[pk + 1]) : null;
+if (!EXE) { console.error('usage: node scripts/test-engine-transmission.cjs --packaged <ArtLux.exe>'); process.exit(2); }
+const CDP_PORT = '9416';
+const WORK = path.join(os.tmpdir(), 'artlux-engine-transmission');
+const PROFILE = path.join(WORK, 'profile');
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const get = (u) => new Promise((res, rej) => { http.get(u, (r) => { let b = ''; r.on('data', (d) => (b += d)); r.on('end', () => res(b)); }).on('error', rej); });
+const puppeteer = require(path.join(ROOT, 'node_modules', 'puppeteer-core'));
+const { PNG } = require(path.join(ROOT, 'node_modules', 'pngjs'));
+
+/** A mesh (positions, normals, indices) with one material, as an embedded glTF. */
+function meshGltf(file, { pos, nrm, idx }, material, used = []) {
+  const pb = Buffer.from(new Float32Array(pos).buffer), nb = Buffer.from(new Float32Array(nrm).buffer), ib = Buffer.from(new Uint32Array(idx).buffer);
+  const buf = Buffer.concat([pb, nb, ib]);
+  const n = pos.length / 3;
+  const mn = [0, 1, 2].map((k) => Math.min(...pos.filter((_, i) => i % 3 === k))), mx = [0, 1, 2].map((k) => Math.max(...pos.filter((_, i) => i % 3 === k)));
+  fs.writeFileSync(file, JSON.stringify({
+    asset: { version: '2.0' }, extensionsUsed: used, scene: 0, scenes: [{ nodes: [0] }], nodes: [{ mesh: 0, name: path.basename(file) }],
+    meshes: [{ primitives: [{ attributes: { POSITION: 0, NORMAL: 1 }, indices: 2, material: 0 }] }],
+    materials: [material],
+    buffers: [{ byteLength: buf.length, uri: 'data:application/octet-stream;base64,' + buf.toString('base64') }],
+    bufferViews: [{ buffer: 0, byteOffset: 0, byteLength: pb.length }, { buffer: 0, byteOffset: pb.length, byteLength: nb.length }, { buffer: 0, byteOffset: pb.length + nb.length, byteLength: ib.length }],
+    accessors: [{ bufferView: 0, componentType: 5126, count: n, type: 'VEC3', min: mn, max: mx },
+      { bufferView: 1, componentType: 5126, count: n, type: 'VEC3' }, { bufferView: 2, componentType: 5125, count: idx.length, type: 'SCALAR' }],
+  }));
+}
+function box([sx, sy, sz]) {
+  const pos = [], nrm = [], idx = [];
+  const faces = [[[1, 0, 0], [0, 1, 0], [0, 0, 1]], [[-1, 0, 0], [0, 1, 0], [0, 0, -1]], [[0, 1, 0], [0, 0, 1], [1, 0, 0]],
+    [[0, -1, 0], [0, 0, -1], [1, 0, 0]], [[0, 0, 1], [1, 0, 0], [0, 1, 0]], [[0, 0, -1], [-1, 0, 0], [0, 1, 0]]];
+  const s = [sx, sy, sz];
+  for (const [n, u, w] of faces) {
+    const base = pos.length / 3;
+    for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { for (let k = 0; k < 3; k++) pos.push((0.5 * n[k] + 0.5 * a * u[k] + 0.5 * b * w[k]) * s[k]); nrm.push(...n); }
+    idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+  }
+  return { pos, nrm, idx };
+}
+function sphere(r, seg = 96, rings = 48) {
+  const pos = [], nrm = [], idx = [];
+  for (let j = 0; j <= rings; j++) {
+    const th = Math.PI * j / rings;
+    for (let i = 0; i <= seg; i++) {
+      const ph = 2 * Math.PI * i / seg;
+      const n = [Math.sin(th) * Math.cos(ph), Math.cos(th), Math.sin(th) * Math.sin(ph)];
+      nrm.push(...n); pos.push(...n.map((x) => x * r));
+    }
+  }
+  for (let j = 0; j < rings; j++) for (let i = 0; i < seg; i++) {
+    const a = j * (seg + 1) + i, b = a + seg + 1;
+    idx.push(a, a + 1, b, a + 1, b + 1, b);   // outward (counter-clockwise seen from outside)
+  }
+  return { pos, nrm, idx };
+}
+const unlit = (rgb) => [{ pbrMetallicRoughness: { baseColorFactor: [...rgb, 1], metallicFactor: 0, roughnessFactor: 1 }, extensions: { KHR_materials_unlit: {} } }, ['KHR_materials_unlit']];
+/** Real glass: transmission 1, ior 1.5; `thick` > 0 a volume (with an attenuation `att` {c, d}), 0 thin-walled. */
+function glass(rough, thick, att) {
+  const ext = { KHR_materials_transmission: { transmissionFactor: 1 }, KHR_materials_ior: { ior: 1.5 } };
+  if (thick > 0) ext.KHR_materials_volume = { thicknessFactor: thick, ...(att ? { attenuationColor: att.c, attenuationDistance: att.d } : {}) };
+  return [{ pbrMetallicRoughness: { baseColorFactor: [1, 1, 1, 1], metallicFactor: 0, roughnessFactor: rough }, extensions: ext }, Object.keys(ext)];
+}
+
+/** The engine window, captured from the screen (CLIENT area, physical pixels). */
+function capture(out) {
+  const ps = path.join(WORK, 'capture.ps1');
+  fs.writeFileSync(ps, `
+Add-Type -AssemblyName System.Drawing
+Add-Type @"
+using System; using System.Runtime.InteropServices;
+public class W { [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindow(string c, string t);
+  [DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr h, out R r);
+  [DllImport("user32.dll")] public static extern bool ClientToScreen(IntPtr h, ref P p);
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+  public struct R { public int L, T, Rt, B; } public struct P { public int X, Y; } }
+"@
+[W]::SetProcessDPIAware() | Out-Null
+$h = [W]::FindWindow([NullString]::Value, "ArtLux $([char]0x2014) 3D view (engine)")
+if ($h -eq [IntPtr]::Zero) { Write-Output "NOWINDOW"; exit 0 }
+[W]::SetForegroundWindow($h) | Out-Null
+Start-Sleep -Milliseconds 300
+$r = New-Object W+R; [W]::GetClientRect($h, [ref]$r) | Out-Null
+$p = New-Object W+P; [W]::ClientToScreen($h, [ref]$p) | Out-Null
+$bmp = New-Object System.Drawing.Bitmap $r.Rt, $r.B
+$g = [System.Drawing.Graphics]::FromImage($bmp)
+$g.CopyFromScreen($p.X, $p.Y, 0, 0, $bmp.Size)
+$bmp.Save("${out.split(String.fromCharCode(92)).join('/')}", [System.Drawing.Imaging.ImageFormat]::Png)
+Write-Output "OK $($r.Rt) $($r.B)"
+`);
+  return execSync(`powershell -NoProfile -ExecutionPolicy Bypass -File "${ps}"`).toString().trim();
+}
+
+/** view3d.rs Cam: a world point → client pixels. */
+function toClient(eye, target, fov, p, w, h) {
+  const sub = (a, b) => a.map((x, i) => x - b[i]), dot = (a, b) => a.reduce((s, x, i) => s + x * b[i], 0);
+  const norm = (a) => { const l = Math.hypot(...a); return a.map((x) => x / l); };
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const f = norm(sub(target, eye)), r = norm(cross(f, [0, 1, 0])), u = cross(r, f), v = sub(p, eye);
+  const z = dot(v, f), t = Math.tan((fov * Math.PI / 180) / 2);
+  return [((dot(v, r) / z / t / (w / h)) + 1) / 2 * w, (1 - dot(v, u) / z / t) / 2 * h];
+}
+const failures = [];
+const note = (ok, label, detail) => { console.log(`   ${ok ? 'PASS' : 'FAIL'}  ${label}${detail ? ' — ' + detail : ''}`); if (!ok) failures.push(label); };
+const read = (f) => PNG.sync.read(fs.readFileSync(f));
+function patch(img, eye, target, fov, p, r = 6) {
+  const [cx, cy] = toClient(eye, target, fov, p, img.width, img.height).map(Math.round);
+  const s = [0, 0, 0]; let n = 0;
+  for (let y = cy - r; y <= cy + r; y++) for (let x = cx - r; x <= cx + r; x++) {
+    if (x < 0 || y < 0 || x >= img.width || y >= img.height) continue;
+    const k = (y * img.width + x) * 4;
+    for (let c = 0; c < 3; c++) s[c] += img.data[k + c];
+    n++;
+  }
+  return s.map((v) => v / Math.max(n, 1));
+}
+function diff(a, b) { let s = 0; const n = Math.min(a.data.length, b.data.length); for (let k = 0; k < n; k++) if ((k & 3) !== 3) s += Math.abs(a.data[k] - b.data[k]); return s / (n * 0.75); }
+const fmt = (c) => c.map((x) => x.toFixed(0)).join('/');
+
+const CAM = { eye: [0, 1, 3], target: [0, 1, 0] };
+const FOV = 50;
+const at = ([x, y, z]) => ({ x, y, z });
+const R0 = { x: 0, y: 0, z: 0 };
+// The board 2 m behind the glass: red on the left (x < 0), blue on the right.
+function boardModels(white) {
+  const out = [];
+  if (white) {
+    const f = path.join(WORK, 'board-white.gltf'); const [m, u] = unlit([0.9, 0.9, 0.9]); meshGltf(f, box([3, 1.6, 0.05]), m, u);
+    out.push({ id: 'bw', name: 'Board', kind: 'mesh', path: f, position: at([0, 1, -2]), rotation: R0, scale: 1, visible: true });
+  } else {
+    const fr = path.join(WORK, 'board-red.gltf'); const [mr, ur] = unlit([0.8, 0.05, 0.05]); meshGltf(fr, box([1.5, 1.6, 0.05]), mr, ur);
+    const fb = path.join(WORK, 'board-blue.gltf'); const [mb, ub] = unlit([0.05, 0.1, 0.8]); meshGltf(fb, box([1.5, 1.6, 0.05]), mb, ub);
+    out.push({ id: 'br', name: 'Red', kind: 'mesh', path: fr, position: at([-0.75, 1, -2]), rotation: R0, scale: 1, visible: true },
+      { id: 'bb', name: 'Blue', kind: 'mesh', path: fb, position: at([0.75, 1, -2]), rotation: R0, scale: 1, visible: true });
+  }
+  return out;
+}
+const VARIANTS = {
+  none: { models: () => boardModels(false), pts: { left: [-0.25, 1, 0.43], right: [0.25, 1, 0.43] } },
+  ball: { models: () => { const f = path.join(WORK, 'ball.gltf'); const [m, u] = glass(0, 1); meshGltf(f, sphere(0.5), m, u);
+    return [...boardModels(false), { id: 'ball', name: 'Ball', kind: 'mesh', path: f, position: at([0, 1, 0]), rotation: R0, scale: 1, visible: true }]; },
+    pts: { left: [-0.25, 1, 0.43], right: [0.25, 1, 0.43] } },
+  pane: { models: () => { const f = path.join(WORK, 'pane.gltf'); const [m, u] = glass(0, 0); meshGltf(f, box([1.2, 1.0, 0.01]), m, u);
+    return [...boardModels(false), { id: 'pane', name: 'Pane', kind: 'mesh', path: f, position: at([0, 1, 0.4]), rotation: R0, scale: 1, visible: true }]; },
+    pts: { left: [-0.25, 1, 0.4], right: [0.25, 1, 0.4], el: [-0.03, 1, 0.4], er: [0.03, 1, 0.4] } },
+  rough: { models: () => { const f = path.join(WORK, 'pane-rough.gltf'); const [m, u] = glass(0.5, 0); meshGltf(f, box([1.2, 1.0, 0.01]), m, u);
+    return [...boardModels(false), { id: 'pane', name: 'Pane', kind: 'mesh', path: f, position: at([0, 1, 0.4]), rotation: R0, scale: 1, visible: true }]; },
+    pts: { left: [-0.25, 1, 0.4], right: [0.25, 1, 0.4], el: [-0.03, 1, 0.4], er: [0.03, 1, 0.4] } },
+  tint: { models: () => {
+    const att = { c: [0.9, 0.55, 0.1], d: 0.3 };
+    const fa = path.join(WORK, 'amber-thin.gltf'); const [ma, ua] = glass(0, 0.1, att); meshGltf(fa, box([0.5, 0.5, 0.1]), ma, ua);
+    const fb = path.join(WORK, 'amber-deep.gltf'); const [mb, ub] = glass(0, 0.8, att); meshGltf(fb, box([0.5, 0.5, 0.8]), mb, ub);
+    return [...boardModels(true), { id: 'ta', name: 'Thin', kind: 'mesh', path: fa, position: at([-0.6, 1, 0]), rotation: R0, scale: 1, visible: true },
+      { id: 'tb', name: 'Deep', kind: 'mesh', path: fb, position: at([0.6, 1, 0]), rotation: R0, scale: 1, visible: true }]; },
+    pts: { thin: [-0.6, 1, 0.05], deep: [0.6, 1, 0.4], board: [0, 1.6, -2] } },
+};
+
+async function run(tag) {
+  for (let i = 0; i < 40; i++) { try { await get(`http://127.0.0.1:${CDP_PORT}/json/version`); await sleep(500); } catch { break; } }
+  const v = VARIANTS[tag];
+  const models = v.models();
+  const file = path.join(WORK, `tm-${tag}.artlux`);
+  fs.writeFileSync(file, JSON.stringify({
+    version: '1.2', timestamp: '2026-01-01T00:00:00.000Z', surfaces: [], fixtures: [], controllers: [],
+    globalBrightness: 1, groups: [], scenes: [], cueBanks: [],
+    scene3D: { models, lightIntensity: 1, environment: true, exposure: 1, gridVisible: false, reflectiveFloor: false, trackingViz: false, augmentaViz: false, trackingSmoothing: 0.6, trackingPredictMs: 50, hazeDensity: 0, glowStrength: 0, render: { bloomStrength: 0 } },
+    timeline: { layers: [], clips: [], duration: 60, fps: 30, markers: [], inPoint: null, outPoint: null, loop: false, trackingTakes: [], lightingTakes: [], lightingSequences: [] },
+    schedule: [], assets: [], projectorOutputs: [], projectorFpsCap: 0, projectorBrightness: 1,
+  }, null, 2));
+  const logf = path.join(WORK, `app-${tag}.log`);
+  const log = fs.openSync(logf, 'w');
+  const env = { ...process.env };
+  for (const k of Object.keys(env)) if (k.startsWith('ARTLUX_VIEW3D_')) delete env[k];
+  delete env.ELECTRON_RUN_AS_NODE;
+  Object.assign(env, { ARTLUX_CDP_PORT: CDP_PORT, ARTLUX_VIEW3D_DLSS: 'dlaa', ARTLUX_VIEW3D_BEAMS: '0', ARTLUX_VIEW3D_BLOOM: '0', ARTLUX_NVWARP_PRETEND: '1' }, v.extra ?? {});
+  const child = spawn(EXE, [`--user-data-dir=${PROFILE}`, '--native-engine', `--project=${file}`], { env, stdio: ['ignore', log, log] });
+  let browser = null, out = null;
+  try {
+    let ver = null;
+    for (let i = 0; i < 90 && !ver; i++) { try { ver = JSON.parse(await get(`http://127.0.0.1:${CDP_PORT}/json/version`)); } catch { await sleep(1000); } }
+    if (!ver) throw new Error('no CDP endpoint');
+    browser = await puppeteer.connect({ browserWSEndpoint: ver.webSocketDebuggerUrl, defaultViewport: null });
+    let page = null;
+    for (let i = 0; i < 60 && !page; i++) { page = (await browser.pages()).find((p) => /index\.html/.test(p.url())) ?? null; if (!page) await sleep(1000); }
+    for (let i = 0; i < 60; i++) { if (await page.evaluate(() => !!document.querySelector('[role="tablist"] button'))) break; await sleep(1000); }
+    await sleep(4000);
+    await page.evaluate(() => { [...document.querySelectorAll('[role="tablist"] button')].find((x) => (x.textContent || '').trim() === '3D')?.click(); });
+    await sleep(5000);
+    if (!await page.evaluate(() => { const b = [...document.querySelectorAll('button')].find((x) => /^Rendered look/.test(x.getAttribute('title') || '')); b?.click(); return !!b; })) note(false, `${tag}: the editor in Rendered`);
+    await sleep(1500);
+    if (!await page.evaluate(() => { const b = [...document.querySelectorAll('button')].find((x) => /in its own window/.test(x.getAttribute('title') || '') && /^Open/.test(x.getAttribute('title') || '')); b?.click(); return !!b; })) note(false, `${tag}: opened the engine window`);
+    await sleep(4000);
+    const cam = () => page.evaluate((e, t, f) => window.artlux.nativeEngineView3d(true, { position: e, target: t, fov: f }), CAM.eye, CAM.target, FOV);
+    await cam();
+    for (let i = 0; i < 60 && (fs.readFileSync(logf, 'utf8').match(/3D view loaded /g) || []).length < new Set(models.map((m) => m.path)).size; i++) await sleep(500);
+    await sleep(1000); await cam();
+    await sleep(6000);
+    const f = path.join(WORK, `tm-${tag}.png`);
+    let img = null;
+    for (let i = 0; i < 10; i++) {
+      const c = capture(f); if (!c.startsWith('OK')) throw new Error(`capture: ${c}`);
+      const now = read(f);
+      if (img && diff(img, now) < 1.0) { img = now; break; }
+      img = now;
+      await sleep(2000);
+    }
+    out = {};
+    for (const [k, p] of Object.entries(v.pts)) out[k] = patch(img, CAM.eye, CAM.target, FOV, p, k.startsWith('e') ? 2 : 6);
+    console.log(`   ${tag}: ${Object.entries(out).map(([k, c]) => `${k} ${fmt(c)}`).join(', ')}`);
+  } catch (e) {
+    note(false, `${tag}: the run`, e.message);
+  } finally {
+    if (browser) try { await browser.disconnect(); } catch { /* */ }
+    try { execSync(`taskkill /PID ${child.pid} /T /F`, { stdio: 'ignore' }); } catch { /* */ }
+  }
+  await sleep(1500);
+  return out;
+}
+
+(async () => {
+  for (let i = 0; ; i++) { try { fs.rmSync(WORK, { recursive: true, force: true }); break; } catch (e) { if (i >= 20) throw e; await sleep(500); } }
+  fs.mkdirSync(PROFILE, { recursive: true });
+  fs.writeFileSync(path.join(PROFILE, 'artlux-prefs.json'), JSON.stringify({ appSettings: { outputEnabled: false } }));
+  const oi = process.argv.indexOf('--only');
+  const only = oi > 0 ? process.argv[oi + 1].split(',') : null;
+  const r = {};
+  for (const tag of Object.keys(VARIANTS)) if (!only || only.includes(tag)) r[tag] = await run(tag);
+  const have = (...t) => t.every((k) => r[k]);
+  const rb = (c) => c[0] - c[2];   // red minus blue: > 0 red, < 0 blue
+  if (have('none')) note(rb(r.none.left) > 40 && rb(r.none.right) < -40, 'the board alone: red on the left, blue on the right', `left ${fmt(r.none.left)}, right ${fmt(r.none.right)}`);
+  if (have('ball')) note(rb(r.ball.left) < -20 && rb(r.ball.right) > 20, 'a glass ball is a lens: the board behind it seen REVERSED (refracted in, and out at its real far side)', `left ${fmt(r.ball.left)}, right ${fmt(r.ball.right)}`);
+  if (have('pane')) note(rb(r.pane.left) > 30 && rb(r.pane.right) < -30, 'a thin-walled pane: the board straight through, unbent', `left ${fmt(r.pane.left)}, right ${fmt(r.pane.right)}`);
+  if (have('pane', 'rough')) {
+    const sharp = rb(r.pane.el) - rb(r.pane.er), soft = rb(r.rough.el) - rb(r.rough.er);
+    note(sharp > 60 && soft < sharp * 0.6, 'frosted glass blurs what is seen through it', `red − blue across the edge: clear ${sharp.toFixed(0)}, frosted ${soft.toFixed(0)}`);
+  }
+  if (have('tint')) {
+    const ratio = (c) => c[2] / Math.max(c[0], 1);
+    note(ratio(r.tint.thin) < 0.95 && ratio(r.tint.deep) < ratio(r.tint.thin) * 0.6, 'amber glass: Beer’s law over the real distance inside (the deep block far more amber)',
+      `blue / red: thin ${ratio(r.tint.thin).toFixed(2)} (${fmt(r.tint.thin)}), deep ${ratio(r.tint.deep).toFixed(2)} (${fmt(r.tint.deep)}), the board ${fmt(r.tint.board)}`);
+  }
+  if (!Object.keys(r).length || !Object.values(r).every(Boolean)) note(false, 'the runs', 'a run captured nothing');
+  console.log(failures.length ? `engine transmission: ${failures.length} FAILED` : 'engine transmission: all passed');
+  process.exit(failures.length ? 1 : 0);
+})();
