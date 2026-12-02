@@ -1,0 +1,258 @@
+# G — Gaussian splats in the 3D view: import, render, relight, stream (evaluation + plan, for the owner's review)
+
+**Status:** evaluation, 2026-12-02 — **not decided**. The owner's ask: *"include ability to import and render gaussian
+splats inside the 3D view and relight them — start with a plan, I need the latest technology, streaming etc."* Follows
+the T plan ([engine-t-transmission.md](engine-t-transmission.md), done). Branch `feat/e0-engine`. The engine part is
+Windows only (the engine is); §7 asks what the editor's own 3D view (the only one on macOS) should do.
+
+## 1. The short answer
+
+- **What a splat scene is.** A photo/video capture of a real place, trained into millions of small coloured,
+  semi-transparent 3D Gaussians (position, rotation, scale, opacity, colour + view-dependent "SH" colour). It looks
+  photographic from any angle — for us, **a scanned venue that looks like the venue**, in place of a hand-built mesh.
+- **The format question is settled (2026).** Khronos **ratified `KHR_gaussian_splatting`** for glTF (release candidate
+  Feb 2026, ratified since); Niantic's **SPZ** is the compression it pairs with (`KHR_gaussian_splatting_compression_spz`
+  — its own ratification not confirmed by our search). Cesium ships it. Everything else is a tool's own format we read on
+  import: `.ply` (the 3DGS reference + SuperSplat's compressed ply), `.spz`, `.splat`, PlayCanvas `.sog`, Spark `.rad`.
+- **Streaming = level of detail, paged.** The 2026 state of the art is a **LOD tree of merged splats, cut each frame to
+  a splat budget, its chunks paged in and out of a fixed GPU pool** — Spark 2.0 (World Labs, April 2026: 100M+ splats,
+  `.rad` chunks of 64K splats, a 16M-splat GPU pool, LRU), PlayCanvas Streamed SOG (same idea, a global budget), Cesium
+  (3D Tiles + KHR splats). That is what makes a whole-venue capture (tens of millions of splats) draw at 60 fps on any
+  card. We build the same: a LOD cache made once at import, streamed from disk. Network streaming (a URL) and **4D
+  splats** (volumetric video: moving people) are optional later steps — 4D has **no standard yet** (MPEG GS4 over DASH
+  was shown at IBC 2026; the rest is research).
+- **Relighting is the hard part, and nobody ships "true" relighting of an arbitrary capture.** A capture's colours have
+  the light of the day it was shot baked in. Research decomposes them (Relightable 3DGS, GS-ID ICCV 2025, GHPT CVPR 2026,
+  diffusion-based albedo 2026) — slow, per-scene training, blurry albedo. **What production renderers do** (NVIDIA's
+  `vk_gaussian_splatting`, the reference) is: give each splat a **normal from its geometry**, treat its colour as a
+  **material**, and light it with ordinary point/spot/directional lights and **ray-traced shadows** — splats and meshes
+  shadowing each other. That is exactly a previs's need, with one addition of ours (§4.3): **a "house lights" dimmer** —
+  the venue as captured fades down to black and our moving heads light the splats' estimated albedo. A lighting designer
+  wants the venue in blackout, lit by the rig — that works without inverse rendering.
+- **How it fits our engine — the key idea: deferred splats.** Our engine is already a deferred renderer (G-buffer →
+  clustered, RIS-sampled lighting pass with traced shadows, gobos, haze, AO, DLSS). Splats are **sorted and drawn into
+  the same G-buffer** (albedo, normal, depth taken where the splats become opaque) — then *every* light we have (heads,
+  gobos, projectors with their content, LED lines, screens' light, the HDRI sun), the haze, AO and DLSS light them **with
+  no new lighting code**. That is NVIDIA's "deferred shading for rasterized splats" (front-to-back pass, depth
+  consolidation), on our pipeline. Shadows *cast by* splats use **ray-traced proxies** (NVIDIA's 3DGRT method: a small
+  closed proxy per splat in a BLAS, the Gaussian evaluated at each hit — our glass's tinted-shadow loop already does the
+  accumulation).
+
+**Recommendation:** nine steps, each shipping on its own. G1–G3 (~4 weeks) give imported, placed, cropped captures drawn
+"as captured", streamed at any size; G4–G5 (~4 weeks) relight them with the rig, with shadows both ways; G6–G8 finish
+(rays, editor, measurements). ~3 months to G8. Network streaming, 4D splats and in-app training are separate decisions
+(§6).
+
+## 2. The state of the art (researched 2026-12-02)
+
+| Topic | Where it is | What we take |
+|---|---|---|
+| **Format** | `KHR_gaussian_splatting` ratified (Khronos); POINTS primitive, POSITION + rotation / scale / opacity / SH attributes; SPZ compression extension; Cesium JS/Unreal ship it | Our **interchange** — import it, and the export target if a capture is ever handed back |
+| **Compression** | SPZ (~10× vs ply), SOG (WebP-coded attribute textures), Spark `.rad` (Gzip'd columns per 64K chunk); research codecs (2026) not shipped | Read all on import; store our own LOD cache (§4.2) |
+| **LOD + streaming** | Spark 2.0 (WebGL2; continuous LOD tree, "Tiny-LoD" voxel merge / "Bhatt-LoD" pair merge, a priority-queue cut to a budget of 0.5–2.5M, 16M pool in 64K pages, LRU, parent drawn while children load, foveation); PlayCanvas Streamed SOG (chunks per level, global budget, coarse-first); Cesium 3D Tiles splats; LapisGS (layered progressive) | Spark's design, in Rust on the engine's threads; a budget in the Rendering settings |
+| **Rendering** | Raster: per-frame GPU **radix sort** + instanced quads (all viewers). Ray traced: **3DGRT** (NVIDIA, k-buffer any-hit over proxies — icosahedron or AABB), **3DGUT** (raster with secondary rays); NVIDIA `vk_gaussian_splatting` (Vulkan sample): raster, RT and **hybrid** (raster primaries + RT secondaries: 199 vs 54 fps pure RT), meshes and splats composited by depth, point/spot/directional lights, **ray-traced shadows splat↔mesh**, deferred shading of rasterized splats | Hybrid: **raster primaries into our G-buffer, rays for shadows / reflections / bounce / glass** — the same split our engine already has |
+| **Relighting** | Production: normal from the Gaussian ("max-density plane": n = Σ⁻¹(μ − o)), colour as material, standard lights. Research: R3DG (BRDF + baked visibility), BiGS (OLAT capture, point lights), GaRe (outdoor), GS-ID (ICCV 2025), **GHPT (CVPR 2026, real-time relight with hybrid path tracing on planar Gaussians)**, LuxRemix (indoor light decomposition, 2026), diffusion albedo (2026, no relight, blurry) | Production model + our house-light mix (§4.3); read per-splat albedo/normal/roughness when a relightable capture provides them; AI delighting as an optional offline tool (§6) |
+| **Rust prior art** | **Brush** (Rust + wgpu + Burn, Apache-2.0: trains and renders, WGSL kernels incl. sort); `wgpu-3dgs-viewer` crate | Read Brush's sort/projection kernels; our code stays in view3d's style (no new runtime dependency beyond parsers) |
+| **4D / volumetric video** | No standard: MPEG V3C/GS4 over DASH (Nokia, IBC 2026), PackUV (CVPR 2026: splats as video-codec UV atlases), anchor/residual codecs; Gracia commercial | Later decision (§6): a 4D clip on the timeline |
+
+## 3. Where it starts (measured in the source, 2026-12-02)
+
+- **Nothing exists**: no splat, ply or spz code, no point clouds, **no GPU sort anywhere** (the only sort is the CPU
+  far-to-near of glass prims, `view3d.rs` `draw_glass`). `load_glb` skips POINTS primitives.
+- **Import:** `handleAddModel` (`App.tsx:897`) → `pickModel` (`main/ipc.ts:173`, glb/gltf/blend) → `SceneModel`
+  (`protocol.ts:878`, `kind: 'mesh' | 'plane'`). Assets: `ASSET_CATEGORIES.models` (`projectFolder.ts:18`), one
+  path visitor `mapScene3D` (`:118`). The `.blend` path is the precedent for an import that **converts** (`blendImport.ts`
+  → a cached GLB beside the source).
+- **Editor:** three r184 **WebGPURenderer** by default (`renderer3d.ts:53`), Rendered look = `RenderedMode.tsx`
+  (GTAO, bloom, SMAA). Spark 2.0 — the best web splat renderer — is **WebGL2 only**, so it cannot draw into our canvas.
+- **Hand-off:** `engineView.tsx buildScene` → `{kind:'glb', path, matrix}` per model at ≤ 4 Hz → `view3d::Scene::parse`.
+- **Engine frame** (deferred, `present()`): RT build → spot shadow atlas → projector depth → **G-buffer** (4× RGBA16F +
+  D32) → motion → clusters → **lighting** (`fs_light` / `fs_path`) → forward (glass, LEDs, cones) → **haze** → AO /
+  screen-space glass → DLSS → post. The splat pass slots in **after the opaque G-buffer, before motion** (§4.4).
+- **RT:** `rt.rs` BLAS per (file, prim), non-opaque BLASes for masked/transmissive materials with any-hit loops in all
+  ray queries (R1-3b, T3) — the machinery splat proxies need.
+- **The box:** RTX 5090, 32 GB. A 6M-splat capture with SH3 is ~1.4 GB raw (248 B/splat); compressed in the GPU pool
+  (§4.2) ~0.3 GB.
+
+## 4. The design
+
+### 4.1 The splat model in the project (core types stay core)
+
+`SceneModel.kind` gains **`'splat'`** (persisted type, so it lives in `protocol.ts`; zero migration — absent kind is
+still a mesh). It reuses position / rotation / scale / visible / layer and adds `splat?: { crop?: Box | Sphere,
+floorFix?: matrix, look: 'captured' | 'relit', house: number /* 0–1 */, exposure: number, shadows: boolean,
+sh: 0|1|2|3 }`. Assets: a new category `splats` (`ply spz splat sog rad glb`†), the path in `mapScene3D` — so portable
+projects, collect, relativize all follow. † a `.glb` is a splat only when its primitive carries `KHR_gaussian_splatting`;
+the picker sniffs it.
+
+**Placing a capture in the venue** is half the work for a real user, so it ships with import (G1):
+- **Up-axis fix** — captures come in COLMAP / OpenCV axes (Y down, Z forward) or arbitrary; the importer detects a
+  dominant floor plane (RANSAC over splat centres) and offers "level to floor" (the floor at y = 0, up = +Y).
+- **Crop** — a box or sphere per splat model drops floaters and the sky (applied in the cull compute, free).
+- **Scale** — "these two points are N metres apart" (two picks on the splats).
+- **Align to the venue model** — three point pairs (splat ↔ mesh) solve the rigid transform + scale (Umeyama) — the
+  same picking the calibration wizard uses for 3D points.
+
+### 4.2 Import → the LOD cache (the streaming format)
+
+Import reads any supported file **in the engine** (a `artlux-engine --splat-build <in> <out>` mode, run by main like the
+`.blend` converter, progress to the UI) and writes **one cache file beside it** (`<name>.alsplat`, gitignored-style
+derived asset, rebuilt when the source's hash changes):
+- **A LOD tree** (Spark's design): splats merged pairwise up to one root (moment-matched Gaussians: weight = opacity ×
+  area; colour and SH weighted; Spark's "D" opacity-falloff term so a merged blob keeps its coverage). Tree ~1.3–1.4× the
+  input. Two builders as Spark: a fast voxel merge at import, an optional better pair-merge ("Optimise") run in the
+  background.
+- **Chunks of 64K splats**, spatially coherent, chunk 0 = the root and the largest splats (so a first frame exists after
+  one read). Each chunk stores **quantised columns**: position 16-bit relative to the chunk's box, rotation as smallest-
+  three 10-10-10, log-scale 8-bit, opacity 8-bit, base colour 8-bit sRGB, SH1–3 8-bit (or dropped at the user's `sh`), and
+  — when the capture provides them or G4 has computed them — **normal (oct 16), albedo, roughness**. ~40–60 B/splat with SH3,
+  ~16 B without.
+- **Streaming at run time:** a **GPU page pool** (default 16M splats, sized from VRAM; the Rendering setting "Splat
+  memory"), 64K-splat pages, **LRU** with priority from the cut. A **cut thread** walks the tree each frame (priority
+  queue on projected size, stop at < 1 px or the **budget** — Rendering setting "Splat budget", default 3M on the 5090,
+  shared by every splat model and every view), asks the loader thread for missing chunks (memory-mapped file reads →
+  staging → `write_buffer`), draws a parent while its children load. Foveation from Spark (bigger splats behind the camera
+  and outside the view cone) so the cut does not waste budget off-screen. One cut per view (the four views share pages).
+- **Coarse first:** a 30M-splat venue shows its root level within a frame of opening the project; detail streams in.
+
+### 4.3 Relighting — what a splat's colour means
+
+Three looks per splat model (`look` + `house`):
+
+| Look | What a splat shows | Use |
+|---|---|---|
+| **Captured** | its captured colour with view-dependent SH, unlit (emissive) — exactly the photo | presentation of the venue as it is; the default for the first frame |
+| **Relit** (default once G4 lands) | `captured × house` **+** `albedo × Σ(our lights) + albedo × env × envIntensity` | the venue in **blackout (house 0) lit by the rig**; house 0.2 = a dim working light |
+| **Relit, material capture** | as Relit, with the capture's own albedo / normal / roughness (a relightable capture: R3DG / GS-ID / a future KHR material) | when a better capture exists |
+
+- **Albedo estimate** (the honest version of "delighting"): a capture is albedo × the light it was shot in. With no
+  inverse rendering we assume that light was **roughly uniform** (true of the scans venues make: work lights, overcast) and
+  recover `albedo = captured_SH0 / k`, `k` from the capture's luminance distribution (the 90th percentile of a white-ish
+  surface ≈ 0.8 albedo) with a user **Exposure** slider. Directionally-lit captures keep baked shadows — said so in the guide.
+  The view-dependent SH bands (shine) scale with `house` so a blacked-out venue does not glint.
+- **Normals:** per splat, the **shortest axis** of a flat splat (well defined: most splats of a trained venue are thin),
+  oriented toward the side it was seen from; for round splats the **max-density plane** n = Σ⁻¹(μ − o) (NVIDIA), and at
+  import an optional **neighbourhood PCA** of the centres (k-NN in the LOD build) that smooths noisy normals. Accumulated
+  front-to-back like colour (§4.4), so a pixel's normal is the blend of what is visible.
+- **Roughness:** default 0.8 (matte), metalness 0; overridable per model; a material capture's own.
+
+### 4.4 Rendering in the engine — deferred splats (hybrid)
+
+Per view, per frame:
+1. **Cull + project (compute):** the cut's splats → frustum + crop cull, 2D covariance (EWA), screen extent, view-
+   dependent colour from SH, depth key. Writes a compact visible list.
+2. **Sort (compute):** **GPU radix sort** of 32-bit depth keys (4 passes of 8 bits, subgroup-ops where wgpu exposes
+   them; Brush's kernels as reference). Measured in G0: target < 1.5 ms for 3M splats at any resolution (sort cost is per
+   splat, not per pixel).
+3. **Splat pass (raster, after the opaque G-buffer):** instanced quads, **front to back**, depth-tested against the
+   meshes' depth (splats behind a mesh vanish; a mesh behind splats is seen through their transmittance). Writes a
+   **splat layer**: premultiplied albedo, premultiplied normal, coverage (1 − T), and — where T first drops below the
+   iso threshold (0.7, NVIDIA's) — the **picked depth**. Without lighting needs (the Captured look) it draws back-to-
+   front straight into the HDR target, cheaper.
+4. **Depth consolidation:** a full-screen pass writes the picked depth into the G-buffer's depth and the splat layer's
+   albedo/normal/roughness into the G-buffer targets **where coverage ≥ the threshold** — those pixels are now ordinary
+   surfaces: the **lighting pass lights them unchanged** (clusters, RIS, gobos, projectors with content, LED lines, screens'
+   light, HDRI, traced shadows + contact AO), **haze** marches to their depth, **AO** and **DLSS** (motion = camera motion
+   on static splats; RR guides from the same albedo/normal) see them.
+5. **Fringe:** pixels with 0 < coverage < threshold (edges, wisps) keep the mesh behind as the G-buffer surface; the
+   lighting pass shades the splat layer there **as a second surface** (one extra light evaluation, only on fringe
+   pixels) and composites `splat_lit + mesh_lit × T`. Measured in G4; the fallback is the splat's colour lit by the
+   cluster's ambient only.
+
+The Shaded look (forward, MSAA) draws Captured splats back-to-front after the opaque meshes, before glass.
+
+### 4.5 Shadows, rays, glass, photo mode
+
+- **Splats receive** shadows for free (step 4 above: they are G-buffer surfaces; `shadow_ray` and the atlas work).
+- **Splats cast** (G5): **ray-traced proxies** — for a *shadow LOD* (a fixed cut of the tree, ~0.5–1M of the largest,
+  most opaque splats; rebuilt only when the model moves), a **stretched octahedron** (8 triangles) per splat in a
+  **non-opaque BLAS per chunk**; the any-hit evaluates the Gaussian at the hit (density along the ray) and the shadow ray
+  **accumulates transmittance** exactly as T3's tinted glass shadows do (`shadow_ray` mask 5 loop). The haze's shadow
+  rays see them too, so beams are cut by a captured truss. Without rays: the shadow LOD drawn as discs into the spot atlas
+  (opacity > 0.5).
+- **Rays that hit a splat** (G6): reflections, the bounce, refraction through glass (`seen_at`), screens' light and
+  **photo mode** (`fs_path`) shade a proxy hit with the splat's albedo/normal — so a captured stage reflects in a
+  mirror floor and shows through a glass pane. The proxy is coarse (shadow LOD), which is right for secondary rays.
+- **Projection mapping** onto a captured venue works through projector lights (they light G-buffer surfaces). Calibration
+  geometry stays meshes (a splat has no UV) — out of scope, said in the guide.
+
+### 4.6 The editor's 3D view (G7)
+
+three r184 WebGPU has no splat renderer and Spark is WebGL2. The editor needs splats **for placing them** (gizmo, crop,
+align picks) and, on macOS/Linux, as the only view. Proposal: our own small **WebGPU (TSL compute) splat renderer** in
+`Simulator3D/` — the same cut (the LOD cut code compiled to WASM from the engine's Rust, one implementation), a low
+budget (1M), GPU sort, Captured look in Shaded, a simple Relit (albedo × our three.js lights, no splat shadows) in
+Rendered. Picking: the picked-depth buffer read back at the click. If the owner prefers (§7 Q3), a cheaper first cut:
+**centres as points** (coloured, budget 300K) for placement only, the real look in the engine window.
+
+## 5. Steps
+
+| Step | What | Proof (test + guard + docs, each step) | Size |
+|---|---|---|---|
+| **G0 spike** | engine reads a `.ply`, GPU radix sort + unlit quads in the forward pass; measure sort/draw at 1080p/4K with 1M / 3M / 6M splats on the 5090; licences of test captures; Brush's sort read | numbers in this plan; decides budget defaults | 3–4 d |
+| **G1 import + placement** | `kind:'splat'`, assets category, readers (ply, compressed ply, spz, splat, sog, KHR glb, rad), `--splat-build` cache (flat chunks, no LOD yet), level-to-floor, crop, scale, 3-point align; editor point preview | `test:splat-import` (every format → same splat count/bbox; a project round-trip through collect); guard: the path visitor knows `splats`; guide: "Bringing in a scanned venue" | 1.5 wk |
+| **G2 draw "Captured"** | §4.4 steps 1–3 back-to-front into HDR, depth-composed with meshes, haze over it, SMAA / DLSS / motion; Shaded look; the `engineView` hand-off | `test:engine-splats` (a known capture: pixels vs a reference still; a mesh in front occludes; haze reaches the splat depth); guard: the splat pass sits after the opaque G-buffer | 1.5 wk |
+| **G3 LOD + streaming** | the tree build, the page pool, the cut and loader threads, budget + memory settings, coarse-first | a 30M-splat capture opens in < 1 s to a first frame, holds 60 fps at 4K within the budget; pool never exceeds its size; guide: the two settings | 1.5 wk |
+| **G4 relight** | front-to-back splat layer, normals, albedo estimate, depth consolidation, fringe, the three looks + house/exposure in the inspector | a capture at house 0 under one wash: lit pool where the head points, black elsewhere; house 1 = Captured (|Δ| small); a gobo is sharp on a captured wall; guide: "Lighting a scanned venue" | 2 wk |
+| **G5 shadows** | proxy BLAS per chunk of the shadow LOD, any-hit transmittance, haze shadow rays; atlas fallback | a captured pillar shadows the floor (traced ≈ raster within the test's band); a mesh shadows the splats; beams cut | 1.5 wk |
+| **G6 rays** | proxy hits shaded in reflections, bounce, glass, screens' light, photo mode | a mirror floor reflects the capture; photo mode converges with splats | 1 wk |
+| **G7 editor** | the WebGPU splat renderer (or the points preview, §7 Q3), picking, gizmo | the editor and engine frame the same capture at the same place (pixel-centroid check) | 1.5–2 wk |
+| **G8 measured** | 4K cost table (sort, pass, consolidation, fringe, shadows), defaults set from it, guide's limits section | numbers in this plan | 2–3 d |
+
+**Order:** G0 → G1 → G2 → G3 → G4 → G5 → G6 → G7 → G8 (G7 can run beside G4–G6). G1–G3 alone (~1 month) are already a
+usable feature: a real venue, any size, as captured, with our beams and haze in it.
+
+## 6. Later, separate decisions
+
+- **Network streaming:** the cache's chunks fetched by HTTP range from a URL (Spark `.rad`, Streamed SOG, 3D Tiles
+  splats) — a venue hosted once, opened anywhere. The pager is the same; only the reader changes. ~1 wk.
+- **4D splats (volumetric video):** a captured performer as a **timeline clip kind** — frames of splats or a keyframe +
+  motion-delta stream on the timeline clock. No standard to pick (§2); wait, or support one vendor's export. 3–5 wk.
+- **AI delighting:** an offline "estimate materials" job (diffusion albedo / GS-ID-style decomposition) writing albedo and
+  roughness into the cache — Python + CUDA outside the app, or a model in ONNX. Research-grade quality today. 2–4 wk.
+- **Capture inside ArtLux:** train a splat from photos / a phone video **in the app** with Brush (Rust + wgpu, Apache-2.0,
+  runs on our GPU) — scan the venue on site, import the result. 2–3 wk to integrate.
+
+## 7. Questions for the owner
+
+1. **What gets splatted?** Mostly **venues** (big, static, scanned once — LOD and placement first) or also **props and
+   people** (small, many, maybe 4D)?
+2. **Relighting depth:** is the "house lights" model (captured light dims to blackout, the rig lights an estimated
+   albedo) what you want first — or is true material recovery (AI delighting, §6) needed from the start?
+3. **The editor's view:** a real splat renderer in the editor (needed for macOS/Linux users and for placing a capture
+   with its true look), or a points preview for placement with the real look only in the engine window?
+4. **"Streaming":** which one do you mean — (a) huge captures paged from disk (in the plan, G3), (b) captures opened from a
+   URL / cloud (§6), (c) 4D volumetric video (§6), or several?
+5. **Where do your captures come from?** (Polycam / Luma / Scaniverse / XGRIDS / Postshot / SuperSplat / your own training)
+   — it sets which readers G1 must have on day one; and could you share one real venue capture as the test asset?
+6. **Splat shadows without ray tracing** (non-RTX machines): the atlas fallback (G5), or ray-traced only?
+
+## 8. Risks
+
+- **Sort cost at the budget.** Radix sort is per splat: 3M splats ≈ 1–1.5 ms on a 5090 by the literature; G0 measures.
+  Fallback: sort every other frame when the camera is still, the cut's budget lower.
+- **Fringe and consolidation artefacts** (a splat edge lit as the wrong surface; a halo where coverage crosses the
+  threshold) — NVIDIA's own deferred path accepts minor artefacts; the fringe pass (§4.4 step 5) is our answer, measured.
+- **Relit captures can look flat or wrong** where the capture's light was strongly directional (baked shadows don't
+  move). Said in the guide; the material capture path and AI delighting are the remedies.
+- **Proxy BLAS memory/build time** for the shadow LOD: 1M splats × 8 tris; built once per model placement, not per frame.
+  Bounded by the shadow LOD size setting.
+- **Normals of round splats are ill-defined** — the max-density plane is view-dependent and can flicker under DLSS; the
+  import-time PCA normal is the stable fallback.
+- **Parsers:** `KHR_gaussian_splatting`'s namespaced attributes may not pass the `gltf` crate's validation — read the
+  primitive from the raw JSON (we already enable `extensions`).
+- **wgpu:** no subgroup sort primitives guaranteed on DX12 via naga — a plain shared-memory radix sort is the baseline.
+
+## Sources
+
+- Khronos `KHR_gaussian_splatting`: https://github.com/KhronosGroup/glTF/blob/main/extensions/2.0/Khronos/KHR_gaussian_splatting/README.md ·
+  https://www.khronos.org/news/press/gltf-gaussian-splatting-press-release · Cesium LOD: https://cesium.com/blog/2026/04/27/3d-gaussian-splats-lod/
+- Spark 2.0: https://worldlabs.ai/blog/spark-2.0 · https://sparkjs.dev/2.0.0-preview/docs/new-spark-renderer/
+- PlayCanvas Streamed SOG: https://developer.playcanvas.com/user-manual/gaussian-splatting/formats/streamed-sog/
+- NVIDIA `vk_gaussian_splatting`: https://nvpro-samples.github.io/vk_gaussian_splatting/ (deep dives: lighting and shadows,
+  hybrid rendering, ray tracing 3D Gaussians) · 3DGRUT: https://github.com/nv-tlabs/3dgrut
+- Relighting: R3DG https://arxiv.org/abs/2311.16043 · BiGS https://arxiv.org/abs/2408.13370 · GaRe
+  https://arxiv.org/abs/2507.20512 · GS-ID (ICCV 2025) · GHPT (CVPR 2026) · LuxRemix https://arxiv.org/abs/2601.15283 ·
+  intrinsic splat editing https://arxiv.org/abs/2606.31637
+- 4D: https://radiancefields.com/4d-gaussian-splatting · Nokia IBC 2026 GS4/DASH · PackUV (CVPR 2026)
+- Brush (Rust/wgpu): https://github.com/ArthurBrussee/brush
