@@ -271,7 +271,12 @@ async function run(tag, extra, photo) {
       'Save still writes the window’s picture as a PNG at its size', ph.save?.ok ? `${ph.save.path} ${ph.savedImg?.width}×${ph.savedImg?.height}` : `${ph.save?.error ?? 'no answer'}`);
     if (ph.savedImg) { const ds = diff(ph.savedImg, ph.lateImg); note(ds < 3, '… and it is the refined picture', `mean |Δ| ${ds.toFixed(2)} from the window`); }
     // (One sample a frame, unaveraged, measured 13.8 — R2-1's mutant; R2-3 refines so fast the 0.9 s capture is settled.)
-    note(ph.late.grain < 0.7, 'it converges: the floor\'s grain is the settled picture\'s', `grain ${ph.early.grain.toFixed(2)} at 0.9 s, ${ph.late.grain.toFixed(2)} later (one sample alone: ~13.8)`);
+    // T4 (plans/engine-t-transmission.md): the path's bounces past the first had re-found the FIRST bounce's surface (one
+    // ray query re-initialised round the loop kept its first answer in the HLSL naga writes) — every later vertex was lit
+    // at a point off the surfaces, smooth and wrong. Each trace has its own query now: the same means (pool 228.1 vs 228.0,
+    // wall 116.2 vs 117.3) and real interreflections — a noisier sample, settling at ~1.4 after 1024 (was 0.45–0.52).
+    // Converged: far below one sample's grain, and settled (the next check).
+    note(ph.late.grain < 2.0, 'it converges: the floor\'s grain is the settled picture\'s', `grain ${ph.early.grain.toFixed(2)} at 0.9 s, ${ph.late.grain.toFixed(2)} later (one sample alone: ~13.8)`);
     note(Number.isFinite(ph.secs) && ph.secs < 4, 'R2-3: 1024 samples in a few seconds (several paths a pixel a frame)', `${ph.secs} s`);
     note(ph.settle < 0.5, 'and settles (the refined picture holds)', `mean |Δ| ${ph.settle.toFixed(2)}`);
     note(Math.abs(ph.late.pool / rt.rt.pool - 1) < 0.1, 'the pool lit directly is the real-time look\'s (the same lights, the same materials)', `${ph.late.pool.toFixed(1)} vs ${rt.rt.pool.toFixed(1)}`);

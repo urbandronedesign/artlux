@@ -99,6 +99,20 @@ environment along the refracted direction × the tint (one level — no recursio
 transmission lobe at every vertex (the path refracts, enters, leaves), so the refined still converges to real glass.
 Test: a mirror floor shows the glass refracting; photo mode's sphere reverses the stripes.
 
+> **T4 done (2026-12-02).** Photo mode (`pt_path`) takes the primary's GB3 and gains a third lobe at every vertex: the
+> transmitted share (fs_light's trw), drawn ∝ its luminance beside the specular and diffuse lobes (exactly the old two
+> where there is no transmission) — refracted by the ior through a GGX microfacet (out of the glass when the vertex is
+> its far side, `lv` from hit_n_out), total internal reflection turned back, a thin sheet straight through, the ray then
+> leaving from the far side; Beer over the stretch inside where the path leaves. A refracted ray is treated as a mirrored
+> one (the haze along it, the backdrop and screens it meets). A reflection that meets real glass (`seen_at`) shows its
+> transmitted share × the room straight through (one level — seen_at cannot call rt_refract, which calls it). **Latent
+> R2 bug found and fixed on the way:** pt_path re-initialised ONE ray query round its loop — the trap T2 found — so every
+> bounce past the first re-found the FIRST bounce's surface and was lit at a point off the surfaces. Each bounce now traces
+> with `trace_seen`. Same means (test:engine-photo: pool 228.1 vs R2's 228.0, wall 116.2 vs 117.3), real interreflections:
+> the settled grain is ~1.4 after 1024 samples (was 0.45–0.52 — smooth and wrong); the test's bound is now "far below one
+> sample's 13.8" (< 2.0) with the reason beside it. test:engine-transmission `photo`: the ball reversed in photo mode too
+> (90/127/206 | 208/104/94; before T4 1/1/1 — black). reflect, bounce, render, reflect-haze pass.
+
 **T5 — screen-space where rays are not traced.** Without ray tracing (and the forward path): three's method — transmissive
 meshes drawn after the opaque scene, reading a mip-mapped copy of the frame behind them, offset by the refracted
 direction × thickness, blurred by roughness, tinted by Beer over the thickness. Test: the sphere's board bent, and

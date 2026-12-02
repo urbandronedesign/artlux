@@ -9819,6 +9819,10 @@ check(
     if (!/if \(leaving && mtm\.w > 0\.0\) \{ thr = thr \* pow\(max\(mta\.rgb, vec3<f32>\(1e-4\)\), vec3<f32>\(h\.t \/ mtm\.w\)\); \}/.test(RF)) problems.push('Beer’s law no longer runs over the real distance inside');
     if (!/return thr \* seen_room\(o, d, s\.rough\);\s*}\s*$/.test(RF)) problems.push('a ray still in glass after the last step returns black again (a speck RR keeps)');
     if (!/fn rt_refract\(w: vec3<f32>, s: Surf, tm: vec4<f32>, dist: f32\) -> vec3<f32> \{ return env_sample/.test(V)) problems.push('the no-rays lighting module lost its rt_refract stub');
+    // T4: photo mode refracts too (a transmission lobe beside the specular and diffuse), and a reflection sees glass clear.
+    const PT = fnb('pt_path');
+    if (!/let trans = !spec && xi\.x < ps \+ pt;/.test(PT) || !/thr = thr \* trw \/ pt;/.test(PT) || !/sum = sum \+ pt_path\(w, s, tmv, /.test(V)) problems.push('photo mode no longer refracts through real glass (its transmission lobe)');
+    if (!/return haze_over\(env_hit \+ lit_hit \+ thru \+ hm\.emis, o, d, t\);/.test(V)) problems.push('a reflection that meets real glass shows an empty shell again');
     return problems.length ? problems.join('; ') : null;
   },
 );
@@ -9981,7 +9985,7 @@ check(
     const problems = [];
     const V = read('engine/artlux-engine/src/view3d.rs');
     if (!/if \(hit\.kind == RAY_QUERY_INTERSECTION_NONE\) \{ return vec4<f32>\(env \+ ray_haze\(o, d, 1e9\)\.rgb, 1000\.0\); \}/.test(V)) problems.push('a reflection that misses is dimmed by the haze (or gets no beams)');
-    if (!/let lit_hit = bounce_light\(p, hm\.s\);[\s\S]{0,80}return haze_over\(env_hit \+ lit_hit \+ hm\.emis, o, d, t\);/.test(V)) problems.push('a reflection that hits no longer crosses the haze');
+    if (!/let lit_hit = bounce_light\(p, hm\.s\);[\s\S]{0,800}return haze_over\(env_hit \+ lit_hit \+ thru \+ hm\.emis, o, d, t\);/.test(V)) problems.push('a reflection that hits no longer crosses the haze');
     if (!/sc = sc \+ u \* \(spot_shadow\(pk, o \+ d \* t, vec3<f32>\(0\.0\)\) \* wsum \/ pw\);/.test(V)) problems.push('the reflections’ beam pick is no longer weighted by its share (biased)');
     if (!/if \(!miss\) \{ thr = thr \* hz\.w; \}/.test(V)) problems.push('photo mode’s specular rays no longer follow the reflections’ haze rule');
     if (!/reflect_haze_on\(\) && rp\.reflect_haze \{ rp\.haze_scatter \* look\.haze \}/.test(V)) problems.push('the Rendering switch (Beams in reflections) no longer turns it off');
@@ -10081,9 +10085,11 @@ check(
     if (!/if \(lights\.pt\.x > 1\.5\) \{ a = pt_acc\[i\] \+ a; \}\s*pt_acc\[i\] = a;\s*return lo\(vec4<f32>\(a\.rgb \/ a\.w, 1\.0\)/.test(V)) problems.push('fs_path no longer shows the running mean of its samples');
     if (!/dlss\.is_some\(\) && !photo\);/.test(V) || !/dlss_mode\.is_some\(\) && !dlss_failed && !photo;/.test(V)) problems.push('a photo frame is upscaled or denoised by DLSS (it must be full size, DLSS off)');
     if (!/reset: mo\.was_reset_frame\(\) \|\| photo_was/.test(V)) problems.push('DLSS’s history is not reset after a photo');
-    if (!/l = l \+ thr \* pt_sky\(select\(d, bd_dir\(o, d\), spec\), select\(1\.0, s\.rough, spec\)\); break;/.test(V)) problems.push('a diffuse path that leaves the room reads the sharp environment (slow grain)');
+    if (!/l = l \+ thr \* pt_sky\(select\(d, bd_dir\(o, d\), mirror\), select\(1\.0, s\.rough, mirror\)\); break;/.test(V)) problems.push('a diffuse path that leaves the room reads the sharp environment (slow grain)');
     if (!/photo = rt_on && key == last_key && still_at\.elapsed\(\)(\.as_secs_f32\(\) >= rp\.photo_delay| >= PHOTO_DELAY)/.test(V)) problems.push('photo mode no longer waits for a still view');
-    if (!/fn pt_path[\s\S]{0,200}var rq: ray_query;/.test(V)) problems.push('the path’s ray query is not at function scope (naga’s HLSL writer panics in a loop)');
+    // T4: each trace its own query (trace_seen) — declared in the loop naga's HLSL writer panics; ONE query re-initialised
+    // round the loop kept answering its first trace (every bounce past the first met the first bounce's surface again).
+    if (!/let h = trace_seen\(o, d\);/.test(/fn pt_path[\s\S]*?\n}\n/.exec(V)?.[0] ?? '') || /fn pt_path[\s\S]{0,400}var rq: ray_query;/.test(V)) problems.push('the path no longer traces each bounce with a query of its own (trace_seen)');
     return problems.length ? problems.join('; ') : null;
   },
 );
@@ -10260,7 +10266,10 @@ check(
     if (!/\(look\.rendered, shadows_on, n > 0, rays_shadow, scene\.as_ref\(\)\)/.test(V)) problems.push('the atlas is drawn while rays shadow');
     // An alpha-MASKED caster keeps the atlas (a shadow ray has no any-hit alpha test yet — test:engine-faces).
     // R1-3b: an alpha-masked caster no longer sends the scene back to the atlas — the rays cut its holes (rt_alpha_ok).
-    if (!/let rays_shadow = rt_on;/.test(V) || (V.match(/while \(rayQueryProceed\(&rq\)\) \{ let cand = rayQueryGetCandidateIntersection\(&rq\); if \(rt_alpha_ok\(cand\.instance_custom_data, cand\.primitive_index, cand\.barycentrics\)\) \{ rayQueryConfirmIntersection\(&rq\); \} \}/g) || []).length < 7 || /rayQueryProceed\(&rq\);/.test(V)) problems.push('a ray query no longer cuts the alpha-masked leaves (or a masked caster sends the scene back to the atlas)');
+    // T3 / T4: shadow_ray's loop tints real glass before it cuts the leaves (`else if (rt_alpha_ok(`); the refraction and
+    // the path trace through trace_seen — still seven loops in all that cut the leaves.
+    if (!/let rays_shadow = rt_on;/.test(V) || ((V.match(/while \(rayQueryProceed\(&rq\)\) \{ let cand = rayQueryGetCandidateIntersection\(&rq\); if \(rt_alpha_ok\(cand\.instance_custom_data, cand\.primitive_index, cand\.barycentrics\)\) \{ rayQueryConfirmIntersection\(&rq\); \} \}/g) || []).length
+        + (V.match(/else if \(rt_alpha_ok\(cand\.instance_custom_data, cand\.primitive_index, cand\.barycentrics\)\) \{ rayQueryConfirmIntersection\(&rq\); \}/g) || []).length) < 7 || /rayQueryProceed\(&rq\);/.test(V)) problems.push('a ray query no longer cuts the alpha-masked leaves (or a masked caster sends the scene back to the atlas)');
     // Every module holding the lighting holds the ray core (or its stub).
     if (!/fn scene_wgsl\(rt: bool\) -> String \{ format!\("\{\}\{CAM_WGSL\}\{SHADER_HEAD\}\{LIGHTS_WGSL\}\{\}\{\}\{CLUSTER_WGSL\}\{SHADER_TAIL\}", rt_prefix\(rt\), rt_core\(rt\), if rt \{ SUN_WGSL \} else \{ SUN_STUB_WGSL \}\) \}/.test(V) || !/fn volume_wgsl\(rt: bool\)/.test(V)) problems.push('a module holding the lighting no longer holds the ray core');
     return problems.length ? problems.join('; ') : null;

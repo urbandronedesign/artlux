@@ -12,6 +12,7 @@
 //   shadow (T3; needs --assets: the P3 sky HDRI, its sun turned to +X): an opaque block and an amber glass block on the
 //          floor, seen from above — the glass's shadow lighter than the opaque one's, darker than the open floor, and
 //          AMBER (tinted light through, not a hole and not a solid shadow).
+//   photo (T4): the ball with Refine when still — the path tracer refracts through it: the board reversed again.
 //
 //   node scripts/test-engine-transmission.cjs --packaged <ArtLux.exe> [--assets <dir>] [--only a,b]
 
@@ -181,6 +182,10 @@ const VARIANTS = {
   ball: { models: () => { const f = path.join(WORK, 'ball.gltf'); const [m, u] = glass(0, 1); meshGltf(f, sphere(0.5), m, u);
     return [...boardModels(false), { id: 'ball', name: 'Ball', kind: 'mesh', path: f, position: at([0, 1, 0]), rotation: R0, scale: 1, visible: true }]; },
     pts: { left: [-0.25, 1, 0.43], right: [0.25, 1, 0.43] } },
+  // T4: the same ball in PHOTO mode (Refine when still): the path tracer refracts through it too.
+  photo: { photo: true, models: () => { const f = path.join(WORK, 'ball.gltf'); const [m, u] = glass(0, 1); meshGltf(f, sphere(0.5), m, u);
+    return [...boardModels(false), { id: 'ball', name: 'Ball', kind: 'mesh', path: f, position: at([0, 1, 0]), rotation: R0, scale: 1, visible: true }]; },
+    pts: { left: [-0.25, 1, 0.43], right: [0.25, 1, 0.43] } },
   pane: { models: () => { const f = path.join(WORK, 'pane.gltf'); const [m, u] = glass(0, 0); meshGltf(f, box([1.2, 1.0, 0.01]), m, u);
     return [...boardModels(false), { id: 'pane', name: 'Pane', kind: 'mesh', path: f, position: at([0, 1, 0.4]), rotation: R0, scale: 1, visible: true }]; },
     pts: { left: [-0.25, 1, 0.4], right: [0.25, 1, 0.4], el: [-0.03, 1, 0.4], er: [0.03, 1, 0.4] } },
@@ -214,7 +219,7 @@ async function run(tag) {
     version: '1.2', timestamp: '2026-01-01T00:00:00.000Z', surfaces: [], fixtures: [], controllers: [],
     globalBrightness: 1, groups: [], scenes: [], cueBanks: [],
     scene3D: { models, lightIntensity: 1, environment: true, exposure: 1, gridVisible: false, reflectiveFloor: false, trackingViz: false, augmentaViz: false, trackingSmoothing: 0.6, trackingPredictMs: 50, hazeDensity: 0, glowStrength: 0, render: { bloomStrength: 0 },
-      ...(v.env ? { environmentMap: v.env() } : {}) },
+      refineStill: !!v.photo, ...(v.env ? { environmentMap: v.env() } : {}) },
     timeline: { layers: [], clips: [], duration: 60, fps: 30, markers: [], inPoint: null, outPoint: null, loop: false, trackingTakes: [], lightingTakes: [], lightingSequences: [] },
     schedule: [], assets: [], projectorOutputs: [], projectorFpsCap: 0, projectorBrightness: 1,
   }, null, 2));
@@ -248,7 +253,7 @@ async function run(tag) {
     // The HDRI: its atlas, then (P5) its sun lifted out as a light — the engine's lines say so.
     if (v.env) for (let i = 0; i < 160 && !/bright part is lit as lights/.test(fs.readFileSync(logf, 'utf8')); i++) await sleep(500);
     await sleep(1000); await cam();
-    await sleep(6000);
+    await sleep(v.photo ? 16000 : 6000);
     const f = path.join(WORK, `tm-${tag}.png`);
     let img = null;
     for (let i = 0; i < 10; i++) {
@@ -288,6 +293,7 @@ async function run(tag) {
   const rb = (c) => c[0] - c[2];   // red minus blue: > 0 red, < 0 blue
   if (have('none')) note(rb(r.none.left) > 40 && rb(r.none.right) < -40, 'the board alone: red on the left, blue on the right', `left ${fmt(r.none.left)}, right ${fmt(r.none.right)}`);
   if (have('ball')) note(rb(r.ball.left) < -20 && rb(r.ball.right) > 20, 'a glass ball is a lens: the board behind it seen REVERSED (refracted in, and out at its real far side)', `left ${fmt(r.ball.left)}, right ${fmt(r.ball.right)}`);
+  if (have('photo')) note(rb(r.photo.left) < -20 && rb(r.photo.right) > 20, 'photo mode (Refine when still) refracts through the ball too (T4)', `left ${fmt(r.photo.left)}, right ${fmt(r.photo.right)}`);
   if (have('pane')) note(rb(r.pane.left) > 30 && rb(r.pane.right) < -30, 'a thin-walled pane: the board straight through, unbent', `left ${fmt(r.pane.left)}, right ${fmt(r.pane.right)}`);
   if (have('pane', 'rough')) {
     const sharp = rb(r.pane.el) - rb(r.pane.er), soft = rb(r.rough.el) - rb(r.rough.er);

@@ -2061,14 +2061,16 @@ fn pt_sky(d: vec3<f32>, rough: f32) -> vec3<f32> {
   return env_sample(d, rough) * lights.env.x + (vec3<f32>(0.04) + hemi) * 0.31830988;
 }
 fn pt_lum(c: vec3<f32>) -> f32 { return dot(c, vec3<f32>(0.2126, 0.7152, 0.0722)); }
-fn pt_path(w0: vec3<f32>, s0: Surf, c: u32, cnt: u32, px: vec2<f32>) -> vec3<f32> {
+fn pt_path(w0: vec3<f32>, s0: Surf, tm0: vec4<f32>, c: u32, cnt: u32, px: vec2<f32>) -> vec3<f32> {
   var l = vec3<f32>(0.0);
   var thr = vec3<f32>(1.0);
   var p = w0;
   var s = s0;
   let nb = u32(lights.pt.y);
-  // At function scope: declared in the loop, naga's HLSL writer cannot name its type (a panic — shader_tests).
-  var rq: ray_query;
+  // T4: the vertex's transmission (Mat.tm: transmission, ior, thickness) and whether the path is LEAVING glass there
+  // (the hit's face turned away from it — inside the volume).
+  var tm = tm0;
+  var lv = false;
   for (var b = 0u; b <= nb; b = b + 1u) {
     g_px = px + vec2<f32>(f32(b) * 4099.0, f32(b) * 2311.0);
     let dist = length(cam.eye.xyz - p);
@@ -2082,48 +2084,72 @@ fn pt_path(w0: vec3<f32>, s0: Surf, c: u32, cnt: u32, px: vec2<f32>) -> vec3<f32
     // The next direction.
     let fab = dfg(s.rough, clamp(dot(s.n, s.v), 0.0, 1.0));
     let spec_w = mix(vec3<f32>(g_f0), s.base, s.metal) * fab.x + vec3<f32>(fab.y);
-    let ps = clamp(pt_lum(spec_w) / max(pt_lum(spec_w) + pt_lum(diff_w), 1e-4), 0.05, 0.95);
+    // T4: real glass's third lobe — the transmitted share (fs_light's trw). Without it the lobes are drawn as before.
+    let trw = s.base * ((1.0 - s.metal) * (1.0 - g_kd) * max(1.0 - (g_f0 * fab.x + fab.y), 0.0));
+    let lt = pt_lum(trw);
+    var ps = clamp(pt_lum(spec_w) / max(pt_lum(spec_w) + pt_lum(diff_w), 1e-4), 0.05, 0.95);
+    var pt = 0.0;
+    if (lt > 0.0) {
+      ps = clamp(pt_lum(spec_w) / max(pt_lum(spec_w) + pt_lum(diff_w) + lt, 1e-4), 0.05, 0.9);
+      pt = (1.0 - ps) * lt / max(lt + pt_lum(diff_w), 1e-4);
+    }
     let xi = rand2(g_px, 0x6a09e667u);
     let xs = rand2(g_px, 0xbb67ae85u);
     let spec = xi.x < ps;
+    let trans = !spec && xi.x < ps + pt;
+    var through = false;
     var d: vec3<f32>;
     if (spec) {
       d = ggx_vndf(s, xs);
       if (dot(d, s.n) <= 0.0) { break; }
       thr = thr * spec_w / ps;
+    } else if (trans) {
+      // Into (or out of) the glass: bent by the ior through a GGX microfacet; total internal reflection turns it back; a
+      // thin sheet lets it straight on (its reflection lobe mirrored through the surface) — rt_refract's rules.
+      if (tm.z <= 0.0) { let r = ggx_vndf(s, xs); d = normalize(r - 2.0 * dot(r, s.n) * s.n); through = true; }
+      else {
+        let hx = ggx_h(s, xs);
+        d = refract(-s.v, hx, select(1.0 / max(tm.y, 1.0), max(tm.y, 1.0), lv));
+        through = dot(d, d) > 1e-6;
+        if (!through) { d = reflect(-s.v, hx); }
+      }
+      thr = thr * trw / pt;
     } else {
       let u = normalize(cross(s.n, select(vec3<f32>(1.0, 0.0, 0.0), vec3<f32>(0.0, 1.0, 0.0), abs(s.n.x) > 0.9)));
       let v = cross(s.n, u);
       let rr = sqrt(xs.x);
       let ph = 6.2831853 * xs.y;
       d = normalize(u * (rr * cos(ph)) + v * (rr * sin(ph)) + s.n * sqrt(max(1.0 - xs.x, 0.0)));
-      thr = thr * diff_w / (1.0 - ps);
+      thr = thr * diff_w / (1.0 - ps - pt);
     }
-    let o = p + s.n * (0.01 + 0.002 * dist);
-    rayQueryInitialize(&rq, tlas, RayDesc(0u, 2u, 0.001, BOUNCE_MAX, o, d));
-    while (rayQueryProceed(&rq)) { let cand = rayQueryGetCandidateIntersection(&rq); if (rt_alpha_ok(cand.instance_custom_data, cand.primitive_index, cand.barycentrics)) { rayQueryConfirmIntersection(&rq); } }
-    let h = rayQueryGetCommittedIntersection(&rq);
-    // A mirrored ray crosses the haze: the beams' light along it, and what lies behind dimmed (the reflections' rule).
-    if (spec) {
-      let miss = h.kind == RAY_QUERY_INTERSECTION_NONE;
+    // A ray THROUGH glass leaves from its far side; every other from the side it arrived on.
+    let o = p + s.n * (select(1.0, -1.0, through) * (0.01 + 0.002 * dist));
+    // T4: a query of its own per trace (trace_seen) — ONE query re-initialised round this loop kept answering its first
+    // trace in the HLSL naga writes (found in rt_refract: a glass ball went grey), so every bounce past the first met the
+    // first bounce's surface again.
+    let h = trace_seen(o, d);
+    // A mirrored (or refracted) ray crosses the haze: the beams' light along it, and what lies behind dimmed.
+    let mirror = spec || trans;
+    if (mirror) {
+      let miss = !h.hit;
       let hz = ray_haze(o, d, select(h.t, 1e9, miss));
       l = l + thr * hz.rgb;
       if (!miss) { thr = thr * hz.w; }   // the room (a miss) is not dimmed — the reflections' rule
     }
     // P4: a mirrored ray that leaves sees the backdrop where it meets it (the dome's wall, Grounded); the rest the room.
-    if (h.kind == RAY_QUERY_INTERSECTION_NONE) { l = l + thr * pt_sky(select(d, bd_dir(o, d), spec), select(1.0, s.rough, spec)); break; }
-    let rec = rt_inst[h.instance_custom_data];
+    if (!h.hit) { l = l + thr * pt_sky(select(d, bd_dir(o, d), mirror), select(1.0, s.rough, mirror)); break; }
+    let rec = rt_inst[h.ci];
     let kind = rec.off.z;
-    if (kind == 3u) { l = l + thr * hit_unlit(rec, h.primitive_index, h.barycentrics); break; }   // an unlit mesh: as shown
+    if (kind == 3u) { l = l + thr * hit_unlit(rec, h.prim, h.b); break; }   // an unlit mesh: as shown
     if (kind != 0u) {
       // A picture (its light at the hit: by its UVs, or its average when projected); a SCREEN only by a specular ray.
-      if (kind == 4u && !spec) { break; }
-      if (!spec && lights.fl.x < 0.5) { break; }   // the screens do not light the room (Rendering): seen in a mirror only
+      if (kind == 4u && !mirror) { break; }
+      if (!mirror && lights.fl.x < 0.5) { break; }   // the screens do not light the room (Rendering): seen in a mirror only
       var e = rec.alb.rgb;
       if (rec.off.w > 0u) {
         var uv = vec2<f32>(0.5);
         var lod = f32(textureNumLevels(emit_tex) - 1u);
-        if (kind != 2u && rec.off.x != 0xffffffffu) { uv = hit_uv(rec, h.primitive_index, h.barycentrics); lod = 0.0; }
+        if (kind != 2u && rec.off.x != 0xffffffffu) { uv = hit_uv(rec, h.prim, h.b); lod = 0.0; }
         e = e * textureSampleLevel(emit_tex, emit_samp, uv, i32(rec.off.w - 1u), lod).rgb;
       }
       l = l + thr * e;
@@ -2131,10 +2157,19 @@ fn pt_path(w0: vec3<f32>, s0: Surf, c: u32, cnt: u32, px: vec2<f32>) -> vec3<f32
     }
     // A lit surface: its maps at the hit (P2 — hit_mat; the average colour and factors without a material), and its own
     // light (emission) seen along the path.
-    let hm = hit_mat(rec, h.primitive_index, h.barycentrics, o, d, h.object_to_world, h.world_to_object);
+    let hm = hit_mat(rec, h.prim, h.b, o, d, h.o2w, h.w2o);
+    // T4: real glass met from inside (its face turned away from the ray) — Beer's law over the stretch just crossed.
+    lv = false;
+    if (hm.tm.x > 0.0 && rec.ext.x != 0u && rec.ext.x != GROUND_REC && rec.off.x != 0xffffffffu) {
+      lv = dot(hit_n_out(rec, h.prim, h.b, h.w2o), d) > 0.0;
+      let mtm = rt_mat[rec.ext.x - 1u].tm;
+      let mta = rt_mat[rec.ext.x - 1u].ta;
+      if (lv && mtm.w > 0.0) { thr = thr * pow(max(mta.rgb, vec3<f32>(1e-4)), vec3<f32>(h.t / mtm.w)); }
+    }
     l = l + thr * hm.emis;
     p = o + d * h.t;
     s = hm.s;
+    tm = hm.tm;
     set_tm(hm.tm);   // T1: the vertex's own F0 and diffuse
     // Russian roulette past the second bounce: a dim path ends early, a kept one is weighted up.
     if (b >= 1u) {
@@ -2164,7 +2199,7 @@ fn pt_path(w0: vec3<f32>, s0: Surf, c: u32, cnt: u32, px: vec2<f32>) -> vec3<f32
     let tmv = textureLoad(gb3, px, 0);
     // R2-3: lights.pt.z paths a pixel this pass (the engine sizes it to the frame time) — each its own random numbers.
     var sum = vec3<f32>(0.0);
-    for (var k = 0u; k < nk; k = k + 1u) { set_tm(tmv); sum = sum + pt_path(w, s, c, ccount[c], pos.xy + vec2<f32>(f32(k) * 8191.0, f32(k) * 5813.0)); }
+    for (var k = 0u; k < nk; k = k + 1u) { set_tm(tmv); sum = sum + pt_path(w, s, tmv, c, ccount[c], pos.xy + vec2<f32>(f32(k) * 8191.0, f32(k) * 5813.0)); }
     col = e.rgb * f32(nk) + sum;
   } else { col = bd_pixel(pos.xy, dd, col) * f32(nk); }
   // The running sum (the sample count in .w): the first sample of a still view starts it again.
@@ -2527,9 +2562,16 @@ fn seen_at(o: vec3<f32>, d: vec3<f32>, t: f32, ci: u32, prim: u32, bary: vec2<f3
   g_gnd = false;
   g_occ = occ0;
   let lit_hit = bounce_light(p, hm.s);
+  // T4: real glass seen in a reflection — its transmitted share × the room straight through it (one level: seen_at cannot
+  // trace on through rt_refract, which calls it), so a mirror shows the glass clear, not an empty specular shell.
+  var thru = vec3<f32>(0.0);
+  if (hm.tm.x > 0.0) {
+    let fab = dfg(hm.s.rough, clamp(dot(hm.s.n, hm.s.v), 0.0, 1.0));
+    thru = hm.s.base * ((1.0 - hm.s.metal) * clamp(hm.tm.x, 0.0, 1.0) * max(1.0 - (g_f0 * fab.x + fab.y), 0.0)) * seen_room(p, d, rough);
+  }
   g_f0 = f00;
   g_kd = kd0;
-  return haze_over(env_hit + lit_hit + hm.emis, o, d, t);
+  return haze_over(env_hit + lit_hit + thru + hm.emis, o, d, t);
 }
 // T2 (plans/engine-t-transmission.md) — REAL GLASS (KHR_materials_transmission / _ior / _volume), traced. What a
 // transmissive pixel sees through itself (`tm` its GB3: transmission, ior, thickness — 0 thin-walled): the ray refracted
