@@ -14,6 +14,7 @@ import { Tooltip } from '../../components/ui/Tooltip';
 import { help } from '../../services/helpBus';
 import { Button, NumberField } from '../../components/ui';
 import { VectorField } from '../../components/ui/VectorField';
+import { ScanTools } from './scanTools';
 import { NumInput } from '../../components/ui/NumberField';
 import * as layout from '../../services/fixtureLayout';
 import { isLight } from '../../services/fixtureKind';
@@ -404,6 +405,8 @@ export const ModelTransformPanel: React.FC = () => {
   return (
     <>
       <div className="text-micro font-bold uppercase tracking-wider text-fg-3 truncate">{m.name}</div>
+      {/* G1-3: a scanned venue's own tools — level, crop, scale, align (scanTools.tsx). */}
+      {isSplatModel(m) && <ScanTools model={m} />}
       {/* Timeline-layer texture: planes display it; meshes get it UV-mapped onto their GLB. This reads
           the BOUND timeline, not the global one — a model shows what the engine is PLAYING, which while
           authoring a scene is that scene's own document. */}

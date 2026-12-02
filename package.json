@@ -126,6 +126,7 @@
     "test:engine-transmission": "node scripts/test-engine-transmission.cjs",
     "test:engine-splats": "node scripts/test-engine-splats.cjs",
     "test:splat-collect": "node scripts/test-splat-collect.cjs",
+    "test:splat-place": "node scripts/test-splat-place.cjs",
     "test:engine-dlss": "node scripts/test-engine-dlss.cjs",
     "test:engine-beam-shape": "node scripts/test-engine-beam-shape.cjs",
     "gen:gobos": "node scripts/gen-gobos.cjs",

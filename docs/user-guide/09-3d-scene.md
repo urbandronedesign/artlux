@@ -664,6 +664,21 @@ against the venue itself rather than a model of it.
 - **It lands as the scan was made:** at the world origin, in its own metres, upright the way SuperSplat shows
   it. Move, turn and scale it with the gizmo, as any model. A venue model and screens can sit inside it: what
   is in front hides what is behind, both ways.
+- **Put it in place from its card.** Select the scan; its card in the inspector has four tools, each one undo step:
+  - **Level to floor** finds the flat part the scan stands on and turns it level, at height 0. If the scan has no
+    clear floor, it says so — turn it with the gizmo instead.
+  - **Crop to a box** hides what is outside a box: the stray specks far away, the sky, the car park. **Fit** puts
+    the box round the bulk of the scan; type its corners to tighten it. The box shows while the scan is selected.
+    What is cropped is not drawn at all, so it costs nothing.
+  - **Scale by two points**: click two points on the scan whose real distance you know — the two ends of the stage,
+    a door's width — then type that distance and **Apply**.
+  - **Align to venue** fits the scan onto a venue model you already placed: click a point on the scan, then the
+    same point on the model, three times — corners are best, spread wide, not in a line — and **Apply**. It moves,
+    turns and scales the scan to match, and says how close the points now land. Click more pairs before Apply to
+    average out a loose click; **Cancel** stops.
+
+  The tools work on the editor's 3D view — use the card in the editor window, not in a panel moved to its own
+  window.
 - **For now it shows the light it was scanned in.** The stage lights do not light it yet, it casts no shadows,
   and projector calibration does not use it — calibrate on a venue model as before.
 - **The project carries it.** Collect Assets copies the scan with the show — the whole folder for an XGRIDS

@@ -897,6 +897,9 @@ export interface SceneModel {
   // .spz, .sog, a KHR splat .glb, an XGRIDS meta.lcc / .lcc2 …); the 3D view draws its cache (main/splatCache.ts).
   // Ask isMeshModel() / isSplatModel(), never `kind !== 'plane'`: that once meant "a mesh" and a splat is not one.
   kind?: 'mesh' | 'plane' | 'splat';  // default 'mesh' (back-compat)
+  // G1-3: a splat capture's own settings. `crop`: a box in the capture's OWN coordinates (before the model transform) —
+  // splats outside are not drawn (a scan's floaters and sky); `on` false keeps the box without applying it.
+  splat?: { crop?: { on: boolean; min: [number, number, number]; max: [number, number, number] } };
   path: string;                       // GLB/glTF file path (mesh), the capture (splat); '' for planes
   layerId?: string;                   // plane: which timeline track to show
   // Texture this model with a SURFACE's live picture instead of a timeline layer — whatever that

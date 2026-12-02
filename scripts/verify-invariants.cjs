@@ -10322,7 +10322,7 @@ check(
     if (!/let rank = loc\[d \* 128u \+ t\] - loc\[d \* 128u\] \+ seen\[d\];/.test(S)) problems.push('the splat sort’s scatter is no longer stable (ranked in key order)');
     // G1-2: per splat MODEL — each projected through its own matrix and sorted, after the lighting and before the
     // forward pass opens (the compute cannot run inside it).
-    const proj = /t\.mark\(&mut enc, "gpu\.light"\); \}[\s\S]{0,2600}?for id in &splat_order \{\s*let \(_, sg, _, _\) = &splat_scene\[id\];\s*sg\.set_camera\(&gpu\.queue, &view_m, &pj, &splat_mat\(id\), rsize\.0, rsize\.1\);\s*sg\.project\(&mut enc\);\s*sg\.sort\(&mut enc\);/.exec(V);
+    const proj = /t\.mark\(&mut enc, "gpu\.light"\); \}[\s\S]{0,2600}?for id in &splat_order \{\s*let \(_, sg, _, _\) = &splat_scene\[id\];\s*sg\.set_camera\(&gpu\.queue, &view_m, &pj, &splat_mat\(id\), splat_crop\(id\), rsize\.0, rsize\.1\);\s*sg\.project\(&mut enc\);\s*sg\.sort\(&mut enc\);/.exec(V);
     if (!proj || V.indexOf('label: Some("view3d forward")', proj.index) < proj.index + proj[0].length) problems.push('the splats are no longer projected (each by its model matrix) and sorted after the lighting, before the forward pass');
     if (!/for id in &splat_order \{ let \(_, sg, pipe, _\) = &splat_scene\[id\]; sg\.draw\(&mut pass, pipe\); \}\s*pass\.set_bind_group\(0, &cam_bind, &\[\]\);\s*draw_glass\(/.test(V)) problems.push('the splats are no longer drawn in the forward pass before the glass');
     if (!/let am = mat3x3<f32>\(u\.model\[0\]\.xyz, u\.model\[1\]\.xyz, u\.model\[2\]\.xyz\);\s*let v = w \* \(am \* sg \* transpose\(am\)\) \* transpose\(w\);/.test(S)) problems.push('a splat model’s covariance no longer turns and scales with its matrix');

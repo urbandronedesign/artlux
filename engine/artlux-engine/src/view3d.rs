@@ -42,7 +42,9 @@ pub struct Model { pub id: String, pub kind: ModelKind, pub matrix: [f32; 16], p
 /// capture at import) under `matrix` (the editor's model transform; the cache is in the capture's own ArtLux axes, not
 /// recentred). Kept OUT of `models` on purpose: every mesh path (picking, shadows, rays, projector depth, calibration)
 /// walks `models`, and a splat must reach none of them until its own step (G4–G6) gives it a meaning there.
-pub struct SplatModel { pub id: String, pub path: String, pub matrix: [f32; 16] }
+pub struct SplatModel { pub id: String, pub path: String, pub matrix: [f32; 16],
+    /// G1-3: the CROP box (min, max) in the capture's own coordinates — splats outside are not drawn (floaters, sky).
+    pub crop: Option<([f32; 3], [f32; 3])> }
 /// One pixel fixture: its LED world positions, in the same order as its texels in the composed buffer.
 pub struct LedFix { pub id: String, pub pos: Vec<f32> }
 pub struct Scene { pub models: Vec<Model>, pub splats: Vec<SplatModel>, pub leds: Vec<LedFix>, pub lights: Vec<LightFix>, pub lines: Vec<f32>, pub look: BeamLook, pub grid: GridLook,
@@ -290,7 +292,9 @@ impl Scene {
         let quad = v["layout"].as_str() == Some("quad");
         // G1-2: the splat models (kind "splat"), parsed apart from the meshes — see SplatModel.
         let splats = v["models"].as_array().into_iter().flatten().filter(|m| m["kind"] == "splat").filter_map(|m| Some(SplatModel {
-            id: m["id"].as_str()?.to_string(), path: m["path"].as_str().filter(|p| !p.is_empty())?.to_string(), matrix: m16(&m["matrix"]) })).collect();
+            id: m["id"].as_str()?.to_string(), path: m["path"].as_str().filter(|p| !p.is_empty())?.to_string(), matrix: m16(&m["matrix"]),
+            crop: (|| { let v3 = |a: &serde_json::Value| -> Option<[f32; 3]> { let a = a.as_array()?; Some([a.first()?.as_f64()? as f32, a.get(1)?.as_f64()? as f32, a.get(2)?.as_f64()? as f32]) };
+                Some((v3(&m["crop"]["min"])?, v3(&m["crop"]["max"])?)) })() })).collect();
         Scene { models, splats, leds, lights, lines, look, grid, gizmo, selected_model, quad }
     }
 }
@@ -6023,6 +6027,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                 // its own matrix, the models drawn FAR FIRST by their centres (each is sorted within itself; two that
                 // interleave in depth blend in model order until G3 sorts them as one).
                 let splat_mat = |id: &str| scene.as_ref().and_then(|sc| sc.splats.iter().find(|m| m.id == id)).map_or(IDENT, |m| m.matrix);
+                let splat_crop = |id: &str| scene.as_ref().and_then(|sc| sc.splats.iter().find(|m| m.id == id)).and_then(|m| m.crop);
                 let splat_order: Vec<String> = {
                     let mut v: Vec<(String, f32)> = splat_scene.iter().map(|(id, (_, _, _, c))| {
                         let mm = splat_mat(id);
@@ -6036,7 +6041,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                     let pj = jitter_px.map_or(proj_m, |j| crate::motion::jittered(&proj_m, j, rsize.0, rsize.1));
                     for id in &splat_order {
                         let (_, sg, _, _) = &splat_scene[id];
-                        sg.set_camera(&gpu.queue, &view_m, &pj, &splat_mat(id), rsize.0, rsize.1);
+                        sg.set_camera(&gpu.queue, &view_m, &pj, &splat_mat(id), splat_crop(id), rsize.0, rsize.1);
                         sg.project(&mut enc);
                         sg.sort(&mut enc);
                     }

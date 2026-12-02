@@ -112,7 +112,8 @@ function buildScene(scene: THREE.Scene, fixtures: Fixture[], beams: EngineBeams)
     // G1-2: a Gaussian-splat capture (SplatObject) — its cache, placed by the group's world matrix (the engine draws the
     // splats; the editor shows their point preview). Absent until main has made the cache.
     if (typeof o.userData.engineSplat === 'string' && o.userData.engineSplat) {
-      models.push({ id: o.userData.modelId, kind: 'splat', path: o.userData.engineSplat, matrix: o.matrixWorld.elements.map(r4) });
+      models.push({ id: o.userData.modelId, kind: 'splat', path: o.userData.engineSplat, matrix: o.matrixWorld.elements.map(r4),
+        ...(o.userData.engineSplatCrop ? { crop: o.userData.engineSplatCrop } : {}) });
       return;
     }
     const plane = o.userData.enginePlane as { surfaceId: string | null } | undefined;

@@ -15,6 +15,7 @@ import { makeProjectedMaterial, usesProjectedUv, usesProjectedOcclusion, DEFAULT
 import { registerDepthCaster, unregisterDepthCaster, setDepthRequest } from './projectorDepth';
 import { registerVenueMesh, unregisterVenueMesh, calibSession } from '@artlux/plugin-calibration/playback';
 import { useModelDragTarget } from './ObjectDrag';
+import { pointPick } from '../../services/pointPick';
 
 const DEG = Math.PI / 180;
 
@@ -312,6 +313,8 @@ export const ModelObject: React.FC<Props> = ({ model, url, selected, mode, onSel
       <primitive
         object={group}
         onClick={(e: any) => {
+          // G1-3: a scan's "align to the venue" asking for the venue's point takes the click (pointPick.ts).
+          if (pointPick.take(e, model.id, 'mesh', (w) => { const v = group.worldToLocal(new THREE.Vector3(...w)); return [v.x, v.y, v.z]; })) return;
           // Yield to a fixture under the same pointer — see pickPriority.ts. NOT while calibrating:
           // a pose pick wants the point on the MESH, which is the whole purpose of that mode.
           if (!calibPickMode && ledUnderPointer(e)) return;

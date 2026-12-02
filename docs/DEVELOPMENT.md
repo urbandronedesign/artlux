@@ -285,6 +285,11 @@ the editor shows its point preview (`SplatObject.tsx` — octahedra: WebGPU draw
 hands the cache + the group's world matrix to the engine (`Scene.splats`, never `Scene.models`). Ask `isMeshModel()` for
 "a venue mesh" — `kind !== 'plane'` no longer means it (guarded). Collect copies a multi-file capture's folder
 (`splatFiles.ts`; `node scripts/test-splat-collect.cjs`).
+Placing a scan (G1-3): the Scan card (`contexts/panels/scanTools.tsx`) — level to floor, crop, scale by two points,
+align to the venue — runs pure maths (`services/splatPlace.ts`: RANSAC floor + least-squares refit, Horn/Umeyama
+similarity, three's Euler XYZ; `node scripts/test-splat-place.cjs`) on the preview points SplatObject publishes, and
+takes clicks through `services/pointPick.ts` (a scan's or a venue model's click is a pick while a tool asks).
+`SceneModel.splat.crop` (the scan's own coordinates) is culled in the engine's projection and in the preview.
 
 **The editor's film preview from the engine** (engine `preview.rs`, main `enginePreview.ts`, the SDK's
 `createEnginePreviews` used by `plugins/hap` and `plugins/mp4`; protocol in preview.rs): while the engine owns the wire (or

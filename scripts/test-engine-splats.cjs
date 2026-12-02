@@ -139,6 +139,13 @@ const patchOf = (x0, x1, y0, y1, z, step, c) => {
   for (let x = x0; x <= x1 + 1e-6; x += step) for (let y = y0; y <= y1 + 1e-6; y += step) out.push({ p: [x, y, z], s: [step * 0.7, step * 0.7, step * 0.05], c, a: 0.95 });
   return out;
 };
+/** A flat patch on the FLOOR: identity rotation, thin along Y by its SCALE (a half turn about Z — the PLY-space write —
+ *  keeps a Y-thin splat Y-thin). */
+const patchOfFloor = (x0, x1, z0, z1, y, step, c) => {
+  const out = [];
+  for (let x = x0; x <= x1 + 1e-6; x += step) for (let z = z0; z <= z1 + 1e-6; z += step) out.push({ p: [x, y, z], s: [step * 0.7, step * 0.05, step * 0.7], c, a: 0.95 });
+  return out;
+};
 const SPLATS = path.join(WORK, 'scene.splat');
 const VARIANTS = {
   splats: { splat: true, pts: { wall: [-1.0, 1.4, -2], box: [0.8, 1.15, -0.95], green: [0.4, 1.0, -0.5], greenWall: [-0.6, 1.0, -1.5] } },
@@ -147,11 +154,18 @@ const VARIANTS = {
   // engine draws it through the model's matrix. `moved`: the model raised 0.6 m — the wall's foot moves with it.
   model: { splat: false, scan: { position: at([0, 0, 0]) }, pts: { wall: [-1.0, 1.4, -2], box: [0.8, 1.15, -0.95], green: [0.4, 1.0, -0.5], greenWall: [-0.6, 1.0, -1.5], foot: [-1.0, 0.4, -2], above: [-1.0, 2.2, -2] } },
   moved: { splat: false, scan: { position: at([0, 0.6, 0]) }, pts: { foot: [-1.0, 0.4, -2], above: [-1.0, 2.2, -2] } },
+  // G1-3: CROPPED in the project to the scan's left half (its own coordinates) — the wall's right half is gone in the
+  // engine window, its left half stays.
+  crop: { splat: false, scan: { position: at([0, 0, 0]), crop: { on: true, min: [-2, -1, -3], max: [0, 3, 1] } }, pts: { left: [-1.0, 1.4, -2], right: [1.2, 1.5, -2] } },
+  // G1-3: TILTED 20° about X in the project, then levelled by the Scan card's "Level to floor" (the button itself, on
+  // the scan's preview) — the wall stands again as in `model`.
+  level: { splat: false, scan: { position: at([0, 0, 0]), rotation: { x: 20, y: 0, z: 0 } }, level: true, pts: { wall: [-1.0, 1.4, -2], foot: [-1.0, 0.4, -2], above: [-1.0, 2.2, -2] } },
 };
 for (const v of Object.values(VARIANTS)) v.models = () => {
   const f = path.join(WORK, 'box-blue.gltf'); const [m, u] = unlit([0.05, 0.1, 0.8]); meshGltf(f, box([0.6, 0.6, 0.1]), m, u);
   return [{ id: 'box', name: 'Box', kind: 'mesh', path: f, position: at([0.6, 1, -1]), rotation: R0, scale: 1, visible: true },
-    ...(v.scan ? [{ id: 'scan', name: 'Scan', kind: 'splat', path: SPLATS, origin: 'file', position: v.scan.position, rotation: R0, scale: 1, visible: true }] : [])];
+    ...(v.scan ? [{ id: 'scan', name: 'Scan', kind: 'splat', path: SPLATS, origin: 'file', position: v.scan.position, rotation: v.scan.rotation ?? R0, scale: 1, visible: true,
+      ...(v.scan.crop ? { splat: { crop: v.scan.crop } } : {}) }] : [])];
 };
 
 async function run(tag) {
@@ -202,6 +216,15 @@ async function run(tag) {
       for (let k = 0; k < im.data.length; k += 4) if (im.data[k] > 120 && im.data[k] > 2 * im.data[k + 1] && im.data[k] > 2 * im.data[k + 2]) red++;
       const share = red / (im.width * im.height);
       note(share > 0.002, `${tag}: the editor's 3D view shows the scan (its preview)`, `${(share * 100).toFixed(2)} % of the editor's frame is the scan's red`);
+      if (v.level) {
+        // Select the scan in OBJECTS, then the Scan card's button.
+        await page.evaluate(() => { [...document.querySelectorAll('[role="button"]')].find((x) => (x.textContent || '').trim() === 'Scan')?.click(); });
+        await sleep(800);
+        const pressed = await page.evaluate(() => { const b = [...document.querySelectorAll('button')].find((x) => (x.textContent || '').trim() === 'Level to floor'); b?.click(); return !!b; });
+        await sleep(800);
+        const said = await page.evaluate(() => [...document.querySelectorAll('div')].map((d) => d.textContent || '').find((t) => /^Levelled on a flat part/.test(t)) ?? '');
+        note(pressed && !!said, `${tag}: the Scan card levelled the scan`, said || 'no answer from the card');
+      }
     }
     if (!await page.evaluate(() => { const b = [...document.querySelectorAll('button')].find((x) => /in its own window/.test(x.getAttribute('title') || '') && /^Open/.test(x.getAttribute('title') || '')); b?.click(); return !!b; })) note(false, `${tag}: opened the engine window`);
     await sleep(4000);
@@ -246,11 +269,15 @@ async function run(tag) {
   return out;
 }
 
-const dom = (c) => { const m = Math.max(...c); return m < 40 ? 'dark' : ['red', 'green', 'blue'][c.indexOf(m)]; };
+// A neutral colour (the scan's grey floor) is GREY, not the first channel of a three-way tie.
+const dom = (c) => { const m = Math.max(...c); if (m < 40) return 'dark'; if (m - Math.min(...c) < 25) return 'grey'; return ['red', 'green', 'blue'][c.indexOf(m)]; };
 (async () => {
   fs.rmSync(WORK, { recursive: true, force: true });
   fs.mkdirSync(WORK, { recursive: true });
-  writeSplat(SPLATS, [...patchOf(-1.5, 1.5, 0.2, 1.8, -2, 0.02, [0.8, 0.1, 0.1]), ...patchOf(0.3, 0.5, 0.8, 1.2, -0.5, 0.02, [0.1, 0.8, 0.1]),
+  // G1-3: and a grey FLOOR of splats at y 0 (x −1.5…1.5, z −2…0) for "Level to floor" to find — flat, under everything
+  // the checks sample (the camera looks level from 1 m: nothing sampled is seen through it).
+  writeSplat(SPLATS, [...patchOfFloor(-1.5, 1.5, -2, 0, 0, 0.03, [0.35, 0.35, 0.35]),
+    ...patchOf(-1.5, 1.5, 0.2, 1.8, -2, 0.02, [0.8, 0.1, 0.1]), ...patchOf(0.3, 0.5, 0.8, 1.2, -0.5, 0.02, [0.1, 0.8, 0.1]),
     ...patchOf(-0.8, -0.4, 0.8, 1.2, -1.5, 0.02, [0.1, 0.8, 0.1])]);
   const only = (() => { const i = process.argv.indexOf('--only'); return i > 0 ? process.argv[i + 1].split(',') : Object.keys(VARIANTS); })();
   const r = {};
@@ -263,6 +290,9 @@ const dom = (c) => { const m = Math.max(...c); return m < 40 ? 'dark' : ['red', 
     note(dom(s.greenWall) === 'green', 'nearer splats over farther ones (sorted far to near)', fmt(s.greenWall));
   }
   if (n) note(dom(n.wall) !== 'red', 'without ARTLUX_VIEW3D_SPLAT nothing is drawn', fmt(n.wall));
+  const cr = r.crop, lv = r.level;
+  if (cr) note(dom(cr.left) === 'red' && dom(cr.right) !== 'red', 'a project crop box culls the scan outside it (in the engine)', `left ${fmt(cr.left)}, right ${fmt(cr.right)}`);
+  if (lv) note(dom(lv.wall) === 'red' && dom(lv.foot) === 'red' && dom(lv.above) !== 'red', 'a tilted scan, levelled by the card, stands as it was scanned', `wall ${fmt(lv.wall)}, foot ${fmt(lv.foot)}, above ${fmt(lv.above)}`);
   const mo = r.model, mv = r.moved;
   if (mo) {
     note(dom(mo.wall) === 'red' && dom(mo.box) === 'blue' && dom(mo.green) === 'green' && dom(mo.greenWall) === 'green',

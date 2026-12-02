@@ -19,13 +19,24 @@ import { applyModelTransform } from './venuePlacement';
 import { ledUnderPointer } from './pickPriority';
 import { useModelDragTarget } from './ObjectDrag';
 import type { ModelTransform } from './ModelObject';
+import { pointPick, splatPreviews } from '../../services/pointPick';
 
 const DEG = Math.PI / 180;
 
 /** The preview (x y z f32 + RGBA8 a point) as one InstancedMesh of small octahedra in the points' colours. Their size:
  *  the spacing of points spread over the scan's surfaces — √(area / count), the area that of its ROBUST bounds (2nd–98th
  *  percentile on each axis: a scan's floaters and sky would otherwise make the box, and every point, huge). */
-function previewMesh(b: Uint8Array): THREE.InstancedMesh {
+type Crop = NonNullable<NonNullable<SceneModel['splat']>['crop']>;
+/** The preview's positions (its own coordinates) — what the panel's tools compute from (pointPick.splatPreviews). */
+function previewPositions(b: Uint8Array): Float32Array {
+  const n = Math.floor(b.byteLength / 16);
+  const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  const out = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) out[i * 3 + k] = dv.getFloat32(i * 16 + k * 4, true);
+  return out;
+}
+
+function previewMesh(b: Uint8Array, crop?: Crop): THREE.InstancedMesh {
   const n = Math.floor(b.byteLength / 16);
   const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
   const px = (i: number, k: number) => dv.getFloat32(i * 16 + k * 4, true);
@@ -41,18 +52,24 @@ function previewMesh(b: Uint8Array): THREE.InstancedMesh {
   const geo = new THREE.OctahedronGeometry(1, 0);
   const mat = new THREE.MeshBasicMaterial({ color: 0xffffff });
   const mesh = new THREE.InstancedMesh(geo, mat, Math.max(1, n));
-  mesh.count = n;
   const m = mesh.instanceMatrix.array as Float32Array;
   const colors = new Float32Array(Math.max(1, n) * 3);
   const c = new THREE.Color();
+  // G1-3: the crop as the engine applies it (the capture's own coordinates) — a point outside is not shown.
+  const inside = (i: number) => !crop?.on || [0, 1, 2].every((k) => px(i, k) >= crop.min[k] && px(i, k) <= crop.max[k]);
+  let j = 0;
   for (let i = 0; i < n; i++) {
-    const o = i * 16;
+    if (!inside(i)) continue;
+    const o = j * 16;
     m[o] = r; m[o + 1] = 0; m[o + 2] = 0; m[o + 3] = 0; m[o + 4] = 0; m[o + 5] = r; m[o + 6] = 0; m[o + 7] = 0;
     m[o + 8] = 0; m[o + 9] = 0; m[o + 10] = r; m[o + 11] = 0; m[o + 12] = px(i, 0); m[o + 13] = px(i, 1); m[o + 14] = px(i, 2); m[o + 15] = 1;
     // The preview's colours are display (sRGB) values; three works in linear.
-    c.setRGB(b[o + 12] / 255, b[o + 13] / 255, b[o + 14] / 255, THREE.SRGBColorSpace);
-    colors[i * 3] = c.r; colors[i * 3 + 1] = c.g; colors[i * 3 + 2] = c.b;
+    const bo = i * 16;
+    c.setRGB(b[bo + 12] / 255, b[bo + 13] / 255, b[bo + 14] / 255, THREE.SRGBColorSpace);
+    colors[j * 3] = c.r; colors[j * 3 + 1] = c.g; colors[j * 3 + 2] = c.b;
+    j++;
   }
+  mesh.count = j;
   mesh.instanceColor = new THREE.InstancedBufferAttribute(colors, 3);
   mesh.instanceMatrix.needsUpdate = true;
   mesh.computeBoundingSphere();
@@ -74,6 +91,8 @@ export const SplatObject: React.FC<Props> = ({ model, selected, mode, onSelect, 
   const group = useMemo(() => { const g = new THREE.Group(); g.userData.modelId = model.id; return g; }, [model.id]);
   const controls = useRef<any>(null);
   const [points, setPoints] = useState<THREE.InstancedMesh | null>(null);
+  const [bytes, setBytes] = useState<Uint8Array | null>(null);
+  const crop = model.splat?.crop;
 
   // The cache (built by main now if missing or stale), then its preview: x y z f32 + RGBA8 a point.
   useEffect(() => {
@@ -85,10 +104,29 @@ export const SplatObject: React.FC<Props> = ({ model, selected, mode, onSelect, 
       group.userData.engineSplat = r.cache;
       const b = await window.artlux?.splatPreview?.(r.cache);
       if (!alive || !b) return;
-      setPoints(previewMesh(b));
+      splatPreviews.set(model.id, previewPositions(b));
+      setBytes(b);
     })();
-    return () => { alive = false; };
-  }, [model.path, model.name, group]);
+    return () => { alive = false; splatPreviews.set(model.id, null); };
+  }, [model.path, model.name, model.id, group]);
+  // The preview mesh — rebuilt when the crop changes (≤ 300 000 points: a few ms).
+  const cropKey = crop ? JSON.stringify(crop) : '';
+  useEffect(() => { if (bytes) setPoints(previewMesh(bytes, crop)); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [bytes, cropKey]);
+  // The engine reads the crop with the cache (engineView.tsx).
+  useEffect(() => { group.userData.engineSplatCrop = crop?.on ? { min: crop.min, max: crop.max } : null; }, [group, cropKey, crop]);
+  // The crop box, drawn while the scan is selected and cropped (in the scan's own coordinates: a child of the group).
+  const cropBox = useMemo(() => {
+    if (!crop?.on) return null;
+    const h = new THREE.Box3Helper(new THREE.Box3(new THREE.Vector3(...crop.min), new THREE.Vector3(...crop.max)), new THREE.Color('#f5a524'));
+    h.raycast = () => {};
+    return h;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cropKey]);
+  useEffect(() => {
+    if (!cropBox || !selected) return;
+    group.add(cropBox);
+    return () => { group.remove(cropBox); cropBox.geometry.dispose(); (cropBox.material as THREE.Material).dispose(); };
+  }, [group, cropBox, selected]);
   useEffect(() => () => { if (points) { points.geometry.dispose(); (points.material as THREE.Material).dispose(); points.dispose(); } }, [points]);
   useEffect(() => {
     if (!points) return;
@@ -128,6 +166,8 @@ export const SplatObject: React.FC<Props> = ({ model, selected, mode, onSelect, 
         object={group}
         onClick={(e: any) => {
           // A fixture under the same pointer wins (pickPriority.ts); an orbit is not a click.
+          // G1-3: a tool asking for a point on this scan takes the click (pointPick.ts).
+          if (pointPick.take(e, model.id, 'splat', (w) => { const v = group.worldToLocal(new THREE.Vector3(...w)); return [v.x, v.y, v.z]; })) return;
           if (ledUnderPointer(e) || e.delta > 2) return;
           e.stopPropagation();
           onSelect(model.id);

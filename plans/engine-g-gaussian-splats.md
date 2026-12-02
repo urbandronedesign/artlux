@@ -298,6 +298,20 @@ usable feature: a real venue, any size, as captured, with our beams and haze in 
 > default view once and failed 6 checks); test:splat-collect. Guide ch. 9 "Bring in a scanned venue". Next: **G1-3**
 > (level to floor, crop, scale by two points, 3-point align).
 
+> ✅ **G1-3 done (2026-12-02) — placing a scan; G1 DONE.** The Scan card (`scanTools.tsx`), each tool one undo step:
+> **Level to floor** (`splatPlace.findFloor`: RANSAC over the preview, each trial scored by inliers × how one-sided the scan
+> is about it × how near "up" it faces — what tells the floor from a wall and from the ceiling — then a least-squares
+> refit), **Crop to a box** (`SceneModel.splat.crop`, the scan's own coordinates; culled in the engine's projection before
+> the sort, and in the preview; Fit = the 1st–99th percentile bounds + 5 %), **Scale by two points**, **Align to venue**
+> (3+ pairs, scan → venue model: Horn's quaternion rotation + Umeyama's scale, the residual shown). Picks go through
+> `services/pointPick.ts` (a scan's or a mesh's click is the answer while a tool asks). The tools need the editor's 3D
+> view: in a panel moved to its own window the card says so (and the panel-window bundle guard kept 3D code out of it —
+> it caught pointPick's first home under Simulator3D). **Proof:** test:splat-place (a room turned upright / tilted 25° /
+> at random: floor within 0.16°, levelled within 7 mm; three pairs exact, mm click noise 1.1 mm rms; Euler = three's);
+> test:engine-splats `crop` (the right half gone in the engine) and `level` (tilted 20°, the card's own button, the wall
+> stands again). Guide ch. 9. Not done: a dragged crop gizmo (typed corners + Fit for now), a sphere crop.
+> **Next: G2** (the Captured look done properly: Shaded too, opacity-sized quads to cut the fill, display-space blending).
+
 ## 6. Later, separate decisions
 
 - **Network streaming:** the cache's chunks fetched by HTTP range from a URL (Spark `.rad`, Streamed SOG, 3D Tiles
