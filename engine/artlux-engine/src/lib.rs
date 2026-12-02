@@ -74,6 +74,8 @@ pub mod preview;
 pub mod rt;
 // G0 (plans/engine-g-gaussian-splats.md): Gaussian splats — reader, GPU projection + radix sort + draw, the bench.
 pub mod splat;
+// G1: every splat format read into one form in ArtLux axes; the .alsplat cache the 3D view loads.
+pub mod splatio;
 pub mod motion;
 #[cfg(windows)]
 pub mod dlss;

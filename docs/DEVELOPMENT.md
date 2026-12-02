@@ -273,6 +273,12 @@ tested against the meshes, before the glass; not in Shaded yet); `ARTLUX_VIEW3D_
 the sort, a few order flips). The engine logs `view3d splats — N drawn`; the GPU stats line gains `gpu.splat.sort`.
 `artlux-engine --splat-bench <file|synth:N> [--size WxH] [--keybits 16] [--png out.png]` times project / sort / draw
 headless and checks the sort (in order, stable, a permutation). `node scripts/test-engine-splats.cjs --packaged <exe>`.
+Splat files (G1, `splatio.rs`): `artlux-engine --splat-build <in> <out.alsplat>` reads `.ply` (3DGS or SuperSplat
+compressed), `.splat`, `.spz` (v1–4), SOG (`.sog` bundle or `meta.json`), a `KHR_gaussian_splatting` `.glb`/`.gltf`,
+XGRIDS `.lcc` (meta.lcc) and `.lcc2` — into ArtLux axes as SuperSplat shows them (PLY space turned 180° about Z, LCC
+turned Y-up) — and writes the cache the 3D view loads (the GPU form, the SH as u8, a ≤ 300 000-point preview; its JSON
+on stdout). `ARTLUX_VIEW3D_SPLAT` takes any of those or a `.alsplat`. `cargo test -p artlux-engine splatio` round-trips
+every format through an encoder of its documented layout.
 
 **The editor's film preview from the engine** (engine `preview.rs`, main `enginePreview.ts`, the SDK's
 `createEnginePreviews` used by `plugins/hap` and `plugins/mp4`; protocol in preview.rs): while the engine owns the wire (or

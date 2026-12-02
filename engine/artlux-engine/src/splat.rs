@@ -15,8 +15,8 @@
 //!      fragment, premultiplied over what is there. No depth write.
 //!
 //! G0 is the spike that measures it (`--splat-bench`, main.rs): what G2 puts into the 3D view, and the numbers that set
-//! G3's splat budget. Readers here: the 3DGS reference `.ply` (binary, the trainer's own properties) and antimatter15's
-//! `.splat` (32 bytes a splat); G1 adds the rest (compressed ply, SOG, SPZ, KHR glb, LCC, RAD).
+//! G3's splat budget. The readers G0 began with (3DGS `.ply`, `.splat`) are kept here as the PLY-space primitives;
+//! G1's splatio.rs reads every format (and turns it into ArtLux axes) and writes the `.alsplat` cache.
 
 /// The zeroth spherical-harmonic band's constant: a 3DGS `.ply`'s colour is 0.5 + SH_C0 · f_dc.
 const SH_C0: f32 = 0.282_094_8;
@@ -31,13 +31,16 @@ pub struct Splats {
     pub scale: Vec<[f32; 3]>,
     pub opacity: Vec<f32>,
     pub color: Vec<[f32; 3]>,
+    /// G1: the view-dependent colour — bands 1..=`sh_degree` (0–3), [splat][coefficient][rgb], the 3DGS basis.
+    pub sh: Vec<f32>,
+    pub sh_degree: u8,
 }
 
 impl Splats {
     pub fn len(&self) -> usize { self.pos.len() }
     pub fn is_empty(&self) -> bool { self.pos.is_empty() }
     fn with_capacity(n: usize) -> Splats {
-        Splats { pos: Vec::with_capacity(n), rot: Vec::with_capacity(n), scale: Vec::with_capacity(n), opacity: Vec::with_capacity(n), color: Vec::with_capacity(n) }
+        Splats { pos: Vec::with_capacity(n), rot: Vec::with_capacity(n), scale: Vec::with_capacity(n), opacity: Vec::with_capacity(n), color: Vec::with_capacity(n), ..Default::default() }
     }
     /// Scaled by `k` about the origin, then moved by `at`.
     pub fn place(&mut self, at: [f32; 3], k: f32) {
@@ -57,11 +60,16 @@ fn norm_q(q: [f32; 4]) -> [f32; 4] {
     if l < 1e-12 { [1.0, 0.0, 0.0, 0.0] } else { q.map(|v| v / l) }
 }
 
-/// The file at `path`, by its extension.
-pub fn read(path: &str) -> Result<Splats, String> {
-    let bytes = std::fs::read(path).map_err(|e| format!("{path}: {e}"))?;
-    let lower = path.to_ascii_lowercase();
-    if lower.ends_with(".splat") { read_splat(&bytes) } else if lower.ends_with(".ply") { read_ply(&bytes) } else { Err(format!("{path}: G0 reads .ply and .splat")) }
+/// The file at `path`, any format splatio.rs reads, in ArtLux axes (G1: was G0's .ply / .splat as they are).
+pub fn read(path: &str) -> Result<Splats, String> { crate::splatio::read_any(path).map(|(s, _)| s) }
+
+/// The GPU form of the file at `path`: a `.alsplat` cache's own section as it is, any other file read and packed.
+pub fn read_packed(path: &str) -> Result<Vec<u8>, String> {
+    if path.to_ascii_lowercase().ends_with(".alsplat") {
+        let (meta, body) = crate::splatio::read_cache(std::path::Path::new(path))?;
+        return crate::splatio::section(&meta, &body, "gpu").map(<[u8]>::to_vec).ok_or(format!("{path}: no gpu section"));
+    }
+    Ok(pack(&read(path)?))
 }
 
 /// antimatter15's `.splat`: per splat position f32×3, scale f32×3 (linear), RGBA u8 (A = opacity), rotation u8×4
@@ -603,12 +611,13 @@ pub fn env_load() -> Option<std::sync::mpsc::Receiver<Result<Vec<u8>, String>>> 
     let path = std::env::var("ARTLUX_VIEW3D_SPLAT").ok().filter(|p| !p.is_empty())?;
     let (tx, rx) = std::sync::mpsc::channel();
     let _ = std::thread::Builder::new().name("splat load".into()).spawn(move || {
-        let r = read(&path).map(|mut s| {
+        // A cache goes up as it is; any other file is read (in ArtLux axes since G1), optionally turned and placed.
+        let r = if path.to_ascii_lowercase().ends_with(".alsplat") { read_packed(&path) } else { read(&path).map(|mut s| {
             if std::env::var("ARTLUX_VIEW3D_SPLAT_FLIP").is_ok_and(|v| v == "1") { s.flip_x180(); }
             let at: Vec<f32> = std::env::var("ARTLUX_VIEW3D_SPLAT_AT").unwrap_or_default().split(',').filter_map(|v| v.trim().parse().ok()).collect();
             if at.len() >= 3 { s.place([at[0], at[1], at[2]], at.get(3).copied().unwrap_or(1.0)); }
             pack(&s)
-        });
+        }) };
         let _ = tx.send(r);
     });
     Some(rx)
@@ -829,7 +838,7 @@ mod tests {
 
     #[test]
     fn flip_turns_colmap_axes_y_up() {
-        let mut s = Splats { pos: vec![[1.0, 2.0, 3.0]], rot: vec![[1.0, 0.0, 0.0, 0.0]], scale: vec![[1.0, 2.0, 3.0]], opacity: vec![1.0], color: vec![[1.0; 3]] };
+        let mut s = Splats { pos: vec![[1.0, 2.0, 3.0]], rot: vec![[1.0, 0.0, 0.0, 0.0]], scale: vec![[1.0, 2.0, 3.0]], opacity: vec![1.0], color: vec![[1.0; 3]], ..Default::default() };
         s.flip_x180();
         assert_eq!(s.pos[0], [1.0, -2.0, -3.0]);
         // The covariance of an axis-aligned splat is unchanged by a half turn.

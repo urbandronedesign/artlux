@@ -10267,6 +10267,25 @@ check(
 );
 
 check(
+  'every splat format lands in ArtLux axes as SuperSplat shows it: PLY space turned 180° about Z, LCC turned Y-up, glTF as is (G1)',
+  'G1 (plans/engine-g-gaussian-splats.md): a capture must sit in ArtLux exactly as it sits in SuperSplat (the owner’s ' +
+  'web tool), or every placement made there is lost. The PLY-space formats (3DGS ply, compressed ply, .splat, SPZ — read ' +
+  'raw, as splat-transform does — and SOG) are turned 180° about Z (splat-transform Transform.PLY); XGRIDS LCC / LCC2 ' +
+  '(Z up) by Euler (90°, 0, 180°) — (x, y, z) → (−x, z, y); a KHR_gaussian_splatting glTF is already Y-up. The SH turns ' +
+  'with the splats (a fitted per-band rotation). cargo test splatio: each format round-trips; the axes and the SH turn ' +
+  'are tested.',
+  () => {
+    const problems = [];
+    const S = read('engine/artlux-engine/src/splatio.rs');
+    if (!/pub const PLY_TO_ARTLUX: \[f32; 4\] = \[0\.0, 0\.0, 0\.0, 1\.0\];/.test(S)) problems.push('PLY space is no longer turned 180° about Z');
+    if (!/pub const LCC_TO_ARTLUX: \[f32; 4\] = \[0\.0, 0\.0, std::f32::consts::FRAC_1_SQRT_2, std::f32::consts::FRAC_1_SQRT_2\];/.test(S)) problems.push('LCC is no longer turned Y-up by Euler (90, 0, 180)');
+    if (!/match fmt \{ "gltf" => \{\}, "lcc" \| "lcc2" => s\.transform\(LCC_TO_ARTLUX, 1\.0, \[0\.0; 3\]\), _ => s\.transform\(PLY_TO_ARTLUX, 1\.0, \[0\.0; 3\]\) \}/.test(S)) problems.push('read_any no longer turns each format into ArtLux axes');
+    if (!/let m = sh_rotation\(&r\);/.test(S)) problems.push('a splat’s SH no longer turns with it');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
   'Gaussian splats are sorted far to near and drawn over the meshes’ depth, before the glass (G0)',
   'G0 (plans/engine-g-gaussian-splats.md): splats are blended in ORDER, so the radix sort must leave them far to near and ' +
   'every culled splat last (its key all ones; the draw stops at the visible count the projection counted), and the ' +

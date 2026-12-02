@@ -125,7 +125,9 @@ function writeSplat(file, splats) {
   const b = Buffer.alloc(splats.length * 32);
   splats.forEach(({ p, s, c, a }, i) => {
     const o = i * 32;
-    p.forEach((v, k) => b.writeFloatLE(v, o + 4 * k)); s.forEach((v, k) => b.writeFloatLE(v, o + 12 + 4 * k));
+    // A .splat is in PLY space (G1: read turned 180° about Z, as SuperSplat shows it) — written as (−x, −y, z) so it
+    // lands at p in ArtLux. The identity rotation stays one (a half turn about Z keeps a Z-thin splat Z-thin).
+    [-p[0], -p[1], p[2]].forEach((v, k) => b.writeFloatLE(v, o + 4 * k)); s.forEach((v, k) => b.writeFloatLE(v, o + 12 + 4 * k));
     c.forEach((v, k) => b.writeUInt8(Math.round(v * 255), o + 24 + k)); b.writeUInt8(Math.round(a * 255), o + 27);
     [255, 128, 128, 128].forEach((v, k) => b.writeUInt8(v, o + 28 + k));   // identity: the thin axis is Z (facing the camera)
   });

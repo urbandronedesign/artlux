@@ -265,6 +265,22 @@ usable feature: a real venue, any size, as captured, with our beams and haze in 
 > Test assets: the synthetic venue (`synth:N`, made by the engine — no licence) and, for looking only, antimatter15's
 > public `train.splat` demo (not committed; `E:/zaki/artlux-engine-test/G0-splats/`). **Next: G1** (import + placement).
 
+> ✅ **G1-1 done (2026-12-02) — every format in, one cache out.** `engine/artlux-engine/src/splatio.rs`: readers for 3DGS
+> `.ply`, SuperSplat's compressed `.ply`, `.splat`, `.spz` (v1–3 gzip, v4 zstd streams), PlayCanvas SOG v2 / v3 (a
+> folder or a `.sog` zip, stored or deflated), `KHR_gaussian_splatting` `.glb` / `.gltf` (node transforms applied;
+> the SPZ-compressed variant refused with a message), XGRIDS `.lcc` (its finest level) and `.lcc2` (the finest nodes'
+> ranges of their SOG / SPZ chunks). Layouts from the reference decoders (playcanvas/splat-transform, nianticlabs/spz,
+> the Khronos README) — LCC / LCC2 are documented nowhere public, so their layout is splat-transform's reader's.
+> **Axes = SuperSplat's**: PLY space turned 180° about Z, LCC (Z up) by Euler (90°, 0, 180°), glTF as is — the SH
+> turned with the splats (per-band matrices fitted at 2l+1 directions: exact, no Wigner algebra). The `.alsplat` cache:
+> the GPU form as it uploads, the SH as u8, a ≤ 300k-point preview, the source's size + mtime; `--splat-build` writes
+> it (1M splats: 0.27 s). New deps: flate2 (already in the lock), ruzstd (pure Rust). **Proof:** `cargo test splatio` —
+> each format ENCODED from its documented layout and read back within its quantisation (SPZ v2's derived w is the
+> format's own loss: a 0.995 dot); the axes and the SH turn; the cache round-trip. test:engine-splats re-run (its scene now
+> authored in PLY space). verify:invariants pins the axes. Spark `.rad` moves to G9 (its 1 800-line codec only matters
+> for streaming from Spark). Running PlayCanvas's own converter (`npx @playcanvas/splat-transform`) to cross-check was
+> blocked by the session's permissions — a real LCC from the owner's scanner is still the best check.
+
 ## 6. Later, separate decisions
 
 - **Network streaming:** the cache's chunks fetched by HTTP range from a URL (Spark `.rad`, Streamed SOG, 3D Tiles
