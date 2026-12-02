@@ -9823,6 +9823,9 @@ check(
     const PT = fnb('pt_path');
     if (!/let trans = !spec && xi\.x < ps \+ pt;/.test(PT) || !/thr = thr \* trw \/ pt;/.test(PT) || !/sum = sum \+ pt_path\(w, s, tmv, /.test(V)) problems.push('photo mode no longer refracts through real glass (its transmission lobe)');
     if (!/return haze_over\(env_hit \+ lit_hit \+ thru \+ hm\.emis, o, d, t\);/.test(V)) problems.push('a reflection that meets real glass shows an empty shell again');
+    // After T6: the hit's room reflection in full — g_env_spec is the PIXEL's (0 on a smooth glass pane whose own
+    // reflection was traced), and a floor seen through clear glass lost nearly all it shows (2 against 11).
+    if (!/g_env_spec = 1\.0;\s*let env_hit = env_light\(hm\.s\);\s*g_env_spec = es0;/.test(fnb('seen_at'))) problems.push('what is seen through (or in) traced glass lost its room reflection to the glass pixel’s g_env_spec');
     // T5: where the frame is not traced real glass stays out of the opaque scene — screen-space over the lit frame without
     // rays (fs_trans reading its mipped copy), see-through in a forward frame (Shaded, the fallback).
     if (!/let tr_traced = rt_on && look\.rendered && defer\.is_some\(\);/.test(V) || !/let tr_ss = !rt_on && look\.rendered && defer\.is_some\(\);/.test(V)) problems.push('where real glass is drawn is no longer decided per frame (traced / screen-space / forward)');

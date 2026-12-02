@@ -224,8 +224,8 @@ const VARIANTS = {
   ...Object.fromEntries([['haze', {}], ['ss-haze', { ARTLUX_VIEW3D_RT: '0' }]].flatMap(([k, extra]) => [
     [k, { haze: 1, extra, models: () => { const f = path.join(WORK, 'pane-big.gltf'); const [m, u] = glass(0, 0); meshGltf(f, box([2.0, 1.2, 0.01]), m, u);
       return [...boardModels(false), { id: 'pane', name: 'Pane', kind: 'mesh', path: f, position: at([0, 0.8, 0.4]), rotation: R0, scale: 1, visible: true }]; },
-      pts: { through: [-0.6, 1, -2], beside: [-1.4, 1, -2], pool: [-0.8, 0, -1] } }],
-    [k.replace('haze', 'nopane'), { haze: 1, extra, models: () => boardModels(false), pts: { through: [-0.6, 1, -2], beside: [-1.4, 1, -2], pool: [-0.8, 0, -1] } }]])),
+      pts: { through: [-0.6, 1, -2], beside: [-1.4, 1, -2], pool: [-0.8, 0, -1], dark: [0.6, 0, -1.5] } }],
+    [k.replace('haze', 'nopane'), { haze: 1, extra, models: () => boardModels(false), pts: { through: [-0.6, 1, -2], beside: [-1.4, 1, -2], pool: [-0.8, 0, -1], dark: [0.6, 0, -1.5] } }]])),
   // T5: the SHADED look (one forward pass on any GPU): real glass see-through, unbent — the board straight behind it.
   shaded: { shaded: true, models: () => { const f = path.join(WORK, 'ball.gltf'); const [m, u] = glass(0, 1); meshGltf(f, sphere(0.5), m, u);
     return [...boardModels(false), { id: 'ball', name: 'Ball', kind: 'mesh', path: f, position: at([0, 1, 0]), rotation: R0, scale: 1, visible: true }]; },
@@ -372,6 +372,9 @@ async function run(tag) {
     note(Math.abs(L(through) - L(beside)) < Math.max(12, 0.15 * L(beside)), `${pre}the board through a pane in haze as beside it (no window cut through the haze)`, `through ${fmt(through)}, beside ${fmt(beside)}`);
     const bare = r[k.replace('haze', 'nopane')];
     if (bare) note(L(bare.pool) > 60, `${pre}the hung heads throw a pool on the floor (no pane)`, fmt(bare.pool));
+    // The dark stage floor away from the pool: its room reflection is nearly all it shows, and traced glass once dropped
+    // it (g_env_spec, the glass pixel's own, reached the floor seen through it — 2 against 11).
+    if (bare) note(Math.abs(L(r[k].dark) - L(bare.dark)) < Math.max(3, 0.2 * L(bare.dark)), `${pre}the dark floor through a clear pane as with no pane (its room reflection kept)`, `through ${fmt(r[k].dark)}, no pane ${fmt(bare.dark)}`);
     if (bare) note(Math.abs(L(pool) - L(bare.pool)) < 0.12 * L(bare.pool), `${pre}a lit floor through a clear pane as with no pane (not darkened by the AO or cut from the haze)`, `through ${fmt(pool)}, no pane ${fmt(bare.pool)}`);
   }
   if (have('deep') && have('ss-deep')) {

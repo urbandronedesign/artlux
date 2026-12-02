@@ -2608,7 +2608,13 @@ fn seen_at(o: vec3<f32>, d: vec3<f32>, t: f32, ci: u32, prim: u32, bary: vec2<f3
   set_tm(hm.tm);   // T1: the hit's F0 and diffuse while it is lit, the pixel's after
   g_gnd = hm.gnd.w > 0.5;
   g_gphoto = hm.gnd.rgb;
+  // The hit's reflection of the room is the environment's, in full: g_env_spec is the PIXEL's (0 where fs_light traced
+  // its own reflection — a smooth glass pane), and rt_refract runs after it is set — so a floor seen through clear glass
+  // lost its room reflection, nearly all a dark floor shows (2 against 11 beside the pane).
+  let es0 = g_env_spec;
+  g_env_spec = 1.0;
   let env_hit = env_light(hm.s);
+  g_env_spec = es0;
   g_gnd = false;
   g_occ = occ0;
   let lit_hit = bounce_light(p, hm.s);

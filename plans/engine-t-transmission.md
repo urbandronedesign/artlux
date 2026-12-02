@@ -173,8 +173,10 @@ the user guide (09-3d-scene: real glass, what each renderer does, the shadow), h
 > 2500E AT, Proteus Hybrid…) caught its own rays in its lens face: hung Vipers aimed down, pool 65 traced against 221.
 > Fixed: each spot carries its lens face's distance (beams.rs `lens_face` → `ext.x`, SPOT_FLOATS 28) and the ray
 > stops at that plane (never nearer than 0.3 m). The test's heads now hang, its traced pool check runs, and `deep` /
-> `ss-deep` hold the Vipers' pool traced = raster. Also open: a dark stage floor seen through traced glass reads 2
-> against 11 (seen_at's floor shading vs the raster's).
+> `ss-deep` hold the Vipers' pool traced = raster. The dark stage floor seen through traced glass
+> (2 against 11) — also RESOLVED: fs_light sets `g_env_spec = 0` on a smooth glass pixel (its own reflection is
+> traced) BEFORE rt_refract, so seen_at shaded every hit through the glass without its room reflection — nearly all a
+> dark floor shows. seen_at now shades its hit with g_env_spec 1 and restores it (guarded; the test's `dark` point).
 
 Each step ships its usage docs and test in the same commit and is committed + pushed when verified (the engine-plan rule).
 
