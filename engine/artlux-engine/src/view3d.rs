@@ -5817,7 +5817,8 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                     for &f in faces { pass.set_pipeline(&pipes[f]); pass.draw_indexed(0..p.n, 0, 0..1); }
                 }
             };
-            // T5: real glass without rays, over the lit frame (its depth tested and written, so the glass after it sorts).
+            // T5: real glass without rays, over the finished frame — T6: drawn after the haze (depth tested and written). Alpha-blend
+            // glass in FRONT of real glass is drawn before it, so real glass covers it there (rare; behind it, it shows through).
             let draw_trans = |pass: &mut wgpu::RenderPass<'_>| {
                 let (Some(sc), Some(ts)) = (&scene, trans_src.as_ref()) else { return };
                 pass.set_bind_group(2, &ts.3, &[]);
@@ -5942,25 +5943,6 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                     pass.draw(0..3, 0..1);
                 }
                 if let Some(t) = gt.as_mut() { t.mark(&mut enc, "gpu.light"); }
-                // T5: the lit opaque frame (real glass is not in it) into the transmission copy, then its mips, each from
-                // the one above — what fs_trans reads behind the glass, blurred by roughness.
-                if let (true, Some(ts)) = (tr_ss, trans_src.as_ref()) {
-                    for mip in 0..ts.2 {
-                        let src = if mip == 0 { hdr.clone() } else { ts.0.create_view(&wgpu::TextureViewDescriptor { base_mip_level: mip - 1, mip_level_count: Some(1), ..Default::default() }) };
-                        let dst = ts.0.create_view(&wgpu::TextureViewDescriptor { base_mip_level: mip, mip_level_count: Some(1), ..Default::default() });
-                        let bg = d.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: &pl_blit_layout, entries: &[
-                            wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&src) },
-                            wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(&gobo_samp) },
-                        ] });
-                        let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor { label: Some("transmission frame"),
-                            color_attachments: &[Some(wgpu::RenderPassColorAttachment { view: &dst, depth_slice: None, resolve_target: None,
-                                ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::BLACK), store: wgpu::StoreOp::Store } })],
-                            ..Default::default() });
-                        pass.set_pipeline(&emit_mip_pipe);
-                        pass.set_bind_group(0, &bg, &[]);
-                        pass.draw(0..3, 0..1);
-                    }
-                }
                 {
                     let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
                         label: Some("view3d forward"),
@@ -5969,7 +5951,6 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                         ..Default::default()
                     });
                     pass.set_bind_group(0, &cam_bind, &[]);
-                    if tr_ss { draw_trans(&mut pass); }
                     draw_glass(&mut pass, &glass_pipes1, eye);
                     // D5c: with the haze a volume, the additive cones are not drawn (the volume is the beams).
                     let haze_vol = volume_on() && beams_on() && look.haze > 0.0;
@@ -6136,10 +6117,49 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                 if let (Some(hdr), Some(lit)) = (post.hdr(), post.lit()) {
                     match (deferred, defer.as_ref()) {
                         // D4c: the deferred frame's AO reads the G-buffer's own normals (GB1); the forward one rebuilds them from depth.
-                        (true, Some(df)) => ao1.run(d, &gpu.queue, &mut enc, &df.depth, depth_gen, Some((&df.gb[1], &view_m)), hdr, lit, rsize.0, rsize.1, cam.fov, 0.03, 4000.0, rt_ao_frame),
+                        (true, Some(df)) => {
+                            ao1.run(d, &gpu.queue, &mut enc, &df.depth, depth_gen, Some((&df.gb[1], &view_m)), hdr, lit, rsize.0, rsize.1, cam.fov, 0.03, 4000.0, rt_ao_frame);
+                            if tr_ss {
+                                if let Some(t) = gt.as_mut() { t.mark(&mut enc, "gpu.ao"); }
+                                // T5: the finished frame (real glass is not in it) into the transmission copy, then its mips, each from the
+                                // one above — what fs_trans reads behind the glass, blurred by roughness — and the glass drawn over it.
+                                // T6 (2026-12-02): AFTER the haze and the AO, over `lit` (hdr · ao), not before them. Copied before the
+                                // haze, what lay behind the glass had none and the haze stopped at the depth the glass wrote — every pane
+                                // cut a dark window through it (the 4K bench: 102 inside a pane, 162 beside it); drawn before the AO, the
+                                // AO read the glass's depth with the G-buffer's normal of what is behind it and darkened everything seen
+                                // through it (a lit floor through a clear pane 0.4 × itself). Now what is behind is hazed and AO'd as if
+                                // the glass were not there — as the traced path's seen_at — and the glass takes no AO of its own.
+                                if let Some(ts) = trans_src.as_ref() {
+                                    for mip in 0..ts.2 {
+                                        let src = if mip == 0 { lit.clone() } else { ts.0.create_view(&wgpu::TextureViewDescriptor { base_mip_level: mip - 1, mip_level_count: Some(1), ..Default::default() }) };
+                                        let dst = ts.0.create_view(&wgpu::TextureViewDescriptor { base_mip_level: mip, mip_level_count: Some(1), ..Default::default() });
+                                        let bg = d.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: &pl_blit_layout, entries: &[
+                                            wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&src) },
+                                            wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(&gobo_samp) },
+                                        ] });
+                                        let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor { label: Some("transmission copy"),
+                                            color_attachments: &[Some(wgpu::RenderPassColorAttachment { view: &dst, depth_slice: None, resolve_target: None,
+                                                ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::BLACK), store: wgpu::StoreOp::Store } })],
+                                            ..Default::default() });
+                                        pass.set_pipeline(&emit_mip_pipe);
+                                        pass.set_bind_group(0, &bg, &[]);
+                                        pass.draw(0..3, 0..1);
+                                    }
+                                }
+                                let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+                                    label: Some("view3d transmission"),
+                                    color_attachments: &[Some(wgpu::RenderPassColorAttachment { view: lit, depth_slice: None, resolve_target: None, ops: wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store } })],
+                                    depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment { view: &df.depth, depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store }), stencil_ops: None }),
+                                    ..Default::default()
+                                });
+                                pass.set_bind_group(0, &cam_bind, &[]);
+                                draw_trans(&mut pass);
+                                drop(pass);
+                            }
+                        }
                         _ => if let Some((_, depth)) = targets.as_ref() { ao.run(d, &gpu.queue, &mut enc, depth, depth_gen, None, hdr, lit, rsize.0, rsize.1, cam.fov, 0.03, 4000.0, false) },
                     }
-                    if let Some(t) = gt.as_mut() { t.mark(&mut enc, "gpu.ao"); }
+                    if let Some(t) = gt.as_mut() { t.mark(&mut enc, if tr_ss && deferred { "gpu.trans" } else { "gpu.ao" }); }
                 }
             }
         }

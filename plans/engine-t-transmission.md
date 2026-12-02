@@ -136,6 +136,40 @@ direction × thickness, blurred by roughness, tinted by Beer over the thickness.
 **T6 — measured and defaulted; docs.** 4K with the heavy venue plus glass in view; a Rendering switch if it costs;
 the user guide (09-3d-scene: real glass, what each renderer does, the shadow), help entry, troubleshooting row.
 
+> **T6 done (2026-12-02) — measured, defaulted, and two screen-space bugs fixed. T DONE.** The D0 bench grew `--glass`
+> (eight clear balls on a 4 m ring round the orbit's target, four amber blocks, two 3 × 2.4 m thin panes — real glass in
+> view all the way round): `bench.cjs --only=orbit --wide --venue=big --max --scale=2 [--glass] [--env=ARTLUX_VIEW3D_RT=0]`,
+> 100 MAC 250 in haze 0.6 over the 694 k-triangle venue, 4K work, Upscaling Auto, packaged ArtLux Dev, RTX 5090:
+>
+> | Run | gpu.light p50 | glass pass p50 | gpu.frame p50 / p99 |
+> |---|---|---|---|
+> | traced, no glass | 2.66 | — | 12.49 / 13.87 |
+> | traced, glass | 4.07 | (in the lighting pass) | 13.04 / 15.30 |
+> | no rays, no glass | 0.59 | — | 6.36 / 8.16 |
+> | no rays, glass (final) | 0.58 | gpu.trans 0.18 | 6.61 / 8.10 |
+>
+> Every run 60 frames a second (301 / 5 s). **Traced glass costs +1.4 ms of lighting pass with a lot of it on screen,
+> screen-space 0.2 ms; neither is worth a switch — defaults kept, the guide says so.** The non-opaque BLAS (the risk
+> above) costs nothing measurable: the no-glass lighting pass is P6's (2.58). The frame's ± 2 ms between runs is the
+> beams (haze.beams p50 4.2–6.6 depending on the arc of the orbit a run samples), not the glass.
+>
+> **Found and fixed by looking at the frame, not the numbers** (a still from the front, rays off): the screen-space path
+> (T5) drew the glass over a copy of the frame taken BEFORE the haze and BEFORE the AO. (1) The haze is laid up to the
+> depth the glass writes and the copy had none behind it — every pane cut a dark window through the haze (102 inside a
+> pane, 162 beside it; amber 145 vs traced 196). (2) The AO read the glass's depth with the G-buffer's normal of what is
+> behind it and darkened everything seen through it (a lit floor through a clear pane 126 against 186 with no pane). The
+> copy is now taken from `lit` (hdr · ao) after both, and the glass drawn over `lit`: 168 inside the pane vs 169 beside,
+> amber 198/166/161 vs traced 196/168/163, the floor through a pane 184 vs 186. Cost unchanged. test:engine-transmission
+> gained haze / ss-haze / nopane / ss-nopane (a pane in haze, two heads throwing a pool behind it); the pool check FAILS
+> on the T5 engine (126 vs 186) and passes now; verify:invariants pins the order (copy after the AO, from `lit`).
+> Alpha-blend glass IN FRONT of real glass is now covered by it without rays (it is drawn before) — rare, noted in code.
+>
+> **Open, not glass (found by the same scene):** traced, two MAC 250s hung 2.6 m over the floor and aimed straight down
+> light NO pool (11, the bare floor; without rays 186) — the same with no pane, with soft shadows off, shadows off and
+> DLSS off; tilted to 0.3 the pool appears. A traced-vs-raster lighting parity bug for a head aimed down; the test SKIPs
+> its traced pool check while the pool is not there. Also open: a dark stage floor seen through traced glass reads 2
+> against 11 (seen_at's floor shading vs the raster's).
+
 Each step ships its usage docs and test in the same commit and is committed + pushed when verified (the engine-plan rule).
 
 ## Risks

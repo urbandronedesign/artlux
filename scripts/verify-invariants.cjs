@@ -9830,7 +9830,16 @@ check(
     if (!/if inst\.blend \|\| \(inst\.trans && !tr_traced && !tr_ss\) \{ let dd = sub/.test(V)) problems.push('a forward frame (Shaded) no longer draws real glass see-through with the glass');
     const TR = fnb('fs_trans');
     if (!/let lod = log2\(f32\(textureDimensions\(trans_src\)\.x\)\) \* s\.rough \* clamp\(ior \* 2\.0 - 2\.0, 0\.0, 1\.0\);/.test(TR) || !/normalize\(refract\(-v, s\.n, 1\.0 \/ ior\)\) \* \(m\.tm\.z \* sc\)/.test(TR)) problems.push('fs_trans is no longer three’s screen-space transmission (refracted by the thickness hint, three’s LOD)');
-    if (!/if tr_ss \{ draw_trans\(&mut pass\); \}/.test(V) || !/pass\.set_pipeline\(&emit_mip_pipe\);/.test(V)) problems.push('real glass without rays is no longer drawn over a mipped copy of the lit frame');
+    if (!/pass\.set_pipeline\(&emit_mip_pipe\);/.test(V)) problems.push('real glass without rays is no longer drawn over a mipped copy of the lit frame');
+    // T6: the copy is taken AFTER the haze AND the AO (from `lit`, hdr · ao) and the glass drawn over `lit` — copied before
+    // the haze, what lay behind the glass had none and the haze stopped at the glass's depth (a pane cut a dark window
+    // through it, 102 vs 162); drawn before the AO, the AO read the glass's depth with the normal of what is behind it and
+    // darkened all that is seen through it (a lit floor through a clear pane 0.4 × itself).
+    const ao = V.indexOf('ao1.run(d, &gpu.queue, &mut enc, &df.depth'), cp = V.indexOf('label: Some("transmission copy")'), dr = V.indexOf('label: Some("view3d transmission")');
+    const hz = V.indexOf('t.mark(&mut enc, "gpu.haze"); }');
+    if (hz < 0 || ao < hz || cp < ao || dr < cp || !/let src = if mip == 0 \{ lit\.clone\(\) \}/.test(V) || !/view: lit, depth_slice: None/.test(V.slice(dr, dr + 400)) || !/draw_trans\(&mut pass\);\s*drop\(pass\);/.test(V.slice(dr, dr + 1500)))
+      problems.push('real glass without rays is no longer drawn over the hazed, AO’d frame (`lit`, copied after the AO, drawn after it) — a pane cuts a dark window through the haze, or the AO darkens what is seen through glass');
+    if (/if tr_ss \{ draw_trans\(&mut pass\); \}/.test(V)) problems.push('real glass without rays is drawn in the forward pass again, before the haze (a pane cuts a dark window through it)');
     return problems.length ? problems.join('; ') : null;
   },
 );

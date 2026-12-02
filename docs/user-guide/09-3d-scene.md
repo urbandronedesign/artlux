@@ -261,7 +261,11 @@ machine, not the project. If that screen is no longer connected, it opens at its
   too, and a mirror or a polished floor shows it clear. On a card without ray tracing the Rendered look still shows
   what is behind the glass, tinted and frosted, but only what is on screen and less bent (a glass ball shifts the view
   behind it rather than turning it over), and the glass casts no shadow. In the **Shaded** look real glass is simply
-  see-through.
+  see-through. Real glass costs time only where it is on screen: a 4K window full of glass panes and balls over a big
+  rig in haze spends about 1.5 ms more a frame where rays are traced (a fifth of a millisecond without them) and still
+  shows 60 frames a second, so there is no switch for it. If
+  glass looks solid or grey and does not bend, the file's glass is not "transmission" — in Blender, raise the
+  Principled BSDF's *Transmission* (not *Alpha*) and export again.
 - **Refine when still — a photo of the scene.** On the same cards, switch on **Refine when still** (under Upscaling).
   Once the camera and the show have not moved for a moment, the engine window keeps tracing the light — more bounces,
   truer soft light and reflections — and the picture settles over a few seconds; the line under the switch counts the
