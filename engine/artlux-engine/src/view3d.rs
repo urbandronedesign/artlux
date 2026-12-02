@@ -1844,7 +1844,46 @@ struct GBOut { @location(0) albedo: vec4<f32>, @location(1) normal: vec4<f32>, @
     sum = spot_light(i.w, s);
   }
   // P5: the panorama's lifted lights (the sun) — the rest atlas bound for the deferred frame no longer holds them.
-  return vec4<f32>(lit_from(s, sum + proj_light(i.w, s) + env_suns_glass(i.w, s)) + m.emis, m.alpha);
+  // T5: REAL glass drawn here (the Shaded look, the forward fallback — one MSAA pass, no frame behind it to sample): see-
+  // through but unbent, covering as much as it does not transmit.
+  let a = select(m.alpha, 1.0 - 0.8 * clamp(m.tm.x, 0.0, 1.0), m.tm.x > 0.0);
+  return vec4<f32>(lit_from(s, sum + proj_light(i.w, s) + env_suns_glass(i.w, s)) + m.emis, a);
+}
+// T5 (plans/engine-t-transmission.md) — REAL GLASS WITHOUT RAYS (a deferred frame on a GPU that does not trace): three's
+// screen-space transmission (getIBLVolumeRefraction), drawn after the lit opaque frame — which real glass stayed out of —
+// reading its mip-mapped copy (trans_src): the view ray refracted by the ior and carried the thickness hint
+// (thicknessFactor × its map × the placement's scale), projected to the frame, sampled there at three's LOD
+// (log2(width) × roughness × clamp(2·ior − 2, 0, 1)), dimmed by Beer over that length; the transmitted share (fs_light's
+// trw) of it on top of the surface's own reflection. What is off screen behind it cannot be seen (the method's limit).
+@group(2) @binding(1) var trans_src: texture_2d<f32>;
+@group(2) @binding(2) var trans_samp: sampler;
+@fragment fn fs_trans(i: VOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
+  let m = material(i, front);
+  if (m.unlit) { return vec4<f32>(m.base, 1.0); }
+  g_occ = m.occ;
+  set_tm(m.tm);
+  let v = normalize(cam.eye.xyz - i.w);
+  let s = Surf(m.base, m.n, v, m.metal, m.rough);
+  var sum = vec3<f32>(0.0);
+  if (lights.m.x > 0.5) {
+    let c = cluster_index(gclu, i.pos.xy, i.w);
+    for (var k = 0u; k < gccount[c]; k = k + 1u) { sum = sum + one_spot(gcidx[c * CMAX + k], i.w, s); }
+  } else {
+    sum = spot_light(i.w, s);
+  }
+  let lit = lit_from(s, sum + proj_light(i.w, s)) + m.emis;
+  let sc = (length(obj.model[0].xyz) + length(obj.model[1].xyz) + length(obj.model[2].xyz)) / 3.0;
+  let ior = max(m.tm.y, 1.0);
+  let ray = normalize(refract(-v, s.n, 1.0 / ior)) * (m.tm.z * sc);
+  let ex = cam.vp * vec4<f32>(i.w + ray, 1.0);
+  let uv = vec2<f32>(ex.x / ex.w * 0.5 + 0.5, 0.5 - ex.y / ex.w * 0.5);
+  let lod = log2(f32(textureDimensions(trans_src).x)) * s.rough * clamp(ior * 2.0 - 2.0, 0.0, 1.0);
+  let behind = textureSampleLevel(trans_src, trans_samp, uv, lod).rgb;
+  var att = vec3<f32>(1.0);
+  if (obj.tm.w > 0.0) { att = pow(max(obj.ta.rgb, vec3<f32>(1e-4)), vec3<f32>(length(ray) / obj.tm.w)); }
+  let fab = dfg(s.rough, clamp(dot(s.n, v), 0.0, 1.0));
+  let trw = s.base * ((1.0 - s.metal) * clamp(m.tm.x, 0.0, 1.0) * max(1.0 - (g_f0 * fab.x + fab.y), 0.0));
+  return vec4<f32>(lit + trw * att * behind, 1.0);
 }
 @fragment fn fs_house_gbuf(i: HOut, @builtin(front_facing) front: bool) -> GBOut { return gbuf(house_mat(i, front)); }
 fn gbuf(m: Mat) -> GBOut {
@@ -4117,6 +4156,22 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
     })) };
     let glass_pipes = mk_glass(ms);
     let glass_pipes1 = mk_glass(ms1);
+    // T5: real glass without rays — group 2 is the projector depth (material() may read it) + the frame behind, mipped.
+    let trans_layout = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some("transmission"), entries: &[
+        wgpu::BindGroupLayoutEntry { binding: 0, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: false }, view_dimension: wgpu::TextureViewDimension::D2, multisampled: false }, count: None },
+        wgpu::BindGroupLayoutEntry { binding: 1, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: true }, view_dimension: wgpu::TextureViewDimension::D2, multisampled: false }, count: None },
+        wgpu::BindGroupLayoutEntry { binding: 2, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering), count: None },
+    ] });
+    let trans_pl = d.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: None, bind_group_layouts: &[Some(&cam_layout), Some(&obj_layout), Some(&trans_layout), Some(&light_layout)], immediate_size: 0 });
+    let trans_pipes1: [wgpu::RenderPipeline; 3] = std::array::from_fn(|c| d.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: Some("transmission"), layout: Some(&trans_pl),
+        vertex: wgpu::VertexState { module: &module, entry_point: Some("vs_mesh"), compilation_options: Default::default(), buffers: &[Some(wgpu::VertexBufferLayout {
+            array_stride: 32, step_mode: wgpu::VertexStepMode::Vertex,
+            attributes: &wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x3, 2 => Float32x2] })] },
+        fragment: Some(wgpu::FragmentState { module: &module, entry_point: Some("fs_trans"), targets: &[Some(format.into())], compilation_options: Default::default() }),
+        primitive: wgpu::PrimitiveState { cull_mode: cull_face(c), ..Default::default() },
+        depth_stencil: ds(true), multisample: ms1, multiview_mask: None, cache: None,
+    }));
     let light_module = d.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("view3d lighting"), source: wgpu::ShaderSource::Wgsl(deferred_wgsl(rt_on).into()) });
     // P2: + the ray hits' materials (group 4) on a ray-tracing device.
     let light_groups: Vec<Option<&wgpu::BindGroupLayout>> = [Some(&cam_layout), Some(&gb_layout), Some(&depth_layout), Some(&light_layout)].into_iter()
@@ -4405,6 +4460,9 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
     let no_depth = d.create_texture(&wgpu::TextureDescriptor { label: Some("no depth"), size: wgpu::Extent3d { width: 1, height: 1, depth_or_array_layers: 1 }, mip_level_count: 1, sample_count: 1,
         dimension: wgpu::TextureDimension::D2, format: wgpu::TextureFormat::R32Float, usage: wgpu::TextureUsages::TEXTURE_BINDING, view_formats: &[] });
     let no_depth_bind = mk_depth_bind(&no_depth.create_view(&Default::default()));
+    // T5: the lit opaque frame behind real glass, mip-mapped (made at the frame's size on first need), and its group 2.
+    let no_depth_view = no_depth.create_view(&Default::default());
+    let mut trans_src: Option<(wgpu::Texture, (u32, u32), u32, wgpu::BindGroup)> = None;
 
     // A unit box (a light's housing), as a mesh.
     let cube = {
@@ -5665,6 +5723,23 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
             // The OPAQUE geometry — Rendered's floor, the venue models and screens, the housings — under the mesh layout
             // (whichever of fs_mesh / fs_gbuf the pass set), and everything ELSE drawn over it: the LEDs, the beams, the
             // lines, the labels, the gizmo — with the pipelines of the pass's sample count (`pp`).
+            // T5: where REAL glass is drawn — into the G-buffer where the frame traces it (T2); without rays, after the lit
+            // frame by three's screen-space method (fs_trans); in a forward frame (Shaded, the fallback) with the glass.
+            let tr_traced = rt_on && look.rendered && defer.is_some();
+            let tr_ss = !rt_on && look.rendered && defer.is_some();
+            if tr_ss && trans_src.as_ref().map_or(true, |t| t.1 != rsize) {
+                let mips = (32 - rsize.0.max(rsize.1).max(1).leading_zeros()).min(10);
+                let tex = d.create_texture(&wgpu::TextureDescriptor { label: Some("transmission frame"), size: wgpu::Extent3d { width: rsize.0, height: rsize.1, depth_or_array_layers: 1 },
+                    mip_level_count: mips, sample_count: 1, dimension: wgpu::TextureDimension::D2, format: wgpu::TextureFormat::Rgba16Float,
+                    usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING, view_formats: &[] });
+                let all = tex.create_view(&Default::default());
+                let bind = d.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("transmission"), layout: &trans_layout, entries: &[
+                    wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&no_depth_view) },
+                    wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&all) },
+                    wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::Sampler(&gobo_samp) },
+                ] });
+                trans_src = Some((tex, rsize, mips, bind));
+            }
             let draw_opaque = |pass: &mut wgpu::RenderPass<'_>, house: &wgpu::RenderPipeline, meshes: &[wgpu::RenderPipeline; 3]| {
             // Rendered's floor, under everything.
             if look.rendered {
@@ -5679,8 +5754,9 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                         ModelKind::Glb(path) => if let (Some(Some(g)), Some(list)) = (glbs.get(path), insts.get(&m.id)) {
                             pass.set_bind_group(2, depths.get(&m.id).map_or(&no_depth_bind, |dm| &dm.bind), &[]);
                             for (p, inst) in g.prims.iter().zip(list) {
-                                // D3b-2: glass is drawn after the opaque scene (draw_glass), never into it.
-                                if inst.blend { continue; }
+                                // D3b-2: glass is drawn after the opaque scene (draw_glass), never into it. T5: real glass
+                                // only where the frame traces it.
+                                if inst.blend || (inst.trans && !tr_traced) { continue; }
                                 // D3b-1: the faces its material draws (a single-sided glTF material: the front).
                                 pass.set_pipeline(&meshes[inst.cull.0]);
                                 pass.set_bind_group(1, &inst.bind, &[]);
@@ -5724,7 +5800,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                     if let ModelKind::Glb(path) = &m.kind {
                         if let (Some(Some(g)), Some(list)) = (glbs.get(path), insts.get(&m.id)) {
                             for (p, inst) in g.prims.iter().zip(list) {
-                                if inst.blend { let dd = sub(inst.at, eye); glass.push((dot(dd, dd), p, inst)); }
+                                if inst.blend || (inst.trans && !tr_traced && !tr_ss) { let dd = sub(inst.at, eye); glass.push((dot(dd, dd), p, inst)); }
                             }
                         }
                     }
@@ -5739,6 +5815,26 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                     pass.set_index_buffer(p.ib.slice(..), wgpu::IndexFormat::Uint32);
                     let faces: &[usize] = if inst.cull.0 == CULL_NONE { &[CULL_FRONT, CULL_BACK] } else { std::slice::from_ref(&inst.cull.0) };
                     for &f in faces { pass.set_pipeline(&pipes[f]); pass.draw_indexed(0..p.n, 0, 0..1); }
+                }
+            };
+            // T5: real glass without rays, over the lit frame (its depth tested and written, so the glass after it sorts).
+            let draw_trans = |pass: &mut wgpu::RenderPass<'_>| {
+                let (Some(sc), Some(ts)) = (&scene, trans_src.as_ref()) else { return };
+                pass.set_bind_group(2, &ts.3, &[]);
+                pass.set_bind_group(3, &light_bind, &[]);
+                for m in &sc.models {
+                    if let ModelKind::Glb(path) = &m.kind {
+                        if let (Some(Some(g)), Some(list)) = (glbs.get(path), insts.get(&m.id)) {
+                            for (p, inst) in g.prims.iter().zip(list) {
+                                if !inst.trans { continue; }
+                                pass.set_pipeline(&trans_pipes1[inst.cull.0]);
+                                pass.set_bind_group(1, &inst.bind, &[]);
+                                pass.set_vertex_buffer(0, p.vb.slice(..));
+                                pass.set_index_buffer(p.ib.slice(..), wgpu::IndexFormat::Uint32);
+                                pass.draw_indexed(0..p.n, 0, 0..1);
+                            }
+                        }
+                    }
                 }
             };
             type Pp<'p> = (&'p wgpu::RenderPipeline, &'p wgpu::RenderPipeline, &'p wgpu::RenderPipeline, &'p wgpu::RenderPipeline, &'p wgpu::RenderPipeline, bool);
@@ -5846,6 +5942,25 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                     pass.draw(0..3, 0..1);
                 }
                 if let Some(t) = gt.as_mut() { t.mark(&mut enc, "gpu.light"); }
+                // T5: the lit opaque frame (real glass is not in it) into the transmission copy, then its mips, each from
+                // the one above — what fs_trans reads behind the glass, blurred by roughness.
+                if let (true, Some(ts)) = (tr_ss, trans_src.as_ref()) {
+                    for mip in 0..ts.2 {
+                        let src = if mip == 0 { hdr.clone() } else { ts.0.create_view(&wgpu::TextureViewDescriptor { base_mip_level: mip - 1, mip_level_count: Some(1), ..Default::default() }) };
+                        let dst = ts.0.create_view(&wgpu::TextureViewDescriptor { base_mip_level: mip, mip_level_count: Some(1), ..Default::default() });
+                        let bg = d.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: &pl_blit_layout, entries: &[
+                            wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&src) },
+                            wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(&gobo_samp) },
+                        ] });
+                        let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor { label: Some("transmission frame"),
+                            color_attachments: &[Some(wgpu::RenderPassColorAttachment { view: &dst, depth_slice: None, resolve_target: None,
+                                ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::BLACK), store: wgpu::StoreOp::Store } })],
+                            ..Default::default() });
+                        pass.set_pipeline(&emit_mip_pipe);
+                        pass.set_bind_group(0, &bg, &[]);
+                        pass.draw(0..3, 0..1);
+                    }
+                }
                 {
                     let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
                         label: Some("view3d forward"),
@@ -5854,6 +5969,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                         ..Default::default()
                     });
                     pass.set_bind_group(0, &cam_bind, &[]);
+                    if tr_ss { draw_trans(&mut pass); }
                     draw_glass(&mut pass, &glass_pipes1, eye);
                     // D5c: with the haze a volume, the additive cones are not drawn (the volume is the beams).
                     let haze_vol = volume_on() && beams_on() && look.haze > 0.0;

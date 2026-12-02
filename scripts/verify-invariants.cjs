@@ -9823,6 +9823,14 @@ check(
     const PT = fnb('pt_path');
     if (!/let trans = !spec && xi\.x < ps \+ pt;/.test(PT) || !/thr = thr \* trw \/ pt;/.test(PT) || !/sum = sum \+ pt_path\(w, s, tmv, /.test(V)) problems.push('photo mode no longer refracts through real glass (its transmission lobe)');
     if (!/return haze_over\(env_hit \+ lit_hit \+ thru \+ hm\.emis, o, d, t\);/.test(V)) problems.push('a reflection that meets real glass shows an empty shell again');
+    // T5: where the frame is not traced real glass stays out of the opaque scene — screen-space over the lit frame without
+    // rays (fs_trans reading its mipped copy), see-through in a forward frame (Shaded, the fallback).
+    if (!/let tr_traced = rt_on && look\.rendered && defer\.is_some\(\);/.test(V) || !/let tr_ss = !rt_on && look\.rendered && defer\.is_some\(\);/.test(V)) problems.push('where real glass is drawn is no longer decided per frame (traced / screen-space / forward)');
+    if (!/if inst\.blend \|\| \(inst\.trans && !tr_traced\) \{ continue; \}/.test(V)) problems.push('real glass enters the opaque scene where the frame does not trace it (an opaque shell, nothing behind it)');
+    if (!/if inst\.blend \|\| \(inst\.trans && !tr_traced && !tr_ss\) \{ let dd = sub/.test(V)) problems.push('a forward frame (Shaded) no longer draws real glass see-through with the glass');
+    const TR = fnb('fs_trans');
+    if (!/let lod = log2\(f32\(textureDimensions\(trans_src\)\.x\)\) \* s\.rough \* clamp\(ior \* 2\.0 - 2\.0, 0\.0, 1\.0\);/.test(TR) || !/normalize\(refract\(-v, s\.n, 1\.0 \/ ior\)\) \* \(m\.tm\.z \* sc\)/.test(TR)) problems.push('fs_trans is no longer three’s screen-space transmission (refracted by the thickness hint, three’s LOD)');
+    if (!/if tr_ss \{ draw_trans\(&mut pass\); \}/.test(V) || !/pass\.set_pipeline\(&emit_mip_pipe\);/.test(V)) problems.push('real glass without rays is no longer drawn over a mipped copy of the lit frame');
     return problems.length ? problems.join('; ') : null;
   },
 );
@@ -10262,7 +10270,7 @@ check(
     // Every solid mesh casts — a screen and projected content too (the owner: "the beams go through the screens"); glass alone not.
     if (!/let casts = p\.alpha\.0 != 2 && !trans;/.test(V)) problems.push('a screen or projected content no longer stops the light (rays)');
     if (!/r\.geom\(d, "@quad", 0, &quad\.0, &quad\.1, 6, &sm, crate::rt::CASTS \| crate::rt::SEEN, if nee \{ crate::rt::SCREEN \} else \{ crate::rt::PICTURE \}, tint, layer(, 0\.0)?(, false)?(, 0)?\);/.test(V)) problems.push('a flat screen no longer stops the light (rays)');
-    if (/if p\.unlit \|\| inst\.key\.0 >= 0 \|\| inst\.blend \{ continue; \}/.test(V) || !/if inst\.blend \{ continue; \}/.test(V) || !/if let \(ModelKind::Plane \{ \.\. \}, Some\(pg\)\) = \(&m\.kind, planes\.get\(&m\.id\)\)/.test(V)) problems.push('the atlas no longer draws screens and projected content as casters');
+    if (/if p\.unlit \|\| inst\.key\.0 >= 0 \|\| inst\.blend \{ continue; \}/.test(V) || !/if inst\.blend \|\| inst\.trans \{ continue; \}/.test(V) || !/if let \(ModelKind::Plane \{ \.\. \}, Some\(pg\)\) = \(&m\.kind, planes\.get\(&m\.id\)\)/.test(V)) problems.push('the atlas no longer draws screens and projected content as casters');
     if (!/\(look\.rendered, shadows_on, n > 0, rays_shadow, scene\.as_ref\(\)\)/.test(V)) problems.push('the atlas is drawn while rays shadow');
     // An alpha-MASKED caster keeps the atlas (a shadow ray has no any-hit alpha test yet — test:engine-faces).
     // R1-3b: an alpha-masked caster no longer sends the scene back to the atlas — the rays cut its holes (rt_alpha_ok).
@@ -10383,7 +10391,8 @@ check(
     const V = read('engine/artlux-engine/src/view3d.rs');
     if (!/if \(pc\.w > textureLoad\(proj_depth, px, i32\(i\), 0\)\.r \+ bias\) \{ return vec3<f32>\(0\.0\); \}/.test(V)) problems.push('the projector light is no longer cut by its depth map');
     if (!/return lit_from\(s, spot_light\(w, s\) \+ proj_light\(w, s\)\);/.test(V)) problems.push('forward lighting (lit_surface) no longer adds the projectors');
-    if ((V.match(/lit_from\(s, sum \+ proj_light\(/g) || []).length !== 2) problems.push('the deferred pass or the glass no longer adds the projectors');
+    // (T5: and real glass drawn without rays, fs_trans — a third.)
+    if ((V.match(/lit_from\(s, sum \+ proj_light\(/g) || []).length !== 3) problems.push('the deferred pass, the glass or real glass without rays no longer adds the projectors');
     if (!/sum = sum \+ proj_air\(w\);/.test(V)) problems.push('the haze no longer carries the projectors\' beams');
     if (!/let want = m\.content\.as_ref\(\)\.and_then\(\|c\| c\.src\.iter\(\)\.find_map\(\|s\| s\.proj\.as_ref\(\)\)\);/.test(V)) problems.push('depth maps are made only for occluding content again — a projector light without one shines through walls');
     // The scene's two strengths reach both sides: Projector beams scales the air term; Glow the bloom, editor and engine.
@@ -11715,7 +11724,7 @@ check(
     if (!/if \(a < obj\.pbr\.z\) \{ discard; \}/.test(v) || !/pass\.set_pipeline\(if inst\.mask \{ &shadow_mask_pipes\[inst\.cull\.1\] \} else \{ &shadow_pipes\[inst\.cull\.1\] \}\);/.test(v)) problems.push('a MASK material\'s shadow is no longer cut out');
     if (!/wgpu::VertexAttribute \{ format: wgpu::VertexFormat::Float32x2, offset: 24, shader_location: 2 \}/.test(v)) problems.push('the MASK shadow pipeline no longer reads the uv at byte 24');
     // 2026-11-29: screens and projected content cast now (the owner: beams went through screens) — glass still does not.
-    if (!/if inst\.blend \{ continue; \}/.test(v) || !/let casts = p\.alpha\.0 != 2 && !trans;/.test(v)) problems.push('a BLEND (glass) material casts a shadow again');
+    if (!/if inst\.blend \|\| inst\.trans \{ continue; \}/.test(v) || !/let casts = p\.alpha\.0 != 2 && !trans;/.test(v)) problems.push('a BLEND (glass) material casts a shadow again');
     if (!/pass\.set_pipeline\(&meshes\[inst\.cull\.0\]\);/.test(v)) problems.push('the view no longer draws each placement with its own faces');
     return problems.length ? problems.join('; ') : null;
   },
@@ -11731,7 +11740,7 @@ check(
   () => {
     const problems = [];
     const v = raw('engine/artlux-engine/src/view3d.rs');
-    if (!/\/\/ D3b-2: glass is drawn after the opaque scene \(draw_glass\), never into it\.\s*if inst\.blend \{ continue; \}/.test(v)) problems.push('glass is drawn into the opaque scene (the G-buffer) again');
+    if (!/\/\/ D3b-2: glass is drawn after the opaque scene \(draw_glass\), never into it\.[^\n]*\n[^\n]*\n\s*if inst\.blend \|\| \(inst\.trans && !tr_traced\) \{ continue; \}/.test(v)) problems.push('glass is drawn into the opaque scene (the G-buffer) again');
     if (!/glass\.sort_by\(\|a, b\| b\.0\.partial_cmp\(&a\.0\)/.test(v)) problems.push('glass is no longer sorted far to near');
     if (!/if inst\.cull\.0 == CULL_NONE \{ &\[CULL_FRONT, CULL_BACK\] \}/.test(v)) problems.push('a double-sided pane is no longer drawn back faces first');
     const gl = (v.split('let mk_glass = ')[1] || '').slice(0, 1500);

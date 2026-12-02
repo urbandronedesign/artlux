@@ -248,8 +248,8 @@ machine, not the project. If that screen is no longer connected, it opens at its
     pool — and an object seen in a reflection through haze is dimmed by the haze in front of it. A big rig over a
     glossy venue spends noticeably more time on this; **Beams in reflections** (Rendering ▸ Lighting) turns it off.
 - **Real glass bends what is behind it.** A model whose glass was exported as *real* glass — glTF's "transmission"
-  material, which Blender writes for a Principled BSDF with Transmission — is clear in the engine window on a card
-  that traces rays, and bends what is behind it the way glass does: a glass ball shows the room behind it upside down,
+  material, which Blender writes for a Principled BSDF with Transmission — is clear in the engine window, and on a
+  card that traces rays it bends what is behind it the way glass does: a glass ball shows the room behind it upside down,
   a thin sheet (a window pane) lets it straight through. Rough glass is frosted. Where the file gives the glass a
   thickness and a tint (its "volume"), the colour deepens with the distance the light travels inside — an amber
   figure is pale at its thin edges and deep where it is thick — and what is seen through it can be off screen.
@@ -257,8 +257,11 @@ machine, not the project. If that screen is no longer connected, it opens at its
   the glass). Glass made the other way — "alpha blend", a see-through surface that does not bend — is drawn as
   before. Real glass lets the light of the heads and of an HDRI's sun through, coloured and dimmed by the glass — an
   amber figure throws an amber shadow, a clear pane barely any — and the beams in the haze pass through it the same
-  way (the light is not focused into bright spots, as real glass would). Without ray tracing it casts no shadow.
-  *Refine when still* bends light through it too, and a mirror or a polished floor shows it clear.
+  way (the light is not focused into bright spots, as real glass would). *Refine when still* bends light through it
+  too, and a mirror or a polished floor shows it clear. On a card without ray tracing the Rendered look still shows
+  what is behind the glass, tinted and frosted, but only what is on screen and less bent (a glass ball shifts the view
+  behind it rather than turning it over), and the glass casts no shadow. In the **Shaded** look real glass is simply
+  see-through.
 - **Refine when still — a photo of the scene.** On the same cards, switch on **Refine when still** (under Upscaling).
   Once the camera and the show have not moved for a moment, the engine window keeps tracing the light — more bounces,
   truer soft light and reflections — and the picture settles over a few seconds; the line under the switch counts the

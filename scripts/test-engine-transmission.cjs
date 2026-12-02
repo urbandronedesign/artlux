@@ -12,6 +12,9 @@
 //   shadow (T3; needs --assets: the P3 sky HDRI, its sun turned to +X): an opaque block and an amber glass block on the
 //          floor, seen from above — the glass's shadow lighter than the opaque one's, darker than the open floor, and
 //          AMBER (tinted light through, not a hole and not a solid shadow).
+//   ss-ball / ss-pane / ss-tint (T5): ARTLUX_VIEW3D_RT=0 — a GPU that does not trace: three's screen-space transmission
+//          (the ball shows the board behind it — shifted, not reversed —, the pane passes it, the deep block more amber);
+//   shaded (T5): the Shaded look — real glass see-through, unbent (the board straight behind the ball).
 //   photo (T4): the ball with Refine when still — the path tracer refracts through it: the board reversed again.
 //
 //   node scripts/test-engine-transmission.cjs --packaged <ArtLux.exe> [--assets <dir>] [--only a,b]
@@ -182,6 +185,24 @@ const VARIANTS = {
   ball: { models: () => { const f = path.join(WORK, 'ball.gltf'); const [m, u] = glass(0, 1); meshGltf(f, sphere(0.5), m, u);
     return [...boardModels(false), { id: 'ball', name: 'Ball', kind: 'mesh', path: f, position: at([0, 1, 0]), rotation: R0, scale: 1, visible: true }]; },
     pts: { left: [-0.25, 1, 0.43], right: [0.25, 1, 0.43] } },
+  // T5: WITHOUT RAYS (ARTLUX_VIEW3D_RT=0 — what a GPU that does not trace draws): three's screen-space transmission.
+  'ss-ball': { extra: { ARTLUX_VIEW3D_RT: '0' }, models: () => { const f = path.join(WORK, 'ball.gltf'); const [m, u] = glass(0, 1); meshGltf(f, sphere(0.5), m, u);
+    return [...boardModels(false), { id: 'ball', name: 'Ball', kind: 'mesh', path: f, position: at([0, 1, 0]), rotation: R0, scale: 1, visible: true }]; },
+    pts: { left: [-0.25, 1, 0.43], right: [0.25, 1, 0.43] } },
+  'ss-pane': { extra: { ARTLUX_VIEW3D_RT: '0' }, models: () => { const f = path.join(WORK, 'pane.gltf'); const [m, u] = glass(0, 0); meshGltf(f, box([1.2, 1.0, 0.01]), m, u);
+    return [...boardModels(false), { id: 'pane', name: 'Pane', kind: 'mesh', path: f, position: at([0, 1, 0.4]), rotation: R0, scale: 1, visible: true }]; },
+    pts: { left: [-0.25, 1, 0.4], right: [0.25, 1, 0.4] } },
+  'ss-tint': { extra: { ARTLUX_VIEW3D_RT: '0' }, models: () => {
+    const att = { c: [0.9, 0.55, 0.1], d: 0.3 };
+    const fa = path.join(WORK, 'amber-thin.gltf'); const [ma, ua] = glass(0, 0.1, att); meshGltf(fa, box([0.5, 0.5, 0.1]), ma, ua);
+    const fb = path.join(WORK, 'amber-deep.gltf'); const [mb, ub] = glass(0, 0.8, att); meshGltf(fb, box([0.5, 0.5, 0.8]), mb, ub);
+    return [...boardModels(true), { id: 'ta', name: 'Thin', kind: 'mesh', path: fa, position: at([-0.6, 1, 0]), rotation: R0, scale: 1, visible: true },
+      { id: 'tb', name: 'Deep', kind: 'mesh', path: fb, position: at([0.6, 1, 0]), rotation: R0, scale: 1, visible: true }]; },
+    pts: { thin: [-0.6, 1, 0.05], deep: [0.6, 1, 0.4], board: [0, 1.6, -2] } },
+  // T5: the SHADED look (one forward pass on any GPU): real glass see-through, unbent — the board straight behind it.
+  shaded: { shaded: true, models: () => { const f = path.join(WORK, 'ball.gltf'); const [m, u] = glass(0, 1); meshGltf(f, sphere(0.5), m, u);
+    return [...boardModels(false), { id: 'ball', name: 'Ball', kind: 'mesh', path: f, position: at([0, 1, 0]), rotation: R0, scale: 1, visible: true }]; },
+    pts: { left: [-0.25, 1, 0.43], right: [0.25, 1, 0.43] } },
   // T4: the same ball in PHOTO mode (Refine when still): the path tracer refracts through it too.
   photo: { photo: true, models: () => { const f = path.join(WORK, 'ball.gltf'); const [m, u] = glass(0, 1); meshGltf(f, sphere(0.5), m, u);
     return [...boardModels(false), { id: 'ball', name: 'Ball', kind: 'mesh', path: f, position: at([0, 1, 0]), rotation: R0, scale: 1, visible: true }]; },
@@ -242,7 +263,9 @@ async function run(tag) {
     await sleep(4000);
     await page.evaluate(() => { [...document.querySelectorAll('[role="tablist"] button')].find((x) => (x.textContent || '').trim() === '3D')?.click(); });
     await sleep(5000);
-    if (!await page.evaluate(() => { const b = [...document.querySelectorAll('button')].find((x) => /^Rendered look/.test(x.getAttribute('title') || '')); b?.click(); return !!b; })) note(false, `${tag}: the editor in Rendered`);
+    // The look is SET, not toggled: it outlives a run in the shared profile, so a blind click after the Shaded run turned
+    // Rendered OFF for every run after it (aria-pressed says which it is).
+    if (!await page.evaluate((want) => { const b = [...document.querySelectorAll('button')].find((x) => /^Rendered look/.test(x.getAttribute('title') || '')); if (b && (b.getAttribute('aria-pressed') === 'true') !== want) b.click(); return !!b; }, !v.shaded)) note(false, `${tag}: the editor's look button`);
     await sleep(1500);
     if (!await page.evaluate(() => { const b = [...document.querySelectorAll('button')].find((x) => /in its own window/.test(x.getAttribute('title') || '') && /^Open/.test(x.getAttribute('title') || '')); b?.click(); return !!b; })) note(false, `${tag}: opened the engine window`);
     await sleep(4000);
@@ -254,6 +277,8 @@ async function run(tag) {
     if (v.env) for (let i = 0; i < 160 && !/bright part is lit as lights/.test(fs.readFileSync(logf, 'utf8')); i++) await sleep(500);
     await sleep(1000); await cam();
     await sleep(v.photo ? 16000 : 6000);
+    // The camera once more before the capture: a run once kept the editor's own view (the command raced the window).
+    if (!v.photo) { await cam(); await sleep(1500); }
     const f = path.join(WORK, `tm-${tag}.png`);
     let img = null;
     for (let i = 0; i < 10; i++) {
@@ -304,6 +329,16 @@ async function run(tag) {
     note(ratio(r.tint.thin) < 0.95 && ratio(r.tint.deep) < ratio(r.tint.thin) * 0.6, 'amber glass: Beer’s law over the real distance inside (the deep block far more amber)',
       `blue / red: thin ${ratio(r.tint.thin).toFixed(2)} (${fmt(r.tint.thin)}), deep ${ratio(r.tint.deep).toFixed(2)} (${fmt(r.tint.deep)}), the board ${fmt(r.tint.board)}`);
   }
+  // T5 — without rays (ARTLUX_VIEW3D_RT=0): three's screen-space transmission.
+  if (have('ss-pane')) note(rb(r['ss-pane'].left) > 30 && rb(r['ss-pane'].right) < -30, 'without rays, a thin pane: the board straight through (screen-space)', `left ${fmt(r['ss-pane'].left)}, right ${fmt(r['ss-pane'].right)}`);
+  // Screen-space bends by the refracted ray × the thickness HINT, sampled where it lands on screen — a shift, not the lens a
+  // traced ball is: what it must do is show the frame behind the glass (before T5: the grey room, 52/52/52).
+  if (have('ss-ball')) note(rb(r['ss-ball'].left) > 20 && rb(r['ss-ball'].right) < -20, 'without rays, the ball shows the board behind it (screen-space, not the room)', `left ${fmt(r['ss-ball'].left)}, right ${fmt(r['ss-ball'].right)}`);
+  if (have('ss-tint')) {
+    const ratio = (c) => c[2] / Math.max(c[0], 1);
+    note(ratio(r['ss-tint'].deep) < ratio(r['ss-tint'].thin) * 0.6, 'without rays, amber glass deepens with its thickness (the spec’s hint)', `blue / red: thin ${ratio(r['ss-tint'].thin).toFixed(2)} (${fmt(r['ss-tint'].thin)}), deep ${ratio(r['ss-tint'].deep).toFixed(2)} (${fmt(r['ss-tint'].deep)})`);
+  }
+  if (have('shaded')) note(rb(r.shaded.left) > 20 && rb(r.shaded.right) < -20, 'the Shaded look: real glass see-through (the board straight behind it, not a solid or empty shell)', `left ${fmt(r.shaded.left)}, right ${fmt(r.shaded.right)}`);
   if (have('shadow')) {
     const L = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
     const { opaque, amber, open } = r.shadow;

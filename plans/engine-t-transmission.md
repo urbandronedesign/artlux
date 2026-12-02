@@ -118,6 +118,21 @@ meshes drawn after the opaque scene, reading a mip-mapped copy of the frame behi
 direction × thickness, blurred by roughness, tinted by Beer over the thickness. Test: the sphere's board bent, and
 `ARTLUX_VIEW3D_RT=0` matches the editor's look.
 
+> **T5 done (2026-12-02).** Where the frame is not traced, real glass stays out of the opaque scene. A **deferred
+> Rendered frame without rays** (a GPU that does not trace; `ARTLUX_VIEW3D_RT=0`): the lit opaque frame is blitted into a
+> mip-mapped copy (`trans_src`, the emission atlas's box-filter blit, mip by mip), then `fs_trans` draws real glass over it
+> — three's getIBLVolumeRefraction: the view ray refracted by the ior × the thickness hint (thicknessFactor × its map ×
+> the placement's scale), projected, sampled at log2(width) × roughness × clamp(2·ior − 2, 0, 1), Beer over that length,
+> the transmitted share on top of its own reflection; depth written, so BLEND glass after it sorts. Group 2 of its layout
+> is the projector depth stand-in + the copy + a sampler. **Shaded and the forward fallback** (one MSAA pass — no frame
+> behind to sample): real glass joins the BLEND glass pass, see-through and unbent (coverage 1 − 0.8 × transmission).
+> test:engine-transmission (before → after): without rays the pane / ball / amber blocks showed the grey room (52–55) →
+> the board straight through the pane, the board behind the ball (shifted, not reversed — the method's limit, stated in
+> the guide), thin 0.86 / deep 0.38 blue / red; Shaded: a flat 163 grey → the board through the ball (220/94/94 |
+> 94/109/220). The test now SETS the look (aria-pressed) instead of toggling it: after the Shaded run a blind click
+> turned Rendered off for every later run (photo, frosted, the shadow all "failed"); and it re-sends the camera before a
+> capture (one run kept the editor's own view).
+
 **T6 — measured and defaulted; docs.** 4K with the heavy venue plus glass in view; a Rendering switch if it costs;
 the user guide (09-3d-scene: real glass, what each renderer does, the shadow), help entry, troubleshooting row.
 
