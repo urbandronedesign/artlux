@@ -224,6 +224,8 @@ export function calibDoc(cal: ProjectorCalibration, scene: Scene3D): { doc: unkn
   const surfaces = new Set<string>();
   for (const m of scene.models ?? []) {
     if (!m.visible) continue;
+    // G1-2: a splat capture is not projector geometry — the projectors calibrate on and draw the venue MESHES.
+    if (m.kind === 'splat') continue;
     const name = m.name || m.id;
     if (m.kind === 'plane') {
       // ProjectorPlane: a 16/9 × 1 PlaneGeometry in a group carrying the model's transform.

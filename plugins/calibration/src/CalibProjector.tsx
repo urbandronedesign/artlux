@@ -15,7 +15,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { ProjectorPanelContext } from '@artlux/sdk/renderer';
 import type { MainToProjector, ProjectorToMain } from '@/projector/bridge'; // host bridge types — transitional
-import type { Scene3D, ProjectorCalibration } from '../../../shared/protocol';
+import { isMeshModel, type Scene3D, type ProjectorCalibration } from '../../../shared/protocol';
 import { fillPattern, type CalibPatternKind } from './graycode';
 import { ProjectorScene, type BlendLook } from './ProjectorScene';
 import { useGLTF } from '@react-three/drei';
@@ -266,7 +266,7 @@ export const CalibProjector: React.FC<{ ctx: ProjectorPanelContext; size: { w: n
   // Render-from-projector: load the venue GLBs (same readModel→Blob path as the Scene window) so the
   // R3F ProjectorScene can render them from the calibrated camera.
   useEffect(() => {
-    const models = (scene3D?.models ?? []).filter((m) => m.kind !== 'plane' && m.path);
+    const models = (scene3D?.models ?? []).filter((m) => isMeshModel(m) && m.path);
     let alive = true;
     (async () => {
       const paths = Array.from(new Set(models.map((m) => m.path)));

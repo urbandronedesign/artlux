@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import type { Scene3D, SceneModel } from '../../../shared/protocol';
+import { isMeshModel, type Scene3D, type SceneModel } from '../../../shared/protocol';
 import { buildPlacedModel, applyModelTransform } from '@/components/Simulator3D/venuePlacement'; // host helper — see ProjectorScene
 import { registerVenueMesh, unregisterVenueMesh } from './venueRaycast';
 
@@ -63,7 +63,7 @@ function dispose(entry: Entry): void {
 }
 
 const wanted = (s: Scene3D): SceneModel[] =>
-  (s.models ?? []).filter((m) => m.kind !== 'plane' && !!m.path && m.visible);
+  (s.models ?? []).filter((m) => isMeshModel(m) && !!m.path && m.visible);
 
 // Same transform, no reload: moving a model must not re-parse its GLB, and re-placing in place keeps
 // the registered object identity (venueRaycast holds the reference).

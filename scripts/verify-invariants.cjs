@@ -10267,6 +10267,26 @@ check(
 );
 
 check(
+  'a Gaussian-splat model never reaches a mesh path: isMeshModel(), not “not a plane” (G1-2)',
+  'G1-2 (plans/engine-g-gaussian-splats.md): SceneModel.kind gained "splat" — a scanned venue, drawn from its cache by ' +
+  'the engine and previewed by SplatObject. Before it, `kind !== \'plane\'` MEANT “a mesh”, and every such test would ' +
+  'have sent a capture into the GLB loader (useModelUrls), the calibration solve and its venue registrar, the projector ' +
+  'scene and the UV tools. They ask isMeshModel() now; this keeps the old idiom from coming back. The engine keeps splat ' +
+  'models out of Scene.models (its own Scene.splats) for the same reason. test:engine-splats (model / moved) and ' +
+  'test:splat-collect.',
+  () => {
+    const problems = [];
+    const files = [];
+    const walk = (d) => { for (const e of fs.readdirSync(path.join(ROOT, d), { withFileTypes: true })) { const r = `${d}/${e.name}`; if (e.isDirectory()) { if (e.name !== 'node_modules' && e.name !== 'dist') walk(r); } else if (/\.(ts|tsx)$/.test(e.name)) files.push(r); } };
+    for (const d of ['src', 'plugins', 'shared']) walk(d);
+    for (const f of files) if (/\.kind !== 'plane'/.test(read(f))) problems.push(`${f} asks “kind !== 'plane'” — use isMeshModel()`);
+    if (!/export const isMeshModel = \(m: Pick<SceneModel, 'kind'>\): boolean => \(m\.kind \?\? 'mesh'\) === 'mesh';/.test(read('shared/protocol.ts'))) problems.push('isMeshModel no longer means “kind absent or mesh”');
+    if (!/filter\(\|m\| m\["kind"\] == "splat"\)/.test(read('engine/artlux-engine/src/view3d.rs'))) problems.push('the engine no longer parses splat models apart from the meshes');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
   'every splat format lands in ArtLux axes as SuperSplat shows it: PLY space turned 180° about Z, LCC turned Y-up, glTF as is (G1)',
   'G1 (plans/engine-g-gaussian-splats.md): a capture must sit in ArtLux exactly as it sits in SuperSplat (the owner’s ' +
   'web tool), or every placement made there is lost. The PLY-space formats (3DGS ply, compressed ply, .splat, SPZ — read ' +
@@ -10300,8 +10320,12 @@ check(
     if (!/keys\[i\] = 0xffffffffu;/.test(S) || !/else \{ keys\[i\] = 0xfffffffeu - bitcast<u32>\(z\); \}/.test(S)) problems.push('the splat keys are no longer far-first with culled splats last');
     if (!/atomicAdd\(&args\[1\], 1u\);/.test(S) || !/pass\.draw_indirect\(&self\.args, 0\);/.test(S)) problems.push('the splat draw no longer stops at the projected visible count');
     if (!/let rank = loc\[d \* 128u \+ t\] - loc\[d \* 128u\] \+ seen\[d\];/.test(S)) problems.push('the splat sort’s scatter is no longer stable (ranked in key order)');
-    if (!/t\.mark\(&mut enc, "gpu\.light"\); \}\s*(?:\/\/[^\n]*\n\s*)?if let Some\(\(sg, _\)\) = splat_scene\.as_ref\(\) \{[\s\S]{0,400}sg\.project\(&mut enc\);\s*sg\.sort\(&mut enc\);/.test(V)) problems.push('the splats are no longer projected and sorted after the lighting');
-    if (!/if let Some\(\(sg, pipe\)\) = splat_scene\.as_ref\(\) \{ sg\.draw\(&mut pass, pipe\); \}\s*pass\.set_bind_group\(0, &cam_bind, &\[\]\);\s*draw_glass\(/.test(V)) problems.push('the splats are no longer drawn in the forward pass before the glass');
+    // G1-2: per splat MODEL — each projected through its own matrix and sorted, after the lighting and before the
+    // forward pass opens (the compute cannot run inside it).
+    const proj = /t\.mark\(&mut enc, "gpu\.light"\); \}[\s\S]{0,2600}?for id in &splat_order \{\s*let \(_, sg, _, _\) = &splat_scene\[id\];\s*sg\.set_camera\(&gpu\.queue, &view_m, &pj, &splat_mat\(id\), rsize\.0, rsize\.1\);\s*sg\.project\(&mut enc\);\s*sg\.sort\(&mut enc\);/.exec(V);
+    if (!proj || V.indexOf('label: Some("view3d forward")', proj.index) < proj.index + proj[0].length) problems.push('the splats are no longer projected (each by its model matrix) and sorted after the lighting, before the forward pass');
+    if (!/for id in &splat_order \{ let \(_, sg, pipe, _\) = &splat_scene\[id\]; sg\.draw\(&mut pass, pipe\); \}\s*pass\.set_bind_group\(0, &cam_bind, &\[\]\);\s*draw_glass\(/.test(V)) problems.push('the splats are no longer drawn in the forward pass before the glass');
+    if (!/let am = mat3x3<f32>\(u\.model\[0\]\.xyz, u\.model\[1\]\.xyz, u\.model\[2\]\.xyz\);\s*let v = w \* \(am \* sg \* transpose\(am\)\) \* transpose\(w\);/.test(S)) problems.push('a splat model’s covariance no longer turns and scales with its matrix');
     if (!/depth_write_enabled: Some\(false\), depth_compare: Some\(wgpu::CompareFunction::LessEqual\)/.test(S)) problems.push('the splats no longer test against the meshes’ depth without writing it');
     return problems.length ? problems.join('; ') : null;
   },

@@ -11,7 +11,8 @@ const EMPTY_PROFILES: ReadonlyMap<string, FixtureProfile> = new Map();
 import { lightState, profileOf } from '../../services/fixtureKind';
 import * as placement from '../../services/fixturePlacement';
 import { PlacementPlane } from './PlacementPlane';
-import { Scene3D, SceneModel, defaultScene3D, ProjectorCalibration, ENV_MAP_DEFAULTS } from '../../../../shared/protocol';
+import { Scene3D, SceneModel, defaultScene3D, ProjectorCalibration, ENV_MAP_DEFAULTS, isSplatModel } from '../../../../shared/protocol';
+import { SplatObject } from './SplatObject';
 import { ProjectorFrustum } from './ProjectorFrustum';
 import { registerView } from '../../services/viewBus';
 import { cameraPose, glProjectionMatrix, resolveProjectedScene, calibSession } from '@artlux/plugin-calibration/playback';
@@ -942,6 +943,17 @@ const Simulator3D: React.FC<Props> = ({
             onRecordHistory={onRecordHistory}
             calibPickMode={calibPickMode}
             onCalibPick={onCalibPick}
+          />
+        ) : isSplatModel(m) ? (
+          // G1-2: a Gaussian-splat capture — its point preview here, the splats in the engine's window.
+          <SplatObject
+            key={m.id}
+            model={m}
+            selected={selectedModelId === m.id}
+            mode={transformMode}
+            onSelect={(id) => onSelectModel?.(id)}
+            onCommit={(id, t) => onCommitModel?.(id, t)}
+            onRecordHistory={onRecordHistory}
           />
         ) : modelUrls[m.id] ? (
           <ModelBoundary key={m.id}>

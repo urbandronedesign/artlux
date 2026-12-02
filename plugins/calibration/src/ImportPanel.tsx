@@ -1,6 +1,6 @@
 import React, { useState, useSyncExternalStore } from 'react';
 import { Download, Plus, X } from 'lucide-react';
-import type { CalibAssign, ProjectorOutput } from '../../../shared/protocol';
+import { isMeshModel, type CalibAssign, type ProjectorOutput } from '../../../shared/protocol';
 import * as baked from './bakedStore';
 import { describe } from './bakedStore';
 import { getHost, getScene, setUseCalibration } from './calibHost';
@@ -34,7 +34,7 @@ const fileName = (path: string): string => path.split(/[\\/]/).pop() ?? path;
  * one output as for all of them.
  */
 function releaseIfBlind(ids: string[]): void {
-  const venue = (getScene().models ?? []).some((m) => m.visible);
+  const venue = (getScene().models ?? []).some((m) => m.visible && m.kind !== 'splat');
   for (const o of (getHost()?.projectorOutputs.list() ?? []) as ProjectorOutput[]) {
     if (!ids.includes(o.surfaceId)) continue;
     if (o.useCalibration && !(venue && o.calibration?.poseRms != null)) setUseCalibration(o.surfaceId, false);

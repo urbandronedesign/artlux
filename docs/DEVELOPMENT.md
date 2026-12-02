@@ -279,6 +279,12 @@ XGRIDS `.lcc` (meta.lcc) and `.lcc2` — into ArtLux axes as SuperSplat shows th
 turned Y-up) — and writes the cache the 3D view loads (the GPU form, the SH as u8, a ≤ 300 000-point preview; its JSON
 on stdout). `ARTLUX_VIEW3D_SPLAT` takes any of those or a `.alsplat`. `cargo test -p artlux-engine splatio` round-trips
 every format through an encoder of its documented layout.
+Splat models (G1-2): `SceneModel.kind: 'splat'` keeps the capture as picked; main (`splatCache.ts`) builds its cache
+under userData/splat-cache by spawning `--splat-build` (keyed by path, size, date; one build per file however many ask),
+the editor shows its point preview (`SplatObject.tsx` — octahedra: WebGPU draws `THREE.Points` 1 px wide), `engineView`
+hands the cache + the group's world matrix to the engine (`Scene.splats`, never `Scene.models`). Ask `isMeshModel()` for
+"a venue mesh" — `kind !== 'plane'` no longer means it (guarded). Collect copies a multi-file capture's folder
+(`splatFiles.ts`; `node scripts/test-splat-collect.cjs`).
 
 **The editor's film preview from the engine** (engine `preview.rs`, main `enginePreview.ts`, the SDK's
 `createEnginePreviews` used by `plugins/hap` and `plugins/mp4`; protocol in preview.rs): while the engine owns the wire (or

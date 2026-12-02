@@ -140,6 +140,12 @@ export const IPC = {
   SCENE_ENV_ATLAS_PUT: 'scene:env-atlas-put',
   /** Renderer → main (invoke): read a model file's bytes by path. */
   SCENE_READ_MODEL: 'scene:read-model',
+  /** G1-2 (plans/engine-g-gaussian-splats.md): whether a picked file is a Gaussian-splat capture (main/splatCache.ts). */
+  SPLAT_IS: 'splat:is',
+  /** G1-2: a splat capture's .alsplat cache — made by the engine now if missing or stale — and its count / bounds. */
+  SPLAT_PREPARE: 'splat:prepare',
+  /** G1-2: a cache's point preview (x y z f32 + RGBA8 each) for the editor's 3D view. */
+  SPLAT_PREVIEW: 'splat:preview',
   /** Renderer → main (invoke): export a native .blend to .glb with Blender (main/blendImport.ts). */
   BLEND_CONVERT: 'blend:convert',
   /** Renderer → main: the full list of .blend sources in the scene, to watch for saves. */
@@ -875,11 +881,23 @@ export const defaultOutputSpan = (id: string, sourceSurfaceId: string, name: str
 // An object placed in the 3D scene; transformed independently. Either a GLB mesh
 // (kind 'mesh', from `path`) or a flat plane primitive (kind 'plane') that can display
 // a timeline video layer (`layerId`) as a screen/projection.
+/** A venue MESH (a GLB / glTF / .blend export) — what picking, projector depth, calibration and the UV tools need. */
+export const isMeshModel = (m: Pick<SceneModel, 'kind'>): boolean => (m.kind ?? 'mesh') === 'mesh';
+/** A Gaussian-splat capture (G1-2). */
+export const isSplatModel = (m: Pick<SceneModel, 'kind'>): boolean => m.kind === 'splat';
+/** G1-2: what main reports about a splat capture's cache. */
+export type SplatPrepared =
+  | { ok: true; cache: string; count: number; shDegree: number; bbox: [number[], number[]]; preview: number; format: string; built: boolean }
+  | { ok: false; error: string };
+
 export interface SceneModel {
   id: string;
   name: string;
-  kind?: 'mesh' | 'plane';            // default 'mesh' (back-compat)
-  path: string;                       // GLB/glTF file path (mesh); '' for planes
+  // 'splat' (G1-2, plans/engine-g-gaussian-splats.md): a Gaussian-splat CAPTURE — `path` names it as picked (.ply,
+  // .spz, .sog, a KHR splat .glb, an XGRIDS meta.lcc / .lcc2 …); the 3D view draws its cache (main/splatCache.ts).
+  // Ask isMeshModel() / isSplatModel(), never `kind !== 'plane'`: that once meant "a mesh" and a splat is not one.
+  kind?: 'mesh' | 'plane' | 'splat';  // default 'mesh' (back-compat)
+  path: string;                       // GLB/glTF file path (mesh), the capture (splat); '' for planes
   layerId?: string;                   // plane: which timeline track to show
   // Texture this model with a SURFACE's live picture instead of a timeline layer — whatever that
   // surface is playing (video, image, camera, NDI, Spout, effect, a timeline layer, the program
@@ -2235,6 +2253,12 @@ export interface ArtluxApi {
    *  JSON string kept beside it (the HDRI's bright patches, lifted out as lights), handed back by envAtlasGet. */
   envAtlasPut?(key: string, w: number, h: number, data: Uint8Array, meta?: string): Promise<string | null>;
   readModel(path: string): Promise<Uint8Array | null>;
+  /** G1-2: whether a picked file is a Gaussian-splat capture (a .glb only when it carries KHR_gaussian_splatting). */
+  isSplatFile?(path: string): Promise<boolean>;
+  /** G1-2: the capture's cache (made by the engine when missing or stale). */
+  prepareSplat?(path: string): Promise<SplatPrepared>;
+  /** G1-2: the cache's point preview — x y z (f32) + RGBA8 a point. */
+  splatPreview?(cache: string): Promise<Uint8Array | null>;
   /** Export a .blend to .glb with Blender. `glbPath` defaults to a per-source file in userData. */
   convertBlend(blendPath: string, glbPath?: string): Promise<BlendConvertResult>;
   /** Replace the set of .blend files watched for saves. */

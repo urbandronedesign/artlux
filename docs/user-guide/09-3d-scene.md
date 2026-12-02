@@ -647,6 +647,32 @@ nothing in the GLB file is modified by any of this.
 
 ---
 
+## Bring in a scanned venue (Gaussian splats)
+
+A **Gaussian splat** scan is the real room — trained from photos, a phone video or a laser-and-camera scanner —
+and it looks like the room from any angle: the walls, the rigging, the seats as they are. Load one to design
+against the venue itself rather than a model of it.
+
+- **Load it with the + in OBJECTS**, like a model. ArtLux reads XGRIDS scans (pick the `meta.lcc`, or the
+  `.lcc2`), SuperSplat and PlayCanvas files (`.ply` — plain or compressed —, `.sog`, or the `meta.json` of an
+  unzipped SOG), `.spz`, `.splat`, and a `.glb` / `.gltf` that carries splats. Spark's `.rad` is not read yet.
+- **The first load reads the whole scan once** — about a second per million splats — and a notice says how
+  many it holds. Opening the project again is immediate.
+- **Where you see it:** the editor shows the scan as a **cloud of coloured points**, enough to select it and put
+  it in place. The **3D view in its own window** draws the scan itself, in the **Rendered** look. In Shaded,
+  the window does not show it yet.
+- **It lands as the scan was made:** at the world origin, in its own metres, upright the way SuperSplat shows
+  it. Move, turn and scale it with the gizmo, as any model. A venue model and screens can sit inside it: what
+  is in front hides what is behind, both ways.
+- **For now it shows the light it was scanned in.** The stage lights do not light it yet, it casts no shadows,
+  and projector calibration does not use it — calibrate on a venue model as before.
+- **The project carries it.** Collect Assets copies the scan with the show — the whole folder for an XGRIDS
+  scan or an unzipped SOG, which are many files. The prepared copy ArtLux draws from is made on each machine
+  and is not part of the project: the venue PC makes its own the first time it opens the show.
+- The scan is drawn by the native engine, so it shows on **Windows**.
+
+---
+
 ## Import a Blender file
 
 Load a **`.blend`** directly with the **+** in OBJECTS (or the Media library), the same way as a

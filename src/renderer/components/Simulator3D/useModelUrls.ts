@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useGLTF } from '@react-three/drei';
-import type { SceneModel } from '../../../../shared/protocol';
+import { isMeshModel, type SceneModel } from '../../../../shared/protocol';
 
 // Loads each unique mesh GLB path once → a shared Blob URL, mapping every model id to its path's URL
 // (duplicate meshes reuse one load). Revokes URLs + clears the GLTF cache for paths no longer
@@ -43,7 +43,7 @@ export function useModelUrls(models: SceneModel[] | undefined): Record<string, s
     const list = models ?? [];
     let alive = true;
     (async () => {
-      const meshes = list.filter(m => m.kind !== 'plane' && m.path);
+      const meshes = list.filter(m => isMeshModel(m) && m.path);
       const paths = Array.from(new Set(meshes.map(m => m.path)));
       for (const path of paths) {
         if (urlCache.current[path]) continue; // already loaded

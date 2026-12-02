@@ -1,5 +1,6 @@
 import { dialog, type BrowserWindow } from 'electron';
-import { closeSync, copyFileSync, existsSync, mkdirSync, openSync, readdirSync, readSync, statSync } from 'node:fs';
+import { closeSync, copyFileSync, cpSync, existsSync, mkdirSync, openSync, readdirSync, readSync, statSync } from 'node:fs';
+import { captureFolder, SPLAT_EXTS } from './splatFiles';
 import * as fsp from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { basename, dirname, extname, isAbsolute, join, relative, sep } from 'node:path';
@@ -26,6 +27,10 @@ const ASSET_CATEGORIES: Record<string, string[]> = {
   // nothing and is lost the moment the show moves; importing the file instead makes the typeface part
   // of the project folder, so the venue machine renders what was designed.
   fonts: ['ttf', 'otf', 'ttc', 'woff', 'woff2'],
+  // G1-2 (plans/engine-g-gaussian-splats.md): Gaussian-splat captures — a scanned venue travels with the show. The
+  // MULTI-FILE ones (XGRIDS LCC / LCC2, an unzipped SOG) are collected as their whole folder (collectInto): one file of
+  // them is no capture. No library type: a capture is a scene model, as a venue GLB's export is.
+  splats: [...SPLAT_EXTS],
 };
 
 // Library asset type → assets/ sub-folder (category).
@@ -395,6 +400,21 @@ function uniqueDest(destDir: string, srcPath: string): { dest: string; reused: b
   return { dest: candidate, reused: false };
 }
 
+// G1-2: where a capture FOLDER goes under assets/splats/ — its own name, or -1, -2 … when that name holds another
+// capture. The same capture (its index file byte-identical at the same place inside) is reused, not copied twice.
+function uniqueFolderDest(destDir: string, folder: string, index: string): { dest: string; reused: boolean } {
+  const stem = basename(folder);
+  let candidate = join(destDir, stem);
+  let n = 0;
+  while (existsSync(candidate)) {
+    const a = join(candidate, index), b = join(folder, index);
+    if (existsSync(a) && statSync(a).size === statSync(b).size && sameContent(a, b)) return { dest: candidate, reused: true };
+    n += 1;
+    candidate = join(destDir, `${stem}-${n}`);
+  }
+  return { dest: candidate, reused: false };
+}
+
 // Copy one file into <root>/assets/<cat>/ and build an AssetEntry. Files already inside assets/
 // are referenced in place (no copy). Returns null on failure.
 // ⚠ THE COPY IS ASYNC BUT STILL SERIAL, and both halves are deliberate. Serial because these are
@@ -612,6 +632,20 @@ function collectInto(root: string, data: ProjectData): CollectResult {
     const abs = isAbsolute(p) ? p : join(root, p);
     // Already inside assets/ → nothing to do.
     if (isInside(assetsDir, abs)) { remap.set(p, abs); skipped += 1; return p; }
+    // G1-2: a multi-file splat capture — its whole folder, and the reference into the copy (its index or meta file).
+    const folder = existsSync(abs) ? captureFolder(abs) : null;
+    if (folder) {
+      try {
+        const { dest, reused } = uniqueFolderDest(join(assetsDir, 'splats'), folder, relative(folder, abs));
+        if (!reused) { mkdirSync(dirname(dest), { recursive: true }); cpSync(folder, dest, { recursive: true }); copied += 1; }
+        remap.set(p, join(dest, relative(folder, abs)));
+      } catch (e) {
+        console.error('[projectFolder] capture folder copy failed', folder, e);
+        remap.set(p, p);
+        skipped += 1;
+      }
+      return p;
+    }
     const cat = categoryFor(abs);
     if (!cat) { remap.set(p, p); skipped += 1; return p; }            // unknown type — leave external
     if (!existsSync(abs)) { remap.set(p, p); missing.add(abs); skipped += 1; return p; }

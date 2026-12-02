@@ -143,10 +143,15 @@ const SPLATS = path.join(WORK, 'scene.splat');
 const VARIANTS = {
   splats: { splat: true, pts: { wall: [-1.0, 1.4, -2], box: [0.8, 1.15, -0.95], green: [0.4, 1.0, -0.5], greenWall: [-0.6, 1.0, -1.5] } },
   none: { splat: false, pts: { wall: [-1.0, 1.4, -2] } },
+  // G1-2: the same capture as a PROJECT MODEL (kind 'splat') — main builds its cache, the editor shows its points, the
+  // engine draws it through the model's matrix. `moved`: the model raised 0.6 m — the wall's foot moves with it.
+  model: { splat: false, scan: { position: at([0, 0, 0]) }, pts: { wall: [-1.0, 1.4, -2], box: [0.8, 1.15, -0.95], green: [0.4, 1.0, -0.5], greenWall: [-0.6, 1.0, -1.5], foot: [-1.0, 0.4, -2], above: [-1.0, 2.2, -2] } },
+  moved: { splat: false, scan: { position: at([0, 0.6, 0]) }, pts: { foot: [-1.0, 0.4, -2], above: [-1.0, 2.2, -2] } },
 };
-VARIANTS.splats.models = VARIANTS.none.models = () => {
+for (const v of Object.values(VARIANTS)) v.models = () => {
   const f = path.join(WORK, 'box-blue.gltf'); const [m, u] = unlit([0.05, 0.1, 0.8]); meshGltf(f, box([0.6, 0.6, 0.1]), m, u);
-  return [{ id: 'box', name: 'Box', kind: 'mesh', path: f, position: at([0.6, 1, -1]), rotation: R0, scale: 1, visible: true }];
+  return [{ id: 'box', name: 'Box', kind: 'mesh', path: f, position: at([0.6, 1, -1]), rotation: R0, scale: 1, visible: true },
+    ...(v.scan ? [{ id: 'scan', name: 'Scan', kind: 'splat', path: SPLATS, origin: 'file', position: v.scan.position, rotation: R0, scale: 1, visible: true }] : [])];
 };
 
 async function run(tag) {
@@ -185,28 +190,49 @@ async function run(tag) {
     // Rendered OFF for every run after it (aria-pressed says which it is).
     if (!await page.evaluate((want) => { const b = [...document.querySelectorAll('button')].find((x) => /^Rendered look/.test(x.getAttribute('title') || '')); if (b && (b.getAttribute('aria-pressed') === 'true') !== want) b.click(); return !!b; }, !v.shaded)) note(false, `${tag}: the editor's look button`);
     await sleep(1500);
+    // THE EDITOR'S OWN 3D VIEW SHOWS THE SCAN TOO (its preview): the owner looked there and saw nothing — WebGPU drew
+    // the first preview's points one pixel wide. The scan is a red wall: the editor's frame must hold a patch of it.
+    // BEFORE the engine's window opens: the editor then pauses its own view (dimmed, "The 3D view is in its own window").
+    if (v.scan) {
+      await sleep(3000);   // the cache is made and its preview built (main, then the editor)
+      const ed = path.join(WORK, `sp-${tag}-editor.png`);
+      await page.screenshot({ path: ed });
+      const im = read(ed);
+      let red = 0;
+      for (let k = 0; k < im.data.length; k += 4) if (im.data[k] > 120 && im.data[k] > 2 * im.data[k + 1] && im.data[k] > 2 * im.data[k + 2]) red++;
+      const share = red / (im.width * im.height);
+      note(share > 0.002, `${tag}: the editor's 3D view shows the scan (its preview)`, `${(share * 100).toFixed(2)} % of the editor's frame is the scan's red`);
+    }
     if (!await page.evaluate(() => { const b = [...document.querySelectorAll('button')].find((x) => /in its own window/.test(x.getAttribute('title') || '') && /^Open/.test(x.getAttribute('title') || '')); b?.click(); return !!b; })) note(false, `${tag}: opened the engine window`);
     await sleep(4000);
     const C = CAM;
     const cam = () => page.evaluate((e, t, f) => window.artlux.nativeEngineView3d(true, { position: e, target: t, fov: f }), C.eye, C.target, FOV);
     await cam();
-    for (let i = 0; i < 60 && (fs.readFileSync(logf, 'utf8').match(/3D view loaded /g) || []).length < new Set(models.map((m) => m.path)).size; i++) await sleep(500);
+    for (let i = 0; i < 60 && (fs.readFileSync(logf, 'utf8').match(/3D view loaded /g) || []).length < new Set(models.filter((m) => m.kind !== 'splat').map((m) => m.path)).size; i++) await sleep(500);
     // The HDRI: its atlas, then (P5) its sun lifted out as a light — the engine's lines say so.
     // G0: the splats read, packed and handed to the presenter — the engine's line says so.
-    if (v.splat) for (let i = 0; i < 60 && !/view3d splats — \d+ drawn/.test(fs.readFileSync(logf, 'utf8')); i++) await sleep(500);
+    if (v.splat || v.scan) for (let i = 0; i < 60 && !/view3d splats — \d+ drawn/.test(fs.readFileSync(logf, 'utf8')); i++) await sleep(500);
+    if (v.scan) note(/view3d splats — \d+ drawn \(scan\)/.test(fs.readFileSync(logf, 'utf8')), `${tag}: the engine drew the project's splat model`);
     await sleep(1000); await cam();
     await sleep(6000);
     // The camera once more before the capture: a run once kept the editor's own view (the command raced the window).
     await cam(); await sleep(1500);
     const f = path.join(WORK, `sp-${tag}.png`);
     let img = null;
-    for (let i = 0; i < 10; i++) {
+    // THE CAMERA, CHECKED: this one looks level from 1 m, so the floor's far edge — the horizon — is the middle row.
+    // A stable picture alone did not prove it: the editor's own view is stable too, and a run that lost the camera
+    // command (it raced the window) was measured in it. Until the horizon is mid-frame the camera is sent again.
+    const horizon = (im) => { for (let y = 0; y < im.height; y++) { const k = (y * im.width + 20) * 4; if (im.data[k] + im.data[k + 1] + im.data[k + 2] > 36) return y; } return -1; };
+    for (let i = 0; i < 12; i++) {
       const c = capture(f); if (!c.startsWith('OK')) throw new Error(`capture: ${c}`);
       const now = read(f);
+      const level = Math.abs(horizon(now) - now.height / 2) <= 12;
+      if (!level) { await cam(); img = null; await sleep(2000); continue; }
       if (img && diff(img, now) < 1.0) { img = now; break; }
       img = now;
       await sleep(2000);
     }
+    if (!img || Math.abs(horizon(img) - img.height / 2) > 12) note(false, `${tag}: the engine window took the test's camera`, `horizon at ${img ? horizon(img) : '?'}`);
     out = {};
     for (const [k, p] of Object.entries(v.pts)) out[k] = patch(img, C.eye, C.target, FOV, p, k.startsWith('e') ? 2 : 6);
     console.log(`   ${tag}: ${Object.entries(out).map(([k, c]) => `${k} ${fmt(c)}`).join(', ')}`);
@@ -237,6 +263,13 @@ const dom = (c) => { const m = Math.max(...c); return m < 40 ? 'dark' : ['red', 
     note(dom(s.greenWall) === 'green', 'nearer splats over farther ones (sorted far to near)', fmt(s.greenWall));
   }
   if (n) note(dom(n.wall) !== 'red', 'without ARTLUX_VIEW3D_SPLAT nothing is drawn', fmt(n.wall));
+  const mo = r.model, mv = r.moved;
+  if (mo) {
+    note(dom(mo.wall) === 'red' && dom(mo.box) === 'blue' && dom(mo.green) === 'green' && dom(mo.greenWall) === 'green',
+      'a splat MODEL draws as the same capture did (wall, box over it, green over both)', `${fmt(mo.wall)} ${fmt(mo.box)} ${fmt(mo.green)} ${fmt(mo.greenWall)}`);
+    note(dom(mo.foot) === 'red' && dom(mo.above) !== 'red', 'unmoved, the wall stands from 0.2 m to 1.8 m', `foot ${fmt(mo.foot)}, above ${fmt(mo.above)}`);
+  }
+  if (mv) note(dom(mv.foot) !== 'red' && dom(mv.above) === 'red', 'the model raised 0.6 m raises the wall (its matrix reaches the engine)', `foot ${fmt(mv.foot)}, above ${fmt(mv.above)}`);
   console.log(failures.length ? `\nFAILED: ${failures.join('; ')}` : '\nall splat checks passed');
   process.exit(failures.length ? 1 : 0);
 })();

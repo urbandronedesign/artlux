@@ -281,6 +281,23 @@ usable feature: a real venue, any size, as captured, with our beams and haze in 
 > for streaming from Spark). Running PlayCanvas's own converter (`npx @playcanvas/splat-transform`) to cross-check was
 > blocked by the session's permissions — a real LCC from the owner's scanner is still the best check.
 
+> ✅ **G1-2 done (2026-12-02) — a scan is a project model.** `SceneModel.kind: 'splat'` (the capture as picked — so it
+> relativises, resolves and collects like any model); the **+** in OBJECTS takes every format (a `.glb` counts as a scan only
+> when it carries `KHR_gaussian_splatting`). main's `splatCache.ts` makes the cache with the engine (`--splat-build`) under
+> userData/splat-cache — keyed by path, size and date, never written into the capture's folder, rebuilt per machine.
+> **Collect** copies a multi-file capture's whole folder (`splatFiles.ts`: LCC, an unzipped SOG, LCC2 with chunks beside
+> it). The engine draws every splat model through its own matrix (the covariance through A Σ Aᵀ; models far first by
+> centre) — kept in `Scene.splats`, never `Scene.models`, so no mesh path sees one. The editor shows the cache's preview
+> as octahedra sized from the scan's robust spacing: **the owner saw nothing in the editor's view** — `THREE.Points` is
+> drawn 1 px wide by WebGPU — and test:engine-splats now checks the editor's frame (before the engine window pauses it).
+> Every "not a plane = a mesh" test became `isMeshModel()` (useModelUrls, the model panel's content / screens / UV / fit
+> rows, venueLink, calibration's projector, viewport, scene, registrar, import panel); a guard keeps the idiom out — it
+> caught the panel's fit row on its first run. **Proof:** test:engine-splats — `model` (the project's scan = the variable's,
+> wall / box / green all right; the editor's view shows it) and `moved` (raised 0.6 m in the project, raised in the
+> window); its engine-window camera is now CHECKED (the horizon mid-frame — a lost camera command measured the editor's
+> default view once and failed 6 checks); test:splat-collect. Guide ch. 9 "Bring in a scanned venue". Next: **G1-3**
+> (level to floor, crop, scale by two points, 3-point align).
+
 ## 6. Later, separate decisions
 
 - **Network streaming:** the cache's chunks fetched by HTTP range from a URL (Spark `.rad`, Streamed SOG, 3D Tiles

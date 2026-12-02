@@ -7,7 +7,7 @@ import { Effect } from 'postprocessing';
 import * as THREE from 'three';
 import type { Scene3D, SceneModel, ScreenBinding, ProjectorCalibration } from '../../../shared/protocol';
 import { PROJECTOR_NEAR as NEAR, PROJECTOR_FAR as FAR, needsBlendPass, hasDistortion, distortionValues, blendValues, gridBytes, VENUE_LIGHTS, type BlendLook } from './renderLook';
-import { modelScaleXYZ } from '../../../shared/protocol';
+import { modelScaleXYZ, isMeshModel } from '../../../shared/protocol';
 import { cameraPose, glProjectionMatrix } from './cvCamera';
 import { useLayerTexture } from '@/components/Simulator3D/useLayerTexture'; // host hook — transitional seam
 import { blankMap } from '@/components/Simulator3D/blankMap'; // host helper — transitional seam
@@ -531,7 +531,7 @@ export const ProjectorScene: React.FC<{
   // to one could ever appear on a calibrated output — on a venue built mostly of flat screens the
   // render was simply empty. `modelUrls` still gates meshes only: a GLB that has not loaded yet must
   // not mount, whereas a plane has no file to wait for.
-  const meshes = (scene3D.models ?? []).filter(m => m.kind !== 'plane' && modelUrls[m.id]);
+  const meshes = (scene3D.models ?? []).filter(m => isMeshModel(m) && modelUrls[m.id]);
   const planes = (scene3D.models ?? []).filter(m => m.kind === 'plane');
   const distorted = hasDistortion(calibration);
   const wantsBlend = !!look && needsBlendPass(look);

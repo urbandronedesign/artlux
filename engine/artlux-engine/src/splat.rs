@@ -249,6 +249,16 @@ pub fn pack(s: &Splats) -> Vec<u8> {
     out
 }
 
+const IDENT16: [f32; 16] = [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0];
+
+/// The centre of a packed scene's bounds (the 3D view orders models far first by it).
+pub fn packed_centre(p: &[u8]) -> [f32; 3] {
+    let (mut lo, mut hi) = ([f32::MAX; 3], [f32::MIN; 3]);
+    for c in p.chunks_exact(SPLAT_BYTES as usize) { for k in 0..3 { let v = f32::from_le_bytes([c[k * 4], c[k * 4 + 1], c[k * 4 + 2], c[k * 4 + 3]]); lo[k] = lo[k].min(v); hi[k] = hi[k].max(v); } }
+    if lo[0] > hi[0] { return [0.0; 3]; }
+    [0, 1, 2].map(|k| 0.5 * (lo[k] + hi[k]))
+}
+
 /// How many bits of depth the sort orders by.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum KeyBits {
@@ -262,7 +272,7 @@ impl KeyBits { fn passes(self) -> u32 { match self { KeyBits::ThirtyTwo => 8, Ke
 const PROJECT_WGSL: &str = r#"
 struct Splat { p: vec4<f32>, c0: vec4<f32>, c1: vec2<f32>, col: u32, pad: u32 };
 struct Proj { ndc: vec4<f32>, ax: vec4<f32>, col: u32, p0: u32, p1: u32, p2: u32 };
-struct U { view: mat4x4<f32>, proj: mat4x4<f32>, vp: vec4<f32>, misc: vec4<u32> };
+struct U { view: mat4x4<f32>, proj: mat4x4<f32>, model: mat4x4<f32>, vp: vec4<f32>, misc: vec4<u32> };
 @group(0) @binding(0) var<uniform> u: U;
 @group(0) @binding(1) var<storage, read> splats: array<Splat>;
 @group(0) @binding(2) var<storage, read_write> proj: array<Proj>;
@@ -279,7 +289,9 @@ fn cs_project(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(num_workgr
   keys[i] = 0xffffffffu;
   let s = splats[i];
   if (s.p.w < 1.0 / 255.0) { return; }
-  let t = (u.view * vec4<f32>(s.p.xyz, 1.0)).xyz;
+  // G1-2: the model's matrix first (its gizmo: position, rotation, scale) — the centre through all of it, the covariance
+  // through its upper 3×3 (A Σ Aᵀ), so a scaled or turned model's splats scale and turn with it.
+  let t = (u.view * u.model * vec4<f32>(s.p.xyz, 1.0)).xyz;
   let z = -t.z;
   if (z < 0.05) { return; }
   let clip = u.proj * vec4<f32>(t, 1.0);
@@ -294,7 +306,8 @@ fn cs_project(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(num_workgr
   let j1 = vec3<f32>(0.0, fy / z, fy * ty / (z * z));
   let w = mat3x3<f32>(u.view[0].xyz, u.view[1].xyz, u.view[2].xyz);
   let sg = mat3x3<f32>(vec3<f32>(s.c0.x, s.c0.y, s.c0.z), vec3<f32>(s.c0.y, s.c0.w, s.c1.x), vec3<f32>(s.c0.z, s.c1.x, s.c1.y));
-  let v = w * sg * transpose(w);
+  let am = mat3x3<f32>(u.model[0].xyz, u.model[1].xyz, u.model[2].xyz);
+  let v = w * (am * sg * transpose(am)) * transpose(w);
   // + 0.3 px² — the reference rasteriser's low-pass, so no splat is thinner than a pixel.
   let a = dot(j0, v * j0) + 0.3; let b = dot(j0, v * j1); let d = dot(j1, v * j1) + 0.3;
   let mid = 0.5 * (a + d); let r = length(vec2<f32>(0.5 * (a - d), b));
@@ -423,7 +436,7 @@ fn cs_scatter(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_i
 
 const DRAW_WGSL: &str = r#"
 struct Proj { ndc: vec4<f32>, ax: vec4<f32>, col: u32, p0: u32, p1: u32, p2: u32 };
-struct U { view: mat4x4<f32>, proj: mat4x4<f32>, vp: vec4<f32>, misc: vec4<u32> };
+struct U { view: mat4x4<f32>, proj: mat4x4<f32>, model: mat4x4<f32>, vp: vec4<f32>, misc: vec4<u32> };
 @group(0) @binding(0) var<uniform> u: U;
 @group(0) @binding(1) var<storage, read> proj: array<Proj>;
 @group(0) @binding(2) var<storage, read> order: array<u32>;
@@ -499,7 +512,7 @@ impl SplatGpu {
         let counts = mk("splat sort counts", m as u64 * 4, st);
         let sums = mk("splat sort sums", m.div_ceil(1024) as u64 * 4, st);
         let args = mk("splat draw args", 16, st | wgpu::BufferUsages::INDIRECT);
-        let ubuf = mk("splat cam", 160, wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST);
+        let ubuf = mk("splat cam", 224, wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST);
         let sort_u = mk("splat sort pass", SORT_U_STRIDE * 8, wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST);
         let passes = keybits.passes();
         let mut su = vec![0u8; (SORT_U_STRIDE * 8) as usize];
@@ -562,10 +575,10 @@ impl SplatGpu {
         })
     }
 
-    /// This frame's camera: `view` and `proj` column-major (proj: depth 0–1), the target `w` × `h`.
-    pub fn set_camera(&self, q: &wgpu::Queue, view: &[f32; 16], proj: &[f32; 16], w: u32, h: u32) {
-        let mut b = Vec::with_capacity(160);
-        for v in view.iter().chain(proj.iter()) { b.extend_from_slice(&v.to_le_bytes()); }
+    /// This frame's camera: `view` and `proj` column-major (proj: depth 0–1), the model's matrix, the target `w` × `h`.
+    pub fn set_camera(&self, q: &wgpu::Queue, view: &[f32; 16], proj: &[f32; 16], model: &[f32; 16], w: u32, h: u32) {
+        let mut b = Vec::with_capacity(224);
+        for v in view.iter().chain(proj.iter()).chain(model.iter()) { b.extend_from_slice(&v.to_le_bytes()); }
         for v in [w as f32, h as f32, proj[0] * w as f32 * 0.5, proj[5] * h as f32 * 0.5] { b.extend_from_slice(&v.to_le_bytes()); }
         for v in [self.n, (self.keybits == KeyBits::Sixteen) as u32, 0, 0] { b.extend_from_slice(&v.to_le_bytes()); }
         q.write_buffer(&self.ubuf, 0, &b);
@@ -697,7 +710,7 @@ pub fn bench_cli(args: &[String]) -> std::process::ExitCode {
     let (mut tp, mut ts, mut td, mut tt, mut vis) = (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
     let mut sort_ok = None;
     for k in 0..frames + 10 {
-        sg.set_camera(&gpu.queue, &cam(k), &proj, w, h);
+        sg.set_camera(&gpu.queue, &cam(k), &proj, &IDENT16, w, h);
         let mut enc = d.create_command_encoder(&Default::default());
         if let Some(q) = &qs { enc.write_timestamp(q, 0); }
         sg.project(&mut enc);
@@ -742,7 +755,7 @@ pub fn bench_cli(args: &[String]) -> std::process::ExitCode {
             dimension: wgpu::TextureDimension::D2, format: srgb, usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC, view_formats: &[] });
         let view = tex.create_view(&Default::default());
         let pipe8 = sg.draw_pipeline(d, srgb, None);
-        sg.set_camera(&gpu.queue, &cam(frames / 8), &proj, w, h);
+        sg.set_camera(&gpu.queue, &cam(frames / 8), &proj, &IDENT16, w, h);
         let mut enc = d.create_command_encoder(&Default::default());
         sg.project(&mut enc);
         sg.sort(&mut enc);

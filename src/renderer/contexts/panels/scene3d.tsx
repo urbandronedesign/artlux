@@ -1,12 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { Plus, Trash2, Eye, EyeOff, Box, Lightbulb, MonitorPlay, Radar, Pencil, Camera, Move } from 'lucide-react';
+import { Plus, Trash2, Eye, EyeOff, Box, Lightbulb, MonitorPlay, Radar, Pencil, Camera, Move, Sparkles } from 'lucide-react';
 import { useBackdropGizmo, setBackdropGizmo } from '../../services/backdropGizmo';
 import { applyPose, capturePose, viewLabel } from '../../services/view3d';
 import { usePrompt } from '../../components/ui/feedback';
 import { nextNumberedName } from '@artlux/sdk/renderer';
 import { panelRegistry } from '../../host/registries';
 import { PROGRAM_LAYER_ID } from '../../services/programLayer';
-import { modelScaleXYZ, RENDER_DEFAULTS, ENV_MAP_DEFAULTS } from '../../../../shared/protocol';
+import { modelScaleXYZ, RENDER_DEFAULTS, ENV_MAP_DEFAULTS, isMeshModel, isSplatModel } from '../../../../shared/protocol';
 import type { SceneModel, ScreenBinding, Scene3DRender, Scene3DEnvironmentMap, Scene3DBackdrop } from '../../../../shared/protocol';
 import type { Surface, Timeline } from '../../types';
 import { useEditorPick, useEditorActions } from '../../state/EditorStore';
@@ -90,7 +90,7 @@ export const ModelsPanel: React.FC = () => {
           onClick={() => { a.selectModel(m.id); focusScreen(m.id, null); }}
           onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); a.selectModel(m.id); } }}
         >
-          {m.kind === 'plane' ? <MonitorPlay size={12} className="shrink-0" /> : <Box size={12} className="shrink-0" />}
+          {m.kind === 'plane' ? <MonitorPlay size={12} className="shrink-0" /> : isSplatModel(m) ? <Sparkles size={12} className="shrink-0" /> : <Box size={12} className="shrink-0" />}
           <span className="flex-1 truncate" title={m.path}>{m.name}</span>
           <Tooltip id="scene3d.model-visibility">
             <button onClick={(e) => { e.stopPropagation(); a.updateModel(m.id, { visible: !m.visible }); }} className="text-fg-3 hover:text-fg-1" title={m.visible ? 'Hide' : 'Show'} {...help('scene3d.model-visibility')}>
@@ -99,7 +99,7 @@ export const ModelsPanel: React.FC = () => {
           </Tooltip>
           <button onClick={(e) => { e.stopPropagation(); a.removeModel(m.id); }} className="text-fg-3 hover:text-danger opacity-0 group-hover:opacity-100" title="Remove"><Trash2 size={11} /></button>
         </div>
-        {m.kind !== 'plane' && <ScreenRows modelId={m.id} />}
+        {isMeshModel(m) && <ScreenRows modelId={m.id} />}
         </React.Fragment>
       ))}
     </div>
@@ -412,7 +412,8 @@ export const ModelTransformPanel: React.FC = () => {
           plays on the object" is expressed; it also covers every source type in a single path
           (video / image / camera / NDI / Spout / effect / a layer / the program composite). The two
           ids are mutually exclusive, so setting either clears the other. */}
-      <div className="flex items-center gap-1.5 text-mini">
+      {/* G1-2: a splat capture (a scanned venue) is not textured by content — it is a photograph of the room. */}
+      {!isSplatModel(m) && <div className="flex items-center gap-1.5 text-mini">
         <span className="text-fg-2 shrink-0">Content</span>
         <Tooltip id="scene3d.model-layer">
           <select
@@ -448,13 +449,13 @@ export const ModelTransformPanel: React.FC = () => {
             {...help('scene3d.model-program')}
           >TL</button>
         </Tooltip>
-      </div>
-      {m.kind !== 'plane' && <ModelScreensSection model={m} />}
+      </div>}
+      {isMeshModel(m) && <ModelScreensSection model={m} />}
       {/* UV source for the layer texture — meshes only (planes own their full-frame UVs). 'Projected'
           bakes UVs through the CURRENT viewer camera (viewerCamera.ts), so it needs the 3D viewport
           mounted; picking it with no bake yet captures one immediately. The baked matrix survives a
           switch back to Mesh UVs, so present-vs-projected is a two-click A/B. */}
-      {m.kind !== 'plane' && (m.layerId || m.surfaceId) && (
+      {isMeshModel(m) && (m.layerId || m.surfaceId) && (
         <div className="flex items-center gap-1.5 text-mini">
           <span className="text-fg-2 shrink-0">UVs</span>
           <Tooltip id="scene3d.model-uvs">
@@ -509,7 +510,7 @@ export const ModelTransformPanel: React.FC = () => {
           one object cross-fade instead of meeting at a hard cookie edge; cull drops faces turned away
           from it; Occlude is the general case — it stops content reaching geometry that something
           else is standing in front of, which cull cannot answer. */}
-      {m.kind !== 'plane' && (m.layerId || m.surfaceId) && m.uvMode === 'projected' && (
+      {isMeshModel(m) && (m.layerId || m.surfaceId) && m.uvMode === 'projected' && (
         <>
         <div className="flex items-center gap-1.5 text-mini">
           <span className="text-fg-2 shrink-0">Edge</span>
@@ -568,7 +569,7 @@ export const ModelTransformPanel: React.FC = () => {
         { key: 'Y', value: sy, onChange: (v) => a.updateModel(m.id, { scaleXYZ: [sx, Math.max(0.0001, v), sz] }) },
         { key: 'Z', value: sz, onChange: (v) => a.updateModel(m.id, { scaleXYZ: [sx, sy, Math.max(0.0001, v)] }) },
       ]} />
-      {m.kind !== 'plane' && (
+      {isMeshModel(m) && (
         <>
           <div className="flex gap-1.5">
             {[1, 10, 100, 1000].map((v) => (

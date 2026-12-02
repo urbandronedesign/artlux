@@ -12,6 +12,7 @@ import { buildMpcdi, parseMpcdi, type MpcdiRegion } from './mpcdi';
 import * as persistence from './persistence';
 import * as blendImport from './blendImport';
 import * as envAtlas from './envAtlas';
+import * as splatCache from './splatCache';
 import * as uiScale from './uiScale';
 import * as projectFolder from './projectFolder';
 import * as mediaAccess from './mediaAccess';
@@ -175,8 +176,13 @@ export function registerIpc(getWindow: () => BrowserWindow | null): void {
         const opts = {
             title: 'Import venue model',
             properties: ['openFile' as const],
-            // .blend is converted by Blender on the way in — see blendImport.ts.
-            filters: [{ name: '3D Model', extensions: ['glb', 'gltf', 'blend'] }],
+            // .blend is converted by Blender on the way in — see blendImport.ts. G1-2: a Gaussian-splat capture too
+            // (a scanned venue — splatCache.ts); a SOG unzipped is picked by its meta.json, XGRIDS by meta.lcc / .lcc2.
+            filters: [
+                { name: '3D model or scanned venue', extensions: ['glb', 'gltf', 'blend', ...splatCache.SPLAT_EXTS, 'json'] },
+                { name: '3D Model', extensions: ['glb', 'gltf', 'blend'] },
+                { name: 'Gaussian splats (scanned venue)', extensions: [...splatCache.SPLAT_EXTS, 'json', 'glb'] },
+            ],
         };
         const res = parent ? await dialog.showOpenDialog(parent, opts) : await dialog.showOpenDialog(opts);
         return res.canceled || !res.filePaths[0] ? null : res.filePaths[0];
@@ -195,6 +201,9 @@ export function registerIpc(getWindow: () => BrowserWindow | null): void {
     });
     ipcMain.handle(IPC.SCENE_ENV_ATLAS_GET, (_e, path: string, rev: string) => envAtlas.get(path, rev));
     ipcMain.handle(IPC.SCENE_ENV_ATLAS_PUT, (_e, key: string, w: number, h: number, data: Uint8Array, meta?: string) => envAtlas.put(key, w, h, data, meta));
+    ipcMain.handle(IPC.SPLAT_IS, (_e, path: string) => splatCache.isSplatFile(path));
+    ipcMain.handle(IPC.SPLAT_PREPARE, (_e, path: string) => splatCache.prepare(path));
+    ipcMain.handle(IPC.SPLAT_PREVIEW, (_e, cache: string) => splatCache.preview(cache));
     ipcMain.handle(IPC.SCENE_READ_MODEL, async (_e, path: string) => {
         try {
             return new Uint8Array(await readFile(path));

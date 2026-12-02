@@ -2,7 +2,7 @@ import React, { useEffect, useState, useSyncExternalStore } from 'react';
 import { Button } from '@/components/ui';
 import { Aperture, Download } from 'lucide-react';
 import type { DisplayInfo, ProjectorOutput, Scene3D } from '../../../shared/protocol';
-import { WINDOWED_DISPLAY } from '../../../shared/protocol';
+import { WINDOWED_DISPLAY, isMeshModel } from '../../../shared/protocol';
 import { CalibWizard } from './CalibWizard';
 import { AutoAlignWizard } from './AutoAlignWizard';
 import { ManualWizard } from './ManualWizard';
@@ -94,7 +94,7 @@ export const CalibViewport: React.FC = () => {
   // Live = enabled AND bound to a display that still exists (a stale displayId after a replug is not live).
   const live = !!output?.enabled && output.displayId != null
     && (output.displayId === WINDOWED_DISPLAY || displays.some((d) => d.id === output.displayId));
-  const hasModel = (scene3D.models ?? []).some((m) => m.kind !== 'plane' && m.visible);
+  const hasModel = (scene3D.models ?? []).some((m) => isMeshModel(m) && m.visible);
 
   const common = {
     surfaceId: target,

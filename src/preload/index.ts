@@ -228,6 +228,10 @@ const api: ArtluxApi = {
     envAtlasGet: (path: string, rev: string) => ipcRenderer.invoke(IPC.SCENE_ENV_ATLAS_GET, path, rev),
     envAtlasPut: (key: string, w: number, h: number, data: Uint8Array, meta?: string) => ipcRenderer.invoke(IPC.SCENE_ENV_ATLAS_PUT, key, w, h, data, meta),
     readModel: (path: string) => ipcRenderer.invoke(IPC.SCENE_READ_MODEL, path),
+    // G1-2: Gaussian-splat captures — main/splatCache.ts.
+    isSplatFile: (path: string) => ipcRenderer.invoke(IPC.SPLAT_IS, path),
+    prepareSplat: (path: string) => ipcRenderer.invoke(IPC.SPLAT_PREPARE, path),
+    splatPreview: (cache: string) => ipcRenderer.invoke(IPC.SPLAT_PREVIEW, cache),
     // Native .blend import — main runs Blender headless (main/blendImport.ts).
     convertBlend: (blendPath: string, glbPath?: string) => ipcRenderer.invoke(IPC.BLEND_CONVERT, blendPath, glbPath),
     watchBlends: (list: BlendWatchEntry[]) => ipcRenderer.send(IPC.BLEND_WATCH, list),

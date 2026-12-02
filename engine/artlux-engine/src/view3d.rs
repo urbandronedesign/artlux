@@ -38,9 +38,14 @@ pub enum ModelKind {
     Plane { surface: Option<String>, w: f32, h: f32 },
 }
 pub struct Model { pub id: String, pub kind: ModelKind, pub matrix: [f32; 16], pub content: Option<Content> }
+/// G1-2 (plans/engine-g-gaussian-splats.md): a Gaussian-splat model — its `.alsplat` cache (main builds it from the
+/// capture at import) under `matrix` (the editor's model transform; the cache is in the capture's own ArtLux axes, not
+/// recentred). Kept OUT of `models` on purpose: every mesh path (picking, shadows, rays, projector depth, calibration)
+/// walks `models`, and a splat must reach none of them until its own step (G4–G6) gives it a meaning there.
+pub struct SplatModel { pub id: String, pub path: String, pub matrix: [f32; 16] }
 /// One pixel fixture: its LED world positions, in the same order as its texels in the composed buffer.
 pub struct LedFix { pub id: String, pub pos: Vec<f32> }
-pub struct Scene { pub models: Vec<Model>, pub leds: Vec<LedFix>, pub lights: Vec<LightFix>, pub lines: Vec<f32>, pub look: BeamLook, pub grid: GridLook,
+pub struct Scene { pub models: Vec<Model>, pub splats: Vec<SplatModel>, pub leds: Vec<LedFix>, pub lights: Vec<LightFix>, pub lines: Vec<f32>, pub look: BeamLook, pub grid: GridLook,
     /// E4b: the editor's move gizmo, when it shows one (a selection, the Move tool) — gizmo.rs.
     pub gizmo: Option<crate::gizmo::Gizmo>,
     /// E4b: the venue model / screen selected in the editor (its bounds are outlined here).
@@ -283,7 +288,10 @@ impl Scene {
         let gizmo = crate::gizmo::Gizmo::from_json(&v["gizmo"]);
         let selected_model = v["selectedModel"].as_str().map(str::to_string);
         let quad = v["layout"].as_str() == Some("quad");
-        Scene { models, leds, lights, lines, look, grid, gizmo, selected_model, quad }
+        // G1-2: the splat models (kind "splat"), parsed apart from the meshes — see SplatModel.
+        let splats = v["models"].as_array().into_iter().flatten().filter(|m| m["kind"] == "splat").filter_map(|m| Some(SplatModel {
+            id: m["id"].as_str()?.to_string(), path: m["path"].as_str().filter(|p| !p.is_empty())?.to_string(), matrix: m16(&m["matrix"]) })).collect();
+        Scene { models, splats, leds, lights, lines, look, grid, gizmo, selected_model, quad }
     }
 }
 
@@ -4303,7 +4311,19 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
     // unlit in the deferred forward pass — before the glass, depth-tested against the meshes, no depth write. The spike's
     // way in; G1/G2 make it a project model (and draw it in Shaded too).
     let splat_rx = crate::splat::env_load();
-    let mut splat_scene: Option<(crate::splat::SplatGpu, wgpu::RenderPipeline)> = None;
+    // G1-2: every splat model of the scene, by model id: its GPU state (its own sort buffers and camera — each model is
+    // projected through its own matrix), its draw pipeline and its centre. Files are read off this thread, once per path
+    // (two models of one capture share the bytes); `splat_files` holds None while one is read. G0's variable is kept as a
+    // model of its own (identity matrix) for the tests.
+    const SPLAT_ENV: &str = "@ARTLUX_VIEW3D_SPLAT";
+    let mut splat_scene: std::collections::HashMap<String, (String, crate::splat::SplatGpu, wgpu::RenderPipeline, [f32; 3])> = std::collections::HashMap::new();
+    let mut splat_files: std::collections::HashMap<String, Option<Arc<(Vec<u8>, [f32; 3])>>> = std::collections::HashMap::new();
+    let (splat_tx, splat_load_rx) = std::sync::mpsc::channel::<(String, Result<(Vec<u8>, [f32; 3]), String>)>();
+    if let Some(rx) = splat_rx {
+        let tx = splat_tx.clone();
+        splat_files.insert(SPLAT_ENV.into(), None);
+        std::thread::spawn(move || { if let Ok(r) = rx.recv() { let _ = tx.send((SPLAT_ENV.into(), r.map(|p| { let c = crate::splat::packed_centre(&p); (p, c) }))); } });
+    }
     let mut beam_acc_size = (0u32, 0u32);
     let mut beam_last = 0u32;
     // V1: frames drawn since the view last changed — while still, the beams average as a running mean.
@@ -4732,19 +4752,37 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                 scene = Some(sc.clone());
             }
         }
-        // G0: the splats, once read and packed (a load counts in the frame key, so the view redraws with them).
-        if splat_scene.is_none() {
-            if let Some(r) = splat_rx.as_ref().and_then(|rx| rx.try_recv().ok()) {
+        // G1-2: the splat models — a file not yet asked for is read off this thread; a model whose file has landed gets its
+        // GPU state (made once per model id; made again when its path changes); models gone are dropped.
+        {
+            let mut want: Vec<(String, String)> = scene.as_ref().map_or(Vec::new(), |sc| sc.splats.iter().map(|m| (m.id.clone(), m.path.clone())).collect());
+            if splat_files.contains_key(SPLAT_ENV) { want.push((SPLAT_ENV.into(), SPLAT_ENV.into())); }
+            for (_, path) in &want {
+                if !splat_files.contains_key(path) {
+                    splat_files.insert(path.clone(), None);
+                    let (tx, p) = (splat_tx.clone(), path.clone());
+                    let _ = std::thread::Builder::new().name("splat load".into()).spawn(move || {
+                        let r = crate::splat::read_packed(&p).map(|b| { let c = crate::splat::packed_centre(&b); (b, c) });
+                        let _ = tx.send((p, r));
+                    });
+                }
+            }
+            while let Ok((path, r)) = splat_load_rx.try_recv() {
                 match r {
-                    Ok(p) if (p.len() as u64 / crate::splat::SPLAT_BYTES) <= crate::splat::SplatGpu::max_splats(d) => {
-                        let sg = crate::splat::SplatGpu::new(d, &gpu.queue, &p, crate::splat::keybits_env());
-                        eprintln!("artlux-engine: view3d splats — {} drawn (G0, ARTLUX_VIEW3D_SPLAT)", sg.n);
-                        let pipe = sg.draw_pipeline(d, crate::post::HDR, Some(DEPTH));
-                        splat_scene = Some((sg, pipe));
-                        loads += 1;
-                    }
-                    Ok(p) => eprintln!("artlux-engine: view3d splats — {} is more than this device binds", p.len() as u64 / crate::splat::SPLAT_BYTES),
+                    Ok(v) if (v.0.len() as u64 / crate::splat::SPLAT_BYTES) <= crate::splat::SplatGpu::max_splats(d) => { splat_files.insert(path, Some(Arc::new(v))); }
+                    Ok(v) => eprintln!("artlux-engine: view3d splats — {path}: {} is more than this device binds", v.0.len() as u64 / crate::splat::SPLAT_BYTES),
                     Err(e) => eprintln!("artlux-engine: view3d splats — {e}"),
+                }
+            }
+            splat_scene.retain(|id, (p, ..)| want.iter().any(|(i, q)| i == id && q == p));
+            for (id, path) in &want {
+                if splat_scene.contains_key(id) { continue; }
+                if let Some(Some(f)) = splat_files.get(path) {
+                    let sg = crate::splat::SplatGpu::new(d, &gpu.queue, &f.0, crate::splat::keybits_env());
+                    eprintln!("artlux-engine: view3d splats — {} drawn ({})", sg.n, if id == SPLAT_ENV { "ARTLUX_VIEW3D_SPLAT" } else { id.as_str() });
+                    let pipe = sg.draw_pipeline(d, crate::post::HDR, Some(DEPTH));
+                    splat_scene.insert(id.clone(), (path.clone(), sg, pipe, f.1));
+                    loads += 1;
                 }
             }
         }
@@ -5981,12 +6019,27 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                     pass.draw(0..3, 0..1);
                 }
                 if let Some(t) = gt.as_mut() { t.mark(&mut enc, "gpu.light"); }
-                // G0: the splats projected and sorted for this camera (jittered as the G-buffer was).
-                if let Some((sg, _)) = splat_scene.as_ref() {
+                // G0: the splats projected and sorted for this camera (jittered as the G-buffer was). G1-2: each model through
+                // its own matrix, the models drawn FAR FIRST by their centres (each is sorted within itself; two that
+                // interleave in depth blend in model order until G3 sorts them as one).
+                let splat_mat = |id: &str| scene.as_ref().and_then(|sc| sc.splats.iter().find(|m| m.id == id)).map_or(IDENT, |m| m.matrix);
+                let splat_order: Vec<String> = {
+                    let mut v: Vec<(String, f32)> = splat_scene.iter().map(|(id, (_, _, _, c))| {
+                        let mm = splat_mat(id);
+                        let w = [mm[0] * c[0] + mm[4] * c[1] + mm[8] * c[2] + mm[12], mm[1] * c[0] + mm[5] * c[1] + mm[9] * c[2] + mm[13], mm[2] * c[0] + mm[6] * c[1] + mm[10] * c[2] + mm[14]];
+                        (id.clone(), (0..3).map(|k| (w[k] - eye[k]).powi(2)).sum::<f32>())
+                    }).collect();
+                    v.sort_by(|a, b| b.1.total_cmp(&a.1));
+                    v.into_iter().map(|x| x.0).collect()
+                };
+                if !splat_order.is_empty() {
                     let pj = jitter_px.map_or(proj_m, |j| crate::motion::jittered(&proj_m, j, rsize.0, rsize.1));
-                    sg.set_camera(&gpu.queue, &view_m, &pj, rsize.0, rsize.1);
-                    sg.project(&mut enc);
-                    sg.sort(&mut enc);
+                    for id in &splat_order {
+                        let (_, sg, _, _) = &splat_scene[id];
+                        sg.set_camera(&gpu.queue, &view_m, &pj, &splat_mat(id), rsize.0, rsize.1);
+                        sg.project(&mut enc);
+                        sg.sort(&mut enc);
+                    }
                     if let Some(t) = gt.as_mut() { t.mark(&mut enc, "gpu.splat.sort"); }
                 }
                 {
@@ -5996,7 +6049,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                         depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment { view: &df.depth, depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store }), stencil_ops: None }),
                         ..Default::default()
                     });
-                    if let Some((sg, pipe)) = splat_scene.as_ref() { sg.draw(&mut pass, pipe); }
+                    for id in &splat_order { let (_, sg, pipe, _) = &splat_scene[id]; sg.draw(&mut pass, pipe); }
                     pass.set_bind_group(0, &cam_bind, &[]);
                     draw_glass(&mut pass, &glass_pipes1, eye);
                     // D5c: with the haze a volume, the additive cones are not drawn (the volume is the beams).
@@ -6465,6 +6518,7 @@ mod pick_tests {
     use super::*;
     fn scene() -> Scene {
         Scene {
+            splats: Vec::new(),
             models: Vec::new(),
             // A strip along X at y = 2, z = 0, and a light housing in front of it (nearer the camera at +Z).
             leds: vec![LedFix { id: "strip".into(), pos: (0..10).flat_map(|i| [i as f32 * 0.1 - 0.5, 2.0, 0.0]).collect() }],
@@ -6523,7 +6577,7 @@ mod model_pick_tests {
     fn a_fixture_on_a_screen_wins_and_the_screen_alone_is_picked() {
         // A 4 × 2 m screen facing +Z at z = 0, an LED strip mounted 2 cm in front of it.
         let screen = Model { id: "scr".into(), kind: ModelKind::Plane { surface: None, w: 4.0, h: 2.0 }, matrix: [1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1., 0., 0., 1., 0., 1.], content: None };
-        let sc = Scene {
+        let sc = Scene { splats: Vec::new(),
             models: vec![screen],
             leds: vec![LedFix { id: "strip".into(), pos: (0..10).flat_map(|i| [i as f32 * 0.2 - 1.0, 1.0, 0.02]).collect() }],
             lights: Vec::new(), lines: Vec::new(), look: BeamLook::default(), grid: GridLook::default(), gizmo: None, selected_model: None, quad: false,
