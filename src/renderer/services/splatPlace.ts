@@ -208,9 +208,14 @@ export function floorFromPoints(a: V3, b: V3, c: V3, pts?: Float32Array, flip = 
   const c0: V3 = [(a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3, (a[2] + b[2] + c[2]) / 3];
   let d = -dot(n, c0);
   if (pts) {
+    // Only points CLEARLY off the plane vote (beyond 1 % of the scan's size): the floor's own splats lie on it, and their
+    // rounding either side once outvoted the room above — a floor that is most of the scan came out upside down (the
+    // engine-window pick test, once its floor was made as dense as a real one).
+    const b = robustBounds(pts);
+    const tol = 0.01 * (len(sub(b.max, b.min)) || 1);
     let above = 0, below = 0;
     const step = Math.max(1, Math.floor(pts.length / 3 / 20000));
-    for (let i = 0; i < pts.length / 3; i += step) { const e = n[0] * pts[i * 3] + n[1] * pts[i * 3 + 1] + n[2] * pts[i * 3 + 2] + d; if (e > 0) above++; else if (e < 0) below++; }
+    for (let i = 0; i < pts.length / 3; i += step) { const e = n[0] * pts[i * 3] + n[1] * pts[i * 3 + 1] + n[2] * pts[i * 3 + 2] + d; if (e > tol) above++; else if (e < -tol) below++; }
     if (below > above) { n = [-n[0], -n[1], -n[2]]; d = -d; }
   }
   if (flip) { n = [-n[0], -n[1], -n[2]]; d = -d; }

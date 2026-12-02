@@ -9512,7 +9512,8 @@ check(
     const o = read(O), h = read(H), p = read(P), s = read(S);
     if (!o.includes('"type":"view3dPick"')) problems.push('the engine no longer writes view3dPick');
     if (!/v\.travel <= CLICK_PX/.test(o)) problems.push('the engine no longer tells a click from an orbit drag');
-    if (!/m\.type === 'view3dPick'[\s\S]{0,400}IPC\.NATIVE_ENGINE_VIEW3D_PICK/.test(h)) problems.push('main no longer relays view3dPick to the renderer');
+    // (900: G1-3c parses the click's point before the relay.)
+    if (!/m\.type === 'view3dPick'[\s\S]{0,900}IPC\.NATIVE_ENGINE_VIEW3D_PICK/.test(h)) problems.push('main no longer relays view3dPick to the renderer');
     if (!p.includes('IPC.NATIVE_ENGINE_VIEW3D_PICK')) problems.push('the preload no longer exposes the pick');
     if (!s.includes('onNativeEngineView3dPick')) problems.push('Simulator3D no longer applies the pick');
     if (!s.includes('if (!id && model) { p.onSelectModel?.(model); return; }')) problems.push('a picked venue model no longer reaches the editor model selection');

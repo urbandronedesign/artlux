@@ -1224,6 +1224,22 @@ mod tests {
     }
 
     #[test]
+    fn a_click_finds_the_point_on_a_scan() {
+        // G1-3c: a wall of splats at z = −2 (x, y −1…1), the scan placed 0.5 m up; a ray from (0.3, 1.5, 3) straight
+        // along −z meets it 5 m out at (0.3, 1.5, −2); cropped to x < 0 (its own coordinates) the ray misses it.
+        let mut s = Splats::default();
+        let mut x = -1.0f32;
+        while x <= 1.0 { let mut y = -1.0f32; while y <= 1.0 { s.pos.push([x, y, -2.0]); s.rot.push([1.0, 0.0, 0.0, 0.0]); s.scale.push([0.03, 0.03, 0.003]); s.opacity.push(0.9); s.color.push([0.5; 3]); y += 0.05; } x += 0.05; }
+        let packed = pack(&s);
+        let up = [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.5, 0.0, 1.0];
+        let t = crate::view3d::pick_splat(&packed, &up, None, [0.3, 1.5, 3.0], [0.0, 0.0, -1.0]).expect("a hit");
+        assert!((t - 5.0).abs() < 0.01, "{t}");
+        assert!(crate::view3d::pick_splat(&packed, &up, Some(([-2.0, -2.0, -3.0], [0.0, 2.0, 0.0])), [0.3, 1.5, 3.0], [0.0, 0.0, -1.0]).is_none(), "cropped away");
+        // Above the wall (y 1.5 + 0.5 > 1.5 local top + margin): nothing.
+        assert!(crate::view3d::pick_splat(&packed, &up, None, [0.3, 2.2, 3.0], [0.0, 0.0, -1.0]).is_none());
+    }
+
+    #[test]
     fn cache_round_trips_the_gpu_form_and_the_preview() {
         let s = sample(1000, 2);
         let p = std::env::temp_dir().join(format!("artlux-cache-{}.alsplat", std::process::id()));

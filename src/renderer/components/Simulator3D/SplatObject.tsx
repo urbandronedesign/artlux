@@ -122,6 +122,9 @@ export const SplatObject: React.FC<Props> = ({ model, selected, mode, onSelect, 
     if (!crop?.on) return null;
     const h = new THREE.Box3Helper(new THREE.Box3(new THREE.Vector3(...crop.min), new THREE.Vector3(...crop.max)), new THREE.Color('#f5a524'));
     h.raycast = () => {};
+    // The engine's 3D window draws it too (engineView.tsx sends every `engineLine` segment): the owner asked for "one to
+    // one parity between the detached 3D view and the regular one" (2026-12-02).
+    h.userData.engineLine = true;
     return h;
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cropKey]);
@@ -137,6 +140,8 @@ export const SplatObject: React.FC<Props> = ({ model, selected, mode, onSelect, 
     return () => { group.remove(points); };
   }, [group, points]);
 
+  // G1-3c: how a world point (a click in the ENGINE's window) becomes this scan's own coordinates.
+  useEffect(() => { pointPick.toLocalOf(model.id, (w) => { group.updateMatrixWorld(true); const v = group.worldToLocal(new THREE.Vector3(...w)); return [v.x, v.y, v.z]; }); return () => pointPick.toLocalOf(model.id, null); }, [group, model.id]);
   useEffect(() => {
     applyModelTransform(group, model);
     // eslint-disable-next-line react-hooks/exhaustive-deps

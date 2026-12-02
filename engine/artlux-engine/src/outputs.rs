@@ -447,7 +447,16 @@ impl ApplicationHandler<Cmd> for App {
                             let (o, d) = pane.ray(&s.cam, x as f32, y as f32);
                             crate::view3d::pick_any(sc, &s.meshes, o, d, pane.px)
                         });
+                        // G1-3c: and WHERE it landed (a mesh, a screen or a scan's splats) — the Scan card's tools pick
+                        // here as in the editor's view; a scan under the click (nothing else picked) selects the scan.
+                        let point = s.scene.as_ref().and_then(|(_, sc)| {
+                            let (o, d) = pane.ray(&s.cam, x as f32, y as f32);
+                            crate::view3d::pick_point(sc, &s.meshes, &s.splats, o, d)
+                        });
                         drop(s);
+                        let picked = match (&picked, &point) { (None, Some((id, _, true))) => Some(crate::view3d::Picked::Model(id.clone())), _ => picked };
+                        let point_js = point.as_ref().map_or("null".to_string(), |(id, w, scan)| format!(r#"{{"model":{},"world":[{},{},{}],"scan":{}}}"#,
+                            serde_json::to_string(id).unwrap_or_else(|_| "null".into()), w[0], w[1], w[2], scan));
                         let js = |x: &str| serde_json::to_string(x).unwrap_or_else(|_| "null".into());
                         let (id, model, what) = match &picked {
                             Some(crate::view3d::Picked::Fixture(f)) => (js(f), "null".to_string(), f.clone()),
@@ -455,7 +464,7 @@ impl ApplicationHandler<Cmd> for App {
                             None => ("null".to_string(), "null".to_string(), "(nothing)".to_string()),
                         };
                         eprintln!("artlux-engine: 3D view pick: {what}{}{}", if v.additive { " (add)" } else { "" }, if quad { format!(" in the {} pane", pane.view.title()) } else { String::new() });
-                        (self.view_event)(format!(r#"{{"type":"view3dPick","id":{id},"model":{model},"add":{}}}"#, v.additive));
+                        (self.view_event)(format!(r#"{{"type":"view3dPick","id":{id},"model":{model},"add":{},"point":{point_js}}}"#, v.additive));
                     }
                 }
             }

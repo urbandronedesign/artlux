@@ -67,6 +67,12 @@ const deg = (a, b) => Math.acos(Math.max(-1, Math.min(1, a[0] * b[0] + a[1] * b[
     // Clicked the other way round (clockwise from above): the same floor, still up.
     const fr = P.floorFromPoints(T([0, 0, -3]), T([4, 0, 1]), T([-3, 0, 2]), pts);
     note(!!fr && deg(fr.normal, P.m3v(R, [0, 1, 0])) < 1e-3, 'the click order does not decide which side is up');
+    // A floor that is MOST of the scan (its points on the plane, jittered either side by rounding) — still up into the room.
+    const dense = [];
+    for (let i = 0; i < 40000; i++) dense.push(...T([rnd() * 12 - 6, (rnd() - 0.6) * 1e-4, rnd() * 9 - 4.5]));
+    for (let i = 0; i < 8000; i++) dense.push(...T([rnd() * 12 - 6, rnd() * 4, -4.5]));
+    const fd = P.floorFromPoints(T([-3, 0, 2]), T([4, 0, 1]), T([0, 0, -3]), new Float32Array(dense));
+    note(!!fd && deg(fd.normal, P.m3v(R, [0, 1, 0])) < 1e-3, 'a floor that is most of the scan is still up into the room');
     // A Z-up scan, picked 2° off: snapped to the axis — an exact quarter turn.
     const fz = P.floorFromPoints([0, 0, 0], [1, 0, 0.035], [0, 1, 0]);
     note(!!fz && fz.normal[2] === 1 && fz.normal[0] === 0 && fz.normal[1] === 0, 'a normal within 3° of a scan axis snaps to it', fz ? fz.normal.join(', ') : 'none');

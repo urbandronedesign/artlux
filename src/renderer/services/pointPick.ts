@@ -15,6 +15,7 @@ let ask: Ask | null = null;
 // The DOM event of the last click taken (see take).
 let lastEvent: Event | null = null;
 const subs = new Set<() => void>();
+const converters = new Map<string, (w: [number, number, number]) => [number, number, number]>();
 const emit = () => { for (const f of subs) f(); };
 
 export const pointPick = {
@@ -23,6 +24,21 @@ export const pointPick = {
   stop() { if (ask) { ask = null; emit(); } },
   current(): Ask | null { return ask; },
   subscribe(f: () => void) { subs.add(f); return () => { subs.delete(f); }; },
+  /** G1-3c: a click in the ENGINE's 3D window that landed on `modelId` at `world` — the owner could not pick in the
+   *  detached view. True when a tool took it (the caller then leaves the selection alone). Its own coordinates come
+   *  from the object's registered converter (toLocalOf), the same group the editor's own clicks are converted by. */
+  takeWorld(modelId: string, kind: PickKind, world: [number, number, number]): boolean {
+    if (!ask || ask.want !== kind || (ask.modelId && ask.modelId !== modelId)) return false;
+    const conv = converters.get(modelId);
+    if (!conv) return false;
+    const a = ask;
+    ask = null;
+    emit();
+    a.onPick({ world, local: conv(world), modelId, kind });
+    return true;
+  },
+  /** Each scan / venue object registers how a world point becomes its own coordinates (its group's inverse). */
+  toLocalOf(modelId: string, conv: ((w: [number, number, number]) => [number, number, number]) | null) { if (conv) converters.set(modelId, conv); else converters.delete(modelId); },
   /** A click on a model: true when it was a pick (the caller then neither selects nor propagates). */
   take(e: any, modelId: string, kind: PickKind, toLocal: (w: [number, number, number]) => [number, number, number]): boolean {
     // ONE physical click, ONE pick. r3f delivers a click once per object the ray hits — a scan's preview is thousands of

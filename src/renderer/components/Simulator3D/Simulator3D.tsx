@@ -386,6 +386,8 @@ const Simulator3D: React.FC<Props> = ({
   // itself. `drawHereToo` is the operator's way back, for content the engine does not draw yet, or for
   // calibration picks in this view; it lasts until the engine window closes.
   const [drawHereToo, setDrawHereToo] = useState(false);
+  // G1-3c: a scan tool is asking for a point (services/pointPick.ts) — the engine window's handles hide meanwhile.
+  const picking = useSyncExternalStore(pointPick.subscribe, () => !!pointPick.current());
   useEffect(() => { if (!engineView) setDrawHereToo(false); }, [engineView]);
   // P3: the HDRI environment's prefiltered atlas for the engine window — made once per panorama (envAtlas.ts) while
   // the window is open; until it is ready the engine keeps its studio room.
@@ -433,8 +435,15 @@ const Simulator3D: React.FC<Props> = ({
   useEffect(() => window.artlux?.onNativeEngineView3dLayout?.(() => setLayout(getLayout() === 'quad' ? 'single' : 'quad')), []);
   const pickRef = useRef({ selectedFixtureIds, onSelectFixture, onSelectFixtures, onSelectModel });
   pickRef.current = { selectedFixtureIds, onSelectFixture, onSelectFixtures, onSelectModel };
-  useEffect(() => window.artlux?.onNativeEngineView3dPick?.((id, add, model) => {
+  useEffect(() => window.artlux?.onNativeEngineView3dPick?.((id, add, model, point) => {
     const p = pickRef.current;
+    // G1-3c: a Scan-card tool asking for a point takes a click in the ENGINE's window too (the owner could not pick in
+    // the detached view, 2026-12-02) — the engine says where the ray met the scan's splats or a venue mesh. While a tool
+    // asks, a click never changes the selection (a miss waits, as in this view).
+    if (pointPick.current()) {
+      if (point) pointPick.takeWorld(point.model, point.scan ? 'splat' : 'mesh', point.world);
+      return;
+    }
     // A venue model or screen: the editor's model selection (which clears the fixtures, as a click on a model
     // in this view does — ModelObject / PlaneObject onSelect).
     if (!id && model) { p.onSelectModel?.(model); return; }
@@ -1089,7 +1098,9 @@ const Simulator3D: React.FC<Props> = ({
           gridLabels: scene3D.gridLabels !== false,
           gizmo: { fixtures: gizmoFixtures, mode, space: gizmoSpace, activeId: selectedFixtureId, snap },
           selectedModel: selectedModelId ?? null,
-          model: selectedModelId ? (scene3D.models ?? []).find((m) => m.id === selectedModelId) ?? null : null,
+          // G1-3c: no model handles in the engine's window while a scan tool asks for points — as in this view
+          // (SplatObject / ModelObject hide theirs): a click on them would grab the gizmo instead of picking.
+          model: selectedModelId && !picking ? (scene3D.models ?? []).find((m) => m.id === selectedModelId) ?? null : null,
           modelMode: transformMode,
           lightGain: venueLit ? lightGain : 0,
           // The Environment toggle, as <Lighting env> is given it: Shaded's fill is brighter with it on.

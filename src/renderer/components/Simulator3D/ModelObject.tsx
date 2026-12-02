@@ -52,6 +52,8 @@ export const ModelObject: React.FC<Props> = ({ model, url, selected, mode, onSel
   // Tagged with the model id so the view's "zoom to selected" can find it in the scene (FrameController).
   const group = useMemo(() => { const g = new THREE.Group(); g.userData.modelId = model.id; return g; }, [model.id]);
   const controls = useRef<any>(null);
+  // G1-3c: how a world point (a click in the ENGINE's window) becomes this model's coordinates (align to venue).
+  useEffect(() => { pointPick.toLocalOf(model.id, (w) => { group.updateMatrixWorld(true); const v = group.worldToLocal(new THREE.Vector3(...w)); return [v.x, v.y, v.z]; }); return () => pointPick.toLocalOf(model.id, null); }, [group, model.id]);
   // G1-3b: no gizmo while a scan tool asks for points (align to venue clicks this model).
   const picking = useSyncExternalStore(pointPick.subscribe, () => !!pointPick.current());
 

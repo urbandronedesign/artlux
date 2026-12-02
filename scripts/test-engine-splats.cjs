@@ -58,32 +58,71 @@ function box([sx, sy, sz]) {
   return { pos, nrm, idx };
 }
 const unlit = (rgb) => [{ pbrMetallicRoughness: { baseColorFactor: [...rgb, 1], metallicFactor: 0, roughnessFactor: 1 }, extensions: { KHR_materials_unlit: {} } }, ['KHR_materials_unlit']];
-/** The engine window, captured from the screen (CLIENT area, physical pixels). */
+/** The engine window, captured (CLIENT area, physical pixels). G1-3c: THIS RUN's window — found by its process (the
+ *  artlux-engine.exe under the app this run started), and read with PrintWindow (the window's own pixels, whatever is
+ *  over it): an operator's ArtLux open beside the test has a 3D window under the same title, and a title search or a
+ *  screen copy measured THAT one. */
+let RUN_PID = 0;
 function capture(out) {
   const ps = path.join(WORK, 'capture.ps1');
   fs.writeFileSync(ps, `
 Add-Type -AssemblyName System.Drawing
 Add-Type @"
-using System; using System.Runtime.InteropServices;
-public class W { [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindow(string c, string t);
+using System; using System.Text; using System.Runtime.InteropServices;
+public class W { public delegate bool EnumProc(IntPtr h, IntPtr l);
+  [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc f, IntPtr l);
+  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
   [DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr h, out R r);
-  [DllImport("user32.dll")] public static extern bool ClientToScreen(IntPtr h, ref P p);
-  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr h, IntPtr dc, uint f);
   [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
-  public struct R { public int L, T, Rt, B; } public struct P { public int X, Y; } }
+  public struct R { public int L, T, Rt, B; } }
 "@
 [W]::SetProcessDPIAware() | Out-Null
-$h = [W]::FindWindow([NullString]::Value, "ArtLux $([char]0x2014) 3D view (engine)")
-if ($h -eq [IntPtr]::Zero) { Write-Output "NOWINDOW"; exit 0 }
-[W]::SetForegroundWindow($h) | Out-Null
-Start-Sleep -Milliseconds 300
-$r = New-Object W+R; [W]::GetClientRect($h, [ref]$r) | Out-Null
-$p = New-Object W+P; [W]::ClientToScreen($h, [ref]$p) | Out-Null
+function Kids($id) { Get-CimInstance Win32_Process -Filter "ParentProcessId = $id" | ForEach-Object { $_; Kids $_.ProcessId } }
+$eng = Kids ${RUN_PID} | Where-Object { $_.Name -eq 'artlux-engine.exe' } | Select-Object -First 1
+if (-not $eng) { Write-Output "NOWINDOW"; exit 0 }
+$epid = [uint32]$eng.ProcessId; $script:h = [IntPtr]::Zero
+[W]::EnumWindows({ param($hw, $l) $p = 0; [W]::GetWindowThreadProcessId($hw, [ref]$p) | Out-Null; if ($p -eq $epid -and [W]::IsWindowVisible($hw)) { $sb = New-Object Text.StringBuilder 256; [W]::GetWindowText($hw, $sb, 256) | Out-Null; if ($sb.ToString() -match '3D view') { $script:h = $hw; return $false } }; return $true }, [IntPtr]::Zero) | Out-Null
+if ($script:h -eq [IntPtr]::Zero) { Write-Output "NOWINDOW"; exit 0 }
+$r = New-Object W+R; [W]::GetClientRect($script:h, [ref]$r) | Out-Null
 $bmp = New-Object System.Drawing.Bitmap $r.Rt, $r.B
-$g = [System.Drawing.Graphics]::FromImage($bmp)
-$g.CopyFromScreen($p.X, $p.Y, 0, 0, $bmp.Size)
+$g = [System.Drawing.Graphics]::FromImage($bmp); $dc = $g.GetHdc()
+[W]::PrintWindow($script:h, $dc, 3) | Out-Null; $g.ReleaseHdc($dc)
 $bmp.Save("${out.split(String.fromCharCode(92)).join('/')}", [System.Drawing.Imaging.ImageFormat]::Png)
 Write-Output "OK $($r.Rt) $($r.B)"
+`);
+  return execSync(`powershell -NoProfile -ExecutionPolicy Bypass -File "${ps}"`).toString().trim();
+}
+
+/** G1-3c: a click POSTED to this run's engine window (no real cursor moves): the artlux-engine.exe whose parent is
+ *  `appPid`, its visible 3D-view window, a move + press + release at client (x, y). */
+function engineClick(appPid, x, y) {
+  const ps = path.join(WORK, 'click.ps1');
+  fs.writeFileSync(ps, `
+Add-Type @"
+using System; using System.Text; using System.Runtime.InteropServices;
+public class W3 { public delegate bool EnumProc(IntPtr h, IntPtr l);
+  [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc f, IntPtr l);
+  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+  [DllImport("user32.dll")] public static extern bool SetProcessDPIAware(); }
+"@
+[W3]::SetProcessDPIAware() | Out-Null
+function Kids($id) { Get-CimInstance Win32_Process -Filter "ParentProcessId = $id" | ForEach-Object { $_; Kids $_.ProcessId } }
+$eng = Kids ${appPid} | Where-Object { $_.Name -eq 'artlux-engine.exe' } | Select-Object -First 1
+if (-not $eng) { Write-Output "NOENGINE"; exit 0 }
+$epid = [uint32]$eng.ProcessId; $script:h = [IntPtr]::Zero
+[W3]::EnumWindows({ param($hw, $l) $p = 0; [W3]::GetWindowThreadProcessId($hw, [ref]$p) | Out-Null; if ($p -eq $epid -and [W3]::IsWindowVisible($hw)) { $sb = New-Object Text.StringBuilder 256; [W3]::GetWindowText($hw, $sb, 256) | Out-Null; if ($sb.ToString() -match '3D view') { $script:h = $hw; return $false } }; return $true }, [IntPtr]::Zero) | Out-Null
+if ($script:h -eq [IntPtr]::Zero) { Write-Output "NOWINDOW"; exit 0 }
+$lp = [IntPtr](((${Math.round(y)}) -shl 16) -bor ((${Math.round(x)}) -band 0xffff))
+[W3]::PostMessage($script:h, 0x0200, [IntPtr]0, $lp) | Out-Null; Start-Sleep -Milliseconds 80
+[W3]::PostMessage($script:h, 0x0201, [IntPtr]1, $lp) | Out-Null; Start-Sleep -Milliseconds 80
+[W3]::PostMessage($script:h, 0x0202, [IntPtr]0, $lp) | Out-Null
+Write-Output "OK"
 `);
   return execSync(`powershell -NoProfile -ExecutionPolicy Bypass -File "${ps}"`).toString().trim();
 }
@@ -160,6 +199,10 @@ const VARIANTS = {
   // G1-3: TILTED 20° about X in the project, then levelled by the Scan card's "Level to floor" (the button itself, on
   // the scan's preview) — the wall stands again as in `model`.
   level: { splat: false, scan: { position: at([0, 0, 0]), rotation: { x: 20, y: 0, z: 0 } }, level: true, pts: { wall: [-1.0, 1.4, -2], foot: [-1.0, 0.4, -2], above: [-1.0, 2.2, -2] } },
+  // G1-3c: TILTED 20°, then "Pick floor (3 points)" answered by three clicks IN THE ENGINE'S WINDOW (the owner could not
+  // pick in the detached view): posted to this run's own engine window (found by its process — an operator's ArtLux
+  // may have one open under the same title), at the floor points projected through the window's camera.
+  pickfloor: { splat: false, scan: { position: at([0, 0, 0]), rotation: { x: 20, y: 0, z: 0 } }, pickFloor: [[-0.8, 0, -0.4], [0.9, 0, -0.6], [0.1, 0, -1.6]], pts: { wall: [-1.0, 1.4, -2], foot: [-1.0, 0.4, -2], above: [-1.0, 2.2, -2] } },
 };
 for (const v of Object.values(VARIANTS)) v.models = () => {
   const f = path.join(WORK, 'box-blue.gltf'); const [m, u] = unlit([0.05, 0.1, 0.8]); meshGltf(f, box([0.6, 0.6, 0.1]), m, u);
@@ -187,7 +230,11 @@ async function run(tag) {
   for (const k of Object.keys(env)) if (k.startsWith('ARTLUX_VIEW3D_')) delete env[k];
   delete env.ELECTRON_RUN_AS_NODE;
   Object.assign(env, { ARTLUX_CDP_PORT: CDP_PORT, ARTLUX_VIEW3D_DLSS: 'dlaa', ARTLUX_VIEW3D_BEAMS: '0', ARTLUX_VIEW3D_BLOOM: '0', ARTLUX_NVWARP_PRETEND: '1' }, v.splat ? { ARTLUX_VIEW3D_SPLAT: SPLATS } : {});
-  const child = spawn(EXE, [`--user-data-dir=${PROFILE}`, '--native-engine', `--project=${file}`], { env, stdio: ['ignore', log, log] });
+  // `--packaged` may name Electron itself (node_modules/electron/dist/electron.exe): the app is then run from this tree's
+  // build (out/, the engine from engine/target/release) — a test that leaves an installed ArtLux Dev alone while it runs.
+  const asElectron = /electron\.exe$/i.test(EXE);
+  const child = spawn(EXE, [...(asElectron ? ['.'] : []), `--user-data-dir=${PROFILE}`, '--native-engine', `--project=${file}`], { env, stdio: ['ignore', log, log], ...(asElectron ? { cwd: ROOT } : {}) });
+  RUN_PID = child.pid;
   let browser = null, out = null;
   try {
     let ver = null;
@@ -240,6 +287,27 @@ async function run(tag) {
     await sleep(6000);
     // The camera once more before the capture: a run once kept the editor's own view (the command raced the window).
     await cam(); await sleep(1500);
+    if (v.pickFloor) {
+      // Select the scan, press the card's button, then click the three floor points IN THE ENGINE WINDOW. The scan is
+      // turned (rotation x 20°): each floor point goes through that turn to where the window shows it.
+      await page.evaluate(() => { [...document.querySelectorAll('[role="button"]')].find((x) => (x.textContent || '').trim() === 'Scan')?.click(); });
+      await sleep(800);
+      await page.evaluate(() => { [...document.querySelectorAll('button')].find((x) => (x.textContent || '').trim() === 'Pick floor (3 points)')?.click(); });
+      await sleep(600);
+      const turn = (p) => { const a = 20 * Math.PI / 180; return [p[0], p[1] * Math.cos(a) - p[2] * Math.sin(a), p[1] * Math.sin(a) + p[2] * Math.cos(a)]; };
+      const shot = path.join(WORK, `sp-${tag}-before.png`); capture(shot);
+      const im = read(shot);
+      const C0 = CAM;
+      for (const p of v.pickFloor) {
+        const [x, y] = toClient(C0.eye, C0.target, FOV, turn(p), im.width, im.height);
+        const r = engineClick(child.pid, x, y);
+        if (r !== 'OK') note(false, `${tag}: clicked the engine window`, r);
+        await sleep(900);
+      }
+      const after = await page.evaluate(() => [...document.querySelectorAll('div')].map((d) => d.textContent || '').find((t) => /^Levelled on the three points/.test(t)) ?? '');
+      note(!!after, `${tag}: three clicks in the engine window levelled the scan`, after || 'the card never levelled');
+      await sleep(1500); await cam(); await sleep(1500);
+    }
     const f = path.join(WORK, `sp-${tag}.png`);
     let img = null;
     // THE CAMERA, CHECKED: this one looks level from 1 m, so the floor's far edge — the horizon — is the middle row.
@@ -275,8 +343,9 @@ const dom = (c) => { const m = Math.max(...c); if (m < 40) return 'dark'; if (m 
   fs.rmSync(WORK, { recursive: true, force: true });
   fs.mkdirSync(WORK, { recursive: true });
   // G1-3: and a grey FLOOR of splats at y 0 (x −1.5…1.5, z −2…0) for "Level to floor" to find — flat, under everything
+  // (as dense as a real scan's floor: the scan's largest plane — a floor sparser than its wall once lost to the wall)
   // the checks sample (the camera looks level from 1 m: nothing sampled is seen through it).
-  writeSplat(SPLATS, [...patchOfFloor(-1.5, 1.5, -2, 0, 0, 0.03, [0.35, 0.35, 0.35]),
+  writeSplat(SPLATS, [...patchOfFloor(-1.5, 1.5, -2, 0, 0, 0.016, [0.35, 0.35, 0.35]),
     ...patchOf(-1.5, 1.5, 0.2, 1.8, -2, 0.02, [0.8, 0.1, 0.1]), ...patchOf(0.3, 0.5, 0.8, 1.2, -0.5, 0.02, [0.1, 0.8, 0.1]),
     ...patchOf(-0.8, -0.4, 0.8, 1.2, -1.5, 0.02, [0.1, 0.8, 0.1])]);
   const only = (() => { const i = process.argv.indexOf('--only'); return i > 0 ? process.argv[i + 1].split(',') : Object.keys(VARIANTS); })();
@@ -293,6 +362,8 @@ const dom = (c) => { const m = Math.max(...c); if (m < 40) return 'dark'; if (m 
   const cr = r.crop, lv = r.level;
   if (cr) note(dom(cr.left) === 'red' && dom(cr.right) !== 'red', 'a project crop box culls the scan outside it (in the engine)', `left ${fmt(cr.left)}, right ${fmt(cr.right)}`);
   if (lv) note(dom(lv.wall) === 'red' && dom(lv.foot) === 'red' && dom(lv.above) !== 'red', 'a tilted scan, levelled by the card, stands as it was scanned', `wall ${fmt(lv.wall)}, foot ${fmt(lv.foot)}, above ${fmt(lv.above)}`);
+  const pf = r.pickfloor;
+  if (pf) note(dom(pf.wall) === 'red' && dom(pf.foot) === 'red' && dom(pf.above) !== 'red', 'a tilted scan, its floor picked in the ENGINE window, stands as scanned', `wall ${fmt(pf.wall)}, foot ${fmt(pf.foot)}, above ${fmt(pf.above)}`);
   const mo = r.model, mv = r.moved;
   if (mo) {
     note(dom(mo.wall) === 'red' && dom(mo.box) === 'blue' && dom(mo.green) === 'green' && dom(mo.greenWall) === 'green',

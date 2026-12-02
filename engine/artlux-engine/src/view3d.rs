@@ -656,6 +656,62 @@ pub fn pick_any(sc: &Scene, meshes: &HashMap<String, Arc<Vec<PickPrim>>>, o: [f3
     found.map(|(_, id)| Picked::Model(id))
 }
 
+/// G1-3c: WHERE a click lands — the nearest point the ray meets on a venue mesh, a screen or a SPLAT SCAN, with the
+/// model it is on and whether that is a scan. What the Scan card's tools (pick floor, scale by two points, align to the
+/// venue) take from a click in this window: the owner could not pick in the detached view (2026-12-02). A scan is hit
+/// by its splats themselves — the nearest one whose centre the ray passes within 2σ of (its largest axis), opaque enough
+/// to be a surface (≥ 0.35), inside the model's crop — tested in the scan's own coordinates (the ray brought into them by
+/// the inverse matrix; the distance along it is the world's, the map being affine). ~50 ms for 8.6M splats, on a click.
+pub fn pick_point(sc: &Scene, meshes: &HashMap<String, Arc<Vec<PickPrim>>>, splats: &HashMap<String, Arc<(Vec<u8>, [f32; 3])>>, o: [f32; 3], d: [f32; 3]) -> Option<(String, [f32; 3], bool)> {
+    let mut best: Option<(f32, String, bool)> = None;
+    let mut consider = |t: f32, id: &str, scan: bool| { if best.as_ref().is_none_or(|b| t < b.0) { best = Some((t, id.to_string(), scan)); } };
+    for m in &sc.models {
+        match &m.kind {
+            ModelKind::Plane { w, h, .. } => {
+                let c = plane_corners(&m.matrix, *w, *h);
+                for t in [ray_tri(o, d, c[0], c[1], c[2]), ray_tri(o, d, c[0], c[2], c[3])].into_iter().flatten() { consider(t, &m.id, false); }
+            }
+            ModelKind::Glb(path) => if let Some(prims) = meshes.get(path) {
+                for p in prims.iter() {
+                    let world = mul(&m.matrix, &p.local);
+                    let wp: Vec<[f32; 3]> = p.pos.iter().map(|v| xform(&world, *v)).collect();
+                    for tri in p.idx.chunks_exact(3) {
+                        if let Some(t) = ray_tri(o, d, wp[tri[0] as usize], wp[tri[1] as usize], wp[tri[2] as usize]) { consider(t, &m.id, false); }
+                    }
+                }
+            },
+        }
+    }
+    for m in &sc.splats {
+        let Some(f) = splats.get(&m.path) else { continue };
+        if let Some(t) = pick_splat(&f.0, &m.matrix, m.crop, o, d) { consider(t, &m.id, true); }
+    }
+    best.map(|(t, id, scan)| (id, [o[0] + t * d[0], o[1] + t * d[1], o[2] + t * d[2]], scan))
+}
+
+/// The distance along a WORLD ray to the nearest surface splat of a packed scan (splat.rs pack: position, opacity, the
+/// covariance's xx xy xz yy yz zz) placed by `world`. None: the ray meets none.
+pub fn pick_splat(packed: &[u8], world: &[f32; 16], crop: Option<([f32; 3], [f32; 3])>, o: [f32; 3], d: [f32; 3]) -> Option<f32> {
+    let inv = invert(world);
+    let ol = xform(&inv, o);
+    let dl = [inv[0] * d[0] + inv[4] * d[1] + inv[8] * d[2], inv[1] * d[0] + inv[5] * d[1] + inv[9] * d[2], inv[2] * d[0] + inv[6] * d[1] + inv[10] * d[2]];
+    let dd = dot(dl, dl);
+    if dd < 1e-20 { return None; }
+    let f = |b: &[u8], k: usize| f32::from_le_bytes([b[k], b[k + 1], b[k + 2], b[k + 3]]);
+    let mut best = f32::INFINITY;
+    for s in packed.chunks_exact(crate::splat::SPLAT_BYTES as usize) {
+        if f(s, 12) < 0.35 { continue; }
+        let p = [f(s, 0), f(s, 4), f(s, 8)];
+        if let Some((lo, hi)) = crop { if (0..3).any(|k| p[k] < lo[k] || p[k] > hi[k]) { continue; } }
+        let v = sub(p, ol);
+        let t = dot(v, dl) / dd;
+        if t <= 0.0 || t >= best { continue; }
+        let r2 = 4.0 * f(s, 16).max(f(s, 28)).max(f(s, 36));
+        if dot(v, v) - t * t * dd < r2 { best = t; }
+    }
+    best.is_finite().then_some(best)
+}
+
 /// A model's world bounds (min, max) — its outline when selected.
 pub fn model_bounds(m: &Model, meshes: &HashMap<String, Arc<Vec<PickPrim>>>) -> Option<([f32; 3], [f32; 3])> {
     let mut lo = [f32::INFINITY; 3];
@@ -722,6 +778,9 @@ pub struct Shared {
     /// E4b: every loaded venue file's triangles (CPU), for picking a model with a click — published by the
     /// presenter when it loads a file, keyed by its path.
     pub meshes: HashMap<String, Arc<Vec<PickPrim>>>,
+    /// G1-3c: every loaded splat cache's GPU form (CPU copy, shared with the presenter — not duplicated), keyed by its
+    /// path, so a click in this window can find the POINT on a scan (pick_point): the Scan card's tools pick here too.
+    pub splats: HashMap<String, Arc<(Vec<u8>, [f32; 3])>>,
     pub drag: Option<crate::gizmo::Drag>,
     /// D4d: the four views' flat cameras (Top, Front, Right — `PaneView::flat`), engine-owned: framed on the venue when
     /// the four views open, and moved by their own panes' mouse.
@@ -4773,7 +4832,11 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
             }
             while let Ok((path, r)) = splat_load_rx.try_recv() {
                 match r {
-                    Ok(v) if (v.0.len() as u64 / crate::splat::SPLAT_BYTES) <= crate::splat::SplatGpu::max_splats(d) => { splat_files.insert(path, Some(Arc::new(v))); }
+                    Ok(v) if (v.0.len() as u64 / crate::splat::SPLAT_BYTES) <= crate::splat::SplatGpu::max_splats(d) => {
+                        let a = Arc::new(v);
+                        shared.lock().unwrap().splats.insert(path.clone(), a.clone());
+                        splat_files.insert(path, Some(a));
+                    }
                     Ok(v) => eprintln!("artlux-engine: view3d splats — {path}: {} is more than this device binds", v.0.len() as u64 / crate::splat::SPLAT_BYTES),
                     Err(e) => eprintln!("artlux-engine: view3d splats — {e}"),
                 }

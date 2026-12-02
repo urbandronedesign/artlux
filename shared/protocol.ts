@@ -2080,7 +2080,8 @@ export interface ArtluxApi {
   nativeEngineView3dSave?(): Promise<{ ok: boolean; path?: string; error?: string } | null>;
   /** E4b: a click in the engine's 3D view window picked a fixture, or (`model`) a venue model / screen; both null:
    *  empty space. `add` = Shift / Ctrl. */
-  onNativeEngineView3dPick?(cb: (id: string | null, add: boolean, model: string | null) => void): () => void;
+  /** E4b: a click in the engine's 3D view. G1-3c: `point` — where it landed (the model, the world point, whether a scan). */
+  onNativeEngineView3dPick?(cb: (id: string | null, add: boolean, model: string | null, point?: { model: string; world: [number, number, number]; scan: boolean } | null) => void): () => void;
   /** D4d-2: Ctrl+Alt+Q in the engine's 3D view window — flip the editor's 3D layout (the window follows it). */
   onNativeEngineView3dLayout?(cb: () => void): () => void;
   /** E6i: the projector outputs (surface ids) whose app windows are covered — now, and on every change. */

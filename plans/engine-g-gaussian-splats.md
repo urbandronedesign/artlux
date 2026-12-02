@@ -335,6 +335,24 @@ usable feature: a real venue, any size, as captured, with our beams and haze in 
 > editor's own camera, the test camera command having been lost.) Open question for G2/G3: detect a Z-up capture at
 > import (Nerfstudio / gsplat metadata, or this floor test) and turn it upright then, not only on Level.
 
+> ✅ **G1-3c (2026-12-02) — picking in the detached view; one-to-one overlays.** The owner: *"i can't pick point in the
+> detached view"* — then *"a box helper for the crop box and in general a one to one parity between the detached 3D view and
+> the regular one"*. A click in the engine's window now also finds WHERE it landed (`view3d::pick_point`): the nearest
+> venue mesh / screen triangle, or a scan's nearest surface splat (`pick_splat`: the ray in the scan's own coordinates,
+> within 2σ of a splat's centre, opacity ≥ 0.35, inside the crop — ~50 ms on 8.6M splats; the loaded caches are shared
+> with the windows thread, not copied); `view3dPick` carries it, main relays it, and Simulator3D hands it to the waiting
+> tool (`pointPick.takeWorld`, each object registering its world→own converter). A click on a scan in that window also
+> SELECTS it now. Parity: the crop box (Box3Helper) and the pick marks — now three-axis crosses, lines — are tagged
+> `engineLine`, so the window draws the same marks; the scan's handles hide in BOTH views while a tool waits. Found on the
+> way: (1) the three-click floor came out UPSIDE DOWN once its test floor was as dense as a real one — the floor's own
+> points, rounding either side of the plane, outvoted the room: only points beyond 1 % of the scan vote now; (2) the
+> test harness captured windows by TITLE and copied the screen — with the owner's ArtLux Dev open it measured THAT
+> window: capture and clicks now find this run's engine by its process (PrintWindow, posted clicks — no cursor moves),
+> and `--packaged` may name electron.exe to test the tree's build while an installed ArtLux Dev runs. test:engine-splats
+> `pickfloor` (three clicks POSTED to the engine window level a 20°-tilted scan); a unit test for pick_splat; the test
+> scene's floor made the scan's largest plane (a realistic one — Level to floor once took its denser wall). Pending:
+> "Not the floor? Try another" for Level to floor (the top few planes), the stage floor hiding a levelled scan's floor.
+
 ## 6. Later, separate decisions
 
 - **Network streaming:** the cache's chunks fetched by HTTP range from a URL (Spark `.rad`, Streamed SOG, 3D Tiles

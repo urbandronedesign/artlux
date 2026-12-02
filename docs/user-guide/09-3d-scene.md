@@ -665,7 +665,7 @@ against the venue itself rather than a model of it.
   it. Move, turn and scale it with the gizmo, as any model. A venue model and screens can sit inside it: what
   is in front hides what is behind, both ways.
 - **Put it in place from its card.** Select the scan; its card in the inspector has four tools, each one undo step:
-  - **Pick floor (3 points)**: click three points on the scan's floor in the 3D view, spread well apart — a dot
+  - **Pick floor (3 points)**: click three points on the scan's floor in the 3D view, spread well apart — a cross
     marks each — and the floor through them is turned level at height 0 (as in SuperSplat). A floor that comes out
     upside down: **Flip**. A floor that was almost square to one of the scan's own axes is snapped exactly onto it.
     While you pick, the gizmo hides and a click beside the scan does nothing — **Cancel** stops.
@@ -681,8 +681,10 @@ against the venue itself rather than a model of it.
     turns and scales the scan to match, and says how close the points now land. Click more pairs before Apply to
     average out a loose click; **Cancel** stops.
 
-  The tools work on the editor's 3D view — use the card in the editor window, not in a panel moved to its own
-  window.
+  **Pick in either view.** Clicks for these tools land on the scan in the editor's 3D view **or** in the 3D view in
+  its own window — there, on the real splats. The crosses marking your picks, and the crop box while the scan is
+  selected, show in both views; the scan's handles hide in both while a tool waits for a click. Keep the card itself
+  in the editor window, not in a panel moved to its own window.
 - **For now it shows the light it was scanned in.** The stage lights do not light it yet, it casts no shadows,
   and projector calibration does not use it — calibrate on a venue model as before.
 - **The project carries it.** Collect Assets copies the scan with the show — the whole folder for an XGRIDS

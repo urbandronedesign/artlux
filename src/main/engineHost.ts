@@ -606,7 +606,9 @@ function spawnEngine(): void {
       const line = buf.slice(0, i).trim();
       buf = buf.slice(i + 1);
       if (!line) continue;
-      let m: { type?: string; adapter?: string; version?: string; backend?: string; pid?: number; n?: number; u?: number; d?: number; pps?: number; fps?: number; rev?: number; owns?: boolean; owned?: unknown; why?: string; id?: string | null; add?: boolean; place?: EngineView3dPlace; phase?: string; delta?: number[]; rot?: number[]; scale?: number[]; model?: string | null; x?: number; y?: number; w?: number; h?: number };
+      let m: { type?: string; adapter?: string; version?: string; backend?: string; pid?: number; n?: number; u?: number; d?: number; pps?: number; fps?: number; rev?: number; owns?: boolean; owned?: unknown; why?: string; id?: string | null; add?: boolean; place?: EngineView3dPlace; phase?: string; delta?: number[]; rot?: number[]; scale?: number[]; model?: string | null; x?: number; y?: number; w?: number; h?: number;
+        // G1-3c: where a view3dPick click landed.
+        point?: { model?: unknown; world?: unknown[]; scan?: unknown } | null };
       try { m = JSON.parse(line); } catch { console.log(`[engine] ${line}`); continue; }
       // The editor's previews of the films the engine draws (enginePreview.ts).
       if (typeof m.type === 'string' && m.type.startsWith('preview') && enginePreview.message(m as Record<string, unknown>)) continue;
@@ -690,7 +692,10 @@ function spawnEngine(): void {
         // window gets it, and the one whose 3D view opened the engine's window applies it.
         const id = typeof m.id === 'string' ? m.id : null;
         const model = typeof m.model === 'string' ? m.model : null;
-        for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send(IPC.NATIVE_ENGINE_VIEW3D_PICK, id, !!m.add, model);
+        // G1-3c: and where it landed (a mesh, a screen or a scan's splats), for the Scan card's tools.
+        const p = m.point && typeof m.point === 'object' && typeof m.point.model === 'string' && Array.isArray(m.point.world) && m.point.world.length === 3
+          ? { model: m.point.model as string, world: m.point.world.map(Number) as [number, number, number], scan: !!m.point.scan } : null;
+        for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send(IPC.NATIVE_ENGINE_VIEW3D_PICK, id, !!m.add, model, p);
       } else if (m.type === 'pong') {
         lastPong = Date.now();
       } else if (m.type === 'sent') {
