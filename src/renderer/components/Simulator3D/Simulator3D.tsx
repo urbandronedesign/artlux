@@ -13,6 +13,8 @@ import * as placement from '../../services/fixturePlacement';
 import { PlacementPlane } from './PlacementPlane';
 import { Scene3D, SceneModel, defaultScene3D, ProjectorCalibration, ENV_MAP_DEFAULTS, isSplatModel } from '../../../../shared/protocol';
 import { SplatObject } from './SplatObject';
+import { PickMarks } from './PickMarks';
+import { pointPick } from '../../services/pointPick';
 import { ProjectorFrustum } from './ProjectorFrustum';
 import { registerView } from '../../services/viewBus';
 import { cameraPose, glProjectionMatrix, resolveProjectedScene, calibSession } from '@artlux/plugin-calibration/playback';
@@ -880,7 +882,9 @@ const Simulator3D: React.FC<Props> = ({
         // FOUR VIEWS (MultiView.tsx): picks go through the camera of the pane under the pointer. Only while
         // the layout is up — a single view keeps r3f's own mapping.
         {...(quad ? { events: multiViewEvents } : {})}
-        onPointerMissed={() => { onSelectFixture(''); onSelectModel?.(null); }}
+        // G1-3b: while a scan tool asks for a point, a click that misses keeps it waiting — it must not deselect the scan
+        // (which closes its card and drops the pick: seen on the first real three-click floor).
+        onPointerMissed={() => { if (pointPick.current()) return; onSelectFixture(''); onSelectModel?.(null); }}
       >
         <color attach="background" args={['#0d0d0d']} />
         {/* Not while paused: a hidden canvas must draw nothing at all, which is the whole point of the
@@ -932,6 +936,8 @@ const Simulator3D: React.FC<Props> = ({
             this renderer and this scene. Without it the models still register, nothing ever draws,
             and occlusion is silently off. See projectorDepth.ts. */}
         <ProjectorDepthPass />
+        {/* G1-3b: the points a scan tool has picked (three floor points, scale, align). */}
+        <PickMarks />
         {models.map((m) => m.kind === 'plane' ? (
           <PlaneObject
             key={m.id}

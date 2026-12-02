@@ -312,6 +312,20 @@ usable feature: a real venue, any size, as captured, with our beams and haze in 
 > stands again). Guide ch. 9. Not done: a dragged crop gizmo (typed corners + Fit for now), a sphere crop.
 > **Next: G2** (the Captured look done properly: Shaded too, opacity-sized quads to cut the fill, display-space blending).
 
+> ✅ **G1-3b (2026-12-02) — "align visually like LichtFeld Studio": the three-click floor.** The owner chose, of four
+> visual tools offered (3-point floor, a gizmo on the real splats in the engine window, a draggable crop box, picks on the
+> real splats), the **3-point floor**: **Pick floor (3 points)** in the Scan card — three clicks on the scan's floor in the
+> editor's 3D view, an accent dot on each (`PickMarks`), the plane through them levelled at y 0 (`splatPlace.floorFromPoints`:
+> "up" = the side the scan is on, whatever the click order; **Flip**; a normal within 3° of a scan axis snaps to it —
+> SuperSplat 2.32's rule). The other tools' picks show dots too. **Found by clicking it for real** (an Electron instance
+> on a scratch profile, the floor clicked through CDP): (1) the scan's gizmo sits on its origin — often ON the floor
+> being clicked — and a click moved the scan: the gizmo now hides while a tool asks; (2) a click that missed the scan
+> deselected it, closing the card mid-pick: a miss now waits; (3) ONE click counted TWICE (r3f delivers a click per object
+> the ray hits — the preview's little solids — and the pick that answered the first started the next ask, answered by the
+> same click): one physical click now gives one pick (its DOM event). The 3° snap had hidden (3) on the first try. Then
+> three clicks levelled a 20°-tilted scan to rotation 0/0/0, the floor at −10 mm (the preview solids' radius); Flip turned
+> it over and back. test:splat-place gains the three-click floor (plane, up-side, click order, Flip, snap, collinear).
+
 ## 6. Later, separate decisions
 
 - **Network streaming:** the cache's chunks fetched by HTTP range from a URL (Spark `.rad`, Streamed SOG, 3D Tiles

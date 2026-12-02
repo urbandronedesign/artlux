@@ -11,7 +11,7 @@
 //
 // The group is in the capture's OWN coordinates (no recentre — a scan is to scale and already Y-up, origin 'file'), so
 // the gizmo sits at the capture's origin. Selection and commits are ModelObject's (one undo step a drag).
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { TransformControls } from '@react-three/drei';
 import * as THREE from 'three';
 import type { SceneModel } from '../../../../shared/protocol';
@@ -93,6 +93,9 @@ export const SplatObject: React.FC<Props> = ({ model, selected, mode, onSelect, 
   const [points, setPoints] = useState<THREE.InstancedMesh | null>(null);
   const [bytes, setBytes] = useState<Uint8Array | null>(null);
   const crop = model.splat?.crop;
+  // G1-3b: no gizmo while a tool asks for points — it sits on the scan's origin, often ON the floor being clicked, and a
+  // click on it moved the scan instead of picking (the first real three-click floor).
+  const picking = useSyncExternalStore(pointPick.subscribe, () => !!pointPick.current());
 
   // The cache (built by main now if missing or stale), then its preview: x y z f32 + RGBA8 a point.
   useEffect(() => {
@@ -173,7 +176,7 @@ export const SplatObject: React.FC<Props> = ({ model, selected, mode, onSelect, 
           onSelect(model.id);
         }}
       />
-      {selected && <TransformControls ref={controls} object={group} mode={mode} size={0.8} />}
+      {selected && !picking && <TransformControls ref={controls} object={group} mode={mode} size={0.8} />}
     </>
   );
 };

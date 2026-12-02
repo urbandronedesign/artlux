@@ -50,6 +50,27 @@ const deg = (a, b) => Math.acos(Math.max(-1, Math.min(1, a[0] * b[0] + a[1] * b[
     }
   }
 
+  // G1-3b: three points CLICKED on the floor of a tilted room — the plane through them, up into the room, levelled.
+  {
+    const q = [Math.cos(0.218), Math.sin(0.218), 0, 0];
+    const R = P.quatToM3(q), lift = [0.5, 1.2, -0.3];
+    const T = (p) => { const r = P.m3v(R, p); return [r[0] + lift[0], r[1] + lift[1], r[2] + lift[2]]; };
+    const pts = new Float32Array(room.length);
+    for (let i = 0; i < room.length; i += 3) { const p = T([room[i], room[i + 1], room[i + 2]]); pts[i] = p[0]; pts[i + 1] = p[1]; pts[i + 2] = p[2]; }
+    const f = P.floorFromPoints(T([-3, 0, 2]), T([4, 0, 1]), T([0, 0, -3]), pts);
+    const err = f ? deg(f.normal, P.m3v(R, [0, 1, 0])) : 180;
+    note(!!f && err < 1e-3, 'three floor clicks: the plane through them, facing into the room', `${err.toExponential(1)}° off`);
+    const fl = P.floorFromPoints(T([-3, 0, 2]), T([4, 0, 1]), T([0, 0, -3]), pts, true);
+    note(!!fl && deg(fl.normal, P.m3v(R, [0, -1, 0])) < 1e-3, 'Flip turns it over');
+    // Clicked the other way round (clockwise from above): the same floor, still up.
+    const fr = P.floorFromPoints(T([0, 0, -3]), T([4, 0, 1]), T([-3, 0, 2]), pts);
+    note(!!fr && deg(fr.normal, P.m3v(R, [0, 1, 0])) < 1e-3, 'the click order does not decide which side is up');
+    // A Z-up scan, picked 2° off: snapped to the axis — an exact quarter turn.
+    const fz = P.floorFromPoints([0, 0, 0], [1, 0, 0.035], [0, 1, 0]);
+    note(!!fz && fz.normal[2] === 1 && fz.normal[0] === 0 && fz.normal[1] === 0, 'a normal within 3° of a scan axis snaps to it', fz ? fz.normal.join(', ') : 'none');
+    note(P.floorFromPoints([0, 0, 0], [1, 0, 0], [2, 0, 0]) === null, 'three points on a line are refused');
+  }
+
   // Three picked pairs and a known similarity.
   const Rk = P.quatToM3(randQuat()), sk = 0.37, tk = [4, -1, 2.5];
   const src = [[0.3, 1.2, -2], [4.1, 0.2, 0.9], [-1.5, 2.2, 3.3], [2, 3, 1]];

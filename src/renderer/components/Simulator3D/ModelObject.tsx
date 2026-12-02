@@ -52,6 +52,8 @@ export const ModelObject: React.FC<Props> = ({ model, url, selected, mode, onSel
   // Tagged with the model id so the view's "zoom to selected" can find it in the scene (FrameController).
   const group = useMemo(() => { const g = new THREE.Group(); g.userData.modelId = model.id; return g; }, [model.id]);
   const controls = useRef<any>(null);
+  // G1-3b: no gizmo while a scan tool asks for points (align to venue clicks this model).
+  const picking = useSyncExternalStore(pointPick.subscribe, () => !!pointPick.current());
 
   // Recentred so the group origin (and thus the gizmo) sits at the mesh's bounding-box centre rather
   // than the GLB's authored origin — unless the model keeps its file's origin (a .blend import, see
@@ -346,7 +348,7 @@ export const ModelObject: React.FC<Props> = ({ model, url, selected, mode, onSel
         onPointerMove={calibPickMode ? ((e: any) => { e.stopPropagation(); updateSnapHover(e, size.width, size.height); }) : undefined}
         onPointerOut={calibPickMode ? (() => setSnapHover(null)) : undefined}
       />
-      {selected && !calibPickMode && <TransformControls ref={controls} object={group} mode={mode} size={0.8} />}
+      {selected && !calibPickMode && !picking && <TransformControls ref={controls} object={group} mode={mode} size={0.8} />}
       {Object.entries(model.screens ?? {}).map(([name, b]) => (
         <ScreenContent key={name} name={name} binding={b} onMaterial={onScreenMat} />
       ))}

@@ -665,8 +665,12 @@ against the venue itself rather than a model of it.
   it. Move, turn and scale it with the gizmo, as any model. A venue model and screens can sit inside it: what
   is in front hides what is behind, both ways.
 - **Put it in place from its card.** Select the scan; its card in the inspector has four tools, each one undo step:
-  - **Level to floor** finds the flat part the scan stands on and turns it level, at height 0. If the scan has no
-    clear floor, it says so — turn it with the gizmo instead.
+  - **Pick floor (3 points)**: click three points on the scan's floor in the 3D view, spread well apart — a dot
+    marks each — and the floor through them is turned level at height 0 (as in SuperSplat). A floor that comes out
+    upside down: **Flip**. A floor that was almost square to one of the scan's own axes is snapped exactly onto it.
+    While you pick, the gizmo hides and a click beside the scan does nothing — **Cancel** stops.
+  - **Level to floor** finds the flat part the scan stands on by itself and turns it level, at height 0. If the scan
+    has no clear floor, it says so — pick the floor's three points instead.
   - **Crop to a box** hides what is outside a box: the stray specks far away, the sky, the car park. **Fit** puts
     the box round the bulk of the scan; type its corners to tighten it. The box shows while the scan is selected.
     What is cropped is not drawn at all, so it costs nothing.

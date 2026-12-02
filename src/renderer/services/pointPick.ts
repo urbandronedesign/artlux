@@ -12,6 +12,8 @@ export interface Picked { world: [number, number, number]; local: [number, numbe
 interface Ask { want: PickKind; modelId?: string; prompt: string; onPick: (p: Picked) => void }
 
 let ask: Ask | null = null;
+// The DOM event of the last click taken (see take).
+let lastEvent: Event | null = null;
 const subs = new Set<() => void>();
 const emit = () => { for (const f of subs) f(); };
 
@@ -23,7 +25,13 @@ export const pointPick = {
   subscribe(f: () => void) { subs.add(f); return () => { subs.delete(f); }; },
   /** A click on a model: true when it was a pick (the caller then neither selects nor propagates). */
   take(e: any, modelId: string, kind: PickKind, toLocal: (w: [number, number, number]) => [number, number, number]): boolean {
+    // ONE physical click, ONE pick. r3f delivers a click once per object the ray hits — a scan's preview is thousands of
+    // little solids, several under one pointer — and the pick that answers the first starts the next ask, which the same
+    // click's next hit then answered too: one click counted twice (point 1 → point 3), a plane through two near-
+    // identical points (the first real three-click floor). The click's own event object tells them apart.
+    if (e.nativeEvent && e.nativeEvent === lastEvent) { e.stopPropagation(); return true; }
     if (!ask || ask.want !== kind || (ask.modelId && ask.modelId !== modelId)) return false;
+    lastEvent = e.nativeEvent ?? null;
     // An orbit is not a click (r3f fires onClick on any press/release pair over the object).
     if (e.delta > 2) return true;
     e.stopPropagation();
@@ -40,4 +48,13 @@ const previews = new Map<string, Float32Array>();
 export const splatPreviews = {
   set(id: string, pts: Float32Array | null) { if (pts) previews.set(id, pts); else previews.delete(id); emit(); },
   get(id: string): Float32Array | undefined { return previews.get(id); },
+};
+
+// G1-3b: MARKERS on the points a tool has picked so far (world coordinates) — what makes picking three floor points a
+// visual act: each click leaves a dot where it landed, so a slip is seen before Apply. Simulator3D's PickMarks draws them.
+let marks: [number, number, number][] = [];
+export const pickMarks = {
+  set(list: [number, number, number][]) { marks = list; emit(); },
+  clear() { if (marks.length) { marks = []; emit(); } },
+  get(): [number, number, number][] { return marks; },
 };

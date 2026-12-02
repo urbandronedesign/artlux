@@ -185,3 +185,29 @@ export function similarity(src: V3[], dst: V3[]): Similarity | null {
   for (let i = 0; i < n; i++) { const p = m3v(R, src[i]); const r = sub([s * p[0] + t[0], s * p[1] + t[1], s * p[2] + t[2]], dst[i]); err += dot(r, r); }
   return { rotation: R, scale: s, translation: t, rms: Math.sqrt(err / n) };
 }
+
+/** G1-3b: the floor through three points CLICKED on it (the scan's own coordinates) — SuperSplat's "Align to Grid".
+ *  "Up" is the side most of `pts` (the scan's preview) lies on; `flip` turns it over (a scan picked from below). A
+ *  normal within 3° of one of the scan's own axes snaps to that axis — a Z-up capture levels by an exact quarter turn,
+ *  not 89.7°. Null when the three points are (nearly) on one line. */
+export function floorFromPoints(a: V3, b: V3, c: V3, pts?: Float32Array, flip = false): Floor | null {
+  const raw = cross(sub(b, a), sub(c, a));
+  const l = len(raw);
+  const span = Math.max(len(sub(b, a)), len(sub(c, a)), len(sub(c, b)), 1e-9);
+  if (l < 1e-3 * span * span) return null;
+  let n = norm(raw);
+  for (const ax of [[1, 0, 0], [0, 1, 0], [0, 0, 1]] as V3[]) {
+    if (Math.abs(dot(n, ax)) > Math.cos((3 * Math.PI) / 180)) { n = dot(n, ax) > 0 ? ax : [-ax[0], -ax[1], -ax[2]]; break; }
+  }
+  // The plane passes through the three points' centroid (after a snap the points are no longer exactly on it).
+  const c0: V3 = [(a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3, (a[2] + b[2] + c[2]) / 3];
+  let d = -dot(n, c0);
+  if (pts) {
+    let above = 0, below = 0;
+    const step = Math.max(1, Math.floor(pts.length / 3 / 20000));
+    for (let i = 0; i < pts.length / 3; i += step) { const e = n[0] * pts[i * 3] + n[1] * pts[i * 3 + 1] + n[2] * pts[i * 3 + 2] + d; if (e > 0) above++; else if (e < 0) below++; }
+    if (below > above) { n = [-n[0], -n[1], -n[2]]; d = -d; }
+  }
+  if (flip) { n = [-n[0], -n[1], -n[2]]; d = -d; }
+  return { normal: n, d, inliers: 3, share: 0 };
+}

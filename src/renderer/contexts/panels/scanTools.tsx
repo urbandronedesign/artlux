@@ -1,5 +1,8 @@
 // G1-3 (plans/engine-g-gaussian-splats.md) — THE SCANNED VENUE'S CARD: putting a Gaussian-splat scan where it belongs.
 //   · Level to floor — the scan's floor found in its preview (splatPlace.findFloor) and turned level at y = 0;
+//   · Pick floor — the owner's ask (2026-12-02: "align visually on the 3D view like in LichtFeld Studio", the 3-point
+//     floor chosen): three clicks on the floor, a dot where each lands, and the plane through them levelled at y = 0
+//     (SuperSplat's Align to Grid; splatPlace.floorFromPoints) — "up" is the side the scan is on, Flip turns it over;
 //   · Crop — a box in the scan's own coordinates: what is outside (floaters, sky, the car park) is not drawn, in the
 //     engine (culled before the sort) or the editor's preview; Fit puts it round the bulk of the scan;
 //   · Scale by two points — click two points on the scan, type the real distance;
@@ -12,8 +15,8 @@ import React, { useEffect, useState, useSyncExternalStore } from 'react';
 import { modelScaleXYZ, isMeshModel, type SceneModel, type SplatPrepared } from '../../../../shared/protocol';
 import { useEditorActions, useEditorPick } from '../../state/EditorStore';
 import { VectorField } from '../../components/ui/VectorField';
-import { pointPick, splatPreviews, type Picked } from '../../services/pointPick';
-import { findFloor, levelPose, robustBounds, similarity, eulerXYZ, type V3 } from '../../services/splatPlace';
+import { pointPick, splatPreviews, pickMarks, type Picked } from '../../services/pointPick';
+import { findFloor, floorFromPoints, levelPose, robustBounds, similarity, eulerXYZ, type V3, type Floor } from '../../services/splatPlace';
 import { isPanelWindow } from '../../services/windowRole';
 
 const btn = 'px-2 py-0.5 rounded-sm bg-surface-2 border border-line-1 text-fg-2 hover:text-fg-1 text-micro disabled:opacity-40';
@@ -31,9 +34,11 @@ export const ScanTools: React.FC<{ model: SceneModel }> = ({ model: m }) => {
   const [measure, setMeasure] = useState<Picked[]>([]);
   const [real, setReal] = useState('');
   const [pairs, setPairs] = useState<{ scan: Picked; venue?: Picked }[] | null>(null);
+  // The floor last levelled by three clicks — kept so Flip can turn the same plane over.
+  const [picked, setPicked] = useState<{ pts: [V3, V3, V3]; flip: boolean } | null>(null);
   useEffect(() => { let alive = true; void window.artlux?.prepareSplat?.(m.path).then((r) => { if (alive && r) setInfo(r); }); return () => { alive = false; }; }, [m.path]);
   // A tool's pick never outlives its card (another model selected, the panel closed).
-  useEffect(() => () => pointPick.stop(), [m.id]);
+  useEffect(() => () => { pointPick.stop(); pickMarks.clear(); }, [m.id]);
 
   const s = modelScaleXYZ(m)[0];
   const pts = () => splatPreviews.get(m.id);
@@ -66,9 +71,33 @@ export const ScanTools: React.FC<{ model: SceneModel }> = ({ model: m }) => {
   };
   const pickScan = (prompt: string, then: (p: Picked) => void) => pointPick.start({ want: 'splat', modelId: m.id, prompt, onPick: then });
 
+  // PICK FLOOR: three clicks (each leaves a dot), then the plane through them is levelled — one undo step.
+  const levelOn = (three: [V3, V3, V3], flip: boolean) => {
+    const f: Floor | null = floorFromPoints(three[0], three[1], three[2], pts(), flip);
+    if (!f) { setMsg('Those three points are on one line — pick three spread across the floor.'); return; }
+    const pose = levelPose(f, s, { x: m.position.x, z: m.position.z });
+    a.recordHistory();
+    a.updateModel(m.id, { rotation: { x: pose.rotation[0], y: pose.rotation[1], z: pose.rotation[2] }, position: { x: pose.position[0], y: pose.position[1], z: pose.position[2] } });
+    setPicked({ pts: three, flip });
+    setMsg(flip ? 'Turned over — the other side of the floor is up now.' : 'Levelled on the three points. Upside down? Flip.');
+  };
+  const startFloor = () => {
+    setMeasure([]); setPairs(null); setPicked(null); setMsg(''); pickMarks.clear();
+    const got: Picked[] = [];
+    const next = () => pickScan(`Floor point ${got.length + 1} of 3: click the floor — spread the three apart.`, (p) => {
+      got.push(p);
+      pickMarks.set(got.map((g) => g.world));
+      if (got.length < 3) { next(); return; }
+      pickMarks.clear();
+      levelOn([got[0].local, got[1].local, got[2].local], false);
+    });
+    next();
+  };
+
   const startMeasure = () => {
     setMeasure([]); setPairs(null); setMsg('');
-    pickScan('Click the first point on the scan.', (p1) => { setMeasure([p1]); pickScan('Click the second point on the scan.', (p2) => setMeasure([p1, p2])); });
+    pickMarks.clear();
+    pickScan('Click the first point on the scan.', (p1) => { setMeasure([p1]); pickMarks.set([p1.world]); pickScan('Click the second point on the scan.', (p2) => { setMeasure([p1, p2]); pickMarks.set([p1.world, p2.world]); }); });
   };
   const measured = measure.length === 2 ? dist(measure[0].world, measure[1].world) : 0;
   const applyScale = () => {
@@ -78,12 +107,13 @@ export const ScanTools: React.FC<{ model: SceneModel }> = ({ model: m }) => {
     a.recordHistory();
     a.updateModel(m.id, { scaleXYZ: [k, k, k], scale: k });
     setMsg(`Scaled ×${(want / measured).toFixed(4)} — those points are now ${fmtM(want)} m apart.`);
-    setMeasure([]); setReal('');
+    setMeasure([]); setReal(''); pickMarks.clear();
   };
 
   // Align: scan point, venue point, … — each pick asks for the next.
   const nextAlign = (list: { scan: Picked; venue?: Picked }[]) => {
     setPairs(list);
+    pickMarks.set(list.flatMap((p) => (p.venue ? [p.scan.world, p.venue.world] : [p.scan.world])));
     const last = list[list.length - 1];
     if (last && !last.venue) {
       pointPick.start({ want: 'mesh', prompt: `Pair ${list.length}: click the SAME point on the venue model.`, onPick: (v) => nextAlign([...list.slice(0, -1), { scan: last.scan, venue: v }]) });
@@ -101,9 +131,9 @@ export const ScanTools: React.FC<{ model: SceneModel }> = ({ model: m }) => {
     a.recordHistory();
     a.updateModel(m.id, { rotation: { x: r[0], y: r[1], z: r[2] }, position: { x: sim.translation[0], y: sim.translation[1], z: sim.translation[2] }, scaleXYZ: [sim.scale, sim.scale, sim.scale], scale: sim.scale });
     setMsg(`Aligned on ${done.length} points — they now land within ${Math.round(sim.rms * 1000)} mm of the venue's (on average).`);
-    setPairs(null);
+    setPairs(null); pickMarks.clear();
   };
-  const cancel = () => { pointPick.stop(); setPairs(null); setMeasure([]); };
+  const cancel = () => { pointPick.stop(); setPairs(null); setMeasure([]); pickMarks.clear(); };
 
   return (
     <div className="space-y-1.5 text-mini">
@@ -117,6 +147,10 @@ export const ScanTools: React.FC<{ model: SceneModel }> = ({ model: m }) => {
           <button className={btn} onClick={cancel}>Cancel</button>
         </div>
       )}
+      <div className="flex gap-1.5">
+        <button className={btn} onClick={startFloor} title="Click three points on the scan's floor; the floor through them is levelled at height 0">Pick floor (3 points)</button>
+        {picked && <button className={btn} onClick={() => levelOn(picked.pts, !picked.flip)} title="The floor came out upside down: turn it over">Flip</button>}
+      </div>
       <div className="flex gap-1.5">
         <button className={btn} onClick={level} title="Find the scan's floor and turn it level at height 0">Level to floor</button>
         <button className={btn} onClick={startMeasure} title="Click two points on the scan, then type how far apart they really are">Scale by two points</button>
