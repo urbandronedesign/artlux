@@ -4,8 +4,8 @@
 //   · findFloor — the scan's FLOOR: the plane most of it rests on. RANSAC over the preview points (a trial plane through
 //     three of them; its inliers within 1 % of the scan's size), each trial scored by how many points it holds, how
 //     ONE-SIDED the scan is about it (a floor has the room above it; a wall through the middle of a scan does not), and
-//     how near "up" it already faces — phone and scanner captures are gravity-aligned more often than not, and the
-//     prior is what tells the floor from the ceiling (both are one-sided; only the floor's room is ABOVE it). The winner
+//     how near "up" it already faces — a gentle prior (×0.8–1): it tells the floor from the ceiling (both are one-sided;
+//     only the floor's room is ABOVE it) but must not out-vote the floor's size (a Z-up scan's walls face +Y). The winner
 //     is refitted to its inliers by least squares (the plane through their centroid, normal = the covariance's smallest
 //     eigenvector).
 //   · levelPose — the model's rotation and height that put that floor level at y = 0.
@@ -79,7 +79,9 @@ export function findFloor(pts: Float32Array, seed = 1): Floor | null {
   const size = len(sub(b.max, b.min)) || 1;
   const tol = 0.01 * size;
   let best: { n: V3; d: number; score: number } | null = null;
-  for (let t = 0; t < 600; t++) {
+  // 3 000 trials: a floor holding a fifth of a cluttered scan is drawn as a triple (0.2³) ~24 times — 600 left it to luck
+  // (one seed in three lost the atelier's floor to a side wall). ~100 ms on 20 000 points.
+  for (let t = 0; t < 3000; t++) {
     const a = P(Math.floor(rnd() * n)), bb = P(Math.floor(rnd() * n)), c = P(Math.floor(rnd() * n));
     const nn = cross(sub(bb, a), sub(c, a));
     if (len(nn) < 1e-12 * size * size) continue;
@@ -90,7 +92,10 @@ export function findFloor(pts: Float32Array, seed = 1): Floor | null {
     // Into the room: the side most of the scan is on.
     if (below > above) { nrm = [-nrm[0], -nrm[1], -nrm[2]]; d = -d; const x = above; above = below; below = x; }
     const oneSided = above / Math.max(1, above + below);
-    const score = inl * oneSided * oneSided * (0.25 + 0.75 * Math.max(0, nrm[1]));
+    // "Up" only BREAKS TIES (and tells the floor from the ceiling, whose room is below it): it once weighed 0.25 → 1 and a
+    // Z-UP capture (Nerfstudio orients its scenes +Z up) lost its floor — 43 % of the scan — to a wall holding 25 % that
+    // happened to face +Y: the owner's atelier came in on its side (2026-12-02).
+    const score = inl * oneSided * oneSided * (0.8 + 0.2 * Math.max(0, nrm[1]));
     if (!best || score > best.score) best = { n: nrm, d, score };
   }
   if (!best) return null;

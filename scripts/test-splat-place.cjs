@@ -28,8 +28,10 @@ const deg = (a, b) => Math.acos(Math.max(-1, Math.min(1, a[0] * b[0] + a[1] * b[
   for (let i = 0; i < 20000; i++) add(rnd() * 2 - 3, rnd() * 1.2, rnd() * 2 - 1);
   for (let i = 0; i < 3000; i++) add(rnd() * 60 - 30, rnd() * 30 - 5, rnd() * 60 - 30);
 
-  for (const [k, tilt] of [[0, 'gravity-aligned'], [1, 'tilted 25°'], [2, 'turned at random']].entries()) {
-    const q = tilt[1] === 'gravity-aligned' ? [Math.cos(0.3), 0, Math.sin(0.3), 0] : tilt[1] === 'tilted 25°' ? [Math.cos(0.218), Math.sin(0.218), 0, 0] : randQuat();
+  // 'Z-up': a Nerfstudio-style capture — the room's up along +Z (90° about X), so a WALL faces +Y: the floor must still win
+  // on its size (the owner's atelier came in on its side when the up-prior out-voted it).
+  for (const [k, tilt] of [[0, 'gravity-aligned'], [1, 'tilted 25°'], [2, 'turned at random'], [3, 'Z-up (Nerfstudio)']].entries()) {
+    const q = tilt[1] === 'gravity-aligned' ? [Math.cos(0.3), 0, Math.sin(0.3), 0] : tilt[1] === 'tilted 25°' ? [Math.cos(0.218), Math.sin(0.218), 0, 0] : tilt[1] === 'Z-up (Nerfstudio)' ? [Math.SQRT1_2, Math.SQRT1_2, 0, 0] : randQuat();
     const R = P.quatToM3(q);
     const lift = [1.3, -2.7, 0.4];
     const pts = new Float32Array(room.length);

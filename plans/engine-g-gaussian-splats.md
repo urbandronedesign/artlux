@@ -326,6 +326,15 @@ usable feature: a real venue, any size, as captured, with our beams and haze in 
 > three clicks levelled a 20°-tilted scan to rotation 0/0/0, the floor at −10 mm (the preview solids' radius); Flip turned
 > it over and back. test:splat-place gains the three-click floor (plane, up-side, click order, Flip, snap, collinear).
 
+> ⚠ **Found on the owner's own atelier (2026-12-02) — Level to floor put a Z-UP scan on its side.** Nerfstudio orients its
+> scenes +Z up; ArtLux reads a `.ply` as PLY space (Y down) and turns it 180° about Z only — so a Nerfstudio capture
+> arrives on its side, and findFloor's up-prior (×0.25…1 by the normal's Y) let a WALL facing +Y (25 % of the scan) beat
+> the real floor (43 %). Its trials (600) also lost the floor to a side wall one seed in three. Now the prior only breaks
+> ties (×0.8…1) and 3 000 trials: the atelier's floor (normal +Z) is found on 12 of 12 seeds; levelled, the room is
+> 2.4 × 2.7 × 5 m. test:splat-place gains a Z-up room. (The first demo frame that looked upright was most likely the
+> editor's own camera, the test camera command having been lost.) Open question for G2/G3: detect a Z-up capture at
+> import (Nerfstudio / gsplat metadata, or this floor test) and turn it upright then, not only on Level.
+
 ## 6. Later, separate decisions
 
 - **Network streaming:** the cache's chunks fetched by HTTP range from a URL (Spark `.rad`, Streamed SOG, 3D Tiles
