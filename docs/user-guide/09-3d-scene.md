@@ -269,6 +269,14 @@ machine, not the project. If that screen is no longer connected, it opens at its
     The panorama is part of the project: collect the project and the file travels with it. The first time a panorama
     is used, the engine window takes a moment to prepare it (it keeps the studio room meanwhile); after that it is
     instant. A 4K panorama is used at 2K — its light is blurred anyway.
+    **Its sun casts shadows.** In the engine window, on a graphics card that traces rays (NVIDIA RTX and the like),
+    the panorama's brightest patches — a sky's sun, a studio's softboxes — are lit as real lights: the venue casts
+    their shadows, sharp under a clear sun and soft under a big softbox, and they turn with *Rotation*. Nothing else
+    changes: the rest of the panorama still lights the room, and the total light is the same. A panorama with no patch
+    much brighter than the rest (an overcast sky) has nothing to lift and lights as before. Elsewhere — the editor's
+    Rendered view, a card without ray tracing — the whole panorama lights the scene evenly, with no sun shadow. Under a
+    **Grounded** backdrop the photographed ground already shows the sunlight, so the venue only darkens it with its
+    shadows.
     **Backdrop** chooses whether you also *see* the panorama. **Off** (the default) keeps the dark stage — the panorama
     only lights. **Sky** shows it behind everything, at infinity, and keeps the stage floor. **Grounded** works like the
     HDRI backdrop of a game engine: the panorama is wrapped on a large dome whose bottom is flattened into the ground,

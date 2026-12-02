@@ -9697,7 +9697,8 @@ check(
     const L = read('engine/artlux-engine/src/lib.rs');
     // P2: the hit's surface is hit_mat's (its normal still turned by world_to_object).
     if (!/let rec = rt_inst\[h\.instance_custom_data\];/.test(V) || !/let nw = \(\(rt_vnormal\(i0\) \* w0 \+ rt_vnormal\(i1\) \* b\.x \+ rt_vnormal\(i2\) \* b\.y\) \* w2o\)\.xyz;/.test(V)) problems.push('the bounce no longer reads its hit from the instance record and the pools (or turns the normal by the inverse)');
-    if (!/return sum \+ pu \* \(vis \* wsum \* f32\(nl\) \/ \(f32\(m\) \* pw\)\);/.test(V)) problems.push('the bounce’s light pick is no longer weighted Σw·N/(M·w) — biased');
+    // P5: a head's weight is scaled N / M where it is drawn (the HDRI's lights are candidates too) — the same Σw·N/(M·w).
+    if (!/let ws = wl \* f32\(nl\) \/ f32\(m\);/.test(V) || !/return sum \+ pu \* \(vis \* wsum \/ pw\);/.test(V)) problems.push('the bounce’s light pick is no longer weighted Σw·N/(M·w) — biased');
     if (!/if \(lights\.r\.z > 0\.5\) \{ let dist = length\(cam\.eye\.xyz - w\); ind = diff_g \* \(rt_bounce\(w, nrm, dist\)/.test(V)) problems.push('fs_light no longer adds the bounce');
     if (!/self\.tlas\[i\] = Some\(wgpu::TlasInstance::new\(blas, affine\(m\), i as u32 & 0xFF_FFFF, \*mask\)\);/.test(R) || !/queue\.write_buffer\(&self\.inst_buf, 0, &rec\)/.test(R)) problems.push('a TLAS instance’s custom index is no longer its record’s slot');
     if (!/for c in self\.copies\.drain\(\.\.\) \{ enc\.copy_buffer_to_buffer/.test(R)) problems.push('the pools are no longer filled from the BLAS inputs');
@@ -9755,8 +9756,37 @@ check(
     if (!/write_buffer\(&light_buf, 112, &bytes\(&\[em\.as_ref\(\)\.map_or\(1\.0, \|e\| e\.rotation\.cos\(\)\), em\.as_ref\(\)\.map_or\(0\.0, \|e\| e\.rotation\.sin\(\)\)/.test(V)) problems.push('lights.ev (the environment’s turn) is no longer written');
     if (!/em\.as_ref\(\)\.map_or\(rp\.env_intensity, \|e\| e\.intensity\)/.test(V)) problems.push('an HDRI no longer lights at its own intensity');
     if (!/w != 3 \* face\.max\(112\)/.test(V)) problems.push('the engine no longer checks an atlas against three’s cube-UV layout');
-    if (!/env_view = if env_file\.is_empty\(\) \{ room_view\.clone\(\) \}/.test(V)) problems.push('the engine no longer falls back to the studio room');
+    if (!/bd_view = if env_file\.is_empty\(\) \{ room_view\.clone\(\) \}/.test(V) || !/env_view = bd_view\.clone\(\);/.test(V)) problems.push('the engine no longer falls back to the studio room');
     if (!/em\.path\)\s*\?\s*\{ environmentMap: \{ \.\.\.em, path: map\(em\.path\) \} \}/.test(PF)) problems.push('the HDRI is no longer a project asset (projectFolder mapScene3D)');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
+  'P5: the HDRI’s bright part is lit as lights with traced shadows — lifted out of the light’s atlas, never lit twice',
+  'Owner 2026-12-01: "an HDRI’s sun casts traced shadows" (plans/engine-p-pbr-hdri.md). envAtlas.ts liftSuns finds the ' +
+  'panorama’s bright patches (the sun, softboxes: over SUN_RATIO × its average), dims them to that threshold in a SECOND ' +
+  'atlas and hands what it took to the engine as lights (direction, cone, Σ (L − T) dω): the image and the lights add up ' +
+  'to the panorama. The engine lights with that rest atlas (env_map) only where it casts the lights with rays — the ' +
+  'deferred frame on a ray-tracing GPU — and the WHOLE atlas stays what is seen (bd_map: the backdrop, the ground). ' +
+  'Lit twice if env_map kept the whole atlas beside the lights; lost if the lights were dropped with the rest atlas ' +
+  'bound. The Grounded ground’s photograph already holds the sunlight, so it gets only the shadow, light × (V − 1). ' +
+  'test:engine-sun: the box’s shadow away from the sun, none image-based, the open floor the same either way.',
+  () => {
+    const problems = [];
+    const V = read('engine/artlux-engine/src/view3d.rs');
+    const E = read('src/renderer/services/envAtlas.ts');
+    const fnb = (name) => new RegExp(`fn ${name}\\([\\s\\S]*?\\n}\\n`).exec(V)?.[0] ?? '';
+    if (!/const keep = T \/ lum\[i\];/.test(E) || !/e\[ch\] \+= v \* \(1 - keep\) \* dw\[r\]; set\(k \+ ch, v \* keep\);/.test(E))
+      problems.push('liftSuns no longer takes from the image exactly what it gives the lights');
+    if (!/\.filter\(\|e\| rt_on && deferred_on\(\) && env_suns_on\(\) && !e\.suns\.is_empty\(\) && !e\.rest_atlas\.is_empty\(\)\)/.test(V))
+      problems.push('the rest atlas is bound where its lights are not cast (or the other way round)');
+    if (!/if suns_live \{ em\.as_ref\(\)\.map_or\(0, \|e\| e\.suns\.len\(\)\) as f32 \} else \{ 0\.0 \}/.test(V)) problems.push('the lights are lit without the rest atlas bound (lit twice)');
+    if (!/bd_sample\(bd_dir\(o, d\)/.test(fnb('bd_radiance')) || !/bd_sample\(vec3<f32>\(0\.0, 1\.0, 0\.0\), 1\.0\)/.test(fnb('ground_albedo'))) problems.push('the backdrop or the ground no longer reads the WHOLE panorama');
+    if (!/sum = sum \+ env_suns\(w, s, gnd\);/.test(V)) problems.push('the lighting pass no longer lights the HDRI’s lights');
+    if (!/select\(e \* vis, e \* \(vis - 1\.0\), gnd\)/.test(fnb('env_suns'))) problems.push('the Grounded ground is lit by the sun on top of its photograph (it gets only the shadow)');
+    if (!/env_suns\(p, s, false\)/.test(fnb('pt_path')) || !/psun = true/.test(fnb('bounce_light'))) problems.push('photo mode or the bounce no longer lights the HDRI’s lights');
+    if (!/fn env_suns\(p: vec3<f32>, s: Surf, gnd: bool\) -> vec3<f32> \{ return vec3<f32>\(0\.0\); \}/.test(V)) problems.push('the no-rays lighting module lost its env_suns stub');
     return problems.length ? problems.join('; ') : null;
   },
 );
@@ -9808,7 +9838,7 @@ check(
       problems.push('the stage floor is no longer marked as the ground (raster flags.w, ray record GROUND_REC)');
     if (!/if \(rec\.ext\.x == GROUND_REC\) \{/.test(fnb('hit_mat'))) problems.push('hit_mat would read the ground’s record as a material row (past the table)');
     if (!/bd_pixel\(pos\.xy, d, e\.rgb\)/.test(V) || !/col = bd_pixel\(pos\.xy, dd, col\)/.test(V)) problems.push('the lighting pass or photo mode no longer shows the backdrop where nothing is drawn');
-    if (!/ev: vec4<f32>, bd: vec4<f32>, bd2: vec4<f32> \};/.test(V) || !/label: Some\("lights"\), size: 160,/.test(V)) problems.push('the lights block lost bd / bd2 (or the buffer is short of them)');
+    if (!/ev: vec4<f32>, bd: vec4<f32>, bd2: vec4<f32>,\s*sun: array<vec4<f32>, 8> \};/.test(V) || !/label: Some\("lights"\), size: 288,/.test(V)) problems.push('the lights block lost bd / bd2 / sun (or the buffer is short of them)');
     if (!/let c = vec3<f32>\(lights\.bd\.z, lights\.bd\.x, lights\.bd\.w\);/.test(fnb('bd_dir')) || !/const c = vec3\(u\.cx, u\.h, u\.cz\);/.test(RM))
       problems.push('the projection centre is no longer (x, height, z) in both renderers');
     if (!/ground_albedo\(ph\) \* ground_fade\(i\.w\)/.test(V) || !/\.mul\(fade\);/.test(RM)) problems.push('the lighting distance no longer limits where the ground catches the rig’s light');
@@ -10057,7 +10087,7 @@ check(
     if (!/if \(lights\.r\.x > 0\.5\) \{ sum = ris_spots\(c, cnt, w, s\); \}/.test(V)) problems.push('fs_light no longer gathers its spots by RIS');
     if (!/est = est \+ pu\[j\] \* \(spot_shadow\(pick\[j\], w, s\.n\) \* wsum \/ pw\[j\]\);/.test(V)) problems.push('a pick is no longer weighted by its probability (Σw / w) — biased');
     if (!/if \(spots\[k\]\.cone\.x < -1\.0\) \{ sum = sum \+ u; continue; \}/.test(V)) problems.push('a light without a shadow is no longer added as is');
-    if (!/\(rt_shadows && ris_on\(\)\) as u32 as f32/.test(V) || !/label: Some\("lights"\), size: (64|80|112|128|144|160),/.test(V)) problems.push('lights.r.x is no longer written (or the lights buffer is short of it)');
+    if (!/\(rt_shadows && ris_on\(\)\) as u32 as f32/.test(V) || !/label: Some\("lights"\), size: (64|80|112|128|144|160|288),/.test(V)) problems.push('lights.r.x is no longer written (or the lights buffer is short of it)');
     return problems.length ? problems.join('; ') : null;
   },
 );

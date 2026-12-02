@@ -2230,9 +2230,10 @@ export interface ArtluxApi {
   pickEnvironment?(): Promise<string | null>;
   /** P3: the prefiltered environment atlas of an HDRI, from main's cache — its key (path, size, date, three's
    *  revision) and the file when it is already made (null: the renderer makes it and stores it with envAtlasPut). */
-  envAtlasGet?(path: string, rev: string): Promise<{ key: string; file: string | null } | null>;
-  /** P3: store an atlas (RGBA half floats, w × h) under its key — returns the file the engine reads. */
-  envAtlasPut?(key: string, w: number, h: number, data: Uint8Array): Promise<string | null>;
+  envAtlasGet?(path: string, rev: string): Promise<{ key: string; file: string | null; meta?: string | null } | null>;
+  /** P3: store an atlas (RGBA half floats, w × h) under its key — returns the file the engine reads. P5: `meta`, a small
+   *  JSON string kept beside it (the HDRI's bright patches, lifted out as lights), handed back by envAtlasGet. */
+  envAtlasPut?(key: string, w: number, h: number, data: Uint8Array, meta?: string): Promise<string | null>;
   readModel(path: string): Promise<Uint8Array | null>;
   /** Export a .blend to .glb with Blender. `glbPath` defaults to a per-source file in userData. */
   convertBlend(blendPath: string, glbPath?: string): Promise<BlendConvertResult>;

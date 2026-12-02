@@ -194,7 +194,7 @@ export function registerIpc(getWindow: () => BrowserWindow | null): void {
         return res.canceled || !res.filePaths[0] ? null : res.filePaths[0];
     });
     ipcMain.handle(IPC.SCENE_ENV_ATLAS_GET, (_e, path: string, rev: string) => envAtlas.get(path, rev));
-    ipcMain.handle(IPC.SCENE_ENV_ATLAS_PUT, (_e, key: string, w: number, h: number, data: Uint8Array) => envAtlas.put(key, w, h, data));
+    ipcMain.handle(IPC.SCENE_ENV_ATLAS_PUT, (_e, key: string, w: number, h: number, data: Uint8Array, meta?: string) => envAtlas.put(key, w, h, data, meta));
     ipcMain.handle(IPC.SCENE_READ_MODEL, async (_e, path: string) => {
         try {
             return new Uint8Array(await readFile(path));

@@ -367,7 +367,9 @@ export const scene3dHelp: HelpEntry[] = [
       + 'surface. Intensity: how bright its light is (1 = as photographed). Rotation: turns it about the vertical, to '
       + 'bring its sun or its brightest window round to where you want the light from. ↺ goes back to the studio room. '
       + 'The file travels with the project when you collect it. The first time a panorama is used the engine window '
-      + 'takes a moment to prepare it. Saved with the show.',
+      + 'takes a moment to prepare it. In the engine window on a ray-tracing graphics card the panorama\u2019s sun (and a '
+      + 'studio\u2019s softboxes) are lit as real lights, so the venue casts their shadows; elsewhere the panorama lights '
+      + 'the scene evenly. Saved with the show.',
     group: '3D Scene',
     keywords: ['hdri', 'hdr', 'exr', 'environment', 'panorama', 'sky', 'image based lighting', 'ibl', 'poly haven', 'render'],
   },

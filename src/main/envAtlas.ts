@@ -10,10 +10,11 @@
 // The cache key is the panorama's path, size and date, and three's revision (a three upgrade may prefilter
 // differently): a replaced file, or a new three, makes a new atlas. The file: "ALXENV01", width and height (u32 LE),
 // then width × height RGBA half floats (LE) — what the engine uploads as Rgba16Float. The cache keeps the newest
-// few (an atlas of a 2K panorama is 1536 × 2048 × 8 B = 25 MB).
+// few (an atlas of a 2K panorama is 1536 × 2048 × 8 B = 25 MB). P5: an atlas may carry a small JSON sidecar
+// (<key>.json — the panorama's bright patches lifted out as lights, made with it), handed back with it.
 import { app } from 'electron';
 import { createHash } from 'node:crypto';
-import { mkdir, readdir, stat, unlink, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, stat, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 const MAGIC = Buffer.from('ALXENV01', 'ascii');
@@ -21,9 +22,12 @@ const MAGIC = Buffer.from('ALXENV01', 'ascii');
 const KEEP = 6;
 const dir = () => join(app.getPath('userData'), 'env-atlas');
 const fileOf = (key: string) => join(dir(), `${key}.alxenv`);
+const metaOf = (key: string) => join(dir(), `${key}.json`);
+/** The sidecar's size cap — it is a handful of lights, not data. */
+const META_MAX = 64 * 1024;
 
 /** The atlas of `path` (an HDRI), or its key to store one under. null when the panorama cannot be read. */
-export async function get(path: string, rev: string): Promise<{ key: string; file: string | null } | null> {
+export async function get(path: string, rev: string): Promise<{ key: string; file: string | null; meta?: string | null } | null> {
   if (typeof path !== 'string' || !path) return null;
   try {
     const st = await stat(path);
@@ -31,7 +35,8 @@ export async function get(path: string, rev: string): Promise<{ key: string; fil
     const file = fileOf(key);
     try {
       await stat(file);
-      return { key, file };
+      const meta = await readFile(metaOf(key), 'utf8').catch(() => null);
+      return { key, file, meta };
     } catch { return { key, file: null }; }
   } catch (e) {
     console.error('[envAtlas] the panorama cannot be read', path, e);
@@ -40,7 +45,7 @@ export async function get(path: string, rev: string): Promise<{ key: string; fil
 }
 
 /** Store an atlas (RGBA half floats, w × h) — the file the engine reads, or null. */
-export async function put(key: string, w: number, h: number, data: Uint8Array): Promise<string | null> {
+export async function put(key: string, w: number, h: number, data: Uint8Array, meta?: string): Promise<string | null> {
   if (!/^[0-9a-f]{24}$/.test(key) || !(w > 0 && h > 0) || !(data instanceof Uint8Array) || data.byteLength !== w * h * 8) {
     console.error('[envAtlas] refused an atlas', key, w, h, data?.byteLength);
     return null;
@@ -52,6 +57,8 @@ export async function put(key: string, w: number, h: number, data: Uint8Array): 
     head.writeUInt32LE(w, 8);
     head.writeUInt32LE(h, 12);
     const file = fileOf(key);
+    // The sidecar first: an atlas without the sidecar it was made with would read as "no lights lifted out".
+    if (typeof meta === 'string' && meta.length <= META_MAX) await writeFile(metaOf(key), meta, 'utf8');
     await writeFile(file, Buffer.concat([head, Buffer.from(data.buffer, data.byteOffset, data.byteLength)]));
     void prune();
     return file;
@@ -67,6 +74,9 @@ async function prune(): Promise<void> {
     if (names.length <= KEEP) return;
     const dated = await Promise.all(names.map(async (n) => ({ n, t: (await stat(join(dir(), n))).mtimeMs })));
     dated.sort((a, b) => b.t - a.t);
-    for (const { n } of dated.slice(KEEP)) await unlink(join(dir(), n)).catch(() => {});
+    for (const { n } of dated.slice(KEEP)) {
+      await unlink(join(dir(), n)).catch(() => {});
+      await unlink(join(dir(), n.replace(/\.alxenv$/, '.json'))).catch(() => {});
+    }
   } catch { /* the cache is a convenience */ }
 }

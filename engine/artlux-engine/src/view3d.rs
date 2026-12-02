@@ -124,9 +124,11 @@ impl Render {
 /// centre `ground_height` m above it — the ground replaces the stage floor and catches light and shadows), its `blur`.
 /// Unreal's Projection Center: (`ground_x`, `ground_height`, `ground_z`); its Lighting Distance Factor: `light_dist`, the
 /// share of the dome's radius round that centre where the ground catches the rig's light (beyond, the bare photograph).
+/// P5: `rest_atlas` — the panorama with its bright patches lifted out (envAtlas.ts liftSuns), and `suns` those patches as
+/// lights: direction (the panorama's frame), the cosine of the cone's half-angle, irradiance at normal incidence (RGB).
 #[derive(Clone, Debug, PartialEq)]
 pub struct EnvMap { pub atlas: String, pub intensity: f32, pub rotation: f32, pub backdrop: u8, pub blur: f32, pub ground_height: f32, pub ground_size: f32,
-    pub ground_x: f32, pub ground_z: f32, pub light_dist: f32 }
+    pub ground_x: f32, pub ground_z: f32, pub light_dist: f32, pub rest_atlas: String, pub suns: Vec<([f32; 3], f32, [f32; 3])> }
 impl EnvMap {
     fn parse(v: &serde_json::Value) -> Option<EnvMap> {
         let atlas = v["atlas"].as_str().filter(|a| !a.is_empty())?.to_string();
@@ -136,9 +138,18 @@ impl EnvMap {
         Some(EnvMap { atlas, intensity: f("intensity", 1.0).clamp(0.0, 16.0), rotation: f("rotation", 0.0), backdrop,
             blur: f("blur", 0.0).clamp(0.0, 1.0), ground_height: f("groundHeight", 1.7).clamp(0.05, ground_size * 0.9), ground_size,
             ground_x: f("groundX", 0.0).clamp(-ground_size, ground_size), ground_z: f("groundZ", 0.0).clamp(-ground_size, ground_size),
-            light_dist: f("lightingDistance", 0.5).clamp(0.01, 1.0) })
+            light_dist: f("lightingDistance", 0.5).clamp(0.01, 1.0),
+            rest_atlas: v["restAtlas"].as_str().unwrap_or("").to_string(),
+            suns: v["suns"].as_array().into_iter().flatten().take(SUNS_MAX).filter_map(|x| {
+                let a3 = |k: &str| -> Option<[f32; 3]> { let a = x[k].as_array()?; (a.len() == 3).then(|| [0, 1, 2].map(|i| a[i].as_f64().unwrap_or(0.0) as f32)) };
+                let (d, e) = (a3("dir")?, a3("e")?);
+                let n = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
+                (n > 0.0 && e.iter().all(|v| v.is_finite() && *v >= 0.0)).then(|| ([d[0] / n, d[1] / n, d[2] / n], (x["cos"].as_f64().unwrap_or(1.0) as f32).clamp(-1.0, 1.0), e))
+            }).collect() })
     }
 }
+/// P5: the HDRI lights the lights block holds (envAtlas.ts SUNS_MAX).
+pub const SUNS_MAX: usize = 4;
 /// P3: an environment atlas file (main/envAtlas.ts) as the texture env_map is — its size checked against three's cube-UV
 /// layout (height 4 × a power-of-two face ≥ 16, width 3 × max(face, 112)), or why not.
 fn env_atlas(gpu: &crate::Gpu, file: &str) -> Result<wgpu::Texture, String> {
@@ -1048,8 +1059,11 @@ struct Spot { pos: vec4<f32>, dir: vec4<f32>, color: vec4<f32>, cone: vec4<f32>,
 // haze a reflected ray crosses — in-scattering and extinction a metre (× Haze), its range (0 scattering: no haze there).
 // ev (P3): the environment's turn about the vertical — cos, sin — and (P4) the backdrop (0 off, 1 Sky, 2 Grounded) and
 // its blur; bd (P4): Grounded's projection height, dome radius and the projection centre's x, z (m); bd2.x: the lighting
-// distance (the share of the radius where the ground catches the rig's light).
-struct Lights { n: vec4<f32>, m: vec4<f32>, q: vec4<f32>, r: vec4<f32>, pt: vec4<f32>, env: vec4<f32>, fl: vec4<f32>, ev: vec4<f32>, bd: vec4<f32>, bd2: vec4<f32> };
+// distance (the share of the radius where the ground catches the rig's light); bd2.y (P5): how many of the HDRI's bright
+// patches are lit as lights (sun: per light its direction in the panorama's frame + the cosine of its cone, then its
+// irradiance) — 0 unless the rest atlas is bound in env_map.
+struct Lights { n: vec4<f32>, m: vec4<f32>, q: vec4<f32>, r: vec4<f32>, pt: vec4<f32>, env: vec4<f32>, fl: vec4<f32>, ev: vec4<f32>, bd: vec4<f32>, bd2: vec4<f32>,
+                sun: array<vec4<f32>, 8> };
 @group(3) @binding(0) var<uniform> lights: Lights;
 // Q3: the pixel the shading is for (set by the entry points that have one) — the soft shadows' noise.
 var<private> g_px: vec2<f32>;
@@ -1094,6 +1108,9 @@ struct Shadow { m: mat4x4<f32>, tile: vec4<f32> };
 // (RenderedMode.tsx: fromScene(new RoomEnvironment(), 0.04)), the cube-UV atlas itself (assets/room-env.png, made by
 // scripts/gen-room-env.cjs), sampled through dfg_samp (linear, clamped — the render target's own filtering).
 @group(3) @binding(6) var env_map: texture_2d<f32>;
+// P5: the WHOLE panorama's atlas — what is SEEN (the backdrop, the photographed ground). env_map is the light: with the
+// HDRI's bright patches lit as lights (lights.bd2.y), the atlas with them lifted out; else this same atlas.
+@group(3) @binding(22) var bd_map: texture_2d<f32>;
 // D5b: the fixture library's gobos (gobos.rs), one layer each with its mips, and their sampler.
 @group(3) @binding(11) var gobo_tex: texture_2d_array<f32>;
 @group(3) @binding(12) var gobo_samp: sampler;
@@ -1353,14 +1370,39 @@ fn bd_dir(o: vec3<f32>, d: vec3<f32>) -> vec3<f32> {
   return normalize(p - c);
 }
 // The backdrop's light along a ray that leaves the scene (× the environment's intensity: the panorama as it lights).
-fn bd_radiance(o: vec3<f32>, d: vec3<f32>) -> vec3<f32> { return env_sample(bd_dir(o, d), max(lights.ev.w, 1e-3)) * lights.env.x; }
+fn bd_radiance(o: vec3<f32>, d: vec3<f32>) -> vec3<f32> { return bd_sample(bd_dir(o, d), max(lights.ev.w, 1e-3)) * lights.env.x; }
+// P5: env_sample's lookup on the whole panorama (bd_map) — the same atlas layout and size as env_map.
+fn bd_cube_uv(d: vec3<f32>, mip_in: f32) -> vec3<f32> {
+  var face = cube_face(d);
+  let filter_int = max(4.0 - mip_in, 0.0);
+  let mip = max(mip_in, 4.0);
+  let face_size = exp2(mip);
+  var uv = cube_uv(d, face) * (face_size - 2.0) + 1.0;
+  if (face > 2.0) { uv.y = uv.y + face_size; face = face - 3.0; }
+  uv.x = uv.x + face * face_size;
+  uv.x = uv.x + filter_int * 3.0 * 16.0;
+  let top = log2(f32(textureDimensions(bd_map).y)) - 2.0;
+  uv.y = uv.y + 4.0 * (exp2(top) - face_size);
+  return textureSampleLevel(bd_map, dfg_samp, uv / vec2<f32>(textureDimensions(bd_map)), 0.0).rgb;
+}
+fn bd_sample(dir: vec3<f32>, rough: f32) -> vec3<f32> {
+  let fl = vec3<f32>(dir.x, -dir.y, dir.z);
+  let d = vec3<f32>(lights.ev.x * fl.x - lights.ev.y * fl.z, fl.y, lights.ev.y * fl.x + lights.ev.x * fl.z);
+  let mip = clamp(rough_to_mip(rough), -2.0, log2(f32(textureDimensions(bd_map).y)) - 2.0);
+  let f = fract(mip);
+  let mi = floor(mip);
+  var c = bd_cube_uv(d, mi);
+  if (f != 0.0) { c = mix(c, bd_cube_uv(d, mi + 1.0), f); }
+  return c;
+}
 fn ground_on() -> bool { return lights.ev.z > 1.5; }
 // GROUNDED: the photographed ground replaces the stage floor and CATCHES LIGHT AND SHADOWS (owner). Its room light is the
 // photograph itself (env_light returns it, × the occlusion, + the editor's fill — g_gnd), so unlit and unshadowed it
 // is exactly the panorama; the heads, the projectors and the bounce light it through the albedo that photograph implies
 // — what it shows ÷ the environment's light on a floor (env_light's irradiance: the atlas along +Y at roughness 1).
 fn ground_albedo(photo: vec3<f32>) -> vec3<f32> {
-  return clamp(photo / max(env_sample(vec3<f32>(0.0, 1.0, 0.0), 1.0) * lights.env.x, vec3<f32>(1e-4)), vec3<f32>(0.0), vec3<f32>(1.0));
+  // The whole panorama's light on a floor (bd_map): the photograph was lit by all of it, its sun included.
+  return clamp(photo / max(bd_sample(vec3<f32>(0.0, 1.0, 0.0), 1.0) * lights.env.x, vec3<f32>(1e-4)), vec3<f32>(0.0), vec3<f32>(1.0));
 }
 // Unreal's Lighting Distance Factor: inside bd2.x × the radius round the projection centre the ground catches the rig's
 // light (and so its shadows), beyond it the bare photograph — its albedo × this, faded over the last 15 %.
@@ -1959,7 +2001,7 @@ fn pt_path(w0: vec3<f32>, s0: Surf, c: u32, cnt: u32, px: vec2<f32>) -> vec3<f32
     g_px = px + vec2<f32>(f32(b) * 4099.0, f32(b) * 2311.0);
     let dist = length(cam.eye.xyz - p);
     // The stage lights (and the projectors) at this vertex.
-    if (b == 0u) { l = l + thr * (ris_spots(c, cnt, p, s) + proj_light(p, s)); }
+    if (b == 0u) { l = l + thr * (ris_spots(c, cnt, p, s) + proj_light(p, s) + env_suns(p, s, false)); }
     else { l = l + thr * bounce_light(p, s); }
     // The flat screens, for the diffuse lobe.
     let diff_w = s.base * (1.0 - s.metal);
@@ -2227,32 +2269,97 @@ fn hit_mat(rec: RtInst, prim: u32, b: vec2<f32>, ro: vec3<f32>, d: vec3<f32>, o2
   o.emis = emis;
   return o;
 }
-// The light leaving hit surface `hs` at `p` toward the pixel: one RIS pick over every light, its shadow traced.
+// P5 (plans/engine-p-pbr-hdri.md) — THE HDRI'S BRIGHT PART AS LIGHTS (envAtlas.ts liftSuns: the sun, a studio's
+// softboxes — what was lifted out of env_map's atlas, so nothing is lit twice). Each is a disc of directions: a point of
+// it drawn per pixel and frame (its soft shadow, which Ray Reconstruction smooths), its light the irradiance it carries
+// × the surface's BRDF × the cosine, a ray to the sky for its shadow. Turned with the environment (lights.ev: azimuth φ
+// becomes φ − θ — P3's sun test).
+fn sun_dir(k: u32, xi: vec2<f32>) -> vec3<f32> {
+  let a = lights.sun[k * 2u];
+  let c = normalize(vec3<f32>(lights.ev.x * a.x + lights.ev.y * a.z, a.y, -lights.ev.y * a.x + lights.ev.x * a.z));
+  let ct = 1.0 - xi.x * (1.0 - a.w);
+  let st = sqrt(max(1.0 - ct * ct, 0.0));
+  let ph = 6.2831853 * xi.y;
+  let u = normalize(cross(c, select(vec3<f32>(1.0, 0.0, 0.0), vec3<f32>(0.0, 1.0, 0.0), abs(c.x) > 0.9)));
+  let v = cross(c, u);
+  return normalize(u * (st * cos(ph)) + v * (st * sin(ph)) + c * ct);
+}
+fn sun_u(k: u32, l: vec3<f32>, s: Surf) -> vec3<f32> {
+  return lights.sun[k * 2u + 1u].rgb * lights.env.x * brdf_direct(s, l) * max(dot(s.n, l), 0.0);
+}
+// Nothing between p and the sky along l (alpha-cut leaves cut it).
+fn sun_vis(p: vec3<f32>, n: vec3<f32>, l: vec3<f32>) -> f32 {
+  let o = p + n * (0.01 + 0.002 * length(cam.eye.xyz - p));
+  return select(1.0, 0.0, rt_first_hit(o, l, 1e5) >= 0.0);
+}
+// The HDRI's lights at a pixel: one picked ∝ its light (RIS over at most four), one ray. `gnd` — the Grounded backdrop's
+// ground, whose photograph ALREADY holds the sunlight: what it gets is only the shadow, the light × (V − 1).
+fn env_suns(p: vec3<f32>, s: Surf, gnd: bool) -> vec3<f32> {
+  let ns = u32(lights.bd2.y);
+  if (ns == 0u) { return vec3<f32>(0.0); }
+  var wsum = 0.0;
+  var pu = vec3<f32>(0.0);
+  var pw = 1.0;
+  var pl = vec3<f32>(0.0, 1.0, 0.0);
+  let r = rand2(g_px, 0x85ebca6bu);
+  for (var k = 0u; k < ns; k = k + 1u) {
+    let l = sun_dir(k, rand2(g_px, 0x9e3779b9u + k * 2u));
+    let u = sun_u(k, l, s);
+    let wl = dot(u, vec3<f32>(0.2126, 0.7152, 0.0722));
+    if (wl <= 0.0) { continue; }
+    wsum = wsum + wl;
+    if (fract(r.x + f32(k) * 0.6180340) * wsum < wl) { pu = u; pw = wl; pl = l; }
+  }
+  if (wsum <= 0.0) { return vec3<f32>(0.0); }
+  let e = pu * (wsum / pw);
+  let vis = sun_vis(p, s.n, pl);
+  return select(e * vis, e * (vis - 1.0), gnd);
+}
+// The light leaving hit surface `hs` at `p` toward the pixel: one RIS pick over every light — the rig's and (P5) the
+// HDRI's — its shadow traced. A head is drawn among the rig's (BOUNCE_M of them, uniformly: weight × N / M), the HDRI's
+// lights are all candidates; the pick is weighted Σw / its own — one ray however many.
 fn bounce_light(p: vec3<f32>, hs: Surf) -> vec3<f32> {
   let nl = u32(lights.n.x);
+  let ns = u32(lights.bd2.y);
   var sum = proj_light(p, hs);
-  if (nl == 0u) { return sum; }
+  if (nl == 0u && ns == 0u) { return sum; }
   let m = min(nl, BOUNCE_M);
   var wsum = 0.0;
   var pick = 0u;
   var pu = vec3<f32>(0.0);
   var pw = 1.0;
+  var psun = false;
+  var pl = vec3<f32>(0.0, 1.0, 0.0);
   for (var c = 0u; c < m; c = c + 1u) {
     let r = rand2(g_px, 0x7f4a7c15u + c * 2u);
     let k = select(min(u32(r.x * f32(nl)), nl - 1u), c, m == nl);
     let u = one_spot_u(k, p, hs);
     let wl = dot(u, vec3<f32>(0.2126, 0.7152, 0.0722));
     if (wl <= 0.0) { continue; }
+    let ws = wl * f32(nl) / f32(m);
+    wsum = wsum + ws;
+    if (r.y * wsum < ws) { pick = k; pu = u; pw = wl; psun = false; }
+  }
+  for (var k = 0u; k < ns; k = k + 1u) {
+    let r = rand2(g_px, 0x2545f491u + k * 2u);
+    let l = sun_dir(k, rand2(g_px, 0x2545f492u + k * 2u));
+    let u = sun_u(k, l, hs);
+    let wl = dot(u, vec3<f32>(0.2126, 0.7152, 0.0722));
+    if (wl <= 0.0) { continue; }
     wsum = wsum + wl;
-    if (r.y * wsum < wl) { pick = k; pu = u; pw = wl; }
+    if (r.y * wsum < wl) { pu = u; pw = wl; psun = true; pl = l; }
   }
   if (wsum <= 0.0) { return sum; }
-  g_rays = 1.0;
-  g_salt = 0x3c6ef372u;
-  let vis = spot_shadow(pick, p, hs.n);
-  g_rays = 0.0;
-  g_salt = 0u;
-  return sum + pu * (vis * wsum * f32(nl) / (f32(m) * pw));
+  var vis = 1.0;
+  if (psun) { vis = sun_vis(p, hs.n, pl); }
+  else {
+    g_rays = 1.0;
+    g_salt = 0x3c6ef372u;
+    vis = spot_shadow(pick, p, hs.n);
+    g_rays = 0.0;
+    g_salt = 0u;
+  }
+  return sum + pu * (vis * wsum / pw);
 }
 // R4-4 (plans/engine-r-pathtracing-dlss.md) — GLOSSY REFLECTIONS. One ray a glossy pixel, its direction drawn from the
 // surface's GGX microfacets as the eye sees them (visible-normal sampling, Dupuy & Benyoub 2023 — a mirror's ray is the
@@ -2428,6 +2535,7 @@ fn rt_debug(w: vec3<f32>) -> vec4<f32> {
 const RT_STUB_WGSL: &str = r#"
 fn rt_debug(w: vec3<f32>) -> vec4<f32> { return vec4<f32>(1.0, 0.0, 1.0, 1.0); }
 fn rt_bounce(w: vec3<f32>, n: vec3<f32>, dist: f32) -> vec3<f32> { return vec3<f32>(0.0); }
+fn env_suns(p: vec3<f32>, s: Surf, gnd: bool) -> vec3<f32> { return vec3<f32>(0.0); }
 fn rt_screens(w: vec3<f32>, n: vec3<f32>, dist: f32) -> vec3<f32> { return vec3<f32>(0.0); }
 fn rt_reflect(w: vec3<f32>, s: Surf, dist: f32) -> vec4<f32> { return vec4<f32>(0.0, 0.0, 0.0, 1000.0); }
 "#;
@@ -3089,6 +3197,8 @@ fn bd_pixel(px: vec2<f32>, d: f32, c: vec3<f32>) -> vec3<f32> {
   var sum = vec3<f32>(0.0);
   if (lights.r.x > 0.5) { sum = ris_spots(c, cnt, w, s); }
   else { for (var i = 0u; i < cnt; i = i + 1u) { sum = sum + one_spot(cidx[c * CMAX + i], w, s); } }
+  // P5: the HDRI's bright part, lit as lights with traced shadows (on the Grounded ground: only their shadow).
+  sum = sum + env_suns(w, s, gnd);
   // Q4: traced AO on the surface's light (not its emission, not the haze in front of it); ao.rs then only copies.
   var ao = 1.0;
   if (lights.q.w > 0.5) { ao = rt_ao(w, nrm, length(cam.eye.xyz - w)); }
@@ -3138,6 +3248,11 @@ fn image_mean(w: u32, h: u32, px: &[u8]) -> [f32; 3] {
 /// D5d: how many projectors light the room (the WGSL's PLights array), and their pictures' and depth maps' layer size.
 pub const PROJ_MAX: usize = 4;
 const PROJ_PIC: u32 = 1024;
+/// P5: `ARTLUX_VIEW3D_ENV_SUNS=0` — the HDRI's bright part stays in the image (image-based, no traced shadows: A/B, the tests).
+fn env_suns_on() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("ARTLUX_VIEW3D_ENV_SUNS").map_or(true, |v| v != "0"))
+}
 /// D6a: `ARTLUX_VIEW3D_LED_LIGHTS=0` — the LED fixtures light nothing again (A/B, the tests).
 fn led_lights_on() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
@@ -3428,6 +3543,8 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
         wgpu::BindGroupLayoutEntry { binding: 10, visibility: wgpu::ShaderStages::FRAGMENT | wgpu::ShaderStages::COMPUTE, ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Storage { read_only: true }, has_dynamic_offset: false, min_binding_size: None }, count: None },
         // D3a-1: the shadow slots (camera + tile).
         wgpu::BindGroupLayoutEntry { binding: 7, visibility: wgpu::ShaderStages::FRAGMENT | wgpu::ShaderStages::COMPUTE, ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Storage { read_only: true }, has_dynamic_offset: false, min_binding_size: None }, count: None },
+        // P5: the whole panorama's atlas (the backdrop, the photographed ground) — env_map may hold it with its sun lifted.
+        wgpu::BindGroupLayoutEntry { binding: 22, visibility: wgpu::ShaderStages::FRAGMENT | wgpu::ShaderStages::COMPUTE, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: true }, view_dimension: wgpu::TextureViewDimension::D2, multisampled: false }, count: None },
         // D2b-3: the environment's cube-UV atlas.
         wgpu::BindGroupLayoutEntry { binding: 6, visibility: wgpu::ShaderStages::FRAGMENT | wgpu::ShaderStages::COMPUTE, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: true }, view_dimension: wgpu::TextureViewDimension::D2, multisampled: false }, count: None },
         // D5b: the gobos (a texture array with mips) and their sampler.
@@ -3467,7 +3584,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
     // n (4) — D2a-1: the spots in their own storage buffer (MAX_LIGHTS × 16); D3a-1: the shadow slots in theirs.
     let mut light_frame = 0u32;
     let mut rt_ao_frame: bool;
-    let light_buf = d.create_buffer(&wgpu::BufferDescriptor { label: Some("lights"), size: 160, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
+    let light_buf = d.create_buffer(&wgpu::BufferDescriptor { label: Some("lights"), size: 288, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
     let shadow_buf = d.create_buffer(&wgpu::BufferDescriptor { label: Some("shadow slots"), size: (SHADOW_SLOTS * SHADOW_FLOATS * 4) as u64, usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
     let spot_buf = d.create_buffer(&wgpu::BufferDescriptor { label: Some("spots"), size: (crate::beams::MAX_LIGHTS * crate::beams::SPOT_FLOATS * 4) as u64, usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
     // E4b: the spots' shadow maps, and a camera per spot. D3a-1: ONE atlas, ATLAS² — each map a tile of it.
@@ -3560,7 +3677,8 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
     };
     let started = std::time::Instant::now();
     // R4-3 / R1-3b: made again when a pool is replaced (rt.rs `gen`) — the group names the pools.
-    let mk_light_bind = |rt: Option<&crate::rt::RtScene>, env_view: &wgpu::TextureView| d.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: &light_layout, entries: &[
+    let mk_light_bind = |rt: Option<&crate::rt::RtScene>, env_view: &wgpu::TextureView, bd_view: &wgpu::TextureView| d.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: &light_layout, entries: &[
+        wgpu::BindGroupEntry { binding: 22, resource: wgpu::BindingResource::TextureView(bd_view) },
         wgpu::BindGroupEntry { binding: 0, resource: light_buf.as_entire_binding() },
         wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&shadow_all) },
         wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::Sampler(&shadow_cmp) },
@@ -3585,7 +3703,11 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
         wgpu::BindGroupEntry { binding: 20, resource: wgpu::BindingResource::TextureView(&mask_all) },
         wgpu::BindGroupEntry { binding: 21, resource: wgpu::BindingResource::Sampler(&mask_samp) },
     ])).collect::<Vec<_>>() });
-    let mut light_bind = mk_light_bind(rtsc.as_ref(), &env_view);
+    // P5: bd_view — the whole panorama (what is seen); env_view the light (with the sun lifted when its rays cast it).
+    let mut bd_view = room_view.clone();
+    let mut rest_file = String::new();
+    let mut suns_live = false;
+    let mut light_bind = mk_light_bind(rtsc.as_ref(), &env_view, &bd_view);
     let mut light_gen = rtsc.as_ref().map_or(0, |r| r.gen);
     let shadow_cams: Vec<(wgpu::Buffer, wgpu::BindGroup)> = (0..SHADOW_SLOTS).map(|_| {
         let b = d.create_buffer(&wgpu::BufferDescriptor { label: Some("spot cam"), size: 96, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
@@ -4711,7 +4833,15 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
             gpu.queue.write_buffer(&light_buf, 112, &bytes(&[em.as_ref().map_or(1.0, |e| e.rotation.cos()), em.as_ref().map_or(0.0, |e| e.rotation.sin()),
                 backdrop as f32, em.as_ref().map_or(0.0, |e| e.blur),
                 em.as_ref().map_or(1.7, |e| e.ground_height), em.as_ref().map_or(100.0, |e| e.ground_size), em.as_ref().map_or(0.0, |e| e.ground_x), em.as_ref().map_or(0.0, |e| e.ground_z),
-                em.as_ref().map_or(0.5, |e| e.light_dist), 0.0, 0.0, 0.0]));
+                em.as_ref().map_or(0.5, |e| e.light_dist), if suns_live { em.as_ref().map_or(0, |e| e.suns.len()) as f32 } else { 0.0 }, 0.0, 0.0]));
+            // P5: the HDRI's lights (lights.sun) — direction + cone, then irradiance; read only up to bd2.y.
+            let mut sv = [0f32; 32];
+            if let Some(e) = em.as_ref() {
+                for (i, (dir, cos, irr)) in e.suns.iter().take(SUNS_MAX).enumerate() {
+                    sv[i * 8..i * 8 + 8].copy_from_slice(&[dir[0], dir[1], dir[2], *cos, irr[0], irr[1], irr[2], 0.0]);
+                }
+            }
+            gpu.queue.write_buffer(&light_buf, 160, &bytes(&sv));
             gpu.queue.write_buffer(&light_buf, 80, &bytes(&[em.as_ref().map_or(rp.env_intensity, |e| e.intensity), rp.ao_radius, rp.reflect_cutoff, rp.reflect_cutoff * REFL_FULL_RATIO,
                 rp.screen_light as u32 as f32,
                 // Beams in reflections: the haze along a reflected ray (off with the haze, or ARTLUX_VIEW3D_REFLECT_HAZE=0).
@@ -5082,19 +5212,40 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
         // any pass reads it: the forward pass's and the haze's shadow rays read the records and pools too).
         // P3: the project's HDRI changed (or went): its atlas in the studio room's place — group 3 made again with it.
         let want_env = scene.as_ref().and_then(|s| s.look.env_map.as_ref()).map_or(String::new(), |e| e.atlas.clone());
+        // P5: the atlas with the bright part lifted, used only where its lights are lit with rays — the deferred Rendered
+        // frame on a ray-tracing GPU (ARTLUX_VIEW3D_ENV_SUNS=0: never — the whole panorama, image-based, as P3).
+        let want_rest = scene.as_ref().and_then(|s| s.look.env_map.as_ref())
+            .filter(|e| rt_on && deferred_on() && env_suns_on() && !e.suns.is_empty() && !e.rest_atlas.is_empty())
+            .map_or(String::new(), |e| e.rest_atlas.clone());
         let mut env_changed = false;
-        if want_env != env_file {
-            env_file = want_env;
-            env_view = if env_file.is_empty() { room_view.clone() } else {
-                match env_atlas(&gpu, &env_file) {
-                    Ok(t) => { eprintln!("artlux-engine: 3D view: the environment is {env_file} ({} x {})", t.width(), t.height()); t.create_view(&Default::default()) }
-                    Err(e) => { eprintln!("artlux-engine: 3D view: the HDRI atlas did not load ({e}) — the studio room stays"); room_view.clone() }
+        if want_env != env_file || want_rest != rest_file {
+            if want_env != env_file {
+                env_file = want_env;
+                bd_view = if env_file.is_empty() { room_view.clone() } else {
+                    match env_atlas(&gpu, &env_file) {
+                        Ok(t) => { eprintln!("artlux-engine: 3D view: the environment is {env_file} ({} x {})", t.width(), t.height()); t.create_view(&Default::default()) }
+                        Err(e) => { eprintln!("artlux-engine: 3D view: the HDRI atlas did not load ({e}) — the studio room stays"); room_view.clone() }
+                    }
+                };
+            }
+            rest_file = want_rest;
+            suns_live = false;
+            env_view = bd_view.clone();
+            if !rest_file.is_empty() {
+                match env_atlas(&gpu, &rest_file) {
+                    Ok(t) if (t.width(), t.height()) == (bd_view.texture().width(), bd_view.texture().height()) => {
+                        eprintln!("artlux-engine: 3D view: the HDRI's bright part is lit as lights with traced shadows ({rest_file})");
+                        env_view = t.create_view(&Default::default());
+                        suns_live = true;
+                    }
+                    Ok(_) => eprintln!("artlux-engine: 3D view: the lifted atlas is not the panorama's size — image-based light only"),
+                    Err(e) => eprintln!("artlux-engine: 3D view: the lifted atlas did not load ({e}) — image-based light only"),
                 }
-            };
+            }
             env_changed = true;
         }
         if env_changed || rtsc.as_ref().is_some_and(|r| r.gen != light_gen) {
-            light_bind = mk_light_bind(rtsc.as_ref(), &env_view);
+            light_bind = mk_light_bind(rtsc.as_ref(), &env_view, &bd_view);
             if let Some(r) = rtsc.as_ref() { light_gen = r.gen; }
         }
         // R4-3b: the screens as area lights, and how many (lights.r.w — the lights block was written before the placements).

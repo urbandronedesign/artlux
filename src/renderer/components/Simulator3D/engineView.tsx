@@ -310,7 +310,9 @@ export interface EngineBeams { profiles: ReadonlyMap<string, FixtureProfile>; ha
    *  its turn about the vertical (radians), P4's backdrop (blur; Grounded's projection height and dome radius, m).
    *  null: the studio room. */
   envMap?: { atlas: string; intensity: number; rotation: number; backdrop: Scene3DBackdrop; blur: number; groundHeight: number; groundSize: number;
-    groundX: number; groundZ: number; lightingDistance: number } | null;
+    groundX: number; groundZ: number; lightingDistance: number;
+    /** P5: the atlas with the bright part lifted out, and that part as lights (envAtlas.ts liftSuns) — absent: none. */
+    restAtlas?: string; suns?: { dir: [number, number, number]; cos: number; e: [number, number, number] }[] } | null;
   /** The venue model / screen selected in the editor — outlined in the engine window, with its own handles. */
   selectedModel?: string | null;
   model?: SceneModel | null;

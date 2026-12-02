@@ -122,6 +122,7 @@
     "test:engine-pbr": "node scripts/test-engine-pbr.cjs",
     "test:engine-hdri": "node scripts/test-engine-hdri.cjs",
     "test:engine-backdrop": "node scripts/test-engine-backdrop.cjs",
+    "test:engine-sun": "node scripts/test-engine-sun.cjs",
     "test:engine-dlss": "node scripts/test-engine-dlss.cjs",
     "test:engine-beam-shape": "node scripts/test-engine-beam-shape.cjs",
     "gen:gobos": "node scripts/gen-gobos.cjs",

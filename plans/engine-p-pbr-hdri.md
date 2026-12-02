@@ -144,6 +144,27 @@ candidate with a shadow ray, and the rest, kept image-based (prefiltered + AO) �
 full env importance sampling with MIS against the BRDF. Test: a generated sun HDRI — a box's shadow falls opposite the
 sun; photo mode's grain against BRDF-only sampling.
 
+> **P5 done (2026-12-02) — with a change of route: the bright part is LIFTED OUT, not importance-sampled from a CDF.**
+> `envAtlas.ts liftSuns` (renderer, CPU, ~30 ms on a 2K panorama): pixels over T = 8 × the panorama's average radiance
+> (Σ L dω / 4π) are bright; 4-connected patches (wrapping in azimuth) carrying ≥ 2 % of the light, the 4 strongest, are
+> dimmed to T in a SECOND panorama — prefiltered by three into the "rest" atlas (cached like P3's, its own key, the lights
+> in a JSON sidecar beside it: main/envAtlas.ts `meta`) — and each becomes a light carrying exactly what was taken,
+> Σ (L − T) dω, from its light-weighted direction, as wide as its light is spread (√(2⟨θ²⟩): the patch's whole solid angle
+> made the sky's sun 4.4° across; now 0.85°). The image and the lights add up to the panorama (kloofendal: 4.19 + 4.54
+> = 8.73; the sun found at 34.3° / 47.9°, P3's test said 34.2° / 47.9°; the studio: three softboxes, 10 / 6 / 5 %). The
+> engine binds the rest atlas as env_map ONLY where it casts the lights — the deferred frame on a ray-tracing GPU
+> (ARTLUX_VIEW3D_ENV_SUNS=0: never) — and the whole atlas as the new `bd_map` (binding 22: the backdrop, the ground's
+> photograph and albedo). `env_suns`: one light picked ∝ its unshadowed light (RIS, ≤ 4), a point of its cone per pixel
+> and frame (soft shadows, RR's to smooth), one ray to the sky; `bounce_light` takes them as RIS candidates beside the
+> heads (the heads' weights × N / M where drawn — still one ray); photo mode at the primary + the bounces. No MIS needed:
+> a lifted direction is reached ONLY as a light (the rest atlas no longer holds it). The Grounded ground's photograph
+> already holds the sunlight: it gets only the shadow, light × (V − 1). lights 160 → 288 B (sun: 4 × direction + cone,
+> irradiance; bd2.y the count). The editor's Rendered view stays image-based (the owner's decision: the raster fallback).
+> `test:engine-sun` (box under the sky, its sun turned to +X): the floor past the box on −X 5.1 against 28.5 lit — none
+> image-based (20.9 / 25.5); the open floor 27.3 with the lights against 24.5 image-based (+11 %: the prefilter's
+> roughness-1 lobe is not the cosine); photo mode 2.9 / 28.4, open floor 25.7; the studio's softboxes lifted too. Engine
+> suite (29 + sun + backdrop + hdri + takeover): all pass. Glass (forward over the deferred frame) gets no sun light yet.
+
 **P6 — measured and defaulted; docs.** Cost at 4K with the heavy venue; troubleshooting rows.
 
 Each step ships its usage docs (09-3d-scene.md, help entries) in the same commit and is committed + pushed when

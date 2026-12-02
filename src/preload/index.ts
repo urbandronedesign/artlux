@@ -226,7 +226,7 @@ const api: ArtluxApi = {
     pickModel: () => ipcRenderer.invoke(IPC.SCENE_PICK_MODEL),
     pickEnvironment: () => ipcRenderer.invoke(IPC.SCENE_PICK_ENV),
     envAtlasGet: (path: string, rev: string) => ipcRenderer.invoke(IPC.SCENE_ENV_ATLAS_GET, path, rev),
-    envAtlasPut: (key: string, w: number, h: number, data: Uint8Array) => ipcRenderer.invoke(IPC.SCENE_ENV_ATLAS_PUT, key, w, h, data),
+    envAtlasPut: (key: string, w: number, h: number, data: Uint8Array, meta?: string) => ipcRenderer.invoke(IPC.SCENE_ENV_ATLAS_PUT, key, w, h, data, meta),
     readModel: (path: string) => ipcRenderer.invoke(IPC.SCENE_READ_MODEL, path),
     // Native .blend import — main runs Blender headless (main/blendImport.ts).
     convertBlend: (blendPath: string, glbPath?: string) => ipcRenderer.invoke(IPC.BLEND_CONVERT, blendPath, glbPath),

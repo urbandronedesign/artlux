@@ -42,7 +42,7 @@ import { ObjectDrag, FixtureDragTarget } from './ObjectDrag';
 import { RenderedMode, RENDERED_LIGHT_GAIN } from './RenderedMode';
 import { BackdropGizmo } from './BackdropGizmo';
 import { useBackdropGizmo } from '../../services/backdropGizmo';
-import { envAtlasFile } from '../../services/envAtlas';
+import { envAtlasFile, envRestAtlas, type EnvSun } from '../../services/envAtlas';
 import { MeasureTool } from './MeasureTool';
 import { EngineViewLink, EngineCameraBridge, currentEditorCamera, applyEngineGizmo, applyEngineModelGizmo } from './engineView';
 import { getOsnap, setOsnap, subscribeOsnap, toggleOsnapKind, OSNAP_KINDS, OSNAP_LABEL, OSNAP_HINT } from '../../services/snap3d';
@@ -394,6 +394,15 @@ const Simulator3D: React.FC<Props> = ({
     void envAtlasFile(envPath).then((file) => { if (live && file) setEnvAtlas({ path: envPath, file }); });
     return () => { live = false; };
   }, [engineView, envPath]);
+  // P5: and its bright part lifted out as lights (envAtlas.ts liftSuns) — the engine casts their shadows with rays,
+  // lighting with what is left. Made after the full atlas (the backdrop's), so the panorama lights at once.
+  const [envRest, setEnvRest] = useState<{ path: string; file: string; suns: EnvSun[] } | null>(null);
+  useEffect(() => {
+    if (!engineView || !envPath || envAtlas?.path !== envPath) return;
+    let live = true;
+    void envRestAtlas(envPath).then((r) => { if (live && r) setEnvRest({ path: envPath, ...r }); });
+    return () => { live = false; };
+  }, [engineView, envPath, envAtlas?.path]);
   const engineCovers = engineView && !drawHereToo;
   useEffect(() => {
     let alive = true;
@@ -1075,6 +1084,7 @@ const Simulator3D: React.FC<Props> = ({
           render: (scene3D.render ?? {}) as Record<string, number | boolean>,
           envMap: envPath && envAtlas?.path === envPath ? {
             atlas: envAtlas.file,
+            ...(envRest?.path === envPath && envRest.suns.length ? { restAtlas: envRest.file, suns: envRest.suns } : {}),
             intensity: scene3D.environmentMap?.intensity ?? ENV_MAP_DEFAULTS.intensity,
             rotation: ((scene3D.environmentMap?.rotation ?? ENV_MAP_DEFAULTS.rotation) * Math.PI) / 180,
             backdrop: scene3D.environmentMap?.backdrop ?? ENV_MAP_DEFAULTS.backdrop,
