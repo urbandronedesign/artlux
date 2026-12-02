@@ -99,6 +99,11 @@ node scripts/package-app.cjs show --channel=dev          # installer → release
 node scripts/package-app.cjs show --channel=dev --dir    # unpacked only, quicker
 ```
 
+Packaging **builds the native engine first** (`scripts/build-engine.cjs`, incremental — seconds when nothing
+changed), so the package never carries an engine older than its app. Run it in the shell you build the engine in:
+the engine's NDI and DLSS follow `NDI_SDK_DIR` / `NGX_SDK_DIR` there, and packaging warns when either is missing
+(it would rebuild the engine without them). `--no-engine` skips the build when you know the engine is current.
+
 **What CI does with the dev line** (`.github/workflows/build.yml`): every push to `feat/e0-engine` (docs
 and plans excepted) packages ArtLux Dev on Windows, macOS and Linux **as a build check**. Nothing is
 uploaded or published. It builds without DLSS (`ARTLUX_NO_DLSS=1`: the two NVIDIA DLLs become optional in

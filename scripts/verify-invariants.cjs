@@ -9762,6 +9762,27 @@ check(
 );
 
 check(
+  'a local package builds the native engine before packaging it — never ships whatever engine was last built',
+  'electron-builder copies engine/target/release/artlux-engine.exe as it finds it. Packaging did not build it, so the ' +
+  '2026-12-01 ArtLux Dev carried P4’s backdrop in the app and an engine from before it: the engine window showed no ' +
+  'backdrop, every check passed (each half was valid), and the owner found it by eye. package-app.cjs now runs ' +
+  'build-engine.cjs (incremental: seconds when unchanged) before electron-vite on Windows — skipped under --ci (the ' +
+  'workflow builds it in its own step) or on purpose with --no-engine.',
+  () => {
+    const P = read('scripts/package-app.cjs');
+    const at = P.indexOf("run('node scripts/build-engine.cjs');");
+    const vite = P.indexOf("run('npx electron-vite build'");
+    const builder = P.indexOf('npx electron-builder --config');
+    if (at < 0) return 'package-app.cjs no longer builds the engine';
+    if (!(at < vite && at < builder)) return 'package-app.cjs builds the engine after it packages';
+    if (!/if \(process\.platform === 'win32' && !CI && !flags\.includes\('--no-engine'\)\) \{/.test(P)) return 'the engine build is no longer gated on Windows / not CI / --no-engine';
+    const W = read('.github/workflows/build.yml');
+    if (!/run: npm run build:engine/.test(W)) return 'CI no longer builds the engine itself (package-app skips it under --ci)';
+    return null;
+  },
+);
+
+check(
   'P4: the HDRI backdrop — one dome in both renderers, its ground the stage floor that catches light and shadows',
   'Owner 2026-12-01: "like the HDRI Backdrop plugin in Unreal Engine" (plans/engine-p-pbr-hdri.md). Off / Sky / Grounded: ' +
   'Grounded is a dome of radius Size about (0, camera height, 0) cut flat by the floor, the panorama projected from its ' +

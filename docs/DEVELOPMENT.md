@@ -580,7 +580,10 @@ authoring loader); `ARTLUX_APP` / `HAS_CALIBRATION_AUTHORING` are fine for behav
 | Update metadata | `latest.yml` | `calibrator.yml` |
 | Icon | `build/icon.*` | `build/icon-calibrator.*` (`npm run gen:icon`) |
 
-`scripts/package-app.cjs` derives both electron-builder configs from `package.json` `build` and runs it
+`scripts/package-app.cjs` builds the native engine first on Windows (`build-engine.cjs`; skipped with `--ci`,
+where the workflow builds it, or `--no-engine`) — electron-builder copies `engine/target/release/artlux-engine.exe`
+as it finds it, so without that a package shipped whatever engine was last built. It then derives both
+electron-builder configs from `package.json` `build` and runs it
 with `--config <file>` — handed an object instead, electron-builder merges `package.json` underneath and
 copies every resource twice (EBUSY). `ARTLUX_APP=… npm run verify:plugins` checks a built `out/` for that
 app; for Show it also fails on any authoring chunk or OpenCV marker.

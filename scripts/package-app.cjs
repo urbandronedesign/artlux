@@ -40,7 +40,7 @@ const CONFIG_ONLY = flags.includes('--config-only');
 // lives beside the stable one instead of replacing it. Show only: the dev line builds no Calibrator.
 const CHANNEL = (flags.find((f) => f.startsWith('--channel=')) ?? '--channel=stable').slice('--channel='.length);
 if (!['show', 'calibrator'].includes(app) || !['stable', 'dev'].includes(CHANNEL) || (CHANNEL === 'dev' && app !== 'show')) {
-  console.error('usage: node scripts/package-app.cjs <show|calibrator> [--dir] [--ci] [--config-only] [--channel=stable|dev]  (dev: show only)');
+  console.error('usage: node scripts/package-app.cjs <show|calibrator> [--dir] [--ci] [--config-only] [--channel=stable|dev] [--no-engine]  (dev: show only)');
   process.exit(2);
 }
 
@@ -141,6 +141,20 @@ if (!DIR_ONLY && !CI) {
   run('npm run prepack:assets');
   run('node scripts/build-audio.cjs');
   run('npm run verify:asio');
+}
+// THE NATIVE ENGINE, built before it is packaged. electron-builder copies engine/target/release/artlux-engine.exe
+// (package.json build.win.extraResources) as it FINDS it — so a package made without this shipped whatever engine the
+// last `npm run build:engine` left there: the 2026-12-01 ArtLux Dev carried the app's new HDRI backdrop and an engine
+// from before it, and the engine window showed none (the owner saw it; no check could — both halves were valid).
+// Cargo is incremental: an unchanged engine costs seconds. CI builds it in its own step (build.yml), so --ci skips
+// this; --no-engine skips it on purpose (an app-only repackage, the engine known current). Windows only — the engine
+// is not packaged elsewhere (macOS / Linux keep the browser engine).
+if (process.platform === 'win32' && !CI && !flags.includes('--no-engine')) {
+  // The build's optional features follow THIS shell (NDI_SDK_DIR, NGX_SDK_DIR): a shell without them rebuilds the
+  // engine WITHOUT NDI / DLSS — say so before it happens, not after a show is lit with SMAA.
+  if (!process.env.NGX_SDK_DIR) console.warn('[package] NGX_SDK_DIR is not set — the engine is rebuilt WITHOUT DLSS (set it, or --no-engine to keep the built one)');
+  if (!process.env.NDI_SDK_DIR && process.env.ARTLUX_ENGINE_NDI !== '1') console.warn('[package] NDI_SDK_DIR is not set — the engine is rebuilt WITHOUT NDI');
+  run('node scripts/build-engine.cjs');
 }
 run('npx electron-vite build', { ARTLUX_APP: app, ARTLUX_CHANNEL: CHANNEL });
 if (!DIR_ONLY) run('npm run verify:resources');
