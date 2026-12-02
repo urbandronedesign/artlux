@@ -235,26 +235,30 @@ fn flux_on() -> bool {
 /// D2a (plans/engine-d2-many-lights.md): the ENGINE's light budget — how many lit heads light the room, a constant of
 /// its own, separate from the editor's MAX_SPOTS (which stays the count with SHADOW MAPS until D3's atlas). D2a-3
 /// (owner, 2026-11-28: every head a light; the first MAX_SPOTS, the brightest, shadowed, the rest not, until D3):
-/// 1 024 × 64 B in a storage buffer; the clusters keep the per-pixel cost to the spots that reach it.
+/// 1 024 × 112 B (SPOT_FLOATS) in a storage buffer; the clusters keep the per-pixel cost to the spots that reach it.
 pub const MAX_LIGHTS: usize = 1024;
 /// D5b: 24 — the first 16 as before, then the head's GOBO (its cone-space right axis + its layer, −1 none) and OPTICS
 /// (the gobo's angle in radians, the iris's open fraction, the softness as a mip level, the prism's facets).
-pub const SPOT_FLOATS: usize = 24;
+/// 28: then `ext` — x: how far IN FRONT of the light's point (along its axis) the head's own barrel ends, its lens face
+/// (0 with no body: an LED segment, a head the editor sent no body for). The traced shadow ray stops there (spot_shadow),
+/// so a head's own barrel never shadows its light: the light's point is the head's PIVOT, inside the barrel, and a deep
+/// head (a MAC Viper's barrel reaches 0.33 m) caught every ray in its own lens face under the old fixed 0.3 m stop.
+pub const SPOT_FLOATS: usize = 28;
 /// D3a-3: also which light each spot is — its index in `lights`, spot by spot (shadow tiles follow a head, not a rank).
 /// D5b: `gobo_layer` finds a gobo's layer in the 3D view's array (by `Beam::gobo_id`); `t` (seconds) turns a spinning
 /// gobo (`gobo_spin`, turns a second) from its angle.
 pub fn spots(lights: &[LightFix], states: &HashMap<String, Beam>, gain: f32, gobo_layer: &dyn Fn(u64) -> Option<u32>, t: f64) -> (Vec<f32>, usize, Vec<usize>) {
     let deg = std::f32::consts::PI / 180.0;
-    let mut lit: Vec<(&crate::view3d::BeamFix, &Beam, usize)> = lights.iter().enumerate().filter_map(|(i, l)| {
+    let mut lit: Vec<(&crate::view3d::BeamFix, &Beam, usize, Option<&crate::view3d::BodyFix>)> = lights.iter().enumerate().filter_map(|(i, l)| {
         let b = l.beam.as_ref()?;
         let st = states.get(&l.id)?;
-        (!st.blackout && st.intensity > 0.01).then_some((b, st, i))
+        (!st.blackout && st.intensity > 0.01).then_some((b, st, i, l.body.as_ref()))
     }).collect();
     lit.sort_by(|a, b| b.1.intensity.partial_cmp(&a.1.intensity).unwrap_or(std::cmp::Ordering::Equal));
     lit.truncate(MAX_LIGHTS);
     let mut out = vec![0f32; MAX_LIGHTS * SPOT_FLOATS];
     if gain <= 0.0 { return (out, 0, Vec::new()); }
-    for (k, (b, st, _)) in lit.iter().enumerate() {
+    for (k, (b, st, _, body)) in lit.iter().enumerate() {
         let aim = qmul(qmul(b.q, qaxis([0.0, 1.0, 0.0], (st.pan as f32 - b.pan_mid) * deg)), qaxis([1.0, 0.0, 0.0], (st.tilt as f32 - b.tilt_mid) * deg));
         let dir = qrot(aim, [0.0, 0.0, -1.0]);
         let half = match st.zoom { Some(z) if z > 0.0 => (z as f32 / 2.0).max(0.5), _ => b.lens_half };
@@ -284,6 +288,7 @@ pub fn spots(lights: &[LightFix], states: &HashMap<String, Beam>, gain: f32, gob
         // on the throw, which the library does not give — a guessed defocus would blur gobos that are sharp on the real head.)
         let soft = 5.0 * st.frost.unwrap_or(0.0) as f32;
         out[o + 16..o + 24].copy_from_slice(&[right[0], right[1], right[2], layer, turn, st.iris.unwrap_or(1.0) as f32, soft, st.prism.unwrap_or(0.0) as f32]);
+        out[o + 24] = body.map_or(0.0, |bd| lens_face(bd, b.q, b.apex, dir));
     }
     let n = lit.len();
     (out, n, lit.iter().map(|l| l.2).collect())
@@ -300,6 +305,16 @@ pub const LED_LIGHTS: usize = 256;
 pub const LED_PIXEL: f32 = 0.026;
 /// The light a segment still gives at the edge of its range (where `range` cuts it off: the clusters' reach).
 const LED_FLOOR: f32 = 0.002;
+
+/// How far in front of `apex` (along the beam's unit axis `dir`) the head's barrel ends — MoverBodies' barrel, centred on
+/// the head's pivot (the base rotation `q` × head_y up the fixture's local Y from its root; pan and tilt turn about axes
+/// through it, so it does not move), its length body.head[2] along the beam. The apex is the pivot for a procedural rig and
+/// a GDTF's own lens point otherwise — so measured, not assumed: never negative.
+pub(crate) fn lens_face(body: &crate::view3d::BodyFix, q: [f32; 4], apex: [f32; 3], dir: [f32; 3]) -> f32 {
+    let up = qrot(q, [0.0, body.head_y, 0.0]);
+    let c = [body.root[0] + up[0] - apex[0], body.root[1] + up[1] - apex[1], body.root[2] + up[2] - apex[2]];
+    (c[0] * dir[0] + c[1] * dir[1] + c[2] * dir[2] + body.head[2] * 0.5).max(0.0)
+}
 
 /// The LED lights of a frame, packed as spots (SPOT_FLOATS each, brightest first): `leds` the fixtures' pixel
 /// positions, `color(fixture, pixel)` a pixel's colour (display-encoded bytes), `gain` the scene's LED light strength.
@@ -504,5 +519,26 @@ mod spot_tests {
         // Brightest first (the last head), the dimmest kept is head 5 — heads 0..4 fall outside the budget.
         assert_eq!(v[0], (total - 1) as f32);
         assert_eq!(v[(MAX_LIGHTS - 1) * SPOT_FLOATS], 5.0);
+    }
+
+    /// The lens face: a barrel 0.65 m long centred on the pivot, the apex AT the pivot — the face 0.325 m out along the
+    /// beam whichever way it points; an apex already at the face (a GDTF lens) — 0; no body — 0 (ext.x).
+    #[test]
+    fn lens_face_is_the_barrel_front() {
+        let body = crate::view3d::BodyFix { root: [1.0, 2.0, 3.0], base: [0.4, 0.15, 0.3], yoke: [0.4, 0.3, 0.1], head: [0.14, 0.14, 0.65], yoke_y: 0.2, head_y: 0.3 };
+        let q = [0.0, 0.0, 0.0, 1.0];
+        let pivot = [1.0, 2.3, 3.0];
+        for dir in [[0.0, -1.0, 0.0], [0.0, 0.0, -1.0], [0.6, -0.8, 0.0]] {
+            assert!((lens_face(&body, q, pivot, dir) - 0.325).abs() < 1e-5, "{dir:?}");
+        }
+        assert!(lens_face(&body, q, [1.0, 2.3 - 0.325, 3.0], [0.0, -1.0, 0.0]).abs() < 1e-5);
+        let mut lights = vec![LightFix { id: "h".into(), pos: pivot, beam: Some(crate::view3d::BeamFix { apex: pivot, q, pan_mid: 0.0, tilt_mid: 0.0, lens_half: 10.0, field_ratio: 1.25, lens_r: 0.05 }), body: Some(body) }];
+        let mut st = HashMap::new();
+        st.insert("h".to_string(), Beam { intensity: 1.0, r: 1.0, g: 1.0, b: 1.0, pan: 0.0, tilt: -90.0, zoom: None, blackout: false, ..Default::default() });
+        let (v, n, _) = spots(&lights, &st, 1.0, &|_| None, 0.0);
+        assert_eq!(n, 1);
+        assert!((v[24] - 0.325).abs() < 1e-4, "ext.x {}", v[24]);
+        lights[0].body = None;
+        assert_eq!(spots(&lights, &st, 1.0, &|_| None, 0.0).0[24], 0.0);
     }
 }

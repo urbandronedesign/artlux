@@ -164,10 +164,16 @@ the user guide (09-3d-scene: real glass, what each renderer does, the shadow), h
 > on the T5 engine (126 vs 186) and passes now; verify:invariants pins the order (copy after the AO, from `lit`).
 > Alpha-blend glass IN FRONT of real glass is now covered by it without rays (it is drawn before) — rare, noted in code.
 >
-> **Open, not glass (found by the same scene):** traced, two MAC 250s hung 2.6 m over the floor and aimed straight down
-> light NO pool (11, the bare floor; without rays 186) — the same with no pane, with soft shadows off, shadows off and
-> DLSS off; tilted to 0.3 the pool appears. A traced-vs-raster lighting parity bug for a head aimed down; the test SKIPs
-> its traced pool check while the pool is not there. Also open: a dark stage floor seen through traced glass reads 2
+> **~~Open, not glass~~ — RESOLVED after T6 (2026-12-02):** "two MAC 250s 2.6 m over the floor aimed straight down
+> light no pool, traced" was the TEST's heads: no `mount`, so they stood UPRIGHT, and tilted down they pointed through
+> their own base — traced, the base rightly stopped every ray (raster lit it: its shadow camera starts 0.5 m out). The
+> "shadows off changes nothing" note was wrong (it lights: 185). Hung (mount ceiling, tilt 0.83) the pool is 197 traced
+> and raster. Chasing it found a REAL bug: the light's point is the head's PIVOT, inside its barrel, and the shadow ray
+> stopped a fixed 0.3 m short of it — a barrel deeper than that (11 library heads: MAC Viper 0.33 m, Robe ColorSpot
+> 2500E AT, Proteus Hybrid…) caught its own rays in its lens face: hung Vipers aimed down, pool 65 traced against 221.
+> Fixed: each spot carries its lens face's distance (beams.rs `lens_face` → `ext.x`, SPOT_FLOATS 28) and the ray
+> stops at that plane (never nearer than 0.3 m). The test's heads now hang, its traced pool check runs, and `deep` /
+> `ss-deep` hold the Vipers' pool traced = raster. Also open: a dark stage floor seen through traced glass reads 2
 > against 11 (seen_at's floor shading vs the raster's).
 
 Each step ships its usage docs and test in the same commit and is committed + pushed when verified (the engine-plan rule).

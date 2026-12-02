@@ -14,7 +14,9 @@
 //          AMBER (tinted light through, not a hole and not a solid shadow).
 //   ss-ball / ss-pane / ss-tint (T5): ARTLUX_VIEW3D_RT=0 — a GPU that does not trace: three's screen-space transmission
 //          (the ball shows the board behind it — shifted, not reversed —, the pane passes it, the deep block more amber);
-//   haze / ss-haze (T6): a pane in haze, traced and without rays — the board through it as hazy as beside it.
+//   haze / ss-haze (T6): a pane in haze, traced and without rays — the board through it as hazy as beside it, and the pool
+//          two hung heads throw on the floor behind it as with no pane (nopane / ss-nopane).
+//   deep / ss-deep: hung MAC Vipers (a barrel deeper than 0.3 m from the pivot) aimed down — the same pool traced as not.
 //   shaded (T5): the Shaded look — real glass see-through, unbent (the board straight behind the ball).
 //   photo (T4): the ball with Refine when still — the path tracer refracts through it: the board reversed again.
 //
@@ -183,9 +185,13 @@ function boardModels(white) {
 }
 // T6: haze glows only where a beam lights it — two MAC 250s (the D0 bench's head), open white, hung BETWEEN the pane and
 // the board (z −1), one on each sight line (through the pane, beside it), so the haze the old copy missed is bright.
-const HAZE_HEADS = [-0.48, -1.12].map((x, i) => ({ id: `fx_${i}`, name: `Head ${i + 1}`, x: 0, y: 0, width: 0.02, height: 0.02, rotation: 0, universe: 0, startAddress: 1 + 13 * i, ledCount: 1,
-  reverse: false, colorData: [], profileId: 'martin/mac-250-beam', profileMode: '16bt', controllerId: 'ctl_dmx',
-  dmx: { 'shutter-strobe': 35 / 255, dimmer: 1, pan: 0.5, tilt: 0.17 }, position3D: { x, y: 2.6, z: -1 } }));
+// HUNG (mount ceiling — a real rig's head, yoke down) and aimed straight down (tilt 0.83 hung). T6 first stood them
+// upright 2.6 m up, aimed down THROUGH THEIR OWN BASE: traced, the base rightly stopped every ray (no pool), and that
+// read as a lighting bug. `deep`: a head whose barrel reaches past 0.3 m from its pivot (a MAC Viper's 0.33 m).
+const HEADS = { 'martin/mac-250-beam': ['16bt', 13, { 'shutter-strobe': 35 / 255, dimmer: 1 }], 'martin/mac-viper-performance': ['bas', 32, { 'strobe-shutter': 35 / 255, 'dimmer-fade': 1 }] };
+const hungHeads = (profileId) => [-0.48, -1.12].map((x, i) => ({ id: `fx_${i}`, name: `Head ${i + 1}`, x: 0, y: 0, width: 0.02, height: 0.02, rotation: 0, universe: 0, startAddress: 1 + HEADS[profileId][1] * i, ledCount: 1,
+  reverse: false, colorData: [], profileId, profileMode: HEADS[profileId][0], controllerId: 'ctl_dmx', mount: 'ceiling',
+  dmx: { ...HEADS[profileId][2], pan: 0.5, tilt: 0.83 }, position3D: { x, y: 2.6, z: -1 } }));
 const VARIANTS = {
   none: { models: () => boardModels(false), pts: { left: [-0.25, 1, 0.43], right: [0.25, 1, 0.43] } },
   ball: { models: () => { const f = path.join(WORK, 'ball.gltf'); const [m, u] = glass(0, 1); meshGltf(f, sphere(0.5), m, u);
@@ -210,6 +216,11 @@ const VARIANTS = {
   // same scene with no pane) must match. Without rays the glass once read a copy of the frame taken before the haze (the
   // haze stopped at the glass: a dark window through it) and was drawn before the AO (which read the glass's depth with
   // the floor's normal: the pool through a clear pane at 0.4 × itself). Traced too, for reference.
+  // DEEP HEADS (after T6): hung MAC Vipers aimed down, traced and without rays, no glass — the pool must be the same. The
+  // light's point is the head's pivot, inside its barrel, and the traced shadow ray stopped a fixed 0.3 m short of it: a
+  // Viper's barrel reaches 0.33 m, so its own lens face caught the rays (pool 65 against 221). It stops at the face now.
+  ...Object.fromEntries([['deep', {}], ['ss-deep', { ARTLUX_VIEW3D_RT: '0' }]].map(([k, extra]) =>
+    [k, { haze: 1, heads: 'martin/mac-viper-performance', extra, models: () => boardModels(false), pts: { pool: [-0.8, 0, -1] } }])),
   ...Object.fromEntries([['haze', {}], ['ss-haze', { ARTLUX_VIEW3D_RT: '0' }]].flatMap(([k, extra]) => [
     [k, { haze: 1, extra, models: () => { const f = path.join(WORK, 'pane-big.gltf'); const [m, u] = glass(0, 0); meshGltf(f, box([2.0, 1.2, 0.01]), m, u);
       return [...boardModels(false), { id: 'pane', name: 'Pane', kind: 'mesh', path: f, position: at([0, 0.8, 0.4]), rotation: R0, scale: 1, visible: true }]; },
@@ -253,7 +264,7 @@ async function run(tag) {
   const models = v.models();
   const file = path.join(WORK, `tm-${tag}.artlux`);
   fs.writeFileSync(file, JSON.stringify({
-    version: '1.2', timestamp: '2026-01-01T00:00:00.000Z', surfaces: [], fixtures: v.haze !== undefined ? HAZE_HEADS : [], controllers: v.haze !== undefined ? [{ id: 'ctl_dmx', name: 'Lighting interface', protocol: 'artnet', ip: '127.0.0.1', broadcast: false, startUniverse: 0, drives: 'light' }] : [],
+    version: '1.2', timestamp: '2026-01-01T00:00:00.000Z', surfaces: [], fixtures: v.haze !== undefined ? hungHeads(v.heads ?? 'martin/mac-250-beam') : [], controllers: v.haze !== undefined ? [{ id: 'ctl_dmx', name: 'Lighting interface', protocol: 'artnet', ip: '127.0.0.1', broadcast: false, startUniverse: 0, drives: 'light' }] : [],
     globalBrightness: 1, groups: [], scenes: [], cueBanks: [],
     scene3D: { models, lightIntensity: 1, environment: true, exposure: 1, gridVisible: false, reflectiveFloor: false, trackingViz: false, augmentaViz: false, trackingSmoothing: 0.6, trackingPredictMs: 50, hazeDensity: v.haze ?? 0, glowStrength: 0, render: { bloomStrength: 0 },
       refineStill: !!v.photo, ...(v.env ? { environmentMap: v.env() } : {}) },
@@ -360,10 +371,13 @@ async function run(tag) {
     const { through, beside, pool } = r[k];
     note(Math.abs(L(through) - L(beside)) < Math.max(12, 0.15 * L(beside)), `${pre}the board through a pane in haze as beside it (no window cut through the haze)`, `through ${fmt(through)}, beside ${fmt(beside)}`);
     const bare = r[k.replace('haze', 'nopane')];
-    // Traced, these heads aimed straight down light no pool at all (11, the bare floor — found in T6, open: not glass, the
-    // same with no pane, soft shadows off, shadows off, DLSS off); a pool that is not there cannot be compared.
-    if (bare && L(bare.pool) < 60) console.log(`   SKIP  ${pre}a lit floor through a clear pane — the heads light no pool here (no pane: ${fmt(bare.pool)})`);
-    else if (bare) note(Math.abs(L(pool) - L(bare.pool)) < 0.12 * L(bare.pool), `${pre}a lit floor through a clear pane as with no pane (not darkened by the AO or cut from the haze)`, `through ${fmt(pool)}, no pane ${fmt(bare.pool)}`);
+    if (bare) note(L(bare.pool) > 60, `${pre}the hung heads throw a pool on the floor (no pane)`, fmt(bare.pool));
+    if (bare) note(Math.abs(L(pool) - L(bare.pool)) < 0.12 * L(bare.pool), `${pre}a lit floor through a clear pane as with no pane (not darkened by the AO or cut from the haze)`, `through ${fmt(pool)}, no pane ${fmt(bare.pool)}`);
+  }
+  if (have('deep') && have('ss-deep')) {
+    const L = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+    const [t, f] = [r.deep.pool, r['ss-deep'].pool];
+    note(L(f) > 60 && Math.abs(L(t) - L(f)) < 0.12 * L(f), 'a deep head (a MAC Viper, hung, aimed down) lights its pool traced as without rays — its own barrel does not shadow it', `traced ${fmt(t)}, without rays ${fmt(f)}`);
   }
   if (have('shaded')) note(rb(r.shaded.left) > 20 && rb(r.shaded.right) < -20, 'the Shaded look: real glass see-through (the board straight behind it, not a solid or empty shell)', `left ${fmt(r.shaded.left)}, right ${fmt(r.shaded.right)}`);
   if (have('shadow')) {

@@ -9649,7 +9649,7 @@ check(
     // glow in closed form per pixel — not the bloom's (it washed the frame out).
     if (!/let t = t0 \+ hh \* tan\(th\);/.test(V) || !/sum = sum \+ omni_glow\(sp, o, r, 0\.0, tz(, vol\.z\.w)?\);/.test(V)) problems.push('the lights\' glow in the haze is no longer volumetric (equiangular beams, closed-form LED glow) (V1)');
     if (!/cp\.set_pipeline\(&ba_pipe\);/.test(V) || !/let bt = &acc\[wr\];/.test(V)) problems.push('the per-pixel beams are no longer resolved over frames before DLAA (Q2b)');
-    if (!/rt_visible\(w \+ n \* 0\.02, sp\.pos\.xyz \+ \(u \* cos\(ph\) \+ v \* sin\(ph\)\) \* \(lr \* sqrt\(xi\.x\)\)\)/.test(V)) problems.push('the shadow rays no longer aim at the lens\'s disc (Q3)');
+    if (!/spot_ray\(o, sp\.pos\.xyz \+ \(u \* cos\(ph\) \+ v \* sin\(ph\)\) \* \(lr \* sqrt\(xi\.x\)\), keep\)/.test(V)) problems.push('the shadow rays no longer aim at the lens\'s disc (Q3)');
     if (!/if \(lights\.q\.w > 0\.5\) \{ ao = rt_ao\(w, nrm, length\(cam\.eye\.xyz - w\)\); \}/.test(V)) problems.push('the AO is no longer traced in the lighting pass (Q4)');
     if (!/fn every_view3d_module_writes_hlsl\(\)/.test(V)) problems.push('the 3D view\'s shaders are no longer put through naga\'s HLSL writer in a test');
     return problems.length ? problems.join('; ') : null;
@@ -9850,7 +9850,7 @@ check(
   'placement enters the TLAS as SEEN | TINTS (not CASTS), its BLAS non-opaque with NO_DUPLICATE_ANY_HIT_INVOCATION (a ' +
   'crossing reported twice would tint twice), its record’s ext.y its tint per crossing (glass_tint: (1 − F0) × the ' +
   'transmitted colour — a volume’s square root × Beer over its thickness hint, two crossings making the whole — order-' +
-  'free, since a query reports candidates in no order). shadow_ray (RT_CORE: the heads’ rt_visible, the HDRI sun’s ' +
+  'free, since a query reports candidates in no order). shadow_ray (RT_CORE: the heads’ spot_ray, the HDRI sun’s ' +
   'sun_vis, the haze’s beams, the bounce) traces CASTS | TINTS and returns a COLOUR: 0 behind a caster, else the product ' +
   'of the tints. ext.y is in the instance record because the scene and haze modules trace shadows too and have no ' +
   'bindless material table. test:engine-transmission shadow: behind amber glass 52.4 (opaque 32.8, open 79.2), amber.',
@@ -9863,7 +9863,7 @@ check(
     if (!/RayDesc\(RAY_FLAG_TERMINATE_ON_FIRST_HIT, 5u, 0\.0, tmax, o, dir\)/.test(sr)) problems.push('the shadow ray no longer sees real glass (TINTS) beside the casters');
     if (!/if \(tc != 0u\) \{ tint = tint \* unpack4x8unorm\(tc\)\.rgb; \}\s*else if \(rt_alpha_ok/.test(sr)) problems.push('a glass crossing no longer tints the light (or stops it as a caster)');
     if (!/return select\(tint, vec3<f32>\(0\.0\), h\.kind != RAY_QUERY_INTERSECTION_NONE\);/.test(sr)) problems.push('a caster no longer stops the light whatever glass it crossed');
-    if (!/fn rt_visible\(o: vec3<f32>, l: vec3<f32>\) -> vec3<f32>/.test(V) || !/fn sun_vis\(p: vec3<f32>, n: vec3<f32>, l: vec3<f32>\) -> vec3<f32>/.test(V) || !/fn spot_shadow\(k: u32, w: vec3<f32>, n: vec3<f32>\) -> vec3<f32>/.test(V)) problems.push('a shadow is a scalar again (the tint is lost)');
+    if (!/fn spot_ray\(o: vec3<f32>, l: vec3<f32>, keep: f32\) -> vec3<f32>/.test(V) || !/fn sun_vis\(p: vec3<f32>, n: vec3<f32>, l: vec3<f32>\) -> vec3<f32>/.test(V) || !/fn spot_shadow\(k: u32, w: vec3<f32>, n: vec3<f32>\) -> vec3<f32>/.test(V)) problems.push('a shadow is a scalar again (the tint is lost)');
     if (!/pub const TINTS: u8 = 4;/.test(R) || !/NO_DUPLICATE_ANY_HIT_INVOCATION/.test(R) || !/for v in \[\*mat, \*tint, 0, 0\]/.test(R)) problems.push('rt.rs lost TINTS, the once-only crossing, or the record’s tint');
     if (!/crate::rt::SEEN \| crate::rt::TINTS/.test(V) || !/r\.tint\(glass_tint\(p, &world\)\);/.test(V) || !/let masked = src\.is_none\(\) && \(p\.mask\.is_some\(\) \|\| trans\);/.test(V)) problems.push('real glass no longer enters the ray scene as tinting, non-opaque geometry');
     return problems.length ? problems.join('; ') : null;
@@ -9877,7 +9877,7 @@ check(
   'altogether. SUN_WGSL (sun_dir … env_suns, env_suns_glass) is in the lighting pass AND the forward scene module on a ' +
   'ray-tracing device (stubs elsewhere); fs_glass adds env_suns_glass: every lifted light at its cone’s centre, one ray ' +
   'each — no per-pixel pick, the glass is blended after Ray Reconstruction’s guides. sun_vis traces the CASTS mask (1, ' +
-  'as rt_visible): glass is in the ray scene only to be SEEN, and with every mask a glass roof stopped the sun as solid. ' +
+  'as spot_ray): glass is in the ray scene only to be SEEN, and with every mask a glass roof stopped the sun as solid. ' +
   'test:engine-sun: the open pane as bright as image-based; the pane in a box’s shadow dark, only with the lights.',
   () => {
     const problems = [];
@@ -10269,13 +10269,17 @@ check(
   'haze cell) to the head, for EVERY spot — the atlas held 64 (test:engine-many-shadows --grid 10x10: 64 of 100 with it, ' +
   '100 of 100 with rays). Only CASTERS stop it (instance mask bit 1): every solid thing — a mesh, a SCREEN, projected ' +
   'content, a housing, the floor; not glass (the owner, 2026-11-29: the beams went through the screens). The ray ' +
-  'stops 0.3 m short of the light (a head never shadows itself), and the atlas is not drawn while rays shadow.',
+  'stops at the head’s own LENS FACE (beams.rs lens_face, the spot’s ext.x: the barrel’s front, never nearer than ' +
+  '0.3 m) — the light’s point is the pivot, inside the barrel, and under the old fixed 0.3 m stop a deep head (a MAC ' +
+  'Viper: 0.33 m) caught its own rays in its lens face (pool 65 against raster 221). The atlas is not drawn while rays shadow.',
   () => {
     const problems = [];
     const V = read('engine/artlux-engine/src/view3d.rs');
     // Q3: towards the lens's centre (ARTLUX_VIEW3D_SOFT=0), or to points of its disc (soft — the Q3 check).
-    if (!/if \(lights\.m\.w > 0\.5\) \{\s*if \(lights\.n\.z < 0\.5 \|\| spots\[k\]\.cone\.x < -1\.0\) \{ return vec3<f32>\(1\.0\); \}[\s\S]{0,700}return rt_visible\(w \+ n \* 0\.02, sp\.pos\.xyz\);/.test(V)) problems.push('spot_shadow no longer traces a ray for every spot');
-    if (!/return shadow_ray\(o, v \/ d, d - 0\.3\);/.test(V) || !/RayDesc\(RAY_FLAG_TERMINATE_ON_FIRST_HIT, 5u, 0\.0, tmax, o, dir\)/.test(V)) problems.push('the shadow ray no longer looks for casters only, stopping short of the light');
+    if (!/if \(lights\.m\.w > 0\.5\) \{\s*if \(lights\.n\.z < 0\.5 \|\| spots\[k\]\.cone\.x < -1\.0\) \{ return vec3<f32>\(1\.0\); \}[\s\S]{0,1600}return spot_ray\(o, sp\.pos\.xyz, keep\);/.test(V)) problems.push('spot_shadow no longer traces a ray for every spot');
+    if (!/let stop = max\(sp\.ext\.x \+ 0\.02, 0\.3\);\s*if \(a <= stop\) \{ return vec3<f32>\(1\.0\); \}[\s\S]{0,300}let keep = 1\.0 - stop \/ a;/.test(V)
+      || !/out\[o \+ 24\] = body\.map_or\(0\.0, \|bd\| lens_face\(bd, b\.q, b\.apex, dir\)\);/.test(read('engine/artlux-engine/src/beams.rs'))) problems.push('a head\'s shadow ray no longer stops at its own lens face (a deep head shadows itself)');
+    if (!/return shadow_ray\(o, v \/ max\(d, 1e-5\), d \* keep\);/.test(V) || !/RayDesc\(RAY_FLAG_TERMINATE_ON_FIRST_HIT, 5u, 0\.0, tmax, o, dir\)/.test(V)) problems.push('the shadow ray no longer looks for casters only, stopping short of the light');
     // Every solid mesh casts — a screen and projected content too (the owner: "the beams go through the screens"); glass alone not.
     if (!/let casts = p\.alpha\.0 != 2 && !trans;/.test(V)) problems.push('a screen or projected content no longer stops the light (rays)');
     if (!/r\.geom\(d, "@quad", 0, &quad\.0, &quad\.1, 6, &sm, crate::rt::CASTS \| crate::rt::SEEN, if nee \{ crate::rt::SCREEN \} else \{ crate::rt::PICTURE \}, tint, layer(, 0\.0)?(, false)?(, 0)?\);/.test(V)) problems.push('a flat screen no longer stops the light (rays)');
@@ -10450,8 +10454,8 @@ check(
     const GO = read('engine/artlux-engine/src/gobos.rs');
     if (!/\* gobo_light\(sp, w\)\) \* brdf_direct\(s, ld\);/.test(V)) problems.push('the spots no longer pass through their gobo');
     if (!/out\.gobo_id = c\.ranges\[k\]\.gobo_key\.as_deref\(\)\.map\(crate::gobos::key_id\);/.test(L) || !/crate::gobos::key_id\(k\), i as u32/.test(V)) problems.push('lightpack and the gobo array no longer name a gobo by the same key_id');
-    if (!/pub const SPOT_FLOATS: usize = 24;/.test(B) || !/struct Spot \{ pos: vec4<f32>, dir: vec4<f32>, color: vec4<f32>, cone: vec4<f32>, gob0: vec4<f32>, gob1: vec4<f32> \};/.test(V)
-      || !/struct CSpot \{ pos: vec4<f32>, dir: vec4<f32>, color: vec4<f32>, cone: vec4<f32>, gob0: vec4<f32>, gob1: vec4<f32> \};/.test(V)) problems.push('the spot layout differs between beams.rs, the lighting and the clusters');
+    if (!/pub const SPOT_FLOATS: usize = 28;/.test(B) || !/struct Spot \{ pos: vec4<f32>, dir: vec4<f32>, color: vec4<f32>, cone: vec4<f32>, gob0: vec4<f32>, gob1: vec4<f32>, ext: vec4<f32> \};/.test(V)
+      || !/struct CSpot \{ pos: vec4<f32>, dir: vec4<f32>, color: vec4<f32>, cone: vec4<f32>, gob0: vec4<f32>, gob1: vec4<f32>, ext: vec4<f32> \};/.test(V)) problems.push('the spot layout differs between beams.rs, the lighting and the clusters');
     if (!/include_bytes!\("\.\.\/assets\/gobos\.bin"\)/.test(GO) || !exists('engine/artlux-engine/assets/gobos.bin')) problems.push('the gobo pack is not embedded');
     // The pack carries every gobo of the library (re-run npm run gen:gobos when the library's gobos change).
     const fsm = require('fs'), pth = require('path');

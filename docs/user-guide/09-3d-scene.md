@@ -196,7 +196,9 @@ machine, not the project. If that screen is no longer connected, it opens at its
 - **Every head casts shadows.** In the Rendered look the engine window traces a ray from every lit surface — and through
   the haze — to every head, so a truss, a set piece or another fixture shadows each beam, however big the rig (on a
   graphics card that can trace rays — every RTX). The shadows are soft-edged, as a real lens makes them, and corners
-  and contacts darken naturally (ambient occlusion from the real geometry, not a halo).
+  and contacts darken naturally (ambient occlusion from the real geometry, not a halo). A head never shadows its own
+  beam — however deep its body — but its base does, as on the real fixture: a head **standing** upright and tilted
+  straight down points into its own base and lights nothing beneath it. A head on a truss hangs yoke-down.
 - **Beams the size and brightness of the fixture.** In the engine window a head's pool is as wide as its lens says —
   half as bright at the beam angle, fading out at the field angle — and the beam leaves the whole lens, not a point. A
   narrow head is as much brighter as a real one is: the same light squeezed into a tighter cone, so a beam fixture

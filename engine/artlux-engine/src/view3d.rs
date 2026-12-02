@@ -1041,7 +1041,7 @@ pub(crate) fn load_glb(path: &str) -> Result<CpuGlb, String> {
 // (spots, shadows, the surface's shading) and the tail — so the deferred lighting pass (`deferred_wgsl`) shades with
 // the SAME text the forward pass does, not a copy that drifts.
 /// R1-3: on a ray-tracing device every module that holds LIGHTS_WGSL also holds the ray core (RT_CORE_WGSL — the TLAS and
-/// `rt_visible`, which `spot_shadow` traces), opened by `enable wgpu_ray_query;`; elsewhere its stub.
+/// `spot_ray`, which `spot_shadow` traces), opened by `enable wgpu_ray_query;`; elsewhere its stub.
 fn rt_prefix(rt: bool) -> &'static str { if rt { "enable wgpu_ray_query;\n" } else { "" } }
 fn rt_core(rt: bool) -> &'static str { if rt { RT_CORE_WGSL } else { RT_CORE_STUB_WGSL } }
 fn scene_wgsl(rt: bool) -> String { format!("{}{CAM_WGSL}{SHADER_HEAD}{LIGHTS_WGSL}{}{}{CLUSTER_WGSL}{SHADER_TAIL}", rt_prefix(rt), rt_core(rt), if rt { SUN_WGSL } else { SUN_STUB_WGSL }) }
@@ -1095,7 +1095,7 @@ const LIGHTS_WGSL: &str = r#"
 // E4b: the heads as real lights (beams.rs `spots`, the editor's MoverLights) — three.js's physically based
 // SpotLight: distance falloff 1 / max(d^decay, 0.01) × (1 − (d / range)^4)^2, the cone smoothstep(cos outer,
 // cos inner), Lambert (albedo / π × N·L × colour × intensity).
-struct Spot { pos: vec4<f32>, dir: vec4<f32>, color: vec4<f32>, cone: vec4<f32>, gob0: vec4<f32>, gob1: vec4<f32> };
+struct Spot { pos: vec4<f32>, dir: vec4<f32>, color: vec4<f32>, cone: vec4<f32>, gob0: vec4<f32>, gob1: vec4<f32>, ext: vec4<f32> };
 // n.x: spots in use; n.y: 1 = Rendered (a dark room); n.z: 1 = the spots cast SHADOWS (Rendered); n.w: how many have a
 // shadow map. WHICH ones is each spot's own cone.z (D3a-1): its slot in `shadows` + 1, 0 for none.
 // m.x (D3b-2): 1 when this frame's cluster lists are built (deferred Rendered) — the glass reads them then.
@@ -1189,7 +1189,18 @@ fn spot_shadow(k: u32, w: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
     let sp = spots[k];
     let c = sp.cone.x;
     let lr = sp.color.w * sqrt(max(1.0 - c * c, 0.0)) / max(c, 1e-4);
-    if (lights.q.z < 0.5 || lr <= 1e-4) { return rt_visible(w + n * 0.02, sp.pos.xyz); }
+    // The ray stops at the head's own LENS FACE (beams.rs ext.x: the barrel's front, ahead of the light's point — the
+    // pivot, inside the barrel), never nearer than the old 0.3 m: a deep head's barrel (a MAC Viper's reaches 0.33 m)
+    // caught every ray it threw. A base or yoke truly in front of the lens (an upright head aimed down through its own
+    // base) still stops it, as it would the real light. `a`: how far ahead of the light's point the shaded point is.
+    let o = w + n * 0.02;
+    let a = dot(o - sp.pos.xyz, sp.dir.xyz);
+    let stop = max(sp.ext.x + 0.02, 0.3);
+    if (a <= stop) { return vec3<f32>(1.0); }
+    // Every target below lies in the plane through the light's point across its axis, so the ray from `o` crosses the
+    // lens face's plane at the fraction 1 − stop / a of its length.
+    let keep = 1.0 - stop / a;
+    if (lights.q.z < 0.5 || lr <= 1e-4) { return spot_ray(o, sp.pos.xyz, keep); }
     let d = sp.dir.xyz;
     let u = normalize(cross(d, select(vec3<f32>(1.0, 0.0, 0.0), vec3<f32>(0.0, 1.0, 0.0), abs(d.x) > 0.9)));
     let v = cross(d, u);
@@ -1200,7 +1211,7 @@ fn spot_shadow(k: u32, w: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
     for (var i = 0.0; i < nr; i = i + 1.0) {
       let xi = fract(base + r2 * (i * 17.0));
       let ph = 6.2831853 * xi.y;
-      vis = vis + rt_visible(w + n * 0.02, sp.pos.xyz + (u * cos(ph) + v * sin(ph)) * (lr * sqrt(xi.x)));
+      vis = vis + spot_ray(o, sp.pos.xyz + (u * cos(ph) + v * sin(ph)) * (lr * sqrt(xi.x)), keep);
     }
     return vis / nr;
   }
@@ -2868,11 +2879,11 @@ fn rt_ao(w: vec3<f32>, n: vec3<f32>, dist: f32) -> f32 {
   let a = clamp(1.0 - occ / nr, 0.0, 1.0);
   return a * a;
 }
-fn rt_visible(o: vec3<f32>, l: vec3<f32>) -> vec3<f32> {
+// A head's shadow ray: from `o` toward `l` (a point of its lens disc), the first `keep` of the way — up to its lens face.
+fn spot_ray(o: vec3<f32>, l: vec3<f32>, keep: f32) -> vec3<f32> {
   let v = l - o;
   let d = length(v);
-  if (d < 0.35) { return vec3<f32>(1.0); }
-  return shadow_ray(o, v / d, d - 0.3);
+  return shadow_ray(o, v / max(d, 1e-5), d * keep);
 }
 // T3 (plans/engine-t-transmission.md) — what of a light reaches o along dir (tmax short of it), as a COLOUR: 0 where a
 // caster (CASTS) stands in the way, else the product of the real glass it crosses (TINTS — each crossing the record's
@@ -2892,7 +2903,7 @@ fn shadow_ray(o: vec3<f32>, dir: vec3<f32>, tmax: f32) -> vec3<f32> {
 }
 "#;
 const RT_CORE_STUB_WGSL: &str = r#"
-fn rt_visible(o: vec3<f32>, l: vec3<f32>) -> vec3<f32> { return vec3<f32>(1.0); }
+fn spot_ray(o: vec3<f32>, l: vec3<f32>, keep: f32) -> vec3<f32> { return vec3<f32>(1.0); }
 fn rt_ao(w: vec3<f32>, n: vec3<f32>, dist: f32) -> f32 { return 1.0; }
 "#;
 fn cluster_cs_wgsl() -> String { format!("{CLUSTER_WGSL}{CLUSTER_CS_WGSL}") }
@@ -3310,7 +3321,7 @@ fn cluster_index(c: Clu, px: vec2<f32>, w: vec3<f32>) -> u32 {
 "#;
 const CLUSTER_CS_WGSL: &str = r#"
 // The same layout as LIGHTS_WGSL's Spot (pos + range, dir + decay, colour, cone cosines).
-struct CSpot { pos: vec4<f32>, dir: vec4<f32>, color: vec4<f32>, cone: vec4<f32>, gob0: vec4<f32>, gob1: vec4<f32> };
+struct CSpot { pos: vec4<f32>, dir: vec4<f32>, color: vec4<f32>, cone: vec4<f32>, gob0: vec4<f32>, gob1: vec4<f32>, ext: vec4<f32> };
 @group(0) @binding(0) var<uniform> clu: Clu;
 @group(0) @binding(1) var<storage, read> spots: array<CSpot>;
 @group(0) @binding(2) var<storage, read_write> ccount: array<u32>;
