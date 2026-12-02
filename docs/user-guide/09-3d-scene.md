@@ -672,14 +672,18 @@ against the venue itself rather than a model of it.
   - **Level to floor** finds the flat part the scan stands on by itself and turns it level, at height 0. If the scan
     has no clear floor, it says so — pick the floor's three points instead.
   - **Crop to a box** hides what is outside a box: the stray specks far away, the sky, the car park. **Fit** puts
-    the box round the bulk of the scan; type its corners to tighten it. The box shows while the scan is selected.
-    What is cropped is not drawn at all, so it costs nothing.
+    the box round the bulk of the scan. While the scan is selected the box shows with a **handle on each face**: drag
+    one — in either 3D view — and that face follows, the scan cut live as you drag; let go and it is one undo step.
+    You can also type the corners. What is cropped is not drawn at all, so it costs nothing.
   - **Scale by two points**: click two points on the scan whose real distance you know — the two ends of the stage,
     a door's width — then type that distance and **Apply**.
   - **Align to venue** fits the scan onto a venue model you already placed: click a point on the scan, then the
     same point on the model, three times — corners are best, spread wide, not in a line — and **Apply**. It moves,
     turns and scales the scan to match, and says how close the points now land. Click more pairs before Apply to
     average out a loose click; **Cancel** stops.
+
+  **Live in both views.** Moving, turning or scaling the scan with its handles, or dragging a crop face, shows in
+  both 3D views as you drag — not only when you let go.
 
   **Pick in either view.** Clicks for these tools land on the scan in the editor's 3D view **or** in the 3D view in
   its own window — there, on the real splats. The crosses marking your picks, and the crop box while the scan is

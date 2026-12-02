@@ -315,6 +315,8 @@ export const IPC = {
   /** E4b — main → renderer: a click in the engine's 3D view picked this fixture (null: empty space), `add` when
    *  Shift / Ctrl was held. The editor applies it to its own selection. */
   NATIVE_ENGINE_VIEW3D_PICK: 'native-engine:view3d-pick',
+  /** G1-3d: an editor-owned drag handle (a crop box face) dragged in the engine's 3D window: start / move / end + the ray. */
+  NATIVE_ENGINE_VIEW3D_HANDLE: 'native-engine:view3d-handle',
   /** D4d-2: Ctrl+Alt+Q pressed in the engine's 3D view window — the editor flips its 3D layout (one view ↔ four). */
   NATIVE_ENGINE_VIEW3D_LAYOUT: 'native-engine:view3d-layout',
   /** E6i — main → renderer (push) and renderer → main (invoke): the projector outputs whose app windows are COVERED
@@ -2082,6 +2084,8 @@ export interface ArtluxApi {
    *  empty space. `add` = Shift / Ctrl. */
   /** E4b: a click in the engine's 3D view. G1-3c: `point` — where it landed (the model, the world point, whether a scan). */
   onNativeEngineView3dPick?(cb: (id: string | null, add: boolean, model: string | null, point?: { model: string; world: [number, number, number]; scan: boolean } | null) => void): () => void;
+  /** G1-3d: a drag handle the editor gave the engine's window, held there: its phase, id and (start / move) the pointer's ray. */
+  onNativeEngineView3dHandle?(cb: (phase: 'start' | 'move' | 'end', id: string, o?: [number, number, number], d?: [number, number, number]) => void): () => void;
   /** D4d-2: Ctrl+Alt+Q in the engine's 3D view window — flip the editor's 3D layout (the window follows it). */
   onNativeEngineView3dLayout?(cb: () => void): () => void;
   /** E6i: the projector outputs (surface ids) whose app windows are covered — now, and on every change. */

@@ -68,6 +68,11 @@ const api: ArtluxApi = {
         ipcRenderer.on(IPC.NATIVE_ENGINE_VIEW3D_LAYOUT, listener);
         return () => { ipcRenderer.removeListener(IPC.NATIVE_ENGINE_VIEW3D_LAYOUT, listener); };
     },
+    onNativeEngineView3dHandle: (cb: (phase: 'start' | 'move' | 'end', id: string, o?: [number, number, number], d?: [number, number, number]) => void) => {
+        const listener = (_e: unknown, phase: 'start' | 'move' | 'end', id: string, o?: [number, number, number], d?: [number, number, number]) => cb(phase, id, o, d);
+        ipcRenderer.on(IPC.NATIVE_ENGINE_VIEW3D_HANDLE, listener);
+        return () => { ipcRenderer.removeListener(IPC.NATIVE_ENGINE_VIEW3D_HANDLE, listener); };
+    },
     onNativeEngineView3dPick: (cb: (id: string | null, add: boolean, model: string | null, point?: { model: string; world: [number, number, number]; scan: boolean } | null) => void) => {
         // G1-3c: `point` — where the click landed (main checked its shape).
         const listener = (_e: unknown, id: string | null, add: boolean, model: string | null, point?: { model: string; world: [number, number, number]; scan: boolean } | null) => cb(id, !!add, model ?? null, point ?? null);

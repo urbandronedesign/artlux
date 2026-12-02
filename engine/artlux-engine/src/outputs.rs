@@ -137,6 +137,8 @@ struct View {
     /// E4b: a gizmo drag — the handle, the gizmo as grabbed, where along the axis the press was, the offset last
     /// sent and when (moves are sent at most every MOVE_EVERY).
     grab: Option<Grab>,
+    /// G1-3d: an editor-owned drag handle held (its id, the pane it was grabbed in, when a move was last sent).
+    handle: Option<(String, crate::view3d::PaneView, std::time::Instant)>,
 }
 const MOVE_EVERY: Duration = Duration::from_millis(16);
 /// The 3D view is shown by its first presented frame; if that has not come this long after opening, it is shown anyway.
@@ -265,7 +267,7 @@ impl App {
         self.view_open.store(true, Ordering::SeqCst);
         let reported = place.filter(|p| p.on_screen(&monitors));
         self.view = Some(View { window, stop, thread, cursor: None, orbit: false, pan: false, press: None, travel: 0.0, additive: false,
-            reported, normal: reported.map(|p| (p.x, p.y, p.w, p.h)), moved_at: None, grab: None, opened_at: std::time::Instant::now(),
+            reported, normal: reported.map(|p| (p.x, p.y, p.w, p.h)), moved_at: None, grab: None, handle: None, opened_at: std::time::Instant::now(),
             pane: crate::view3d::PaneView::Persp, ctrl: false, alt: false });
     }
     /// E4b: the window's place now — its un-maximised rect while maximised.
@@ -423,7 +425,29 @@ impl ApplicationHandler<Cmd> for App {
                         }
                     }
                 }
+                // G1-3d: a press on an editor-owned handle (a crop box face) grabs it — no orbit, no pick; its release ends it.
+                if button == MouseButton::Left && down && v.grab.is_none() {
+                    if let Some((cx, cy)) = v.cursor {
+                        let s = self.view_shared.lock().unwrap();
+                        let (o, d) = pane.ray(&s.cam, cx as f32, cy as f32);
+                        let hit = s.scene.as_ref().and_then(|(_, sc)| crate::view3d::pick_handle(sc, o, d));
+                        if std::env::var("ARTLUX_VIEW3D_HANDLE_TRACE").is_ok() { eprintln!("artlux-engine: 3D view handle press at {cx:.0},{cy:.0}: {} handle(s), hit {hit:?}", s.scene.as_ref().map_or(0, |(_, sc)| sc.handles.len())); }
+                        drop(s);
+                        if let Some(id) = hit {
+                            v.orbit = false;
+                            v.press = None;
+                            (self.view_event)(format!(r#"{{"type":"view3dHandle","phase":"start","id":{},"o":[{},{},{}],"d":[{},{},{}]}}"#, serde_json::to_string(&id).unwrap_or_default(), o[0], o[1], o[2], d[0], d[1], d[2]));
+                            eprintln!("artlux-engine: 3D view handle: grabbed {id}");
+                            v.handle = Some((id, v.pane, std::time::Instant::now()));
+                            return;
+                        }
+                    }
+                }
                 if button == MouseButton::Left && !down {
+                    if let Some((id, _, _)) = v.handle.take() {
+                        (self.view_event)(format!(r#"{{"type":"view3dHandle","phase":"end","id":{}}}"#, serde_json::to_string(&id).unwrap_or_default()));
+                        return;
+                    }
                     if let Some(gr) = v.grab.take() {
                         let last = gr.last;
                         let mut s = self.view_shared.lock().unwrap();
@@ -479,6 +503,18 @@ impl ApplicationHandler<Cmd> for App {
                     let panes = crate::view3d::input_panes(&s.cam, &s.flats, quad, size.width, size.height, sf);
                     // E4b: a gizmo drag — the pull along the held axis, read off the cursor's ray each move (D4d-2: through
                     // the pane it was grabbed in).
+                    // G1-3d: a held editor handle — its rays go back to the editor (at most every MOVE_EVERY).
+                    if let Some((id, hp, sent)) = v.handle.as_mut() {
+                        if sent.elapsed() >= MOVE_EVERY {
+                            let pane = panes.iter().find(|p| p.view == *hp).unwrap_or(&panes[0]);
+                            let (o, d) = pane.ray(&s.cam, position.x as f32, position.y as f32);
+                            *sent = std::time::Instant::now();
+                            (self.view_event)(format!(r#"{{"type":"view3dHandle","phase":"move","id":{},"o":[{},{},{}],"d":[{},{},{}]}}"#, serde_json::to_string(id).unwrap_or_default(), o[0], o[1], o[2], d[0], d[1], d[2]));
+                        }
+                        drop(s);
+                        v.cursor = Some((position.x, position.y));
+                        return;
+                    }
                     if let Some(gr) = v.grab.as_mut() {
                         let pane = panes.iter().find(|p| p.view == gr.pane).unwrap_or(&panes[0]);
                         let (o, d) = pane.ray(&s.cam, position.x as f32, position.y as f32);

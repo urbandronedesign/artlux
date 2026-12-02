@@ -15,6 +15,7 @@ import { Scene3D, SceneModel, defaultScene3D, ProjectorCalibration, ENV_MAP_DEFA
 import { SplatObject } from './SplatObject';
 import { PickMarks } from './PickMarks';
 import { pointPick } from '../../services/pointPick';
+import { dragHandles } from '../../services/dragHandles';
 import { ProjectorFrustum } from './ProjectorFrustum';
 import { registerView } from '../../services/viewBus';
 import { cameraPose, glProjectionMatrix, resolveProjectedScene, calibSession } from '@artlux/plugin-calibration/playback';
@@ -435,6 +436,12 @@ const Simulator3D: React.FC<Props> = ({
   useEffect(() => window.artlux?.onNativeEngineView3dLayout?.(() => setLayout(getLayout() === 'quad' ? 'single' : 'quad')), []);
   const pickRef = useRef({ selectedFixtureIds, onSelectFixture, onSelectFixtures, onSelectModel });
   pickRef.current = { selectedFixtureIds, onSelectFixture, onSelectFixtures, onSelectModel };
+  // G1-3d: a handle the editor gave the engine's window (a crop box face), dragged THERE — driven here (dragHandles.ts).
+  useEffect(() => window.artlux?.onNativeEngineView3dHandle?.((phase, id, o, d) => {
+    const h = dragHandles.get(id);
+    if (!h) return;
+    if (phase === 'end') h.end(); else if (o && d) (phase === 'start' ? h.start : h.move)({ o, d });
+  }), []);
   useEffect(() => window.artlux?.onNativeEngineView3dPick?.((id, add, model, point) => {
     const p = pickRef.current;
     // G1-3c: a Scan-card tool asking for a point takes a click in the ENGINE's window too (the owner could not pick in

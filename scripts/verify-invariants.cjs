@@ -11510,7 +11510,7 @@ check(
     if (!/!paused && !engineCovers && <FrameRateCap/.test(sim)) problems.push('the frame-rate cap still drives the canvas under the engine window');
     if (/useFrame/.test(ev)) problems.push('engineView.tsx uses useFrame — the engine link would stop when the editor view pauses');
     if (!/function buildScene\([^)]*\): string \{\s*const models: unknown\[\] = \[\];\s*scene\.updateMatrixWorld\(\);/.test(ev)) problems.push('buildScene no longer refreshes the world matrices itself — a paused editor view would send stale ones');
-    if (!/setInterval\(send, PERIOD_MS\)/.test(ev)) problems.push('EngineViewLink no longer sends on its own timer');
+    // G1-3d: it ticks at the live rate and builds at PERIOD_MS unless a drag is live (engineLive) — still a TIMER.\n    if (!/setInterval\(\(\) => \{ if \(liveDrags > 0 \|\| performance\.now\(\) - at >= PERIOD_MS\) send\(\); \}, LIVE_MS\)/.test(ev)) problems.push('EngineViewLink no longer sends on its own timer');
     return problems.length ? problems.join('; ') : null;
   },
 );

@@ -20,6 +20,10 @@ import { ledUnderPointer } from './pickPriority';
 import { useModelDragTarget } from './ObjectDrag';
 import type { ModelTransform } from './ModelObject';
 import { pointPick, splatPreviews } from '../../services/pointPick';
+import { engineLive } from './engineView';
+import { holdOrbit, swallowNextClick } from './GizmoOrbitGuard';
+import { dragHandles } from '../../services/dragHandles';
+import { useThree } from '@react-three/fiber';
 
 const DEG = Math.PI / 180;
 
@@ -92,7 +96,9 @@ export const SplatObject: React.FC<Props> = ({ model, selected, mode, onSelect, 
   const controls = useRef<any>(null);
   const [points, setPoints] = useState<THREE.InstancedMesh | null>(null);
   const [bytes, setBytes] = useState<Uint8Array | null>(null);
-  const crop = model.splat?.crop;
+  // G1-3d: the crop while a handle is dragged (live: the box, the preview and the engine follow it), else the model's.
+  const [liveCrop, setLiveCrop] = useState<Crop | null>(null);
+  const crop = liveCrop ?? model.splat?.crop;
   // G1-3b: no gizmo while a tool asks for points — it sits on the scan's origin, often ON the floor being clicked, and a
   // click on it moved the scan instead of picking (the first real three-click floor).
   const picking = useSyncExternalStore(pointPick.subscribe, () => !!pointPick.current());
@@ -112,9 +118,17 @@ export const SplatObject: React.FC<Props> = ({ model, selected, mode, onSelect, 
     })();
     return () => { alive = false; splatPreviews.set(model.id, null); };
   }, [model.path, model.name, model.id, group]);
-  // The preview mesh — rebuilt when the crop changes (≤ 300 000 points: a few ms).
+  // The preview mesh — rebuilt when the crop changes (≤ 300 000 points: a few ms); while a handle is dragged at most
+  // every 120 ms (the box and the engine follow the handle at the live rate meanwhile).
   const cropKey = crop ? JSON.stringify(crop) : '';
-  useEffect(() => { if (bytes) setPoints(previewMesh(bytes, crop)); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [bytes, cropKey]);
+  const lastBuild = useRef(0);
+  useEffect(() => {
+    if (!bytes) return;
+    const wait = liveCrop ? Math.max(0, 120 - (performance.now() - lastBuild.current)) : 0;
+    const t = setTimeout(() => { lastBuild.current = performance.now(); setPoints(previewMesh(bytes, crop)); }, wait);
+    return () => clearTimeout(t);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bytes, cropKey]);
   // The engine reads the crop with the cache (engineView.tsx).
   useEffect(() => { group.userData.engineSplatCrop = crop?.on ? { min: crop.min, max: crop.max } : null; }, [group, cropKey, crop]);
   // The crop box, drawn while the scan is selected and cropped (in the scan's own coordinates: a child of the group).
@@ -156,9 +170,10 @@ export const SplatObject: React.FC<Props> = ({ model, selected, mode, onSelect, 
   useEffect(() => {
     const c = controls.current;
     if (!c || !selected) return;
-    const onDown = () => { moved.current = false; };
+    // G1-3d: while the handles are held the engine's window gets the scene at the live rate (engineView engineLive).
+    const onDown = () => { moved.current = false; engineLive.begin(); };
     const onChange = () => { if (!moved.current) { moved.current = true; onRecordHistory(); } };
-    const onUp = () => { if (moved.current) commit(); };
+    const onUp = () => { engineLive.end(); if (moved.current) commit(); };
     c.addEventListener('mouseDown', onDown);
     c.addEventListener('objectChange', onChange);
     c.addEventListener('mouseUp', onUp);
@@ -166,6 +181,136 @@ export const SplatObject: React.FC<Props> = ({ model, selected, mode, onSelect, 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selected, group, model.id, onCommit, onRecordHistory]);
   useModelDragTarget(selected, group, commit, onRecordHistory);
+
+  // G1-3d — THE CROP BOX'S HANDLES (the owner: "i need handles on the crop box", 2026-12-02): one on each face, in the
+  // scan's own coordinates (children of the group, so they move with it). A press on one drags THAT face along its axis
+  // — the box, the preview and the engine's window follow live — and the release commits the crop (one undo step).
+  // A window CAPTURE listener decides the press, before the orbit sees it (GizmoOrbitGuard's rule), and its click is
+  // swallowed so the release selects nothing.
+  const { camera, gl, controls: orbit } = useThree((s) => ({ camera: s.camera, gl: s.gl, controls: s.controls }));
+  // Made ONCE while the crop is on (a drag must survive the crop changing under it — rebuilt per move, the first move
+  // tore its own drag down); placeHandles moves them (and their engine lines) as the crop changes.
+  const cropOn = !!crop?.on;
+  const handles = useMemo(() => {
+    if (!cropOn) return null;
+    const geo = new THREE.BoxGeometry(1, 1, 1);
+    const mat = new THREE.MeshBasicMaterial({ color: '#f5a524', depthTest: false, transparent: true, opacity: 0.95 });
+    const g = new THREE.Group();
+    const meshes: THREE.Mesh[] = [];
+    for (let k = 0; k < 3; k++) for (const side of [0, 1] as const) {
+      const m = new THREE.Mesh(geo, mat);
+      m.renderOrder = 1001;
+      // Its id (the engine's window grabs it by this) and its size, for the engine (engineView sends engineHandle).
+      m.userData.cropHandle = { id: `${model.id}:crop:${k}:${side}`, k, side };
+      m.userData.engineHandle = { id: `${model.id}:crop:${k}:${side}`, r: 0.02 };
+      g.add(m); meshes.push(m);
+    }
+    // The same handles as LINES for the engine's window (a small square on each face, across its axis).
+    const lines = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: '#f5a524', depthTest: false, transparent: true }));
+    lines.userData.engineLine = true;
+    lines.raycast = () => {};
+    g.add(lines);
+    return { g, meshes, lines, dispose: () => { geo.dispose(); mat.dispose(); lines.geometry.dispose(); (lines.material as THREE.Material).dispose(); } };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cropOn, model.id]);
+  useEffect(() => {
+    if (!handles || !crop?.on) return;
+    const lo = crop.min, hi = crop.max;
+    const r = Math.max(0.012 * Math.max(...[0, 1, 2].map((k) => hi[k] - lo[k])), 0.01);
+    const marks: number[] = [];
+    for (const m of handles.meshes) {
+      const { k, side } = m.userData.cropHandle as { k: number; side: 0 | 1 };
+      const c = [0, 1, 2].map((j) => (j === k ? (side ? hi[j] : lo[j]) : 0.5 * (lo[j] + hi[j]))) as [number, number, number];
+      m.position.set(...c);
+      m.scale.setScalar(2 * r);
+      m.userData.engineHandle.r = r;
+      const a = (k + 1) % 3, b = (k + 2) % 3;
+      const corner = (sa: number, sb: number) => { const p = [...c]; p[a] += sa * r * 1.6; p[b] += sb * r * 1.6; return p; };
+      const q = [corner(-1, -1), corner(1, -1), corner(1, 1), corner(-1, 1)];
+      for (let i = 0; i < 4; i++) marks.push(...q[i], ...q[(i + 1) % 4]);
+    }
+    handles.lines.geometry.setAttribute('position', new THREE.Float32BufferAttribute(marks, 3));
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [handles, cropKey]);
+  useEffect(() => {
+    if (!handles || !selected || picking) return;
+    group.add(handles.g);
+    return () => { group.remove(handles.g); };
+  }, [group, handles, selected, picking]);
+  useEffect(() => () => handles?.dispose(), [handles]);
+  const cropRef = useRef(crop); cropRef.current = crop;
+  const modelRef = useRef(model); modelRef.current = model;
+  useEffect(() => {
+    if (!handles || !selected || picking) return;
+    // ONE drag, whichever view it is in: start / move / end on the pointer's WORLD ray (the editor's own pointer below;
+    // the engine's window through dragHandles — services/dragHandles.ts).
+    let drag: { k: number; side: 0 | 1; p0: THREE.Vector3; cur: Crop } | null = null;
+    const start = (k: number, side: 0 | 1, p0: THREE.Vector3) => {
+      const c = cropRef.current;
+      if (!c?.on) return;
+      drag = { k, side, p0: p0.clone(), cur: { ...c, min: [...c.min], max: [...c.max] } as Crop };
+      engineLive.begin();
+    };
+    const move = (oW: THREE.Vector3, dW: THREE.Vector3) => {
+      if (!drag) return;
+      // The ray in the scan's own coordinates; the face follows the point of its axis line nearest to it.
+      group.updateMatrixWorld(true);
+      const inv = group.matrixWorld.clone().invert();
+      const o = oW.clone().applyMatrix4(inv);
+      const d = oW.clone().add(dW).applyMatrix4(inv).sub(o);
+      const u = new THREE.Vector3().setComponent(drag.k, 1);
+      const w0 = drag.p0.clone().sub(o);
+      const b = u.dot(d), c = d.dot(d), dd = u.dot(w0), ee = d.dot(w0);
+      const den = c - b * b;
+      if (Math.abs(den) < 1e-9) return;
+      const face = drag.p0.getComponent(drag.k) + (b * ee - c * dd) / den;
+      const next = { ...drag.cur, min: [...drag.cur.min], max: [...drag.cur.max] } as Crop;
+      const eps = 0.01;
+      if (drag.side) next.max[drag.k] = Math.max(face, next.min[drag.k] + eps); else next.min[drag.k] = Math.min(face, next.max[drag.k] - eps);
+      drag.cur = next;
+      setLiveCrop(next);
+    };
+    const end = () => {
+      if (!drag) return;
+      const done = drag.cur;
+      drag = null;
+      engineLive.end();
+      const m = modelRef.current;
+      onRecordHistory();
+      onCommit(m.id, { position: m.position, rotation: m.rotation, scaleXYZ: m.scaleXYZ, splat: { ...m.splat, crop: done } });
+      setLiveCrop(null);
+    };
+    // The engine's window: each handle by its id (the same id engineView sends it under).
+    for (const h of handles.meshes) {
+      const { id, k, side } = h.userData.cropHandle as { id: string; k: number; side: 0 | 1 };
+      dragHandles.set(id, { start: () => start(k, side, h.position), move: (r) => move(new THREE.Vector3(...r.o), new THREE.Vector3(...r.d)), end });
+    }
+    // The editor's own pointer: a window CAPTURE listener decides the press before the orbit sees it.
+    const el = gl.domElement;
+    const ray = new THREE.Raycaster();
+    const toNdc = (e: PointerEvent) => { const r = el.getBoundingClientRect(); return new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); };
+    const over = (e: PointerEvent) => { const r = el.getBoundingClientRect(); return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom; };
+    const onDown = (e: PointerEvent) => {
+      if (e.button !== 0 || !over(e) || !cropRef.current?.on) return;
+      ray.setFromCamera(toNdc(e), camera);
+      const hit = ray.intersectObjects(handles.meshes, false)[0];
+      if (!hit) return;
+      e.stopPropagation(); e.preventDefault();
+      holdOrbit(orbit); swallowNextClick();
+      const { k, side } = hit.object.userData.cropHandle as { k: number; side: 0 | 1 };
+      start(k, side, hit.object.position);
+    };
+    const onMove = (e: PointerEvent) => { if (!drag) return; ray.setFromCamera(toNdc(e), camera); move(ray.ray.origin, ray.ray.direction); };
+    window.addEventListener('pointerdown', onDown, true);
+    window.addEventListener('pointermove', onMove, true);
+    window.addEventListener('pointerup', end, true);
+    return () => {
+      window.removeEventListener('pointerdown', onDown, true); window.removeEventListener('pointermove', onMove, true); window.removeEventListener('pointerup', end, true);
+      for (const h of handles.meshes) dragHandles.set((h.userData.cropHandle as { id: string }).id, null);
+      if (drag) engineLive.end();
+    };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [handles, selected, picking, camera, gl, orbit, group, model.id]);
 
   if (!model.visible) return null;
   return (

@@ -98,9 +98,9 @@ Write-Output "OK $($r.Rt) $($r.B)"
 
 /** G1-3c: a click POSTED to this run's engine window (no real cursor moves): the artlux-engine.exe whose parent is
  *  `appPid`, its visible 3D-view window, a move + press + release at client (x, y). */
-function engineClick(appPid, x, y) {
-  const ps = path.join(WORK, 'click.ps1');
-  fs.writeFileSync(ps, `
+/** The script that finds THIS run's engine 3D window (by process) and raises it (an inactive one holds posted input). */
+function engineWinPs(appPid) {
+  return `
 Add-Type @"
 using System; using System.Text; using System.Runtime.InteropServices;
 public class W3 { public delegate bool EnumProc(IntPtr h, IntPtr l);
@@ -123,10 +123,31 @@ if ($env:SPLAT_TEST_DEBUG) { [W3]::EnumWindows({ param($hw, $l) $p = 0; [W3]::Ge
 # The window ACTIVE first: an inactive engine window holds posted clicks until it is activated (a real click activates
 # it on its own — seen while the old capture, which raised the window, was what made this pass).
 [W3]::SetForegroundWindow($script:h) | Out-Null; Start-Sleep -Milliseconds 200
-$lp = [IntPtr](((${Math.round(y)}) -shl 16) -bor ((${Math.round(x)}) -band 0xffff))
+`;
+}
+function engineClick(appPid, x, y) {
+  const ps = path.join(WORK, 'click.ps1');
+  fs.writeFileSync(ps, engineWinPs(appPid) + `$lp = [IntPtr](((${Math.round(y)}) -shl 16) -bor ((${Math.round(x)}) -band 0xffff))
 [W3]::PostMessage($script:h, 0x0200, [IntPtr]0, $lp) | Out-Null; Start-Sleep -Milliseconds 80
 [W3]::PostMessage($script:h, 0x0201, [IntPtr]1, $lp) | Out-Null; Start-Sleep -Milliseconds 80
 [W3]::PostMessage($script:h, 0x0202, [IntPtr]0, $lp) | Out-Null
+Write-Output "OK"
+`);
+  return execSync(`powershell -NoProfile -ExecutionPolicy Bypass -File "${ps}"`).toString().trim();
+}
+
+/** G1-3d: a DRAG posted to this run's engine window: press at (x0, y0), moves to (x1, y1), release. */
+function engineDrag(appPid, x0, y0, x1, y1) {
+  const ps = path.join(WORK, 'drag.ps1');
+  const steps = 8;
+  const moves = Array.from({ length: steps }, (_, i) => { const t = (i + 1) / steps; return [Math.round(x0 + (x1 - x0) * t), Math.round(y0 + (y1 - y0) * t)]; });
+  fs.writeFileSync(ps, engineWinPs(appPid) + `
+function Get-LParam($x, $y) { return [IntPtr]((($y) -shl 16) -bor (($x) -band 0xffff)) }
+[W3]::PostMessage($script:h, 0x0200, [IntPtr]0, (Get-LParam ${Math.round(x0)} ${Math.round(y0)})) | Out-Null; Start-Sleep -Milliseconds 120
+[W3]::PostMessage($script:h, 0x0201, [IntPtr]1, (Get-LParam ${Math.round(x0)} ${Math.round(y0)})) | Out-Null; Start-Sleep -Milliseconds 120
+${moves.map(([x, y]) => `[W3]::PostMessage($script:h, 0x0200, [IntPtr]1, (Get-LParam ${x} ${y})) | Out-Null; Start-Sleep -Milliseconds 60`).join('\n')}
+Start-Sleep -Milliseconds 200
+[W3]::PostMessage($script:h, 0x0202, [IntPtr]0, (Get-LParam ${Math.round(x1)} ${Math.round(y1)})) | Out-Null
 Write-Output "OK"
 `);
   return execSync(`powershell -NoProfile -ExecutionPolicy Bypass -File "${ps}"`).toString().trim();
@@ -207,6 +228,10 @@ const VARIANTS = {
   // G1-3c: TILTED 20°, then "Pick floor (3 points)" answered by three clicks IN THE ENGINE'S WINDOW (the owner could not
   // pick in the detached view): posted to this run's own engine window (found by its process — an operator's ArtLux
   // may have one open under the same title), at the floor points projected through the window's camera.
+  // G1-3d: the crop box's +X face HANDLE dragged in the ENGINE window from x 2 to x 0 (press, moves, release posted to
+  // this run's window): the wall's right half is cut away live and on release, its left half stays.
+  cropdrag: { splat: false, scan: { position: at([0, 0, 0]), crop: { on: true, min: [-2, -1, -3], max: [2, 3, 1] } }, select: true, cropDrag: { from: [2, 1, -1], to: [0, 1, -1] },
+    pts: { left: [-1.0, 1.4, -2], right: [1.2, 1.5, -2] } },
   pickfloor: { splat: false, scan: { position: at([0, 0, 0]), rotation: { x: 20, y: 0, z: 0 } }, pickFloor: [[-0.8, 0, -0.4], [0.9, 0, -0.6], [0.1, 0, -1.6]], pts: { wall: [-1.0, 1.4, -2], foot: [-1.0, 0.4, -2], above: [-1.0, 2.2, -2] } },
 };
 for (const v of Object.values(VARIANTS)) v.models = () => {
@@ -234,7 +259,7 @@ async function run(tag) {
   const env = { ...process.env };
   for (const k of Object.keys(env)) if (k.startsWith('ARTLUX_VIEW3D_')) delete env[k];
   delete env.ELECTRON_RUN_AS_NODE;
-  Object.assign(env, { ARTLUX_CDP_PORT: CDP_PORT, ARTLUX_VIEW3D_DLSS: 'dlaa', ARTLUX_VIEW3D_BEAMS: '0', ARTLUX_VIEW3D_BLOOM: '0', ARTLUX_NVWARP_PRETEND: '1' }, v.splat ? { ARTLUX_VIEW3D_SPLAT: SPLATS } : {});
+  Object.assign(env, { ...(process.env.SPLAT_TEST_DEBUG ? { ARTLUX_VIEW3D_HANDLE_TRACE: '1' } : {}), ARTLUX_CDP_PORT: CDP_PORT, ARTLUX_VIEW3D_DLSS: 'dlaa', ARTLUX_VIEW3D_BEAMS: '0', ARTLUX_VIEW3D_BLOOM: '0', ARTLUX_NVWARP_PRETEND: '1' }, v.splat ? { ARTLUX_VIEW3D_SPLAT: SPLATS } : {});
   // `--packaged` may name Electron itself (node_modules/electron/dist/electron.exe): the app is then run from this tree's
   // build (out/, the engine from engine/target/release) — a test that leaves an installed ArtLux Dev alone while it runs.
   const asElectron = /electron\.exe$/i.test(EXE);
@@ -292,6 +317,23 @@ async function run(tag) {
     await sleep(6000);
     // The camera once more before the capture: a run once kept the editor's own view (the command raced the window).
     await cam(); await sleep(1500);
+    if (v.cropDrag) {
+      // Select the scan (its crop handles show in both views), then drag the +X handle in the engine window.
+      await page.evaluate(() => { [...document.querySelectorAll('[role="button"]')].find((x) => (x.textContent || '').trim() === 'Scan')?.click(); });
+      await sleep(1500); await cam(); await sleep(1200);
+      const shot = path.join(WORK, `sp-${tag}-before.png`); capture(shot);
+      const im = read(shot);
+      const [x0, y0] = toClient(CAM.eye, CAM.target, FOV, v.cropDrag.from, im.width, im.height);
+      const [x1, y1] = toClient(CAM.eye, CAM.target, FOV, v.cropDrag.to, im.width, im.height);
+      const r = engineDrag(child.pid, x0, y0, x1, y1);
+      if (!/OK$/.test(r)) note(false, `${tag}: dragged in the engine window`, r);
+      await sleep(1500);
+      const maxX = await page.evaluate(() => [...document.querySelectorAll('input')].map((i) => i.value));
+      note(/3D view handle: grabbed scan:crop:0:1/.test(fs.readFileSync(logf, 'utf8')), `${tag}: the engine window grabbed the crop box's +X handle`);
+      const box = await page.evaluate(() => [...document.querySelectorAll('input')].map((i) => i.value).join(' '));
+      if (process.env.SPLAT_TEST_DEBUG) console.log('   inputs after drag:', box, maxX.length);
+      await sleep(1000); await cam(); await sleep(1500);
+    }
     if (v.pickFloor) {
       // Select the scan, press the card's button, then click the three floor points IN THE ENGINE WINDOW. The scan is
       // turned (rotation x 20°): each floor point goes through that turn to where the window shows it.
@@ -371,6 +413,8 @@ const dom = (c) => { const m = Math.max(...c); if (m < 40) return 'dark'; if (m 
   const cr = r.crop, lv = r.level;
   if (cr) note(dom(cr.left) === 'red' && dom(cr.right) !== 'red', 'a project crop box culls the scan outside it (in the engine)', `left ${fmt(cr.left)}, right ${fmt(cr.right)}`);
   if (lv) note(dom(lv.wall) === 'red' && dom(lv.foot) === 'red' && dom(lv.above) !== 'red', 'a tilted scan, levelled by the card, stands as it was scanned', `wall ${fmt(lv.wall)}, foot ${fmt(lv.foot)}, above ${fmt(lv.above)}`);
+  const cd = r.cropdrag;
+  if (cd) note(dom(cd.left) === 'red' && dom(cd.right) !== 'red', 'the crop box +X handle dragged in the ENGINE window cut the scan there', `left ${fmt(cd.left)}, right ${fmt(cd.right)}`);
   const pf = r.pickfloor;
   if (pf) note(dom(pf.wall) === 'red' && dom(pf.foot) === 'red' && dom(pf.above) !== 'red', 'a tilted scan, its floor picked in the ENGINE window, stands as scanned', `wall ${fmt(pf.wall)}, foot ${fmt(pf.foot)}, above ${fmt(pf.above)}`);
   const mo = r.model, mv = r.moved;

@@ -356,6 +356,23 @@ usable feature: a real venue, any size, as captured, with our beams and haze in 
 > was sunk to its windscreen in it; the harness's camera check moved from the stage floor's horizon to the blue box; an
 > INACTIVE engine window holds posted clicks until activated (a real click activates it) — the harness raises it first.
 
+> ✅ **G1-3d (2026-12-02) — crop handles and live feedback, in both views.** The owner: *"i need handles on the crop
+> box, i need a realtime feedback for translate rotate scale etc in the 3d views"*. Measured first: a drag in the editor
+> reached the engine's window at 4 Hz (EngineViewLink's 250 ms) — it jumped after the drag; a gizmo drag IN the engine's
+> window moved meshes live (gizmo Drag matrix) but not scans (their own list ignored it). Now: (1) EngineViewLink ticks
+> at 33 ms and builds every tick while a drag is live (`engineLive` begin/end from the model gizmos and the crop
+> handles), 4 Hz otherwise; (2) the engine applies its live drag to scans; (3) **crop handles** — one per face, in the
+> scan's own coordinates; dragged in the editor (a window-capture press, the orbit held, the click swallowed) or in the
+> engine's window: the scene carries `handles` (id, world position, size), a press there hit-tests them before any
+> orbit (`pick_handle`), grabs, and streams the pointer's ray back (`view3dHandle` start / move / end) to the same drag
+> the editor's pointer drives (`services/dragHandles.ts`); the face follows the point of its axis nearest the ray; the
+> box, preview and engine follow live; the release commits (one undo step, ModelTransform.splat). Bugs found doing it:
+> the handles were rebuilt per crop change and tore their own drag down on the first move (now made once, moved in
+> place); the test's PowerShell helper `LP` was the built-in alias `lp` (Out-Printer) — every posted press failed
+> silently. test:engine-splats `cropdrag` (the +X handle dragged in the engine window from x 2 to 0 cuts the wall there).
+> Not yet: a crop SPHERE; the editor's own handle drag isn't automated (the editor view is paused while the engine window
+> is open, so the engine-window path is the one tested).
+
 ## 6. Later, separate decisions
 
 - **Network streaming:** the cache's chunks fetched by HTTP range from a URL (Spark `.rad`, Streamed SOG, 3D Tiles

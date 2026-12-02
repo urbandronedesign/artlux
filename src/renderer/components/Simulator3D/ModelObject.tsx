@@ -16,6 +16,7 @@ import { registerDepthCaster, unregisterDepthCaster, setDepthRequest } from './p
 import { registerVenueMesh, unregisterVenueMesh, calibSession } from '@artlux/plugin-calibration/playback';
 import { useModelDragTarget } from './ObjectDrag';
 import { pointPick } from '../../services/pointPick';
+import { engineLive } from './engineView';
 
 const DEG = Math.PI / 180;
 
@@ -24,6 +25,8 @@ export interface ModelTransform {
   rotation: { x: number; y: number; z: number }; // degrees
   scale?: number;                       // uniform (legacy)
   scaleXYZ?: [number, number, number];  // per-axis (independent) scale
+  /** G1-3d: a scan's own settings (its crop box) — committed by the crop handles through the same path as a move. */
+  splat?: SceneModel['splat'];
 }
 
 interface Props {
@@ -286,9 +289,11 @@ export const ModelObject: React.FC<Props> = ({ model, url, selected, mode, onSel
   useEffect(() => {
     const c = controls.current;
     if (!c || !selected) return;
-    const onDown = () => { moved.current = false; };
+    // G1-3d: while the handles are held the engine's window gets the scene at the live rate (engineView engineLive).
+    const onDown = () => { moved.current = false; engineLive.begin(); };
     const onChange = () => { if (!moved.current) { moved.current = true; onRecordHistory(); } };
     const onUp = () => {
+      engineLive.end();
       if (!moved.current) return; // pure click on a handle — nothing to record or commit
       onCommit(model.id, {
         position: { x: group.position.x, y: group.position.y, z: group.position.z },

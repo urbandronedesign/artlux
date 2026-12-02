@@ -42,12 +42,16 @@ pub struct Model { pub id: String, pub kind: ModelKind, pub matrix: [f32; 16], p
 /// capture at import) under `matrix` (the editor's model transform; the cache is in the capture's own ArtLux axes, not
 /// recentred). Kept OUT of `models` on purpose: every mesh path (picking, shadows, rays, projector depth, calibration)
 /// walks `models`, and a splat must reach none of them until its own step (G4–G6) gives it a meaning there.
+/// G1-3d: a DRAG HANDLE the editor owns (a crop box face): where it is (world), how big — a press on it in this window
+/// grabs it (no orbit) and the drag's rays go back to the editor (`view3dHandle`), which moves what it moves; the
+/// result comes back with the scene, live. The owner: "handles on the crop box … realtime feedback … in the 3D views".
+pub struct Handle { pub id: String, pub at: [f32; 3], pub r: f32 }
 pub struct SplatModel { pub id: String, pub path: String, pub matrix: [f32; 16],
     /// G1-3: the CROP box (min, max) in the capture's own coordinates — splats outside are not drawn (floaters, sky).
     pub crop: Option<([f32; 3], [f32; 3])> }
 /// One pixel fixture: its LED world positions, in the same order as its texels in the composed buffer.
 pub struct LedFix { pub id: String, pub pos: Vec<f32> }
-pub struct Scene { pub models: Vec<Model>, pub splats: Vec<SplatModel>, pub leds: Vec<LedFix>, pub lights: Vec<LightFix>, pub lines: Vec<f32>, pub look: BeamLook, pub grid: GridLook,
+pub struct Scene { pub models: Vec<Model>, pub splats: Vec<SplatModel>, pub handles: Vec<Handle>, pub leds: Vec<LedFix>, pub lights: Vec<LightFix>, pub lines: Vec<f32>, pub look: BeamLook, pub grid: GridLook,
     /// E4b: the editor's move gizmo, when it shows one (a selection, the Move tool) — gizmo.rs.
     pub gizmo: Option<crate::gizmo::Gizmo>,
     /// E4b: the venue model / screen selected in the editor (its bounds are outlined here).
@@ -295,7 +299,11 @@ impl Scene {
             id: m["id"].as_str()?.to_string(), path: m["path"].as_str().filter(|p| !p.is_empty())?.to_string(), matrix: m16(&m["matrix"]),
             crop: (|| { let v3 = |a: &serde_json::Value| -> Option<[f32; 3]> { let a = a.as_array()?; Some([a.first()?.as_f64()? as f32, a.get(1)?.as_f64()? as f32, a.get(2)?.as_f64()? as f32]) };
                 Some((v3(&m["crop"]["min"])?, v3(&m["crop"]["max"])?)) })() })).collect();
-        Scene { models, splats, leds, lights, lines, look, grid, gizmo, selected_model, quad }
+        let handles = v["handles"].as_array().into_iter().flatten().filter_map(|h| {
+            let a = h["at"].as_array()?;
+            Some(Handle { id: h["id"].as_str()?.to_string(), at: [a.first()?.as_f64()? as f32, a.get(1)?.as_f64()? as f32, a.get(2)?.as_f64()? as f32], r: h["r"].as_f64().unwrap_or(0.02) as f32 })
+        }).collect();
+        Scene { models, splats, handles, leds, lights, lines, look, grid, gizmo, selected_model, quad }
     }
 }
 
@@ -710,6 +718,21 @@ pub fn pick_splat(packed: &[u8], world: &[f32; 16], crop: Option<([f32; 3], [f32
         if dot(v, v) - t * t * dd < r2 { best = t; }
     }
     best.is_finite().then_some(best)
+}
+
+/// G1-3d: the drag handle under a ray — the nearest whose ball (a little larger than the drawn handle, so it is easy to
+/// grab) the ray meets.
+pub fn pick_handle(sc: &Scene, o: [f32; 3], d: [f32; 3]) -> Option<String> {
+    let dd = dot(d, d).max(1e-12);
+    let mut best: Option<(f32, &str)> = None;
+    for h in &sc.handles {
+        let v = sub(h.at, o);
+        let t = dot(v, d) / dd;
+        if t <= 0.0 { continue; }
+        let r = h.r * 2.0;
+        if dot(v, v) - t * t * dd <= r * r && best.is_none_or(|b| t < b.0) { best = Some((t, &h.id)); }
+    }
+    best.map(|(_, id)| id.to_string())
 }
 
 /// A model's world bounds (min, max) — its outline when selected.
@@ -6092,7 +6115,10 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                 // G0: the splats projected and sorted for this camera (jittered as the G-buffer was). G1-2: each model through
                 // its own matrix, the models drawn FAR FIRST by their centres (each is sorted within itself; two that
                 // interleave in depth blend in model order until G3 sorts them as one).
-                let splat_mat = |id: &str| scene.as_ref().and_then(|sc| sc.splats.iter().find(|m| m.id == id)).map_or(IDENT, |m| m.matrix);
+                // A gizmo drag in THIS window (E4b) moves a scan live as it moves the meshes (the drag's matrix over the
+                // committed one) — the owner asked for realtime feedback while translating / rotating / scaling (2026-12-02).
+                let splat_mat = |id: &str| scene.as_ref().and_then(|sc| sc.splats.iter().find(|m| m.id == id)).map_or(IDENT, |m| match drag.as_ref().filter(|d| d.ids.contains(id)) {
+                    Some(d) => mul(&d.matrix(), &m.matrix), None => m.matrix });
                 let splat_crop = |id: &str| scene.as_ref().and_then(|sc| sc.splats.iter().find(|m| m.id == id)).and_then(|m| m.crop);
                 let splat_order: Vec<String> = {
                     let mut v: Vec<(String, f32)> = splat_scene.iter().map(|(id, (_, _, _, c))| {
@@ -6589,7 +6615,7 @@ mod pick_tests {
     use super::*;
     fn scene() -> Scene {
         Scene {
-            splats: Vec::new(),
+            splats: Vec::new(), handles: Vec::new(),
             models: Vec::new(),
             // A strip along X at y = 2, z = 0, and a light housing in front of it (nearer the camera at +Z).
             leds: vec![LedFix { id: "strip".into(), pos: (0..10).flat_map(|i| [i as f32 * 0.1 - 0.5, 2.0, 0.0]).collect() }],
@@ -6648,7 +6674,7 @@ mod model_pick_tests {
     fn a_fixture_on_a_screen_wins_and_the_screen_alone_is_picked() {
         // A 4 × 2 m screen facing +Z at z = 0, an LED strip mounted 2 cm in front of it.
         let screen = Model { id: "scr".into(), kind: ModelKind::Plane { surface: None, w: 4.0, h: 2.0 }, matrix: [1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1., 0., 0., 1., 0., 1.], content: None };
-        let sc = Scene { splats: Vec::new(),
+        let sc = Scene { splats: Vec::new(), handles: Vec::new(),
             models: vec![screen],
             leds: vec![LedFix { id: "strip".into(), pos: (0..10).flat_map(|i| [i as f32 * 0.2 - 1.0, 1.0, 0.02]).collect() }],
             lights: Vec::new(), lines: Vec::new(), look: BeamLook::default(), grid: GridLook::default(), gizmo: None, selected_model: None, quad: false,

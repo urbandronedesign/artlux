@@ -39,6 +39,15 @@ import { usesProjectedUv, usesProjectedOcclusion, DEFAULT_BIAS_M } from './proje
 // compare). Pointer-rate work stays out of React: this is a timer, not state.
 
 const PERIOD_MS = 250;
+/** While a drag is under way (a model's gizmo, a crop handle — LIVE.begin / end), the scene goes out every LIVE_MS:
+ *  the owner asked for realtime feedback in BOTH 3D views while translating / rotating / scaling (2026-12-02) — at 4 Hz
+ *  the engine's window jumped after the drag instead of following it. Idle, it stays at 4 Hz (the scene can be large). */
+const LIVE_MS = 33;
+let liveDrags = 0;
+export const engineLive = {
+  begin() { liveDrags += 1; },
+  end() { liveDrags = Math.max(0, liveDrags - 1); },
+};
 const r4 = (v: number) => Math.round(v * 1e4) / 1e4;
 
 /** One content source as the engine draws it: a surface's live picture (null = a binding the engine cannot
@@ -132,6 +141,16 @@ function buildScene(scene: THREE.Scene, fixtures: Fixture[], beams: EngineBeams)
       }
     });
   });
+  // G1-3d: DRAG HANDLES the editor owns (a crop box's faces — userData.engineHandle {id, r}): where they are, how big,
+  // so a press on one in the engine's window grabs it there (view3dHandle) instead of orbiting.
+  const handles: unknown[] = [];
+  const hv = new THREE.Vector3(), hs = new THREE.Vector3();
+  scene.traverse((o) => {
+    const h = o.userData?.engineHandle as { id: string; r: number } | undefined;
+    if (!h || !o.visible) return;
+    o.getWorldPosition(hv); o.getWorldScale(hs);
+    handles.push({ id: h.id, at: [r4(hv.x), r4(hv.y), r4(hv.z)], r: r4(h.r * Math.max(hs.x, hs.y, hs.z)) });
+  });
   // Projector frustums (ProjectorFrustum, the file-projector markers): world-space segments, colour
   // LINEAR (three keeps material colours in its linear working space; the engine's target is sRGB).
   const lines: number[] = [];
@@ -186,7 +205,7 @@ function buildScene(scene: THREE.Scene, fixtures: Fixture[], beams: EngineBeams)
   // align scale handles — gizmoDelta's scale is read in that frame). The snap is the one for this tool.
   const handleQ = g && (tool === 'scale' || g.space === 'local') ? [g.q.x, g.q.y, g.q.z, g.q.w] : [0, 0, 0, 1];
   const snap = gz?.snap?.on ? (tool === 'rotate' ? gz.snap.rotate : tool === 'scale' ? gz.snap.scale : gz.snap.move) : null;
-  return JSON.stringify({ models, leds, lights, lines, beams: { haze: r4(beams.haze), cones: beams.cones, rendered: beams.rendered, selected: beams.selected, lightGain: r4(beams.lightGain ?? 0), env: !!beams.env, glow: r4(beams.glow ?? 1), projBeams: r4(beams.projBeams ?? 1), ledLights: r4(beams.ledLights ?? 1), upscaling: beams.upscaling ?? 'auto', refineStill: !!beams.refineStill, render: beams.render ?? {}, envMap: beams.envMap ?? null },
+  return JSON.stringify({ models, leds, lights, lines, handles, beams: { haze: r4(beams.haze), cones: beams.cones, rendered: beams.rendered, selected: beams.selected, lightGain: r4(beams.lightGain ?? 0), env: !!beams.env, glow: r4(beams.glow ?? 1), projBeams: r4(beams.projBeams ?? 1), ledLights: r4(beams.ledLights ?? 1), upscaling: beams.upscaling ?? 'auto', refineStill: !!beams.refineStill, render: beams.render ?? {}, envMap: beams.envMap ?? null },
     grid: { visible: beams.grid, labels: beams.gridLabels },
     gizmo: mg ?? (g ? { mode: tool, at: [r4(g.at.x), r4(g.at.y), r4(g.at.z)], q: handleQ.map((x) => Math.round(x * 1e6) / 1e6), snap } : null),
     selectedModel: beams.selectedModel ?? null,
@@ -336,12 +355,15 @@ export const EngineViewLink: React.FC<{ fixtures: Fixture[]; beams: EngineBeams 
   const bm = useRef(beams); bm.current = beams;
   useEffect(() => {
     let last = '';
+    let at = 0;
     const send = () => {
+      at = performance.now();
       const json = buildScene(get().scene, fx.current, bm.current);
       if (json !== last) { last = json; window.artlux?.nativeEngineScene3d?.(json); }
     };
     send();
-    const t = setInterval(send, PERIOD_MS);
+    // Ticks at the live rate; builds at 4 Hz unless a drag is live.
+    const t = setInterval(() => { if (liveDrags > 0 || performance.now() - at >= PERIOD_MS) send(); }, LIVE_MS);
     return () => clearInterval(t);
   }, [get]);
   return null;

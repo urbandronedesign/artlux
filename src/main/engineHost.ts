@@ -608,7 +608,9 @@ function spawnEngine(): void {
       if (!line) continue;
       let m: { type?: string; adapter?: string; version?: string; backend?: string; pid?: number; n?: number; u?: number; d?: number; pps?: number; fps?: number; rev?: number; owns?: boolean; owned?: unknown; why?: string; id?: string | null; add?: boolean; place?: EngineView3dPlace; phase?: string; delta?: number[]; rot?: number[]; scale?: number[]; model?: string | null; x?: number; y?: number; w?: number; h?: number;
         // G1-3c: where a view3dPick click landed.
-        point?: { model?: unknown; world?: unknown[]; scan?: unknown } | null };
+        point?: { model?: unknown; world?: unknown[]; scan?: unknown } | null;
+        // G1-3d: view3dHandle's ray origin.
+        o?: unknown[] };
       try { m = JSON.parse(line); } catch { console.log(`[engine] ${line}`); continue; }
       // The editor's previews of the films the engine draws (enginePreview.ts).
       if (typeof m.type === 'string' && m.type.startsWith('preview') && enginePreview.message(m as Record<string, unknown>)) continue;
@@ -687,6 +689,11 @@ function spawnEngine(): void {
         // D4d-2: Ctrl+Alt+Q in the engine's 3D view window. The EDITOR owns the layout (its four views); relayed, and the
         // window follows the editor back through the view message.
         for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send(IPC.NATIVE_ENGINE_VIEW3D_LAYOUT);
+      } else if (m.type === 'view3dHandle') {
+        // G1-3d: an editor-owned handle dragged in the engine's window — relayed; the editor moves what it moves.
+        const v3 = (a: unknown): [number, number, number] | undefined => Array.isArray(a) && a.length === 3 ? a.map(Number) as [number, number, number] : undefined;
+        const ph = m.phase === 'start' || m.phase === 'move' || m.phase === 'end' ? m.phase : null;
+        if (ph && typeof m.id === 'string') for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send(IPC.NATIVE_ENGINE_VIEW3D_HANDLE, ph, m.id, v3(m.o), v3((m as { d?: unknown }).d));
       } else if (m.type === 'view3dPick') {
         // E4b: a click in the engine's 3D view. The EDITOR owns the selection, so it is only relayed: every
         // window gets it, and the one whose 3D view opened the engine's window applies it.
