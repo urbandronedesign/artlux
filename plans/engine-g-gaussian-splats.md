@@ -1,6 +1,19 @@
 # G — Gaussian splats in the 3D view: import, render, relight, stream (evaluation + plan, for the owner's review)
 
-**Status:** evaluation, 2026-12-02 — **not decided**. The owner's ask: *"include ability to import and render gaussian
+## Decisions (owner, 2026-12-02 — answers to §7)
+
+| Question | Decision |
+|---|---|
+| What gets splatted | **Venues** — big static scans: placement and LOD streaming first |
+| Relighting | **House-lights mix** (§4.3) first; AI delighting stays a later decision |
+| The editor's view | **A real splat renderer** in the editor (G7: WebGPU, the true look, ~1M budget) |
+| Streaming | **All three:** huge scans from disk (G3), **open from a URL / cloud (G9)**, **4D volumetric video (G10)** |
+| Capture sources | **Pro scanners (XGRIDS LCC / LCC2) and SuperSplat / web** (compressed `.ply`, `.sog`, Streamed SOG, Spark `.rad`, glTF `KHR_gaussian_splatting`) — G1's day-one readers; the plain 3DGS `.ply` comes free with them |
+| Shadows without rays | **Raster fallback** — the shadow LOD drawn into the spot atlas on non-RTX machines (G5) |
+
+Still wanted: one real venue capture from the owner as the test asset (G0 uses a public capture until then).
+
+**Status:** decided 2026-12-02 — next is **G0**. The owner's ask: *"include ability to import and render gaussian
 splats inside the 3D view and relight them — start with a plan, I need the latest technology, streaming etc."* Follows
 the T plan ([engine-t-transmission.md](engine-t-transmission.md), done). Branch `feat/e0-engine`. The engine part is
 Windows only (the engine is); §7 asks what the editor's own 3D view (the only one on macOS) should do.
@@ -190,7 +203,7 @@ Rendered. Picking: the picked-depth buffer read back at the click. If the owner 
 | Step | What | Proof (test + guard + docs, each step) | Size |
 |---|---|---|---|
 | **G0 spike** | engine reads a `.ply`, GPU radix sort + unlit quads in the forward pass; measure sort/draw at 1080p/4K with 1M / 3M / 6M splats on the 5090; licences of test captures; Brush's sort read | numbers in this plan; decides budget defaults | 3–4 d |
-| **G1 import + placement** | `kind:'splat'`, assets category, readers (ply, compressed ply, spz, splat, sog, KHR glb, rad), `--splat-build` cache (flat chunks, no LOD yet), level-to-floor, crop, scale, 3-point align; editor point preview | `test:splat-import` (every format → same splat count/bbox; a project round-trip through collect); guard: the path visitor knows `splats`; guide: "Bringing in a scanned venue" | 1.5 wk |
+| **G1 import + placement** | `kind:'splat'`, assets category, readers (XGRIDS LCC/LCC2, ply, compressed ply, sog, KHR glb, rad; spz, splat), `--splat-build` cache (flat chunks, no LOD yet), level-to-floor, crop, scale, 3-point align; editor point preview | `test:splat-import` (every format → same splat count/bbox; a project round-trip through collect); guard: the path visitor knows `splats`; guide: "Bringing in a scanned venue" | 1.5 wk |
 | **G2 draw "Captured"** | §4.4 steps 1–3 back-to-front into HDR, depth-composed with meshes, haze over it, SMAA / DLSS / motion; Shaded look; the `engineView` hand-off | `test:engine-splats` (a known capture: pixels vs a reference still; a mesh in front occludes; haze reaches the splat depth); guard: the splat pass sits after the opaque G-buffer | 1.5 wk |
 | **G3 LOD + streaming** | the tree build, the page pool, the cut and loader threads, budget + memory settings, coarse-first | a 30M-splat capture opens in < 1 s to a first frame, holds 60 fps at 4K within the budget; pool never exceeds its size; guide: the two settings | 1.5 wk |
 | **G4 relight** | front-to-back splat layer, normals, albedo estimate, depth consolidation, fringe, the three looks + house/exposure in the inspector | a capture at house 0 under one wash: lit pool where the head points, black elsewhere; house 1 = Captured (|Δ| small); a gobo is sharp on a captured wall; guide: "Lighting a scanned venue" | 2 wk |
@@ -198,8 +211,10 @@ Rendered. Picking: the picked-depth buffer read back at the click. If the owner 
 | **G6 rays** | proxy hits shaded in reflections, bounce, glass, screens' light, photo mode | a mirror floor reflects the capture; photo mode converges with splats | 1 wk |
 | **G7 editor** | the WebGPU splat renderer (or the points preview, §7 Q3), picking, gizmo | the editor and engine frame the same capture at the same place (pixel-centroid check) | 1.5–2 wk |
 | **G8 measured** | 4K cost table (sort, pass, consolidation, fringe, shadows), defaults set from it, guide's limits section | numbers in this plan | 2–3 d |
+| **G9 URL streaming** (decided) | the pager's reader over HTTP range requests: our cache served from a URL, plus Streamed SOG, Spark `.rad`, 3D Tiles splats read remotely; a disk cache of fetched chunks; offline = what is cached | a capture opens from a local test server with throttled bandwidth, coarse first, never stalls a frame | 1–1.5 wk |
+| **G10 4D splats** (decided) | a **4D splat clip kind** on the timeline: per-frame (or keyframe + delta) splat sets streamed through the same pool on the timeline clock; format chosen in a G10-0 survey (PackUV / GS4 / a vendor export) since no standard exists | a 4D clip scrubs frame-exact and plays at its rate beside a video clip | 3–5 wk |
 
-**Order:** G0 → G1 → G2 → G3 → G4 → G5 → G6 → G7 → G8 (G7 can run beside G4–G6). G1–G3 alone (~1 month) are already a
+**Order:** G0 → G1 → G2 → G3 → G4 → G5 → G6 → G7 → G8 → G9 → G10 (G7 can run beside G4–G6). G1–G3 alone (~1 month) are already a
 usable feature: a real venue, any size, as captured, with our beams and haze in it.
 
 ## 6. Later, separate decisions
