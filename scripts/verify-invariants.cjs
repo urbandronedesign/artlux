@@ -10396,6 +10396,35 @@ check(
 );
 
 check(
+  'a scan’s cache holds its level-of-detail tree, root first, its leaves the capture itself (G3-1)',
+  'G3-1 (plans/engine-g-gaussian-splats.md, "G3 — the steps"): `--splat-build` writes a LOD TREE (splatlod.rs) into the ' +
+  'cache’s gpu / sh sections — inner nodes (the children MERGED: a voxel grid sized to fit a page, each voxel ' +
+  'moment-matched, coverage-kept opacity) breadth-first from the root, then the leaves (the capture’s own splats, ≤ a ' +
+  'page each) contiguous from `lod.leafSplat`. Two ways to break it silently: a reader that takes the whole gpu ' +
+  'section draws every level on top of each other (the scan drawn 1.3× over, merged blobs over the detail), and a ' +
+  'cache layout change without a CACHE_VERSION bump in main leaves every operator’s old cache read with the new rules. ' +
+  'cargo test splatlod (every splat in exactly one leaf; children inside their parent; a merge keeps centre, spread ' +
+  'and coverage; each splat keeps its own SH through the reorder).',
+  () => {
+    const problems = [];
+    const S = read('engine/artlux-engine/src/splat.rs');
+    const IO = read('engine/artlux-engine/src/splatio.rs');
+    const L = read('engine/artlux-engine/src/splatlod.rs');
+    const M = read('src/main/splatCache.ts');
+    if (!/let tree = crate::splatlod::build\(s\);/.test(IO) || !/"lod": lod/.test(IO)) problems.push('write_cache no longer writes the LOD tree');
+    // Both runtime readers take the leaves (until G3-2's cut reads the tree): read_packed and read_packed_sh.
+    const leafReads = (S.match(/crate::splatio::leaf_splat\(&meta\)/g) || []).length;
+    if (leafReads < 2) problems.push(`the cache readers no longer start at the leaves (${leafReads} of 2 use leaf_splat)`);
+    if (!/let shd = crate::splatio::sh_dim\(deg\) \* 3;[\s\S]{0,200}b\.get\(leaf \* shd\.\.\)/.test(S)) problems.push('read_packed_sh no longer starts the SH at the leaves (each splat would get another’s colour)');
+    if (!/pub const PAGE: usize = 65_536;/.test(L)) problems.push('the tree’s page is no longer 65 536 splats');
+    if (!/let target = PAGE\.min\(all\.len\(\)\.div_ceil\(4\)\)\.max\(1\);/.test(L)) problems.push('an inner node is no longer ≤ a page and ≥ 4× fewer than its children');
+    if (!/q\.pop_front\(\)/.test(L) || !/let all: Vec<&Built> = inner\.iter\(\)\.chain\(leaves\.iter\(\)\)/.test(L)) problems.push('the tree is no longer stored root first (inner nodes breadth-first, then the leaves)');
+    if (!/const CACHE_VERSION = 'alsplat2';/.test(M)) problems.push('main’s CACHE_VERSION is not alsplat2 — old caches (no tree) would be kept');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
   'with rays every lit head is shadowed by a shadow ray, through casters only — no 64-tile cap (R1-3)',
   'R1-3 (plans/engine-r-pathtracing-dlss.md): on a ray-tracing device spot_shadow traces a ray from the surface (or the ' +
   'haze cell) to the head, for EVERY spot — the atlas held 64 (test:engine-many-shadows --grid 10x10: 64 of 100 with it, ' +

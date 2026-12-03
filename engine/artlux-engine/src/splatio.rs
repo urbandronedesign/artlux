@@ -32,7 +32,9 @@
 //! the editor's view. The JSON carries the count, SH degree, bounds, the source's size and modified time (a changed
 //! source rebuilds), and the format read.
 
-use crate::splat::{pack, Splats};
+use crate::splat::Splats;
+#[cfg(test)]
+use crate::splat::pack;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
@@ -785,9 +787,12 @@ pub const PREVIEW_MAX: usize = 300_000;
 /// `s` written as a `.alsplat` at `out`; `extra` goes into its JSON. Returns the JSON.
 pub fn write_cache(out: &Path, s: &Splats, extra: serde_json::Value) -> Result<serde_json::Value, String> {
     let n = s.len();
-    let gpu = pack(s);
     let dim = sh_dim(s.sh_degree);
-    let sh: Vec<u8> = s.sh.iter().map(|&x| (x * 128.0 + 128.0).round().clamp(0.0, 255.0) as u8).collect();
+    // G3-1: the gpu and sh sections hold the LOD TREE's nodes, root first (splatlod.rs) — the capture's own splats are
+    // its leaves, contiguous from `lod.leafSplat`; the coarser levels before them.
+    let tree = crate::splatlod::build(s);
+    let lod = crate::splatlod::to_json(&tree);
+    let crate::splatlod::Lod { gpu, sh, .. } = tree;
     // The preview: every k-th splat, the faint ones skipped where there are enough others.
     let step = n.div_ceil(PREVIEW_MAX).max(1);
     let mut prev = Vec::with_capacity(n.min(PREVIEW_MAX) * 16);
@@ -800,7 +805,7 @@ pub fn write_cache(out: &Path, s: &Splats, extra: serde_json::Value) -> Result<s
     }
     let (mut lo, mut hi) = ([f32::MAX; 3], [f32::MIN; 3]);
     for p in &s.pos { for k in 0..3 { lo[k] = lo[k].min(p[k]); hi[k] = hi[k].max(p[k]); } }
-    let mut meta = serde_json::json!({ "count": n, "shDegree": s.sh_degree, "shDim": dim, "bbox": [lo, hi], "preview": m });
+    let mut meta = serde_json::json!({ "count": n, "shDegree": s.sh_degree, "shDim": dim, "bbox": [lo, hi], "preview": m, "lod": lod });
     if let (Some(o), Some(e)) = (meta.as_object_mut(), extra.as_object()) { for (k, v) in e { o.insert(k.clone(), v.clone()); } }
     // Offsets are relative to the body (after the padded JSON), so the JSON's own length does not move them.
     meta["sections"] = serde_json::json!({ "gpu": [0, gpu.len()], "sh": [gpu.len(), sh.len()], "preview": [gpu.len() + sh.len(), prev.len()] });
@@ -829,6 +834,8 @@ pub fn read_cache(path: &Path) -> Result<(serde_json::Value, Vec<u8>), String> {
     let meta: serde_json::Value = serde_json::from_slice(&b[12..12 + jl]).map_err(|e| format!("alsplat json: {e}"))?;
     Ok((meta, b[12 + jl..].to_vec()))
 }
+/// G3-1: where a cache's FULL-DETAIL splats start (its tree's leaves, in splats) — 0 for a cache without a tree.
+pub fn leaf_splat(meta: &serde_json::Value) -> usize { meta["lod"]["leafSplat"].as_u64().unwrap_or(0) as usize }
 /// A section of a cache's body.
 pub fn section<'a>(meta: &serde_json::Value, body: &'a [u8], name: &str) -> Option<&'a [u8]> {
     let s = meta["sections"][name].as_array()?;

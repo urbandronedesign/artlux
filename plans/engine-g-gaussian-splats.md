@@ -443,6 +443,37 @@ usable feature: a real venue, any size, as captured, with our beams and haze in 
 > open on the box, holding the ports and the foreground — environmental, to re-run on a quiet box.
 > **Next: G3** — LOD + streaming (the tree build, the page pool, the cut).
 
+> **G3 — the steps (2026-12-03, as built; the plan's §4.2 made concrete).** Four commits, each with its proof:
+> - **G3-1 the tree in the cache.** `--splat-build` writes a LOD tree (`splatlod.rs`): the capture split 8-ways by
+>   median cuts (each part cut only while it holds more than a PAGE, 65 536 splats) down to leaves of at most a page;
+>   every inner node is its children MERGED into at most a page (and ≥ 4× fewer) — a voxel grid sized to fit, each voxel's
+>   splats moment-matched into one Gaussian (weight = opacity × area, area from the covariance's second invariant; the
+>   merged opacity = Σ αA ⁄ A, so coverage is kept). Nodes are stored root first (a coarse frame is one read), inner nodes
+>   then leaves, each node a page or less; its record: start, count, children, bounds, its voxel size (the cut's error).
+>   The cache version moves to `alsplat2` (old caches rebuild). The runtime still draws the leaves only — nothing on screen
+>   changes yet. Proof: unit tests (every splat in exactly one leaf, children inside their parent's bounds, a merge keeps
+>   the mass's centre and spread, counts ≤ a page), build time and size on the truck and the atelier.
+> - ✅ **G3-1 done (2026-12-03).** `splatlod.rs` as above; `write_cache` stores the tree (`lod`: page, leafNode, leafSplat,
+>   total, per node start / count / voxel size / bounds / children); `read_packed(_sh)` take the leaves (both sections from
+>   `leafSplat`); main's CACHE_VERSION → `alsplat2`. **Measured** (`--splat-build`, RTX box, 32 threads): the owner's truck
+>   1.0M → 25 nodes (9 inner), the tree 1.31× the capture, read 0.38 s + tree 0.92 s; the atelier 8.6M → 329 nodes (73
+>   inner), 1.32×, read 3.3 s + tree 4.9 s, the cache 1.06 GB; the root 62k / 65k splats (voxels 36 / 20 cm).
+>   `--splat-bench <cache> --level k` draws the cut at depth k from the same camera: the truck at level 1 (250k, 4× merged)
+>   is only a little softer than the capture close up; the root close up is blobs, as it should be (the cut takes it only
+>   where it is small) — no holes, the coverage kept. Proof: cargo test splatlod (5: every splat in one leaf, bounds, a
+>   merge's centre / spread / coverage, each splat's SH kept through the reorder via the real cache, a level covers the
+>   capture once); verify:invariants G3-1; test:engine-splats (everything but the posted-click pair) through the new cache.
+> - **G3-2 the cut.** The whole tree on the GPU; per view, a CPU cut each frame: from the root, the node whose voxel
+>   looks biggest on screen is replaced by its children until every node is under ~1 px or the BUDGET is reached;
+>   off-screen nodes stay coarse. The projection reads a segment table (the cut's nodes) instead of 0..n; the sort runs
+>   over min(budget, total). The four views: one cut per pane, a flat pane's kept order keyed by its cut too.
+> - **G3-3 streaming.** A fixed GPU PAGE POOL (the "Splat memory" setting); a loader thread reads nodes from the cache on
+>   demand (coarse first — the root at open), LRU eviction of pages no cut uses; a parent stays drawn until all its
+>   children are in. Picking reads the leaves the ray crosses from the file, not a whole CPU copy.
+> - **G3-4 settings, the 30M proof, measured.** Rendering ▸ Splat budget + Splat memory (project-saved with the other
+>   Rendering settings); a 30M-splat synthetic venue opens to a first frame in < 1 s and holds 60 fps at 4K; the pool never
+>   exceeds its size; the guide's two settings.
+
 ## 6. Later, separate decisions
 
 - **Network streaming:** the cache's chunks fetched by HTTP range from a URL (Spark `.rad`, Streamed SOG, 3D Tiles

@@ -20,7 +20,7 @@ import { SPLAT_EXTS } from './splatFiles';
 export { SPLAT_EXTS };
 
 /** Bump when the engine's cache layout changes (splatio.rs CACHE_MAGIC / sections): old caches are then rebuilt. */
-const CACHE_VERSION = 'alsplat1';
+const CACHE_VERSION = 'alsplat2';   // G3-1: the gpu / sh sections hold the LOD tree (leaves from lod.leafSplat)
 const KEEP = 12;
 const dir = () => join(app.getPath('userData'), 'splat-cache');
 

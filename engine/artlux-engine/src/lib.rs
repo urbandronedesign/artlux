@@ -76,6 +76,8 @@ pub mod rt;
 pub mod splat;
 // G1: every splat format read into one form in ArtLux axes; the .alsplat cache the 3D view loads.
 pub mod splatio;
+// G3-1: a capture's level-of-detail tree, built into its cache (plans/engine-g-gaussian-splats.md).
+pub mod splatlod;
 pub mod motion;
 #[cfg(windows)]
 pub mod dlss;

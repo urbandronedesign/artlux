@@ -67,7 +67,9 @@ pub fn read(path: &str) -> Result<Splats, String> { crate::splatio::read_any(pat
 pub fn read_packed(path: &str) -> Result<Vec<u8>, String> {
     if path.to_ascii_lowercase().ends_with(".alsplat") {
         let (meta, body) = crate::splatio::read_cache(std::path::Path::new(path))?;
-        return crate::splatio::section(&meta, &body, "gpu").map(<[u8]>::to_vec).ok_or(format!("{path}: no gpu section"));
+        // G3-1: the full-detail level (the tree's leaves).
+        let at = crate::splatio::leaf_splat(&meta) * SPLAT_BYTES as usize;
+        return crate::splatio::section(&meta, &body, "gpu").and_then(|g| g.get(at..)).map(<[u8]>::to_vec).ok_or(format!("{path}: no gpu section"));
     }
     Ok(pack(&read(path)?))
 }
@@ -98,14 +100,36 @@ impl ShGpu {
 pub fn read_packed_sh(path: &str) -> Result<(Vec<u8>, ShGpu), String> {
     if path.to_ascii_lowercase().ends_with(".alsplat") {
         let (meta, body) = crate::splatio::read_cache(std::path::Path::new(path))?;
-        let gpu = crate::splatio::section(&meta, &body, "gpu").map(<[u8]>::to_vec).ok_or(format!("{path}: no gpu section"))?;
+        // G3-1: the full-detail level — the tree's leaves, from `leafSplat` in both sections (G3-2 draws the whole tree).
+        let leaf = crate::splatio::leaf_splat(&meta);
+        let gpu = crate::splatio::section(&meta, &body, "gpu").and_then(|g| g.get(leaf * SPLAT_BYTES as usize..)).map(<[u8]>::to_vec).ok_or(format!("{path}: no gpu section"))?;
         let n = gpu.len() / SPLAT_BYTES as usize;
         let deg = meta["shDegree"].as_u64().unwrap_or(0) as u8;
-        let sh = crate::splatio::section(&meta, &body, "sh").map_or_else(ShGpu::default, |b| ShGpu::from_u8(deg, n, b));
+        let shd = crate::splatio::sh_dim(deg) * 3;
+        let sh = crate::splatio::section(&meta, &body, "sh").and_then(|b| b.get(leaf * shd..)).map_or_else(ShGpu::default, |b| ShGpu::from_u8(deg, n, b));
         return Ok((gpu, sh));
     }
     let s = read(path)?;
     Ok((pack(&s), ShGpu::of(&s)))
+}
+
+/// G3-1: a cache's splats at tree depth `level` (splatlod::level; None = the leaves, the capture itself) with their SH.
+pub fn cache_level(path: &str, level: Option<usize>) -> Result<(Vec<u8>, ShGpu), String> {
+    let Some(k) = level else { return read_packed_sh(path) };
+    let (meta, body) = crate::splatio::read_cache(std::path::Path::new(path))?;
+    let nodes = crate::splatlod::nodes_of(&meta["lod"]).ok_or(format!("{path}: no LOD tree"))?;
+    let (gpu, shs) = (crate::splatio::section(&meta, &body, "gpu").ok_or("no gpu section")?, crate::splatio::section(&meta, &body, "sh").unwrap_or(&[]));
+    let deg = meta["shDegree"].as_u64().unwrap_or(0) as u8;
+    let shd = crate::splatio::sh_dim(deg) * 3;
+    let (mut p, mut q) = (Vec::new(), Vec::new());
+    for i in crate::splatlod::level(&nodes, k) {
+        let n = &nodes[i as usize];
+        let (a, b) = (n.start as usize, (n.start + n.count) as usize);
+        p.extend_from_slice(&gpu[a * SPLAT_BYTES as usize..b * SPLAT_BYTES as usize]);
+        if shd > 0 { q.extend_from_slice(shs.get(a * shd..b * shd).unwrap_or(&[])); }
+    }
+    let n = p.len() / SPLAT_BYTES as usize;
+    Ok((p, ShGpu::from_u8(deg, n, &q)))
 }
 
 /// antimatter15's `.splat`: per splat position f32×3, scale f32×3 (linear), RGBA u8 (A = opacity), rotation u8×4
@@ -1110,7 +1134,15 @@ pub fn bench_cli(args: &[String]) -> std::process::ExitCode {
     // The GPU's timestamps inside encoders are asked for only when measuring (lib.rs).
     std::env::set_var("ARTLUX_ENGINE_STATS", "1");
     let t0 = std::time::Instant::now();
-    let mut s = if let Some(n) = src.strip_prefix("synth:") { synth(n.parse().unwrap_or(1_000_000)) } else {
+    // G3-1: a CACHE is drawn as it is — `--level k` its tree cut at depth k (splatlod::level), the leaves without it.
+    let mut cached: Option<(Vec<u8>, ShGpu)> = None;
+    let mut s = if let Some(n) = src.strip_prefix("synth:") { synth(n.parse().unwrap_or(1_000_000)) } else if src.to_ascii_lowercase().ends_with(".alsplat") {
+        match cache_level(&src, opt("--level").and_then(|v| v.parse().ok())) {
+            // (The orbit is centred on the LEAVES' positions whatever level is drawn, so levels compare frame for frame.)
+            Ok((p, sh)) => { let leaves = read_packed(&src).unwrap_or_default(); let pos = leaves.chunks_exact(SPLAT_BYTES as usize).map(|c| [0, 1, 2].map(|k| f32::from_le_bytes(c[k * 4..k * 4 + 4].try_into().unwrap()))).collect(); cached = Some((p, sh)); Splats { pos, ..Default::default() } }
+            Err(e) => { eprintln!("{e}"); return ExitCode::from(2); }
+        }
+    } else {
         match read(&src) { Ok(s) => s, Err(e) => { eprintln!("{e}"); return ExitCode::from(2); } }
     };
     if args.iter().any(|a| a == "--flip") { s.transform([0.0, 1.0, 0.0, 0.0], 1.0, [0.0; 3]); }   // (turns the SH too — G2-4)
@@ -1129,9 +1161,9 @@ pub fn bench_cli(args: &[String]) -> std::process::ExitCode {
     };
     if let Some((r, hh)) = opt("--orbit").and_then(|o| o.split_once(',').and_then(|(a, b)| Some((a.parse().ok()?, b.parse().ok()?)))) { radius = r; height = hh; }
     let t1 = std::time::Instant::now();
-    let packed = pack(&s);
+    let (packed, sh) = cached.unwrap_or_else(|| (pack(&s), ShGpu::of(&s)));
     // G2-4: the capture's SH too (--no-sh: the base colour only — the cost of the bands, before / after).
-    let sh = if args.iter().any(|a| a == "--no-sh") { ShGpu::default() } else { ShGpu::of(&s) };
+    let sh = if args.iter().any(|a| a == "--no-sh") { ShGpu::default() } else { sh };
     let sg = SplatGpu::new(d, &gpu.queue, &packed, &sh, keybits);
     drop(packed); drop(sh);
     let upload_ms = t1.elapsed().as_secs_f64() * 1e3;
@@ -1183,8 +1215,8 @@ pub fn bench_cli(args: &[String]) -> std::process::ExitCode {
         if k >= 10 { vis.push(visible as f64); }
     }
     let vis_avg = vis.iter().sum::<f64>() / vis.len().max(1) as f64;
-    println!("splats {} ({}) read {:.0} ms, pack+upload {:.0} ms, {} × {}, keys {:?}, adapter {}", s.len(), src, read_ms, upload_ms, w, h, keybits, gpu.info.name);
-    println!("visible avg {:.0} ({:.0} %)", vis_avg, 100.0 * vis_avg / s.len().max(1) as f64);
+    println!("splats {} ({}) read {:.0} ms, pack+upload {:.0} ms, {} × {}, keys {:?}, adapter {}", sg.n, src, read_ms, upload_ms, w, h, keybits, gpu.info.name);
+    println!("visible avg {:.0} ({:.0} %)", vis_avg, 100.0 * vis_avg / sg.n.max(1) as f64);
     match &sort_ok { Some(Ok(m)) => println!("sort check OK ({m})"), Some(Err(e)) => println!("sort check FAILED: {e}"), None => {} }
     if timed {
         for (name, v) in [("project", &mut tp), ("sort", &mut ts), ("draw", &mut td), ("total", &mut tt)] {

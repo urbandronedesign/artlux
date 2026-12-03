@@ -657,7 +657,8 @@ against the venue itself rather than a model of it.
   `.lcc2`), SuperSplat and PlayCanvas files (`.ply` — plain or compressed —, `.sog`, or the `meta.json` of an
   unzipped SOG), `.spz`, `.splat`, and a `.glb` / `.gltf` that carries splats. Spark's `.rad` is not read yet.
 - **The first load reads the whole scan once** — about a second per million splats — and a notice says how
-  many it holds. Opening the project again is immediate.
+  many it holds. Opening the project again is immediate. (After some ArtLux updates a scan is read once more, the
+  first time it opens: the update changed how ArtLux keeps it ready.)
 - **Where you see it:** the editor shows the scan as a **cloud of coloured points**, enough to select it and put
   it in place. The **3D view in its own window** draws the scan itself, in **both looks** (Shaded and Rendered)
   and in **all four views** — Top, Front and Right show it flat, as they show the venue.
