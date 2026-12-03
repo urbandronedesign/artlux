@@ -10524,6 +10524,34 @@ check(
 );
 
 check(
+  'a relit scan is lit at its PICKED depth, its soft edges take their neighbours’ light, and its targets fit 32 bytes (G4-2)',
+  'G4-2 (plans/engine-g-gaussian-splats.md): (1) a relit pixel is consolidated at the PICKED depth — a min-blended target ' +
+  'holding the nearest splat at least 30 % opaque there — not the coverage-weighted one: at a near edge over the room ' +
+  'behind, the average is a point in MID-AIR, lit nearer the heads — the owner’s atelier showed a bright white rim round ' +
+  'every edge (a depth-spread test instead flagged whole real surfaces: black patches). (2) The FRINGE (a relit pixel ' +
+  'under half covered) takes the irradiance of its nearest lit scan pixel (lit − emission, ÷ albedo) × its own albedo × ' +
+  'coverage, added when the layer is laid over (0.12 ms at 4K). (3) Five colour targets must stay within the 32 bytes a ' +
+  'sample the device allows (34 failed validation — a black frame): the depth target is two half floats, house one ' +
+  'value a frame, the roughness (Shine) in the picked target’s green — every target’s alpha is its coverage (it weights its own blend). test:engine-splats fringe / fringeoff, shine0 / shine1.',
+  () => {
+    const problems = [];
+    const S = read('engine/artlux-engine/src/splat.rs');
+    const V = read('engine/artlux-engine/src/view3d.rs');
+    if (!/vec4<f32>\(select\(vec2<f32>\(65504\.0\), vec2<f32>\(i\.z, u\.look\.w\), r >= 0\.3\), 0\.0, 0\.0\)\);/.test(S) || !/operation: wgpu::BlendOperation::Min/.test(S)) problems.push('the picked depth is no longer the nearest substantial splat (min-blended)');
+    if (!/vec4<f32>\(\(i\.n \* 0\.5 \+ 0\.5\) \* r, r\)/.test(S)) problems.push('the normal target’s alpha is no longer the coverage (it weights its own blend: the normals would blend wrongly)');
+    if (!/let zp = textureLoad\(zmin, px, 0\)\.r;\s*if \(zp < 60000\.0\) \{ o\.d = ndc_at\(fc\.xy, vec4<f32>\(zp, 1\.0, 0\.0, 0\.0\), 1\.0\); \}/.test(S)) problems.push('a relit pixel is no longer consolidated at its picked depth (bright rims at every edge)');
+    if (!/e \+= max\(textureLoad\(lit, q, 0\)\.rgb - textureLoad\(gb2, q, 0\)\.rgb, vec3<f32>\(0\.0\)\) \/ a0;/.test(S) || !/return vec4<f32>\(\(al\.rgb \/ al\.a\) \* \(e \/ n\) \* al\.a, 0\.0\);/.test(S)) problems.push('the fringe no longer takes its neighbour’s irradiance × its own albedo × coverage');
+    if (!/textureLoad\(fringe, vec2<i32>\(fc\.xy\), 0\)\.rgb, a\);/.test(S)) problems.push('the fringe is no longer added when the layer is laid over');
+    if (!/const DEBUG_FRINGE: bool = false;/.test(S)) problems.push('the fringe debug colour is on');
+    if (!/if \(pz\.n\.w == 1u\) \{\s*let zp = textureLoad\(zmin, px, 0\)\.r;/.test(S) || !/splat_layer\.set_relit_frame\(&gpu\.queue, splat_relit_frame\);/.test(V)) problems.push('a relit frame’s consolidation no longer takes its depth from the picked target (it has no weighted one: four targets, not five — 2 ms)');
+    if (!/pub const ZACC_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rg16Float;/.test(S) || !/pub const ZMIN_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rg16Float;/.test(S)) problems.push('the relit pass’s targets no longer fit 32 bytes a sample (RGBA16F 8 + RG16F 4 + 2 × RGBA8 counted 8 each + RG16F 4)');
+    if (!/splat_layer\.fringe\(d, &mut enc, hdr, &df\.gb\[0\], &df\.gb\[2\]\)/.test(V) || V.indexOf('splat_layer.fringe(d, &mut enc, hdr') < V.indexOf('label: Some("view3d lighting")', V.indexOf('splat_layer.consolidate(&mut pass);'))) problems.push('the fringe no longer runs after the lighting');
+    if (!/Some\(m\) if m\.relit && splat_lit => \[m\.house, m\.exposure \/ ak, 1\.0, 0\.9 - 0\.7 \* m\.shine\]/.test(V)) problems.push('a scan’s Shine no longer sets its roughness');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
   'with rays every lit head is shadowed by a shadow ray, through casters only — no 64-tile cap (R1-3)',
   'R1-3 (plans/engine-r-pathtracing-dlss.md): on a ray-tracing device spot_shadow traces a ray from the surface (or the ' +
   'haze cell) to the head, for EVERY spot — the atlas held 64 (test:engine-many-shadows --grid 10x10: 64 of 100 with it, ' +

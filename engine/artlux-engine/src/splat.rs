@@ -866,19 +866,27 @@ struct FO2 { @location(0) c: vec4<f32>, @location(1) z: vec4<f32> };
 @fragment
 fn fs_splat_d(i: VO) -> FO2 {
   let c = shade(i);
-  return FO2(c, vec4<f32>(i.z * c.a, 0.0, 0.0, c.a));
+  return FO2(c, vec4<f32>(i.z * c.a, c.a, 0.0, 0.0));
 }
 // G4-1: and, for the Rendered look's lighting, two more targets blended the same way — the ALBEDO (linear: the base
 // colour ÷ the capture's albedo scale × the model's exposure, at most 1) and the NORMAL, each premultiplied, so a pixel's
 // albedo and normal are those of what it shows. A scan as captured writes nothing there (alpha 0: the blend keeps them).
-struct FO4 { @location(0) c: vec4<f32>, @location(1) z: vec4<f32>, @location(2) alb: vec4<f32>, @location(3) nrm: vec4<f32> };
+// (G4-2: no coverage-weighted depth here — a relit frame's surfaces sit at the picked depth; four targets, not five:
+// the splat pass is fill-bound, and the fifth cost 2 ms at 4K on the atelier.)
+struct FO4 { @location(0) c: vec4<f32>, @location(1) alb: vec4<f32>, @location(2) nrm: vec4<f32>, @location(3) zmin: vec4<f32> };
 @fragment
 fn fs_splat_r(i: VO) -> FO4 {
   let c = shade(i);
   let r = select(0.0, c.a, u.look.z > 0.5);
-  // (The normal target's 4th channel carries the model's HOUSE, premultiplied: the room fill lights a scan × (1 − house).)
+  // (Each target's ALPHA is the coverage — it weights that target's own "over" blend: anything else there blends the
+  // normals wrongly. The depth target is (Σ z w, Σ w) and the picked one (depth, roughness), two half floats each: five
+  // targets fit the 32 bytes a sample WebGPU allows (an RGBA8 target counts 8) only so.)
   // (8-bit targets — RELIT_FORMAT: the normal as n · ½ + ½, premultiplied; decoded with the albedo target's coverage.)
-  return FO4(c, vec4<f32>(i.z * c.a, 0.0, 0.0, c.a), vec4<f32>(min(lin(i.base) * u.look.y, vec3<f32>(1.0)) * r, r), vec4<f32>((i.n * 0.5 + 0.5) * r, u.look.x * r));
+  // (G4-2: the depth target's free blue channel carries the model's ROUGHNESS, premultiplied by the relit coverage.)
+  // (G4-2: the PICKED depth — a MIN-blended target: the nearest splat that is substantial here (≥ 30 % opaque at this
+  // pixel). A relit pixel is lit at it, not at the coverage-weighted depth: at a near edge over the room behind, that
+  // average is a point in MID-AIR between them — nearer the heads, it lit up as a bright rim round every edge.)
+  return FO4(c, vec4<f32>(min(lin(i.base) * u.look.y, vec3<f32>(1.0)) * r, r), vec4<f32>((i.n * 0.5 + 0.5) * r, r), vec4<f32>(select(vec2<f32>(65504.0), vec2<f32>(i.z, u.look.w), r >= 0.3), 0.0, 0.0));
 }
 "#;
 
@@ -898,18 +906,21 @@ struct Panes { n: vec4<u32>, r: array<vec4<f32>, 4>, p: array<vec4<f32>, 4>, o: 
 // G4-1: a relit scan's albedo and normal (fs_splat_r), premultiplied.
 @group(0) @binding(3) var alb: texture_2d<f32>;
 @group(0) @binding(4) var nrm: texture_2d<f32>;
+// G4-2: the relit FRINGE (FRINGE_WGSL) — the light of a relit scan's soft edges and wisps, premultiplied, added over.
+@group(0) @binding(5) var fringe: texture_2d<f32>;
+// G4-2: the picked depth (fs_splat_r's 5th target): the nearest substantial splat at the pixel.
+@group(0) @binding(6) var zmin: texture_2d<f32>;
 // Where the consolidation hands the pixel to the LIGHTING: the scan covers half of it, most of that relit.
 fn relit_at(px: vec2<i32>, a: f32) -> bool { return a >= 0.5 && textureLoad(alb, px, 0).a > 0.5 * a; }
-// The roughness a relit scan's surface is lit with (matte; G4 — per model later), written as 2 + it in GB1.w (the SCAN
-// marker the AO skips; the lighting reads it back — view3d.rs gb_rough).
-const SCAN_ROUGH: f32 = 0.8;
+// A relit scan's roughness (G4-2: its model's, from Shine — the depth target's blue channel) is written as 2 + it in
+// GB1.w (the SCAN marker the AO skips; the lighting reads it back — view3d.rs gb_rough).
 // The pixel's blended normal (stored n · ½ + ½ premultiplied: Σ (n/2 + 1/2) w = Σ n w / 2 + coverage / 2).
 fn scan_normal(px: vec2<i32>) -> vec3<f32> { let c = textureLoad(alb, px, 0).a; return 2.0 * textureLoad(nrm, px, 0).xyz - vec3<f32>(c); }
 // The NDC depth of the scan's coverage-weighted depth at a pixel, through the projection of the pane it lies in.
 fn ndc_at(fc: vec2<f32>, za: vec4<f32>, near: f32) -> f32 {
   var k = 0u;
   for (var i = 1u; i < pz.n.x; i++) { let r = pz.r[i]; if (all(fc >= r.xy) && all(fc < r.xy + r.zw)) { k = i; } }
-  let z = max((za.r / max(za.a, 1e-6) + pz.o[k].x) * near, 0.05);
+  let z = max((za.r / max(za.g, 1e-6) + pz.o[k].x) * near, 0.05);
   let p = pz.p[k];
   return clamp((p.x * -z + p.y) / (p.z * -z + p.w), 0.0, 1.0);
 }
@@ -926,7 +937,7 @@ fn lin(c: vec3<f32>) -> vec3<f32> {
   // G4-1: a pixel the consolidation gave to the lighting is lit already (its captured × house is its emission there).
   if (relit_at(vec2<i32>(fc.xy), l.a)) { discard; }
   let a = min(l.a, 1.0);
-  return vec4<f32>(lin(max(l.rgb / l.a, vec3<f32>(0.0))) * a, a);
+  return vec4<f32>(lin(max(l.rgb / l.a, vec3<f32>(0.0))) * a + textureLoad(fringe, vec2<i32>(fc.xy), 0).rgb, a);
 }
 // G2-2 — DEPTH CONSOLIDATION: where the scan covers at least half a pixel, its depth (coverage-weighted, so the surface
 // the colour came from — a floater in front weighs what it shows) becomes the frame's: the haze then marches to the scan,
@@ -946,11 +957,26 @@ struct CO { @builtin(frag_depth) d: f32, @location(0) n: vec4<f32> };
   let a = textureLoad(layer, px, 0).a;
   if (a < 0.5) { discard; }
   var o: CO;
-  o.d = ndc_at(fc.xy, textureLoad(zacc, px, 0), 1.0);
+  // (pz.n.w = 1: a RELIT frame — the splat pass wrote the picked depth, not the coverage-weighted one: every pixel's
+  // depth is its nearest substantial splat's; a pixel with none is not made solid.)
+  if (pz.n.w == 1u) {
+    let zp = textureLoad(zmin, px, 0).r;
+    if (zp >= 60000.0) { discard; }
+    o.d = ndc_at(fc.xy, vec4<f32>(zp, 1.0, 0.0, 0.0), 1.0);
+  } else {
+    o.d = ndc_at(fc.xy, textureLoad(zacc, px, 0), 1.0);
+  }
   o.n = vec4<f32>(0.0, 0.0, 0.0, 3.0);
   if (relit_at(px, a)) {
+    // A relit surface sits at its PICKED depth (the lighting places it there) — where one splat was substantial.
+    let zp = textureLoad(zmin, px, 0).r;
+    if (zp < 60000.0) { o.d = ndc_at(fc.xy, vec4<f32>(zp, 1.0, 0.0, 0.0), 1.0); }
     let nr = scan_normal(px);
-    o.n = vec4<f32>(select(vec3<f32>(0.0, 1.0, 0.0), normalize(nr), dot(nr, nr) > 1e-12), 2.0 + SCAN_ROUGH);
+    // G4-2: the roughness its models were given (Shine on the card), coverage-weighted.
+    // (The nearest substantial splat's roughness — its model's Shine — from the picked target's green.)
+    let zr = textureLoad(zmin, px, 0).g;
+    let rough = select(0.8, clamp(zr, 0.05, 1.0), zr < 60000.0);
+    o.n = vec4<f32>(select(vec3<f32>(0.0, 1.0, 0.0), normalize(nr), dot(nr, nr) > 1e-12), 2.0 + rough);
   }
   return o;
 }
@@ -960,7 +986,8 @@ struct CR { @location(0) g0: vec4<f32>, @location(1) g2: vec4<f32>, @location(2)
   let l = textureLoad(layer, px, 0);
   if (!relit_at(px, l.a)) { discard; }
   let al = textureLoad(alb, px, 0);
-  let house = clamp(textureLoad(nrm, px, 0).w / al.a, 0.0, 1.0);
+  // (House: the frame's relit scans' — one value, set_house; per pixel it took a target the 32-byte limit has no room for.)
+  let house = clamp(bitcast<f32>(pz.n.z), 0.0, 1.0);
   // (pz.n.y = 1, ARTLUX_VIEW3D_SPLAT_NORMALS=1: the normal shown as colour, unlit — the debug view of what the lighting gets.)
   if (pz.n.y == 1u) {
     let nr = normalize(scan_normal(px) + vec3<f32>(1e-9));
@@ -995,6 +1022,50 @@ struct CR { @location(0) g0: vec4<f32>, @location(1) g2: vec4<f32>, @location(2)
 }
 "#;
 
+// G4-2 — THE RELIT FRINGE: a pixel a relit scan covers less than half of (its soft edges, thin wisps) is not a surface
+// the lighting saw. It takes the light of the nearest pixel that is (a ring at a time, out to FRINGE_R pixels): that
+// pixel's IRRADIANCE — its lit colour less its emission (captured × house), ÷ its albedo — times this pixel's own albedo,
+// × the relit coverage here. Without it a blacked-out scan's edges stayed at captured × house: dark outlines round
+// everything the rig lit.
+const FRINGE_WGSL: &str = r#"
+@group(0) @binding(0) var layer: texture_2d<f32>;
+@group(0) @binding(1) var alb: texture_2d<f32>;
+@group(0) @binding(2) var lit: texture_2d<f32>;
+@group(0) @binding(3) var gb0: texture_2d<f32>;
+@group(0) @binding(4) var gb2: texture_2d<f32>;
+@group(0) @binding(5) var zacc: texture_2d<f32>;
+const FRINGE_R: i32 = 4;
+const DEBUG_FRINGE: bool = false;
+fn relit_at(px: vec2<i32>, a: f32) -> bool { return a >= 0.5 && textureLoad(alb, px, 0).a > 0.5 * a; }
+@vertex fn vs_full(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
+  let p = vec2<f32>(f32((i << 1u) & 2u), f32(i & 2u));
+  return vec4<f32>(p * 2.0 - 1.0, 0.0, 1.0);
+}
+@fragment fn fs_fringe(@builtin(position) fc: vec4<f32>) -> @location(0) vec4<f32> {
+  let px = vec2<i32>(fc.xy);
+  let al = textureLoad(alb, px, 0);
+  if (al.a < 1.0 / 255.0 || relit_at(px, textureLoad(layer, px, 0).a)) { discard; }
+  let hi = vec2<i32>(textureDimensions(layer)) - 1;
+  var e = vec3<f32>(0.0);
+  var n = 0.0;
+  for (var r = 1; r <= FRINGE_R && n == 0.0; r++) {
+    for (var dy = -r; dy <= r; dy++) {
+      for (var dx = -r; dx <= r; dx++) {
+        if (max(abs(dx), abs(dy)) != r) { continue; }
+        let q = clamp(px + vec2<i32>(dx, dy), vec2<i32>(0), hi);
+        if (!relit_at(q, textureLoad(layer, q, 0).a)) { continue; }
+        let a0 = max(textureLoad(gb0, q, 0).rgb, vec3<f32>(0.02));
+        e += max(textureLoad(lit, q, 0).rgb - textureLoad(gb2, q, 0).rgb, vec3<f32>(0.0)) / a0;
+        n += 1.0;
+      }
+    }
+  }
+  if (n == 0.0) { discard; }
+  if (DEBUG_FRINGE) { return vec4<f32>(al.rgb / al.a, 0.0) * 2.0 + vec4<f32>(0.0, al.a * 4.0, 0.0, 0.0); }
+  return vec4<f32>((al.rgb / al.a) * (e / n) * al.a, 0.0);
+}
+"#;
+
 // G2-3: the 4× frame's depth to one sample a pixel — the FARTHEST of its samples, so the splats drawn against it reach
 // every pixel a mesh does not cover whole (the over's per-sample test cuts them at the edge).
 const RESOLVE_WGSL: &str = r#"
@@ -1017,6 +1088,10 @@ pub struct SplatLayer { tex: Option<(wgpu::Texture, wgpu::TextureView, wgpu::Bin
     cons: Option<wgpu::RenderPipeline>, cons_r: Option<wgpu::RenderPipeline>, pz: wgpu::Buffer,
     /// G4-1: a relit scan's albedo and normal targets (made with the layer's, same size).
     rel: Option<(wgpu::Texture, wgpu::TextureView, wgpu::Texture, wgpu::TextureView)>,
+    /// G4-2: the relit fringe's target, its pipeline and its bind group layout (FRINGE_WGSL).
+    fr: Option<(wgpu::Texture, wgpu::TextureView)>, fr_pipe: wgpu::RenderPipeline, fr_layout: wgpu::BindGroupLayout,
+    /// G4-2: the picked depth target (ZMIN_FORMAT, min-blended).
+    zm: Option<(wgpu::Texture, wgpu::TextureView)>,
     /// G2-3: the forward (MSAA) frame's — see `with_msaa`.
     ms: Option<LayerMs> }
 /// G2-3: the over and the consolidation into a 4× frame, and the depth resolve the splats are drawn against.
@@ -1031,7 +1106,7 @@ impl SplatLayer {
         let tx = |binding| wgpu::BindGroupLayoutEntry { binding, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: false }, view_dimension: wgpu::TextureViewDimension::D2, multisampled: false }, count: None };
         let layout = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some("splat layer"), entries: &[tx(0), tx(1),
             wgpu::BindGroupLayoutEntry { binding: 2, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Uniform, has_dynamic_offset: false, min_binding_size: None }, count: None },
-            tx(3), tx(4)] });
+            tx(3), tx(4), tx(5), tx(6)] });
         let pz = d.create_buffer(&wgpu::BufferDescriptor { label: Some("splat layer panes"), size: 16 + 3 * 16 * LAYER_PANES as u64, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
         let m = d.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("splat layer"), source: wgpu::ShaderSource::Wgsl(LAYER_WGSL.into()) });
         let pl = d.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: None, bind_group_layouts: &[Some(&layout)], immediate_size: 0 });
@@ -1062,7 +1137,16 @@ impl SplatLayer {
                 targets: &[0, 1, 2].map(|_| Some(wgpu::ColorTargetState { format: gf, write_mask: wgpu::ColorWrites::ALL, blend: None })) }),
             primitive: Default::default(), depth_stencil: None, multisample: Default::default(), multiview_mask: None, cache: None,
         }));
-        SplatLayer { tex: None, layout, pipe, cons, cons_r, pz, rel: None, ms: None }
+        let fr_layout = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some("splat fringe"), entries: &[tx(0), tx(1), tx(2), tx(3), tx(4), tx(5)] });
+        let fm = d.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("splat fringe"), source: wgpu::ShaderSource::Wgsl(FRINGE_WGSL.into()) });
+        let fpl = d.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: None, bind_group_layouts: &[Some(&fr_layout)], immediate_size: 0 });
+        let fr_pipe = d.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("splat fringe"), layout: Some(&fpl),
+            vertex: wgpu::VertexState { module: &fm, entry_point: Some("vs_full"), compilation_options: Default::default(), buffers: &[] },
+            fragment: Some(wgpu::FragmentState { module: &fm, entry_point: Some("fs_fringe"), compilation_options: Default::default(), targets: &[Some(LAYER_FORMAT.into())] }),
+            primitive: Default::default(), depth_stencil: None, multisample: Default::default(), multiview_mask: None, cache: None,
+        });
+        SplatLayer { tex: None, layout, pipe, cons, cons_r, pz, rel: None, fr: None, fr_pipe, fr_layout, zm: None, ms: None }
     }
     /// G2-3: and into a forward frame of `samples` (its HDR colour, its depth): the over tested per sample (`over_ms`), the
     /// consolidation (`consolidate_ms`) and the resolve of its depth the splats are drawn against (`resolve_depth`).
@@ -1158,21 +1242,45 @@ impl SplatLayer {
         if !self.tex.as_ref().is_some_and(|t| t.3 == w && t.4 == h) {
             let mk = |label| d.create_texture(&wgpu::TextureDescriptor { label: Some(label), size: wgpu::Extent3d { width: w.max(1), height: h.max(1), depth_or_array_layers: 1 }, mip_level_count: 1, sample_count: 1,
                 dimension: wgpu::TextureDimension::D2, format: LAYER_FORMAT, usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING, view_formats: &[] });
-            let (tex, ztex) = (mk("splat layer"), mk("splat layer depth"));
+            let ztex = d.create_texture(&wgpu::TextureDescriptor { label: Some("splat layer depth"), size: wgpu::Extent3d { width: w.max(1), height: h.max(1), depth_or_array_layers: 1 }, mip_level_count: 1, sample_count: 1,
+                dimension: wgpu::TextureDimension::D2, format: ZACC_FORMAT, usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING, view_formats: &[] });
+            let tex = mk("splat layer");
             let (view, zview) = (tex.create_view(&Default::default()), ztex.create_view(&Default::default()));
             let mk8 = |label| d.create_texture(&wgpu::TextureDescriptor { label: Some(label), size: wgpu::Extent3d { width: w.max(1), height: h.max(1), depth_or_array_layers: 1 }, mip_level_count: 1, sample_count: 1,
                 dimension: wgpu::TextureDimension::D2, format: RELIT_FORMAT, usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING, view_formats: &[] });
             let (atex, ntex) = (mk8("splat layer albedo"), mk8("splat layer normal"));
             let (aview, nview) = (atex.create_view(&Default::default()), ntex.create_view(&Default::default()));
+            let ftex = mk("splat fringe");
+            let fview = ftex.create_view(&Default::default());
+            let zmtex = d.create_texture(&wgpu::TextureDescriptor { label: Some("splat picked depth"), size: wgpu::Extent3d { width: w.max(1), height: h.max(1), depth_or_array_layers: 1 }, mip_level_count: 1, sample_count: 1,
+                dimension: wgpu::TextureDimension::D2, format: ZMIN_FORMAT, usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING, view_formats: &[] });
+            let zmview = zmtex.create_view(&Default::default());
             let bind = d.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("splat layer"), layout: &self.layout, entries: &[
                 wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&view) }, wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&zview) },
                 wgpu::BindGroupEntry { binding: 2, resource: self.pz.as_entire_binding() },
-                wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::TextureView(&aview) }, wgpu::BindGroupEntry { binding: 4, resource: wgpu::BindingResource::TextureView(&nview) }] });
+                wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::TextureView(&aview) }, wgpu::BindGroupEntry { binding: 4, resource: wgpu::BindingResource::TextureView(&nview) },
+                wgpu::BindGroupEntry { binding: 5, resource: wgpu::BindingResource::TextureView(&fview) },
+                wgpu::BindGroupEntry { binding: 6, resource: wgpu::BindingResource::TextureView(&zmview) }] });
             self.rel = Some((atex, aview, ntex, nview));
+            self.fr = Some((ftex, fview));
+            self.zm = Some((zmtex, zmview));
             self.tex = Some((tex, view, bind, w, h, ztex, zview));
         }
         let t = self.tex.as_ref().unwrap();
         (&t.1, &t.6)
+    }
+    /// G4-2: the relit FRINGE, after the lighting — `lit` the lighting's output, `gb0` / `gb2` the G-buffer's albedo and
+    /// emission. Cleared every frame (a frame with nothing relit adds nothing over).
+    pub fn fringe(&self, d: &wgpu::Device, enc: &mut wgpu::CommandEncoder, lit: &wgpu::TextureView, gb0: &wgpu::TextureView, gb2: &wgpu::TextureView) {
+        let (Some(t), Some(r), Some(f)) = (&self.tex, &self.rel, &self.fr) else { return };
+        fn tv(b: u32, v: &wgpu::TextureView) -> wgpu::BindGroupEntry<'_> { wgpu::BindGroupEntry { binding: b, resource: wgpu::BindingResource::TextureView(v) } }
+        let bind = d.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("splat fringe"), layout: &self.fr_layout, entries: &[tv(0, &t.1), tv(1, &r.1), tv(2, lit), tv(3, gb0), tv(4, gb2), tv(5, &t.6)] });
+        let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor { label: Some("splat fringe"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment { view: &f.1, depth_slice: None, resolve_target: None, ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT), store: wgpu::StoreOp::Store } })],
+            ..Default::default() });
+        pass.set_pipeline(&self.fr_pipe);
+        pass.set_bind_group(0, &bind, &[]);
+        pass.draw(0..3, 0..1);
     }
     /// G4-1: a relit scan's surface into the G-buffer (a pass whose colour targets are GB0, GB2, GB3, loaded; no depth).
     pub fn consolidate_relit(&self, pass: &mut wgpu::RenderPass<'_>) {
@@ -1181,8 +1289,12 @@ impl SplatLayer {
         pass.set_bind_group(0, &t.2, &[]);
         pass.draw(0..3, 0..1);
     }
+    /// G4-2: the frame's relit scans' HOUSE (their largest) — the consolidation's emission and room-fill share.
+    pub fn set_house(&self, q: &wgpu::Queue, house: f32) { q.write_buffer(&self.pz, 8, &house.to_le_bytes()); }
+    /// G4-2: whether this frame's splat pass was the RELIT one (the picked depth, no coverage-weighted depth target).
+    pub fn set_relit_frame(&self, q: &wgpu::Queue, on: bool) { q.write_buffer(&self.pz, 12, &(on as u32).to_le_bytes()); }
     /// G4-1: the relit scan's albedo and normal targets (after `target`) — the deferred splat pass draws into all four.
-    pub fn relit_targets(&self) -> Option<(&wgpu::TextureView, &wgpu::TextureView)> { self.rel.as_ref().map(|r| (&r.1, &r.3)) }
+    pub fn relit_targets(&self) -> Option<(&wgpu::TextureView, &wgpu::TextureView, &wgpu::TextureView)> { self.rel.as_ref().zip(self.zm.as_ref()).map(|(r, z)| (&r.1, &r.3, &z.1)) }
     /// Lay the layer over the frame (in a pass on the HDR target).
     pub fn over(&self, pass: &mut wgpu::RenderPass<'_>) {
         let Some(t) = &self.tex else { return };
@@ -1194,6 +1306,10 @@ impl SplatLayer {
 /// G4-1: a relit scan's albedo and normal targets — 8 bits a channel: the splat pass is FILL-bound, and two more
 /// half-float targets cost 3.5 ms at 4K on the 8.6M atelier (as captured too); 8-bit ones half that.
 pub const RELIT_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
+/// G4-2: the picked depth and its splat's roughness (view metres, 0–1; cleared to 65 504 — none).
+pub const ZMIN_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rg16Float;
+/// G2-2 / G4-2: the coverage-weighted depth — (Σ z w, Σ w), two half floats.
+pub const ZACC_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rg16Float;
 /// The splat layer's format (the splats' draw pipeline targets it).
 pub const LAYER_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 
@@ -1431,7 +1547,9 @@ impl SplatGpu {
         let _ = &self.draw_layout;
         let over = wgpu::BlendComponent { src_factor: wgpu::BlendFactor::One, dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha, operation: wgpu::BlendOperation::Add };
         let target = |format| Some(wgpu::ColorTargetState { format, write_mask: wgpu::ColorWrites::ALL, blend: Some(wgpu::BlendState { color: over, alpha: over }) });
-        let targets = match (with_depth, relit) { (true, true) => vec![target(format), target(LAYER_FORMAT), target(RELIT_FORMAT), target(RELIT_FORMAT)], (true, false) => vec![target(format), target(LAYER_FORMAT)], _ => vec![target(format)] };
+        let min = wgpu::BlendComponent { src_factor: wgpu::BlendFactor::One, dst_factor: wgpu::BlendFactor::One, operation: wgpu::BlendOperation::Min };
+        let zmin = Some(wgpu::ColorTargetState { format: ZMIN_FORMAT, write_mask: wgpu::ColorWrites::RED | wgpu::ColorWrites::GREEN, blend: Some(wgpu::BlendState { color: min, alpha: min }) });
+        let targets = match (with_depth, relit) { (true, true) => vec![target(format), target(RELIT_FORMAT), target(RELIT_FORMAT), zmin], (true, false) => vec![target(format), target(ZACC_FORMAT)], _ => vec![target(format)] };
         d.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("splats"), layout: Some(&self.draw_pl),
             vertex: wgpu::VertexState { module: &self.draw_module, entry_point: Some("vs_splat"), compilation_options: Default::default(), buffers: &[] },

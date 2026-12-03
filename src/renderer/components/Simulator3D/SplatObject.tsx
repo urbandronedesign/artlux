@@ -131,7 +131,7 @@ export const SplatObject: React.FC<Props> = ({ model, selected, mode, onSelect, 
   }, [bytes, cropKey]);
   // G4-1: and its look (relit / captured, house, exposure) — engineView.tsx sends them with it.
   const lk = model.splat;
-  useEffect(() => { group.userData.engineSplatLook = { look: lk?.look ?? SPLAT_LOOK_DEFAULTS.look, house: lk?.house ?? SPLAT_LOOK_DEFAULTS.house, exposure: lk?.exposure ?? SPLAT_LOOK_DEFAULTS.exposure }; }, [group, lk?.look, lk?.house, lk?.exposure]);
+  useEffect(() => { group.userData.engineSplatLook = { look: lk?.look ?? SPLAT_LOOK_DEFAULTS.look, house: lk?.house ?? SPLAT_LOOK_DEFAULTS.house, exposure: lk?.exposure ?? SPLAT_LOOK_DEFAULTS.exposure, shine: lk?.shine ?? SPLAT_LOOK_DEFAULTS.shine }; }, [group, lk?.look, lk?.house, lk?.exposure, lk?.shine]);
   // The engine reads the crop with the cache (engineView.tsx).
   useEffect(() => { group.userData.engineSplatCrop = crop?.on ? { min: crop.min, max: crop.max } : null; }, [group, cropKey, crop]);
   // The crop box, drawn while the scan is selected and cropped (in the scan's own coordinates: a child of the group).

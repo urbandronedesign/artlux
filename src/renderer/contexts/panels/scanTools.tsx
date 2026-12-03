@@ -69,6 +69,7 @@ export const ScanTools: React.FC<{ model: SceneModel }> = ({ model: m }) => {
   const look = m.splat?.look ?? SPLAT_LOOK_DEFAULTS.look;
   const house = m.splat?.house ?? SPLAT_LOOK_DEFAULTS.house;
   const exposure = m.splat?.exposure ?? SPLAT_LOOK_DEFAULTS.exposure;
+  const shine = m.splat?.shine ?? SPLAT_LOOK_DEFAULTS.shine;
   const fitCrop = () => {
     const p = pts();
     if (!p) { loading(); return; }
@@ -216,6 +217,12 @@ export const ScanTools: React.FC<{ model: SceneModel }> = ({ model: m }) => {
             <input type="range" min={0.1} max={4} step={0.05} value={exposure} className="flex-1"
               onPointerDown={() => a.recordHistory()} onChange={(e) => setLook({ exposure: +e.target.value }, false)} />
             <span className="w-8 text-right num">{exposure.toFixed(2)}</span>
+          </label>
+          <label className="flex items-center gap-1.5 text-fg-2" title="How glossy the scan's surfaces are to your rig's light: 0 = matte (walls, carpet), higher for a polished floor or paint that should catch the heads">
+            <span className="w-16">Shine</span>
+            <input type="range" min={0} max={1} step={0.01} value={shine} className="flex-1"
+              onPointerDown={() => a.recordHistory()} onChange={(e) => setLook({ shine: +e.target.value }, false)} />
+            <span className="w-8 text-right num">{Math.round(shine * 100)}%</span>
           </label>
         </>
       )}

@@ -726,11 +726,13 @@ against the venue itself rather than a model of it.
     blackout.
   - **Exposure** — how strongly your rig lights the scan's surfaces: raise it if lit parts look too dark, lower it
     if they glare.
+  - **Shine** — how glossy the scan's surfaces are to your rig: low for walls and carpet, higher for a polished
+    floor or paint that should catch the heads and reflect the room's models and screens. (A polished scan does not
+    reflect itself yet.)
 
   ArtLux guesses each surface's own colour from the capture, as if it was shot in even light. Shadows the capture
-  already had stay in it, and a surface that was in deep shadow when scanned lights up darker than it should. A
-  scan's soft edges and thin wisps keep the captured light rather than the rig's. Shaded and the four views show
-  the scan as captured.
+  already had stay in it, and a surface that was in deep shadow when scanned lights up darker than it should.
+  Shaded and the four views show the scan as captured.
 - **For now a scan does not cast shadows** of its own, and projector calibration does not use it — calibrate on a
   venue model as before.
 - **The project carries it.** Collect Assets copies the scan with the show — the whole folder for an XGRIDS

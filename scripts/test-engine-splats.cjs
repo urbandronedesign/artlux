@@ -244,6 +244,9 @@ function writePlySh(file, splats) {
 const SPLATS_SH = path.join(WORK, 'scene-sh.ply');
 // G3-4: a BIG scan (~400k splats: a dense 6 × 3 m red wall and a floor) — big enough for a budget to bite.
 const SPLATS_BIG = path.join(WORK, 'scene-big.splat');
+// G4-2: a SPARSE floor (small splats 8 cm apart: gaps between them, their soft edges under half a pixel's cover) — a
+// thin part of a real capture, where most of a lit pool is FRINGE.
+const SPLATS_SPARSE = path.join(WORK, 'scene-sparse.splat');
 const VARIANTS = {
   splats: { splat: true, pts: { wall: [-1.0, 1.4, -2], box: [0.8, 1.15, -0.95], green: [0.4, 1.0, -0.5], greenWall: [-0.6, 1.0, -1.5] } },
   none: { splat: false, pts: { wall: [-1.0, 1.4, -2] } },
@@ -293,17 +296,25 @@ const VARIANTS = {
   // SPLAT_TEST_NO_RELIT=1 (ARTLUX_VIEW3D_SPLAT_RELIT=0, every scan as captured) the blackout checks FAIL.
   relit0: { splat: false, scan: { position: at([0, 0, 0]) }, look: { look: 'relit', house: 0 }, render: { envIntensity: 0 }, par: [0.9, 1.5, -0.5], pts: { wall: [-1.0, 1.4, -2], pool: [0.9, 0, -0.5], away: [-1.0, 0, -0.5] } },
   relit1: { splat: false, scan: { position: at([0, 0, 0]) }, look: { look: 'relit', house: 1 }, par: [0.9, 1.5, -0.5], pts: { wall: [-1.0, 1.4, -2], pool: [0.9, 0, -0.5], away: [-1.0, 0, -0.5] } },
+  // G4-2: the wash's pool on the SPARSE floor at house 0 — with the fringe lit (`fringe`) and without (`fringeoff`,
+  // ARTLUX_VIEW3D_SPLAT_FRINGE=0): pixels at the splats' soft edges are brighter with it, none darker.
+  fringe: { splat: false, sparse: true, scan: { position: at([0, 0, 0]) }, look: { look: 'relit', house: 0 }, render: { envIntensity: 0 }, par: [0, 1.5, -1], dimmer: 0.25, cam: { eye: [0, 2.2, 0.2], target: [0, 0, -1] }, noCamCheck: true, pts: { pool: [0, 0, -1] }, patchR: 24 },
+  fringeoff: { splat: false, sparse: true, scan: { position: at([0, 0, 0]) }, look: { look: 'relit', house: 0 }, render: { envIntensity: 0 }, par: [0, 1.5, -1], dimmer: 0.25, cam: { eye: [0, 2.2, 0.2], target: [0, 0, -1] }, noCamCheck: true, env: { ARTLUX_VIEW3D_SPLAT_FRINGE: '0' }, pts: { pool: [0, 0, -1] }, patchR: 24 },
+  // G4-2: SHINE — the same scanned floor at house 1, matte (shine 0: roughness 0.9) and polished (shine 1: 0.2 — it
+  // takes the room's reflections; the scan itself is not in the traced scene until G6, so not the red wall yet).
+  shine0: { splat: false, scan: { position: at([0, 0, 0]) }, look: { look: 'relit', house: 1, shine: 0 }, pts: { floor: [-1.0, 0, -1.75] } },
+  shine1: { splat: false, scan: { position: at([0, 0, 0]) }, look: { look: 'relit', house: 1, shine: 1 }, pts: { floor: [-1.0, 0, -1.75] } },
   captured: { splat: false, scan: { position: at([0, 0, 0]) }, look: { look: 'captured' }, par: [0.9, 1.5, -0.5], pts: { wall: [-1.0, 1.4, -2], pool: [0.9, 0, -0.5], away: [-1.0, 0, -0.5] } },
   // G4-1, for LOOKING (only with SPLAT_TEST_TRUCK=<a real capture>): that capture relit at house 0.15 by two washes, its
   // frame kept (sp-truck.png in the work folder) — no checks.
-  ...(process.env.SPLAT_TEST_TRUCK ? { truck: { splat: false, scanPath: process.env.SPLAT_TEST_TRUCK, scan: { position: at([0, 0, 0]) }, look: { look: 'relit', house: +(process.env.SPLAT_TEST_HOUSE ?? 0.15) },
-    pars: process.env.SPLAT_TEST_PARS ? JSON.parse(process.env.SPLAT_TEST_PARS) : [[-1, 3, 1], [2.5, 3, -1.5]], dimmer: +(process.env.SPLAT_TEST_DIMMER ?? 1), cam: { eye: [5, 1.2, 7], target: [0, -0.4, 0] }, noCamCheck: true, pts: {} } } : {}),
+  ...(process.env.SPLAT_TEST_TRUCK ? { truck: { splat: false, scanPath: process.env.SPLAT_TEST_TRUCK, scan: process.env.SPLAT_TEST_POSE ? JSON.parse(process.env.SPLAT_TEST_POSE) : { position: at([0, 0, 0]) }, look: { look: 'relit', house: +(process.env.SPLAT_TEST_HOUSE ?? 0.15) },
+    ...(process.env.SPLAT_TEST_FRINGE_OFF ? { env: { ARTLUX_VIEW3D_SPLAT_FRINGE: '0' } } : {}), pars: process.env.SPLAT_TEST_PARS ? JSON.parse(process.env.SPLAT_TEST_PARS) : [[-1, 3, 1], [2.5, 3, -1.5]], dimmer: +(process.env.SPLAT_TEST_DIMMER ?? 1), cam: process.env.SPLAT_TEST_CAM ? JSON.parse(process.env.SPLAT_TEST_CAM) : { eye: [5, 1.2, 7], target: [0, -0.4, 0] }, noCamCheck: true, pts: {} } } : {}),
   pickfloor: { splat: false, scan: { position: at([0, 0, 0]), rotation: { x: 20, y: 0, z: 0 } }, pickFloor: [[-0.8, 0, -0.4], [0.9, 0, -0.6], [0.1, 0, -1.6]], pts: { wall: [-1.0, 1.4, -2], foot: [-1.0, 0.4, -2], above: [-1.0, 2.2, -2] } },
 };
 for (const v of Object.values(VARIANTS)) v.models = () => {
   const f = path.join(WORK, 'box-blue.gltf'); const [m, u] = unlit([0.05, 0.1, 0.8]); meshGltf(f, box([0.6, 0.6, 0.1]), m, u);
   return [{ id: 'box', name: 'Box', kind: 'mesh', path: f, position: at([0.6, 1, -1]), rotation: R0, scale: 1, visible: true },
-    ...(v.scan ? [{ id: 'scan', name: 'Scan', kind: 'splat', path: v.scanPath ?? (v.shScan ? SPLATS_SH : v.big ? SPLATS_BIG : SPLATS), origin: 'file', position: v.scan.position, rotation: v.scan.rotation ?? R0, scale: 1, visible: true,
+    ...(v.scan ? [{ id: 'scan', name: 'Scan', kind: 'splat', path: v.scanPath ?? (v.shScan ? SPLATS_SH : v.big ? SPLATS_BIG : v.sparse ? SPLATS_SPARSE : SPLATS), origin: 'file', position: v.scan.position, rotation: v.scan.rotation ?? R0, scale: 1, visible: true,
       ...(v.scan.crop || v.look ? { splat: { ...(v.scan.crop ? { crop: v.scan.crop } : {}), ...(v.look ?? {}) } } : {}) }] : [])];
 };
 
@@ -372,7 +383,8 @@ async function run(tag) {
     // THE EDITOR'S OWN 3D VIEW SHOWS THE SCAN TOO (its preview): the owner looked there and saw nothing — WebGPU drew
     // the first preview's points one pixel wide. The scan is a red wall: the editor's frame must hold a patch of it.
     // BEFORE the engine's window opens: the editor then pauses its own view (dimmed, "The 3D view is in its own window").
-    if (v.scan) {
+    // (Not for a scan that is not the red wall: the sparse grey floor, a real capture.)
+    if (v.scan && !v.sparse && !v.scanPath) {
       await sleep(3000);   // the cache is made and its preview built (main, then the editor)
       const ed = path.join(WORK, `sp-${tag}-editor.png`);
       await page.screenshot({ path: ed });
@@ -488,7 +500,7 @@ ${r}`);
       // G3-3: the cache was STREAMED — a page pool, the root uploaded at open, the rest as the cut asked.
       out.streamed = /LOD tree, \d+ nodes, \d+ splats over \d+ leaves, streamed/.test(L) && /streamed: a pool of \d+ pages/.test(L);
     }
-    for (const [k, p] of Object.entries(v.pts)) out[k] = patch(img, C.eye, C.target, FOV, p, k.startsWith('e') ? 2 : 6);
+    for (const [k, p] of Object.entries(v.pts)) out[k] = patch(img, C.eye, C.target, FOV, p, v.patchR ?? (k.startsWith('e') ? 2 : 6));
     console.log(`   ${tag}: ${Object.entries(out).filter(([k]) => k !== 'cut' && k !== 'tree' && k !== 'streamed').map(([k, c]) => `${k} ${Array.isArray(c) ? fmt(c) : (c * 100).toFixed(2) + ' %'}`).join(', ')}`);
   } catch (e) {
     note(false, `${tag}: the run`, e.message);
@@ -514,6 +526,7 @@ const dom = (c) => { const m = Math.max(...c); if (m < 40) return 'dark'; if (m 
   // G2-4: the SH wall — base purple (0.5, 0.1, 0.5); red gains and blue loses as the eye moves left of the splat (the
   // direction camera → splat has +x), and the reverse from the right.
   writePlySh(SPLATS_SH, patchOf(-1.5, 1.5, 0.2, 1.8, -2, 0.02, [0.5, 0.1, 0.5]).map((x) => ({ ...x, shx: [-0.9, 0, 0.9] })));
+  writeSplat(SPLATS_SPARSE, patchOfFloor(-1.5, 1.5, -2.5, 0, 0, 0.08, [0.6, 0.6, 0.6]).map((x) => ({ ...x, s: [0.01, 0.0005, 0.01], a: 0.9 })));
   writeSplat(SPLATS_BIG, [...patchOfFloor(-3, 3, -2, 0, 0, 0.01, [0.35, 0.35, 0.35]), ...patchOf(-3, 3, 0, 3, -2, 0.008, [0.8, 0.1, 0.1])]);
   const only = (() => { const i = process.argv.indexOf('--only'); return i > 0 ? process.argv[i + 1].split(',') : Object.keys(VARIANTS); })();
   const r = {};
@@ -571,6 +584,18 @@ const dom = (c) => { const m = Math.max(...c); if (m < 40) return 'dark'; if (m 
     note(Math.max(...r0.away) < 60 && Math.max(...r0.wall) < 70, 'RELIT at house 0 the scan away from the light is dark (blackout)', `wall ${fmt(r0.wall)}, away ${fmt(r0.away)}`);
   }
   if (r1 && cp) note(dom(r1.wall) === 'red' && Math.abs(lum(r1.wall) - lum(cp.wall)) < 20 && lum(r1.pool) > lum(r1.away) + 30, 'RELIT at house 1 the wall is as captured, the pool lit on top', `wall ${fmt(r1.wall)} vs ${fmt(cp.wall)}, pool ${fmt(r1.pool)}, away ${fmt(r1.away)}`);
+  const s0 = r.shine0, s1 = r.shine1;
+  if (s0 && s1) note(Math.abs(lum(s1.floor) - lum(s0.floor)) >= 4, 'SHINE reaches the lighting: the polished scanned floor is lit differently from the matte one', `floor ${fmt(s1.floor)} polished, ${fmt(s0.floor)} matte`);
+  const fr = r.fringe, fo = r.fringeoff;
+  if (fr && fo) {
+    // The whole frames compared (the renders are deterministic: the same run twice differs by 0): the fringe only ADDS
+    // light, at the splats' soft edges.
+    const a = read(path.join(WORK, 'sp-fringe.png')), b = read(path.join(WORK, 'sp-fringeoff.png'));
+    let up = 0, down = 0;
+    for (let k = 0; k < a.data.length; k += 4) { const d = (a.data[k] + a.data[k + 1] + a.data[k + 2]) - (b.data[k] + b.data[k + 1] + b.data[k + 2]); if (d > 12) up++; else if (d < -12) down++; }
+    const n = a.width * a.height;
+    note(up / n > 0.005 && down / n < 0.0005, 'a relit scan’s SOFT EDGES take the light too (the fringe): pixels brighter with it, none darker', `${(100 * up / n).toFixed(2)} % brighter, ${(100 * down / n).toFixed(3)} % darker`);
+  }
   const lb = r.lodbig, ls = r.lodsetting;
   if (lb) note(lb.cut > 250000 && dom(lb.wall) === 'red', 'the big scan at the default budget: its cut past 250k, the wall drawn', `cut ${lb.cut}${lb.tree ? ` of ${lb.tree.leaves}` : ''}, wall ${fmt(lb.wall)}`);
   if (ls) note(ls.cut > 0 && ls.cut <= 250000 && dom(ls.wall) === 'red', 'the PROJECT’s Splat budget (0.25 M) holds the cut under 250k, the wall still drawn', `cut ${ls.cut}, wall ${fmt(ls.wall)}`);

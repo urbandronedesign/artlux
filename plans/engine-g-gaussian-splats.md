@@ -556,6 +556,29 @@ usable feature: a real venue, any size, as captured, with our beams and haze in 
 > **Next: G4-2** — the fringe (soft edges and wisps lit too, not just ≥ half-covered pixels), per-model roughness, and a
 > look at the owner's atelier under a rig.
 
+> ✅ **G4-2 done (2026-12-03) — edges, depth, Shine; looked at on the atelier.** (1) **The FRINGE** (`FRINGE_WGSL`, after
+> the lighting): a relit pixel under half covered takes the irradiance of its nearest lit scan pixel (rings out to 4 px:
+> lit − emission, ÷ albedo) × its own albedo × its relit coverage, added when the layer is laid over (0.12 ms at 4K).
+> Measured: the fringe pixels' coverage is mostly the splats' faint tails, so it is a modest change — the owner's truck
+> 2.8 % of pixels > 8 levels brighter, none darker (the renders are deterministic: the same run twice differs by 0).
+> (2) **The PICKED depth** — the atelier under two washes showed a bright white RIM round every near edge: a pixel
+> straddling the near shelving and the room behind was consolidated at the coverage-weighted depth, a point in MID-AIR,
+> lit nearer the heads. A depth-spread test (z² accumulated) flagged whole real surfaces (a capture blends splats over a
+> range of depths everywhere: black patches) — dropped. Now a min-blended target holds the nearest splat ≥ 30 % opaque at
+> the pixel (and its roughness), and a relit frame consolidates there; the rims are gone and the room behind takes the
+> washes with a natural fall-off (it had read flat white — mid-air too). (3) **Shine** on the card (roughness = 0.9 −
+> 0.7 · shine, default 15 % = 0.8). Polished, a scan takes the room's traced reflections — not of itself (scans join the
+> ray-traced scene in G6). (4) **Two bugs found by the tests on the way:** five targets came to 34 bytes a sample (WebGPU
+> counts an RGBA8 target 8) — validation failed, a black frame; and the normal target's ALPHA carried house (G4-1), which
+> weighted that target's own blend — normals blended wrongly below house 1. Now every target's alpha is its coverage, the
+> depth target is two half floats, house one value a frame (the relit scans' largest), and a relit frame drops the
+> coverage-weighted depth target (its consolidation uses the picked one) — a fifth target cost 2 ms. **Cost** (4K, Auto,
+> the 8.6M atelier): as captured 10.2 ms, relit **12.5 ms**. Proof: test:engine-splats `fringe` / `fringeoff` (the sparse
+> floor's pool: 15 % of pixels brighter, 0.02 % darker), `shine0` / `shine1`, the relit and depth checks again; the
+> atelier and truck frames (`SPLAT_TEST_TRUCK`, `SPLAT_TEST_POSE`, `SPLAT_TEST_CAM`). verify:invariants G4-2.
+> **Next: G5** — shadows from the scan (a proxy BLAS of the shadow LOD; the atlas fallback). Leftovers: per-pixel house
+> for two scans at different houses; a scan in Shaded relit; the polished scan reflecting itself (G6).
+
 ## 6. Later, separate decisions
 
 - **Network streaming:** the cache's chunks fetched by HTTP range from a URL (Spark `.rad`, Streamed SOG, 3D Tiles
