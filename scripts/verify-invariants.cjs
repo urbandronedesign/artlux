@@ -10588,7 +10588,8 @@ check(
   'back-to-front ORDER, blended without writing depth (else the far ones vanish behind near quads’ corners). The preview ' +
   'stays in the group with its material hidden — a hidden material is skipped by the renderer, not by the raycaster — so ' +
   'the picks (three-click floor, align) still land; the splat mesh has no raycast (a million quads is not a pick target). ' +
-  'test:engine-splats framed: the engine given the editor’s camera puts the red wall at the same centroid (equal to 3 ' +
+  'The first build never sorted (its trigger started at NaN) — the owner’s truck looked seen from below. ' +
+  'test:engine-splats framed: sorted far to near (the diagnostic’s first / mid / last view depth); the engine given the editor’s camera puts the red wall at the same centroid (equal to 3 ' +
   'decimals) and area (0.165 vs 0.166; the preview alone read 0.153).',
   () => {
     const problems = [];
@@ -10596,7 +10597,8 @@ check(
     const O = read('src/renderer/components/Simulator3D/SplatObject.tsx');
     const M = read('src/main/splatCache.ts');
     if (!/sorted\.element\(instanceIndex\)/.test(D)) problems.push('the splats are no longer drawn through the sorted order (blending out of order)');
-    if (!/for \(let i = n - 1; i >= 0; i--\) order\[--cnt\[key\[i\]\]\] = i;/.test(D)) problems.push('the worker no longer sorts far to near');
+    if (!/key\[i\] = 0xffffffff - u\[0\];/.test(D) || !/order\[--cnt\[key\[t\] >>> 16\]\] = t;/.test(D)) problems.push('the worker no longer sorts far to near on full-precision keys (16-bit buckets over a scan’s kilometre of floaters were 12 cm wide)');
+    if (!/const last = new Float32Array\(4\)\.fill\(Infinity\);/.test(D)) problems.push('the re-sort trigger starts at NaN again (NaN > ε is false: the scan was never sorted)');
     if (!/material\.depthWrite = false;/.test(D) || !/material\.transparent = true;/.test(D)) problems.push('the splat material writes depth or is not blended');
     if (!/mesh\.raycast = \(\) => \{\};/.test(D)) problems.push('the splat mesh is raycast (a million quads per click; picking is the preview’s)');
     if (!/\(points\.material as THREE\.Material\)\.visible = !draw;/.test(O)) problems.push('the preview is removed or shown under the splats (it must stay, hidden, for picking)');

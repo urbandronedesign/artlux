@@ -16,7 +16,7 @@
 //    ellipse's two axes from its eigenvalues and spreads the quad's corners (±2 in σ units) along them.
 //  - The fragment is the Gaussian: α = opacity · exp(−r²); r² > 4 is cut (the quad's corner).
 //  - Blended BACK TO FRONT ("over"), depth-tested against the venue's meshes, writing no depth — the order is a
-//    WORKER's counting sort of the centres' view depth (16-bit keys), re-run when the camera or the scan moves. A
+//    WORKER's radix sort of the centres' view distance (32-bit keys), re-run when the camera or the scan moves. A
 //    sort lags the camera by a frame or two while it orbits; a splat drawn a frame out of order is invisible at this size.
 // The perspective / orthographic Jacobian is chosen from the projection matrix itself, so the four views' flat panes
 // draw it too.
@@ -47,26 +47,33 @@ const LINEAR = (() => { const t = new Float32Array(256); for (let i = 0; i < 256
 
 // THE SORT, IN A WORKER (a Blob URL: one file, no bundler worker plumbing, the same in dev and packaged). It keeps the
 // centres; each request carries the model-view matrix's depth row and gets the order back (transferred, no copy).
-// Counting sort on 16-bit keys over the visible depth range: 1M splats in ~10 ms, off the UI thread.
+// A radix sort of 32-bit keys (the distance's float bits): 1M splats in ~20 ms, off the UI thread.
 const WORKER = `
 let pos = null;
 onmessage = (e) => {
   const d = e.data;
   if (d.pos) { pos = d.pos; return; }
   const n = pos.length / 3, m = d.m;
-  const z = new Float32Array(n);
-  let lo = Infinity, hi = -Infinity;
+  // The key: the DISTANCE in front of the eye as a float's bits (a positive float's bits sort as the float does), so
+  // every depth keeps full precision. (16-bit buckets over the depth RANGE were tried first: a real capture's floaters
+  // span kilometres — the truck's −833 m … +7 340 m — and a bucket was 12 cm wide: near splats unordered.) Far first:
+  // the key inverted. Behind the eye = distance 0 (culled in the shader anyway).
+  const f = new Float32Array(1), u = new Uint32Array(f.buffer);
+  const key = new Uint32Array(n);
   for (let i = 0; i < n; i++) {
-    const v = m[0] * pos[3 * i] + m[1] * pos[3 * i + 1] + m[2] * pos[3 * i + 2] + m[3];
-    z[i] = v; if (v < lo) lo = v; if (v > hi) hi = v;
+    const z = m[0] * pos[3 * i] + m[1] * pos[3 * i + 1] + m[2] * pos[3 * i + 2] + m[3];
+    f[0] = z < 0 ? -z : 0; key[i] = 0xffffffff - u[0];
   }
-  // View-space z is negative in front of the camera: the most negative is the farthest, drawn first.
-  const B = 65536, cnt = new Uint32Array(B), key = new Uint16Array(n);
-  const k = hi > lo ? (B - 1) / (hi - lo) : 0;
-  for (let i = 0; i < n; i++) { const q = ((z[i] - lo) * k) | 0; key[i] = q; cnt[q]++; }
+  // Two passes of a 16-bit LSD radix sort (stable): 1M splats in ~20 ms, off the UI thread.
+  const B = 65536, cnt = new Uint32Array(B);
+  const tmp = new Uint32Array(n), order = new Uint32Array(n);
+  for (let i = 0; i < n; i++) cnt[key[i] & 0xffff]++;
   for (let i = 1; i < B; i++) cnt[i] += cnt[i - 1];
-  const order = new Uint32Array(n);
-  for (let i = n - 1; i >= 0; i--) order[--cnt[key[i]]] = i;
+  for (let i = n - 1; i >= 0; i--) tmp[--cnt[key[i] & 0xffff]] = i;
+  cnt.fill(0);
+  for (let i = 0; i < n; i++) cnt[key[i] >>> 16]++;
+  for (let i = 1; i < B; i++) cnt[i] += cnt[i - 1];
+  for (let i = n - 1; i >= 0; i--) { const t = tmp[i]; order[--cnt[key[t] >>> 16]] = t; }
   postMessage({ order, id: d.id }, [order.buffer]);
 };`;
 
@@ -168,13 +175,21 @@ export function makeSplatDraw(mods: Mods, gpu: Uint8Array): SplatDraw {
   const worker = new Worker(url);
   URL.revokeObjectURL(url);
   worker.postMessage({ pos: centres }, [centres.buffer]);
-  let busy = false, id = 0;
-  const last = new Float32Array(4).fill(NaN);
+  let busy = false, id = 0, sorts = 0;
+  const dbgRow = [0, 0, 0, 0];
+  // Infinity, NOT NaN: the first test below is `d > ε`, and NaN compares false — the first scan shipped with NaN here and
+  // was NEVER sorted (drawn in file order: on the owner's truck the floor painted over the truck, as if seen from below).
+  const last = new Float32Array(4).fill(Infinity);
   const mv = new THREE.Matrix4();
   worker.onmessage = (e: MessageEvent<{ order: Uint32Array; id: number }>) => {
     busy = false;
     (orderAttr.array as Uint32Array).set(e.data.order);
     orderAttr.needsUpdate = true;
+    // DIAGNOSTIC (read-only, like __artluxView3d): sorts applied and the view depth of the first / last splat drawn
+    // (test:engine-splats checks the first is the farthest — a scan drawn unsorted looks like it is seen from below).
+    const w = window as unknown as { __artluxSplatSort?: unknown };
+    const o = e.data.order; const zf = (i: number) => dbgRow[0] * data[i * 16] + dbgRow[1] * data[i * 16 + 1] + dbgRow[2] * data[i * 16 + 2] + dbgRow[3];
+    w.__artluxSplatSort = { sorts: ++sorts, firstZ: zf(o[0]), midZ: zf(o[o.length >> 1]), lastZ: zf(o[o.length - 1]), version: orderAttr.version };
   };
   let alive = true;
   return {
@@ -189,7 +204,7 @@ export function makeSplatDraw(mods: Mods, gpu: Uint8Array): SplatDraw {
       // Re-sorted only when the depth row moved (an orbit, a drag): a still view costs nothing.
       let d = 0; for (let k = 0; k < 4; k++) d += Math.abs(row[k] - last[k]);
       if (!(d > 1e-4)) return;
-      last.set(row);
+      last.set(row); dbgRow.splice(0, 4, ...row);
       busy = true;
       worker.postMessage({ m: row, id: ++id });
     },

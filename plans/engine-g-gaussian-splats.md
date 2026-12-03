@@ -653,6 +653,12 @@ usable feature: a real venue, any size, as captured, with our beams and haze in 
 > "Where you see it". **Not yet:** the Relit look in the editor (§4.6's albedo × three's lights — the editor shows
 > every scan as captured), the SH (view-dependent colour: base colour only), a cut that follows the view (a big venue
 > is evenly coarser at 1M). **Next: G7-2** — Relit in the editor's Rendered look, the SH; then G8.
+> **G7-1 fix (2026-12-03, the owner: "the splat is not very well rendered"):** the first build NEVER SORTED — its
+> re-sort trigger compared against NaN (`NaN > ε` is false), so the splats drew in file order: on the truck the floor
+> painted over it, as if seen from below (the test wall's file order happens to be right, so the pixels passed). And the
+> worker's 16-bit keys over the depth RANGE were 12 cm wide on a real capture (floaters from −833 m to +7 340 m) — now a
+> 32-bit radix sort of the distance's float bits (two 16-bit passes). test:engine-splats `framed` now checks the sort
+> itself (a read-only diagnostic: the first / mid / last splat's view depth); guard G7 holds both.
 
 ## 6. Later, separate decisions
 

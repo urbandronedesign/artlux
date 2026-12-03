@@ -453,10 +453,14 @@ async function run(tag) {
         const st = await page.evaluate(() => {
           const cs = [...document.querySelectorAll('canvas')].map((c) => c.getBoundingClientRect()).filter((r) => r.width > 0).sort((a, b) => b.width * b.height - a.width * a.height);
           const r = cs[0]; const v3 = window.__artluxView3d?.();
-          return { rect: r ? [r.left, r.top, r.width, r.height] : null, cam: v3, splats: window.__artluxSplats ?? {} };
+          return { rect: r ? [r.left, r.top, r.width, r.height] : null, cam: v3, splats: window.__artluxSplats ?? {}, sort: window.__artluxSplatSort ?? null };
         });
         const drawn = Object.values(st.splats)[0] ?? 0;
         note(drawn > 30000, `${tag}: the editor DRAWS the scan's splats (G7 — not its point preview)`, `${drawn} splats`);
+        // …SORTED far to near: drawn in file order the owner's truck looked as if seen from below (2026-12-03 — the sort
+        // never ran, and this wall's file order happens to be right, so no pixel here could tell).
+        const so = st.sort;
+        note(!!so && so.sorts > 0 && so.firstZ < so.midZ && so.midZ <= so.lastZ, `${tag}: the editor's splats are SORTED far to near for its camera`, so ? `${so.sorts} sorts, view z first ${so.firstZ.toFixed(2)} mid ${so.midZ.toFixed(2)} last ${so.lastZ.toFixed(2)}` : 'never sorted');
         if (st.rect && st.cam?.fov) {
           edCam = { eye: st.cam.position, target: st.cam.target ?? st.cam.position.map((x, i) => x + st.cam.dir[i]), fov: st.cam.fov };
           edRed = redBlob(im, st.rect, hit);
