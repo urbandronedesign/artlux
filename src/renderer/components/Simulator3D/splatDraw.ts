@@ -25,6 +25,7 @@
 // solids stay in the group, hidden, and answer the ray (the three-click floor and the align tools were tuned on them).
 import * as THREE from 'three';
 import type { nodes } from './renderer3d';
+import type { SplatEditorCut } from '../../../../shared/protocol';
 
 type Mods = NonNullable<ReturnType<typeof nodes>>;
 type Crop = { on?: boolean; min: number[]; max: number[] } | null | undefined;
@@ -40,10 +41,6 @@ export interface SplatDraw {
 
 /** The engine's GPU form (splat.rs `pack`): centre f32×3, opacity f32, covariance f32×6, RGBA8 (sRGB), a normal. */
 const BYTES = 48;
-
-// sRGB → linear, a table: the cache's colours are display values; three works in linear and puts sRGB back on output,
-// so a captured colour comes out as the capture's.
-const LINEAR = (() => { const t = new Float32Array(256); for (let i = 0; i < 256; i++) { const c = i / 255; t[i] = c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); } return t; })();
 
 // THE SORT, IN A WORKER (a Blob URL: one file, no bundler worker plumbing, the same in dev and packaged). It keeps the
 // centres; each request carries the model-view matrix's depth row and gets the order back (transferred, no copy).
@@ -77,7 +74,8 @@ onmessage = (e) => {
   postMessage({ order, id: d.id }, [order.buffer]);
 };`;
 
-export function makeSplatDraw(mods: Mods, gpu: Uint8Array): SplatDraw {
+export function makeSplatDraw(mods: Mods, cut: SplatEditorCut): SplatDraw {
+  const gpu = cut.gpu;
   const n = Math.floor(gpu.byteLength / BYTES);
   const dv = new DataView(gpu.buffer, gpu.byteOffset, gpu.byteLength);
   const data = new Float32Array(Math.max(1, n) * 16);
@@ -85,20 +83,30 @@ export function makeSplatDraw(mods: Mods, gpu: Uint8Array): SplatDraw {
   for (let i = 0; i < n; i++) {
     const o = i * BYTES, d = i * 16;
     for (let k = 0; k < 10; k++) data[d + k] = dv.getFloat32(o + k * 4, true);   // centre, opacity, covariance
-    data[d + 12] = LINEAR[gpu[o + 40]]; data[d + 13] = LINEAR[gpu[o + 41]]; data[d + 14] = LINEAR[gpu[o + 42]];
+    // The colour as stored — DISPLAY values: the SH is added to it there (as the engine and the trainer do), then made linear.
+    data[d + 12] = gpu[o + 40] / 255; data[d + 13] = gpu[o + 41] / 255; data[d + 14] = gpu[o + 42] / 255;
     centres[i * 3] = data[d]; centres[i * 3 + 1] = data[d + 1]; centres[i * 3 + 2] = data[d + 2];
   }
   const order = new Uint32Array(Math.max(1, n));
   for (let i = 0; i < n; i++) order[i] = i;
+  // G7-2: the SH, a splat's bytes padded to whole words (the engine's layout: u8 (x · 128) + 128, [coefficient][rgb]).
+  const deg = cut.sh && cut.shBytes ? cut.shDegree : 0;
+  const words = deg ? Math.ceil(cut.shBytes / 4) : 1;
+  const shWords = new Uint32Array(Math.max(1, n) * words);
+  if (deg && cut.sh) { const b = new Uint8Array(shWords.buffer); for (let i = 0; i < n; i++) b.set(cut.sh.subarray(i * cut.shBytes, (i + 1) * cut.shBytes), i * words * 4); }
 
   const W = mods.webgpu as any;
   const T = mods.tsl as any;
   const { Fn, storage, instanceIndex, modelViewMatrix, cameraProjectionMatrix, positionGeometry, viewportSize, varyingProperty,
-    vec2, vec3, vec4, mat3, float, uint, uniform, select, sqrt, min, max, exp, dot, normalize, length, abs, Discard } = T;
+    vec2, vec3, vec4, mat3, float, uint, uniform, select, sqrt, min, max, exp, dot, normalize, length, abs, clamp, pow, Discard } = T;
   const dataAttr = new W.StorageBufferAttribute(data, 4);
   const orderAttr = new W.StorageBufferAttribute(order, 1);
   const splats = storage(dataAttr, 'vec4', Math.max(1, n) * 4).toReadOnly();
   const sorted = storage(orderAttr, 'uint', Math.max(1, n)).toReadOnly();
+  const shAttr = new W.StorageBufferAttribute(shWords, 1);
+  const shc = storage(shAttr, 'uint', shWords.length).toReadOnly();
+  // The eye in the scan's OWN coordinates (the SH's frame — what the engine's u.eye is), per frame in update().
+  const uEye = uniform(new THREE.Vector3());
   const uCropOn = uniform(0);
   const uCropMin = uniform(new THREE.Vector3(-1e9, -1e9, -1e9));
   const uCropMax = uniform(new THREE.Vector3(1e9, 1e9, 1e9));
@@ -144,7 +152,34 @@ export function makeSplatDraw(mods: Mods, gpu: Uint8Array): SplatDraw {
     const corner = positionGeometry.xy;
     const off = major.mul(corner.x).add(minor.mul(corner.y)).div(h);
     vCorner.assign(corner);
-    vColour.assign(vec4(D.xyz, A.w));
+    // G7-2: VIEW-DEPENDENT COLOUR — splat.rs sh_colour, line for line: bands 1..deg toward the eye (the direction from the
+    // eye TO the splat, in its own coordinates), added to the display colour and clamped as the trainer's rasteriser
+    // clamps; then linear (three puts sRGB back on output). Unrolled here for this scan's degree (a constant).
+    let col = D.xyz;
+    if (deg) {
+      const base = sorted.element(instanceIndex).mul(uint(words));
+      const shv = (k: number) => float(shc.element(base.add(uint(k >> 2))).shiftRight(uint((k & 3) * 8)).bitAnd(uint(255))).div(128).sub(1);
+      const sh3 = (j: number) => vec3(shv(j * 3), shv(j * 3 + 1), shv(j * 3 + 2));
+      const dd = normalize(centre.sub(uEye)).toVar();
+      const x = dd.x, y = dd.y, zz0 = dd.z;
+      let sc = sh3(0).mul(y.negate()).add(sh3(1).mul(zz0)).sub(sh3(2).mul(x)).mul(0.48860251);
+      if (deg >= 2) {
+        const xx = x.mul(x), yy = y.mul(y), zz = zz0.mul(zz0);
+        sc = sc.add(sh3(3).mul(x.mul(y).mul(1.09254843))).sub(sh3(4).mul(y.mul(zz0).mul(1.09254843)))
+          .add(sh3(5).mul(zz.mul(2).sub(xx).sub(yy).mul(0.31539157))).sub(sh3(6).mul(x.mul(zz0).mul(1.09254843)))
+          .add(sh3(7).mul(xx.sub(yy).mul(0.54627422)));
+        if (deg >= 3) {
+          sc = sc.add(sh3(8).mul(y.mul(xx.mul(3).sub(yy)).mul(-0.59004359))).add(sh3(9).mul(x.mul(y).mul(zz0).mul(2.89061144)))
+            .add(sh3(10).mul(y.mul(zz.mul(4).sub(xx).sub(yy)).mul(-0.4570458))).add(sh3(11).mul(zz0.mul(zz.mul(2).sub(xx.mul(3)).sub(yy.mul(3))).mul(0.37317633)))
+            .add(sh3(12).mul(x.mul(zz.mul(4).sub(xx).sub(yy)).mul(-0.4570458))).add(sh3(13).mul(zz0.mul(xx.sub(yy)).mul(1.44530572)))
+            .add(sh3(14).mul(x.mul(xx.sub(yy.mul(3))).mul(-0.59004359)));
+        }
+      }
+      col = col.add(sc);
+    }
+    const cd = clamp(col, vec3(0), vec3(1));
+    const lin = select(cd.lessThanEqual(vec3(0.04045)), cd.div(12.92), pow(cd.add(0.055).div(1.055), vec3(2.4)));
+    vColour.assign(vec4(lin, A.w));
     // Not drawn: behind the eye, faint, well off screen, or outside the crop (the engine's crop: its own coordinates).
     const ndc = clip.xy.div(max(clip.w, float(1e-6)));
     const outCrop = uCropOn.greaterThan(0.5).and(
@@ -180,7 +215,7 @@ export function makeSplatDraw(mods: Mods, gpu: Uint8Array): SplatDraw {
   // Infinity, NOT NaN: the first test below is `d > ε`, and NaN compares false — the first scan shipped with NaN here and
   // was NEVER sorted (drawn in file order: on the owner's truck the floor painted over the truck, as if seen from below).
   const last = new Float32Array(4).fill(Infinity);
-  const mv = new THREE.Matrix4();
+  const mv = new THREE.Matrix4(), inv = new THREE.Matrix4();
   worker.onmessage = (e: MessageEvent<{ order: Uint32Array; id: number }>) => {
     busy = false;
     (orderAttr.array as Uint32Array).set(e.data.order);
@@ -196,8 +231,11 @@ export function makeSplatDraw(mods: Mods, gpu: Uint8Array): SplatDraw {
     mesh,
     count: n,
     update(camera) {
-      if (!alive || busy || n < 2) return;
+      if (!alive) return;
       mesh.updateWorldMatrix(true, false);
+      // (The eye in the scan's own coordinates, for the SH — every frame, sort or not: an orbit changes the colours.)
+      uEye.value.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(inv.copy(mesh.matrixWorld).invert());
+      if (busy || n < 2) return;
       mv.multiplyMatrices(camera.matrixWorldInverse, mesh.matrixWorld);
       const e = mv.elements;
       const row = [e[2], e[6], e[10], e[14]];

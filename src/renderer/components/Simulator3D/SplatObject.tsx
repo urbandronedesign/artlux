@@ -125,8 +125,8 @@ export const SplatObject: React.FC<Props> = ({ model, selected, mode, onSelect, 
       const mods = webgpu ? nodes() : null;
       if (!mods) return;
       const g = await window.artlux?.splatEditorCut?.(r.cache, EDITOR_SPLAT_BUDGET);
-      if (!alive || !g || !g.byteLength) return;
-      try { made = makeSplatDraw(mods, g); setDraw(made); console.info(`[splats] ${model.name}: ${made.count} splats in the editor's view`); }
+      if (!alive || !g?.gpu?.byteLength) return;
+      try { made = makeSplatDraw(mods, g); setDraw(made); console.info(`[splats] ${model.name}: ${made.count} splats in the editor's view${g.shDegree ? `, SH ${g.shDegree}` : ''}`); }
       catch (e) { console.warn(`[splats] ${model.name}: the editor's splat renderer failed — the point preview stays`, e); }
     })();
     let made: SplatDraw | null = null;

@@ -16,7 +16,7 @@ import { open, mkdir, readdir, stat, unlink } from 'node:fs/promises';
 import { basename, dirname, extname, join } from 'node:path';
 import { enginePath } from './engineHost';
 import { SPLAT_EXTS } from './splatFiles';
-import { EDITOR_SPLAT_BUDGET } from '../../shared/protocol';
+import { EDITOR_SPLAT_BUDGET, type SplatEditorCut } from '../../shared/protocol';
 
 export { SPLAT_EXTS };
 
@@ -140,7 +140,7 @@ export async function preview(file: string): Promise<Uint8Array | null> {
  *  fixed cut is a single upload. Made from the root down, the coarsest node first: a node is replaced by its children
  *  while they fit the budget, so the whole venue is always there and its detail is spread evenly (the biggest merged
  *  voxels refined first). A scan under the budget comes back as its leaves — the capture itself. */
-export async function editorCut(file: string, budget: number): Promise<Uint8Array | null> {
+export async function editorCut(file: string, budget: number): Promise<SplatEditorCut | null> {
   if (typeof file !== 'string' || !file.startsWith(dir())) return null;   // only our own caches are read
   const h = await header(file);
   const sec = h?.sections?.gpu;
@@ -176,13 +176,23 @@ export async function editorCut(file: string, budget: number): Promise<Uint8Arra
     ranges = [[0, Math.min(max, Math.floor(sec[1] / B))]];
   }
   const n = ranges.reduce((a, r) => a + r[1], 0);
+  // G7-2: and their SH (bands 1..3, the cache's u8 — the same splat indices in the sh section), for the view-dependent
+  // colour: shDim · 3 bytes a splat.
+  const deg = Math.min(3, Number(h.shDegree) || 0);
+  const shd = (Number(h.shDim) || 0) * 3;
+  const ssec = h.sections?.sh;
+  const withSh = deg > 0 && shd > 0 && Array.isArray(ssec) && ssec[1] >= (ranges.reduce((a, r) => Math.max(a, r[0] + r[1]), 0)) * shd;
   try {
     const fh = await open(file, 'r');
     try {
       const out = Buffer.alloc(n * B);
-      let at = 0;
-      for (const [s, c] of ranges) { await fh.read(out, at, c * B, h.bodyAt + sec[0] + s * B); at += c * B; }
-      return new Uint8Array(out.buffer, out.byteOffset, out.byteLength);
+      const sh = withSh ? Buffer.alloc(n * shd) : null;
+      let at = 0, as = 0;
+      for (const [s, c] of ranges) {
+        await fh.read(out, at, c * B, h.bodyAt + sec[0] + s * B); at += c * B;
+        if (sh) { await fh.read(sh, as, c * shd, h.bodyAt + ssec[0] + s * shd); as += c * shd; }
+      }
+      return { gpu: new Uint8Array(out.buffer, out.byteOffset, out.byteLength), sh: sh ? new Uint8Array(sh.buffer, sh.byteOffset, sh.byteLength) : null, shDegree: sh ? deg : 0, shBytes: sh ? shd : 0 };
     } finally { await fh.close(); }
   } catch { return null; }
 }

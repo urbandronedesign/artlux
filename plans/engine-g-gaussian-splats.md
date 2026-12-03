@@ -659,6 +659,14 @@ usable feature: a real venue, any size, as captured, with our beams and haze in 
 > worker's 16-bit keys over the depth RANGE were 12 cm wide on a real capture (floaters from −833 m to +7 340 m) — now a
 > 32-bit radix sort of the distance's float bits (two 16-bit passes). test:engine-splats `framed` now checks the sort
 > itself (a read-only diagnostic: the first / mid / last splat's view depth); guard G7 holds both.
+>
+> ✅ **G7-2a done (2026-12-03) — the editor's view-dependent colour (SH).** `editorCut` sends each splat's SH bytes with the
+> cut (the same indices in the cache's sh section); `splatDraw.ts` packs them to whole words as the engine does and
+> evaluates `splat.rs sh_colour` line for line, unrolled for the scan's degree: toward the eye in the scan's own
+> coordinates (updated every frame — the sort's busy frames too), added to the DISPLAY colour, clamped, then linear.
+> **Proof:** test:engine-splats `framedSH` — the SH wall from the editor's camera: red − blue on its left / right half
+> −35 / 32 in the editor and −35 / 32 in the engine (with the editor's SH forced off: −3 / −2, the check fails). The truck
+> (SH 3, 1M): 60 fps still and orbiting, worst frame 25 ms. Next: **G7-2b** — Relit in the editor's Rendered look.
 
 ## 6. Later, separate decisions
 

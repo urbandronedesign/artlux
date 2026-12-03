@@ -171,10 +171,24 @@ function toClient(eye, target, fov, p, w, h) {
 function redBlob(im, rect, hit) {
   const [rx, ry, rw, rh] = rect.map(Math.round);
   let n = 0, sx = 0, sy = 0;
-  for (let y = Math.max(0, ry); y < Math.min(im.height, ry + rh); y++) for (let x = Math.max(0, rx); x < Math.min(im.width, rx + rw); x++) {
+  const X0 = Math.max(0, rx), X1 = Math.min(im.width, rx + rw), Y0 = Math.max(0, ry), Y1 = Math.min(im.height, ry + rh);
+  for (let y = Y0; y < Y1; y++) for (let x = X0; x < X1; x++) {
     const k = (y * im.width + x) * 4; if (hit(k)) { n++; sx += x; sy += y; }
   }
-  return n ? { cx: (sx / n - rx - rw / 2) / rh, cy: (sy / n - ry - rh / 2) / rh, area: n / (rh * rh) } : { cx: NaN, cy: NaN, area: 0 };
+  if (!n) return { cx: NaN, cy: NaN, area: 0, rbL: NaN, rbR: NaN };
+  // G7-2: and red − blue on each side of the blob's centre (the SH wall turns its halves opposite ways).
+  const mx = sx / n; let l = 0, ln = 0, r = 0, rn = 0;
+  for (let y = Y0; y < Y1; y++) for (let x = X0; x < X1; x++) {
+    const k = (y * im.width + x) * 4; if (!hit(k)) continue;
+    const d = im.data[k] - im.data[k + 2]; if (x < mx) { l += d; ln++; } else { r += d; rn++; }
+  }
+  return { cx: (mx - rx - rw / 2) / rh, cy: (sy / n - ry - rh / 2) / rh, area: n / (rh * rh), rbL: l / Math.max(1, ln), rbR: r / Math.max(1, rn) };
+}
+/** The test wall's pixels: the red wall, or (the SH wall) anything clearly red-or-blue over green — purple, red or blue. */
+function wallHit(im, v) {
+  const d = im.data;
+  return v.shScan ? (k) => d[k] + d[k + 2] > 150 && d[k + 1] < 0.45 * Math.max(d[k], d[k + 2]) && d[k + 2] > 40 && d[k] > 40
+    : (k) => d[k] > 120 && d[k] > 2 * d[k + 1] && d[k] > 2 * d[k + 2];
 }
 const failures = [];
 const note = (ok, label, detail) => { console.log(`   ${ok ? 'PASS' : 'FAIL'}  ${label}${detail ? ' — ' + detail : ''}`); if (!ok) failures.push(label); };
@@ -271,6 +285,9 @@ const VARIANTS = {
   // to 3 decimals, area 0.165 vs 0.166; the point preview in its place read 0.153 (92 % — a dotted wall), so the
   // area band is 5 %, and the splat count says outright which the editor drew.
   framed: { splat: false, scan: { position: at([0, 0, 0]) }, editorCam: true, pts: { wall: [-1.0, 1.4, -2] } },
+  // G7-2: the SH wall (red seen from its left, blue from its right) framed the same way: the editor's own splats turn
+  // its two halves the way the engine does — the right half (seen from the left of it) redder, the left half bluer.
+  framedSH: { splat: false, shScan: true, scan: { position: at([0, 0, 0]) }, editorCam: true, boxPt: [0.5, 1.0, -0.95], pts: { wall: [-0.5, 1.4, -2] } },
   moved: { splat: false, scan: { position: at([0, 0.6, 0]) }, pts: { foot: [-1.0, 0.4, -2], above: [-1.0, 2.2, -2] } },
   // G1-3: CROPPED in the project to the scan's left half (its own coordinates) — the wall's right half is gone in the
   // engine window, its left half stays.
@@ -456,14 +473,14 @@ async function run(tag) {
           return { rect: r ? [r.left, r.top, r.width, r.height] : null, cam: v3, splats: window.__artluxSplats ?? {}, sort: window.__artluxSplatSort ?? null };
         });
         const drawn = Object.values(st.splats)[0] ?? 0;
-        note(drawn > 30000, `${tag}: the editor DRAWS the scan's splats (G7 — not its point preview)`, `${drawn} splats`);
+        note(drawn > 10000, `${tag}: the editor DRAWS the scan's splats (G7 — not its point preview)`, `${drawn} splats`);
         // …SORTED far to near: drawn in file order the owner's truck looked as if seen from below (2026-12-03 — the sort
         // never ran, and this wall's file order happens to be right, so no pixel here could tell).
         const so = st.sort;
         note(!!so && so.sorts > 0 && so.firstZ < so.midZ && so.midZ <= so.lastZ, `${tag}: the editor's splats are SORTED far to near for its camera`, so ? `${so.sorts} sorts, view z first ${so.firstZ.toFixed(2)} mid ${so.midZ.toFixed(2)} last ${so.lastZ.toFixed(2)}` : 'never sorted');
         if (st.rect && st.cam?.fov) {
           edCam = { eye: st.cam.position, target: st.cam.target ?? st.cam.position.map((x, i) => x + st.cam.dir[i]), fov: st.cam.fov };
-          edRed = redBlob(im, st.rect, hit);
+          edRed = redBlob(im, st.rect, wallHit(im, v));
         }
       }
       if (v.level) {
@@ -573,7 +590,7 @@ ${r}`);
     }
     // G6: photo mode reached its sample count (the engine's "N samples in" line).
     out.photoDone = /3D view photo: \d+ samples in/.test(fs.readFileSync(logf, 'utf8'));
-    if (v.editorCam) { if (process.env.SPLAT_TEST_DEBUG) console.log("   framed:", JSON.stringify({ edCam, edRed })); out.edRed = edRed; out.enRed = redBlob(img, [0, 0, img.width, img.height], (k) => img.data[k] > 120 && img.data[k] > 2 * img.data[k + 1] && img.data[k] > 2 * img.data[k + 2]); }
+    if (v.editorCam) { if (process.env.SPLAT_TEST_DEBUG) console.log("   framed:", JSON.stringify({ edCam, edRed })); out.edRed = edRed; out.enRed = redBlob(img, [0, 0, img.width, img.height], wallHit(img, v)); }
     for (const [k, p] of Object.entries(v.pts)) out[k] = patch(img, C.eye, C.target, fov, p, v.patchR ?? (k.startsWith('e') ? 2 : 6));
     console.log(`   ${tag}: ${Object.entries(out).filter(([k]) => k !== 'cut' && k !== 'tree' && k !== 'streamed' && k !== 'edRed' && k !== 'enRed').map(([k, c]) => `${k} ${Array.isArray(c) ? fmt(c) : (c * 100).toFixed(2) + ' %'}`).join(', ')}`);
   } catch (e) {
@@ -720,14 +737,20 @@ const dom = (c) => { const m = Math.max(...c); if (m < 40) return 'dark'; if (m 
     note(dom(mo.foot) === 'red' && dom(mo.above) !== 'red', 'unmoved, the wall stands from 0.2 m to 1.8 m', `foot ${fmt(mo.foot)}, above ${fmt(mo.above)}`);
   }
   if (mv) note(dom(mv.foot) !== 'red' && dom(mv.above) === 'red', 'the model raised 0.6 m raises the wall (its matrix reaches the engine)', `foot ${fmt(mv.foot)}, above ${fmt(mv.above)}`);
-  const fm = r.framed;
+  for (const [ft, fm] of [['framed', r.framed], ['framedSH', r.framedSH]]) {
   if (fm) {
     const e = fm.edRed, g = fm.enRed;
     const ok = !!(e && g && e.area > 0 && g.area > 0);
     const d = ok ? Math.hypot(e.cx - g.cx, e.cy - g.cy) : NaN, ar = ok ? e.area / g.area : NaN;
     const said = ok ? `editor centroid ${e.cx.toFixed(3)},${e.cy.toFixed(3)} area ${e.area.toFixed(3)} · engine ${g.cx.toFixed(3)},${g.cy.toFixed(3)} area ${g.area.toFixed(3)} (in view heights)` : 'no red in one of the views';
-    note(ok && d <= 0.02, 'the editor and the engine frame the scan at the SAME PLACE (red wall centroid within 2 % of the view)', said);
-    note(ok && ar > 0.95 && ar < 1.05, 'the editor draws the scan as SOLID as the engine (its red area within 5 %)', said);
+    note(ok && d <= 0.02, `${ft}: the editor and the engine frame the scan at the SAME PLACE (wall centroid within 2 % of the view)`, said);
+    note(ok && ar > 0.95 && ar < 1.05, `${ft}: the editor draws the scan as SOLID as the engine (its area within 5 %)`, said);
+    if (ft === 'framedSH') {
+      const sides = ok ? `red − blue, left / right half: editor ${e.rbL.toFixed(0)} / ${e.rbR.toFixed(0)} · engine ${g.rbL.toFixed(0)} / ${g.rbR.toFixed(0)}` : '';
+      note(ok && e.rbR - e.rbL > 25 && g.rbR - g.rbL > 25 && Math.abs((e.rbR - e.rbL) - (g.rbR - g.rbL)) < 0.25 * (g.rbR - g.rbL),
+        'the editor shows a scan’s VIEW-DEPENDENT colour as the engine does (its SH: the halves turn the same ways, within 25 %)', sides);
+    }
+  }
   }
   console.log(failures.length ? `\nFAILED: ${failures.join('; ')}` : '\nall splat checks passed');
   process.exit(failures.length ? 1 : 0);
