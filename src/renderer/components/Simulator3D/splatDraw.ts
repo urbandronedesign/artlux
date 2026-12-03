@@ -1,0 +1,207 @@
+// G7 (plans/engine-g-gaussian-splats.md §4.6) — THE EDITOR'S OWN SPLAT RENDERER.
+//
+// Until G7 the editor showed a scan as its PREVIEW — 300 000 centres as little solids — and the true look only in the
+// engine's window. That is not enough to place a scan by eye (a wall of dots has no edge to line a truss up against), and
+// on macOS/Linux the engine's window does not exist (engine-windows-only): the editor is the only view there is. So the
+// editor draws the real thing: every splat a Gaussian, as the engine's Captured look draws it.
+//
+// What it draws: a FIXED CUT of the cache's LOD tree, at most EDITOR_SPLAT_BUDGET splats (main/splatCache.ts editorCut —
+// the whole venue, its detail spread evenly), in the engine's own 48-byte GPU form, unpacked here once into 64 bytes a
+// splat (four vec4: centre + opacity, the covariance's six, the colour — linear). Its own coordinates: the mesh is a
+// child of the scan's group, so the gizmo, the crop and the model matrix are the preview's and the engine's.
+//
+// How (three r184 WebGPU, a node material — no compute):
+//  - ONE quad, instanced once a splat (`mesh.count`). The vertex stage reads the splat through the SORTED ORDER
+//    (`order[instanceIndex]`), projects its 3D covariance to the screen (EWA: Σ' = J W Σ Wᵀ Jᵀ + 0.3 px²), takes the
+//    ellipse's two axes from its eigenvalues and spreads the quad's corners (±2 in σ units) along them.
+//  - The fragment is the Gaussian: α = opacity · exp(−r²); r² > 4 is cut (the quad's corner).
+//  - Blended BACK TO FRONT ("over"), depth-tested against the venue's meshes, writing no depth — the order is a
+//    WORKER's counting sort of the centres' view depth (16-bit keys), re-run when the camera or the scan moves. A
+//    sort lags the camera by a frame or two while it orbits; a splat drawn a frame out of order is invisible at this size.
+// The perspective / orthographic Jacobian is chosen from the projection matrix itself, so the four views' flat panes
+// draw it too.
+//
+// WebGPU only (like the Rendered look): the WebGL fallback keeps the point preview. Picking is the preview's — its
+// solids stay in the group, hidden, and answer the ray (the three-click floor and the align tools were tuned on them).
+import * as THREE from 'three';
+import type { nodes } from './renderer3d';
+
+type Mods = NonNullable<ReturnType<typeof nodes>>;
+type Crop = { on?: boolean; min: number[]; max: number[] } | null | undefined;
+
+export interface SplatDraw {
+  mesh: THREE.Mesh;
+  count: number;
+  /** Re-sorts when the view of the scan changed (call every frame: cheap when it did not). */
+  update(camera: THREE.Camera): void;
+  setCrop(c: Crop): void;
+  dispose(): void;
+}
+
+/** The engine's GPU form (splat.rs `pack`): centre f32×3, opacity f32, covariance f32×6, RGBA8 (sRGB), a normal. */
+const BYTES = 48;
+
+// sRGB → linear, a table: the cache's colours are display values; three works in linear and puts sRGB back on output,
+// so a captured colour comes out as the capture's.
+const LINEAR = (() => { const t = new Float32Array(256); for (let i = 0; i < 256; i++) { const c = i / 255; t[i] = c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); } return t; })();
+
+// THE SORT, IN A WORKER (a Blob URL: one file, no bundler worker plumbing, the same in dev and packaged). It keeps the
+// centres; each request carries the model-view matrix's depth row and gets the order back (transferred, no copy).
+// Counting sort on 16-bit keys over the visible depth range: 1M splats in ~10 ms, off the UI thread.
+const WORKER = `
+let pos = null;
+onmessage = (e) => {
+  const d = e.data;
+  if (d.pos) { pos = d.pos; return; }
+  const n = pos.length / 3, m = d.m;
+  const z = new Float32Array(n);
+  let lo = Infinity, hi = -Infinity;
+  for (let i = 0; i < n; i++) {
+    const v = m[0] * pos[3 * i] + m[1] * pos[3 * i + 1] + m[2] * pos[3 * i + 2] + m[3];
+    z[i] = v; if (v < lo) lo = v; if (v > hi) hi = v;
+  }
+  // View-space z is negative in front of the camera: the most negative is the farthest, drawn first.
+  const B = 65536, cnt = new Uint32Array(B), key = new Uint16Array(n);
+  const k = hi > lo ? (B - 1) / (hi - lo) : 0;
+  for (let i = 0; i < n; i++) { const q = ((z[i] - lo) * k) | 0; key[i] = q; cnt[q]++; }
+  for (let i = 1; i < B; i++) cnt[i] += cnt[i - 1];
+  const order = new Uint32Array(n);
+  for (let i = n - 1; i >= 0; i--) order[--cnt[key[i]]] = i;
+  postMessage({ order, id: d.id }, [order.buffer]);
+};`;
+
+export function makeSplatDraw(mods: Mods, gpu: Uint8Array): SplatDraw {
+  const n = Math.floor(gpu.byteLength / BYTES);
+  const dv = new DataView(gpu.buffer, gpu.byteOffset, gpu.byteLength);
+  const data = new Float32Array(Math.max(1, n) * 16);
+  const centres = new Float32Array(Math.max(1, n) * 3);
+  for (let i = 0; i < n; i++) {
+    const o = i * BYTES, d = i * 16;
+    for (let k = 0; k < 10; k++) data[d + k] = dv.getFloat32(o + k * 4, true);   // centre, opacity, covariance
+    data[d + 12] = LINEAR[gpu[o + 40]]; data[d + 13] = LINEAR[gpu[o + 41]]; data[d + 14] = LINEAR[gpu[o + 42]];
+    centres[i * 3] = data[d]; centres[i * 3 + 1] = data[d + 1]; centres[i * 3 + 2] = data[d + 2];
+  }
+  const order = new Uint32Array(Math.max(1, n));
+  for (let i = 0; i < n; i++) order[i] = i;
+
+  const W = mods.webgpu as any;
+  const T = mods.tsl as any;
+  const { Fn, storage, instanceIndex, modelViewMatrix, cameraProjectionMatrix, positionGeometry, viewportSize, varyingProperty,
+    vec2, vec3, vec4, mat3, float, uint, uniform, select, sqrt, min, max, exp, dot, normalize, length, abs, Discard } = T;
+  const dataAttr = new W.StorageBufferAttribute(data, 4);
+  const orderAttr = new W.StorageBufferAttribute(order, 1);
+  const splats = storage(dataAttr, 'vec4', Math.max(1, n) * 4).toReadOnly();
+  const sorted = storage(orderAttr, 'uint', Math.max(1, n)).toReadOnly();
+  const uCropOn = uniform(0);
+  const uCropMin = uniform(new THREE.Vector3(-1e9, -1e9, -1e9));
+  const uCropMax = uniform(new THREE.Vector3(1e9, 1e9, 1e9));
+  const vCorner = varyingProperty('vec2', 'vSplatCorner');
+  const vColour = varyingProperty('vec4', 'vSplatColour');
+
+  const material = new W.MeshBasicNodeMaterial();
+  material.transparent = true;
+  material.depthWrite = false;
+  material.depthTest = true;
+  material.side = THREE.DoubleSide;
+  material.toneMapped = false;
+  material.vertexNode = Fn(() => {
+    const at = sorted.element(instanceIndex).mul(uint(4));
+    const A = splats.element(at), B = splats.element(at.add(uint(1))), C = splats.element(at.add(uint(2))), D = splats.element(at.add(uint(3)));
+    const centre = A.xyz;
+    const view = modelViewMatrix.mul(vec4(centre, 1)).toVar();
+    const clip = cameraProjectionMatrix.mul(view).toVar();
+    // The covariance into view space: Σv = W Σ Wᵀ, W the model-view's 3×3 (its scale and turn — a scaled scan's splats grow with it).
+    const m0 = modelViewMatrix.element(0).xyz, m1 = modelViewMatrix.element(1).xyz, m2 = modelViewMatrix.element(2).xyz;
+    const Wm = mat3(m0, m1, m2);
+    const S = mat3(vec3(B.x, B.y, B.z), vec3(B.y, B.w, C.x), vec3(B.z, C.x, C.y));
+    const V = Wm.mul(S).mul(Wm.transpose()).toVar();
+    // The Jacobian of view → NDC at the centre: perspective (P[3][3] = 0) or orthographic.
+    const p00 = cameraProjectionMatrix.element(0).x, p11 = cameraProjectionMatrix.element(1).y;
+    const persp = cameraProjectionMatrix.element(3).w.lessThan(0.5);
+    const z = min(view.z, float(-1e-4));
+    const j1 = select(persp, vec3(p00.negate().div(z), 0, p00.mul(view.x).div(z.mul(z))), vec3(p00, 0, 0));
+    const j2 = select(persp, vec3(0, p11.negate().div(z), p11.mul(view.y).div(z.mul(z))), vec3(0, p11, 0));
+    // …in pixels (NDC × half the viewport), with the 0.3 px² low-pass every 3DGS renderer adds (a splat never drops
+    // under a pixel and shimmers).
+    const h = viewportSize.mul(0.5);
+    const a = dot(j1, V.mul(j1)).mul(h.x.mul(h.x)).add(0.3);
+    const b = dot(j1, V.mul(j2)).mul(h.x.mul(h.y));
+    const c = dot(j2, V.mul(j2)).mul(h.y.mul(h.y)).add(0.3);
+    const mid = a.add(c).mul(0.5);
+    const rad = length(vec2(a.sub(c).mul(0.5), b));
+    const l1 = mid.add(rad), l2 = max(mid.sub(rad), float(0.1));
+    const dv2 = vec2(b, l1.sub(a));
+    const dir = select(length(dv2).greaterThan(1e-12), normalize(dv2), vec2(1, 0));
+    const major = dir.mul(min(sqrt(l1.mul(2)), float(1024)));
+    const minor = vec2(dir.y, dir.x.negate()).mul(min(sqrt(l2.mul(2)), float(1024)));
+    const corner = positionGeometry.xy;
+    const off = major.mul(corner.x).add(minor.mul(corner.y)).div(h);
+    vCorner.assign(corner);
+    vColour.assign(vec4(D.xyz, A.w));
+    // Not drawn: behind the eye, faint, well off screen, or outside the crop (the engine's crop: its own coordinates).
+    const ndc = clip.xy.div(max(clip.w, float(1e-6)));
+    const outCrop = uCropOn.greaterThan(0.5).and(
+      centre.x.lessThan(uCropMin.x).or(centre.y.lessThan(uCropMin.y)).or(centre.z.lessThan(uCropMin.z))
+        .or(centre.x.greaterThan(uCropMax.x)).or(centre.y.greaterThan(uCropMax.y)).or(centre.z.greaterThan(uCropMax.z)));
+    const cull = clip.w.lessThanEqual(0).or(A.w.lessThan(1 / 255)).or(abs(ndc.x).greaterThan(1.3)).or(abs(ndc.y).greaterThan(1.3)).or(outCrop);
+    return select(cull, vec4(0, 0, 2, 1), vec4(clip.xy.add(off.mul(clip.w)), clip.z, clip.w));
+  })();
+  const r2 = dot(vCorner, vCorner);
+  const alpha = exp(r2.negate()).mul(vColour.w);
+  material.colorNode = Fn(() => { Discard(r2.greaterThan(4).or(alpha.lessThan(1 / 255))); return vColour.xyz; })();
+  material.opacityNode = alpha;
+
+  // The quad: ±2 σ (beyond it the Gaussian is under 2 %).
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute([-2, -2, 0, 2, -2, 0, 2, 2, 0, -2, 2, 0], 3));
+  geometry.setIndex([0, 1, 2, 0, 2, 3]);
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.count = n;
+  mesh.frustumCulled = false;
+  mesh.name = 'splats';
+  mesh.raycast = () => {};   // picking is the preview's (see the header)
+  // Drawn after the opaque meshes (three sorts transparent objects after them anyway) — and before the gizmo / handles.
+  mesh.renderOrder = 10;
+
+  // The sort.
+  const url = URL.createObjectURL(new Blob([WORKER], { type: 'text/javascript' }));
+  const worker = new Worker(url);
+  URL.revokeObjectURL(url);
+  worker.postMessage({ pos: centres }, [centres.buffer]);
+  let busy = false, id = 0;
+  const last = new Float32Array(4).fill(NaN);
+  const mv = new THREE.Matrix4();
+  worker.onmessage = (e: MessageEvent<{ order: Uint32Array; id: number }>) => {
+    busy = false;
+    (orderAttr.array as Uint32Array).set(e.data.order);
+    orderAttr.needsUpdate = true;
+  };
+  let alive = true;
+  return {
+    mesh,
+    count: n,
+    update(camera) {
+      if (!alive || busy || n < 2) return;
+      mesh.updateWorldMatrix(true, false);
+      mv.multiplyMatrices(camera.matrixWorldInverse, mesh.matrixWorld);
+      const e = mv.elements;
+      const row = [e[2], e[6], e[10], e[14]];
+      // Re-sorted only when the depth row moved (an orbit, a drag): a still view costs nothing.
+      let d = 0; for (let k = 0; k < 4; k++) d += Math.abs(row[k] - last[k]);
+      if (!(d > 1e-4)) return;
+      last.set(row);
+      busy = true;
+      worker.postMessage({ m: row, id: ++id });
+    },
+    setCrop(c) {
+      uCropOn.value = c?.on ? 1 : 0;
+      if (c?.on) { uCropMin.value.set(c.min[0], c.min[1], c.min[2]); uCropMax.value.set(c.max[0], c.max[1], c.max[2]); }
+    },
+    dispose() {
+      alive = false;
+      worker.terminate();
+      geometry.dispose();
+      material.dispose();
+    },
+  };
+}

@@ -166,6 +166,16 @@ function toClient(eye, target, fov, p, w, h) {
   const z = dot(v, f), t = Math.tan((fov * Math.PI / 180) / 2);
   return [((dot(v, r) / z / t / (w / h)) + 1) / 2 * w, (1 - dot(v, u) / z / t) / 2 * h];
 }
+/** G7: a colour's blob in a view (rect = [x, y, w, h] in the image): its centroid from the view's centre and its area,
+ *  both in units of the view's HEIGHT (so a wider or narrower view of the same camera reads the same). */
+function redBlob(im, rect, hit) {
+  const [rx, ry, rw, rh] = rect.map(Math.round);
+  let n = 0, sx = 0, sy = 0;
+  for (let y = Math.max(0, ry); y < Math.min(im.height, ry + rh); y++) for (let x = Math.max(0, rx); x < Math.min(im.width, rx + rw); x++) {
+    const k = (y * im.width + x) * 4; if (hit(k)) { n++; sx += x; sy += y; }
+  }
+  return n ? { cx: (sx / n - rx - rw / 2) / rh, cy: (sy / n - ry - rh / 2) / rh, area: n / (rh * rh) } : { cx: NaN, cy: NaN, area: 0 };
+}
 const failures = [];
 const note = (ok, label, detail) => { console.log(`   ${ok ? 'PASS' : 'FAIL'}  ${label}${detail ? ' — ' + detail : ''}`); if (!ok) failures.push(label); };
 const read = (f) => PNG.sync.read(fs.readFileSync(f));
@@ -255,6 +265,12 @@ const VARIANTS = {
   // G1-2: the same capture as a PROJECT MODEL (kind 'splat') — main builds its cache, the editor shows its points, the
   // engine draws it through the model's matrix. `moved`: the model raised 0.6 m — the wall's foot moves with it.
   model: { splat: false, scan: { position: at([0, 0, 0]) }, pts: { wall: [-1.0, 1.4, -2], box: [0.8, 1.15, -0.95], green: [0.4, 1.0, -0.5], greenWall: [-0.6, 1.0, -1.5], foot: [-1.0, 0.4, -2], above: [-1.0, 2.2, -2] } },
+  // G7: the editor's OWN splats (splatDraw.ts — not the point preview) and the engine frame the same capture at the
+  // same place: the engine's window is given the EDITOR'S camera, and the red wall's centroid (in units of the view's
+  // height, from its centre — the two views' aspects differ) and its size must agree. Measured 2026-12-03: centroid equal
+  // to 3 decimals, area 0.165 vs 0.166; the point preview in its place read 0.153 (92 % — a dotted wall), so the
+  // area band is 5 %, and the splat count says outright which the editor drew.
+  framed: { splat: false, scan: { position: at([0, 0, 0]) }, editorCam: true, pts: { wall: [-1.0, 1.4, -2] } },
   moved: { splat: false, scan: { position: at([0, 0.6, 0]) }, pts: { foot: [-1.0, 0.4, -2], above: [-1.0, 2.2, -2] } },
   // G1-3: CROPPED in the project to the scan's left half (its own coordinates) — the wall's right half is gone in the
   // engine window, its left half stays.
@@ -398,7 +414,7 @@ async function run(tag) {
   const asElectron = /electron\.exe$/i.test(EXE);
   const child = spawn(EXE, [...(asElectron ? ['.'] : []), `--user-data-dir=${PROFILE}`, '--native-engine', `--project=${file}`], { env, stdio: ['ignore', log, log], ...(asElectron ? { cwd: ROOT } : {}) });
   RUN_PID = child.pid;
-  let browser = null, out = null;
+  let browser = null, out = null, edCam = null, edRed = null;
   try {
     let ver = null;
     for (let i = 0; i < 90 && !ver; i++) { try { ver = JSON.parse(await get(`http://127.0.0.1:${CDP_PORT}/json/version`)); } catch { await sleep(1000); } }
@@ -431,7 +447,21 @@ async function run(tag) {
         : (k) => im.data[k] > 120 && im.data[k] > 2 * im.data[k + 1] && im.data[k] > 2 * im.data[k + 2];
       for (let k = 0; k < im.data.length; k += 4) if (hit(k)) red++;
       const share = red / (im.width * im.height);
-      note(share > 0.002, `${tag}: the editor's 3D view shows the scan (its preview)`, `${(share * 100).toFixed(2)} % of the editor's frame is the scan's red`);
+      note(share > 0.002, `${tag}: the editor's 3D view shows the scan`, `${(share * 100).toFixed(2)} % of the editor's frame is the scan's red`);
+      if (v.editorCam) {
+        // G7: its splats are drawn (not only the preview), and where — the view's canvas, its camera, the red's centroid.
+        const st = await page.evaluate(() => {
+          const cs = [...document.querySelectorAll('canvas')].map((c) => c.getBoundingClientRect()).filter((r) => r.width > 0).sort((a, b) => b.width * b.height - a.width * a.height);
+          const r = cs[0]; const v3 = window.__artluxView3d?.();
+          return { rect: r ? [r.left, r.top, r.width, r.height] : null, cam: v3, splats: window.__artluxSplats ?? {} };
+        });
+        const drawn = Object.values(st.splats)[0] ?? 0;
+        note(drawn > 30000, `${tag}: the editor DRAWS the scan's splats (G7 — not its point preview)`, `${drawn} splats`);
+        if (st.rect && st.cam?.fov) {
+          edCam = { eye: st.cam.position, target: st.cam.target ?? st.cam.position.map((x, i) => x + st.cam.dir[i]), fov: st.cam.fov };
+          edRed = redBlob(im, st.rect, hit);
+        }
+      }
       if (v.level) {
         // Select the scan in OBJECTS, then the Scan card's button.
         await page.evaluate(() => { [...document.querySelectorAll('[role="button"]')].find((x) => (x.textContent || '').trim() === 'Scan')?.click(); });
@@ -444,8 +474,9 @@ async function run(tag) {
     }
     if (!await page.evaluate(() => { const b = [...document.querySelectorAll('button')].find((x) => /in its own window/.test(x.getAttribute('title') || '') && /^Open/.test(x.getAttribute('title') || '')); b?.click(); return !!b; })) note(false, `${tag}: opened the engine window`);
     await sleep(4000);
-    const C = v.cam ?? CAM;
-    const cam = () => page.evaluate((e, t, f) => window.artlux.nativeEngineView3d(true, { position: e, target: t, fov: f }), C.eye, C.target, FOV);
+    const C = (v.editorCam && edCam) || v.cam || CAM;
+    const fov = C.fov ?? FOV;
+    const cam = () => page.evaluate((e, t, f) => window.artlux.nativeEngineView3d(true, { position: e, target: t, fov: f }), C.eye, C.target, fov);
     await cam();
     for (let i = 0; i < 60 && (fs.readFileSync(logf, 'utf8').match(/3D view loaded /g) || []).length < new Set(models.filter((m) => m.kind !== 'splat').map((m) => m.path)).size; i++) await sleep(500);
     // The HDRI: its atlas, then (P5) its sun lifted out as a light — the engine's lines say so.
@@ -507,7 +538,7 @@ ${r}`);
     // alone did not prove it: the editor's own view is stable too, and a run that lost the camera command (it raced the
     // window) was measured in it. Until the box is there the camera is sent again. (It once read the stage floor's
     // horizon — with a scan in the scene there is no stage floor: G1-3c leaves it out.)
-    const horizon = (im) => { const [bx, by] = toClient(C.eye, C.target, FOV, v.boxPt ?? [0.8, 1.15, -0.95], im.width, im.height); const k = (Math.round(by) * im.width + Math.round(bx)) * 4;
+    const horizon = (im) => { const [bx, by] = toClient(C.eye, C.target, fov, v.boxPt ?? [0.8, 1.15, -0.95], im.width, im.height); const k = (Math.round(by) * im.width + Math.round(bx)) * 4;
       const [r, g, b] = [im.data[k], im.data[k + 1], im.data[k + 2]]; return b > 120 && b > r + 40 && b > g + 20 ? im.height / 2 : -1; };
     for (let i = 0; i < 12; i++) {
       const c = capture(f); if (!c.startsWith('OK')) throw new Error(`capture: ${c}`);
@@ -538,8 +569,9 @@ ${r}`);
     }
     // G6: photo mode reached its sample count (the engine's "N samples in" line).
     out.photoDone = /3D view photo: \d+ samples in/.test(fs.readFileSync(logf, 'utf8'));
-    for (const [k, p] of Object.entries(v.pts)) out[k] = patch(img, C.eye, C.target, FOV, p, v.patchR ?? (k.startsWith('e') ? 2 : 6));
-    console.log(`   ${tag}: ${Object.entries(out).filter(([k]) => k !== 'cut' && k !== 'tree' && k !== 'streamed').map(([k, c]) => `${k} ${Array.isArray(c) ? fmt(c) : (c * 100).toFixed(2) + ' %'}`).join(', ')}`);
+    if (v.editorCam) { if (process.env.SPLAT_TEST_DEBUG) console.log("   framed:", JSON.stringify({ edCam, edRed })); out.edRed = edRed; out.enRed = redBlob(img, [0, 0, img.width, img.height], (k) => img.data[k] > 120 && img.data[k] > 2 * img.data[k + 1] && img.data[k] > 2 * img.data[k + 2]); }
+    for (const [k, p] of Object.entries(v.pts)) out[k] = patch(img, C.eye, C.target, fov, p, v.patchR ?? (k.startsWith('e') ? 2 : 6));
+    console.log(`   ${tag}: ${Object.entries(out).filter(([k]) => k !== 'cut' && k !== 'tree' && k !== 'streamed' && k !== 'edRed' && k !== 'enRed').map(([k, c]) => `${k} ${Array.isArray(c) ? fmt(c) : (c * 100).toFixed(2) + ' %'}`).join(', ')}`);
   } catch (e) {
     note(false, `${tag}: the run`, e.message);
   } finally {
@@ -684,6 +716,15 @@ const dom = (c) => { const m = Math.max(...c); if (m < 40) return 'dark'; if (m 
     note(dom(mo.foot) === 'red' && dom(mo.above) !== 'red', 'unmoved, the wall stands from 0.2 m to 1.8 m', `foot ${fmt(mo.foot)}, above ${fmt(mo.above)}`);
   }
   if (mv) note(dom(mv.foot) !== 'red' && dom(mv.above) === 'red', 'the model raised 0.6 m raises the wall (its matrix reaches the engine)', `foot ${fmt(mv.foot)}, above ${fmt(mv.above)}`);
+  const fm = r.framed;
+  if (fm) {
+    const e = fm.edRed, g = fm.enRed;
+    const ok = !!(e && g && e.area > 0 && g.area > 0);
+    const d = ok ? Math.hypot(e.cx - g.cx, e.cy - g.cy) : NaN, ar = ok ? e.area / g.area : NaN;
+    const said = ok ? `editor centroid ${e.cx.toFixed(3)},${e.cy.toFixed(3)} area ${e.area.toFixed(3)} · engine ${g.cx.toFixed(3)},${g.cy.toFixed(3)} area ${g.area.toFixed(3)} (in view heights)` : 'no red in one of the views';
+    note(ok && d <= 0.02, 'the editor and the engine frame the scan at the SAME PLACE (red wall centroid within 2 % of the view)', said);
+    note(ok && ar > 0.95 && ar < 1.05, 'the editor draws the scan as SOLID as the engine (its red area within 5 %)', said);
+  }
   console.log(failures.length ? `\nFAILED: ${failures.join('; ')}` : '\nall splat checks passed');
   process.exit(failures.length ? 1 : 0);
 })();

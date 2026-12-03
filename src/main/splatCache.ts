@@ -16,6 +16,7 @@ import { open, mkdir, readdir, stat, unlink } from 'node:fs/promises';
 import { basename, dirname, extname, join } from 'node:path';
 import { enginePath } from './engineHost';
 import { SPLAT_EXTS } from './splatFiles';
+import { EDITOR_SPLAT_BUDGET } from '../../shared/protocol';
 
 export { SPLAT_EXTS };
 
@@ -128,6 +129,59 @@ export async function preview(file: string): Promise<Uint8Array | null> {
     try {
       const out = Buffer.alloc(sec[1]);
       await fh.read(out, 0, sec[1], h.bodyAt + sec[0]);
+      return new Uint8Array(out.buffer, out.byteOffset, out.byteLength);
+    } finally { await fh.close(); }
+  } catch { return null; }
+}
+
+/** G7: the editor's splats — a CUT through the cache's LOD tree of at most `budget` splats, in the engine's 48-byte GPU
+ *  form (splat.rs `pack`): what the editor's own splat renderer draws (Simulator3D/splatDraw.ts). ONE cut, fixed — not
+ *  the engine's per-view one (its window streams a cut per frame): the editor is for SEEING and PLACING a scan, and a
+ *  fixed cut is a single upload. Made from the root down, the coarsest node first: a node is replaced by its children
+ *  while they fit the budget, so the whole venue is always there and its detail is spread evenly (the biggest merged
+ *  voxels refined first). A scan under the budget comes back as its leaves — the capture itself. */
+export async function editorCut(file: string, budget: number): Promise<Uint8Array | null> {
+  if (typeof file !== 'string' || !file.startsWith(dir())) return null;   // only our own caches are read
+  const h = await header(file);
+  const sec = h?.sections?.gpu;
+  if (!h || !Array.isArray(sec)) return null;
+  const B = 48;
+  const max = Math.max(1, Math.floor(Number(budget) || EDITOR_SPLAT_BUDGET));
+  // The node ranges to read, in splats from the start of the gpu section.
+  let ranges: Array<[number, number]>;
+  const nodes = h.lod?.nodes as Array<[number, number, number, number, number, number, number, number, number, number[]]> | undefined;
+  if (Array.isArray(nodes) && nodes.length) {
+    const leafSplat = Number(h.lod.leafSplat) || 0;
+    const total = Math.floor(sec[1] / B);
+    if (total - leafSplat <= max) ranges = [[leafSplat, total - leafSplat]];
+    else {
+      // Greedy, biggest voxel first (a few hundred nodes at most for a budget of 1M: a sorted list is plenty).
+      const open: number[] = [0];
+      const done: number[] = [];
+      let count = nodes[0][1];
+      while (open.length) {
+        let k = 0;
+        for (let j = 1; j < open.length; j++) if (nodes[open[j]][2] > nodes[open[k]][2]) k = j;
+        const i = open.splice(k, 1)[0];
+        const kids = nodes[i][9];
+        const more = kids.reduce((a, c) => a + nodes[c][1], 0) - nodes[i][1];
+        if (!kids.length || count + more > max) { done.push(i); continue; }
+        count += more;
+        open.push(...kids);
+      }
+      done.sort((a, b) => nodes[a][0] - nodes[b][0]);
+      ranges = done.map((i) => [nodes[i][0], nodes[i][1]]);
+    }
+  } else {
+    ranges = [[0, Math.min(max, Math.floor(sec[1] / B))]];
+  }
+  const n = ranges.reduce((a, r) => a + r[1], 0);
+  try {
+    const fh = await open(file, 'r');
+    try {
+      const out = Buffer.alloc(n * B);
+      let at = 0;
+      for (const [s, c] of ranges) { await fh.read(out, at, c * B, h.bodyAt + sec[0] + s * B); at += c * B; }
       return new Uint8Array(out.buffer, out.byteOffset, out.byteLength);
     } finally { await fh.close(); }
   } catch { return null; }

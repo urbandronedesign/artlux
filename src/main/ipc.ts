@@ -204,6 +204,7 @@ export function registerIpc(getWindow: () => BrowserWindow | null): void {
     ipcMain.handle(IPC.SPLAT_IS, (_e, path: string) => splatCache.isSplatFile(path));
     ipcMain.handle(IPC.SPLAT_PREPARE, (_e, path: string) => splatCache.prepare(path));
     ipcMain.handle(IPC.SPLAT_PREVIEW, (_e, cache: string) => splatCache.preview(cache));
+    ipcMain.handle(IPC.SPLAT_EDITOR_CUT, (_e, cache: string, budget: number) => splatCache.editorCut(cache, budget));
     ipcMain.handle(IPC.SCENE_READ_MODEL, async (_e, path: string) => {
         try {
             return new Uint8Array(await readFile(path));

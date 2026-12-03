@@ -238,6 +238,7 @@ const api: ArtluxApi = {
     isSplatFile: (path: string) => ipcRenderer.invoke(IPC.SPLAT_IS, path),
     prepareSplat: (path: string) => ipcRenderer.invoke(IPC.SPLAT_PREPARE, path),
     splatPreview: (cache: string) => ipcRenderer.invoke(IPC.SPLAT_PREVIEW, cache),
+    splatEditorCut: (cache: string, budget: number) => ipcRenderer.invoke(IPC.SPLAT_EDITOR_CUT, cache, budget),
     // Native .blend import — main runs Blender headless (main/blendImport.ts).
     convertBlend: (blendPath: string, glbPath?: string) => ipcRenderer.invoke(IPC.BLEND_CONVERT, blendPath, glbPath),
     watchBlends: (list: BlendWatchEntry[]) => ipcRenderer.send(IPC.BLEND_WATCH, list),

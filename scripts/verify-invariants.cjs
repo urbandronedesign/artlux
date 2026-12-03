@@ -10580,6 +10580,32 @@ check(
 );
 
 check(
+  'the editor draws a scan’s real splats (WebGPU): a fixed cut, sorted far to near, picked on the hidden preview (G7)',
+  'G7 (plans/engine-g-gaussian-splats.md §4.6; owner decision: a real splat renderer in the editor) — the editor’s own ' +
+  'view draws the scan as Gaussians (Simulator3D/splatDraw.ts), not only its point preview: on macOS/Linux it is the ONLY ' +
+  'view. main hands it a fixed cut of the cache’s LOD tree (splatCache.editorCut, ≤ EDITOR_SPLAT_BUDGET) in the ' +
+  'engine’s GPU form; each splat is an instanced quad shaped by its projected covariance, read through a worker’s ' +
+  'back-to-front ORDER, blended without writing depth (else the far ones vanish behind near quads’ corners). The preview ' +
+  'stays in the group with its material hidden — a hidden material is skipped by the renderer, not by the raycaster — so ' +
+  'the picks (three-click floor, align) still land; the splat mesh has no raycast (a million quads is not a pick target). ' +
+  'test:engine-splats framed: the engine given the editor’s camera puts the red wall at the same centroid (equal to 3 ' +
+  'decimals) and area (0.165 vs 0.166; the preview alone read 0.153).',
+  () => {
+    const problems = [];
+    const D = read('src/renderer/components/Simulator3D/splatDraw.ts');
+    const O = read('src/renderer/components/Simulator3D/SplatObject.tsx');
+    const M = read('src/main/splatCache.ts');
+    if (!/sorted\.element\(instanceIndex\)/.test(D)) problems.push('the splats are no longer drawn through the sorted order (blending out of order)');
+    if (!/for \(let i = n - 1; i >= 0; i--\) order\[--cnt\[key\[i\]\]\] = i;/.test(D)) problems.push('the worker no longer sorts far to near');
+    if (!/material\.depthWrite = false;/.test(D) || !/material\.transparent = true;/.test(D)) problems.push('the splat material writes depth or is not blended');
+    if (!/mesh\.raycast = \(\) => \{\};/.test(D)) problems.push('the splat mesh is raycast (a million quads per click; picking is the preview’s)');
+    if (!/\(points\.material as THREE\.Material\)\.visible = !draw;/.test(O)) problems.push('the preview is removed or shown under the splats (it must stay, hidden, for picking)');
+    if (!/splatEditorCut\?\.\(r\.cache, EDITOR_SPLAT_BUDGET\)/.test(O) || !/export async function editorCut\(/.test(M)) problems.push('the editor no longer asks main for its budgeted cut');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
   'rays see a scan: its stand-in in the pools with each splat’s colour and normal, shaded as the relit view shades it (G6)',
   'G6 (plans/engine-g-gaussian-splats.md §4.5): reflections, the bounce, glass and photo mode hit a scan’s shadow stand-in ' +
   '(rt.rs proxy: CASTS | SEEN, its vertices copied into the pools as a mesh’s), a LIT record marked SCAN_REC with the ' +

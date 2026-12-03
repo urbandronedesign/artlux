@@ -146,6 +146,7 @@ export const IPC = {
   SPLAT_PREPARE: 'splat:prepare',
   /** G1-2: a cache's point preview (x y z f32 + RGBA8 each) for the editor's 3D view. */
   SPLAT_PREVIEW: 'splat:preview',
+  SPLAT_EDITOR_CUT: 'splat:editor-cut',
   /** Renderer → main (invoke): export a native .blend to .glb with Blender (main/blendImport.ts). */
   BLEND_CONVERT: 'blend:convert',
   /** Renderer → main: the full list of .blend sources in the scene, to watch for saves. */
@@ -893,6 +894,9 @@ export type SplatPrepared =
   | { ok: false; error: string };
 
 /** G4-1: a scan's look when its fields are absent — relit, at the captured light (house 1), the albedo as estimated. */
+/** G7: splats the editor's own 3D view draws of one scan at most (plan §4.6: "~1M budget") — the engine's window draws
+ *  the full cut. 64 bytes a splat on the GPU (splatDraw.ts): 64 MB, under WebGPU's 128 MB default binding. */
+export const EDITOR_SPLAT_BUDGET = 1_000_000;
 export const SPLAT_LOOK_DEFAULTS = { look: 'relit' as 'captured' | 'relit', house: 1, exposure: 1, shine: 0.15 } as const;
 export interface SceneModel {
   id: string;
@@ -2273,6 +2277,8 @@ export interface ArtluxApi {
   prepareSplat?(path: string): Promise<SplatPrepared>;
   /** G1-2: the cache's point preview — x y z (f32) + RGBA8 a point. */
   splatPreview?(cache: string): Promise<Uint8Array | null>;
+  /** G7: the editor's splats — a fixed cut of at most `budget` splats, in the engine's 48-byte GPU form. */
+  splatEditorCut?(cache: string, budget: number): Promise<Uint8Array | null>;
   /** Export a .blend to .glb with Blender. `glbPath` defaults to a per-source file in userData. */
   convertBlend(blendPath: string, glbPath?: string): Promise<BlendConvertResult>;
   /** Replace the set of .blend files watched for saves. */

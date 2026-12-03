@@ -1,8 +1,9 @@
 // G1-2 (plans/engine-g-gaussian-splats.md) — A GAUSSIAN-SPLAT CAPTURE IN THE EDITOR'S 3D VIEW.
 //
-// The editor does not draw splats yet (G7 gives it its own WebGPU splat renderer); it shows the capture's PREVIEW —
-// up to 300 000 of its splats' centres in their colours, the cache's own section (main/splatCache.ts) — so the scan
-// can be seen, selected, moved, turned and scaled where it belongs. Each point is a small eight-sided solid (one
+// G7: on WebGPU the editor draws the REAL splats (splatDraw.ts — a fixed cut of at most EDITOR_SPLAT_BUDGET, as
+// captured). Under them, hidden, and alone on the WebGL path, is the capture's PREVIEW — up to 300 000 of its splats'
+// centres in their colours, the cache's own section (main/splatCache.ts) — which is what PICKS: a click on the scan
+// lands on its solids, so it can be selected, moved, turned, scaled and picked on where it belongs. Each point is a small eight-sided solid (one
 // InstancedMesh: one draw), sized from the scan's spacing so the surfaces close up and read as the room: THREE.Points
 // was tried first and WebGPU draws points ONE PIXEL wide whatever their size — a scan was a faint dust the owner could
 // not see ("i don't see the splat in the 3d view", 2026-12-02). The engine's 3D window draws the real thing from
@@ -14,7 +15,7 @@
 import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { TransformControls } from '@react-three/drei';
 import * as THREE from 'three';
-import { SPLAT_LOOK_DEFAULTS, type SceneModel } from '../../../../shared/protocol';
+import { EDITOR_SPLAT_BUDGET, SPLAT_LOOK_DEFAULTS, type SceneModel } from '../../../../shared/protocol';
 import { applyModelTransform } from './venuePlacement';
 import { ledUnderPointer } from './pickPriority';
 import { useModelDragTarget } from './ObjectDrag';
@@ -23,7 +24,9 @@ import { pointPick, splatPreviews } from '../../services/pointPick';
 import { engineLive } from './engineView';
 import { holdOrbit, swallowNextClick } from './GizmoOrbitGuard';
 import { dragHandles } from '../../services/dragHandles';
-import { useThree } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
+import { makeSplatDraw, type SplatDraw } from './splatDraw';
+import { nodes, isWebGPURenderer } from './renderer3d';
 
 const DEG = Math.PI / 180;
 
@@ -102,6 +105,9 @@ export const SplatObject: React.FC<Props> = ({ model, selected, mode, onSelect, 
   // G1-3b: no gizmo while a tool asks for points — it sits on the scan's origin, often ON the floor being clicked, and a
   // click on it moved the scan instead of picking (the first real three-click floor).
   const picking = useSyncExternalStore(pointPick.subscribe, () => !!pointPick.current());
+  // G7: the REAL splats (splatDraw.ts) where the renderer is WebGPU; the WebGL fallback keeps the point preview.
+  const webgpu = isWebGPURenderer(useThree((s) => s.gl)) && !!nodes();
+  const [draw, setDraw] = useState<SplatDraw | null>(null);
 
   // The cache (built by main now if missing or stale), then its preview: x y z f32 + RGBA8 a point.
   useEffect(() => {
@@ -115,9 +121,27 @@ export const SplatObject: React.FC<Props> = ({ model, selected, mode, onSelect, 
       if (!alive || !b) return;
       splatPreviews.set(model.id, previewPositions(b));
       setBytes(b);
+      // G7: then the splats themselves — the cache's fixed cut (≤ EDITOR_SPLAT_BUDGET), drawn by splatDraw.ts.
+      const mods = webgpu ? nodes() : null;
+      if (!mods) return;
+      const g = await window.artlux?.splatEditorCut?.(r.cache, EDITOR_SPLAT_BUDGET);
+      if (!alive || !g || !g.byteLength) return;
+      try { made = makeSplatDraw(mods, g); setDraw(made); console.info(`[splats] ${model.name}: ${made.count} splats in the editor's view`); }
+      catch (e) { console.warn(`[splats] ${model.name}: the editor's splat renderer failed — the point preview stays`, e); }
     })();
-    return () => { alive = false; splatPreviews.set(model.id, null); };
-  }, [model.path, model.name, model.id, group]);
+    let made: SplatDraw | null = null;
+    return () => { alive = false; splatPreviews.set(model.id, null); made?.dispose(); setDraw(null); };
+  }, [model.path, model.name, model.id, group, webgpu]);
+  // G7: the splats in the group (its own coordinates, like the preview), sorted for the camera each frame (a still
+  // view costs nothing — splatDraw re-sorts only when the view of the scan moved), cropped as the engine crops.
+  useEffect(() => {
+    if (!draw) return;
+    group.add(draw.mesh);
+    const w = window as unknown as { __artluxSplats?: Record<string, number> };
+    (w.__artluxSplats ??= {})[model.id] = draw.count;
+    return () => { group.remove(draw.mesh); if (w.__artluxSplats) delete w.__artluxSplats[model.id]; };
+  }, [group, draw, model.id]);
+  useFrame(({ camera }) => draw?.update(camera));
   // The preview mesh — rebuilt when the crop changes (≤ 300 000 points: a few ms); while a handle is dragged at most
   // every 120 ms (the box and the engine follow the handle at the live rate meanwhile).
   const cropKey = crop ? JSON.stringify(crop) : '';
@@ -151,6 +175,10 @@ export const SplatObject: React.FC<Props> = ({ model, selected, mode, onSelect, 
     return () => { group.remove(cropBox); cropBox.geometry.dispose(); (cropBox.material as THREE.Material).dispose(); };
   }, [group, cropBox, selected]);
   useEffect(() => () => { if (points) { points.geometry.dispose(); (points.material as THREE.Material).dispose(); points.dispose(); } }, [points]);
+  // With the splats drawn the preview is NOT shown but stays in the group: its solids answer the picking ray (a hidden
+  // material is skipped by the renderer, not by the raycaster).
+  useEffect(() => { if (points) (points.material as THREE.Material).visible = !draw; }, [points, draw]);
+  useEffect(() => { draw?.setCrop(crop); }, [draw, cropKey, crop]);
   useEffect(() => {
     if (!points) return;
     group.add(points);

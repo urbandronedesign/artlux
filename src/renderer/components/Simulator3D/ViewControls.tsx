@@ -60,7 +60,7 @@ export const ViewController: React.FC<{ view: ViewKind }> = ({ view }) => {
       const t = (k as unknown as Controls | null)?.target;
       const dir = new THREE.Vector3(); c.getWorldDirection(dir);
       const r = (v: THREE.Vector3) => v.toArray().map((n) => Math.round(n * 1000) / 1000);
-      return { type: c.type, position: r(c.position), up: r(c.up), dir: r(dir), zoom: (c as THREE.OrthographicCamera).zoom, target: t ? r(t) : null, view };
+      return { type: c.type, position: r(c.position), up: r(c.up), dir: r(dir), zoom: (c as THREE.OrthographicCamera).zoom, fov: (c as THREE.PerspectiveCamera).fov ?? null, target: t ? r(t) : null, view };
     };
     return () => { delete w.__artluxView3d; };
   }, [get, view]);

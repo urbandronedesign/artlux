@@ -665,9 +665,15 @@ against the venue itself rather than a model of it.
 - **The first load reads the whole scan once** — about a second per million splats — and a notice says how
   many it holds. Opening the project again is immediate. (After some ArtLux updates a scan is read once more, the
   first time it opens: the update changed how ArtLux keeps it ready.)
-- **Where you see it:** the editor shows the scan as a **cloud of coloured points**, enough to select it and put
-  it in place. The **3D view in its own window** draws the scan itself, in **both looks** (Shaded and Rendered)
-  and in **all four views** — Top, Front and Right show it flat, as they show the venue.
+- **Where you see it:** **both 3D views draw the scan itself** — the editor's and the one in its own window — in
+  **both looks** (Shaded and Rendered) and in **all four views** (Top, Front and Right show it flat, as they show
+  the venue). The two put it at exactly the same place, so you can line it up in either.
+  - **The editor's view shows the scan as captured**, at up to **a million splats**: a bigger scan is shown
+    evenly coarser there (the whole venue, less fine detail), never with parts missing. The 3D view in its own
+    window draws it in full detail, and it is the one that lights it with your rig (**Relit**), casts its shadows
+    and shows it in reflections.
+  - **When the 3D view is not on WebGPU** (Preferences ▸ **3D Scene on WebGPU** turned off, or a machine without it),
+    the editor shows the scan as a **cloud of coloured points** instead — enough to select it and put it in place.
 - **It lands as the scan was made:** at the world origin, in its own metres, upright the way SuperSplat shows
   it. Move, turn and scale it with the gizmo, as any model. A venue model and screens can sit inside it: what
   is in front hides what is behind, both ways.

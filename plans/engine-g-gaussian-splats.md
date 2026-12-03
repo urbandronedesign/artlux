@@ -630,6 +630,29 @@ usable feature: a real venue, any size, as captured, with our beams and haze in 
 > truck: 9 % of them — its reflection will have holes); in photo mode a captured scan reads brighter than in real
 > time (the test's wall 210 vs 201, floor 134 vs 105) with rays on or off — the photo frame's presentation, NOT the
 > paths under it (skipping paths on a captured pixel changed nothing); to find. **Next: G7** — the editor's splat view.
+>
+> ✅ **G7-1 done (2026-12-03) — the editor draws the real splats.** `Simulator3D/splatDraw.ts`: three r184 WebGPU, a node
+> material, no compute — one quad instanced once a splat (`mesh.count`), the vertex stage reading the splat (four vec4:
+> centre + opacity, the covariance's six, the colour made linear) through a SORTED order, projecting the covariance (EWA,
+> + 0.3 px²; the Jacobian perspective or orthographic from P[3][3], so the four views' flat panes draw it), the quad's
+> corners along the ellipse's axes; the fragment the Gaussian, blended back to front, depth-tested, no depth written. The
+> sort is a WORKER's (a Blob URL: the same in dev and packaged) — a 16-bit counting sort of the centres' view depth,
+> re-run only when the depth row of the model-view moves. What it draws is a FIXED CUT, not the engine's per-view one:
+> main's `splatCache.editorCut` walks the cache's LOD tree from the root, biggest voxel first, while the children fit
+> `EDITOR_SPLAT_BUDGET` (1M — 64 MB on the GPU, under WebGPU's 128 MB default binding); a scan under it comes back as its
+> leaves. Picking stays on the POINT PREVIEW — kept in the group, its material hidden (the renderer skips it, the
+> raycaster does not), so the three-click floor and the align picks land as before; the splat mesh has no raycast.
+> The crop is a uniform (live while a face is dragged). The WebGL path keeps the preview. **Departures from §4.6:** the
+> cut is fixed and computed in main (not the engine's cut in WASM) and the sort is a CPU worker (not a GPU sort) —
+> 1M splats orbit at 60 fps on the 5090 (atelier, Shaded, worst frame 18 ms), so neither earned its complexity yet; the
+> picked-depth readback was not needed (the preview's solids already answer picks). **Proof:** test:engine-splats
+> `framed` — the engine's window given the EDITOR's camera; the red wall's centroid in view heights equal to 3 decimals
+> (−0.021, −0.343 both) and its area 0.165 vs 0.166; with the renderer off (the preview only) the area read 0.153 (the
+> band is 5 %) and the "draws the splats" check failed. Real captures: the truck (1M of its splats) and the atelier
+> (990k of 30M) show as captured in both looks and all four views, 60 fps still and orbiting. Guard G7; guide ch. 9
+> "Where you see it". **Not yet:** the Relit look in the editor (§4.6's albedo × three's lights — the editor shows
+> every scan as captured), the SH (view-dependent colour: base colour only), a cut that follows the view (a big venue
+> is evenly coarser at 1M). **Next: G7-2** — Relit in the editor's Rendered look, the SH; then G8.
 
 ## 6. Later, separate decisions
 
