@@ -310,11 +310,21 @@ const VARIANTS = {
   // it lit, the table top itself lit (no self-shadowing); `shadowoff` (ARTLUX_VIEW3D_SPLAT_SHADOWS=0): no shadow.
   shadow: { splat: false, table: true, scan: { position: at([0, 0, 0]) }, look: { look: 'relit', house: 0 }, render: { envIntensity: 0 }, par: [0, 2.5, -1], dimmer: 0.4, pts: { under: [0, 0, -1], beside: [-0.55, 0, -1], top: [0, 0.8, -1] } },
   shadowoff: { splat: false, table: true, scan: { position: at([0, 0, 0]) }, look: { look: 'relit', house: 0 }, render: { envIntensity: 0 }, par: [0, 2.5, -1], dimmer: 0.4, env: { ARTLUX_VIEW3D_SPLAT_SHADOWS: '0' }, pts: { under: [0, 0, -1], beside: [-0.55, 0, -1], top: [0, 0.8, -1] } },
+  // G5-2: A SCAN CUTS A BEAM — haze, the wash's beam drawn: the air under the scanned table top is in its shadow (the
+  // haze's shadow rays / the atlas see the stand-in), the air above it lit; with the scan's shadows off, both lit.
+  // The view looks past the floor patch into black (no environment), so the samples are the haze alone.
+  beamcut: { splat: false, table: true, haze: 0.15, scan: { position: at([0, 0, 0]) }, look: { look: 'relit', house: 0 }, render: { envIntensity: 0 }, par: [0, 2.5, -1], dimmer: 0.4, env: { ARTLUX_VIEW3D_BEAMS: '1' }, pts: { under: [0, 0.4, -1], beside: [-0.45, 0.4, -1], above: [0, 1.6, -1] } },
+  beamcutoff: { splat: false, table: true, haze: 0.15, scan: { position: at([0, 0, 0]) }, look: { look: 'relit', house: 0 }, render: { envIntensity: 0 }, par: [0, 2.5, -1], dimmer: 0.4, env: { ARTLUX_VIEW3D_BEAMS: '1', ARTLUX_VIEW3D_SPLAT_SHADOWS: '0' }, pts: { under: [0, 0.4, -1], beside: [-0.45, 0.4, -1], above: [0, 1.6, -1] } },
+  beamcutraster: { splat: false, table: true, haze: 0.15, scan: { position: at([0, 0, 0]) }, look: { look: 'relit', house: 0 }, render: { envIntensity: 0 }, par: [0, 2.5, -1], dimmer: 0.4, env: { ARTLUX_VIEW3D_BEAMS: '1', ARTLUX_VIEW3D_RT: '0' }, pts: { under: [0, 0.4, -1], beside: [-0.45, 0.4, -1], above: [0, 1.6, -1] } },
+  beamcutrasteroff: { splat: false, table: true, haze: 0.15, scan: { position: at([0, 0, 0]) }, look: { look: 'relit', house: 0 }, render: { envIntensity: 0 }, par: [0, 2.5, -1], dimmer: 0.4, env: { ARTLUX_VIEW3D_BEAMS: '1', ARTLUX_VIEW3D_RT: '0', ARTLUX_VIEW3D_SPLAT_SHADOWS: '0' }, pts: { under: [0, 0.4, -1], beside: [-0.45, 0.4, -1], above: [0, 1.6, -1] } },
+  // G5-2: the same without ray tracing (ARTLUX_VIEW3D_RT=0) — the stand-in drawn into the spot's shadow atlas.
+  shadowraster: { splat: false, table: true, scan: { position: at([0, 0, 0]) }, look: { look: 'relit', house: 0 }, render: { envIntensity: 0 }, par: [0, 2.5, -1], dimmer: 0.4, env: { ARTLUX_VIEW3D_RT: '0' }, pts: { under: [0, 0, -1], beside: [-0.55, 0, -1], top: [0, 0.8, -1] } },
+  shadowrasteroff: { splat: false, table: true, scan: { position: at([0, 0, 0]) }, look: { look: 'relit', house: 0 }, render: { envIntensity: 0 }, par: [0, 2.5, -1], dimmer: 0.4, env: { ARTLUX_VIEW3D_RT: '0', ARTLUX_VIEW3D_SPLAT_SHADOWS: '0' }, pts: { under: [0, 0, -1], beside: [-0.55, 0, -1], top: [0, 0.8, -1] } },
   captured: { splat: false, scan: { position: at([0, 0, 0]) }, look: { look: 'captured' }, par: [0.9, 1.5, -0.5], pts: { wall: [-1.0, 1.4, -2], pool: [0.9, 0, -0.5], away: [-1.0, 0, -0.5] } },
   // G4-1, for LOOKING (only with SPLAT_TEST_TRUCK=<a real capture>): that capture relit at house 0.15 by two washes, its
   // frame kept (sp-truck.png in the work folder) — no checks.
   ...(process.env.SPLAT_TEST_TRUCK ? { truck: { splat: false, scanPath: process.env.SPLAT_TEST_TRUCK, scan: process.env.SPLAT_TEST_POSE ? JSON.parse(process.env.SPLAT_TEST_POSE) : { position: at([0, 0, 0]) }, look: { look: 'relit', house: +(process.env.SPLAT_TEST_HOUSE ?? 0.15) },
-    ...(process.env.SPLAT_TEST_FRINGE_OFF ? { env: { ARTLUX_VIEW3D_SPLAT_FRINGE: '0' } } : {}), pars: process.env.SPLAT_TEST_PARS ? JSON.parse(process.env.SPLAT_TEST_PARS) : [[-1, 3, 1], [2.5, 3, -1.5]], dimmer: +(process.env.SPLAT_TEST_DIMMER ?? 1), cam: process.env.SPLAT_TEST_CAM ? JSON.parse(process.env.SPLAT_TEST_CAM) : { eye: [5, 1.2, 7], target: [0, -0.4, 0] }, noCamCheck: true, pts: {} } } : {}),
+    env: { ...(process.env.SPLAT_TEST_FRINGE_OFF ? { ARTLUX_VIEW3D_SPLAT_FRINGE: '0' } : {}), ...(process.env.SPLAT_TEST_ENV ? JSON.parse(process.env.SPLAT_TEST_ENV) : {}) }, pars: process.env.SPLAT_TEST_PARS ? JSON.parse(process.env.SPLAT_TEST_PARS) : [[-1, 3, 1], [2.5, 3, -1.5]], dimmer: +(process.env.SPLAT_TEST_DIMMER ?? 1), cam: process.env.SPLAT_TEST_CAM ? JSON.parse(process.env.SPLAT_TEST_CAM) : { eye: [5, 1.2, 7], target: [0, -0.4, 0] }, noCamCheck: true, pts: {} } } : {}),
   pickfloor: { splat: false, scan: { position: at([0, 0, 0]), rotation: { x: 20, y: 0, z: 0 } }, pickFloor: [[-0.8, 0, -0.4], [0.9, 0, -0.6], [0.1, 0, -1.6]], pts: { wall: [-1.0, 1.4, -2], foot: [-1.0, 0.4, -2], above: [-1.0, 2.2, -2] } },
 };
 for (const v of Object.values(VARIANTS)) v.models = () => {
@@ -351,7 +361,7 @@ async function run(tag) {
   fs.writeFileSync(file, JSON.stringify({
     version: '1.2', timestamp: '2026-01-01T00:00:00.000Z', ...leds,
     globalBrightness: 1, groups: [], scenes: [], cueBanks: [],
-    scene3D: { models, lightIntensity: 1, environment: true, exposure: 1, gridVisible: false, reflectiveFloor: false, trackingViz: false, augmentaViz: false, trackingSmoothing: 0.6, trackingPredictMs: 50, hazeDensity: 0, glowStrength: 0, render: { bloomStrength: 0, ...(v.render ?? {}) },
+    scene3D: { models, lightIntensity: 1, environment: true, exposure: 1, gridVisible: false, reflectiveFloor: false, trackingViz: false, augmentaViz: false, trackingSmoothing: 0.6, trackingPredictMs: 50, hazeDensity: v.haze ?? 0, glowStrength: 0, render: { bloomStrength: 0, ...(v.render ?? {}) },
       refineStill: false },
     timeline: { layers: [], clips: [], duration: 60, fps: 30, markers: [], inPoint: null, outPoint: null, loop: false, trackingTakes: [], lightingTakes: [], lightingSequences: [] },
     schedule: [], assets: [], projectorOutputs: [], projectorFpsCap: 0, projectorBrightness: 1,
@@ -596,6 +606,20 @@ const dom = (c) => { const m = Math.max(...c); if (m < 40) return 'dark'; if (m 
     note(lum(sd.under) < 0.5 * lum(sd.beside) && lum(so.under) > 0.8 * lum(so.beside), 'THE SCAN CASTS: the scanned table top shadows the scanned floor under it (not with its shadows off)', `under ${fmt(sd.under)} / beside ${fmt(sd.beside)}; off: under ${fmt(so.under)} / beside ${fmt(so.beside)}`);
     note(Math.abs(lum(sd.beside) - lum(so.beside)) < 15 && Math.abs(lum(sd.top) - lum(so.top)) < 25, 'no self-shadowing: the lit floor and the table top read the same with the scan’s shadows on', `beside ${fmt(sd.beside)} vs ${fmt(so.beside)}, top ${fmt(sd.top)} vs ${fmt(so.top)}`);
   }
+  // G5-2: without ray tracing — the stand-in in the spot's shadow map casts the same shadow, and the scan still does
+  // not shadow itself (its pixels look the map up SCAN_PUSH toward the light).
+  const sra = r.shadowraster, sro = r.shadowrasteroff;
+  if (sra && sro) {
+    note(lum(sra.under) < 0.5 * lum(sra.beside) && lum(sro.under) > 0.8 * lum(sro.beside), 'WITHOUT RAYS THE SCAN CASTS: its stand-in in the shadow atlas shadows the floor under the table (not with its shadows off)', `under ${fmt(sra.under)} / beside ${fmt(sra.beside)}; off: under ${fmt(sro.under)} / beside ${fmt(sro.beside)}`);
+    note(Math.abs(lum(sra.beside) - lum(sro.beside)) < 15 && Math.abs(lum(sra.top) - lum(sro.top)) < 25, 'without rays, no self-shadowing: the lit floor and the table top read the same with the scan’s shadows on', `beside ${fmt(sra.beside)} vs ${fmt(sro.beside)}, top ${fmt(sra.top)} vs ${fmt(sro.top)}`);
+  }
+  // G5-2: A SCAN CUTS A BEAM — the air under the table darker with the scan's shadows on, the air beside it not; the
+  // cut is a 0.3 m column inside a ~2 m beam seen through all of it, so it is a few levels, not black (measured 12 of 182).
+  for (const [on, off, how] of [[r.beamcut, r.beamcutoff, 'traced'], [r.beamcutraster, r.beamcutrasteroff, 'without rays']]) {
+    if (!on || !off) continue;
+    note(lum(off.under) - lum(on.under) >= 6 && Math.abs(lum(on.beside) - lum(off.beside)) <= 3, `A SCAN CUTS A BEAM (${how}): the haze under the scanned table top is in its shadow, the air beside it is not`, `under ${fmt(on.under)} vs ${fmt(off.under)} off, beside ${fmt(on.beside)} vs ${fmt(off.beside)} off`);
+  }
+  if (r.beamcut && r.beamcutraster) note(Math.abs(lum(r.beamcut.under) - lum(r.beamcutraster.under)) <= 6, 'the beam is cut alike traced and through the shadow atlas', `under ${fmt(r.beamcut.under)} traced, ${fmt(r.beamcutraster.under)} atlas`);
   const s0 = r.shine0, s1 = r.shine1;
   if (s0 && s1) note(Math.abs(lum(s1.floor) - lum(s0.floor)) >= 4, 'SHINE reaches the lighting: the polished scanned floor is lit differently from the matte one', `floor ${fmt(s1.floor)} polished, ${fmt(s0.floor)} matte`);
   const fr = r.fringe, fo = r.fringeoff;

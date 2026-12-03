@@ -10579,6 +10579,27 @@ check(
 );
 
 check(
+  'without ray tracing a scan still casts: its stand-in drawn into the spot shadow atlas, looked up clear of itself (G5-2)',
+  'G5-2 (plans/engine-g-gaussian-splats.md §4.5; owner decision: the raster fallback): the shadow stand-in is built on ' +
+  'EVERY device, not only a ray-tracing one; without rays its buffers are VERTEX / INDEX (BLAS_INPUT needs the RT ' +
+  'feature) and each scan draws it into every spot shadow tile redrawn, double-sided, by its matrix (a gizmo drag too); a ' +
+  'stand-in arriving is part of the tiles’ key (else it lands after the maps were drawn and never shows). A relit scan ' +
+  'pixel looks the map up SCAN_PUSH toward the light, as its rays start — or it shadows itself. The haze reads the same ' +
+  'atlas / rays, so a scan cuts a beam either way. test:engine-splats shadowraster / shadowrasteroff (ARTLUX_VIEW3D_RT=0: ' +
+  'under 48 / beside 234, unchanged top) and beamcut* (traced and atlas alike: the haze under the table 12 levels down).',
+  () => {
+    const problems = [];
+    const V = read('engine/artlux-engine/src/view3d.rs');
+    if (/if rt_on && crate::splat::shadows_on\(\) \{/.test(V) || !/if crate::splat::shadows_on\(\) \{\s*let \(tx, a2, p2\) = \(proxy_tx\.clone\(\)/.test(V)) problems.push('the stand-in is built only where rays are traced again (no scan shadows on other cards)');
+    if (!/wgpu::BufferUsages::COPY_DST \| if rt_on \{ wgpu::BufferUsages::BLAS_INPUT \} else \{ wgpu::BufferUsages::VERTEX \| wgpu::BufferUsages::INDEX \}/.test(V)) problems.push('the stand-in’s buffers are not drawable without rays (or ask BLAS_INPUT of a device without it)');
+    if (!/splat_proxy\.get\(&m\.path\), splat_shadow_obj\.get\(&m\.id\)\)[\s\S]{0,400}pass\.set_pipeline\(&shadow_pipes\[CULL_NONE\]\);[\s\S]{0,300}pass\.draw_indexed\(0\.\.\*n, 0, 0\.\.1\);/.test(V)) problems.push('the stand-ins are no longer drawn into the spot shadow tiles');
+    if (!/\(scene_ver, loads, house_key, proxies\)\.hash\(&mut h\);/.test(V)) problems.push('a stand-in arriving no longer redraws the shadow tiles (it would never show until something else moved)');
+    if (!/let c = sh\.m \* vec4<f32>\(w \+ n \* 0\.02 \+ normalize\(spots\[k\]\.pos\.xyz - w\) \* g_scan_push, 1\.0\);/.test(V)) problems.push('a scan pixel looks the shadow atlas up on its own surface (it shadows itself without rays)');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
   'with rays every lit head is shadowed by a shadow ray, through casters only — no 64-tile cap (R1-3)',
   'R1-3 (plans/engine-r-pathtracing-dlss.md): on a ray-tracing device spot_shadow traces a ray from the surface (or the ' +
   'haze cell) to the head, for EVERY spot — the atlas held 64 (test:engine-many-shadows --grid 10x10: 64 of 100 with it, ' +

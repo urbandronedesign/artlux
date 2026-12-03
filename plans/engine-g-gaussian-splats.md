@@ -598,6 +598,20 @@ usable feature: a real venue, any size, as captured, with our beams and haze in 
 > **Next: G5-2** — the raster fallback (no ray tracing: the stand-in into the spot atlas) and the beams cut by a
 > scan (the haze's shadow rays — to measure); per-splat transparency in the stand-in (any-hit) if the solid cut shows.
 
+> ✅ **G5-2 done (2026-12-03) — scan shadows without ray tracing; a scan cuts a beam.** The owner's decided raster
+> fallback: the G5-1 stand-in is now built on EVERY device (buffers VERTEX / INDEX without the RT feature, BLAS_INPUT
+> with it) and, without rays, drawn into each spot shadow tile redrawn — double-sided, by the scan's matrix (its drag
+> too), its arrival part of the tiles' key (else it lands after the maps were drawn and never shows). A relit scan pixel
+> looks the atlas up SCAN_PUSH toward the light, as its rays start. **Beams:** the haze reads the same shadow rays / atlas,
+> so a scan cuts a beam either way — nothing new was needed, now measured. **Proof** (test:engine-splats):
+> `shadowraster` / `shadowrasteroff` (ARTLUX_VIEW3D_RT=0) give the traced numbers exactly — the floor under the table 48
+> vs 234 beside, the top unchanged; `beamcut*` — the haze under the table 170 vs 182 with the scan's shadows off, beside
+> it 174 both, traced and atlas alike (a 0.3 m column inside a ~2 m beam seen through all of it: levels, not black).
+> **Cost** (the atelier, RT off, 257k-octahedra stand-in ≈ 2M triangles): a map redraw 0.17 ms vs 0.10 without; tiles
+> redraw only when a light or a caster moves (D3a), so a still rig pays nothing per frame. verify:invariants G5-2.
+> Guide ch. 9. **Not done:** per-splat transparency in the stand-in (any-hit) — the solid cut has not shown a need yet.
+> **G5 DONE. Next: G6** — rays that hit a scan (reflections, the bounce, glass, photo mode).
+
 ## 6. Later, separate decisions
 
 - **Network streaming:** the cache's chunks fetched by HTTP range from a URL (Spark `.rad`, Streamed SOG, 3D Tiles

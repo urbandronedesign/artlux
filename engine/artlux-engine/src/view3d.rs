@@ -1356,7 +1356,8 @@ fn spot_shadow(k: u32, w: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
   let slot = spots[k].cone.z;
   if (lights.n.z < 0.5 || slot < 0.5) { return vec3<f32>(1.0); }
   let sh = shadows[u32(slot) - 1u];
-  let c = sh.m * vec4<f32>(w + n * 0.02, 1.0);
+  // G5-2: a relit scan pixel looks its map up SCAN_PUSH toward the light, as its rays start (past its own stand-ins).
+  let c = sh.m * vec4<f32>(w + n * 0.02 + normalize(spots[k].pos.xyz - w) * g_scan_push, 1.0);
   if (c.w <= 0.0) { return vec3<f32>(1.0); }
   let p = c.xyz / c.w;
   if (any(abs(p.xy) > vec2<f32>(1.0)) || p.z > 1.0) { return vec3<f32>(1.0); }
@@ -4466,6 +4467,10 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
     // G5-1: each loaded scan's SHADOW STAND-IN (splat.rs shadow_proxy), built off this thread — its vertex and index buffers
     // (BLAS input) and index count, placed in the ray-traced scene each frame by the scan's matrix.
     let mut splat_proxy: std::collections::HashMap<String, (wgpu::Buffer, wgpu::Buffer, u32)> = std::collections::HashMap::new();
+    // G5-2: stand-ins arrived (a shadow tile's key: one that lands redraws the maps), and each scan's placement for the
+    // spot shadow pass (group 1: the model matrix is all vs_shadow reads).
+    let mut proxies = 0u64;
+    let mut splat_shadow_obj: HashMap<String, (wgpu::Buffer, wgpu::BindGroup)> = HashMap::new();
     let (proxy_tx, proxy_rx) = std::sync::mpsc::channel::<(String, Option<(Vec<u8>, Vec<u8>, u32, usize)>)>();
     // G2-3: and into the forward 4× frame (Shaded, the four views).
     let mut splat_layer = crate::splat::SplatLayer::new(d, crate::post::HDR, Some(DEPTH), Some(GBUF)).with_msaa(d, format, DEPTH, SAMPLES);
@@ -4940,7 +4945,8 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                             if matches!(t, crate::splat::SplatSrc::File(_)) { ", streamed" } else { "" }); }
                         let a = Arc::new((t, c));
                         // G5-1: its shadow stand-in, on a thread of its own (a fixed cut, read from the cache if streamed).
-                        if rt_on && crate::splat::shadows_on() {
+                        // G5-2: on every device — traced where it traces, drawn into the spots' shadow atlas where not.
+                        if crate::splat::shadows_on() {
                             let (tx, a2, p2) = (proxy_tx.clone(), a.clone(), path.clone());
                             let _ = std::thread::Builder::new().name("splat shadow".into()).spawn(move || {
                                 let at = std::time::Instant::now();
@@ -4980,14 +4986,16 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                 }
             }
             // G5-1: shadow stand-ins that are ready — up as BLAS input (built into the ray-traced scene with the next frame's).
+            // G5-2: without rays, vertex + index buffers the spot shadow pass draws (BLAS_INPUT needs the RT feature).
             while let Ok((path, r)) = proxy_rx.try_recv() {
                 if let Some((vb, ib, n, _)) = r {
-                    let u = wgpu::BufferUsages::BLAS_INPUT | wgpu::BufferUsages::COPY_DST;
+                    let u = wgpu::BufferUsages::COPY_DST | if rt_on { wgpu::BufferUsages::BLAS_INPUT } else { wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::INDEX };
                     let (bv, bi) = (d.create_buffer(&wgpu::BufferDescriptor { label: Some("splat shadow vb"), size: vb.len() as u64, usage: u, mapped_at_creation: false }),
                         d.create_buffer(&wgpu::BufferDescriptor { label: Some("splat shadow ib"), size: ib.len() as u64, usage: u, mapped_at_creation: false }));
                     gpu.queue.write_buffer(&bv, 0, &vb);
                     gpu.queue.write_buffer(&bi, 0, &ib);
                     splat_proxy.insert(path, (bv, bi, n));
+                    proxies += 1;
                 }
             }
             // G3-2: the budget is the VIEW's, shared by every scan in it — each scan's cut gets its share by its tree's size.
@@ -5358,7 +5366,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                 // shadow camera by CONTENT; a tile is drawn again only when its key moves.
                 let casters = {
                     let mut h = std::collections::hash_map::DefaultHasher::new();
-                    (scene_ver, loads, house_key).hash(&mut h);   // the housings turn with pan / tilt: a moved body moves its shadow
+                    (scene_ver, loads, house_key, proxies).hash(&mut h);   // the housings turn with pan / tilt: a moved body moves its shadow
                     if let Some(dg) = &drag { format!("{dg:?}").hash(&mut h); }
                     h.finish()
                 };
@@ -5911,6 +5919,16 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
         // own material (a picture is a MeshBasic screen in the editor: no shadow), and the heads' housings.
         if !shadow_dirty.is_empty() {
             let shadow_at = std::time::Instant::now();
+            // G5-2: the scans' placements (a gizmo drag too) for their stand-ins in the maps.
+            if let Some(sc) = &scene {
+                splat_shadow_obj.retain(|id, _| sc.splats.iter().any(|m| &m.id == id));
+                for m in &sc.splats {
+                    if !splat_proxy.contains_key(&m.path) { continue; }
+                    let mm = drag.as_ref().filter(|g| g.ids.contains(&m.id)).map_or(m.matrix, |g| mul(&g.matrix(), &m.matrix));
+                    let (ub, _) = splat_shadow_obj.entry(m.id.clone()).or_insert_with(|| { let ub = obj_ub(); let bind = obj_bind(&ub, &white_view); (ub, bind) });
+                    gpu.queue.write_buffer(ub, 0, &bytes(&mm));
+                }
+            }
             if let Some(sc) = &scene {
                 for &k in &shadow_dirty {
                     let map_at = std::time::Instant::now();
@@ -5952,6 +5970,16 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                             pass.set_index_buffer(quad.1.slice(..), wgpu::IndexFormat::Uint32);
                             pass.draw_indexed(0..6, 0, 0..1);
                         }
+                    }
+                    // G5-2: each scan's shadow stand-in (no ray tracing — with rays it is in the TLAS, and no tile is drawn):
+                    // the octahedra are closed solids, drawn double-sided as the screens are.
+                    for m in &sc.splats {
+                        let (Some((vb, ib, n)), Some((_, bind))) = (splat_proxy.get(&m.path), splat_shadow_obj.get(&m.id)) else { continue };
+                        pass.set_pipeline(&shadow_pipes[CULL_NONE]);
+                        pass.set_bind_group(1, bind, &[]);
+                        pass.set_vertex_buffer(0, vb.slice(..));
+                        pass.set_index_buffer(ib.slice(..), wgpu::IndexFormat::Uint32);
+                        pass.draw_indexed(0..*n, 0, 0..1);
                     }
                     if let Some((hb, nb, nh)) = &houses {
                         pass.set_pipeline(&house_shadow_pipe);
