@@ -333,6 +333,11 @@ const VARIANTS = {
   // G6: the same with the bounce off (ARTLUX_VIEW3D_BOUNCE=0) — the BLACKOUT is direct light's; with the bounce on, rays
   // see the scan and the pool's light bounces onto its wall (relit0's wall is lit by it — that is G6's colour bleed).
   relit0nb: { splat: false, scan: { position: at([0, 0, 0]) }, look: { look: 'relit', house: 0 }, render: { envIntensity: 0 }, par: [0.9, 1.5, -0.5], env: { ARTLUX_VIEW3D_BOUNCE: '0' }, pts: { wall: [-1.0, 1.4, -2], pool: [0.9, 0, -0.5], away: [-1.0, 0, -0.5] } },
+  // G7-2b: the RELIT scan in the EDITOR's Rendered look, framed from the editor's camera: its wash lights a pool on the
+  // scanned floor there as in the engine, the floor away from it and the wall stay dark (house 0, the room fill off).
+  // `framedRelit1`: house 1 — the editor shows the capture again (the wall as captured).
+  framedRelit: { splat: false, scan: { position: at([0, 0, 0]) }, look: { look: 'relit', house: 0 }, render: { envIntensity: 0 }, par: [0.9, 1.5, -0.5], editorCam: true, edPts: { wall: [-1.0, 1.4, -2], pool: [0.9, 0, -0.5], away: [-1.0, 0, -0.5] }, pts: { wall: [-1.0, 1.4, -2], pool: [0.9, 0, -0.5], away: [-1.0, 0, -0.5] } },
+  framedRelit1: { splat: false, scan: { position: at([0, 0, 0]) }, look: { look: 'relit', house: 1 }, par: [0.9, 1.5, -0.5], editorCam: true, edPts: { wall: [-1.0, 1.4, -2], pool: [0.9, 0, -0.5], away: [-1.0, 0, -0.5] }, pts: { wall: [-1.0, 1.4, -2], pool: [0.9, 0, -0.5], away: [-1.0, 0, -0.5] } },
   relit1: { splat: false, scan: { position: at([0, 0, 0]) }, look: { look: 'relit', house: 1 }, par: [0.9, 1.5, -0.5], pts: { wall: [-1.0, 1.4, -2], pool: [0.9, 0, -0.5], away: [-1.0, 0, -0.5] } },
   // G4-2: the wash's pool on the SPARSE floor at house 0 — with the fringe lit (`fringe`) and without (`fringeoff`,
   // ARTLUX_VIEW3D_SPLAT_FRINGE=0): pixels at the splats' soft edges are brighter with it, none darker.
@@ -431,7 +436,7 @@ async function run(tag) {
   const asElectron = /electron\.exe$/i.test(EXE);
   const child = spawn(EXE, [...(asElectron ? ['.'] : []), `--user-data-dir=${PROFILE}`, '--native-engine', `--project=${file}`], { env, stdio: ['ignore', log, log], ...(asElectron ? { cwd: ROOT } : {}) });
   RUN_PID = child.pid;
-  let browser = null, out = null, edCam = null, edRed = null;
+  let browser = null, out = null, edCam = null, edRed = null, edPts = null;
   try {
     let ver = null;
     for (let i = 0; i < 90 && !ver; i++) { try { ver = JSON.parse(await get(`http://127.0.0.1:${CDP_PORT}/json/version`)); } catch { await sleep(1000); } }
@@ -481,6 +486,19 @@ async function run(tag) {
         if (st.rect && st.cam?.fov) {
           edCam = { eye: st.cam.position, target: st.cam.target ?? st.cam.position.map((x, i) => x + st.cam.dir[i]), fov: st.cam.fov };
           edRed = redBlob(im, st.rect, wallHit(im, v));
+          // G7-2b: colours at named points of the EDITOR's frame (its canvas, its camera).
+          if (v.edPts) {
+            const [rx, ry, rw, rh] = st.rect;
+            edPts = {};
+            for (const [k, p] of Object.entries(v.edPts)) {
+              const [cx, cy] = toClient(edCam.eye, edCam.target, edCam.fov, p, rw, rh);
+              const c = [0, 0, 0]; let m = 0;
+              for (let y = Math.round(ry + cy) - 5; y <= Math.round(ry + cy) + 5; y++) for (let x = Math.round(rx + cx) - 5; x <= Math.round(rx + cx) + 5; x++) {
+                if (x < 0 || y < 0 || x >= im.width || y >= im.height) continue; const q = (y * im.width + x) * 4; for (let j = 0; j < 3; j++) c[j] += im.data[q + j]; m++;
+              }
+              edPts[k] = c.map((x) => Math.round(x / Math.max(1, m)));
+            }
+          }
         }
       }
       if (v.level) {
@@ -590,9 +608,9 @@ ${r}`);
     }
     // G6: photo mode reached its sample count (the engine's "N samples in" line).
     out.photoDone = /3D view photo: \d+ samples in/.test(fs.readFileSync(logf, 'utf8'));
-    if (v.editorCam) { if (process.env.SPLAT_TEST_DEBUG) console.log("   framed:", JSON.stringify({ edCam, edRed })); out.edRed = edRed; out.enRed = redBlob(img, [0, 0, img.width, img.height], wallHit(img, v)); }
+    if (v.editorCam) { if (process.env.SPLAT_TEST_DEBUG) console.log("   framed:", JSON.stringify({ edCam, edRed })); out.edRed = edRed; out.edPts = edPts; out.enRed = redBlob(img, [0, 0, img.width, img.height], wallHit(img, v)); }
     for (const [k, p] of Object.entries(v.pts)) out[k] = patch(img, C.eye, C.target, fov, p, v.patchR ?? (k.startsWith('e') ? 2 : 6));
-    console.log(`   ${tag}: ${Object.entries(out).filter(([k]) => k !== 'cut' && k !== 'tree' && k !== 'streamed' && k !== 'edRed' && k !== 'enRed').map(([k, c]) => `${k} ${Array.isArray(c) ? fmt(c) : (c * 100).toFixed(2) + ' %'}`).join(', ')}`);
+    console.log(`   ${tag}: ${Object.entries(out).filter(([k]) => k !== 'cut' && k !== 'tree' && k !== 'streamed' && k !== 'edRed' && k !== 'enRed' && k !== 'edPts').map(([k, c]) => `${k} ${Array.isArray(c) ? fmt(c) : (c * 100).toFixed(2) + ' %'}`).join(', ')}`);
   } catch (e) {
     note(false, `${tag}: the run`, e.message);
   } finally {
@@ -737,6 +755,16 @@ const dom = (c) => { const m = Math.max(...c); if (m < 40) return 'dark'; if (m 
     note(dom(mo.foot) === 'red' && dom(mo.above) !== 'red', 'unmoved, the wall stands from 0.2 m to 1.8 m', `foot ${fmt(mo.foot)}, above ${fmt(mo.above)}`);
   }
   if (mv) note(dom(mv.foot) !== 'red' && dom(mv.above) === 'red', 'the model raised 0.6 m raises the wall (its matrix reaches the engine)', `foot ${fmt(mv.foot)}, above ${fmt(mv.above)}`);
+  const fx = r.framedRelit, fx1 = r.framedRelit1;
+  if (fx?.edPts) {
+    const e = fx.edPts, lum = (c) => (c[0] + c[1] + c[2]) / 3;
+    const said = `editor: pool ${fmt(e.pool)}, away ${fmt(e.away)}, wall ${fmt(e.wall)} · engine: pool ${fmt(fx.pool)}, away ${fmt(fx.away)}, wall ${fmt(fx.wall)}`;
+    note(lum(e.pool) > 150 && lum(e.away) < 70 && lum(e.wall) < 70, 'the EDITOR lights a relit scan (Rendered, house 0): a pool under the wash, the rest dark — as the engine', said);
+  }
+  if (fx1?.edPts) {
+    const e = fx1.edPts;
+    note(dom(e.wall) === 'red' && Math.abs(e.wall[0] - fx1.wall[0]) < 30, 'the EDITOR at house 1 shows the capture again (the wall as the engine shows it)', `editor wall ${fmt(e.wall)}, pool ${fmt(e.pool)} · engine wall ${fmt(fx1.wall)}, pool ${fmt(fx1.pool)}`);
+  }
   for (const [ft, fm] of [['framed', r.framed], ['framedSH', r.framedSH]]) {
   if (fm) {
     const e = fm.edRed, g = fm.enRed;

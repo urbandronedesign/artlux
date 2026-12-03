@@ -899,7 +899,7 @@ export type SplatPrepared =
 export const EDITOR_SPLAT_BUDGET = 1_000_000;
 /** G7: the editor's cut — `gpu` the engine's 48-byte form a splat; `sh` (G7-2) bands 1..`shDegree` as the cache keeps
  *  them, `shBytes` a splat (u8: (x · 128) + 128, [coefficient][rgb]), or null for a scan without. */
-export interface SplatEditorCut { gpu: Uint8Array; sh: Uint8Array | null; shDegree: number; shBytes: number }
+export interface SplatEditorCut { gpu: Uint8Array; sh: Uint8Array | null; shDegree: number; shBytes: number; /** G7-2b: the capture's albedo scale (splat.rs albedo_k). */ albedoK: number }
 export const SPLAT_LOOK_DEFAULTS = { look: 'relit' as 'captured' | 'relit', house: 1, exposure: 1, shine: 0.15 } as const;
 export interface SceneModel {
   id: string;

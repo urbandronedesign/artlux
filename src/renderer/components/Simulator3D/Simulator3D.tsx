@@ -11,7 +11,7 @@ const EMPTY_PROFILES: ReadonlyMap<string, FixtureProfile> = new Map();
 import { lightState, profileOf } from '../../services/fixtureKind';
 import * as placement from '../../services/fixturePlacement';
 import { PlacementPlane } from './PlacementPlane';
-import { Scene3D, SceneModel, defaultScene3D, ProjectorCalibration, ENV_MAP_DEFAULTS, isSplatModel } from '../../../../shared/protocol';
+import { Scene3D, SceneModel, defaultScene3D, ProjectorCalibration, ENV_MAP_DEFAULTS, RENDER_DEFAULTS, isSplatModel } from '../../../../shared/protocol';
 import { SplatObject } from './SplatObject';
 import { PickMarks } from './PickMarks';
 import { pointPick } from '../../services/pointPick';
@@ -971,6 +971,8 @@ const Simulator3D: React.FC<Props> = ({
           <SplatObject
             key={m.id}
             model={m}
+            rendered={!!renderedLook}
+            roomFill={scene3D.render?.envIntensity ?? RENDER_DEFAULTS.envIntensity}
             selected={selectedModelId === m.id}
             mode={transformMode}
             onSelect={(id) => onSelectModel?.(id)}

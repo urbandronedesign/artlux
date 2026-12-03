@@ -668,10 +668,12 @@ against the venue itself rather than a model of it.
 - **Where you see it:** **both 3D views draw the scan itself** — the editor's and the one in its own window — in
   **both looks** (Shaded and Rendered) and in **all four views** (Top, Front and Right show it flat, as they show
   the venue). The two put it at exactly the same place, so you can line it up in either.
-  - **The editor's view shows the scan as captured**, at up to **a million splats**: a bigger scan is shown
-    evenly coarser there (the whole venue, less fine detail), never with parts missing. The 3D view in its own
-    window draws it in full detail, and it is the one that lights it with your rig (**Relit**), casts its shadows
-    and shows it in reflections.
+  - **The editor's view draws up to a million splats** of a scan: a bigger scan is shown evenly coarser there (the
+    whole venue, less fine detail), never with parts missing. Its colours change with the angle you look from, as
+    in the capture. A scan whose Look is *Lit by the rig* is lit by your rig in the editor's **Rendered** look
+    too — the pools of your heads on its floor and walls, with **House**, **Exposure**, **Shine** and **Room fill** as
+    in the other window; in **Shaded** it is shown as captured. The 3D view in its own window draws it in full detail and goes further: the light that
+    bounces off it, its own shadows, and the scan in reflections.
   - **When the 3D view is not on WebGPU** (Preferences ▸ **3D Scene on WebGPU** turned off, or a machine without it),
     the editor shows the scan as a **cloud of coloured points** instead — enough to select it and put it in place.
 - **It lands as the scan was made:** at the world origin, in its own metres, upright the way SuperSplat shows

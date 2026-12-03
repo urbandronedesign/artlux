@@ -667,6 +667,20 @@ usable feature: a real venue, any size, as captured, with our beams and haze in 
 > **Proof:** test:engine-splats `framedSH` — the SH wall from the editor's camera: red − blue on its left / right half
 > −35 / 32 in the editor and −35 / 32 in the engine (with the editor's SH forced off: −3 / −2, the check fails). The truck
 > (SH 3, 1M): 60 fps still and orbiting, worst frame 25 ms. Next: **G7-2b** — Relit in the editor's Rendered look.
+>
+> ✅ **G7-2b done (2026-12-03) — a relit scan lit by the rig in the editor's Rendered look; G7 DONE.** Not a light loop
+> of our own: the same vertex stage ends, for a relit scan, in the corners turned back into the scan's OWN coordinates
+> (`positionNode` = M⁻¹ · V⁻¹ · the view-space corner), so three's `MeshStandardNodeMaterial` places them and lights
+> each pixel where it lies — the heads' spotlights and their shadows, the environment — with the engine's terms: albedo
+> lin(base) × exposure ÷ albedo_k (≤ 1, the base colour: no SH), the capture (with SH) × house as emission, the fill
+> through `aoNode` at (1 − house) × the project's Room fill ÷ its default (the editor's Rendered look adds a faint
+> ambient of its own; following Room fill is what makes 0 a true blackout, as in the engine), roughness 0.9 − 0.7 ·
+> shine. Shaded and the four views stay as captured. **Proof:** test:engine-splats `framedRelit` (house 0, Room fill 0,
+> one wash): the editor's pool 251, the floor away and the wall 0 (the engine: 251, 38, 82 — its BOUNCE, which the
+> editor does not have); first run 102 away: the editor's own ambient, fixed by the Room fill term. `framedRelit1`
+> (house 1): the editor's wall 200/77/64, the engine's 201/78/64. Guard G7. **Not in the editor (the engine window's):**
+> the bounce, a scan's own shadows, reflections, the fringe's second surface. Next: **G8** — measured (4K cost table,
+> defaults, the guide's limits).
 
 ## 6. Later, separate decisions
 

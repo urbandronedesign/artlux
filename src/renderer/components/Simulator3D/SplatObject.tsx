@@ -15,7 +15,7 @@
 import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { TransformControls } from '@react-three/drei';
 import * as THREE from 'three';
-import { EDITOR_SPLAT_BUDGET, SPLAT_LOOK_DEFAULTS, type SceneModel } from '../../../../shared/protocol';
+import { EDITOR_SPLAT_BUDGET, RENDER_DEFAULTS, SPLAT_LOOK_DEFAULTS, type SceneModel } from '../../../../shared/protocol';
 import { applyModelTransform } from './venuePlacement';
 import { ledUnderPointer } from './pickPriority';
 import { useModelDragTarget } from './ObjectDrag';
@@ -87,6 +87,10 @@ function previewMesh(b: Uint8Array, crop?: Crop): THREE.InstancedMesh {
 
 interface Props {
   model: SceneModel;
+  /** G7-2b: the Rendered look is on (one view, WebGPU) — a Relit scan is lit by the editor's lights there. */
+  rendered?: boolean;
+  /** G7-2b: the project's Room fill (Rendering ▸ envIntensity) — how much of the room's fill a relit scan gets. */
+  roomFill?: number;
   selected: boolean;
   mode: 'translate' | 'rotate' | 'scale';
   onSelect: (id: string) => void;
@@ -94,7 +98,7 @@ interface Props {
   onRecordHistory: () => void;
 }
 
-export const SplatObject: React.FC<Props> = ({ model, selected, mode, onSelect, onCommit, onRecordHistory }) => {
+export const SplatObject: React.FC<Props> = ({ model, rendered = false, roomFill = RENDER_DEFAULTS.envIntensity, selected, mode, onSelect, onCommit, onRecordHistory }) => {
   const group = useMemo(() => { const g = new THREE.Group(); g.userData.modelId = model.id; return g; }, [model.id]);
   const controls = useRef<any>(null);
   const [points, setPoints] = useState<THREE.InstancedMesh | null>(null);
@@ -108,6 +112,7 @@ export const SplatObject: React.FC<Props> = ({ model, selected, mode, onSelect, 
   // G7: the REAL splats (splatDraw.ts) where the renderer is WebGPU; the WebGL fallback keeps the point preview.
   const webgpu = isWebGPURenderer(useThree((s) => s.gl)) && !!nodes();
   const [draw, setDraw] = useState<SplatDraw | null>(null);
+  const albedoK = useRef(1);
 
   // The cache (built by main now if missing or stale), then its preview: x y z f32 + RGBA8 a point.
   useEffect(() => {
@@ -126,7 +131,7 @@ export const SplatObject: React.FC<Props> = ({ model, selected, mode, onSelect, 
       if (!mods) return;
       const g = await window.artlux?.splatEditorCut?.(r.cache, EDITOR_SPLAT_BUDGET);
       if (!alive || !g?.gpu?.byteLength) return;
-      try { made = makeSplatDraw(mods, g); setDraw(made); console.info(`[splats] ${model.name}: ${made.count} splats in the editor's view${g.shDegree ? `, SH ${g.shDegree}` : ''}`); }
+      try { made = makeSplatDraw(mods, g); albedoK.current = g.albedoK || 1; setDraw(made); console.info(`[splats] ${model.name}: ${made.count} splats in the editor's view${g.shDegree ? `, SH ${g.shDegree}` : ''}`); }
       catch (e) { console.warn(`[splats] ${model.name}: the editor's splat renderer failed — the point preview stays`, e); }
     })();
     let made: SplatDraw | null = null;
@@ -179,6 +184,11 @@ export const SplatObject: React.FC<Props> = ({ model, selected, mode, onSelect, 
   // material is skipped by the renderer, not by the raycaster).
   useEffect(() => { if (points) (points.material as THREE.Material).visible = !draw; }, [points, draw]);
   useEffect(() => { draw?.setCrop(crop); }, [draw, cropKey, crop]);
+  // G7-2b: its light — Relit in the Rendered look (as the engine's window lights it), as captured otherwise.
+  useEffect(() => {
+    const relit = rendered && (lk?.look ?? SPLAT_LOOK_DEFAULTS.look) === 'relit';
+    draw?.setLook({ relit, house: lk?.house ?? SPLAT_LOOK_DEFAULTS.house, exposure: lk?.exposure ?? SPLAT_LOOK_DEFAULTS.exposure, shine: lk?.shine ?? SPLAT_LOOK_DEFAULTS.shine, albedoK: albedoK.current, fill: roomFill / RENDER_DEFAULTS.envIntensity });
+  }, [draw, rendered, roomFill, lk?.look, lk?.house, lk?.exposure, lk?.shine]);
   useEffect(() => {
     if (!points) return;
     group.add(points);

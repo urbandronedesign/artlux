@@ -10604,6 +10604,12 @@ check(
     // when a sort is asked: the worker is busy most frames of an orbit), added in DISPLAY space before the linear step.
     if (!/const dd = normalize\(centre\.sub\(uEye\)\)/.test(D) || !/uEye\.value\.setFromMatrixPosition\(camera\.matrixWorld\)\.applyMatrix4\(inv\.copy\(mesh\.matrixWorld\)\.invert\(\)\);\s*if \(busy \|\| n < 2\) return;/.test(D)) problems.push('the editor’s SH is not evaluated toward the eye in the scan’s own coordinates every frame');
     if (!/data\[d \+ 12\] = gpu\[o \+ 40\] \/ 255;/.test(D) || !/const cd = clamp\(col, vec3\(0\), vec3\(1\)\);/.test(D)) problems.push('the SH is no longer added to the DISPLAY colour, clamped, before the linear step (the engine’s order)');
+    // G7-2b: Relit in the editor's Rendered look — the corners back in the scan's own coordinates (positionNode) so three's
+    // lit material lights each pixel where it lies; the engine's terms: albedo = lin(base) × exposure ÷ albedo_k (≤ 1), the
+    // capture × house as emission, the fill through AO at (1 − house) × the project's Room fill.
+    if (!/lit\.positionNode = stage\('local'\);/.test(D) || !/lit\.emissiveNode = vColour\.xyz\.mul\(uHouse\);/.test(D) || !/lit\.aoNode = float\(1\)\.sub\(uHouse\)\.mul\(uFill\);/.test(D)) problems.push('the editor’s relit scan no longer follows the engine’s terms (lit where it lies, capture × house as glow, fill × (1 − house) × Room fill)');
+    if (!/uAlb\.value = l\.exposure \/ Math\.max\(1e-3, l\.albedoK\);/.test(D)) problems.push('the editor’s relit albedo no longer divides by the capture’s albedo scale');
+    if (!/const relit = rendered && \(lk\?\.look \?\? SPLAT_LOOK_DEFAULTS\.look\) === 'relit';/.test(O)) problems.push('a scan is relit in the editor outside the Rendered look, or not at all');
     if (!/mesh\.raycast = \(\) => \{\};/.test(D)) problems.push('the splat mesh is raycast (a million quads per click; picking is the preview’s)');
     if (!/\(points\.material as THREE\.Material\)\.visible = !draw;/.test(O)) problems.push('the preview is removed or shown under the splats (it must stay, hidden, for picking)');
     if (!/splatEditorCut\?\.\(r\.cache, EDITOR_SPLAT_BUDGET\)/.test(O) || !/export async function editorCut\(/.test(M)) problems.push('the editor no longer asks main for its budgeted cut');

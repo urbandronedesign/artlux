@@ -192,7 +192,7 @@ export async function editorCut(file: string, budget: number): Promise<SplatEdit
         await fh.read(out, at, c * B, h.bodyAt + sec[0] + s * B); at += c * B;
         if (sh) { await fh.read(sh, as, c * shd, h.bodyAt + ssec[0] + s * shd); as += c * shd; }
       }
-      return { gpu: new Uint8Array(out.buffer, out.byteOffset, out.byteLength), sh: sh ? new Uint8Array(sh.buffer, sh.byteOffset, sh.byteLength) : null, shDegree: sh ? deg : 0, shBytes: sh ? shd : 0 };
+      return { gpu: new Uint8Array(out.buffer, out.byteOffset, out.byteLength), sh: sh ? new Uint8Array(sh.buffer, sh.byteOffset, sh.byteLength) : null, shDegree: sh ? deg : 0, shBytes: sh ? shd : 0, albedoK: Number(h.albedoK) || 1 };
     } finally { await fh.close(); }
   } catch { return null; }
 }

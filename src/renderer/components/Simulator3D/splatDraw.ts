@@ -36,6 +36,10 @@ export interface SplatDraw {
   /** Re-sorts when the view of the scan changed (call every frame: cheap when it did not). */
   update(camera: THREE.Camera): void;
   setCrop(c: Crop): void;
+  /** G7-2b: the scan's light in the editor — relit (albedo lit by the editor's lights, the capture × house glowing) or as captured. */
+  /** (`fill`: the project's Room fill ÷ its default, at most 1 — the engine's fill is that setting alone; the editor's
+   *  Rendered look adds its own faint ambient, so a project at 0 is a true blackout only if the scan's share follows it.) */
+  setLook(l: { relit: boolean; house: number; exposure: number; shine: number; albedoK: number; fill: number } | null): void;
   dispose(): void;
 }
 
@@ -85,6 +89,13 @@ export function makeSplatDraw(mods: Mods, cut: SplatEditorCut): SplatDraw {
     for (let k = 0; k < 10; k++) data[d + k] = dv.getFloat32(o + k * 4, true);   // centre, opacity, covariance
     // The colour as stored — DISPLAY values: the SH is added to it there (as the engine and the trainer do), then made linear.
     data[d + 12] = gpu[o + 40] / 255; data[d + 13] = gpu[o + 41] / 255; data[d + 14] = gpu[o + 42] / 255;
+    // G7-2b: its NORMAL (the cache's octahedral word — splat.rs oct_normal), for the Relit look: C.z, C.w, D.w.
+    const w = dv.getUint32(o + 44, true);
+    const ex = (w & 0xffff) / 65535 * 2 - 1, ey = (w >>> 16) / 65535 * 2 - 1;
+    let nx = ex, ny = ey; const nz = 1 - Math.abs(ex) - Math.abs(ey);
+    if (nz < 0) { const t = -nz; nx += nx >= 0 ? -t : t; ny += ny >= 0 ? -t : t; }
+    const nl = Math.hypot(nx, ny, nz) || 1;
+    data[d + 10] = nx / nl; data[d + 11] = ny / nl; data[d + 15] = nz / nl;
     centres[i * 3] = data[d]; centres[i * 3 + 1] = data[d + 1]; centres[i * 3 + 2] = data[d + 2];
   }
   const order = new Uint32Array(Math.max(1, n));
@@ -98,6 +109,7 @@ export function makeSplatDraw(mods: Mods, cut: SplatEditorCut): SplatDraw {
   const W = mods.webgpu as any;
   const T = mods.tsl as any;
   const { Fn, storage, instanceIndex, modelViewMatrix, cameraProjectionMatrix, positionGeometry, viewportSize, varyingProperty,
+    modelWorldMatrixInverse, cameraWorldMatrix,
     vec2, vec3, vec4, mat3, float, uint, uniform, select, sqrt, min, max, exp, dot, normalize, length, abs, clamp, pow, Discard } = T;
   const dataAttr = new W.StorageBufferAttribute(data, 4);
   const orderAttr = new W.StorageBufferAttribute(order, 1);
@@ -112,14 +124,16 @@ export function makeSplatDraw(mods: Mods, cut: SplatEditorCut): SplatDraw {
   const uCropMax = uniform(new THREE.Vector3(1e9, 1e9, 1e9));
   const vCorner = varyingProperty('vec2', 'vSplatCorner');
   const vColour = varyingProperty('vec4', 'vSplatColour');
+  const vAlbedo = varyingProperty('vec3', 'vSplatAlbedo');
+  const vNormal = varyingProperty('vec3', 'vSplatNormal');
+  // G7-2b: the Relit look's uniforms — [house, exposure ÷ the capture's albedo scale, roughness] (the engine's u.look).
+  const uHouse = uniform(1), uAlb = uniform(1), uRough = uniform(0.8), uFill = uniform(1);
 
-  const material = new W.MeshBasicNodeMaterial();
-  material.transparent = true;
-  material.depthWrite = false;
-  material.depthTest = true;
-  material.side = THREE.DoubleSide;
-  material.toneMapped = false;
-  material.vertexNode = Fn(() => {
+  // ONE vertex stage, two ends. As captured (`clip`): the quad's corners straight into clip space (vertexNode). Relit
+  // (`local`, G7-2b): the same corners turned back into the scan's OWN coordinates (positionNode) — so three's lit
+  // material places them itself and lights each pixel where it lies: the rig's spotlights, their shadows, the room's
+  // environment, all three's own. (A culled splat is a quad of no size: all four corners at its centre.)
+  const stage = (end: 'clip' | 'local') => Fn(() => {
     const at = sorted.element(instanceIndex).mul(uint(4));
     const A = splats.element(at), B = splats.element(at.add(uint(1))), C = splats.element(at.add(uint(2))), D = splats.element(at.add(uint(3)));
     const centre = A.xyz;
@@ -180,18 +194,64 @@ export function makeSplatDraw(mods: Mods, cut: SplatEditorCut): SplatDraw {
     const cd = clamp(col, vec3(0), vec3(1));
     const lin = select(cd.lessThanEqual(vec3(0.04045)), cd.div(12.92), pow(cd.add(0.055).div(1.055), vec3(2.4)));
     vColour.assign(vec4(lin, A.w));
+    if (end === 'local') {
+      // The albedo (the BASE colour — no view-dependent shine: the engine estimates it from that): linear, × exposure ÷
+      // the capture's albedo scale, at most 1. The normal into view space, turned toward the eye (its sign is free).
+      const bd = D.xyz;
+      vAlbedo.assign(min(select(bd.lessThanEqual(vec3(0.04045)), bd.div(12.92), pow(bd.add(0.055).div(1.055), vec3(2.4))).mul(uAlb), vec3(1)));
+      const nv = normalize(Wm.mul(vec3(C.z, C.w, D.w))).toVar();
+      vNormal.assign(select(dot(nv, view.xyz).greaterThan(0), nv.negate(), nv));
+    }
     // Not drawn: behind the eye, faint, well off screen, or outside the crop (the engine's crop: its own coordinates).
     const ndc = clip.xy.div(max(clip.w, float(1e-6)));
     const outCrop = uCropOn.greaterThan(0.5).and(
       centre.x.lessThan(uCropMin.x).or(centre.y.lessThan(uCropMin.y)).or(centre.z.lessThan(uCropMin.z))
         .or(centre.x.greaterThan(uCropMax.x)).or(centre.y.greaterThan(uCropMax.y)).or(centre.z.greaterThan(uCropMax.z)));
     const cull = clip.w.lessThanEqual(0).or(A.w.lessThan(1 / 255)).or(abs(ndc.x).greaterThan(1.3)).or(abs(ndc.y).greaterThan(1.3)).or(outCrop);
-    return select(cull, vec4(0, 0, 2, 1), vec4(clip.xy.add(off.mul(clip.w)), clip.z, clip.w));
+    if (end === 'clip') return select(cull, vec4(0, 0, 2, 1), vec4(clip.xy.add(off.mul(clip.w)), clip.z, clip.w));
+    // The corner in view space (the NDC offset back through the projection at the centre's depth), then the scan's own.
+    const offView = select(persp, vec3(off.x.mul(z.negate()).div(p00), off.y.mul(z.negate()).div(p11), 0), vec3(off.x.div(p00), off.y.div(p11), 0));
+    const cv = view.xyz.add(select(cull, vec3(0), offView));
+    return modelWorldMatrixInverse.mul(cameraWorldMatrix.mul(vec4(cv, 1))).xyz;
   })();
   const r2 = dot(vCorner, vCorner);
   const alpha = exp(r2.negate()).mul(vColour.w);
-  material.colorNode = Fn(() => { Discard(r2.greaterThan(4).or(alpha.lessThan(1 / 255))); return vColour.xyz; })();
+  const keep = () => Discard(r2.greaterThan(4).or(alpha.lessThan(1 / 255)));
+
+  const material = new W.MeshBasicNodeMaterial();
+  material.transparent = true;
+  material.depthWrite = false;
+  material.depthTest = true;
+  material.side = THREE.DoubleSide;
+  material.toneMapped = false;
+  material.vertexNode = stage('clip');
+  material.colorNode = Fn(() => { keep(); return vColour.xyz; })();
   material.opacityNode = alpha;
+
+  // G7-2b: RELIT (the Rendered look, a scan whose Light is "Relit"): the engine's model in three's terms — the albedo lit
+  // by every light three has; the capture × house as EMISSION; the room's fill (environment, ambient) through the AO term
+  // at (1 − house) × the project's Room fill (see setLook), as the engine's lighting occludes it (the capture already holds its room's light: at house 1 the fill
+  // would light it twice); roughness from Shine (0.9 − 0.7 · shine), metal 0. Not tone-mapped, as the captured look is
+  // not: at house 1 it is the capture. Made on first use.
+  let lit: any = null;
+  const litMaterial = () => {
+    if (lit) return lit;
+    lit = new W.MeshStandardNodeMaterial();
+    lit.transparent = true;
+    lit.depthWrite = false;
+    lit.depthTest = true;
+    lit.side = THREE.DoubleSide;
+    lit.toneMapped = false;
+    lit.positionNode = stage('local');
+    lit.colorNode = Fn(() => { keep(); return vAlbedo; })();
+    lit.normalNode = normalize(vNormal);
+    lit.emissiveNode = vColour.xyz.mul(uHouse);
+    lit.aoNode = float(1).sub(uHouse).mul(uFill);
+    lit.roughnessNode = uRough;
+    lit.metalnessNode = float(0);
+    lit.opacityNode = alpha;
+    return lit;
+  };
 
   // The quad: ±2 σ (beyond it the Gaussian is under 2 %).
   const geometry = new THREE.BufferGeometry();
@@ -246,6 +306,13 @@ export function makeSplatDraw(mods: Mods, cut: SplatEditorCut): SplatDraw {
       busy = true;
       worker.postMessage({ m: row, id: ++id });
     },
+    setLook(l) {
+      // Relit only where it is asked AND lit (the Rendered look); otherwise as captured.
+      const want = l?.relit ? litMaterial() : material;
+      if (mesh.material !== want) mesh.material = want;
+      if (l?.relit) { uHouse.value = Math.min(1, Math.max(0, l.house)); uAlb.value = l.exposure / Math.max(1e-3, l.albedoK); uRough.value = 0.9 - 0.7 * l.shine; uFill.value = Math.min(1, Math.max(0, l.fill)); }
+      mesh.receiveShadow = !!l?.relit;
+    },
     setCrop(c) {
       uCropOn.value = c?.on ? 1 : 0;
       if (c?.on) { uCropMin.value.set(c.min[0], c.min[1], c.min[2]); uCropMax.value.set(c.max[0], c.max[1], c.max[2]); }
@@ -255,6 +322,7 @@ export function makeSplatDraw(mods: Mods, cut: SplatEditorCut): SplatDraw {
       worker.terminate();
       geometry.dispose();
       material.dispose();
+      lit?.dispose();
     },
   };
 }
