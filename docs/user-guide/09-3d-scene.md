@@ -757,7 +757,22 @@ against the venue itself rather than a model of it.
 - **The project carries it.** Collect Assets copies the scan with the show — the whole folder for an XGRIDS
   scan or an unzipped SOG, which are many files. The prepared copy ArtLux draws from is made on each machine
   and is not part of the project: the venue PC makes its own the first time it opens the show.
-- The scan is drawn by the native engine, so it shows on **Windows**.
+- **On macOS and Linux** the 3D view in its own window does not exist; the editor's 3D view draws the scan there
+  (up to a million splats, lit by your rig in the Rendered look as described above).
+- **What a scan costs** — measured on an RTX 5090 at 4K (*Upscaling* Auto), a 30-million-splat room filling the
+  view:
+
+  | | Time per frame |
+  |---|---|
+  | The room *Lit by the rig*, Splat budget 4 M (the default) | 12.9 ms |
+  | The same, *As captured* | 9.4 ms |
+  | Splat budget 1 M / 2 M / 8 M | 8.5 / 10.3 / 17.1 ms |
+  | Its shadows, and its showing in reflections | about 0.3 ms each |
+
+  Almost all of it is drawing the splats, so the **Splat budget** is the setting that matters: at the default a
+  scan leaves room for a rig at 60 frames a second; at 8 M a big scan alone no longer fits. A scan *As captured*
+  is cheaper than one lit by the rig. A small scan (a stage, a truck) costs well under these figures, and the
+  budget only caps what a big one may take.
 
 ---
 

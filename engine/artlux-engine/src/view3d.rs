@@ -6341,6 +6341,8 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                             match splat_relit.get(id) { Some((pr, _)) if any_relit => sg.draw(&mut pass, pr), _ => sg.draw(&mut pass, pipe) }
                         }
                     }
+                    // G8: the splat pass's own time (it was inside gpu.light — the table needs it apart).
+                    if let Some(t) = gt.as_mut() { t.mark(&mut enc, "gpu.splat.draw"); }
                     // G2-2: the scan's depth into the frame's where it covers half a pixel (splat.rs fs_consolidate) — before
                     // the motion vectors, the haze, the AO and everything drawn forward read it.
                     splat_layer.set_proj(&gpu.queue, &pj_splat);
@@ -6367,6 +6369,8 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                         });
                         splat_layer.consolidate_relit(&mut pass);
                     }
+                    // G8: the consolidation (depth + a relit scan's surfaces), apart from the lighting after it.
+                    if let Some(t) = gt.as_mut() { t.mark(&mut enc, "gpu.splat.consolidate"); }
                 }
                 // G4-1: THE LIGHTING after the scans — a relit scan's consolidated pixels are G-buffer surfaces now (albedo,
                 // normal, its captured × house as emission), lit by every light as a mesh is. Nothing above reads it.

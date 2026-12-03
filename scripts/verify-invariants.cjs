@@ -10598,6 +10598,21 @@ check(
 );
 
 check(
+  'the splat pass and the consolidation have their own GPU timers (G8’s cost table is re-measurable)',
+  'G8 (plans/engine-g-gaussian-splats.md): the splat pass was timed inside gpu.light, so a scan’s cost read as the ' +
+  'lighting’s (8 ms “lighting” on a frame whose lights cost 0.5). `npm run bench:splats` reads gpu.splat.draw and ' +
+  'gpu.splat.consolidate; without the marks the table cannot be measured again.',
+  () => {
+    const V = read('engine/artlux-engine/src/view3d.rs');
+    const problems = [];
+    if (!/t\.mark\(&mut enc, "gpu\.splat\.draw"\)/.test(V)) problems.push('no gpu.splat.draw mark after the splat pass');
+    if (!/t\.mark\(&mut enc, "gpu\.splat\.consolidate"\)/.test(V)) problems.push('no gpu.splat.consolidate mark before the lighting');
+    if (!/gpu\.splat\.draw/.test(read('scripts/bench-splats.cjs'))) problems.push('bench-splats no longer reads the splat pass');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
   'the editor draws a scan’s real splats (WebGPU): a fixed cut, sorted far to near, picked on the hidden preview (G7)',
   'G7 (plans/engine-g-gaussian-splats.md §4.6; owner decision: a real splat renderer in the editor) — the editor’s own ' +
   'view draws the scan as Gaussians (Simulator3D/splatDraw.ts), not only its point preview: on macOS/Linux it is the ONLY ' +

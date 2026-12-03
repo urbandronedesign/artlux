@@ -681,6 +681,31 @@ usable feature: a real venue, any size, as captured, with our beams and haze in 
 > (house 1): the editor's wall 200/77/64, the engine's 201/78/64. Guard G7. **Not in the editor (the engine window's):**
 > the bounce, a scan's own shadows, reflections, the fringe's second surface. Next: **G8** — measured (4K cost table,
 > defaults, the guide's limits).
+>
+> ✅ **G8 done (2026-12-03) — measured.** `npm run bench:splats` (scripts/bench-splats.cjs): the engine window at 4K
+> (1080p maximised × render scale 2, Upscaling Auto = DLSS Quality), orbiting the atelier (30M splats, SH 3), p50 / p99
+> ms of each GPU stage — `gpu.splat.draw` and `gpu.splat.consolidate` are new marks (they were inside `gpu.light`):
+>
+> | Run | cut | frame | sort | splat pass | consolidate | lighting | fringe | DLSS |
+> |---|---|---|---|---|---|---|---|---|
+> | default (relit, budget 4M, shadows + rays) | 3 997k | 12.88 / 13.75 | 1.29 | 7.42 | 0.05 | 0.51 | 0.12 | 3.04 |
+> | as captured (SPLAT_RELIT=0) | 3 997k | 9.38 / 9.78 | 1.29 | 4.52 | 0.03 | 0.07 | 0.01 | 3.04 |
+> | no scan shadows | 3 997k | 12.59 / 13.26 | 1.30 | 7.46 | 0.05 | 0.17 | 0.12 | 3.06 |
+> | rays do not see it | 3 997k | 12.60 / 13.27 | 1.29 | 7.45 | 0.05 | 0.18 | 0.12 | 3.07 |
+> | budget 1M | 989k | 8.52 / 8.92 | 0.38 | 3.99 | 0.04 | 0.50 | 0.12 | 3.05 |
+> | budget 2M | 1 999k | 10.26 / 10.71 | 0.69 | 5.41 | 0.04 | 0.51 | 0.12 | 3.06 |
+> | budget 8M | 7 196k | 17.14 / 21.41 | 2.47 | 9.49 | 0.29 | 0.51 | 0.12 | 3.08 |
+>
+> **Read:** the SPLAT PASS is the scan's cost — 7.4 ms relit (four blended targets) against 4.5 captured (one): the
+> relit layer is +2.9 ms of fill, everything after it (consolidation, fringe, the lights on the scan's pixels) under
+> 0.7 ms. The sort is linear in the cut (0.32 ms a million). Shadows and rays each cost ~0.33 ms in the lighting (their
+> rays on the scan's pixels). **Defaults, set from it (unchanged):** Splat budget **4M** — 12.9 ms leaves ~3.8 ms of a
+> 60 fps frame for a rig (R4's 4K rig frame was 9.5 ms with no scan: a full rig AND a full-frame 30M scan will not hold
+> 60 at 4K — lower the budget, the guide says so); 8M leaves none (p99 21 ms). Splat memory **2048 MB** — the 4M cut
+> held 1 167 of its 1 365 pages, no evictions while orbiting. The editor's **1M** — 60 fps still and orbiting (G7).
+> **Limits, in the guide** ("What a scan costs", and macOS/Linux: the editor draws the scan). **Still open (not G8):**
+> photo mode reads a captured scan brighter (G6); rays see only solid splats; the editor has no bounce / scan shadows /
+> reflections. Next: **G9** — URL streaming.
 
 ## 6. Later, separate decisions
 

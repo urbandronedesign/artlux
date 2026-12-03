@@ -125,6 +125,7 @@
     "test:engine-sun": "node scripts/test-engine-sun.cjs",
     "test:engine-transmission": "node scripts/test-engine-transmission.cjs",
     "test:engine-splats": "node scripts/test-engine-splats.cjs",
+    "bench:splats": "node scripts/bench-splats.cjs",
     "test:splat-collect": "node scripts/test-splat-collect.cjs",
     "test:splat-place": "node scripts/test-splat-place.cjs",
     "test:engine-dlss": "node scripts/test-engine-dlss.cjs",
