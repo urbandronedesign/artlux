@@ -692,7 +692,10 @@ against the venue itself rather than a model of it.
 - **A scan brings its own ground:** while one is in the scene, the Rendered look's dark stage floor is left out, in
   both 3D views — it would bury the scan's own floor.
 - **It looks as it did in the tool that made it.** The scan's colours mix the way its trainer mixed them, so its
-  contrast and colour match SuperSplat or the capture app.
+  contrast and colour match SuperSplat or the capture app. Its **shine moves as you move**: a car's paint, a
+  glossy floor or a window catches the light it caught in the capture when you look from where the camera was,
+  and goes duller from elsewhere. A scan saved without this (a `.splat`, or one exported at "SH 0") keeps one
+  colour from every side.
 - **It is solid to everything else in the 3D view**, in either look. LED tapes, lines and glass behind a scanned
   wall are hidden by it, haze stops at it, and the upscaler keeps it steady while the camera moves. The room's own shading is kept as
   scanned: the 3D view adds no extra darkening in its corners.

@@ -72,6 +72,42 @@ pub fn read_packed(path: &str) -> Result<Vec<u8>, String> {
     Ok(pack(&read(path)?))
 }
 
+/// G2-4: a scene's VIEW-DEPENDENT colour as the projection reads it — per splat `words` u32s holding bands 1..=degree in
+/// the cache's own u8 form ((x · 128) + 128, [coefficient][rgb]), padded to whole words. `words` 0: none (a `.splat`, a
+/// degree-0 capture), and the buffer bound is a stub.
+#[derive(Default, Clone)]
+pub struct ShGpu { pub degree: u32, pub words: u32, pub bytes: Vec<u8> }
+impl ShGpu {
+    /// From the cache's section: `n` splats of `sh_dim(degree) · 3` bytes each.
+    pub fn from_u8(degree: u8, n: usize, sh: &[u8]) -> ShGpu {
+        let dim = crate::splatio::sh_dim(degree) * 3;
+        if dim == 0 || n == 0 || sh.len() < n * dim { return ShGpu::default(); }
+        let words = dim.div_ceil(4);
+        let mut bytes = vec![128u8; n * words * 4];
+        for (i, c) in sh.chunks_exact(dim).take(n).enumerate() { bytes[i * words * 4..][..dim].copy_from_slice(c); }
+        ShGpu { degree: degree as u32, words: words as u32, bytes }
+    }
+    /// From a read capture (quantised as the cache does).
+    pub fn of(s: &Splats) -> ShGpu {
+        let q: Vec<u8> = s.sh.iter().map(|&x| (x * 128.0 + 128.0).round().clamp(0.0, 255.0) as u8).collect();
+        ShGpu::from_u8(s.sh_degree, s.len(), &q)
+    }
+}
+
+/// G2-4: the GPU form of the file at `path` AND its view-dependent colour (`read_packed`'s, plus the cache's `sh`).
+pub fn read_packed_sh(path: &str) -> Result<(Vec<u8>, ShGpu), String> {
+    if path.to_ascii_lowercase().ends_with(".alsplat") {
+        let (meta, body) = crate::splatio::read_cache(std::path::Path::new(path))?;
+        let gpu = crate::splatio::section(&meta, &body, "gpu").map(<[u8]>::to_vec).ok_or(format!("{path}: no gpu section"))?;
+        let n = gpu.len() / SPLAT_BYTES as usize;
+        let deg = meta["shDegree"].as_u64().unwrap_or(0) as u8;
+        let sh = crate::splatio::section(&meta, &body, "sh").map_or_else(ShGpu::default, |b| ShGpu::from_u8(deg, n, b));
+        return Ok((gpu, sh));
+    }
+    let s = read(path)?;
+    Ok((pack(&s), ShGpu::of(&s)))
+}
+
 /// antimatter15's `.splat`: per splat position f32×3, scale f32×3 (linear), RGBA u8 (A = opacity), rotation u8×4
 /// ((q·128)+128, w x y z).
 pub fn read_splat(b: &[u8]) -> Result<Splats, String> {
@@ -272,13 +308,39 @@ impl KeyBits { fn passes(self) -> u32 { match self { KeyBits::ThirtyTwo => 8, Ke
 const PROJECT_WGSL: &str = r#"
 struct Splat { p: vec4<f32>, c0: vec4<f32>, c1: vec2<f32>, col: u32, pad: u32 };
 struct Proj { ndc: vec4<f32>, ax: vec4<f32>, col: u32, p0: u32, p1: u32, p2: u32 };
-struct U { view: mat4x4<f32>, proj: mat4x4<f32>, model: mat4x4<f32>, vp: vec4<f32>, misc: vec4<u32>, cmin: vec4<f32>, cmax: vec4<f32> };
+// (eye: G2-4 — the camera in the MODEL's own coordinates; shi: the SH degree (0 = none), u32 words a splat, on.)
+struct U { view: mat4x4<f32>, proj: mat4x4<f32>, model: mat4x4<f32>, vp: vec4<f32>, misc: vec4<u32>, cmin: vec4<f32>, cmax: vec4<f32>, eye: vec4<f32>, shi: vec4<u32> };
 @group(0) @binding(0) var<uniform> u: U;
 @group(0) @binding(1) var<storage, read> splats: array<Splat>;
 @group(0) @binding(2) var<storage, read_write> proj: array<Proj>;
 @group(0) @binding(3) var<storage, read_write> keys: array<u32>;
 @group(0) @binding(4) var<storage, read_write> vals: array<u32>;
 @group(0) @binding(5) var<storage, read_write> args: array<atomic<u32>>;
+@group(0) @binding(6) var<storage, read> shc: array<u32>;
+
+// G2-4: VIEW-DEPENDENT COLOUR — the capture's SH bands 1..3 (the cache's u8: (x · 128) + 128, [coefficient][rgb], a
+// splat's padded to whole words), evaluated toward the eye in the 3DGS basis (splatio.rs sh_basis: its constants and
+// signs, and the direction the trainer used: from the camera TO the splat). Without it a glossy floor or a car's paint
+// keeps one colour from every side — the highlight the capture saw is painted on.
+fn shv(b: u32, k: u32) -> f32 { return f32((shc[b + (k >> 2u)] >> ((k & 3u) * 8u)) & 0xffu) / 128.0 - 1.0; }
+fn sh3(b: u32, j: u32) -> vec3<f32> { let k = j * 3u; return vec3<f32>(shv(b, k), shv(b, k + 1u), shv(b, k + 2u)); }
+fn sh_colour(i: u32, pos: vec3<f32>) -> vec3<f32> {
+  let d = normalize(pos - u.eye.xyz);
+  let x = d.x; let y = d.y; let z = d.z;
+  let b = i * u.shi.y;
+  var c = 0.48860251 * (-y * sh3(b, 0u) + z * sh3(b, 1u) - x * sh3(b, 2u));
+  if (u.shi.x >= 2u) {
+    let xx = x * x; let yy = y * y; let zz = z * z;
+    c += 1.09254843 * x * y * sh3(b, 3u) - 1.09254843 * y * z * sh3(b, 4u) + 0.31539157 * (2.0 * zz - xx - yy) * sh3(b, 5u)
+       - 1.09254843 * x * z * sh3(b, 6u) + 0.54627422 * (xx - yy) * sh3(b, 7u);
+    if (u.shi.x >= 3u) {
+      c += -0.59004359 * y * (3.0 * xx - yy) * sh3(b, 8u) + 2.89061144 * x * y * z * sh3(b, 9u) - 0.45704580 * y * (4.0 * zz - xx - yy) * sh3(b, 10u)
+         + 0.37317633 * z * (2.0 * zz - 3.0 * xx - 3.0 * yy) * sh3(b, 11u) - 0.45704580 * x * (4.0 * zz - xx - yy) * sh3(b, 12u)
+         + 1.44530572 * z * (xx - yy) * sh3(b, 13u) - 0.59004359 * x * (xx - 3.0 * yy) * sh3(b, 14u);
+    }
+  }
+  return c;
+}
 
 @compute @workgroup_size(256)
 fn cs_project(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(num_workgroups) nwg: vec3<u32>) {
@@ -332,7 +394,14 @@ fn cs_project(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(num_workgr
   let r1 = select(min(k * sqrt(l1), 2048.0), 0.0, off); let r2 = select(min(k * sqrt(l2), 2048.0), 0.0, off);
   // (p0: the view depth — G2-2's coverage-weighted depth — less cmin.w (G2-3): a flat pane's eye stands 1 km back, and
   // the layer's half floats hold 1 000 m to ±0.5 m; the depth about its target keeps millimetres.)
-  proj[i] = Proj(vec4<f32>(ndc, k), vec4<f32>(v1 * r1, vec2<f32>(-v1.y, v1.x) * r2), s.col, bitcast<u32>(z - u.cmin.w), 0u, 0u);
+  // G2-4: the base colour (0.5 + SH_C0 · DC, as the cache packed it) plus the bands toward this eye, clamped as the
+  // trainer's rasteriser clamps — only for a splat on screen (an off-screen one in a kept order draws nothing).
+  var col = s.col;
+  if (u.shi.x > 0u && u.shi.z == 1u && !off) {
+    let k4 = unpack4x8unorm(s.col);
+    col = pack4x8unorm(vec4<f32>(clamp(k4.rgb + sh_colour(i, s.p.xyz), vec3<f32>(0.0), vec3<f32>(1.0)), k4.a));
+  }
+  proj[i] = Proj(vec4<f32>(ndc, k), vec4<f32>(v1 * r1, vec2<f32>(-v1.y, v1.x) * r2), col, bitcast<u32>(z - u.cmin.w), 0u, 0u);
   // FAR first: the key falls as the depth grows (culled = all ones, last).
   // 16 bits: LOG depth over 0.05–5 000 — a constant relative step (0.018 %: 0.9 mm at 5 m), where linear steps over a
   // fixed range flipped near splats' order (G0: 1.5 % of a capture's pixels moved by > 8 levels).
@@ -752,6 +821,9 @@ pub struct SplatGpu {
     /// laid over the frame by `LAYER_WGSL`; false: linear light straight into the HDR target (G0's way, the bench's default).
     pub display: std::cell::Cell<bool>,
     keybits: KeyBits,
+    /// G2-4: the SH bands this scene has (0 = none) and the u32 words a splat's take.
+    sh_degree: u32,
+    sh_words: u32,
     ubuf: wgpu::Buffer,
     /// G2-3: one camera per pane of the four views, copied into `ubuf` in the encoder before each pane's projection — a
     /// queue write would land before ALL of the frame's commands, so every pane would project with the last one's.
@@ -778,6 +850,27 @@ pub struct SplatGpu {
 }
 
 const SORT_U_STRIDE: u64 = 256;
+/// One camera's uniform (PROJECT_WGSL's U: three matrices, vp, misc, the crop, G2-4's eye + SH) and its slot's stride.
+const CAM_BYTES: u64 = 288;
+const CAM_STRIDE: u64 = 512;
+
+/// G2-4: the eye of `view` in the coordinates of `model` (both column-major) — model⁻¹ · view⁻¹ · origin. The view is
+/// rigid (its inverse is Rᵀ(−t)); the model any affine (its 3×3 inverted by cofactors).
+fn model_eye(view: &[f32; 16], model: &[f32; 16]) -> [f32; 3] {
+    let t = [view[12], view[13], view[14]];
+    let w = [0, 1, 2].map(|i| -(view[i * 4] * t[0] + view[i * 4 + 1] * t[1] + view[i * 4 + 2] * t[2]));
+    let m = |r: usize, c: usize| model[c * 4 + r] as f64;
+    let p = [w[0] as f64 - m(0, 3), w[1] as f64 - m(1, 3), w[2] as f64 - m(2, 3)];
+    let det = m(0, 0) * (m(1, 1) * m(2, 2) - m(1, 2) * m(2, 1)) - m(0, 1) * (m(1, 0) * m(2, 2) - m(1, 2) * m(2, 0)) + m(0, 2) * (m(1, 0) * m(2, 1) - m(1, 1) * m(2, 0));
+    if det.abs() < 1e-20 { return w; }
+    let inv = [
+        [m(1, 1) * m(2, 2) - m(1, 2) * m(2, 1), m(0, 2) * m(2, 1) - m(0, 1) * m(2, 2), m(0, 1) * m(1, 2) - m(0, 2) * m(1, 1)],
+        [m(1, 2) * m(2, 0) - m(1, 0) * m(2, 2), m(0, 0) * m(2, 2) - m(0, 2) * m(2, 0), m(0, 2) * m(1, 0) - m(0, 0) * m(1, 2)],
+        [m(1, 0) * m(2, 1) - m(1, 1) * m(2, 0), m(0, 1) * m(2, 0) - m(0, 0) * m(2, 1), m(0, 0) * m(1, 1) - m(0, 1) * m(1, 0)]];
+    [0, 1, 2].map(|r| ((inv[r][0] * p[0] + inv[r][1] * p[1] + inv[r][2] * p[2]) / det) as f32)
+}
+/// `ARTLUX_VIEW3D_SPLAT_SH=0`: the base colour only (the before / after, and the test's proof that it measures SH).
+fn sh_on() -> bool { !std::env::var("ARTLUX_VIEW3D_SPLAT_SH").is_ok_and(|v| v == "0") }
 
 fn storage(binding: u32, read_only: bool, vis: wgpu::ShaderStages) -> wgpu::BindGroupLayoutEntry {
     wgpu::BindGroupLayoutEntry { binding, visibility: vis, ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Storage { read_only }, has_dynamic_offset: false, min_binding_size: None }, count: None }
@@ -787,12 +880,16 @@ impl SplatGpu {
     /// The largest scene one buffer binding holds on this device.
     pub fn max_splats(d: &wgpu::Device) -> u64 { d.limits().max_storage_buffer_binding_size as u64 / SPLAT_BYTES.max(PROJ_BYTES) }
 
-    pub fn new(d: &wgpu::Device, q: &wgpu::Queue, packed: &[u8], keybits: KeyBits) -> SplatGpu {
+    pub fn new(d: &wgpu::Device, q: &wgpu::Queue, packed: &[u8], sh: &ShGpu, keybits: KeyBits) -> SplatGpu {
         let n = (packed.len() as u64 / SPLAT_BYTES) as u32;
         let mk = |label: &'static str, size: u64, usage: wgpu::BufferUsages| d.create_buffer(&wgpu::BufferDescriptor { label: Some(label), size: size.max(16), usage, mapped_at_creation: false });
         let st = wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::COPY_SRC;
         let splats = mk("splats", n as u64 * SPLAT_BYTES, st);
         q.write_buffer(&splats, 0, packed);
+        // G2-4: the SH (a stub when the scene has none — the binding is always there).
+        let sh_ok = sh.words > 0 && sh.bytes.len() as u64 >= n as u64 * sh.words as u64 * 4;
+        let shbuf = mk("splat sh", if sh_ok { sh.bytes.len() as u64 } else { 16 }, st);
+        if sh_ok { q.write_buffer(&shbuf, 0, &sh.bytes); }
         let proj = mk("splat proj", n as u64 * PROJ_BYTES, st);
         let (keys_a, vals_a, keys_b, vals_b) = (mk("splat keys a", n as u64 * 4, st), mk("splat vals a", n as u64 * 4, st), mk("splat keys b", n as u64 * 4, st), mk("splat vals b", n as u64 * 4, st));
         let nblocks = n.div_ceil(1024).max(1);
@@ -800,8 +897,8 @@ impl SplatGpu {
         let counts = mk("splat sort counts", m as u64 * 4, st);
         let sums = mk("splat sort sums", m.div_ceil(1024) as u64 * 4, st);
         let args = mk("splat draw args", 16, st | wgpu::BufferUsages::INDIRECT);
-        let ubuf = mk("splat cam", 256, wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST);
-        let ustage = mk("splat cams", 256 * LAYER_PANES as u64, wgpu::BufferUsages::COPY_SRC | wgpu::BufferUsages::COPY_DST);
+        let ubuf = mk("splat cam", CAM_STRIDE, wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST);
+        let ustage = mk("splat cams", CAM_STRIDE * LAYER_PANES as u64, wgpu::BufferUsages::COPY_SRC | wgpu::BufferUsages::COPY_DST);
         let sort_u = mk("splat sort pass", SORT_U_STRIDE * 8, wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST);
         let passes = keybits.passes();
         let mut su = vec![0u8; (SORT_U_STRIDE * 8) as usize];
@@ -813,14 +910,15 @@ impl SplatGpu {
         let cs = wgpu::ShaderStages::COMPUTE;
         let uni = |binding: u32, dynamic: bool, vis: wgpu::ShaderStages| wgpu::BindGroupLayoutEntry { binding, visibility: vis, ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Uniform, has_dynamic_offset: dynamic, min_binding_size: None }, count: None };
         let proj_layout = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some("splat project"), entries: &[
-            uni(0, false, cs), storage(1, true, cs), storage(2, false, cs), storage(3, false, cs), storage(4, false, cs), storage(5, false, cs)] });
+            uni(0, false, cs), storage(1, true, cs), storage(2, false, cs), storage(3, false, cs), storage(4, false, cs), storage(5, false, cs), storage(6, true, cs)] });
         let proj_module = d.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("splat project"), source: wgpu::ShaderSource::Wgsl(PROJECT_WGSL.into()) });
         let proj_pl = d.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: None, bind_group_layouts: &[Some(&proj_layout)], immediate_size: 0 });
         let proj_pipe = d.create_compute_pipeline(&wgpu::ComputePipelineDescriptor { label: Some("splat project"), layout: Some(&proj_pl), module: &proj_module, entry_point: Some("cs_project"), compilation_options: Default::default(), cache: None });
         let proj_bind = d.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("splat project"), layout: &proj_layout, entries: &[
             wgpu::BindGroupEntry { binding: 0, resource: ubuf.as_entire_binding() }, wgpu::BindGroupEntry { binding: 1, resource: splats.as_entire_binding() },
             wgpu::BindGroupEntry { binding: 2, resource: proj.as_entire_binding() }, wgpu::BindGroupEntry { binding: 3, resource: keys_a.as_entire_binding() },
-            wgpu::BindGroupEntry { binding: 4, resource: vals_a.as_entire_binding() }, wgpu::BindGroupEntry { binding: 5, resource: args.as_entire_binding() }] });
+            wgpu::BindGroupEntry { binding: 4, resource: vals_a.as_entire_binding() }, wgpu::BindGroupEntry { binding: 5, resource: args.as_entire_binding() },
+            wgpu::BindGroupEntry { binding: 6, resource: shbuf.as_entire_binding() }] });
 
         let sort_layout = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some("splat sort"), entries: &[
             uni(0, true, cs), storage(1, true, cs), storage(2, true, cs), storage(3, false, cs), storage(4, false, cs), storage(5, false, cs), storage(6, false, cs)] });
@@ -845,7 +943,7 @@ impl SplatGpu {
         let draw_bind = d.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("splat draw"), layout: &draw_layout, entries: &[
             wgpu::BindGroupEntry { binding: 0, resource: ubuf.as_entire_binding() }, wgpu::BindGroupEntry { binding: 1, resource: proj.as_entire_binding() },
             wgpu::BindGroupEntry { binding: 2, resource: vals_a.as_entire_binding() }] });
-        SplatGpu { n, display: std::cell::Cell::new(false), keybits, ubuf, ustage, kept: std::cell::RefCell::new((0..LAYER_PANES).map(|_| None).collect()), proj_buf: proj, sort_u, args, keys_a, vals_a, keys_b, vals_b, nblocks, proj_pipe, proj_bind, sort_pipes, sort_binds, draw_layout, draw_bind, draw_module, draw_pl }
+        SplatGpu { n, display: std::cell::Cell::new(false), keybits, sh_degree: if sh_ok { sh.degree.min(3) } else { 0 }, sh_words: if sh_ok { sh.words } else { 0 }, ubuf, ustage, kept: std::cell::RefCell::new((0..LAYER_PANES).map(|_| None).collect()), proj_buf: proj, sort_u, args, keys_a, vals_a, keys_b, vals_b, nblocks, proj_pipe, proj_bind, sort_pipes, sort_binds, draw_layout, draw_bind, draw_module, draw_pl }
     }
 
     /// A draw pipeline for a target format (premultiplied over, no depth write; `depth` tests against the meshes').
@@ -872,20 +970,23 @@ impl SplatGpu {
     /// G2-3: pane `slot`'s camera (as `set_camera`), made current in the encoder by `use_camera(slot)`. `zoff`: subtracted
     /// from the view depth the layer keeps (a flat pane's eye is STANDOFF back) — `SplatLayer::set_panes` adds it back.
     pub fn set_camera_slot(&self, q: &wgpu::Queue, slot: usize, view: &[f32; 16], proj: &[f32; 16], model: &[f32; 16], crop: Option<([f32; 3], [f32; 3])>, w: u32, h: u32, zoff: f32) {
-        q.write_buffer(&self.ustage, 256 * slot.min(LAYER_PANES - 1) as u64, &self.camera_bytes(view, proj, model, crop, w, h, zoff));
+        q.write_buffer(&self.ustage, CAM_STRIDE * slot.min(LAYER_PANES - 1) as u64, &self.camera_bytes(view, proj, model, crop, w, h, zoff));
     }
     pub fn use_camera(&self, enc: &mut wgpu::CommandEncoder, slot: usize) {
-        enc.copy_buffer_to_buffer(&self.ustage, 256 * slot.min(LAYER_PANES - 1) as u64, &self.ubuf, 0, 256);
+        enc.copy_buffer_to_buffer(&self.ustage, CAM_STRIDE * slot.min(LAYER_PANES - 1) as u64, &self.ubuf, 0, CAM_BYTES);
     }
     #[allow(clippy::too_many_arguments)]
     fn camera_bytes(&self, view: &[f32; 16], proj: &[f32; 16], model: &[f32; 16], crop: Option<([f32; 3], [f32; 3])>, w: u32, h: u32, zoff: f32) -> Vec<u8> {
-        let mut b = Vec::with_capacity(256);
+        let mut b = Vec::with_capacity(CAM_BYTES as usize);
         for v in view.iter().chain(proj.iter()).chain(model.iter()) { b.extend_from_slice(&v.to_le_bytes()); }
         for v in [w as f32, h as f32, proj[0] * w as f32 * 0.5, proj[5] * h as f32 * 0.5] { b.extend_from_slice(&v.to_le_bytes()); }
         for v in [self.n, (self.keybits == KeyBits::Sixteen) as u32, self.display.get() as u32, std::env::var("ARTLUX_SPLAT_FLAT3").is_ok_and(|v| v == "1") as u32] { b.extend_from_slice(&v.to_le_bytes()); }
         let (lo, hi, on) = crop.map_or(([0.0; 3], [0.0; 3], 0.0), |(a, c)| (a, c, 1.0));
         for v in [lo[0], lo[1], lo[2], zoff, hi[0], hi[1], hi[2], on] { b.extend_from_slice(&f32::to_le_bytes(v)); }
-        b.resize(256, 0);
+        let e = model_eye(view, model);
+        for v in [e[0], e[1], e[2], 0.0] { b.extend_from_slice(&f32::to_le_bytes(v)); }
+        for v in [self.sh_degree, self.sh_words, sh_on() as u32, 0] { b.extend_from_slice(&v.to_le_bytes()); }
+        b.resize(CAM_BYTES as usize, 0);
         b
     }
 
@@ -956,16 +1057,17 @@ impl SplatGpu {
 /// G0's way into the 3D view: `ARTLUX_VIEW3D_SPLAT=<file>` (a `.ply` / `.splat`), `ARTLUX_VIEW3D_SPLAT_FLIP=1` (COLMAP
 /// axes → Y-up), `ARTLUX_VIEW3D_SPLAT_AT=x,y,z[,scale]` — read and packed on its own thread (a million splats ≈ 0.4 s),
 /// the presenter takes the bytes when they land. G1/G2 replace it with a project model.
-pub fn env_load() -> Option<std::sync::mpsc::Receiver<Result<Vec<u8>, String>>> {
+pub fn env_load() -> Option<std::sync::mpsc::Receiver<Result<(Vec<u8>, ShGpu), String>>> {
     let path = std::env::var("ARTLUX_VIEW3D_SPLAT").ok().filter(|p| !p.is_empty())?;
     let (tx, rx) = std::sync::mpsc::channel();
     let _ = std::thread::Builder::new().name("splat load".into()).spawn(move || {
         // A cache goes up as it is; any other file is read (in ArtLux axes since G1), optionally turned and placed.
-        let r = if path.to_ascii_lowercase().ends_with(".alsplat") { read_packed(&path) } else { read(&path).map(|mut s| {
-            if std::env::var("ARTLUX_VIEW3D_SPLAT_FLIP").is_ok_and(|v| v == "1") { s.flip_x180(); }
+        let r = if path.to_ascii_lowercase().ends_with(".alsplat") { read_packed_sh(&path) } else { read(&path).map(|mut s| {
+            // (G2-4: the half turn through `transform`, which turns the SH with the splats — flip_x180 does not.)
+            if std::env::var("ARTLUX_VIEW3D_SPLAT_FLIP").is_ok_and(|v| v == "1") { s.transform([0.0, 1.0, 0.0, 0.0], 1.0, [0.0; 3]); }
             let at: Vec<f32> = std::env::var("ARTLUX_VIEW3D_SPLAT_AT").unwrap_or_default().split(',').filter_map(|v| v.trim().parse().ok()).collect();
             if at.len() >= 3 { s.place([at[0], at[1], at[2]], at.get(3).copied().unwrap_or(1.0)); }
-            pack(&s)
+            (pack(&s), ShGpu::of(&s))
         }) };
         let _ = tx.send(r);
     });
@@ -1011,7 +1113,7 @@ pub fn bench_cli(args: &[String]) -> std::process::ExitCode {
     let mut s = if let Some(n) = src.strip_prefix("synth:") { synth(n.parse().unwrap_or(1_000_000)) } else {
         match read(&src) { Ok(s) => s, Err(e) => { eprintln!("{e}"); return ExitCode::from(2); } }
     };
-    if args.iter().any(|a| a == "--flip") { s.flip_x180(); }
+    if args.iter().any(|a| a == "--flip") { s.transform([0.0, 1.0, 0.0, 0.0], 1.0, [0.0; 3]); }   // (turns the SH too — G2-4)
     let read_ms = t0.elapsed().as_secs_f64() * 1e3;
     let gpu = match crate::Gpu::open(crate::AdapterPolicy { allow_software: false, force_software: false }) { Ok(g) => g, Err(e) => { eprintln!("artlux-engine: {e}"); return ExitCode::from(2); } };
     let d = &gpu.device;
@@ -1028,8 +1130,10 @@ pub fn bench_cli(args: &[String]) -> std::process::ExitCode {
     if let Some((r, hh)) = opt("--orbit").and_then(|o| o.split_once(',').and_then(|(a, b)| Some((a.parse().ok()?, b.parse().ok()?)))) { radius = r; height = hh; }
     let t1 = std::time::Instant::now();
     let packed = pack(&s);
-    let sg = SplatGpu::new(d, &gpu.queue, &packed, keybits);
-    drop(packed);
+    // G2-4: the capture's SH too (--no-sh: the base colour only — the cost of the bands, before / after).
+    let sh = if args.iter().any(|a| a == "--no-sh") { ShGpu::default() } else { ShGpu::of(&s) };
+    let sg = SplatGpu::new(d, &gpu.queue, &packed, &sh, keybits);
+    drop(packed); drop(sh);
     let upload_ms = t1.elapsed().as_secs_f64() * 1e3;
     let fmt = wgpu::TextureFormat::Rgba16Float;
     let target = d.create_texture(&wgpu::TextureDescriptor { label: Some("splat bench"), size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 }, mip_level_count: 1, sample_count: 1,
@@ -1139,6 +1243,39 @@ fn check_sort(gpu: &crate::Gpu, sg: &SplatGpu, visible: u32) -> Result<String, S
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// G2-4: the eye the SH is evaluated toward is the camera in the MODEL's coordinates — through a model moved, turned
+    /// 90° about Y and scaled 2×, the eye at (4, 1, 3) is where model⁻¹ puts it.
+    #[test]
+    fn sh_eye_in_model_space() {
+        let view = look_at([4.0, 1.0, 3.0], [0.0, 1.0, 0.0]);
+        // model = T(1, 0, 0) · R_y(90°) · S(2): columns (0, 0, -2), (0, 2, 0), (2, 0, 0), translation (1, 0, 0).
+        let model = [0.0, 0.0, -2.0, 0.0, 0.0, 2.0, 0.0, 0.0, 2.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0];
+        let e = model_eye(&view, &model);
+        // world (4, 1, 3) − (1, 0, 0) = (3, 1, 3); R_y(−90°): (x, z) → (−z, x) → (−3, 1, 3); ÷ 2.
+        for (g, w) in e.iter().zip([-1.5f32, 0.5, 1.5]) { assert!((g - w).abs() < 1e-4, "{e:?}"); }
+        let id = model_eye(&view, &IDENT16);
+        for (g, w) in id.iter().zip([4.0f32, 1.0, 3.0]) { assert!((g - w).abs() < 1e-4, "{id:?}"); }
+    }
+
+    /// G2-4: the SH as the GPU reads it — each splat's bytes at a whole-word stride (degree 1: 9 bytes → 3 words), the
+    /// padding neutral (128 = 0), and a capture's floats quantised as the cache does.
+    #[test]
+    fn sh_gpu_layout() {
+        let src: Vec<u8> = (0..18u8).collect();
+        let g = ShGpu::from_u8(1, 2, &src);
+        assert_eq!((g.degree, g.words, g.bytes.len()), (1, 3, 24));
+        assert_eq!(&g.bytes[..9], &src[..9]);
+        assert_eq!(&g.bytes[9..12], &[128, 128, 128]);
+        assert_eq!(&g.bytes[12..21], &src[9..18]);
+        assert_eq!(ShGpu::from_u8(0, 2, &[]).words, 0);
+        assert_eq!(ShGpu::from_u8(1, 2, &src[..10]).words, 0, "a short section is no SH, not a misread one");
+        let s = Splats { pos: vec![[0.0; 3]], rot: vec![[1.0, 0.0, 0.0, 0.0]], scale: vec![[1.0; 3]], opacity: vec![1.0], color: vec![[0.5; 3]],
+            sh: vec![0.5, -0.5, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.99], sh_degree: 1 };
+        let q = ShGpu::of(&s);
+        assert_eq!(&q.bytes[..3], &[192, 64, 128]);
+        assert_eq!(q.bytes[8], 255);
+    }
 
     #[test]
     fn splat_file_round_trip() {

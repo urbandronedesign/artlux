@@ -4406,11 +4406,14 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
     // G2-3: and into the forward 4× frame (Shaded, the four views).
     let mut splat_layer = crate::splat::SplatLayer::new(d, crate::post::HDR, Some(DEPTH), Some(GBUF)).with_msaa(d, format, DEPTH, SAMPLES);
     let mut splat_files: std::collections::HashMap<String, Option<Arc<(Vec<u8>, [f32; 3])>>> = std::collections::HashMap::new();
-    let (splat_tx, splat_load_rx) = std::sync::mpsc::channel::<(String, Result<(Vec<u8>, [f32; 3]), String>)>();
+    // G2-4: each file's view-dependent colour (the cache's SH), beside its bytes — kept for a second model of the capture.
+    let mut splat_sh: std::collections::HashMap<String, Arc<crate::splat::ShGpu>> = std::collections::HashMap::new();
+    type SplatLoad = (Vec<u8>, [f32; 3], crate::splat::ShGpu);
+    let (splat_tx, splat_load_rx) = std::sync::mpsc::channel::<(String, Result<SplatLoad, String>)>();
     if let Some(rx) = splat_rx {
         let tx = splat_tx.clone();
         splat_files.insert(SPLAT_ENV.into(), None);
-        std::thread::spawn(move || { if let Ok(r) = rx.recv() { let _ = tx.send((SPLAT_ENV.into(), r.map(|p| { let c = crate::splat::packed_centre(&p); (p, c) }))); } });
+        std::thread::spawn(move || { if let Ok(r) = rx.recv() { let _ = tx.send((SPLAT_ENV.into(), r.map(|(p, sh)| { let c = crate::splat::packed_centre(&p); (p, c, sh) }))); } });
     }
     let mut beam_acc_size = (0u32, 0u32);
     let mut beam_last = 0u32;
@@ -4850,15 +4853,17 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                     splat_files.insert(path.clone(), None);
                     let (tx, p) = (splat_tx.clone(), path.clone());
                     let _ = std::thread::Builder::new().name("splat load".into()).spawn(move || {
-                        let r = crate::splat::read_packed(&p).map(|b| { let c = crate::splat::packed_centre(&b); (b, c) });
+                        let r = crate::splat::read_packed_sh(&p).map(|(b, sh)| { let c = crate::splat::packed_centre(&b); (b, c, sh) });
                         let _ = tx.send((p, r));
                     });
                 }
             }
             while let Ok((path, r)) = splat_load_rx.try_recv() {
                 match r {
-                    Ok(v) if (v.0.len() as u64 / crate::splat::SPLAT_BYTES) <= crate::splat::SplatGpu::max_splats(d) => {
-                        let a = Arc::new(v);
+                    Ok((b, c, sh)) if (b.len() as u64 / crate::splat::SPLAT_BYTES) <= crate::splat::SplatGpu::max_splats(d) => {
+                        if sh.words > 0 { eprintln!("artlux-engine: view3d splats — {path}: view-dependent colour, SH degree {}", sh.degree); }
+                        splat_sh.insert(path.clone(), Arc::new(sh));
+                        let a = Arc::new((b, c));
                         shared.lock().unwrap().splats.insert(path.clone(), a.clone());
                         splat_files.insert(path, Some(a));
                     }
@@ -4870,7 +4875,8 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
             for (id, path) in &want {
                 if splat_scene.contains_key(id) { continue; }
                 if let Some(Some(f)) = splat_files.get(path) {
-                    let sg = crate::splat::SplatGpu::new(d, &gpu.queue, &f.0, crate::splat::keybits_env());
+                    let sh = splat_sh.get(path).cloned().unwrap_or_default();
+                    let sg = crate::splat::SplatGpu::new(d, &gpu.queue, &f.0, &sh, crate::splat::keybits_env());
                     eprintln!("artlux-engine: view3d splats — {} drawn ({})", sg.n, if id == SPLAT_ENV { "ARTLUX_VIEW3D_SPLAT" } else { id.as_str() });
                     // G2-1: drawn into the display-space splat layer (splat.rs LAYER_WGSL), not the HDR frame.
                     sg.display.set(true);

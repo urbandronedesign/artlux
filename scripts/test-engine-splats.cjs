@@ -7,6 +7,8 @@
 //             the green patch shows OVER the box (splats in front of a mesh are not hidden by it);
 //             the wall's splats are sorted far to near (the green patch is in front of the wall where both are seen).
 //   none:     the same project without the variable — no splats: where the wall was is the background.
+//   shL/shR:  (G2-4) a .ply scan with SH degree 1 — its wall red seen from the left, blue from the right (purple
+//             without SH: SPLAT_TEST_NO_SH=1 makes the right-hand check FAIL — the proof it measures the bands).
 //
 //   node scripts/test-engine-splats.cjs --packaged <ArtLux.exe>
 
@@ -221,6 +223,23 @@ const patchOfFloor = (x0, x1, z0, z1, y, step, c) => {
   return out;
 };
 const SPLATS = path.join(WORK, 'scene.splat');
+/** G2-4: a 3DGS trainer's .ply with SH degree 1 — the wall's colour depends on where it is seen from. Written in PLY
+ *  space (x, y negated: the reader turns it 180° about Z), so its SH turn too: the band-1 basis term −c1·x flips sign
+ *  with x, so a PLY coefficient a is −a in ArtLux. `shx` is the ArtLux coefficient of −c1·x per channel. */
+const SH_C0 = 0.28209479;
+function writePlySh(file, splats) {
+  const props = ['x', 'y', 'z', 'f_dc_0', 'f_dc_1', 'f_dc_2', ...Array.from({ length: 9 }, (_, i) => `f_rest_${i}`), 'opacity', 'scale_0', 'scale_1', 'scale_2', 'rot_0', 'rot_1', 'rot_2', 'rot_3'];
+  const head = ['ply', 'format binary_little_endian 1.0', `element vertex ${splats.length}`, ...props.map((p) => `property float ${p}`), 'end_header', ''].join('\n');
+  const b = Buffer.alloc(splats.length * props.length * 4);
+  splats.forEach(({ p, s, c, a, shx }, i) => {
+    // f_rest is channel-major: red's three band-1 coefficients (−c1·y, c1·z, −c1·x), then green's, then blue's.
+    const rest = [0, 0, -shx[0], 0, 0, -shx[1], 0, 0, -shx[2]];
+    const v = [-p[0], -p[1], p[2], ...c.map((x) => (x - 0.5) / SH_C0), ...rest, Math.log(a / (1 - a)), ...s.map(Math.log), 1, 0, 0, 0];
+    v.forEach((x, k) => b.writeFloatLE(x, (i * props.length + k) * 4));
+  });
+  fs.writeFileSync(file, Buffer.concat([Buffer.from(head, 'latin1'), b]));
+}
+const SPLATS_SH = path.join(WORK, 'scene-sh.ply');
 const VARIANTS = {
   splats: { splat: true, pts: { wall: [-1.0, 1.4, -2], box: [0.8, 1.15, -0.95], green: [0.4, 1.0, -0.5], greenWall: [-0.6, 1.0, -1.5] } },
   none: { splat: false, pts: { wall: [-1.0, 1.4, -2] } },
@@ -252,12 +271,16 @@ const VARIANTS = {
   // G2-3: the FOUR VIEWS - the Perspective quarter (top right) shows it as the one view does, and the flat Front pane
   // (bottom left, orthographic, looking along -Z at the wall's face) shows the red wall.
   quad: { splat: false, shaded: true, quad: true, scan: { position: at([0, 0, 0]) }, pts: { wall: [-1.0, 1.4, -2], box: [0.8, 1.15, -0.95], green: [0.4, 1.0, -0.5] } },
+  // G2-4: VIEW-DEPENDENT COLOUR — a wall whose SH makes it red seen from the left and blue seen from the right (its base
+  // colour is a purple: without SH both sides read the same). Two cameras, the same scan.
+  shL: { splat: false, shScan: true, cam: { eye: [-3, 1.2, 1], target: [0, 1.2, -1.5] }, boxPt: [0.5, 1.0, -0.95], scan: { position: at([0, 0, 0]) }, pts: { wall: [-0.5, 1.4, -2] } },
+  shR: { splat: false, shScan: true, cam: { eye: [3, 1.2, 1], target: [0, 1.2, -1.5] }, boxPt: [0.5, 1.0, -0.95], scan: { position: at([0, 0, 0]) }, pts: { wall: [0.5, 1.4, -2] } },
   pickfloor: { splat: false, scan: { position: at([0, 0, 0]), rotation: { x: 20, y: 0, z: 0 } }, pickFloor: [[-0.8, 0, -0.4], [0.9, 0, -0.6], [0.1, 0, -1.6]], pts: { wall: [-1.0, 1.4, -2], foot: [-1.0, 0.4, -2], above: [-1.0, 2.2, -2] } },
 };
 for (const v of Object.values(VARIANTS)) v.models = () => {
   const f = path.join(WORK, 'box-blue.gltf'); const [m, u] = unlit([0.05, 0.1, 0.8]); meshGltf(f, box([0.6, 0.6, 0.1]), m, u);
   return [{ id: 'box', name: 'Box', kind: 'mesh', path: f, position: at([0.6, 1, -1]), rotation: R0, scale: 1, visible: true },
-    ...(v.scan ? [{ id: 'scan', name: 'Scan', kind: 'splat', path: SPLATS, origin: 'file', position: v.scan.position, rotation: v.scan.rotation ?? R0, scale: 1, visible: true,
+    ...(v.scan ? [{ id: 'scan', name: 'Scan', kind: 'splat', path: v.shScan ? SPLATS_SH : SPLATS, origin: 'file', position: v.scan.position, rotation: v.scan.rotation ?? R0, scale: 1, visible: true,
       ...(v.scan.crop ? { splat: { crop: v.scan.crop } } : {}) }] : [])];
 };
 
@@ -292,7 +315,7 @@ async function run(tag) {
   for (const k of Object.keys(env)) if (k.startsWith('ARTLUX_VIEW3D_')) delete env[k];
   delete env.ELECTRON_RUN_AS_NODE;
   // (SPLAT_TEST_NO_DEPTH=1: the scan writes no depth — the leds variant's hidden tape must then FAIL: the check's own proof.)
-  Object.assign(env, { ...(process.env.SPLAT_TEST_DEBUG ? { ARTLUX_VIEW3D_HANDLE_TRACE: '1' } : {}), ...(process.env.SPLAT_TEST_NO_DEPTH ? { ARTLUX_VIEW3D_SPLAT_DEPTH: '0' } : {}), ARTLUX_CDP_PORT: CDP_PORT, ARTLUX_VIEW3D_DLSS: 'dlaa', ARTLUX_VIEW3D_BEAMS: '0', ARTLUX_VIEW3D_BLOOM: '0', ARTLUX_NVWARP_PRETEND: '1' }, v.splat ? { ARTLUX_VIEW3D_SPLAT: SPLATS } : {});
+  Object.assign(env, { ...(process.env.SPLAT_TEST_DEBUG ? { ARTLUX_VIEW3D_HANDLE_TRACE: '1' } : {}), ...(process.env.SPLAT_TEST_NO_DEPTH ? { ARTLUX_VIEW3D_SPLAT_DEPTH: '0' } : {}), ...(process.env.SPLAT_TEST_NO_SH ? { ARTLUX_VIEW3D_SPLAT_SH: '0' } : {}), ARTLUX_CDP_PORT: CDP_PORT, ARTLUX_VIEW3D_DLSS: 'dlaa', ARTLUX_VIEW3D_BEAMS: '0', ARTLUX_VIEW3D_BLOOM: '0', ARTLUX_NVWARP_PRETEND: '1' }, v.splat ? { ARTLUX_VIEW3D_SPLAT: SPLATS } : {});
   // `--packaged` may name Electron itself (node_modules/electron/dist/electron.exe): the app is then run from this tree's
   // build (out/, the engine from engine/target/release) — a test that leaves an installed ArtLux Dev alone while it runs.
   const asElectron = /electron\.exe$/i.test(EXE);
@@ -325,7 +348,10 @@ async function run(tag) {
       await page.screenshot({ path: ed });
       const im = read(ed);
       let red = 0;
-      for (let k = 0; k < im.data.length; k += 4) if (im.data[k] > 120 && im.data[k] > 2 * im.data[k + 1] && im.data[k] > 2 * im.data[k + 2]) red++;
+      // (The SH scan's preview is its base colour, a purple: red and blue both well over green.)
+      const hit = v.shScan ? (k) => im.data[k] > 90 && im.data[k + 2] > 90 && Math.min(im.data[k], im.data[k + 2]) > 2 * im.data[k + 1]
+        : (k) => im.data[k] > 120 && im.data[k] > 2 * im.data[k + 1] && im.data[k] > 2 * im.data[k + 2];
+      for (let k = 0; k < im.data.length; k += 4) if (hit(k)) red++;
       const share = red / (im.width * im.height);
       note(share > 0.002, `${tag}: the editor's 3D view shows the scan (its preview)`, `${(share * 100).toFixed(2)} % of the editor's frame is the scan's red`);
       if (v.level) {
@@ -340,7 +366,7 @@ async function run(tag) {
     }
     if (!await page.evaluate(() => { const b = [...document.querySelectorAll('button')].find((x) => /in its own window/.test(x.getAttribute('title') || '') && /^Open/.test(x.getAttribute('title') || '')); b?.click(); return !!b; })) note(false, `${tag}: opened the engine window`);
     await sleep(4000);
-    const C = CAM;
+    const C = v.cam ?? CAM;
     const cam = () => page.evaluate((e, t, f) => window.artlux.nativeEngineView3d(true, { position: e, target: t, fov: f }), C.eye, C.target, FOV);
     await cam();
     for (let i = 0; i < 60 && (fs.readFileSync(logf, 'utf8').match(/3D view loaded /g) || []).length < new Set(models.filter((m) => m.kind !== 'splat').map((m) => m.path)).size; i++) await sleep(500);
@@ -403,7 +429,7 @@ ${r}`);
     // alone did not prove it: the editor's own view is stable too, and a run that lost the camera command (it raced the
     // window) was measured in it. Until the box is there the camera is sent again. (It once read the stage floor's
     // horizon — with a scan in the scene there is no stage floor: G1-3c leaves it out.)
-    const horizon = (im) => { const [bx, by] = toClient(CAM.eye, CAM.target, FOV, [0.8, 1.15, -0.95], im.width, im.height); const k = (Math.round(by) * im.width + Math.round(bx)) * 4;
+    const horizon = (im) => { const [bx, by] = toClient(C.eye, C.target, FOV, v.boxPt ?? [0.8, 1.15, -0.95], im.width, im.height); const k = (Math.round(by) * im.width + Math.round(bx)) * 4;
       const [r, g, b] = [im.data[k], im.data[k + 1], im.data[k + 2]]; return b > 120 && b > r + 40 && b > g + 20 ? im.height / 2 : -1; };
     for (let i = 0; i < 12; i++) {
       const c = capture(f); if (!c.startsWith('OK')) throw new Error(`capture: ${c}`);
@@ -442,6 +468,9 @@ const dom = (c) => { const m = Math.max(...c); if (m < 40) return 'dark'; if (m 
   writeSplat(SPLATS, [...patchOfFloor(-1.5, 1.5, -2, 0, 0, 0.016, [0.35, 0.35, 0.35]),
     ...patchOf(-1.5, 1.5, 0.2, 1.8, -2, 0.02, [0.8, 0.1, 0.1]), ...patchOf(0.3, 0.5, 0.8, 1.2, -0.5, 0.02, [0.1, 0.8, 0.1]),
     ...patchOf(-0.8, -0.4, 0.8, 1.2, -1.5, 0.02, [0.1, 0.8, 0.1])]);
+  // G2-4: the SH wall — base purple (0.5, 0.1, 0.5); red gains and blue loses as the eye moves left of the splat (the
+  // direction camera → splat has +x), and the reverse from the right.
+  writePlySh(SPLATS_SH, patchOf(-1.5, 1.5, 0.2, 1.8, -2, 0.02, [0.5, 0.1, 0.5]).map((x) => ({ ...x, shx: [-0.9, 0, 0.9] })));
   const only = (() => { const i = process.argv.indexOf('--only'); return i > 0 ? process.argv[i + 1].split(',') : Object.keys(VARIANTS); })();
   const r = {};
   for (const tag of only) r[tag] = await run(tag);
@@ -473,6 +502,11 @@ const dom = (c) => { const m = Math.max(...c); if (m < 40) return 'dark'; if (m 
   if (qd) {
     note(dom(qd.wall) === 'red' && dom(qd.box) === 'blue' && dom(qd.green) === 'green', 'FOUR VIEWS: the Perspective pane draws the scan', `${fmt(qd.wall)} ${fmt(qd.box)} ${fmt(qd.green)}`);
     note(qd.frontRed > 0.02, 'FOUR VIEWS: the flat Front pane (orthographic) draws the scan', `${(qd.frontRed * 100).toFixed(2)} % of it is the wall's red`);
+  }
+  const sl = r.shL, sr = r.shR;
+  if (sl && sr) {
+    note(dom(sl.wall) === 'red' && sl.wall[0] > sl.wall[2] + 40, 'VIEW-DEPENDENT COLOUR: seen from the left the SH wall is red', fmt(sl.wall));
+    note(dom(sr.wall) === 'blue' && sr.wall[2] > sr.wall[0] + 40, 'VIEW-DEPENDENT COLOUR: seen from the right the same wall is blue', fmt(sr.wall));
   }
   const pf = r.pickfloor;
   if (pf) note(dom(pf.wall) === 'red' && dom(pf.foot) === 'red' && dom(pf.above) !== 'red', 'a tilted scan, its floor picked in the ENGINE window, stands as scanned', `wall ${fmt(pf.wall)}, foot ${fmt(pf.foot)}, above ${fmt(pf.above)}`);

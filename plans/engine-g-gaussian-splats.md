@@ -422,6 +422,27 @@ usable feature: a real venue, any size, as captured, with our beams and haze in 
 > from depth and so does darken a scan's corners (rare path, accepted).
 > **Next: G2-4** — SH (view-dependent colour: the cache holds it as u8) and measuring with DLSS at 4K; then G3.
 
+> ✅ **G2-4 (2026-12-03) — the scan's colour changes with where it is seen from.** The cache always held the SH bands
+> (u8) and the GPU drew the base colour alone. `read_packed_sh` hands the cache's `sh` section (or a read capture's, as
+> `ShGpu::of`) to `SplatGpu::new`, which uploads it padded to whole words a splat (binding 6 of the projection);
+> PROJECT_WGSL adds bands 1–3 toward the EYE IN THE MODEL'S COORDINATES (`model_eye`: model⁻¹ · view⁻¹ · origin — the SH
+> were turned into the scan's axes at import, so a moved or turned scan is asked from its own frame) in the 3DGS basis
+> (sh_basis's constants and signs, guarded together), clamped as the trainer clamps — only for splats on screen, so a
+> flat pane's kept order is unaffected (its colours re-project each frame, its order does not re-sort). The env / bench
+> flip now uses `transform` (it turns the SH; flip_x180 did not). `ARTLUX_VIEW3D_SPLAT_SH=0` = base colour only; the
+> bench takes `--no-sh`. The camera uniform grew to 288 B (slots of 512). **Cost: nothing measurable** — the bench's 1M
+> truck: project 0.056 → 0.082 ms; the 8.6M atelier at 4K: 12.43 ms with, 12.55 without (noise). **4K with DLSS**
+> (maximised 1080p × render scale 2, Rendered, orbiting, the 8.6M atelier, RTX 5090, gpu.frame p50 / p99): **Auto
+> (→ Quality) 12.4 / 12.9 ms** — sort 2.7 (per splat, not per pixel), the splats' draw inside forward 6.2, RR 3.1;
+> DLAA 21.3 / 24.3 (forward 11.3, RR 5.7); Off (SMAA) 14.4 / 15.1. A 60 Hz 4K frame holds the full atelier at Auto with
+> 4 ms to spare; G3's cut is what makes the larger scans and DLAA fit. **Proof:** test:engine-splats `shL` / `shR` — a
+> PLY with SH degree 1 through the real import (main's cache): its wall red from the left (197/77/82), blue from the
+> right (72/87/199); with SPLAT_TEST_NO_SH=1 both FAIL (purple, 142/65/143, from both sides). cargo test: `sh_eye_in_model_space`,
+> `sh_gpu_layout` (17 splat tests). The full suite otherwise passed but for `cropdrag` / `pickfloor` (posted clicks into
+> the engine window): `pickfloor` fails identically with the engine as pushed (1ba12a3) on this run, `cropdrag` is the same posted input — the owner's ArtLux Dev was
+> open on the box, holding the ports and the foreground — environmental, to re-run on a quiet box.
+> **Next: G3** — LOD + streaming (the tree build, the page pool, the cut).
+
 ## 6. Later, separate decisions
 
 - **Network streaming:** the cache's chunks fetched by HTTP range from a URL (Spark `.rad`, Streamed SOG, 3D Tiles

@@ -10369,6 +10369,33 @@ check(
 );
 
 check(
+  'a scan’s colour changes with where it is seen from — its SH bands evaluated toward the eye in the scan’s own coordinates (G2-4)',
+  'G2-4 (plans/engine-g-gaussian-splats.md): the cache has always held a capture’s view-dependent colour (SH bands 1–3, ' +
+  'u8), and the GPU drew the base colour alone — a car’s paint and a glossy floor kept one colour from every side. The ' +
+  'projection now adds the bands toward the EYE IN THE MODEL’S COORDINATES (model⁻¹ · view⁻¹ · origin: the SH were ' +
+  'turned with the splats into the scan’s own axes, so a moved or turned scan must be asked from its own frame), in the ' +
+  '3DGS basis (splatio.rs sh_basis: its constants and signs), clamped as the trainer clamps. The loader must hand the ' +
+  'cache’s `sh` section to the GPU (read_packed_sh), and a flip must turn the SH with the splats (`transform`, not ' +
+  'flip_x180). test:engine-splats `shL` / `shR` (red from the left, blue from the right; both FAIL with SPLAT_TEST_NO_SH=1).',
+  () => {
+    const problems = [];
+    const S = read('engine/artlux-engine/src/splat.rs');
+    const V = read('engine/artlux-engine/src/view3d.rs');
+    const IO = read('engine/artlux-engine/src/splatio.rs');
+    if (!/@group\(0\) @binding\(6\) var<storage, read> shc: array<u32>;/.test(S) || !/storage\(6, true, cs\)/.test(S)) problems.push('the projection no longer binds the SH');
+    if (!/col = pack4x8unorm\(vec4<f32>\(clamp\(k4\.rgb \+ sh_colour\(i, s\.p\.xyz\), vec3<f32>\(0\.0\), vec3<f32>\(1\.0\)\), k4\.a\)\);/.test(S)) problems.push('the projected colour no longer adds the SH bands (clamped)');
+    if (!/let d = normalize\(pos - u\.eye\.xyz\);/.test(S) || !/let e = model_eye\(view, model\);/.test(S)) problems.push('the SH is no longer evaluated toward the eye in the scan’s own coordinates');
+    // The WGSL basis is splatio.rs's: the same constants, in the same order.
+    for (const c of ['0.48860251', '1.09254843', '0.31539157', '0.54627422', '0.59004359', '2.89061144', '0.45704580', '0.37317633', '1.44530572'])
+      if (!S.includes(c)) problems.push(`the SH basis constant ${c} is gone from PROJECT_WGSL`);
+    if (!/let c1 = 0\.488_602_511_902_919_9;/.test(IO)) problems.push('splatio.rs sh_basis changed — PROJECT_WGSL’s basis must change with it');
+    if (!/crate::splat::read_packed_sh\(&p\)/.test(V) || !/SplatGpu::new\(d, &gpu\.queue, &f\.0, &sh,/.test(V)) problems.push('the 3D view no longer hands a scan’s SH to the GPU');
+    if (/s\.flip_x180\(\)/.test(S.slice(0, S.indexOf('#[cfg(test)]')))) problems.push('a flip in splat.rs no longer turns the SH (use transform)');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
   'with rays every lit head is shadowed by a shadow ray, through casters only — no 64-tile cap (R1-3)',
   'R1-3 (plans/engine-r-pathtracing-dlss.md): on a ray-tracing device spot_shadow traces a ray from the surface (or the ' +
   'haze cell) to the head, for EVERY spot — the atlas held 64 (test:engine-many-shadows --grid 10x10: 64 of 100 with it, ' +
