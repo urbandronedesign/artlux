@@ -94,3 +94,80 @@ export async function node(url: string, h: NetHead, i: number, start: number, co
   await put(file, Buffer.concat([g, sh]));
   return { g, sh };
 }
+
+// ── G9-2: a hosted PlayCanvas Streamed SOG ──────────────────────────────────────────────────────────────────────────
+// `…/lod-meta.json` over chunk folders of unbundled SOG (meta.json + WebP). Mirrored file for file under
+// splat-net/<key(url)>/files, so the engine builds from the mirror exactly as from a folder on disk (--splat-build
+// lod-meta.json --level …) and the scan opens offline with what was fetched.
+
+/** The URL's lod-meta.json, mirrored (offline: the mirror's) — its folder, parsed JSON and text (the cache key). */
+export async function lodSogMeta(url: string): Promise<{ dir: string; meta: any; text: string }> {
+  const dir = join(netRoot(), key(url), 'files');
+  let text: string;
+  try {
+    const r = await fetch(url);
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    text = await r.text();
+    await put(join(dir, 'lod-meta.json'), Buffer.from(text, 'utf8'));
+  } catch (e) {
+    const have = await get(join(dir, 'lod-meta.json'));
+    if (!have) throw new Error(`${url}: ${(e as Error).message}`);
+    console.warn(`[splats] ${url}: ${(e as Error).message} — opened from what this machine fetched before`);
+    text = have.toString('utf8');
+  }
+  const meta = JSON.parse(text);
+  if ((Number(meta?.version) || 1) > 1) throw new Error('a Streamed SOG of a newer version than this ArtLux reads');
+  if (!Array.isArray(meta?.filenames) || !meta?.tree) throw new Error('not a Streamed SOG lod-meta.json');
+  return { dir, meta, text };
+}
+
+/** The chunk meta.json paths one level needs (the engine's splatio.rs lodsog_files: `level` < 0 the coarsest), and the environment's. */
+export function lodSogFiles(meta: any, level: number): string[] {
+  const levels = Math.max(1, Number(meta?.lodLevels) || 1);
+  const lv = level < 0 ? levels - 1 : Math.min(level, levels - 1);
+  const used = new Set<number>();
+  const stack = [meta.tree];
+  while (stack.length) {
+    const n = stack.pop();
+    if (Array.isArray(n?.children)) stack.push(...n.children);
+    const f = n?.lods?.[String(lv)]?.file;
+    if (Number.isInteger(f)) used.add(f);
+  }
+  const out = [...used].sort((a, b) => a - b).map((i) => String(meta.filenames[i]));
+  if (typeof meta.environment === 'string' && meta.environment) out.push(meta.environment);
+  return out;
+}
+
+/** Every file of one level's chunk folders into the mirror (a folder already whole is not fetched again). */
+export async function lodSogFetch(url: string, dir: string, meta: any, level: number): Promise<void> {
+  const base = url.replace(/[?#].*$/, '').replace(/[^/]*$/, '');
+  const at = (rel: string) => new URL(rel, base).toString();
+  const want: string[] = [];
+  for (const m of lodSogFiles(meta, level)) {
+    const local = join(dir, m);
+    let cm = await get(local);
+    if (!cm) { const r = await fetch(at(m)); if (!r.ok) throw new Error(`${m}: HTTP ${r.status}`); cm = Buffer.from(await r.arrayBuffer()); }
+    const chunk = JSON.parse(cm.toString('utf8'));
+    // Its images: every `files` array in it (means, scales, quats, sh0, shN), relative to its own folder.
+    const files: string[] = [];
+    const walk = (o: any) => { if (!o || typeof o !== 'object') return; if (Array.isArray(o.files)) files.push(...o.files.map(String)); for (const v of Object.values(o)) if (v && typeof v === 'object') walk(v); };
+    walk(chunk);
+    const folder = m.replace(/[^/]*$/, '');
+    for (const f of files) if (!(await get(join(dir, folder + f)))) want.push(folder + f);
+    // The chunk's meta.json last of its folder (its presence says the folder is whole).
+    want.push(`\u0000${m}`);
+    if (!(await get(local))) await put(`${local}.pending`, cm);
+  }
+  let next = 0;
+  const one = async () => {
+    while (next < want.length) {
+      const w = want[next++];
+      if (w.startsWith('\u0000')) continue;
+      const r = await fetch(at(w));
+      if (!r.ok) throw new Error(`${w}: HTTP ${r.status}`);
+      await put(join(dir, w), Buffer.from(await r.arrayBuffer()));
+    }
+  };
+  await Promise.all(Array.from({ length: 6 }, one));
+  for (const w of want) if (w.startsWith('\u0000')) { const m = w.slice(1); const p = await get(join(dir, `${m}.pending`)); if (p) await put(join(dir, m), p); }
+}

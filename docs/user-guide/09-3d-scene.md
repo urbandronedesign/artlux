@@ -660,8 +660,9 @@ and it looks like the room from any angle: the walls, the rigging, the seats as 
 against the venue itself rather than a model of it.
 
 - **Load it with the + in OBJECTS**, like a model. ArtLux reads XGRIDS scans (pick the `meta.lcc`, or the
-  `.lcc2`), SuperSplat and PlayCanvas files (`.ply` — plain or compressed —, `.sog`, or the `meta.json` of an
-  unzipped SOG), `.spz`, `.splat`, and a `.glb` / `.gltf` that carries splats. Spark's `.rad` is not read yet.
+  `.lcc2`), SuperSplat and PlayCanvas files (`.ply` — plain or compressed —, `.sog`, the `meta.json` of an
+  unzipped SOG, or the `lod-meta.json` of a *Streamed SOG* folder), `.spz`, `.splat`, and a `.glb` / `.gltf` that
+  carries splats. Spark's `.rad` and 3D Tiles are not read yet.
 - **The first load reads the whole scan once** — about a second per million splats — and a notice says how
   many it holds. Opening the project again is immediate. (After some ArtLux updates a scan is read once more, the
   first time it opens: the update changed how ArtLux keeps it ready.)
@@ -773,6 +774,12 @@ against the venue itself rather than a model of it.
   - The editor's own 3D view fetches its million splats of the scan when the project opens.
   - **Collect Assets** leaves a scan opened from a URL where it is — the project names its address, and every machine
     fetches it from there.
+
+  **A PlayCanvas Streamed SOG** on a web server opens from the same **link** button — paste the address of its `lod-meta.json`. It
+  arrives in two steps: its coarsest level first (the venue shows in a moment, soft), then its finest, which
+  replaces it when it has downloaded — a toast is not shown for that; the scan simply sharpens. Unlike a scan saved
+  with *Save for streaming*, a Streamed SOG's finest level is downloaded whole before it shows.
+  What it fetched is kept on the machine too, so it also opens offline.
 - **On macOS and Linux** the 3D view in its own window does not exist; the editor's 3D view draws the scan there
   (up to a million splats, lit by your rig in the Rendered look as described above).
 - **What a scan costs** — measured on an RTX 5090 at 4K (*Upscaling* Auto), a 30-million-splat room filling the

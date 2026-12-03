@@ -34,7 +34,7 @@ export type SplatPrepared = SplatInfo | { ok: false; error: string };
 export async function isSplatFile(path: string): Promise<boolean> {
   const ext = extname(path).slice(1).toLowerCase();
   if (SPLAT_EXTS.includes(ext)) return true;
-  if (basename(path).toLowerCase() === 'meta.json') return true;
+  if (basename(path).toLowerCase() === 'meta.json' || basename(path).toLowerCase() === 'lod-meta.json') return true;
   if (ext !== 'glb' && ext !== 'gltf') return false;
   try {
     // The glTF JSON is at the start of a .glb (after a 20-byte header) or the whole .gltf: 256 KB covers any real one.
@@ -78,6 +78,8 @@ const building = new Map<string, Promise<SplatPrepared>>();
 /** The capture's cache — made now if it is missing or the capture changed. */
 export async function prepare(path: string): Promise<SplatPrepared> {
   if (typeof path !== 'string' || !path) return { ok: false, error: 'no file' };
+  // G9-2: a hosted PlayCanvas Streamed SOG — fetched level by level, the coarsest first (splatNet.ts lodSog).
+  if (net.isUrl(path) && /\/lod-meta\.json(\?.*)?$/i.test(path)) return prepareLodSog(path);
   // G9-1: a hosted cache IS the cache — nothing to build; its header from the network (or what was fetched before).
   if (net.isUrl(path)) {
     try { const h = await net.head(path); if (!h.meta?.lod?.nodes) return { ok: false, error: 'a hosted scan must be an ArtLux cache with its LOD tree' }; return info(path, h.meta, false); }
@@ -100,13 +102,49 @@ function info(file: string, h: any, built: boolean): SplatInfo {
   return { ok: true, cache: file, count: h.count ?? 0, shDegree: h.shDegree ?? 0, bbox: h.bbox ?? [[0, 0, 0], [0, 0, 0]], preview: h.preview ?? 0, format: h.format ?? '?', built };
 }
 
-async function build(path: string, file: string): Promise<SplatPrepared> {
+// ── G9-2: a hosted Streamed SOG, coarse first ────────────────────────────────────────────────────────────────────────
+// Its chunks are WebP images (no byte range of one decodes), so the unit of download is a chunk folder. The COARSEST
+// level comes first and is built into a cache at once (the venue shows in a moment); the FINEST follows in the
+// background, is built into the scan's real cache, and SPLAT_READY tells every window to take it. Everything fetched
+// stays under splat-net/<key>/files (a mirror of the hosted folder), so the scan opens offline and rebuilds without the
+// network; the caches are ordinary ones, keyed by the URL and its lod-meta.json.
+const lodJobs = new Map<string, Promise<void>>();
+let onReady: ((path: string) => void) | null = null;
+/** Who to tell when a scan's better cache is ready (ipc.ts: every window). */
+export function setSplatReady(cb: (path: string) => void): void { onReady = cb; }
+
+async function prepareLodSog(url: string): Promise<SplatPrepared> {
+  let mirror: { dir: string; meta: any; text: string };
+  try { mirror = await net.lodSogMeta(url); } catch (e) { return { ok: false, error: (e as Error).message }; }
+  const k = createHash('sha1').update(`${url}|${mirror.text}|${CACHE_VERSION}`).digest('hex').slice(0, 24);
+  const full = join(dir(), `${k}.alsplat`), coarse = join(dir(), `${k}-coarse.alsplat`);
+  const local = join(mirror.dir, 'lod-meta.json');
+  const have = await header(full);
+  if (have) return info(full, have, false);
+  // The finest, in the background (one job a scan).
+  if (!lodJobs.has(full)) {
+    const job = (async () => {
+      await net.lodSogFetch(url, mirror.dir, mirror.meta, 0);
+      const r = await build(local, full, ['--level', '0']);
+      if (r.ok) onReady?.(url);
+    })().catch((e) => console.warn(`[splats] ${url}: ${(e as Error).message}`)).finally(() => lodJobs.delete(full));
+    lodJobs.set(full, job);
+  }
+  // Meanwhile the coarsest — unless the scan has one level only (then the finest IS the first look).
+  if ((Number(mirror.meta?.lodLevels) || 1) <= 1) { await lodJobs.get(full); const h = await header(full); return h ? info(full, h, true) : { ok: false, error: 'the scan could not be read' }; }
+  const hc = await header(coarse);
+  if (hc) return info(coarse, hc, false);
+  try { await net.lodSogFetch(url, mirror.dir, mirror.meta, -1); } catch (e) { return { ok: false, error: (e as Error).message }; }
+  return build(local, coarse, ['--level', 'coarse']);
+}
+
+async function build(path: string, file: string, extra: string[] = []): Promise<SplatPrepared> {
   await mkdir(dir(), { recursive: true });
   const t0 = performance.now();
   const res = await new Promise<{ code: number | null; out: string; err: string }>((resolve) => {
     let out = '', err = '';
     let child;
-    try { child = spawn(enginePath(), ['--splat-build', path, file], { windowsHide: true }); }
+    try { child = spawn(enginePath(), ['--splat-build', path, file, ...extra], { windowsHide: true }); }
     catch (e) { resolve({ code: -1, out: '', err: String(e) }); return; }
     child.stdout.on('data', (d) => { out += d; });
     child.stderr.on('data', (d) => { err += d; });

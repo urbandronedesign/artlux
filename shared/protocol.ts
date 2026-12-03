@@ -148,6 +148,7 @@ export const IPC = {
   SPLAT_PREVIEW: 'splat:preview',
   SPLAT_EDITOR_CUT: 'splat:editor-cut',
   SPLAT_SAVE_STREAM: 'splat:save-stream',
+  SPLAT_READY: 'splat:ready',
   /** Renderer → main (invoke): export a native .blend to .glb with Blender (main/blendImport.ts). */
   BLEND_CONVERT: 'blend:convert',
   /** Renderer → main: the full list of .blend sources in the scene, to watch for saves. */
@@ -2285,6 +2286,8 @@ export interface ArtluxApi {
   splatEditorCut?(cache: string, budget: number): Promise<SplatEditorCut | null>;
   /** G9-1: the scan's prepared cache saved where the operator chooses (to host for streaming) — the path, or null. */
   saveSplatForStreaming?(path: string, name: string): Promise<string | null>;
+  /** G9-2: a scan's better cache is ready (a hosted Streamed SOG's finest level, after its coarse first look) — prepare it again. */
+  onSplatReady?(cb: (path: string) => void): () => void;
   /** Export a .blend to .glb with Blender. `glbPath` defaults to a per-source file in userData. */
   convertBlend(blendPath: string, glbPath?: string): Promise<BlendConvertResult>;
   /** Replace the set of .blend files watched for saves. */

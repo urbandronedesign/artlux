@@ -200,14 +200,14 @@ const netServer = http.createServer((req, res) => {
   if (!f.startsWith(WORK) || !fs.existsSync(f)) { res.writeHead(404); res.end(); return; }
   const size = fs.statSync(f).size;
   const m = /^bytes=(\d+)-(\d+)?$/.exec(req.headers.range || '');
-  if (!m || net.whole) { res.writeHead(200, { 'Content-Length': size }); fs.createReadStream(f).pipe(res); return; }
-  const a = +m[1], b = Math.min(m[2] ? +m[2] : size - 1, size - 1);
+  const whole = !m || net.whole;
+  const a = whole ? 0 : +m[1], b = whole ? size - 1 : Math.min(m[2] ? +m[2] : size - 1, size - 1);
   net.requests++; net.served += b - a + 1;
-  res.writeHead(206, { 'Content-Range': `bytes ${a}-${b}/${size}`, 'Content-Length': b - a + 1, 'Accept-Ranges': 'bytes' });
+  res.writeHead(whole ? 200 : 206, whole ? { 'Content-Length': size } : { 'Content-Range': `bytes ${a}-${b}/${size}`, 'Content-Length': b - a + 1, 'Accept-Ranges': 'bytes' });
   const body = fs.readFileSync(f).subarray(a, b + 1);
   if (!net.rate) { res.end(body); return; }
-  // Throttled: 16 KB every (16 KB / rate) seconds.
-  let at = 0; const step = 16384;
+  // Throttled: a tenth of a second's worth at a time (at most 16 KB), every tenth of a second.
+  let at = 0; const step = Math.max(256, Math.min(16384, Math.floor(net.rate / 10)));
   const tick = () => { if (at >= body.length) { res.end(); return; } res.write(body.subarray(at, at + step)); at += step; setTimeout(tick, (1000 * step) / net.rate); };
   tick();
 });
@@ -351,8 +351,17 @@ const VARIANTS = {
   // (coarse first) and the frames keep their pace while the nodes arrive. `urloff`: the server DOWN — the scan opens from
   // what this machine fetched in `url` (run after it: one profile).
   url: { splat: false, urlScan: 'scene.alsplat', scan: { position: at([0, 0, 0]) }, pts: { wall: [-1.0, 1.4, -2], box: [0.8, 1.15, -0.95], green: [0.4, 1.0, -0.5], above: [-1.0, 2.2, -2] } },
-  urlbig: { splat: false, urlScan: 'scene-big.alsplat', netRate: 4e6, scan: { position: at([0, 0, 0]) }, env: { ARTLUX_ENGINE_STATS: '1' }, stats: true, pts: { wall: [-1.0, 1.4, -2] } },
+  // (urloff BEFORE urlbig: urlbig empties the shared download cache to make its engine cross the link — after it,
+  // nothing of `url`'s would be left to open offline.)
   urloff: { splat: false, urlScan: 'scene.alsplat', netDown: true, scan: { position: at([0, 0, 0]) }, pts: { wall: [-1.0, 1.4, -2], box: [0.8, 1.15, -0.95], above: [-1.0, 2.2, -2] } },
+  urlbig: { splat: false, urlScan: 'scene-big.alsplat', netRate: 4e6, scan: { position: at([0, 0, 0]) }, env: { ARTLUX_ENGINE_STATS: '1' }, stats: true, pts: { wall: [-1.0, 1.4, -2] } },
+  // G9-2: a PlayCanvas STREAMED SOG (lod-meta.json over chunk folders — the engine's --splat-write-lodsog of the test
+  // scan: level 0 in two chunks, level 1 every 8th splat). `lodsog`: the folder on disk, drawn as the scan. `lodsogurl`:
+  // the folder on this run's server at 1 KB/s a connection (its finest level ~25 s: the engine window opens on the coarse one) — main builds the COARSE level first (the venue at once), then the
+  // finest, and the engine ends on the full scan. `lodsogoff`: the server down — it opens from the mirror (after url).
+  lodsog: { splat: false, scanPath: path.join(WORK, 'lodsog', 'lod-meta.json'), lodsogEditor: true, scan: { position: at([0, 0, 0]) }, pts: { wall: [-1.0, 1.4, -2], box: [0.8, 1.15, -0.95], green: [0.4, 1.0, -0.5], above: [-1.0, 2.2, -2] } },
+  lodsogurl: { splat: false, urlScan: 'lodsog/lod-meta.json', netRate: 1000, lodsog: true, scan: { position: at([0, 0, 0]) }, pts: { wall: [-1.0, 1.4, -2], box: [0.8, 1.15, -0.95], above: [-1.0, 2.2, -2] } },
+  lodsogoff: { splat: false, urlScan: 'lodsog/lod-meta.json', netDown: true, scan: { position: at([0, 0, 0]) }, pts: { wall: [-1.0, 1.4, -2], box: [0.8, 1.15, -0.95], above: [-1.0, 2.2, -2] } },
   lodsetting: { splat: false, big: true, scan: { position: at([0, 0, 0]) }, render: { splatBudget: 0.25 }, env: { ARTLUX_ENGINE_STATS: '1' }, stats: true, pts: { wall: [-1.0, 1.4, -2] } },
   // G4-1: the scan RELIT — at house 0 with the Room fill at 0 (a true blackout) a wash 1.5 m over the floor lights a pool
   // there; the floor away from it and the wall are dark. `relit1`: house 1 — the wall as captured. With
@@ -539,7 +548,7 @@ async function run(tag) {
         note(pressed && !!said, `${tag}: the Scan card levelled the scan`, said || 'no answer from the card');
       }
     }
-    if (v.netRate) {
+    if (v.netRate && !v.lodsog) {
       // The editor fetches its own cut first (under its 1M budget: the whole test scan) into the cache the engine
       // shares. Wait for it, then EMPTY that cache and the counters: what the engine shows next came over the link.
       for (let i = 0; i < 120 && !Object.keys(await page.evaluate(() => window.__artluxSplats ?? {})).length; i++) await sleep(250);
@@ -646,7 +655,19 @@ ${r}`);
     // G6: photo mode reached its sample count (the engine's "N samples in" line).
     out.photoDone = /3D view photo: \d+ samples in/.test(fs.readFileSync(logf, 'utf8'));
     // G9-1: a streamed URL's first frame (from the window opening) and the worst frame p99 of the stats lines meanwhile.
-    if (v.netRate) {
+    // G9-2: main's builds of a Streamed SOG, in order (their splat counts), and the caches the engine loaded (leaves).
+    if (v.lodsog) {
+      // (The finest level downloads at 2 MB/s after the coarse: wait for the engine to load the full scan.)
+      for (let i = 0; i < 120 && ![...fs.readFileSync(logf, 'utf8').matchAll(/view3d splats — (\d+) drawn \(scan\)/g)].some((m) => +m[1] > 30000); i++) await sleep(500);
+      await sleep(3000); await cam(); await sleep(2000);
+      const L = fs.readFileSync(logf, 'utf8');
+      out.builds = [...L.matchAll(/\[splats\] lod-meta\.json: (\d+) splats/g)].map((m) => +m[1]);
+      // (What the engine DREW — a coarse cache under one page has no tree, so no "LOD tree" line: it is read whole.)
+      out.loads = [...L.matchAll(/view3d splats — (\d+) drawn \(scan\)/g)].map((m) => +m[1]);
+      const fr = path.join(WORK, `sp-${tag}-full.png`); capture(fr);
+      img = read(fr);
+    }
+    if (v.netRate && !v.lodsog) {
       out.firstMs = firstMs;
       const L = fs.readFileSync(logf, 'utf8');
       // The engine's own times: its header + root read (the load thread, over the link) and asked → first frame.
@@ -690,6 +711,8 @@ const dom = (c) => { const m = Math.max(...c); if (m < 40) return 'dark'; if (m 
   const only = (() => { const i = process.argv.indexOf('--only'); return i > 0 ? process.argv[i + 1].split(',') : Object.keys(VARIANTS); })();
   const r = {};
   // G9-1: the hosted caches — the engine's own --splat-build of the test scans — and the server.
+  // G9-2: the test scan as a Streamed SOG folder (served, or read from disk).
+  if (only.some((t) => VARIANTS[t]?.urlScan || VARIANTS[t]?.lodsogEditor)) execSync(`"${path.join(ROOT, 'engine', 'target', 'release', 'artlux-engine.exe')}" --splat-write-lodsog "${SPLATS}" "${path.join(WORK, 'lodsog')}"`, { stdio: 'ignore' });
   if (only.some((t) => VARIANTS[t]?.urlScan)) {
     const eng = path.join(ROOT, 'engine', 'target', 'release', 'artlux-engine.exe');
     for (const [src, out] of [[SPLATS, 'scene.alsplat'], [SPLATS_BIG, 'scene-big.alsplat']]) execSync(`"${eng}" --splat-build "${src}" "${path.join(WORK, out)}"`, { stdio: 'ignore' });
@@ -824,6 +847,14 @@ const dom = (c) => { const m = Math.max(...c); if (m < 40) return 'dark'; if (m 
     note(ub.frameP99 > 0 && ub.frameP99 < 34, 'the frames kept their pace while the nodes arrived (p99 under 2 frames at 60 Hz, after the window’s own start)', `frame p99 ${ub.frameP99} ms while streaming`);
   }
   if (uo) note(dom(uo.wall) === 'red' && dom(uo.box) === 'blue' && dom(uo.above) !== 'red', 'OFFLINE (the server down) the scan opens from what this machine fetched before', `${fmt(uo.wall)} ${fmt(uo.box)} ${fmt(uo.above)}`);
+  const lsg = r.lodsog, lu = r.lodsogurl, lo2 = r.lodsogoff;
+  if (lsg) note(dom(lsg.wall) === 'red' && dom(lsg.box) === 'blue' && dom(lsg.green) === 'green' && dom(lsg.above) !== 'red', 'a Streamed SOG folder (lod-meta.json) draws as the scan (its finest level)', `${fmt(lsg.wall)} ${fmt(lsg.box)} ${fmt(lsg.green)} ${fmt(lsg.above)}`);
+  if (lu) {
+    note(lu.builds?.length >= 2 && lu.builds[0] < lu.builds[1], 'a hosted Streamed SOG: the COARSE level built first, then the finest', `builds ${JSON.stringify(lu.builds)}`);
+    note(lu.loads?.length >= 2 && lu.loads[0] < 10000 && lu.loads[lu.loads.length - 1] > 30000, 'the engine drew the coarse scan, then took the full one when it was ready', `the engine drew ${JSON.stringify(lu.loads)} splats, in that order`);
+    note(dom(lu.wall) === 'red' && dom(lu.box) === 'blue' && dom(lu.above) !== 'red', 'and the full scan stands where the scan does', `${fmt(lu.wall)} ${fmt(lu.box)} ${fmt(lu.above)}`);
+  }
+  if (lo2) note(dom(lo2.wall) === 'red' && dom(lo2.box) === 'blue' && dom(lo2.above) !== 'red', 'OFFLINE, a hosted Streamed SOG opens from what was fetched', `${fmt(lo2.wall)} ${fmt(lo2.box)} ${fmt(lo2.above)}`);
   const fx = r.framedRelit, fx1 = r.framedRelit1;
   if (fx?.edPts) {
     const e = fx.edPts, lum = (c) => (c[0] + c[1] + c[2]) / 3;

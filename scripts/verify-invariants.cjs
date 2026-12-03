@@ -10598,6 +10598,30 @@ check(
 );
 
 check(
+  'a PlayCanvas Streamed SOG: one level read, the same level rule in engine and main, coarse first then the finest (G9-2)',
+  'G9-2 (plans/engine-g-gaussian-splats.md): lod-meta.json over chunk folders of unbundled SOG. A level is the union of ' +
+  'the chunk files its leaves name (a chunk holds one level; the levels are separate splats, not subsets), plus the ' +
+  'environment. The engine (splatio.rs lodsog_files) builds ONE level into a cache; main (splatNet.ts lodSogFiles) ' +
+  'fetches exactly those chunk folders — the two must agree, or main downloads one level and the engine reads another ' +
+  '(missing files). A hosted one opens on its COARSEST level and SPLAT_READY swaps in the finest (SplatObject re-prepares ' +
+  'on it); Collect copies the folder whole. test:engine-splats lodsog / lodsogurl (builds [4574, 36591], the engine drew ' +
+  '4574 then 36591) / lodsogoff.',
+  () => {
+    const E = read('engine/artlux-engine/src/splatio.rs');
+    const N = read('src/main/splatNet.ts');
+    const O = read('src/renderer/components/Simulator3D/SplatObject.tsx');
+    const problems = [];
+    if (!E.includes('"json" if name == "lod-meta.json" => "lodsog"')) problems.push('the engine no longer reads lod-meta.json');
+    if (!E.includes('n["lods"][lv.to_string()]["file"]') || !N.includes("n?.lods?.[String(lv)]?.file")) problems.push('the engine and main may pick a level’s chunk files differently');
+    if (!E.includes('let lv = if level < 0 { levels - 1 }') || !N.includes('const lv = level < 0 ? levels - 1')) problems.push('“coarse” means a different level in the engine and main');
+    if (!/files\.iter\(\)\.chain\(env\.iter\(\)\)/.test(E) || !N.includes('out.push(meta.environment)')) problems.push('the environment is left out on one side');
+    if (!O.includes('onSplatReady?.((p) => { if (p === model.path) setRev((r) => r + 1); })') || !O.includes('group, webgpu, rev]')) problems.push('a scan never takes its finest level (SPLAT_READY is not heard)');
+    if (!read('src/main/splatFiles.ts').includes("basename(path).toLowerCase() === 'lod-meta.json'")) problems.push('Collect would copy lod-meta.json without its chunk folders');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
   'a scan opened from a URL: one reader for file and URL, its root read on the load thread, a URL never a file path (G9-1)',
   'G9-1 (plans/engine-g-gaussian-splats.md): a hosted ArtLux cache is streamed node by node over HTTP ranges (engine ' +
   'splatnet.rs; main splatNet.ts for the editor) through ONE disk cache both write (FNV-1a 64 of url|size — pinned in ' +

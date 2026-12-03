@@ -114,6 +114,10 @@ export const SplatObject: React.FC<Props> = ({ model, rendered = false, roomFill
   const [draw, setDraw] = useState<SplatDraw | null>(null);
   const albedoK = useRef(1);
 
+  // G9-2: main says this scan's better cache is ready (a hosted Streamed SOG: its finest level after the coarse first
+  // look) — everything below is prepared again from it (the preview, the editor's splats, the engine's path).
+  const [rev, setRev] = useState(0);
+  useEffect(() => window.artlux?.onSplatReady?.((p) => { if (p === model.path) setRev((r) => r + 1); }), [model.path]);
   // The cache (built by main now if missing or stale), then its preview: x y z f32 + RGBA8 a point.
   useEffect(() => {
     let alive = true;
@@ -136,7 +140,7 @@ export const SplatObject: React.FC<Props> = ({ model, rendered = false, roomFill
     })();
     let made: SplatDraw | null = null;
     return () => { alive = false; splatPreviews.set(model.id, null); made?.dispose(); setDraw(null); };
-  }, [model.path, model.name, model.id, group, webgpu]);
+  }, [model.path, model.name, model.id, group, webgpu, rev]);
   // G7: the splats in the group (its own coordinates, like the preview), sorted for the camera each frame (a still
   // view costs nothing — splatDraw re-sorts only when the view of the scan moved), cropped as the engine crops.
   useEffect(() => {

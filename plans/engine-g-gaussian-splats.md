@@ -726,6 +726,28 @@ usable feature: a real venue, any size, as captured, with our beams and haze in 
 > shadow stand-in reads every leaf, so a hosted scan downloads whole in the background (shadows / reflections come when
 > it has); the stand-in and the pager may fetch a node twice at first (32.2 MB served for 28.2); Save for streaming's
 > dialog was not driven by the test. **Next: G9-2** — Streamed SOG, Spark `.rad`, 3D Tiles splats read remotely.
+>
+> ✅ **G9-2 done (2026-12-03) — PlayCanvas Streamed SOG, on disk and from a URL, coarse first.** The three formats were
+> read first (web specs, 2026-12-03): **Streamed SOG** is fully specified (lod-meta.json v1: `filenames`, a binary `tree`
+> whose leaves name per level a run `{file, offset, count}` in a chunk; a chunk is ONE level, an unbundled SOG; the levels
+> are separate splats; an optional `environment` SOG drawn always); **Spark `.rad`**'s layout is known only from its
+> writer (`rust/spark-lib/src/rad.rs`, MIT: 'RAD0' + JSON + 64K-splat chunks 'RADC' of raw-DEFLATE'd property blobs —
+> the decoders, `oct88r8` and `r8_delta` were not readable) and **3D Tiles splats** leave REFINE (ADD vs REPLACE) and
+> the SPZ compression extension (a draft) unsettled — both deferred to G9-3 after reading their sources. **Streamed
+> SOG:** a WebP chunk cannot be read by a byte range, so the unit is a chunk folder. Engine: `lod-meta.json` is a format
+> (`lodsog`); `--splat-build … --level N|coarse` reads ONE level (the union of its leaves' chunk files + the
+> environment, `lodsog_files`) into an ordinary cache with ArtLux's own tree. Main (`splatNet.ts lodSogMeta /
+> lodSogFetch`, the same level rule): a hosted one is mirrored under splat-net/<key(url)>/files — its COARSEST level's
+> folders fetched and built first (the scan's first look), the finest in the background, built into the real cache, then
+> `SPLAT_READY` → every window re-prepares (SplatObject's `rev`) and the engine is handed the new cache. A folder on disk
+> imports like any capture (Collect copies it whole). `--splat-write-lodsog` (dev / tests) writes a two-level Streamed SOG
+> from any scan with the tests' SOG encoder, now outside the test module (handles SH 0). **Proof:** engine test
+> `streamed_sog_reads_one_level_and_its_environment`; test:engine-splats `lodsog` (the folder drawn as the scan),
+> `lodsogurl` (1 KB/s a connection: builds [4574, 36591], the engine DREW 4574 then 36591, the full scan in place),
+> `lodsogoff` (server down: from the mirror). Guard G9-2; guide ch. 9. **Limits:** a Streamed SOG's finest level is
+> downloaded WHOLE before it shows (no per-chunk refinement — ArtLux's own cache, Save for streaming, streams node by
+> node); its intermediate levels are not used. **Next: G9-3** — Spark `.rad` and 3D Tiles splats (read their decoders /
+> Cesium's refine first), or G10 (4D) — the owner's call.
 
 ## 6. Later, separate decisions
 

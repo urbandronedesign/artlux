@@ -114,6 +114,10 @@ fn main() -> ExitCode {
     if let Some(i) = args.iter().position(|a| a == "--splat-build") {
         return artlux_engine::splatio::build_cli(&args[i + 1..]);
     }
+    // G9-2 (dev / tests): a splat file as a two-level Streamed SOG folder (what test:engine-splats serves).
+    if let Some(i) = args.iter().position(|a| a == "--splat-write-lodsog") {
+        return artlux_engine::splatio::write_lodsog_cli(&args[i + 1..]);
+    }
     if let Some(i) = args.iter().position(|a| a == "--splat-synth") {
         return artlux_engine::splat::synth_cli(&args[i + 1..]);
     }

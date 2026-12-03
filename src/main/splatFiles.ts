@@ -13,7 +13,8 @@ export const SPLAT_EXTS = ['ply', 'splat', 'spz', 'sog', 'lcc', 'lcc2'];
  *  the index and every chunk it names. */
 export function captureFolder(path: string): string | null {
   const ext = extname(path).toLowerCase();
-  if (ext === '.lcc' || basename(path).toLowerCase() === 'meta.json') return dirname(path);
+  // (G9-2: a PlayCanvas Streamed SOG — lod-meta.json over its chunk folders — is its folder too.)
+  if (ext === '.lcc' || basename(path).toLowerCase() === 'meta.json' || basename(path).toLowerCase() === 'lod-meta.json') return dirname(path);
   if (ext !== '.lcc2') return null;
   let root = dirname(path);
   try {

@@ -748,6 +748,50 @@ pub fn sog_files(p: &Path) -> Result<SogFiles, String> {
 
 // ── the way in ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
+// ── G9-2: PlayCanvas STREAMED SOG (`lod-meta.json`) ─────────────────────────────────────────────────────────────────
+//
+// A folder: `lod-meta.json` (format version 1) over chunk folders, each an unbundled SOG (meta.json + WebP — what
+// `read_sog_raw` reads). Its tree's leaves name, per LOD level ("0" finest … lodLevels − 1 coarsest), a run of splats
+// in one chunk file; a chunk holds ONE level, so a level is the union of the chunk files its leaves name. The levels
+// are separate splats (not subsets): one level is the whole scene at that detail. The optional `environment` (a SOG
+// of the far surroundings) is drawn with every level. Positions and rotations are in the PLY frame, as a SOG's.
+// (PlayCanvas: developer.playcanvas.com/user-manual/gaussian-splatting/formats/streamed-sog/.)
+//
+// ArtLux reads ONE level into its own cache (its own LOD tree is built from it): the finest for the scan itself, the
+// coarsest for a first look while the finest downloads (main/splatCache.ts — a URL's coarse-first open).
+
+/// `--level N` (or `coarse`) of `--splat-build`: which Streamed SOG level a build reads (default 0, the finest).
+static LODSOG_LEVEL: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0);
+fn lodsog_level() -> i64 { LODSOG_LEVEL.load(std::sync::atomic::Ordering::Relaxed) }
+
+/// The chunk files (relative to the folder) one level of a Streamed SOG needs, the environment's, and the level read
+/// (`level` < 0: the coarsest).
+pub fn lodsog_files(meta: &serde_json::Value, level: i64) -> Result<(Vec<String>, Option<String>, i64), String> {
+    if meta["version"].as_i64().unwrap_or(1) > 1 { return Err("a Streamed SOG of a newer version than this ArtLux reads".into()); }
+    let levels = meta["lodLevels"].as_i64().unwrap_or(1).max(1);
+    let lv = if level < 0 { levels - 1 } else { level.min(levels - 1) };
+    let names: Vec<String> = meta["filenames"].as_array().ok_or("lod-meta.json has no filenames")?.iter().filter_map(|v| v.as_str().map(String::from)).collect();
+    let mut used = std::collections::BTreeSet::new();
+    let mut stack = vec![&meta["tree"]];
+    while let Some(n) = stack.pop() {
+        if let Some(c) = n["children"].as_array() { stack.extend(c.iter()); }
+        if let Some(f) = n["lods"][lv.to_string()]["file"].as_u64() { used.insert(f as usize); }
+    }
+    if used.is_empty() { return Err(format!("lod-meta.json: no splats at level {lv}")); }
+    let files = used.into_iter().map(|i| names.get(i).cloned().ok_or(format!("lod-meta.json: file {i} is not in filenames"))).collect::<Result<Vec<_>, _>>()?;
+    Ok((files, meta["environment"].as_str().map(String::from), lv))
+}
+
+/// One level of the Streamed SOG at `p` (its lod-meta.json), with its environment — in the PLY frame (as a SOG).
+pub fn read_lodsog_raw(p: &Path, level: i64) -> Result<Splats, String> {
+    let meta: serde_json::Value = serde_json::from_slice(&std::fs::read(p).map_err(|e| format!("{}: {e}", p.display()))?).map_err(|e| format!("lod-meta.json: {e}"))?;
+    let dir = p.parent().unwrap_or(Path::new("."));
+    let (files, env, _) = lodsog_files(&meta, level)?;
+    let mut s = Splats::default();
+    for f in files.iter().chain(env.iter()) { s.append(read_sog_raw(&sog_files(&dir.join(f))?)?)?; }
+    Ok(s)
+}
+
 /// Which reader a file takes, by its name (and, for a `.json`, its neighbours).
 pub fn format_of(p: &Path) -> Option<&'static str> {
     let name = p.file_name()?.to_string_lossy().to_ascii_lowercase();
@@ -755,6 +799,7 @@ pub fn format_of(p: &Path) -> Option<&'static str> {
     Some(match ext.as_str() {
         "ply" => "ply", "splat" => "splat", "spz" => "spz", "sog" => "sog", "glb" | "gltf" => "gltf", "lcc" => "lcc", "lcc2" => "lcc2", "alsplat" => "alsplat",
         "json" if name == "meta.json" => "sog",
+        "json" if name == "lod-meta.json" => "lodsog",
         _ => return None,
     })
 }
@@ -772,6 +817,7 @@ pub fn read_any(path: &str) -> Result<(Splats, &'static str), String> {
         "gltf" => read_gltf(p, &rd()?)?,
         "lcc" => read_lcc_raw(p)?,
         "lcc2" => read_lcc2_raw(p)?,
+        "lodsog" => read_lodsog_raw(p, lodsog_level())?,
         _ => return Err(format!("{path}: a cache is read with read_cache")),
     };
     if s.is_empty() { return Err(format!("{path}: no splats")); }
@@ -856,7 +902,12 @@ pub fn source_stamp(p: &Path) -> serde_json::Value {
 /// `--splat-build <in> <out.alsplat>`: read any format, write the cache, print its JSON (one line) on stdout.
 pub fn build_cli(args: &[String]) -> std::process::ExitCode {
     use std::process::ExitCode;
-    let (Some(inp), Some(out)) = (args.first(), args.get(1)) else { eprintln!("usage: --splat-build <in> <out.alsplat>"); return ExitCode::from(2); };
+    let (Some(inp), Some(out)) = (args.first(), args.get(1)) else { eprintln!("usage: --splat-build <in> <out.alsplat> [--level N|coarse]"); return ExitCode::from(2); };
+    // G9-2: a Streamed SOG's level (0 the finest — the default; `coarse` the coarsest).
+    if let Some(i) = args.iter().position(|a| a == "--level") {
+        let v = args.get(i + 1).map(|s| s.as_str()).unwrap_or("0");
+        LODSOG_LEVEL.store(if v == "coarse" { -1 } else { v.parse().unwrap_or(0) }, std::sync::atomic::Ordering::Relaxed);
+    }
     let t = std::time::Instant::now();
     let (s, fmt) = match read_any(inp) { Ok(v) => v, Err(e) => { eprintln!("{e}"); return ExitCode::from(1); } };
     let read_ms = t.elapsed().as_millis();
@@ -864,6 +915,104 @@ pub fn build_cli(args: &[String]) -> std::process::ExitCode {
         Ok(mut m) => { m["ms"] = serde_json::json!(t.elapsed().as_millis() as u64); println!("{m}"); ExitCode::SUCCESS }
         Err(e) => { eprintln!("{e}"); ExitCode::from(1) }
     }
+}
+
+fn webp_lossless(w: u32, h: u32, px: &[u8]) -> Vec<u8> {
+    let mut out = Vec::new();
+    image::codecs::webp::WebPEncoder::new_lossless(&mut out).encode(px, w, h, image::ExtendedColorType::Rgba8).unwrap();
+    out
+}
+
+/// A SOG's files (meta.json + WebP) for `s` — format `version` (2 or 3). A SIMPLE encoder (evenly spaced codebooks, one
+/// SH palette entry a splat: at most 65 536 splats a chunk) — the tests' and `--splat-write-lodsog`'s, not a quality
+/// export: the readers' round trip is what it is for.
+pub fn sog_entries(s: &Splats, version: u32) -> Vec<(&'static str, Vec<u8>)> {
+    let n = s.len();
+    let w = 32u32; let h = (n as u32).div_ceil(w);
+    let log_t = |v: f32| v.signum() * (v.abs() + 1.0).ln();
+    let (mut mins, mut maxs) = ([f32::MAX; 3], [f32::MIN; 3]);
+    for p in &s.pos { for k in 0..3 { mins[k] = mins[k].min(log_t(p[k])); maxs[k] = maxs[k].max(log_t(p[k])); } }
+    // 256-entry codebooks: evenly spaced over the range (the encoder's k-means is not the reader's concern).
+    let cb = |lo: f32, hi: f32| (0..256).map(|i| lo + (hi - lo) * i as f32 / 255.0).collect::<Vec<f32>>();
+    let nearest = |cb: &[f32], v: f32| (0..256).min_by(|&a, &b| (cb[a] - v).abs().total_cmp(&(cb[b] - v).abs())).unwrap() as u8;
+    let scb = cb(-7.0, 0.0); let ccb = cb(-2.0, 2.0); let shcb = cb(-1.0, 1.0);
+    let mut ml = vec![0u8; (w * h * 4) as usize]; let mut mu = ml.clone(); let mut sc = ml.clone(); let mut qt = ml.clone(); let mut s0 = ml.clone();
+    let mut lab = ml.clone();
+    let pw = 64 * 3; let ph = (n as u32).div_ceil(64);
+    let mut pal = vec![0u8; (pw * ph * 4) as usize];
+    for i in 0..n {
+        let o = i * 4;
+        for k in 0..3 {
+            let q = (((log_t(s.pos[i][k]) - mins[k]) / (maxs[k] - mins[k])) * 65535.0).round() as u32;
+            ml[o + k] = (q & 255) as u8; mu[o + k] = (q >> 8) as u8;
+            sc[o + k] = nearest(&scb, s.scale[i][k].ln());
+            s0[o + k] = nearest(&ccb, (s.color[i][k] - 0.5) / SH_C0);
+        }
+        ml[o + 3] = 255; mu[o + 3] = 255; sc[o + 3] = 255;
+        s0[o + 3] = if version >= 3 { (s.opacity[i].sqrt() * 204.0).round() as u8 } else { (s.opacity[i] * 255.0).round() as u8 };
+        let [qw, qx, qy, qz] = s.rot[i];
+        if version >= 3 {
+            let (qw, qx, qy, qz) = if qw < 0.0 { (-qw, -qx, -qy, -qz) } else { (qw, qx, qy, qz) };
+            let sv = (qx * qx + qy * qy + qz * qz).sqrt();
+            let k = if sv > 1e-12 { sv.atan2(qw) / sv / std::f32::consts::FRAC_PI_2 } else { 1.0 / std::f32::consts::FRAC_PI_2 };
+            for (c, v) in [qx, qy, qz].into_iter().enumerate() { qt[o + c] = (v * k * 127.0 + 128.0).round().clamp(0.0, 255.0) as u8; }
+            qt[o + 3] = 255;
+        } else {
+            let q = [qw, qx, qy, qz];
+            let m = (0..4).max_by(|&a, &b| q[a].abs().total_cmp(&q[b].abs())).unwrap();
+            let q = if q[m] < 0.0 { q.map(|v| -v) } else { q };
+            const QIDX: [usize; 12] = [1, 2, 3, 0, 2, 3, 0, 1, 3, 0, 1, 2];
+            for c in 0..3 { qt[o + c] = (((q[QIDX[m * 3 + c]] * std::f32::consts::SQRT_2) + 1.0) * 0.5 * 255.0).round() as u8; }
+            qt[o + 3] = 252 + m as u8;
+        }
+        // Each splat its own palette entry (label = i).
+        lab[o] = (i & 255) as u8; lab[o + 1] = (i >> 8) as u8; lab[o + 2] = 0; lab[o + 3] = 255;
+        // (Band 1 only — a higher degree's first three coefficients; a scan without SH writes no shN.)
+        if s.sh_degree >= 1 { let shn = sh_dim(s.sh_degree) * 3; for j in 0..3 { let x = (i % 64) * 3 + j; let y = i / 64; let po = (y * pw as usize + x) * 4;
+            for c in 0..3 { pal[po + c] = nearest(&shcb, s.sh[i * shn + j * 3 + c]); } pal[po + 3] = 255; } }
+    }
+    let fl = |v: &[f32]| v.to_vec();
+    let mut meta = serde_json::json!({ "version": version, "count": n,
+        "means": { "mins": mins, "maxs": maxs, "files": ["means_l.webp", "means_u.webp"] },
+        "scales": { "codebook": fl(&scb), "files": ["scales.webp"] }, "quats": { "files": ["quats.webp"] },
+        "sh0": { "codebook": fl(&ccb), "files": ["sh0.webp"] } });
+    if s.sh_degree >= 1 { meta["shN"] = serde_json::json!({ "count": n, "bands": 1, "codebook": fl(&shcb), "files": ["shN_centroids.webp", "shN_labels.webp"] }); }
+    let mut v = vec![("meta.json", serde_json::to_vec(&meta).unwrap()), ("means_l.webp", webp_lossless(w, h, &ml)), ("means_u.webp", webp_lossless(w, h, &mu)),
+        ("scales.webp", webp_lossless(w, h, &sc)), ("quats.webp", webp_lossless(w, h, &qt)), ("sh0.webp", webp_lossless(w, h, &s0))];
+    if s.sh_degree >= 1 { v.push(("shN_centroids.webp", webp_lossless(pw, ph, &pal))); v.push(("shN_labels.webp", webp_lossless(w, h, &lab))); }
+    v
+}
+
+/// G9-2 (dev / tests): `--splat-write-lodsog <in> <outdir>` — any splat file as a two-level PlayCanvas Streamed SOG folder:
+/// level 0 (all of it, in two chunks split at the median x) and level 1 (every 8th splat, twice as large), with
+/// lod-meta.json. What test:engine-splats serves to prove the coarse-first open; not an export for real use.
+pub fn write_lodsog_cli(args: &[String]) -> std::process::ExitCode {
+    use std::process::ExitCode;
+    let (Some(inp), Some(out)) = (args.first(), args.get(1)) else { eprintln!("usage: --splat-write-lodsog <in> <outdir>"); return ExitCode::from(2); };
+    let (mut s, _) = match read_any(inp) { Ok(v) => v, Err(e) => { eprintln!("{e}"); return ExitCode::from(1); } };
+    // Back into the PLY frame (a SOG's): read_any turned it into ArtLux axes.
+    s.transform(PLY_TO_ARTLUX, 1.0, [0.0; 3]);   // (a half turn about z: its own inverse)
+    let n = s.len();
+    let mut xs: Vec<f32> = s.pos.iter().map(|p| p[0]).collect(); xs.sort_by(f32::total_cmp);
+    let mid = xs[n / 2];
+    let pick = |f: &dyn Fn(usize) -> bool, grow: f32| { let mut o = Splats { sh_degree: s.sh_degree, ..Default::default() }; let shn = sh_dim(s.sh_degree) * 3;
+        for i in (0..n).filter(|&i| f(i)) { o.pos.push(s.pos[i]); o.rot.push(s.rot[i]); o.scale.push(s.scale[i].map(|v| v * grow)); o.opacity.push(s.opacity[i]); o.color.push(s.color[i]); o.sh.extend_from_slice(&s.sh[i * shn..(i + 1) * shn]); } o };
+    let parts = [("0_0", pick(&|i| s.pos[i][0] < mid, 1.0)), ("0_1", pick(&|i| s.pos[i][0] >= mid, 1.0)), ("1_0", pick(&|i| i % 8 == 0, 2.0))];
+    let dir = Path::new(out);
+    for (name, p) in &parts {
+        if p.len() > 65_536 { eprintln!("{name}: {} splats — this writer holds 65 536 a chunk", p.len()); return ExitCode::from(1); }
+        let _ = std::fs::create_dir_all(dir.join(name));
+        for (f, b) in sog_entries(p, 3) { if let Err(e) = std::fs::write(dir.join(name).join(f), b) { eprintln!("{e}"); return ExitCode::from(1); } }
+    }
+    let bound = |p: &Splats| { let (mut lo, mut hi) = ([f32::MAX; 3], [f32::MIN; 3]); for q in &p.pos { for k in 0..3 { lo[k] = lo[k].min(q[k]); hi[k] = hi[k].max(q[k]); } } serde_json::json!({ "min": lo, "max": hi }) };
+    let (a, b2, c) = (&parts[0].1, &parts[1].1, &parts[2].1);
+    let ca = (0..n).filter(|&i| i % 8 == 0 && s.pos[i][0] < mid).count();
+    let meta = serde_json::json!({ "version": 1, "count": a.len() + b2.len() + c.len(), "counts": [a.len() + b2.len(), c.len()], "lodLevels": 2,
+        "filenames": ["0_0/meta.json", "0_1/meta.json", "1_0/meta.json"],
+        "tree": { "bound": bound(&s), "children": [
+            { "bound": bound(a), "lods": { "0": { "file": 0, "offset": 0, "count": a.len() }, "1": { "file": 2, "offset": 0, "count": ca } } },
+            { "bound": bound(b2), "lods": { "0": { "file": 1, "offset": 0, "count": b2.len() }, "1": { "file": 2, "offset": ca, "count": c.len() - ca } } } ] } });
+    match std::fs::write(dir.join("lod-meta.json"), serde_json::to_vec_pretty(&meta).unwrap()) { Ok(()) => ExitCode::SUCCESS, Err(e) => { eprintln!("{e}"); ExitCode::from(1) } }
 }
 
 #[cfg(test)]
@@ -1040,74 +1189,41 @@ mod tests {
         spz_tol(&read_spz_raw(&b).unwrap(), &s, 4);
     }
 
-    fn webp_lossless(w: u32, h: u32, px: &[u8]) -> Vec<u8> {
-        let mut out = Vec::new();
-        image::codecs::webp::WebPEncoder::new_lossless(&mut out).encode(px, w, h, image::ExtendedColorType::Rgba8).unwrap();
-        out
-    }
-
     #[test]
     fn sog_v2_and_v3_bundles_round_trip() {
         let s = sample(333, 1);
-        let n = s.len();
-        let w = 32u32; let h = (n as u32).div_ceil(w);
-        let log_t = |v: f32| v.signum() * (v.abs() + 1.0).ln();
-        let (mut mins, mut maxs) = ([f32::MAX; 3], [f32::MIN; 3]);
-        for p in &s.pos { for k in 0..3 { mins[k] = mins[k].min(log_t(p[k])); maxs[k] = maxs[k].max(log_t(p[k])); } }
-        // 256-entry codebooks: evenly spaced over the range (the encoder's k-means is not the reader's concern).
-        let cb = |lo: f32, hi: f32| (0..256).map(|i| lo + (hi - lo) * i as f32 / 255.0).collect::<Vec<f32>>();
-        let nearest = |cb: &[f32], v: f32| (0..256).min_by(|&a, &b| (cb[a] - v).abs().total_cmp(&(cb[b] - v).abs())).unwrap() as u8;
-        let scb = cb(-7.0, 0.0); let ccb = cb(-2.0, 2.0); let shcb = cb(-1.0, 1.0);
         for version in [2u32, 3] {
-            let mut ml = vec![0u8; (w * h * 4) as usize]; let mut mu = ml.clone(); let mut sc = ml.clone(); let mut qt = ml.clone(); let mut s0 = ml.clone();
-            let mut lab = ml.clone();
-            let pw = 64 * 3; let ph = (n as u32).div_ceil(64);
-            let mut pal = vec![0u8; (pw * ph * 4) as usize];
-            for i in 0..n {
-                let o = i * 4;
-                for k in 0..3 {
-                    let q = (((log_t(s.pos[i][k]) - mins[k]) / (maxs[k] - mins[k])) * 65535.0).round() as u32;
-                    ml[o + k] = (q & 255) as u8; mu[o + k] = (q >> 8) as u8;
-                    sc[o + k] = nearest(&scb, s.scale[i][k].ln());
-                    s0[o + k] = nearest(&ccb, (s.color[i][k] - 0.5) / SH_C0);
-                }
-                ml[o + 3] = 255; mu[o + 3] = 255; sc[o + 3] = 255;
-                s0[o + 3] = if version >= 3 { (s.opacity[i].sqrt() * 204.0).round() as u8 } else { (s.opacity[i] * 255.0).round() as u8 };
-                let [qw, qx, qy, qz] = s.rot[i];
-                if version >= 3 {
-                    let (qw, qx, qy, qz) = if qw < 0.0 { (-qw, -qx, -qy, -qz) } else { (qw, qx, qy, qz) };
-                    let sv = (qx * qx + qy * qy + qz * qz).sqrt();
-                    let k = if sv > 1e-12 { sv.atan2(qw) / sv / std::f32::consts::FRAC_PI_2 } else { 1.0 / std::f32::consts::FRAC_PI_2 };
-                    for (c, v) in [qx, qy, qz].into_iter().enumerate() { qt[o + c] = (v * k * 127.0 + 128.0).round().clamp(0.0, 255.0) as u8; }
-                    qt[o + 3] = 255;
-                } else {
-                    let q = [qw, qx, qy, qz];
-                    let m = (0..4).max_by(|&a, &b| q[a].abs().total_cmp(&q[b].abs())).unwrap();
-                    let q = if q[m] < 0.0 { q.map(|v| -v) } else { q };
-                    const QIDX: [usize; 12] = [1, 2, 3, 0, 2, 3, 0, 1, 3, 0, 1, 2];
-                    for c in 0..3 { qt[o + c] = (((q[QIDX[m * 3 + c]] * std::f32::consts::SQRT_2) + 1.0) * 0.5 * 255.0).round() as u8; }
-                    qt[o + 3] = 252 + m as u8;
-                }
-                // Each splat its own palette entry (label = i).
-                lab[o] = (i & 255) as u8; lab[o + 1] = (i >> 8) as u8; lab[o + 2] = 0; lab[o + 3] = 255;
-                for j in 0..3 { let x = (i % 64) * 3 + j; let y = i / 64; let po = (y * pw as usize + x) * 4;
-                    for c in 0..3 { pal[po + c] = nearest(&shcb, s.sh[i * 9 + j * 3 + c]); } pal[po + 3] = 255; }
-            }
-            let fl = |v: &[f32]| v.to_vec();
-            let meta = serde_json::json!({ "version": version, "count": n,
-                "means": { "mins": mins, "maxs": maxs, "files": ["means_l.webp", "means_u.webp"] },
-                "scales": { "codebook": fl(&scb), "files": ["scales.webp"] }, "quats": { "files": ["quats.webp"] },
-                "sh0": { "codebook": fl(&ccb), "files": ["sh0.webp"] },
-                "shN": { "count": n, "bands": 1, "codebook": fl(&shcb), "files": ["shN_centroids.webp", "shN_labels.webp"] } });
-            // The bundle: a STORED zip (and one DEFLATED entry, as the reference reader allows both).
-            let entries: Vec<(&str, Vec<u8>)> = vec![("meta.json", serde_json::to_vec(&meta).unwrap()), ("means_l.webp", webp_lossless(w, h, &ml)), ("means_u.webp", webp_lossless(w, h, &mu)),
-                ("scales.webp", webp_lossless(w, h, &sc)), ("quats.webp", webp_lossless(w, h, &qt)), ("sh0.webp", webp_lossless(w, h, &s0)),
-                ("shN_centroids.webp", webp_lossless(pw, ph, &pal)), ("shN_labels.webp", webp_lossless(w, h, &lab))];
+            let entries = sog_entries(&s, version);
             let zip = make_zip(&entries);
             let r = read_sog_raw(&SogFiles::Zip(unzip(&zip).unwrap())).unwrap();
             let tq = if version >= 3 { 2e-3 } else { 1e-3 };
             close(&r, &s, 0.003, tq, 0.015, if version >= 3 { 0.01 } else { 0.003 }, 0.01, 0.005);
         }
+    }
+    #[test]
+    fn streamed_sog_reads_one_level_and_its_environment() {
+        // G9-2: two leaves; level 0 in two chunks (200 + 150 splats), level 1 (coarse) in one (25 + 25), an environment
+        // of 20 — a level is the union of its chunk files, the environment comes with every level.
+        let dir = std::env::temp_dir().join(format!("artlux-lodsog-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        for (sub, n) in [("0_0", 200usize), ("0_1", 150), ("1_0", 50), ("env", 20)] {
+            std::fs::create_dir_all(dir.join(sub)).unwrap();
+            for (name, b) in sog_entries(&sample(n, 1), 3) { std::fs::write(dir.join(sub).join(name), b).unwrap(); }
+        }
+        let meta = serde_json::json!({ "version": 1, "count": 400, "counts": [350, 50], "lodLevels": 2, "environment": "env/meta.json",
+            "filenames": ["0_0/meta.json", "0_1/meta.json", "1_0/meta.json"],
+            "tree": { "bound": { "min": [-1, -1, -1], "max": [1, 1, 1] }, "children": [
+                { "bound": { "min": [-1, -1, -1], "max": [0, 1, 1] }, "lods": { "0": { "file": 0, "offset": 0, "count": 200 }, "1": { "file": 2, "offset": 0, "count": 25 } } },
+                { "bound": { "min": [0, -1, -1], "max": [1, 1, 1] }, "lods": { "0": { "file": 1, "offset": 0, "count": 150 }, "1": { "file": 2, "offset": 25, "count": 25 } } } ] } });
+        let lm = dir.join("lod-meta.json");
+        std::fs::write(&lm, serde_json::to_vec(&meta).unwrap()).unwrap();
+        assert_eq!(format_of(&lm), Some("lodsog"));
+        assert_eq!(read_lodsog_raw(&lm, 0).unwrap().len(), 200 + 150 + 20);
+        assert_eq!(read_lodsog_raw(&lm, -1).unwrap().len(), 50 + 20);
+        let (f, env, lv) = lodsog_files(&meta, -1).unwrap();
+        assert_eq!((f, env.as_deref(), lv), (vec!["1_0/meta.json".to_string()], Some("env/meta.json"), 1));
+        assert!(lodsog_files(&serde_json::json!({ "version": 2 }), 0).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
     }
     fn make_zip(entries: &[(&str, Vec<u8>)]) -> Vec<u8> {
         use std::io::Write;
