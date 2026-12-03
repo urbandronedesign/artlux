@@ -48,7 +48,10 @@ pub struct Model { pub id: String, pub kind: ModelKind, pub matrix: [f32; 16], p
 pub struct Handle { pub id: String, pub at: [f32; 3], pub r: f32 }
 pub struct SplatModel { pub id: String, pub path: String, pub matrix: [f32; 16],
     /// G1-3: the CROP box (min, max) in the capture's own coordinates — splats outside are not drawn (floaters, sky).
-    pub crop: Option<([f32; 3], [f32; 3])> }
+    pub crop: Option<([f32; 3], [f32; 3])>,
+    /// G4-1: its LOOK in Rendered — relit (lit by the rig: captured × `house` + albedo × the lights, the albedo × `exposure`)
+    /// or as captured (unlit, the photo).
+    pub relit: bool, pub house: f32, pub exposure: f32 }
 /// One pixel fixture: its LED world positions, in the same order as its texels in the composed buffer.
 pub struct LedFix { pub id: String, pub pos: Vec<f32> }
 pub struct Scene { pub models: Vec<Model>, pub splats: Vec<SplatModel>, pub handles: Vec<Handle>, pub leds: Vec<LedFix>, pub lights: Vec<LightFix>, pub lines: Vec<f32>, pub look: BeamLook, pub grid: GridLook,
@@ -305,7 +308,9 @@ impl Scene {
         let splats = v["models"].as_array().into_iter().flatten().filter(|m| m["kind"] == "splat").filter_map(|m| Some(SplatModel {
             id: m["id"].as_str()?.to_string(), path: m["path"].as_str().filter(|p| !p.is_empty())?.to_string(), matrix: m16(&m["matrix"]),
             crop: (|| { let v3 = |a: &serde_json::Value| -> Option<[f32; 3]> { let a = a.as_array()?; Some([a.first()?.as_f64()? as f32, a.get(1)?.as_f64()? as f32, a.get(2)?.as_f64()? as f32]) };
-                Some((v3(&m["crop"]["min"])?, v3(&m["crop"]["max"])?)) })() })).collect();
+                Some((v3(&m["crop"]["min"])?, v3(&m["crop"]["max"])?)) })(),
+            relit: m["look"].as_str() != Some("captured"), house: m["house"].as_f64().unwrap_or(1.0).clamp(0.0, 1.0) as f32,
+            exposure: m["exposure"].as_f64().unwrap_or(1.0).clamp(0.01, 16.0) as f32 })).collect();
         let handles = v["handles"].as_array().into_iter().flatten().filter_map(|h| {
             let a = h["at"].as_array()?;
             Some(Handle { id: h["id"].as_str()?.to_string(), at: [a.first()?.as_f64()? as f32, a.get(1)?.as_f64()? as f32, a.get(2)?.as_f64()? as f32], r: h["r"].as_f64().unwrap_or(0.02) as f32 })
@@ -2371,7 +2376,8 @@ fn pt_path(w0: vec3<f32>, s0: Surf, tm0: vec4<f32>, c: u32, cnt: u32, px: vec2<f
     let g0 = textureLoad(gb0, px, 0);
     let g1 = textureLoad(gb1, px, 0);
     // P4: the Grounded ground's marker (metalness −1) is a dielectric here — its photographed albedo, path traced.
-    let s = Surf(g0.rgb, g1.xyz, normalize(cam.eye.xyz - w), max(g0.a, 0.0), g1.w);
+    // (G4-1: a scan's GB1.w is 2 + its roughness — the marker the AO skips; gb_rough reads the roughness back.)
+    let s = Surf(g0.rgb, g1.xyz, normalize(cam.eye.xyz - w), max(g0.a, 0.0), select(g1.w, min(g1.w - 2.0, 1.0), g1.w > 1.5));
     let c = cluster_of(pos.xy, w);
     let tmv = textureLoad(gb3, px, 0);
     // R2-3: lights.pt.z paths a pixel this pass (the engine sizes it to the frame time) — each its own random numbers.
@@ -3599,7 +3605,8 @@ fn bd_pixel(px: vec2<f32>, d: f32, c: vec3<f32>) -> vec3<f32> {
   g_occ = 1.0 - 2.0 * e.a;   // P1: the occlusion map (gbuf)
   // P4: metalness −1 — the Grounded backdrop's ground (material()).
   let gnd = g0.a < -0.5;
-  let s = Surf(g0.rgb, nrm, normalize(cam.eye.xyz - w), max(g0.a, 0.0), g1.w);
+  // G4-1: gb_rough — a scan pixel's GB1.w is 2 + its roughness (the SCAN marker the AO skips; splat.rs fs_consolidate).
+  let s = Surf(g0.rgb, nrm, normalize(cam.eye.xyz - w), max(g0.a, 0.0), select(g1.w, min(g1.w - 2.0, 1.0), g1.w > 1.5));
   // T1: KHR_materials_transmission / _ior (GB3): the F0 and the diffuse left (g_f0, g_kd — every lighting term reads them).
   let tmv = textureLoad(gb3, px, 0);
   set_tm(tmv);
@@ -4437,6 +4444,9 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
     const SPLAT_ENV: &str = "@ARTLUX_VIEW3D_SPLAT";
     let mut splat_scene: std::collections::HashMap<String, (String, crate::splat::SplatGpu, wgpu::RenderPipeline, [f32; 3])> = std::collections::HashMap::new();
     let mut last_splat_cfg = (0usize, 0u64);
+    // G4-1: per scan, its RELIT draw pipeline (four targets: colour, depth, albedo, normal — the deferred Rendered pass)
+    // and its capture's albedo scale.
+    let mut splat_relit: std::collections::HashMap<String, (wgpu::RenderPipeline, f32)> = std::collections::HashMap::new();
     // G3-4: when each file was asked for — its first frame's readiness is logged against it ("up in N ms").
     let mut splat_asked: std::collections::HashMap<String, std::time::Instant> = std::collections::HashMap::new();
     // G2-3: and into the forward 4× frame (Shaded, the four views).
@@ -4919,6 +4929,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                 }
             }
             splat_scene.retain(|id, (p, ..)| want.iter().any(|(i, q)| i == id && q == p));
+            splat_relit.retain(|id, _| splat_scene.contains_key(id));
             for (id, path) in &want {
                 if splat_scene.contains_key(id) { continue; }
                 if let Some(Some(f)) = splat_files.get(path) {
@@ -4935,6 +4946,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                     // G2-1: drawn into the display-space splat layer (splat.rs LAYER_WGSL), not the HDR frame.
                     sg.display.set(true);
                     let pipe = sg.draw_pipeline(d, crate::splat::LAYER_FORMAT, Some(DEPTH), true);
+                    splat_relit.insert(id.clone(), (sg.draw_pipeline_r(d, crate::splat::LAYER_FORMAT, Some(DEPTH), true, true), f.0.albedo_k()));
                     splat_scene.insert(id.clone(), (path.clone(), sg, pipe, f.1));
                     loads += 1;
                 }
@@ -6161,6 +6173,97 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                     over_state.store(1, std::sync::atomic::Ordering::Release);
                 }
                 if let Some(t) = gt.as_mut() { t.mark(&mut enc, "gpu.cluster"); }
+                // G0: the splats projected and sorted for this camera (jittered as the G-buffer was). G1-2: each model through
+                // its own matrix, the models drawn FAR FIRST by their centres (each is sorted within itself; two that
+                // interleave in depth blend in model order until G3 sorts them as one).
+                // A gizmo drag in THIS window (E4b) moves a scan live as it moves the meshes (the drag's matrix over the
+                // committed one) — the owner asked for realtime feedback while translating / rotating / scaling (2026-12-02).
+                let splat_mat = |id: &str| scene.as_ref().and_then(|sc| sc.splats.iter().find(|m| m.id == id)).map_or(IDENT, |m| match drag.as_ref().filter(|d| d.ids.contains(id)) {
+                    Some(d) => mul(&d.matrix(), &m.matrix), None => m.matrix });
+                let splat_crop = |id: &str| scene.as_ref().and_then(|sc| sc.splats.iter().find(|m| m.id == id)).and_then(|m| m.crop);
+                let splat_order: Vec<String> = {
+                    let mut v: Vec<(String, f32)> = splat_scene.iter().map(|(id, (_, _, _, c))| {
+                        let mm = splat_mat(id);
+                        let w = [mm[0] * c[0] + mm[4] * c[1] + mm[8] * c[2] + mm[12], mm[1] * c[0] + mm[5] * c[1] + mm[9] * c[2] + mm[13], mm[2] * c[0] + mm[6] * c[1] + mm[10] * c[2] + mm[14]];
+                        (id.clone(), (0..3).map(|k| (w[k] - eye[k]).powi(2)).sum::<f32>())
+                    }).collect();
+                    v.sort_by(|a, b| b.1.total_cmp(&a.1));
+                    v.into_iter().map(|x| x.0).collect()
+                };
+                let pj_splat = jitter_px.map_or(proj_m, |j| crate::motion::jittered(&proj_m, j, rsize.0, rsize.1));
+                // G4-1: ARTLUX_VIEW3D_SPLAT_RELIT=0 — every scan as captured (the before / after; the test's proof).
+                let splat_lit = std::env::var("ARTLUX_VIEW3D_SPLAT_RELIT").map_or(true, |v| v != "0");
+                if !splat_order.is_empty() {
+                    let pj = pj_splat;
+                    for id in &splat_order {
+                        let (_, sg, _, _) = &splat_scene[id];
+                        // G4-1: its look — relit: [house, exposure ÷ the capture's albedo scale, 1, roughness].
+                        let lk = scene.as_ref().and_then(|sc| sc.splats.iter().find(|m| &m.id == id));
+                        let ak = splat_relit.get(id).map_or(1.0, |r| r.1).max(1e-3);
+                        sg.look.set(match lk { Some(m) if m.relit && splat_lit => [m.house, m.exposure / ak, 1.0, 0.8], _ => [1.0, 1.0, 0.0, 0.8] });
+                        sg.set_camera(&gpu.queue, &view_m, &pj, &splat_mat(id), splat_crop(id), rsize.0, rsize.1);
+                        sg.project(&mut enc);
+                        sg.sort(&mut enc);
+                    }
+                    // G3-2: the cut's size (all scans), reported as "ms" = THOUSANDS of splats (stats only).
+                    let cut: u32 = splat_order.iter().map(|id| splat_scene[id].1.cut_count(0)).sum();
+                    crate::prof::add("splat.cutK", std::time::Duration::from_secs_f64(cut as f64 * 1e-6));
+                    if let Some(t) = gt.as_mut() { t.mark(&mut enc, "gpu.splat.sort"); }
+                }
+                // G2-1: the splats into their own layer, blended in DISPLAY space (as their trainer blended them), depth-
+                // tested against the meshes; the layer is laid over the lit frame at the forward pass's start.
+                if !splat_order.is_empty() {
+                    splat_layer.target(d, rsize.0, rsize.1);
+                    let clear = wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT), store: wgpu::StoreOp::Store };
+                    {
+                        // G4-1: four targets — the colour and depth as G2, the albedo and normal a relit scan lights with.
+                        let (lt, zt) = splat_layer.target(d, rsize.0, rsize.1);
+                        let (lt, zt) = (lt.clone(), zt.clone());
+                        let (at, nt) = splat_layer.relit_targets().expect("made by target");
+                        fn att(v: &wgpu::TextureView, ops: wgpu::Operations<wgpu::Color>) -> Option<wgpu::RenderPassColorAttachment<'_>> { Some(wgpu::RenderPassColorAttachment { view: v, depth_slice: None, resolve_target: None, ops }) }
+                        // (No scan relit this frame: the two targets G2 drew into — the albedo / normal ones would be fill
+                        // for nothing; they are cleared, so the consolidation sees no relit pixel.)
+                        let any_relit = splat_order.iter().any(|id| splat_scene[id].1.look.get()[2] > 0.5);
+                        let atts = if any_relit { vec![att(&lt, clear), att(&zt, clear), att(at, clear), att(nt, clear)] } else { vec![att(&lt, clear), att(&zt, clear)] };
+                        if !any_relit {
+                            for v in [at, nt] { let _ = enc.begin_render_pass(&wgpu::RenderPassDescriptor { label: Some("view3d splat albedo clear"), color_attachments: &[att(v, clear)], ..Default::default() }); }
+                        }
+                        let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+                            label: Some("view3d splats"),
+                            color_attachments: &atts,
+                            depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment { view: &df.depth, depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store }), stencil_ops: None }),
+                            ..Default::default()
+                        });
+                        for id in &splat_order {
+                            let (_, sg, pipe, _) = &splat_scene[id];
+                            match splat_relit.get(id) { Some((pr, _)) if any_relit => sg.draw(&mut pass, pr), _ => sg.draw(&mut pass, pipe) }
+                        }
+                    }
+                    // G2-2: the scan's depth into the frame's where it covers half a pixel (splat.rs fs_consolidate) — before
+                    // the motion vectors, the haze, the AO and everything drawn forward read it.
+                    splat_layer.set_proj(&gpu.queue, &pj_splat);
+                    let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+                        label: Some("view3d splat depth"),
+                        color_attachments: &[Some(wgpu::RenderPassColorAttachment { view: &df.gb[1], depth_slice: None, resolve_target: None, ops: wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store } })],
+                        depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment { view: &df.depth, depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store }), stencil_ops: None }),
+                        ..Default::default()
+                    });
+                    // (ARTLUX_VIEW3D_SPLAT_DEPTH=0: left out — the G0–G2-1 frame, for comparing.)
+                    if std::env::var("ARTLUX_VIEW3D_SPLAT_DEPTH").map_or(true, |v| v != "0") { splat_layer.consolidate(&mut pass); }
+                    drop(pass);
+                    // G4-1: a relit scan's albedo, emission (captured × house) and no transmission into GB0 / GB2 / GB3, so the
+                    // lighting below lights it as a surface (splat.rs fs_consolidate_relit).
+                    if std::env::var("ARTLUX_VIEW3D_SPLAT_DEPTH").map_or(true, |v| v != "0") {
+                        let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+                            label: Some("view3d splat surfaces"),
+                            color_attachments: &[0, 2, 3].map(|k| Some(wgpu::RenderPassColorAttachment { view: &df.gb[k], depth_slice: None, resolve_target: None, ops: wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store } })),
+                            ..Default::default()
+                        });
+                        splat_layer.consolidate_relit(&mut pass);
+                    }
+                }
+                // G4-1: THE LIGHTING after the scans — a relit scan's consolidated pixels are G-buffer surfaces now (albedo,
+                // normal, its captured × house as emission), lit by every light as a mesh is. Nothing above reads it.
                 {
                     let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
                         label: Some("view3d lighting"),
@@ -6180,64 +6283,6 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                     pass.draw(0..3, 0..1);
                 }
                 if let Some(t) = gt.as_mut() { t.mark(&mut enc, "gpu.light"); }
-                // G0: the splats projected and sorted for this camera (jittered as the G-buffer was). G1-2: each model through
-                // its own matrix, the models drawn FAR FIRST by their centres (each is sorted within itself; two that
-                // interleave in depth blend in model order until G3 sorts them as one).
-                // A gizmo drag in THIS window (E4b) moves a scan live as it moves the meshes (the drag's matrix over the
-                // committed one) — the owner asked for realtime feedback while translating / rotating / scaling (2026-12-02).
-                let splat_mat = |id: &str| scene.as_ref().and_then(|sc| sc.splats.iter().find(|m| m.id == id)).map_or(IDENT, |m| match drag.as_ref().filter(|d| d.ids.contains(id)) {
-                    Some(d) => mul(&d.matrix(), &m.matrix), None => m.matrix });
-                let splat_crop = |id: &str| scene.as_ref().and_then(|sc| sc.splats.iter().find(|m| m.id == id)).and_then(|m| m.crop);
-                let splat_order: Vec<String> = {
-                    let mut v: Vec<(String, f32)> = splat_scene.iter().map(|(id, (_, _, _, c))| {
-                        let mm = splat_mat(id);
-                        let w = [mm[0] * c[0] + mm[4] * c[1] + mm[8] * c[2] + mm[12], mm[1] * c[0] + mm[5] * c[1] + mm[9] * c[2] + mm[13], mm[2] * c[0] + mm[6] * c[1] + mm[10] * c[2] + mm[14]];
-                        (id.clone(), (0..3).map(|k| (w[k] - eye[k]).powi(2)).sum::<f32>())
-                    }).collect();
-                    v.sort_by(|a, b| b.1.total_cmp(&a.1));
-                    v.into_iter().map(|x| x.0).collect()
-                };
-                let pj_splat = jitter_px.map_or(proj_m, |j| crate::motion::jittered(&proj_m, j, rsize.0, rsize.1));
-                if !splat_order.is_empty() {
-                    let pj = pj_splat;
-                    for id in &splat_order {
-                        let (_, sg, _, _) = &splat_scene[id];
-                        sg.set_camera(&gpu.queue, &view_m, &pj, &splat_mat(id), splat_crop(id), rsize.0, rsize.1);
-                        sg.project(&mut enc);
-                        sg.sort(&mut enc);
-                    }
-                    // G3-2: the cut's size (all scans), reported as "ms" = THOUSANDS of splats (stats only).
-                    let cut: u32 = splat_order.iter().map(|id| splat_scene[id].1.cut_count(0)).sum();
-                    crate::prof::add("splat.cutK", std::time::Duration::from_secs_f64(cut as f64 * 1e-6));
-                    if let Some(t) = gt.as_mut() { t.mark(&mut enc, "gpu.splat.sort"); }
-                }
-                // G2-1: the splats into their own layer, blended in DISPLAY space (as their trainer blended them), depth-
-                // tested against the meshes; the layer is laid over the lit frame at the forward pass's start.
-                if !splat_order.is_empty() {
-                    let (lt, zt) = splat_layer.target(d, rsize.0, rsize.1);
-                    let clear = wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT), store: wgpu::StoreOp::Store };
-                    {
-                        let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
-                            label: Some("view3d splats"),
-                            color_attachments: &[Some(wgpu::RenderPassColorAttachment { view: lt, depth_slice: None, resolve_target: None, ops: clear }),
-                                Some(wgpu::RenderPassColorAttachment { view: zt, depth_slice: None, resolve_target: None, ops: clear })],
-                            depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment { view: &df.depth, depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store }), stencil_ops: None }),
-                            ..Default::default()
-                        });
-                        for id in &splat_order { let (_, sg, pipe, _) = &splat_scene[id]; sg.draw(&mut pass, pipe); }
-                    }
-                    // G2-2: the scan's depth into the frame's where it covers half a pixel (splat.rs fs_consolidate) — before
-                    // the motion vectors, the haze, the AO and everything drawn forward read it.
-                    splat_layer.set_proj(&gpu.queue, &pj_splat);
-                    let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
-                        label: Some("view3d splat depth"),
-                        color_attachments: &[Some(wgpu::RenderPassColorAttachment { view: &df.gb[1], depth_slice: None, resolve_target: None, ops: wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store } })],
-                        depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment { view: &df.depth, depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store }), stencil_ops: None }),
-                        ..Default::default()
-                    });
-                    // (ARTLUX_VIEW3D_SPLAT_DEPTH=0: left out — the G0–G2-1 frame, for comparing.)
-                    if std::env::var("ARTLUX_VIEW3D_SPLAT_DEPTH").map_or(true, |v| v != "0") { splat_layer.consolidate(&mut pass); }
-                }
                 // R3-1: the motion vectors, from the frame's depth (no history after a frame without them: a reset) — made
                 // here, after the lighting, so a scan's consolidated depth (G2-2) moves with the camera too.
                 if let Some(mo) = motion.as_mut() {
@@ -6445,6 +6490,8 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                         let mut v: Vec<(String, f32, Option<Vec<f32>>)> = ids.iter().map(|id| {
                             let (mm, crop) = model_of(id);
                             let (_, sg, _, c) = &splat_scene[id];
+                            // (G4-1: Shaded and the four views show a scan as captured — the relit look is the Rendered one.)
+                            sg.look.set([1.0, 1.0, 0.0, 0.8]);
                             sg.set_camera_slot(&gpu.queue, k, &p.view_m, &p.proj_m, &mm, crop, p.rect.2.max(1), p.rect.3.max(1), zoff);
                             let w = [mm[0] * c[0] + mm[4] * c[1] + mm[8] * c[2] + mm[12], mm[1] * c[0] + mm[5] * c[1] + mm[9] * c[2] + mm[13], mm[2] * c[0] + mm[6] * c[1] + mm[10] * c[2] + mm[14]];
                             let keep = p.zoom.is_some().then(|| {

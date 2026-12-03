@@ -116,13 +116,15 @@ pub fn read_packed_sh(path: &str) -> Result<(Vec<u8>, ShGpu), String> {
 /// G3-2: a capture as the 3D view keeps it — every node of its LOD tree packed (SPLAT_BYTES each, root first; a capture
 /// without a tree is one leaf), their SH, the tree, and where the leaves (the capture's own splats) start.
 #[derive(Default, Clone)]
-pub struct SplatData { pub packed: Vec<u8>, pub sh: ShGpu, pub nodes: Vec<crate::splatlod::Node>, pub leaf: usize }
+pub struct SplatData { pub packed: Vec<u8>, pub sh: ShGpu, pub nodes: Vec<crate::splatlod::Node>, pub leaf: usize, pub albedo_k: f32 }
 impl SplatData {
     /// A flat scene (no tree): one leaf node holding all of it.
     pub fn flat(packed: Vec<u8>, sh: ShGpu) -> SplatData {
         let n = (packed.len() / SPLAT_BYTES as usize) as u32;
         let node = crate::splatlod::Node { start: 0, count: n, children: Vec::new(), lo: [0.0; 3], hi: [0.0; 3], size: 0.0 };
-        SplatData { packed, sh, nodes: vec![node], leaf: 0 }
+        // (G4-1: the albedo scale from the packed colours — RGBA8 at byte 40, A = opacity.)
+        let albedo_k = albedo_k(packed.chunks_exact(SPLAT_BYTES as usize).map(|c| ([c[40] as f32 / 255.0, c[41] as f32 / 255.0, c[42] as f32 / 255.0], c[43] as f32 / 255.0)));
+        SplatData { packed, sh, nodes: vec![node], leaf: 0, albedo_k }
     }
     /// The capture's own splats (the leaves) — what picking and the centre read.
     pub fn leaves(&self) -> &[u8] { &self.packed[(self.leaf * SPLAT_BYTES as usize).min(self.packed.len())..] }
@@ -138,7 +140,7 @@ pub fn read_tree(path: &str) -> Result<SplatData, String> {
         let deg = meta["shDegree"].as_u64().unwrap_or(0) as u8;
         let sh = crate::splatio::section(&meta, &body, "sh").map_or_else(ShGpu::default, |b| ShGpu::from_u8(deg, n, b));
         return Ok(match crate::splatlod::nodes_of(&meta["lod"]) {
-            Some(nodes) if !nodes.is_empty() => SplatData { packed: gpu, sh, nodes, leaf: crate::splatio::leaf_splat(&meta) },
+            Some(nodes) if !nodes.is_empty() => SplatData { packed: gpu, sh, nodes, leaf: crate::splatio::leaf_splat(&meta), albedo_k: meta["albedoK"].as_f64().unwrap_or(1.0) as f32 },
             _ => SplatData::flat(gpu, sh),
         });
     }
@@ -151,7 +153,7 @@ pub fn read_tree(path: &str) -> Result<SplatData, String> {
 /// cache from before G3-1, the env var's scene, the bench — is read whole (`Mem`), as before.
 pub enum SplatSrc { Mem(SplatData), File(SplatFile) }
 /// A streamed cache: its body's sections, the SH bytes a splat (sh_dim · 3), the tree.
-pub struct SplatFile { pub path: std::path::PathBuf, gpu_at: u64, sh_at: u64, pub shd: usize, pub deg: u8, pub nodes: Vec<crate::splatlod::Node>, pub leaf_node: u32 }
+pub struct SplatFile { pub path: std::path::PathBuf, gpu_at: u64, sh_at: u64, pub shd: usize, pub deg: u8, pub nodes: Vec<crate::splatlod::Node>, pub leaf_node: u32, pub albedo_k: f32 }
 impl SplatFile {
     /// The cache's header and tree only — None when it has no tree of page-sized nodes (then it is read whole).
     pub fn open(path: &str) -> Result<Option<SplatFile>, String> {
@@ -170,7 +172,7 @@ impl SplatFile {
         let (Some(g), Some(h)) = (at("gpu"), at("sh")) else { return Ok(None) };
         let deg = meta["shDegree"].as_u64().unwrap_or(0) as u8;
         let body = 12 + jl as u64;
-        Ok(Some(SplatFile { path: path.into(), gpu_at: body + g, sh_at: body + h, shd: crate::splatio::sh_dim(deg) * 3, deg, leaf_node: meta["lod"]["leafNode"].as_u64().unwrap_or(0) as u32, nodes }))
+        Ok(Some(SplatFile { path: path.into(), gpu_at: body + g, sh_at: body + h, shd: crate::splatio::sh_dim(deg) * 3, deg, leaf_node: meta["lod"]["leafNode"].as_u64().unwrap_or(0) as u32, nodes, albedo_k: meta["albedoK"].as_f64().unwrap_or(1.0) as f32 }))
     }
     /// Node `i`'s splats (GPU form) and its SH (the cache's u8, `shd` a splat), read through `f`.
     pub fn read_node(&self, f: &mut std::fs::File, i: u32) -> std::io::Result<(Vec<u8>, Vec<u8>)> {
@@ -197,6 +199,8 @@ impl SplatSrc {
     pub fn total(&self) -> usize { match self { SplatSrc::Mem(d) => d.total(), SplatSrc::File(f) => f.nodes.iter().map(|n| n.count as usize).sum() } }
     pub fn sh_degree(&self) -> u32 { match self { SplatSrc::Mem(d) => d.sh.degree, SplatSrc::File(f) => if f.shd > 0 { f.deg as u32 } else { 0 } } }
     pub fn centre(&self) -> [f32; 3] { match self { SplatSrc::Mem(d) => packed_centre(d.leaves()), SplatSrc::File(f) => f.centre() } }
+    /// G4-1: the capture's albedo scale (albedo_k).
+    pub fn albedo_k(&self) -> f32 { match self { SplatSrc::Mem(d) => d.albedo_k, SplatSrc::File(f) => f.albedo_k } }
 }
 /// `ARTLUX_VIEW3D_SPLAT_STREAM=0`: a cache is read whole (G3-2's way) — the before / after.
 fn stream_on() -> bool { !std::env::var("ARTLUX_VIEW3D_SPLAT_STREAM").is_ok_and(|v| v == "0") }
@@ -479,9 +483,68 @@ pub fn pack(s: &Splats) -> Vec<u8> {
             .chain([(s.opacity[i] * 255.0).round().clamp(0.0, 255.0) as u8]).collect::<Vec<u8>>().try_into().unwrap());
         for v in [p[0], p[1], p[2], s.opacity[i], c[0], c[1], c[2], c[3], c[4], c[5]] { out.extend_from_slice(&v.to_le_bytes()); }
         out.extend_from_slice(&rgba.to_le_bytes());
-        out.extend_from_slice(&0u32.to_le_bytes());
+        out.extend_from_slice(&oct_normal(splat_normal(s.rot[i], s.scale[i])).to_le_bytes());
     }
     out
+}
+
+/// G4-1: a splat's NORMAL — its shortest axis (a trained venue's splats are mostly thin discs lying on the surface), in
+/// its own coordinates; its sign is free (the projection turns it toward the eye).
+pub fn splat_normal(q: [f32; 4], s: [f32; 3]) -> [f32; 3] {
+    let r = crate::splatio::qmat(q);
+    let k = if s[0] <= s[1] && s[0] <= s[2] { 0 } else if s[1] <= s[2] { 1 } else { 2 };
+    [r[0][k], r[1][k], r[2][k]]
+}
+/// G4-1: the smallest eigenvector of a covariance (a MERGED splat has no rotation) — Jacobi sweeps on the 3×3.
+pub fn cov_normal(c: &[f32; 6]) -> [f32; 3] { cov_eigen(c).0 }
+/// The smallest eigenvector and the eigenvalues, ascending.
+pub fn cov_eigen(c: &[f32; 6]) -> ([f32; 3], [f32; 3]) {
+    let mut a = [[c[0] as f64, c[1] as f64, c[2] as f64], [c[1] as f64, c[3] as f64, c[4] as f64], [c[2] as f64, c[4] as f64, c[5] as f64]];
+    let mut v = [[1.0f64, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+    for _ in 0..12 {
+        for (p, q) in [(0usize, 1usize), (0, 2), (1, 2)] {
+            if a[p][q].abs() < 1e-30 { continue; }
+            let th = (a[q][q] - a[p][p]) / (2.0 * a[p][q]);
+            let t = th.signum() / (th.abs() + (th * th + 1.0).sqrt());
+            let t = if th == 0.0 { 1.0 } else { t };
+            let (cs, sn) = (1.0 / (t * t + 1.0).sqrt(), t / (t * t + 1.0).sqrt());
+            for k in 0..3 { let (x, y) = (a[k][p], a[k][q]); a[k][p] = cs * x - sn * y; a[k][q] = sn * x + cs * y; }
+            for k in 0..3 { let (x, y) = (a[p][k], a[q][k]); a[p][k] = cs * x - sn * y; a[q][k] = sn * x + cs * y; }
+            for k in 0..3 { let (x, y) = (v[k][p], v[k][q]); v[k][p] = cs * x - sn * y; v[k][q] = sn * x + cs * y; }
+        }
+    }
+    let mut ev = [(a[0][0], 0usize), (a[1][1], 1), (a[2][2], 2)];
+    ev.sort_by(|x, y| x.0.total_cmp(&y.0));
+    let k = ev[0].1;
+    ([v[0][k] as f32, v[1][k] as f32, v[2][k] as f32], ev.map(|e| e.0 as f32))
+}
+/// G4-1: a unit vector in 32 bits — octahedral, 16 bits a coordinate (≈ 0.005° steps), in the GPU form's last word.
+pub fn oct_normal(n: [f32; 3]) -> u32 {
+    let l = n[0].abs() + n[1].abs() + n[2].abs();
+    if !(l > 1e-20) { return oct_normal([0.0, 0.0, 1.0]); }
+    let (mut x, mut y) = (n[0] / l, n[1] / l);
+    if n[2] < 0.0 { let (ox, oy) = (x, y); x = (1.0 - oy.abs()) * ox.signum(); y = (1.0 - ox.abs()) * oy.signum(); }
+    let q = |v: f32| ((v.clamp(-1.0, 1.0) * 0.5 + 0.5) * 65535.0).round() as u32;
+    q(x) | (q(y) << 16)
+}
+/// The inverse of `oct_normal` (the shader's `oct_dec`).
+pub fn oct_decode(w: u32) -> [f32; 3] {
+    let (x, y) = ((w & 0xffff) as f32 / 65535.0 * 2.0 - 1.0, (w >> 16) as f32 / 65535.0 * 2.0 - 1.0);
+    let z = 1.0 - x.abs() - y.abs();
+    let t = (-z).max(0.0);
+    let n = [x + if x >= 0.0 { -t } else { t }, y + if y >= 0.0 { -t } else { t }, z];
+    let l = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
+    n.map(|v| v / l)
+}
+/// G4-1: the ALBEDO SCALE `k` of a capture (albedo ≈ linear base colour / k): the 90th percentile of its opaque splats'
+/// linear luminance read as a white-ish surface of albedo 0.8 — "the capture was shot in roughly even light" (§4.3).
+pub fn albedo_k(colours: impl Iterator<Item = ([f32; 3], f32)>) -> f32 {
+    let lin = |c: f32| if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) };
+    let mut l: Vec<f32> = colours.filter(|(_, a)| *a > 0.5).map(|(c, _)| 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2])).collect();
+    if l.is_empty() { return 1.0; }
+    let i = ((l.len() - 1) as f32 * 0.9) as usize;
+    let v = *l.select_nth_unstable_by(i, |a, b| a.total_cmp(b)).1;
+    (v / 0.8).clamp(0.05, 1.25)
 }
 
 const IDENT16: [f32; 16] = [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0];
@@ -508,7 +571,8 @@ const PROJECT_WGSL: &str = r#"
 struct Splat { p: vec4<f32>, c0: vec4<f32>, c1: vec2<f32>, col: u32, pad: u32 };
 struct Proj { ndc: vec4<f32>, ax: vec4<f32>, col: u32, p0: u32, p1: u32, p2: u32 };
 // (eye: G2-4 — the camera in the MODEL's own coordinates; shi: the SH degree (0 = none), u32 words a splat, on.)
-struct U { view: mat4x4<f32>, proj: mat4x4<f32>, model: mat4x4<f32>, vp: vec4<f32>, misc: vec4<u32>, cmin: vec4<f32>, cmax: vec4<f32>, eye: vec4<f32>, shi: vec4<u32> };
+// (look: G4-1 — house, the albedo's scale (exposure ÷ the capture's albedo_k), relit 1 / captured 0, roughness.)
+struct U { view: mat4x4<f32>, proj: mat4x4<f32>, model: mat4x4<f32>, vp: vec4<f32>, misc: vec4<u32>, cmin: vec4<f32>, cmax: vec4<f32>, eye: vec4<f32>, shi: vec4<u32>, look: vec4<f32> };
 @group(0) @binding(0) var<uniform> u: U;
 @group(0) @binding(1) var<storage, read> splats: array<Splat>;
 @group(0) @binding(2) var<storage, read_write> proj: array<Proj>;
@@ -519,6 +583,20 @@ struct U { view: mat4x4<f32>, proj: mat4x4<f32>, model: mat4x4<f32>, vp: vec4<f3
 // G3-2: the CUT — this camera's nodes as segments (x: the first splat in the tree's buffer, y: where the segment starts
 // among this frame's splats), `shi.w` of them; splat i of the frame is found by a binary search on y.
 @group(0) @binding(7) var<storage, read> segs: array<vec2<u32>>;
+// G4-1: a splat's normal — the cache's octahedral 16 + 16 bits (splat.rs oct_normal) — and a world normal packed for the
+// draw (2 × snorm16).
+fn oct_dec(w: u32) -> vec3<f32> {
+  let e = vec2<f32>(f32(w & 0xffffu), f32(w >> 16u)) / 65535.0 * 2.0 - 1.0;
+  var n = vec3<f32>(e, 1.0 - abs(e.x) - abs(e.y));
+  let t = max(-n.z, 0.0);
+  n.x += select(t, -t, n.x >= 0.0); n.y += select(t, -t, n.y >= 0.0);
+  return normalize(n);
+}
+fn oct_enc(n: vec3<f32>) -> vec2<f32> {
+  let p = n.xy / (abs(n.x) + abs(n.y) + abs(n.z));
+  if (n.z < 0.0) { return (1.0 - abs(p.yx)) * select(vec2<f32>(-1.0), vec2<f32>(1.0), p >= vec2<f32>(0.0)); }
+  return p;
+}
 fn splat_of(i: u32) -> u32 {
   var lo = 0u; var hi = max(u.shi.w, 1u);
   while (hi - lo > 1u) { let m = (lo + hi) / 2u; if (segs[m].y <= i) { lo = m; } else { hi = m; } }
@@ -611,7 +689,11 @@ fn cs_project(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(num_workgr
     let k4 = unpack4x8unorm(s.col);
     col = pack4x8unorm(vec4<f32>(clamp(k4.rgb + sh_colour(gi, s.p.xyz), vec3<f32>(0.0), vec3<f32>(1.0)), k4.a));
   }
-  proj[i] = Proj(vec4<f32>(ndc, k), vec4<f32>(v1 * r1, vec2<f32>(-v1.y, v1.x) * r2), col, bitcast<u32>(z - u.cmin.w), 0u, 0u);
+  // G4-1: the normal — the splat's shortest axis, turned to face the eye (its sign is free), into the world through the
+  // model's 3×3 — and its BASE colour (no view-dependent shine: the albedo is estimated from it), for a relit scan.
+  let nm = oct_dec(s.pad);
+  let nw = normalize(am * select(-nm, nm, dot(nm, u.eye.xyz - s.p.xyz) >= 0.0));
+  proj[i] = Proj(vec4<f32>(ndc, k), vec4<f32>(v1 * r1, vec2<f32>(-v1.y, v1.x) * r2), col, bitcast<u32>(z - u.cmin.w), pack2x16snorm(oct_enc(nw)), s.col);
   // FAR first: the key falls as the depth grows (culled = all ones, last).
   // 16 bits: LOG depth over 0.05–5 000 — a constant relative step (0.018 %: 0.9 mm at 5 m), where linear steps over a
   // fixed range flipped near splats' order (G0: 1.5 % of a capture's pixels moved by > 8 levels).
@@ -732,11 +814,18 @@ fn cs_scatter(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_i
 
 const DRAW_WGSL: &str = r#"
 struct Proj { ndc: vec4<f32>, ax: vec4<f32>, col: u32, p0: u32, p1: u32, p2: u32 };
-struct U { view: mat4x4<f32>, proj: mat4x4<f32>, model: mat4x4<f32>, vp: vec4<f32>, misc: vec4<u32> };
+struct U { view: mat4x4<f32>, proj: mat4x4<f32>, model: mat4x4<f32>, vp: vec4<f32>, misc: vec4<u32>, cmin: vec4<f32>, cmax: vec4<f32>, eye: vec4<f32>, shi: vec4<u32>, look: vec4<f32> };
 @group(0) @binding(0) var<uniform> u: U;
 @group(0) @binding(1) var<storage, read> proj: array<Proj>;
 @group(0) @binding(2) var<storage, read> order: array<u32>;
-struct VO { @builtin(position) pos: vec4<f32>, @location(0) uv: vec2<f32>, @location(1) col: vec4<f32>, @location(2) k: f32, @location(3) @interpolate(flat) z: f32 };
+struct VO { @builtin(position) pos: vec4<f32>, @location(0) uv: vec2<f32>, @location(1) col: vec4<f32>, @location(2) k: f32, @location(3) @interpolate(flat) z: f32,
+  @location(4) @interpolate(flat) n: vec3<f32>, @location(5) @interpolate(flat) base: vec3<f32> };
+fn oct_dec2(e: vec2<f32>) -> vec3<f32> {
+  var n = vec3<f32>(e, 1.0 - abs(e.x) - abs(e.y));
+  let t = max(-n.z, 0.0);
+  n.x += select(t, -t, n.x >= 0.0); n.y += select(t, -t, n.y >= 0.0);
+  return normalize(n);
+}
 fn lin(c: vec3<f32>) -> vec3<f32> {
   return select(pow((c + 0.055) / 1.055, vec3<f32>(2.4)), c / 12.92, c <= vec3<f32>(0.04045));
 }
@@ -754,6 +843,11 @@ fn vs_splat(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) ->
   // G2-1: misc.z = 1 — DISPLAY space: the capture's own sRGB values, blended as its trainer blended them (the splat
   // layer, linearised once when it is laid over the frame); 0 — linear light straight into the HDR target (G0).
   o.col = vec4<f32>(select(lin(k.rgb), k.rgb, u.misc.z == 1u), k.a);
+  // G4-1: a RELIT scan keeps `house` of its captured light — scaled in linear light (the layer is display-space values,
+  // linearised when it is laid over: × house^(1/2.2) here is ≈ × house there) — and carries its normal and base colour.
+  if (u.look.z > 0.5) { o.col = vec4<f32>(o.col.rgb * pow(u.look.x, 1.0 / 2.2), o.col.a); }
+  o.n = oct_dec2(unpack2x16snorm(p.p1));
+  o.base = unpack4x8unorm(p.p2).rgb;
   return o;
 }
 fn shade(i: VO) -> vec4<f32> {
@@ -774,6 +868,18 @@ fn fs_splat_d(i: VO) -> FO2 {
   let c = shade(i);
   return FO2(c, vec4<f32>(i.z * c.a, 0.0, 0.0, c.a));
 }
+// G4-1: and, for the Rendered look's lighting, two more targets blended the same way — the ALBEDO (linear: the base
+// colour ÷ the capture's albedo scale × the model's exposure, at most 1) and the NORMAL, each premultiplied, so a pixel's
+// albedo and normal are those of what it shows. A scan as captured writes nothing there (alpha 0: the blend keeps them).
+struct FO4 { @location(0) c: vec4<f32>, @location(1) z: vec4<f32>, @location(2) alb: vec4<f32>, @location(3) nrm: vec4<f32> };
+@fragment
+fn fs_splat_r(i: VO) -> FO4 {
+  let c = shade(i);
+  let r = select(0.0, c.a, u.look.z > 0.5);
+  // (The normal target's 4th channel carries the model's HOUSE, premultiplied: the room fill lights a scan × (1 − house).)
+  // (8-bit targets — RELIT_FORMAT: the normal as n · ½ + ½, premultiplied; decoded with the albedo target's coverage.)
+  return FO4(c, vec4<f32>(i.z * c.a, 0.0, 0.0, c.a), vec4<f32>(min(lin(i.base) * u.look.y, vec3<f32>(1.0)) * r, r), vec4<f32>((i.n * 0.5 + 0.5) * r, u.look.x * r));
+}
 "#;
 
 // G2-1 — THE SPLAT LAYER laid over the frame. Splats blend with each other in DISPLAY space (sRGB values, premultiplied —
@@ -789,6 +895,16 @@ const LAYER_WGSL: &str = r#"
 // perspective's or an orthographic's) and the depth offset its splats were written less of (cmin.w in PROJECT_WGSL).
 struct Panes { n: vec4<u32>, r: array<vec4<f32>, 4>, p: array<vec4<f32>, 4>, o: array<vec4<f32>, 4> };
 @group(0) @binding(2) var<uniform> pz: Panes;
+// G4-1: a relit scan's albedo and normal (fs_splat_r), premultiplied.
+@group(0) @binding(3) var alb: texture_2d<f32>;
+@group(0) @binding(4) var nrm: texture_2d<f32>;
+// Where the consolidation hands the pixel to the LIGHTING: the scan covers half of it, most of that relit.
+fn relit_at(px: vec2<i32>, a: f32) -> bool { return a >= 0.5 && textureLoad(alb, px, 0).a > 0.5 * a; }
+// The roughness a relit scan's surface is lit with (matte; G4 — per model later), written as 2 + it in GB1.w (the SCAN
+// marker the AO skips; the lighting reads it back — view3d.rs gb_rough).
+const SCAN_ROUGH: f32 = 0.8;
+// The pixel's blended normal (stored n · ½ + ½ premultiplied: Σ (n/2 + 1/2) w = Σ n w / 2 + coverage / 2).
+fn scan_normal(px: vec2<i32>) -> vec3<f32> { let c = textureLoad(alb, px, 0).a; return 2.0 * textureLoad(nrm, px, 0).xyz - vec3<f32>(c); }
 // The NDC depth of the scan's coverage-weighted depth at a pixel, through the projection of the pane it lies in.
 fn ndc_at(fc: vec2<f32>, za: vec4<f32>, near: f32) -> f32 {
   var k = 0u;
@@ -807,6 +923,8 @@ fn lin(c: vec3<f32>) -> vec3<f32> {
 @fragment fn fs_layer(@builtin(position) fc: vec4<f32>) -> @location(0) vec4<f32> {
   let l = textureLoad(layer, vec2<i32>(fc.xy), 0);
   if (l.a < 1.0 / 1024.0) { discard; }
+  // G4-1: a pixel the consolidation gave to the lighting is lit already (its captured × house is its emission there).
+  if (relit_at(vec2<i32>(fc.xy), l.a)) { discard; }
   let a = min(l.a, 1.0);
   return vec4<f32>(lin(max(l.rgb / l.a, vec3<f32>(0.0))) * a, a);
 }
@@ -816,14 +934,39 @@ fn lin(c: vec3<f32>) -> vec3<f32> {
 // (DLSS) move the scan with the camera. GB1 gets the SCAN marker (no normal, w = 2): the screen-space AO leaves it alone
 // (a capture's light already holds its own occlusion — darkening it again doubled every corner).
 struct CO { @builtin(frag_depth) d: f32, @location(0) n: vec4<f32> };
+// G4-1 — A RELIT SCAN IS A SURFACE: where it covers half the pixel, mostly relit, GB1 gets its normal (w = 2 + roughness:
+// the scan marker), and `fs_consolidate_relit` writes the rest of a surface — its albedo into GB0 (metalness 0), its
+// captured colour × house into GB2 as EMISSION with house / 2 as GB2's alpha (the occlusion term: the room fill lights a
+// scan × (1 − house) — the capture already holds its room's light, and at house 1 the fill would light it twice), and GB3
+// zero (no transmission). The lighting pass then lights it as any surface: albedo × every head, gobo, projector, screen,
+// the HDRI, traced shadows, + the emission. As captured: GB1 = the marker alone (no normal; w 3 = roughness 1) and
+// GB0 / GB2 / GB3 untouched (the second pass discards) — the layer is laid over the frame there, as G2.
 @fragment fn fs_consolidate(@builtin(position) fc: vec4<f32>) -> CO {
   let px = vec2<i32>(fc.xy);
   let a = textureLoad(layer, px, 0).a;
   if (a < 0.5) { discard; }
   var o: CO;
   o.d = ndc_at(fc.xy, textureLoad(zacc, px, 0), 1.0);
-  o.n = vec4<f32>(0.0, 0.0, 0.0, 2.0);
+  o.n = vec4<f32>(0.0, 0.0, 0.0, 3.0);
+  if (relit_at(px, a)) {
+    let nr = scan_normal(px);
+    o.n = vec4<f32>(select(vec3<f32>(0.0, 1.0, 0.0), normalize(nr), dot(nr, nr) > 1e-12), 2.0 + SCAN_ROUGH);
+  }
   return o;
+}
+struct CR { @location(0) g0: vec4<f32>, @location(1) g2: vec4<f32>, @location(2) g3: vec4<f32> };
+@fragment fn fs_consolidate_relit(@builtin(position) fc: vec4<f32>) -> CR {
+  let px = vec2<i32>(fc.xy);
+  let l = textureLoad(layer, px, 0);
+  if (!relit_at(px, l.a)) { discard; }
+  let al = textureLoad(alb, px, 0);
+  let house = clamp(textureLoad(nrm, px, 0).w / al.a, 0.0, 1.0);
+  // (pz.n.y = 1, ARTLUX_VIEW3D_SPLAT_NORMALS=1: the normal shown as colour, unlit — the debug view of what the lighting gets.)
+  if (pz.n.y == 1u) {
+    let nr = normalize(scan_normal(px) + vec3<f32>(1e-9));
+    return CR(vec4<f32>(0.0), vec4<f32>(lin(nr * 0.5 + 0.5), 0.0), vec4<f32>(0.0));
+  }
+  return CR(vec4<f32>(al.rgb / al.a, 0.0), vec4<f32>(lin(max(l.rgb / l.a, vec3<f32>(0.0))), 0.5 * house), vec4<f32>(0.0));
 }
 // G2-3 — THE FORWARD (MSAA) FRAME: Shaded and the four views. The layer is laid over the 4× frame with the scan's depth
 // as the fragment's, tested per SAMPLE — a mesh in front keeps its anti-aliased edge (the layer was drawn against the
@@ -871,7 +1014,9 @@ const RESOLVE_WGSL: &str = r#"
 /// G2-1: the display-space splat layer (its target, sized to the frame) and the pass that lays it over the HDR frame.
 pub struct SplatLayer { tex: Option<(wgpu::Texture, wgpu::TextureView, wgpu::BindGroup, u32, u32, wgpu::Texture, wgpu::TextureView)>, layout: wgpu::BindGroupLayout, pipe: wgpu::RenderPipeline,
     /// G2-2: the depth consolidation (into the G-buffer's depth + GB1) and its panes' uniform (G2-3: the four views).
-    cons: Option<wgpu::RenderPipeline>, pz: wgpu::Buffer,
+    cons: Option<wgpu::RenderPipeline>, cons_r: Option<wgpu::RenderPipeline>, pz: wgpu::Buffer,
+    /// G4-1: a relit scan's albedo and normal targets (made with the layer's, same size).
+    rel: Option<(wgpu::Texture, wgpu::TextureView, wgpu::Texture, wgpu::TextureView)>,
     /// G2-3: the forward (MSAA) frame's — see `with_msaa`.
     ms: Option<LayerMs> }
 /// G2-3: the over and the consolidation into a 4× frame, and the depth resolve the splats are drawn against.
@@ -885,7 +1030,8 @@ impl SplatLayer {
     pub fn new(d: &wgpu::Device, hdr: wgpu::TextureFormat, depth: Option<wgpu::TextureFormat>, gb1: Option<wgpu::TextureFormat>) -> SplatLayer {
         let tx = |binding| wgpu::BindGroupLayoutEntry { binding, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: false }, view_dimension: wgpu::TextureViewDimension::D2, multisampled: false }, count: None };
         let layout = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some("splat layer"), entries: &[tx(0), tx(1),
-            wgpu::BindGroupLayoutEntry { binding: 2, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Uniform, has_dynamic_offset: false, min_binding_size: None }, count: None }] });
+            wgpu::BindGroupLayoutEntry { binding: 2, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Uniform, has_dynamic_offset: false, min_binding_size: None }, count: None },
+            tx(3), tx(4)] });
         let pz = d.create_buffer(&wgpu::BufferDescriptor { label: Some("splat layer panes"), size: 16 + 3 * 16 * LAYER_PANES as u64, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
         let m = d.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("splat layer"), source: wgpu::ShaderSource::Wgsl(LAYER_WGSL.into()) });
         let pl = d.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: None, bind_group_layouts: &[Some(&layout)], immediate_size: 0 });
@@ -908,7 +1054,15 @@ impl SplatLayer {
             depth_stencil: Some(wgpu::DepthStencilState { format: df, depth_write_enabled: Some(true), depth_compare: Some(wgpu::CompareFunction::LessEqual), stencil: Default::default(), bias: Default::default() }),
             multisample: Default::default(), multiview_mask: None, cache: None,
         }));
-        SplatLayer { tex: None, layout, pipe, cons, pz, ms: None }
+        // G4-1: and a relit scan's GB0 / GB2 / GB3 (a pass of its own: no depth; captured pixels discarded, kept).
+        let cons_r = gb1.map(|gf| d.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("splat relit consolidation"), layout: Some(&pl),
+            vertex: wgpu::VertexState { module: &m, entry_point: Some("vs_full"), compilation_options: Default::default(), buffers: &[] },
+            fragment: Some(wgpu::FragmentState { module: &m, entry_point: Some("fs_consolidate_relit"), compilation_options: Default::default(),
+                targets: &[0, 1, 2].map(|_| Some(wgpu::ColorTargetState { format: gf, write_mask: wgpu::ColorWrites::ALL, blend: None })) }),
+            primitive: Default::default(), depth_stencil: None, multisample: Default::default(), multiview_mask: None, cache: None,
+        }));
+        SplatLayer { tex: None, layout, pipe, cons, cons_r, pz, rel: None, ms: None }
     }
     /// G2-3: and into a forward frame of `samples` (its HDR colour, its depth): the over tested per sample (`over_ms`), the
     /// consolidation (`consolidate_ms`) and the resolve of its depth the splats are drawn against (`resolve_depth`).
@@ -949,7 +1103,8 @@ impl SplatLayer {
     pub fn set_panes(&self, q: &wgpu::Queue, panes: &[((u32, u32, u32, u32), [f32; 16], f32)]) {
         let n = panes.len().clamp(1, LAYER_PANES);
         let mut b: Vec<u8> = Vec::with_capacity(16 + 3 * 16 * LAYER_PANES);
-        for v in [n as u32, 0, 0, 0] { b.extend_from_slice(&v.to_le_bytes()); }
+        let ndbg = std::env::var("ARTLUX_VIEW3D_SPLAT_NORMALS").is_ok_and(|v| v == "1") as u32;
+        for v in [n as u32, ndbg, 0, 0] { b.extend_from_slice(&v.to_le_bytes()); }
         let f = |b: &mut Vec<u8>, v: [f32; 4]| for x in v { b.extend_from_slice(&x.to_le_bytes()); };
         for k in 0..LAYER_PANES { let r = panes.get(k).map_or((0, 0, 0, 0), |p| p.0); f(&mut b, [r.0 as f32, r.1 as f32, r.2 as f32, r.3 as f32]); }
         for k in 0..LAYER_PANES { let p = panes.get(k).map_or([0.0; 16], |p| p.1); f(&mut b, [p[10], p[14], p[11], p[15]]); }
@@ -1005,14 +1160,29 @@ impl SplatLayer {
                 dimension: wgpu::TextureDimension::D2, format: LAYER_FORMAT, usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING, view_formats: &[] });
             let (tex, ztex) = (mk("splat layer"), mk("splat layer depth"));
             let (view, zview) = (tex.create_view(&Default::default()), ztex.create_view(&Default::default()));
+            let mk8 = |label| d.create_texture(&wgpu::TextureDescriptor { label: Some(label), size: wgpu::Extent3d { width: w.max(1), height: h.max(1), depth_or_array_layers: 1 }, mip_level_count: 1, sample_count: 1,
+                dimension: wgpu::TextureDimension::D2, format: RELIT_FORMAT, usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING, view_formats: &[] });
+            let (atex, ntex) = (mk8("splat layer albedo"), mk8("splat layer normal"));
+            let (aview, nview) = (atex.create_view(&Default::default()), ntex.create_view(&Default::default()));
             let bind = d.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("splat layer"), layout: &self.layout, entries: &[
                 wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&view) }, wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&zview) },
-                wgpu::BindGroupEntry { binding: 2, resource: self.pz.as_entire_binding() }] });
+                wgpu::BindGroupEntry { binding: 2, resource: self.pz.as_entire_binding() },
+                wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::TextureView(&aview) }, wgpu::BindGroupEntry { binding: 4, resource: wgpu::BindingResource::TextureView(&nview) }] });
+            self.rel = Some((atex, aview, ntex, nview));
             self.tex = Some((tex, view, bind, w, h, ztex, zview));
         }
         let t = self.tex.as_ref().unwrap();
         (&t.1, &t.6)
     }
+    /// G4-1: a relit scan's surface into the G-buffer (a pass whose colour targets are GB0, GB2, GB3, loaded; no depth).
+    pub fn consolidate_relit(&self, pass: &mut wgpu::RenderPass<'_>) {
+        let (Some(t), Some(c)) = (&self.tex, &self.cons_r) else { return };
+        pass.set_pipeline(c);
+        pass.set_bind_group(0, &t.2, &[]);
+        pass.draw(0..3, 0..1);
+    }
+    /// G4-1: the relit scan's albedo and normal targets (after `target`) — the deferred splat pass draws into all four.
+    pub fn relit_targets(&self) -> Option<(&wgpu::TextureView, &wgpu::TextureView)> { self.rel.as_ref().map(|r| (&r.1, &r.3)) }
     /// Lay the layer over the frame (in a pass on the HDR target).
     pub fn over(&self, pass: &mut wgpu::RenderPass<'_>) {
         let Some(t) = &self.tex else { return };
@@ -1021,6 +1191,9 @@ impl SplatLayer {
         pass.draw(0..3, 0..1);
     }
 }
+/// G4-1: a relit scan's albedo and normal targets — 8 bits a channel: the splat pass is FILL-bound, and two more
+/// half-float targets cost 3.5 ms at 4K on the 8.6M atelier (as captured too); 8-bit ones half that.
+pub const RELIT_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 /// The splat layer's format (the splats' draw pipeline targets it).
 pub const LAYER_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 
@@ -1035,6 +1208,8 @@ pub struct SplatGpu {
     /// cut's pixel threshold; `lod` false: always the leaves (ARTLUX_VIEW3D_SPLAT_LOD=0, the before / after).
     nodes: Vec<crate::splatlod::Node>,
     pub budget: std::cell::Cell<usize>,
+    /// G4-1: the model's look this frame — [house, the albedo's scale (exposure ÷ albedo_k), relit 1 / captured 0, roughness].
+    pub look: std::cell::Cell<[f32; 4]>,
     tau: f32,
     pub lod: bool,
     /// G3-2: each camera slot's cut — its segments staged (copied in by `use_camera`, as the camera is), its splat count,
@@ -1081,7 +1256,7 @@ pub struct SplatGpu {
 
 const SORT_U_STRIDE: u64 = 256;
 /// One camera's uniform (PROJECT_WGSL's U: three matrices, vp, misc, the crop, G2-4's eye + SH) and its slot's stride.
-const CAM_BYTES: u64 = 288;
+const CAM_BYTES: u64 = 304;
 const CAM_STRIDE: u64 = 512;
 
 /// G2-4: the eye of `view` in the coordinates of `model` (both column-major) — model⁻¹ · view⁻¹ · origin. The view is
@@ -1166,7 +1341,7 @@ impl SplatGpu {
                 // The loader: one thread, its own file handle, node by node as asked.
                 let (req, rx) = std::sync::mpsc::channel::<u32>();
                 let (tx, done) = std::sync::mpsc::channel();
-                let ff = SplatFile { path: f.path.clone(), gpu_at: f.gpu_at, sh_at: f.sh_at, shd: f.shd, deg: f.deg, nodes: f.nodes.clone(), leaf_node: f.leaf_node };
+                let ff = SplatFile { path: f.path.clone(), gpu_at: f.gpu_at, sh_at: f.sh_at, shd: f.shd, deg: f.deg, nodes: f.nodes.clone(), leaf_node: f.leaf_node, albedo_k: f.albedo_k };
                 let _ = std::thread::Builder::new().name("splat pages".into()).spawn(move || {
                     let Ok(mut fh) = std::fs::File::open(&ff.path) else { return };
                     while let Ok(i) = rx.recv() { if tx.send((i, ff.read_node(&mut fh, i))).is_err() { return; } }
@@ -1241,7 +1416,7 @@ impl SplatGpu {
             wgpu::BindGroupEntry { binding: 0, resource: ubuf.as_entire_binding() }, wgpu::BindGroupEntry { binding: 1, resource: proj.as_entire_binding() },
             wgpu::BindGroupEntry { binding: 2, resource: vals_a.as_entire_binding() }] });
         let first: Vec<u32> = if pager.is_some() { vec![0] } else { (0..nodes.len() as u32).filter(|&i| nodes[i as usize].children.is_empty()).collect() };
-        let sg = SplatGpu { n, total, leaves, nodes: nodes.to_vec(), pager, splat_buf: splats, sh_buf: shbuf, budget: std::cell::Cell::new(n as usize), tau: tau_env(), lod, segbuf, segstage, seg_stride,
+        let sg = SplatGpu { n, total, leaves, nodes: nodes.to_vec(), pager, splat_buf: splats, sh_buf: shbuf, budget: std::cell::Cell::new(n as usize), look: std::cell::Cell::new([1.0, 1.0, 0.0, 0.8]), tau: tau_env(), lod, segbuf, segstage, seg_stride,
             slot_cut: std::cell::RefCell::new(vec![(0, 0, Vec::new()); LAYER_PANES]), display: std::cell::Cell::new(false), keybits, sh_degree: sh_deg, sh_words, ubuf, ustage, kept: std::cell::RefCell::new((0..LAYER_PANES).map(|_| None).collect()), proj_buf: proj, sort_u, args, keys_a, vals_a, keys_b, vals_b, nblocks, proj_pipe, proj_bind, sort_pipes, sort_binds, draw_layout, draw_bind, draw_module, draw_pl };
         // Until a camera cuts it: the leaves, whole (the bench) — streamed, the root (all there is yet).
         sg.write_cut(q, None, &first);
@@ -1250,15 +1425,17 @@ impl SplatGpu {
 
     /// A draw pipeline for a target format (premultiplied over, no depth write; `depth` tests against the meshes').
     /// `with_depth` (G2-2): a second target (LAYER_FORMAT) gets the coverage-weighted view depth (SplatLayer).
-    pub fn draw_pipeline(&self, d: &wgpu::Device, format: wgpu::TextureFormat, depth: Option<wgpu::TextureFormat>, with_depth: bool) -> wgpu::RenderPipeline {
+    /// `relit` (G4-1, with `with_depth`): two more LAYER_FORMAT targets, the albedo and the normal (fs_splat_r).
+    pub fn draw_pipeline(&self, d: &wgpu::Device, format: wgpu::TextureFormat, depth: Option<wgpu::TextureFormat>, with_depth: bool) -> wgpu::RenderPipeline { self.draw_pipeline_r(d, format, depth, with_depth, false) }
+    pub fn draw_pipeline_r(&self, d: &wgpu::Device, format: wgpu::TextureFormat, depth: Option<wgpu::TextureFormat>, with_depth: bool, relit: bool) -> wgpu::RenderPipeline {
         let _ = &self.draw_layout;
         let over = wgpu::BlendComponent { src_factor: wgpu::BlendFactor::One, dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha, operation: wgpu::BlendOperation::Add };
         let target = |format| Some(wgpu::ColorTargetState { format, write_mask: wgpu::ColorWrites::ALL, blend: Some(wgpu::BlendState { color: over, alpha: over }) });
-        let targets = if with_depth { vec![target(format), target(LAYER_FORMAT)] } else { vec![target(format)] };
+        let targets = match (with_depth, relit) { (true, true) => vec![target(format), target(LAYER_FORMAT), target(RELIT_FORMAT), target(RELIT_FORMAT)], (true, false) => vec![target(format), target(LAYER_FORMAT)], _ => vec![target(format)] };
         d.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("splats"), layout: Some(&self.draw_pl),
             vertex: wgpu::VertexState { module: &self.draw_module, entry_point: Some("vs_splat"), compilation_options: Default::default(), buffers: &[] },
-            fragment: Some(wgpu::FragmentState { module: &self.draw_module, entry_point: Some(if with_depth { "fs_splat_d" } else { "fs_splat" }), compilation_options: Default::default(), targets: &targets }),
+            fragment: Some(wgpu::FragmentState { module: &self.draw_module, entry_point: Some(match (with_depth, relit) { (true, true) => "fs_splat_r", (true, false) => "fs_splat_d", _ => "fs_splat" }), compilation_options: Default::default(), targets: &targets }),
             primitive: wgpu::PrimitiveState { topology: wgpu::PrimitiveTopology::TriangleStrip, ..Default::default() },
             depth_stencil: depth.map(|format| wgpu::DepthStencilState { format, depth_write_enabled: Some(false), depth_compare: Some(wgpu::CompareFunction::LessEqual), stencil: Default::default(), bias: Default::default() }),
             multisample: Default::default(), multiview_mask: None, cache: None,
@@ -1377,6 +1554,7 @@ impl SplatGpu {
         let e = model_eye(view, model);
         for v in [e[0], e[1], e[2], 0.0] { b.extend_from_slice(&f32::to_le_bytes(v)); }
         for v in [self.sh_degree, self.sh_words, sh_on() as u32, nseg] { b.extend_from_slice(&v.to_le_bytes()); }
+        for v in self.look.get() { b.extend_from_slice(&v.to_le_bytes()); }
         b.resize(CAM_BYTES as usize, 0);
         b
     }

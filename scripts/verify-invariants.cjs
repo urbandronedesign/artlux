@@ -10326,10 +10326,10 @@ check(
     if (!/keys\[i\] = 0xffffffffu;/.test(S) || !/else \{ keys\[i\] = 0xfffffffeu - bitcast<u32>\(z\); \}/.test(S)) problems.push('the splat keys are no longer far-first with culled splats last');
     if (!/atomicAdd\(&args\[1\], 1u\);/.test(S) || !/pass\.draw_indirect\(&self\.args, 0\);/.test(S)) problems.push('the splat draw no longer stops at the projected visible count');
     if (!/let rank = loc\[d \* 128u \+ t\] - loc\[d \* 128u\] \+ seen\[d\];/.test(S)) problems.push('the splat sort’s scatter is no longer stable (ranked in key order)');
-    // G1-2: per splat MODEL — each projected through its own matrix and sorted, after the lighting and before the
-    // forward pass opens (the compute cannot run inside it).
-    const proj = /t\.mark\(&mut enc, "gpu\.light"\); \}[\s\S]{0,2600}?for id in &splat_order \{\s*let \(_, sg, _, _\) = &splat_scene\[id\];\s*sg\.set_camera\(&gpu\.queue, &view_m, &pj, &splat_mat\(id\), splat_crop\(id\), rsize\.0, rsize\.1\);\s*sg\.project\(&mut enc\);\s*sg\.sort\(&mut enc\);/.exec(V);
-    if (!proj || V.indexOf('label: Some("view3d forward")', proj.index) < proj.index + proj[0].length) problems.push('the splats are no longer projected (each by its model matrix) and sorted after the lighting, before the forward pass');
+    // G1-2: per splat MODEL — each projected through its own matrix and sorted, after the G-buffer and before the
+    // forward pass opens (the compute cannot run inside it). (G4-1: before the LIGHTING now — a relit scan is lit there.)
+    const proj = /t\.mark\(&mut enc, "gpu\.cluster"\); \}[\s\S]{0,4000}?for id in &splat_order \{\s*let \(_, sg, _, _\) = &splat_scene\[id\];[\s\S]{0,700}?sg\.set_camera\(&gpu\.queue, &view_m, &pj, &splat_mat\(id\), splat_crop\(id\), rsize\.0, rsize\.1\);\s*sg\.project\(&mut enc\);\s*sg\.sort\(&mut enc\);/.exec(V);
+    if (!proj || V.indexOf('label: Some("view3d forward")', proj.index) < proj.index + proj[0].length) problems.push('the splats are no longer projected (each by its model matrix) and sorted after the G-buffer, before the forward pass');
     // G2-1/G2-2: drawn into the display-space LAYER (colour + weighted depth), the depth consolidated into the frame's,
     // THEN the motion vectors (so a scan moves with the camera under DLSS), then the layer laid over before the glass.
     const lay = V.indexOf('label: Some("view3d splats")'), cons = V.indexOf('splat_layer.consolidate(&mut pass);'),
@@ -10337,7 +10337,7 @@ check(
     if (!(lay > 0 && lay < cons && cons < mot && mot < fwd)) problems.push('the splat layer → depth consolidation → motion vectors → forward order is broken (G2-2)');
     if (!/if !splat_order\.is_empty\(\) \{ splat_layer\.over\(&mut pass\); \}\s*pass\.set_bind_group\(0, &cam_bind, &\[\]\);\s*draw_glass\(/.test(V)) problems.push('the splat layer is no longer laid over the frame in the forward pass before the glass');
     if (!/sg\.display\.set\(true\);\s*let pipe = sg\.draw_pipeline\(d, crate::splat::LAYER_FORMAT, Some\(DEPTH\), true\);/.test(V)) problems.push('the 3D view no longer blends splats in display space into the layer (G2-1)');
-    if (!/if \(a < 0\.5\) \{ discard; \}/.test(S) || !/o\.n = vec4<f32>\(0\.0, 0\.0, 0\.0, 2\.0\);/.test(S)) problems.push('the splat depth consolidation lost its half-coverage threshold or its scan marker');
+    if (!/if \(a < 0\.5\) \{ discard; \}/.test(S) || !/o\.n = vec4<f32>\(0\.0, 0\.0, 0\.0, 3\.0\);/.test(S)) problems.push('the splat depth consolidation lost its half-coverage threshold or its scan marker (G4-1: w 3 = the marker, roughness 1)');
     if (!/if \(g4\.w > 1\.5\) \{ return vec4<f32>\(1\.0\); \}/.test(read('engine/artlux-engine/src/ao.rs'))) problems.push('the screen-space AO darkens scan pixels again (G2-2: the capture holds its own occlusion)');
     if (!/let am = mat3x3<f32>\(u\.model\[0\]\.xyz, u\.model\[1\]\.xyz, u\.model\[2\]\.xyz\);\s*let v = w \* \(am \* sg \* transpose\(am\)\) \* transpose\(w\);/.test(S)) problems.push('a splat model’s covariance no longer turns and scales with its matrix');
     if (!/depth_write_enabled: Some\(false\), depth_compare: Some\(wgpu::CompareFunction::LessEqual\)/.test(S)) problems.push('the splats no longer test against the meshes’ depth without writing it');
@@ -10424,7 +10424,7 @@ check(
     if (!/pub const PAGE: usize = 16_384;/.test(L)) problems.push('the tree’s node is no longer 16 384 splats (G3-2: 64k nodes spent most of a budget off screen)');
     if (!/let target = PAGE\.min\(all\.len\(\)\.div_ceil\(4\)\)\.max\(1\);/.test(L)) problems.push('an inner node is no longer ≤ a page and ≥ 4× fewer than its children');
     if (!/q\.pop_front\(\)/.test(L) || !/let all: Vec<&Built> = inner\.iter\(\)\.chain\(leaves\.iter\(\)\)/.test(L)) problems.push('the tree is no longer stored root first (inner nodes breadth-first, then the leaves)');
-    if (!/const CACHE_VERSION = 'alsplat2';/.test(M)) problems.push('main’s CACHE_VERSION is not alsplat2 — old caches (no tree) would be kept');
+    if (!/const CACHE_VERSION = 'alsplat[3-9]';/.test(M)) problems.push('main’s CACHE_VERSION is below alsplat2 — old caches (no tree) would be kept');
     return problems.length ? problems.join('; ') : null;
   },
 );
@@ -10481,6 +10481,44 @@ check(
     if (!/COARSE FIRST[\s\S]{0,40}|f\.read_node\(&mut fh, 0\)/.test(S) || !/f\.read_node\(&mut fh, 0\)/.test(S)) problems.push('the root is no longer uploaded when the scan opens (no first frame until the loader catches up)');
     if (!/for v in splat_scene\.values\(\) \{ v\.1\.stream\(&gpu\.queue\);/.test(V)) problems.push('the 3D view no longer streams its scans each frame');
     if (!/SplatSrc::File\(sf\) => pick_splat_file\(sf,/.test(V)) problems.push('picking a streamed scan no longer reads its leaves from the file');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
+  'a relit scan is a lit surface — its albedo, normal and captured × house in the G-buffer BEFORE the lighting (G4-1)',
+  'G4-1 (plans/engine-g-gaussian-splats.md §4.3): in the Rendered look a scan "Lit by the rig" is drawn into two more ' +
+  'targets (albedo — the base colour ÷ the capture’s albedo scale × the model’s exposure; the normal, n/2 + 1/2, with ' +
+  'house in its alpha — both premultiplied, 8-bit), and where it covers half a pixel the consolidation makes it a ' +
+  'G-buffer SURFACE: GB1 its normal (w = 2 + roughness: the scan marker the AO skips, decoded where the lighting reads ' +
+  'roughness), GB0 its albedo, GB2 its captured colour × house as EMISSION with house/2 as the occlusion term (the room ' +
+  'fill lights a scan × (1 − house): at house 1 it would light the capture’s own light twice — measured, +75 % on the ' +
+  'test floor), GB3 zero. So the LIGHTING must run after the splats (it ran before them through G3), and the layer ' +
+  'must not be laid over those pixels again. Normals come from the NEIGHBOURHOOD at cache build where it is a surface ' +
+  '(a trained splat is often a disc facing the cameras that shot it — on the owner’s truck the scan faced the camera). ' +
+  'No relit scan in a frame: the splat pass draws into two targets (four cost 3.5 ms at 4K, fill-bound). ' +
+  'test:engine-splats relit0 / relit1 / captured (FAIL with SPLAT_TEST_NO_RELIT=1).',
+  () => {
+    const problems = [];
+    const S = read('engine/artlux-engine/src/splat.rs');
+    const L = read('engine/artlux-engine/src/splatlod.rs');
+    const V = read('engine/artlux-engine/src/view3d.rs');
+    const M = read('src/main/splatCache.ts');
+    const cons = V.indexOf('splat_layer.consolidate(&mut pass);'), surf = V.indexOf('splat_layer.consolidate_relit(&mut pass);'),
+      light = V.indexOf('label: Some("view3d lighting")', cons), mot = V.indexOf('mo.run(d, &gpu.queue, &mut enc, &df.depth, &vp_j, &vp, rsize.0, rsize.1);');
+    // (The frame's ONE lighting pass: none between the G-buffer and the splats any more.)
+    const gb = V.indexOf('t.mark(&mut enc, "gpu.cluster")');
+    if (gb > 0 && V.slice(gb, cons).includes('label: Some("view3d lighting")')) problems.push('a lighting pass runs before the splats again');
+    if (!(cons > 0 && cons < surf && surf < light && light < mot)) problems.push('the order splats → consolidation → relit surfaces → LIGHTING → motion is broken (a relit scan would not be lit)');
+    if (!/return CR\(vec4<f32>\(al\.rgb \/ al\.a, 0\.0\), vec4<f32>\(lin\(max\(l\.rgb \/ l\.a, vec3<f32>\(0\.0\)\)\), 0\.5 \* house\), vec4<f32>\(0\.0\)\);/.test(S)) problems.push('fs_consolidate_relit no longer writes albedo / captured × house as emission with house/2 occlusion / no transmission');
+    if (!/if \(relit_at\(vec2<i32>\(fc\.xy\), l\.a\)\) \{ discard; \}/.test(S)) problems.push('the layer is laid over a relit scan’s lit pixels again (its captured light counted twice)');
+    if ((V.match(/select\(g1\.w, min\(g1\.w - 2\.0, 1\.0\), g1\.w > 1\.5\)/g) || []).length < 2) problems.push('the lighting / path tracer no longer read a scan pixel’s roughness back from its marker (2 + roughness)');
+    if (!/if \(u\.look\.z > 0\.5\) \{ o\.col = vec4<f32>\(o\.col\.rgb \* pow\(u\.look\.x, 1\.0 \/ 2\.2\), o\.col\.a\); \}/.test(S)) problems.push('a relit scan no longer keeps `house` of its captured light');
+    if (!/oct_normal\(splat_normal\(s\.rot\[i\], s\.scale\[i\]\)\)/.test(S) || !/crate::splat::oct_normal\(self\.n\[i\]\)/.test(L)) problems.push('the GPU form no longer carries each splat’s normal');
+    if (!/pca_normals\(&mut set\);/.test(L) || !/if l\[0\] < 0\.5 \* l\[1\] \{ set\.n\[i\] = nrm;/.test(L)) problems.push('the cache no longer takes a splat’s normal from its neighbourhood where that is a surface');
+    if (!/let any_relit = splat_order\.iter\(\)\.any\(\|id\| splat_scene\[id\]\.1\.look\.get\(\)\[2\] > 0\.5\);/.test(V)) problems.push('a frame with no relit scan pays for the relit targets again (3.5 ms at 4K)');
+    if (!/pub const RELIT_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;/.test(S)) problems.push('the relit targets are no longer 8-bit (fill-bound: half-float ones cost twice)');
+    if (!/const CACHE_VERSION = 'alsplat3';/.test(M)) problems.push('main’s CACHE_VERSION is not alsplat3 — caches without normals would be kept');
     return problems.length ? problems.join('; ') : null;
   },
 );

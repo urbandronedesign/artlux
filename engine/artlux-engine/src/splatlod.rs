@@ -41,7 +41,7 @@ pub struct Lod { pub nodes: Vec<Node>, pub gpu: Vec<u8>, pub sh: Vec<u8>, pub le
 /// Splats as the merge works on them: the covariance (not rotation + scale — a merged splat has only that), full-precision
 /// colour and SH.
 #[derive(Default)]
-struct Set { p: Vec<[f32; 3]>, cov: Vec<[f32; 6]>, a: Vec<f32>, c: Vec<[f32; 3]>, sh: Vec<f32> }
+struct Set { p: Vec<[f32; 3]>, cov: Vec<[f32; 6]>, a: Vec<f32>, c: Vec<[f32; 3]>, sh: Vec<f32>, n: Vec<[f32; 3]> }
 impl Set {
     fn len(&self) -> usize { self.p.len() }
     fn of(s: &Splats, idx: &[u32], shn: usize) -> Set {
@@ -49,11 +49,12 @@ impl Set {
         for &i in idx {
             let i = i as usize;
             o.p.push(s.pos[i]); o.cov.push(covariance(s.rot[i], s.scale[i])); o.a.push(s.opacity[i]); o.c.push(s.color[i]);
+            o.n.push(crate::splat::splat_normal(s.rot[i], s.scale[i]));
             o.sh.extend_from_slice(&s.sh[i * shn..(i + 1) * shn]);
         }
         o
     }
-    fn append(&mut self, o: Set) { self.p.extend(o.p); self.cov.extend(o.cov); self.a.extend(o.a); self.c.extend(o.c); self.sh.extend(o.sh); }
+    fn append(&mut self, o: Set) { self.p.extend(o.p); self.cov.extend(o.cov); self.a.extend(o.a); self.c.extend(o.c); self.sh.extend(o.sh); self.n.extend(o.n); }
     /// The GPU form (splat.rs `pack`'s layout and rounding) and the cache's u8 SH.
     fn pack(&self) -> (Vec<u8>, Vec<u8>) {
         let mut g = Vec::with_capacity(self.len() * SPLAT_BYTES as usize);
@@ -63,7 +64,8 @@ impl Set {
             let rgba = u32::from_le_bytes([q(self.c[i][0]), q(self.c[i][1]), q(self.c[i][2]), q(self.a[i])]);
             for v in [p[0], p[1], p[2], self.a[i], c[0], c[1], c[2], c[3], c[4], c[5]] { g.extend_from_slice(&v.to_le_bytes()); }
             g.extend_from_slice(&rgba.to_le_bytes());
-            g.extend_from_slice(&0u32.to_le_bytes());
+            // G4-1: the normal (a leaf's shortest axis; a merged splat's covariance's — merge_group).
+            g.extend_from_slice(&crate::splat::oct_normal(self.n[i]).to_le_bytes());
         }
         (g, self.sh.iter().map(|&x| (x * 128.0 + 128.0).round().clamp(0.0, 255.0) as u8).collect())
     }
@@ -149,6 +151,7 @@ fn merge_group(s: &Set, idx: &[u32], shn: usize, out: &mut Set) {
     if idx.len() == 1 {
         let i = idx[0] as usize;
         out.p.push(s.p[i]); out.cov.push(s.cov[i]); out.a.push(s.a[i]); out.c.push(s.c[i]); out.sh.extend_from_slice(&s.sh[i * shn..(i + 1) * shn]);
+        out.n.push(s.n[i]);
         return;
     }
     let ar: Vec<f64> = idx.iter().map(|&i| area(&s.cov[i as usize])).collect();
@@ -174,7 +177,65 @@ fn merge_group(s: &Set, idx: &[u32], shn: usize, out: &mut Set) {
     let cover: f64 = idx.iter().zip(&ar).map(|(&i, &a)| s.a[i as usize] as f64 * a).sum();
     let alpha = if am > 1e-30 { (cover / am).min(1.0) } else { idx.iter().map(|&i| s.a[i as usize] as f64).fold(0.0, f64::max) };
     out.p.push(mu.map(|v| v as f32)); out.cov.push(cov); out.a.push(alpha as f32);
+    // The members' normals averaged (each turned to agree with the first; a normal's sign is free) — they carry the
+    // neighbourhood's surface (pca_normals); a merged blob's own smallest axis would not.
+    let n0 = s.n[idx[0] as usize];
+    let mut nn = [0f64; 3];
+    for (j, &i) in idx.iter().enumerate() { let v = s.n[i as usize]; let sg = if v[0] * n0[0] + v[1] * n0[1] + v[2] * n0[2] < 0.0 { -1.0 } else { 1.0 }; for k in 0..3 { nn[k] += w[j] * sg * v[k] as f64; } }
+    let l = (nn[0] * nn[0] + nn[1] * nn[1] + nn[2] * nn[2]).sqrt();
+    out.n.push(if l > 1e-12 { nn.map(|v| (v / l) as f32) } else { crate::splat::cov_normal(&cov) });
     out.c.push(col.map(|v| (v / tw) as f32)); out.sh.extend(sh.iter().map(|v| (v / tw) as f32));
+}
+
+/// G4-1: SURFACE NORMALS from the neighbourhood. A trained capture's splats are often round blobs or needles, whose
+/// "shortest axis" is arbitrary (seen on the owner's truck: most of the ground faced the camera). Each splat's normal is
+/// the smallest principal axis of its neighbours' centres (within 4 of its own largest σ, the leaf's median, on a hash
+/// grid; up to 64, opacity-weighted) when they lie roughly on a surface (smallest variance < ½ the middle one); else its
+/// own shortest axis is kept. Within the leaf only (a leaf is a spatially coherent group: its border splats see fewer).
+/// (Counts, for the build's report: splats given their neighbourhood's normal, too few neighbours, not a surface.)
+pub static PCA_STATS: [std::sync::atomic::AtomicU64; 3] = [std::sync::atomic::AtomicU64::new(0), std::sync::atomic::AtomicU64::new(0), std::sync::atomic::AtomicU64::new(0)];
+fn pca_normals(set: &mut Set) {
+    let n = set.len();
+    if n < 8 { return; }
+    let bump = |k: usize| PCA_STATS[k].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let mut rs: Vec<f32> = set.cov.iter().map(|c| 4.0 * c[0].max(c[3]).max(c[5]).sqrt()).collect();
+    let mid = rs.len() / 2;
+    let h = (*rs.select_nth_unstable_by(mid, |a, b| a.total_cmp(b)).1).max(1e-5);
+    let key = |p: &[f32; 3]| -> (i32, i32, i32) { ((p[0] / h).floor() as i32, (p[1] / h).floor() as i32, (p[2] / h).floor() as i32) };
+    let mut grid: std::collections::HashMap<(i32, i32, i32), Vec<u32>> = std::collections::HashMap::with_capacity(n);
+    for (i, p) in set.p.iter().enumerate() { grid.entry(key(p)).or_default().push(i as u32); }
+    let h2 = h * h;
+    for i in 0..n {
+        let p = set.p[i];
+        let (cx, cy, cz) = key(&p);
+        let (mut w, mut m, mut c) = (0f64, [0f64; 3], [0f64; 6]);
+        let mut k = 0;
+        'cells: for dx in -1..=1 { for dy in -1..=1 { for dz in -1..=1 {
+            let Some(v) = grid.get(&(cx + dx, cy + dy, cz + dz)) else { continue };
+            for &j in v {
+                let q = set.p[j as usize];
+                let d2 = (q[0] - p[0]).powi(2) + (q[1] - p[1]).powi(2) + (q[2] - p[2]).powi(2);
+                if d2 > h2 { continue; }
+                let a = set.a[j as usize].max(0.05) as f64;
+                let q = q.map(|x| x as f64);
+                w += a;
+                for t in 0..3 { m[t] += a * q[t]; }
+                let o = [q[0] * q[0], q[0] * q[1], q[0] * q[2], q[1] * q[1], q[1] * q[2], q[2] * q[2]];
+                for t in 0..6 { c[t] += a * o[t]; }
+                k += 1;
+                if k >= 64 { break 'cells; }
+            }
+        } } }
+        if k < 6 { bump(1); continue; }
+        let mu = m.map(|x| x / w);
+        let cov = [c[0] / w - mu[0] * mu[0], c[1] / w - mu[0] * mu[1], c[2] / w - mu[0] * mu[2], c[3] / w - mu[1] * mu[1], c[4] / w - mu[1] * mu[2], c[5] / w - mu[2] * mu[2]].map(|x| x as f32);
+        let (nrm, l) = crate::splat::cov_eigen(&cov);
+        // The NEIGHBOURHOOD decides wherever it looks like a surface (smallest variance under half the middle one): a
+        // trained splat is often a thin disc facing the cameras that shot it, not lying on the surface — its own flatness
+        // says nothing about the surface's way (measured on the owner's truck: 82 % of splats flatter than their
+        // neighbourhood, and the scan's normals faced the camera).
+        if l[0] < 0.5 * l[1] { set.n[i] = nrm; bump(0); } else { bump(2); }
+    }
 }
 
 /// A built node before ordering: its packed splats, bounds, error, children.
@@ -183,7 +244,8 @@ struct Built { gpu: Vec<u8>, sh: Vec<u8>, lo: [f32; 3], hi: [f32; 3], size: f32,
 fn build_part(s: &Splats, part: Part, shn: usize) -> (Built, Set) {
     match part {
         Part::Leaf(idx) => {
-            let set = Set::of(s, &idx, shn);
+            let mut set = Set::of(s, &idx, shn);
+            pca_normals(&mut set);
             let (lo, hi) = bounds(&set.p, 0..set.len());
             let (gpu, sh) = set.pack();
             (Built { gpu, sh, lo, hi, size: 0.0, kids: Vec::new() }, set)
@@ -391,7 +453,7 @@ mod tests {
         // opaque (they covered it); the same four at 10 % opacity: faint.
         let mut s = Set::default();
         for (x, y) in [(-0.005f32, -0.005f32), (0.005, -0.005), (-0.005, 0.005), (0.005, 0.005)] {
-            s.p.push([x, y, 0.0]); s.cov.push(covariance([1.0, 0.0, 0.0, 0.0], [0.005, 0.005, 1e-4])); s.a.push(1.0); s.c.push([0.2, 0.4, 0.6]);
+            s.p.push([x, y, 0.0]); s.cov.push(covariance([1.0, 0.0, 0.0, 0.0], [0.005, 0.005, 1e-4])); s.a.push(1.0); s.c.push([0.2, 0.4, 0.6]); s.n.push([0.0, 0.0, 1.0]);
         }
         let mut out = Set::default();
         merge_group(&s, &[0, 1, 2, 3], 0, &mut out);
@@ -500,6 +562,57 @@ mod tests {
         let all = cut_resident(&l.nodes, &v, 400_000, 0.5, |_| true, &mut w2, &mut t2);
         assert_eq!(all, cut(&l.nodes, &v, 400_000, 0.5));
         assert!(w2.is_empty() && t2.contains(&0));
+    }
+
+    #[test]
+    fn a_splats_normal_is_its_shortest_axis_and_survives_the_merge() {
+        use crate::splat::{cov_normal, oct_decode, oct_normal, splat_normal};
+        // A disc thin along Y, turned 30° about X: its normal is the turned Y.
+        let (h, a) = (15f32.to_radians().cos(), 15f32.to_radians().sin());
+        let q = [h, a, 0.0, 0.0];
+        let n = splat_normal(q, [0.1, 0.001, 0.1]);
+        let want = [0.0, 30f32.to_radians().cos(), 30f32.to_radians().sin()];
+        assert!((n[0] * want[0] + n[1] * want[1] + n[2] * want[2]).abs() > 0.9999, "{n:?}");
+        // The covariance's smallest axis is the same direction.
+        let m = cov_normal(&covariance(q, [0.1, 0.001, 0.1]));
+        assert!((m[0] * want[0] + m[1] * want[1] + m[2] * want[2]).abs() > 0.9999, "{m:?}");
+        // Octahedral round trip, every octant.
+        for v in [[0.3f32, -0.5, 0.8], [-0.7, 0.1, -0.7], [0.0, 0.0, -1.0], [1.0, 0.0, 0.0]] {
+            let l = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
+            let u = v.map(|x| x / l);
+            let r = oct_decode(oct_normal(u));
+            assert!(u.iter().zip(r).map(|(a, b)| a * b).sum::<f32>() > 0.99999, "{u:?} → {r:?}");
+        }
+        // Four coplanar discs on the floor merge to a disc whose normal is still up.
+        let mut st = Set::default();
+        for (x, z) in [(-0.01f32, -0.01f32), (0.01, -0.01), (-0.01, 0.01), (0.01, 0.01)] {
+            st.p.push([x, 0.0, z]); st.cov.push(covariance([1.0, 0.0, 0.0, 0.0], [0.01, 0.0005, 0.01])); st.a.push(1.0); st.c.push([0.5; 3]); st.n.push([0.0, 1.0, 0.0]);
+        }
+        let mut out = Set::default();
+        merge_group(&st, &[0, 1, 2, 3], 0, &mut out);
+        assert!(out.n[0][1].abs() > 0.999, "{:?}", out.n[0]);
+    }
+
+    #[test]
+    fn round_blobs_on_a_floor_get_the_floors_normal() {
+        // Round splats (no shortest axis to speak of) scattered on a tilted plane: each normal is the plane's, from its
+        // neighbours (pca_normals) — not the arbitrary axis of the blob.
+        let t = 20f32.to_radians();
+        let up = [0.0, t.cos(), t.sin()];
+        let mut st = Set::default();
+        let mut r = 12345u32;
+        let mut rnd = || { r = r.wrapping_mul(1664525).wrapping_add(1013904223); (r >> 8) as f32 / (1u32 << 24) as f32 };
+        for _ in 0..4000 {
+            let (u, v) = (rnd() * 2.0 - 1.0, rnd() * 2.0 - 1.0);
+            let p = [u, v * t.sin() * -1.0 + 0.0, v * t.cos()];
+            let p = [p[0], -v * t.sin() + 0.002 * (rnd() - 0.5), v * t.cos()];
+            st.p.push([p[0], p[1] * 1.0, p[2]]);
+            st.cov.push(covariance([1.0, 0.0, 0.0, 0.0], [0.02, 0.019, 0.021])); st.a.push(0.9); st.c.push([0.5; 3]); st.n.push([1.0, 0.0, 0.0]);
+        }
+        // (the plane: points (u, −v sin t, v cos t) — its normal is (0, cos t, sin t))
+        pca_normals(&mut st);
+        let good = st.n.iter().filter(|n| (n[0] * up[0] + n[1] * up[1] + n[2] * up[2]).abs() > 0.98).count();
+        assert!(good > 3800, "{good} of 4000 face the plane's normal");
     }
 
     #[test]

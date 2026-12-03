@@ -805,7 +805,10 @@ pub fn write_cache(out: &Path, s: &Splats, extra: serde_json::Value) -> Result<s
     }
     let (mut lo, mut hi) = ([f32::MAX; 3], [f32::MIN; 3]);
     for p in &s.pos { for k in 0..3 { lo[k] = lo[k].min(p[k]); hi[k] = hi[k].max(p[k]); } }
-    let mut meta = serde_json::json!({ "count": n, "shDegree": s.sh_degree, "shDim": dim, "bbox": [lo, hi], "preview": m, "lod": lod });
+    // G4-1: the albedo scale (splat.rs albedo_k) — how bright the capture's light made its white-ish surfaces.
+    let ak = crate::splat::albedo_k(s.color.iter().copied().zip(s.opacity.iter().copied()));
+    let ps = crate::splatlod::PCA_STATS.each_ref().map(|a| a.swap(0, std::sync::atomic::Ordering::Relaxed));
+    let mut meta = serde_json::json!({ "count": n, "shDegree": s.sh_degree, "shDim": dim, "bbox": [lo, hi], "preview": m, "lod": lod, "albedoK": ak, "normals": { "surface": ps[0], "fewNeighbours": ps[1], "notASurface": ps[2] } });
     if let (Some(o), Some(e)) = (meta.as_object_mut(), extra.as_object()) { for (k, v) in e { o.insert(k.clone(), v.clone()); } }
     // Offsets are relative to the body (after the padded JSON), so the JSON's own length does not move them.
     meta["sections"] = serde_json::json!({ "gpu": [0, gpu.len()], "sh": [gpu.len(), sh.len()], "preview": [gpu.len() + sh.len(), prev.len()] });
@@ -1253,7 +1256,9 @@ mod tests {
         let m = write_cache(&p, &s, serde_json::json!({ "format": "test" })).unwrap();
         let (meta, body) = read_cache(&p).unwrap();
         assert_eq!(meta["count"], 1000); assert_eq!(meta["shDegree"], 2); assert_eq!(meta["format"], "test"); assert_eq!(m["count"], meta["count"]);
-        assert_eq!(section(&meta, &body, "gpu").unwrap(), &pack(&s)[..]);
+        // (Every byte but each splat's last word — G4-1: its normal, from its neighbours in the cache, its own axis in pack.)
+        let strip = |b: &[u8]| -> Vec<u8> { b.chunks_exact(48).flat_map(|c| c[..44].to_vec()).collect() };
+        assert_eq!(strip(section(&meta, &body, "gpu").unwrap()), strip(&pack(&s)));
         assert_eq!(section(&meta, &body, "sh").unwrap().len(), 1000 * 8 * 3);
         assert_eq!(section(&meta, &body, "preview").unwrap().len(), 1000 * 16);
         let _ = std::fs::remove_file(&p);

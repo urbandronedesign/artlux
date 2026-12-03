@@ -892,6 +892,8 @@ export type SplatPrepared =
   | { ok: true; cache: string; count: number; shDegree: number; bbox: [number[], number[]]; preview: number; format: string; built: boolean }
   | { ok: false; error: string };
 
+/** G4-1: a scan's look when its fields are absent — relit, at the captured light (house 1), the albedo as estimated. */
+export const SPLAT_LOOK_DEFAULTS = { look: 'relit' as 'captured' | 'relit', house: 1, exposure: 1 } as const;
 export interface SceneModel {
   id: string;
   name: string;
@@ -901,7 +903,10 @@ export interface SceneModel {
   kind?: 'mesh' | 'plane' | 'splat';  // default 'mesh' (back-compat)
   // G1-3: a splat capture's own settings. `crop`: a box in the capture's OWN coordinates (before the model transform) —
   // splats outside are not drawn (a scan's floaters and sky); `on` false keeps the box without applying it.
-  splat?: { crop?: { on: boolean; min: [number, number, number]; max: [number, number, number] } };
+  // G4-1: its LOOK (the engine's Rendered look): 'captured' — the photo as scanned, unlit; 'relit' — the scan lit by the
+  // rig too: captured × `house` (the venue's own light, 0 = blackout … 1 = as captured) + albedo × our lights, the
+  // albedo estimated from the capture × `exposure`. Absent = SPLAT_LOOK_DEFAULTS.
+  splat?: { crop?: { on: boolean; min: [number, number, number]; max: [number, number, number] }; look?: 'captured' | 'relit'; house?: number; exposure?: number };
   path: string;                       // GLB/glTF file path (mesh), the capture (splat); '' for planes
   layerId?: string;                   // plane: which timeline track to show
   // Texture this model with a SURFACE's live picture instead of a timeline layer — whatever that

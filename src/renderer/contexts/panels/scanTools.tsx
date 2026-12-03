@@ -12,7 +12,7 @@
 // is the answer, not a selection. The tools work on the EDITOR's 3D view (its preview points, its clicks): in a panel
 // moved to its own window the card says so rather than waiting for a click that window cannot see.
 import React, { useEffect, useState, useSyncExternalStore } from 'react';
-import { modelScaleXYZ, isMeshModel, type SceneModel, type SplatPrepared } from '../../../../shared/protocol';
+import { modelScaleXYZ, isMeshModel, SPLAT_LOOK_DEFAULTS, type SceneModel, type SplatPrepared } from '../../../../shared/protocol';
 import { useEditorActions, useEditorPick } from '../../state/EditorStore';
 import { VectorField } from '../../components/ui/VectorField';
 import { pointPick, splatPreviews, pickMarks, type Picked } from '../../services/pointPick';
@@ -61,6 +61,14 @@ export const ScanTools: React.FC<{ model: SceneModel }> = ({ model: m }) => {
     if (record) a.recordHistory();
     a.updateModel(m.id, { splat: { ...m.splat, crop: c } });
   };
+  // G4-1: the scan's look — each change one undo step (a slider records once, on release).
+  const setLook = (p: Partial<NonNullable<SceneModel['splat']>>, record = true) => {
+    if (record) a.recordHistory();
+    a.updateModel(m.id, { splat: { ...m.splat, ...p } });
+  };
+  const look = m.splat?.look ?? SPLAT_LOOK_DEFAULTS.look;
+  const house = m.splat?.house ?? SPLAT_LOOK_DEFAULTS.house;
+  const exposure = m.splat?.exposure ?? SPLAT_LOOK_DEFAULTS.exposure;
   const fitCrop = () => {
     const p = pts();
     if (!p) { loading(); return; }
@@ -183,6 +191,32 @@ export const ScanTools: React.FC<{ model: SceneModel }> = ({ model: m }) => {
             onChange: (v: number) => setCrop({ ...crop, min: crop.min.map((x, j) => (j === i ? v : x)) as V3 }) }))} />
           <VectorField label="Box max" unit="m" step={0.1} commit="blur" axes={(['X', 'Y', 'Z'] as const).map((k, i) => ({ key: k, value: crop.max[i],
             onChange: (v: number) => setCrop({ ...crop, max: crop.max.map((x, j) => (j === i ? v : x)) as V3 }) }))} />
+        </>
+      )}
+      {/* G4-1: how the scan looks in the engine window's Rendered look — as captured, or lit by the rig. */}
+      <div className={head}>Light</div>
+      <div className="flex items-center gap-1.5 text-fg-2" title="Captured: the scan exactly as photographed. Lit by the rig: your heads and screens light it too, over as much of its own light as House keeps">
+        <span className="w-16">Look</span>
+        <select value={look} onChange={(e) => setLook({ look: e.target.value as 'captured' | 'relit' })}
+          className="flex-1 bg-surface-0 border border-line-1 rounded px-1.5 py-0.5 text-fg-1 text-micro focus:border-accent focus:outline-none">
+          <option value="relit">Lit by the rig</option>
+          <option value="captured">As captured</option>
+        </select>
+      </div>
+      {look === 'relit' && (
+        <>
+          <label className="flex items-center gap-1.5 text-fg-2" title="How much of the light the scan was captured in it keeps: 1 = as captured, 0 = blackout (only your rig lights it)">
+            <span className="w-16">House</span>
+            <input type="range" min={0} max={1} step={0.01} value={house} className="flex-1"
+              onPointerDown={() => a.recordHistory()} onChange={(e) => setLook({ house: +e.target.value }, false)} />
+            <span className="w-8 text-right num">{Math.round(house * 100)}%</span>
+          </label>
+          <label className="flex items-center gap-1.5 text-fg-2" title="How strongly your rig lights the scan's surfaces: raise it if lit parts look too dark, lower it if they glare">
+            <span className="w-16">Exposure</span>
+            <input type="range" min={0.1} max={4} step={0.05} value={exposure} className="flex-1"
+              onPointerDown={() => a.recordHistory()} onChange={(e) => setLook({ exposure: +e.target.value }, false)} />
+            <span className="w-8 text-right num">{exposure.toFixed(2)}</span>
+          </label>
         </>
       )}
       {msg && <div className="text-fg-2">{msg}</div>}

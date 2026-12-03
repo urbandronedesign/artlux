@@ -529,6 +529,33 @@ usable feature: a real venue, any size, as captured, with our beams and haze in 
 >   **Next: G4** (relight). Leftovers: re-run cropdrag / pickfloor on a quiet box; "Not the floor? Try another"; a crop
 >   sphere; Z-up detection at import; the pool's page fill (a small node still takes a whole page — pack several).
 
+> ✅ **G4-1 done (2026-12-03) — a scan lit by the rig.** The Scan card's **Light**: *Look* (Lit by the rig — the default —
+> / As captured), *House* (0–100 %), *Exposure* (`SceneModel.splat.look / house / exposure`, sent with the crop). In
+> Rendered a relit scan is drawn into two more targets — the ALBEDO (the base colour, no SH, ÷ the capture's albedo scale
+> × exposure; `albedo_k` = the 90th percentile of the opaque splats' linear luminance read as albedo 0.8, in the cache
+> meta) and the NORMAL (n/2 + 1/2, house in its alpha) — 8-bit, premultiplied; where it covers half a pixel the
+> consolidation writes GB1 the normal (w = 2 + roughness 0.8: the scan marker; `select(g1.w, g1.w − 2, g1.w > 1.5)` in the
+> lighting and the path tracer), and `fs_consolidate_relit` (a pass of its own, discarding captured pixels) GB0 the
+> albedo, GB2 captured × house as EMISSION with house/2 as the occlusion term, GB3 zero. **The lighting pass moved after
+> the splats** — it lights the scan as any surface: every head, gobo, projector, screen, the HDRI, and the traced
+> shadows of meshes and housings (a wash's own housing shadowed the truck's door). The layer is not laid over those
+> pixels again. Normals: the GPU form's last word (octahedral 16+16), from the NEIGHBOURHOOD at cache build where it is a
+> surface (smallest variance < ½ the middle one; 4 σ, ≤ 64, per leaf) — a trained splat is often a disc facing the
+> cameras that shot it (the owner's truck: 82 % of splats flatter than their neighbourhood, and with their own axes the
+> scan's normals faced the camera); merged splats average their members'. Cache `alsplat3`. **Found on the way:** (1) the
+> room fill lit the albedo ON TOP of a capture that already holds its room's light — at house 1 the test floor came out
+> +75 %; now the fill lights a scan × (1 − house) (house 1 = 201/78/64 vs captured 200/77/64); house 0 keeps the fill, so
+> a true blackout is Room fill 0 (said in the guide). (2) Four targets cost 3.5 ms at 4K on the atelier whether or not a
+> scan was relit (fill-bound): no relit scan → the two G2 targets; relit ones 8-bit. **Cost** (4K, Auto, the 8.6M
+> atelier): as captured 10.2 ms (= G3), relit **12.4 ms**. Proof: test:engine-splats `relit0` (house 0, Room fill 0: a
+> wash's pool 245 on the scanned floor, the floor beside it 33, the wall 47/0/1), `relit1` (house 1: the wall as captured,
+> the pool on top), `captured` (the rig does not touch it) — relit0 FAILS with SPLAT_TEST_NO_RELIT=1; the whole suite;
+> cargo test (normals: a disc's axis, the covariance's, octahedral round trip, merged floor discs stay up, round blobs on
+> a tilted plane take its normal); `ARTLUX_VIEW3D_SPLAT_NORMALS=1` shows the normals the lighting gets;
+> `SPLAT_TEST_TRUCK=<capture>` renders a real one relit for looking. Guide ch. 9 "Your rig lights it".
+> **Next: G4-2** — the fringe (soft edges and wisps lit too, not just ≥ half-covered pixels), per-model roughness, and a
+> look at the owner's atelier under a rig.
+
 ## 6. Later, separate decisions
 
 - **Network streaming:** the cache's chunks fetched by HTTP range from a URL (Spark `.rad`, Streamed SOG, 3D Tiles

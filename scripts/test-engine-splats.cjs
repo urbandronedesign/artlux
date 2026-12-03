@@ -288,13 +288,23 @@ const VARIANTS = {
   // well past 250k) and at the setting's least, 0.25 M (its cut held under it, the wall still drawn).
   lodbig: { splat: false, big: true, scan: { position: at([0, 0, 0]) }, env: { ARTLUX_ENGINE_STATS: '1' }, stats: true, pts: { wall: [-1.0, 1.4, -2] } },
   lodsetting: { splat: false, big: true, scan: { position: at([0, 0, 0]) }, render: { splatBudget: 0.25 }, env: { ARTLUX_ENGINE_STATS: '1' }, stats: true, pts: { wall: [-1.0, 1.4, -2] } },
+  // G4-1: the scan RELIT — at house 0 with the Room fill at 0 (a true blackout) a wash 1.5 m over the floor lights a pool
+  // there; the floor away from it and the wall are dark. `relit1`: house 1 — the wall as captured. With
+  // SPLAT_TEST_NO_RELIT=1 (ARTLUX_VIEW3D_SPLAT_RELIT=0, every scan as captured) the blackout checks FAIL.
+  relit0: { splat: false, scan: { position: at([0, 0, 0]) }, look: { look: 'relit', house: 0 }, render: { envIntensity: 0 }, par: [0.9, 1.5, -0.5], pts: { wall: [-1.0, 1.4, -2], pool: [0.9, 0, -0.5], away: [-1.0, 0, -0.5] } },
+  relit1: { splat: false, scan: { position: at([0, 0, 0]) }, look: { look: 'relit', house: 1 }, par: [0.9, 1.5, -0.5], pts: { wall: [-1.0, 1.4, -2], pool: [0.9, 0, -0.5], away: [-1.0, 0, -0.5] } },
+  captured: { splat: false, scan: { position: at([0, 0, 0]) }, look: { look: 'captured' }, par: [0.9, 1.5, -0.5], pts: { wall: [-1.0, 1.4, -2], pool: [0.9, 0, -0.5], away: [-1.0, 0, -0.5] } },
+  // G4-1, for LOOKING (only with SPLAT_TEST_TRUCK=<a real capture>): that capture relit at house 0.15 by two washes, its
+  // frame kept (sp-truck.png in the work folder) — no checks.
+  ...(process.env.SPLAT_TEST_TRUCK ? { truck: { splat: false, scanPath: process.env.SPLAT_TEST_TRUCK, scan: { position: at([0, 0, 0]) }, look: { look: 'relit', house: +(process.env.SPLAT_TEST_HOUSE ?? 0.15) },
+    pars: process.env.SPLAT_TEST_PARS ? JSON.parse(process.env.SPLAT_TEST_PARS) : [[-1, 3, 1], [2.5, 3, -1.5]], dimmer: +(process.env.SPLAT_TEST_DIMMER ?? 1), cam: { eye: [5, 1.2, 7], target: [0, -0.4, 0] }, noCamCheck: true, pts: {} } } : {}),
   pickfloor: { splat: false, scan: { position: at([0, 0, 0]), rotation: { x: 20, y: 0, z: 0 } }, pickFloor: [[-0.8, 0, -0.4], [0.9, 0, -0.6], [0.1, 0, -1.6]], pts: { wall: [-1.0, 1.4, -2], foot: [-1.0, 0.4, -2], above: [-1.0, 2.2, -2] } },
 };
 for (const v of Object.values(VARIANTS)) v.models = () => {
   const f = path.join(WORK, 'box-blue.gltf'); const [m, u] = unlit([0.05, 0.1, 0.8]); meshGltf(f, box([0.6, 0.6, 0.1]), m, u);
   return [{ id: 'box', name: 'Box', kind: 'mesh', path: f, position: at([0.6, 1, -1]), rotation: R0, scale: 1, visible: true },
-    ...(v.scan ? [{ id: 'scan', name: 'Scan', kind: 'splat', path: v.shScan ? SPLATS_SH : v.big ? SPLATS_BIG : SPLATS, origin: 'file', position: v.scan.position, rotation: v.scan.rotation ?? R0, scale: 1, visible: true,
-      ...(v.scan.crop ? { splat: { crop: v.scan.crop } } : {}) }] : [])];
+    ...(v.scan ? [{ id: 'scan', name: 'Scan', kind: 'splat', path: v.scanPath ?? (v.shScan ? SPLATS_SH : v.big ? SPLATS_BIG : SPLATS), origin: 'file', position: v.scan.position, rotation: v.scan.rotation ?? R0, scale: 1, visible: true,
+      ...(v.scan.crop || v.look ? { splat: { ...(v.scan.crop ? { crop: v.scan.crop } : {}), ...(v.look ?? {}) } } : {}) }] : [])];
 };
 
 async function run(tag) {
@@ -314,6 +324,13 @@ async function run(tag) {
         layout3D: { type: 'line', ledSpacing: 0.6 / 59, matrixRows: 8, matrixCols: 8, serpentine: true, arcRadius: 1, arcAngle: 90 },
         position3D: { x, y, z }, rotation3D: { pitch: 0, yaw: 0, roll: 0 } })) };
   }
+  // G4-1: a WASH (a flat par, as test-engine-bounce's) straight down from `v.par`, full white.
+  for (const [n, par] of (v.pars ?? (v.par ? [v.par] : [])).entries()) {
+    leds = { ...leds, fixtures: [...leds.fixtures, { id: `fx_w${n}`, name: `Wash ${n + 1}`, x: 0, y: 0, width: 0.02, height: 0.02, rotation: 0, universe: 9, ledCount: 1, reverse: false, colorData: [],
+      profileId: 'american-dj/flat-par-qa12', profileMode: '5ch', dmx: { dimmer: v.dimmer ?? 1, red: 1, green: 1, blue: 1, amber: 0 },
+      position3D: at(par.slice(0, 3)), rotation3D: { pitch: par[3] ?? -90, yaw: par[4] ?? 0, roll: 0 }, controllerId: 'ctlL', startAddress: 1 + 6 * n }],
+      controllers: n ? leds.controllers : [...leds.controllers, { id: 'ctlL', name: 'Lighting interface', protocol: 'artnet', ip: '127.0.0.1', broadcast: false, startUniverse: 9, drives: 'light' }] };
+  }
   fs.writeFileSync(file, JSON.stringify({
     version: '1.2', timestamp: '2026-01-01T00:00:00.000Z', ...leds,
     globalBrightness: 1, groups: [], scenes: [], cueBanks: [],
@@ -328,7 +345,7 @@ async function run(tag) {
   for (const k of Object.keys(env)) if (k.startsWith('ARTLUX_VIEW3D_')) delete env[k];
   delete env.ELECTRON_RUN_AS_NODE;
   // (SPLAT_TEST_NO_DEPTH=1: the scan writes no depth — the leds variant's hidden tape must then FAIL: the check's own proof.)
-  Object.assign(env, { ...(process.env.SPLAT_TEST_DEBUG ? { ARTLUX_VIEW3D_HANDLE_TRACE: '1' } : {}), ...(process.env.SPLAT_TEST_NO_DEPTH ? { ARTLUX_VIEW3D_SPLAT_DEPTH: '0' } : {}), ...(process.env.SPLAT_TEST_NO_SH ? { ARTLUX_VIEW3D_SPLAT_SH: '0' } : {}), ARTLUX_CDP_PORT: CDP_PORT, ARTLUX_VIEW3D_DLSS: 'dlaa', ARTLUX_VIEW3D_BEAMS: '0', ARTLUX_VIEW3D_BLOOM: '0', ARTLUX_NVWARP_PRETEND: '1' }, v.splat ? { ARTLUX_VIEW3D_SPLAT: SPLATS } : {}, v.env ?? {});
+  Object.assign(env, { ...(process.env.SPLAT_TEST_DEBUG ? { ARTLUX_VIEW3D_HANDLE_TRACE: '1' } : {}), ...(process.env.SPLAT_TEST_NO_DEPTH ? { ARTLUX_VIEW3D_SPLAT_DEPTH: '0' } : {}), ...(process.env.SPLAT_TEST_NO_SH ? { ARTLUX_VIEW3D_SPLAT_SH: '0' } : {}), ...(process.env.SPLAT_TEST_NO_RELIT ? { ARTLUX_VIEW3D_SPLAT_RELIT: '0' } : {}), ...(process.env.SPLAT_TEST_NORMALS ? { ARTLUX_VIEW3D_SPLAT_NORMALS: '1' } : {}), ARTLUX_CDP_PORT: CDP_PORT, ARTLUX_VIEW3D_DLSS: 'dlaa', ARTLUX_VIEW3D_BEAMS: '0', ARTLUX_VIEW3D_BLOOM: '0', ARTLUX_NVWARP_PRETEND: '1' }, v.splat ? { ARTLUX_VIEW3D_SPLAT: SPLATS } : {}, v.env ?? {});
   // `--packaged` may name Electron itself (node_modules/electron/dist/electron.exe): the app is then run from this tree's
   // build (out/, the engine from engine/target/release) — a test that leaves an installed ArtLux Dev alone while it runs.
   const asElectron = /electron\.exe$/i.test(EXE);
@@ -450,7 +467,7 @@ ${r}`);
       // (Four views: the Perspective pane, top right, is the one the camera and the points are checked in.)
       const now = v.quad ? quarter(full, 1, 0) : full;
       if (v.quad) out = { frontRed: redShare(quarter(full, 0, 1)) };
-      const level = Math.abs(horizon(now) - now.height / 2) <= 12;
+      const level = v.noCamCheck || Math.abs(horizon(now) - now.height / 2) <= 12;
       if (!level) { await cam(); img = null; await sleep(2000); continue; }
       if (img && diff(img, now) < 1.0) { img = now; break; }
       img = now;
@@ -546,6 +563,14 @@ const dom = (c) => { const m = Math.max(...c); if (m < 40) return 'dark'; if (m 
     note(lc.cut > 0 && lc.cut <= 16384 && !!lc.tree && lc.cut < lc.tree.leaves, 'at a one-node budget the cut is the merged root, fewer than the leaves', `cut ${lc.cut}${lc.tree ? ` of ${lc.tree.leaves}` : ''}`);
     note(dom(lc.wall) === 'red' && dom(lc.above) !== 'red', 'merged, the wall is still a red wall where it was', `wall ${fmt(lc.wall)}, above ${fmt(lc.above)}`);
   }
+  const r0 = r.relit0, r1 = r.relit1, cp = r.captured;
+  const lum = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+  if (cp) note(dom(cp.wall) === 'red' && Math.abs(lum(cp.pool) - lum(cp.away)) < 25, 'AS CAPTURED the rig does not light the scan (the pool reads as the floor away from it)', `wall ${fmt(cp.wall)}, pool ${fmt(cp.pool)}, away ${fmt(cp.away)}`);
+  if (r0) {
+    note(lum(r0.pool) > lum(r0.away) + 60, 'RELIT at house 0 the wash lights a pool on the scanned floor', `pool ${fmt(r0.pool)}, away ${fmt(r0.away)}`);
+    note(Math.max(...r0.away) < 60 && Math.max(...r0.wall) < 70, 'RELIT at house 0 the scan away from the light is dark (blackout)', `wall ${fmt(r0.wall)}, away ${fmt(r0.away)}`);
+  }
+  if (r1 && cp) note(dom(r1.wall) === 'red' && Math.abs(lum(r1.wall) - lum(cp.wall)) < 20 && lum(r1.pool) > lum(r1.away) + 30, 'RELIT at house 1 the wall is as captured, the pool lit on top', `wall ${fmt(r1.wall)} vs ${fmt(cp.wall)}, pool ${fmt(r1.pool)}, away ${fmt(r1.away)}`);
   const lb = r.lodbig, ls = r.lodsetting;
   if (lb) note(lb.cut > 250000 && dom(lb.wall) === 'red', 'the big scan at the default budget: its cut past 250k, the wall drawn', `cut ${lb.cut}${lb.tree ? ` of ${lb.tree.leaves}` : ''}, wall ${fmt(lb.wall)}`);
   if (ls) note(ls.cut > 0 && ls.cut <= 250000 && dom(ls.wall) === 'red', 'the PROJECT’s Splat budget (0.25 M) holds the cut under 250k, the wall still drawn', `cut ${ls.cut}, wall ${fmt(ls.wall)}`);

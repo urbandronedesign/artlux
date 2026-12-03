@@ -122,7 +122,7 @@ function buildScene(scene: THREE.Scene, fixtures: Fixture[], beams: EngineBeams)
     // splats; the editor shows their point preview). Absent until main has made the cache.
     if (typeof o.userData.engineSplat === 'string' && o.userData.engineSplat) {
       models.push({ id: o.userData.modelId, kind: 'splat', path: o.userData.engineSplat, matrix: o.matrixWorld.elements.map(r4),
-        ...(o.userData.engineSplatCrop ? { crop: o.userData.engineSplatCrop } : {}) });
+        ...(o.userData.engineSplatCrop ? { crop: o.userData.engineSplatCrop } : {}), ...(o.userData.engineSplatLook ?? {}) });
       return;
     }
     const plane = o.userData.enginePlane as { surfaceId: string | null } | undefined;

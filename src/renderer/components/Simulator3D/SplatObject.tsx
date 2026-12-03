@@ -14,7 +14,7 @@
 import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { TransformControls } from '@react-three/drei';
 import * as THREE from 'three';
-import type { SceneModel } from '../../../../shared/protocol';
+import { SPLAT_LOOK_DEFAULTS, type SceneModel } from '../../../../shared/protocol';
 import { applyModelTransform } from './venuePlacement';
 import { ledUnderPointer } from './pickPriority';
 import { useModelDragTarget } from './ObjectDrag';
@@ -129,6 +129,9 @@ export const SplatObject: React.FC<Props> = ({ model, selected, mode, onSelect, 
     return () => clearTimeout(t);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bytes, cropKey]);
+  // G4-1: and its look (relit / captured, house, exposure) — engineView.tsx sends them with it.
+  const lk = model.splat;
+  useEffect(() => { group.userData.engineSplatLook = { look: lk?.look ?? SPLAT_LOOK_DEFAULTS.look, house: lk?.house ?? SPLAT_LOOK_DEFAULTS.house, exposure: lk?.exposure ?? SPLAT_LOOK_DEFAULTS.exposure }; }, [group, lk?.look, lk?.house, lk?.exposure]);
   // The engine reads the crop with the cache (engineView.tsx).
   useEffect(() => { group.userData.engineSplatCrop = crop?.on ? { min: crop.min, max: crop.max } : null; }, [group, cropKey, crop]);
   // The crop box, drawn while the scan is selected and cropped (in the scan's own coordinates: a child of the group).

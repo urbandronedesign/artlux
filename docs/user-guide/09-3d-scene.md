@@ -715,8 +715,24 @@ against the venue itself rather than a model of it.
 - **A big scan in the four views costs more** than in one view: each of the four panes draws it. A scan of
   several million splats can make the four views noticeably slower than one view; switch to one view for a fluid
   orbit.
-- **For now it shows the light it was scanned in.** The stage lights do not light it yet, it casts no shadows,
-  and projector calibration does not use it — calibrate on a venue model as before.
+- **Your rig lights it.** In the Rendered look, the heads, screens and projectors light a scan as they light a
+  venue model: a wash makes a pool on the scanned floor, a head picks out a scanned wall, and a model or a
+  fixture in a head's way casts its shadow onto the scan. The scan's card has a **Light** section:
+  - **Look** — *Lit by the rig* (the default) or *As captured*: the scan exactly as photographed, the rig not
+    touching it.
+  - **House** — how much of the light the scan was captured in it keeps: **100 %** looks as captured, with your
+    rig's light on top; **0 %** is a blackout, where only your rig lights it. The 3D view's **Room fill** (Rendering ▸
+    Lighting) still lights a blacked-out scan a little, as it lights the venue models; set it to 0 for a true
+    blackout.
+  - **Exposure** — how strongly your rig lights the scan's surfaces: raise it if lit parts look too dark, lower it
+    if they glare.
+
+  ArtLux guesses each surface's own colour from the capture, as if it was shot in even light. Shadows the capture
+  already had stay in it, and a surface that was in deep shadow when scanned lights up darker than it should. A
+  scan's soft edges and thin wisps keep the captured light rather than the rig's. Shaded and the four views show
+  the scan as captured.
+- **For now a scan does not cast shadows** of its own, and projector calibration does not use it — calibrate on a
+  venue model as before.
 - **The project carries it.** Collect Assets copies the scan with the show — the whole folder for an XGRIDS
   scan or an unzipped SOG, which are many files. The prepared copy ArtLux draws from is made on each machine
   and is not part of the project: the venue PC makes its own the first time it opens the show.
