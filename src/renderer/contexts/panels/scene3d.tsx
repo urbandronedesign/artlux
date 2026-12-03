@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Plus, Trash2, Eye, EyeOff, Box, Lightbulb, MonitorPlay, Radar, Pencil, Camera, Move, Sparkles } from 'lucide-react';
+import { Plus, Trash2, Eye, EyeOff, Box, Lightbulb, MonitorPlay, Radar, Pencil, Camera, Move, Sparkles, Link2 } from 'lucide-react';
 import { useBackdropGizmo, setBackdropGizmo } from '../../services/backdropGizmo';
 import { applyPose, capturePose, viewLabel } from '../../services/view3d';
 import { usePrompt } from '../../components/ui/feedback';
@@ -135,8 +135,18 @@ const ScreenRows: React.FC<{ modelId: string }> = ({ modelId }) => {
 // the file only, which Ctrl+S / File ▸ Save already does — and they now store the 3D look as well.
 export const ModelsHeaderActions: React.FC = () => {
   const a = useEditorActions();
+  const prompt = usePrompt();
+  // G9-1: a scan hosted for streaming — its URL (an ArtLux cache: the Scan card's "Save for streaming" makes one).
+  const addUrl = async () => {
+    const url = await prompt({ title: 'Add a scan from a URL', initial: 'https://', confirmLabel: 'Add' });
+    if (!url || !/^https?:\/\/\S+$/i.test(url.trim())) return;
+    await a.addScanUrl(url.trim());
+  };
   return (
     <>
+      <Tooltip id="scene3d.add-scan-url">
+        <button onClick={() => { void addUrl(); }} title="Add a scan from a URL" className="text-fg-2 hover:text-fg-1" {...help('scene3d.add-scan-url')}><Link2 size={14} /></button>
+      </Tooltip>
       <Tooltip id="scene3d.add-plane">
         <button onClick={a.addPlane} title="Add screen plane" className="text-fg-2 hover:text-fg-1" {...help('scene3d.add-plane')}><MonitorPlay size={14} /></button>
       </Tooltip>

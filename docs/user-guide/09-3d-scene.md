@@ -757,6 +757,22 @@ against the venue itself rather than a model of it.
 - **The project carries it.** Collect Assets copies the scan with the show — the whole folder for an XGRIDS
   scan or an unzipped SOG, which are many files. The prepared copy ArtLux draws from is made on each machine
   and is not part of the project: the venue PC makes its own the first time it opens the show.
+- **Open a scan from a web address.** A venue scanned once can be put on a web server and opened from any machine,
+  without copying it around:
+  1. Select the scan and press **Save for streaming…** on its card. It saves the scan as one `.alsplat` file, ready
+     to be drawn.
+  2. Put that file on a web server — any server that answers *byte ranges*, which almost all do (a plain file host,
+     an S3 bucket, your own NAS).
+  3. On any machine, press the **link** button in OBJECTS (*Add a scan from a URL*) and paste its address.
+
+  Nothing is downloaded up front: the whole venue appears coarse within a moment and sharpens where you look, as a
+  big scan from disk does, and the 3D view keeps its frame rate while the rest arrives. What has been seen is kept
+  on that machine, so the scan opens again **without the network**, as far as it was seen. Keep in mind:
+  - The scan's **shadows** and its showing **in reflections** need the whole scan: they appear once it has all
+    arrived, which happens by itself in the background.
+  - The editor's own 3D view fetches its million splats of the scan when the project opens.
+  - **Collect Assets** leaves a scan opened from a URL where it is — the project names its address, and every machine
+    fetches it from there.
 - **On macOS and Linux** the 3D view in its own window does not exist; the editor's 3D view draws the scan there
   (up to a million splats, lit by your rig in the Rendered look as described above).
 - **What a scan costs** — measured on an RTX 5090 at 4K (*Upscaling* Auto), a 30-million-splat room filling the

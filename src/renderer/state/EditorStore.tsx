@@ -153,6 +153,8 @@ export interface EditorActions {
   // 3D scene
   selectModel(id: string | null): void;
   addModel(): void;
+  /** G9-1: a scan hosted for streaming (an ArtLux cache at an http(s) URL) — the new model's id, or null. */
+  addScanUrl(url: string): Promise<string | null>;
   addPlane(): void;
   removeModel(id: string): void;
   updateModel(id: string, patch: Partial<SceneModel>): void;

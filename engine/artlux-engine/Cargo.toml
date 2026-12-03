@@ -43,6 +43,9 @@ naga = { version = "=30.0.2", features = ["wgsl-in", "hlsl-out", "glsl-in", "wgs
 # entries) and zstd (SPZ v4). Both pure Rust: flate2 (miniz_oxide, already in the lock through image) and ruzstd.
 flate2 = "1"
 ruzstd = "0.8"
+# G9-1: a scan opened from a URL — HTTP range requests for the pager's nodes (splatnet.rs). Blocking (the loader is a
+# thread of its own), rustls for https (ring / rustls are already in the lock).
+ureq = { version = "2", default-features = false, features = ["tls"] }
 gltf = { version = "1", default-features = false, features = ["import", "utils", "KHR_materials_unlit", "KHR_materials_emissive_strength", "KHR_texture_transform", "KHR_materials_transmission", "KHR_materials_ior", "KHR_materials_volume", "extensions"] }   # E4a: the 3D view loads the venue GLBs itself
 
 [features]

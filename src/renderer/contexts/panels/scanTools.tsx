@@ -26,6 +26,7 @@ const dist = (a: V3, b: V3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])
 const fmtM = (v: number) => (v >= 10 ? v.toFixed(2) : v.toFixed(3));
 
 export const ScanTools: React.FC<{ model: SceneModel }> = ({ model: m }) => {
+  const remote = /^https?:\/\//i.test(m.path);
   const a = useEditorActions();
   const { scene3D } = useEditorPick('scene3D');
   const ask = useSyncExternalStore(pointPick.subscribe, pointPick.current);
@@ -148,8 +149,15 @@ export const ScanTools: React.FC<{ model: SceneModel }> = ({ model: m }) => {
     <div className="space-y-1.5 text-mini">
       <div className={head}>Scan</div>
       <div className="text-fg-2">
-        {info === null ? 'Reading…' : info.ok ? `${info.count.toLocaleString()} splats · ${info.format}` : `Not readable: ${(info as { error?: string }).error}`}
+        {info === null ? 'Reading…' : info.ok ? `${info.count.toLocaleString()} splats · ${info.format}${remote ? ' · streamed from its URL' : ''}` : `Not readable: ${(info as { error?: string }).error}`}
       </div>
+      {/* G9-1: the prepared scan as one file, to put on a web server (then Add a scan from a URL opens it anywhere). */}
+      {info?.ok && !remote && (
+        <div className="flex gap-1.5">
+          <button className={btn} onClick={() => { void window.artlux?.saveSplatForStreaming?.(m.path, m.name).then((p) => { if (p) setMsg(`Saved ${p.split(/[\\/]/).pop()} — put it on a web server and add it by its URL.`); }); }}
+            title="Save this scan as one file to put on a web server — then any machine opens it with Add a scan from a URL">Save for streaming…</button>
+        </div>
+      )}
       {ask && (
         <div className="flex items-center gap-1.5 rounded px-1.5 py-1 bg-accent/15 border border-accent text-fg-1">
           <span className="flex-1">{ask.prompt}</span>

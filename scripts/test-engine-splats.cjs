@@ -190,6 +190,27 @@ function wallHit(im, v) {
   return v.shScan ? (k) => d[k] + d[k + 2] > 150 && d[k + 1] < 0.45 * Math.max(d[k], d[k + 2]) && d[k + 2] > 40 && d[k] > 40
     : (k) => d[k] > 120 && d[k] > 2 * d[k + 1] && d[k] > 2 * d[k + 2];
 }
+// G9-1: A SCAN HOSTED FOR STREAMING — this run's own web server on NET_PORT, serving WORK's built caches with byte ranges,
+// optionally THROTTLED (net.rate bytes a second) or DOWN (net.up false: every request is cut). It counts what it served.
+const NET_PORT = 9418;
+const net = { rate: 0, up: true, served: 0, requests: 0, whole: false };
+const netServer = http.createServer((req, res) => {
+  if (!net.up) { req.socket.destroy(); return; }
+  const f = path.join(WORK, decodeURIComponent((req.url || '/').split('?')[0]).replace(/^\/+/, ''));
+  if (!f.startsWith(WORK) || !fs.existsSync(f)) { res.writeHead(404); res.end(); return; }
+  const size = fs.statSync(f).size;
+  const m = /^bytes=(\d+)-(\d+)?$/.exec(req.headers.range || '');
+  if (!m || net.whole) { res.writeHead(200, { 'Content-Length': size }); fs.createReadStream(f).pipe(res); return; }
+  const a = +m[1], b = Math.min(m[2] ? +m[2] : size - 1, size - 1);
+  net.requests++; net.served += b - a + 1;
+  res.writeHead(206, { 'Content-Range': `bytes ${a}-${b}/${size}`, 'Content-Length': b - a + 1, 'Accept-Ranges': 'bytes' });
+  const body = fs.readFileSync(f).subarray(a, b + 1);
+  if (!net.rate) { res.end(body); return; }
+  // Throttled: 16 KB every (16 KB / rate) seconds.
+  let at = 0; const step = 16384;
+  const tick = () => { if (at >= body.length) { res.end(); return; } res.write(body.subarray(at, at + step)); at += step; setTimeout(tick, (1000 * step) / net.rate); };
+  tick();
+});
 const failures = [];
 const note = (ok, label, detail) => { console.log(`   ${ok ? 'PASS' : 'FAIL'}  ${label}${detail ? ' — ' + detail : ''}`); if (!ok) failures.push(label); };
 const read = (f) => PNG.sync.read(fs.readFileSync(f));
@@ -325,6 +346,13 @@ const VARIANTS = {
   // G3-4: the project's Rendering ▸ Scans ▸ Splat budget reaches the engine — the big scan at the default budget (its cut
   // well past 250k) and at the setting's least, 0.25 M (its cut held under it, the wall still drawn).
   lodbig: { splat: false, big: true, scan: { position: at([0, 0, 0]) }, env: { ARTLUX_ENGINE_STATS: '1' }, stats: true, pts: { wall: [-1.0, 1.4, -2] } },
+  // G9-1: the scan OPENED FROM A URL (its cache hosted on this run's server): drawn in the engine window and the editor
+  // as from its file. `urlbig`: the big scan through a 4 MB/s link — its first frame comes before it has downloaded
+  // (coarse first) and the frames keep their pace while the nodes arrive. `urloff`: the server DOWN — the scan opens from
+  // what this machine fetched in `url` (run after it: one profile).
+  url: { splat: false, urlScan: 'scene.alsplat', scan: { position: at([0, 0, 0]) }, pts: { wall: [-1.0, 1.4, -2], box: [0.8, 1.15, -0.95], green: [0.4, 1.0, -0.5], above: [-1.0, 2.2, -2] } },
+  urlbig: { splat: false, urlScan: 'scene-big.alsplat', netRate: 4e6, scan: { position: at([0, 0, 0]) }, env: { ARTLUX_ENGINE_STATS: '1' }, stats: true, pts: { wall: [-1.0, 1.4, -2] } },
+  urloff: { splat: false, urlScan: 'scene.alsplat', netDown: true, scan: { position: at([0, 0, 0]) }, pts: { wall: [-1.0, 1.4, -2], box: [0.8, 1.15, -0.95], above: [-1.0, 2.2, -2] } },
   lodsetting: { splat: false, big: true, scan: { position: at([0, 0, 0]) }, render: { splatBudget: 0.25 }, env: { ARTLUX_ENGINE_STATS: '1' }, stats: true, pts: { wall: [-1.0, 1.4, -2] } },
   // G4-1: the scan RELIT — at house 0 with the Room fill at 0 (a true blackout) a wash 1.5 m over the floor lights a pool
   // there; the floor away from it and the wall are dark. `relit1`: house 1 — the wall as captured. With
@@ -388,7 +416,7 @@ for (const v of Object.values(VARIANTS)) v.models = () => {
   if (v.mirror) meshGltf(fm, box([1.6, 0.02, 1.2]), { pbrMetallicRoughness: { baseColorFactor: [0.95, 0.95, 0.95, 1], metallicFactor: 1, roughnessFactor: 0.02 } });
   return [{ id: 'box', name: 'Box', kind: 'mesh', path: f, position: at([0.6, 1, -1]), rotation: R0, scale: 1, visible: true },
     ...(v.mirror ? [{ id: 'mirror', name: 'Mirror', kind: 'mesh', path: fm, position: at([-1, 0.01, -0.5]), rotation: R0, scale: 1, visible: true }] : []),
-    ...(v.scan ? [{ id: 'scan', name: 'Scan', kind: 'splat', path: v.scanPath ?? (v.shScan ? SPLATS_SH : v.big ? SPLATS_BIG : v.sparse ? SPLATS_SPARSE : v.table ? SPLATS_TABLE : SPLATS), origin: 'file', position: v.scan.position, rotation: v.scan.rotation ?? R0, scale: 1, visible: true,
+    ...(v.scan ? [{ id: 'scan', name: 'Scan', kind: 'splat', path: v.scanPath ?? (v.urlScan ? `http://127.0.0.1:${NET_PORT}/${v.urlScan}` : v.shScan ? SPLATS_SH : v.big ? SPLATS_BIG : v.sparse ? SPLATS_SPARSE : v.table ? SPLATS_TABLE : SPLATS), origin: 'file', position: v.scan.position, rotation: v.scan.rotation ?? R0, scale: 1, visible: true,
       ...(v.scan.crop || v.look ? { splat: { ...(v.scan.crop ? { crop: v.scan.crop } : {}), ...(v.look ?? {}) } } : {}) }] : [])];
 };
 
@@ -458,7 +486,7 @@ async function run(tag) {
     // the first preview's points one pixel wide. The scan is a red wall: the editor's frame must hold a patch of it.
     // BEFORE the engine's window opens: the editor then pauses its own view (dimmed, "The 3D view is in its own window").
     // (Not for a scan that is not the red wall: the sparse grey floor, a real capture.)
-    if (v.scan && !v.sparse && !v.table && !v.scanPath) {
+    if (v.scan && !v.sparse && !v.table && !v.scanPath && !v.netRate) {
       await sleep(3000);   // the cache is made and its preview built (main, then the editor)
       const ed = path.join(WORK, `sp-${tag}-editor.png`);
       await page.screenshot({ path: ed });
@@ -511,7 +539,15 @@ async function run(tag) {
         note(pressed && !!said, `${tag}: the Scan card levelled the scan`, said || 'no answer from the card');
       }
     }
+    if (v.netRate) {
+      // The editor fetches its own cut first (under its 1M budget: the whole test scan) into the cache the engine
+      // shares. Wait for it, then EMPTY that cache and the counters: what the engine shows next came over the link.
+      for (let i = 0; i < 120 && !Object.keys(await page.evaluate(() => window.__artluxSplats ?? {})).length; i++) await sleep(250);
+      fs.rmSync(path.join(PROFILE, 'splat-net'), { recursive: true, force: true });
+      net.served = 0; net.requests = 0;
+    }
     if (!await page.evaluate(() => { const b = [...document.querySelectorAll('button')].find((x) => /in its own window/.test(x.getAttribute('title') || '') && /^Open/.test(x.getAttribute('title') || '')); b?.click(); return !!b; })) note(false, `${tag}: opened the engine window`);
+    const opened = Date.now();
     await sleep(4000);
     const C = (v.editorCam && edCam) || v.cam || CAM;
     const fov = C.fov ?? FOV;
@@ -520,7 +556,8 @@ async function run(tag) {
     for (let i = 0; i < 60 && (fs.readFileSync(logf, 'utf8').match(/3D view loaded /g) || []).length < new Set(models.filter((m) => m.kind !== 'splat').map((m) => m.path)).size; i++) await sleep(500);
     // The HDRI: its atlas, then (P5) its sun lifted out as a light — the engine's lines say so.
     // G0: the splats read, packed and handed to the presenter — the engine's line says so.
-    if (v.splat || v.scan) for (let i = 0; i < 60 && !/view3d splats — \d+ drawn/.test(fs.readFileSync(logf, 'utf8')); i++) await sleep(500);
+    let firstMs = -1;
+    if (v.splat || v.scan) for (let i = 0; i < 240; i++) { if (/view3d splats — \d+ drawn/.test(fs.readFileSync(logf, 'utf8'))) { firstMs = Date.now() - opened; break; } await sleep(v.netRate ? 100 : 500); }
     if (v.scan) note(/view3d splats — \d+ drawn \(scan\)/.test(fs.readFileSync(logf, 'utf8')), `${tag}: the engine drew the project's splat model`);
     await sleep(1000); await cam();
     await sleep(6000);
@@ -608,9 +645,21 @@ ${r}`);
     }
     // G6: photo mode reached its sample count (the engine's "N samples in" line).
     out.photoDone = /3D view photo: \d+ samples in/.test(fs.readFileSync(logf, 'utf8'));
+    // G9-1: a streamed URL's first frame (from the window opening) and the worst frame p99 of the stats lines meanwhile.
+    if (v.netRate) {
+      out.firstMs = firstMs;
+      const L = fs.readFileSync(logf, 'utf8');
+      // The engine's own times: its header + root read (the load thread, over the link) and asked → first frame.
+      out.readMs = +((L.match(/view3d splats — read in (\d+) ms/) || [])[1] ?? -1);
+      out.upMs = +((L.match(/view3d splats — scan: up in (\d+) ms/) || [])[1] ?? -1);
+      // (The first stats line holds the window's own start — a ~0.5 s frame from a local file too: measured, lodbig.)
+      const ps = [...L.matchAll(/ · frame \d+× p50 [\d.]+ p99 ([\d.]+)/g)].map((m) => +m[1]).slice(1);
+      out.frameP99 = ps.length ? Math.max(...ps) : -1;
+      out.servedAtEnd = net.served;
+    }
     if (v.editorCam) { if (process.env.SPLAT_TEST_DEBUG) console.log("   framed:", JSON.stringify({ edCam, edRed })); out.edRed = edRed; out.edPts = edPts; out.enRed = redBlob(img, [0, 0, img.width, img.height], wallHit(img, v)); }
     for (const [k, p] of Object.entries(v.pts)) out[k] = patch(img, C.eye, C.target, fov, p, v.patchR ?? (k.startsWith('e') ? 2 : 6));
-    console.log(`   ${tag}: ${Object.entries(out).filter(([k]) => k !== 'cut' && k !== 'tree' && k !== 'streamed' && k !== 'edRed' && k !== 'enRed' && k !== 'edPts').map(([k, c]) => `${k} ${Array.isArray(c) ? fmt(c) : (c * 100).toFixed(2) + ' %'}`).join(', ')}`);
+    console.log(`   ${tag}: ${Object.entries(out).filter(([k]) => Array.isArray(out[k]) || (typeof out[k] === 'number' && k === 'photoDone')).map(([k, c]) => `${k} ${Array.isArray(c) ? fmt(c) : (c * 100).toFixed(2) + ' %'}`).join(', ')}`);
   } catch (e) {
     note(false, `${tag}: the run`, e.message);
   } finally {
@@ -640,7 +689,19 @@ const dom = (c) => { const m = Math.max(...c); if (m < 40) return 'dark'; if (m 
   writeSplat(SPLATS_BIG, [...patchOfFloor(-3, 3, -2, 0, 0, 0.01, [0.35, 0.35, 0.35]), ...patchOf(-3, 3, 0, 3, -2, 0.008, [0.8, 0.1, 0.1])]);
   const only = (() => { const i = process.argv.indexOf('--only'); return i > 0 ? process.argv[i + 1].split(',') : Object.keys(VARIANTS); })();
   const r = {};
-  for (const tag of only) r[tag] = await run(tag);
+  // G9-1: the hosted caches — the engine's own --splat-build of the test scans — and the server.
+  if (only.some((t) => VARIANTS[t]?.urlScan)) {
+    const eng = path.join(ROOT, 'engine', 'target', 'release', 'artlux-engine.exe');
+    for (const [src, out] of [[SPLATS, 'scene.alsplat'], [SPLATS_BIG, 'scene-big.alsplat']]) execSync(`"${eng}" --splat-build "${src}" "${path.join(WORK, out)}"`, { stdio: 'ignore' });
+    await new Promise((res) => netServer.listen(NET_PORT, '127.0.0.1', res));
+  }
+  for (const tag of only) {
+    const v = VARIANTS[tag];
+    net.rate = v?.netRate ?? 0; net.up = !v?.netDown; net.served = 0; net.requests = 0;
+    r[tag] = await run(tag);
+    if (v?.urlScan) r[tag] = { ...(r[tag] ?? {}), served: net.served, requests: net.requests, size: fs.statSync(path.join(WORK, v.urlScan)).size };
+  }
+  netServer.close();
   const s = r.splats, n = r.none;
   if (s) {
     note(dom(s.wall) === 'red', 'the splat wall is drawn', fmt(s.wall));
@@ -755,6 +816,14 @@ const dom = (c) => { const m = Math.max(...c); if (m < 40) return 'dark'; if (m 
     note(dom(mo.foot) === 'red' && dom(mo.above) !== 'red', 'unmoved, the wall stands from 0.2 m to 1.8 m', `foot ${fmt(mo.foot)}, above ${fmt(mo.above)}`);
   }
   if (mv) note(dom(mv.foot) !== 'red' && dom(mv.above) === 'red', 'the model raised 0.6 m raises the wall (its matrix reaches the engine)', `foot ${fmt(mv.foot)}, above ${fmt(mv.above)}`);
+  const ur = r.url, ub = r.urlbig, uo = r.urloff;
+  if (ur) note(dom(ur.wall) === 'red' && dom(ur.box) === 'blue' && dom(ur.green) === 'green' && dom(ur.above) !== 'red', 'a scan OPENED FROM A URL draws as from its file (wall, box over it, green over both)', `${fmt(ur.wall)} ${fmt(ur.box)} ${fmt(ur.green)} ${fmt(ur.above)} — ${ur.requests} range requests, ${(ur.served / 1e6).toFixed(2)} of ${(ur.size / 1e6).toFixed(2)} MB`);
+  if (ub) {
+    note(dom(ub.wall) === 'red' && ub.streamed, 'the big scan streamed through a 4 MB/s link: drawn, from a page pool', `wall ${fmt(ub.wall)}, ${(ub.served / 1e6).toFixed(1)} of ${(ub.size / 1e6).toFixed(1)} MB served`);
+    note(ub.readMs >= 0 && ub.readMs < 0.25 * ub.size / 4e3 && ub.upMs > 0, 'COARSE FIRST: the engine had the venue (its header and root) long before the scan could have downloaded', `header + root in ${ub.readMs} ms, first frame ready ${ub.upMs} ms after asked; the whole file takes ${(ub.size / 4e3).toFixed(0)} ms at 4 MB/s`);
+    note(ub.frameP99 > 0 && ub.frameP99 < 34, 'the frames kept their pace while the nodes arrived (p99 under 2 frames at 60 Hz, after the window’s own start)', `frame p99 ${ub.frameP99} ms while streaming`);
+  }
+  if (uo) note(dom(uo.wall) === 'red' && dom(uo.box) === 'blue' && dom(uo.above) !== 'red', 'OFFLINE (the server down) the scan opens from what this machine fetched before', `${fmt(uo.wall)} ${fmt(uo.box)} ${fmt(uo.above)}`);
   const fx = r.framedRelit, fx1 = r.framedRelit1;
   if (fx?.edPts) {
     const e = fx.edPts, lum = (c) => (c[0] + c[1] + c[2]) / 3;

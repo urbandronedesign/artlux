@@ -78,6 +78,7 @@ pub mod splat;
 pub mod splatio;
 // G3-1: a capture's level-of-detail tree, built into its cache (plans/engine-g-gaussian-splats.md).
 pub mod splatlod;
+pub mod splatnet;
 pub mod motion;
 #[cfg(windows)]
 pub mod dlss;

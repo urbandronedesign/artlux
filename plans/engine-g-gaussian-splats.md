@@ -706,6 +706,26 @@ usable feature: a real venue, any size, as captured, with our beams and haze in 
 > **Limits, in the guide** ("What a scan costs", and macOS/Linux: the editor draws the scan). **Still open (not G8):**
 > photo mode reads a captured scan brighter (G6); rays see only solid splats; the editor has no bounce / scan shadows /
 > reflections. Next: **G9** — URL streaming.
+>
+> ✅ **G9-1 done (2026-12-03) — our own cache opened from a URL.** A splat model's path may be `https://…/x.alsplat` (the
+> Scan card's **Save for streaming…** copies the prepared cache; OBJECTS' link button, *Add a scan from a URL*, adds it).
+> **Engine** (`splatnet.rs`, `ureq` 2 + rustls): `SplatFile` reads through a `NodeReader` — its file, or HTTP range
+> requests (two a node: its splats, its SH); a server answering 200 is refused (every node would download the venue).
+> Every pager read goes through it (the loader thread, the shadow stand-in, the engine window's picking). The ROOT is
+> now read at OPEN, on the load thread (`take_root`) — the render thread used to read it, a network round trip in a
+> frame. **One disk cache** (`userData/splat-net/<fnv1a64(url|size)>/head.bin, preview.bin, <node>.bin`, the engine
+> told it by `ARTLUX_SPLAT_NET_CACHE`): main's `splatNet.ts` (the header for the card, the preview, the editor's 1M cut —
+> node by node, six at a time) writes the same files, so a node downloads once; offline, the head is found by the URL's
+> last size and the scan opens with what was fetched. The project's path mapper leaves a URL alone (it was joined onto
+> the project folder; Collect skips it). **Proof:** test:engine-splats — a range-serving, throttleable server of the
+> run's own: `url` (drawn as from its file — wall, box over it, green over both; the editor too), `urlbig` (the 400k
+> scan through 4 MB/s, the shared cache emptied after the editor's cut so the engine's reads cross the link: header +
+> root in 239 ms of a 7.0 s download; asked → first frame 2 341 ms against 2 358 from the local file; frame p99 5.1 ms
+> while streaming — the first stats line's ~0.5 s frame is the window's own start, a local file has it too), `urloff`
+> (server down: drawn from the cache). Guard G9-1; guide ch. 9 "Open a scan from a web address". **Limits:** the
+> shadow stand-in reads every leaf, so a hosted scan downloads whole in the background (shadows / reflections come when
+> it has); the stand-in and the pager may fetch a node twice at first (32.2 MB served for 28.2); Save for streaming's
+> dialog was not driven by the test. **Next: G9-2** — Streamed SOG, Spark `.rad`, 3D Tiles splats read remotely.
 
 ## 6. Later, separate decisions
 

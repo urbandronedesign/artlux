@@ -1,5 +1,5 @@
 import { app, ipcMain, shell, dialog, BrowserWindow, screen } from 'electron';
-import { readFile, stat } from 'node:fs/promises';
+import { copyFile, readFile, stat } from 'node:fs/promises';
 import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { IPC, type OutputConfig, type InputConfig, type ProjectData, type RigData, type Prefs, type OscConfig, type OscOutPacket, type AssetType, type WindowCommand, type RendererFault, type LogRecord, type BlendWatchEntry } from '../../shared/protocol';
 import * as output from './transport/outputManager';
@@ -205,6 +205,19 @@ export function registerIpc(getWindow: () => BrowserWindow | null): void {
     ipcMain.handle(IPC.SPLAT_PREPARE, (_e, path: string) => splatCache.prepare(path));
     ipcMain.handle(IPC.SPLAT_PREVIEW, (_e, cache: string) => splatCache.preview(cache));
     ipcMain.handle(IPC.SPLAT_EDITOR_CUT, (_e, cache: string, budget: number) => splatCache.editorCut(cache, budget));
+    // G9-1: "Save for streaming" — the scan's prepared cache (made on this machine) copied where the operator chooses, to
+    // put on a web server; the project then names its URL (Add a scan from a URL).
+    ipcMain.handle(IPC.SPLAT_SAVE_STREAM, async (e, path: string, name: string) => {
+        const r = await splatCache.prepare(path);
+        if (!r.ok || /^https?:\/\//i.test(r.cache)) return null;
+        const parent = BrowserWindow.fromWebContents(e.sender) ?? undefined;
+        const safe = String(name || 'scan').replace(/[\\/:*?"<>|]+/g, '_');
+        const opts = { title: 'Save the scan for streaming', defaultPath: `${safe}.alsplat`, filters: [{ name: 'ArtLux scan', extensions: ['alsplat'] }] };
+        const res = parent ? await dialog.showSaveDialog(parent, opts) : await dialog.showSaveDialog(opts);
+        if (res.canceled || !res.filePath) return null;
+        try { await copyFile(r.cache, res.filePath); return res.filePath; }
+        catch (err) { console.warn('[splats] save for streaming failed:', (err as Error)?.message ?? err); return null; }
+    });
     ipcMain.handle(IPC.SCENE_READ_MODEL, async (_e, path: string) => {
         try {
             return new Uint8Array(await readFile(path));

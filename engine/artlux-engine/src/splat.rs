@@ -152,38 +152,76 @@ pub fn read_tree(path: &str) -> Result<SplatData, String> {
 /// and node table are read at open; its nodes are read when a cut asks for them); anything else — a capture file, a
 /// cache from before G3-1, the env var's scene, the bench — is read whole (`Mem`), as before.
 pub enum SplatSrc { Mem(SplatData), File(SplatFile) }
-/// A streamed cache: its body's sections, the SH bytes a splat (sh_dim · 3), the tree.
-pub struct SplatFile { pub path: std::path::PathBuf, gpu_at: u64, sh_at: u64, pub shd: usize, pub deg: u8, pub nodes: Vec<crate::splatlod::Node>, pub leaf_node: u32, pub albedo_k: f32 }
+/// A streamed cache: its body's sections, the SH bytes a splat (sh_dim · 3), the tree. G9-1: on disk, or at a URL
+/// (`url`: read by HTTP ranges through splatnet.rs's disk cache) — the pager cannot tell them apart.
+pub struct SplatFile { pub path: std::path::PathBuf, gpu_at: u64, sh_at: u64, pub shd: usize, pub deg: u8, pub nodes: Vec<crate::splatlod::Node>, pub leaf_node: u32, pub albedo_k: f32,
+    url: Option<crate::splatnet::UrlReader>,
+    /// G9-1: the ROOT node, read while the scan opens (the load thread) — the first frame's coarse venue is uploaded
+    /// from it, so the render thread never waits on a disk or a network for it.
+    root: std::sync::Mutex<Option<(Vec<u8>, Vec<u8>)>> }
+/// Where a streamed cache's nodes are read from: its file, or its URL (each loader thread has its own).
+pub enum NodeReader { File(std::fs::File), Url(crate::splatnet::UrlReader) }
 impl SplatFile {
     /// The cache's header and tree only — None when it has no tree of page-sized nodes (then it is read whole).
     pub fn open(path: &str) -> Result<Option<SplatFile>, String> {
         use std::io::Read;
-        let mut f = std::fs::File::open(path).map_err(|e| format!("{path}: {e}"))?;
-        let mut head = [0u8; 12];
-        f.read_exact(&mut head).map_err(|e| format!("{path}: {e}"))?;
-        if &head[..8] != crate::splatio::CACHE_MAGIC { return Err(format!("{path}: not an ArtLux splat cache")); }
+        // G9-1: the head from the URL (or, offline, from what this machine fetched before), else from the file.
+        let (url, head) = if crate::splatnet::is_url(path) {
+            let (u, h) = crate::splatnet::UrlReader::open(path)?;
+            (Some(u), h)
+        } else {
+            let mut f = std::fs::File::open(path).map_err(|e| format!("{path}: {e}"))?;
+            let mut head = [0u8; 12];
+            f.read_exact(&mut head).map_err(|e| format!("{path}: {e}"))?;
+            if &head[..8] != crate::splatio::CACHE_MAGIC { return Err(format!("{path}: not an ArtLux splat cache")); }
+            let jl = u32::from_le_bytes(head[8..12].try_into().unwrap()) as usize;
+            let mut js = vec![0u8; jl];
+            f.read_exact(&mut js).map_err(|e| format!("{path}: {e}"))?;
+            (None, [head.to_vec(), js].concat())
+        };
         let jl = u32::from_le_bytes(head[8..12].try_into().unwrap()) as usize;
-        let mut js = vec![0u8; jl];
-        f.read_exact(&mut js).map_err(|e| format!("{path}: {e}"))?;
-        let meta: serde_json::Value = serde_json::from_slice(&js).map_err(|e| format!("alsplat json: {e}"))?;
-        let Some(nodes) = crate::splatlod::nodes_of(&meta["lod"]) else { return Ok(None) };
-        if nodes.len() < 2 || nodes.iter().any(|n| n.count as usize > crate::splatlod::PAGE) { return Ok(None); }
+        let meta: serde_json::Value = serde_json::from_slice(&head[12..12 + jl.min(head.len() - 12)]).map_err(|e| format!("alsplat json: {e}"))?;
+        let Some(nodes) = crate::splatlod::nodes_of(&meta["lod"]) else { return if url.is_some() { Err(format!("{path}: a hosted scan must be an ArtLux cache with its LOD tree")) } else { Ok(None) } };
+        if nodes.len() < 2 || nodes.iter().any(|n| n.count as usize > crate::splatlod::PAGE) { return if url.is_some() { Err(format!("{path}: a hosted scan must be an ArtLux cache with its LOD tree")) } else { Ok(None) }; }
         let at = |k: &str| meta["sections"][k][0].as_u64();
         let (Some(g), Some(h)) = (at("gpu"), at("sh")) else { return Ok(None) };
         let deg = meta["shDegree"].as_u64().unwrap_or(0) as u8;
         let body = 12 + jl as u64;
-        Ok(Some(SplatFile { path: path.into(), gpu_at: body + g, sh_at: body + h, shd: crate::splatio::sh_dim(deg) * 3, deg, leaf_node: meta["lod"]["leafNode"].as_u64().unwrap_or(0) as u32, nodes, albedo_k: meta["albedoK"].as_f64().unwrap_or(1.0) as f32 }))
+        let f = SplatFile { path: path.into(), gpu_at: body + g, sh_at: body + h, shd: crate::splatio::sh_dim(deg) * 3, deg, leaf_node: meta["lod"]["leafNode"].as_u64().unwrap_or(0) as u32, nodes, albedo_k: meta["albedoK"].as_f64().unwrap_or(1.0) as f32,
+            url, root: std::sync::Mutex::new(None) };
+        // The root now, on this (the load) thread: one page.
+        let root = f.reader().and_then(|mut r| f.read_node(&mut r, 0)).map_err(|e| format!("{path}: {e}"))?;
+        *f.root.lock().unwrap() = Some(root);
+        Ok(Some(f))
     }
-    /// Node `i`'s splats (GPU form) and its SH (the cache's u8, `shd` a splat), read through `f`.
-    pub fn read_node(&self, f: &mut std::fs::File, i: u32) -> std::io::Result<(Vec<u8>, Vec<u8>)> {
+    /// The same cache for another thread (its tree; a URL's own connection; no root).
+    pub fn dup(&self) -> SplatFile {
+        SplatFile { path: self.path.clone(), gpu_at: self.gpu_at, sh_at: self.sh_at, shd: self.shd, deg: self.deg, nodes: self.nodes.clone(), leaf_node: self.leaf_node, albedo_k: self.albedo_k,
+            url: self.url.as_ref().map(|u| u.again()), root: std::sync::Mutex::new(None) }
+    }
+    /// The root's node, read at open — once (the first frame takes it).
+    pub fn take_root(&self) -> Option<(Vec<u8>, Vec<u8>)> { self.root.lock().ok()?.take() }
+    /// A reader of its nodes: the file, or a connection to its URL.
+    pub fn reader(&self) -> std::io::Result<NodeReader> {
+        match &self.url { Some(u) => Ok(NodeReader::Url(u.again())), None => std::fs::File::open(&self.path).map(NodeReader::File) }
+    }
+    /// Node `i`'s splats (GPU form) and its SH (the cache's u8, `shd` a splat), read through `r`.
+    pub fn read_node(&self, r: &mut NodeReader, i: u32) -> std::io::Result<(Vec<u8>, Vec<u8>)> {
         use std::io::{Read, Seek, SeekFrom};
         let n = &self.nodes[i as usize];
-        let mut g = vec![0u8; n.count as usize * SPLAT_BYTES as usize];
-        f.seek(SeekFrom::Start(self.gpu_at + n.start as u64 * SPLAT_BYTES))?;
-        f.read_exact(&mut g)?;
-        let mut h = vec![0u8; n.count as usize * self.shd];
-        if self.shd > 0 { f.seek(SeekFrom::Start(self.sh_at + n.start as u64 * self.shd as u64))?; f.read_exact(&mut h)?; }
-        Ok((g, h))
+        let (g_at, g_len) = (self.gpu_at + n.start as u64 * SPLAT_BYTES, n.count as u64 * SPLAT_BYTES);
+        let (h_at, h_len) = (self.sh_at + n.start as u64 * self.shd as u64, n.count as u64 * self.shd as u64);
+        match r {
+            NodeReader::Url(u) => u.node(i, g_at, g_len, h_at, h_len),
+            NodeReader::File(f) => {
+                let mut g = vec![0u8; g_len as usize];
+                f.seek(SeekFrom::Start(g_at))?;
+                f.read_exact(&mut g)?;
+                let mut h = vec![0u8; h_len as usize];
+                if h_len > 0 { f.seek(SeekFrom::Start(h_at))?; f.read_exact(&mut h)?; }
+                Ok((g, h))
+            }
+        }
     }
     /// The centre of the capture (the root's bounds: every splat centre).
     pub fn centre(&self) -> [f32; 3] { let r = &self.nodes[0]; [0, 1, 2].map(|k| 0.5 * (r.lo[k] + r.hi[k])) }
@@ -192,6 +230,8 @@ impl SplatSrc {
     /// A capture or cache at `path`: streamed when it can be, read whole otherwise.
     pub fn load(path: &str) -> Result<SplatSrc, String> {
         // (Without the cut — ARTLUX_VIEW3D_SPLAT_LOD=0 — the leaves are drawn whole: a stream would hold its root only.)
+        // G9-1: a URL is always streamed (it is never read whole: the venue would download before its first frame).
+        if crate::splatnet::is_url(path) { return SplatFile::open(path)?.map(SplatSrc::File).ok_or_else(|| format!("{path}: not a streamable scan")); }
         if path.to_ascii_lowercase().ends_with(".alsplat") && stream_on() && lod_on() { if let Some(f) = SplatFile::open(path)? { return Ok(SplatSrc::File(f)); } }
         read_tree(path).map(SplatSrc::Mem)
     }
@@ -537,7 +577,7 @@ pub fn shadow_proxy(src: &SplatSrc, limit: usize) -> Option<(Vec<u8>, Vec<u8>, u
     match src {
         SplatSrc::Mem(d) => for &i in &leaves { let n = &nodes[i as usize]; packed.extend_from_slice(&d.packed[n.start as usize * SPLAT_BYTES as usize..(n.start + n.count) as usize * SPLAT_BYTES as usize]); },
         SplatSrc::File(f) => {
-            let mut fh = std::fs::File::open(&f.path).ok()?;
+            let mut fh = f.reader().ok()?;
             for &i in &leaves { if let Ok((g, _)) = f.read_node(&mut fh, i) { packed.extend_from_slice(&g); } }
         }
     }
@@ -1527,15 +1567,17 @@ impl SplatGpu {
                 // The loader: one thread, its own file handle, node by node as asked.
                 let (req, rx) = std::sync::mpsc::channel::<u32>();
                 let (tx, done) = std::sync::mpsc::channel();
-                let ff = SplatFile { path: f.path.clone(), gpu_at: f.gpu_at, sh_at: f.sh_at, shd: f.shd, deg: f.deg, nodes: f.nodes.clone(), leaf_node: f.leaf_node, albedo_k: f.albedo_k };
+                let ff = f.dup();
                 let _ = std::thread::Builder::new().name("splat pages".into()).spawn(move || {
-                    let Ok(mut fh) = std::fs::File::open(&ff.path) else { return };
+                    let Ok(mut fh) = ff.reader() else { return };
                     while let Ok(i) = rx.recv() { if tx.send((i, ff.read_node(&mut fh, i))).is_err() { return; } }
                 });
                 let mut pg = Pager { page_of: vec![-1; nodes.len()], free: (0..pages).rev().collect(), last: vec![0; nodes.len()], inflight: vec![false; nodes.len()], n_inflight: 0,
                     frame: 1, wants: Vec::new(), kids: nodes.iter().map(|n| n.children.clone()).collect(), req, done, pages, uploaded: 0, evicted: 0 };
                 // COARSE FIRST: the root now (one page) — the scan's first frame is the whole venue, merged.
-                if let Ok(mut fh) = std::fs::File::open(&f.path) { if let Ok((g, h)) = f.read_node(&mut fh, 0) { upload_page(q, &splats, &shbuf, sh_words_of(f.shd), f.shd, &mut pg, 0, &g, &h); } }
+                // (G9-1: read at open, on the load thread — a URL's root must not hold this frame.)
+                let root = f.take_root().or_else(|| f.reader().and_then(|mut fh| f.read_node(&mut fh, 0)).ok());
+                if let Some((g, h)) = root { upload_page(q, &splats, &shbuf, sh_words_of(f.shd), f.shd, &mut pg, 0, &g, &h); }
                 // (A pool that holds the whole tree turns nothing over: no cap.)
                 cap_pool = if pages as usize >= nodes.len() { usize::MAX } else { (pages as usize).saturating_sub(2) * page as usize * 3 / 4 };
                 pager = Some(std::cell::RefCell::new(pg));

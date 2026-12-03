@@ -10598,6 +10598,32 @@ check(
 );
 
 check(
+  'a scan opened from a URL: one reader for file and URL, its root read on the load thread, a URL never a file path (G9-1)',
+  'G9-1 (plans/engine-g-gaussian-splats.md): a hosted ArtLux cache is streamed node by node over HTTP ranges (engine ' +
+  'splatnet.rs; main splatNet.ts for the editor) through ONE disk cache both write (FNV-1a 64 of url|size — pinned in ' +
+  'the engine’s test), so offline it opens with what was fetched. Every pager read goes through SplatFile::reader — ' +
+  'a File::open of the path would try to open "https://…" as a file. The ROOT is read at open on the load thread: read ' +
+  'on the render thread, a URL’s root would hold a frame for a network round trip. A URL is not a path: the project ' +
+  'path mapper joined it onto the project folder. test:engine-splats url / urlbig (4 MB/s: header + root in 239 ms of ' +
+  'a 7 s download, frame p99 5 ms) / urloff (server down: drawn from the cache).',
+  () => {
+    const S = read('engine/artlux-engine/src/splat.rs');
+    const V = read('engine/artlux-engine/src/view3d.rs');
+    const N = read('engine/artlux-engine/src/splatnet.rs');
+    const M = read('src/main/splatNet.ts');
+    const P = read('src/main/projectFolder.ts');
+    const problems = [];
+    if (/std::fs::File::open\(&f\.path\)|std::fs::File::open\(&ff\.path\)|std::fs::File::open\(&sf\.path\)/.test(S + V)) problems.push('a pager read opens the path as a file again (a URL scan cannot be read)');
+    if (!S.includes('let root = f.take_root()') || !S.includes('let root = f.reader().and_then(|mut r| f.read_node(&mut r, 0))')) problems.push('the root is no longer read at open (the render thread would wait on the network)');
+    if (!/0xcbf2_9ce4_8422_2325u64/.test(N) || !/0xcbf29ce484222325n/.test(M) || !/"4f16989d3a2e0330"/.test(N)) problems.push('the engine’s and main’s cache keys may differ (two downloads, no shared offline cache)');
+    if (!/r\.status\(\) != 206/.test(N) || !/r\.status !== 206/.test(M)) problems.push('a server that ignores ranges is accepted (each node would download the whole venue)');
+    if (!P.includes('const map: PathMap = (p) => (/^https?:') || !P.includes('? p : map0(p));')) problems.push('the project path mapper may rewrite a URL as a file path');
+    if (!/ARTLUX_SPLAT_NET_CACHE: netRoot\(\)/.test(read('src/main/engineHost.ts'))) problems.push('the engine is not told the shared download cache');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
   'the splat pass and the consolidation have their own GPU timers (G8’s cost table is re-measurable)',
   'G8 (plans/engine-g-gaussian-splats.md): the splat pass was timed inside gpu.light, so a scan’s cost read as the ' +
   'lighting’s (8 ms “lighting” on a frame whose lights cost 0.5). `npm run bench:splats` reads gpu.splat.draw and ' +

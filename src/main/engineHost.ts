@@ -1,3 +1,4 @@
+import { netRoot } from './splatNet';
 import { app, BrowserWindow } from 'electron';
 import { IPC, WINDOWED_DISPLAY } from '../../shared/protocol';
 import { spawn, type ChildProcess } from 'node:child_process';
@@ -590,7 +591,7 @@ function spawnEngine(): void {
   drewThisEngine = false;
   let proc: ChildProcess;
   try {
-    proc = spawn(exe, ['--serve'], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, env: { ...process.env, ARTLUX_ENGINE_HOLD: holdFile() } });
+    proc = spawn(exe, ['--serve'], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, env: { ...process.env, ARTLUX_ENGINE_HOLD: holdFile(), ARTLUX_SPLAT_NET_CACHE: netRoot() } });   // (G9-1: a hosted scan's nodes — shared with main's splatNet.ts)
   } catch (e) {
     logger.log('error', 'engine', 'spawn-failed', { path: exe }, e);
     onDeath(null, `spawn failed: ${(e as Error).message}`);

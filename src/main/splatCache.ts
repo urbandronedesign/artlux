@@ -17,6 +17,7 @@ import { basename, dirname, extname, join } from 'node:path';
 import { enginePath } from './engineHost';
 import { SPLAT_EXTS } from './splatFiles';
 import { EDITOR_SPLAT_BUDGET, type SplatEditorCut } from '../../shared/protocol';
+import * as net from './splatNet';
 
 export { SPLAT_EXTS };
 
@@ -77,6 +78,11 @@ const building = new Map<string, Promise<SplatPrepared>>();
 /** The capture's cache — made now if it is missing or the capture changed. */
 export async function prepare(path: string): Promise<SplatPrepared> {
   if (typeof path !== 'string' || !path) return { ok: false, error: 'no file' };
+  // G9-1: a hosted cache IS the cache — nothing to build; its header from the network (or what was fetched before).
+  if (net.isUrl(path)) {
+    try { const h = await net.head(path); if (!h.meta?.lod?.nodes) return { ok: false, error: 'a hosted scan must be an ArtLux cache with its LOD tree' }; return info(path, h.meta, false); }
+    catch (e) { return { ok: false, error: (e as Error).message }; }
+  }
   let key: string;
   try { key = createHash('sha1').update(`${await stamp(path)}|${CACHE_VERSION}`).digest('hex').slice(0, 24); }
   catch { return { ok: false, error: `${basename(path)} cannot be read` }; }
@@ -120,6 +126,11 @@ async function build(path: string, file: string): Promise<SplatPrepared> {
 
 /** The editor's point preview: up to 300 000 points, each x y z (f32) + RGBA8 — the cache's own section. */
 export async function preview(file: string): Promise<Uint8Array | null> {
+  // G9-1: a hosted cache's preview section, through the disk cache.
+  if (net.isUrl(file)) {
+    try { const b = await net.section(file, await net.head(file), 'preview'); return b ? new Uint8Array(b.buffer, b.byteOffset, b.byteLength) : null; }
+    catch (e) { console.warn(`[splats] ${file}: ${(e as Error).message}`); return null; }
+  }
   if (typeof file !== 'string' || !file.startsWith(dir())) return null;   // only our own caches are read
   const h = await header(file);
   const sec = h?.sections?.preview;
@@ -141,19 +152,24 @@ export async function preview(file: string): Promise<Uint8Array | null> {
  *  while they fit the budget, so the whole venue is always there and its detail is spread evenly (the biggest merged
  *  voxels refined first). A scan under the budget comes back as its leaves — the capture itself. */
 export async function editorCut(file: string, budget: number): Promise<SplatEditorCut | null> {
-  if (typeof file !== 'string' || !file.startsWith(dir())) return null;   // only our own caches are read
-  const h = await header(file);
+  // G9-1: or a hosted cache (a URL) — its nodes through the disk cache the engine shares (splatNet.ts).
+  const url = net.isUrl(file);
+  if (!url && (typeof file !== 'string' || !file.startsWith(dir()))) return null;   // only our own caches are read
+  let nh: net.NetHead | null = null;
+  if (url) { try { nh = await net.head(file); } catch (e) { console.warn(`[splats] ${file}: ${(e as Error).message}`); return null; } }
+  const h = nh ? { ...nh.meta, bodyAt: nh.bodyAt } : await header(file);
   const sec = h?.sections?.gpu;
   if (!h || !Array.isArray(sec)) return null;
   const B = 48;
   const max = Math.max(1, Math.floor(Number(budget) || EDITOR_SPLAT_BUDGET));
-  // The node ranges to read, in splats from the start of the gpu section.
+  // The node ranges to read, in splats from the start of the gpu section (and, G9-1, which nodes they are).
   let ranges: Array<[number, number]>;
+  let chosen: number[] = [];
   const nodes = h.lod?.nodes as Array<[number, number, number, number, number, number, number, number, number, number[]]> | undefined;
   if (Array.isArray(nodes) && nodes.length) {
     const leafSplat = Number(h.lod.leafSplat) || 0;
     const total = Math.floor(sec[1] / B);
-    if (total - leafSplat <= max) ranges = [[leafSplat, total - leafSplat]];
+    if (total - leafSplat <= max) { ranges = [[leafSplat, total - leafSplat]]; chosen = nodes.map((_, i) => i).filter((i) => !nodes[i][9].length); }
     else {
       // Greedy, biggest voxel first (a few hundred nodes at most for a budget of 1M: a sorted list is plenty).
       const open: number[] = [0];
@@ -171,6 +187,7 @@ export async function editorCut(file: string, budget: number): Promise<SplatEdit
       }
       done.sort((a, b) => nodes[a][0] - nodes[b][0]);
       ranges = done.map((i) => [nodes[i][0], nodes[i][1]]);
+      chosen = done;
     }
   } else {
     ranges = [[0, Math.min(max, Math.floor(sec[1] / B))]];
@@ -182,6 +199,18 @@ export async function editorCut(file: string, budget: number): Promise<SplatEdit
   const shd = (Number(h.shDim) || 0) * 3;
   const ssec = h.sections?.sh;
   const withSh = deg > 0 && shd > 0 && Array.isArray(ssec) && ssec[1] >= (ranges.reduce((a, r) => Math.max(a, r[0] + r[1]), 0)) * shd;
+  const result = (out: Buffer, sh: Buffer | null): SplatEditorCut => ({ gpu: new Uint8Array(out.buffer, out.byteOffset, out.byteLength), sh: sh ? new Uint8Array(sh.buffer, sh.byteOffset, sh.byteLength) : null, shDegree: sh ? deg : 0, shBytes: sh ? shd : 0, albedoK: Number(h.albedoK) || 1 });
+  if (nh) {
+    // A URL: node by node (the engine's own node files), six at a time.
+    if (!Array.isArray(nodes) || !chosen.length) return null;
+    try {
+      const parts: Array<{ g: Buffer; sh: Buffer }> = new Array(chosen.length);
+      let next = 0;
+      const one = async () => { while (next < chosen.length) { const k = next++; const i = chosen[k]; parts[k] = await net.node(file, nh!, i, nodes[i][0], nodes[i][1], withSh ? shd : 0); } };
+      await Promise.all(Array.from({ length: 6 }, one));
+      return result(Buffer.concat(parts.map((x) => x.g)), withSh ? Buffer.concat(parts.map((x) => x.sh)) : null);
+    } catch (e) { console.warn(`[splats] ${file}: ${(e as Error).message}`); return null; }
+  }
   try {
     const fh = await open(file, 'r');
     try {
@@ -192,7 +221,7 @@ export async function editorCut(file: string, budget: number): Promise<SplatEdit
         await fh.read(out, at, c * B, h.bodyAt + sec[0] + s * B); at += c * B;
         if (sh) { await fh.read(sh, as, c * shd, h.bodyAt + ssec[0] + s * shd); as += c * shd; }
       }
-      return { gpu: new Uint8Array(out.buffer, out.byteOffset, out.byteLength), sh: sh ? new Uint8Array(sh.buffer, sh.byteOffset, sh.byteLength) : null, shDegree: sh ? deg : 0, shBytes: sh ? shd : 0, albedoK: Number(h.albedoK) || 1 };
+      return result(out, sh);
     } finally { await fh.close(); }
   } catch { return null; }
 }

@@ -190,7 +190,11 @@ function mapAudio(audio: unknown, map: PathMap): unknown {
   };
 }
 
-function mapAssetPaths(data: ProjectData, map: PathMap): ProjectData {
+function mapAssetPaths(data: ProjectData, map0: PathMap): ProjectData {
+  // G9-1: a URL (a scan hosted for streaming) is never a file path — not relativised, not made absolute (joined onto
+  // the project folder it became <project>\https:\host\…), not collected, never "missing". Every visitor below goes
+  // through here, so one guard covers them all.
+  const map: PathMap = (p) => (/^https?:\/\//i.test(String(p).trim()) ? p : map0(p));
   const out: ProjectData = { ...data };
 
   out.surfaces = mapSurfaces(out.surfaces, map) as ProjectData['surfaces'];

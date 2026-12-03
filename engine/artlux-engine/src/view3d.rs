@@ -718,7 +718,7 @@ pub fn pick_splat_file(sf: &crate::splat::SplatFile, world: &[f32; 16], crop: Op
     let inv = invert(world);
     let ol = xform(&inv, o);
     let dl = [inv[0] * d[0] + inv[4] * d[1] + inv[8] * d[2], inv[1] * d[0] + inv[5] * d[1] + inv[9] * d[2], inv[2] * d[0] + inv[6] * d[1] + inv[10] * d[2]];
-    let mut fh = std::fs::File::open(&sf.path).ok()?;
+    let mut fh = sf.reader().ok()?;
     let mut best: Option<f32> = None;
     for (i, n) in sf.nodes.iter().enumerate().skip(sf.leaf_node as usize) {
         // The ray against the leaf's centre bounds, grown by 5 % of its size + 5 cm (a splat reaches past its centre).

@@ -894,25 +894,29 @@ const App: React.FC = () => {
   const addSceneModel = (m: SceneModel) => { recordHistory(); setScene3D(s => ({ ...s, models: [...(s.models ?? []), m] })); handleSelectModel(m.id); };
   // Returns the new model's id (null = the picker was cancelled) so a caller that is BLOCKED on having
   // a venue model — the calibration wizard's Setup prerequisite — can react rather than just hoping.
+  /** A splat scan as a project model — a capture file, or (G9-1) a hosted cache's URL. */
+  const addSplat = async (picked: string): Promise<string | null> => {
+    const parts = picked.replace(/\\/g, '/').replace(/[?#].*$/, '').split('/');
+    const file = parts.pop() || picked;
+    // meta.lcc / meta.json / scene.lcc2 name nothing: the capture's folder does.
+    let sname = /^(meta\.(lcc|json)|scene\.lcc2)$/i.test(file) ? (parts.pop() || file) : file.replace(/\.[^.]+$/, '');
+    try { sname = decodeURIComponent(sname); } catch { /* a name with a stray % stays as written */ }
+    const remote = /^https?:\/\//i.test(picked);
+    toastRef.current.info(remote ? 'Opening the scan…' : 'Reading the scan…', remote ? `Reaching ${sname} over the network.` : `Preparing ${sname} for the 3D view.`);
+    const r = await window.artlux?.prepareSplat?.(picked);
+    if (!r?.ok) { toastRef.current.error(`Could not ${remote ? 'open' : 'import'} ${sname}`, (r as { error?: string } | undefined)?.error ?? 'The engine is not available.'); return null; }
+    const sid = crypto.randomUUID();
+    addSceneModel({ id: sid, kind: 'splat', name: sname, path: picked, origin: 'file', position: { x: 0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0 }, scale: 1, visible: true });
+    toastRef.current.success(`${sname} ${remote ? 'added' : 'imported'}`, `${r.count.toLocaleString()} splats (${r.format})${remote ? ' — streamed from its URL' : ''}.`);
+    return sid;
+  };
   const handleAddModel = async (): Promise<string | null> => {
     const picked = await window.artlux?.pickModel?.();
     if (!picked) return null;
     // G1-2 (plans/engine-g-gaussian-splats.md): a GAUSSIAN-SPLAT CAPTURE (a scanned venue). main reads it once into
     // the engine's cache (splatCache.ts — every format, ArtLux axes as SuperSplat shows it); the model keeps the capture
     // as picked and lands at the origin in the capture's own coordinates (origin 'file': a scan is already to scale).
-    if (await window.artlux?.isSplatFile?.(picked)) {
-      const parts = picked.replace(/\\/g, '/').split('/');
-      const file = parts.pop() || picked;
-      // meta.lcc / meta.json / scene.lcc2 name nothing: the capture's folder does.
-      const sname = /^(meta\.(lcc|json)|scene\.lcc2)$/i.test(file) ? (parts.pop() || file) : file.replace(/\.[^.]+$/, '');
-      toastRef.current.info('Reading the scan…', `Preparing ${sname} for the 3D view.`);
-      const r = await window.artlux?.prepareSplat?.(picked);
-      if (!r?.ok) { toastRef.current.error(`Could not import ${sname}`, (r as { error?: string } | undefined)?.error ?? 'The engine is not available.'); return null; }
-      const sid = crypto.randomUUID();
-      addSceneModel({ id: sid, kind: 'splat', name: sname, path: picked, origin: 'file', position: { x: 0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0 }, scale: 1, visible: true });
-      toastRef.current.success(`${sname} imported`, `${r.count.toLocaleString()} splats (${r.format}).`);
-      return sid;
-    }
+    if (await window.artlux?.isSplatFile?.(picked)) return addSplat(picked);
     const name = (picked.replace(/\\/g, '/').split('/').pop() || picked).replace(/\.(glb|gltf|blend)$/i, '');
     // A NATIVE .blend goes through Blender first (main/blendImport.ts): the model loads the .glb it
     // exports, and keeps the .blend as `source` so saving it in Blender updates the scene.
@@ -5499,6 +5503,7 @@ const App: React.FC = () => {
     removeTemplate: handleRemoveTemplate,
     selectModel: handleSelectModel,
     addModel: handleAddModel,
+    addScanUrl: (url: string) => addSplat(url.trim()),
     addPlane: handleAddPlane,
     removeModel: handleRemoveModel,
     updateModel: handleUpdateModel,
