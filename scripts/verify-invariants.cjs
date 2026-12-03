@@ -10341,6 +10341,34 @@ check(
 );
 
 check(
+  'a scan is drawn in Shaded and in the four views too — after the opaque meshes, before the glass and the rest (G2-3)',
+  'G2-3 (plans/engine-g-gaussian-splats.md): the forward 4× frame (Shaded, and every one of the four views) drew no scan ' +
+  'at all — only deferred Rendered did. With a scan it is now TWO passes: the opaque meshes; then (their depth resolved ' +
+  'to the farthest sample, each pane’s splats drawn into the layer against it) the layer laid over with the scan’s depth ' +
+  'tested PER SAMPLE, its depth written, and only then the glass and the rest — so a tape behind a scanned wall is ' +
+  'hidden in Shaded as in Rendered. Each pane projects through its own camera, made current IN THE ENCODER (a queue ' +
+  'write lands before all of a frame’s commands: every pane would project with the last one’s). A flat pane is ' +
+  'orthographic (its own Jacobian) and keeps its order between frames — off-screen splats stay in it, so a pan or a ' +
+  'zoom never re-sorts (the 8.6M atelier’s four views: 31 → 25 ms). test:engine-splats `shaded`, `quad`.',
+  () => {
+    const problems = [];
+    const S = read('engine/artlux-engine/src/splat.rs');
+    const V = read('engine/artlux-engine/src/view3d.rs');
+    const a = V.indexOf('label: Some("view3d"),'), r = V.indexOf('splat_layer.resolve_depth(d, &mut enc, depth, DEPTH, rsize.0, rsize.1)'),
+      sp = V.indexOf('label: Some("view3d splats (forward)")'), af = V.indexOf('label: Some("view3d after splats")'),
+      ov = V.indexOf('splat_layer.over_ms(&mut pass);'), cs = V.indexOf('splat_layer.consolidate_ms(&mut pass);'), rest = V.indexOf('for k in 0..n_panes { after(&mut pass, k); }');
+    if (!(a > 0 && a < r && r < sp && sp < af && af < ov && ov < cs && cs < rest)) problems.push('the forward frame’s opaque → resolve → splats → over → consolidation → glass and rest order is broken');
+    if (!/for k in 0\.\.n_panes \{\s*opaque\(&mut pass, k\);\s*if !scan \{ after\(&mut pass, k\); \}/.test(V)) problems.push('the forward frame draws the glass and the rest before the scan’s layer');
+    if (!/\.with_msaa\(d, format, DEPTH, SAMPLES\)/.test(V)) problems.push('the splat layer is not made for the forward 4× frame');
+    if (!/self\.use_camera\(enc, slot\);\s*self\.project\(enc\);/.test(S) || !/enc\.copy_buffer_to_buffer\(&self\.ustage,/.test(S)) problems.push('a pane’s splat camera is no longer made current in the encoder before its projection');
+    if (!/if \(ortho\) \{ j0 = vec3<f32>\(fx, 0\.0, 0\.0\); j1 = vec3<f32>\(0\.0, fy, 0\.0\); \}/.test(S)) problems.push('the flat panes lost their orthographic EWA Jacobian');
+    if (!/if \(off && !ortho\) \{ return; \}/.test(S) || !/if e\.2 != fp \{\s*self\.sort\(enc\);/.test(S)) problems.push('a flat pane’s kept order is no longer complete (off-screen splats in it) or no longer re-sorted when it changes');
+    if (!/for \(var i = 1u; i < pz\.n\.x; i\+\+\)/.test(S)) problems.push('the scan’s depth no longer goes through the projection of the pane it lies in');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
   'with rays every lit head is shadowed by a shadow ray, through casters only — no 64-tile cap (R1-3)',
   'R1-3 (plans/engine-r-pathtracing-dlss.md): on a ray-tracing device spot_shadow traces a ray from the surface (or the ' +
   'haze cell) to the head, for EVERY spot — the atlas held 64 (test:engine-many-shadows --grid 10x10: 64 of 100 with it, ' +
@@ -10665,7 +10693,8 @@ check(
     if (!/const STANDOFF = 1000/.test(MV) || !/pub const STANDOFF: f32 = 1000\.0;/.test(V)) problems.push('the flat panes\' standoff differs');
     if (!/export const FRAME_MARGIN = 1\.15;/.test(S) || !/export const MIN_FRAME_RADIUS = 0\.5;/.test(S) || !/radius\.max\(0\.5\) \* 1\.15/.test(V)) problems.push('the flat panes are framed with a different margin or minimum');
     if (!/const renderedLook = displayMode === 'rendered' && !quad;/.test(SIM) || !/if four \{ look\.rendered = false; \}/.test(V)) problems.push('four views are no longer Shaded on both sides');
-    if (!/for \(k, p\) in panes\.iter\(\)\.enumerate\(\) \{\s*let \(x, y, w, h\) = p\.rect;\s*pass\.set_viewport\(/.test(V)) problems.push('the four panes are no longer drawn in their own viewports of one pass');
+    // (G2-3: the pane loop is `pane_at` — viewport, scissor, camera — called by the opaque and the after-scan halves.)
+    if (!/let pane_at = \|pass: &mut wgpu::RenderPass<'_>, k: usize\| \{\s*if four \{\s*let \(x, y, w, h\) = panes\[k\]\.rect;\s*pass\.set_viewport\(/.test(V) || !/for k in 0\.\.n_panes \{\s*opaque\(&mut pass, k\);/.test(V)) problems.push('the four panes are no longer drawn in their own viewports of one pass');
     return problems.length ? problems.join('; ') : null;
   },
 );
@@ -11835,7 +11864,7 @@ check(
     if (!/if inst\.cull\.0 == CULL_NONE \{ &\[CULL_FRONT, CULL_BACK\] \}/.test(v)) problems.push('a double-sided pane is no longer drawn back faces first');
     const gl = (v.split('let mk_glass = ')[1] || '').slice(0, 1500);
     if (!/blend: Some\(wgpu::BlendState::ALPHA_BLENDING\)/.test(gl) || !/depth_stencil: ds\(false\)/.test(gl)) problems.push('the glass pipeline is no longer alpha-blended without a depth write');
-    if (!/draw_glass\(&mut pass, &glass_pipes1, eye\);[\s\S]{0,400}?draw_rest\(/.test(v) || !/draw_glass\(&mut pass, &glass_pipes, (eye|p\.eye)\);\s*draw_rest\(/.test(v)) problems.push('the glass is no longer drawn in both paths, before the LEDs and beams');
+    if (!/draw_glass\(&mut pass, &glass_pipes1, eye\);[\s\S]{0,400}?draw_rest\(/.test(v) || !/draw_glass\(pass, &glass_pipes, if four \{ panes\[k\]\.eye \} else \{ eye \}\);\s*draw_rest\(pass,/.test(v)) problems.push('the glass is no longer drawn in both paths, before the LEDs and beams');
     if (!/fn cluster_of\(px: vec2<f32>, w: vec3<f32>\) -> u32 \{ return cluster_index\(clu, px, w\); \}/.test(v) || !/let c = cluster_index\(gclu, i\.pos\.xy, i\.w\);/.test(v)) problems.push('the lighting pass and the glass no longer share cluster_index()');
     return problems.length ? problems.join('; ') : null;
   },
@@ -11876,7 +11905,7 @@ check(
     const draws = v.match(/for \(mesh, r\) in \[\(&cube, 0\.\.\*nb\), \(&barrel, \*nb\.\.\*nb \+ \*nh\)\] \{[\s\S]{0,260}pass\.draw_indexed\(0\.\.mesh\.2, 0, r\);/g) || [];
     if (draws.length !== 2) problems.push(`expected the box and the barrel drawn instanced in two places (the shadow maps, the view) — found ${draws.length}`);
     if (!/pass\.set_pipeline\(&house_shadow_pipe\);/.test(v)) problems.push('the shadow maps no longer draw the housings with house_shadow_pipe');
-    if (!/draw_opaque\(&mut pass, &house_gbuf_pipe, &gbuf_pipes\);/.test(v) || !/draw_opaque\(&mut pass, &house_pipe, &mesh_pipes\);/.test(v)) problems.push('the deferred / forward passes no longer draw the housings with their instanced pipelines');
+    if (!/draw_opaque\(&mut pass, &house_gbuf_pipe, &gbuf_pipes\);/.test(v) || !/draw_opaque\(pass, &house_pipe, &mesh_pipes\);/.test(v)) problems.push('the deferred / forward passes no longer draw the housings with their instanced pipelines');
     if (!/house_insts\(moved_lights\.as_deref\(\)\.unwrap_or\(&s\.lights\), &beam_states, &s\.look\.selected\)/.test(v) || !/body: l\.body\.map\(\|b\| if mine \{ BodyFix \{ root: dg\.apply\(b\.root\), \.\.b \} \} else \{ b \}\),/.test(v)) problems.push('a drag no longer moves the housings, or pan / tilt no longer turns them (their instances are not rebuilt from the moved lights and the live states)');
     return problems.length ? problems.join('; ') : null;
   },

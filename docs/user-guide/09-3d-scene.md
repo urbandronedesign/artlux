@@ -659,8 +659,8 @@ against the venue itself rather than a model of it.
 - **The first load reads the whole scan once** — about a second per million splats — and a notice says how
   many it holds. Opening the project again is immediate.
 - **Where you see it:** the editor shows the scan as a **cloud of coloured points**, enough to select it and put
-  it in place. The **3D view in its own window** draws the scan itself, in the **Rendered** look. In Shaded,
-  the window does not show it yet.
+  it in place. The **3D view in its own window** draws the scan itself, in **both looks** (Shaded and Rendered)
+  and in **all four views** — Top, Front and Right show it flat, as they show the venue.
 - **It lands as the scan was made:** at the world origin, in its own metres, upright the way SuperSplat shows
   it. Move, turn and scale it with the gizmo, as any model. A venue model and screens can sit inside it: what
   is in front hides what is behind, both ways.
@@ -693,9 +693,12 @@ against the venue itself rather than a model of it.
   both 3D views — it would bury the scan's own floor.
 - **It looks as it did in the tool that made it.** The scan's colours mix the way its trainer mixed them, so its
   contrast and colour match SuperSplat or the capture app.
-- **It is solid to everything else in the 3D view.** LED tapes, lines and glass behind a scanned wall are hidden by
-  it, haze stops at it, and the upscaler keeps it steady while the camera moves. The room's own shading is kept as
+- **It is solid to everything else in the 3D view**, in either look. LED tapes, lines and glass behind a scanned
+  wall are hidden by it, haze stops at it, and the upscaler keeps it steady while the camera moves. The room's own shading is kept as
   scanned: the 3D view adds no extra darkening in its corners.
+- **A big scan in the four views costs more** than in one view: each of the four panes draws it. A scan of
+  several million splats can make the four views noticeably slower than one view; switch to one view for a fluid
+  orbit.
 - **For now it shows the light it was scanned in.** The stage lights do not light it yet, it casts no shadows,
   and projector calibration does not use it — calibrate on a venue model as before.
 - **The project carries it.** Collect Assets copies the scan with the show — the whole folder for an XGRIDS

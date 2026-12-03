@@ -4403,7 +4403,8 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
     // model of its own (identity matrix) for the tests.
     const SPLAT_ENV: &str = "@ARTLUX_VIEW3D_SPLAT";
     let mut splat_scene: std::collections::HashMap<String, (String, crate::splat::SplatGpu, wgpu::RenderPipeline, [f32; 3])> = std::collections::HashMap::new();
-    let mut splat_layer = crate::splat::SplatLayer::new(d, crate::post::HDR, Some(DEPTH), Some(GBUF));
+    // G2-3: and into the forward 4× frame (Shaded, the four views).
+    let mut splat_layer = crate::splat::SplatLayer::new(d, crate::post::HDR, Some(DEPTH), Some(GBUF)).with_msaa(d, format, DEPTH, SAMPLES);
     let mut splat_files: std::collections::HashMap<String, Option<Arc<(Vec<u8>, [f32; 3])>>> = std::collections::HashMap::new();
     let (splat_tx, splat_load_rx) = std::sync::mpsc::channel::<(String, Result<(Vec<u8>, [f32; 3]), String>)>();
     if let Some(rx) = splat_rx {
@@ -6299,36 +6300,35 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                     if let Some(t) = gt.as_mut() { t.mark(&mut enc, "gpu.haze"); }
                 }
             } else if let Some((msaa, depth)) = targets.as_ref() {
-                let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
-                    label: Some("view3d"),
-                    color_attachments: &[Some(wgpu::RenderPassColorAttachment { view: msaa, depth_slice: None, resolve_target: post.hdr(),
-                        ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color { r: bg, g: bg, b: bg, a: 1.0 }), store: wgpu::StoreOp::Discard } })],
-                    depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment { view: depth, depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Clear(1.0), store: wgpu::StoreOp::Store }), stencil_ops: None }),
-                    ..Default::default()
-                });
-                if !four {
-                    pass.set_bind_group(0, &cam_bind, &[]);
-                    pass.set_pipeline(&mesh_pipes[CULL_NONE]);
-                    pass.set_bind_group(2, &no_depth_bind, &[]);
-                    pass.set_bind_group(3, &light_bind, &[]);
-                    draw_opaque(&mut pass, &house_pipe, &mesh_pipes);
-                    draw_glass(&mut pass, &glass_pipes, eye);
-                    draw_rest(&mut pass, (&led_pipe, &beam_pipe, &flat_line_pipe, &label_pipe, &handle_pipe, false), &pane_draws[0]);
-                } else {
-                    // D4d — THE FOUR VIEWS: one clear (the pass's), then each pane in its own viewport and scissor, through
-                    // its own camera — the scene resident once, drawn four times.
-                    for (k, p) in panes.iter().enumerate() {
-                        let (x, y, w, h) = p.rect;
+                // G2-3: with a scan in the scene the 4× frame is drawn in TWO passes — the opaque meshes, then (after the
+                // splats are drawn into their layer against those meshes' depth, a pane at a time) the layer laid over,
+                // tested per sample, its depth written, and the glass and the rest drawn over it — the deferred frame's
+                // order (G2-2). Without one, the single pass it always was.
+                let scan = !splat_scene.is_empty();
+                // One pane's camera, viewport and scissor (the four views) or the frame's own camera (one view).
+                let pane_at = |pass: &mut wgpu::RenderPass<'_>, k: usize| {
+                    if four {
+                        let (x, y, w, h) = panes[k].rect;
                         pass.set_viewport(x as f32, y as f32, w.max(1) as f32, h.max(1) as f32, 0.0, 1.0);
                         pass.set_scissor_rect(x, y, w.max(1), h.max(1));
                         pass.set_bind_group(0, &pane_cam[k].1, &[]);
-                        pass.set_pipeline(&mesh_pipes[CULL_NONE]);
-                        pass.set_bind_group(2, &no_depth_bind, &[]);
-                        pass.set_bind_group(3, &light_bind, &[]);
-                        draw_opaque(&mut pass, &house_pipe, &mesh_pipes);
-                        draw_glass(&mut pass, &glass_pipes, p.eye);
-                        draw_rest(&mut pass, (&led_pipe, &beam_pipe, &flat_line_pipe, &label_pipe, &handle_pipe, false), &pane_draws[k]);
-                    }
+                    } else { pass.set_bind_group(0, &cam_bind, &[]); }
+                };
+                let opaque = |pass: &mut wgpu::RenderPass<'_>, k: usize| {
+                    pane_at(pass, k);
+                    pass.set_pipeline(&mesh_pipes[CULL_NONE]);
+                    pass.set_bind_group(2, &no_depth_bind, &[]);
+                    pass.set_bind_group(3, &light_bind, &[]);
+                    draw_opaque(pass, &house_pipe, &mesh_pipes);
+                };
+                let after = |pass: &mut wgpu::RenderPass<'_>, k: usize| {
+                    pane_at(pass, k);
+                    draw_glass(pass, &glass_pipes, if four { panes[k].eye } else { eye });
+                    draw_rest(pass, (&led_pipe, &beam_pipe, &flat_line_pipe, &label_pipe, &handle_pipe, false), &pane_draws[k]);
+                };
+                // D4d — THE FOUR VIEWS: one clear (the pass's), then each pane in its own viewport and scissor, through
+                // its own camera — the scene resident once, drawn four times; the titles and rules over all of it.
+                let chrome = |pass: &mut wgpu::RenderPass<'_>| if four {
                     pass.set_viewport(0.0, 0.0, rsize.0 as f32, rsize.1 as f32, 0.0, 1.0);
                     pass.set_scissor_rect(0, 0, rsize.0, rsize.1);
                     if let (Some(ub), Some(bind), true) = (&quad_ui_buf, &label_bind, n_quad_ui > 0) {
@@ -6337,8 +6337,90 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                         pass.set_vertex_buffer(0, ub.slice(..));
                         pass.draw(0..n_quad_ui, 0..1);
                     }
+                };
+                let n_panes = if four { panes.len() } else { 1 };
+                let colour = |load, resolve: bool| Some(wgpu::RenderPassColorAttachment { view: msaa, depth_slice: None, resolve_target: if resolve { post.hdr() } else { None },
+                    ops: wgpu::Operations { load, store: if resolve { wgpu::StoreOp::Discard } else { wgpu::StoreOp::Store } } });
+                let depth_att = |load| Some(wgpu::RenderPassDepthStencilAttachment { view: depth, depth_ops: Some(wgpu::Operations { load, store: wgpu::StoreOp::Store }), stencil_ops: None });
+                let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+                    label: Some("view3d"),
+                    color_attachments: &[colour(wgpu::LoadOp::Clear(wgpu::Color { r: bg, g: bg, b: bg, a: 1.0 }), !scan)],
+                    depth_stencil_attachment: depth_att(wgpu::LoadOp::Clear(1.0)),
+                    ..Default::default()
+                });
+                for k in 0..n_panes {
+                    opaque(&mut pass, k);
+                    if !scan { after(&mut pass, k); }
                 }
+                if !scan { chrome(&mut pass); }
                 drop(pass);
+                if scan {
+                    if let Some(t) = gt.as_mut() { t.mark(&mut enc, "gpu.scene.opaque"); }
+                    // Each pane's splats: projected and sorted for its camera (far models first, from its eye), drawn into
+                    // the layer in its rect, against the meshes' depth resolved to its farthest sample.
+                    let ids: Vec<String> = splat_scene.keys().cloned().collect();
+                    let model_of = |id: &str| scene.as_ref().and_then(|sc| sc.splats.iter().find(|m| m.id == id)).map(|m| (match drag.as_ref().filter(|d| d.ids.contains(id)) {
+                        Some(d) => mul(&d.matrix(), &m.matrix), None => m.matrix }, m.crop)).unwrap_or((IDENT, None));
+                    let mut layer_panes: Vec<((u32, u32, u32, u32), [f32; 16], f32)> = Vec::with_capacity(n_panes);
+                    // Per pane: the models far first, each with what a FLAT pane's kept order depends on (splat.rs
+                    // prepare_slot: the view's rotation, the model's matrix, its crop) — None: sorted every frame.
+                    let mut orders: Vec<Vec<(String, Option<Vec<f32>>)>> = Vec::with_capacity(n_panes);
+                    for k in 0..n_panes {
+                        let p = &panes[if four { k } else { main_k }];
+                        // A flat pane's eye stands STANDOFF back: its depths are kept about its target (splat.rs cmin.w).
+                        let zoff = if p.zoom.is_some() { STANDOFF } else { 0.0 };
+                        let mut v: Vec<(String, f32, Option<Vec<f32>>)> = ids.iter().map(|id| {
+                            let (mm, crop) = model_of(id);
+                            let (_, sg, _, c) = &splat_scene[id];
+                            sg.set_camera_slot(&gpu.queue, k, &p.view_m, &p.proj_m, &mm, crop, p.rect.2.max(1), p.rect.3.max(1), zoff);
+                            let w = [mm[0] * c[0] + mm[4] * c[1] + mm[8] * c[2] + mm[12], mm[1] * c[0] + mm[5] * c[1] + mm[9] * c[2] + mm[13], mm[2] * c[0] + mm[6] * c[1] + mm[10] * c[2] + mm[14]];
+                            let keep = p.zoom.is_some().then(|| {
+                                let (lo, hi) = crop.unwrap_or(([0.0; 3], [0.0; 3]));
+                                [0, 1, 2, 4, 5, 6, 8, 9, 10].iter().map(|&i| p.view_m[i]).chain(mm).chain(lo).chain(hi).chain([crop.is_some() as u8 as f32]).collect::<Vec<f32>>()
+                            });
+                            (id.clone(), (0..3).map(|i| (w[i] - p.eye[i]).powi(2)).sum::<f32>(), keep)
+                        }).collect();
+                        v.sort_by(|a, b| b.1.total_cmp(&a.1));
+                        orders.push(v.into_iter().map(|x| (x.0, x.2)).collect());
+                        layer_panes.push((p.rect, p.proj_m, zoff));
+                    }
+                    splat_layer.set_panes(&gpu.queue, &layer_panes);
+                    splat_layer.target(d, rsize.0, rsize.1);
+                    if let Some(zs) = splat_layer.resolve_depth(d, &mut enc, depth, DEPTH, rsize.0, rsize.1).cloned() {
+                        if let Some(t) = gt.as_mut() { t.mark(&mut enc, "gpu.splat.resolve"); }
+                        for (k, order) in orders.iter().enumerate() {
+                            for (id, keep) in order { splat_scene[id].1.prepare_slot(d, &mut enc, k, keep.as_deref()); }
+                            if let Some(t) = gt.as_mut() { t.mark(&mut enc, ["gpu.splat.sort0", "gpu.splat.sort1", "gpu.splat.sort2", "gpu.splat.sort3"][k.min(3)]); }
+                            let (lt, zt) = splat_layer.target(d, rsize.0, rsize.1);
+                            let ops = wgpu::Operations { load: if k == 0 { wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT) } else { wgpu::LoadOp::Load }, store: wgpu::StoreOp::Store };
+                            let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+                                label: Some("view3d splats (forward)"),
+                                color_attachments: &[Some(wgpu::RenderPassColorAttachment { view: lt, depth_slice: None, resolve_target: None, ops }),
+                                    Some(wgpu::RenderPassColorAttachment { view: zt, depth_slice: None, resolve_target: None, ops })],
+                                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment { view: &zs, depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store }), stencil_ops: None }),
+                                ..Default::default()
+                            });
+                            let (x, y, w, h) = layer_panes[k].0;
+                            pass.set_viewport(x as f32, y as f32, w.max(1) as f32, h.max(1) as f32, 0.0, 1.0);
+                            pass.set_scissor_rect(x, y, w.max(1), h.max(1));
+                            for (id, keep) in order { let (_, sg, pipe, _) = &splat_scene[id]; sg.draw_slot(&mut pass, pipe, k, keep.is_some()); }
+                            drop(pass);
+                            if let Some(t) = gt.as_mut() { t.mark(&mut enc, ["gpu.splat.draw0", "gpu.splat.draw1", "gpu.splat.draw2", "gpu.splat.draw3"][k.min(3)]); }
+                        }
+                    }
+                    if let Some(t) = gt.as_mut() { t.mark(&mut enc, "gpu.splat"); }
+                    let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+                        label: Some("view3d after splats"),
+                        color_attachments: &[colour(wgpu::LoadOp::Load, true)],
+                        depth_stencil_attachment: depth_att(wgpu::LoadOp::Load),
+                        ..Default::default()
+                    });
+                    splat_layer.over_ms(&mut pass);
+                    if std::env::var("ARTLUX_VIEW3D_SPLAT_DEPTH").map_or(true, |v| v != "0") { splat_layer.consolidate_ms(&mut pass); }
+                    for k in 0..n_panes { after(&mut pass, k); }
+                    chrome(&mut pass);
+                    drop(pass);
+                }
                 if let Some(t) = gt.as_mut() { t.mark(&mut enc, "gpu.scene"); }
             }
             // Rendered: ambient occlusion from the pass's own depth, laid into the frame before the bloom (ao.rs).

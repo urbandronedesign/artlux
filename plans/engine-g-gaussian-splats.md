@@ -397,8 +397,30 @@ usable feature: a real venue, any size, as captured, with our beams and haze in 
 > wall), one in front reads white; with `SPLAT_TEST_NO_DEPTH=1` the hidden-tape check FAILS (green 165, the tape through
 > the wall), so it measures what it claims. verify:invariants pins layer → consolidation → motion → forward → layer over
 > → glass, the display-space pipeline, the threshold + marker and AO's skip.
-> **Next: G2-3** — the Shaded look (forward MSAA) and the four-view layout draw splats too; still open from G2: SH
-> (view-dependent colour, the cache holds it), measuring with DLSS at 4K.
+
+> ✅ **G2-3 (2026-12-03) — the scan in Shaded and in the four views.** The forward 4× frame drew no scan at all. With a
+> scan it is now two MSAA passes: the opaque meshes (colour + depth stored); their depth resolved to the FARTHEST sample
+> (`RESOLVE_WGSL`); each pane's splats projected, sorted and drawn into the layer in its own rect against it; then the
+> layer laid over with the scan's coverage-weighted depth as the fragment's, tested PER SAMPLE (`fs_layer_z`: a mesh in
+> front keeps its anti-aliased edge — the layer holds the scan there, the samples the mesh covers refuse it), the depth
+> written where it covers half a pixel (`fs_consolidate_z`), and only then the glass and the rest — the deferred order.
+> Three things the four views needed: (1) **a camera per pane made current in the encoder** (`set_camera_slot` into a
+> staging buffer, `use_camera` copies it before the pane's projection — a queue write lands before all of the frame's
+> commands, so every pane projected with the last one's); (2) **an orthographic EWA** (the Jacobian is the scale alone),
+> and the layer's depth kept about the pane's target (`cmin.w`: the flat eye stands 1 km back, where half floats step
+> 0.5 m); the layer's uniform carries each pane's rect + projection, a pixel takes its pane's (`ndc_at`); (3) **flat panes
+> keep their order**: an orthographic pane's order depends on its direction, the model's matrix and its crop only, so
+> PROJECT_WGSL keeps its off-screen splats in it (empty quads) and `prepare_slot` sorts it only when that changes — a pan
+> or a zoom re-projects (0.6 ms) without re-sorting. **Measured** (RTX 5090, the owner's 8.6M atelier, the camera
+> orbiting — a STILL Shaded view redraws seldom and the GPU drops to P5 / 810 MHz memory, which read as 33 ms and is
+> not the cost): one view Shaded 6.6 ms = Rendered's 2.5 sort + 4.1 draw; four views 31 → **24.7 ms** with the kept
+> orders — what is left is FILL: each flat pane frames the whole venue and draws ~all 8.6M splats (4.3–5.4 ms a pane);
+> G3's LOD is the cut. Proof: test:engine-splats `shaded` (wall, box over it, green over both; the tape behind the wall
+> hidden — FAILS with `SPLAT_TEST_NO_DEPTH=1` — the one in front shown) and `quad` (the Perspective quarter as one view;
+> the Front pane 80 % the wall's red); test:engine-quad and test:engine-faces unchanged (both now accept `--packaged
+> electron.exe`). Rendered's forward fallback (`ARTLUX_VIEW3D_DEFERRED=0`) gets the scan too; its AO rebuilds normals
+> from depth and so does darken a scan's corners (rare path, accepted).
+> **Next: G2-4** — SH (view-dependent colour: the cache holds it as u8) and measuring with DLSS at 4K; then G3.
 
 ## 6. Later, separate decisions
 

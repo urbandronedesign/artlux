@@ -176,6 +176,15 @@ function patch(img, eye, target, fov, p, r = 6) {
   }
   return s.map((v) => v / Math.max(n, 1));
 }
+/** A quarter of a four-views capture (col, row: 0 or 1), split as the engine splits it (pane_rect). */
+function quarter(im, col, row) {
+  const w0 = Math.floor(im.width / 2), h0 = Math.floor(im.height / 2);
+  const x0 = col ? w0 : 0, y0 = row ? h0 : 0, w = col ? im.width - w0 : w0, h = row ? im.height - h0 : h0;
+  const data = Buffer.alloc(w * h * 4);
+  for (let y = 0; y < h; y++) im.data.copy(data, y * w * 4, ((y0 + y) * im.width + x0) * 4, ((y0 + y) * im.width + x0 + w) * 4);
+  return { width: w, height: h, data };
+}
+const redShare = (im) => { let red = 0; for (let k = 0; k < im.data.length; k += 4) if (im.data[k] > 120 && im.data[k] > 2 * im.data[k + 1] && im.data[k] > 2 * im.data[k + 2]) red++; return red / (im.width * im.height); };
 function diff(a, b) { let s = 0; const n = Math.min(a.data.length, b.data.length); for (let k = 0; k < n; k++) if ((k & 3) !== 3) s += Math.abs(a.data[k] - b.data[k]); return s / (n * 0.75); }
 const fmt = (c) => c.map((x) => x.toFixed(0)).join('/');
 
@@ -236,6 +245,13 @@ const VARIANTS = {
   // by it; a tape in FRONT of the wall still shows. (Before G2-2 the wall wrote no depth: the hidden tape showed through.)
   leds: { splat: false, scan: { position: at([0, 0, 0]) }, leds: [['behind', [-0.9, 1.6, -2.5]], ['front', [0.9, 1.6, -1.6]]],
     pts: { eBehind: [-0.9, 1.6, -2.5], eFront: [0.9, 1.6, -1.6] } },
+  // G2-3: the SHADED look (the forward 4x MSAA frame) draws the scan too, solid as in Rendered: the wall, the box over
+  // it, the green patches over both, and the LED tapes - behind the wall hidden, in front shown.
+  shaded: { splat: false, shaded: true, scan: { position: at([0, 0, 0]) }, leds: [['behind', [-0.9, 1.6, -2.5]], ['front', [0.9, 1.6, -1.6]]],
+    pts: { wall: [-1.0, 1.4, -2], box: [0.8, 1.15, -0.95], green: [0.4, 1.0, -0.5], greenWall: [-0.6, 1.0, -1.5], eBehind: [-0.9, 1.6, -2.5], eFront: [0.9, 1.6, -1.6] } },
+  // G2-3: the FOUR VIEWS - the Perspective quarter (top right) shows it as the one view does, and the flat Front pane
+  // (bottom left, orthographic, looking along -Z at the wall's face) shows the red wall.
+  quad: { splat: false, shaded: true, quad: true, scan: { position: at([0, 0, 0]) }, pts: { wall: [-1.0, 1.4, -2], box: [0.8, 1.15, -0.95], green: [0.4, 1.0, -0.5] } },
   pickfloor: { splat: false, scan: { position: at([0, 0, 0]), rotation: { x: 20, y: 0, z: 0 } }, pickFloor: [[-0.8, 0, -0.4], [0.9, 0, -0.6], [0.1, 0, -1.6]], pts: { wall: [-1.0, 1.4, -2], foot: [-1.0, 0.4, -2], above: [-1.0, 2.2, -2] } },
 };
 for (const v of Object.values(VARIANTS)) v.models = () => {
@@ -297,6 +313,8 @@ async function run(tag) {
     // The look is SET, not toggled: it outlives a run in the shared profile, so a blind click after the Shaded run turned
     // Rendered OFF for every run after it (aria-pressed says which it is).
     if (!await page.evaluate((want) => { const b = [...document.querySelectorAll('button')].find((x) => /^Rendered look/.test(x.getAttribute('title') || '')); if (b && (b.getAttribute('aria-pressed') === 'true') !== want) b.click(); return !!b; }, !v.shaded)) note(false, `${tag}: the editor's look button`);
+    // (And the layout: one view unless the variant asks for four - it outlives a run too.)
+    if (!v.quad) await page.evaluate(() => { [...document.querySelectorAll('button')].find((x) => /^Back to one view/.test(x.getAttribute('title') || ''))?.click(); });
     await sleep(1500);
     // THE EDITOR'S OWN 3D VIEW SHOWS THE SCAN TOO (its preview): the owner looked there and saw nothing — WebGPU drew
     // the first preview's points one pixel wide. The scan is a red wall: the editor's frame must hold a patch of it.
@@ -334,6 +352,11 @@ async function run(tag) {
     await sleep(6000);
     // The camera once more before the capture: a run once kept the editor's own view (the command raced the window).
     await cam(); await sleep(1500);
+    if (v.quad) {
+      const t = await page.evaluate(() => { const b = [...document.querySelectorAll('button')].find((x) => /^Four views/.test(x.getAttribute('title') || '')); b?.click(); return !!b; });
+      note(t, `${tag}: the editor flipped to four views`);
+      await sleep(3000); await cam(); await sleep(2000);
+    }
     if (v.cropDrag) {
       // Select the scan (its crop handles show in both views), then drag the +X handle in the engine window.
       await page.evaluate(() => { [...document.querySelectorAll('[role="button"]')].find((x) => (x.textContent || '').trim() === 'Scan')?.click(); });
@@ -384,7 +407,10 @@ ${r}`);
       const [r, g, b] = [im.data[k], im.data[k + 1], im.data[k + 2]]; return b > 120 && b > r + 40 && b > g + 20 ? im.height / 2 : -1; };
     for (let i = 0; i < 12; i++) {
       const c = capture(f); if (!c.startsWith('OK')) throw new Error(`capture: ${c}`);
-      const now = read(f);
+      const full = read(f);
+      // (Four views: the Perspective pane, top right, is the one the camera and the points are checked in.)
+      const now = v.quad ? quarter(full, 1, 0) : full;
+      if (v.quad) out = { frontRed: redShare(quarter(full, 0, 1)) };
       const level = Math.abs(horizon(now) - now.height / 2) <= 12;
       if (!level) { await cam(); img = null; await sleep(2000); continue; }
       if (img && diff(img, now) < 1.0) { img = now; break; }
@@ -392,9 +418,9 @@ ${r}`);
       await sleep(2000);
     }
     if (!img || Math.abs(horizon(img) - img.height / 2) > 12) note(false, `${tag}: the engine window took the test's camera`, `horizon at ${img ? horizon(img) : '?'}`);
-    out = {};
+    out = { ...(out ?? {}) };
     for (const [k, p] of Object.entries(v.pts)) out[k] = patch(img, C.eye, C.target, FOV, p, k.startsWith('e') ? 2 : 6);
-    console.log(`   ${tag}: ${Object.entries(out).map(([k, c]) => `${k} ${fmt(c)}`).join(', ')}`);
+    console.log(`   ${tag}: ${Object.entries(out).map(([k, c]) => `${k} ${Array.isArray(c) ? fmt(c) : (c * 100).toFixed(2) + ' %'}`).join(', ')}`);
   } catch (e) {
     note(false, `${tag}: the run`, e.message);
   } finally {
@@ -436,6 +462,17 @@ const dom = (c) => { const m = Math.max(...c); if (m < 40) return 'dark'; if (m 
   if (ld) {
     note(dom(ld.eBehind) === 'red' && ld.eBehind[1] < 110, 'an LED tape BEHIND the splat wall is hidden by it (the scan writes depth)', fmt(ld.eBehind));
     note(ld.eFront[1] > 140, 'an LED tape in FRONT of the wall still shows (white over the red: its green channel up)', fmt(ld.eFront));
+  }
+  const sh = r.shaded;
+  if (sh) {
+    note(dom(sh.wall) === 'red' && dom(sh.box) === 'blue' && dom(sh.green) === 'green' && dom(sh.greenWall) === 'green',
+      'SHADED draws the scan (wall, the box over it, green over both)', `${fmt(sh.wall)} ${fmt(sh.box)} ${fmt(sh.green)} ${fmt(sh.greenWall)}`);
+    note(dom(sh.eBehind) === 'red' && sh.eBehind[1] < 110 && sh.eFront[1] > 140, 'SHADED: the tape behind the wall is hidden, the one in front shows', `behind ${fmt(sh.eBehind)}, front ${fmt(sh.eFront)}`);
+  }
+  const qd = r.quad;
+  if (qd) {
+    note(dom(qd.wall) === 'red' && dom(qd.box) === 'blue' && dom(qd.green) === 'green', 'FOUR VIEWS: the Perspective pane draws the scan', `${fmt(qd.wall)} ${fmt(qd.box)} ${fmt(qd.green)}`);
+    note(qd.frontRed > 0.02, 'FOUR VIEWS: the flat Front pane (orthographic) draws the scan', `${(qd.frontRed * 100).toFixed(2)} % of it is the wall's red`);
   }
   const pf = r.pickfloor;
   if (pf) note(dom(pf.wall) === 'red' && dom(pf.foot) === 'red' && dom(pf.above) !== 'red', 'a tilted scan, its floor picked in the ENGINE window, stands as scanned', `wall ${fmt(pf.wall)}, foot ${fmt(pf.foot)}, above ${fmt(pf.above)}`);
