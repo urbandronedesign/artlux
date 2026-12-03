@@ -9651,7 +9651,7 @@ check(
     if (!/let t = t0 \+ hh \* tan\(th\);/.test(V) || !/sum = sum \+ omni_glow\(sp, o, r, 0\.0, tz(, vol\.z\.w)?\);/.test(V)) problems.push('the lights\' glow in the haze is no longer volumetric (equiangular beams, closed-form LED glow) (V1)');
     if (!/cp\.set_pipeline\(&ba_pipe\);/.test(V) || !/let bt = &acc\[wr\];/.test(V)) problems.push('the per-pixel beams are no longer resolved over frames before DLAA (Q2b)');
     if (!/spot_ray\(o, sp\.pos\.xyz \+ \(u \* cos\(ph\) \+ v \* sin\(ph\)\) \* \(lr \* sqrt\(xi\.x\)\), keep\)/.test(V)) problems.push('the shadow rays no longer aim at the lens\'s disc (Q3)');
-    if (!/if \(lights\.q\.w > 0\.5\) \{ ao = rt_ao\(w, nrm, length\(cam\.eye\.xyz - w\)\); \}/.test(V)) problems.push('the AO is no longer traced in the lighting pass (Q4)');
+    if (!/if \(lights\.q\.w > 0\.5( && !scan)?\) \{ ao = rt_ao\(w, nrm, length\(cam\.eye\.xyz - w\)\); \}/.test(V)) problems.push('the AO is no longer traced in the lighting pass (Q4; G5-1: not for a scan pixel)');
     if (!/fn every_view3d_module_writes_hlsl\(\)/.test(V)) problems.push('the 3D view\'s shaders are no longer put through naga\'s HLSL writer in a test');
     return problems.length ? problems.join('; ') : null;
   },
@@ -10547,6 +10547,33 @@ check(
     if (!/pub const ZACC_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rg16Float;/.test(S) || !/pub const ZMIN_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rg16Float;/.test(S)) problems.push('the relit pass’s targets no longer fit 32 bytes a sample (RGBA16F 8 + RG16F 4 + 2 × RGBA8 counted 8 each + RG16F 4)');
     if (!/splat_layer\.fringe\(d, &mut enc, hdr, &df\.gb\[0\], &df\.gb\[2\]\)/.test(V) || V.indexOf('splat_layer.fringe(d, &mut enc, hdr') < V.indexOf('label: Some("view3d lighting")', V.indexOf('splat_layer.consolidate(&mut pass);'))) problems.push('the fringe no longer runs after the lighting');
     if (!/Some\(m\) if m\.relit && splat_lit => \[m\.house, m\.exposure \/ ak, 1\.0, 0\.9 - 0\.7 \* m\.shine\]/.test(V)) problems.push('a scan’s Shine no longer sets its roughness');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
+  'a scan casts shadows: its solid splats as octahedra in the ray-traced scene, its own pixels lit clear of them (G5-1)',
+  'G5-1 (plans/engine-g-gaussian-splats.md §4.5): each scan gets a SHADOW STAND-IN (splat.rs shadow_proxy) — its own ' +
+  'splats (the tree’s leaves), the solid ones (opacity ≥ ½; past the limit the largest), each an octahedron along its ' +
+  'covariance’s axes out to where it is half opaque, the two larger axes × √2 (a diamond built on an ellipse covers 64 % ' +
+  'of it: the test’s table top let a third of the wash through) and the thin one not (it would stick out of its own ' +
+  'surface). A coarse level was tried first: its merged splats are mostly semi-transparent and the solid ones thick — ' +
+  'the owner’s truck shadowed its own lit door in patches. Placed CASTS-only (rt.rs proxy: shadow and haze rays, not ' +
+  'reflections or the bounce — G6), by the scan’s matrix each frame. A relit scan pixel is lit SCAN_LIFT off its surface ' +
+  'and its shadow rays start SCAN_PUSH toward the light (its own stand-ins sit on it), its traced AO left out. ' +
+  'test:engine-splats shadow / shadowoff (the floor under a scanned table 48 vs 236 beside; the lit floor and the table ' +
+  'top unchanged — no self-shadowing).',
+  () => {
+    const problems = [];
+    const S = read('engine/artlux-engine/src/splat.rs');
+    const R = read('engine/artlux-engine/src/rt.rs');
+    const V = read('engine/artlux-engine/src/view3d.rs');
+    if (!/let leaves: Vec<u32> = \(0\.\.nodes\.len\(\) as u32\)\.filter\(\|&i\| nodes\[i as usize\]\.children\.is_empty\(\)\)\.collect\(\);/.test(S) || !/\.filter\(\|\(_, c\)\| fl\(c, 3\) >= 0\.5\)/.test(S)) problems.push('the stand-in is no longer the capture’s own solid splats');
+    if (!/let h = if k == 0 \{ 1\.0 \} else \{ std::f32::consts::SQRT_2 \} \* r \* var\[k\]\.max\(0\.0\)\.sqrt\(\);/.test(S)) problems.push('the octahedra no longer enclose their ellipse (shadows leak) or now thicken the thin axis (self-shadowing)');
+    if (!/self\.list\.push\(\(blas, \*world, CASTS, \[NO_POOL, NO_POOL, DARK, 0\], \[0\.0; 4\], 0, 0\)\);/.test(R)) problems.push('a stand-in is no longer CASTS-only (reflections / the bounce would hit an untextured proxy)');
+    if (!/r\.proxy\(d, &format!\("@scan:\{\}", m\.path\), vb, ib, \*n, &mm\);/.test(V)) problems.push('the stand-ins are no longer placed by their scan’s matrix each frame');
+    if (!/let w = select\(h\.xyz \/ h\.w, h\.xyz \/ h\.w \+ nrm \* SCAN_LIFT, scan\);/.test(V) || !/g_scan_push = select\(0\.0, SCAN_PUSH, scan\);/.test(V) || !/normalize\(sp\.pos\.xyz - w\) \* g_scan_push/.test(V)) problems.push('a scan pixel is no longer lit clear of its own stand-ins (it would shadow itself)');
+    if (!/if \(lights\.q\.w > 0\.5 && !scan\) \{ ao = rt_ao\(/.test(V)) problems.push('traced AO darkens a scan again (its own stand-ins; the capture holds its occlusion)');
     return problems.length ? problems.join('; ') : null;
   },
 );

@@ -1263,6 +1263,8 @@ var<private> g_env_spec: f32 = 1.0;
 // P1: the surface's occlusion map (1 = none) — the INDIRECT light only (the environment, the room fill, the bounce), as
 // three's aoMap: the heads and the projectors are direct light and keep their own shadows.
 var<private> g_occ: f32 = 1.0;
+// G5-1: how far toward a light a relit scan pixel's shadow ray starts (fs_light sets it; 0 for everything else).
+var<private> g_scan_push: f32 = 0.0;
 // T1 (plans/engine-t-transmission.md): the surface's dielectric F0 — from KHR_materials_ior, ((ior − 1) / (ior + 1))², 0.04
 // at glTF's default 1.5 (every material before T1) — and how much of its DIFFUSE is left, 1 − transmission (a transmissive
 // surface passes that share on instead of scattering it: fresnel_mix(ior, mix(diffuse, btdf, transmission), specular)).
@@ -1327,7 +1329,9 @@ fn spot_shadow(k: u32, w: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
     // pivot, inside the barrel), never nearer than the old 0.3 m: a deep head's barrel (a MAC Viper's reaches 0.33 m)
     // caught every ray it threw. A base or yoke truly in front of the lens (an upright head aimed down through its own
     // base) still stops it, as it would the real light. `a`: how far ahead of the light's point the shaded point is.
-    let o = w + n * 0.02;
+    // (G5-1: from a relit scan pixel the ray also starts SCAN_PUSH toward the light — past its own surface's coarse
+    // shadow stand-ins, which stick out of it further than its lift; the scan's contact shadows nearer than that are lost.)
+    let o = w + n * 0.02 + normalize(sp.pos.xyz - w) * g_scan_push;
     let a = dot(o - sp.pos.xyz, sp.dir.xyz);
     let stop = max(sp.ext.x + 0.02, 0.3);
     if (a <= stop) { return vec3<f32>(1.0); }
@@ -3586,6 +3590,9 @@ fn bd_pixel(px: vec2<f32>, d: f32, c: vec3<f32>) -> vec3<f32> {
   let h = inv_vp * vec4<f32>(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, 0.5, 1.0);
   return bd_radiance(cam.eye.xyz, normalize(h.xyz / h.w - cam.eye.xyz));
 }
+// G5-1: how far a relit scan pixel is lit from its surface (fs_light) — clear of its own shadow stand-ins.
+const SCAN_LIFT: f32 = 0.05;
+const SCAN_PUSH: f32 = 0.12;
 @fragment fn fs_light(@builtin(position) pos: vec4<f32>) -> LightOut {
   g_px = pos.xy;
   let px = vec2<i32>(pos.xy);
@@ -3600,10 +3607,15 @@ fn bd_pixel(px: vec2<f32>, d: f32, c: vec3<f32>) -> vec3<f32> {
   }
   let uv = pos.xy / vec2<f32>(textureDimensions(gdepth));
   let h = inv_vp * vec4<f32>(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, d, 1.0);
-  let w = h.xyz / h.w;
   let g0 = textureLoad(gb0, px, 0);
   let g1 = textureLoad(gb1, px, 0);
   let nrm = g1.xyz;
+  // G5-1: a relit SCAN pixel (GB1's marker, with a normal) is lit from SCAN_LIFT off its surface, toward its viewer: its
+  // own splats' shadow stand-ins sit right on that surface, and every ray from it — shadow, haze, AO — would start inside
+  // them (a scan shadowing itself everywhere). Its traced AO is left out (the capture holds its own occlusion).
+  let scan = g1.w > 1.5 && dot(nrm, nrm) > 0.5;
+  let w = select(h.xyz / h.w, h.xyz / h.w + nrm * SCAN_LIFT, scan);
+  g_scan_push = select(0.0, SCAN_PUSH, scan);
   g_occ = 1.0 - 2.0 * e.a;   // P1: the occlusion map (gbuf)
   // P4: metalness −1 — the Grounded backdrop's ground (material()).
   let gnd = g0.a < -0.5;
@@ -3642,7 +3654,7 @@ fn bd_pixel(px: vec2<f32>, d: f32, c: vec3<f32>) -> vec3<f32> {
   sum = sum + env_suns(w, s, gnd);
   // Q4: traced AO on the surface's light (not its emission, not the haze in front of it); ao.rs then only copies.
   var ao = 1.0;
-  if (lights.q.w > 0.5) { ao = rt_ao(w, nrm, length(cam.eye.xyz - w)); }
+  if (lights.q.w > 0.5 && !scan) { ao = rt_ao(w, nrm, length(cam.eye.xyz - w)); }
   if (lights.q.w > 1.5) { return lo(vec4<f32>(vec3<f32>(ao), 1.0), diff_g, spec_g); }
   // R4-3: one bounce of the stage's light (lights.r.z) — the diffuse colour × what the bounce ray brings back; not under
   // the AO (that darkens the ambient fill, which this is not).
@@ -4451,6 +4463,10 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
     let mut splat_relit: std::collections::HashMap<String, (wgpu::RenderPipeline, f32)> = std::collections::HashMap::new();
     // G3-4: when each file was asked for — its first frame's readiness is logged against it ("up in N ms").
     let mut splat_asked: std::collections::HashMap<String, std::time::Instant> = std::collections::HashMap::new();
+    // G5-1: each loaded scan's SHADOW STAND-IN (splat.rs shadow_proxy), built off this thread — its vertex and index buffers
+    // (BLAS input) and index count, placed in the ray-traced scene each frame by the scan's matrix.
+    let mut splat_proxy: std::collections::HashMap<String, (wgpu::Buffer, wgpu::Buffer, u32)> = std::collections::HashMap::new();
+    let (proxy_tx, proxy_rx) = std::sync::mpsc::channel::<(String, Option<(Vec<u8>, Vec<u8>, u32, usize)>)>();
     // G2-3: and into the forward 4× frame (Shaded, the four views).
     let mut splat_layer = crate::splat::SplatLayer::new(d, crate::post::HDR, Some(DEPTH), Some(GBUF)).with_msaa(d, format, DEPTH, SAMPLES);
     // G3-2: each file's whole LOD tree (splat.rs SplatData: every level packed, its SH, the nodes) and the capture's
@@ -4923,6 +4939,16 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                         if t.nodes().len() > 1 { eprintln!("artlux-engine: view3d splats — {path}: LOD tree, {} nodes, {} splats over {} leaves{}", t.nodes().len(), t.total(), leaves,
                             if matches!(t, crate::splat::SplatSrc::File(_)) { ", streamed" } else { "" }); }
                         let a = Arc::new((t, c));
+                        // G5-1: its shadow stand-in, on a thread of its own (a fixed cut, read from the cache if streamed).
+                        if rt_on && crate::splat::shadows_on() {
+                            let (tx, a2, p2) = (proxy_tx.clone(), a.clone(), path.clone());
+                            let _ = std::thread::Builder::new().name("splat shadow".into()).spawn(move || {
+                                let at = std::time::Instant::now();
+                                let r = crate::splat::shadow_proxy(&a2.0, crate::splat::shadow_splats());
+                                if let Some(x) = &r { eprintln!("artlux-engine: view3d splats — {p2}: shadow stand-in of {} splats in {} ms", x.3, at.elapsed().as_millis()); }
+                                let _ = tx.send((p2, r));
+                            });
+                        }
                         shared.lock().unwrap().splats.insert(path.clone(), a.clone());
                         splat_files.insert(path, Some(a));
                     }
@@ -4951,6 +4977,17 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                     splat_relit.insert(id.clone(), (sg.draw_pipeline_r(d, crate::splat::LAYER_FORMAT, Some(DEPTH), true, true), f.0.albedo_k()));
                     splat_scene.insert(id.clone(), (path.clone(), sg, pipe, f.1));
                     loads += 1;
+                }
+            }
+            // G5-1: shadow stand-ins that are ready — up as BLAS input (built into the ray-traced scene with the next frame's).
+            while let Ok((path, r)) = proxy_rx.try_recv() {
+                if let Some((vb, ib, n, _)) = r {
+                    let u = wgpu::BufferUsages::BLAS_INPUT | wgpu::BufferUsages::COPY_DST;
+                    let (bv, bi) = (d.create_buffer(&wgpu::BufferDescriptor { label: Some("splat shadow vb"), size: vb.len() as u64, usage: u, mapped_at_creation: false }),
+                        d.create_buffer(&wgpu::BufferDescriptor { label: Some("splat shadow ib"), size: ib.len() as u64, usage: u, mapped_at_creation: false }));
+                    gpu.queue.write_buffer(&bv, 0, &vb);
+                    gpu.queue.write_buffer(&bi, 0, &ib);
+                    splat_proxy.insert(path, (bv, bi, n));
                 }
             }
             // G3-2: the budget is the VIEW's, shared by every scan in it — each scan's cut gets its share by its tree's size.
@@ -5568,6 +5605,15 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
         // R1-2: this frame's placements are also the TLAS's (rt.rs) — the floor (Rendered draws it), each primitive, each screen.
         if let Some(r) = rtsc.as_mut() {
             if look.rendered && !has_scan { r.geom(d, "@quad", 0, &quad.0, &quad.1, 6, &FLOOR_M, crate::rt::CASTS | crate::rt::SEEN, crate::rt::LIT, FLOOR_COL, 0, crate::rt::pack_rm(MAT_FLOOR[1], MAT_FLOOR[0]), false, GROUND_REC); }
+            // G5-1: each scan's shadow stand-in, where the scan is (its gizmo drag too) — a scanned pillar shadows the floor,
+            // a captured truss cuts a beam.
+            if let Some(sc) = &scene {
+                for m in &sc.splats {
+                    let Some((vb, ib, n)) = splat_proxy.get(&m.path) else { continue };
+                    let mm = drag.as_ref().filter(|g| g.ids.contains(&m.id)).map_or(m.matrix, |g| mul(&g.matrix(), &m.matrix));
+                    r.proxy(d, &format!("@scan:{}", m.path), vb, ib, *n, &mm);
+                }
+            }
         }
         // R4-3b: this frame's flat screens as area lights (EMITTER_FLOATS each), for the lighting pass's direct sampling.
         let mut emitters: Vec<f32> = Vec::new();

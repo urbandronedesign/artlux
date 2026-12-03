@@ -247,6 +247,8 @@ const SPLATS_BIG = path.join(WORK, 'scene-big.splat');
 // G4-2: a SPARSE floor (small splats 8 cm apart: gaps between them, their soft edges under half a pixel's cover) — a
 // thin part of a real capture, where most of a lit pool is FRINGE.
 const SPLATS_SPARSE = path.join(WORK, 'scene-sparse.splat');
+// G5-1: a scanned floor and a small scanned TABLE TOP lying flat 0.8 m over it — for the scan's own shadow.
+const SPLATS_TABLE = path.join(WORK, 'scene-table.splat');
 const VARIANTS = {
   splats: { splat: true, pts: { wall: [-1.0, 1.4, -2], box: [0.8, 1.15, -0.95], green: [0.4, 1.0, -0.5], greenWall: [-0.6, 1.0, -1.5] } },
   none: { splat: false, pts: { wall: [-1.0, 1.4, -2] } },
@@ -304,6 +306,10 @@ const VARIANTS = {
   // takes the room's reflections; the scan itself is not in the traced scene until G6, so not the red wall yet).
   shine0: { splat: false, scan: { position: at([0, 0, 0]) }, look: { look: 'relit', house: 1, shine: 0 }, pts: { floor: [-1.0, 0, -1.75] } },
   shine1: { splat: false, scan: { position: at([0, 0, 0]) }, look: { look: 'relit', house: 1, shine: 1 }, pts: { floor: [-1.0, 0, -1.75] } },
+  // G5-1: THE SCAN CASTS — a wash over the scanned table top: the scanned floor under it in its shadow, the floor beside
+  // it lit, the table top itself lit (no self-shadowing); `shadowoff` (ARTLUX_VIEW3D_SPLAT_SHADOWS=0): no shadow.
+  shadow: { splat: false, table: true, scan: { position: at([0, 0, 0]) }, look: { look: 'relit', house: 0 }, render: { envIntensity: 0 }, par: [0, 2.5, -1], dimmer: 0.4, pts: { under: [0, 0, -1], beside: [-0.55, 0, -1], top: [0, 0.8, -1] } },
+  shadowoff: { splat: false, table: true, scan: { position: at([0, 0, 0]) }, look: { look: 'relit', house: 0 }, render: { envIntensity: 0 }, par: [0, 2.5, -1], dimmer: 0.4, env: { ARTLUX_VIEW3D_SPLAT_SHADOWS: '0' }, pts: { under: [0, 0, -1], beside: [-0.55, 0, -1], top: [0, 0.8, -1] } },
   captured: { splat: false, scan: { position: at([0, 0, 0]) }, look: { look: 'captured' }, par: [0.9, 1.5, -0.5], pts: { wall: [-1.0, 1.4, -2], pool: [0.9, 0, -0.5], away: [-1.0, 0, -0.5] } },
   // G4-1, for LOOKING (only with SPLAT_TEST_TRUCK=<a real capture>): that capture relit at house 0.15 by two washes, its
   // frame kept (sp-truck.png in the work folder) — no checks.
@@ -314,7 +320,7 @@ const VARIANTS = {
 for (const v of Object.values(VARIANTS)) v.models = () => {
   const f = path.join(WORK, 'box-blue.gltf'); const [m, u] = unlit([0.05, 0.1, 0.8]); meshGltf(f, box([0.6, 0.6, 0.1]), m, u);
   return [{ id: 'box', name: 'Box', kind: 'mesh', path: f, position: at([0.6, 1, -1]), rotation: R0, scale: 1, visible: true },
-    ...(v.scan ? [{ id: 'scan', name: 'Scan', kind: 'splat', path: v.scanPath ?? (v.shScan ? SPLATS_SH : v.big ? SPLATS_BIG : v.sparse ? SPLATS_SPARSE : SPLATS), origin: 'file', position: v.scan.position, rotation: v.scan.rotation ?? R0, scale: 1, visible: true,
+    ...(v.scan ? [{ id: 'scan', name: 'Scan', kind: 'splat', path: v.scanPath ?? (v.shScan ? SPLATS_SH : v.big ? SPLATS_BIG : v.sparse ? SPLATS_SPARSE : v.table ? SPLATS_TABLE : SPLATS), origin: 'file', position: v.scan.position, rotation: v.scan.rotation ?? R0, scale: 1, visible: true,
       ...(v.scan.crop || v.look ? { splat: { ...(v.scan.crop ? { crop: v.scan.crop } : {}), ...(v.look ?? {}) } } : {}) }] : [])];
 };
 
@@ -356,7 +362,7 @@ async function run(tag) {
   for (const k of Object.keys(env)) if (k.startsWith('ARTLUX_VIEW3D_')) delete env[k];
   delete env.ELECTRON_RUN_AS_NODE;
   // (SPLAT_TEST_NO_DEPTH=1: the scan writes no depth — the leds variant's hidden tape must then FAIL: the check's own proof.)
-  Object.assign(env, { ...(process.env.SPLAT_TEST_DEBUG ? { ARTLUX_VIEW3D_HANDLE_TRACE: '1' } : {}), ...(process.env.SPLAT_TEST_NO_DEPTH ? { ARTLUX_VIEW3D_SPLAT_DEPTH: '0' } : {}), ...(process.env.SPLAT_TEST_NO_SH ? { ARTLUX_VIEW3D_SPLAT_SH: '0' } : {}), ...(process.env.SPLAT_TEST_NO_RELIT ? { ARTLUX_VIEW3D_SPLAT_RELIT: '0' } : {}), ...(process.env.SPLAT_TEST_NORMALS ? { ARTLUX_VIEW3D_SPLAT_NORMALS: '1' } : {}), ARTLUX_CDP_PORT: CDP_PORT, ARTLUX_VIEW3D_DLSS: 'dlaa', ARTLUX_VIEW3D_BEAMS: '0', ARTLUX_VIEW3D_BLOOM: '0', ARTLUX_NVWARP_PRETEND: '1' }, v.splat ? { ARTLUX_VIEW3D_SPLAT: SPLATS } : {}, v.env ?? {});
+  Object.assign(env, { ...(process.env.SPLAT_TEST_DEBUG ? { ARTLUX_VIEW3D_HANDLE_TRACE: '1' } : {}), ...(process.env.SPLAT_TEST_NO_DEPTH ? { ARTLUX_VIEW3D_SPLAT_DEPTH: '0' } : {}), ...(process.env.SPLAT_TEST_NO_SH ? { ARTLUX_VIEW3D_SPLAT_SH: '0' } : {}), ...(process.env.SPLAT_TEST_NO_RELIT ? { ARTLUX_VIEW3D_SPLAT_RELIT: '0' } : {}), ...(process.env.SPLAT_TEST_NORMALS ? { ARTLUX_VIEW3D_SPLAT_NORMALS: '1' } : {}), ...(process.env.SPLAT_TEST_HARD ? { ARTLUX_VIEW3D_SOFT: '0' } : {}), ...(process.env.SPLAT_TEST_NO_SHADOWS ? { ARTLUX_VIEW3D_SPLAT_SHADOWS: '0' } : {}), ARTLUX_CDP_PORT: CDP_PORT, ARTLUX_VIEW3D_DLSS: 'dlaa', ARTLUX_VIEW3D_BEAMS: '0', ARTLUX_VIEW3D_BLOOM: '0', ARTLUX_NVWARP_PRETEND: '1' }, v.splat ? { ARTLUX_VIEW3D_SPLAT: SPLATS } : {}, v.env ?? {});
   // `--packaged` may name Electron itself (node_modules/electron/dist/electron.exe): the app is then run from this tree's
   // build (out/, the engine from engine/target/release) — a test that leaves an installed ArtLux Dev alone while it runs.
   const asElectron = /electron\.exe$/i.test(EXE);
@@ -384,7 +390,7 @@ async function run(tag) {
     // the first preview's points one pixel wide. The scan is a red wall: the editor's frame must hold a patch of it.
     // BEFORE the engine's window opens: the editor then pauses its own view (dimmed, "The 3D view is in its own window").
     // (Not for a scan that is not the red wall: the sparse grey floor, a real capture.)
-    if (v.scan && !v.sparse && !v.scanPath) {
+    if (v.scan && !v.sparse && !v.table && !v.scanPath) {
       await sleep(3000);   // the cache is made and its preview built (main, then the editor)
       const ed = path.join(WORK, `sp-${tag}-editor.png`);
       await page.screenshot({ path: ed });
@@ -527,6 +533,7 @@ const dom = (c) => { const m = Math.max(...c); if (m < 40) return 'dark'; if (m 
   // direction camera → splat has +x), and the reverse from the right.
   writePlySh(SPLATS_SH, patchOf(-1.5, 1.5, 0.2, 1.8, -2, 0.02, [0.5, 0.1, 0.5]).map((x) => ({ ...x, shx: [-0.9, 0, 0.9] })));
   writeSplat(SPLATS_SPARSE, patchOfFloor(-1.5, 1.5, -2.5, 0, 0, 0.08, [0.6, 0.6, 0.6]).map((x) => ({ ...x, s: [0.01, 0.0005, 0.01], a: 0.9 })));
+  writeSplat(SPLATS_TABLE, [...patchOfFloor(-1.5, 1.5, -2.5, 0.5, 0, 0.016, [0.6, 0.6, 0.6]), ...patchOfFloor(-0.15, 0.15, -1.15, -0.85, 0.8, 0.012, [0.6, 0.6, 0.6])]);
   writeSplat(SPLATS_BIG, [...patchOfFloor(-3, 3, -2, 0, 0, 0.01, [0.35, 0.35, 0.35]), ...patchOf(-3, 3, 0, 3, -2, 0.008, [0.8, 0.1, 0.1])]);
   const only = (() => { const i = process.argv.indexOf('--only'); return i > 0 ? process.argv[i + 1].split(',') : Object.keys(VARIANTS); })();
   const r = {};
@@ -584,6 +591,11 @@ const dom = (c) => { const m = Math.max(...c); if (m < 40) return 'dark'; if (m 
     note(Math.max(...r0.away) < 60 && Math.max(...r0.wall) < 70, 'RELIT at house 0 the scan away from the light is dark (blackout)', `wall ${fmt(r0.wall)}, away ${fmt(r0.away)}`);
   }
   if (r1 && cp) note(dom(r1.wall) === 'red' && Math.abs(lum(r1.wall) - lum(cp.wall)) < 20 && lum(r1.pool) > lum(r1.away) + 30, 'RELIT at house 1 the wall is as captured, the pool lit on top', `wall ${fmt(r1.wall)} vs ${fmt(cp.wall)}, pool ${fmt(r1.pool)}, away ${fmt(r1.away)}`);
+  const sd = r.shadow, so = r.shadowoff;
+  if (sd && so) {
+    note(lum(sd.under) < 0.5 * lum(sd.beside) && lum(so.under) > 0.8 * lum(so.beside), 'THE SCAN CASTS: the scanned table top shadows the scanned floor under it (not with its shadows off)', `under ${fmt(sd.under)} / beside ${fmt(sd.beside)}; off: under ${fmt(so.under)} / beside ${fmt(so.beside)}`);
+    note(Math.abs(lum(sd.beside) - lum(so.beside)) < 15 && Math.abs(lum(sd.top) - lum(so.top)) < 25, 'no self-shadowing: the lit floor and the table top read the same with the scan’s shadows on', `beside ${fmt(sd.beside)} vs ${fmt(so.beside)}, top ${fmt(sd.top)} vs ${fmt(so.top)}`);
+  }
   const s0 = r.shine0, s1 = r.shine1;
   if (s0 && s1) note(Math.abs(lum(s1.floor) - lum(s0.floor)) >= 4, 'SHINE reaches the lighting: the polished scanned floor is lit differently from the matte one', `floor ${fmt(s1.floor)} polished, ${fmt(s0.floor)} matte`);
   const fr = r.fringe, fo = r.fringeoff;

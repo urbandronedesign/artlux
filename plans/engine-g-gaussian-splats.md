@@ -579,6 +579,25 @@ usable feature: a real venue, any size, as captured, with our beams and haze in 
 > **Next: G5** — shadows from the scan (a proxy BLAS of the shadow LOD; the atlas fallback). Leftovers: per-pixel house
 > for two scans at different houses; a scan in Shaded relit; the polished scan reflecting itself (G6).
 
+> ✅ **G5-1 done (2026-12-03) — a scan casts shadows (ray-traced).** `splat.rs shadow_proxy`: the capture's own splats
+> (the leaves — read from the cache when streamed), the SOLID ones (opacity ≥ ½; past `ARTLUX_VIEW3D_SPLAT_SHADOW_N`,
+> default 1M, the largest), each an octahedron along its covariance's axes to the half-opacity extent, the two larger axes
+> × √2 (a diamond on an ellipse covers 64 % of it — the test's table top let a third of the wash through), the thin one
+> not. Built on a thread when a scan loads (the truck 87k solid splats of 1M in 72 ms; the atelier 257k of 8.6M in
+> 0.43 s); `rt.rs proxy` places it CASTS-only (shadow rays and the haze's — not reflections nor the bounce: G6), no
+> pool copies, by the scan's matrix (its drag too) each frame. A relit scan pixel is lit SCAN_LIFT (5 cm) off its
+> surface toward its viewer, its shadow rays start SCAN_PUSH (12 cm) toward the light, its traced AO is left out.
+> **The path there:** the plan's "shadow LOD" (a fixed coarse cut) failed on the owner's truck — a coarse level's merged
+> splats are mostly semi-transparent and the few solid ones thick: the lit door shadowed itself in patches; the leaves
+> (thin, on their surfaces) do not. **Seen:** the atelier under two washes — identical with and without scan shadows
+> except a cabinet door now in the shadow of what hangs over it, no self-shadowing; the truck lit from 3.5 m — a
+> trained outdoor capture's AIR is full of solid floaters, which cast too (said in the guide: crop them). Proof:
+> test:engine-splats `shadow` / `shadowoff` (the scanned floor under a scanned table 48 vs 236 beside, 236 with the
+> scan's shadows off; the lit floor and the table top unchanged — no self-shadowing), also with hard shadows
+> (`ARTLUX_VIEW3D_SOFT=0`). `ARTLUX_VIEW3D_SPLAT_SHADOWS=0` leaves them out. verify:invariants G5-1. Guide ch. 9.
+> **Next: G5-2** — the raster fallback (no ray tracing: the stand-in into the spot atlas) and the beams cut by a
+> scan (the haze's shadow rays — to measure); per-splat transparency in the stand-in (any-hit) if the solid cut shows.
+
 ## 6. Later, separate decisions
 
 - **Network streaming:** the cache's chunks fetched by HTTP range from a URL (Spark `.rad`, Streamed SOG, 3D Tiles

@@ -181,6 +181,25 @@ impl RtScene {
         self.list.push((blas, *world, mask, [vo, io, kind, layer], [albedo[0], albedo[1], albedo[2], rm], mat, 0));
     }
 
+    /// G5-1: a SHADOW STAND-IN (a scan's: splat.rs shadow_proxy) placed at `world` — CASTS only (shadow rays and the haze's
+    /// see it; reflections and the bounce do not, until G6), its BLAS made and built the first time `key` is seen, and no
+    /// copy into the bounce's pools (nothing reads its surface).
+    pub fn proxy(&mut self, d: &wgpu::Device, key: &str, vb: &wgpu::Buffer, ib: &wgpu::Buffer, n_idx: u32, world: &[f32; 16]) {
+        if n_idx < 3 { return; }
+        let k = (key.to_string(), 0usize);
+        let blas = match self.prims.get(&k) {
+            Some(b) => b.0.clone(),
+            None => {
+                let size = size_of(vb, n_idx, false);
+                let b = make_blas(d, key, &size);
+                self.pending.push(Pending { blas: b.clone(), size, vb: vb.clone(), ib: ib.clone() });
+                self.prims.insert(k, (b.clone(), NO_POOL, NO_POOL));
+                b
+            }
+        };
+        self.list.push((blas, *world, CASTS, [NO_POOL, NO_POOL, DARK, 0], [0.0; 4], 0, 0));
+    }
+
     /// T3: the last placement's shadow tint per crossing (rgba8, alpha 255 — never 0, which means "not glass").
     pub fn tint(&mut self, rgba8: u32) { if let Some(e) = self.list.last_mut() { e.6 = rgba8; } }
 

@@ -733,8 +733,12 @@ against the venue itself rather than a model of it.
   ArtLux guesses each surface's own colour from the capture, as if it was shot in even light. Shadows the capture
   already had stay in it, and a surface that was in deep shadow when scanned lights up darker than it should.
   Shaded and the four views show the scan as captured.
-- **For now a scan does not cast shadows** of its own, and projector calibration does not use it — calibrate on a
-  venue model as before.
+- **A scan casts shadows** too, on a graphics card that traces rays: a scanned table shadows the scanned floor
+  under it, a scanned pillar shadows a venue model behind it. Only the solid parts of a scan cast; stray specks a
+  capture leaves floating in the air cast as well — crop them away (Crop to a box) if they throw odd shadows. Very
+  close to a scanned surface (a few centimetres) its own small shadows are left out. On a card without ray tracing
+  scans do not cast shadows yet.
+- **Projector calibration does not use a scan** — calibrate on a venue model as before.
 - **The project carries it.** Collect Assets copies the scan with the show — the whole folder for an XGRIDS
   scan or an unzipped SOG, which are many files. The prepared copy ArtLux draws from is made on each machine
   and is not part of the project: the venue PC makes its own the first time it opens the show.

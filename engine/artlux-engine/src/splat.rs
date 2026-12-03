@@ -498,7 +498,9 @@ pub fn splat_normal(q: [f32; 4], s: [f32; 3]) -> [f32; 3] {
 /// G4-1: the smallest eigenvector of a covariance (a MERGED splat has no rotation) — Jacobi sweeps on the 3×3.
 pub fn cov_normal(c: &[f32; 6]) -> [f32; 3] { cov_eigen(c).0 }
 /// The smallest eigenvector and the eigenvalues, ascending.
-pub fn cov_eigen(c: &[f32; 6]) -> ([f32; 3], [f32; 3]) {
+pub fn cov_eigen(c: &[f32; 6]) -> ([f32; 3], [f32; 3]) { let (v, l) = cov_axes(c); (v[0], l) }
+/// G5-1: all three principal axes (unit vectors) with their variances, ascending.
+pub fn cov_axes(c: &[f32; 6]) -> ([[f32; 3]; 3], [f32; 3]) {
     let mut a = [[c[0] as f64, c[1] as f64, c[2] as f64], [c[1] as f64, c[3] as f64, c[4] as f64], [c[2] as f64, c[4] as f64, c[5] as f64]];
     let mut v = [[1.0f64, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
     for _ in 0..12 {
@@ -515,9 +517,67 @@ pub fn cov_eigen(c: &[f32; 6]) -> ([f32; 3], [f32; 3]) {
     }
     let mut ev = [(a[0][0], 0usize), (a[1][1], 1), (a[2][2], 2)];
     ev.sort_by(|x, y| x.0.total_cmp(&y.0));
-    let k = ev[0].1;
-    ([v[0][k] as f32, v[1][k] as f32, v[2][k] as f32], ev.map(|e| e.0 as f32))
+    (ev.map(|e| [v[0][e.1] as f32, v[1][e.1] as f32, v[2][e.1] as f32]), ev.map(|e| e.0 as f32))
 }
+
+/// G5-1 — A SCAN'S SHADOW STAND-IN: the splats a shadow ray meets. The capture's own splats (its tree's leaves; built once
+/// per scan, its matrix placed in the ray-traced scene each frame), the SOLID ones only (opacity ≥ ½; past `limit`, the
+/// largest), each an OCTAHEDRON along its covariance's axes out to where the splat is still half opaque
+/// (α · e^(−½ r²) = ½: r = √(2 ln 2α) σ; the diamond enclosing that ellipse) — the threshold at which the 3D view already treats a scan as solid (its depth
+/// consolidation). Opaque triangles: no per-splat transparency in the ray tracer (the any-hit would run per crossing).
+/// Vertices as the 3D view's (8 floats: position, then 5 unused), indices u32; None when no splat is solid.
+pub fn shadow_proxy(src: &SplatSrc, limit: usize) -> Option<(Vec<u8>, Vec<u8>, u32, usize)> {
+    // The capture's OWN splats (the leaves) — thin, lying on its surfaces. (A coarse level's merged splats were tried:
+    // mostly semi-transparent blobs, the few solid ones thick — the owner's truck shadowed its own lit door in patches.)
+    let nodes = src.nodes();
+    let leaves: Vec<u32> = (0..nodes.len() as u32).filter(|&i| nodes[i as usize].children.is_empty()).collect();
+    let mut packed: Vec<u8> = Vec::new();
+    match src {
+        SplatSrc::Mem(d) => for &i in &leaves { let n = &nodes[i as usize]; packed.extend_from_slice(&d.packed[n.start as usize * SPLAT_BYTES as usize..(n.start + n.count) as usize * SPLAT_BYTES as usize]); },
+        SplatSrc::File(f) => {
+            let mut fh = std::fs::File::open(&f.path).ok()?;
+            for &i in &leaves { if let Ok((g, _)) = f.read_node(&mut fh, i) { packed.extend_from_slice(&g); } }
+        }
+    }
+    let fl = |c: &[u8], k: usize| f32::from_le_bytes(c[k * 4..k * 4 + 4].try_into().unwrap());
+    // The solid ones; past `limit`, the LARGEST (what a splat shades is its area: the covariance's second invariant).
+    let mut solid: Vec<(f32, usize)> = packed.chunks_exact(SPLAT_BYTES as usize).enumerate().filter(|(_, c)| fl(c, 3) >= 0.5).map(|(k, c)| {
+        let [xx, xy, xz, yy, yz, zz] = [4, 5, 6, 7, 8, 9].map(|j| fl(c, j));
+        (xx * yy - xy * xy + xx * zz - xz * xz + yy * zz - yz * yz, k)
+    }).collect();
+    if solid.len() > limit { solid.select_nth_unstable_by(limit, |a, b| b.0.total_cmp(&a.0)); solid.truncate(limit); }
+    let (mut vb, mut ib) = (Vec::new(), Vec::new());
+    let mut n = 0u32;
+    for &(_, k) in &solid {
+        let c = &packed[k * SPLAT_BYTES as usize..(k + 1) * SPLAT_BYTES as usize];
+        let a = fl(c, 3);
+        let r = (2.0 * (2.0 * a).ln()).max(0.0).sqrt();
+        if r < 0.05 { continue; }
+        let p = [fl(c, 0), fl(c, 1), fl(c, 2)];
+        let (axes, var) = cov_axes(&[fl(c, 4), fl(c, 5), fl(c, 6), fl(c, 7), fl(c, 8), fl(c, 9)]);
+        for (k, ax) in axes.iter().enumerate() {
+            // × √2: the octahedron's section is a DIAMOND — built on the ellipse's axes it covers 64 % of it, and shadow
+            // rays slipped between neighbouring splats (the test's table top let a third of the wash through); with
+            // √2 it encloses the ellipse.
+            // (Not the THIN axis — var is ascending: it stays at the half-opacity extent, so a stand-in sticks out of its
+            // surface as little as it can: a coarse level's merged splats are thick, and shadowed their own surface.)
+            let h = if k == 0 { 1.0 } else { std::f32::consts::SQRT_2 } * r * var[k].max(0.0).sqrt();
+            for sg in [1.0f32, -1.0] {
+                for v in [p[0] + sg * h * ax[0], p[1] + sg * h * ax[1], p[2] + sg * h * ax[2], 0.0, 0.0, 0.0, 0.0, 0.0] { vb.extend_from_slice(&v.to_le_bytes()); }
+            }
+        }
+        // Vertices: 0 +a, 1 −a, 2 +b, 3 −b, 4 +c, 5 −c — the octahedron's eight faces.
+        let b = n * 6;
+        for t in [[0, 2, 4], [2, 1, 4], [1, 3, 4], [3, 0, 4], [2, 0, 5], [1, 2, 5], [3, 1, 5], [0, 3, 5]] { for k in t { ib.extend_from_slice(&(b + k).to_le_bytes()); } }
+        n += 1;
+    }
+    if n == 0 { return None; }
+    Some((vb, ib, n * 24, n as usize))
+}
+/// G5-1: the splats a scan's shadow stand-in is made of at most (`ARTLUX_VIEW3D_SPLAT_SHADOW_N`).
+pub fn shadow_splats() -> usize { std::env::var("ARTLUX_VIEW3D_SPLAT_SHADOW_N").ok().and_then(|v| v.parse().ok()).unwrap_or(1_000_000) }
+/// G5-1: `ARTLUX_VIEW3D_SPLAT_SHADOWS=0` — scans cast no shadows (the before / after).
+pub fn shadows_on() -> bool { !std::env::var("ARTLUX_VIEW3D_SPLAT_SHADOWS").is_ok_and(|v| v == "0") }
 /// G4-1: a unit vector in 32 bits — octahedral, 16 bits a coordinate (≈ 0.005° steps), in the GPU form's last word.
 pub fn oct_normal(n: [f32; 3]) -> u32 {
     let l = n[0].abs() + n[1].abs() + n[2].abs();
