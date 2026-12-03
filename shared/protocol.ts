@@ -2449,6 +2449,10 @@ export interface Scene3DRender {
   photoSamples?: number;
   photoBounces?: number;
   photoDelay?: number;
+  /** G3-4 — scans: the most splats one view draws, all scans together (MILLIONS; the level-of-detail budget), and the GPU
+   *  memory (MB) their streamed pages may take. */
+  splatBudget?: number;
+  splatMemory?: number;
 }
 export const RENDER_DEFAULTS: Required<Scene3DRender> = {
   hazeScatter: 0.9, hazeAbsorb: 0.025, hazeRange: 60, beamSmoothing: 0.85, beamSamples: 0,
@@ -2456,4 +2460,5 @@ export const RENDER_DEFAULTS: Required<Scene3DRender> = {
   envIntensity: 0.08, aoRadius: 0.6, reflectCutoff: 0.75,
   shadows: true, softShadows: true, tracedAO: true, bounce: true, screenLight: true, reflections: true, projectorLight: true, reflectHaze: true,
   photoSamples: 1024, photoBounces: 3, photoDelay: 0.3,
+  splatBudget: 4, splatMemory: 2048,
 };

@@ -189,7 +189,8 @@ impl SplatFile {
 impl SplatSrc {
     /// A capture or cache at `path`: streamed when it can be, read whole otherwise.
     pub fn load(path: &str) -> Result<SplatSrc, String> {
-        if path.to_ascii_lowercase().ends_with(".alsplat") && stream_on() { if let Some(f) = SplatFile::open(path)? { return Ok(SplatSrc::File(f)); } }
+        // (Without the cut — ARTLUX_VIEW3D_SPLAT_LOD=0 — the leaves are drawn whole: a stream would hold its root only.)
+        if path.to_ascii_lowercase().ends_with(".alsplat") && stream_on() && lod_on() { if let Some(f) = SplatFile::open(path)? { return Ok(SplatSrc::File(f)); } }
         read_tree(path).map(SplatSrc::Mem)
     }
     pub fn nodes(&self) -> &[crate::splatlod::Node] { match self { SplatSrc::Mem(d) => &d.nodes, SplatSrc::File(f) => &f.nodes } }
@@ -199,8 +200,7 @@ impl SplatSrc {
 }
 /// `ARTLUX_VIEW3D_SPLAT_STREAM=0`: a cache is read whole (G3-2's way) — the before / after.
 fn stream_on() -> bool { !std::env::var("ARTLUX_VIEW3D_SPLAT_STREAM").is_ok_and(|v| v == "0") }
-/// The GPU memory a streamed scan's page pool may take (all scans together), `ARTLUX_VIEW3D_SPLAT_MEMORY` in MB.
-pub fn memory_env() -> u64 { std::env::var("ARTLUX_VIEW3D_SPLAT_MEMORY").ok().and_then(|v| v.parse::<u64>().ok()).unwrap_or(DEFAULT_MEMORY_MB).max(64) << 20 }
+/// The GPU memory streamed scans' page pools may take by default (MB; G3-4: Rendering ▸ Scans, `ARTLUX_VIEW3D_SPLAT_MEMORY`).
 pub const DEFAULT_MEMORY_MB: u64 = 2048;
 
 /// G3-3: a streamed scan's PAGE POOL bookkeeping — which page holds which node, the LRU, the loader thread's ends.
@@ -265,6 +265,27 @@ impl Pager {
         }
         best
     }
+}
+
+/// G3-4: `--splat-synth <N> <out.splat>` — the synthetic venue (`synth`) of N splats written as a `.splat` capture: the
+/// 30M-splat proof's capture, imported like any other (no licence, any size).
+pub fn synth_cli(args: &[String]) -> std::process::ExitCode {
+    use std::io::Write;
+    let (Some(n), Some(out)) = (args.first().and_then(|v| v.parse::<usize>().ok()), args.get(1)) else { eprintln!("usage: --splat-synth <N> <out.splat>"); return std::process::ExitCode::from(2); };
+    let s = synth(n);
+    let Ok(f) = std::fs::File::create(out) else { eprintln!("{out}: cannot write"); return std::process::ExitCode::from(1); };
+    let mut w = std::io::BufWriter::with_capacity(1 << 22, f);
+    for i in 0..s.len() {
+        let mut b = [0u8; 32];
+        for (k, v) in s.pos[i].iter().chain(s.scale[i].iter()).enumerate() { b[k * 4..k * 4 + 4].copy_from_slice(&v.to_le_bytes()); }
+        for k in 0..3 { b[24 + k] = (s.color[i][k] * 255.0).round().clamp(0.0, 255.0) as u8; }
+        b[27] = (s.opacity[i] * 255.0).round().clamp(0.0, 255.0) as u8;
+        for k in 0..4 { b[28 + k] = (s.rot[i][k] * 128.0 + 128.0).round().clamp(0.0, 255.0) as u8; }
+        if w.write_all(&b).is_err() { return std::process::ExitCode::from(1); }
+    }
+    if w.flush().is_err() { return std::process::ExitCode::from(1); }
+    println!("{} splats → {out}", s.len());
+    std::process::ExitCode::SUCCESS
 }
 
 /// G3-1: a cache's splats at tree depth `level`/// G3-1: a cache's splats at tree depth `level` (splatlod::level; None = the leaves, the capture itself) with their SH.
@@ -1082,6 +1103,10 @@ fn model_eye(view: &[f32; 16], model: &[f32; 16]) -> [f32; 3] {
 /// what changed). `_BUDGET`: the most splats drawn per view (all scans together); `_TAU`: the pixels a merged voxel may
 /// look before the cut refines it.
 fn lod_on() -> bool { !std::env::var("ARTLUX_VIEW3D_SPLAT_LOD").is_ok_and(|v| v == "0") }
+/// G3-4: the budget — the env variable when set (tests, benches), else the project's setting.
+pub fn budget_or(setting: usize) -> usize { std::env::var("ARTLUX_VIEW3D_SPLAT_BUDGET").ok().and_then(|v| v.parse().ok()).unwrap_or(setting).max(crate::splatlod::PAGE) }
+/// G3-4: the pools' memory in bytes — the env variable (MB) when set, else the project's setting (MB).
+pub fn memory_or(setting_mb: u64) -> u64 { std::env::var("ARTLUX_VIEW3D_SPLAT_MEMORY").ok().and_then(|v| v.parse::<u64>().ok()).unwrap_or(setting_mb).max(64) << 20 }
 pub fn budget_env() -> usize { std::env::var("ARTLUX_VIEW3D_SPLAT_BUDGET").ok().and_then(|v| v.parse().ok()).unwrap_or(DEFAULT_BUDGET).max(crate::splatlod::PAGE) }
 fn tau_env() -> f32 { std::env::var("ARTLUX_VIEW3D_SPLAT_TAU").ok().and_then(|v| v.parse().ok()).unwrap_or(1.0) }
 /// The default splat budget (G3-4 makes it a Rendering setting).

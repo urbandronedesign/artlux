@@ -326,6 +326,12 @@ machine, not the project. If that screen is no longer connected, it opens at its
   - **Lighting** — *Room fill* (the built-in studio room's light; an HDRI has its own *Intensity*), *Contact shadow reach*, *Reflections
     up to roughness*, and a switch for each kind of light: shadows, soft shadow edges, contact shadows, light bounces,
     screens lighting the room, reflections, the beams seen in reflections, projectors lighting the room.
+  - **Scans** — for a Gaussian-splat scan of the venue: *Splat budget* (millions; how many splats the 3D view draws at
+    once, all scans together — up close a scan shows every splat it has, far away fewer, larger ones, and the budget
+    is where that stops: lower it if a big scan makes the view slow, raise it if far parts look soft) and *Splat memory*
+    (MB; how much graphics memory a big scan may hold at once — the rest is read from disk as you look around: lower
+    it on a card with little memory; too little and parts stay soft while you move). Changing either reloads the scans
+    in the engine window for a moment.
   - **Photo mode** — how far **Refine when still** goes: *Samples*, *Bounces*, and how long the view must be still
     before it starts.
 - **Gobos, as the heads are set.** In the engine window a moving head's light passes through the gobo its wheel has

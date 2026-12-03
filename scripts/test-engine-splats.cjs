@@ -242,6 +242,8 @@ function writePlySh(file, splats) {
   fs.writeFileSync(file, Buffer.concat([Buffer.from(head, 'latin1'), b]));
 }
 const SPLATS_SH = path.join(WORK, 'scene-sh.ply');
+// G3-4: a BIG scan (~400k splats: a dense 6 × 3 m red wall and a floor) — big enough for a budget to bite.
+const SPLATS_BIG = path.join(WORK, 'scene-big.splat');
 const VARIANTS = {
   splats: { splat: true, pts: { wall: [-1.0, 1.4, -2], box: [0.8, 1.15, -0.95], green: [0.4, 1.0, -0.5], greenWall: [-0.6, 1.0, -1.5] } },
   none: { splat: false, pts: { wall: [-1.0, 1.4, -2] } },
@@ -282,12 +284,16 @@ const VARIANTS = {
   // the merged root — fewer splats than the leaves, and the wall still a red wall (the merge keeps its coverage).
   lodfull: { splat: false, scan: { position: at([0, 0, 0]) }, env: { ARTLUX_ENGINE_STATS: '1' }, stats: true, pts: { wall: [-1.0, 1.4, -2], above: [-1.0, 2.2, -2] } },
   lodcoarse: { splat: false, scan: { position: at([0, 0, 0]) }, env: { ARTLUX_ENGINE_STATS: '1', ARTLUX_VIEW3D_SPLAT_BUDGET: '16384' }, stats: true, pts: { wall: [-1.0, 1.4, -2], above: [-1.0, 2.2, -2] } },
+  // G3-4: the project's Rendering ▸ Scans ▸ Splat budget reaches the engine — the big scan at the default budget (its cut
+  // well past 250k) and at the setting's least, 0.25 M (its cut held under it, the wall still drawn).
+  lodbig: { splat: false, big: true, scan: { position: at([0, 0, 0]) }, env: { ARTLUX_ENGINE_STATS: '1' }, stats: true, pts: { wall: [-1.0, 1.4, -2] } },
+  lodsetting: { splat: false, big: true, scan: { position: at([0, 0, 0]) }, render: { splatBudget: 0.25 }, env: { ARTLUX_ENGINE_STATS: '1' }, stats: true, pts: { wall: [-1.0, 1.4, -2] } },
   pickfloor: { splat: false, scan: { position: at([0, 0, 0]), rotation: { x: 20, y: 0, z: 0 } }, pickFloor: [[-0.8, 0, -0.4], [0.9, 0, -0.6], [0.1, 0, -1.6]], pts: { wall: [-1.0, 1.4, -2], foot: [-1.0, 0.4, -2], above: [-1.0, 2.2, -2] } },
 };
 for (const v of Object.values(VARIANTS)) v.models = () => {
   const f = path.join(WORK, 'box-blue.gltf'); const [m, u] = unlit([0.05, 0.1, 0.8]); meshGltf(f, box([0.6, 0.6, 0.1]), m, u);
   return [{ id: 'box', name: 'Box', kind: 'mesh', path: f, position: at([0.6, 1, -1]), rotation: R0, scale: 1, visible: true },
-    ...(v.scan ? [{ id: 'scan', name: 'Scan', kind: 'splat', path: v.shScan ? SPLATS_SH : SPLATS, origin: 'file', position: v.scan.position, rotation: v.scan.rotation ?? R0, scale: 1, visible: true,
+    ...(v.scan ? [{ id: 'scan', name: 'Scan', kind: 'splat', path: v.shScan ? SPLATS_SH : v.big ? SPLATS_BIG : SPLATS, origin: 'file', position: v.scan.position, rotation: v.scan.rotation ?? R0, scale: 1, visible: true,
       ...(v.scan.crop ? { splat: { crop: v.scan.crop } } : {}) }] : [])];
 };
 
@@ -311,7 +317,7 @@ async function run(tag) {
   fs.writeFileSync(file, JSON.stringify({
     version: '1.2', timestamp: '2026-01-01T00:00:00.000Z', ...leds,
     globalBrightness: 1, groups: [], scenes: [], cueBanks: [],
-    scene3D: { models, lightIntensity: 1, environment: true, exposure: 1, gridVisible: false, reflectiveFloor: false, trackingViz: false, augmentaViz: false, trackingSmoothing: 0.6, trackingPredictMs: 50, hazeDensity: 0, glowStrength: 0, render: { bloomStrength: 0 },
+    scene3D: { models, lightIntensity: 1, environment: true, exposure: 1, gridVisible: false, reflectiveFloor: false, trackingViz: false, augmentaViz: false, trackingSmoothing: 0.6, trackingPredictMs: 50, hazeDensity: 0, glowStrength: 0, render: { bloomStrength: 0, ...(v.render ?? {}) },
       refineStill: false },
     timeline: { layers: [], clips: [], duration: 60, fps: 30, markers: [], inPoint: null, outPoint: null, loop: false, trackingTakes: [], lightingTakes: [], lightingSequences: [] },
     schedule: [], assets: [], projectorOutputs: [], projectorFpsCap: 0, projectorBrightness: 1,
@@ -491,6 +497,7 @@ const dom = (c) => { const m = Math.max(...c); if (m < 40) return 'dark'; if (m 
   // G2-4: the SH wall — base purple (0.5, 0.1, 0.5); red gains and blue loses as the eye moves left of the splat (the
   // direction camera → splat has +x), and the reverse from the right.
   writePlySh(SPLATS_SH, patchOf(-1.5, 1.5, 0.2, 1.8, -2, 0.02, [0.5, 0.1, 0.5]).map((x) => ({ ...x, shx: [-0.9, 0, 0.9] })));
+  writeSplat(SPLATS_BIG, [...patchOfFloor(-3, 3, -2, 0, 0, 0.01, [0.35, 0.35, 0.35]), ...patchOf(-3, 3, 0, 3, -2, 0.008, [0.8, 0.1, 0.1])]);
   const only = (() => { const i = process.argv.indexOf('--only'); return i > 0 ? process.argv[i + 1].split(',') : Object.keys(VARIANTS); })();
   const r = {};
   for (const tag of only) r[tag] = await run(tag);
@@ -539,6 +546,9 @@ const dom = (c) => { const m = Math.max(...c); if (m < 40) return 'dark'; if (m 
     note(lc.cut > 0 && lc.cut <= 16384 && !!lc.tree && lc.cut < lc.tree.leaves, 'at a one-node budget the cut is the merged root, fewer than the leaves', `cut ${lc.cut}${lc.tree ? ` of ${lc.tree.leaves}` : ''}`);
     note(dom(lc.wall) === 'red' && dom(lc.above) !== 'red', 'merged, the wall is still a red wall where it was', `wall ${fmt(lc.wall)}, above ${fmt(lc.above)}`);
   }
+  const lb = r.lodbig, ls = r.lodsetting;
+  if (lb) note(lb.cut > 250000 && dom(lb.wall) === 'red', 'the big scan at the default budget: its cut past 250k, the wall drawn', `cut ${lb.cut}${lb.tree ? ` of ${lb.tree.leaves}` : ''}, wall ${fmt(lb.wall)}`);
+  if (ls) note(ls.cut > 0 && ls.cut <= 250000 && dom(ls.wall) === 'red', 'the PROJECT’s Splat budget (0.25 M) holds the cut under 250k, the wall still drawn', `cut ${ls.cut}, wall ${fmt(ls.wall)}`);
   const pf = r.pickfloor;
   if (pf) note(dom(pf.wall) === 'red' && dom(pf.foot) === 'red' && dom(pf.above) !== 'red', 'a tilted scan, its floor picked in the ENGINE window, stands as scanned', `wall ${fmt(pf.wall)}, foot ${fmt(pf.foot)}, above ${fmt(pf.above)}`);
   const mo = r.model, mv = r.moved;

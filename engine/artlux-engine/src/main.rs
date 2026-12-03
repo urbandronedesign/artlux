@@ -114,6 +114,9 @@ fn main() -> ExitCode {
     if let Some(i) = args.iter().position(|a| a == "--splat-build") {
         return artlux_engine::splatio::build_cli(&args[i + 1..]);
     }
+    if let Some(i) = args.iter().position(|a| a == "--splat-synth") {
+        return artlux_engine::splat::synth_cli(&args[i + 1..]);
+    }
     if let Some(i) = args.iter().position(|a| a == "--splat-bench") {
         return artlux_engine::splat::bench_cli(&args[i + 1..]);
     }

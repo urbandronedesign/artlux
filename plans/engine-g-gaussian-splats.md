@@ -509,6 +509,25 @@ usable feature: a real venue, any size, as captured, with our beams and haze in 
 > - **G3-4 settings, the 30M proof, measured.** Rendering ▸ Splat budget + Splat memory (project-saved with the other
 >   Rendering settings); a 30M-splat synthetic venue opens to a first frame in < 1 s and holds 60 fps at 4K; the pool never
 >   exceeds its size; the guide's two settings.
+> - ✅ **G3-4 done (2026-12-03) — settings, the 30M proof, measured; G3 DONE.** Rendering ▸ **Scans**: *Splat budget*
+>   (millions, default 4) and *Splat memory* (MB, default 2048) — `scene3D.render.splatBudget / splatMemory`, saved with
+>   the show; the engine's `Render` reads them (the env variables still override, for tests); either changed re-makes the
+>   scans' GPU state (the sort's capacity and the pool are sized then). The defaults guard holds RENDER_DEFAULTS ≡
+>   splat.rs DEFAULT_BUDGET / DEFAULT_MEMORY_MB. `--splat-synth N out.splat` writes the synthetic venue as a capture.
+>   **The 30M proof** (venue-30M.splat, 960 MB, imported like any capture: cache 9.6 s, 2 633 nodes, 1.29×): its GPU state
+>   — the header read (1 ms), the pool (1 365 pages, 2 GB), the ROOT up — in **0.49 s**: a first frame of the whole venue
+>   in < 1 s (the engine window's own first frame — DLSS's creation and its pipelines — takes ~4.5 s more, scan or no
+>   scan); read whole it would not fit one binding (38.7M × 48 B > 1 GiB). At 4K (maximised 1080p × 2, Rendered,
+>   orbiting): **Auto 7.1 ms** (DLSS RR 3.2 inside), DLAA 12.0, Off 6.6 — 60 fps with room; 705 of 1 365 pages, no
+>   eviction, the pool never above its size. **Correction to G3-2/G3-3's numbers:** those engines were built with plain
+>   `cargo build` — WITHOUT NGX — so every "Auto" there was SMAA at full 4K (hence "DLAA = Auto"); always build with
+>   `scripts/build-engine.cjs`. Re-measured with DLSS on the 8.6M atelier: Auto 12.7 ms whole → **10.2 through the cut**;
+>   DLAA 21.3 → **17.8**. Fixed on the way: `_LOD=0` with streaming drew the root alone (a stream needs the cut) — LOD off
+>   now reads a cache whole. Proof: test:engine-splats `lodbig` (a 403k-splat scan at the default budget: the cut = every
+>   leaf) / `lodsetting` (the PROJECT's Splat budget 0.25 M: the cut 214k, the wall still drawn); the whole suite;
+>   verify:invariants (the defaults guard). Guide ch. 9: Rendering ▸ Scans, and "a big scan opens at once".
+>   **Next: G4** (relight). Leftovers: re-run cropdrag / pickfloor on a quiet box; "Not the floor? Try another"; a crop
+>   sphere; Z-up detection at import; the pool's page fill (a small node still takes a whole page — pack several).
 
 ## 6. Later, separate decisions
 

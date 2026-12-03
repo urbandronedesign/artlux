@@ -396,6 +396,19 @@ export const scene3dHelp: HelpEntry[] = [
     keywords: ['hdri', 'backdrop', 'background', 'sky', 'skybox', 'grounded', 'dome', 'ground projection', 'unreal', 'panorama', 'blur', 'render'],
   },
   {
+    id: 'scene3d.render-scans',
+    title: 'Rendering — Scans',
+    short: 'How much of a scanned venue the 3D view draws, and how much graphics memory it may use.',
+    body: 'Splat budget: the most splats the 3D view draws at once, in millions, all scans together. Up close you get '
+      + 'every splat of the capture; across the venue, fewer, larger ones — the budget is where that stops. Lower it if '
+      + 'the 3D view is slow with a big scan; raise it if far parts look soft. Splat memory: how much graphics memory a '
+      + 'big scan may hold at once, in MB; the rest is read from disk as you look around. Lower it on a card with little '
+      + 'memory; with too little, parts stay soft while you move. Changing either reloads the scans in the engine '
+      + 'window for a moment. Saved with the show.',
+    group: '3D Scene',
+    keywords: ['splat', 'gaussian', 'scan', 'budget', 'memory', 'lod', 'level of detail', 'streaming', 'render'],
+  },
+  {
     id: 'scene3d.render-photo',
     title: 'Rendering — Photo mode',
     short: 'How far Refine when still refines the picture.',

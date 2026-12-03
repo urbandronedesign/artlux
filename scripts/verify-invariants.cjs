@@ -10038,8 +10038,13 @@ check(
     if (!/PHOTO_DELAY: Duration = Duration::from_millis\(300\)/.test(V) || ts('photoDelay') !== '0.3') problems.push('photoDelay: the panel and the engine disagree');
     for (const k of ['shadows', 'softShadows', 'tracedAO', 'bounce', 'screenLight', 'reflections', 'projectorLight', 'reflectHaze']) if (ts(k) !== 'true') problems.push(`${k}: not on by default in the panel`);
     // Every setting reaches the engine (the parse) and is used (no constant left where a setting should be).
-    for (const j of ['hazeScatter', 'hazeAbsorb', 'hazeRange', 'beamSmoothing', 'beamSamples', 'bloomStrength', 'bloomRadius', 'bloomThreshold', 'exposure', 'envIntensity', 'aoRadius', 'reflectCutoff', 'shadows', 'softShadows', 'tracedAO', 'bounce', 'screenLight', 'reflections', 'projectorLight', 'reflectHaze', 'photoSamples', 'photoBounces', 'photoDelay'])
+    for (const j of ['hazeScatter', 'hazeAbsorb', 'hazeRange', 'beamSmoothing', 'beamSamples', 'bloomStrength', 'bloomRadius', 'bloomThreshold', 'exposure', 'envIntensity', 'aoRadius', 'reflectCutoff', 'shadows', 'softShadows', 'tracedAO', 'bounce', 'screenLight', 'reflections', 'projectorLight', 'reflectHaze', 'photoSamples', 'photoBounces', 'photoDelay', 'splatBudget', 'splatMemory'])
       if (!V.includes(`"${j}"`)) problems.push(`the engine no longer reads ${j}`);
+    // G3-4: the scans' two (splat.rs holds the engine's side — the budget in splats, the panel in millions).
+    const SP = read('engine/artlux-engine/src/splat.rs');
+    const db = /pub const DEFAULT_BUDGET: usize = ([\d_]+);/.exec(SP), dm = /pub const DEFAULT_MEMORY_MB: u64 = ([\d_]+);/.exec(SP);
+    if (!db || ts('splatBudget') == null || Math.abs(+db[1].replace(/_/g, '') / 1e6 - +ts('splatBudget')) > 1e-9) problems.push(`splatBudget: the panel says ${ts('splatBudget')} M, the engine draws ${db && db[1]}`);
+    if (!dm || ts('splatMemory') == null || +dm[1].replace(/_/g, '') !== +ts('splatMemory')) problems.push(`splatMemory: the panel says ${ts('splatMemory')} MB, the engine uses ${dm && dm[1]}`);
     if (/\* ENV_INTENSITY\b/.test(V) || /RT_AO_R, o, d/.test(V) || /VOL_SCATTER \* look\.haze/.test(V)) problems.push('a shader or the frame uses a tuned constant again where the project’s setting belongs');
     if (!/post\.finish\(&gpu\.queue, &mut enc, &view, look\.rendered, look\.glow, rp\.bloom\);/.test(V)) problems.push('the bloom no longer takes the project’s settings');
     return problems.length ? problems.join('; ') : null;

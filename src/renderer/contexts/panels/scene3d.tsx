@@ -793,6 +793,10 @@ export const SceneRenderingPanel: React.FC = () => {
         {tog('reflectHaze', 'Beams in reflections', 'scene3d.render-lighting')}
         {tog('projectorLight', 'Projectors light the room', 'scene3d.render-lighting')}
       </RenderGroup>
+      <RenderGroup title="Scans">
+        {num('splatBudget', 'Splat budget (millions)', 0.5, 0.25, 64, 'scene3d.render-scans')}
+        {num('splatMemory', 'Splat memory (MB)', 256, 256, 65536, 'scene3d.render-scans')}
+      </RenderGroup>
       <RenderGroup title="Photo mode">
         {num('photoSamples', 'Samples', 64, 16, 16384, 'scene3d.render-photo')}
         {num('photoBounces', 'Bounces', 1, 1, 8, 'scene3d.render-photo')}

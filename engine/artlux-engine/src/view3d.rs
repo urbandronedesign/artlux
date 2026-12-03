@@ -97,13 +97,17 @@ pub struct Render {
     pub reflect_haze: bool,
     /// Photo mode (R2): the samples it refines to, a path's bounces, the stillness before it starts (s).
     pub photo_samples: u32, pub photo_bounces: u32, pub photo_delay: f32,
+    /// G3-4: SCANS — the most splats a view draws (all scans together; the LOD cut's budget) and the GPU memory their
+    /// streamed page pools may take (MB).
+    pub splat_budget: usize, pub splat_memory_mb: u64,
 }
 impl Default for Render {
     fn default() -> Self {
         Render { haze_scatter: VOL_SCATTER, haze_absorb: VOL_EXTINCT, haze_range: VOL_FAR, beam_smoothing: 1.0 - BEAM_ALPHA, beam_samples: 0,
             bloom: crate::post::Bloom::default(), env_intensity: ENV_INTENSITY_DEFAULT, ao_radius: AO_RADIUS_DEFAULT, reflect_cutoff: REFL_CUTOFF_DEFAULT,
             shadows: true, soft_shadows: true, traced_ao: true, bounce: true, screen_light: true, reflections: true, projector_light: true, reflect_haze: true,
-            photo_samples: PHOTO_SAMPLES, photo_bounces: PHOTO_BOUNCES, photo_delay: PHOTO_DELAY.as_secs_f32() }
+            photo_samples: PHOTO_SAMPLES, photo_bounces: PHOTO_BOUNCES, photo_delay: PHOTO_DELAY.as_secs_f32(),
+            splat_budget: crate::splat::DEFAULT_BUDGET, splat_memory_mb: crate::splat::DEFAULT_MEMORY_MB }
     }
 }
 impl Render {
@@ -124,6 +128,9 @@ impl Render {
             reflections: b("reflections"), projector_light: b("projectorLight"), reflect_haze: b("reflectHaze"),
             photo_samples: f("photoSamples", d.photo_samples as f32, 16.0, 16384.0).round() as u32,
             photo_bounces: f("photoBounces", d.photo_bounces as f32, 1.0, 8.0).round() as u32, photo_delay: f("photoDelay", d.photo_delay, 0.0, 10.0),
+            // (The budget is set in MILLIONS of splats, the memory in MB.)
+            splat_budget: (f("splatBudget", (d.splat_budget as f64 / 1e6) as f32, 0.25, 64.0) as f64 * 1e6).round() as usize,
+            splat_memory_mb: f("splatMemory", d.splat_memory_mb as f32, 256.0, 65536.0).round() as u64,
         }
     }
 }
@@ -4429,6 +4436,9 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
     // model of its own (identity matrix) for the tests.
     const SPLAT_ENV: &str = "@ARTLUX_VIEW3D_SPLAT";
     let mut splat_scene: std::collections::HashMap<String, (String, crate::splat::SplatGpu, wgpu::RenderPipeline, [f32; 3])> = std::collections::HashMap::new();
+    let mut last_splat_cfg = (0usize, 0u64);
+    // G3-4: when each file was asked for — its first frame's readiness is logged against it ("up in N ms").
+    let mut splat_asked: std::collections::HashMap<String, std::time::Instant> = std::collections::HashMap::new();
     // G2-3: and into the forward 4× frame (Shaded, the four views).
     let mut splat_layer = crate::splat::SplatLayer::new(d, crate::post::HDR, Some(DEPTH), Some(GBUF)).with_msaa(d, format, DEPTH, SAMPLES);
     // G3-2: each file's whole LOD tree (splat.rs SplatData: every level packed, its SH, the nodes) and the capture's
@@ -4869,6 +4879,10 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                 scene = Some(sc.clone());
             }
         }
+        // G3-4: the scans' budget and memory (Rendering ▸ Scans; the env variables override them, for the tests). Either
+        // changed: every scan's GPU state is made again (its sort's capacity and its pool are sized when it is made).
+        let splat_cfg = { let r = scene.as_ref().map_or(Render::default(), |s| s.look.render); (crate::splat::budget_or(r.splat_budget), crate::splat::memory_or(r.splat_memory_mb)) };
+        if splat_cfg != last_splat_cfg { if !splat_scene.is_empty() { eprintln!("artlux-engine: view3d splats — budget {} splats, memory {} MB: scans made again", splat_cfg.0, splat_cfg.1 >> 20); } splat_scene.clear(); last_splat_cfg = splat_cfg; }
         // G1-2: the splat models — a file not yet asked for is read off this thread; a model whose file has landed gets its
         // GPU state (made once per model id; made again when its path changes); models gone are dropped.
         {
@@ -4877,11 +4891,14 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
             for (_, path) in &want {
                 if !splat_files.contains_key(path) {
                     splat_files.insert(path.clone(), None);
+                    splat_asked.insert(path.clone(), std::time::Instant::now());
                     let (tx, p) = (splat_tx.clone(), path.clone());
                     let _ = std::thread::Builder::new().name("splat load".into()).spawn(move || {
                         // G3-3: a streamed cache reads its header and tree only (the first frame is its root, uploaded
                         // when the model's GPU state is made); anything else is read whole.
+                        let at = std::time::Instant::now();
                         let r = crate::splat::SplatSrc::load(&p).map(|t| { let c = t.centre(); (t, c) });
+                        eprintln!("artlux-engine: view3d splats — read in {} ms", at.elapsed().as_millis());
                         let _ = tx.send((p, r));
                     });
                 }
@@ -4907,9 +4924,12 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                 if let Some(Some(f)) = splat_files.get(path) {
                     // G3-3: a streamed scan's pool gets the memory setting's share by tree size (the scans known now).
                     let tot: usize = want.iter().filter_map(|(_, p)| splat_files.get(p).and_then(|x| x.as_ref())).map(|x| x.0.total()).sum::<usize>().max(1);
-                    let mem = (crate::splat::memory_env() as f64 * f.0.total() as f64 / tot as f64) as u64;
-                    let sg = crate::splat::SplatGpu::new_src(d, &gpu.queue, &f.0, crate::splat::keybits_env(), crate::splat::budget_env(), mem);
+                    let mem = (splat_cfg.1 as f64 * f.0.total() as f64 / tot as f64) as u64;
+                    let made = std::time::Instant::now();
+                    let sg = crate::splat::SplatGpu::new_src(d, &gpu.queue, &f.0, crate::splat::keybits_env(), splat_cfg.0, mem);
+                    let made = made.elapsed().as_millis();
                     if let Some((_, pages, ..)) = sg.pool() { eprintln!("artlux-engine: view3d splats — {} streamed: a pool of {pages} pages ({} MB), the root up", id, mem >> 20); }
+                    if let Some(t) = splat_asked.remove(path) { eprintln!("artlux-engine: view3d splats — {id}: up in {} ms (asked → its first frame can draw; its GPU state {made} ms)", t.elapsed().as_millis()); }
                     eprintln!("artlux-engine: view3d splats — {} drawn ({}){}", sg.leaves, if id == SPLAT_ENV { "ARTLUX_VIEW3D_SPLAT" } else { id.as_str() },
                         if sg.lod { format!(", through a cut of at most {}", sg.n) } else { String::new() });
                     // G2-1: drawn into the display-space splat layer (splat.rs LAYER_WGSL), not the HDR frame.
@@ -4921,7 +4941,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
             }
             // G3-2: the budget is the VIEW's, shared by every scan in it — each scan's cut gets its share by its tree's size.
             let tot: usize = splat_scene.values().map(|v| v.1.total as usize).sum();
-            for v in splat_scene.values() { v.1.budget.set((crate::splat::budget_env() as f64 * v.1.total as f64 / tot.max(1) as f64) as usize); }
+            for v in splat_scene.values() { v.1.budget.set((splat_cfg.0 as f64 * v.1.total as f64 / tot.max(1) as f64) as usize); }
             // G3-3: streamed scans — last frame's loads up, this frame's asks out (before any camera cuts).
             // (Stats, as "ms": pages in use, the pool's pages, reads in flight, pages evicted so far.)
             let (mut used, mut cap, mut infl, mut ev) = (0u32, 0u32, 0usize, 0u64);
