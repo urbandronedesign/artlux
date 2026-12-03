@@ -700,7 +700,9 @@ against the venue itself rather than a model of it.
 - **Detail goes where you look.** The 3D view draws each part of a scan only as finely as it shows on screen: up
   close, every splat of the capture; across the venue, fewer, larger ones that cover the same area. Behind the
   camera and outside a crop box it stays coarse. So a big venue scan costs about what a small one does, and as
-  you move, far parts sharpen as you get near.
+  you move, far parts sharpen as you get near. A big scan also **opens at once**: the whole venue appears coarse
+  straight away and sharpens over a second or two while ArtLux reads the rest from disk; moving fast into a part
+  not seen yet shows it soft for a moment in the same way.
 - **It is solid to everything else in the 3D view**, in either look. LED tapes, lines and glass behind a scanned
   wall are hidden by it, haze stops at it, and the upscaler keeps it steady while the camera moves. The room's own shading is kept as
   scanned: the 3D view adds no extra darkening in its corners.

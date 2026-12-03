@@ -10389,7 +10389,7 @@ check(
     for (const c of ['0.48860251', '1.09254843', '0.31539157', '0.54627422', '0.59004359', '2.89061144', '0.45704580', '0.37317633', '1.44530572'])
       if (!S.includes(c)) problems.push(`the SH basis constant ${c} is gone from PROJECT_WGSL`);
     if (!/let c1 = 0\.488_602_511_902_919_9;/.test(IO)) problems.push('splatio.rs sh_basis changed — PROJECT_WGSL’s basis must change with it');
-    if (!/crate::splat::read_tree\(&p\)/.test(V) || !/SplatGpu::new\(d, &gpu\.queue, &f\.0, crate::splat::keybits_env\(\)/.test(V) || !/let sh_ok = sh\.words > 0 && sh\.bytes\.len\(\) as u64 >= total as u64 \* sh\.words as u64 \* 4;/.test(S)) problems.push('the 3D view no longer hands a scan’s SH to the GPU');
+    if (!/crate::splat::SplatSrc::load\(&p\)/.test(V) || !/SplatGpu::new_src\(d, &gpu\.queue, &f\.0, crate::splat::keybits_env\(\)/.test(V) || !/let sh_ok = sh\.words > 0 && sh\.bytes\.len\(\) as u64 >= total as u64 \* sh\.words as u64 \* 4;/.test(S)) problems.push('the 3D view no longer hands a scan’s SH to the GPU');
     if (/s\.flip_x180\(\)/.test(S.slice(0, S.indexOf('#[cfg(test)]')))) problems.push('a flip in splat.rs no longer turns the SH (use transform)');
     return problems.length ? problems.join('; ') : null;
   },
@@ -10447,8 +10447,35 @@ check(
     if (!/if total - n\.count as usize \+ more > budget \{ continue; \}/.test(L)) problems.push('the cut no longer keeps to its budget');
     if (!/if self\.lod \{ enc\.copy_buffer_to_buffer\(&self\.segstage, self\.seg_stride \* k as u64, &self\.segbuf, 0, self\.seg_stride\); \}/.test(S)) problems.push('a pane’s cut is no longer copied in with its camera');
     if (!/self\.slot_cut\.borrow\(\)\[slot\.min\(LAYER_PANES - 1\)\]\.2\.iter\(\)/.test(S)) problems.push('a flat pane’s kept order is no longer keyed by its cut');
-    if (!/crate::splat::read_tree\(&p\)/.test(V) || !/pick_splat\(f\.0\.leaves\(\),/.test(V)) problems.push('the 3D view no longer loads the whole tree (or picks on more than the leaves)');
+    if (!/crate::splat::SplatSrc::load\(&p\)/.test(V) || !/SplatSrc::Mem\(t\) => pick_splat\(t\.leaves\(\),/.test(V)) problems.push('the 3D view no longer loads the scan’s tree (or picks on more than the leaves)');
     if (!/v\.1\.budget\.set\(/.test(V)) problems.push('the scans in a view no longer share its budget');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
+  'a big scan is STREAMED: a fixed page pool, the root first, pages kept until their siblings land (G3-3)',
+  'G3-3 (plans/engine-g-gaussian-splats.md): a cache whose tree has page-sized nodes is not read whole — its header and ' +
+  'node table only (SplatFile::open), the ROOT uploaded at once (the first frame is the venue, coarse), and a loader ' +
+  'thread reads the nodes the cut asks for into a fixed pool of 16k-splat pages (the memory setting’s share). The cut ' +
+  'refines a node only when ALL its children are loaded (cut_resident), else it keeps the node and asks for them. ' +
+  'Eviction takes the least recently used page that no cut used last frame or this one, never the root, never a node ' +
+  'with a loaded child. A freshly loaded page is kept GRACE frames — without it a 400 MB pool on the 8.6M atelier ' +
+  'evicted 900 pages a second (a node’s first children evicted for their siblings: the set never completed) and its ' +
+  'cut held 1.2M of 3.2M; with it, 542 evictions in 36 s. No more reads are asked for than there are pages for them. ' +
+  'Picking reads the leaves the ray crosses from the file. test:engine-splats lodfull (streamed: pool + root in the log).',
+  () => {
+    const problems = [];
+    const S = read('engine/artlux-engine/src/splat.rs');
+    const L = read('engine/artlux-engine/src/splatlod.rs');
+    const V = read('engine/artlux-engine/src/view3d.rs');
+    if (!/if !n\.children\.iter\(\)\.all\(\|&c\| resident\(c\)\) \{ wants\.extend/.test(L)) problems.push('the cut no longer waits for ALL of a node’s children (a half-loaded refinement would leave holes)');
+    if (!/pg\.last\[i as usize\] = pg\.frame \+ GRACE;/.test(S)) problems.push('a freshly loaded page is no longer kept GRACE frames (the pool thrashes)');
+    if (!/if self\.page_of\[i\] < 0 \|\| self\.last\[i\] \+ 1 >= self\.frame \{ continue; \}/.test(S) || !/if self\.kids\[i\]\.iter\(\)\.any\(\|&c\| self\.page_of\[c as usize\] >= 0\) \{ continue; \}/.test(S) || !/for i in 1\.\.self\.page_of\.len\(\)/.test(S)) problems.push('eviction may take a page a cut uses, the root, or a node with loaded children');
+    if (!/if pg\.n_inflight >= MAX_INFLIGHT \|\| asked >= room \{ break; \}/.test(S)) problems.push('the pager asks for more reads than it has pages for');
+    if (!/COARSE FIRST[\s\S]{0,40}|f\.read_node\(&mut fh, 0\)/.test(S) || !/f\.read_node\(&mut fh, 0\)/.test(S)) problems.push('the root is no longer uploaded when the scan opens (no first frame until the loader catches up)');
+    if (!/for v in splat_scene\.values\(\) \{ v\.1\.stream\(&gpu\.queue\);/.test(V)) problems.push('the 3D view no longer streams its scans each frame');
+    if (!/SplatSrc::File\(sf\) => pick_splat_file\(sf,/.test(V)) problems.push('picking a streamed scan no longer reads its leaves from the file');
     return problems.length ? problems.join('; ') : null;
   },
 );

@@ -670,7 +670,7 @@ pub fn pick_any(sc: &Scene, meshes: &HashMap<String, Arc<Vec<PickPrim>>>, o: [f3
 /// by its splats themselves — the nearest one whose centre the ray passes within 2σ of (its largest axis), opaque enough
 /// to be a surface (≥ 0.35), inside the model's crop — tested in the scan's own coordinates (the ray brought into them by
 /// the inverse matrix; the distance along it is the world's, the map being affine). ~50 ms for 8.6M splats, on a click.
-pub fn pick_point(sc: &Scene, meshes: &HashMap<String, Arc<Vec<PickPrim>>>, splats: &HashMap<String, Arc<(crate::splat::SplatData, [f32; 3])>>, o: [f32; 3], d: [f32; 3]) -> Option<(String, [f32; 3], bool)> {
+pub fn pick_point(sc: &Scene, meshes: &HashMap<String, Arc<Vec<PickPrim>>>, splats: &HashMap<String, Arc<(crate::splat::SplatSrc, [f32; 3])>>, o: [f32; 3], d: [f32; 3]) -> Option<(String, [f32; 3], bool)> {
     let mut best: Option<(f32, String, bool)> = None;
     let mut consider = |t: f32, id: &str, scan: bool| { if best.as_ref().is_none_or(|b| t < b.0) { best = Some((t, id.to_string(), scan)); } };
     for m in &sc.models {
@@ -692,9 +692,35 @@ pub fn pick_point(sc: &Scene, meshes: &HashMap<String, Arc<Vec<PickPrim>>>, spla
     }
     for m in &sc.splats {
         let Some(f) = splats.get(&m.path) else { continue };
-        if let Some(t) = pick_splat(f.0.leaves(), &m.matrix, m.crop, o, d) { consider(t, &m.id, true); }
+        let hit = match &f.0 { crate::splat::SplatSrc::Mem(t) => pick_splat(t.leaves(), &m.matrix, m.crop, o, d), crate::splat::SplatSrc::File(sf) => pick_splat_file(sf, &m.matrix, m.crop, o, d) };
+        if let Some(t) = hit { consider(t, &m.id, true); }
     }
     best.map(|(t, id, scan)| (id, [o[0] + t * d[0], o[1] + t * d[1], o[2] + t * d[2]], scan))
+}
+
+/// G3-3: `pick_splat` for a STREAMED scan — the capture is not in memory, so the LEAVES whose bounds the ray crosses are
+/// read from the cache (a few MB from the OS's file cache) and searched; the nearest hit of any of them.
+pub fn pick_splat_file(sf: &crate::splat::SplatFile, world: &[f32; 16], crop: Option<([f32; 3], [f32; 3])>, o: [f32; 3], d: [f32; 3]) -> Option<f32> {
+    let inv = invert(world);
+    let ol = xform(&inv, o);
+    let dl = [inv[0] * d[0] + inv[4] * d[1] + inv[8] * d[2], inv[1] * d[0] + inv[5] * d[1] + inv[9] * d[2], inv[2] * d[0] + inv[6] * d[1] + inv[10] * d[2]];
+    let mut fh = std::fs::File::open(&sf.path).ok()?;
+    let mut best: Option<f32> = None;
+    for (i, n) in sf.nodes.iter().enumerate().skip(sf.leaf_node as usize) {
+        // The ray against the leaf's centre bounds, grown by 5 % of its size + 5 cm (a splat reaches past its centre).
+        let g = 0.05 + 0.05 * (0..3).map(|k| n.hi[k] - n.lo[k]).fold(0.0f32, f32::max);
+        let (mut t0, mut t1) = (0.0f32, f32::INFINITY);
+        for k in 0..3 {
+            let (lo, hi) = (n.lo[k] - g, n.hi[k] + g);
+            if dl[k].abs() < 1e-12 { if ol[k] < lo || ol[k] > hi { t0 = f32::INFINITY; } continue; }
+            let (a, b) = ((lo - ol[k]) / dl[k], (hi - ol[k]) / dl[k]);
+            t0 = t0.max(a.min(b)); t1 = t1.min(a.max(b));
+        }
+        if t0 > t1 || best.is_some_and(|b| t0 > b) { continue; }
+        let Ok((g, _)) = sf.read_node(&mut fh, i as u32) else { continue };
+        if let Some(t) = pick_splat(&g, world, crop, o, d) { if best.is_none_or(|b| t < b) { best = Some(t); } }
+    }
+    best
 }
 
 /// The distance along a WORLD ray to the nearest surface splat of a packed scan (splat.rs pack: position, opacity, the
@@ -803,7 +829,7 @@ pub struct Shared {
     pub meshes: HashMap<String, Arc<Vec<PickPrim>>>,
     /// G1-3c: every loaded splat cache's GPU form (CPU copy, shared with the presenter — not duplicated), keyed by its
     /// path, so a click in this window can find the POINT on a scan (pick_point): the Scan card's tools pick here too.
-    pub splats: HashMap<String, Arc<(crate::splat::SplatData, [f32; 3])>>,
+    pub splats: HashMap<String, Arc<(crate::splat::SplatSrc, [f32; 3])>>,
     pub drag: Option<crate::gizmo::Drag>,
     /// D4d: the four views' flat cameras (Top, Front, Right — `PaneView::flat`), engine-owned: framed on the venue when
     /// the four views open, and moved by their own panes' mouse.
@@ -4407,13 +4433,13 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
     let mut splat_layer = crate::splat::SplatLayer::new(d, crate::post::HDR, Some(DEPTH), Some(GBUF)).with_msaa(d, format, DEPTH, SAMPLES);
     // G3-2: each file's whole LOD tree (splat.rs SplatData: every level packed, its SH, the nodes) and the capture's
     // centre (its leaves'), shared with the windows thread for picking (which reads the leaves only).
-    let mut splat_files: std::collections::HashMap<String, Option<Arc<(crate::splat::SplatData, [f32; 3])>>> = std::collections::HashMap::new();
-    type SplatLoad = (crate::splat::SplatData, [f32; 3]);
+    let mut splat_files: std::collections::HashMap<String, Option<Arc<(crate::splat::SplatSrc, [f32; 3])>>> = std::collections::HashMap::new();
+    type SplatLoad = (crate::splat::SplatSrc, [f32; 3]);
     let (splat_tx, splat_load_rx) = std::sync::mpsc::channel::<(String, Result<SplatLoad, String>)>();
     if let Some(rx) = splat_rx {
         let tx = splat_tx.clone();
         splat_files.insert(SPLAT_ENV.into(), None);
-        std::thread::spawn(move || { if let Ok(r) = rx.recv() { let _ = tx.send((SPLAT_ENV.into(), r.map(|(p, sh)| { let c = crate::splat::packed_centre(&p); (crate::splat::SplatData::flat(p, sh), c) }))); } });
+        std::thread::spawn(move || { if let Ok(r) = rx.recv() { let _ = tx.send((SPLAT_ENV.into(), r.map(|(p, sh)| { let c = crate::splat::packed_centre(&p); (crate::splat::SplatSrc::Mem(crate::splat::SplatData::flat(p, sh)), c) }))); } });
     }
     let mut beam_acc_size = (0u32, 0u32);
     let mut beam_last = 0u32;
@@ -4853,16 +4879,20 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                     splat_files.insert(path.clone(), None);
                     let (tx, p) = (splat_tx.clone(), path.clone());
                     let _ = std::thread::Builder::new().name("splat load".into()).spawn(move || {
-                        let r = crate::splat::read_tree(&p).map(|t| { let c = crate::splat::packed_centre(t.leaves()); (t, c) });
+                        // G3-3: a streamed cache reads its header and tree only (the first frame is its root, uploaded
+                        // when the model's GPU state is made); anything else is read whole.
+                        let r = crate::splat::SplatSrc::load(&p).map(|t| { let c = t.centre(); (t, c) });
                         let _ = tx.send((p, r));
                     });
                 }
             }
             while let Ok((path, r)) = splat_load_rx.try_recv() {
                 match r {
-                    Ok((t, c)) if t.total() as u64 <= crate::splat::SplatGpu::max_splats(d) => {
-                        if t.sh.words > 0 { eprintln!("artlux-engine: view3d splats — {path}: view-dependent colour, SH degree {}", t.sh.degree); }
-                        if t.nodes.len() > 1 { eprintln!("artlux-engine: view3d splats — {path}: LOD tree, {} nodes, {} splats over {} leaves", t.nodes.len(), t.total(), t.total() - t.leaf); }
+                    Ok((t, c)) if matches!(t, crate::splat::SplatSrc::File(_)) || t.total() as u64 <= crate::splat::SplatGpu::max_splats(d) => {
+                        if t.sh_degree() > 0 { eprintln!("artlux-engine: view3d splats — {path}: view-dependent colour, SH degree {}", t.sh_degree()); }
+                        let leaves: u64 = t.nodes().iter().filter(|n| n.children.is_empty()).map(|n| n.count as u64).sum();
+                        if t.nodes().len() > 1 { eprintln!("artlux-engine: view3d splats — {path}: LOD tree, {} nodes, {} splats over {} leaves{}", t.nodes().len(), t.total(), leaves,
+                            if matches!(t, crate::splat::SplatSrc::File(_)) { ", streamed" } else { "" }); }
                         let a = Arc::new((t, c));
                         shared.lock().unwrap().splats.insert(path.clone(), a.clone());
                         splat_files.insert(path, Some(a));
@@ -4875,7 +4905,11 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
             for (id, path) in &want {
                 if splat_scene.contains_key(id) { continue; }
                 if let Some(Some(f)) = splat_files.get(path) {
-                    let sg = crate::splat::SplatGpu::new(d, &gpu.queue, &f.0, crate::splat::keybits_env(), crate::splat::budget_env());
+                    // G3-3: a streamed scan's pool gets the memory setting's share by tree size (the scans known now).
+                    let tot: usize = want.iter().filter_map(|(_, p)| splat_files.get(p).and_then(|x| x.as_ref())).map(|x| x.0.total()).sum::<usize>().max(1);
+                    let mem = (crate::splat::memory_env() as f64 * f.0.total() as f64 / tot as f64) as u64;
+                    let sg = crate::splat::SplatGpu::new_src(d, &gpu.queue, &f.0, crate::splat::keybits_env(), crate::splat::budget_env(), mem);
+                    if let Some((_, pages, ..)) = sg.pool() { eprintln!("artlux-engine: view3d splats — {} streamed: a pool of {pages} pages ({} MB), the root up", id, mem >> 20); }
                     eprintln!("artlux-engine: view3d splats — {} drawn ({}){}", sg.leaves, if id == SPLAT_ENV { "ARTLUX_VIEW3D_SPLAT" } else { id.as_str() },
                         if sg.lod { format!(", through a cut of at most {}", sg.n) } else { String::new() });
                     // G2-1: drawn into the display-space splat layer (splat.rs LAYER_WGSL), not the HDR frame.
@@ -4888,6 +4922,13 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
             // G3-2: the budget is the VIEW's, shared by every scan in it — each scan's cut gets its share by its tree's size.
             let tot: usize = splat_scene.values().map(|v| v.1.total as usize).sum();
             for v in splat_scene.values() { v.1.budget.set((crate::splat::budget_env() as f64 * v.1.total as f64 / tot.max(1) as f64) as usize); }
+            // G3-3: streamed scans — last frame's loads up, this frame's asks out (before any camera cuts).
+            // (Stats, as "ms": pages in use, the pool's pages, reads in flight, pages evicted so far.)
+            let (mut used, mut cap, mut infl, mut ev) = (0u32, 0u32, 0usize, 0u64);
+            for v in splat_scene.values() { v.1.stream(&gpu.queue); if let Some((u, c, f, _, e)) = v.1.pool() { used += u; cap += c; infl += f; ev += e; } }
+            if cap > 0 {
+                for (k, x) in [("splat.pages", used as f64), ("splat.pool", cap as f64), ("splat.reads", infl as f64), ("splat.evicted", ev as f64)] { crate::prof::add(k, std::time::Duration::from_secs_f64(x * 1e-3)); }
+            }
         }
         // Files that finished loading: upload.
         while let Ok((path, r)) = load_rx.try_recv() {

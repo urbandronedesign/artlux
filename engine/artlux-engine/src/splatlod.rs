@@ -307,7 +307,13 @@ fn error_px(n: &Node, v: &CutView, mvp: &[f32; 16], k: f32) -> f32 {
 /// refinement would pass `budget` splats. So the detail goes where it shows (near, on screen) and the far wall is
 /// drawn from merged splats a few to a pixel; a small scan near the camera is simply its leaves. Every part of the
 /// capture is covered exactly once (each node replaced by ALL its children). Node indices, unsorted.
-pub fn cut(nodes: &[Node], v: &CutView, budget: usize, tau: f32) -> Vec<u32> {
+pub fn cut(nodes: &[Node], v: &CutView, budget: usize, tau: f32) -> Vec<u32> { cut_resident(nodes, v, budget, tau, |_| true, &mut Vec::new(), &mut Vec::new()) }
+
+/// G3-3: the cut over what is RESIDENT (streamed): a node is replaced only when all its children are loaded — else it
+/// stays drawn and its missing children go into `wants` (with the node's error: the biggest-looking first). `touched`
+/// gets every node the cut refined (the drawn nodes' ancestors) — with the drawn ones, what the pool must keep.
+#[allow(clippy::too_many_arguments)]
+pub fn cut_resident(nodes: &[Node], v: &CutView, budget: usize, tau: f32, resident: impl Fn(u32) -> bool, wants: &mut Vec<(f32, u32)>, touched: &mut Vec<u32>) -> Vec<u32> {
     if nodes.is_empty() { return Vec::new(); }
     let mvp = mul4(&mul4(v.proj, v.view), v.model);
     let k = [0, 4, 8].map(|c| (v.model[c].powi(2) + v.model[c + 1].powi(2) + v.model[c + 2].powi(2)).sqrt()).into_iter().fold(0.0f32, f32::max).max(1e-9);
@@ -324,6 +330,8 @@ pub fn cut(nodes: &[Node], v: &CutView, budget: usize, tau: f32) -> Vec<u32> {
         let n = &nodes[i as usize];
         let more: usize = n.children.iter().map(|&c| nodes[c as usize].count as usize).sum::<usize>();
         if total - n.count as usize + more > budget { continue; }
+        if !n.children.iter().all(|&c| resident(c)) { wants.extend(n.children.iter().filter(|&&c| !resident(c)).map(|&c| (err, c))); continue; }
+        touched.push(i);
         total = total - n.count as usize + more;
         chosen[i as usize] = false;
         for &c in &n.children { chosen[c as usize] = true; heap.push(E(error_px(&nodes[c as usize], v, &mvp, k), c)); }
@@ -470,6 +478,28 @@ mod tests {
         // A crop that keeps nothing: nothing is refined past the root.
         let vc = CutView { crop: Some(([100.0; 3], [101.0; 3])), ..v };
         assert_eq!(cut(&l.nodes, &vc, usize::MAX, 0.0), vec![0]);
+    }
+
+    #[test]
+    fn a_cut_over_what_is_loaded_asks_for_the_rest() {
+        let s = venue(1_000_000, 0);
+        let l = build(&s);
+        let proj = crate::splat::perspective(50f32.to_radians(), 16.0 / 9.0, 0.05, 500.0);
+        let view = look([0.0, 1.7, 0.0], [10.0, 1.7, 0.0]);
+        let v = CutView { view: &view, proj: &proj, model: &ID, crop: None, w: 1920, h: 1080, eye: [0.0, 1.7, 0.0] };
+        // Only the root loaded: the cut is the root, and it asks for the root's children.
+        let (mut wants, mut touched) = (Vec::new(), Vec::new());
+        let c = cut_resident(&l.nodes, &v, usize::MAX, 0.5, |i| i == 0, &mut wants, &mut touched);
+        assert_eq!(c, vec![0]);
+        let mut w: Vec<u32> = wants.iter().map(|x| x.1).collect(); w.sort_unstable();
+        let mut kids = l.nodes[0].children.clone(); kids.sort_unstable();
+        assert_eq!(w, kids);
+        assert!(touched.is_empty());
+        // Everything loaded: the same as the plain cut, and the root touched.
+        let (mut w2, mut t2) = (Vec::new(), Vec::new());
+        let all = cut_resident(&l.nodes, &v, 400_000, 0.5, |_| true, &mut w2, &mut t2);
+        assert_eq!(all, cut(&l.nodes, &v, 400_000, 0.5));
+        assert!(w2.is_empty() && t2.contains(&0));
     }
 
     #[test]

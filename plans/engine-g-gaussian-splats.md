@@ -489,6 +489,23 @@ usable feature: a real venue, any size, as captured, with our beams and haze in 
 > - **G3-3 streaming.** A fixed GPU PAGE POOL (the "Splat memory" setting); a loader thread reads nodes from the cache on
 >   demand (coarse first — the root at open), LRU eviction of pages no cut uses; a parent stays drawn until all its
 >   children are in. Picking reads the leaves the ray crosses from the file, not a whole CPU copy.
+> - ✅ **G3-3 done (2026-12-03) — streaming.** `SplatSrc` (splat.rs): a cache whose tree has page-sized nodes is a
+>   `File` — `SplatFile::open` reads the header and node table only; anything else (a capture file, a 64k-node cache, the
+>   env scene, the bench) is read whole (`Mem`, G3-2's path). `SplatGpu::new_src` gives a File a POOL of 16k-splat pages
+>   (the memory setting's share by tree size — `ARTLUX_VIEW3D_SPLAT_MEMORY` MB, default 2048 — capped by one binding:
+>   1 365 pages here), uploads the ROOT at once, and a `splat pages` thread reads nodes on demand; `stream()` each frame
+>   uploads ≤ 32 pages and asks ≤ 48 reads, biggest-looking first, never more than there are pages for. The cut refines
+>   only into fully loaded children (`cut_resident`), else keeps the node and asks. Eviction: LRU, not used by a cut
+>   last frame or this one, not the root, no loaded child; a loaded page is kept 60 frames (GRACE). Picking a streamed
+>   scan reads the leaves the ray crosses from the file (`pick_splat_file`). Stats: splat.pages / pool / reads / evicted.
+>   `ARTLUX_VIEW3D_SPLAT_STREAM=0` reads a cache whole. **Measured** (the 8.6M atelier, 4K, Rendered, Auto, orbiting): the
+>   default pool (1 365 pages, 1 141 used, no eviction) = the frame read whole (12.3 vs 12.9 ms); a STARVED 400 MB pool
+>   (266 pages for a 1 609-node tree) first thrashed — 32 750 evictions in 36 s, the cut at 1.2M: a node's first children
+>   were evicted for their siblings, so a set never completed — then with GRACE + room-limited asks: 542 evictions,
+>   steady 8.1 ms, the cut 1.25M (a drawn node needs its ancestors in, and a small node still takes a page). The pool never
+>   exceeded its pages (pages = pool in every report). Proof: test:engine-splats `lodfull` (streamed: pool + root first,
+>   then every leaf) and the suite through the pool; cargo test `a_cut_over_what_is_loaded_asks_for_the_rest`;
+>   verify:invariants G3-3.
 > - **G3-4 settings, the 30M proof, measured.** Rendering ▸ Splat budget + Splat memory (project-saved with the other
 >   Rendering settings); a 30M-splat synthetic venue opens to a first frame in < 1 s and holds 60 fps at 4K; the pool never
 >   exceeds its size; the guide's two settings.

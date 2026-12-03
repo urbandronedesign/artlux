@@ -454,15 +454,19 @@ ${r}`);
     out = { ...(out ?? {}) };
     // G3-2: the cut's size from the engine's stats ("splat.cutK … p50 <thousands>") and the tree from its load line.
     if (v.stats) {
+      // (The cut is read once it has settled: streamed, the first frames draw the root while the leaves are read.)
+      await sleep(6000);
       for (let i = 0; i < 30 && !/splat\.cutK \d+× p50 [\d.]+/.test(fs.readFileSync(logf, 'utf8')); i++) await sleep(500);
       const L = fs.readFileSync(logf, 'utf8');
       const ck = [...L.matchAll(/splat\.cutK \d+× p50 ([\d.]+)/g)].pop();
       const tr = L.match(/LOD tree, (\d+) nodes, (\d+) splats over (\d+) leaves/);
       out.cut = ck ? Math.round(parseFloat(ck[1]) * 1000) : -1;
       out.tree = tr ? { nodes: +tr[1], total: +tr[2], leaves: +tr[3] } : null;
+      // G3-3: the cache was STREAMED — a page pool, the root uploaded at open, the rest as the cut asked.
+      out.streamed = /LOD tree, \d+ nodes, \d+ splats over \d+ leaves, streamed/.test(L) && /streamed: a pool of \d+ pages/.test(L);
     }
     for (const [k, p] of Object.entries(v.pts)) out[k] = patch(img, C.eye, C.target, FOV, p, k.startsWith('e') ? 2 : 6);
-    console.log(`   ${tag}: ${Object.entries(out).filter(([k]) => k !== 'cut' && k !== 'tree').map(([k, c]) => `${k} ${Array.isArray(c) ? fmt(c) : (c * 100).toFixed(2) + ' %'}`).join(', ')}`);
+    console.log(`   ${tag}: ${Object.entries(out).filter(([k]) => k !== 'cut' && k !== 'tree' && k !== 'streamed').map(([k, c]) => `${k} ${Array.isArray(c) ? fmt(c) : (c * 100).toFixed(2) + ' %'}`).join(', ')}`);
   } catch (e) {
     note(false, `${tag}: the run`, e.message);
   } finally {
@@ -527,7 +531,8 @@ const dom = (c) => { const m = Math.max(...c); if (m < 40) return 'dark'; if (m 
   const lf = r.lodfull, lc = r.lodcoarse;
   if (lf) {
     note(!!lf.tree && lf.tree.nodes > 1, 'the scan’s cache carries a LOD tree', lf.tree ? `${lf.tree.nodes} nodes, ${lf.tree.total} splats over ${lf.tree.leaves} leaves` : 'no tree in the log');
-    note(!!lf.tree && Math.abs(lf.cut - lf.tree.leaves) <= 2, 'near, at the default budget, the cut is every leaf', `cut ${lf.cut}`);
+    note(lf.streamed, 'the scan is STREAMED from its cache (a page pool, the root first)', lf.streamed ? 'pool + root in the log' : 'read whole');
+    note(!!lf.tree && Math.abs(lf.cut - lf.tree.leaves) <= 2, 'near, at the default budget, the cut is every leaf (streamed in after the root)', `cut ${lf.cut}`);
     note(dom(lf.wall) === 'red' && dom(lf.above) !== 'red', 'the wall drawn through the cut', `wall ${fmt(lf.wall)}, above ${fmt(lf.above)}`);
   }
   if (lc) {

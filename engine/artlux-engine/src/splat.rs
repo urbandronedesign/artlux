@@ -146,7 +146,128 @@ pub fn read_tree(path: &str) -> Result<SplatData, String> {
     Ok(SplatData::flat(pack(&s), ShGpu::of(&s)))
 }
 
-/// G3-1: a cache's splats at tree depth `level` (splatlod::level; None = the leaves, the capture itself) with their SH.
+/// G3-3: WHERE A SCAN'S SPLATS COME FROM. A cache with a tree of page-sized nodes is STREAMED (`File`: only its header
+/// and node table are read at open; its nodes are read when a cut asks for them); anything else — a capture file, a
+/// cache from before G3-1, the env var's scene, the bench — is read whole (`Mem`), as before.
+pub enum SplatSrc { Mem(SplatData), File(SplatFile) }
+/// A streamed cache: its body's sections, the SH bytes a splat (sh_dim · 3), the tree.
+pub struct SplatFile { pub path: std::path::PathBuf, gpu_at: u64, sh_at: u64, pub shd: usize, pub deg: u8, pub nodes: Vec<crate::splatlod::Node>, pub leaf_node: u32 }
+impl SplatFile {
+    /// The cache's header and tree only — None when it has no tree of page-sized nodes (then it is read whole).
+    pub fn open(path: &str) -> Result<Option<SplatFile>, String> {
+        use std::io::Read;
+        let mut f = std::fs::File::open(path).map_err(|e| format!("{path}: {e}"))?;
+        let mut head = [0u8; 12];
+        f.read_exact(&mut head).map_err(|e| format!("{path}: {e}"))?;
+        if &head[..8] != crate::splatio::CACHE_MAGIC { return Err(format!("{path}: not an ArtLux splat cache")); }
+        let jl = u32::from_le_bytes(head[8..12].try_into().unwrap()) as usize;
+        let mut js = vec![0u8; jl];
+        f.read_exact(&mut js).map_err(|e| format!("{path}: {e}"))?;
+        let meta: serde_json::Value = serde_json::from_slice(&js).map_err(|e| format!("alsplat json: {e}"))?;
+        let Some(nodes) = crate::splatlod::nodes_of(&meta["lod"]) else { return Ok(None) };
+        if nodes.len() < 2 || nodes.iter().any(|n| n.count as usize > crate::splatlod::PAGE) { return Ok(None); }
+        let at = |k: &str| meta["sections"][k][0].as_u64();
+        let (Some(g), Some(h)) = (at("gpu"), at("sh")) else { return Ok(None) };
+        let deg = meta["shDegree"].as_u64().unwrap_or(0) as u8;
+        let body = 12 + jl as u64;
+        Ok(Some(SplatFile { path: path.into(), gpu_at: body + g, sh_at: body + h, shd: crate::splatio::sh_dim(deg) * 3, deg, leaf_node: meta["lod"]["leafNode"].as_u64().unwrap_or(0) as u32, nodes }))
+    }
+    /// Node `i`'s splats (GPU form) and its SH (the cache's u8, `shd` a splat), read through `f`.
+    pub fn read_node(&self, f: &mut std::fs::File, i: u32) -> std::io::Result<(Vec<u8>, Vec<u8>)> {
+        use std::io::{Read, Seek, SeekFrom};
+        let n = &self.nodes[i as usize];
+        let mut g = vec![0u8; n.count as usize * SPLAT_BYTES as usize];
+        f.seek(SeekFrom::Start(self.gpu_at + n.start as u64 * SPLAT_BYTES))?;
+        f.read_exact(&mut g)?;
+        let mut h = vec![0u8; n.count as usize * self.shd];
+        if self.shd > 0 { f.seek(SeekFrom::Start(self.sh_at + n.start as u64 * self.shd as u64))?; f.read_exact(&mut h)?; }
+        Ok((g, h))
+    }
+    /// The centre of the capture (the root's bounds: every splat centre).
+    pub fn centre(&self) -> [f32; 3] { let r = &self.nodes[0]; [0, 1, 2].map(|k| 0.5 * (r.lo[k] + r.hi[k])) }
+}
+impl SplatSrc {
+    /// A capture or cache at `path`: streamed when it can be, read whole otherwise.
+    pub fn load(path: &str) -> Result<SplatSrc, String> {
+        if path.to_ascii_lowercase().ends_with(".alsplat") && stream_on() { if let Some(f) = SplatFile::open(path)? { return Ok(SplatSrc::File(f)); } }
+        read_tree(path).map(SplatSrc::Mem)
+    }
+    pub fn nodes(&self) -> &[crate::splatlod::Node] { match self { SplatSrc::Mem(d) => &d.nodes, SplatSrc::File(f) => &f.nodes } }
+    pub fn total(&self) -> usize { match self { SplatSrc::Mem(d) => d.total(), SplatSrc::File(f) => f.nodes.iter().map(|n| n.count as usize).sum() } }
+    pub fn sh_degree(&self) -> u32 { match self { SplatSrc::Mem(d) => d.sh.degree, SplatSrc::File(f) => if f.shd > 0 { f.deg as u32 } else { 0 } } }
+    pub fn centre(&self) -> [f32; 3] { match self { SplatSrc::Mem(d) => packed_centre(d.leaves()), SplatSrc::File(f) => f.centre() } }
+}
+/// `ARTLUX_VIEW3D_SPLAT_STREAM=0`: a cache is read whole (G3-2's way) — the before / after.
+fn stream_on() -> bool { !std::env::var("ARTLUX_VIEW3D_SPLAT_STREAM").is_ok_and(|v| v == "0") }
+/// The GPU memory a streamed scan's page pool may take (all scans together), `ARTLUX_VIEW3D_SPLAT_MEMORY` in MB.
+pub fn memory_env() -> u64 { std::env::var("ARTLUX_VIEW3D_SPLAT_MEMORY").ok().and_then(|v| v.parse::<u64>().ok()).unwrap_or(DEFAULT_MEMORY_MB).max(64) << 20 }
+pub const DEFAULT_MEMORY_MB: u64 = 2048;
+
+/// G3-3: a streamed scan's PAGE POOL bookkeeping — which page holds which node, the LRU, the loader thread's ends.
+struct Pager {
+    page_of: Vec<i32>,
+    free: Vec<u32>,
+    last: Vec<u64>,
+    inflight: Vec<bool>,
+    n_inflight: usize,
+    frame: u64,
+    wants: Vec<(f32, u32)>,
+    kids: Vec<Vec<u32>>,
+    req: std::sync::mpsc::Sender<u32>,
+    done: std::sync::mpsc::Receiver<(u32, std::io::Result<(Vec<u8>, Vec<u8>)>)>,
+    pages: u32,
+    /// Splats uploaded and nodes evicted (the stats).
+    uploaded: u64,
+    evicted: u64,
+}
+/// Pages written per frame at most (≈ 0.8 MB each with SH 3: a 25 MB upload — no frame hitches on a burst).
+const UPLOADS_PER_FRAME: usize = 32;
+/// Reads in flight at most (the loader is one thread; more would only queue stale asks).
+const MAX_INFLIGHT: usize = 48;
+/// Frames a freshly loaded page is kept before it may be evicted (~1 s at 60 Hz) — `upload_page`.
+const GRACE: u64 = 60;
+
+fn sh_words_of(shd: usize) -> usize { shd.div_ceil(4) }
+/// G3-3: node `i`'s splats `g` and SH `h` (u8, `shd` a splat) into a page of the pool (a free one, or the least recently
+/// used one no cut needs — `Pager::evict`). False when no page could be had.
+#[allow(clippy::too_many_arguments)]
+fn upload_page(q: &wgpu::Queue, splats: &wgpu::Buffer, shbuf: &wgpu::Buffer, words: usize, shd: usize, pg: &mut Pager, i: u32, g: &[u8], h: &[u8]) -> bool {
+    let Some(p) = pg.free.pop().or_else(|| pg.evict()) else { return false };
+    let page = crate::splatlod::PAGE as u64;
+    q.write_buffer(splats, p as u64 * page * SPLAT_BYTES, g);
+    if words > 0 {
+        let n = g.len() / SPLAT_BYTES as usize;
+        let mut w = vec![128u8; n * words * 4];
+        for (k, c) in h.chunks_exact(shd).take(n).enumerate() { w[k * words * 4..][..shd].copy_from_slice(c); }
+        q.write_buffer(shbuf, p as u64 * page * words as u64 * 4, &w);
+    }
+    pg.page_of[i as usize] = p as i32;
+    // A page just loaded is KEPT a while (GRACE frames) — a node refines only once ALL its children are in, and without
+    // this the first children to land were evicted for their siblings, and the set never completed (measured: a 400 MB
+    // pool on the 8.6M atelier evicted 900 pages a second and its cut held 1.2M of 3.2M).
+    pg.last[i as usize] = pg.frame + GRACE;
+    pg.uploaded += (g.len() / SPLAT_BYTES as usize) as u64;
+    true
+}
+impl Pager {
+    /// The least recently used page whose node no cut used last frame or this one, that is not the root, and none of
+    /// whose children is loaded (a cut reaches a node only through its loaded ancestors — evict from the fringe in).
+    fn evict(&mut self) -> Option<u32> { self.victim().map(|i| { let p = self.page_of[i] as u32; self.page_of[i] = -1; self.evicted += 1; p }) }
+    fn evictable(&self) -> usize {
+        (1..self.page_of.len()).filter(|&i| self.page_of[i] >= 0 && self.last[i] + 1 < self.frame && !self.kids[i].iter().any(|&c| self.page_of[c as usize] >= 0)).count()
+    }
+    fn victim(&self) -> Option<usize> {
+        let mut best: Option<usize> = None;
+        for i in 1..self.page_of.len() {
+            if self.page_of[i] < 0 || self.last[i] + 1 >= self.frame { continue; }
+            if self.kids[i].iter().any(|&c| self.page_of[c as usize] >= 0) { continue; }
+            if best.is_none_or(|b| self.last[i] < self.last[b]) { best = Some(i); }
+        }
+        best
+    }
+}
+
+/// G3-1: a cache's splats at tree depth `level`/// G3-1: a cache's splats at tree depth `level` (splatlod::level; None = the leaves, the capture itself) with their SH.
 pub fn cache_level(path: &str, level: Option<usize>) -> Result<(Vec<u8>, ShGpu), String> {
     let Some(k) = level else { return read_packed_sh(path) };
     let (meta, body) = crate::splatio::read_cache(std::path::Path::new(path))?;
@@ -901,6 +1022,10 @@ pub struct SplatGpu {
     segstage: wgpu::Buffer,
     seg_stride: u64,
     slot_cut: std::cell::RefCell<Vec<(u32, u32, Vec<u32>)>>,
+    /// G3-3: a streamed scan's page pool (None: read whole) and the two pooled buffers it writes pages into.
+    pager: Option<std::cell::RefCell<Pager>>,
+    splat_buf: wgpu::Buffer,
+    sh_buf: wgpu::Buffer,
     /// G2-1: blend in DISPLAY space (sRGB values, as the capture's trainer did) — the caller's target is then a splat layer
     /// laid over the frame by `LAYER_WGSL`; false: linear light straight into the HDR target (G0's way, the bench's default).
     pub display: std::cell::Cell<bool>,
@@ -972,26 +1097,71 @@ impl SplatGpu {
     /// The largest scene one buffer binding holds on this device.
     pub fn max_splats(d: &wgpu::Device) -> u64 { d.limits().max_storage_buffer_binding_size as u64 / SPLAT_BYTES.max(PROJ_BYTES) }
 
-    /// `budget`: the most splats a cut may hold (the sort's capacity; G3-2). A tree's every level is uploaded.
-    pub fn new(d: &wgpu::Device, q: &wgpu::Queue, data: &SplatData, keybits: KeyBits, budget: usize) -> SplatGpu {
-        let (packed, sh) = (&data.packed[..], &data.sh);
-        let total = (packed.len() as u64 / SPLAT_BYTES) as u32;
-        let leaves = total - data.leaf.min(total as usize) as u32;
-        let lod = data.nodes.len() > 1 && lod_on();
-        // Without the cut the leaves are drawn whole: the capacity is theirs.
-        let n = if lod { (total as usize).min(budget.max(crate::splatlod::PAGE)) as u32 } else { leaves };
+    /// A scene read whole (the bench, a capture file): every node uploaded (`new_src` with `SplatSrc::Mem`).
+    pub fn new(d: &wgpu::Device, q: &wgpu::Queue, data: &SplatData, keybits: KeyBits, budget: usize) -> SplatGpu { Self::build(d, q, Err(data), keybits, budget, 0) }
+    /// G3-3: a scan from its source — a streamed cache gets a PAGE POOL of at most `memory` bytes (its root uploaded now,
+    /// the rest as cuts ask), anything else is uploaded whole. `budget`: the most splats a cut may hold (G3-2).
+    pub fn new_src(d: &wgpu::Device, q: &wgpu::Queue, src: &SplatSrc, keybits: KeyBits, budget: usize, memory: u64) -> SplatGpu {
+        match src { SplatSrc::Mem(data) => Self::build(d, q, Err(data), keybits, budget, 0), SplatSrc::File(f) => Self::build(d, q, Ok(f), keybits, budget, memory) }
+    }
+    fn build(d: &wgpu::Device, q: &wgpu::Queue, src: Result<&SplatFile, &SplatData>, keybits: KeyBits, budget: usize, memory: u64) -> SplatGpu {
+        let page = crate::splatlod::PAGE as u64;
+        let nodes: &[crate::splatlod::Node] = match src { Ok(f) => &f.nodes, Err(dt) => &dt.nodes };
+        let total: u32 = nodes.iter().map(|n| n.count).sum::<u32>().max(match src { Err(dt) => dt.total() as u32, Ok(_) => 0 });
+        let leaves: u32 = nodes.iter().filter(|n| n.children.is_empty()).map(|n| n.count).sum();
+        let lod = nodes.len() > 1 && lod_on();
         let mk = |label: &'static str, size: u64, usage: wgpu::BufferUsages| d.create_buffer(&wgpu::BufferDescriptor { label: Some(label), size: size.max(16), usage, mapped_at_creation: false });
         let st = wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::COPY_SRC;
-        let splats = mk("splats", total as u64 * SPLAT_BYTES, st);
-        q.write_buffer(&splats, 0, packed);
+        // The splats and their SH: the whole tree (read whole), or the pool's pages (streamed — G3-3).
+        let (splats, shbuf, sh_deg, sh_words, pager, cap_pool);
+        match src {
+            Err(data) => {
+                let sh = &data.sh;
+                splats = mk("splats", total as u64 * SPLAT_BYTES, st);
+                q.write_buffer(&splats, 0, &data.packed);
+                // G2-4: the SH (a stub when the scene has none — the binding is always there).
+                let sh_ok = sh.words > 0 && sh.bytes.len() as u64 >= total as u64 * sh.words as u64 * 4;
+                shbuf = mk("splat sh", if sh_ok { sh.bytes.len() as u64 } else { 16 }, st);
+                if sh_ok { q.write_buffer(&shbuf, 0, &sh.bytes); }
+                (sh_deg, sh_words) = if sh_ok { (sh.degree.min(3), sh.words) } else { (0, 0) };
+                pager = None;
+                cap_pool = usize::MAX;
+            }
+            Ok(f) => {
+                let words = f.shd.div_ceil(4) as u64;
+                // The pool: what `memory` holds, never more than the tree, nor than one binding (G0: 1 GiB here).
+                let bind = d.limits().max_storage_buffer_binding_size as u64;
+                let per_page = page * (SPLAT_BYTES + words * 4);
+                let mut pages = (memory / per_page).min(nodes.len() as u64).min(bind / (page * SPLAT_BYTES));
+                if words > 0 { pages = pages.min(bind / (page * words * 4)); }
+                let pages = pages.max(nodes.len().min(8) as u64) as u32;
+                splats = mk("splat pool", pages as u64 * page * SPLAT_BYTES, st);
+                shbuf = mk("splat sh pool", if words > 0 { pages as u64 * page * words * 4 } else { 16 }, st);
+                (sh_deg, sh_words) = if words > 0 { (f.deg.min(3) as u32, words as u32) } else { (0, 0) };
+                // The loader: one thread, its own file handle, node by node as asked.
+                let (req, rx) = std::sync::mpsc::channel::<u32>();
+                let (tx, done) = std::sync::mpsc::channel();
+                let ff = SplatFile { path: f.path.clone(), gpu_at: f.gpu_at, sh_at: f.sh_at, shd: f.shd, deg: f.deg, nodes: f.nodes.clone(), leaf_node: f.leaf_node };
+                let _ = std::thread::Builder::new().name("splat pages".into()).spawn(move || {
+                    let Ok(mut fh) = std::fs::File::open(&ff.path) else { return };
+                    while let Ok(i) = rx.recv() { if tx.send((i, ff.read_node(&mut fh, i))).is_err() { return; } }
+                });
+                let mut pg = Pager { page_of: vec![-1; nodes.len()], free: (0..pages).rev().collect(), last: vec![0; nodes.len()], inflight: vec![false; nodes.len()], n_inflight: 0,
+                    frame: 1, wants: Vec::new(), kids: nodes.iter().map(|n| n.children.clone()).collect(), req, done, pages, uploaded: 0, evicted: 0 };
+                // COARSE FIRST: the root now (one page) — the scan's first frame is the whole venue, merged.
+                if let Ok(mut fh) = std::fs::File::open(&f.path) { if let Ok((g, h)) = f.read_node(&mut fh, 0) { upload_page(q, &splats, &shbuf, sh_words_of(f.shd), f.shd, &mut pg, 0, &g, &h); } }
+                // (A pool that holds the whole tree turns nothing over: no cap.)
+                cap_pool = if pages as usize >= nodes.len() { usize::MAX } else { (pages as usize).saturating_sub(2) * page as usize * 3 / 4 };
+                pager = Some(std::cell::RefCell::new(pg));
+            }
+        }
+        // Without the cut the leaves are drawn whole: the capacity is theirs. A pool caps the cut at ¾ of its pages (the
+        // rest turns over as the camera moves — a cut that needed every page would re-read the disk each frame).
+        let n = if lod { (total as usize).min(budget.max(crate::splatlod::PAGE)).min(cap_pool.max(crate::splatlod::PAGE)) as u32 } else { leaves };
         // G3-2: the cut's segments, at most one per node.
-        let seg_stride = (data.nodes.len().max(1) as u64 * 8).next_multiple_of(256);
+        let seg_stride = (nodes.len().max(1) as u64 * 8).next_multiple_of(256);
         let segbuf = mk("splat cut", seg_stride, wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST);
         let segstage = mk("splat cuts", seg_stride * LAYER_PANES as u64, wgpu::BufferUsages::COPY_SRC | wgpu::BufferUsages::COPY_DST);
-        // G2-4: the SH (a stub when the scene has none — the binding is always there).
-        let sh_ok = sh.words > 0 && sh.bytes.len() as u64 >= total as u64 * sh.words as u64 * 4;
-        let shbuf = mk("splat sh", if sh_ok { sh.bytes.len() as u64 } else { 16 }, st);
-        if sh_ok { q.write_buffer(&shbuf, 0, &sh.bytes); }
         let proj = mk("splat proj", n as u64 * PROJ_BYTES, st);
         let (keys_a, vals_a, keys_b, vals_b) = (mk("splat keys a", n as u64 * 4, st), mk("splat vals a", n as u64 * 4, st), mk("splat keys b", n as u64 * 4, st), mk("splat vals b", n as u64 * 4, st));
         let nblocks = n.div_ceil(1024).max(1);
@@ -1045,11 +1215,11 @@ impl SplatGpu {
         let draw_bind = d.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("splat draw"), layout: &draw_layout, entries: &[
             wgpu::BindGroupEntry { binding: 0, resource: ubuf.as_entire_binding() }, wgpu::BindGroupEntry { binding: 1, resource: proj.as_entire_binding() },
             wgpu::BindGroupEntry { binding: 2, resource: vals_a.as_entire_binding() }] });
-        let leaf_nodes: Vec<u32> = (0..data.nodes.len() as u32).filter(|&i| data.nodes[i as usize].children.is_empty()).collect();
-        let sg = SplatGpu { n, total, leaves, nodes: data.nodes.clone(), budget: std::cell::Cell::new(n as usize), tau: tau_env(), lod, segbuf, segstage, seg_stride,
-            slot_cut: std::cell::RefCell::new(vec![(0, 0, Vec::new()); LAYER_PANES]), display: std::cell::Cell::new(false), keybits, sh_degree: if sh_ok { sh.degree.min(3) } else { 0 }, sh_words: if sh_ok { sh.words } else { 0 }, ubuf, ustage, kept: std::cell::RefCell::new((0..LAYER_PANES).map(|_| None).collect()), proj_buf: proj, sort_u, args, keys_a, vals_a, keys_b, vals_b, nblocks, proj_pipe, proj_bind, sort_pipes, sort_binds, draw_layout, draw_bind, draw_module, draw_pl };
-        // Until a camera cuts it: the leaves, whole (the bench, and the first frame).
-        sg.write_cut(q, None, &leaf_nodes);
+        let first: Vec<u32> = if pager.is_some() { vec![0] } else { (0..nodes.len() as u32).filter(|&i| nodes[i as usize].children.is_empty()).collect() };
+        let sg = SplatGpu { n, total, leaves, nodes: nodes.to_vec(), pager, splat_buf: splats, sh_buf: shbuf, budget: std::cell::Cell::new(n as usize), tau: tau_env(), lod, segbuf, segstage, seg_stride,
+            slot_cut: std::cell::RefCell::new(vec![(0, 0, Vec::new()); LAYER_PANES]), display: std::cell::Cell::new(false), keybits, sh_degree: sh_deg, sh_words, ubuf, ustage, kept: std::cell::RefCell::new((0..LAYER_PANES).map(|_| None).collect()), proj_buf: proj, sort_u, args, keys_a, vals_a, keys_b, vals_b, nblocks, proj_pipe, proj_bind, sort_pipes, sort_binds, draw_layout, draw_bind, draw_module, draw_pl };
+        // Until a camera cuts it: the leaves, whole (the bench) — streamed, the root (all there is yet).
+        sg.write_cut(q, None, &first);
         sg
     }
 
@@ -1080,7 +1250,20 @@ impl SplatGpu {
     fn cut_for(&self, q: &wgpu::Queue, slot: Option<usize>, view: &[f32; 16], proj: &[f32; 16], model: &[f32; 16], crop: Option<([f32; 3], [f32; 3])>, w: u32, h: u32) {
         if !self.lod { return; }
         let v = crate::splatlod::CutView { view, proj, model, crop, w, h, eye: model_eye(view, model) };
-        let cut = crate::splatlod::cut(&self.nodes, &v, self.budget.get().min(self.n as usize), self.tau);
+        let budget = self.budget.get().min(self.n as usize);
+        let cut = match &self.pager {
+            None => crate::splatlod::cut(&self.nodes, &v, budget, self.tau),
+            Some(pg) => {
+                // G3-3: over what is loaded; what it would refine into is asked for, and what it used is kept.
+                let mut pg = pg.borrow_mut();
+                let (mut wants, mut touched) = (Vec::new(), Vec::new());
+                let c = { let po = &pg.page_of; crate::splatlod::cut_resident(&self.nodes, &v, budget, self.tau, |i| po[i as usize] >= 0, &mut wants, &mut touched) };
+                let f = pg.frame;
+                for &i in c.iter().chain(&touched) { pg.last[i as usize] = f; }
+                pg.wants.extend(wants);
+                c
+            }
+        };
         self.write_cut(q, slot, &cut);
     }
     /// The nodes `cut` as segments (by start; runs of nodes stored back to back are one segment) into slot `slot`.
@@ -1089,12 +1272,18 @@ impl SplatGpu {
         ns.sort_unstable_by_key(|&i| self.nodes[i as usize].start);
         let mut segs: Vec<[u32; 2]> = Vec::with_capacity(ns.len());
         let mut count = 0u32;
+        // G3-3: a streamed node's splats are where its PAGE is (the cut holds resident nodes only).
+        let pg = self.pager.as_ref().map(|p| p.borrow());
+        let start = |i: u32| match &pg { Some(p) => p.page_of[i as usize].max(0) as u32 * crate::splatlod::PAGE as u32, None => self.nodes[i as usize].start };
+        let ns: Vec<u32> = match &pg { Some(p) => { let mut v: Vec<u32> = ns.into_iter().filter(|&i| p.page_of[i as usize] >= 0).collect(); v.sort_unstable_by_key(|&i| p.page_of[i as usize]); v } None => ns };
         for &i in &ns {
             let nd = &self.nodes[i as usize];
             if nd.count == 0 { continue; }
-            match segs.last() { Some(&[st, off]) if st + (count - off) == nd.start => {}, _ => segs.push([nd.start, count]) }
+            let st0 = start(i);
+            match segs.last() { Some(&[st, off]) if st + (count - off) == st0 => {}, _ => segs.push([st0, count]) }
             count += nd.count;
         }
+        drop(pg);
         let count = count.min(self.n);
         let bytes: Vec<u8> = segs.iter().flat_map(|s| s.iter().flat_map(|v| v.to_le_bytes())).collect();
         let k = slot.unwrap_or(0).min(LAYER_PANES - 1);
@@ -1103,6 +1292,41 @@ impl SplatGpu {
     }
     /// G3-2: the splats slot `slot`'s cut holds (what the projection walks) — the stats' `splat.cut`.
     pub fn cut_count(&self, slot: usize) -> u32 { self.slot_cut.borrow()[slot.min(LAYER_PANES - 1)].0 }
+
+    /// G3-3: once a frame, BEFORE its cameras — the pages the loader has read go up (UPLOADS_PER_FRAME at most), and the
+    /// last frame's cuts' wants (biggest-looking first) are asked for (MAX_INFLIGHT reads at most). A read scene: nothing.
+    pub fn stream(&self, q: &wgpu::Queue) {
+        let Some(pg) = &self.pager else { return };
+        let mut pg = pg.borrow_mut();
+        pg.frame += 1;
+        let shd = (self.sh_words as usize * 4).min(crate::splatio::sh_dim(self.sh_degree as u8) * 3);
+        for _ in 0..UPLOADS_PER_FRAME {
+            let Ok((i, r)) = pg.done.try_recv() else { break };
+            pg.inflight[i as usize] = false;
+            pg.n_inflight -= 1;
+            let Ok((g, h)) = r else { continue };
+            if pg.page_of[i as usize] >= 0 { continue; }
+            if !upload_page(q, &self.splat_buf, &self.sh_buf, self.sh_words as usize, shd, &mut pg, i, &g, &h) { break; }
+        }
+        let mut wants = std::mem::take(&mut pg.wants);
+        wants.sort_by(|a, b| b.0.total_cmp(&a.0));
+        // Never ask for more than there are pages to put them in (free, or evictable now) — a read with nowhere to go
+        // would be read again next frame, and again.
+        let room = pg.free.len() + pg.evictable() - pg.n_inflight.min(pg.free.len() + pg.evictable());
+        let mut asked = 0;
+        for (_, i) in wants {
+            if pg.n_inflight >= MAX_INFLIGHT || asked >= room { break; }
+            if pg.page_of[i as usize] >= 0 || pg.inflight[i as usize] { continue; }
+            if pg.req.send(i).is_err() { break; }
+            pg.inflight[i as usize] = true;
+            pg.n_inflight += 1;
+            asked += 1;
+        }
+    }
+    /// G3-3: the pool's state — (pages in use, pages, reads in flight, splats uploaded, pages evicted); None: read whole.
+    pub fn pool(&self) -> Option<(u32, u32, usize, u64, u64)> {
+        self.pager.as_ref().map(|p| { let p = p.borrow(); (p.pages - p.free.len() as u32, p.pages, p.n_inflight, p.uploaded, p.evicted) })
+    }
     /// G2-3: pane `slot`'s camera (as `set_camera`), made current in the encoder by `use_camera(slot)`. `zoff`: subtracted
     /// from the view depth the layer keeps (a flat pane's eye is STANDOFF back) — `SplatLayer::set_panes` adds it back.
     pub fn set_camera_slot(&self, q: &wgpu::Queue, slot: usize, view: &[f32; 16], proj: &[f32; 16], model: &[f32; 16], crop: Option<([f32; 3], [f32; 3])>, w: u32, h: u32, zoff: f32) {
