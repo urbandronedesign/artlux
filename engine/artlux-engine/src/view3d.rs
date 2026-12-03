@@ -2349,7 +2349,7 @@ fn pt_path(w0: vec3<f32>, s0: Surf, tm0: vec4<f32>, c: u32, cnt: u32, px: vec2<f
     let hm = hit_mat(rec, h.prim, h.b, o, d, h.o2w, h.w2o);
     // T4: real glass met from inside (its face turned away from the ray) — Beer's law over the stretch just crossed.
     lv = false;
-    if (hm.tm.x > 0.0 && rec.ext.x != 0u && rec.ext.x != GROUND_REC && rec.off.x != 0xffffffffu) {
+    if (hm.tm.x > 0.0 && mat_row(rec) && rec.off.x != 0xffffffffu) {
       lv = dot(hit_n_out(rec, h.prim, h.b, h.w2o), d) > 0.0;
       let mtm = rt_mat[rec.ext.x - 1u].tm;
       let mta = rt_mat[rec.ext.x - 1u].ta;
@@ -2482,6 +2482,16 @@ struct RtMat { base: vec4<f32>, emis: vec4<f32>, pbr: vec4<f32>, tex: vec4<u32>,
 struct HitMat { s: Surf, emis: vec3<f32>, occ: f32, gnd: vec4<f32>, tm: vec4<f32> };
 // P4: rt.rs ext.x of Rendered's stage floor — not a material row.
 const GROUND_REC: u32 = 0xffffffffu;
+// G6: rt.rs SCAN_REC — a scan's stand-in (its colour and normal at its vertices), not a material row either.
+const SCAN_REC: u32 = 0xfffffffeu;
+fn mat_row(rec: RtInst) -> bool { return rec.ext.x != 0u && rec.ext.x < SCAN_REC; }
+// G6: a stand-in vertex's packed base colour (splat.rs scan_rgb: sRGB bytes in the low 24 bits), linear — the relit
+// view's own `lin`.
+fn scan_col(w: f32) -> vec3<f32> {
+  let u = bitcast<u32>(w);
+  let c = vec3<f32>(f32(u & 0xffu), f32((u >> 8u) & 0xffu), f32((u >> 16u) & 0xffu)) / 255.0;
+  return select(pow((c + 0.055) / 1.055, vec3<f32>(2.4)), c / 12.92, c <= vec3<f32>(0.04045));
+}
 fn mat_uv(mi: u32, k: u32, uv: vec2<f32>) -> vec2<f32> {
   let a = rt_mat[mi].xf[k * 2u];
   let b = rt_mat[mi].xf[k * 2u + 1u];
@@ -2518,6 +2528,15 @@ fn hit_mat(rec: RtInst, prim: u32, b: vec2<f32>, ro: vec3<f32>, d: vec3<f32>, o2
   let nw = ((rt_vnormal(i0) * w0 + rt_vnormal(i1) * b.x + rt_vnormal(i2) * b.y) * w2o).xyz;
   if (dot(nw, nw) > 1e-12) { o.s.n = normalize(nw); }
   if (dot(o.s.n, d) > 0.0) { o.s.n = -o.s.n; }   // the side the ray came from (a back face, a two-sided leaf)
+  // G6 — A SCAN where a ray hit its stand-in: the splat's base colour (its vertex's) as the relit view shades it — the
+  // albedo (× the look's scale, capped at 1) lit by the rig, plus the CAPTURED light × house as its own glow; captured
+  // look: the capture's light alone, unlit. Its normal is the splat's (every vertex of its octahedron carries it).
+  if (rec.ext.x == SCAN_REC) {
+    let c = scan_col(rt_vtx[i0 * 8u + 6u]);
+    if (rec.alb.z > 0.5) { o.s.base = min(c * rec.alb.y, vec3<f32>(1.0)); o.emis = c * rec.alb.x; }
+    else { o.s.base = vec3<f32>(0.0); o.emis = c; }
+    return o;
+  }
   // P4: the stage floor — under a Grounded backdrop the photographed ground where the ray meets it (material()'s rule).
   if (rec.ext.x == GROUND_REC) {
     if (ground_on()) {
@@ -2813,7 +2832,7 @@ fn rt_refract(w: vec3<f32>, s: Surf, tm: vec4<f32>, dist: f32) -> vec3<f32> {
     if (!h.hit) { return thr * seen_room(o, d, s.rough); }
     let rec = rt_inst[h.ci];
     // Not glass (a picture, something solid, the floor): seen where the ray meets it.
-    var glass = rec.off.z == 0u && rec.ext.x != 0u && rec.ext.x != GROUND_REC && rec.off.x != 0xffffffffu;
+    var glass = rec.off.z == 0u && mat_row(rec) && rec.off.x != 0xffffffffu;
     if (glass) { glass = rt_mat[rec.ext.x - 1u].tm.x > 0.0; }
     if (!glass) { return thr * seen_at(o, d, h.t, h.ci, h.prim, h.b, h.o2w, h.w2o, s.rough); }
     // (field by field: naga's HLSL writer cannot copy the whole row out of the storage buffer)
@@ -4989,7 +5008,8 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
             // G5-2: without rays, vertex + index buffers the spot shadow pass draws (BLAS_INPUT needs the RT feature).
             while let Ok((path, r)) = proxy_rx.try_recv() {
                 if let Some((vb, ib, n, _)) = r {
-                    let u = wgpu::BufferUsages::COPY_DST | if rt_on { wgpu::BufferUsages::BLAS_INPUT } else { wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::INDEX };
+                    // G6: COPY_SRC — with rays its vertices are copied into the bounce's pools (what a ray that hits it sees).
+                    let u = wgpu::BufferUsages::COPY_DST | if rt_on { wgpu::BufferUsages::BLAS_INPUT | wgpu::BufferUsages::COPY_SRC } else { wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::INDEX };
                     let (bv, bi) = (d.create_buffer(&wgpu::BufferDescriptor { label: Some("splat shadow vb"), size: vb.len() as u64, usage: u, mapped_at_creation: false }),
                         d.create_buffer(&wgpu::BufferDescriptor { label: Some("splat shadow ib"), size: ib.len() as u64, usage: u, mapped_at_creation: false }));
                     gpu.queue.write_buffer(&bv, 0, &vb);
@@ -5619,7 +5639,9 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                 for m in &sc.splats {
                     let Some((vb, ib, n)) = splat_proxy.get(&m.path) else { continue };
                     let mm = drag.as_ref().filter(|g| g.ids.contains(&m.id)).map_or(m.matrix, |g| mul(&g.matrix(), &m.matrix));
-                    r.proxy(d, &format!("@scan:{}", m.path), vb, ib, *n, &mm);
+                    // G6: with the scan's look (last frame's — set where it is drawn), for what a ray that hits it sees.
+                    let lk = splat_scene.get(&m.id).map_or([1.0, 1.0, 0.0, 0.8], |v| v.1.look.get());
+                    r.proxy(d, &format!("@scan:{}", m.path), vb, ib, *n, &mm, lk);
                 }
             }
         }

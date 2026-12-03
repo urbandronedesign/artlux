@@ -297,6 +297,9 @@ const VARIANTS = {
   // there; the floor away from it and the wall are dark. `relit1`: house 1 — the wall as captured. With
   // SPLAT_TEST_NO_RELIT=1 (ARTLUX_VIEW3D_SPLAT_RELIT=0, every scan as captured) the blackout checks FAIL.
   relit0: { splat: false, scan: { position: at([0, 0, 0]) }, look: { look: 'relit', house: 0 }, render: { envIntensity: 0 }, par: [0.9, 1.5, -0.5], pts: { wall: [-1.0, 1.4, -2], pool: [0.9, 0, -0.5], away: [-1.0, 0, -0.5] } },
+  // G6: the same with the bounce off (ARTLUX_VIEW3D_BOUNCE=0) — the BLACKOUT is direct light's; with the bounce on, rays
+  // see the scan and the pool's light bounces onto its wall (relit0's wall is lit by it — that is G6's colour bleed).
+  relit0nb: { splat: false, scan: { position: at([0, 0, 0]) }, look: { look: 'relit', house: 0 }, render: { envIntensity: 0 }, par: [0.9, 1.5, -0.5], env: { ARTLUX_VIEW3D_BOUNCE: '0' }, pts: { wall: [-1.0, 1.4, -2], pool: [0.9, 0, -0.5], away: [-1.0, 0, -0.5] } },
   relit1: { splat: false, scan: { position: at([0, 0, 0]) }, look: { look: 'relit', house: 1 }, par: [0.9, 1.5, -0.5], pts: { wall: [-1.0, 1.4, -2], pool: [0.9, 0, -0.5], away: [-1.0, 0, -0.5] } },
   // G4-2: the wash's pool on the SPARSE floor at house 0 — with the fringe lit (`fringe`) and without (`fringeoff`,
   // ARTLUX_VIEW3D_SPLAT_FRINGE=0): pixels at the splats' soft edges are brighter with it, none darker.
@@ -317,6 +320,19 @@ const VARIANTS = {
   beamcutoff: { splat: false, table: true, haze: 0.15, scan: { position: at([0, 0, 0]) }, look: { look: 'relit', house: 0 }, render: { envIntensity: 0 }, par: [0, 2.5, -1], dimmer: 0.4, env: { ARTLUX_VIEW3D_BEAMS: '1', ARTLUX_VIEW3D_SPLAT_SHADOWS: '0' }, pts: { under: [0, 0.4, -1], beside: [-0.45, 0.4, -1], above: [0, 1.6, -1] } },
   beamcutraster: { splat: false, table: true, haze: 0.15, scan: { position: at([0, 0, 0]) }, look: { look: 'relit', house: 0 }, render: { envIntensity: 0 }, par: [0, 2.5, -1], dimmer: 0.4, env: { ARTLUX_VIEW3D_BEAMS: '1', ARTLUX_VIEW3D_RT: '0' }, pts: { under: [0, 0.4, -1], beside: [-0.45, 0.4, -1], above: [0, 1.6, -1] } },
   beamcutrasteroff: { splat: false, table: true, haze: 0.15, scan: { position: at([0, 0, 0]) }, look: { look: 'relit', house: 0 }, render: { envIntensity: 0 }, par: [0, 2.5, -1], dimmer: 0.4, env: { ARTLUX_VIEW3D_BEAMS: '1', ARTLUX_VIEW3D_RT: '0', ARTLUX_VIEW3D_SPLAT_SHADOWS: '0' }, pts: { under: [0, 0.4, -1], beside: [-0.45, 0.4, -1], above: [0, 1.6, -1] } },
+  // G6: RAYS SEE A SCAN — a mirror slab on the scanned floor shows the scan's wall (the stand-in hit, its splats'
+  // colours); `mirroroff` (ARTLUX_VIEW3D_SPLAT_RAYS=0, G5's casters only): the mirror shows no wall.
+  mirror: { splat: false, mirror: true, scan: { position: at([0, 0, 0]) }, pts: { inmirror: [-1, 0.02, -0.5], wall: [-1.0, 1.4, -2], floor: [0.6, 0, -0.5] } },
+  // G6: photo mode (R2's paths) over the same — the scan and its reflection converge (no black, no fireflies left).
+  mirrorphoto: { splat: false, mirror: true, scan: { position: at([0, 0, 0]) }, env: { ARTLUX_VIEW3D_PHOTO: '1' }, pts: { inmirror: [-1, 0.02, -0.5], wall: [-1.0, 1.4, -2], floor: [0.6, 0, -0.5] } },
+  mirrorphotooff: { splat: false, mirror: true, scan: { position: at([0, 0, 0]) }, env: { ARTLUX_VIEW3D_PHOTO: '1', ARTLUX_VIEW3D_SPLAT_RAYS: '0' }, pts: { inmirror: [-1, 0.02, -0.5], wall: [-1.0, 1.4, -2], floor: [0.6, 0, -0.5] } },
+  // G6: the scan RELIT at house 1 — what the mirror shows is the relit hit (albedo lit + the capture × house): still the wall.
+  mirrorrelit: { splat: false, mirror: true, scan: { position: at([0, 0, 0]) }, look: { look: 'relit', house: 1 }, pts: { inmirror: [-1, 0.02, -0.5], wall: [-1.0, 1.4, -2], floor: [0.6, 0, -0.5] } },
+  // G6: a POLISHED scan reflecting itself — relit at house 1, Shine 1: its floor just below its wall shows the wall (rays
+  // from the scan's own pixels hit its stand-in); `selfrefloff` (ARTLUX_VIEW3D_SPLAT_RAYS=0) shows nothing of it.
+  selfrefl: { splat: false, scan: { position: at([0, 0, 0]) }, look: { look: 'relit', house: 1, shine: 1 }, pts: { nearwall: [-1, 0, -1.7], away: [-1, 0, -0.2] } },
+  selfrefloff: { splat: false, scan: { position: at([0, 0, 0]) }, look: { look: 'relit', house: 1, shine: 1 }, env: { ARTLUX_VIEW3D_SPLAT_RAYS: '0' }, pts: { nearwall: [-1, 0, -1.7], away: [-1, 0, -0.2] } },
+  mirroroff: { splat: false, mirror: true, scan: { position: at([0, 0, 0]) }, env: { ARTLUX_VIEW3D_SPLAT_RAYS: '0' }, pts: { inmirror: [-1, 0.02, -0.5], wall: [-1.0, 1.4, -2], floor: [0.6, 0, -0.5] } },
   // G5-2: the same without ray tracing (ARTLUX_VIEW3D_RT=0) — the stand-in drawn into the spot's shadow atlas.
   shadowraster: { splat: false, table: true, scan: { position: at([0, 0, 0]) }, look: { look: 'relit', house: 0 }, render: { envIntensity: 0 }, par: [0, 2.5, -1], dimmer: 0.4, env: { ARTLUX_VIEW3D_RT: '0' }, pts: { under: [0, 0, -1], beside: [-0.55, 0, -1], top: [0, 0.8, -1] } },
   shadowrasteroff: { splat: false, table: true, scan: { position: at([0, 0, 0]) }, look: { look: 'relit', house: 0 }, render: { envIntensity: 0 }, par: [0, 2.5, -1], dimmer: 0.4, env: { ARTLUX_VIEW3D_RT: '0', ARTLUX_VIEW3D_SPLAT_SHADOWS: '0' }, pts: { under: [0, 0, -1], beside: [-0.55, 0, -1], top: [0, 0.8, -1] } },
@@ -329,7 +345,11 @@ const VARIANTS = {
 };
 for (const v of Object.values(VARIANTS)) v.models = () => {
   const f = path.join(WORK, 'box-blue.gltf'); const [m, u] = unlit([0.05, 0.1, 0.8]); meshGltf(f, box([0.6, 0.6, 0.1]), m, u);
+  // G6: a MIRROR slab (metal, near-smooth) lying on the scanned floor in front of the scan's wall.
+  const fm = path.join(WORK, 'mirror.gltf');
+  if (v.mirror) meshGltf(fm, box([1.6, 0.02, 1.2]), { pbrMetallicRoughness: { baseColorFactor: [0.95, 0.95, 0.95, 1], metallicFactor: 1, roughnessFactor: 0.02 } });
   return [{ id: 'box', name: 'Box', kind: 'mesh', path: f, position: at([0.6, 1, -1]), rotation: R0, scale: 1, visible: true },
+    ...(v.mirror ? [{ id: 'mirror', name: 'Mirror', kind: 'mesh', path: fm, position: at([-1, 0.01, -0.5]), rotation: R0, scale: 1, visible: true }] : []),
     ...(v.scan ? [{ id: 'scan', name: 'Scan', kind: 'splat', path: v.scanPath ?? (v.shScan ? SPLATS_SH : v.big ? SPLATS_BIG : v.sparse ? SPLATS_SPARSE : v.table ? SPLATS_TABLE : SPLATS), origin: 'file', position: v.scan.position, rotation: v.scan.rotation ?? R0, scale: 1, visible: true,
       ...(v.scan.crop || v.look ? { splat: { ...(v.scan.crop ? { crop: v.scan.crop } : {}), ...(v.look ?? {}) } } : {}) }] : [])];
 };
@@ -516,6 +536,8 @@ ${r}`);
       // G3-3: the cache was STREAMED — a page pool, the root uploaded at open, the rest as the cut asked.
       out.streamed = /LOD tree, \d+ nodes, \d+ splats over \d+ leaves, streamed/.test(L) && /streamed: a pool of \d+ pages/.test(L);
     }
+    // G6: photo mode reached its sample count (the engine's "N samples in" line).
+    out.photoDone = /3D view photo: \d+ samples in/.test(fs.readFileSync(logf, 'utf8'));
     for (const [k, p] of Object.entries(v.pts)) out[k] = patch(img, C.eye, C.target, FOV, p, v.patchR ?? (k.startsWith('e') ? 2 : 6));
     console.log(`   ${tag}: ${Object.entries(out).filter(([k]) => k !== 'cut' && k !== 'tree' && k !== 'streamed').map(([k, c]) => `${k} ${Array.isArray(c) ? fmt(c) : (c * 100).toFixed(2) + ' %'}`).join(', ')}`);
   } catch (e) {
@@ -598,7 +620,10 @@ const dom = (c) => { const m = Math.max(...c); if (m < 40) return 'dark'; if (m 
   if (cp) note(dom(cp.wall) === 'red' && Math.abs(lum(cp.pool) - lum(cp.away)) < 25, 'AS CAPTURED the rig does not light the scan (the pool reads as the floor away from it)', `wall ${fmt(cp.wall)}, pool ${fmt(cp.pool)}, away ${fmt(cp.away)}`);
   if (r0) {
     note(lum(r0.pool) > lum(r0.away) + 60, 'RELIT at house 0 the wash lights a pool on the scanned floor', `pool ${fmt(r0.pool)}, away ${fmt(r0.away)}`);
-    note(Math.max(...r0.away) < 60 && Math.max(...r0.wall) < 70, 'RELIT at house 0 the scan away from the light is dark (blackout)', `wall ${fmt(r0.wall)}, away ${fmt(r0.away)}`);
+    // (G6: with the bounce off — rays now see the scan, so the pool's light bounces onto its wall: relit0nb.)
+    const rb = r.relit0nb ?? r0;
+    note(Math.max(...rb.away) < 60 && Math.max(...rb.wall) < 70, 'RELIT at house 0 the scan away from the light is dark (blackout, direct light)', `wall ${fmt(rb.wall)}, away ${fmt(rb.away)}${r.relit0nb ? ' (bounce off)' : ''}`);
+    if (r.relit0nb) note(r0.wall[0] > rb.wall[0] + 15, 'THE BOUNCE SEES A SCAN: the lit pool on the scanned floor lights the scanned wall', `wall ${fmt(r0.wall)} with the bounce, ${fmt(rb.wall)} without`);
   }
   if (r1 && cp) note(dom(r1.wall) === 'red' && Math.abs(lum(r1.wall) - lum(cp.wall)) < 20 && lum(r1.pool) > lum(r1.away) + 30, 'RELIT at house 1 the wall is as captured, the pool lit on top', `wall ${fmt(r1.wall)} vs ${fmt(cp.wall)}, pool ${fmt(r1.pool)}, away ${fmt(r1.away)}`);
   const sd = r.shadow, so = r.shadowoff;
@@ -612,6 +637,21 @@ const dom = (c) => { const m = Math.max(...c); if (m < 40) return 'dark'; if (m 
   if (sra && sro) {
     note(lum(sra.under) < 0.5 * lum(sra.beside) && lum(sro.under) > 0.8 * lum(sro.beside), 'WITHOUT RAYS THE SCAN CASTS: its stand-in in the shadow atlas shadows the floor under the table (not with its shadows off)', `under ${fmt(sra.under)} / beside ${fmt(sra.beside)}; off: under ${fmt(sro.under)} / beside ${fmt(sro.beside)}`);
     note(Math.abs(lum(sra.beside) - lum(sro.beside)) < 15 && Math.abs(lum(sra.top) - lum(sro.top)) < 25, 'without rays, no self-shadowing: the lit floor and the table top read the same with the scan’s shadows on', `beside ${fmt(sra.beside)} vs ${fmt(sro.beside)}, top ${fmt(sra.top)} vs ${fmt(sro.top)}`);
+  }
+  // G6: RAYS SEE A SCAN — the mirror shows the scanned wall's red (near the wall's own), and nothing of it with the
+  // stand-in a caster only; the real-time scan itself is not changed by it.
+  if (r.mirror && r.mirroroff) {
+    const [mi, mo, wl] = [r.mirror.inmirror, r.mirroroff.inmirror, r.mirror.wall];
+    note(mi[0] > 1.6 * mi[1] && Math.abs(mi[0] - wl[0]) < 40 && mo[0] < 1.2 * mo[1], 'RAYS SEE A SCAN: a mirror on the scanned floor reflects the scanned wall (not with the scan a caster only)', `in the mirror ${fmt(mi)} (the wall ${fmt(wl)}); off ${fmt(mo)}`);
+    note(Math.abs(lum(r.mirror.floor) - lum(r.mirroroff.floor)) < 6, 'the real-time scan itself is unchanged by rays seeing it (its captured floor)', `floor ${fmt(r.mirror.floor)} vs ${fmt(r.mirroroff.floor)} off`);
+  }
+  if (r.mirrorrelit) {
+    const [mi, wl] = [r.mirrorrelit.inmirror, r.mirrorrelit.wall];
+    note(mi[0] > 1.6 * mi[1] && Math.abs(mi[0] - wl[0]) < 40, 'a RELIT scan in the mirror: the wall as the relit view shows it', `in the mirror ${fmt(mi)} (the wall ${fmt(wl)})`);
+  }
+  if (r.mirrorphoto) {
+    const [mi, wl] = [r.mirrorphoto.inmirror, r.mirrorphoto.wall];
+    note(r.mirrorphoto.photoDone && mi[0] > 1.6 * mi[1] && Math.abs(mi[0] - wl[0]) < 40, 'PHOTO MODE with a scan: its paths converge and the mirror reflects the scanned wall', `${r.mirrorphoto.photoDone ? 'converged' : 'NOT converged'}; in the mirror ${fmt(mi)} (the wall ${fmt(wl)})`);
   }
   // G5-2: A SCAN CUTS A BEAM — the air under the table darker with the scan's shadows on, the air beside it not; the
   // cut is a 0.3 m column inside a ~2 m beam seen through all of it, so it is a few levels, not black (measured 12 of 182).

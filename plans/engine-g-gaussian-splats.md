@@ -612,6 +612,25 @@ usable feature: a real venue, any size, as captured, with our beams and haze in 
 > Guide ch. 9. **Not done:** per-splat transparency in the stand-in (any-hit) — the solid cut has not shown a need yet.
 > **G5 DONE. Next: G6** — rays that hit a scan (reflections, the bounce, glass, photo mode).
 
+> ✅ **G6 done (2026-12-03) — rays see a scan.** The G5 stand-in is SEEN too (`rt.rs proxy`: CASTS | SEEN, its vertices
+> copied into the pools as a mesh's), a LIT record marked `SCAN_REC` carrying the scan's look in its alb (house, albedo
+> scale, relit / captured, packed roughness). Each octahedron's six vertices carry the splat's NORMAL (the relit view's,
+> so the bounce's interpolation gives it exactly) and its base colour in uv.x (`splat.rs scan_rgb`: 0x3F in the top
+> byte keeps the float normal — no NaN or denormal pattern through the pools). `hit_mat` shades it as the relit view
+> does: relit — the albedo (× scale, ≤ 1) lit + the capture × house as its glow; captured — the capture alone. So
+> reflections, the bounce, glass (`seen_at`) and photo mode (`pt_path`) all see it, with no change in any of them.
+> `mat_row()`: SCAN_REC and GROUND_REC are not material rows (the glass checks would have indexed `rt_mat` with
+> SCAN_REC). `ARTLUX_VIEW3D_SPLAT_RAYS=0`: G5's casters only. **Proof** (test:engine-splats): `mirror` — a mirror
+> on the scanned floor 210/94/82 against the wall 201/78/64, 71 grey with rays off; the real-time scan itself
+> unchanged (105 both); `mirrorrelit` the same relit; `mirrorphoto` — photo mode converges (1024 samples) and reflects
+> it; `relit0` / `relit0nb` — the lit pool on the scanned floor now BOUNCES onto the scanned wall (85/2/5 against
+> 39/0/0 with the bounce off; the blackout check now reads direct light). **Cost** (the atelier, 4K Auto, orbiting):
+> 12.91 ms against 12.58 with rays off (+0.33); the pools +47 / +23 MiB. **Seen / open:** a polished scan reflects
+> itself only faintly (floor under the wall +14 red, +11 farther — mostly bounce); only the SOLID splats are seen (the
+> truck: 9 % of them — its reflection will have holes); in photo mode a captured scan reads brighter than in real
+> time (the test's wall 210 vs 201, floor 134 vs 105) with rays on or off — the photo frame's presentation, NOT the
+> paths under it (skipping paths on a captured pixel changed nothing); to find. **Next: G7** — the editor's splat view.
+
 ## 6. Later, separate decisions
 
 - **Network streaming:** the cache's chunks fetched by HTTP range from a URL (Spark `.rad`, Streamed SOG, 3D Tiles

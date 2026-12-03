@@ -727,8 +727,8 @@ against the venue itself rather than a model of it.
   - **Exposure** — how strongly your rig lights the scan's surfaces: raise it if lit parts look too dark, lower it
     if they glare.
   - **Shine** — how glossy the scan's surfaces are to your rig: low for walls and carpet, higher for a polished
-    floor or paint that should catch the heads and reflect the room's models and screens. (A polished scan does not
-    reflect itself yet.)
+    floor or paint that should catch the heads and reflect the room's models and screens. (A polished scan reflects
+    itself only faintly: what its reflections see of it is the simpler version described below.)
 
   ArtLux guesses each surface's own colour from the capture, as if it was shot in even light. Shadows the capture
   already had stay in it, and a surface that was in deep shadow when scanned lights up darker than it should.
@@ -739,6 +739,12 @@ against the venue itself rather than a model of it.
   throw odd shadows. Very close to a scanned surface (a few centimetres) its own small shadows are left out. On a
   card that traces rays (NVIDIA RTX and the like) the shadows are traced; on any other card they come from the
   lights' shadow maps, like a venue model's — the same shadows, with the maps' coarser edges.
+- **A scan shows in reflections, and its light bounces.** On a card that traces rays, a mirror or a glossy venue
+  floor reflects a scan, a glass pane shows it behind, light bounces off it onto the models around it, and
+  *Refine when still* includes it. What those rays see is a simpler version of the scan: the solid parts only,
+  each splat as one small flat-coloured piece. Sharp in a mirror it looks blocky up close; in a satin floor or a
+  bounce of light it is all you need. A scan in the *Captured* look shows its captured colours there; a relit
+  one is lit by your rig there too.
 - **Projector calibration does not use a scan** — calibrate on a venue model as before.
 - **The project carries it.** Collect Assets copies the scan with the show — the whole folder for an XGRIDS
   scan or an unzipped SOG, which are many files. The prepared copy ArtLux draws from is made on each machine

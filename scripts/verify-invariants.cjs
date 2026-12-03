@@ -10570,10 +10570,37 @@ check(
     const V = read('engine/artlux-engine/src/view3d.rs');
     if (!/let leaves: Vec<u32> = \(0\.\.nodes\.len\(\) as u32\)\.filter\(\|&i\| nodes\[i as usize\]\.children\.is_empty\(\)\)\.collect\(\);/.test(S) || !/\.filter\(\|\(_, c\)\| fl\(c, 3\) >= 0\.5\)/.test(S)) problems.push('the stand-in is no longer the capture’s own solid splats');
     if (!/let h = if k == 0 \{ 1\.0 \} else \{ std::f32::consts::SQRT_2 \} \* r \* var\[k\]\.max\(0\.0\)\.sqrt\(\);/.test(S)) problems.push('the octahedra no longer enclose their ellipse (shadows leak) or now thicken the thin axis (self-shadowing)');
-    if (!/self\.list\.push\(\(blas, \*world, CASTS, \[NO_POOL, NO_POOL, DARK, 0\], \[0\.0; 4\], 0, 0\)\);/.test(R)) problems.push('a stand-in is no longer CASTS-only (reflections / the bounce would hit an untextured proxy)');
-    if (!/r\.proxy\(d, &format!\("@scan:\{\}", m\.path\), vb, ib, \*n, &mm\);/.test(V)) problems.push('the stand-ins are no longer placed by their scan’s matrix each frame');
+    // (G6: rays see it too — with its surface in the pools; the CASTS-only record remains for one past the pools.)
+    if (!/self\.list\.push\(\(blas, \*world, CASTS, \[NO_POOL, NO_POOL, DARK, 0\], \[0\.0; 4\], 0, 0\)\);/.test(R)) problems.push('a stand-in with no surface in the pools is no longer a caster only (rays would hit an untextured proxy)');
+    if (!/r\.proxy\(d, &format!\("@scan:\{\}", m\.path\), vb, ib, \*n, &mm, lk\);/.test(V)) problems.push('the stand-ins are no longer placed by their scan’s matrix each frame');
     if (!/let w = select\(h\.xyz \/ h\.w, h\.xyz \/ h\.w \+ nrm \* SCAN_LIFT, scan\);/.test(V) || !/g_scan_push = select\(0\.0, SCAN_PUSH, scan\);/.test(V) || !/normalize\(sp\.pos\.xyz - w\) \* g_scan_push/.test(V)) problems.push('a scan pixel is no longer lit clear of its own stand-ins (it would shadow itself)');
     if (!/if \(lights\.q\.w > 0\.5 && !scan\) \{ ao = rt_ao\(/.test(V)) problems.push('traced AO darkens a scan again (its own stand-ins; the capture holds its occlusion)');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
+  'rays see a scan: its stand-in in the pools with each splat’s colour and normal, shaded as the relit view shades it (G6)',
+  'G6 (plans/engine-g-gaussian-splats.md §4.5): reflections, the bounce, glass and photo mode hit a scan’s shadow stand-in ' +
+  '(rt.rs proxy: CASTS | SEEN, its vertices copied into the pools as a mesh’s), a LIT record marked SCAN_REC with the ' +
+  'scan’s look in its alb (house, albedo scale, relit / captured, packed roughness). Each octahedron’s six vertices carry ' +
+  'the splat’s NORMAL (the relit view’s: the interpolation gives it exactly) and its base colour in uv.x (splat.rs scan_rgb: ' +
+  '0x3F top byte — a normal float, no NaN or denormal pattern through the pools); hit_mat shades it: relit — the albedo ' +
+  '(× scale, ≤ 1) lit + the capture × house as glow; captured — the capture alone. SCAN_REC and GROUND_REC are not ' +
+  'material rows (mat_row) — the glass checks indexed rt_mat with them. Past the pools a stand-in stays CASTS-only, DARK. ' +
+  'test:engine-splats mirror / mirroroff (a mirror on the scanned floor 210/94/82 against the wall 201/78/64; 71 grey ' +
+  'with ARTLUX_VIEW3D_SPLAT_RAYS=0), mirrorrelit, mirrorphoto (photo mode converges, the mirror shows the wall).',
+  () => {
+    const problems = [];
+    const S = read('engine/artlux-engine/src/splat.rs');
+    const R = read('engine/artlux-engine/src/rt.rs');
+    const V = read('engine/artlux-engine/src/view3d.rs');
+    if (!/nm\[0\], nm\[1\], nm\[2\], rgb, 0\.0\]/.test(S) || !/f32::from_bits\(0x3F00_0000 \| c\[0\] as u32/.test(S)) problems.push('a stand-in vertex no longer carries its splat’s normal and packed colour (rays would see a grey, faceted scan)');
+    if (!/self\.list\.push\(\(blas, \*world, CASTS \| SEEN, \[vo, io, LIT, 0\], \[look\[0\], look\[1\], look\[2\], pack_rm\(look\[3\], 0\.0\)\], SCAN_REC, 0\)\);/.test(R)) problems.push('a scan’s stand-in is no longer seen by rays as a SCAN_REC record with its look');
+    if (!/pub const SCAN_REC: u32 = u32::MAX - 1;/.test(R) || !/const SCAN_REC: u32 = 0xfffffffeu;/.test(V)) problems.push('SCAN_REC differs between rt.rs and the shader');
+    if (!/if \(rec\.ext\.x == SCAN_REC\) \{\s*let c = scan_col\(rt_vtx\[i0 \* 8u \+ 6u\]\);/.test(V)) problems.push('hit_mat no longer shades a scan hit from its vertex’s colour');
+    if (!/fn mat_row\(rec: RtInst\) -> bool \{ return rec\.ext\.x != 0u && rec\.ext\.x < SCAN_REC; \}/.test(V) || /rec\.ext\.x != 0u && rec\.ext\.x != GROUND_REC/.test(V)) problems.push('a sentinel record (the floor, a scan) can be read as a material row again (rt_mat out of bounds)');
+    if (!/BufferUsages::BLAS_INPUT \| wgpu::BufferUsages::COPY_SRC/.test(V)) problems.push('the stand-in’s buffers cannot be copied into the pools');
     return problems.length ? problems.join('; ') : null;
   },
 );
@@ -10591,7 +10618,7 @@ check(
     const problems = [];
     const V = read('engine/artlux-engine/src/view3d.rs');
     if (/if rt_on && crate::splat::shadows_on\(\) \{/.test(V) || !/if crate::splat::shadows_on\(\) \{\s*let \(tx, a2, p2\) = \(proxy_tx\.clone\(\)/.test(V)) problems.push('the stand-in is built only where rays are traced again (no scan shadows on other cards)');
-    if (!/wgpu::BufferUsages::COPY_DST \| if rt_on \{ wgpu::BufferUsages::BLAS_INPUT \} else \{ wgpu::BufferUsages::VERTEX \| wgpu::BufferUsages::INDEX \}/.test(V)) problems.push('the stand-in’s buffers are not drawable without rays (or ask BLAS_INPUT of a device without it)');
+    if (!/wgpu::BufferUsages::COPY_DST \| if rt_on \{ wgpu::BufferUsages::BLAS_INPUT( \| wgpu::BufferUsages::COPY_SRC)? \} else \{ wgpu::BufferUsages::VERTEX \| wgpu::BufferUsages::INDEX \}/.test(V)) problems.push('the stand-in’s buffers are not drawable without rays (or ask BLAS_INPUT of a device without it)');
     if (!/splat_proxy\.get\(&m\.path\), splat_shadow_obj\.get\(&m\.id\)\)[\s\S]{0,400}pass\.set_pipeline\(&shadow_pipes\[CULL_NONE\]\);[\s\S]{0,300}pass\.draw_indexed\(0\.\.\*n, 0, 0\.\.1\);/.test(V)) problems.push('the stand-ins are no longer drawn into the spot shadow tiles');
     if (!/\(scene_ver, loads, house_key, proxies\)\.hash\(&mut h\);/.test(V)) problems.push('a stand-in arriving no longer redraws the shadow tiles (it would never show until something else moved)');
     if (!/let c = sh\.m \* vec4<f32>\(w \+ n \* 0\.02 \+ normalize\(spots\[k\]\.pos\.xyz - w\) \* g_scan_push, 1\.0\);/.test(V)) problems.push('a scan pixel looks the shadow atlas up on its own surface (it shadows itself without rays)');

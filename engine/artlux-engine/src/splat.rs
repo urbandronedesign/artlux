@@ -525,7 +525,9 @@ pub fn cov_axes(c: &[f32; 6]) -> ([[f32; 3]; 3], [f32; 3]) {
 /// largest), each an OCTAHEDRON along its covariance's axes out to where the splat is still half opaque
 /// (α · e^(−½ r²) = ½: r = √(2 ln 2α) σ; the diamond enclosing that ellipse) — the threshold at which the 3D view already treats a scan as solid (its depth
 /// consolidation). Opaque triangles: no per-splat transparency in the ray tracer (the any-hit would run per crossing).
-/// Vertices as the 3D view's (8 floats: position, then 5 unused), indices u32; None when no splat is solid.
+/// Vertices as the 3D view's (8 floats: position, normal, uv), indices u32; None when no splat is solid.
+/// G6: what a ray that HITS it sees — every vertex of a splat's octahedron carries the splat's NORMAL (the one the relit
+/// view lights it by: so the bounce's interpolation gives it exactly) and its BASE COLOUR in uv.x, packed by `scan_rgb`.
 pub fn shadow_proxy(src: &SplatSrc, limit: usize) -> Option<(Vec<u8>, Vec<u8>, u32, usize)> {
     // The capture's OWN splats (the leaves) — thin, lying on its surfaces. (A coarse level's merged splats were tried:
     // mostly semi-transparent blobs, the few solid ones thick — the owner's truck shadowed its own lit door in patches.)
@@ -554,6 +556,8 @@ pub fn shadow_proxy(src: &SplatSrc, limit: usize) -> Option<(Vec<u8>, Vec<u8>, u
         let r = (2.0 * (2.0 * a).ln()).max(0.0).sqrt();
         if r < 0.05 { continue; }
         let p = [fl(c, 0), fl(c, 1), fl(c, 2)];
+        let nm = oct_decode(u32::from_le_bytes(c[44..48].try_into().unwrap()));
+        let rgb = scan_rgb([c[40], c[41], c[42]]);
         let (axes, var) = cov_axes(&[fl(c, 4), fl(c, 5), fl(c, 6), fl(c, 7), fl(c, 8), fl(c, 9)]);
         for (k, ax) in axes.iter().enumerate() {
             // × √2: the octahedron's section is a DIAMOND — built on the ellipse's axes it covers 64 % of it, and shadow
@@ -563,7 +567,7 @@ pub fn shadow_proxy(src: &SplatSrc, limit: usize) -> Option<(Vec<u8>, Vec<u8>, u
             // surface as little as it can: a coarse level's merged splats are thick, and shadowed their own surface.)
             let h = if k == 0 { 1.0 } else { std::f32::consts::SQRT_2 } * r * var[k].max(0.0).sqrt();
             for sg in [1.0f32, -1.0] {
-                for v in [p[0] + sg * h * ax[0], p[1] + sg * h * ax[1], p[2] + sg * h * ax[2], 0.0, 0.0, 0.0, 0.0, 0.0] { vb.extend_from_slice(&v.to_le_bytes()); }
+                for v in [p[0] + sg * h * ax[0], p[1] + sg * h * ax[1], p[2] + sg * h * ax[2], nm[0], nm[1], nm[2], rgb, 0.0] { vb.extend_from_slice(&v.to_le_bytes()); }
             }
         }
         // Vertices: 0 +a, 1 −a, 2 +b, 3 −b, 4 +c, 5 −c — the octahedron's eight faces.
@@ -574,8 +578,14 @@ pub fn shadow_proxy(src: &SplatSrc, limit: usize) -> Option<(Vec<u8>, Vec<u8>, u
     if n == 0 { return None; }
     Some((vb, ib, n * 24, n as usize))
 }
+/// G6: a splat's base colour (sRGB bytes) as ONE float for a stand-in vertex's uv.x — 0x3F in the top byte keeps it a
+/// normal number in [0.5, 1) whatever the colour (no NaN or denormal pattern to be lost on the way through the pools);
+/// the shader's `scan_col` takes the low 24 bits back.
+pub fn scan_rgb(c: [u8; 3]) -> f32 { f32::from_bits(0x3F00_0000 | c[0] as u32 | (c[1] as u32) << 8 | (c[2] as u32) << 16) }
 /// G5-1: the splats a scan's shadow stand-in is made of at most (`ARTLUX_VIEW3D_SPLAT_SHADOW_N`).
 pub fn shadow_splats() -> usize { std::env::var("ARTLUX_VIEW3D_SPLAT_SHADOW_N").ok().and_then(|v| v.parse().ok()).unwrap_or(1_000_000) }
+/// G6: `ARTLUX_VIEW3D_SPLAT_RAYS=0` — a scan's stand-in casts shadows but rays do not see it (G5's, the before / after).
+pub fn rays_on() -> bool { !std::env::var("ARTLUX_VIEW3D_SPLAT_RAYS").is_ok_and(|v| v == "0") }
 /// G5-1: `ARTLUX_VIEW3D_SPLAT_SHADOWS=0` — scans cast no shadows (the before / after).
 pub fn shadows_on() -> bool { !std::env::var("ARTLUX_VIEW3D_SPLAT_SHADOWS").is_ok_and(|v| v == "0") }
 /// G4-1: a unit vector in 32 bits — octahedral, 16 bits a coordinate (≈ 0.005° steps), in the GPU form's last word.

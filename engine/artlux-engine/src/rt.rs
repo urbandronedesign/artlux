@@ -48,6 +48,10 @@ pub const DARK: u32 = 3;
 /// R4-3b: a flat SCREEN whose light the lighting pass samples directly (view3d's emitter list, next-event estimation) —
 /// a bounce ray that hits it brings nothing back, or its light would be counted twice.
 pub const SCREEN: u32 = 4;
+/// G6: a record's material id (ext.x) for a SCAN's stand-in — not a material row: the hit's colour and normal are its
+/// vertex's (splat.rs shadow_proxy), its look the record's alb (house, albedo scale, relit 1 / captured 0, packed rough).
+/// view3d's GROUND_REC is u32::MAX; this the one below.
+pub const SCAN_REC: u32 = u32::MAX - 1;
 /// R1-3b: a LIT record's alpha mask in its 4th offset — the mask atlas layer + 1 (low 16 bits, 0 = none) and the cutoff
 /// × 255 (high bits): the shader keeps a candidate hit where the mask's alpha reaches the cutoff.
 pub fn mask_code(layer: u32, cutoff: f32) -> u32 { (layer + 1) & 0xffff | (((cutoff.clamp(0.0, 1.0) * 255.0).round() as u32) << 16) }
@@ -181,23 +185,35 @@ impl RtScene {
         self.list.push((blas, *world, mask, [vo, io, kind, layer], [albedo[0], albedo[1], albedo[2], rm], mat, 0));
     }
 
-    /// G5-1: a SHADOW STAND-IN (a scan's: splat.rs shadow_proxy) placed at `world` — CASTS only (shadow rays and the haze's
-    /// see it; reflections and the bounce do not, until G6), its BLAS made and built the first time `key` is seen, and no
-    /// copy into the bounce's pools (nothing reads its surface).
-    pub fn proxy(&mut self, d: &wgpu::Device, key: &str, vb: &wgpu::Buffer, ib: &wgpu::Buffer, n_idx: u32, world: &[f32; 16]) {
+    /// G5-1: a SHADOW STAND-IN (a scan's: splat.rs shadow_proxy) placed at `world`, its BLAS made and built the first time
+    /// `key` is seen. G6: SEEN too — reflections, the bounce, glass and photo mode hit it — so its vertices go into the
+    /// pools as a mesh's do, and its record is a LIT one marked SCAN_REC with the scan's `look` (house, albedo scale,
+    /// relit 1 / captured 0, roughness). Past the pools' limit it stays a caster only (DARK): a hit with no vertices
+    /// would have no colour to show.
+    pub fn proxy(&mut self, d: &wgpu::Device, key: &str, vb: &wgpu::Buffer, ib: &wgpu::Buffer, n_idx: u32, world: &[f32; 16], look: [f32; 4]) {
         if n_idx < 3 { return; }
         let k = (key.to_string(), 0usize);
-        let blas = match self.prims.get(&k) {
-            Some(b) => b.0.clone(),
+        let (blas, vo, io) = match self.prims.get(&k) {
+            Some(b) => b.clone(),
             None => {
                 let size = size_of(vb, n_idx, false);
                 let b = make_blas(d, key, &size);
                 self.pending.push(Pending { blas: b.clone(), size, vb: vb.clone(), ib: ib.clone() });
-                self.prims.insert(k, (b.clone(), NO_POOL, NO_POOL));
-                b
+                let ibytes = n_idx as u64 * 4;
+                let (vo, io) = match (self.reserve(d, 0, vb.size()), self.reserve(d, 1, ibytes)) {
+                    (Some(v), Some(i)) => {
+                        self.copies.push(Copy { src: vb.clone(), src_at: 0, dst: self.pool_v.clone(), dst_at: v, size: vb.size() });
+                        self.copies.push(Copy { src: ib.clone(), src_at: 0, dst: self.pool_i.clone(), dst_at: i, size: ibytes });
+                        ((v / STRIDE) as u32, (i / 4) as u32)
+                    }
+                    _ => { eprintln!("artlux-engine: 3D view {key} is past the bounce's pools — it casts shadows but rays do not see it"); (NO_POOL, NO_POOL) }
+                };
+                self.prims.insert(k, (b.clone(), vo, io));
+                (b, vo, io)
             }
         };
-        self.list.push((blas, *world, CASTS, [NO_POOL, NO_POOL, DARK, 0], [0.0; 4], 0, 0));
+        if vo == NO_POOL || !crate::splat::rays_on() { self.list.push((blas, *world, CASTS, [NO_POOL, NO_POOL, DARK, 0], [0.0; 4], 0, 0)); return; }
+        self.list.push((blas, *world, CASTS | SEEN, [vo, io, LIT, 0], [look[0], look[1], look[2], pack_rm(look[3], 0.0)], SCAN_REC, 0));
     }
 
     /// T3: the last placement's shadow tint per crossing (rgba8, alpha 255 — never 0, which means "not glass").
