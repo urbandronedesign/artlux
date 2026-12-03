@@ -10580,6 +10580,24 @@ check(
 );
 
 check(
+  'the 3D grid switches sit in Views and read the flags as the view draws them (absent = on)',
+  'The owner (2026-12-03): "i should see in the inspector the grid toggle, now i don’t see it and i can’t hide it". Grid ' +
+  'and Grid numbers were the last rows of LIGHTING, which opens collapsed — and a grid is not light; they are the first ' +
+  'rows of VIEWS now. The Grid row read `scene3D.gridVisible` raw while the 3D view draws `!== false`: a project without ' +
+  'the flag showed the switch OFF over a visible grid, and the first click set it "on" — nothing changed.',
+  () => {
+    const P = read('src/renderer/contexts/panels/scene3d.tsx');
+    const views = P.slice(P.indexOf('export const SceneViewsPanel'), P.indexOf('const PhotoStatus'));
+    const light = P.slice(P.indexOf('export const SceneLightingPanel'), P.indexOf('export const SceneTrackingPanel'));
+    const problems = [];
+    if (!/label="Grid" checked=\{scene3D\.gridVisible !== false\}/.test(views)) problems.push('the Grid switch is not in Views, or reads the raw flag (absent shows OFF over a visible grid)');
+    if (!/label="Grid numbers" checked=\{scene3D\.gridLabels !== false\}/.test(views)) problems.push('Grid numbers is not in Views beside Grid');
+    if (/label="Grid/.test(light)) problems.push('a grid switch is back under Lighting (it opens collapsed — the owner could not find it)');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
   'the editor draws a scan’s real splats (WebGPU): a fixed cut, sorted far to near, picked on the hidden preview (G7)',
   'G7 (plans/engine-g-gaussian-splats.md §4.6; owner decision: a real splat renderer in the editor) — the editor’s own ' +
   'view draws the scan as Gaussians (Simulator3D/splatDraw.ts), not only its point preview: on macOS/Linux it is the ONLY ' +

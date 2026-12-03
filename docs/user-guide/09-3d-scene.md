@@ -389,7 +389,7 @@ program that exported it was using, and a model built in millimetres comes in a 
 small — or a thousand times too big — with nothing to say so. Drop it in, look at it against the floor,
 and if it does not match, select it and use **Fit** in the Model panel to give it a real size in metres.
 
-Both are under **3D Scene ▸ Lighting**: **Grid** hides the floor and the origin arms together, and
+Both are at the top of **3D Scene ▸ Views**: **Grid** hides the floor and the origin arms together, and
 **Grid numbers** hides just the figures — useful when you want the floor for reference but a clean
 frame for a client screenshot. Neither is part of a scene's look, so firing a cue will not put them
 back on screen.
@@ -886,7 +886,7 @@ never moves your viewpoint.
 ## Lighting & preview options
 
 The **LIGHTING** section controls the preview render: **Light gain**, **Haze**, **Beam cones**,
-**Ambient (env)**, **Grid**, **Grid numbers**, plus **Tracking
+**Ambient (env)**, plus **Tracking
 zones (LiDAR)** and **Merge people** for visualizing live tracking in 3D.
 
 The viewport applies **no tone mapping**: colours are shown as they were authored, with no filmic

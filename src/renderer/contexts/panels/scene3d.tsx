@@ -638,6 +638,14 @@ export const SceneViewsPanel: React.FC = () => {
   };
   return (
     <div className="space-y-2">
+      {/* The floor grid and its numbers — HERE, not under Lighting where they were (the owner, 2026-12-03: "i should see
+          in the inspector the grid toggle, now i don't see it and i can't hide it" — Lighting opens collapsed, and a grid
+          is not light). One idea in two halves: where the floor is, and how big it is. Both `!== false`, the
+          absent-means-ON idiom the 3D view draws by: the Grid row once read the raw flag, so a project without it showed
+          the switch OFF over a visible grid, and the first click turned it "on" — nothing changed. */}
+      <Toggle label="Grid" checked={scene3D.gridVisible !== false} helpId="scene3d.grid" onChange={(v) => a.sceneConfig({ gridVisible: v })} />
+      <Toggle label="Grid numbers" checked={scene3D.gridLabels !== false} helpId="scene3d.grid-labels"
+        onChange={(v) => a.sceneConfig({ gridLabels: v })} />
       {views.length === 0 ? (
         <p className="text-mini text-fg-2">No saved views yet. Frame the venue the way you want to see it again, then save it — it travels with the project.</p>
       ) : (
@@ -853,11 +861,6 @@ export const SceneLightingPanel: React.FC = () => {
       <Toggle label="Beam cones" checked={scene3D.beamCones !== false} helpId="scene3d.beam-cones"
         onChange={(v) => a.sceneConfig({ beamCones: v })} />
       <Toggle label="Ambient (env)" checked={scene3D.environment} helpId="scene3d.ambient-env" onChange={(v) => a.sceneConfig({ environment: v })} />
-      <Toggle label="Grid" checked={scene3D.gridVisible} helpId="scene3d.grid" onChange={(v) => a.sceneConfig({ gridVisible: v })} />
-      {/* Directly under Grid, because they are one idea in two halves: where the floor is, and how big
-          it is. `!== false` is the absent-means-ON idiom (the Beam cones row above). */}
-      <Toggle label="Grid numbers" checked={scene3D.gridLabels !== false} helpId="scene3d.grid-labels"
-        onChange={(v) => a.sceneConfig({ gridLabels: v })} />
     </>
   );
 };
