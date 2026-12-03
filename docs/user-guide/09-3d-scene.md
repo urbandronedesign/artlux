@@ -691,6 +691,11 @@ against the venue itself rather than a model of it.
   in the editor window, not in a panel moved to its own window.
 - **A scan brings its own ground:** while one is in the scene, the Rendered look's dark stage floor is left out, in
   both 3D views — it would bury the scan's own floor.
+- **It looks as it did in the tool that made it.** The scan's colours mix the way its trainer mixed them, so its
+  contrast and colour match SuperSplat or the capture app.
+- **It is solid to everything else in the 3D view.** LED tapes, lines and glass behind a scanned wall are hidden by
+  it, haze stops at it, and the upscaler keeps it steady while the camera moves. The room's own shading is kept as
+  scanned: the 3D view adds no extra darkening in its corners.
 - **For now it shows the light it was scanned in.** The stage lights do not light it yet, it casts no shadows,
   and projector calibration does not use it — calibrate on a venue model as before.
 - **The project carries it.** Collect Assets copies the scan with the show — the whole folder for an XGRIDS

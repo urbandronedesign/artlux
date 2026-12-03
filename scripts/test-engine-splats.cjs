@@ -232,6 +232,10 @@ const VARIANTS = {
   // this run's window): the wall's right half is cut away live and on release, its left half stays.
   cropdrag: { splat: false, scan: { position: at([0, 0, 0]), crop: { on: true, min: [-2, -1, -3], max: [2, 3, 1] } }, select: true, cropDrag: { from: [2, 1, -1], to: [0, 1, -1] },
     pts: { left: [-1.0, 1.4, -2], right: [1.2, 1.5, -2] } },
+  // G2-2: the scan's DEPTH is the frame's — an LED tape BEHIND the splat wall (drawn forward, after the splats) is hidden
+  // by it; a tape in FRONT of the wall still shows. (Before G2-2 the wall wrote no depth: the hidden tape showed through.)
+  leds: { splat: false, scan: { position: at([0, 0, 0]) }, leds: [['behind', [-0.9, 1.6, -2.5]], ['front', [0.9, 1.6, -1.6]]],
+    pts: { eBehind: [-0.9, 1.6, -2.5], eFront: [0.9, 1.6, -1.6] } },
   pickfloor: { splat: false, scan: { position: at([0, 0, 0]), rotation: { x: 20, y: 0, z: 0 } }, pickFloor: [[-0.8, 0, -0.4], [0.9, 0, -0.6], [0.1, 0, -1.6]], pts: { wall: [-1.0, 1.4, -2], foot: [-1.0, 0.4, -2], above: [-1.0, 2.2, -2] } },
 };
 for (const v of Object.values(VARIANTS)) v.models = () => {
@@ -246,8 +250,20 @@ async function run(tag) {
   const v = VARIANTS[tag];
   const models = v.models();
   const file = path.join(WORK, `sp-${tag}.artlux`);
+  // G2-2: WHITE LED tapes (a white picture on a surface, sampled), 0.6 m long, centred on each point.
+  let leds = { surfaces: [], fixtures: [], controllers: [] };
+  if (v.leds) {
+    const pic = new PNG({ width: 8, height: 8 }); pic.data.fill(255);
+    const picture = path.join(WORK, 'white.png'); fs.writeFileSync(picture, PNG.sync.write(pic));
+    leds = { surfaces: [{ id: 'sW', name: 'White', x: 0, y: 0, width: 1, height: 1, rotation: 0, zIndex: 0, content: { type: 'IMAGE', url: picture, opacity: 1 } }],
+      controllers: [{ id: 'ctl', name: 'Pixels', protocol: 'artnet', ip: '127.0.0.1', broadcast: false, startUniverse: 0 }],
+      fixtures: v.leds.map(([id, [x, y, z]], i) => ({ id, name: id, surfaceId: 'sW', x: 0.1 + 0.4 * i, y: 0.4, width: 0.3, height: 0.2, rotation: 0, ledCount: 60,
+        universe: i, startAddress: 1, colorOrder: 'RGB', channelsPerPixel: 3, controllerId: 'ctl',
+        layout3D: { type: 'line', ledSpacing: 0.6 / 59, matrixRows: 8, matrixCols: 8, serpentine: true, arcRadius: 1, arcAngle: 90 },
+        position3D: { x, y, z }, rotation3D: { pitch: 0, yaw: 0, roll: 0 } })) };
+  }
   fs.writeFileSync(file, JSON.stringify({
-    version: '1.2', timestamp: '2026-01-01T00:00:00.000Z', surfaces: [], fixtures: [], controllers: [],
+    version: '1.2', timestamp: '2026-01-01T00:00:00.000Z', ...leds,
     globalBrightness: 1, groups: [], scenes: [], cueBanks: [],
     scene3D: { models, lightIntensity: 1, environment: true, exposure: 1, gridVisible: false, reflectiveFloor: false, trackingViz: false, augmentaViz: false, trackingSmoothing: 0.6, trackingPredictMs: 50, hazeDensity: 0, glowStrength: 0, render: { bloomStrength: 0 },
       refineStill: false },
@@ -259,7 +275,8 @@ async function run(tag) {
   const env = { ...process.env };
   for (const k of Object.keys(env)) if (k.startsWith('ARTLUX_VIEW3D_')) delete env[k];
   delete env.ELECTRON_RUN_AS_NODE;
-  Object.assign(env, { ...(process.env.SPLAT_TEST_DEBUG ? { ARTLUX_VIEW3D_HANDLE_TRACE: '1' } : {}), ARTLUX_CDP_PORT: CDP_PORT, ARTLUX_VIEW3D_DLSS: 'dlaa', ARTLUX_VIEW3D_BEAMS: '0', ARTLUX_VIEW3D_BLOOM: '0', ARTLUX_NVWARP_PRETEND: '1' }, v.splat ? { ARTLUX_VIEW3D_SPLAT: SPLATS } : {});
+  // (SPLAT_TEST_NO_DEPTH=1: the scan writes no depth — the leds variant's hidden tape must then FAIL: the check's own proof.)
+  Object.assign(env, { ...(process.env.SPLAT_TEST_DEBUG ? { ARTLUX_VIEW3D_HANDLE_TRACE: '1' } : {}), ...(process.env.SPLAT_TEST_NO_DEPTH ? { ARTLUX_VIEW3D_SPLAT_DEPTH: '0' } : {}), ARTLUX_CDP_PORT: CDP_PORT, ARTLUX_VIEW3D_DLSS: 'dlaa', ARTLUX_VIEW3D_BEAMS: '0', ARTLUX_VIEW3D_BLOOM: '0', ARTLUX_NVWARP_PRETEND: '1' }, v.splat ? { ARTLUX_VIEW3D_SPLAT: SPLATS } : {});
   // `--packaged` may name Electron itself (node_modules/electron/dist/electron.exe): the app is then run from this tree's
   // build (out/, the engine from engine/target/release) — a test that leaves an installed ArtLux Dev alone while it runs.
   const asElectron = /electron\.exe$/i.test(EXE);
@@ -415,6 +432,11 @@ const dom = (c) => { const m = Math.max(...c); if (m < 40) return 'dark'; if (m 
   if (lv) note(dom(lv.wall) === 'red' && dom(lv.foot) === 'red' && dom(lv.above) !== 'red', 'a tilted scan, levelled by the card, stands as it was scanned', `wall ${fmt(lv.wall)}, foot ${fmt(lv.foot)}, above ${fmt(lv.above)}`);
   const cd = r.cropdrag;
   if (cd) note(dom(cd.left) === 'red' && dom(cd.right) !== 'red', 'the crop box +X handle dragged in the ENGINE window cut the scan there', `left ${fmt(cd.left)}, right ${fmt(cd.right)}`);
+  const ld = r.leds;
+  if (ld) {
+    note(dom(ld.eBehind) === 'red' && ld.eBehind[1] < 110, 'an LED tape BEHIND the splat wall is hidden by it (the scan writes depth)', fmt(ld.eBehind));
+    note(ld.eFront[1] > 140, 'an LED tape in FRONT of the wall still shows (white over the red: its green channel up)', fmt(ld.eFront));
+  }
   const pf = r.pickfloor;
   if (pf) note(dom(pf.wall) === 'red' && dom(pf.foot) === 'red' && dom(pf.above) !== 'red', 'a tilted scan, its floor picked in the ENGINE window, stands as scanned', `wall ${fmt(pf.wall)}, foot ${fmt(pf.foot)}, above ${fmt(pf.above)}`);
   const mo = r.model, mv = r.moved;

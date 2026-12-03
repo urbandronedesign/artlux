@@ -61,7 +61,10 @@ fn to_uv(v: vec3<f32>) -> vec2<f32> {
     // D4c: the surface's own normal, from the G-buffer pixel the depth came from (world → view by the camera's rotation).
     let full = vec2<i32>(p.size.xy);
     let px = clamp(vec2<i32>(i.uv * p.size.xy), vec2<i32>(0), full - 1);
-    let g = textureLoad(gnormal, px, 0).xyz;
+    let g4 = textureLoad(gnormal, px, 0);
+    // G2-2: a SCAN's pixel (splat.rs consolidation: w = 2) is not darkened — the capture's light holds its own occlusion.
+    if (g4.w > 1.5) { return vec4<f32>(1.0); }
+    let g = g4.xyz;
     if (dot(g, g) > 0.25) { n = normalize(mat3x3<f32>(p.v0.xyz, p.v1.xyz, p.v2.xyz) * g); }
   }
   if (dot(n, n) < 0.25) {

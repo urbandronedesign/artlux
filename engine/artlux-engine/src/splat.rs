@@ -317,8 +317,14 @@ fn cs_project(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(num_workgr
   let l1 = mid + r; let l2 = max(mid - r, 0.1);
   var v1 = vec2<f32>(1.0, 0.0);
   if (abs(b) > 1e-12) { v1 = normalize(vec2<f32>(b, l1 - a)); } else if (d > a) { v1 = vec2<f32>(0.0, 1.0); }
-  let r1 = min(3.0 * sqrt(l1), 2048.0); let r2 = min(3.0 * sqrt(l2), 2048.0);
-  proj[i] = Proj(vec4<f32>(ndc, 0.0), vec4<f32>(v1 * r1, vec2<f32>(-v1.y, v1.x) * r2), s.col, 0u, 0u, 0u);
+  // G2-1: the quad spans where the splat still SHOWS — α·e^(−½ k²) = 1/255, so k = √(2 ln(255 α)) σ (3σ at most) — not a
+  // flat 3σ: a faint splat's quad shrinks (α 0.1: 2.3σ, 40 % less fill). Fill is what a real capture costs (G0).
+  // (misc.w = 1: the flat 3σ, for the bench's before / after.)
+  let k = select(clamp(sqrt(2.0 * log(255.0 * s.p.w)), 0.0, 3.0), 3.0, u.misc.w == 1u);
+  if (k < 0.05) { return; }
+  let r1 = min(k * sqrt(l1), 2048.0); let r2 = min(k * sqrt(l2), 2048.0);
+  // (p0: the view depth — G2-2's coverage-weighted depth.)
+  proj[i] = Proj(vec4<f32>(ndc, k), vec4<f32>(v1 * r1, vec2<f32>(-v1.y, v1.x) * r2), s.col, bitcast<u32>(z), 0u, 0u);
   // FAR first: the key falls as the depth grows (culled = all ones, last).
   // 16 bits: LOG depth over 0.05–5 000 — a constant relative step (0.018 %: 0.9 mm at 5 m), where linear steps over a
   // fixed range flipped near splats' order (G0: 1.5 % of a capture's pixels moved by > 8 levels).
@@ -443,7 +449,7 @@ struct U { view: mat4x4<f32>, proj: mat4x4<f32>, model: mat4x4<f32>, vp: vec4<f3
 @group(0) @binding(0) var<uniform> u: U;
 @group(0) @binding(1) var<storage, read> proj: array<Proj>;
 @group(0) @binding(2) var<storage, read> order: array<u32>;
-struct VO { @builtin(position) pos: vec4<f32>, @location(0) uv: vec2<f32>, @location(1) col: vec4<f32> };
+struct VO { @builtin(position) pos: vec4<f32>, @location(0) uv: vec2<f32>, @location(1) col: vec4<f32>, @location(2) k: f32, @location(3) @interpolate(flat) z: f32 };
 fn lin(c: vec3<f32>) -> vec3<f32> {
   return select(pow((c + 0.055) / 1.055, vec3<f32>(2.4)), c / 12.92, c <= vec3<f32>(0.04045));
 }
@@ -455,24 +461,154 @@ fn vs_splat(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) ->
   var o: VO;
   o.pos = vec4<f32>(p.ndc.xy + off, p.ndc.z, 1.0);
   o.uv = c;
+  o.k = p.ndc.w;
+  o.z = bitcast<f32>(p.p0);
   let k = unpack4x8unorm(p.col);
-  o.col = vec4<f32>(lin(k.rgb), k.a);
+  // G2-1: misc.z = 1 — DISPLAY space: the capture's own sRGB values, blended as its trainer blended them (the splat
+  // layer, linearised once when it is laid over the frame); 0 — linear light straight into the HDR target (G0).
+  o.col = vec4<f32>(select(lin(k.rgb), k.rgb, u.misc.z == 1u), k.a);
   return o;
 }
-@fragment
-fn fs_splat(i: VO) -> @location(0) vec4<f32> {
-  // The quad spans 3σ: exp(-½ (3r)²).
+fn shade(i: VO) -> vec4<f32> {
+  // The quad spans kσ (G2-1): exp(-½ (k r)²).
   let r2 = dot(i.uv, i.uv);
   if (r2 > 1.0) { discard; }
-  let a = i.col.a * exp(-4.5 * r2);
+  let a = i.col.a * exp(-0.5 * i.k * i.k * r2);
   if (a < 1.0 / 255.0) { discard; }
   return vec4<f32>(i.col.rgb * a, a);
 }
+@fragment
+fn fs_splat(i: VO) -> @location(0) vec4<f32> { return shade(i); }
+// G2-2: and the view depth, premultiplied the same way into a second target — blended "over" back to front, it sums
+// z·αᵢ·Tᵢ: each splat's depth weighted by what it shows, so ÷ coverage is the depth the pixel's colour came from.
+struct FO2 { @location(0) c: vec4<f32>, @location(1) z: vec4<f32> };
+@fragment
+fn fs_splat_d(i: VO) -> FO2 {
+  let c = shade(i);
+  return FO2(c, vec4<f32>(i.z * c.a, 0.0, 0.0, c.a));
+}
 "#;
+
+// G2-1 — THE SPLAT LAYER laid over the frame. Splats blend with each other in DISPLAY space (sRGB values, premultiplied —
+// how every trainer composited them while it fitted their colours and opacities; blended in linear light instead, a
+// capture comes out washed out: the truck's tyres grey, its paint pale — 13 levels off on average, G2-1's bench). The layer
+// is linearised ONCE per pixel here — its colour un-premultiplied, made linear, re-premultiplied — and laid "over" the
+// lit meshes, so only the scan's edge against a mesh blends in linear light.
+const LAYER_WGSL: &str = r#"
+@group(0) @binding(0) var layer: texture_2d<f32>;
+@group(0) @binding(1) var zacc: texture_2d<f32>;
+// The projection's depth row (column-major [10], [14]): NDC depth = (p22 · −z + p32) / z for a view depth z.
+@group(0) @binding(2) var<uniform> pz: vec4<f32>;
+@vertex fn vs_full(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
+  let p = vec2<f32>(f32((i << 1u) & 2u), f32(i & 2u));
+  return vec4<f32>(p * 2.0 - 1.0, 0.0, 1.0);
+}
+fn lin(c: vec3<f32>) -> vec3<f32> {
+  return select(pow((c + 0.055) / 1.055, vec3<f32>(2.4)), c / 12.92, c <= vec3<f32>(0.04045));
+}
+@fragment fn fs_layer(@builtin(position) fc: vec4<f32>) -> @location(0) vec4<f32> {
+  let l = textureLoad(layer, vec2<i32>(fc.xy), 0);
+  if (l.a < 1.0 / 1024.0) { discard; }
+  let a = min(l.a, 1.0);
+  return vec4<f32>(lin(max(l.rgb / l.a, vec3<f32>(0.0))) * a, a);
+}
+// G2-2 — DEPTH CONSOLIDATION: where the scan covers at least half a pixel, its depth (coverage-weighted, so the surface
+// the colour came from — a floater in front weighs what it shows) becomes the frame's: the haze then marches to the scan,
+// not past it to the sky; the LEDs, lines and glass drawn after are hidden behind a scanned wall; the motion vectors
+// (DLSS) move the scan with the camera. GB1 gets the SCAN marker (no normal, w = 2): the screen-space AO leaves it alone
+// (a capture's light already holds its own occlusion — darkening it again doubled every corner).
+struct CO { @builtin(frag_depth) d: f32, @location(0) n: vec4<f32> };
+@fragment fn fs_consolidate(@builtin(position) fc: vec4<f32>) -> CO {
+  let px = vec2<i32>(fc.xy);
+  let a = textureLoad(layer, px, 0).a;
+  if (a < 0.5) { discard; }
+  let z = max(textureLoad(zacc, px, 0).r / textureLoad(zacc, px, 0).a, 0.05);
+  var o: CO;
+  o.d = clamp((pz.x * -z + pz.y) / z, 0.0, 1.0);
+  o.n = vec4<f32>(0.0, 0.0, 0.0, 2.0);
+  return o;
+}
+"#;
+
+/// G2-1: the display-space splat layer (its target, sized to the frame) and the pass that lays it over the HDR frame.
+pub struct SplatLayer { tex: Option<(wgpu::Texture, wgpu::TextureView, wgpu::BindGroup, u32, u32, wgpu::Texture, wgpu::TextureView)>, layout: wgpu::BindGroupLayout, pipe: wgpu::RenderPipeline,
+    /// G2-2: the depth consolidation (into the G-buffer's depth + GB1) and its projection uniform.
+    cons: Option<wgpu::RenderPipeline>, pz: wgpu::Buffer }
+impl SplatLayer {
+    /// `hdr`: the frame's format; `depth`: the depth attachment of the pass it is laid over in (not tested, not written).
+    /// `gb1`: the G-buffer's normal target format — with `depth`, the consolidation pass writes the scan's depth there.
+    pub fn new(d: &wgpu::Device, hdr: wgpu::TextureFormat, depth: Option<wgpu::TextureFormat>, gb1: Option<wgpu::TextureFormat>) -> SplatLayer {
+        let tx = |binding| wgpu::BindGroupLayoutEntry { binding, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: false }, view_dimension: wgpu::TextureViewDimension::D2, multisampled: false }, count: None };
+        let layout = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some("splat layer"), entries: &[tx(0), tx(1),
+            wgpu::BindGroupLayoutEntry { binding: 2, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Uniform, has_dynamic_offset: false, min_binding_size: None }, count: None }] });
+        let pz = d.create_buffer(&wgpu::BufferDescriptor { label: Some("splat layer pz"), size: 16, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
+        let m = d.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("splat layer"), source: wgpu::ShaderSource::Wgsl(LAYER_WGSL.into()) });
+        let pl = d.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: None, bind_group_layouts: &[Some(&layout)], immediate_size: 0 });
+        let over = wgpu::BlendComponent { src_factor: wgpu::BlendFactor::One, dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha, operation: wgpu::BlendOperation::Add };
+        let pipe = d.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("splat layer over"), layout: Some(&pl),
+            vertex: wgpu::VertexState { module: &m, entry_point: Some("vs_full"), compilation_options: Default::default(), buffers: &[] },
+            fragment: Some(wgpu::FragmentState { module: &m, entry_point: Some("fs_layer"), compilation_options: Default::default(), targets: &[Some(wgpu::ColorTargetState {
+                format: hdr, write_mask: wgpu::ColorWrites::ALL, blend: Some(wgpu::BlendState { color: over, alpha: over }) })] }),
+            primitive: Default::default(),
+            depth_stencil: depth.map(|format| wgpu::DepthStencilState { format, depth_write_enabled: Some(false), depth_compare: Some(wgpu::CompareFunction::Always), stencil: Default::default(), bias: Default::default() }),
+            multisample: Default::default(), multiview_mask: None, cache: None,
+        });
+        let cons = depth.zip(gb1).map(|(df, gf)| d.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("splat depth consolidation"), layout: Some(&pl),
+            vertex: wgpu::VertexState { module: &m, entry_point: Some("vs_full"), compilation_options: Default::default(), buffers: &[] },
+            fragment: Some(wgpu::FragmentState { module: &m, entry_point: Some("fs_consolidate"), compilation_options: Default::default(), targets: &[Some(wgpu::ColorTargetState {
+                format: gf, write_mask: wgpu::ColorWrites::ALL, blend: None })] }),
+            primitive: Default::default(),
+            depth_stencil: Some(wgpu::DepthStencilState { format: df, depth_write_enabled: Some(true), depth_compare: Some(wgpu::CompareFunction::LessEqual), stencil: Default::default(), bias: Default::default() }),
+            multisample: Default::default(), multiview_mask: None, cache: None,
+        }));
+        SplatLayer { tex: None, layout, pipe, cons, pz }
+    }
+    /// G2-2: this frame's projection (column-major, depth 0–1) — the consolidation turns view depth into its NDC depth.
+    pub fn set_proj(&self, q: &wgpu::Queue, proj: &[f32; 16]) {
+        q.write_buffer(&self.pz, 0, &[proj[10], proj[14], 0.0, 0.0].iter().flat_map(|v| v.to_le_bytes()).collect::<Vec<u8>>());
+    }
+    /// G2-2: write the scan's depth into the frame's (a pass whose colour target is GB1 and depth the G-buffer's, both loaded).
+    pub fn consolidate(&self, pass: &mut wgpu::RenderPass<'_>) {
+        let (Some(t), Some(c)) = (&self.tex, &self.cons) else { return };
+        pass.set_pipeline(c);
+        pass.set_bind_group(0, &t.2, &[]);
+        pass.draw(0..3, 0..1);
+    }
+    /// The layer's targets at `w` x `h` (made again when the size changes) — splats are drawn into them, cleared to 0: the
+    /// colour (display space, premultiplied) and (G2-2) the depth weighted the same way.
+    pub fn target(&mut self, d: &wgpu::Device, w: u32, h: u32) -> (&wgpu::TextureView, &wgpu::TextureView) {
+        if !self.tex.as_ref().is_some_and(|t| t.3 == w && t.4 == h) {
+            let mk = |label| d.create_texture(&wgpu::TextureDescriptor { label: Some(label), size: wgpu::Extent3d { width: w.max(1), height: h.max(1), depth_or_array_layers: 1 }, mip_level_count: 1, sample_count: 1,
+                dimension: wgpu::TextureDimension::D2, format: LAYER_FORMAT, usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING, view_formats: &[] });
+            let (tex, ztex) = (mk("splat layer"), mk("splat layer depth"));
+            let (view, zview) = (tex.create_view(&Default::default()), ztex.create_view(&Default::default()));
+            let bind = d.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("splat layer"), layout: &self.layout, entries: &[
+                wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&view) }, wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&zview) },
+                wgpu::BindGroupEntry { binding: 2, resource: self.pz.as_entire_binding() }] });
+            self.tex = Some((tex, view, bind, w, h, ztex, zview));
+        }
+        let t = self.tex.as_ref().unwrap();
+        (&t.1, &t.6)
+    }
+    /// Lay the layer over the frame (in a pass on the HDR target).
+    pub fn over(&self, pass: &mut wgpu::RenderPass<'_>) {
+        let Some(t) = &self.tex else { return };
+        pass.set_pipeline(&self.pipe);
+        pass.set_bind_group(0, &t.2, &[]);
+        pass.draw(0..3, 0..1);
+    }
+}
+/// The splat layer's format (the splats' draw pipeline targets it).
+pub const LAYER_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 
 /// What one frame of splats costs to prepare: the per-view state (projected splats, keys, the sort's scratch).
 pub struct SplatGpu {
     pub n: u32,
+    /// G2-1: blend in DISPLAY space (sRGB values, as the capture's trainer did) — the caller's target is then a splat layer
+    /// laid over the frame by `LAYER_WGSL`; false: linear light straight into the HDR target (G0's way, the bench's default).
+    pub display: std::cell::Cell<bool>,
     keybits: KeyBits,
     ubuf: wgpu::Buffer,
     sort_u: wgpu::Buffer,
@@ -559,19 +695,20 @@ impl SplatGpu {
         let draw_bind = d.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("splat draw"), layout: &draw_layout, entries: &[
             wgpu::BindGroupEntry { binding: 0, resource: ubuf.as_entire_binding() }, wgpu::BindGroupEntry { binding: 1, resource: proj.as_entire_binding() },
             wgpu::BindGroupEntry { binding: 2, resource: vals_a.as_entire_binding() }] });
-        SplatGpu { n, keybits, ubuf, sort_u, args, keys_a, vals_a, keys_b, vals_b, nblocks, proj_pipe, proj_bind, sort_pipes, sort_binds, draw_layout, draw_bind, draw_module, draw_pl }
+        SplatGpu { n, display: std::cell::Cell::new(false), keybits, ubuf, sort_u, args, keys_a, vals_a, keys_b, vals_b, nblocks, proj_pipe, proj_bind, sort_pipes, sort_binds, draw_layout, draw_bind, draw_module, draw_pl }
     }
 
     /// A draw pipeline for a target format (premultiplied over, no depth write; `depth` tests against the meshes').
-    pub fn draw_pipeline(&self, d: &wgpu::Device, format: wgpu::TextureFormat, depth: Option<wgpu::TextureFormat>) -> wgpu::RenderPipeline {
+    /// `with_depth` (G2-2): a second target (LAYER_FORMAT) gets the coverage-weighted view depth (SplatLayer).
+    pub fn draw_pipeline(&self, d: &wgpu::Device, format: wgpu::TextureFormat, depth: Option<wgpu::TextureFormat>, with_depth: bool) -> wgpu::RenderPipeline {
         let _ = &self.draw_layout;
+        let over = wgpu::BlendComponent { src_factor: wgpu::BlendFactor::One, dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha, operation: wgpu::BlendOperation::Add };
+        let target = |format| Some(wgpu::ColorTargetState { format, write_mask: wgpu::ColorWrites::ALL, blend: Some(wgpu::BlendState { color: over, alpha: over }) });
+        let targets = if with_depth { vec![target(format), target(LAYER_FORMAT)] } else { vec![target(format)] };
         d.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("splats"), layout: Some(&self.draw_pl),
             vertex: wgpu::VertexState { module: &self.draw_module, entry_point: Some("vs_splat"), compilation_options: Default::default(), buffers: &[] },
-            fragment: Some(wgpu::FragmentState { module: &self.draw_module, entry_point: Some("fs_splat"), compilation_options: Default::default(), targets: &[Some(wgpu::ColorTargetState {
-                format, write_mask: wgpu::ColorWrites::ALL,
-                blend: Some(wgpu::BlendState { color: wgpu::BlendComponent { src_factor: wgpu::BlendFactor::One, dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha, operation: wgpu::BlendOperation::Add },
-                    alpha: wgpu::BlendComponent { src_factor: wgpu::BlendFactor::One, dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha, operation: wgpu::BlendOperation::Add } }) })] }),
+            fragment: Some(wgpu::FragmentState { module: &self.draw_module, entry_point: Some(if with_depth { "fs_splat_d" } else { "fs_splat" }), compilation_options: Default::default(), targets: &targets }),
             primitive: wgpu::PrimitiveState { topology: wgpu::PrimitiveTopology::TriangleStrip, ..Default::default() },
             depth_stencil: depth.map(|format| wgpu::DepthStencilState { format, depth_write_enabled: Some(false), depth_compare: Some(wgpu::CompareFunction::LessEqual), stencil: Default::default(), bias: Default::default() }),
             multisample: Default::default(), multiview_mask: None, cache: None,
@@ -583,7 +720,7 @@ impl SplatGpu {
         let mut b = Vec::with_capacity(256);
         for v in view.iter().chain(proj.iter()).chain(model.iter()) { b.extend_from_slice(&v.to_le_bytes()); }
         for v in [w as f32, h as f32, proj[0] * w as f32 * 0.5, proj[5] * h as f32 * 0.5] { b.extend_from_slice(&v.to_le_bytes()); }
-        for v in [self.n, (self.keybits == KeyBits::Sixteen) as u32, 0, 0] { b.extend_from_slice(&v.to_le_bytes()); }
+        for v in [self.n, (self.keybits == KeyBits::Sixteen) as u32, self.display.get() as u32, std::env::var("ARTLUX_SPLAT_FLAT3").is_ok_and(|v| v == "1") as u32] { b.extend_from_slice(&v.to_le_bytes()); }
         let (lo, hi, on) = crop.map_or(([0.0; 3], [0.0; 3], 0.0), |(a, c)| (a, c, 1.0));
         for v in [lo[0], lo[1], lo[2], 0.0, hi[0], hi[1], hi[2], on] { b.extend_from_slice(&f32::to_le_bytes(v)); }
         q.write_buffer(&self.ubuf, 0, &b);
@@ -665,7 +802,7 @@ pub fn perspective(fov_y: f32, aspect: f32, near: f32, far: f32) -> [f32; 16] {
 fn pct(v: &mut [f64], p: f64) -> f64 { if v.is_empty() { return f64::NAN; } v.sort_by(|a, b| a.total_cmp(b)); v[((v.len() - 1) as f64 * p).round() as usize] }
 
 /// `--splat-bench <file.ply|file.splat|synth:N> [--size WxH] [--frames N] [--keybits 32|16] [--flip] [--orbit r,h]
-/// [--png out.png]`: the scene orbited headless, each stage timed by the GPU's own clock; the first frame's sort is
+/// [--png out.png] [--display]`: the scene orbited headless, each stage timed by the GPU's own clock; the first frame's sort is
 /// checked (keys in order, the indices a permutation, the visible count = the keys not culled).
 pub fn bench_cli(args: &[String]) -> std::process::ExitCode {
     use std::process::ExitCode;
@@ -704,7 +841,10 @@ pub fn bench_cli(args: &[String]) -> std::process::ExitCode {
     let target = d.create_texture(&wgpu::TextureDescriptor { label: Some("splat bench"), size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 }, mip_level_count: 1, sample_count: 1,
         dimension: wgpu::TextureDimension::D2, format: fmt, usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC, view_formats: &[] });
     let tview = target.create_view(&Default::default());
-    let pipe = sg.draw_pipeline(d, fmt, None);
+    let pipe = sg.draw_pipeline(d, fmt, None, false);
+    // G2-1: --display blends in display space (the PNG then holds the sRGB values as drawn).
+    let display = args.iter().any(|a| a == "--display");
+    sg.display.set(display);
     let qs = timed.then(|| d.create_query_set(&wgpu::QuerySetDescriptor { label: Some("splat time"), ty: wgpu::QueryType::Timestamp, count: 4 }));
     let resolve = d.create_buffer(&wgpu::BufferDescriptor { label: None, size: 32, usage: wgpu::BufferUsages::QUERY_RESOLVE | wgpu::BufferUsages::COPY_SRC, mapped_at_creation: false });
     let read = d.create_buffer(&wgpu::BufferDescriptor { label: None, size: 32, usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
@@ -755,11 +895,11 @@ pub fn bench_cli(args: &[String]) -> std::process::ExitCode {
         }
     } else { println!("  (no GPU timestamps on this adapter)"); }
     if let Some(png) = opt("--png") {
-        let srgb = wgpu::TextureFormat::Rgba8UnormSrgb;
+        let srgb = if display { wgpu::TextureFormat::Rgba8Unorm } else { wgpu::TextureFormat::Rgba8UnormSrgb };
         let tex = d.create_texture(&wgpu::TextureDescriptor { label: Some("splat png"), size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 }, mip_level_count: 1, sample_count: 1,
             dimension: wgpu::TextureDimension::D2, format: srgb, usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC, view_formats: &[] });
         let view = tex.create_view(&Default::default());
-        let pipe8 = sg.draw_pipeline(d, srgb, None);
+        let pipe8 = sg.draw_pipeline(d, srgb, None, false);
         sg.set_camera(&gpu.queue, &cam(frames / 8), &proj, &IDENT16, None, w, h);
         let mut enc = d.create_command_encoder(&Default::default());
         sg.project(&mut enc);

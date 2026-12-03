@@ -4403,6 +4403,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
     // model of its own (identity matrix) for the tests.
     const SPLAT_ENV: &str = "@ARTLUX_VIEW3D_SPLAT";
     let mut splat_scene: std::collections::HashMap<String, (String, crate::splat::SplatGpu, wgpu::RenderPipeline, [f32; 3])> = std::collections::HashMap::new();
+    let mut splat_layer = crate::splat::SplatLayer::new(d, crate::post::HDR, Some(DEPTH), Some(GBUF));
     let mut splat_files: std::collections::HashMap<String, Option<Arc<(Vec<u8>, [f32; 3])>>> = std::collections::HashMap::new();
     let (splat_tx, splat_load_rx) = std::sync::mpsc::channel::<(String, Result<(Vec<u8>, [f32; 3]), String>)>();
     if let Some(rx) = splat_rx {
@@ -4870,7 +4871,9 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                 if let Some(Some(f)) = splat_files.get(path) {
                     let sg = crate::splat::SplatGpu::new(d, &gpu.queue, &f.0, crate::splat::keybits_env());
                     eprintln!("artlux-engine: view3d splats — {} drawn ({})", sg.n, if id == SPLAT_ENV { "ARTLUX_VIEW3D_SPLAT" } else { id.as_str() });
-                    let pipe = sg.draw_pipeline(d, crate::post::HDR, Some(DEPTH));
+                    // G2-1: drawn into the display-space splat layer (splat.rs LAYER_WGSL), not the HDR frame.
+                    sg.display.set(true);
+                    let pipe = sg.draw_pipeline(d, crate::splat::LAYER_FORMAT, Some(DEPTH), true);
                     splat_scene.insert(id.clone(), (path.clone(), sg, pipe, f.1));
                     loads += 1;
                 }
@@ -6073,12 +6076,6 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                     draw_opaque(&mut pass, &house_gbuf_pipe, &gbuf_pipes);
                 }
                 if let Some(t) = gt.as_mut() { t.mark(&mut enc, "gpu.gbuffer"); }
-                // R3-1: the motion vectors, from the G-buffer's depth (no history after a frame without them: a reset).
-                if let Some(mo) = motion.as_mut() {
-                    if !motion_ran { mo.reset(); }
-                    mo.run(d, &gpu.queue, &mut enc, &df.depth, &vp_j, &vp, rsize.0, rsize.1);
-                    motion_ran = true;
-                }
                 // D2a-2: each cluster's spot list, for the lighting pass below (one thread per cluster).
                 gpu.queue.write_buffer(&over_buf, 0, &0u32.to_le_bytes());
                 {
@@ -6129,8 +6126,9 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                     v.sort_by(|a, b| b.1.total_cmp(&a.1));
                     v.into_iter().map(|x| x.0).collect()
                 };
+                let pj_splat = jitter_px.map_or(proj_m, |j| crate::motion::jittered(&proj_m, j, rsize.0, rsize.1));
                 if !splat_order.is_empty() {
-                    let pj = jitter_px.map_or(proj_m, |j| crate::motion::jittered(&proj_m, j, rsize.0, rsize.1));
+                    let pj = pj_splat;
                     for id in &splat_order {
                         let (_, sg, _, _) = &splat_scene[id];
                         sg.set_camera(&gpu.queue, &view_m, &pj, &splat_mat(id), splat_crop(id), rsize.0, rsize.1);
@@ -6139,6 +6137,40 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                     }
                     if let Some(t) = gt.as_mut() { t.mark(&mut enc, "gpu.splat.sort"); }
                 }
+                // G2-1: the splats into their own layer, blended in DISPLAY space (as their trainer blended them), depth-
+                // tested against the meshes; the layer is laid over the lit frame at the forward pass's start.
+                if !splat_order.is_empty() {
+                    let (lt, zt) = splat_layer.target(d, rsize.0, rsize.1);
+                    let clear = wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT), store: wgpu::StoreOp::Store };
+                    {
+                        let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+                            label: Some("view3d splats"),
+                            color_attachments: &[Some(wgpu::RenderPassColorAttachment { view: lt, depth_slice: None, resolve_target: None, ops: clear }),
+                                Some(wgpu::RenderPassColorAttachment { view: zt, depth_slice: None, resolve_target: None, ops: clear })],
+                            depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment { view: &df.depth, depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store }), stencil_ops: None }),
+                            ..Default::default()
+                        });
+                        for id in &splat_order { let (_, sg, pipe, _) = &splat_scene[id]; sg.draw(&mut pass, pipe); }
+                    }
+                    // G2-2: the scan's depth into the frame's where it covers half a pixel (splat.rs fs_consolidate) — before
+                    // the motion vectors, the haze, the AO and everything drawn forward read it.
+                    splat_layer.set_proj(&gpu.queue, &pj_splat);
+                    let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+                        label: Some("view3d splat depth"),
+                        color_attachments: &[Some(wgpu::RenderPassColorAttachment { view: &df.gb[1], depth_slice: None, resolve_target: None, ops: wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store } })],
+                        depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment { view: &df.depth, depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store }), stencil_ops: None }),
+                        ..Default::default()
+                    });
+                    // (ARTLUX_VIEW3D_SPLAT_DEPTH=0: left out — the G0–G2-1 frame, for comparing.)
+                    if std::env::var("ARTLUX_VIEW3D_SPLAT_DEPTH").map_or(true, |v| v != "0") { splat_layer.consolidate(&mut pass); }
+                }
+                // R3-1: the motion vectors, from the frame's depth (no history after a frame without them: a reset) — made
+                // here, after the lighting, so a scan's consolidated depth (G2-2) moves with the camera too.
+                if let Some(mo) = motion.as_mut() {
+                    if !motion_ran { mo.reset(); }
+                    mo.run(d, &gpu.queue, &mut enc, &df.depth, &vp_j, &vp, rsize.0, rsize.1);
+                    motion_ran = true;
+                }
                 {
                     let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
                         label: Some("view3d forward"),
@@ -6146,7 +6178,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                         depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment { view: &df.depth, depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store }), stencil_ops: None }),
                         ..Default::default()
                     });
-                    for id in &splat_order { let (_, sg, pipe, _) = &splat_scene[id]; sg.draw(&mut pass, pipe); }
+                    if !splat_order.is_empty() { splat_layer.over(&mut pass); }
                     pass.set_bind_group(0, &cam_bind, &[]);
                     draw_glass(&mut pass, &glass_pipes1, eye);
                     // D5c: with the haze a volume, the additive cones are not drawn (the volume is the beams).

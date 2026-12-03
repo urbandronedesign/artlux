@@ -126,7 +126,10 @@ async function session(haze, extra, body, look) {
   const log = fs.openSync(logf, 'w');
   const env = { ...process.env, ARTLUX_CDP_PORT: CDP_PORT, ARTLUX_VIEW3D_BLOOM: '0', ...extra };
   delete env.ELECTRON_RUN_AS_NODE; delete env.ARTLUX_VIEW3D_DEFERRED; delete env.ARTLUX_VIEW3D_BEAMS;
-  const child = spawn(EXE, [`--user-data-dir=${PROFILE}`, '--native-engine', `--project=${project}`], { env, stdio: ['ignore', log, log] });
+  // `--packaged` may name Electron itself (node_modules/electron/dist/electron.exe): this tree's build (out/, the engine
+  // from engine/target/release) — an installed ArtLux Dev is left alone.
+  const asElectron = /electron\.exe$/i.test(EXE);
+  const child = spawn(EXE, [...(asElectron ? ['.'] : []), `--user-data-dir=${PROFILE}`, '--native-engine', `--project=${project}`], { env, stdio: ['ignore', log, log], ...(asElectron ? { cwd: path.resolve(__dirname, '..') } : {}) });
   let browser = null;
   try {
     let ver = null;

@@ -144,7 +144,10 @@ function toClient(eye, target, fov, p, w, h) {
   const log = fs.openSync(logf, 'w');
   // ARTLUX_VIEW3D_BLOOM=0: the floor's LIGHT, not the glow of the pool beside it (D4a-1's bloom spreads a metre and more).
   const env = { ...process.env, ARTLUX_CDP_PORT: CDP_PORT, ARTLUX_VIEW3D_BLOOM: '0', ...(AO ? { ARTLUX_VIEW3D_AO_ONLY: '1' } : {}) }; delete env.ELECTRON_RUN_AS_NODE;
-  const child = spawn(EXE, [`--user-data-dir=${PROFILE}`, '--native-engine', `--project=${project}`], { env, stdio: ['ignore', log, log] });
+  // `--packaged` may name Electron itself (node_modules/electron/dist/electron.exe): this tree's build (out/, the engine
+  // from engine/target/release) — an installed ArtLux Dev is left alone.
+  const asElectron = /electron\.exe$/i.test(EXE);
+  const child = spawn(EXE, [...(asElectron ? ['.'] : []), `--user-data-dir=${PROFILE}`, '--native-engine', `--project=${project}`], { env, stdio: ['ignore', log, log], ...(asElectron ? { cwd: path.resolve(__dirname, '..') } : {}) });
   const failures = [];
   const note = (ok, label, detail) => { console.log(`   ${ok ? 'PASS' : 'FAIL'}  ${label}${detail ? ' — ' + detail : ''}`); if (!ok) failures.push(label); };
   let browser = null;

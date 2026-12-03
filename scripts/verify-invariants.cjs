@@ -10325,7 +10325,15 @@ check(
     // forward pass opens (the compute cannot run inside it).
     const proj = /t\.mark\(&mut enc, "gpu\.light"\); \}[\s\S]{0,2600}?for id in &splat_order \{\s*let \(_, sg, _, _\) = &splat_scene\[id\];\s*sg\.set_camera\(&gpu\.queue, &view_m, &pj, &splat_mat\(id\), splat_crop\(id\), rsize\.0, rsize\.1\);\s*sg\.project\(&mut enc\);\s*sg\.sort\(&mut enc\);/.exec(V);
     if (!proj || V.indexOf('label: Some("view3d forward")', proj.index) < proj.index + proj[0].length) problems.push('the splats are no longer projected (each by its model matrix) and sorted after the lighting, before the forward pass');
-    if (!/for id in &splat_order \{ let \(_, sg, pipe, _\) = &splat_scene\[id\]; sg\.draw\(&mut pass, pipe\); \}\s*pass\.set_bind_group\(0, &cam_bind, &\[\]\);\s*draw_glass\(/.test(V)) problems.push('the splats are no longer drawn in the forward pass before the glass');
+    // G2-1/G2-2: drawn into the display-space LAYER (colour + weighted depth), the depth consolidated into the frame's,
+    // THEN the motion vectors (so a scan moves with the camera under DLSS), then the layer laid over before the glass.
+    const lay = V.indexOf('label: Some("view3d splats")'), cons = V.indexOf('splat_layer.consolidate(&mut pass);'),
+      mot = V.indexOf('mo.run(d, &gpu.queue, &mut enc, &df.depth, &vp_j, &vp, rsize.0, rsize.1);'), fwd = V.indexOf('label: Some("view3d forward")');
+    if (!(lay > 0 && lay < cons && cons < mot && mot < fwd)) problems.push('the splat layer → depth consolidation → motion vectors → forward order is broken (G2-2)');
+    if (!/if !splat_order\.is_empty\(\) \{ splat_layer\.over\(&mut pass\); \}\s*pass\.set_bind_group\(0, &cam_bind, &\[\]\);\s*draw_glass\(/.test(V)) problems.push('the splat layer is no longer laid over the frame in the forward pass before the glass');
+    if (!/sg\.display\.set\(true\);\s*let pipe = sg\.draw_pipeline\(d, crate::splat::LAYER_FORMAT, Some\(DEPTH\), true\);/.test(V)) problems.push('the 3D view no longer blends splats in display space into the layer (G2-1)');
+    if (!/if \(a < 0\.5\) \{ discard; \}/.test(S) || !/o\.n = vec4<f32>\(0\.0, 0\.0, 0\.0, 2\.0\);/.test(S)) problems.push('the splat depth consolidation lost its half-coverage threshold or its scan marker');
+    if (!/if \(g4\.w > 1\.5\) \{ return vec4<f32>\(1\.0\); \}/.test(read('engine/artlux-engine/src/ao.rs'))) problems.push('the screen-space AO darkens scan pixels again (G2-2: the capture holds its own occlusion)');
     if (!/let am = mat3x3<f32>\(u\.model\[0\]\.xyz, u\.model\[1\]\.xyz, u\.model\[2\]\.xyz\);\s*let v = w \* \(am \* sg \* transpose\(am\)\) \* transpose\(w\);/.test(S)) problems.push('a splat model’s covariance no longer turns and scales with its matrix');
     if (!/depth_write_enabled: Some\(false\), depth_compare: Some\(wgpu::CompareFunction::LessEqual\)/.test(S)) problems.push('the splats no longer test against the meshes’ depth without writing it');
     return problems.length ? problems.join('; ') : null;
@@ -10674,7 +10682,7 @@ check(
     const A = read('engine/artlux-engine/src/ao.rs'), V = read('engine/artlux-engine/src/view3d.rs');
     if (!/ao1\.run\(d, &gpu\.queue, &mut enc, &df\.depth, depth_gen, Some\(\(&df\.gb\[1\], &view_m\)\),/.test(V)) problems.push('the deferred AO is no longer handed GB1 and the view matrix');
     if (!/ao\.run\(d, &gpu\.queue, &mut enc, depth, depth_gen, None,/.test(V)) problems.push('the forward AO is handed normals it does not have');
-    if (!/if \(p\.dbg\.y > 0\.5\) \{[\s\S]{0,400}textureLoad\(gnormal, px, 0\)\.xyz;[\s\S]{0,200}mat3x3<f32>\(p\.v0\.xyz, p\.v1\.xyz, p\.v2\.xyz\) \* g/.test(A)) problems.push('fs_ao no longer reads the G-buffer normal into view space');
+    if (!/if \(p\.dbg\.y > 0\.5\) \{[\s\S]{0,400}textureLoad\(gnormal, px, 0\)[\s\S]{0,300}mat3x3<f32>\(p\.v0\.xyz, p\.v1\.xyz, p\.v2\.xyz\) \* g/.test(A)) problems.push('fs_ao no longer reads the G-buffer normal into view space');
     if (!/if \(dot\(n, n\) < 0\.25\) \{[\s\S]{0,200}normalize\(cross\(rx\.xyz - c\.xyz, ry\.xyz - c\.xyz\)\)/.test(A)) problems.push('fs_ao lost its fallback to the depth-rebuilt normal');
     if (!/normals\.is_some\(\) as u32 as f32/.test(A)) problems.push('the AO no longer says whether normals are bound (dbg.y)');
     return problems.length ? problems.join('; ') : null;

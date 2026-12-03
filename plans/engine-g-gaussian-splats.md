@@ -373,6 +373,33 @@ usable feature: a real venue, any size, as captured, with our beams and haze in 
 > Not yet: a crop SPHERE; the editor's own handle drag isn't automated (the editor view is paused while the engine window
 > is open, so the engine-window path is the one tested).
 
+> ✅ **G2-1 (2026-12-03) — opacity-sized quads; splats blended in display space.** (1) Each quad spans kσ with
+> k = √(2 ln(255 α)) (3σ at most), where the splat fades to 1/255, not a flat 3σ. Measured on the owner's own captures
+> (`--splat-bench`, RTX 5090, p50 draw): truck (1.0M) 2.44 → 2.12 ms at 1080p, **8.59 → 7.61 ms at 4K**; atelier
+> (8.6M, Nerfstudio) 2.45 → 2.23 / 7.66 → 6.72 ms. That is only ~12 %: real captures are mostly OPAQUE splats, so most
+> quads keep their 3σ. The image barely moves: mean 0.035 levels, the worst pixel 11/255 (many cut tails summed),
+> 0.24 % of pixels > 2 levels (`ARTLUX_SPLAT_FLAT3=1` gives the old quads for the comparison). Fill stays the cost; DLSS's
+> render size and G3's LOD are the real cuts. (2) **Display-space blending, decided by looking:** the 3D view draws
+> splats into a LAYER in sRGB values, premultiplied, blended as the trainer blended them; one full-screen pass
+> linearises it per pixel and lays it over the lit frame (`splat.rs` LAYER_WGSL). Blended in linear light (G0) the
+> truck came out washed out — grey tyres, pale paint, 13 levels off on average and 55 % of pixels > 8 levels. Only the
+> scan's edge against a mesh still blends in linear light. `--splat-bench --display` draws that way.
+
+> ✅ **G2-2 (2026-12-03) — the scan is solid to the rest of the frame.** The splat pass writes a second target: the view
+> depth premultiplied like the colour, so the "over" blend sums z·αᵢ·Tᵢ, and ÷ coverage gives the depth the colour came
+> from. **Depth consolidation** (`fs_consolidate`): where coverage ≥ 0.5, that depth goes into the G-buffer's depth
+> (LessEqual), and GB1 gets a SCAN marker (no normal, w = 2). Everything after reads it: the **haze** marches to the scan,
+> not past it to the sky; **LEDs, lines and glass** behind a scanned wall are hidden (before this, a tape behind the wall
+> showed straight through it); the **motion vectors** moved after it, so DLSS moves a scan with the camera rather than
+> with the sky behind it; **AO** skips marked pixels (a capture's light already holds its own occlusion; SSAO darkened
+> every corner twice, and its neighbour normals on fuzzy splat depth would be noisy). `ARTLUX_VIEW3D_SPLAT_DEPTH=0`
+> leaves the consolidation out. **Proof:** test:engine-splats `leds` — a white LED tape behind the wall reads red (the
+> wall), one in front reads white; with `SPLAT_TEST_NO_DEPTH=1` the hidden-tape check FAILS (green 165, the tape through
+> the wall), so it measures what it claims. verify:invariants pins layer → consolidation → motion → forward → layer over
+> → glass, the display-space pipeline, the threshold + marker and AO's skip.
+> **Next: G2-3** — the Shaded look (forward MSAA) and the four-view layout draw splats too; still open from G2: SH
+> (view-dependent colour, the cache holds it), measuring with DLSS at 4K.
+
 ## 6. Later, separate decisions
 
 - **Network streaming:** the cache's chunks fetched by HTTP range from a URL (Spark `.rad`, Streamed SOG, 3D Tiles
