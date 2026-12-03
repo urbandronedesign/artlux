@@ -467,6 +467,25 @@ usable feature: a real venue, any size, as captured, with our beams and haze in 
 >   looks biggest on screen is replaced by its children until every node is under ~1 px or the BUDGET is reached;
 >   off-screen nodes stay coarse. The projection reads a segment table (the cut's nodes) instead of 0..n; the sort runs
 >   over min(budget, total). The four views: one cut per pane, a flat pane's kept order keyed by its cut too.
+> - ✅ **G3-2 done (2026-12-03) — the cut.** `splatlod::cut` per camera (perspective: the voxel at the node's nearest point
+>   to the eye; orthographic: a metre's pixels; off screen / outside the crop: not refined); `SplatData` / `read_tree` load
+>   the whole tree, `SplatGpu` takes a budget (the sort's capacity = min(tree, budget)), stages each camera slot's cut as
+>   segments (binding 7, copied in with the camera; runs of contiguous nodes merged), the projection finds its splat by a
+>   binary search and reads the SH by the tree index; every sort slot is written (culled past the cut). The view's budget
+>   is shared by its scans by tree size. Env: `ARTLUX_VIEW3D_SPLAT_BUDGET` (default **4M**), `_TAU` (1 px), `_LOD=0`;
+>   stats `splat.cutK` (thousands); the bench `--lod --budget N --tau px`. **The node size moved 64k → 16k**: measured on
+>   the atelier at 4K, 64k nodes left most of a budget OFF screen (2M budget: 25 % of the cut visible — refining a
+>   half-seen node brings all eight children); 16k nodes: 43 % at 2M, 64 % at 4M (1 609 nodes, tree 1.33×, build 6.4 s).
+>   **Look:** at 4M the atelier frame is indistinguishable from all 8.6M (bench PNGs); at 2M the mid-distance shelves
+>   soften. **Cost, the real app** (4K = maximised 1080p × 2, Rendered, Auto, orbiting; the owner's ArtLux Dev was open on
+>   the same GPU, so compare within the run): all 8.6M (`_LOD=0`) frame 14.3 ms, sort 2.70; **cut at 4M 12.2 ms, sort
+>   1.33**; at 2M 10.2 ms. Inside a room the draw is FILL, which merging does not cut (the merged splats cover the same
+>   pixels): the cut's win there is the sort and, with G3-3, memory — and a scan of any size costing what its budget
+>   costs. (The run's DLAA rows measured like Auto — the env did not take there; rechecked in G3-4.) Proof:
+>   test:engine-splats `lodfull` (near, default budget: the cut = every leaf, 36 590) / `lodcoarse` (a one-node budget:
+>   the merged root, 9 130 splats, the wall still red, nothing above it); the whole suite (Shaded, the four views, SH,
+>   depth) through the cut; cargo test splatlod (the cut covers once, keeps the budget, refines ahead before behind);
+>   verify:invariants G3-2.
 > - **G3-3 streaming.** A fixed GPU PAGE POOL (the "Splat memory" setting); a loader thread reads nodes from the cache on
 >   demand (coarse first — the root at open), LRU eviction of pages no cut uses; a parent stays drawn until all its
 >   children are in. Picking reads the leaves the ray crosses from the file, not a whole CPU copy.

@@ -9,6 +9,8 @@
 //   none:     the same project without the variable — no splats: where the wall was is the background.
 //   shL/shR:  (G2-4) a .ply scan with SH degree 1 — its wall red seen from the left, blue from the right (purple
 //             without SH: SPLAT_TEST_NO_SH=1 makes the right-hand check FAIL — the proof it measures the bands).
+//   lodfull/lodcoarse: (G3-2) the scan through the LOD cut — near at the default budget every leaf; at a one-node
+//             budget the merged root (fewer splats, read from the engine's stats), the wall still red where it was.
 //
 //   node scripts/test-engine-splats.cjs --packaged <ArtLux.exe>
 
@@ -275,6 +277,11 @@ const VARIANTS = {
   // colour is a purple: without SH both sides read the same). Two cameras, the same scan.
   shL: { splat: false, shScan: true, cam: { eye: [-3, 1.2, 1], target: [0, 1.2, -1.5] }, boxPt: [0.5, 1.0, -0.95], scan: { position: at([0, 0, 0]) }, pts: { wall: [-0.5, 1.4, -2] } },
   shR: { splat: false, shScan: true, cam: { eye: [3, 1.2, 1], target: [0, 1.2, -1.5] }, boxPt: [0.5, 1.0, -0.95], scan: { position: at([0, 0, 0]) }, pts: { wall: [0.5, 1.4, -2] } },
+  // G3-2: the scan (~36k splats: a tree of 16k-splat nodes) through the CUT — `lodfull` at the default budget draws every
+  // leaf (the camera is near: every merged voxel looks bigger than a pixel); `lodcoarse` at a budget of ONE node draws
+  // the merged root — fewer splats than the leaves, and the wall still a red wall (the merge keeps its coverage).
+  lodfull: { splat: false, scan: { position: at([0, 0, 0]) }, env: { ARTLUX_ENGINE_STATS: '1' }, stats: true, pts: { wall: [-1.0, 1.4, -2], above: [-1.0, 2.2, -2] } },
+  lodcoarse: { splat: false, scan: { position: at([0, 0, 0]) }, env: { ARTLUX_ENGINE_STATS: '1', ARTLUX_VIEW3D_SPLAT_BUDGET: '16384' }, stats: true, pts: { wall: [-1.0, 1.4, -2], above: [-1.0, 2.2, -2] } },
   pickfloor: { splat: false, scan: { position: at([0, 0, 0]), rotation: { x: 20, y: 0, z: 0 } }, pickFloor: [[-0.8, 0, -0.4], [0.9, 0, -0.6], [0.1, 0, -1.6]], pts: { wall: [-1.0, 1.4, -2], foot: [-1.0, 0.4, -2], above: [-1.0, 2.2, -2] } },
 };
 for (const v of Object.values(VARIANTS)) v.models = () => {
@@ -315,7 +322,7 @@ async function run(tag) {
   for (const k of Object.keys(env)) if (k.startsWith('ARTLUX_VIEW3D_')) delete env[k];
   delete env.ELECTRON_RUN_AS_NODE;
   // (SPLAT_TEST_NO_DEPTH=1: the scan writes no depth — the leds variant's hidden tape must then FAIL: the check's own proof.)
-  Object.assign(env, { ...(process.env.SPLAT_TEST_DEBUG ? { ARTLUX_VIEW3D_HANDLE_TRACE: '1' } : {}), ...(process.env.SPLAT_TEST_NO_DEPTH ? { ARTLUX_VIEW3D_SPLAT_DEPTH: '0' } : {}), ...(process.env.SPLAT_TEST_NO_SH ? { ARTLUX_VIEW3D_SPLAT_SH: '0' } : {}), ARTLUX_CDP_PORT: CDP_PORT, ARTLUX_VIEW3D_DLSS: 'dlaa', ARTLUX_VIEW3D_BEAMS: '0', ARTLUX_VIEW3D_BLOOM: '0', ARTLUX_NVWARP_PRETEND: '1' }, v.splat ? { ARTLUX_VIEW3D_SPLAT: SPLATS } : {});
+  Object.assign(env, { ...(process.env.SPLAT_TEST_DEBUG ? { ARTLUX_VIEW3D_HANDLE_TRACE: '1' } : {}), ...(process.env.SPLAT_TEST_NO_DEPTH ? { ARTLUX_VIEW3D_SPLAT_DEPTH: '0' } : {}), ...(process.env.SPLAT_TEST_NO_SH ? { ARTLUX_VIEW3D_SPLAT_SH: '0' } : {}), ARTLUX_CDP_PORT: CDP_PORT, ARTLUX_VIEW3D_DLSS: 'dlaa', ARTLUX_VIEW3D_BEAMS: '0', ARTLUX_VIEW3D_BLOOM: '0', ARTLUX_NVWARP_PRETEND: '1' }, v.splat ? { ARTLUX_VIEW3D_SPLAT: SPLATS } : {}, v.env ?? {});
   // `--packaged` may name Electron itself (node_modules/electron/dist/electron.exe): the app is then run from this tree's
   // build (out/, the engine from engine/target/release) — a test that leaves an installed ArtLux Dev alone while it runs.
   const asElectron = /electron\.exe$/i.test(EXE);
@@ -445,8 +452,17 @@ ${r}`);
     }
     if (!img || Math.abs(horizon(img) - img.height / 2) > 12) note(false, `${tag}: the engine window took the test's camera`, `horizon at ${img ? horizon(img) : '?'}`);
     out = { ...(out ?? {}) };
+    // G3-2: the cut's size from the engine's stats ("splat.cutK … p50 <thousands>") and the tree from its load line.
+    if (v.stats) {
+      for (let i = 0; i < 30 && !/splat\.cutK \d+× p50 [\d.]+/.test(fs.readFileSync(logf, 'utf8')); i++) await sleep(500);
+      const L = fs.readFileSync(logf, 'utf8');
+      const ck = [...L.matchAll(/splat\.cutK \d+× p50 ([\d.]+)/g)].pop();
+      const tr = L.match(/LOD tree, (\d+) nodes, (\d+) splats over (\d+) leaves/);
+      out.cut = ck ? Math.round(parseFloat(ck[1]) * 1000) : -1;
+      out.tree = tr ? { nodes: +tr[1], total: +tr[2], leaves: +tr[3] } : null;
+    }
     for (const [k, p] of Object.entries(v.pts)) out[k] = patch(img, C.eye, C.target, FOV, p, k.startsWith('e') ? 2 : 6);
-    console.log(`   ${tag}: ${Object.entries(out).map(([k, c]) => `${k} ${Array.isArray(c) ? fmt(c) : (c * 100).toFixed(2) + ' %'}`).join(', ')}`);
+    console.log(`   ${tag}: ${Object.entries(out).filter(([k]) => k !== 'cut' && k !== 'tree').map(([k, c]) => `${k} ${Array.isArray(c) ? fmt(c) : (c * 100).toFixed(2) + ' %'}`).join(', ')}`);
   } catch (e) {
     note(false, `${tag}: the run`, e.message);
   } finally {
@@ -507,6 +523,16 @@ const dom = (c) => { const m = Math.max(...c); if (m < 40) return 'dark'; if (m 
   if (sl && sr) {
     note(dom(sl.wall) === 'red' && sl.wall[0] > sl.wall[2] + 40, 'VIEW-DEPENDENT COLOUR: seen from the left the SH wall is red', fmt(sl.wall));
     note(dom(sr.wall) === 'blue' && sr.wall[2] > sr.wall[0] + 40, 'VIEW-DEPENDENT COLOUR: seen from the right the same wall is blue', fmt(sr.wall));
+  }
+  const lf = r.lodfull, lc = r.lodcoarse;
+  if (lf) {
+    note(!!lf.tree && lf.tree.nodes > 1, 'the scan’s cache carries a LOD tree', lf.tree ? `${lf.tree.nodes} nodes, ${lf.tree.total} splats over ${lf.tree.leaves} leaves` : 'no tree in the log');
+    note(!!lf.tree && Math.abs(lf.cut - lf.tree.leaves) <= 2, 'near, at the default budget, the cut is every leaf', `cut ${lf.cut}`);
+    note(dom(lf.wall) === 'red' && dom(lf.above) !== 'red', 'the wall drawn through the cut', `wall ${fmt(lf.wall)}, above ${fmt(lf.above)}`);
+  }
+  if (lc) {
+    note(lc.cut > 0 && lc.cut <= 16384 && !!lc.tree && lc.cut < lc.tree.leaves, 'at a one-node budget the cut is the merged root, fewer than the leaves', `cut ${lc.cut}${lc.tree ? ` of ${lc.tree.leaves}` : ''}`);
+    note(dom(lc.wall) === 'red' && dom(lc.above) !== 'red', 'merged, the wall is still a red wall where it was', `wall ${fmt(lc.wall)}, above ${fmt(lc.above)}`);
   }
   const pf = r.pickfloor;
   if (pf) note(dom(pf.wall) === 'red' && dom(pf.foot) === 'red' && dom(pf.above) !== 'red', 'a tilted scan, its floor picked in the ENGINE window, stands as scanned', `wall ${fmt(pf.wall)}, foot ${fmt(pf.foot)}, above ${fmt(pf.above)}`);

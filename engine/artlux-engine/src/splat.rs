@@ -113,6 +113,39 @@ pub fn read_packed_sh(path: &str) -> Result<(Vec<u8>, ShGpu), String> {
     Ok((pack(&s), ShGpu::of(&s)))
 }
 
+/// G3-2: a capture as the 3D view keeps it — every node of its LOD tree packed (SPLAT_BYTES each, root first; a capture
+/// without a tree is one leaf), their SH, the tree, and where the leaves (the capture's own splats) start.
+#[derive(Default, Clone)]
+pub struct SplatData { pub packed: Vec<u8>, pub sh: ShGpu, pub nodes: Vec<crate::splatlod::Node>, pub leaf: usize }
+impl SplatData {
+    /// A flat scene (no tree): one leaf node holding all of it.
+    pub fn flat(packed: Vec<u8>, sh: ShGpu) -> SplatData {
+        let n = (packed.len() / SPLAT_BYTES as usize) as u32;
+        let node = crate::splatlod::Node { start: 0, count: n, children: Vec::new(), lo: [0.0; 3], hi: [0.0; 3], size: 0.0 };
+        SplatData { packed, sh, nodes: vec![node], leaf: 0 }
+    }
+    /// The capture's own splats (the leaves) — what picking and the centre read.
+    pub fn leaves(&self) -> &[u8] { &self.packed[(self.leaf * SPLAT_BYTES as usize).min(self.packed.len())..] }
+    pub fn total(&self) -> usize { self.packed.len() / SPLAT_BYTES as usize }
+}
+
+/// G3-2: the file at `path` with its whole tree (a cache); any other file (or a cache from before G3-1) flat.
+pub fn read_tree(path: &str) -> Result<SplatData, String> {
+    if path.to_ascii_lowercase().ends_with(".alsplat") {
+        let (meta, body) = crate::splatio::read_cache(std::path::Path::new(path))?;
+        let gpu = crate::splatio::section(&meta, &body, "gpu").map(<[u8]>::to_vec).ok_or(format!("{path}: no gpu section"))?;
+        let n = gpu.len() / SPLAT_BYTES as usize;
+        let deg = meta["shDegree"].as_u64().unwrap_or(0) as u8;
+        let sh = crate::splatio::section(&meta, &body, "sh").map_or_else(ShGpu::default, |b| ShGpu::from_u8(deg, n, b));
+        return Ok(match crate::splatlod::nodes_of(&meta["lod"]) {
+            Some(nodes) if !nodes.is_empty() => SplatData { packed: gpu, sh, nodes, leaf: crate::splatio::leaf_splat(&meta) },
+            _ => SplatData::flat(gpu, sh),
+        });
+    }
+    let s = read(path)?;
+    Ok(SplatData::flat(pack(&s), ShGpu::of(&s)))
+}
+
 /// G3-1: a cache's splats at tree depth `level` (splatlod::level; None = the leaves, the capture itself) with their SH.
 pub fn cache_level(path: &str, level: Option<usize>) -> Result<(Vec<u8>, ShGpu), String> {
     let Some(k) = level else { return read_packed_sh(path) };
@@ -341,6 +374,14 @@ struct U { view: mat4x4<f32>, proj: mat4x4<f32>, model: mat4x4<f32>, vp: vec4<f3
 @group(0) @binding(4) var<storage, read_write> vals: array<u32>;
 @group(0) @binding(5) var<storage, read_write> args: array<atomic<u32>>;
 @group(0) @binding(6) var<storage, read> shc: array<u32>;
+// G3-2: the CUT — this camera's nodes as segments (x: the first splat in the tree's buffer, y: where the segment starts
+// among this frame's splats), `shi.w` of them; splat i of the frame is found by a binary search on y.
+@group(0) @binding(7) var<storage, read> segs: array<vec2<u32>>;
+fn splat_of(i: u32) -> u32 {
+  var lo = 0u; var hi = max(u.shi.w, 1u);
+  while (hi - lo > 1u) { let m = (lo + hi) / 2u; if (segs[m].y <= i) { lo = m; } else { hi = m; } }
+  return segs[lo].x + (i - segs[lo].y);
+}
 
 // G2-4: VIEW-DEPENDENT COLOUR — the capture's SH bands 1..3 (the cache's u8: (x · 128) + 128, [coefficient][rgb], a
 // splat's padded to whole words), evaluated toward the eye in the 3DGS basis (splatio.rs sh_basis: its constants and
@@ -370,10 +411,13 @@ fn sh_colour(i: u32, pos: vec3<f32>) -> vec3<f32> {
 fn cs_project(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(num_workgroups) nwg: vec3<u32>) {
   let i = gid.x + gid.y * nwg.x * 256u;
   if (i == 0u) { atomicStore(&args[0], 4u); }
-  if (i >= u.misc.x) { return; }
+  // G3-2: every slot of the sort is written (culled past this cut's count: the sort runs over its whole capacity).
+  if (i >= arrayLength(&keys)) { return; }
   vals[i] = i;
   keys[i] = 0xffffffffu;
-  let s = splats[i];
+  if (i >= u.misc.x) { return; }
+  let gi = splat_of(i);
+  let s = splats[gi];
   if (s.p.w < 1.0 / 255.0) { return; }
   // G1-3: the model's CROP box (its own coordinates; w = 1 when on) — floaters and sky outside it are culled here, so
   // they cost no sort and no fill.
@@ -423,7 +467,7 @@ fn cs_project(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(num_workgr
   var col = s.col;
   if (u.shi.x > 0u && u.shi.z == 1u && !off) {
     let k4 = unpack4x8unorm(s.col);
-    col = pack4x8unorm(vec4<f32>(clamp(k4.rgb + sh_colour(i, s.p.xyz), vec3<f32>(0.0), vec3<f32>(1.0)), k4.a));
+    col = pack4x8unorm(vec4<f32>(clamp(k4.rgb + sh_colour(gi, s.p.xyz), vec3<f32>(0.0), vec3<f32>(1.0)), k4.a));
   }
   proj[i] = Proj(vec4<f32>(ndc, k), vec4<f32>(v1 * r1, vec2<f32>(-v1.y, v1.x) * r2), col, bitcast<u32>(z - u.cmin.w), 0u, 0u);
   // FAR first: the key falls as the depth grows (culled = all ones, last).
@@ -840,7 +884,23 @@ pub const LAYER_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 
 /// What one frame of splats costs to prepare: the per-view state (projected splats, keys, the sort's scratch).
 pub struct SplatGpu {
+    /// The sort's capacity: the most splats one cut may hold (min(tree, budget)) — proj / keys / vals are this long.
     pub n: u32,
+    /// G3-2: the splats in the whole tree, and the capture's own (its leaves).
+    pub total: u32,
+    pub leaves: u32,
+    /// G3-2: the LOD tree; the budget (splats) this model's cut may use — set per frame by the caller, at most `n`; the
+    /// cut's pixel threshold; `lod` false: always the leaves (ARTLUX_VIEW3D_SPLAT_LOD=0, the before / after).
+    nodes: Vec<crate::splatlod::Node>,
+    pub budget: std::cell::Cell<usize>,
+    tau: f32,
+    pub lod: bool,
+    /// G3-2: each camera slot's cut — its segments staged (copied in by `use_camera`, as the camera is), its splat count,
+    /// segment count and node list (a flat pane's kept order is keyed by it).
+    segbuf: wgpu::Buffer,
+    segstage: wgpu::Buffer,
+    seg_stride: u64,
+    slot_cut: std::cell::RefCell<Vec<(u32, u32, Vec<u32>)>>,
     /// G2-1: blend in DISPLAY space (sRGB values, as the capture's trainer did) — the caller's target is then a splat layer
     /// laid over the frame by `LAYER_WGSL`; false: linear light straight into the HDR target (G0's way, the bench's default).
     pub display: std::cell::Cell<bool>,
@@ -893,6 +953,14 @@ fn model_eye(view: &[f32; 16], model: &[f32; 16]) -> [f32; 3] {
         [m(1, 0) * m(2, 1) - m(1, 1) * m(2, 0), m(0, 1) * m(2, 0) - m(0, 0) * m(2, 1), m(0, 0) * m(1, 1) - m(0, 1) * m(1, 0)]];
     [0, 1, 2].map(|r| ((inv[r][0] * p[0] + inv[r][1] * p[1] + inv[r][2] * p[2]) / det) as f32)
 }
+/// G3-2: `ARTLUX_VIEW3D_SPLAT_LOD=0` — no cut, the leaves always (the before / after; the test's proof that the cut is
+/// what changed). `_BUDGET`: the most splats drawn per view (all scans together); `_TAU`: the pixels a merged voxel may
+/// look before the cut refines it.
+fn lod_on() -> bool { !std::env::var("ARTLUX_VIEW3D_SPLAT_LOD").is_ok_and(|v| v == "0") }
+pub fn budget_env() -> usize { std::env::var("ARTLUX_VIEW3D_SPLAT_BUDGET").ok().and_then(|v| v.parse().ok()).unwrap_or(DEFAULT_BUDGET).max(crate::splatlod::PAGE) }
+fn tau_env() -> f32 { std::env::var("ARTLUX_VIEW3D_SPLAT_TAU").ok().and_then(|v| v.parse().ok()).unwrap_or(1.0) }
+/// The default splat budget (G3-4 makes it a Rendering setting).
+pub const DEFAULT_BUDGET: usize = 4_000_000;
 /// `ARTLUX_VIEW3D_SPLAT_SH=0`: the base colour only (the before / after, and the test's proof that it measures SH).
 fn sh_on() -> bool { !std::env::var("ARTLUX_VIEW3D_SPLAT_SH").is_ok_and(|v| v == "0") }
 
@@ -904,14 +972,24 @@ impl SplatGpu {
     /// The largest scene one buffer binding holds on this device.
     pub fn max_splats(d: &wgpu::Device) -> u64 { d.limits().max_storage_buffer_binding_size as u64 / SPLAT_BYTES.max(PROJ_BYTES) }
 
-    pub fn new(d: &wgpu::Device, q: &wgpu::Queue, packed: &[u8], sh: &ShGpu, keybits: KeyBits) -> SplatGpu {
-        let n = (packed.len() as u64 / SPLAT_BYTES) as u32;
+    /// `budget`: the most splats a cut may hold (the sort's capacity; G3-2). A tree's every level is uploaded.
+    pub fn new(d: &wgpu::Device, q: &wgpu::Queue, data: &SplatData, keybits: KeyBits, budget: usize) -> SplatGpu {
+        let (packed, sh) = (&data.packed[..], &data.sh);
+        let total = (packed.len() as u64 / SPLAT_BYTES) as u32;
+        let leaves = total - data.leaf.min(total as usize) as u32;
+        let lod = data.nodes.len() > 1 && lod_on();
+        // Without the cut the leaves are drawn whole: the capacity is theirs.
+        let n = if lod { (total as usize).min(budget.max(crate::splatlod::PAGE)) as u32 } else { leaves };
         let mk = |label: &'static str, size: u64, usage: wgpu::BufferUsages| d.create_buffer(&wgpu::BufferDescriptor { label: Some(label), size: size.max(16), usage, mapped_at_creation: false });
         let st = wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::COPY_SRC;
-        let splats = mk("splats", n as u64 * SPLAT_BYTES, st);
+        let splats = mk("splats", total as u64 * SPLAT_BYTES, st);
         q.write_buffer(&splats, 0, packed);
+        // G3-2: the cut's segments, at most one per node.
+        let seg_stride = (data.nodes.len().max(1) as u64 * 8).next_multiple_of(256);
+        let segbuf = mk("splat cut", seg_stride, wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST);
+        let segstage = mk("splat cuts", seg_stride * LAYER_PANES as u64, wgpu::BufferUsages::COPY_SRC | wgpu::BufferUsages::COPY_DST);
         // G2-4: the SH (a stub when the scene has none — the binding is always there).
-        let sh_ok = sh.words > 0 && sh.bytes.len() as u64 >= n as u64 * sh.words as u64 * 4;
+        let sh_ok = sh.words > 0 && sh.bytes.len() as u64 >= total as u64 * sh.words as u64 * 4;
         let shbuf = mk("splat sh", if sh_ok { sh.bytes.len() as u64 } else { 16 }, st);
         if sh_ok { q.write_buffer(&shbuf, 0, &sh.bytes); }
         let proj = mk("splat proj", n as u64 * PROJ_BYTES, st);
@@ -934,7 +1012,7 @@ impl SplatGpu {
         let cs = wgpu::ShaderStages::COMPUTE;
         let uni = |binding: u32, dynamic: bool, vis: wgpu::ShaderStages| wgpu::BindGroupLayoutEntry { binding, visibility: vis, ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Uniform, has_dynamic_offset: dynamic, min_binding_size: None }, count: None };
         let proj_layout = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some("splat project"), entries: &[
-            uni(0, false, cs), storage(1, true, cs), storage(2, false, cs), storage(3, false, cs), storage(4, false, cs), storage(5, false, cs), storage(6, true, cs)] });
+            uni(0, false, cs), storage(1, true, cs), storage(2, false, cs), storage(3, false, cs), storage(4, false, cs), storage(5, false, cs), storage(6, true, cs), storage(7, true, cs)] });
         let proj_module = d.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("splat project"), source: wgpu::ShaderSource::Wgsl(PROJECT_WGSL.into()) });
         let proj_pl = d.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: None, bind_group_layouts: &[Some(&proj_layout)], immediate_size: 0 });
         let proj_pipe = d.create_compute_pipeline(&wgpu::ComputePipelineDescriptor { label: Some("splat project"), layout: Some(&proj_pl), module: &proj_module, entry_point: Some("cs_project"), compilation_options: Default::default(), cache: None });
@@ -942,7 +1020,7 @@ impl SplatGpu {
             wgpu::BindGroupEntry { binding: 0, resource: ubuf.as_entire_binding() }, wgpu::BindGroupEntry { binding: 1, resource: splats.as_entire_binding() },
             wgpu::BindGroupEntry { binding: 2, resource: proj.as_entire_binding() }, wgpu::BindGroupEntry { binding: 3, resource: keys_a.as_entire_binding() },
             wgpu::BindGroupEntry { binding: 4, resource: vals_a.as_entire_binding() }, wgpu::BindGroupEntry { binding: 5, resource: args.as_entire_binding() },
-            wgpu::BindGroupEntry { binding: 6, resource: shbuf.as_entire_binding() }] });
+            wgpu::BindGroupEntry { binding: 6, resource: shbuf.as_entire_binding() }, wgpu::BindGroupEntry { binding: 7, resource: segbuf.as_entire_binding() }] });
 
         let sort_layout = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some("splat sort"), entries: &[
             uni(0, true, cs), storage(1, true, cs), storage(2, true, cs), storage(3, false, cs), storage(4, false, cs), storage(5, false, cs), storage(6, false, cs)] });
@@ -967,7 +1045,12 @@ impl SplatGpu {
         let draw_bind = d.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("splat draw"), layout: &draw_layout, entries: &[
             wgpu::BindGroupEntry { binding: 0, resource: ubuf.as_entire_binding() }, wgpu::BindGroupEntry { binding: 1, resource: proj.as_entire_binding() },
             wgpu::BindGroupEntry { binding: 2, resource: vals_a.as_entire_binding() }] });
-        SplatGpu { n, display: std::cell::Cell::new(false), keybits, sh_degree: if sh_ok { sh.degree.min(3) } else { 0 }, sh_words: if sh_ok { sh.words } else { 0 }, ubuf, ustage, kept: std::cell::RefCell::new((0..LAYER_PANES).map(|_| None).collect()), proj_buf: proj, sort_u, args, keys_a, vals_a, keys_b, vals_b, nblocks, proj_pipe, proj_bind, sort_pipes, sort_binds, draw_layout, draw_bind, draw_module, draw_pl }
+        let leaf_nodes: Vec<u32> = (0..data.nodes.len() as u32).filter(|&i| data.nodes[i as usize].children.is_empty()).collect();
+        let sg = SplatGpu { n, total, leaves, nodes: data.nodes.clone(), budget: std::cell::Cell::new(n as usize), tau: tau_env(), lod, segbuf, segstage, seg_stride,
+            slot_cut: std::cell::RefCell::new(vec![(0, 0, Vec::new()); LAYER_PANES]), display: std::cell::Cell::new(false), keybits, sh_degree: if sh_ok { sh.degree.min(3) } else { 0 }, sh_words: if sh_ok { sh.words } else { 0 }, ubuf, ustage, kept: std::cell::RefCell::new((0..LAYER_PANES).map(|_| None).collect()), proj_buf: proj, sort_u, args, keys_a, vals_a, keys_b, vals_b, nblocks, proj_pipe, proj_bind, sort_pipes, sort_binds, draw_layout, draw_bind, draw_module, draw_pl };
+        // Until a camera cuts it: the leaves, whole (the bench, and the first frame).
+        sg.write_cut(q, None, &leaf_nodes);
+        sg
     }
 
     /// A draw pipeline for a target format (premultiplied over, no depth write; `depth` tests against the meshes').
@@ -989,27 +1072,62 @@ impl SplatGpu {
 
     /// This frame's camera: `view` and `proj` column-major (proj: depth 0–1), the model's matrix, the target `w` × `h`.
     pub fn set_camera(&self, q: &wgpu::Queue, view: &[f32; 16], proj: &[f32; 16], model: &[f32; 16], crop: Option<([f32; 3], [f32; 3])>, w: u32, h: u32) {
-        q.write_buffer(&self.ubuf, 0, &self.camera_bytes(view, proj, model, crop, w, h, 0.0));
+        self.cut_for(q, None, view, proj, model, crop, w, h);
+        q.write_buffer(&self.ubuf, 0, &self.camera_bytes(view, proj, model, crop, w, h, 0.0, 0));
     }
+    /// G3-2: this camera's cut (splatlod::cut) written to slot `slot` (None: straight to the bound table, for `set_camera`).
+    #[allow(clippy::too_many_arguments)]
+    fn cut_for(&self, q: &wgpu::Queue, slot: Option<usize>, view: &[f32; 16], proj: &[f32; 16], model: &[f32; 16], crop: Option<([f32; 3], [f32; 3])>, w: u32, h: u32) {
+        if !self.lod { return; }
+        let v = crate::splatlod::CutView { view, proj, model, crop, w, h, eye: model_eye(view, model) };
+        let cut = crate::splatlod::cut(&self.nodes, &v, self.budget.get().min(self.n as usize), self.tau);
+        self.write_cut(q, slot, &cut);
+    }
+    /// The nodes `cut` as segments (by start; runs of nodes stored back to back are one segment) into slot `slot`.
+    fn write_cut(&self, q: &wgpu::Queue, slot: Option<usize>, cut: &[u32]) {
+        let mut ns: Vec<u32> = cut.to_vec();
+        ns.sort_unstable_by_key(|&i| self.nodes[i as usize].start);
+        let mut segs: Vec<[u32; 2]> = Vec::with_capacity(ns.len());
+        let mut count = 0u32;
+        for &i in &ns {
+            let nd = &self.nodes[i as usize];
+            if nd.count == 0 { continue; }
+            match segs.last() { Some(&[st, off]) if st + (count - off) == nd.start => {}, _ => segs.push([nd.start, count]) }
+            count += nd.count;
+        }
+        let count = count.min(self.n);
+        let bytes: Vec<u8> = segs.iter().flat_map(|s| s.iter().flat_map(|v| v.to_le_bytes())).collect();
+        let k = slot.unwrap_or(0).min(LAYER_PANES - 1);
+        match slot { Some(k) => { if !bytes.is_empty() { q.write_buffer(&self.segstage, self.seg_stride * k as u64, &bytes); } }, None => { if !bytes.is_empty() { q.write_buffer(&self.segbuf, 0, &bytes); } } }
+        self.slot_cut.borrow_mut()[k] = (count, segs.len() as u32, ns);
+    }
+    /// G3-2: the splats slot `slot`'s cut holds (what the projection walks) — the stats' `splat.cut`.
+    pub fn cut_count(&self, slot: usize) -> u32 { self.slot_cut.borrow()[slot.min(LAYER_PANES - 1)].0 }
     /// G2-3: pane `slot`'s camera (as `set_camera`), made current in the encoder by `use_camera(slot)`. `zoff`: subtracted
     /// from the view depth the layer keeps (a flat pane's eye is STANDOFF back) — `SplatLayer::set_panes` adds it back.
     pub fn set_camera_slot(&self, q: &wgpu::Queue, slot: usize, view: &[f32; 16], proj: &[f32; 16], model: &[f32; 16], crop: Option<([f32; 3], [f32; 3])>, w: u32, h: u32, zoff: f32) {
-        q.write_buffer(&self.ustage, CAM_STRIDE * slot.min(LAYER_PANES - 1) as u64, &self.camera_bytes(view, proj, model, crop, w, h, zoff));
+        let k = slot.min(LAYER_PANES - 1);
+        self.cut_for(q, Some(k), view, proj, model, crop, w, h);
+        q.write_buffer(&self.ustage, CAM_STRIDE * k as u64, &self.camera_bytes(view, proj, model, crop, w, h, zoff, k));
     }
     pub fn use_camera(&self, enc: &mut wgpu::CommandEncoder, slot: usize) {
-        enc.copy_buffer_to_buffer(&self.ustage, CAM_STRIDE * slot.min(LAYER_PANES - 1) as u64, &self.ubuf, 0, CAM_BYTES);
+        let k = slot.min(LAYER_PANES - 1);
+        enc.copy_buffer_to_buffer(&self.ustage, CAM_STRIDE * k as u64, &self.ubuf, 0, CAM_BYTES);
+        // G3-2: and its cut (a slot without a camera's cut yet holds the leaves the constructor wrote to slot 0's table).
+        if self.lod { enc.copy_buffer_to_buffer(&self.segstage, self.seg_stride * k as u64, &self.segbuf, 0, self.seg_stride); }
     }
     #[allow(clippy::too_many_arguments)]
-    fn camera_bytes(&self, view: &[f32; 16], proj: &[f32; 16], model: &[f32; 16], crop: Option<([f32; 3], [f32; 3])>, w: u32, h: u32, zoff: f32) -> Vec<u8> {
+    fn camera_bytes(&self, view: &[f32; 16], proj: &[f32; 16], model: &[f32; 16], crop: Option<([f32; 3], [f32; 3])>, w: u32, h: u32, zoff: f32, slot: usize) -> Vec<u8> {
+        let (count, nseg) = { let c = self.slot_cut.borrow(); let k = if self.lod { slot } else { 0 }; (c[k].0, c[k].1) };
         let mut b = Vec::with_capacity(CAM_BYTES as usize);
         for v in view.iter().chain(proj.iter()).chain(model.iter()) { b.extend_from_slice(&v.to_le_bytes()); }
         for v in [w as f32, h as f32, proj[0] * w as f32 * 0.5, proj[5] * h as f32 * 0.5] { b.extend_from_slice(&v.to_le_bytes()); }
-        for v in [self.n, (self.keybits == KeyBits::Sixteen) as u32, self.display.get() as u32, std::env::var("ARTLUX_SPLAT_FLAT3").is_ok_and(|v| v == "1") as u32] { b.extend_from_slice(&v.to_le_bytes()); }
+        for v in [count, (self.keybits == KeyBits::Sixteen) as u32, self.display.get() as u32, std::env::var("ARTLUX_SPLAT_FLAT3").is_ok_and(|v| v == "1") as u32] { b.extend_from_slice(&v.to_le_bytes()); }
         let (lo, hi, on) = crop.map_or(([0.0; 3], [0.0; 3], 0.0), |(a, c)| (a, c, 1.0));
         for v in [lo[0], lo[1], lo[2], zoff, hi[0], hi[1], hi[2], on] { b.extend_from_slice(&f32::to_le_bytes(v)); }
         let e = model_eye(view, model);
         for v in [e[0], e[1], e[2], 0.0] { b.extend_from_slice(&f32::to_le_bytes(v)); }
-        for v in [self.sh_degree, self.sh_words, sh_on() as u32, 0] { b.extend_from_slice(&v.to_le_bytes()); }
+        for v in [self.sh_degree, self.sh_words, sh_on() as u32, nseg] { b.extend_from_slice(&v.to_le_bytes()); }
         b.resize(CAM_BYTES as usize, 0);
         b
     }
@@ -1062,10 +1180,12 @@ impl SplatGpu {
                 wgpu::BindGroupEntry { binding: 2, resource: buf.as_entire_binding() }] });
             (buf, bind, Vec::new())
         });
+        // G3-2: the order holds for one CUT too — a zoom that changes the cut re-sorts.
+        let fp: Vec<f32> = fp.iter().copied().chain(self.slot_cut.borrow()[slot.min(LAYER_PANES - 1)].2.iter().map(|&i| i as f32)).collect();
         if e.2 != fp {
             self.sort(enc);
             enc.copy_buffer_to_buffer(&self.vals_a, 0, &e.0, 0, self.n as u64 * 4);
-            e.2 = fp.to_vec();
+            e.2 = fp;
         }
     }
     /// G2-3: draw pane `slot` as `prepare_slot` left it.
@@ -1136,6 +1256,9 @@ pub fn bench_cli(args: &[String]) -> std::process::ExitCode {
     let t0 = std::time::Instant::now();
     // G3-1: a CACHE is drawn as it is — `--level k` its tree cut at depth k (splatlod::level), the leaves without it.
     let mut cached: Option<(Vec<u8>, ShGpu)> = None;
+    // G3-2: `--lod` draws a cache's whole tree through the CUT (`--budget N`, `--tau px`), the camera's own each frame.
+    let lod = args.iter().any(|a| a == "--lod");
+    let mut tree: Option<SplatData> = None;
     let mut s = if let Some(n) = src.strip_prefix("synth:") { synth(n.parse().unwrap_or(1_000_000)) } else if src.to_ascii_lowercase().ends_with(".alsplat") {
         match cache_level(&src, opt("--level").and_then(|v| v.parse().ok())) {
             // (The orbit is centred on the LEAVES' positions whatever level is drawn, so levels compare frame for frame.)
@@ -1161,11 +1284,15 @@ pub fn bench_cli(args: &[String]) -> std::process::ExitCode {
     };
     if let Some((r, hh)) = opt("--orbit").and_then(|o| o.split_once(',').and_then(|(a, b)| Some((a.parse().ok()?, b.parse().ok()?)))) { radius = r; height = hh; }
     let t1 = std::time::Instant::now();
-    let (packed, sh) = cached.unwrap_or_else(|| (pack(&s), ShGpu::of(&s)));
+    if lod && src.to_ascii_lowercase().ends_with(".alsplat") { tree = read_tree(&src).ok(); }
+    let mut data = tree.unwrap_or_else(|| { let (packed, sh) = cached.unwrap_or_else(|| (pack(&s), ShGpu::of(&s))); SplatData::flat(packed, sh) });
     // G2-4: the capture's SH too (--no-sh: the base colour only — the cost of the bands, before / after).
-    let sh = if args.iter().any(|a| a == "--no-sh") { ShGpu::default() } else { sh };
-    let sg = SplatGpu::new(d, &gpu.queue, &packed, &sh, keybits);
-    drop(packed); drop(sh);
+    if args.iter().any(|a| a == "--no-sh") { data.sh = ShGpu::default(); }
+    let budget = opt("--budget").and_then(|v| v.parse().ok()).unwrap_or_else(budget_env);
+    if let Some(t) = opt("--tau") { std::env::set_var("ARTLUX_VIEW3D_SPLAT_TAU", t); }
+    let sg = SplatGpu::new(d, &gpu.queue, &data, keybits, budget);
+    let tree_total = data.total();
+    drop(data);
     let upload_ms = t1.elapsed().as_secs_f64() * 1e3;
     let fmt = wgpu::TextureFormat::Rgba16Float;
     let target = d.create_texture(&wgpu::TextureDescriptor { label: Some("splat bench"), size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 }, mip_level_count: 1, sample_count: 1,
@@ -1183,6 +1310,7 @@ pub fn bench_cli(args: &[String]) -> std::process::ExitCode {
     let proj = perspective(50f32.to_radians(), w as f32 / h as f32, 0.05, 500.0);
     let cam = |k: usize| { let a = k as f32 / frames.max(1) as f32 * std::f32::consts::TAU; look_at([centre[0] + radius * a.cos(), height, centre[2] + radius * a.sin()], [centre[0], centre[1].min(height), centre[2]]) };
     let (mut tp, mut ts, mut td, mut tt, mut vis) = (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    let mut cut_n: Vec<f64> = Vec::new();
     let mut sort_ok = None;
     for k in 0..frames + 10 {
         sg.set_camera(&gpu.queue, &cam(k), &proj, &IDENT16, None, w, h);
@@ -1212,9 +1340,10 @@ pub fn bench_cli(args: &[String]) -> std::process::ExitCode {
                 tp.push(ms(t[0], t[1])); ts.push(ms(t[1], t[2])); td.push(ms(t[2], t[3])); tt.push(ms(t[0], t[3]));
             }
         }
-        if k >= 10 { vis.push(visible as f64); }
+        if k >= 10 { vis.push(visible as f64); cut_n.push(sg.cut_count(0) as f64); }
     }
     let vis_avg = vis.iter().sum::<f64>() / vis.len().max(1) as f64;
+    if sg.lod { println!("LOD: {} splats in the tree, {} leaves, budget {}, cut avg {:.0}", tree_total, sg.leaves, sg.n, cut_n.iter().sum::<f64>() / cut_n.len().max(1) as f64); }
     println!("splats {} ({}) read {:.0} ms, pack+upload {:.0} ms, {} × {}, keys {:?}, adapter {}", sg.n, src, read_ms, upload_ms, w, h, keybits, gpu.info.name);
     println!("visible avg {:.0} ({:.0} %)", vis_avg, 100.0 * vis_avg / sg.n.max(1) as f64);
     match &sort_ok { Some(Ok(m)) => println!("sort check OK ({m})"), Some(Err(e)) => println!("sort check FAILED: {e}"), None => {} }

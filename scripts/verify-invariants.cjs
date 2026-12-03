@@ -10383,13 +10383,13 @@ check(
     const V = read('engine/artlux-engine/src/view3d.rs');
     const IO = read('engine/artlux-engine/src/splatio.rs');
     if (!/@group\(0\) @binding\(6\) var<storage, read> shc: array<u32>;/.test(S) || !/storage\(6, true, cs\)/.test(S)) problems.push('the projection no longer binds the SH');
-    if (!/col = pack4x8unorm\(vec4<f32>\(clamp\(k4\.rgb \+ sh_colour\(i, s\.p\.xyz\), vec3<f32>\(0\.0\), vec3<f32>\(1\.0\)\), k4\.a\)\);/.test(S)) problems.push('the projected colour no longer adds the SH bands (clamped)');
+    if (!/col = pack4x8unorm\(vec4<f32>\(clamp\(k4\.rgb \+ sh_colour\(gi, s\.p\.xyz\), vec3<f32>\(0\.0\), vec3<f32>\(1\.0\)\), k4\.a\)\);/.test(S)) problems.push('the projected colour no longer adds the SH bands (clamped)');
     if (!/let d = normalize\(pos - u\.eye\.xyz\);/.test(S) || !/let e = model_eye\(view, model\);/.test(S)) problems.push('the SH is no longer evaluated toward the eye in the scan’s own coordinates');
     // The WGSL basis is splatio.rs's: the same constants, in the same order.
     for (const c of ['0.48860251', '1.09254843', '0.31539157', '0.54627422', '0.59004359', '2.89061144', '0.45704580', '0.37317633', '1.44530572'])
       if (!S.includes(c)) problems.push(`the SH basis constant ${c} is gone from PROJECT_WGSL`);
     if (!/let c1 = 0\.488_602_511_902_919_9;/.test(IO)) problems.push('splatio.rs sh_basis changed — PROJECT_WGSL’s basis must change with it');
-    if (!/crate::splat::read_packed_sh\(&p\)/.test(V) || !/SplatGpu::new\(d, &gpu\.queue, &f\.0, &sh,/.test(V)) problems.push('the 3D view no longer hands a scan’s SH to the GPU');
+    if (!/crate::splat::read_tree\(&p\)/.test(V) || !/SplatGpu::new\(d, &gpu\.queue, &f\.0, crate::splat::keybits_env\(\)/.test(V) || !/let sh_ok = sh\.words > 0 && sh\.bytes\.len\(\) as u64 >= total as u64 \* sh\.words as u64 \* 4;/.test(S)) problems.push('the 3D view no longer hands a scan’s SH to the GPU');
     if (/s\.flip_x180\(\)/.test(S.slice(0, S.indexOf('#[cfg(test)]')))) problems.push('a flip in splat.rs no longer turns the SH (use transform)');
     return problems.length ? problems.join('; ') : null;
   },
@@ -10416,10 +10416,39 @@ check(
     const leafReads = (S.match(/crate::splatio::leaf_splat\(&meta\)/g) || []).length;
     if (leafReads < 2) problems.push(`the cache readers no longer start at the leaves (${leafReads} of 2 use leaf_splat)`);
     if (!/let shd = crate::splatio::sh_dim\(deg\) \* 3;[\s\S]{0,200}b\.get\(leaf \* shd\.\.\)/.test(S)) problems.push('read_packed_sh no longer starts the SH at the leaves (each splat would get another’s colour)');
-    if (!/pub const PAGE: usize = 65_536;/.test(L)) problems.push('the tree’s page is no longer 65 536 splats');
+    if (!/pub const PAGE: usize = 16_384;/.test(L)) problems.push('the tree’s node is no longer 16 384 splats (G3-2: 64k nodes spent most of a budget off screen)');
     if (!/let target = PAGE\.min\(all\.len\(\)\.div_ceil\(4\)\)\.max\(1\);/.test(L)) problems.push('an inner node is no longer ≤ a page and ≥ 4× fewer than its children');
     if (!/q\.pop_front\(\)/.test(L) || !/let all: Vec<&Built> = inner\.iter\(\)\.chain\(leaves\.iter\(\)\)/.test(L)) problems.push('the tree is no longer stored root first (inner nodes breadth-first, then the leaves)');
     if (!/const CACHE_VERSION = 'alsplat2';/.test(M)) problems.push('main’s CACHE_VERSION is not alsplat2 — old caches (no tree) would be kept');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
+  'a scan is drawn through a LOD cut — every part once, the detail where it shows, within the budget (G3-2)',
+  'G3-2 (plans/engine-g-gaussian-splats.md): the 3D view uploads a scan’s whole tree and, per camera, CUTS it ' +
+  '(splatlod::cut): from the root, the node whose merged voxel looks biggest on screen is replaced by ALL its children ' +
+  'until every node looks under ~1 px or the budget is reached; off-screen and cropped-away nodes are not refined. The ' +
+  'projection walks the cut’s SEGMENTS (binding 7, a binary search), not 0..n, and reads each splat’s SH by its index ' +
+  'in the TREE (gi) — by the frame index it would colour a splat with another’s bands. Every sort slot is written (the ' +
+  'sort runs over its whole capacity: a stale key from a bigger cut would draw a splat twice). Each camera slot stages ' +
+  'its own cut, copied in with its camera (a queue write would give every pane the last pane’s cut), and a flat pane’s ' +
+  'kept order is keyed by its cut. test:engine-splats lodfull / lodcoarse; cargo test splatlod (the cut covers the ' +
+  'capture once, keeps the budget, refines ahead before behind).',
+  () => {
+    const problems = [];
+    const S = read('engine/artlux-engine/src/splat.rs');
+    const L = read('engine/artlux-engine/src/splatlod.rs');
+    const V = read('engine/artlux-engine/src/view3d.rs');
+    if (!/@group\(0\) @binding\(7\) var<storage, read> segs: array<vec2<u32>>;/.test(S) || !/storage\(7, true, cs\)/.test(S)) problems.push('the projection no longer binds the cut’s segments');
+    if (!/let gi = splat_of\(i\);\s*let s = splats\[gi\];/.test(S)) problems.push('the projection no longer reads its splat through the cut');
+    if (!/if \(i >= arrayLength\(&keys\)\) \{ return; \}\s*vals\[i\] = i;\s*keys\[i\] = 0xffffffffu;\s*if \(i >= u\.misc\.x\) \{ return; \}/.test(S)) problems.push('slots past the cut are no longer written culled (stale keys would draw splats twice)');
+    if (!/for &c in &n\.children \{ chosen\[c as usize\] = true;/.test(L) || !/chosen\[i as usize\] = false;/.test(L)) problems.push('the cut no longer replaces a node by ALL its children (parts of the scan would be lost or drawn twice)');
+    if (!/if total - n\.count as usize \+ more > budget \{ continue; \}/.test(L)) problems.push('the cut no longer keeps to its budget');
+    if (!/if self\.lod \{ enc\.copy_buffer_to_buffer\(&self\.segstage, self\.seg_stride \* k as u64, &self\.segbuf, 0, self\.seg_stride\); \}/.test(S)) problems.push('a pane’s cut is no longer copied in with its camera');
+    if (!/self\.slot_cut\.borrow\(\)\[slot\.min\(LAYER_PANES - 1\)\]\.2\.iter\(\)/.test(S)) problems.push('a flat pane’s kept order is no longer keyed by its cut');
+    if (!/crate::splat::read_tree\(&p\)/.test(V) || !/pick_splat\(f\.0\.leaves\(\),/.test(V)) problems.push('the 3D view no longer loads the whole tree (or picks on more than the leaves)');
+    if (!/v\.1\.budget\.set\(/.test(V)) problems.push('the scans in a view no longer share its budget');
     return problems.length ? problems.join('; ') : null;
   },
 );

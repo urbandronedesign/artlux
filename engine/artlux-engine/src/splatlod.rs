@@ -6,8 +6,9 @@
 //! disk, so a scan's size is no longer bounded by the GPU (G0: one binding holds ~22M) nor its open time by its file.
 //!
 //! The tree (built here, once, at `--splat-build`):
-//! - **Leaves = the capture's own splats**, untouched, in spatially coherent groups of at most a PAGE (65 536 — the
-//!   streaming unit: one node is one page of the GPU pool). The groups come from median cuts on the longest axis of the
+//! - **Leaves = the capture's own splats**, untouched, in spatially coherent groups of at most a PAGE (16 384 — the
+//!   streaming unit: one node is one page of the GPU pool; G3-2 measured 64k-splat nodes spending most of a budget off
+//!   screen: refining a half-seen node brings in all its children). The groups come from median cuts on the longest axis of the
 //!   centres' bounds: a node is cut in two, then each half again, three times (8 parts) — a part is cut only while it
 //!   holds more than a page, so a leaf holds between half a page and a page.
 //! - **Inner nodes = their children merged**: at most a page, and at least 4× fewer than the children hold together (so
@@ -26,7 +27,7 @@
 use crate::splat::{covariance, Splats, SPLAT_BYTES};
 
 /// Splats per node at most — the streaming unit (G3-3's pool pages).
-pub const PAGE: usize = 65_536;
+pub const PAGE: usize = 16_384;
 
 /// One node as stored: its splats `start .. start + count` (in the cache's gpu / sh sections, in splats), its children
 /// (node indices), the bounds of every centre below it, and its voxel size in metres (0 for a leaf: the capture itself).
@@ -267,6 +268,69 @@ pub fn level(nodes: &[Node], k: usize) -> Vec<u32> {
     out
 }
 
+// ── the cut (G3-2) ──────────────────────────────────────────────────────────────────────────────────────────────────
+
+/// What a cut is made for: one camera (column-major view and projection, depth 0–1, as the splats are projected), the
+/// model's matrix, its crop (its own coordinates), the target in pixels.
+pub struct CutView<'a> { pub view: &'a [f32; 16], pub proj: &'a [f32; 16], pub model: &'a [f32; 16], pub crop: Option<([f32; 3], [f32; 3])>, pub w: u32, pub h: u32, pub eye: [f32; 3] }
+
+fn mul4(a: &[f32; 16], b: &[f32; 16]) -> [f32; 16] { let mut r = [0.0; 16]; for c in 0..4 { for rr in 0..4 { r[c * 4 + rr] = (0..4).map(|k| a[k * 4 + rr] * b[c * 4 + k]).sum(); } } r }
+
+/// How big node `n`'s voxel looks, in pixels — 0 for a leaf (nothing finer to show), for a node wholly off screen or
+/// wholly outside the crop (refining what is not seen spends the budget for nothing; the parent stays, so turning
+/// toward it shows the coarse level for one frame, then the cut refines it). `eye` = the camera in the model's own
+/// coordinates (splat.rs model_eye); `k` = metres per model unit; `mvp` = proj · view · model.
+fn error_px(n: &Node, v: &CutView, mvp: &[f32; 16], k: f32) -> f32 {
+    if n.children.is_empty() || n.size <= 0.0 { return 0.0; }
+    if let Some((lo, hi)) = v.crop { if (0..3).any(|a| n.hi[a] < lo[a] || n.lo[a] > hi[a]) { return 0.0; } }
+    // Off screen: all eight corners beyond one clip plane (x, y within ±w; in front of the near plane; before the far).
+    let mut out = [true; 6];
+    for c in 0..8 {
+        let p = [if c & 1 == 0 { n.lo[0] } else { n.hi[0] }, if c & 2 == 0 { n.lo[1] } else { n.hi[1] }, if c & 4 == 0 { n.lo[2] } else { n.hi[2] }];
+        let cl = [0, 1, 2, 3].map(|r| mvp[r] * p[0] + mvp[4 + r] * p[1] + mvp[8 + r] * p[2] + mvp[12 + r]);
+        let t = [cl[0] < -cl[3], cl[0] > cl[3], cl[1] < -cl[3], cl[1] > cl[3], cl[2] < 0.0, cl[2] > cl[3]];
+        for i in 0..6 { out[i] &= t[i]; }
+    }
+    if out.iter().any(|&o| o) { return 0.0; }
+    let focal = v.proj[0] * v.w as f32 * 0.5;
+    let size = n.size * k;
+    // Orthographic (the four views' flat panes): a metre is the same pixels at every depth.
+    if v.proj[11] == 0.0 { return size * focal; }
+    // Perspective: at the box's nearest point to the eye (inside it: as near as can be).
+    let q = [0, 1, 2].map(|a| v.eye[a].clamp(n.lo[a], n.hi[a]));
+    let d = (0..3).map(|a| (q[a] - v.eye[a]).powi(2)).sum::<f32>().sqrt() * k;
+    size * focal / d.max(0.05)
+}
+
+/// G3-2: THE CUT — the nodes to draw for one camera. From the root, the node whose voxel looks biggest on screen is
+/// replaced by its children, again and again, until every node left looks smaller than `tau` pixels or the next
+/// refinement would pass `budget` splats. So the detail goes where it shows (near, on screen) and the far wall is
+/// drawn from merged splats a few to a pixel; a small scan near the camera is simply its leaves. Every part of the
+/// capture is covered exactly once (each node replaced by ALL its children). Node indices, unsorted.
+pub fn cut(nodes: &[Node], v: &CutView, budget: usize, tau: f32) -> Vec<u32> {
+    if nodes.is_empty() { return Vec::new(); }
+    let mvp = mul4(&mul4(v.proj, v.view), v.model);
+    let k = [0, 4, 8].map(|c| (v.model[c].powi(2) + v.model[c + 1].powi(2) + v.model[c + 2].powi(2)).sqrt()).into_iter().fold(0.0f32, f32::max).max(1e-9);
+    #[derive(PartialEq)] struct E(f32, u32);
+    impl Eq for E {}
+    impl PartialOrd for E { fn partial_cmp(&self, o: &Self) -> Option<std::cmp::Ordering> { Some(self.cmp(o)) } }
+    impl Ord for E { fn cmp(&self, o: &Self) -> std::cmp::Ordering { self.0.total_cmp(&o.0).then(o.1.cmp(&self.1)) } }
+    let mut chosen = vec![false; nodes.len()];
+    chosen[0] = true;
+    let mut total = nodes[0].count as usize;
+    let mut heap = std::collections::BinaryHeap::from([E(error_px(&nodes[0], v, &mvp, k), 0)]);
+    while let Some(E(err, i)) = heap.pop() {
+        if err <= tau { break; }
+        let n = &nodes[i as usize];
+        let more: usize = n.children.iter().map(|&c| nodes[c as usize].count as usize).sum::<usize>();
+        if total - n.count as usize + more > budget { continue; }
+        total = total - n.count as usize + more;
+        chosen[i as usize] = false;
+        for &c in &n.children { chosen[c as usize] = true; heap.push(E(error_px(&nodes[c as usize], v, &mvp, k), c)); }
+    }
+    (0..nodes.len() as u32).filter(|&i| chosen[i as usize]).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -374,6 +438,38 @@ mod tests {
             for &c in &cut { let mut st = vec![c]; while let Some(i) = st.pop() { under[i as usize] += 1; st.extend(&l.nodes[i as usize].children); } }
             assert!(leaves.iter().all(|&i| under[i as usize] == 1), "level {k}");
         }
+    }
+
+    fn look(eye: [f32; 3], at: [f32; 3]) -> [f32; 16] { crate::splat::look_at(eye, at) }
+    const ID: [f32; 16] = [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0];
+
+    #[test]
+    fn the_cut_covers_once_refines_near_and_keeps_the_budget() {
+        let s = venue(2_000_000, 0);
+        let l = build(&s);
+        let leaves: Vec<u32> = (l.leaf_node..l.nodes.len() as u32).collect();
+        let covers_once = |cut: &[u32]| {
+            let mut under = vec![0; l.nodes.len()];
+            for &c in cut { let mut st = vec![c]; while let Some(i) = st.pop() { under[i as usize] += 1; st.extend(&l.nodes[i as usize].children); } }
+            leaves.iter().all(|&i| under[i as usize] == 1)
+        };
+        let count = |cut: &[u32]| cut.iter().map(|&i| l.nodes[i as usize].count as usize).sum::<usize>();
+        let proj = crate::splat::perspective(50f32.to_radians(), 16.0 / 9.0, 0.05, 500.0);
+        let (view, eye) = (look([0.0, 1.7, 0.0], [10.0, 1.7, 0.0]), [0.0, 1.7, 0.0]);
+        let v = CutView { view: &view, proj: &proj, model: &ID, crop: None, w: 1920, h: 1080, eye };
+        // A huge budget and a tiny tau: every visible leaf; the whole capture is still covered once.
+        let all = cut(&l.nodes, &v, usize::MAX, 0.0);
+        assert!(covers_once(&all));
+        // The budget holds (above the root's page) and still covers once.
+        for b in [PAGE, 300_000, 800_000] { let c = cut(&l.nodes, &v, b, 0.5); assert!(count(&c) <= b && covers_once(&c), "budget {b}: {}", count(&c)); }
+        // Looking one way, the nodes in front are finer than those behind: the mean depth of chosen nodes' trees.
+        let c = cut(&l.nodes, &v, 600_000, 0.5);
+        let ahead = c.iter().filter(|&&i| { let n = &l.nodes[i as usize]; 0.5 * (n.lo[0] + n.hi[0]) > 2.0 }).map(|&i| l.nodes[i as usize].size).fold(0.0f32, f32::max);
+        let behind = c.iter().filter(|&&i| { let n = &l.nodes[i as usize]; 0.5 * (n.lo[0] + n.hi[0]) < -2.0 }).map(|&i| l.nodes[i as usize].size).fold(0.0f32, f32::max);
+        assert!(behind > ahead, "behind {behind} vs ahead {ahead}");
+        // A crop that keeps nothing: nothing is refined past the root.
+        let vc = CutView { crop: Some(([100.0; 3], [101.0; 3])), ..v };
+        assert_eq!(cut(&l.nodes, &vc, usize::MAX, 0.0), vec![0]);
     }
 
     #[test]
