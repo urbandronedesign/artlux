@@ -42,9 +42,10 @@ on:
       - 'plans/**'
       - '**/*.md'
 
-# A newer push to the dev line cancels the build check it supersedes. A tag build is NEVER cancelled.
+# A newer push to the dev line cancels the build check it supersedes; a manual run (the stable rehearsal) is its own
+# group, so a push never cancels it (the first rehearsal cancelled the push check, 2026-12-04). A tag build is NEVER cancelled.
 concurrency:
-  group: build-${{ github.ref }}
+  group: build-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: ${{ startsWith(github.ref, 'refs/heads/') }}
 
 jobs:

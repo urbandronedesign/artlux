@@ -229,6 +229,17 @@ the two kinds of use, because they carry very different obligations:
     links it) and bundled into the installer. Apache-2.0 permits redistribution; the
     licence text ships with the OpenCV release and is reproduced by that project.
 
+  DirectX Shader Compiler (DXC) 1.8.2502 — `dxcompiler.dll`, `dxil.dll`   (Windows only)
+                                    https://github.com/microsoft/DirectXShaderCompiler
+    Unmodified Microsoft binaries placed beside the native render engine
+    (`resources/engine/`), which loads them to compile its DirectX 12 shaders (hardware
+    ray queries need DXC). `scripts/build-engine.cjs` copies them from the build
+    machine's Windows SDK (`bin/<version>/x64`), the same build Microsoft publishes as
+    DXC release v1.8.2502. DXC is redistributable: `dxcompiler.dll` under the
+    University of Illinois/NCSA Open Source Licence (LLVM) with Microsoft's MIT-licensed
+    additions, `dxil.dll` under Microsoft's DXIL redistribution licence shipped with
+    each DXC release. Absent, the engine falls back to FXC and draws without rays.
+
 --------------------------------------------------------------------------------------
 4. THE APPLICATION ITSELF
 --------------------------------------------------------------------------------------
@@ -237,6 +248,17 @@ the two kinds of use, because they carry very different obligations:
   React Flow (`@xyflow/react`, MIT, © 2019-2025 webkid GmbH — the shader node canvas),
   and the Rust crates used by the output engine — all permissively licensed
   (MIT / Apache-2.0 / BSD). See `package.json` and each crate's `Cargo.toml`.
+
+  The native render engine (`resources/engine/artlux-engine.exe`, Windows) statically
+  links ~170 Rust crates — wgpu, naga, winit and their dependencies; the list is
+  `engine/Cargo.lock`. Nearly all are MIT and/or Apache-2.0; the others are under
+  BSD-2/3-Clause, ISC, Zlib, Unlicense, Unicode-3.0 and CDLA-Permissive-2.0
+  (`webpki-roots`, the Mozilla CA list) — permissive, each crate's licence text is in
+  its published source. One is MPL-2.0: `serialport` (USB-DMX, also in
+  `output-engine.node`), used unmodified; MPL-2.0 is file-level, its source is at
+  https://github.com/serialport/serialport-rs. A stable build of the engine contains NO
+  NVIDIA software: DLSS (the NGX SDK and its `nvngx_*.dll`) is built only into local
+  development builds, which are not distributed (docs/BRANCHES.md).
 
     React Flow renders a "React Flow" badge on its canvas by default and its authors ASK
     that you hold a React Flow Pro subscription if you hide it. ArtLux hides it and holds
