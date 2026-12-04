@@ -58,7 +58,7 @@ jobs:
     env:
       # Dev line only: DLSS is not built in CI, so its two DLLs are not required (scripts/
       # verify-package-resources.cjs, scripts/package-app.cjs). Empty — i.e. unset — for a stable tag.
-      ARTLUX_NO_DLSS: ${{ github.ref == 'refs/heads/feat/e0-engine' && '1' || '' }}
+      ARTLUX_NO_DLSS: ${{ github.ref == 'refs/heads/feat/e0-engine' && !inputs.rehearse_stable && '1' || '' }}
     steps:
       - uses: actions/checkout@v4
 

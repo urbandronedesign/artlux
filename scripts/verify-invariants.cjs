@@ -12402,7 +12402,7 @@ check(
     if (!/- name: Upload artifacts\n\s+if: github\.ref != 'refs\/heads\/feat\/e0-engine' && !inputs\.rehearse_stable\n/.test(ci)) bad.push('build.yml: a dev-line run (and the stable rehearsal) must not upload its installers as artifacts');
     // The stable rehearsal (owner 2026-12-04): a manual run packages Show + Calibrator from the dev tree, never the dev app.
     if (!/- name: Package ArtLux Show\n\s+if: github\.ref != 'refs\/heads\/feat\/e0-engine' \|\| inputs\.rehearse_stable\n/.test(ci) || !/- name: Package ArtLux Dev \(build check\)\n\s+if: github\.ref == 'refs\/heads\/feat\/e0-engine' && !inputs\.rehearse_stable\n/.test(ci)) bad.push('build.yml: the stable rehearsal no longer packages the stable products (and only them)');
-    if (!/ARTLUX_NO_DLSS: \$\{\{ github\.ref == 'refs\/heads\/feat\/e0-engine' && '1' \|\| '' \}\}/.test(ci)) bad.push('build.yml: ARTLUX_NO_DLSS must be set for the dev line only');
+    if (!/ARTLUX_NO_DLSS: \$\{\{ github\.ref == 'refs\/heads\/feat\/e0-engine' && !inputs\.rehearse_stable && '1' \|\| '' \}\}/.test(ci)) bad.push('build.yml: ARTLUX_NO_DLSS must be set for the dev line only');
     const hasDlss = (c) => (c.win?.extraResources ?? []).some((r) => /nvngx/i.test(typeof r === 'string' ? r : r.from));
     if (hasDlss(show) || hasDlss(cal)) bad.push('a STABLE product config names the NVIDIA DLSS runtime (owner 2026-12-04: no DLSS in a public release)');
     if (!hasDlss(dev)) bad.push('ArtLux Dev (local) no longer ships the DLSS runtime');
