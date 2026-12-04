@@ -517,7 +517,11 @@ async function run(tag) {
         : (k) => im.data[k] > 120 && im.data[k] > 2 * im.data[k + 1] && im.data[k] > 2 * im.data[k + 2];
       for (let k = 0; k < im.data.length; k += 4) if (hit(k)) red++;
       const share = red / (im.width * im.height);
-      note(share > 0.002, `${tag}: the editor's 3D view shows the scan`, `${(share * 100).toFixed(2)} % of the editor's frame is the scan's red`);
+      // (Not for a RELIT scan at house 0 with the room light off — the blackout: since G7-2b the editor's Rendered view
+      // relights a scan too, so its wall is dark there by design and only the par's pool is lit; the engine's checks
+      // below measure that look.)
+      const blackout = v.look?.look === 'relit' && v.look?.house === 0 && v.render?.envIntensity === 0;
+      if (!blackout) note(share > 0.002, `${tag}: the editor's 3D view shows the scan`, `${(share * 100).toFixed(2)} % of the editor's frame is the scan's red`);
       if (v.editorCam) {
         // G7: its splats are drawn (not only the preview), and where — the view's canvas, its camera, the red's centroid.
         const st = await page.evaluate(() => {
@@ -823,6 +827,18 @@ const dom = (c) => { const m = Math.max(...c); if (m < 40) return 'dark'; if (m 
   if (r.mirrorrelit) {
     const [mi, wl] = [r.mirrorrelit.inmirror, r.mirrorrelit.wall];
     note(mi[0] > 1.6 * mi[1] && Math.abs(mi[0] - wl[0]) < 40, 'a RELIT scan in the mirror: the wall as the relit view shows it', `in the mirror ${fmt(mi)} (the wall ${fmt(wl)})`);
+  }
+  // The scan's OCCLUSION (1 − house) at a ray's hit too: the mirror shows the wall no brighter than the wall — at
+  // occlusion 1 the room fill lit the capture's light a second time there (210/94/82 against the wall's 201/78/64).
+  if (r.mirror) {
+    const [mi, wl] = [r.mirror.inmirror, r.mirror.wall];
+    note(mi.every((v, i) => v <= wl[i] + 4), 'a scan seen in a mirror is no brighter than the scan (its capture already holds the room light)', `in the mirror ${fmt(mi)}, the wall ${fmt(wl)}`);
+  }
+  // PHOTO MODE shows a scan as real time does — the paths scale what reaches a vertex indirectly by its occlusion, as
+  // fs_light does (G6's open finding: the wall 210/94/80 against 201/78/64, the floor 145/135/139 against 105).
+  if (r.mirror && r.mirrorphoto) {
+    const same = (a, b) => a.every((v, i) => Math.abs(v - b[i]) <= 4);
+    note(same(r.mirrorphoto.wall, r.mirror.wall) && same(r.mirrorphoto.floor, r.mirror.floor), 'PHOTO MODE shows a relit scan as real time does (the room is not added to light its capture already holds)', `photo wall ${fmt(r.mirrorphoto.wall)} floor ${fmt(r.mirrorphoto.floor)}; real time ${fmt(r.mirror.wall)} / ${fmt(r.mirror.floor)}`);
   }
   if (r.mirrorphoto) {
     const [mi, wl] = [r.mirrorphoto.inmirror, r.mirrorphoto.wall];

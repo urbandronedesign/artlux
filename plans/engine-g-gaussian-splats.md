@@ -631,6 +631,19 @@ usable feature: a real venue, any size, as captured, with our beams and haze in 
 > time (the test's wall 210 vs 201, floor 134 vs 105) with rays on or off — the photo frame's presentation, NOT the
 > paths under it (skipping paths on a captured pixel changed nothing); to find. **Next: G7** — the editor's splat view.
 >
+> ✅ **Fixed 2026-12-04 — photo mode no longer lights a relit scan twice.** The scan was the test's default look, RELIT
+> at house 1, not captured (the zero-a-captured-pixel experiment skipped it: it carries a normal). In real time a
+> pixel's occlusion (`g_occ` = 1 − 2·GB2.a: an occlusion map, and for a relit scan 1 − house) scales its INDIRECT light
+> only (the room fill, the bounce) — the capture already holds its room's light. The path tracer never applied it:
+> `fs_path` did not set `g_occ`, `pt_path`'s continuation (the room reaches a vertex only that way — `bounce_light` is
+> direct light) ignored it, and a ray that hit a scan got occlusion 1. Now `fs_path` sets it, `pt_path` carries `occ`
+> per vertex (diffuse × occ, specular × env_light's specular occlusion, each hit's `hm.occ`), and a relit scan hit's
+> occ is 1 − house. **Proof** (test:engine-splats): `mirrorphoto` wall 201/78/64, floor 105/105/105 = `mirror`'s
+> (were 210/94/80, 145/135/139); the mirror shows the wall 199/76/62, no longer brighter than it (was 210/94/82). DLSS
+> and Ray Reconstruction were ruled out first (real time reads 201/78/64 without either). Side effect, intended: a
+> mesh's occlusion map now darkens its indirect light in photo mode as it does in real time. Guard: verify:invariants
+> "photo mode scales what reaches a vertex INDIRECTLY by its occlusion".
+>
 > ✅ **G7-1 done (2026-12-03) — the editor draws the real splats.** `Simulator3D/splatDraw.ts`: three r184 WebGPU, a node
 > material, no compute — one quad instanced once a splat (`mesh.count`), the vertex stage reading the splat (four vec4:
 > centre + opacity, the covariance's six, the colour made linear) through a SORTED order, projecting the covariance (EWA,
@@ -704,7 +717,7 @@ usable feature: a real venue, any size, as captured, with our beams and haze in 
 > 60 at 4K — lower the budget, the guide says so); 8M leaves none (p99 21 ms). Splat memory **2048 MB** — the 4M cut
 > held 1 167 of its 1 365 pages, no evictions while orbiting. The editor's **1M** — 60 fps still and orbiting (G7).
 > **Limits, in the guide** ("What a scan costs", and macOS/Linux: the editor draws the scan). **Still open (not G8):**
-> photo mode reads a captured scan brighter (G6); rays see only solid splats; the editor has no bounce / scan shadows /
+> rays see only solid splats; the editor has no bounce / scan shadows /
 > reflections. Next: **G9** — URL streaming.
 >
 > ✅ **G9-1 done (2026-12-03) — our own cache opened from a URL.** A splat model's path may be `https://…/x.alsplat` (the

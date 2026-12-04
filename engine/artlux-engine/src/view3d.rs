@@ -2260,6 +2260,12 @@ fn pt_path(w0: vec3<f32>, s0: Surf, tm0: vec4<f32>, c: u32, cnt: u32, px: vec2<f
   // (the hit's face turned away from it — inside the volume).
   var tm = tm0;
   var lv = false;
+  // The vertex's OCCLUSION (the first: fs_path's g_occ, from GB2's alpha; then each hit's hm.occ) — it scales the light
+  // that reaches the vertex INDIRECTLY (the path's continuation: the room, the bounce), never the lights sampled at it:
+  // fs_light's rule (lit_from's fill × g_occ, the bounce × g_occ). Without it photo mode lit a relit scan at house 1 a
+  // second time with the room its capture already holds (the test's wall 210 against 201, its floor 145 against 105),
+  // and an occlusion map darkened nothing in photo mode.
+  var occ = g_occ;
   for (var b = 0u; b <= nb; b = b + 1u) {
     g_px = px + vec2<f32>(f32(b) * 4099.0, f32(b) * 2311.0);
     let dist = length(cam.eye.xyz - p);
@@ -2291,7 +2297,9 @@ fn pt_path(w0: vec3<f32>, s0: Surf, tm0: vec4<f32>, c: u32, cnt: u32, px: vec2<f
     if (spec) {
       d = ggx_vndf(s, xs);
       if (dot(d, s.n) <= 0.0) { break; }
-      thr = thr * spec_w / ps;
+      // (env_light's specular occlusion — 1 wherever occ is 1, so a surface without an occlusion map is unchanged.)
+      let nv = clamp(dot(s.n, s.v), 0.0, 1.0);
+      thr = thr * spec_w / ps * clamp(pow(nv + occ, exp2(-16.0 * s.rough - 1.0)) - 1.0 + occ, 0.0, 1.0);
     } else if (trans) {
       // Into (or out of) the glass: bent by the ior through a GGX microfacet; total internal reflection turns it back; a
       // thin sheet lets it straight on (its reflection lobe mirrored through the surface) — rt_refract's rules.
@@ -2309,7 +2317,7 @@ fn pt_path(w0: vec3<f32>, s0: Surf, tm0: vec4<f32>, c: u32, cnt: u32, px: vec2<f
       let rr = sqrt(xs.x);
       let ph = 6.2831853 * xs.y;
       d = normalize(u * (rr * cos(ph)) + v * (rr * sin(ph)) + s.n * sqrt(max(1.0 - xs.x, 0.0)));
-      thr = thr * diff_w / (1.0 - ps - pt);
+      thr = thr * diff_w / (1.0 - ps - pt) * occ;
     }
     // A ray THROUGH glass leaves from its far side; every other from the side it arrived on.
     let o = p + s.n * (select(1.0, -1.0, through) * (0.01 + 0.002 * dist));
@@ -2356,6 +2364,7 @@ fn pt_path(w0: vec3<f32>, s0: Surf, tm0: vec4<f32>, c: u32, cnt: u32, px: vec2<f
       if (lv && mtm.w > 0.0) { thr = thr * pow(max(mta.rgb, vec3<f32>(1e-4)), vec3<f32>(h.t / mtm.w)); }
     }
     l = l + thr * hm.emis;
+    occ = hm.occ;
     p = o + d * h.t;
     s = hm.s;
     tm = hm.tm;
@@ -2387,6 +2396,7 @@ fn pt_path(w0: vec3<f32>, s0: Surf, tm0: vec4<f32>, c: u32, cnt: u32, px: vec2<f
     let s = Surf(g0.rgb, g1.xyz, normalize(cam.eye.xyz - w), max(g0.a, 0.0), select(g1.w, min(g1.w - 2.0, 1.0), g1.w > 1.5));
     let c = cluster_of(pos.xy, w);
     let tmv = textureLoad(gb3, px, 0);
+    g_occ = 1.0 - 2.0 * e.a;   // P1 / G4-1: the occlusion map — a relit scan's 1 − house (pt_path's first vertex)
     // R2-3: lights.pt.z paths a pixel this pass (the engine sizes it to the frame time) — each its own random numbers.
     var sum = vec3<f32>(0.0);
     for (var k = 0u; k < nk; k = k + 1u) { set_tm(tmv); sum = sum + pt_path(w, s, tmv, c, ccount[c], pos.xy + vec2<f32>(f32(k) * 8191.0, f32(k) * 5813.0)); }
@@ -2533,7 +2543,9 @@ fn hit_mat(rec: RtInst, prim: u32, b: vec2<f32>, ro: vec3<f32>, d: vec3<f32>, o2
   // look: the capture's light alone, unlit. Its normal is the splat's (every vertex of its octahedron carries it).
   if (rec.ext.x == SCAN_REC) {
     let c = scan_col(rt_vtx[i0 * 8u + 6u]);
-    if (rec.alb.z > 0.5) { o.s.base = min(c * rec.alb.y, vec3<f32>(1.0)); o.emis = c * rec.alb.x; }
+    // (Its OCCLUSION 1 − house, as fs_consolidate_relit's GB2 alpha gives the pixel: the capture already holds its room's
+    // light, so the room fill lights it × (1 − house) — at occlusion 1 a reflection showed the wall brighter than the wall.)
+    if (rec.alb.z > 0.5) { o.s.base = min(c * rec.alb.y, vec3<f32>(1.0)); o.emis = c * rec.alb.x; o.occ = clamp(1.0 - rec.alb.x, 0.0, 1.0); }
     else { o.s.base = vec3<f32>(0.0); o.emis = c; }
     return o;
   }

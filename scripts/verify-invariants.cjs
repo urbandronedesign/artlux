@@ -10740,7 +10740,7 @@ check(
   '0x3F top byte — a normal float, no NaN or denormal pattern through the pools); hit_mat shades it: relit — the albedo ' +
   '(× scale, ≤ 1) lit + the capture × house as glow; captured — the capture alone. SCAN_REC and GROUND_REC are not ' +
   'material rows (mat_row) — the glass checks indexed rt_mat with them. Past the pools a stand-in stays CASTS-only, DARK. ' +
-  'test:engine-splats mirror / mirroroff (a mirror on the scanned floor 210/94/82 against the wall 201/78/64; 71 grey ' +
+  'test:engine-splats mirror / mirroroff (a mirror on the scanned floor 199/76/62 against the wall 201/78/64; 71 grey ' +
   'with ARTLUX_VIEW3D_SPLAT_RAYS=0), mirrorrelit, mirrorphoto (photo mode converges, the mirror shows the wall).',
   () => {
     const problems = [];
@@ -10753,6 +10753,30 @@ check(
     if (!/if \(rec\.ext\.x == SCAN_REC\) \{\s*let c = scan_col\(rt_vtx\[i0 \* 8u \+ 6u\]\);/.test(V)) problems.push('hit_mat no longer shades a scan hit from its vertex’s colour');
     if (!/fn mat_row\(rec: RtInst\) -> bool \{ return rec\.ext\.x != 0u && rec\.ext\.x < SCAN_REC; \}/.test(V) || /rec\.ext\.x != 0u && rec\.ext\.x != GROUND_REC/.test(V)) problems.push('a sentinel record (the floor, a scan) can be read as a material row again (rt_mat out of bounds)');
     if (!/BufferUsages::BLAS_INPUT \| wgpu::BufferUsages::COPY_SRC/.test(V)) problems.push('the stand-in’s buffers cannot be copied into the pools');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
+  'photo mode scales what reaches a vertex INDIRECTLY by its occlusion, as real time does — a relit scan is not lit twice',
+  'G6’s open finding, fixed 2026-12-04: in real time a pixel’s occlusion (g_occ = 1 − 2·GB2.a — an occlusion map, and ' +
+  'for a relit scan 1 − house) scales its indirect light only (lit_from’s room fill, the bounce), because a capture ' +
+  'already holds its room’s light. The path tracer never applied it: fs_path did not set g_occ, pt_path’s continuation ' +
+  '(the only way the room reaches a vertex there — bounce_light is direct light) ignored it, and a ray hitting a scan ' +
+  'got occlusion 1. Photo mode read the test’s relit wall 210/94/80 against 201/78/64 real time, its floor 145/135/139 ' +
+  'against 105 (the wall bouncing pink onto it), and a mirror showed the wall brighter than the wall. Now fs_path sets ' +
+  'g_occ, pt_path carries occ per vertex (diffuse × occ, specular × env_light’s specular occlusion; each hit’s hm.occ) ' +
+  'and a relit scan hit’s occ is 1 − house. test:engine-splats mirror / mirrorphoto (photo = real time within 4 levels; ' +
+  'the mirror no brighter than the wall).',
+  () => {
+    const problems = [];
+    const V = read('engine/artlux-engine/src/view3d.rs');
+    const path = (V.match(/fn pt_path\([\s\S]*?\n\}\n/) || [''])[0];
+    const fsp = (V.match(/@fragment fn fs_path\([\s\S]*?\n\}\n/) || [''])[0];
+    if (!/g_occ = 1\.0 - 2\.0 \* e\.a;/.test(fsp)) problems.push('fs_path no longer sets the first vertex’s occlusion from GB2’s alpha (photo mode lights a relit scan with the room again)');
+    if (!/var occ = g_occ;/.test(path) || !/thr = thr \* diff_w \/ \(1\.0 - ps - pt\) \* occ;/.test(path) || !/occ = hm\.occ;/.test(path)) problems.push('pt_path no longer scales a vertex’s indirect continuation by its occlusion');
+    if (!/pow\(nv \+ occ, exp2\(-16\.0 \* s\.rough - 1\.0\)\) - 1\.0 \+ occ/.test(path)) problems.push('pt_path’s specular lobe lost env_light’s specular occlusion');
+    if (!/o\.emis = c \* rec\.alb\.x; o\.occ = clamp\(1\.0 - rec\.alb\.x, 0\.0, 1\.0\);/.test(V)) problems.push('a relit scan hit’s occlusion is no longer 1 − house (reflections and photo mode light its capture twice)');
     return problems.length ? problems.join('; ') : null;
   },
 );
