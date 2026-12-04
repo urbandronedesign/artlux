@@ -13,7 +13,7 @@ import { isLight } from '../../services/fixtureKind';
 import { modelScaleXYZ, type SceneModel, type EngineGizmoGesture, type Scene3DBackdrop } from '../../../../shared/protocol';
 import { findScreens } from './modelScreens';
 import { usesProjectedUv, DEFAULT_BIAS_M } from './projectedMapping';
-import { vpEngineProj } from '../../services/vpProjection';
+import { vpEngineProj, vpUnderOf, vpViewProj } from '../../services/vpProjection';
 import { docStore } from '../../state/docStore';
 
 // E4a — THE ENGINE'S 3D VIEW, editor half (engine half: engine/artlux-engine/src/view3d.rs; plans/
@@ -63,6 +63,27 @@ interface EngineSrc {
   proj?: { view: number[]; eye: number[]; soft: number; cull: boolean; occlude: boolean; bias: number; throw?: number;
     /** VP3-1: the tracked camera this projection follows (the engine re-aims it per frame from its tracker). */
     follow?: string };
+  /** VP3-3: the OUTER source — what the mesh shows where `proj` does not reach (`mix(under, inner, w)`, w = proj's
+   *  own edge ramp × facing × visibility). `proj` absent = the mesh's authored UVs. Only next to a `proj`. */
+  under?: { surface: string; proj?: NonNullable<EngineSrc['proj']> };
+}
+
+/**
+ * VP3-3: a projected model's OUTER source as the engine takes it (`under` next to `surface`/`proj`), or undefined.
+ * Projected from a camera (`uvProjUnder.from = 'vp:<id>'`, usually a FIXED stage eye) it is a projection like any
+ * other — `follow` included, so a tracked one is re-aimed by the engine too — with a hard edge, no facing test and no
+ * occlusion: the three.js twin (projectedMapping.ts) has no second depth map, and the two must draw the same picture.
+ * A `vp:` camera that no longer exists falls back to authored UVs, in both renderers. Shared with venueLink.
+ */
+export function engineUnder(model: SceneModel, r: (v: number) => number = (v) => v): EngineSrc['under'] {
+  const u = model.uvMode === 'projected' ? model.uvProjUnder : undefined;
+  if (!u?.surfaceId) return undefined;
+  const id = vpUnderOf(model);
+  const c = id ? docStore.getSlice('vp')?.cameras.find((x) => x.id === id) : undefined;
+  if (!c) return { surface: u.surfaceId };
+  const v = vpViewProj(c);
+  return { surface: u.surfaceId,
+    proj: { view: v.view.map(r), eye: v.eye.map(r), soft: 0, cull: false, occlude: false, bias: DEFAULT_BIAS_M, follow: c.id } };
 }
 
 /**
@@ -110,10 +131,13 @@ export function engineContent(root: THREE.Object3D, model: SceneModel, exact = f
   let whole = -1;
   if (model.layerId || model.surfaceId) {
     whole = src.length;
+    const proj = engineProj(model, (v) => r(projThrow(root, v)), r);
+    const under = proj ? engineUnder(model, r) : undefined;
     src.push({
       surface: model.layerId ? null : model.surfaceId!,
       ...(model.layerId ? { layer: model.layerId } : {}),
-      proj: engineProj(model, (v) => r(projThrow(root, v)), r),
+      proj,
+      ...(under ? { under } : {}),
     });
   }
   const screenSrc = new Map<string, number>();

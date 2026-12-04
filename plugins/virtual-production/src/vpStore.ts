@@ -75,6 +75,13 @@ function readFollowers(): boolean {
     const id = m.uvProjFrom.slice(3);
     followMap.set(id, [...(followMap.get(id) ?? []), m.name || m.id]);
   }
+  // VP3-3: a model whose OUTER source (uvProjUnder) is projected from a camera — listed as "<name> (outside)".
+  for (const m of models) {
+    const from = m.uvMode === 'projected' ? m.uvProjUnder?.from : undefined;
+    if (!m.uvProjUnder?.surfaceId || !from?.startsWith('vp:')) continue;
+    const id = from.slice(3);
+    followMap.set(id, [...(followMap.get(id) ?? []), `${m.name || m.id} (outside)`]);
+  }
   const sig = JSON.stringify([...followMap]);
   if (sig === followSig) return false;
   followSig = sig;

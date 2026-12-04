@@ -81,6 +81,7 @@
     "test:freed": "node scripts/test-freed.cjs",
     "test:engine-vp-proj": "node scripts/test-engine-vp-proj.cjs",
     "test:engine-vp-world": "node scripts/test-engine-vp-world.cjs",
+    "test:engine-vp-outer": "node scripts/test-engine-vp-outer.cjs",
     "test:vp-e2e": "node scripts/test-vp-e2e.cjs --packaged node_modules/electron/dist/electron.exe",
     "test:vp-world-e2e": "node scripts/test-vp-world-e2e.cjs --packaged node_modules/electron/dist/electron.exe",
     "test:native-takeover": "node scripts/test-native-takeover.cjs",

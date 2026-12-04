@@ -23,7 +23,10 @@ import { blankMap } from './blankMap';
 
 const DECL_VERT = /* glsl */`
 uniform mat4 uProjViewProj;
+uniform mat4 uUnderViewProj;
 varying vec4 vProjPos;
+varying vec4 vUnderPos;
+varying vec2 vUnderUv;
 varying vec3 vProjWorld;
 varying vec3 vProjNrm;
 `;
@@ -38,6 +41,10 @@ vProjWorld = artluxWorld.xyz;
 // of a facing test, and a model with per-axis scale can skew it slightly on oblique faces. Carrying a
 // per-mesh normal matrix would mean a material per mesh, which is the cost this whole path avoids.
 vProjNrm = mat3(modelMatrix) * normal;
+// VP3-3: the OUTER source's two possible UVs — the mesh's own (already the flipped-UV twin while it wears content,
+// modelScreens.flippedUv) and its own projector's clip position.
+vUnderPos = uUnderViewProj * artluxWorld;
+vUnderUv = uv;
 `;
 
 const DECL_FRAG = /* glsl */`
@@ -50,6 +57,12 @@ uniform sampler2D uProjDepth;
 uniform float uHasDepth;
 uniform float uProjBias;
 uniform float uDepthFar;
+uniform float uUnderMode;
+uniform sampler2D uUnderMap;
+uniform vec2 uUnderRepeat;
+uniform vec2 uUnderOffset;
+varying vec4 vUnderPos;
+varying vec2 vUnderUv;
 varying vec4 vProjPos;
 varying vec3 vProjWorld;
 varying vec3 vProjNrm;
@@ -120,7 +133,27 @@ const BODY_FRAG = /* glsl */`
   }
   vec4 sampledDiffuseColor = texture2D(map, artluxUv);
   diffuseColor *= sampledDiffuseColor;
-  diffuseColor.rgb *= artluxVis;
+  // VP3-3 — THE OUTER FRUSTUM (plans/virtual-production.md §6.1). Where the projection does not reach, the mesh shows
+  // its UNDER source instead of black: col = mix(under, inner, w), w = artluxVis — the SAME edge ramp × facing ×
+  // occlusion as above, so the feather (uProjSoft) is the cross-fade between the inner and the outer frustum. The
+  // engine (view3d.rs / calib3d.rs) blends identically; with no under source (mode 0) under = 0 and this is the
+  // "rgb *= artluxVis" it replaced, bit for bit. The under source projected from a camera (mode 2) has a hard edge,
+  // no facing test and no occlusion — what engineView.engineUnder tells the engine.
+  vec3 artluxUnder = vec3(0.0);
+  if (uUnderMode > 0.5) {
+    vec2 artluxUUv = vUnderUv;
+    float artluxUVis = 1.0;
+    if (uUnderMode > 1.5) {
+      vec3 artluxUNdc = vUnderPos.xyz / max(vUnderPos.w, 1e-6);
+      artluxUUv = artluxUNdc.xy * 0.5 + 0.5;   // V follows NDC, as artluxUv above
+      artluxUVis = step(1e-6, vUnderPos.w)
+        * (1.0 - smoothstep(1.0 - 1e-4, 1.0, abs(artluxUNdc.x)))
+        * (1.0 - smoothstep(1.0 - 1e-4, 1.0, abs(artluxUNdc.y)))
+        * step(abs(artluxUNdc.z), 1.0);
+    }
+    artluxUnder = texture2D(uUnderMap, artluxUUv * uUnderRepeat + uUnderOffset).rgb * artluxUVis;
+  }
+  diffuseColor.rgb = mix(artluxUnder, diffuseColor.rgb, artluxVis);
 #endif
 `;
 
@@ -147,6 +180,12 @@ export interface ProjectedMaterial {
    * turn occlusion off — the material then behaves exactly as it did before the depth pass existed.
    */
   setOcclusion(depth: THREE.Texture | null, biasMeters: number): void;
+  /**
+   * VP3-3: the OUTER source — what the mesh shows outside the projection (SceneModel.uvProjUnder). `tex` null = none
+   * (black outside, as before). `viewProj` null = through the mesh's authored UVs; else projected from that camera.
+   * Call again whenever the texture identity or its repeat/offset changes (the same flip trap as syncMapTransform).
+   */
+  setUnder(tex: THREE.Texture | null, viewProj: THREE.Matrix4 | null): void;
   dispose(): void;
 }
 
@@ -204,6 +243,13 @@ function makeProjectedGlslMaterial(): ProjectedMaterial {
     uHasDepth: { value: 0 },
     uProjBias: { value: DEFAULT_BIAS_M },
     uDepthFar: { value: DEPTH_FAR },
+    // VP3-3: the outer source. 0 none · 1 authored UVs · 2 projected. The sampler is bound to the 1×1 stand-in when
+    // unused, for the same reason as uProjDepth.
+    uUnderMode: { value: 0 },
+    uUnderMap: { value: farDepthTexture() as THREE.Texture },
+    uUnderViewProj: { value: new THREE.Matrix4() },
+    uUnderRepeat: { value: new THREE.Vector2(1, 1) },
+    uUnderOffset: { value: new THREE.Vector2(0, 0) },
   };
   // `map` from construction, never null — see blankMap.ts. On the GLSL path it also means USE_MAP is
   // defined before any content arrives, so BODY_FRAG's replacement of <map_fragment> is always live.
@@ -244,6 +290,13 @@ function makeProjectedGlslMaterial(): ProjectedMaterial {
       uniforms.uHasDepth.value = depth ? 1 : 0;
       uniforms.uProjBias.value = biasMeters;
     },
+    setUnder(tex, viewProj) {
+      uniforms.uUnderMap.value = tex ?? farDepthTexture();
+      uniforms.uUnderMode.value = !tex ? 0 : viewProj ? 2 : 1;
+      if (viewProj) uniforms.uUnderViewProj.value.copy(viewProj);
+      uniforms.uUnderRepeat.value.set(tex?.repeat.x ?? 1, tex?.repeat.y ?? 1);
+      uniforms.uUnderOffset.value.set(tex?.offset.x ?? 0, tex?.offset.y ?? 0);
+    },
     dispose() { material.dispose(); },
   };
 }
@@ -266,7 +319,7 @@ function makeProjectedNodeMaterial(): ProjectedMaterial {
   const { MeshBasicNodeMaterial } = mods.webgpu;
   const {
     uniform, texture, vec2, vec3, vec4, float, positionWorld, normalLocal, modelWorldMatrix,
-    smoothstep, step, mix, abs, dot, normalize, max,
+    smoothstep, step, mix, abs, dot, normalize, max, uv: meshUv,
   } = mods.tsl;
 
   // Uniform nodes — the node equivalent of the `uniforms` object above; `.value` is written by the
@@ -331,7 +384,24 @@ function makeProjectedNodeMaterial(): ProjectedMaterial {
   mat.map = blankMap();
   // mix on a 0/1 uniform rather than a branch: exact at both endpoints and it keeps one compiled
   // shader, matching the GLSL path's `#ifdef USE_MAP` behaviour of falling back to the flat colour.
-  mat.colorNode = mix(vec3(mat.color.r, mat.color.g, mat.color.b), mapNode.rgb.mul(vis), uHasMap);
+  // VP3-3 — the OUTER source, as BODY_FRAG: mix(under, inner, vis); with no under (mode 0) under = 0 → inner × vis.
+  const uUnderMode = uniform(0);
+  const uUnderViewProj = uniform(new THREE.Matrix4());
+  const uUnderRepeat = uniform(new THREE.Vector2(1, 1));
+  const uUnderOffset = uniform(new THREE.Vector2(0, 0));
+  const underPos = uUnderViewProj.mul(vec4(world, float(1)));
+  const underNdc = underPos.xyz.div(max(underPos.w, float(1e-6)));
+  const underProjected = step(float(1.5), uUnderMode);
+  const underUv = mix(meshUv(), vec2(underNdc.x.mul(0.5).add(0.5), underNdc.y.mul(0.5).add(0.5)), underProjected)
+    .mul(uUnderRepeat).add(uUnderOffset);
+  const underNode = texture(farDepthTexture(), underUv);
+  const underIn = step(float(1e-6), underPos.w)
+    .mul(float(1).sub(smoothstep(float(1 - 1e-4), float(1), abs(underNdc.x))))
+    .mul(float(1).sub(smoothstep(float(1 - 1e-4), float(1), abs(underNdc.y))))
+    .mul(step(abs(underNdc.z), float(1)));
+  const underVis = mix(float(1), underIn, underProjected).mul(step(float(0.5), uUnderMode));
+  const under = underNode.rgb.mul(underVis);
+  mat.colorNode = mix(vec3(mat.color.r, mat.color.g, mat.color.b), mix(under, mapNode.rgb, vis), uHasMap);
 
   const material = mat as unknown as ProjectedBasicMaterial;
 
@@ -362,6 +432,13 @@ function makeProjectedNodeMaterial(): ProjectedMaterial {
       swapTexture(mat, depthNode, depth ?? farDepthTexture());
       uHasDepth.value = depth ? 1 : 0;
       uProjBias.value = biasMeters;
+    },
+    setUnder(tex, viewProj) {
+      swapTexture(mat, underNode, tex ?? farDepthTexture());
+      uUnderMode.value = !tex ? 0 : viewProj ? 2 : 1;
+      if (viewProj) uUnderViewProj.value.copy(viewProj);
+      uUnderRepeat.value.set(tex?.repeat.x ?? 1, tex?.repeat.y ?? 1);
+      uUnderOffset.value.set(tex?.offset.x ?? 0, tex?.offset.y ?? 0);
     },
     dispose() { mat.dispose(); },
   };

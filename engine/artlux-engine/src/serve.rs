@@ -17,7 +17,7 @@
 //!                   which outputs the engine's own windows now show (main covers those app windows) — E6i step 2:
 //!                   PER OUTPUT; `kept` the ones the app keeps, `why` their reasons, `owns` = at least one shown
 //!   main → engine   {"type":"vp","cameras":[{"id","port","cameraId","axes","custom","delayMs","predictMs","filter",
-//!                   "nodal","stage","fovDeg","aspect","near","far"}…]}   VP1: the tracked cameras — replaces the whole set
+//!                   "nodal","stage","fovDeg","aspect","near","far","overscan","fixed"}…]}   VP1: the tracked cameras — replaces the whole set
 //!                   (trackin.rs has the contract). Handled on the STDIN thread, not the render thread: tracking must
 //!                   report with nothing rendering. VP3-1: the lens — fovDeg HORIZONTAL (default 50), aspect = sensor
 //!                   w / h (16/9), near 0.05, far 250.
@@ -28,7 +28,14 @@
 //!                   VP3-2: a document surface whose content is {"type":"VP_CAMERA","vpCameraId":id,"world":{…}} shows
 //!                   the virtual world from that camera, rendered here per tick (runtime.rs header, vpworld.rs) — the
 //!                   world in world space, the camera's view / projection substituted by the engine.
-//!   engine → main   {"type":"vpPose","cams":[{"id","ok","ageMs","hz","bad","pos","quat","zoom","focus","user","raw"}…]}
+//!                   VP3-3: a camera's "overscan" (0…1) widens tan(half fov) on both axes by (1 + overscan) inside the
+//!                   one lens function — the VP world and the projection that carries it agree. "fixed":true (or no
+//!                   port / port 0) is a STAGE EYE: no socket, its rest pose (stage ∘ nodal) for ever; vpPose says
+//!                   ok:true, hz 0, "fixed":true. A projected content source may carry "under":{"surface",
+//!                   "proj"?: {…same shape, follow too}} beside surface / proj (view3d.rs AND calib3d.rs): it shows where
+//!                   the projection's weight w < 1 — col = mix(under · uw, inner, w), w = inside ? edgeRamp(ndc, soft) ·
+//!                   facing · visible : 0 (calib3d.rs `Src` has the formula the browser shares).
+//!   engine → main   {"type":"vpPose","cams":[{"id","ok","ageMs","hz","bad","pos","quat","zoom","focus","user","raw","fixed"?}…]}
 //!                   VP1: 30 Hz while any camera is configured — the UI's throttled copy; the render reads the ring itself
 //! stdin closing (main gone, crashed or quit) also ends it: the engine never outlives the app.
 //!

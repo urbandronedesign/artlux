@@ -11499,7 +11499,12 @@ check(
       ['path C\'s dim AFTER the resolve', /let resolve = if dimmed \{ &self\.resolved\.as_ref\(\)\.unwrap\(\)\.2 \} else \{ target \};/],
       ['EffectComposer\'s 8× MSAA', /pub const POST_SAMPLES: u32 = 8;/],
       ['EffectComposer\'s half-float buffer', /const LINEAR: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;/],
-      ['the linear scene into it (no OETF in a render target)', /@fragment fn fs_lin[\s\S]{0,1200}return vec4<f32>\(s\.rgb \* vis, s\.a\);/],
+      // VP3-3: both stages share content() — the 8-bit one adds the OETF, the linear one none. content() returns
+      // mix(under · uw, inner, vis) with uw = upf.x × …: no under (upf.x 0) ⇒ s.rgb × vis, exactly as before.
+      ['the linear scene into it (no OETF in a render target)', /@fragment fn fs_lin\(i: VOut\) -> @location\(0\) vec4<f32> \{ return content\(i\); \}/],
+      ['the 8-bit stage = content() + three\'s OETF', /@fragment fn fs\(i: VOut\) -> @location\(0\) vec4<f32> \{\s*let c = content\(i\);\s*return vec4<f32>\(oetf\(c\.rgb\), c\.a\);/],
+      ['the content colour (VP3-3: mix(under · uw, inner, vis); no under ⇒ inner · vis)', /fn content\(i: VOut\) -> vec4<f32> \{[\s\S]{0,2000}let uw = obj\.upf\.x \* select\(1\.0, proj_ramp\(i\.upos, obj\.upe, obj\.upf\.z, i\), uprojd\);[\s\S]{0,200}return vec4<f32>\(mix\(us\.rgb \* uw, s\.rgb, vis\), s\.a\);/],
+      ['no under ⇒ upf.x 0 (the under block zeroed)', /None => u\.extend_from_slice\(&\[0\.0; 24\]\),/],
       ['postprocessing\'s fullscreen triangle and vUv', /o\.uv = p \* 0\.5 \+ 0\.5;\s*o\.pos = vec4<f32>\(p\.x, -p\.y, 1\.0, 1\.0\);/],
       ['DistortionEffect\'s radial term as written', /let radial = 1\.0 \+ u\.radial\.x \* r2 \+ u\.radial\.y \* r2 \* r2 \+ u\.radial\.z \* r2 \* r2 \* r2;/],
       ['projectorDepth\'s map size', /pub const DEPTH_SIZE: u32 = 1024;/],
@@ -11528,8 +11533,15 @@ check(
     if (!/<ambientLight intensity=\{VENUE_LIGHTS\.ambient\} \/>\s*<hemisphereLight intensity=\{VENUE_LIGHTS\.hemisphere\} groundColor=\{VENUE_LIGHTS\.ground\} \/>/.test(read('plugins/calibration/src/ProjectorScene.tsx'))) problems.push('ProjectorScene no longer lights the venue from renderLook\'s VENUE_LIGHTS (the engine lights own materials from them)');
     const pd = read('src/renderer/components/Simulator3D/projectorDepth.ts');
     if (!/export const DEPTH_FAR = 250;/.test(pd) || !/const DEPTH_SIZE = 1024;/.test(pd)) problems.push('projectorDepth.ts changed DEPTH_FAR or DEPTH_SIZE — calib3d.rs draws the same map and must change with it');
-    // The occlusion test lives in BOTH fragment stages (the 8-bit one and the post pass's linear one) — each must have it.
-    if ((raw('engine/artlux-engine/src/calib3d.rs').match(/let bias = obj\.po\.y \* \(1\.0 \+ 4\.0 \* \(1\.0 - abs\(ndl\)\)\);\s*if \(i\.ppos\.w > seen \+ bias\) \{ vis = 0\.0; \}/g) || []).length !== 2) problems.push('calib3d.rs no longer runs BODY_FRAG\'s occlusion test in both of its fragment stages');
+    // The occlusion test must reach BOTH fragment stages (the 8-bit one and the post pass's linear one). VP3-3: they share
+    // content(), which holds it once — and each stage must still call content() (checked in the list above).
+    {
+      const c3 = raw('engine/artlux-engine/src/calib3d.rs');
+      const body = /fn content\(i: VOut\) -> vec4<f32> \{[\s\S]*?\r?\n\}\r?\n/.exec(c3)?.[0] || '';
+      if (/oetf\(/.test(body)) problems.push('calib3d.rs content() applies the OETF — the linear stage would get it too');
+      if ((body.match(/let bias = obj\.po\.y \* \(1\.0 \+ 4\.0 \* \(1\.0 - abs\(ndl\)\)\);\s*if \(i\.ppos\.w > seen \+ bias\) \{ vis = 0\.0; \}/g) || []).length !== 1
+        || (c3.match(/return content\(i\);|let c = content\(i\);/g) || []).length !== 2) problems.push('calib3d.rs no longer runs BODY_FRAG\'s occlusion test in both of its fragment stages');
+    }
     // Step 6: a TIMELINE LAYER on the venue — a hidden LAYER / PROGRAM surface per bound layer, composited by the engine.
     if (/shows a timeline layer/.test(vl)) problems.push('venueLink refuses a timeline layer on the venue again (the engine composites it)');
     if (!/surface: m\.layerId \? venueLayerSurface\(m\.layerId\) : m\.surfaceId!/.test(vl) || !/s\.surface = venueLayerSurface\(s\.layer\);/.test(vl)) problems.push('venueLink no longer names a layer binding\'s hidden surface as the mesh\'s source');
@@ -12154,17 +12166,21 @@ check(
     const problems = [];
     const v = raw('engine/artlux-engine/src/view3d.rs');
     const obj = /struct Obj \{([^}]*)\};/.exec(v);
-    const bytes = /const OBJ_BYTES: u64 = (\d+)(?: \+ (\d+))?;/.exec(v);   // P1: '288 + 176' (the map block added)
+    const bytes = /const OBJ_BYTES: u64 = (\d+(?: \+ \d+)*);/.exec(v);   // P1: '288 + 176' (the map block added); VP3-3: '+ 96' (the under block)
     if (!obj || !bytes) problems.push('no WGSL Obj struct or no OBJ_BYTES');
     else {
       // P1: an array<vec4<f32>, N> is N vec4s.
       const arr = [...obj[1].matchAll(/array<vec4<f32>, (\d+)>/g)].reduce((s, m) => s + +m[1] * 16, 0);
       const flat = obj[1].replace(/array<vec4<f32>, \d+>/g, '');
       const size = (flat.match(/mat4x4<f32>/g) || []).length * 64 + (flat.match(/vec4<f32>/g) || []).length * 16 + arr;
-      const want = +bytes[1] + (+bytes[2] || 0);
+      const want = bytes[1].split('+').reduce((s, t) => s + +t, 0);
       if (size !== want) problems.push(`the WGSL Obj is ${size} bytes, OBJ_BYTES says ${want}`);
     }
     if (!/size: OBJ_BYTES, usage: wgpu::BufferUsages::UNIFORM/.test(v)) problems.push('the object uniform is no longer sized by OBJ_BYTES');
+    // VP3-3: every object uniform write zeroes the under block (upf.x 0 ⇒ uw 0), and the projected colour is
+    // mix(under · uw, inner, vis) — so a source with no under draws inner · vis, exactly as before.
+    if (!/v\.extend_from_slice\(ext\);\s*v\.extend_from_slice\(&\[0\.0; 24\]\);/.test(v)) problems.push('write_obj_p no longer zeroes the VP3-3 under block (a reused uniform would keep a stale under)');
+    if (!/let uw = obj\.upf\.x \* select\(1\.0, uramp, uprojd\);/.test(v) || !/base = vec4<f32>\(mix\(ucol \* uw, base\.rgb, vis\), base\.a\);/.test(v)) problems.push('the projected colour is no longer mix(under · uw, inner, vis) (no under ⇒ inner · vis)');
     if (!/pbr: \[pbr\.metallic_factor\(\), pbr\.roughness_factor\(\), em\[0\], em\[1\], em\[2\]\]/.test(v)) problems.push('load_glb no longer reads the metallic / roughness / emissive factors');
     if (!/o\.albedo = vec4<f32>\(m\.base, m\.metal\); o\.normal = vec4<f32>\(m\.n, m\.rough\); o\.emis = vec4<f32>\(m\.emis, \(1\.0 - m\.occ\) \* 0\.5\);/.test(v)) problems.push('the G-buffer no longer carries metalness / roughness / emission');
     // Look fixes 2026-11-29: MoverBodies' three parts, each its own MeshStandard (base 0.7 / 0.15, yoke 0.65 / 0.2, head 0.5 / 0.25).

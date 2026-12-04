@@ -20,11 +20,14 @@
 //!     "custom":{"pos":["x","z","-y"],"rot":[1,1,1]}, "delayMs":0,"predictMs":0,
 //!     "filter":{"kind":"none"|"one-euro","minCutoff":1.0,"beta":0.0},
 //!     "nodal":{"t":[x,y,z],"r":[x,y,z,w]}, "stage":{"t":[x,y,z],"r":[x,y,z,w],"scale":1},
-//!     "fovDeg":50,"aspect":1.7778,"near":0.05,"far":250}]}
+//!     "fovDeg":50,"aspect":1.7778,"near":0.05,"far":250,"overscan":0,"fixed":false}]}
 //!   Translations are in METRES (the scene's unit), quaternions xyzw, nodal in the TRACKER's frame (ArtLux axes).
 //!   VP3-1 lens: `fovDeg` is the HORIZONTAL field of view (a cinema lens is specified by its sensor WIDTH — three's
 //!   `fov` is vertical, `view_proj_gl` converts), `aspect` the sensor's width / height. Absent (a VP1 host): 50° and
 //!   16:9, near 0.05, far 250 — three's defaults for a projector frustum, so the depth precision matches the browser's.
+//!   VP3-3: `overscan` (0…1, default 0) widens tan(half fov) on both axes by (1 + overscan) inside `projection_gl`, so
+//!   the VP world and the projection that carries it back agree. `fixed: true` (or no port / port 0): a "stage eye" —
+//!   no socket; its pose is the rest pose (stage ∘ nodal) for ever. vpPose reports it ok:true, hz 0, `fixed: true`.
 //!
 //! THE RENDER'S SIDE (VP3-1): a projected source whose `proj` carries `"follow":"<camera id>"` (view3d.rs, calib3d.rs)
 //! has its view-projection and eye REPLACED every frame by `view_proj_gl` — the tracked camera projects the picture.
@@ -228,7 +231,11 @@ impl Xf {
 #[derive(Clone, Debug, PartialEq)]
 pub struct CamCfg {
     pub id: String,
+    /// 0 for a FIXED camera (VP3-3) — no socket, never matched by `ingest`.
     pub port: u16,
+    /// VP3-3: a "stage eye" — `"fixed": true`, or no port / port 0. No socket is bound; its pose is the REST pose
+    /// (stage ∘ nodal, the tracker at its own origin) for ever: the outer frustum's viewpoint, placed by the operator.
+    pub fixed: bool,
     pub camera_id: Option<u8>,
     pub axes: Axes,
     pub delay_ms: f64,
@@ -244,8 +251,13 @@ pub struct CamCfg {
 /// The camera's lens for the render: symmetric for now. VP2 (lens.rs) adds the principal point and the zoom/focus
 /// encoder curves — `view_proj_gl` is the one place that will read them.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Lens { pub fov_deg: f64, pub aspect: f64, pub near: f64, pub far: f64 }
-impl Default for Lens { fn default() -> Self { Lens { fov_deg: 50., aspect: 16. / 9., near: 0.05, far: 250. } } }
+/// VP3-3: `overscan` (≥ 0, ≤ 1; 0 = the lens exactly) widens the frustum — tan(half fov X) and tan(half fov Y) both
+/// × (1 + overscan), the aspect kept. It lives IN the lens, so every consumer of `projection_gl` widens together: the
+/// VP_CAMERA world (vpworld.rs) is rendered through the widened frustum AND projected back through the same one (a
+/// followed `proj`), so the geometry on the wall stays put and only the covered area grows (plan §5.2: a tracking lag
+/// then shows more of the inner picture, not the outer frustum's edge).
+pub struct Lens { pub fov_deg: f64, pub aspect: f64, pub near: f64, pub far: f64, pub overscan: f64 }
+impl Default for Lens { fn default() -> Self { Lens { fov_deg: 50., aspect: 16. / 9., near: 0.05, far: 250., overscan: 0. } } }
 impl Lens {
     fn parse(v: &serde_json::Value) -> Lens {
         let d = Lens::default();
@@ -255,7 +267,8 @@ impl Lens {
         let fov_deg = v["fovDeg"].as_f64().filter(|x| x.is_finite() && *x > 0.1 && *x < 179.).unwrap_or(d.fov_deg);
         let near = pos("near", d.near);
         let far = pos("far", d.far);
-        Lens { fov_deg, aspect: pos("aspect", d.aspect), near, far: if far > near { far } else { d.far.max(near * 2.) } }
+        let overscan = v["overscan"].as_f64().filter(|x| x.is_finite()).unwrap_or(0.).clamp(0., 1.);
+        Lens { fov_deg, aspect: pos("aspect", d.aspect), near, far: if far > near { far } else { d.far.max(near * 2.) }, overscan }
     }
 
     /// three.js PerspectiveCamera.updateProjectionMatrix + Matrix4.makePerspective (GL clip, z in [−w, w]), column-major
@@ -265,7 +278,7 @@ impl Lens {
     pub fn projection_gl(&self) -> [f64; 16] {
         let fov_y = 2. * ((self.fov_deg.to_radians() * 0.5).tan() / self.aspect).atan();
         let (n, f) = (self.near, self.far);
-        let top = n * (fov_y * 0.5).tan();
+        let top = n * (fov_y * 0.5).tan() * (1. + self.overscan);   // VP3-3: both halves widen (width = aspect × height)
         let height = 2. * top;
         let width = self.aspect * height;
         let left = -0.5 * width;
@@ -332,7 +345,9 @@ pub fn global() -> Option<&'static Arc<Tracker>> { GLOBAL.get() }
 impl CamCfg {
     pub fn parse(v: &serde_json::Value) -> Result<CamCfg, String> {
         let id = v["id"].as_str().ok_or("camera without an id")?.to_string();
-        let port = v["port"].as_u64().filter(|p| (1..=65535).contains(p)).ok_or_else(|| format!("camera '{id}': bad port"))? as u16;
+        // VP3-3: `fixed: true`, or a port that is absent / 0 — a stage eye, no socket. Any other port must be valid.
+        let fixed = v["fixed"].as_bool() == Some(true) || v["port"].is_null() || v["port"].as_u64() == Some(0);
+        let port = if fixed { 0 } else { v["port"].as_u64().filter(|p| (1..=65535).contains(p)).ok_or_else(|| format!("camera '{id}': bad port"))? as u16 };
         let f = &v["filter"];
         let filter = (f["kind"].as_str() == Some("one-euro"))
             .then(|| (f["minCutoff"].as_f64().unwrap_or(1.).max(1e-3), f["beta"].as_f64().unwrap_or(0.).max(0.)));
@@ -347,6 +362,7 @@ impl CamCfg {
             lens: Lens::parse(v),
             id,
             port,
+            fixed,
         })
     }
 }
@@ -450,6 +466,10 @@ impl Cam {
     /// VP3-2: no packet yet — the tracker at its own origin, unrotated, placed exactly as a real sample would be.
     fn rest_pose(&self) -> Pose { self.place([0.; 3], QI) }
 
+    /// What the render draws from NOW: a fixed camera's rest pose always (VP3-3); a tracked one's sampled pose, None
+    /// before its first packet.
+    fn live_pose(&self, now: f64) -> Option<Pose> { if self.cfg.fixed { Some(Pose { age_ms: 0., ..self.rest_pose() }) } else { self.pose(now) } }
+
     /// A tracker-frame pose through nodal and stage (the raw lens fields zero — `pose` fills them from the packet).
     fn place(&self, tp: [f64; 3], tq: Quat) -> Pose {
         let (n, s) = (&self.cfg.nodal, &self.cfg.stage);
@@ -499,7 +519,7 @@ impl Tracker {
                 Err(e) => eprintln!("artlux-engine: vp: {e}"),
             }
         }
-        let wanted: HashSet<u16> = cfgs.iter().map(|c| c.port).collect();
+        let wanted: HashSet<u16> = cfgs.iter().filter(|c| !c.fixed).map(|c| c.port).collect();
         {
             let mut st = self.state.lock().unwrap();
             let mut old: Vec<Cam> = std::mem::take(&mut st.cams);
@@ -565,7 +585,7 @@ impl Tracker {
     pub fn pose(&self, id: &str) -> Option<Pose> {
         let now = self.now();
         let st = self.state.lock().unwrap();
-        st.cams.iter().find(|c| c.cfg.id == id)?.pose(now)
+        st.cams.iter().find(|c| c.cfg.id == id)?.live_pose(now)
     }
 
     /// VP3-1: camera `id`'s view-projection (GL clip, column-major — `proj.view`'s convention) and eye, sampled NOW.
@@ -575,7 +595,7 @@ impl Tracker {
         let now = self.now();
         let st = self.state.lock().unwrap();
         let c = st.cams.iter().find(|c| c.cfg.id == id)?;
-        Some(view_proj_of(&c.pose(now)?, &c.cfg.lens))
+        Some(view_proj_of(&c.live_pose(now)?, &c.cfg.lens))
     }
 
     /// VP3-2: camera `id`'s view and projection apart (f64, GL clip, column-major) and its eye, sampled NOW — what a
@@ -587,7 +607,7 @@ impl Tracker {
         let now = self.now();
         let st = self.state.lock().unwrap();
         let c = st.cams.iter().find(|c| c.cfg.id == id)?;
-        let pose = c.pose(now).unwrap_or_else(|| c.rest_pose());
+        let pose = c.live_pose(now).unwrap_or_else(|| c.rest_pose());
         Some(view_and_proj_of(&pose, &c.cfg.lens))
     }
 
@@ -624,7 +644,12 @@ impl Tracker {
                 "user": c.last.map(|l| l.1.user),
                 "raw": c.last.map(|(_, p)| serde_json::json!({ "pan": p.pan, "tilt": p.tilt, "roll": p.roll, "x": p.x, "y": p.y, "z": p.z })),
             });
-            if let Some(e) = st.errors.get(&c.cfg.port) { j["err"] = e.clone().into(); }
+            if c.cfg.fixed {
+                // VP3-3: a stage eye is always "ok" (nothing to wait for), at its rest pose, with no rate.
+                let p = c.live_pose(now);
+                j["ok"] = true.into(); j["hz"] = 0.0.into(); j["fixed"] = true.into(); j["ageMs"] = 0.0.into();
+                j["pos"] = serde_json::json!(p.map(|p| p.pos)); j["quat"] = serde_json::json!(p.map(|p| p.quat));
+            } else if let Some(e) = st.errors.get(&c.cfg.port) { j["err"] = e.clone().into(); }
             j
         }).collect();
         Some(serde_json::json!({ "type": "vpPose", "cams": cams }).to_string())
@@ -727,7 +752,7 @@ mod tests {
     }
 
     fn cfg() -> CamCfg {
-        CamCfg { id: "c".into(), port: 1, camera_id: None, axes: Axes::FreedZup, delay_ms: 0., predict_ms: 0., filter: None, nodal: Xf::default(), stage: Xf::default(), lens: Lens::default() }
+        CamCfg { id: "c".into(), port: 1, fixed: false, camera_id: None, axes: Axes::FreedZup, delay_ms: 0., predict_ms: 0., filter: None, nodal: Xf::default(), stage: Xf::default(), lens: Lens::default() }
     }
 
     #[test]
@@ -775,7 +800,7 @@ mod tests {
         let cases: [(Lens, Pose, [f64; 16]); 2] = [
             (Lens::default(), pose([0.; 3], QI),
                 [2.144506921, 0., 0., 0., 0., 3.812456748, 0., 0., 0., 0., -1.00040008, -1., 0., 0., -0.100020004, 0.]),
-            (Lens { fov_deg: 70., aspect: 1.5, near: 0.1, far: 100. },
+            (Lens { fov_deg: 70., aspect: 1.5, near: 0.1, far: 100., overscan: 0. },
                 pose([1.5, 2.2, -3.1], [0.10468478451804274, 0.3140543535541282, -0.05234239225902137, 0.9421630606623845]),
                 [1.138605671, 0.3521460839, -0.5819847245, -0.5808219178, -0.04695281118, 2.083530996, 0.230597721, 0.2301369863,
                  -0.8608015383, 0.3521460839, -0.7823851249, -0.7808219178, -4.273097091, -4.020334457, -2.259931987, -2.055616438]),
@@ -789,6 +814,33 @@ mod tests {
         assert_eq!(Lens::parse(&serde_json::json!({})), Lens::default());
         assert_eq!(Lens::parse(&serde_json::json!({"fovDeg":0,"aspect":-1,"near":1,"far":0.5})).fov_deg, 50.);
         assert!(Lens::parse(&serde_json::json!({"near":1,"far":0.5})).far > 1.);
+    }
+
+    /// VP3-3: overscan widens both tangents by (1 + o) — m[0] and m[5] divide by it, nothing else moves — and is clamped.
+    #[test]
+    fn overscan_widens_the_frustum() {
+        let l0 = Lens { fov_deg: 60., aspect: 1.5, near: 0.1, far: 100., overscan: 0. };
+        let l1 = Lens { overscan: 0.2, ..l0 };
+        let (a, b) = (l0.projection_gl(), l1.projection_gl());
+        assert!((a[0] / b[0] - 1.2).abs() < 1e-12 && (a[5] / b[5] - 1.2).abs() < 1e-12);
+        for k in [8, 9, 10, 11, 14] { assert_eq!(a[k], b[k]); }
+        assert_eq!(Lens::parse(&serde_json::json!({"overscan": 7})).overscan, 1.);
+        assert_eq!(Lens::parse(&serde_json::json!({"overscan": -1})).overscan, 0.);
+    }
+
+    /// VP3-3: a fixed camera parses without a port, and draws from its rest pose (stage ∘ nodal) with no packet ever.
+    #[test]
+    fn fixed_camera_is_its_rest_pose() {
+        for v in [serde_json::json!({"id":"eye","fixed":true,"port":40000,"stage":{"t":[1,2,3]}}), serde_json::json!({"id":"eye","stage":{"t":[1,2,3]}}),
+                  serde_json::json!({"id":"eye","port":0,"stage":{"t":[1,2,3]}})] {
+            let c = CamCfg::parse(&v).unwrap();
+            assert!(c.fixed && c.port == 0);
+            let cam = Cam::new(c);
+            assert!(cam.pose(1.).is_none());
+            assert_eq!(cam.live_pose(1.).unwrap().pos, [1., 2., 3.]);
+        }
+        assert!(!CamCfg::parse(&serde_json::json!({"id":"c","port":40000})).unwrap().fixed);
+        assert!(CamCfg::parse(&serde_json::json!({"id":"c","port":70000})).is_err());
     }
 
     #[test]

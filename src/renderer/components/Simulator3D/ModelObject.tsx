@@ -163,6 +163,19 @@ export const ModelObject: React.FC<Props> = ({ model, url, selected, mode, onSel
     // uniforms, and this must not depend on the caller keeping model identity stable.
   }, [projected, model.uvProjView, model.uvProjEye, model.uvProjSoft, model.uvProjCull]);
 
+  // VP3-3 — THE OUTER SOURCE (SceneModel.uvProjUnder): what the projected material shows where its projection does
+  // not reach, blended by the projection's own feather (projectedMapping BODY_FRAG). Its texture through the same hook
+  // as the inner one; its camera (`from = 'vp:<id>'`) already resolved into `view` by resolveVpProjectedScene — none
+  // (authored UVs, or a camera that no longer exists) is what engineView.engineUnder sends the engine too.
+  const underId = projected ? model.uvProjUnder?.surfaceId : undefined;
+  const underView = model.uvProjUnder?.from && model.uvProjUnder.view?.length === 16 ? model.uvProjUnder.view : undefined;
+  const underTexRef = useRef<THREE.Texture | null>(null);
+  const applyUnder = () => projMatRef.current!.setUnder(underId ? underTexRef.current : null,
+    underView ? new THREE.Matrix4().fromArray(underView) : null);
+  useSurfaceTexture(underId, (tex) => { underTexRef.current = tex; applyUnder(); });
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- applyUnder reads exactly these
+  useEffect(applyUnder, [underId, underView]);
+
   // OCCLUSION — this mesh both CASTS into the projector's depth map and READS it. Casting is
   // unconditional (a mesh with no content of its own still stands in front of one that has some, and
   // must shadow it); reading is what the model's own occlusion setting controls.

@@ -20,7 +20,7 @@ import { ProjectorFrustum } from './ProjectorFrustum';
 import { registerView } from '../../services/viewBus';
 import { cameraPose, glProjectionMatrix, resolveProjectedScene, calibSession } from '@artlux/plugin-calibration/playback';
 import { vpStore } from '@artlux/plugin-virtual-production/renderer';
-import { resolveVpProjectedScene, vpFollowOf } from '../../services/vpProjection';
+import { resolveVpProjectedScene, vpFollowOf, vpUnderOf } from '../../services/vpProjection';
 import { useDocSlice } from '../../state/docStore';
 import { AnchorMarker } from './AnchorMarker';
 import { SnapCursor } from './SnapCursor';
@@ -709,7 +709,7 @@ const Simulator3D: React.FC<Props> = ({
   // The VP store notifies at most ~4 Hz, and this view subscribes to it ONLY while some model follows a camera, so a
   // project without VP never re-renders for it. (The native engine follows the tracker itself, at its own rate.)
   const vpDoc = useDocSlice('vp');
-  const follows = useMemo(() => !!scene3D.models?.some((m) => vpFollowOf(m)), [scene3D.models]);
+  const follows = useMemo(() => !!scene3D.models?.some((m) => vpFollowOf(m) || vpUnderOf(m)), [scene3D.models]);
   const vpRev = useSyncExternalStore(vpStore.subscribe, () => (follows ? vpStore.getRev() : 0));
   const models: SceneModel[] = useMemo(
     () => resolveVpProjectedScene(resolveProjectedScene(scene3D, projectorCalibs), vpDoc, vpStore.pose).models ?? [],

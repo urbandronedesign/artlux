@@ -54,7 +54,8 @@ not moving, and they start working on the next machine that runs the engine.
 
 | Setting | What it does | Default |
 |---|---|---|
-| UDP port | the port the engine listens on for this camera (1–65535) | 40000, then the next free one |
+| Source | **FreeD tracker**, or **Fixed stage eye (no tracker)** — a camera placed only by its stage origin, used as the viewpoint of the outer frustum (below) | FreeD tracker |
+| UDP port | the port the engine listens on for this camera (1–65535); not shown for a fixed camera | 40000, then the next free one |
 | FreeD camera ID | only packets with this ID are used; −1 accepts any | −1 (any) |
 | Axes | the tracker's axis convention (above) | VIVE Mars |
 | Delay (ms) | the pose is read this far in the past, to line tracking up with a camera's video delay (0–500 ms) | 0 |
@@ -62,6 +63,7 @@ not moving, and they start working on the next machine that runs the engine.
 | Filter | **None**, or **One-euro** (smooths jitter when still, follows fast moves); **Min cutoff** (Hz) lowers jitter, **Beta** reduces lag on fast moves | None (1 Hz, 0.007) |
 | Horizontal FOV ° | the lens's horizontal field of view — VP1 has no lens encoders, so the lens is fixed (1–170°) | 50° |
 | Sensor width / height (mm) | the sensor's size; its aspect shapes the frustum drawn in the 3D view | 24.89 × 18.66 (Super 35) |
+| Overscan % | the projection from this camera is drawn this much wider than the lens sees, on both sides, so a fast pan does not show the edge before the render catches up (0–100 %; 10–20 % is the usual range) | 0 % |
 | Stage origin → scene | offset, rotation and scale from the tracker's origin to the venue's | none |
 | Tracker → lens (nodal) | offset and rotation from the tracker puck to the lens's entrance pupil | none |
 
@@ -129,6 +131,36 @@ why.
 **Import from project** keeps a model's **Virtual world** switch, but clears a Virtual camera surface's camera (cameras
 belong to the stage): pick it again in the receiving project.
 
+## Outside the camera's view: outer frustum, feather, overscan
+
+Projecting from the tracked camera fills only the part of the screen the lens sees — everything else on the screen is
+black. On a real LED stage that black is wrong twice: it is in the actors' eyes, and it is what lights them and shows
+in reflections. The **outer frustum** fills it: the world seen from a fixed point on the stage, with the camera's own
+view laid over it and cross-fading at the edge.
+
+1. **Add a Fixed camera at the stage eye.** In the Virtual Production workspace, add a camera and set its **Source**
+   to **Fixed stage eye**. Place and aim it with **Stage origin → scene** — usually the middle of the acting area at
+   head height, looking at the screen — and give it a field of view wide enough to cover the whole screen. A fixed
+   camera needs no tracker: its dot is always green and it shows *Fixed — no tracker*.
+2. **Make a second Virtual camera surface** showing the world from the fixed camera — this is the outer picture.
+3. **Set the screen's outside view.** Select the screen model (already projected from the tracked camera). Under
+   **Outside view**, pick the outer surface, and set **Projected from** to the fixed camera. **Mesh UVs** instead
+   lays any surface on the screen through the model's own UVs — a plain background, a lighting colour.
+4. **Set the edge feather.** **Edge feather** (0–0.5) is how wide the cross-fade between the camera's view and the
+   outside is, as a share of the camera's frame. A little feather hides the seam; too much fades the shot's edges.
+5. **Set the overscan** on the tracked camera, usually **10–20 %**.
+
+**What you see on a fast pan.** The tracked camera's picture always arrives a few frames after the camera moves. With
+no overscan, a quick pan shows the edge of the inner picture — and the outer world behind it — inside the shot for
+those frames. With overscan, the inner picture is wider than the lens, so the lag is spent inside the margin and the
+edge stays out of the shot. The price is resolution: the same pixels cover a wider view. Through the lens, the inner
+and outer worlds line up only where the stage eye and the camera see the same thing, which is why the seam belongs
+outside the shot.
+
+The camera's inspector lists a model projecting its outside view from it as *<model> (outside)*. **Import from
+project** keeps the outside surface but clears a camera it was projected from — pick it again in the receiving
+project; until then the surface shows through the mesh UVs.
+
 ## Testing without a Mars
 
 `scripts/vp-freed-send.cjs` sends FreeD from the command line: a synthetic camera walking a 2 m circle at 1.6 m
@@ -190,6 +222,16 @@ machine the Mars sends to (with ArtLux closed, since only one program can listen
   so only a world change (or a GLB landing, `venueGen`) re-sends the document, never the tracker. The projector
   window is sent `withoutVpWorld(scene)`, `rendersVenue` ignores world models, and the engine's scene3d models carry
   `vpWorld: true` so its 3D view keeps them out of projector depth. `verify:invariants` holds all of it.
+
+- **Outer frustum, feather, overscan (VP3-3).** `TrackedCamera.source = { kind: 'fixed' }` (the `vp` message sends
+  `fixed: true`, no port) and `TrackedCamera.overscan` (a fraction; the `vp` message carries it, and
+  `vpProjection.vpViewProj` multiplies both tangents by `1 + overscan` so the editor agrees with the engine).
+  `SceneModel.uvProjUnder = { surfaceId, from? }` is the outer source; `resolveVpProjectedScene` derives its
+  `view`/`eye` when `from` is a `vp:` camera. Both engine paths send it as `under: { surface, proj? }` next to
+  `surface`/`proj` (`engineView.engineUnder`, used by `engineContent` and `venueLink.planeSrc`; `under.proj` has
+  `follow`, `soft 0`, no cull, no occlusion), and `modelBindings()` lists its surface so every pump streams it. The
+  blend is `mix(under, inner, w)` with `w` the inner projection's own edge ramp × facing × occlusion, written once in
+  `projectedMapping.ts` (GLSL `BODY_FRAG` and the node twin): with no under source it is the old `inner × w` exactly.
 
 ## See also
 

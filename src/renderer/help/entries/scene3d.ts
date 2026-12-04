@@ -221,6 +221,18 @@ export const scene3dHelp: HelpEntry[] = [
     keywords: ['uv', 'projected', 'soft', 'edge', 'falloff', 'feather', 'frustum'],
   },
   {
+    id: 'scene3d.model-uv-under',
+    title: "Outside the camera's view",
+    short: 'What the screen shows where the projection does not reach — the outer frustum.',
+    body: 'Without it, everything outside the projected footprint is black. Pick a surface and the screen shows it '
+      + 'there instead, cross-fading into the projected picture across the edge feather. Show it through the mesh UVs, '
+      + "or project it from a camera — usually a Fixed stage eye, so the outer world is seen from the stage's point "
+      + "of view while the tracked camera's own view follows it. On a fast pan, overscan on the tracked camera keeps "
+      + 'this outer picture from showing inside the shot before the render catches up.',
+    group: '3D Scene',
+    keywords: ['virtual production', 'vp', 'outer frustum', 'inner frustum', 'feather', 'under', 'outside', 'stage eye'],
+  },
+  {
     id: 'scene3d.model-vp-world',
     title: 'Virtual world (VP)',
     short: 'This model is part of the virtual world, not the room.',

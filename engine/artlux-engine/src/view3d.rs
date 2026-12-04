@@ -223,7 +223,12 @@ pub struct Content { pub src: Vec<Src>, pub mesh: Vec<i32> }
 /// A content source: a surface's live picture (None = one the engine cannot draw, e.g. a timeline layer —
 /// shown dark, as the editor shows a binding with no frame), through the mesh's own UVs or PROJECTED from
 /// a projector's view-projection (three / GL clip space, z in −1…1).
-pub struct Src { pub surface: Option<String>, pub proj: Option<Proj> }
+/// VP3-3 `under`: what shows where the projection does not reach (the OUTER frustum under a tracked camera's inner one) —
+/// its own `proj` optional (absent: the mesh's authored UVs; present: projected too, and it may `follow` a camera); one
+/// level (an under's own under is ignored). The blend is calib3d.rs's `Src::under` formula, word for word:
+///   w = inside ? edgeRamp(ndc, soft) · facing · visible : 0;  col = mix(underTexel · uw, innerTexel, w)
+/// (uw = the under's own edgeRamp · facing when it is projected, 1 otherwise; its projection tests no occlusion).
+pub struct Src { pub surface: Option<String>, pub proj: Option<Proj>, pub under: Option<Box<Src>> }
 /// `throw` (D5d): how far along the projector's view axis its target sits (clip w of the target's bounds centre, metres;
 /// 0 = unknown) — where its light, as a light, lands at the picture's own brightness.
 /// VP3-1: `follow` — a tracked camera's id (trackin.rs): the engine projects from THAT camera, its view-projection and
@@ -253,6 +258,17 @@ impl Scene {
             if let Some(x) = a.as_array() { for (i, e) in x.iter().take(16).enumerate() { m[i] = e.as_f64().unwrap_or(0.0) as f32; } }
             m
         };
+        let proj_of = |p: &serde_json::Value| p.as_object().map(|p| Proj {
+            view: m16(&p["view"]),
+            eye: { let a = p.get("eye").and_then(|e| e.as_array()); let g = |i: usize| a.and_then(|a| a.get(i)).and_then(|x| x.as_f64()).unwrap_or(0.0) as f32; [g(0), g(1), g(2)] },
+            soft: p.get("soft").and_then(|x| x.as_f64()).unwrap_or(0.0) as f32,
+            cull: p.get("cull").and_then(|x| x.as_bool()).unwrap_or(false),
+            occlude: p.get("occlude").and_then(|x| x.as_bool()).unwrap_or(true),
+            bias: p.get("bias").and_then(|x| x.as_f64()).unwrap_or(0.02) as f32,
+            throw: p.get("throw").and_then(|x| x.as_f64()).unwrap_or(0.0) as f32,
+            follow: p.get("follow").and_then(|x| x.as_str()).filter(|x| !x.is_empty()).map(str::to_string),
+            live: Default::default(),
+        });
         let models = v["models"].as_array().into_iter().flatten().filter_map(|m| {
             let kind = match m["kind"].as_str()? {
                 "glb" => ModelKind::Glb(m["path"].as_str()?.to_string()),
@@ -264,18 +280,10 @@ impl Scene {
             };
             let content = m["content"].as_object().map(|c| Content {
                 src: c.get("src").and_then(|s| s.as_array()).into_iter().flatten().map(|s| Src {
+                    // VP3-3: the under, parsed as a source of its own (its `under` ignored — one level).
+                    under: s["under"].as_object().map(|_| Box::new(Src { surface: s["under"]["surface"].as_str().map(str::to_string), proj: proj_of(&s["under"]["proj"]), under: None })),
                     surface: s["surface"].as_str().map(str::to_string),
-                    proj: s["proj"].as_object().map(|p| Proj {
-                        view: m16(&p["view"]),
-                        eye: { let a = p.get("eye").and_then(|e| e.as_array()); let g = |i: usize| a.and_then(|a| a.get(i)).and_then(|x| x.as_f64()).unwrap_or(0.0) as f32; [g(0), g(1), g(2)] },
-                        soft: p.get("soft").and_then(|x| x.as_f64()).unwrap_or(0.0) as f32,
-                        cull: p.get("cull").and_then(|x| x.as_bool()).unwrap_or(false),
-                        occlude: p.get("occlude").and_then(|x| x.as_bool()).unwrap_or(true),
-                        bias: p.get("bias").and_then(|x| x.as_f64()).unwrap_or(0.02) as f32,
-                        throw: p.get("throw").and_then(|x| x.as_f64()).unwrap_or(0.0) as f32,
-                        follow: p.get("follow").and_then(|x| x.as_str()).filter(|x| !x.is_empty()).map(str::to_string),
-                        live: Default::default(),
-                    }),
+                    proj: proj_of(&s["proj"]),
                 }).collect(),
                 mesh: c.get("mesh").and_then(|s| s.as_array()).into_iter().flatten().map(|x| x.as_i64().unwrap_or(-1) as i32).collect(),
             });
@@ -1214,7 +1222,11 @@ const SHADER_HEAD: &str = r#"
 // T1 (plans/engine-t-transmission.md): tm = (transmission, ior, thickness, attenuation distance), ta = (attenuation colour,
 // its maps: 1 transmission + 2 thickness); xf[10..14] the transmission and thickness maps' transforms.
 struct Obj { model: mat4x4<f32>, nrm: mat4x4<f32>, color: vec4<f32>, flags: vec4<f32>, proj: mat4x4<f32>, pe: vec4<f32>, pf: vec4<f32>, pbr: vec4<f32>, emi: vec4<f32>,
-             nm: vec4<f32>, tm: vec4<f32>, ta: vec4<f32>, xf: array<vec4<f32>, 14> };
+             nm: vec4<f32>, tm: vec4<f32>, ta: vec4<f32>, xf: array<vec4<f32>, 14>,
+             uproj: mat4x4<f32>, upe: vec4<f32>, upf: vec4<f32> };
+// VP3-3 — a projected source's UNDER (Src::under): uproj / upe as proj / pe; upf = (has an under, it is projected, its
+// facing test, it has a picture). Its picture is bound at thtex (binding 8): a content mesh has no thickness map (ta.w 0),
+// so the slot is free there, and a new binding would cost every mesh pipeline a sampled texture.
 @group(1) @binding(0) var<uniform> obj: Obj;
 @group(1) @binding(1) var tex: texture_2d<f32>;
 @group(1) @binding(2) var samp: sampler;
@@ -1880,6 +1892,18 @@ fn material(i: VOut, front: bool) -> Mat {
   var base = obj.color;
   var uv = map_uv(0u, i.uv);
   var vis = 1.0;
+  // VP3-3: the under — its lookup (authored UVs, or projected as below) and its own weight, sampled here in uniform
+  // control flow. Its projection tests no occlusion (an outer frustum from a stage eye over a wall has nothing between).
+  let upc = obj.uproj * vec4<f32>(i.w, 1.0);
+  let uprojd = obj.upf.y > 0.5;
+  let undc = upc.xyz / max(upc.w, 1e-6);
+  let utx = textureSample(thtex, samp, select(map_uv(0u, i.uv), vec2<f32>(undc.x * 0.5 + 0.5, 0.5 - undc.y * 0.5), uprojd));
+  let ue = max(obj.upe.w, 1e-4);
+  let undl = dot(normalize(i.n), normalize(obj.upe.xyz - i.w));
+  let uramp = select(1.0, 0.0, upc.w <= 0.0) * (1.0 - smoothstep(1.0 - ue, 1.0, abs(undc.x))) * (1.0 - smoothstep(1.0 - ue, 1.0, abs(undc.y)))
+    * step(abs(undc.z), 1.0) * mix(1.0, step(0.0, undl), obj.upf.z);
+  let uw = obj.upf.x * select(1.0, uramp, uprojd);
+  let ucol = select(vec3<f32>(0.008), select(utx.rgb, to_linear(utx.rgb), obj.flags.z > 0.5), obj.upf.w > 0.5);
   if (obj.pf.x > 0.5) {
     // PROJECTED UVs — projectedMapping.ts BODY_FRAG, line for line: nothing behind the projector, the
     // picture upright as a fullscreen image from its viewpoint (v = 0 at the top: the picture's row 0
@@ -1907,7 +1931,8 @@ fn material(i: VOut, front: bool) -> Mat {
     if (obj.flags.z > 0.5) { t = vec4<f32>(to_linear(t.rgb), t.a); }
     base = base * t;
   }
-  base = vec4<f32>(base.rgb * vis, base.a);
+  // VP3-3: col = mix(under · uw, inner, w) — with no under (upf.x 0) that is inner · w, as it always was.
+  base = vec4<f32>(mix(ucol * uw, base.rgb, vis), base.a);
   // D3b-1: a MASK material (GLTFLoader's alphaTest) is cut out where its alpha (factor × map) is under the cutoff.
   if (obj.pbr.z > 0.0 && base.a < obj.pbr.z) { discard; }
   // P1 — THE NORMAL MAP, three's no-tangent path (GLTFLoader's usual case; calib3d.rs ports the same): normal_fragment_
@@ -3883,7 +3908,9 @@ fn room_env(gpu: &crate::Gpu) -> wgpu::Texture {
 }
 const SAMPLES: u32 = 4;
 /// The Obj uniform (D2b-1): 256 bytes of matrices, colour, flags and projection, then pbr + emi.
-const OBJ_BYTES: u64 = 288 + 272;   // P1: + the map block (obj_ext); T1: + tm / ta and two maps' transforms
+const OBJ_BYTES: u64 = 288 + 272 + 96;   // P1: + the map block (obj_ext); T1: + tm / ta and two maps' transforms; VP3-3: + the under block
+/// VP3-3: where Obj's under block (uproj, upe, upf) starts — after the map block.
+const OBJ_UNDER_AT: u64 = 288 + 272;
 const _: () = assert!(EXT_FLOATS * 4 == 272, "OBJ_BYTES and obj_ext disagree");
 /// D2b-1: [metalness, roughness, emissive rgb, D3b-1: MASK cutoff (0 = none)] for what is not a glTF material.
 /// Rendered's stage floor is RenderedMode's MeshStandardMaterial (roughness 0.8, metalness 0); a picture is unlit (the
@@ -4704,6 +4731,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
         }
         v.extend_from_slice(&[mat[0], mat[1], mat[5], 0.0, mat[2], mat[3], mat[4], 0.0]);
         v.extend_from_slice(ext);
+        v.extend_from_slice(&[0.0; 24]);   // VP3-3: no under (the content path writes its own over this, after)
         gpu.queue.write_buffer(ub, 0, &bytes(&v));
     };
     let ext_plain = ext_none();
@@ -4974,7 +5002,8 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
         if let Some(sc) = &scene {
             let mut moved = false;
             for m in &sc.models {
-                for p in m.content.iter().flat_map(|c| c.src.iter()).filter_map(|s| s.proj.as_ref()) {
+                // VP3-3: an under's projection follows too (the outer frustum from a stage eye).
+                for p in m.content.iter().flat_map(|c| c.src.iter()).flat_map(|s| s.proj.as_ref().into_iter().chain(s.under.as_ref().and_then(|u| u.proj.as_ref()))) {
                     if !p.follow() { continue; }
                     moved = true;
                     let id = p.follow.clone().unwrap_or_default();
@@ -5775,11 +5804,18 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                                 }
                                 Some((k, s)) => {
                                     let gen = s.surface.as_deref().and_then(|sid| ensure_pic(&gpu, &mut plane_tex, &pics, sid));
-                                    let key = (k, gen.unwrap_or(u64::MAX));
+                                    // VP3-3: the under's picture too — its generation is part of the bind key.
+                                    let under = s.under.as_deref();
+                                    let ugen = under.and_then(|u| u.surface.as_deref()).and_then(|sid| ensure_pic(&gpu, &mut plane_tex, &pics, sid));
+                                    let key = (k, gen.unwrap_or(u64::MAX).wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ ugen.map_or(u64::MAX, |g| g.rotate_left(29)) ^ under.is_some() as u64);
                                     if inst.key != key {
                                         inst.key = key;
-                                        let view = match (gen, &s.surface) { (Some(_), Some(sid)) => plane_tex[sid].1.create_view(&Default::default()), _ => white.create_view(&Default::default()) };
-                                        inst.bind = obj_bind(&inst.ub, &view);
+                                        let pic = |g: Option<u64>, sid: Option<&String>| match (g, sid) { (Some(_), Some(sid)) => plane_tex[sid].1.create_view(&Default::default()), _ => white.create_view(&Default::default()) };
+                                        let view = pic(gen, s.surface.as_ref());
+                                        inst.bind = if under.is_some() {
+                                            let uv = pic(ugen, under.and_then(|u| u.surface.as_ref()));
+                                            obj_bind_pbr(&inst.ub, &view, &white_view, &white_view, &white_view, &white_view, &white_view, &uv)
+                                        } else { obj_bind(&inst.ub, &view) };
                                     }
                                     let has = gen.is_some();
                                     // Unlit, as the editor's content material: the picture at the colour it is sent;
@@ -5791,6 +5827,15 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                                     inst.blend = false;
                                     inst.trans = false;
                                     write_obj_p(&inst.ub, &world, color, [has as u32 as f32, 1.0, 1.0, 0.0], proj, MAT_NONE, &ext_plain);
+                                    // VP3-3: the under block (uproj, upe, upf) over write_obj_p's zeros.
+                                    if let Some(u) = under {
+                                        let mut ub = Vec::with_capacity(24);
+                                        match &u.proj {
+                                            Some(up) => { let (pv, pe) = up.cur(); ub.extend_from_slice(&pv); ub.extend_from_slice(&[pe[0], pe[1], pe[2], up.soft, 1.0, 1.0, up.cull as u32 as f32, ugen.is_some() as u32 as f32]); }
+                                            None => { ub.extend_from_slice(&[0.0; 16]); ub.extend_from_slice(&[0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, ugen.is_some() as u32 as f32]); }
+                                        }
+                                        gpu.queue.write_buffer(&inst.ub, OBJ_UNDER_AT, &bytes(&ub));
+                                    }
                                 }
                             }
                         }

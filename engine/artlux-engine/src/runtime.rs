@@ -25,6 +25,9 @@
 //! its `world`, `nm` of `world`, `lights.dir` a world direction, `proj` a placeholder). Optional `w`/`h` (on the source
 //! or the content) size the picture; absent, 1280 wide at the lens's aspect. Refused only for a missing / unreadable
 //! world or no tracker; a camera with no packet yet is drawn from its rest pose (stage ∘ nodal).
+//! VP3-3: the camera's `overscan` widens that render (trackin.rs `Lens::projection_gl`, the one lens function), and a
+//! `fixed` camera (a stage eye, no socket) renders from its rest pose for ever — the OUTER frustum's picture, which a
+//! projected source's `under` (view3d.rs / calib3d.rs `Src::under`) lays where the inner projection does not reach.
 
 use crate::compose::{self, Picture, TexCache};
 use crate::effects::{Params, Rng, SurfaceEffect};

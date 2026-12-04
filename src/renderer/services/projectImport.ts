@@ -845,6 +845,20 @@ function remapScene3D(s3: Scene3D, maps: Maps, layers: Map<string, string> | nul
       const s = maps.surface.get(m.uvProjFrom);
       if (s) next.uvProjFrom = s; else delete next.uvProjFrom;
     }
+    // VP3-3: the OUTER source is a Surface id too (mapped, or cleared with the rest), and its `vp:` camera is cleared
+    // exactly as uvProjFrom's is above — the surface then shows through the mesh UVs until a camera is re-picked.
+    if (m.uvProjUnder) {
+      const s = maps.surface.get(m.uvProjUnder.surfaceId);
+      if (!s) {
+        delete next.uvProjUnder;
+        warn({ kind: 'cleared', message: `${where}: model "${m.name}" showed a surface outside the camera's view that was not imported.` });
+      } else {
+        next.uvProjUnder = { surfaceId: s };
+        if (isVpSource(m.uvProjUnder.from)) {
+          warn({ kind: 'cleared', message: `${where}: model "${m.name}" projected its outside-the-view surface from a tracked camera, which is not imported — re-pick its camera here.` });
+        } else if (m.uvProjUnder.from) next.uvProjUnder.from = m.uvProjUnder.from;
+      }
+    }
     // Named screens bind the same two namespaces as the model itself, by the same rules. A screen
     // left with nothing to show is dropped: it then shows the model's content, which is what an
     // unbound screen does anyway.

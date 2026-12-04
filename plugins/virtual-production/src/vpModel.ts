@@ -33,9 +33,12 @@ export function normalizeCamera(c: Partial<TrackedCamera>): TrackedCamera {
   return {
     ...d, ...c,
     id: String(c.id ?? d.id), name: String(c.name ?? d.name),
-    source: src.kind === 'opentrackio'
-      ? { kind: 'opentrackio', port: num(src.port, d.source.port), multicast: src.multicast, sourceNumber: src.sourceNumber }
+    source: src.kind === 'fixed' ? { kind: 'fixed' }
+      : src.kind === 'opentrackio'
+      ? { kind: 'opentrackio', port: num(src.port, DEFAULT_FREED_PORT), multicast: src.multicast, sourceNumber: src.sourceNumber }
       : { kind: 'freed', port: num(src.port, DEFAULT_FREED_PORT), cameraId: typeof src.cameraId === 'number' ? src.cameraId : undefined },
+    // VP3-3: a fraction, clamped to [0, 1] — 100 % already doubles the tangents; more is a typo, not a choice.
+    overscan: Math.max(0, Math.min(1, num(c.overscan, 0))),
     axes: c.axes === 'freed-zup' || c.axes === 'unreal' || c.axes === 'custom' ? c.axes : 'mars',
     delayMs: num(c.delayMs, 0), predictMs: num(c.predictMs, 0),
     filter: {
@@ -72,12 +75,16 @@ export function newCamera(id: string, name: string, port: number): TrackedCamera
 
 /** The next free port and a unique name, so "Add camera" twice makes two cameras that do not collide. */
 export function addCamera(vp: VpProjectData): VpProjectData {
-  const used = new Set(vp.cameras.map((c) => c.source.port));
+  const used = new Set(vp.cameras.map((c) => portOf(c)));
   let port = DEFAULT_FREED_PORT;
   while (used.has(port)) port++;
   const id = `cam-${Date.now().toString(36)}-${Math.floor(Math.random() * 1e4)}`;
   return { ...vp, cameras: [...vp.cameras, newCamera(id, nextNumberedName('Camera', vp.cameras), port)] };
 }
+
+/** The UDP port a camera listens on, or undefined (VP3-3: a FIXED camera has no tracker). */
+export const portOf = (c: TrackedCamera): number | undefined => (c.source.kind === 'fixed' ? undefined : c.source.port);
+export const isFixed = (c: TrackedCamera): boolean => c.source.kind === 'fixed';
 
 export function patchCamera(vp: VpProjectData, id: string, patch: Partial<TrackedCamera>): VpProjectData {
   return { ...vp, cameras: vp.cameras.map((c) => (c.id === id ? { ...c, ...patch } : c)) };
@@ -93,9 +100,11 @@ export function removeCamera(vp: VpProjectData, id: string): VpProjectData {
  * lens (fovDeg, aspect, near, far) for projected mapping from the camera.
  */
 export function engineMessage(vp: VpProjectData): string {
-  const cameras = vp.cameras.filter((c) => c.source.kind === 'freed').map((c) => ({
+  // VP3-3: a FIXED camera ("stage eye") is sent too — `fixed: true` and no port: the engine places it by its stage
+  // offset alone and never listens for it.
+  const cameras = vp.cameras.filter((c) => c.source.kind === 'freed' || c.source.kind === 'fixed').map((c) => ({
     id: c.id,
-    port: c.source.port,
+    ...(c.source.kind === 'freed' ? { port: c.source.port } : { fixed: true }),
     cameraId: c.source.kind === 'freed' && typeof c.source.cameraId === 'number' ? c.source.cameraId : null,
     axes: c.axes,
     ...(c.axes === 'custom' ? { custom: c.custom ?? { pos: ['x', 'z', '-y'], rot: [1, 1, 1] } } : {}),
@@ -111,6 +120,8 @@ export function engineMessage(vp: VpProjectData): string {
     aspect: c.sensor.widthMm > 0 && c.sensor.heightMm > 0 ? c.sensor.widthMm / c.sensor.heightMm : 16 / 9,
     near: 0.05,
     far: 250,
+    // VP3-3: the inner frustum widened by this fraction on both tangents (vpProjection.vpViewProj applies the same).
+    overscan: c.overscan ?? 0,
   }));
   return JSON.stringify({ cameras });
 }

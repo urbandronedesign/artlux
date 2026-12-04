@@ -17,7 +17,7 @@ import * as THREE from 'three';
 import { PolyLine } from '@/components/Simulator3D/PolyLine'; // host module — one line impl for both backends
 import type { TrackedCamera } from '../../../shared/protocol';
 import * as vpStore from './vpStore';
-import { verticalFovDeg } from './vpModel';
+import { verticalFovDeg, isFixed } from './vpModel';
 
 const NEUTRAL = '#e8e8e8';
 const ACCENT = '#27b6c4';
@@ -43,7 +43,7 @@ const OneCamera: React.FC<{ cam: TrackedCamera; selected: boolean }> = ({ cam, s
   useFrame(() => {
     const g = group.current;
     if (!g) return;
-    const p = vpStore.pose(cam.id);
+    const p = isFixed(cam) ? undefined : vpStore.pose(cam.id);
     if (p) {
       g.position.set(p.pos[0], p.pos[1], p.pos[2]);
       g.quaternion.set(p.quat[0], p.quat[1], p.quat[2], p.quat[3]);
@@ -51,7 +51,8 @@ const OneCamera: React.FC<{ cam: TrackedCamera; selected: boolean }> = ({ cam, s
       g.position.set(cam.stage.t[0], cam.stage.t[1], cam.stage.t[2]);
       g.quaternion.set(cam.stage.r[0], cam.stage.r[1], cam.stage.r[2], cam.stage.r[3]);
     }
-    const s = vpStore.isStale(p);
+    // VP3-3: a FIXED camera has no tracker — always "ok", never dimmed.
+    const s = isFixed(cam) ? false : vpStore.isStale(p);
     if (s !== staleRef.current) { staleRef.current = s; setStale(s); }   // a transition, not a frame
   });
 

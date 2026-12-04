@@ -7,7 +7,7 @@ import { nextNumberedName } from '@artlux/sdk/renderer';
 import { panelRegistry } from '../../host/registries';
 import { PROGRAM_LAYER_ID } from '../../services/programLayer';
 import { modelScaleXYZ, RENDER_DEFAULTS, ENV_MAP_DEFAULTS, isMeshModel, isSplatModel } from '../../../../shared/protocol';
-import type { SceneModel, ScreenBinding, Scene3DRender, Scene3DEnvironmentMap, Scene3DBackdrop } from '../../../../shared/protocol';
+import type { SceneModel, ScreenBinding, TrackedCamera, Scene3DRender, Scene3DEnvironmentMap, Scene3DBackdrop } from '../../../../shared/protocol';
 import type { Surface, Timeline } from '../../types';
 import { useEditorPick, useEditorActions } from '../../state/EditorStore';
 import { Tooltip } from '../../components/ui/Tooltip';
@@ -402,6 +402,42 @@ const ModelScreensSection: React.FC<{ model: SceneModel }> = ({ model: m }) => {
   );
 };
 
+/** VP3-3: the outer-frustum source of a projected model — a surface, and where it is projected from. */
+function UnderSourceRow({ model, surfaces, cameras, onChange }: {
+  model: SceneModel; surfaces: { id: string; name: string }[]; cameras: TrackedCamera[];
+  onChange: (u: SceneModel['uvProjUnder']) => void;
+}): React.ReactElement {
+  const u = model.uvProjUnder;
+  const fromId = isVpSource(u?.from) ? u!.from!.slice(VP_SOURCE_PREFIX.length) : null;
+  const sel = 'flex-1 min-w-0 bg-surface-0 border border-line-1 rounded px-1.5 py-1 text-fg-1 text-micro focus:border-accent focus:outline-none';
+  return (
+    <>
+      <div className="flex items-center gap-1.5 text-mini">
+        <span className="text-fg-2 shrink-0">Outside view</span>
+        <Tooltip id="scene3d.model-uv-under">
+          <select value={u?.surfaceId ?? ''} className={sel} {...help('scene3d.model-uv-under')}
+            // Only the persisted half (surfaceId, from): view/eye are derived on the way out, never saved.
+            onChange={(e) => onChange(e.target.value ? { surfaceId: e.target.value, ...(u?.from ? { from: u.from } : {}) } : undefined)}>
+            <option value="">— black (none) —</option>
+            {surfaces.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+          </select>
+        </Tooltip>
+      </div>
+      {u?.surfaceId && (
+        <div className="flex items-center gap-1.5 text-mini">
+          <span className="text-fg-2 shrink-0">Projected from</span>
+          <select value={fromId ?? ''} className={sel}
+            onChange={(e) => onChange({ surfaceId: u.surfaceId, ...(e.target.value ? { from: vpSourceOf(e.target.value) } : {}) })}>
+            <option value="">Mesh UVs</option>
+            {cameras.map((c) => <option key={c.id} value={c.id}>{c.name}{c.source.kind === 'fixed' ? ' (fixed)' : ''}</option>)}
+            {fromId !== null && !cameras.some((c) => c.id === fromId) && <option value={fromId}>(missing camera)</option>}
+          </select>
+        </div>
+      )}
+    </>
+  );
+}
+
 export const ModelTransformPanel: React.FC = () => {
   const { scene3D, selectedModelId, timeline, modelNaturalSizes, surfaces, projectorOutputs } = useEditorPick('scene3D', 'selectedModelId', 'timeline', 'modelNaturalSizes', 'surfaces', 'projectorOutputs');
   const a = useEditorActions();
@@ -547,7 +583,8 @@ export const ModelTransformPanel: React.FC = () => {
       {isMeshModel(m) && (m.layerId || m.surfaceId) && m.uvMode === 'projected' && (
         <>
         <div className="flex items-center gap-1.5 text-mini">
-          <span className="text-fg-2 shrink-0">Edge</span>
+          {/* VP3-3: from a tracked camera the same ramp is the inner/outer frustum cross-fade — named for that. */}
+          <span className="text-fg-2 shrink-0">{followId !== null ? 'Edge feather' : 'Edge'}</span>
           <Tooltip id="scene3d.model-uv-soft">
             <input
               type="number" min={0} max={0.5} step={0.02}
@@ -596,6 +633,12 @@ export const ModelTransformPanel: React.FC = () => {
           </Tooltip>
           <span className="text-fg-3 shrink-0">m</span>
         </div>
+        {/* VP3-3 — THE OUTER FRUSTUM (SceneModel.uvProjUnder): what the screen shows outside the camera's view, blended
+            across the edge feather. Shown for a tracked-camera projection, or wherever one is already set. */}
+        {(followId !== null || m.uvProjUnder) && (
+          <UnderSourceRow model={m} surfaces={surfaces} cameras={vpCameras}
+            onChange={(u) => a.updateModel(m.id, { uvProjUnder: u })} />
+        )}
         </>
       )}
       <VectorField label="Scale" unit="×" step={0.1} min={0.0001} commit={BLUR} axes={[

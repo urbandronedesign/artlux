@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { modelBindings, type Scene3D, type SceneModel, type ProjectorCalibration } from '../../../shared/protocol';
 import { recenterClone, applyModelTransform } from '../components/Simulator3D/venuePlacement';
-import { engineContent, engineProj } from '../components/Simulator3D/engineView';
+import { engineContent, engineProj, engineUnder } from '../components/Simulator3D/engineView';
 import { cameraPose, glProjectionMatrix, PROJECTOR_NEAR, PROJECTOR_FAR, VENUE_LIGHTS } from '@artlux/plugin-calibration/playback';
 
 // E6f — RENDER-FROM-PROJECTOR, DESCRIBED FOR THE NATIVE ENGINE (engine half: engine/artlux-engine/src/calib3d.rs).
@@ -197,11 +197,14 @@ function venueLights(view: THREE.Matrix4) {
 
 /** One projected or plain content source, as the engine's 3D view takes it (engineView's EngineSrc). */
 function planeSrc(m: SceneModel) {
-  return {
+  const src = {
     surface: m.layerId ? venueLayerSurface(m.layerId) : m.surfaceId!,
     // engineProj: the same answer the editor's engine view gets — including VP3-1's `follow` for a tracked camera.
     proj: engineProj(m),
   };
+  // VP3-3: the OUTER source (engineUnder) — only next to a projection, exactly as engineContent sends it.
+  const under = src.proj ? engineUnder(m) : undefined;
+  return { ...src, ...(under ? { under } : {}) } as typeof src & { under?: typeof under };
 }
 
 /** Who draws the models: the camera whose view matrix every model-view is taken through (`matrixWorldInverse`) and
@@ -226,6 +229,7 @@ function modelEntry(m: SceneModel, cam: ViewCam, projScreen: THREE.Matrix4 | nul
     applyModelTransform(g, m);
     g.updateMatrixWorld(true);
     surfaces.add(src.surface);
+    if (src.under) surfaces.add(src.under.surface);   // VP3-3: the outer source is streamed too
     return { model: { id: m.id, kind: 'plane', w: 16 / 9, h: 1, mv: mv(g), world: els(g.matrixWorld), src } };
   }
   if (!m.path) return null;   // ProjectorScene mounts a mesh only once it has a file
@@ -249,6 +253,7 @@ function modelEntry(m: SceneModel, cam: ViewCam, projScreen: THREE.Matrix4 | nul
       s.surface = venueLayerSurface(s.layer);
     }
     shown.push(s.surface);
+    if (s.under) shown.push(s.under.surface);   // VP3-3: the outer source is a surface this output needs too
   }
   // Per mesh, in three's traversal order (engineContent's): its model-view and world matrix — and, for a mesh in its
   // OWN material, that material and three's normalMatrix (getNormalMatrix of the f64 model-view).

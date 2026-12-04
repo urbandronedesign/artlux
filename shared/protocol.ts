@@ -987,6 +987,13 @@ export interface SceneModel {
   // surface — the world seen from a tracked camera. A projector never draws it, never occludes with it and never
   // projects onto it (venueLink.venueModels; verify:invariants). Absent = the venue, as every model was before.
   vpWorld?: boolean;
+  // VP3-3 (plans/virtual-production.md §6.1 step 1, the OUTER FRUSTUM): what a PROJECTED model shows where its
+  // projector/camera does NOT reach. The renderers blend `mix(under, inner, w)` with w the inner projection's own
+  // edge ramp (uvProjSoft) × facing × visibility — so with a feather the inner frustum fades into the outer instead
+  // of ending at a black edge. `surfaceId` is a Surface id; `from` = `'vp:<cameraId>'` projects it from a tracked
+  // or FIXED camera (the "stage eye"), absent = the mesh's authored UVs. Only read while uvMode is 'projected'.
+  // `view`/`eye` are DERIVED on the way out (vpProjection.resolveVpProjectedScene), never written back.
+  uvProjUnder?: { surfaceId: string; from?: string; view?: number[]; eye?: [number, number, number] };
 }
 
 /** One .blend to watch, and the .glb its export goes to. */
@@ -1020,6 +1027,8 @@ export const modelBindings = (m: SceneModel): ScreenBinding[] => {
   };
   add(m);
   for (const b of Object.values(m.screens ?? {})) add(b);
+  // VP3-3: a projected model's OUTER source (uvProjUnder) is shown too — every pump must stream it.
+  if (m.uvMode === 'projected' && m.uvProjUnder?.surfaceId) out.push({ surfaceId: m.uvProjUnder.surfaceId });
   return out;
 };
 
@@ -1605,7 +1614,13 @@ export interface TrackedCamera {
   id: string;
   name: string;
   source: { kind: 'freed'; port: number; cameraId?: number }
-        | { kind: 'opentrackio'; multicast?: string; port: number; sourceNumber?: number };
+        | { kind: 'opentrackio'; multicast?: string; port: number; sourceNumber?: number }
+        // VP3-3: NO tracker — a "stage eye" placed by its stage offset alone (the outer frustum's viewpoint). The engine
+        // gets `fixed: true` and no port; the camera is always "ok".
+        | { kind: 'fixed' };
+  /** VP3-3: the inner frustum is drawn this much WIDER than the lens sees (fraction: 0.15 = 15 %), on both tangents,
+   *  so a fast pan does not reveal the outer frustum before the render catches up (plan §5.2). Absent = 0. */
+  overscan?: number;
   axes: VpAxes;
   /** `axes: 'custom'` only: which raw axis feeds X/Y/Z (e.g. ["x","z","-y"]) and a sign per rotation axis. */
   custom?: { pos: [string, string, string]; rot: [number, number, number] };

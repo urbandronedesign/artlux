@@ -24,7 +24,7 @@
 import * as THREE from 'three';
 import type { Scene3D, SceneModel, TrackedCamera, VpProjectData } from '../../../shared/protocol';
 
-import { vpFollowOf } from './vpSource';
+import { vpFollowOf, isVpSource, VP_SOURCE_PREFIX } from './vpSource';
 export { VP_SOURCE_PREFIX, isVpSource, vpSourceOf, vpFollowOf, withoutVpWorld } from './vpSource';
 
 /** The clip range the engine renders a tracked camera with (vpModel.engineMessage) — keep them in step. */
@@ -44,7 +44,10 @@ const cam = new THREE.PerspectiveCamera();
 export function vpViewProj(c: TrackedCamera, pose?: VpPoseLike): { view: number[]; eye: [number, number, number] } {
   const aspect = vpAspect(c);
   const fovX = (Math.max(1, Math.min(170, c.fovDeg)) * Math.PI) / 180;
-  cam.fov = (2 * Math.atan(Math.tan(fovX / 2) / aspect) * 180) / Math.PI;   // three's fov is VERTICAL
+  // VP3-3 OVERSCAN (plan §5.2): both tangents × (1 + overscan) — the engine's `vp` message carries the same fraction
+  // and widens its followed projection identically, so the editor's preview and the wall agree. Same aspect.
+  const tanX = Math.tan(fovX / 2) * (1 + Math.max(0, c.overscan ?? 0));
+  cam.fov = (2 * Math.atan(tanX / aspect) * 180) / Math.PI;   // three's fov is VERTICAL
   cam.aspect = aspect; cam.near = VP_NEAR; cam.far = VP_FAR;
   cam.updateProjectionMatrix();
   const p = pose?.pos ?? c.stage.t, q = pose?.quat ?? c.stage.r;
@@ -63,6 +66,12 @@ export function vpEngineProj(m: Pick<SceneModel, 'uvMode' | 'uvProjFrom'>, vp: V
   return c ? { ...vpViewProj(c), follow: c.id } : null;
 }
 
+/** VP3-3: the camera a model's OUTER source (uvProjUnder) is projected from, or undefined (authored UVs / none). */
+export function vpUnderOf(m: Pick<SceneModel, 'uvMode' | 'uvProjUnder'>): string | undefined {
+  const u = m.uvMode === 'projected' ? m.uvProjUnder : undefined;
+  return u?.surfaceId && isVpSource(u.from) ? u.from.slice(VP_SOURCE_PREFIX.length) : undefined;
+}
+
 const sameNums = (a: readonly number[] | undefined, b: readonly number[]): boolean =>
   !!a && a.length === b.length && a.every((v, i) => v === b[i]);
 
@@ -76,20 +85,30 @@ export function resolveVpProjectedScene(
   scene: Scene3D, vp: VpProjectData | undefined, poseOf?: (cameraId: string) => VpPoseLike | undefined,
 ): Scene3D {
   const models = scene.models;
-  if (!models?.length || !vp?.cameras.length || !models.some((m) => vpFollowOf(m))) return scene;
+  if (!models?.length || !vp?.cameras.length || !models.some((m) => vpFollowOf(m) || vpUnderOf(m))) return scene;
   const cache = new Map<string, { view: number[]; eye: [number, number, number] } | null>();
   let changed = false;
-  const next = models.map((m) => {
-    const id = vpFollowOf(m);
-    if (!id) return m;
+  const resolve = (id: string) => {
     if (!cache.has(id)) {
       const c = vp.cameras.find((x) => x.id === id);
-      cache.set(id, c ? vpViewProj(c, poseOf?.(id)) : null);
+      // VP3-3: a FIXED camera has no tracker — its stage offset is the whole pose, whatever the store holds.
+      cache.set(id, c ? vpViewProj(c, c.source.kind === 'fixed' ? undefined : poseOf?.(id)) : null);
     }
-    const r = cache.get(id);
-    if (!r || (sameNums(m.uvProjView, r.view) && sameNums(m.uvProjEye, r.eye))) return m;
-    changed = true;
-    return { ...m, uvProjView: r.view, uvProjEye: r.eye };
+    return cache.get(id) ?? null;
+  };
+  const next = models.map((m) => {
+    let out = m;
+    const id = vpFollowOf(m);
+    const r = id ? resolve(id) : null;
+    if (r && !(sameNums(m.uvProjView, r.view) && sameNums(m.uvProjEye, r.eye))) out = { ...out, uvProjView: r.view, uvProjEye: r.eye };
+    // VP3-3: the OUTER source's camera, resolved the same way into uvProjUnder.view/eye (derived, never saved).
+    const uid = vpUnderOf(m);
+    const u = uid ? resolve(uid) : null;
+    if (u && m.uvProjUnder && !(sameNums(m.uvProjUnder.view, u.view) && sameNums(m.uvProjUnder.eye, u.eye))) {
+      out = { ...out, uvProjUnder: { ...m.uvProjUnder, view: u.view, eye: u.eye } };
+    }
+    if (out !== m) changed = true;
+    return out;
   });
   return changed ? { ...scene, models: next } : scene;
 }

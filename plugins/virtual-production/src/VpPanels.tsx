@@ -11,7 +11,7 @@ import type { PanelProps } from '@artlux/sdk/renderer';
 import type { TrackedCamera, VpAxes } from '../../../shared/protocol';
 import { Button, IconButton, Field, NumberField, Select, ListRow } from '@/components/ui'; // host UI primitives (presentational)
 import * as vpStore from './vpStore';
-import { addCamera, patchCamera, removeCamera, quatFromPanTiltRoll, panTiltRollFromQuat } from './vpModel';
+import { addCamera, patchCamera, removeCamera, quatFromPanTiltRoll, panTiltRollFromQuat, isFixed, portOf, DEFAULT_FREED_PORT } from './vpModel';
 
 function useVp(): number { return useSyncExternalStore(vpStore.subscribe, vpStore.getRev); }
 
@@ -20,6 +20,8 @@ const f3 = (n: number): string => n.toFixed(3);
 
 /** ok (receiving, fresh) · stale (configured, nothing fresh) — status colour only. */
 function StatusDot({ cam }: { cam: TrackedCamera }): React.ReactElement {
+  // VP3-3: a FIXED camera has no tracker to hear — it is always where its stage offset puts it, so always ok.
+  if (isFixed(cam)) return <span className="inline-block w-2 h-2 rounded-full shrink-0 bg-ok" title="fixed — no tracker" aria-label="fixed — no tracker" />;
   const p = vpStore.pose(cam.id);
   const stale = vpStore.isStale(p);
   const cls = !p ? 'bg-surface-4' : stale ? 'bg-warn' : 'bg-ok';
@@ -74,8 +76,8 @@ export const VpCameraList = memo(function VpCameraList(_props: PanelProps) {
               <span className="flex items-center gap-2 min-w-0 w-full">
                 <StatusDot cam={c} />
                 <span className="truncate flex-1">{c.name}</span>
-                <span className="font-mono text-micro text-fg-3">:{c.source.port}</span>
-                <span className="font-mono text-micro text-fg-2 w-12 text-right">{p && !vpStore.isStale(p) ? `${Math.round(p.hz)} Hz` : '—'}</span>
+                <span className="font-mono text-micro text-fg-3">{isFixed(c) ? 'fixed' : `:${portOf(c)}`}</span>
+                <span className="font-mono text-micro text-fg-2 w-12 text-right">{!isFixed(c) && p && !vpStore.isStale(p) ? `${Math.round(p.hz)} Hz` : '—'}</span>
               </span>
             </ListRow>
           );
@@ -137,9 +139,18 @@ function Stat({ label, value }: { label: string; value: string }): React.ReactEl
 }
 
 function LiveReadout({ cam }: { cam: TrackedCamera }): React.ReactElement {
+  if (isFixed(cam)) {
+    return (
+      <div className="flex items-center gap-2 text-mini">
+        <StatusDot cam={cam} />
+        <span className="text-fg-1">Fixed — no tracker</span>
+        <span className="text-fg-3">placed by its stage offset below</span>
+      </div>
+    );
+  }
   const p = vpStore.pose(cam.id);
   const stale = vpStore.isStale(p);
-  if (!p) return <div className="text-mini text-fg-2">Nothing received yet on UDP port {cam.source.port}.</div>;
+  if (!p) return <div className="text-mini text-fg-2">Nothing received yet on UDP port {portOf(cam)}.</div>;
   const [pan, tilt, roll] = panTiltRollFromQuat(p.quat);
   return (
     <div className="space-y-2">
@@ -172,7 +183,8 @@ export const VpCameraInspector = memo(function VpCameraInspector(_props: PanelPr
   const cam = vp.cameras.find((c) => c.id === vpStore.selectedId()) ?? vp.cameras[0];
   if (!cam) return <div className="p-2 text-mini text-fg-2">Add a tracked camera to edit it here.</div>;
   const patch = (p: Partial<TrackedCamera>): void => vpStore.setDoc(patchCamera(vpStore.doc(), cam.id, p));
-  const src = cam.source.kind === 'freed' ? cam.source : { kind: 'freed' as const, port: cam.source.port };
+  const fixed = isFixed(cam);
+  const src = cam.source.kind === 'freed' ? cam.source : { kind: 'freed' as const, port: portOf(cam) ?? DEFAULT_FREED_PORT };
   return (
     <div className="flex flex-col gap-3 p-2">
       <section className="space-y-1">
@@ -186,18 +198,31 @@ export const VpCameraInspector = memo(function VpCameraInspector(_props: PanelPr
           <input className="w-full bg-surface-2 border border-line-1 rounded px-1 text-xs text-fg-1" value={cam.name}
             onChange={(e) => patch({ name: e.target.value })} />
         </Field>
-        <NumberField label="UDP port" value={src.port} step={1} min={1} max={65535}
-          onChange={(n) => patch({ source: { ...src, port: Math.round(n) } })} />
-        <NumberField label="FreeD camera ID (−1 = any)" value={src.cameraId ?? -1} step={1} min={-1} max={255}
-          onChange={(n) => patch({ source: { ...src, cameraId: n < 0 ? undefined : Math.round(n) } })} />
-        <Field label="Axes">
-          <Select value={cam.axes} onChange={(e) => patch({ axes: e.target.value as VpAxes })}>
-            {AXES.map((a) => <option key={a.v} value={a.v}>{a.label}</option>)}
+        {/* VP3-3: a FIXED camera is a "stage eye" with no tracker — the viewpoint the outer frustum is projected from. */}
+        <Field label="Source">
+          <Select value={fixed ? 'fixed' : 'freed'}
+            onChange={(e) => patch({ source: e.target.value === 'fixed' ? { kind: 'fixed' } : src })}>
+            <option value="freed">FreeD tracker</option>
+            <option value="fixed">Fixed stage eye (no tracker)</option>
           </Select>
         </Field>
+        {!fixed && (
+          <>
+            <NumberField label="UDP port" value={src.port} step={1} min={1} max={65535}
+              onChange={(n) => patch({ source: { ...src, port: Math.round(n) } })} />
+            <NumberField label="FreeD camera ID (−1 = any)" value={src.cameraId ?? -1} step={1} min={-1} max={255}
+              onChange={(n) => patch({ source: { ...src, cameraId: n < 0 ? undefined : Math.round(n) } })} />
+            <Field label="Axes">
+              <Select value={cam.axes} onChange={(e) => patch({ axes: e.target.value as VpAxes })}>
+                {AXES.map((a) => <option key={a.v} value={a.v}>{a.label}</option>)}
+              </Select>
+            </Field>
+          </>
+        )}
+        {fixed && <div className="text-micro text-fg-3">Placed and aimed by Stage origin → scene below.</div>}
       </section>
 
-      <section className="space-y-1">
+      {!fixed && <section className="space-y-1">
         <div className="text-mini uppercase text-fg-2">Timing</div>
         <NumberField label="Delay (ms)" value={cam.delayMs} step={1} min={0} max={500} onChange={(n) => patch({ delayMs: n })} />
         <NumberField label="Predict (ms)" value={cam.predictMs} step={1} min={0} max={200} onChange={(n) => patch({ predictMs: n })} />
@@ -213,13 +238,17 @@ export const VpCameraInspector = memo(function VpCameraInspector(_props: PanelPr
             <NumberField label="Beta" value={cam.filter.beta} step={0.001} min={0} onChange={(n) => patch({ filter: { ...cam.filter, beta: n } })} />
           </>
         )}
-      </section>
+      </section>}
 
       <section className="space-y-1">
         <div className="text-mini uppercase text-fg-2">Lens (fixed — no encoders yet)</div>
         <NumberField label="Horizontal FOV °" value={cam.fovDeg} step={0.5} min={1} max={170} onChange={(n) => patch({ fovDeg: n })} />
         <NumberField label="Sensor width (mm)" value={cam.sensor.widthMm} step={0.1} min={1} onChange={(n) => patch({ sensor: { ...cam.sensor, widthMm: n } })} />
         <NumberField label="Sensor height (mm)" value={cam.sensor.heightMm} step={0.1} min={1} onChange={(n) => patch({ sensor: { ...cam.sensor, heightMm: n } })} />
+        {/* VP3-3 (plan §5.2): the inner frustum drawn wider than the lens, so a fast pan's lag does not show its edge. */}
+        <NumberField label="Overscan %" value={Math.round((cam.overscan ?? 0) * 1000) / 10} step={1} min={0} max={100}
+          onChange={(n) => patch({ overscan: Math.max(0, Math.min(100, n)) / 100 })} />
+        <div className="text-micro text-fg-3">10–20 % hides the inner frustum's lag on a fast pan; it costs resolution in the camera's view.</div>
         <div className="text-micro text-fg-3">
           {/* VP3-1: where this camera's view is projected (a venue model's mapping set to this camera). */}
           Projected onto: {vpStore.followers(cam.id).length ? vpStore.followers(cam.id).join(', ') : 'nothing yet — project a screen model from this camera'}
