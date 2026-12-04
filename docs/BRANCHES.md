@@ -151,6 +151,12 @@ Decided 2026-12-04 for the first stable release that carries the native engine:
 Calibrator **exactly as a `v*` tag would**, on all three OSes, from the dev tree — and uploads and publishes
 nothing. It is how a release cut after the merge is proven to build before anything is merged.
 
+**The wire against the release.** `node scripts/test-release-wire.cjs --old "C:\Program Files\ArtLux\ArtLux.exe"
+--packaged <new exe>` plays one still show headless through the installed release, through the new build with
+`--no-native-engine` (the path macOS, Linux and a Windows fallback run) and through the engine, and compares every
+Art-Net universe byte for byte. 2026-12-04, v0.38.0 against `feat/e0-engine`: six universes (strips, a serpentine
+matrix, RGBW, GRB, a mid-universe start, a spill) identical on both paths.
+
 ## Keeping dev up to date with main
 
 Fixes land on `main` and are released from there; dev picks them up by **merging main into dev**, never the
