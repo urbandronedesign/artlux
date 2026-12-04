@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback, useSyncExternalStore } from 'react';
 import { Fixture, Surface, SurfaceContent, SourceType, AppSettings, FixtureGroup, Scene, Cue, CueBank, defaultCueBank, normalizeCueBanks, FixtureTemplate, Controller, Timeline, defaultTimeline, normalizeTimeline, StateMachine, SmState, defaultStateMachine, normalizeStateMachine, AudioMix, defaultAudioMix, normalizeAudioMix, timelineAudioClips, timelineAudioTracks, sceneAudioEntries, cueEntries, isAddressableEntry, type AudioClip, type VideoClipAudio, type VideoLayerAudio, type CueEntry, type CueTransition, type TimelineAudio, type AssetEntry, type AssetType, type BakeEntry, type PatchPolicy, readPatchPolicy, type FixtureProfile, type FixtureKind, type FixtureMount, type OutputProtocol, type NamedPose, normalizeNamedPoses, type NamedColor, normalizeNamedColors, type ColorValue, type Keyframe } from './types';
 import { defaultScene3D, defaultProjectorOutput, defaultCornerPin, defaultSoftEdge, WINDOWED_DISPLAY, modelBindings } from '../../shared/protocol';
-import type { ProjectorCalibration } from '../../shared/protocol';
+import type { ProjectorCalibration, VpProjectData } from '../../shared/protocol';
 import { loadCalibrationAuthoring, loadedCalibrationAuthoring, calibSession, resolveProjectedScene } from '@artlux/plugin-calibration/playback';
 import type { AppInfo, UpdateEvent, Scene3D, SceneModel, ProjectorOutput, OutputSpan, DisplayInfo, SoftEdge, SrcRect } from '../../shared/protocol';
 import { spanTiles, tileName } from './services/outputSpan';
@@ -398,6 +398,9 @@ const App: React.FC = () => {
   // In-project wall-clock schedule (show-control plugin owns the entry shape; opaque here). Persisted
   // in ProjectData.schedule and exposed to the plugin read/write via the host `show` service below.
   const schedule = useDocSlice('schedule'); const setSchedule = sliceSetter('schedule'); // docStore slice (W1)
+  // Virtual production (ProjectData.vp): tracked cameras + lens profiles. plugins/virtual-production owns the
+  // behaviour and reads/writes it through the host `vp` service below; App only carries it to and from the file.
+  const vp = useDocSlice('vp'); const setVp = sliceSetter('vp');
   // Global audio bed (ProjectData.audio → AudioMix): tracks/clips/buses that ride the main transport
   // playhead, played by the native engine (plugins/audio). Survives scene swaps.
   const audioMix = useDocSlice('audioMix'); const setAudioMix = sliceSetter('audioMix'); // docStore slice (W1)
@@ -2658,6 +2661,9 @@ const App: React.FC = () => {
       timeline,
       stateMachine,
       schedule, // in-project wall-clock schedule (show-control plugin owns the shape)
+      // Virtual production — written only once the show has a tracked camera or a lens, so a project that never
+      // used VP saves byte-identically to before (and an older build has nothing to ignore).
+      ...(vp.cameras.length || vp.lenses.length ? { vp } : {}),
       audio: audioMix, // global audio bed (plugins/audio); AudioMix — normalizeAudioMix() on load
       assets,
       bakes,
@@ -2810,6 +2816,11 @@ const App: React.FC = () => {
       // In-project wall-clock schedule (show-control plugin). Opaque array at App scope; the plugin
       // owns/normalizes the entry shape. Flows through buildProjectData → the .artlux file.
       setSchedule(Array.isArray(data?.schedule) ? data.schedule : []);
+      // Virtual production (optional, additive): absent ⇒ no tracked cameras.
+      setVp({
+        cameras: Array.isArray(data?.vp?.cameras) ? data.vp.cameras : [],
+        lenses: Array.isArray(data?.vp?.lenses) ? data.vp.lenses : [],
+      });
       // Global audio bed. normalizeAudioMix defaults a missing/old field → empty bed (back-compat).
       setAudioMix(normalizeAudioMix(data?.audio));
       // Bind the editor to the CURRENT scene on open (the initial-state scene, else the first) and swap
@@ -3303,6 +3314,8 @@ const App: React.FC = () => {
       // The wall-clock scheduler belongs to the show that is ending, too — it was living on in memory AND
       // being written into the new file, for a show whose scenes no longer exist.
       setSchedule([]);
+      // …and so do its tracked cameras: a new show must not listen on the last one's FreeD ports.
+      setVp({ cameras: [], lenses: [] });
       // ⚠ THE GLOBAL TIMELINE — THE BIGGEST SURVIVOR OF ALL, AND THE ONE THE USER ACTUALLY SAW.
       //
       // `setTimeline` appeared NOWHERE in this function. The outgoing show's ENTIRE global document — every
@@ -4045,6 +4058,7 @@ const App: React.FC = () => {
   const sceneSubs = useRef(new Set<() => void>());
   const settingsSubs = useRef(new Set<() => void>());
   const showSubs = useRef(new Set<() => void>()); // host `show` service: scenes/cueBanks/FSM/schedule changed
+  const vpSubs = useRef(new Set<() => void>()); // host `vp` service: ProjectData.vp changed
   const audioSubs = useRef(new Set<() => void>()); // host `audio` service: the global bed changed
   const projMsgSubs = useRef(new Set<(surfaceId: string, msg: unknown) => void>());
   const pluginHost = useMemo<RendererHostServices>(() => ({
@@ -4123,6 +4137,13 @@ const App: React.FC = () => {
     // Read-mostly show model for the show-control plugin (tablet remote). Reads hit live refs; writes
     // go through App state (the source of truth). setFsmEnabled flips only the enabled flag so the
     // engine picks it up via the setStateMachine effect; setSchedule replaces the opaque entry array.
+    // Virtual production's document (ProjectData.vp). Read straight from the doc store (always current, no ref
+    // a render behind); writes go through the slice setter like every other document edit.
+    vp: {
+      get: () => docStore.getSlice('vp'),
+      set: (next) => setVp(next as VpProjectData),
+      subscribe: (cb) => { vpSubs.current.add(cb); return () => { vpSubs.current.delete(cb); }; },
+    },
     show: {
       getStateMachine: () => stateMachineRef.current,
       getScenes: () => scenesRef.current,
@@ -4236,6 +4257,7 @@ const App: React.FC = () => {
   useEffect(() => { sceneSubs.current.forEach(cb => cb()); }, [scene3D]);
   useEffect(() => { settingsSubs.current.forEach(cb => cb()); }, [settings]);
   useEffect(() => { showSubs.current.forEach(cb => cb()); }, [scenes, cueBanks, stateMachine, schedule]);
+  useEffect(() => { vpSubs.current.forEach(cb => cb()); }, [vp]);
   // The audio host fan-out fires on EITHER container changing: the bed (audioMix) or the BOUND timeline's
   // own audio (activeTimeline). A scene recall changes activeTimeline, so the driver re-reads the incoming
   // scene's audio and unloads the outgoing one's — which is exactly the restart-with-its-timeline

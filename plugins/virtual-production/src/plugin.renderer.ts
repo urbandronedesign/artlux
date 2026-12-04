@@ -1,0 +1,65 @@
+// Virtual production — renderer activation (VP1: camera tracking input; plans/virtual-production.md §3, kickoff §5).
+//
+// Registers:
+//   • the Virtual Production workspace CONTEXT (a rail entry, cluster 'build') around the one 3D scene viewport:
+//     the tracked cameras on the left, the selected camera's settings + live numbers on the right;
+//   • a SCENE-VIZ overlay — each tracked camera's body and frustum in the editor's 3D view, following the live pose;
+//   • the link to the main half (main window only): the camera set goes to the engine on every change, the engine's
+//     throttled poses come back into vpStore, and the engine's on/off answer drives the "tracking needs the engine"
+//     notice.
+// No socket and no packet parse here — the engine binds the FreeD ports (Rule 1, guarded by verify:invariants).
+
+import React from 'react';
+import type { ComponentType } from 'react';
+import { Video } from 'lucide-react';
+import type { RendererPlugin, RendererPluginContext } from '@artlux/sdk/renderer';
+import { SCENE_3D_VIEWPORT } from '@/components/shell/viewportIds'; // the ONE scene3d viewport id — a leaf module, never the shell
+import * as vpStore from './vpStore';
+import { VpCameraList, VpCameraInspector } from './VpPanels';
+import VpCameraViz from './VpCameraViz';
+
+// The timeline drawer's viewport id (src/renderer/contexts/index.tsx VIEWPORT_TIMELINE). Named as a string, not
+// imported: that module pulls the whole core workspace, and a plugin must not drag it into its chunk.
+const VIEWPORT_TIMELINE = 'core.viewport.timeline';
+
+export const plugin: RendererPlugin = {
+  manifest: { id: 'virtual-production', name: 'Virtual Production', version: '0.0.0' },
+
+  activate(ctx: RendererPluginContext): void {
+    // Everything here is editor-only: a projector window has no document and no rail.
+    if (ctx.window !== 'main') return;
+
+    ctx.panels.register({ id: 'vp.cameras', mount: 'browser', title: 'Tracked cameras', icon: React.createElement(Video, { size: 12 }), grow: true, Component: VpCameraList });
+    ctx.panels.register({ id: 'vp.camera', mount: 'inspector', title: 'Camera', Component: VpCameraInspector });
+
+    ctx.contexts.register({
+      id: 'vp', title: 'Virtual Production', shortTitle: 'VP', icon: React.createElement(Video, { size: 16 }),
+      cluster: 'build', order: 8,
+      viewport: SCENE_3D_VIEWPORT,
+      bottom: VIEWPORT_TIMELINE,
+      browser: ['vp.cameras'],
+      inspector: ['vp.camera'],
+      layout: { showLeft: true, showRight: true, dockOpen: false, splitView: false, bottomOpen: false },
+      layoutRev: 1,
+      hint: {
+        en: 'Tracked cinema cameras — point the tracker’s FreeD output at this PC, add the camera, and watch it move in the 3D view.',
+        fr: 'Caméras de tournage suivies — dirigez la sortie FreeD du tracker vers ce PC, ajoutez la caméra, et regardez-la bouger dans la vue 3D.',
+      },
+    } as unknown as Parameters<typeof ctx.contexts.register>[0]);
+
+    // Drawn whenever the project has a tracked camera — in every context, not only this one: the camera is part
+    // of the venue, and seeing it beside the rig is the point. No `enabled` gate: the host evaluates it only when
+    // the 3D view re-renders, so a camera added from this context would not appear until something else moved.
+    // The overlay subscribes to vpStore itself and draws nothing with no camera.
+    ctx.sceneViz.register({
+      id: 'virtual-production',
+      Component: VpCameraViz as ComponentType<{ scene3D: unknown }>,
+    });
+
+    vpStore.start(ctx.host, ctx.ipc);
+  },
+
+  deactivate(): void { vpStore.stop(); },
+
+  status: () => ({ state: 'ok', detail: 'tracked cameras · 3D camera + frustum' }),
+};

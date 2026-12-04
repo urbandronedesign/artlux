@@ -773,6 +773,9 @@ function remapSurface(s: Surface, maps: Maps, layers: Map<string, string> | null
   // `effectId` / `paletteId`, which are indices into EFFECT_NAMES / PALETTE_NAMES. Build-coupled,
   // not project-coupled, so all three carry across unchanged. (`shaderSource` / `shaderGraph` are
   // the operator's own GLSL, inline in the content, and travel with it by value.)
+  // `lensProfileId` (TrackedCamera, ProjectData.vp) is not carried by an import at all: tracked cameras are
+  // the stage's hardware, not part of a show copied between projects, so nothing here reads ProjectData.vp
+  // and the reference never leaves its own project's `vp.lenses`.
   // A browser deviceId is salted per machine and per origin — it identifies nothing on the
   // destination, so carrying it would bind the surface to a camera that cannot exist.
   if (content.cameraDeviceId) delete content.cameraDeviceId;

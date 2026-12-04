@@ -1,0 +1,15 @@
+{
+  "name": "@artlux/plugin-virtual-production",
+  "version": "0.0.0",
+  "private": true,
+  "description": "First-party ArtLux plugin: virtual production — tracked cinema cameras (VIVE Mars / FreeD) configured for the native engine, their live pose, and the camera + frustum in the 3D view.",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    "./main": "./src/main.ts",
+    "./renderer": "./src/renderer.ts"
+  },
+  "dependencies": {
+    "@artlux/sdk": "*"
+  }
+}

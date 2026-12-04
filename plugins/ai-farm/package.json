@@ -1,0 +1,16 @@
+{
+  "name": "@artlux/plugin-ai-farm",
+  "version": "0.0.0",
+  "private": true,
+  "description": "First-party ArtLux plugin: the generative-AI farm dispatcher (VP6-2) — finds ComfyUI machines behind ComfyQ on the LAN, dispatches ComfyUI workflows to them from MAIN, and lands the results in the project's assets/ with a provenance sidecar. The show PC computes nothing.",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    "./main": "./src/main.ts",
+    "./renderer": "./src/renderer.ts",
+    "./ui": "./src/ui.ts"
+  },
+  "dependencies": {
+    "@artlux/sdk": "*"
+  }
+}

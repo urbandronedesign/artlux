@@ -15,16 +15,18 @@
 import { ipcMain, type BrowserWindow } from 'electron';
 import type { MainPlugin, MainPluginContext, MainPluginIpc, PluginStatus } from '@artlux/sdk/main';
 import * as bootReport from '../bootReport';
-import { audioCall, engineAudioEnabled, nativeEngineEnabled, onProjectorsOwned } from '../engineHost';
+import { audioCall, engineAudioEnabled, nativeEngineEnabled, onProjectorsOwned, noteVp, onVpPose, vpStatus } from '../engineHost';
 import { plugin as ndi } from '@artlux/plugin-ndi/main';
 import { plugin as calibration } from '@artlux/plugin-calibration/main';
 import { plugin as spout } from '@artlux/plugin-spout/main';
 import { plugin as syphon } from '@artlux/plugin-syphon/main';
 import { plugin as hap } from '@artlux/plugin-hap/main';
 import { plugin as showControl } from '@artlux/plugin-show-control/main';
+import { plugin as aiFarm } from '@artlux/plugin-ai-farm/main';
 import { plugin as audio } from '@artlux/plugin-audio/main';
 import { plugin as shader } from '@artlux/plugin-shader/main';
 import { bakeMainPlugin } from '@artlux/plugin-bake/main';
+import { plugin as virtualProduction } from '@artlux/plugin-virtual-production/main';
 
 // WHICH PLUGINS THIS APP CARRIES (shared/appIdentity.ts). Tested on `__ARTLUX_APP__` itself so the
 // condition folds at build time and an excluded plugin's code is DROPPED from the bundle, not skipped:
@@ -33,8 +35,8 @@ import { bakeMainPlugin } from '@artlux/plugin-bake/main';
 //   suite       everything, as before the split.
 const FIRST_PARTY: MainPlugin[] =
   __ARTLUX_APP__ === 'calibrator' ? [calibration, hap, shader]
-  : __ARTLUX_APP__ === 'show' ? [ndi, spout, syphon, hap, showControl, audio, shader, bakeMainPlugin]
-  : [ndi, calibration, spout, syphon, hap, showControl, audio, shader, bakeMainPlugin];
+  : __ARTLUX_APP__ === 'show' ? [ndi, spout, syphon, hap, showControl, audio, shader, bakeMainPlugin, virtualProduction]
+  : [ndi, calibration, spout, syphon, hap, showControl, audio, shader, bakeMainPlugin, virtualProduction, aiFarm]; // ai-farm: suite only (VP6-2 is preparation, not show)
 
 let activated = false;
 let deactivated = false;
@@ -50,7 +52,9 @@ function makeContext(getWindow: () => BrowserWindow | null): MainPluginContext {
   // E3m: sound from the native engine, when the app was started for it (engineHost.engineAudioEnabled).
   return { ipc, window: () => getWindow(), ...(engineAudioEnabled() ? { engineAudio: { call: audioCall } } : {}),
     // E6f: who shows the projector outputs (plugins/ndi stands its senders down while the engine does).
-    ...(nativeEngineEnabled() ? { nativeEngine: { onProjectorsOwned } } : {}) };
+    ...(nativeEngineEnabled() ? { nativeEngine: { onProjectorsOwned } } : {}),
+    // VP1: camera tracking is the engine's — always present, so the VP context can say WHY it cannot run.
+    vp: { status: vpStatus, configure: noteVp, onPose: onVpPose } };
 }
 
 export function activateMainPlugins(getWindow: () => BrowserWindow | null): void {

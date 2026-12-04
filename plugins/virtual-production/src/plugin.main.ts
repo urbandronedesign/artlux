@@ -1,0 +1,31 @@
+// Virtual production — main-process half.
+//
+// WHY THIS PLUGIN IS CROSS-PROCESS (and not renderer-only like augmenta): the FreeD sockets are bound by the native
+// engine (plans/virtual-production.md §3, Rule 1 — the pose never crosses IPC on the show path), and the engine is
+// main's child. The renderer cannot talk to it except through main, and the host's main plugin context is where
+// main lends the engine's VP door (`ctx.vp`, packages/sdk/src/main.ts). So this half is a thin RELAY, nothing more:
+//   renderer → `plugin:vp:configure` (the whole tracked-camera set) → engineHost.noteVp → the engine's `vp` message;
+//   engine's `vpPose` line (≤30 Hz, throttled again in engineHost) → `plugin:vp:pose` → the renderer's UI store;
+//   `plugin:vp:status` — can tracking run here, and if not, why (engine off on this platform, off in Preferences…).
+// It parses no packet and holds no socket: a FreeD decode outside the engine is a verify:invariants failure.
+// Later VP steps (takes, file export — plan §3's diagram) land here too.
+
+import type { MainPlugin, MainPluginContext } from '@artlux/sdk/main';
+
+let poseUnsub: (() => void) | null = null;
+
+export const plugin: MainPlugin = {
+  manifest: { id: 'virtual-production', name: 'Virtual Production', version: '0.0.0' },
+
+  activate(ctx: MainPluginContext): void {
+    const vp = ctx.vp;
+    ctx.ipc.handle('vp:status', () => vp?.status() ?? { on: false, state: 'off', why: 'this build has no engine link' });
+    ctx.ipc.on('vp:configure', (json) => { if (typeof json === 'string') vp?.configure(json); });
+    // The pose copy is UI-only; when no window is open `send` simply goes nowhere.
+    poseUnsub = vp?.onPose((msg) => ctx.ipc.send('vp:pose', msg)) ?? null;
+  },
+
+  deactivate(): void { poseUnsub?.(); poseUnsub = null; },
+
+  status: () => ({ state: 'ok', detail: 'tracked cameras → native engine (FreeD)' }),
+};

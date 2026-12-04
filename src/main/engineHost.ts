@@ -568,6 +568,30 @@ function view3dClosedByOperator(): void {
 export function engineEnabled(): boolean { return flag(); }
 export function engineStatus(): EngineStatus { return { ...status }; }
 
+// ── VP1: camera tracking (plans/virtual-production.md §3) ──────────────────────────────────────────
+// THE ENGINE BINDS THE FREED SOCKETS ITSELF (Rule 1: the pose never crosses IPC on the show path). Main only relays
+// the CONFIGURATION — the whole tracked-camera set, kept like the scene and re-sent to a restarted engine — and hands
+// the engine's throttled `vpPose` copy to the UI (plugins/virtual-production, through the main plugin context).
+let lastVp: string | null = null;
+const vpPoseSubs = new Set<(msg: unknown) => void>();
+let lastVpPoseAt = 0;
+/** The tracked cameras (`{"cameras":[…]}`) — kept, and sent while the engine is up. */
+export function noteVp(json: string): void {
+  if (!flag() || typeof json !== 'string' || !json.startsWith('{')) return;
+  lastVp = json;
+  if (status.state === 'up') write(`{"type":"vp",${json.slice(1)}`);
+}
+/** The engine's live poses, for the UI. Returns an unsubscribe. */
+export function onVpPose(cb: (msg: unknown) => void): () => void {
+  vpPoseSubs.add(cb);
+  return () => { vpPoseSubs.delete(cb); };
+}
+/** Can tracking run, and why not. Tracking IS the engine's: with it off there is no socket anywhere. */
+export function vpStatus(): { on: boolean; state: string; why: string } {
+  const on = flag();
+  return { on, state: on ? status.state : 'off', why: on ? (status.state === 'up' ? '' : `the engine is ${status.state}`) : nativeEngineWhy() };
+}
+
 /** The engine binary: beside the app's resources when packaged, the cargo build output in dev. */
 export function enginePath(): string {
   const exe = process.platform === 'win32' ? 'artlux-engine.exe' : 'artlux-engine';
@@ -638,6 +662,8 @@ function spawnEngine(): void {
         // E4a: the 3D view's scene, and the window if it was open.
         if (lastScene3d) write(`{"type":"scene3d",${lastScene3d.slice(1)}`);
         if (view3dOpen) write(view3dMessage(true, view3dOpen.camera));
+        // VP1: the tracked cameras (their FreeD sockets are bound by the engine, so a restart must rebind them).
+        if (lastVp) write(`{"type":"vp",${lastVp.slice(1)}`);
         enginePreview.attach(write);
         refreshPreview();
         let lastTick = Date.now();
@@ -711,6 +737,14 @@ function spawnEngine(): void {
         const p = m.point && typeof m.point === 'object' && typeof m.point.model === 'string' && Array.isArray(m.point.world) && m.point.world.length === 3
           ? { model: m.point.model as string, world: m.point.world.map(Number) as [number, number, number], scan: !!m.point.scan } : null;
         for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send(IPC.NATIVE_ENGINE_VIEW3D_PICK, id, !!m.add, model, p);
+      } else if (m.type === 'vpPose') {
+        // VP1: the live camera poses — UI only. The engine sends ~30 Hz; held to that here too, so a chatty engine
+        // can never flood the renderer (the show path samples the pose inside the engine, never from this).
+        const now = Date.now();
+        if (now - lastVpPoseAt >= 30 && vpPoseSubs.size) {
+          lastVpPoseAt = now;
+          for (const cb of vpPoseSubs) { try { cb(m); } catch (e) { console.warn('[engine] vpPose subscriber threw', e); } }
+        }
       } else if (m.type === 'pong') {
         lastPong = Date.now();
       } else if (m.type === 'sent') {

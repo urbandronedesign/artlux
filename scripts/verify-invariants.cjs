@@ -12423,6 +12423,64 @@ check(
   },
 );
 
+// ── Virtual production: the engine owns FreeD ─────────────────────────────────────────────────────
+check(
+  'no FreeD packet decode outside the native engine',
+  'VP Rule 1 (plans/virtual-production.md §3): the engine binds the tracker sockets and samples the pose at ' +
+  'render time. A FreeD parse in main or the renderer means the pose crossed IPC on the show path — two hops of ' +
+  'JSON between the packet and the frame that uses it, which is visible lag on an LED wall. The UI gets a ' +
+  'throttled copy of the engine’s pose (`vpPose`) and nothing else. (scripts/lib/freed.cjs is a test tool, not app code.)',
+  () => {
+    const bad = [];
+    // 0xD1 is the FreeD type-D1 message id (the first byte of every packet); a decoder must test for it.
+    const freedSig = /\b0x[dD]1\b|\b(?:parse|decode)Free[dD]\b|readInt24|readIntBE\(\s*\w+\s*,\s*3\s*\)/;
+    for (const dir of ['src', 'plugins', 'shared']) {
+      for (const f of walk(dir)) {
+        if (f.includes('/node_modules/')) continue;
+        if (freedSig.test(read(f))) bad.push(f);
+      }
+    }
+    return bad.length ? `FreeD decoding outside engine/: ${bad.join(', ')}` : null;
+  },
+);
+
+// ── AI farm (VP6-2): dispatch is preparation, never the show path ────────────────────────────────
+check(
+  'the AI farm stays out of the engine and the renderer, and never dispatches during a show',
+  'plans/virtual-production.md §9.0: the show PC computes nothing and NO job is dispatched while the transport ' +
+  'plays. All farm traffic lives in plugins/ai-farm main code (farm.ts) — an engine import there would put LAN ' +
+  'uploads beside the renderer, and a renderer import of farm.ts would put the network in the UI. The guard is ' +
+  'two calls: submitBatch refuses and pump holds while isShowActive(); delete either and generation silently ' +
+  'starts competing with a live show for the network and the disk. farm.ts is also compiled ALONE by ' +
+  'test:ai-farm, so it must not import electron.',
+  () => {
+    const dir = 'plugins/ai-farm/src';
+    if (!exists(dir)) return null;
+    const problems = [];
+    const importRx = /(?:from\s+|require\(\s*|import\(\s*)['"]([^'"]+)['"]/g;
+    for (const f of walk(dir)) {
+      const src = read(f);
+      const rendererSide = /plugin\.renderer\.ts$|\/ui\.ts$|\.tsx$|uiLink\.ts$|\/renderer\.ts$/.test(f);
+      for (const m of src.matchAll(importRx)) {
+        const spec = m[1];
+        if (/(^|\/)(engine|engineHost|frameEngine|nativeLink)(\/|$)|^@artlux\/engine|(^|\/)src\/renderer\//.test(spec)) problems.push(`${f} imports ${spec}`);
+        if (rendererSide && /^\.\/(farm|plugin\.main)$/.test(spec)) problems.push(`${f} (renderer side) imports ${spec}`);
+        if (f.endsWith('/farm.ts') && spec === 'electron') problems.push('farm.ts imports electron (it must stay pure Node)');
+      }
+    }
+    const farm = read(`${dir}/farm.ts`);
+    const submit = braceBody(farm, 'submitBatch(reqs');
+    const pump = braceBody(farm, 'private pump(');
+    if (!submit) problems.push('farm.ts: submitBatch not found');
+    else if (!/^\{\s*if\s*\(\s*this\.isShowActive\(\)\s*\)\s*return\s*\{\s*ok:\s*false/.test(submit)) problems.push('farm.ts: submitBatch must refuse FIRST when isShowActive()');
+    if (!pump) problems.push('farm.ts: pump not found');
+    else if (!/^\{\s*if\s*\(\s*this\.isShowActive\(\)\s*\)\s*return;/.test(pump)) problems.push('farm.ts: pump must return FIRST when isShowActive()');
+    const main = read(`${dir}/plugin.main.ts`);
+    if (!/ipc\.on\(\s*'aifarm:show-active'[\s\S]{0,120}setShowActive\(/.test(main)) problems.push("plugin.main.ts: the renderer's show-active push no longer reaches setShowActive");
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
 const ok = (m) => console.log(`\x1b[32m✓\x1b[0m ${m}`);
 const bad = (m) => console.error(`\x1b[31m✗\x1b[0m ${m}`);
 

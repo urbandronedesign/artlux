@@ -39,7 +39,7 @@ const APP = process.env.ARTLUX_APP ?? 'suite';
 // What each app carries — mirrors FIRST_PARTY in src/main/host/plugins.ts and src/renderer/host/plugins.ts.
 const CARRIES = {
   suite: null, // everything
-  show: { renderer: null, main: ['ndi', 'spout', 'syphon', 'hap', 'show-control', 'audio', 'shader', 'bake'] },
+  show: { renderer: null, main: ['ndi', 'spout', 'syphon', 'hap', 'show-control', 'audio', 'shader', 'bake', 'virtual-production'] },
   calibrator: { renderer: ['calibration', 'hap', 'mp4', 'shader'], main: ['calibration', 'hap', 'shader'] },
 }[APP];
 if (CARRIES === undefined) { console.error(`ARTLUX_APP must be suite, show or calibrator — got "${APP}"`); process.exit(2); }
@@ -78,6 +78,9 @@ const CHECKS = [
   // the other held the descriptor -- a zero-byte MP4, with every write reporting success.
   { plugin: 'bake',           where: 'main',     marker: 'bake:pick-output',     note: 'bake writer IPC handle' },
   { plugin: 'bake',           where: 'renderer', marker: 'bake:chunk',           note: 'bake client plugin-IPC channel' },
+  // vpStore holds the live poses the 3D overlay and the panels both read: two copies and one would stay empty.
+  { plugin: 'virtual-production', where: 'renderer', marker: 'vp:configure', note: 'vpStore (VP document → engine, live poses)' },
+  { plugin: 'virtual-production', where: 'main',     marker: 'vp:configure', note: 'the VP relay to the engine' },
   { plugin: 'spout',          where: 'renderer', marker: 'spout:configure',      note: 'spoutReceiver plugin-IPC channel' },
   { plugin: 'spout',          where: 'main',     marker: 'spout] native receiver loaded', note: 'spoutManager native-load log' },
   { plugin: 'syphon',         where: 'renderer', marker: 'syphon:configure',     note: 'syphonReceiver plugin-IPC channel' },
@@ -92,6 +95,9 @@ const CHECKS = [
   { plugin: 'augmenta',       where: 'renderer', marker: 'augmenta] subscriber', note: 'augmentaStore subscriber log (renderer-only)' },
   { plugin: 'show-control',   where: 'renderer', marker: 'showctl:command',      note: 'command intake channel (plugin.renderer)' },
   { plugin: 'show-control',   where: 'main',     marker: '[show-control] tablet server at', note: 'server listen log (main)' },
+  // The farm dispatcher holds the machine list, the consent state and every in-flight job in ONE Farm
+  // instance. Two copies and the Preferences section would accept a machine the dispatcher never hears of.
+  { plugin: 'ai-farm',        where: 'main',     marker: '[ai-farm] dispatcher armed', note: 'farm dispatcher activation (main, suite only)' },
 ];
 
 // Contribution-coverage: distinctive strings proving a plugin still REGISTERS a given contribution into

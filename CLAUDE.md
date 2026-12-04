@@ -58,6 +58,8 @@ a project-level state machine, scenes/cues, OSC control, and a 3D simulator.
 | Audio engine (JUCE addon) — build, and **"no sound?"** | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#the-audio-ui-is-all-there-and-nothing-plays--no-sound) |
 | OSC control + LiDAR tracking protocol + **OSC tracks (timeline → OSC send, e.g. Arduino)** | [docs/OSC.md](docs/OSC.md), [docs/TRACKING_SYNC.md](docs/TRACKING_SYNC.md), [docs/TRACKING_TAKES.md](docs/TRACKING_TAKES.md) |
 | Camera pose tracking (MediaPipe BlazePose) | [docs/MEDIAPIPE.md](docs/MEDIAPIPE.md) |
+| **Virtual production — tracked cinema cameras (VIVE Mars / FreeD → the engine)** | [docs/VIRTUAL-PRODUCTION.md](docs/VIRTUAL-PRODUCTION.md) · plan: [plans/virtual-production.md](plans/virtual-production.md) |
+| **AI farm — ComfyUI machines behind ComfyQ, dispatched from main (VP6-2); results + provenance into `assets/`** | [docs/AI-FARM.md](docs/AI-FARM.md) |
 | Augmenta optical tracking (OSC v2) | [docs/AUGMENTA.md](docs/AUGMENTA.md) |
 | **Tablet show-control remote + scheduler + project playlist** | [docs/SHOW-CONTROL.md](docs/SHOW-CONTROL.md) |
 | Assets / portable projects | [docs/ASSETS.md](docs/ASSETS.md) |

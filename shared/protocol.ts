@@ -1583,6 +1583,60 @@ export interface FixtureProfileSummary {
   origin?: FixtureProfile['source']['origin'];
 }
 
+// ─── Virtual production: persisted types only (plans/virtual-production.md §3.1) ───────────────────────────────
+// Everything the project file holds about tracked cameras; no behaviour. The engine (engine/…/trackin.rs) binds
+// the FreeD sockets and turns raw packets into a Y-up pose in the 3D scene's own units; plugins/virtual-production
+// edits these records and sends them to it as the `vp` message.
+
+/** Which axis convention the tracker speaks (one table in the engine, plan §2.1). */
+export type VpAxes = 'mars' | 'freed-zup' | 'unreal' | 'custom';
+
+/** One tracked cinema camera (a VIVE Mars Rover, any FreeD/OpenTrackIO source). */
+export interface TrackedCamera {
+  id: string;
+  name: string;
+  source: { kind: 'freed'; port: number; cameraId?: number }
+        | { kind: 'opentrackio'; multicast?: string; port: number; sourceNumber?: number };
+  axes: VpAxes;
+  /** `axes: 'custom'` only: which raw axis feeds X/Y/Z (e.g. ["x","z","-y"]) and a sign per rotation axis. */
+  custom?: { pos: [string, string, string]; rot: [number, number, number] };
+  /** Tracking→video alignment: the pose is read this long in the past (plan §5.4). */
+  delayMs: number;
+  /** Extrapolation to hide render lag (plan §5.4). */
+  predictMs: number;
+  filter: { kind: 'none' | 'one-euro'; minCutoff: number; beta: number };
+  /** Tracker → entrance pupil. */
+  nodal: { t: [number, number, number]; r: [number, number, number, number] };
+  /** Stage origin → project world. */
+  stage: { t: [number, number, number]; r: [number, number, number, number]; scale: number };
+  lensProfileId: string | null;
+  sensor: { widthMm: number; heightMm: number; resolution: [number, number] };
+  /** VP1 FIXED-LENS FALLBACK: the horizontal field of view used while no lens profile drives it (no encoders yet). */
+  fovDeg: number;
+  /** UI only. Neutral by default (colour is selection or status, DESIGN-SYSTEM.md). */
+  colour?: string;
+}
+
+/** OpenTrackIO's lens model, sampled on a zoom × focus grid (plan §4). Stored now; used from VP2. */
+export interface LensProfile {
+  id: string;
+  name: string;
+  encoders: { zoom: [number, number]; focus: [number, number] };
+  samples: Array<{
+    zoom: number; focus: number;
+    focalMm: number; cx: number; cy: number;
+    k: [number, number, number]; p: [number, number];
+    entrancePupilMm: number;
+    focusDistanceM: number;
+  }>;
+}
+
+/** ProjectData.vp — optional, additive. */
+export interface VpProjectData {
+  cameras: TrackedCamera[];
+  lenses: LensProfile[];
+}
+
 // Full project file (kept loose here so shared/ stays decoupled from renderer types).
 // Asset paths inside surfaces/scene3D/timeline are stored relative to the project
 // folder when collected (see main/projectFolder.ts), and resolved to absolute on load.
@@ -1623,6 +1677,11 @@ export interface ProjectData {
   // src/renderer/services/bakeStore.ts for the full argument. Absent on every project that has never
   // rendered, so there is nothing to migrate.
   bakes?: BakeEntry[];
+  // VIRTUAL PRODUCTION (plans/virtual-production.md §3.1): the tracked cinema cameras and their lens profiles.
+  // Additive and optional — absent on every project that never added a tracked camera, so there is nothing to
+  // migrate, and an older build opens such a file and ignores it. Behaviour lives in plugins/virtual-production;
+  // the FreeD sockets live in the native engine (Rule 1: the pose never crosses IPC on the show path).
+  vp?: VpProjectData;
   projectorOutputs?: ProjectorOutput[]; // per-surface fullscreen projector mappings
   outputSpans?: OutputSpan[]; // authoring metadata: how a source surface was cut into SLICE surfaces
   projectorFpsCap?: number; // performance mode: cap projector output fps (0 = uncapped/vsync)

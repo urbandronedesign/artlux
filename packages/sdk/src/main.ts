@@ -53,6 +53,18 @@ export interface MainPluginContext {
    * unsubscribe.
    */
   nativeEngine?: { onProjectorsOwned(cb: (owned: boolean, outputs: ReadonlySet<string>) => void): () => void };
+  /**
+   * VP1 — CAMERA TRACKING IS THE ENGINE'S (plans/virtual-production.md §3, Rule 1). Always present, engine on or off:
+   * `status()` says whether tracking can run and, if not, why (the engine is off on this platform, switched off in
+   * Preferences, missing, …). `configure(json)` hands the engine the whole tracked-camera set (`{"cameras":[…]}`),
+   * kept and re-sent to a restarted engine; a no-op with the engine off. `onPose(cb)` gets the engine's THROTTLED copy
+   * of the live poses (its `vpPose` line, ≤30 Hz) — UI only, never on the show path. Returns an unsubscribe.
+   */
+  vp?: {
+    status(): { on: boolean; state: string; why: string };
+    configure(json: string): void;
+    onPose(cb: (msg: unknown) => void): () => void;
+  };
 }
 
 export interface MainPlugin {

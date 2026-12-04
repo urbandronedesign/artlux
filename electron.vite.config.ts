@@ -42,12 +42,19 @@ const sdkAliases = [
   // Bake spans both processes (the render + muxer in the renderer, the file writer in main).
   { find: '@artlux/plugin-bake/main', replacement: resolve(__dirname, 'plugins/bake/src/main.ts') },
   { find: '@artlux/plugin-bake/renderer', replacement: resolve(__dirname, 'plugins/bake/src/renderer.ts') },
+  // AI farm (VP6-2) spans both processes (the dispatcher in main, a Preferences section in the renderer).
+  { find: '@artlux/plugin-ai-farm/main', replacement: resolve(__dirname, 'plugins/ai-farm/src/main.ts') },
+  { find: '@artlux/plugin-ai-farm/renderer', replacement: resolve(__dirname, 'plugins/ai-farm/src/renderer.ts') },
+  { find: '@artlux/plugin-ai-farm/ui', replacement: resolve(__dirname, 'plugins/ai-farm/src/ui.ts') },
   // Show-control spans both processes (HTTP/SSE server in main + UI in renderer) → explicit subpaths.
   { find: '@artlux/plugin-show-control/main', replacement: resolve(__dirname, 'plugins/show-control/src/main.ts') },
   { find: '@artlux/plugin-show-control/renderer', replacement: resolve(__dirname, 'plugins/show-control/src/renderer.ts') },
   // Audio spans both processes (native JUCE engine in main + settings/driver in renderer) → explicit subpaths.
   { find: '@artlux/plugin-audio/main', replacement: resolve(__dirname, 'plugins/audio/src/main.ts') },
   { find: '@artlux/plugin-audio/renderer', replacement: resolve(__dirname, 'plugins/audio/src/renderer.ts') },
+  // Virtual production spans both processes (the engine's VP door in main + the context and 3D overlay in renderer).
+  { find: '@artlux/plugin-virtual-production/main', replacement: resolve(__dirname, 'plugins/virtual-production/src/main.ts') },
+  { find: '@artlux/plugin-virtual-production/renderer', replacement: resolve(__dirname, 'plugins/virtual-production/src/renderer.ts') },
 ];
 
 // WHICH APP THIS BUILD IS (shared/appIdentity.ts): `ARTLUX_APP=show|calibrator npm run build`, default

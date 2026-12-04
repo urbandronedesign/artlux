@@ -1354,6 +1354,19 @@ export interface RendererHostServices {
   boot: BootService;
   preload: PreloadService;
   bakes: BakeService;
+  /** Virtual production's document (ProjectData.vp). Optional — only the editor window holds the document. */
+  vp?: VpService;
+}
+
+/**
+ * THE VIRTUAL-PRODUCTION DOCUMENT (ProjectData.vp: tracked cameras + lens profiles). Opaque here — the shapes are
+ * `VpProjectData` in shared/protocol.ts — so the SDK stays decoupled from the project types. `set` replaces the
+ * whole record (it is small: a handful of cameras); `subscribe` fires after it changed, from any writer.
+ */
+export interface VpService {
+  get(): unknown;
+  set(next: unknown): void;
+  subscribe(cb: () => void): () => void;
 }
 
 /**

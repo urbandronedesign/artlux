@@ -103,6 +103,8 @@
     "MEDIAPIPE.md": "hybrid",
     "TRACKING_TAKES.md": "hybrid",
     "TRACKING_SYNC.md": "usage",
+    "VIRTUAL-PRODUCTION.md": "hybrid",
+    "AI-FARM.md": "hybrid",
     "TROUBLESHOOTING.md": "usage",
     "MONITORING.md": "hybrid",
     "WATCHDOG.md": "hybrid",

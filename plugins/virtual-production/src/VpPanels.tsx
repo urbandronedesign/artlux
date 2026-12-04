@@ -1,0 +1,238 @@
+// The Virtual Production context's two panels: the camera list (browser) and the selected camera (inspector).
+//
+// Both read the render-free store (vpStore) through useSyncExternalStore — it fires ≤4 Hz, never per tracker packet —
+// and both are React.memo'd: the editor repaints per frame during playback and a native <select> would otherwise
+// drop the operator's pick mid-interaction (CLAUDE.md). Colour is status only (DESIGN-SYSTEM.md): the dot is
+// ok / warn / neutral; nothing gets a per-camera hue.
+
+import React, { memo, useSyncExternalStore } from 'react';
+import { Plus, Trash2, Video } from 'lucide-react';
+import type { PanelProps } from '@artlux/sdk/renderer';
+import type { TrackedCamera, VpAxes } from '../../../shared/protocol';
+import { Button, IconButton, Field, NumberField, Select, ListRow } from '@/components/ui'; // host UI primitives (presentational)
+import * as vpStore from './vpStore';
+import { addCamera, patchCamera, removeCamera, quatFromPanTiltRoll, panTiltRollFromQuat } from './vpModel';
+
+function useVp(): number { return useSyncExternalStore(vpStore.subscribe, vpStore.getRev); }
+
+const f1 = (n: number): string => n.toFixed(1);
+const f3 = (n: number): string => n.toFixed(3);
+
+/** ok (receiving, fresh) · stale (configured, nothing fresh) — status colour only. */
+function StatusDot({ cam }: { cam: TrackedCamera }): React.ReactElement {
+  const p = vpStore.pose(cam.id);
+  const stale = vpStore.isStale(p);
+  const cls = !p ? 'bg-surface-4' : stale ? 'bg-warn' : 'bg-ok';
+  const label = !p ? 'no data yet' : stale ? 'stale — no fresh pose' : 'receiving';
+  return <span className={`inline-block w-2 h-2 rounded-full shrink-0 ${cls}`} title={label} aria-label={label} />;
+}
+
+/** Why tracking cannot run on this machine right now (it is the engine's; with the engine off nothing listens). */
+function EngineNotice(): React.ReactElement | null {
+  const e = vpStore.engineStatus();
+  if (e.state === 'unknown') return null;
+  if (!e.on) {
+    return (
+      <div className="text-mini text-fg-2 bg-surface-2 border border-line-1 rounded p-2 space-y-1">
+        <div className="text-warn font-medium">Tracking needs the native engine</div>
+        <div>The engine binds the tracker's UDP ports and reads the camera pose; it is off for this run ({e.why}). The
+          cameras below are kept with the project and start listening on a machine where the engine runs (Windows,
+          not switched off in Preferences).</div>
+      </div>
+    );
+  }
+  if (e.state !== 'up') {
+    return <div className="text-mini text-warn">The engine is {e.state} — tracking resumes when it is up.</div>;
+  }
+  return null;
+}
+
+// ── Browser: the camera list ────────────────────────────────────────────────────────────────────
+export const VpCameraList = memo(function VpCameraList(_props: PanelProps) {
+  useVp();
+  const vp = vpStore.doc();
+  const sel = vpStore.selectedId();
+  if (!vpStore.hasDocument()) return <div className="p-2 text-mini text-fg-2">No project document in this window.</div>;
+  const add = (): void => {
+    const next = addCamera(vp);
+    vpStore.setDoc(next);
+    vpStore.select(next.cameras[next.cameras.length - 1]?.id ?? null);
+  };
+  return (
+    <div className="flex flex-col gap-2 p-2">
+      <EngineNotice />
+      {vp.cameras.length === 0 && (
+        <div className="text-mini text-fg-2">No tracked camera yet. Add one, then point the tracker's FreeD output at
+          this computer's IP address and the camera's port.</div>
+      )}
+      <div className="flex flex-col">
+        {vp.cameras.map((c) => {
+          const p = vpStore.pose(c.id);
+          return (
+            <ListRow key={c.id} selected={c.id === sel} onClick={() => vpStore.select(c.id)} ariaLabel={c.name}
+              icon={<Video size={12} />}>
+              <span className="flex items-center gap-2 min-w-0 w-full">
+                <StatusDot cam={c} />
+                <span className="truncate flex-1">{c.name}</span>
+                <span className="font-mono text-micro text-fg-3">:{c.source.port}</span>
+                <span className="font-mono text-micro text-fg-2 w-12 text-right">{p && !vpStore.isStale(p) ? `${Math.round(p.hz)} Hz` : '—'}</span>
+              </span>
+            </ListRow>
+          );
+        })}
+      </div>
+      <Button size="sm" onClick={add}><Plus size={12} className="inline mr-1" />Add camera</Button>
+    </div>
+  );
+});
+
+// ── Inspector: the selected camera ──────────────────────────────────────────────────────────────
+const AXES: { v: VpAxes; label: string }[] = [
+  { v: 'mars', label: 'VIVE Mars (default)' },
+  { v: 'freed-zup', label: 'FreeD, Z up' },
+  { v: 'unreal', label: 'Unreal (Z up, cm)' },
+  { v: 'custom', label: 'Custom' },
+];
+
+function Vec3Field({ label, value, step, onChange }: { label: string; value: [number, number, number]; step: number; onChange: (v: [number, number, number]) => void }): React.ReactElement {
+  return (
+    <div className="space-y-1">
+      <div className="text-mini uppercase text-fg-2">{label}</div>
+      {(['X', 'Y', 'Z'] as const).map((ax, i) => (
+        <NumberField key={ax} label={ax} value={value[i]} step={step}
+          onChange={(n) => { const v = [...value] as [number, number, number]; v[i] = n; onChange(v); }} />
+      ))}
+    </div>
+  );
+}
+
+function RotField({ label, value, onChange }: { label: string; value: [number, number, number, number]; onChange: (q: [number, number, number, number]) => void }): React.ReactElement {
+  const ptr = panTiltRollFromQuat(value);
+  const names = ['Pan', 'Tilt', 'Roll'] as const;
+  return (
+    <div className="space-y-1">
+      <div className="text-mini uppercase text-fg-2">{label}</div>
+      {names.map((n, i) => (
+        <NumberField key={n} label={`${n} °`} value={Math.round(ptr[i] * 100) / 100} step={0.5}
+          onChange={(deg) => { const e = [...ptr]; e[i] = deg; onChange(quatFromPanTiltRoll(e[0], e[1], e[2])); }} />
+      ))}
+    </div>
+  );
+}
+
+function Stat({ label, value }: { label: string; value: string }): React.ReactElement {
+  return (
+    <div className="flex flex-col">
+      <span className="text-micro text-fg-3">{label}</span>
+      <span className="font-mono text-xs text-fg-1">{value}</span>
+    </div>
+  );
+}
+
+function LiveReadout({ cam }: { cam: TrackedCamera }): React.ReactElement {
+  const p = vpStore.pose(cam.id);
+  const stale = vpStore.isStale(p);
+  if (!p) return <div className="text-mini text-fg-2">Nothing received yet on UDP port {cam.source.port}.</div>;
+  const [pan, tilt, roll] = panTiltRollFromQuat(p.quat);
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center gap-2 text-mini">
+        <StatusDot cam={cam} />
+        <span className={stale ? 'text-warn' : 'text-fg-1'}>{stale ? 'Stale' : 'Receiving'}</span>
+      </div>
+      <div className="grid grid-cols-3 gap-2">
+        <Stat label="Rate" value={`${f1(p.hz)} Hz`} />
+        <Stat label="Age" value={`${Math.round(p.ageMs)} ms`} />
+        <Stat label="Bad packets" value={String(p.bad)} />
+        <Stat label="X" value={f3(p.pos[0])} />
+        <Stat label="Y" value={f3(p.pos[1])} />
+        <Stat label="Z" value={f3(p.pos[2])} />
+        <Stat label="Pan °" value={f1(pan)} />
+        <Stat label="Tilt °" value={f1(tilt)} />
+        <Stat label="Roll °" value={f1(roll)} />
+      </div>
+      {p.raw && (
+        <div className="text-micro text-fg-3 font-mono">raw pan {f1(p.raw.pan)} tilt {f1(p.raw.tilt)} roll {f1(p.raw.roll)} · x {f3(p.raw.x)} y {f3(p.raw.y)} z {f3(p.raw.z)}
+          {typeof p.zoom === 'number' ? ` · zoom ${p.zoom}` : ''}{typeof p.focus === 'number' ? ` · focus ${p.focus}` : ''}</div>
+      )}
+    </div>
+  );
+}
+
+export const VpCameraInspector = memo(function VpCameraInspector(_props: PanelProps) {
+  useVp();
+  const vp = vpStore.doc();
+  const cam = vp.cameras.find((c) => c.id === vpStore.selectedId()) ?? vp.cameras[0];
+  if (!cam) return <div className="p-2 text-mini text-fg-2">Add a tracked camera to edit it here.</div>;
+  const patch = (p: Partial<TrackedCamera>): void => vpStore.setDoc(patchCamera(vpStore.doc(), cam.id, p));
+  const src = cam.source.kind === 'freed' ? cam.source : { kind: 'freed' as const, port: cam.source.port };
+  return (
+    <div className="flex flex-col gap-3 p-2">
+      <section className="space-y-1">
+        <div className="text-mini uppercase text-fg-2">Live</div>
+        <LiveReadout cam={cam} />
+      </section>
+
+      <section className="space-y-1">
+        <div className="text-mini uppercase text-fg-2">Camera</div>
+        <Field label="Name">
+          <input className="w-full bg-surface-2 border border-line-1 rounded px-1 text-xs text-fg-1" value={cam.name}
+            onChange={(e) => patch({ name: e.target.value })} />
+        </Field>
+        <NumberField label="UDP port" value={src.port} step={1} min={1} max={65535}
+          onChange={(n) => patch({ source: { ...src, port: Math.round(n) } })} />
+        <NumberField label="FreeD camera ID (−1 = any)" value={src.cameraId ?? -1} step={1} min={-1} max={255}
+          onChange={(n) => patch({ source: { ...src, cameraId: n < 0 ? undefined : Math.round(n) } })} />
+        <Field label="Axes">
+          <Select value={cam.axes} onChange={(e) => patch({ axes: e.target.value as VpAxes })}>
+            {AXES.map((a) => <option key={a.v} value={a.v}>{a.label}</option>)}
+          </Select>
+        </Field>
+      </section>
+
+      <section className="space-y-1">
+        <div className="text-mini uppercase text-fg-2">Timing</div>
+        <NumberField label="Delay (ms)" value={cam.delayMs} step={1} min={0} max={500} onChange={(n) => patch({ delayMs: n })} />
+        <NumberField label="Predict (ms)" value={cam.predictMs} step={1} min={0} max={200} onChange={(n) => patch({ predictMs: n })} />
+        <Field label="Filter">
+          <Select value={cam.filter.kind} onChange={(e) => patch({ filter: { ...cam.filter, kind: e.target.value === 'one-euro' ? 'one-euro' : 'none' } })}>
+            <option value="none">None</option>
+            <option value="one-euro">One-euro</option>
+          </Select>
+        </Field>
+        {cam.filter.kind === 'one-euro' && (
+          <>
+            <NumberField label="Min cutoff (Hz)" value={cam.filter.minCutoff} step={0.1} min={0.01} onChange={(n) => patch({ filter: { ...cam.filter, minCutoff: n } })} />
+            <NumberField label="Beta" value={cam.filter.beta} step={0.001} min={0} onChange={(n) => patch({ filter: { ...cam.filter, beta: n } })} />
+          </>
+        )}
+      </section>
+
+      <section className="space-y-1">
+        <div className="text-mini uppercase text-fg-2">Lens (fixed — no encoders yet)</div>
+        <NumberField label="Horizontal FOV °" value={cam.fovDeg} step={0.5} min={1} max={170} onChange={(n) => patch({ fovDeg: n })} />
+        <NumberField label="Sensor width (mm)" value={cam.sensor.widthMm} step={0.1} min={1} onChange={(n) => patch({ sensor: { ...cam.sensor, widthMm: n } })} />
+        <NumberField label="Sensor height (mm)" value={cam.sensor.heightMm} step={0.1} min={1} onChange={(n) => patch({ sensor: { ...cam.sensor, heightMm: n } })} />
+      </section>
+
+      <section className="space-y-3">
+        <div className="text-mini uppercase text-fg-2">Stage origin → scene</div>
+        <Vec3Field label="Offset" value={cam.stage.t} step={0.01} onChange={(t) => patch({ stage: { ...cam.stage, t } })} />
+        <RotField label="Rotation" value={cam.stage.r} onChange={(r) => patch({ stage: { ...cam.stage, r } })} />
+        <NumberField label="Scale" value={cam.stage.scale} step={0.01} min={0.001} onChange={(n) => patch({ stage: { ...cam.stage, scale: n } })} />
+      </section>
+
+      <section className="space-y-3">
+        <div className="text-mini uppercase text-fg-2">Tracker → lens (nodal)</div>
+        <Vec3Field label="Offset" value={cam.nodal.t} step={0.001} onChange={(t) => patch({ nodal: { ...cam.nodal, t } })} />
+        <RotField label="Rotation" value={cam.nodal.r} onChange={(r) => patch({ nodal: { ...cam.nodal, r } })} />
+      </section>
+
+      <div className="flex justify-end">
+        <IconButton title="Remove camera" onClick={() => { vpStore.setDoc(removeCamera(vpStore.doc(), cam.id)); vpStore.select(null); }}>
+          <Trash2 size={14} />
+        </IconButton>
+      </div>
+    </div>
+  );
+});
