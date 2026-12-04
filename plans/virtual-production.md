@@ -22,7 +22,7 @@
   generator's reference) and to the **DeckLink's reference input**, not **scanout**. That is good enough for projection,
   because projectors re-time their input anyway, and it is not good enough for LED walls.
 
-**Status:** plan only, written 2026-12-04, **nothing built**. The owner's ask: *"implement virtual production in
+**Status:** planned and decided 2026-12-04, on branch **`feat/vp`** (off `feat/e0-engine`). The VP0 tools exist (`scripts/vp-freed-logger.cjs`, `scripts/vp-freed-send.cjs`, `scripts/lib/freed.cjs`). **VP0 starts Monday 2026-12-07 on the RTX A6000 machine**, and the runbook is [vp-kickoff-a6000.md](vp-kickoff-a6000.md). The owner's ask: *"implement virtual production in
 artlux using vive mars system — a very detailed plan using state of the art in 2026, also taking into account the
 latest technologies of generative AI."* Branch `feat/e0-engine`. The rendering half needs the **native engine**,
 so it is **Windows only**, the same as the engine. The editor's own 3D view on macOS/Linux

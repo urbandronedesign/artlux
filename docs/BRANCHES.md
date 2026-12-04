@@ -13,6 +13,10 @@ PC without them stepping on each other, and where each one's builds come from.
 | Updates | in-app, from `/releases/latest` | none: rebuild from the branch |
 | Use it for | shows | trying the engine. Not for shows |
 
+**Feature branches off dev.** Big dev-line work can live on its own branch cut from `feat/e0-engine`, and that
+branch merges back into `feat/e0-engine`, never straight into `main`. Today that is **`feat/vp`** (virtual production,
+[plans/virtual-production.md](../plans/virtual-production.md)).
+
 ---
 
 ## Working on both from one PC — one folder per line
