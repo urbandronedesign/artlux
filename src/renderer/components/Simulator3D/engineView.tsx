@@ -139,11 +139,14 @@ function buildScene(scene: THREE.Scene, fixtures: Fixture[], beams: EngineBeams)
   scene.updateMatrixWorld();
   scene.traverse((o) => {
     if (!o.userData?.modelId || !o.visible) return;
+    // VP3-2: a VIRTUAL WORLD model is drawn in the 3D view (that is where the world is laid out) but flagged, so the
+    // engine keeps it out of projector depth / occlusion and never projects venue content onto it.
+    const world = o.userData.vpWorld === true ? { vpWorld: true } : {};
     // G1-2: a Gaussian-splat capture (SplatObject) — its cache, placed by the group's world matrix (the engine draws the
     // splats; the editor shows their point preview). Absent until main has made the cache.
     if (typeof o.userData.engineSplat === 'string' && o.userData.engineSplat) {
       models.push({ id: o.userData.modelId, kind: 'splat', path: o.userData.engineSplat, matrix: o.matrixWorld.elements.map(r4),
-        ...(o.userData.engineSplatCrop ? { crop: o.userData.engineSplatCrop } : {}), ...(o.userData.engineSplatLook ?? {}) });
+        ...(o.userData.engineSplatCrop ? { crop: o.userData.engineSplatCrop } : {}), ...(o.userData.engineSplatLook ?? {}), ...world });
       return;
     }
     const plane = o.userData.enginePlane as { surfaceId: string | null } | undefined;
@@ -151,14 +154,14 @@ function buildScene(scene: THREE.Scene, fixtures: Fixture[], beams: EngineBeams)
       const mesh = o.children.find((c) => (c as THREE.Mesh).isMesh) as THREE.Mesh | undefined;
       if (!mesh) return;
       const g = mesh.geometry as THREE.PlaneGeometry;
-      models.push({ id: o.userData.modelId, kind: 'plane', surfaceId: plane.surfaceId, w: g.parameters?.width ?? 16 / 9, h: g.parameters?.height ?? 1, matrix: mesh.matrixWorld.elements.map(r4) });
+      models.push({ id: o.userData.modelId, kind: 'plane', surfaceId: plane.surfaceId, w: g.parameters?.width ?? 16 / 9, h: g.parameters?.height ?? 1, matrix: mesh.matrixWorld.elements.map(r4), ...world });
       return;
     }
     o.traverse((c) => {
       if (typeof c.userData?.enginePath === 'string' && c.userData.enginePath) {
         const m = c.userData.engineModel as SceneModel | undefined;
         models.push({ id: o.userData.modelId, kind: 'glb', path: c.userData.enginePath, matrix: c.matrixWorld.elements.map(r4),
-          content: m ? engineContent(c, m) : null });
+          content: m ? engineContent(c, m) : null, ...world });
       }
     });
   });

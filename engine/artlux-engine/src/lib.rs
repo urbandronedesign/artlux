@@ -89,6 +89,8 @@ pub mod dlss;
 pub mod spout;
 // VP1: FreeD camera tracking, read off the wire here (plans/virtual-production.md §3 rule 1).
 pub mod trackin;
+// VP3-2: a surface whose picture is the virtual world seen from a tracked camera (calib3d offscreen).
+pub mod vpworld;
 // VP: the lens model — (zoom, focus) grid → focal / principal point / Brown–Conrady, off-axis projection (§4.1).
 pub mod lens;
 // VP: SMPTE LTC timecode decoded off an audio input (§5.3).

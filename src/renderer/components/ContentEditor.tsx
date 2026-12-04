@@ -2,7 +2,7 @@ import React from 'react';
 import { SurfaceContent, SourceType, VideoLayer, Surface } from '../types';
 import { FULL_RECT, type SrcRect } from '../../../shared/protocol';
 import { clampRect } from '../services/outputSpan';
-import { Monitor, Image as ImageIcon, Video, Sparkles, Network, Cast, Radio, Slash, Film, Clapperboard, Crosshair, PersonStanding, Radar, Crop, Code2, Type } from 'lucide-react';
+import { Monitor, Image as ImageIcon, Video, Sparkles, Network, Cast, Radio, Slash, Film, Clapperboard, Crosshair, PersonStanding, Radar, Crop, Code2, Type, Aperture } from 'lucide-react';
 import { Slider } from './ui';
 import { Tooltip } from './ui/Tooltip';
 import { help } from '../services/helpBus';
@@ -55,6 +55,7 @@ function typeLabelOf(t: SurfaceContent['type']): string {
   if (t === 'EFFECT') return 'Effect';
   if (t === 'SHADER') return 'Shader';
   if (t === 'TEXT') return 'Text';
+  if (t === 'VP_CAMERA') return 'Virtual camera';
   const s = String(t);
   return s.charAt(0) + s.slice(1).toLowerCase();
 }
@@ -260,6 +261,12 @@ const ContentEditorImpl: React.FC<ContentEditorProps> = ({ content: c, onChange,
         <Tooltip id="content.augmenta">
           <button onClick={() => pickType(SourceType.AUGMENTA)} className={btnCls(c.type === SourceType.AUGMENTA)} title="Augmenta box optical tracking (OSC)" {...help('content.augmenta')}>
             <Radar size={16} className="mb-1" /><span className="text-micro">Augmenta</span>
+          </button>
+        </Tooltip>
+        {/* VP3-2: the virtual world from a tracked camera (@artlux/plugin-virtual-production — its fragment below). */}
+        <Tooltip id="content.vpcamera">
+          <button onClick={() => pickType('VP_CAMERA')} className={btnCls(c.type === 'VP_CAMERA')} title="Virtual camera (VP) — the virtual world seen from a tracked camera" {...help('content.vpcamera')}>
+            <Aperture size={16} className="mb-1" /><span className="text-micro">Virtual cam</span>
           </button>
         </Tooltip>
         {canSlice && (

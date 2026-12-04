@@ -17,6 +17,9 @@ import { SCENE_3D_VIEWPORT } from '@/components/shell/viewportIds'; // the ONE s
 import * as vpStore from './vpStore';
 import { VpCameraList, VpCameraInspector } from './VpPanels';
 import VpCameraViz from './VpCameraViz';
+import * as vpCameraSource from './vpCameraSource';
+import { VP_CAMERA } from './vpCameraSource';
+import type { SurfaceContent } from '@/types';
 
 // The timeline drawer's viewport id (src/renderer/contexts/index.tsx VIEWPORT_TIMELINE). Named as a string, not
 // imported: that module pulls the whole core workspace, and a plugin must not drag it into its chunk.
@@ -26,7 +29,20 @@ export const plugin: RendererPlugin = {
   manifest: { id: 'virtual-production', name: 'Virtual Production', version: '0.0.0' },
 
   activate(ctx: RendererPluginContext): void {
-    // Everything here is editor-only: a projector window has no document and no rail.
+    // VP3-2: the VIRTUAL CAMERA content type — a surface showing the virtual world (vpWorld models) from a tracked
+    // camera, drawn by the native engine (vpCameraSource.ts). Registered in every window: a window that composites a
+    // VP_CAMERA surface without it would find no provider and draw nothing — the card is the point.
+    ctx.contentSources.register({
+      type: VP_CAMERA,
+      getDrawable: (key, content) => vpCameraSource.getDrawable(key, content as SurfaceContent),
+      getDrawableGeneration: (key) => vpCameraSource.getDrawableGeneration(key),
+      release: (key) => vpCameraSource.release(key),
+      nativeSource: (key, content) => vpCameraSource.nativeSource(key, content as SurfaceContent),
+      // TRANSITIONAL editor (on the runtime provider, as plugins without a UI half do): it reads vpStore, the runtime's.
+      editor: vpCameraSource.VpCameraContentEditor as never,
+    });
+
+    // Everything else is editor-only: a projector window has no document and no rail.
     if (ctx.window !== 'main') return;
 
     ctx.panels.register({ id: 'vp.cameras', mount: 'browser', title: 'Tracked cameras', icon: React.createElement(Video, { size: 12 }), grow: true, Component: VpCameraList });
@@ -61,5 +77,5 @@ export const plugin: RendererPlugin = {
 
   deactivate(): void { vpStore.stop(); },
 
-  status: () => ({ state: 'ok', detail: 'tracked cameras · 3D camera + frustum' }),
+  status: () => ({ state: 'ok', detail: 'tracked cameras · 3D camera + frustum · virtual camera source' }),
 };

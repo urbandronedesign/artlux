@@ -83,6 +83,31 @@ function readFollowers(): boolean {
 /** Names of the venue models projected from this camera. */
 export const followers = (cameraId: string): string[] => followMap.get(cameraId) ?? [];
 
+// ── The virtual world and the surfaces that show it (VP3-2) ─────────────────────────────────────
+// `SceneModel.vpWorld` marks a model as the VIRTUAL WORLD; a VP_CAMERA surface shows it from one camera. Both are read
+// for the context's World list and the inspector's "Shown on" line — and re-signed, like the followers, so a gizmo drag
+// or a surface's opacity does not re-render the panels.
+let worldSig = '';
+let worldList: { id: string; name: string }[] = [];
+const viewerMap = new Map<string, string[]>();
+function readWorld(): boolean {
+  const models = (host?.scene3D.get() as Scene3D | undefined)?.models ?? [];
+  worldList = models.filter((m) => m.vpWorld === true).map((m) => ({ id: m.id, name: m.name || m.id }));
+  viewerMap.clear();
+  for (const s of (host?.surfaces.list() ?? []) as { id: string; name?: string; content?: { type?: string; vpCameraId?: string } }[]) {
+    if (s.content?.type !== 'VP_CAMERA' || !s.content.vpCameraId) continue;
+    viewerMap.set(s.content.vpCameraId, [...(viewerMap.get(s.content.vpCameraId) ?? []), s.name || s.id]);
+  }
+  const sig = JSON.stringify([worldList, [...viewerMap]]);
+  if (sig === worldSig) return false;
+  worldSig = sig;
+  return true;
+}
+/** The models marked as the virtual world. */
+export const world = (): readonly { id: string; name: string }[] => worldList;
+/** Names of the Virtual camera surfaces that show the world from this camera. */
+export const viewers = (cameraId: string): string[] => viewerMap.get(cameraId) ?? [];
+
 // ── Live poses ──────────────────────────────────────────────────────────────────────────────────
 export function pose(id: string): VpLivePose | undefined { return poses.get(id); }
 export function isStale(p: VpLivePose | undefined): boolean {
@@ -131,10 +156,12 @@ export function start(h: RendererHostServices, i: PluginIpc): void {
   if (h.vp) unsubs.push(h.vp.subscribe(() => { push(); bump(true); }));
   // Panels re-render only when the SET of following models changes, not on every scene edit (a gizmo drag).
   readFollowers();
-  unsubs.push(h.scene3D.subscribe(() => { if (readFollowers()) bump(true); }));
+  unsubs.push(h.scene3D.subscribe(() => { const f = readFollowers(), w = readWorld(); if (f || w) bump(true); }));
+  readWorld();
+  unsubs.push(h.surfaces.subscribe(() => { if (readWorld()) bump(true); }));
   unsubs.push(i.on('vp:pose', (msg) => ingestPose(msg)));
   void pollStatus();
   const t = setInterval(() => { void pollStatus(); bump(); }, 2000);   // also re-reads staleness for the dots
   unsubs.push(() => clearInterval(t));
 }
-export function stop(): void { unsubs.forEach((u) => u()); unsubs = []; host = null; ipc = null; followMap.clear(); followSig = ''; }
+export function stop(): void { unsubs.forEach((u) => u()); unsubs = []; host = null; ipc = null; followMap.clear(); followSig = ''; viewerMap.clear(); worldList = []; worldSig = ''; }

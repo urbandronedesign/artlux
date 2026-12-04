@@ -54,6 +54,8 @@ export const ModelObject: React.FC<Props> = ({ model, url, selected, mode, onSel
   const size = useThree((s) => s.size); // css pixels — the snap gate is a SCREEN distance
   // Tagged with the model id so the view's "zoom to selected" can find it in the scene (FrameController).
   const group = useMemo(() => { const g = new THREE.Group(); g.userData.modelId = model.id; return g; }, [model.id]);
+  // VP3-2: a VIRTUAL WORLD model — the engine's 3D view keeps it out of projector depth and projection (engineView).
+  group.userData.vpWorld = model.vpWorld === true;
   const controls = useRef<any>(null);
   // G1-3c: how a world point (a click in the ENGINE's window) becomes this model's coordinates (align to venue).
   useEffect(() => { pointPick.toLocalOf(model.id, (w) => { group.updateMatrixWorld(true); const v = group.worldToLocal(new THREE.Vector3(...w)); return [v.x, v.y, v.z]; }); return () => pointPick.toLocalOf(model.id, null); }, [group, model.id]);

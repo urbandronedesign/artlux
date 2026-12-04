@@ -136,6 +136,14 @@ export const contentHelp: HelpEntry[] = [
     keywords: ['optical', 'osc', 'tracking'],
   },
   {
+    id: 'content.vpcamera',
+    title: 'Virtual camera (VP)',
+    short: 'Show the virtual world as a tracked camera sees it.',
+    body: 'The models marked **Virtual world (VP)** in the 3D scene, rendered from a tracked cinema camera — its live position and lens. Project this surface from the same camera onto the LED or projection screen and it becomes the inner frustum: the background lines up with the real camera as it moves. Rendered by the native engine; without it the surface shows a card that says so.',
+    group: 'Content',
+    keywords: ['virtual production', 'vp', 'inner frustum', 'tracked camera', 'freed', 'world'],
+  },
+  {
     id: 'content.shader',
     title: 'Shader',
     short: 'Run a GLSL shader as this surface’s content.',

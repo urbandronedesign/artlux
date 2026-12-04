@@ -82,6 +82,13 @@ export const VpCameraList = memo(function VpCameraList(_props: PanelProps) {
         })}
       </div>
       <Button size="sm" onClick={add}><Plus size={12} className="inline mr-1" />Add camera</Button>
+      {/* VP3-2: the models marked as the virtual world (a model's "Virtual world (VP)" switch in the 3D scene). */}
+      <section className="space-y-1 pt-2 border-t border-line-1">
+        <div className="text-mini uppercase text-fg-2">World</div>
+        {vpStore.world().length === 0
+          ? <div className="text-micro text-fg-3">No model is the virtual world yet — select a model in the 3D scene and turn on Virtual world (VP).</div>
+          : vpStore.world().map((m) => <div key={m.id} className="text-mini text-fg-1 truncate">{m.name}</div>)}
+      </section>
     </div>
   );
 });
@@ -216,6 +223,10 @@ export const VpCameraInspector = memo(function VpCameraInspector(_props: PanelPr
         <div className="text-micro text-fg-3">
           {/* VP3-1: where this camera's view is projected (a venue model's mapping set to this camera). */}
           Projected onto: {vpStore.followers(cam.id).length ? vpStore.followers(cam.id).join(', ') : 'nothing yet — project a screen model from this camera'}
+        </div>
+        <div className="text-micro text-fg-3">
+          {/* VP3-2: the Virtual camera surfaces that show the world from this camera. */}
+          Shown on: {vpStore.viewers(cam.id).length ? vpStore.viewers(cam.id).join(', ') : 'no surface yet — make a surface a Virtual camera source for this camera'}
         </div>
       </section>
 

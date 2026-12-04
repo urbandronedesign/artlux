@@ -421,6 +421,10 @@ export const ModelTransformPanel: React.FC = () => {
   return (
     <>
       <div className="text-micro font-bold uppercase tracking-wider text-fg-3 truncate">{m.name}</div>
+      {/* VP3-2: the model belongs to the VIRTUAL WORLD (a Virtual camera surface renders it), not the physical venue. */}
+      <Toggle label="Virtual world (VP)" checked={m.vpWorld === true} helpId="scene3d.model-vp-world"
+        onChange={(v) => a.updateModel(m.id, { vpWorld: v || undefined })} />
+      {m.vpWorld && <div className="text-micro text-fg-3">Shown here and by Virtual camera surfaces only — projectors leave it out.</div>}
       {/* G1-3: a scanned venue's own tools — level, crop, scale, align (scanTools.tsx). */}
       {isSplatModel(m) && <ScanTools model={m} />}
       {/* Timeline-layer texture: planes display it; meshes get it UV-mapped onto their GLB. This reads

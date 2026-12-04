@@ -204,6 +204,91 @@ function planeSrc(m: SceneModel) {
   };
 }
 
+/** Who draws the models: the camera whose view matrix every model-view is taken through (`matrixWorldInverse`) and
+ *  its projection-view for the transparent sort depth (null: no sort depth — the engine computes it per tick). */
+interface ViewCam { matrixWorldInverse: THREE.Matrix4 }
+
+/**
+ * ONE model as the engine's calib3d renderer takes it, seen through `cam` — shared by the calibrated venue (calibDoc)
+ * and VP3-2's virtual world (vpWorldDoc). `null`: nothing to draw (no file yet, a splat). `why`: what the engine cannot
+ * draw of it. The surfaces it shows are added to `surfaces`.
+ */
+function modelEntry(m: SceneModel, cam: ViewCam, projScreen: THREE.Matrix4 | null, surfaces: Set<string>): { model: unknown } | { why: string } | null {
+  const mv = (o: THREE.Object3D) => els(new THREE.Matrix4().multiplyMatrices(cam.matrixWorldInverse, o.matrixWorld));
+  // G1-2: a splat capture is not projector geometry — the projectors calibrate on and draw the venue MESHES.
+  if (m.kind === 'splat') return null;
+  const name = m.name || m.id;
+  if (m.kind === 'plane') {
+    // ProjectorPlane: a 16/9 × 1 PlaneGeometry in a group carrying the model's transform.
+    if (!m.surfaceId && !m.layerId) return { why: `screen '${name}' has nothing bound (drawn dark grey by the app)` };
+    const src = planeSrc(m);
+    const g = new THREE.Group();
+    applyModelTransform(g, m);
+    g.updateMatrixWorld(true);
+    surfaces.add(src.surface);
+    return { model: { id: m.id, kind: 'plane', w: 16 / 9, h: 1, mv: mv(g), world: els(g.matrixWorld), src } };
+  }
+  if (!m.path) return null;   // ProjectorScene mounts a mesh only once it has a file
+  const f = load(m.path);
+  if (f.state === 'loading') return { why: `the venue model '${name}' is still loading` };
+  if (f.state === 'error') return { why: f.why };
+  // ProjectorModel: recenterClone inside a group carrying the model's transform.
+  const cloned = recenterClone(f.scene, m.origin);
+  const g = new THREE.Group();
+  g.add(cloned);
+  applyModelTransform(g, m);
+  g.updateMatrixWorld(true);
+  // No binding at all: every mesh wears the file's own material (assignContentMaterials with no content).
+  let count = 0;
+  cloned.traverse((o) => { if ((o as THREE.Mesh).isMesh) count++; });
+  const content = engineContent(cloned, m, true) ?? { src: [], mesh: new Array<number>(count).fill(-1) };
+  const shown: string[] = [];
+  for (const s of content.src) {
+    if (s.surface === null) {
+      if (!s.layer) return { why: `'${name}' shows a binding the engine cannot draw` };
+      s.surface = venueLayerSurface(s.layer);
+    }
+    shown.push(s.surface);
+  }
+  // Per mesh, in three's traversal order (engineContent's): its model-view and world matrix — and, for a mesh in its
+  // OWN material, that material and three's normalMatrix (getNormalMatrix of the f64 model-view).
+  const meshes: unknown[] = [];
+  let refused: string | null = null;
+  let k = 0;
+  cloned.traverse((o) => {
+    if (!(o as THREE.Mesh).isMesh || refused) return;
+    const entry: Record<string, unknown> = { mv: mv(o), world: els(o.matrixWorld) };
+    if ((content.mesh[k++] ?? -1) < 0) {
+      const own = ownMaterial(o as THREE.Mesh);
+      if ('why' in own) { refused = `a mesh of '${name}' shows its own material, ${own.why} (not drawn by the engine yet)`; return; }
+      const mvm = new THREE.Matrix4().multiplyMatrices(cam.matrixWorldInverse, o.matrixWorld);
+      // E6i step 4b: a transparent mesh's sort depth, as WebGLRenderer.projectObject takes it — the geometry's
+      // bounding-sphere centre through matrixWorld and the projection-view (divided by w). VP3-2's world has no
+      // fixed camera: the engine sorts from its tracker every tick, so the depth is left out there.
+      if (own.transparent && projScreen) {
+        const g = (o as THREE.Mesh).geometry;
+        if (!g.boundingSphere) g.computeBoundingSphere();
+        own.z = g.boundingSphere!.center.clone().applyMatrix4(o.matrixWorld).applyMatrix4(projScreen).z;
+      }
+      entry.own = own;
+      entry.nm = Array.from(new THREE.Matrix3().getNormalMatrix(mvm).elements);
+    }
+    meshes.push(entry);
+  });
+  if (refused) return { why: refused };
+  for (const s of shown) surfaces.add(s);
+  return { model: { id: m.id, kind: 'glb', path: m.path, meshes, content } };
+}
+
+/**
+ * VP3-2 — the PHYSICAL venue: every model but the virtual world's (`vpWorld`). A world model is shown in the editor's
+ * 3D view (that is where the world is laid out) and drawn only by a Virtual camera surface (vpWorldDoc); a projector
+ * never draws it, never occludes with it and never projects onto it. verify:invariants holds calibDoc to this filter.
+ */
+export const venueModels = (scene: Scene3D): SceneModel[] => (scene.models ?? []).filter((m) => m.visible && !m.vpWorld);
+/** VP3-2: the virtual world's models (the complement of venueModels, visible ones only). */
+export const worldModels = (scene: Scene3D): SceneModel[] => (scene.models ?? []).filter((m) => m.visible && m.vpWorld === true);
+
 /**
  * The calibrated venue as the engine draws it for one output, or the reason it cannot. `scene` is the one App
  * hands the projector window (resolveProjectedScene applied). The surfaces it shows come back in `surfaces`.
@@ -216,76 +301,43 @@ export function calibDoc(cal: ProjectorCalibration, scene: Scene3D): { doc: unkn
   cam.quaternion.set(quaternion[0], quaternion[1], quaternion[2], quaternion[3]);
   cam.updateMatrixWorld(true);
   const projScreen = new THREE.Matrix4().fromArray(glProjectionMatrix(cal.intrinsics, cal.imageSize, PROJECTOR_NEAR, PROJECTOR_FAR)).multiply(cam.matrixWorldInverse);
-  const mv = (o: THREE.Object3D) => els(new THREE.Matrix4().multiplyMatrices(cam.matrixWorldInverse, o.matrixWorld));
   const models: unknown[] = [];
   const surfaces = new Set<string>();
-  for (const m of scene.models ?? []) {
-    if (!m.visible) continue;
-    // G1-2: a splat capture is not projector geometry — the projectors calibrate on and draw the venue MESHES.
-    if (m.kind === 'splat') continue;
-    const name = m.name || m.id;
-    if (m.kind === 'plane') {
-      // ProjectorPlane: a 16/9 × 1 PlaneGeometry in a group carrying the model's transform.
-      if (!m.surfaceId && !m.layerId) return { why: `screen '${name}' has nothing bound (drawn dark grey by the app)` };
-      const src = planeSrc(m);
-      const g = new THREE.Group();
-      applyModelTransform(g, m);
-      g.updateMatrixWorld(true);
-      surfaces.add(src.surface);
-      models.push({ id: m.id, kind: 'plane', w: 16 / 9, h: 1, mv: mv(g), world: els(g.matrixWorld), src });
-      continue;
-    }
-    if (!m.path) continue;   // ProjectorScene mounts a mesh only once it has a file
-    const f = load(m.path);
-    if (f.state === 'loading') return { why: `the venue model '${name}' is still loading` };
-    if (f.state === 'error') return { why: f.why };
-    // ProjectorModel: recenterClone inside a group carrying the model's transform.
-    const cloned = recenterClone(f.scene, m.origin);
-    const g = new THREE.Group();
-    g.add(cloned);
-    applyModelTransform(g, m);
-    g.updateMatrixWorld(true);
-    // No binding at all: every mesh wears the file's own material (assignContentMaterials with no content).
-    let count = 0;
-    cloned.traverse((o) => { if ((o as THREE.Mesh).isMesh) count++; });
-    const content = engineContent(cloned, m, true) ?? { src: [], mesh: new Array<number>(count).fill(-1) };
-    for (const s of content.src) {
-      if (s.surface === null) {
-        if (!s.layer) return { why: `'${name}' shows a binding the engine cannot draw` };
-        s.surface = venueLayerSurface(s.layer);
-      }
-      surfaces.add(s.surface);
-    }
-    // Per mesh, in three's traversal order (engineContent's): its model-view and world matrix — and, for a mesh in its
-    // OWN material, that material and three's normalMatrix (getNormalMatrix of the f64 model-view).
-    const meshes: unknown[] = [];
-    let refused: string | null = null;
-    let k = 0;
-    cloned.traverse((o) => {
-      if (!(o as THREE.Mesh).isMesh || refused) return;
-      const entry: Record<string, unknown> = { mv: mv(o), world: els(o.matrixWorld) };
-      if ((content.mesh[k++] ?? -1) < 0) {
-        const own = ownMaterial(o as THREE.Mesh);
-        if ('why' in own) { refused = `a mesh of '${name}' shows its own material, ${own.why} (not drawn by the engine yet)`; return; }
-        const mvm = new THREE.Matrix4().multiplyMatrices(cam.matrixWorldInverse, o.matrixWorld);
-        // E6i step 4b: a transparent mesh's sort depth, as WebGLRenderer.projectObject takes it — the geometry's
-        // bounding-sphere centre through matrixWorld and the projection-view (divided by w).
-        if (own.transparent) {
-          const g = (o as THREE.Mesh).geometry;
-          if (!g.boundingSphere) g.computeBoundingSphere();
-          own.z = g.boundingSphere!.center.clone().applyMatrix4(o.matrixWorld).applyMatrix4(projScreen).z;
-        }
-        entry.own = own;
-        entry.nm = Array.from(new THREE.Matrix3().getNormalMatrix(mvm).elements);
-      }
-      meshes.push(entry);
-    });
-    if (refused) return { why: refused };
-    models.push({ id: m.id, kind: 'glb', path: m.path, meshes, content });
+  for (const m of venueModels(scene)) {
+    const r = modelEntry(m, cam, projScreen, surfaces);
+    if (!r) continue;
+    if ('why' in r) return r;
+    models.push(r.model);
   }
   if (!models.length) return { why: 'the venue scene has no visible geometry' };
   return {
     doc: { proj: glProjectionMatrix(cal.intrinsics, cal.imageSize, PROJECTOR_NEAR, PROJECTOR_FAR), models, lights: venueLights(cam.matrixWorldInverse) },
     surfaces: [...surfaces],
+  };
+}
+
+/**
+ * VP3-2 — THE VIRTUAL WORLD, for a Virtual camera (VP_CAMERA) surface: the `vpWorld` models as calib3d's renderer
+ * takes them, in WORLD SPACE. Built with the IDENTITY view, so every `mv` IS the mesh's world matrix, `nm` its world
+ * normal matrix and the lights' `dir` a world direction; `proj` is an identity placeholder. The engine re-takes all of
+ * them per tick from its own tracker and the camera's lens (lens.rs) — so a moving camera never changes this JSON.
+ * Unlike calibDoc it never refuses as a whole: a world model it cannot describe (still loading, a material the engine
+ * does not draw) is LEFT OUT, and its reason comes back in `skipped` (the inspector shows it, the log has it once).
+ */
+export function vpWorldDoc(scene: Scene3D): { world: unknown; surfaces: string[]; skipped: { id: string; name: string; why: string }[] } {
+  const cam = new THREE.PerspectiveCamera();   // at the origin, unrotated: matrixWorldInverse = identity
+  cam.updateMatrixWorld(true);
+  const models: unknown[] = [];
+  const surfaces = new Set<string>();
+  const skipped: { id: string; name: string; why: string }[] = [];
+  for (const m of worldModels(scene)) {
+    const r = modelEntry(m, cam, null, surfaces);
+    if (!r) continue;
+    if ('why' in r) { skipped.push({ id: m.id, name: m.name || m.id, why: r.why }); continue; }
+    models.push(r.model);
+  }
+  return {
+    world: { proj: new THREE.Matrix4().toArray(), models, lights: venueLights(cam.matrixWorldInverse) },
+    surfaces: [...surfaces], skipped,
   };
 }

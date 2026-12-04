@@ -100,6 +100,8 @@ interface Props {
 
 export const SplatObject: React.FC<Props> = ({ model, rendered = false, roomFill = RENDER_DEFAULTS.envIntensity, selected, mode, onSelect, onCommit, onRecordHistory }) => {
   const group = useMemo(() => { const g = new THREE.Group(); g.userData.modelId = model.id; return g; }, [model.id]);
+  // VP3-2: a VIRTUAL WORLD model — the engine's 3D view keeps it out of projector depth and projection (engineView).
+  group.userData.vpWorld = model.vpWorld === true;
   const controls = useRef<any>(null);
   const [points, setPoints] = useState<THREE.InstancedMesh | null>(null);
   const [bytes, setBytes] = useState<Uint8Array | null>(null);

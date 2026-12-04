@@ -982,6 +982,11 @@ export interface SceneModel {
   // Blender has meaningful coordinates (screens and projectors placed in metres) and, with live update,
   // recentring would MOVE everything each time geometry was added — knocking a calibrated projector off.
   origin?: 'centre' | 'file';
+  // VP3-2 (plans/virtual-production.md §6.1b): this model is part of the VIRTUAL WORLD, not the physical venue. It is
+  // shown in the editor's 3D view (that is where the world is laid out) and drawn ONLY by a Virtual camera (VP_CAMERA)
+  // surface — the world seen from a tracked camera. A projector never draws it, never occludes with it and never
+  // projects onto it (venueLink.venueModels; verify:invariants). Absent = the venue, as every model was before.
+  vpWorld?: boolean;
 }
 
 /** One .blend to watch, and the .glb its export goes to. */

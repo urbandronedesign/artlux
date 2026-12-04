@@ -221,6 +221,16 @@ export const scene3dHelp: HelpEntry[] = [
     keywords: ['uv', 'projected', 'soft', 'edge', 'falloff', 'feather', 'frustum'],
   },
   {
+    id: 'scene3d.model-vp-world',
+    title: 'Virtual world (VP)',
+    short: 'This model is part of the virtual world, not the room.',
+    body: 'Marks a model as the virtual set a tracked cinema camera looks into. It stays visible in the 3D view, '
+      + 'where you lay the world out, and a Virtual camera surface renders it from the tracked camera. Projectors '
+      + 'leave it out: they never draw it, it never hides the venue from them, and nothing is projected onto it.',
+    group: '3D Scene',
+    keywords: ['virtual production', 'vp', 'world', 'inner frustum', 'virtual set'],
+  },
+  {
     id: 'scene3d.model-uv-cull',
     title: 'Cull back faces',
     short: 'Do not project onto faces turned away from the projector.',

@@ -1,5 +1,6 @@
 import type { Fixture, FixtureProfile, Surface, Controller, OutputProtocol, SurfaceContent } from '../types';
 import { SourceType } from '../types';
+import { docStore } from '../state/docStore';
 import { WINDOWED_DISPLAY, defaultCornerPin, defaultSoftEdge, type ProjectorOutput, type Scene3D } from '../../../shared/protocol';
 import { PROGRAM_LAYER_ID } from '../services/programLayer';
 import { needsBlendPass, hasDistortion, distortionValues, blendValues } from '@artlux/plugin-calibration/playback';
@@ -151,6 +152,44 @@ let venueKey = '';
 export function setVenue(scene: Scene3D | null, render: string[], calibrating: string | null): void {
   venueScene = scene; venueRender = new Set(render); venueCalibrating = calibrating;
   venueKey = `${[...venueRender].sort().join(',')}|${calibrating ?? ''}`;
+}
+
+// VP3-2 — THE VIRTUAL WORLD a Virtual camera (VP_CAMERA) surface shows (venueLink.vpWorldDoc). App hands in its scene3D
+// on every change; only the WORLD models are kept, and kept BY IDENTITY while none of them changed — so moving a venue
+// model, or the tracker moving the camera (it never touches the document), does not re-send the engine's document.
+// A world GLB that finishes loading re-sends it through venueLink.venueGen, already in the change key.
+let vpWorld: Scene3D | null = null;
+export function setVpWorld(scene: Scene3D | null): void {
+  const next = scene ? venueLink.worldModels(scene) : [];
+  const prev = vpWorld?.models ?? [];
+  if (next.length === prev.length && next.every((m, i) => m === prev[i])) return;
+  vpWorld = next.length ? { ...(scene as Scene3D), models: next } : null;
+}
+/** VP3-2: the world models the last document left out of the Virtual camera render, and why (the VP inspector shows them). */
+let vpSkipped: { id: string; name: string; why: string }[] = [];
+const vpSkipLogged = new Set<string>();
+export function vpWorldSkipped(): readonly { id: string; name: string; why: string }[] { return vpSkipped; }
+/** The document's surfaces with each VP_CAMERA surface's `world` filled in (the engine's contract: content.world). */
+function withVpWorld(surfaces: Surface[]): Surface[] {
+  if (!surfaces.some((s) => s.content.type === 'VP_CAMERA')) { vpSkipped = []; return surfaces; }
+  const wd = venueLink.vpWorldDoc(vpWorld ?? ({ models: [] } as unknown as Scene3D));
+  shipVenueMaps();   // a world mesh's non-PNG map is the app's decode, as on the venue (before the document naming it)
+  vpSkipped = wd.skipped;
+  for (const k of wd.skipped) {
+    const key = `${k.id}|${k.why}`;
+    if (vpSkipLogged.has(key)) continue;
+    vpSkipLogged.add(key);
+    console.warn(`[vp] the virtual world leaves out '${k.name}': ${k.why}`);
+  }
+  // The render's pixel size is the tracked camera's (`sensor.resolution`, default 1920×1080): VP3-1 projects this
+  // surface through the same frustum, so the picture must have the camera's aspect. The engine cannot know it otherwise.
+  const cams = docStore.getSlice('vp')?.cameras ?? [];
+  return surfaces.map((s) => {
+    if (s.content.type !== 'VP_CAMERA') return s;
+    const res = cams.find((c) => c.id === s.content.vpCameraId)?.sensor?.resolution;
+    const w = res && res[0] > 0 ? Math.round(res[0]) : 1920, h = res && res[1] > 0 ? Math.round(res[1]) : 1080;
+    return { ...s, content: { ...s.content, type: 'VP_CAMERA', vpCameraId: s.content.vpCameraId ?? '', world: wd.world, w, h } } as unknown as Surface;
+  });
 }
 
 // ── E2: RASTER SOURCES (text first) ─────────────────────────────────────────────────────────────────
@@ -367,7 +406,11 @@ function projectorEntry(o: ProjectorOutput, surfaces: Surface[], sources: Record
  */
 let venueLayerMemo: { base: Surface[]; key: string; out: Surface[] } | null = null;
 function withVenueLayers(base: Surface[]): Surface[] {
-  const ids = venueRender.size && venueScene ? venueLink.venueLayers(venueScene) : [];
+  const ids = [...new Set([
+    ...(venueRender.size && venueScene ? venueLink.venueLayers(venueScene) : []),
+    // VP3-2: a timeline layer the virtual world shows is composited the same way, for a Virtual camera surface.
+    ...(vpWorld && base.some((s) => s.content.type === 'VP_CAMERA') ? venueLink.venueLayers(vpWorld) : []),
+  ])].sort();
   if (!ids.length) return base;
   const key = ids.join('\n');
   if (venueLayerMemo && venueLayerMemo.base === base && venueLayerMemo.key === key) return venueLayerMemo.out;
@@ -448,13 +491,13 @@ function link(inputs: LinkInputs, surfaces: Surface[], fixtures: Fixture[], brig
   shipFallbacks(surfaces, fallback);
   for (const [key, content] of layerContent) if (sources[key]?.kind === 'raster') shipRaster(key, contentSource.nativeRaster(key, content));
   const sourcesKey = JSON.stringify(sources);
-  const refs = [prerollKey, surfaces, fixtures, inputs.fixtureProfiles, inputs.controllers, inputs.protocol, inputs.targetIp, inputs.broadcast, inputs.gamma, inputs.artNetPort, inputs.outputEnabled, projOutputs, projHwKey, venueScene, venueKey, venueLink.venueGen(), bakedSeq, ...lightingRefs()];
+  const refs = [prerollKey, surfaces, fixtures, inputs.fixtureProfiles, inputs.controllers, inputs.protocol, inputs.targetIp, inputs.broadcast, inputs.gamma, inputs.artNetPort, inputs.outputEnabled, projOutputs, projHwKey, venueScene, venueKey, venueLink.venueGen(), bakedSeq, vpWorld, docStore.getSlice('vp'), ...lightingRefs()];
   if (sourcesKey !== lastSources || lanesKey !== lastLanes || refs.length !== lastRefs.length || refs.some((r, i) => r !== lastRefs[i])) {
     lastRefs = refs; lastSources = sourcesKey; lastLanes = lanesKey; rev++;
     const ln = lanesView ? timeline.nativeLanes(engineLane) : { gen: 0, lanes: [] };
     lanePaths = ln.lanes.map((l) => l.path);
     const doc = {
-      rev, fixtures, surfaces, controllers: inputs.controllers,
+      rev, fixtures, surfaces: withVpWorld(surfaces), controllers: inputs.controllers,
       defaults: { protocol: inputs.protocol, ip: inputs.targetIp, broadcast: inputs.broadcast },
       gamma: inputs.gamma, port: inputs.artNetPort, outputEnabled: inputs.outputEnabled, sources, lanes: ln, lighting: lightingDoc(), preroll,
       lights: fixtures.filter((f) => isLight(f)).map((f) => f.id),

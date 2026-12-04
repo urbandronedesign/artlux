@@ -296,6 +296,10 @@ export interface SurfaceContent {
   syphonName?: string;
   syphonAppName?: string;
   ndiName?: string;    // NDI source name (empty = first discovered)
+  // VP_CAMERA (VP3-2, @artlux/plugin-virtual-production): the tracked camera (ProjectData.vp.cameras[].id) whose view
+  // of the VIRTUAL WORLD (SceneModel.vpWorld models) this surface shows — drawn by the native engine from its own
+  // tracker. Not carried across a project import (cameras are not imported; projectImport clears it).
+  vpCameraId?: string;
   // CAMERA — WHICH video input to open. Absent ⇒ the OS default device, which is what a camera surface
   // ALWAYS used before: `getUserMedia({ video: true })` and no way to say otherwise. On a machine with
   // one webcam that is invisible; on a machine that also has a VIRTUAL camera (NDI Webcam Input, OBS,

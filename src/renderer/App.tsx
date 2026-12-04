@@ -4,7 +4,7 @@ import { defaultScene3D, defaultProjectorOutput, defaultCornerPin, defaultSoftEd
 import type { ProjectorCalibration, VpProjectData } from '../../shared/protocol';
 import { loadCalibrationAuthoring, loadedCalibrationAuthoring, calibSession, resolveProjectedScene } from '@artlux/plugin-calibration/playback';
 import { vpStore } from '@artlux/plugin-virtual-production/renderer';
-import { resolveVpProjectedScene } from './services/vpProjection';
+import { resolveVpProjectedScene, withoutVpWorld } from './services/vpProjection';
 import type { AppInfo, UpdateEvent, Scene3D, SceneModel, ProjectorOutput, OutputSpan, DisplayInfo, SoftEdge, SrcRect } from '../../shared/protocol';
 import { spanTiles, tileName } from './services/outputSpan';
 import type { ProjectorToMain, MainToProjector } from './projector/bridge';
@@ -134,7 +134,8 @@ const generateId = () => Math.random().toString(36).substr(2, 9);
  * an operator can see and fix. Black is indistinguishable from a dead projector at 2am.
  */
 const rendersVenue = (out: ProjectorOutput | undefined, s3d: Scene3D | undefined): boolean =>
-  !!(out?.useCalibration && out.calibration?.poseRms != null && (s3d?.models ?? []).some(m => m.visible));
+  // VP3-2: a VIRTUAL WORLD model (vpWorld) is not venue geometry — a projector never draws it (venueLink.venueModels).
+  !!(out?.useCalibration && out.calibration?.poseRms != null && (s3d?.models ?? []).some(m => m.visible && !m.vpWorld));
 
 // ⚠ THE Scene3D FIELDS THAT ARE THE ROOM OR THE SENSOR, NEVER THE LOOK — one list, read by all three
 // sites that care: buildSceneSnapshot strips them, the unsaved-changes norm() ignores them, and
@@ -4895,7 +4896,8 @@ const App: React.FC = () => {
               // VP3-1: a mesh projected from a TRACKED CAMERA is resolved here too, from the camera's pose at this
               // push (services/vpProjection.ts). Tracking is the engine's, and an engine-owned output follows the
               // tracker itself; this window path only needs a sane picture, not a live one.
-              port.postMessage({ t: 'scene', scene3D: resolveVpProjectedScene(resolveProjectedScene(scene3D, projectorOutputs), docStore.getSlice('vp'), vpStore.pose) });
+              // VP3-2: without the VIRTUAL WORLD's models (withoutVpWorld) — the window draws the physical venue only.
+              port.postMessage({ t: 'scene', scene3D: withoutVpWorld(resolveVpProjectedScene(resolveProjectedScene(scene3D, projectorOutputs), docStore.getSlice('vp'), vpStore.pose)) });
               // `meshLook: 'shaded'` explicitly: the window keeps the last look it was given, and a
               // calibration wizard leaves it on 'edges' (its Points underlay / Verify look). Without
               // this, Apply & finish handed the show an output still drawing the wireframe instead of
@@ -4998,6 +5000,8 @@ const App: React.FC = () => {
       const render = projectorOutputs.filter(o => o.enabled && rendersVenue(o, scene3D)).map(o => o.surfaceId);
       nativeLink.setVenue(render.length ? resolveProjectedScene(scene3D, projectorOutputs) : null, render, calibratingOutputId);
   }, [scene3D, projectorOutputs, calibratingOutputId]);
+  // VP3-2: the VIRTUAL WORLD a Virtual camera surface shows — nativeLink keeps only the vpWorld models, by identity.
+  useEffect(() => { nativeLink.setVpWorld(scene3D ?? null); }, [scene3D]);
   useEffect(() => bootGate.subscribe((p) => nativeLink.setBooting(p.booting)), []);
   // The same push, driven by a slider in ANOTHER window (E5/W4, live/broker.ts). A client that vanishes
   // mid-drag leaves the projectors at the committed value, not at wherever its hand was.

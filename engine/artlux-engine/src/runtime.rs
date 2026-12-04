@@ -18,6 +18,13 @@
 //!   {"type":"tick","rev":r,"t":showTime,"brightness":b,"hap":{surfaceId: frameIndex},
 //!    "lights":{fixtureId: [byte, …]}}   one frame; `doc.lights` lists the fixtures the host says are lights
 //! engine → main: {"type":"owns","rev":r,"owns":bool,"why":"…"} once per document.
+//!
+//! VP3-2: a surface whose `content` is {"type":"VP_CAMERA","vpCameraId":id,"world":{…}} (or whose source is
+//! {kind:"vpCamera", vpCameraId, world}) shows the virtual world seen from that tracked camera, drawn here every tick
+//! from the engine's own tracker (vpworld.rs has the contract: `world` is a calib3d venue in WORLD space — every `mv` =
+//! its `world`, `nm` of `world`, `lights.dir` a world direction, `proj` a placeholder). Optional `w`/`h` (on the source
+//! or the content) size the picture; absent, 1280 wide at the lens's aspect. Refused only for a missing / unreadable
+//! world or no tracker; a camera with no packet yet is drawn from its rest pose (stage ∘ nodal).
 
 use crate::compose::{self, Picture, TexCache};
 use crate::effects::{Params, Rng, SurfaceEffect};
@@ -34,7 +41,13 @@ use std::sync::Arc;
 struct CompSpec { w: u32, h: u32, single: bool, layers: Vec<(String, f32, String, Option<crate::eval::ClipTime>, crate::eval::Track)> }
 
 #[derive(PartialEq)]
-enum Source { Slice(String, [f64; 4]), Image(String), Effect(Params), Hap(String), Spout(String), Ndi(String), Mp4(String, i64), Camera(CamSpec), Shader(crate::shader::Spec), Raster, Blobs(u32, u32), Comp(CompSpec), None }
+enum Source { Slice(String, [f64; 4]), Image(String), Effect(Params), Hap(String), Spout(String), Ndi(String), Mp4(String, i64), Camera(CamSpec), Shader(crate::shader::Spec), Raster, Blobs(u32, u32), Comp(CompSpec), VpCamera(VpSpec), None }
+
+/// VP3-2: a surface whose picture IS the virtual world seen from a tracked camera (vpworld.rs) — the camera's id, the
+/// world (a calib3d venue in WORLD space, as sent: compared whole, so an unchanged world keeps its renderer and its
+/// loaded files across documents) and the picture's size (0 × 0: 1280 wide at the camera's lens aspect).
+#[derive(PartialEq, Clone, Debug)]
+struct VpSpec { cam: String, world: Value, w: u32, h: u32 }
 
 /// Item 2d step 5: a camera surface as the host describes it — the app's track label (which camera), the
 /// colour space of the app's own VideoFrames (what the engine's picture is held to — cam::picture), and
@@ -79,6 +92,8 @@ pub struct Runtime {
     effects: HashMap<String, SurfaceEffect>,
     /// E2: one shader runner per SHADER surface (its program and its feedback history — shader.rs).
     shaders: HashMap<String, crate::shader::Runner>,
+    /// VP3-2: one world renderer per VP_CAMERA surface (vpworld.rs), kept while its camera and world hold.
+    vp_worlds: HashMap<String, crate::vpworld::VpWorld>,
     sources_summary: String,
     /// E2: a shader surface on an engine projector, drawn AGAIN at that output's size by its own runner
     /// (`<sid>@proj`, its own feedback history) — as the app's projector window runs its own copy.
@@ -250,7 +265,7 @@ struct LaneRt { path: String, sid: String, leaf: AutoLeaf, keys: Vec<crate::eval
 impl Runtime {
     pub fn new(gpu: Arc<Gpu>) -> Self {
         Runtime { #[cfg(windows)] previews: Default::default(), gpu, out: None, hold: crate::hold::Hold::open(), #[cfg(windows)] shm_maps: HashMap::new(), broadcast: false, out_cfg: (44.0, true, false), doc: None, pictures: HashMap::new(), gens: HashMap::new(),
-            images: HashMap::new(), effects: HashMap::new(), shaders: HashMap::new(), sources_summary: String::new(), proj_pictures: HashMap::new(), rasters: HashMap::new(), blobs: None, compositor: None, comp_tex: HashMap::new(), rng: Rng::new(0x5eed), cache: TexCache::default(), gen: 0, path_gens: HashMap::new(), frames: 0,
+            images: HashMap::new(), effects: HashMap::new(), shaders: HashMap::new(), vp_worlds: HashMap::new(), sources_summary: String::new(), proj_pictures: HashMap::new(), rasters: HashMap::new(), blobs: None, compositor: None, comp_tex: HashMap::new(), rng: Rng::new(0x5eed), cache: TexCache::default(), gen: 0, path_gens: HashMap::new(), frames: 0,
             outputs: None, projectors: Vec::new(), proj_published: HashMap::new(), proj_opts: HashMap::new(), calib_surfaces: Vec::new(), venue_published: HashMap::new(), calib_ver: 0, opts_ver: 0,
             #[cfg(windows)] spouts: HashMap::new(),
             #[cfg(feature = "ndi")] ndis: HashMap::new(),
@@ -682,7 +697,16 @@ impl Runtime {
             let id = s["id"].as_str().unwrap_or_default().to_string();
             if let Some(o) = s["content"]["opacity"].as_f64() { opacity.insert(id.clone(), o as f32); }
             let src = &d["sources"][&id];
-            let source = match src["kind"].as_str().unwrap_or("none") {
+            // VP3-2: the CONTENT says it (`VP_CAMERA`), whatever kind the host's source table gives — the world is drawn
+            // here or nowhere (the browser path has no tracker), so the engine never defers it to an `unsupported`.
+            let c = &s["content"];
+            let vp = (c["type"] == "VP_CAMERA" || src["kind"] == "vpCamera").then(|| VpSpec {
+                cam: c["vpCameraId"].as_str().or(src["vpCameraId"].as_str()).unwrap_or_default().to_string(),
+                world: if c["world"].is_object() { c["world"].clone() } else { src["world"].clone() },
+                w: src["w"].as_u64().or(c["w"].as_u64()).unwrap_or(0).min(4096) as u32,
+                h: src["h"].as_u64().or(c["h"].as_u64()).unwrap_or(0).min(4096) as u32,
+            });
+            let source = if let Some(vp) = vp { Source::VpCamera(vp) } else { match src["kind"].as_str().unwrap_or("none") {
                 "image" => Source::Image(src["path"].as_str().unwrap_or_default().to_string()),
                 "effect" => Source::Effect(Params::from_json(&s["content"])),
                 "hap" => Source::Hap(src["path"].as_str().unwrap_or_default().to_string()),
@@ -705,7 +729,7 @@ impl Runtime {
                 "slice" => Source::Slice(src["of"].as_str().unwrap_or_default().to_string(), [src["rect"]["x"].as_f64().unwrap_or(0.0), src["rect"]["y"].as_f64().unwrap_or(0.0), src["rect"]["w"].as_f64().unwrap_or(1.0), src["rect"]["h"].as_f64().unwrap_or(1.0)]),
                 "none" => Source::None,
                 _ => Source::None,
-            };
+            } };
             sources.insert(id, source);
         }
         // E3a: a composite's tracks — hidden sources `layer:<id>`, sampled by no fixture, drawn only to be
@@ -804,6 +828,7 @@ impl Runtime {
         self.pending_cams.retain(|k, l| matches!(doc.sources.get(k), Some(Source::Camera(c)) if &c.label == l));
         // Keep the effects' state (Fire's heat) across documents for surfaces that are still effects.
         self.effects.retain(|k, _| matches!(doc.sources.get(k), Some(Source::Effect(_))));
+        self.vp_worlds.retain(|k, r| matches!(doc.sources.get(k), Some(Source::VpCamera(v)) if r.fits(&v.cam, &v.world)));
         self.shaders.retain(|k, r| matches!(doc.sources.get(k.trim_end_matches("@proj")), Some(Source::Shader(s)) if r.fits(s)));
         self.proj_pictures.retain(|k, _| matches!(doc.sources.get(k), Some(Source::Shader(_) | Source::Raster)));
         self.rasters.retain(|k, _| matches!(doc.sources.get(k.trim_end_matches("@proj")), Some(Source::Raster)) || !doc.sources.contains_key(k.trim_end_matches("@proj")));
@@ -869,6 +894,15 @@ impl Runtime {
         }
         for sid in &sampled {
             let src = &d["sources"][sid];
+            // VP3-2: a world the engine cannot read, or no tracker in this process, is the only refusal — a camera
+            // with no pose yet is drawn from its rest pose (vpworld.rs), never a reason to give the wire back.
+            if let Some(Source::VpCamera(vp)) = doc.sources.get(sid) {
+                if crate::trackin::global().is_none() { return Err(format!("surface '{}': virtual camera: no camera tracking in this engine", name_of(d, sid))); }
+                if vp.cam.is_empty() { return Err(format!("surface '{}': virtual camera: no camera chosen", name_of(d, sid))); }
+                if !vp.world.is_object() { return Err(format!("surface '{}': virtual camera: no world sent", name_of(d, sid))); }
+                if crate::vpworld::VpWorld::parse(&vp.world).is_none() { return Err(format!("surface '{}': virtual camera: its world is not one the engine can draw", name_of(d, sid))); }
+                continue;
+            }
             match src["kind"].as_str() {
                 Some("image") | Some("effect") | Some("hap") | Some("spout") | Some("none") | Some("raster") | Some("blobs") | Some("slice") => {}
                 // E3a: every track of the composite must be a kind the engine draws; stills are loaded here.
@@ -1625,6 +1659,34 @@ impl Runtime {
                     self.pictures.insert(sid.clone(), Picture::gpu_frame(*w, *h, tex, [0, 0, *w, *h]));
                     self.gen += 1; self.gens.insert(sid.clone(), self.gen << 2 | 2);
                 }
+                // VP3-2: the world from the tracked camera, every tick (the camera moves at the tracker's rate, not the
+                // document's) — redrawn only when the pose, the size or a picture it shows changed (vpworld.rs key).
+                Source::VpCamera(vp) => {
+                    if self.vp_worlds.get(sid).is_none_or(|r| !r.fits(&vp.cam, &vp.world)) {
+                        match crate::vpworld::VpWorld::new(&self.gpu, sid, &vp.cam, &vp.world) {
+                            Some(r) => { self.vp_worlds.insert(sid.clone(), r); }
+                            None => { self.pictures.remove(sid); continue; }   // the verdict refused it already (LEDs)
+                        }
+                    }
+                    let (w, h) = if vp.w >= 2 && vp.h >= 2 { (vp.w, vp.h) } else {
+                        let a = crate::trackin::global().and_then(|t| t.lens(&vp.cam)).map_or(16.0 / 9.0, |l| l.aspect).clamp(0.1, 10.0);
+                        (1280, ((1280.0 / a).round() as u32).clamp(2, 4096))
+                    };
+                    let r = self.vp_worlds.get_mut(sid).unwrap();
+                    // The pictures the world's meshes wear (never its own — last tick's picture of another surface at worst).
+                    let mut pics: HashMap<String, (u64, Arc<Picture>)> = HashMap::new();
+                    for k in r.surfaces() {
+                        if &k == sid { continue; }
+                        if let (Some(&g), Some(p)) = (self.gens.get(&k), self.pictures.get(&k)) {
+                            pics.insert(k, (g, Arc::new(Picture { w: p.w, h: p.h, rgba: p.rgba.clone(), mips: p.mips, crop: p.crop, tex: p.tex.clone() })));
+                        }
+                    }
+                    let has = self.pictures.get(sid).is_some_and(|p| p.w == w && p.h == h);
+                    if let Some(tex) = crate::prof::time("vpworld", || r.render(&self.gpu, &pics, w, h, has)) {
+                        self.pictures.insert(sid.clone(), Picture::gpu_frame(w, h, tex, [0, 0, w, h]));
+                        self.gen += 1; self.gens.insert(sid.clone(), self.gen << 2 | 2);
+                    }
+                }
                 Source::Comp(_) => {}   // composited below, once its tracks are drawn
                 Source::Slice(..) => {}  // E6f: cut below, once every other picture is drawn
                 Source::None => { self.pictures.remove(sid); }
@@ -1755,7 +1817,7 @@ impl Runtime {
         match doc.sources.get(&sid) {
             None => return Err(format!("the engine's document has no surface {sid}")),
             Some(Source::None) => return Err("the engine does not draw this surface's content".into()),
-            Some(Source::Spout(_) | Source::Ndi(_) | Source::Camera(_) | Source::Blobs(..)) => return Err("a live source — it shows whatever arrives, and stepping a clock does not move it".into()),
+            Some(Source::Spout(_) | Source::Ndi(_) | Source::Camera(_) | Source::Blobs(..) | Source::VpCamera(_)) => return Err("a live source — it shows whatever arrives, and stepping a clock does not move it".into()),
             _ => {}
         }
         let s = crate::encode::Settings {

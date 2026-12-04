@@ -3,7 +3,8 @@
 A **tracked camera** is a real cinema camera whose position and aim reach ArtLux live, so the 3D scene can be seen
 from where the camera stands. VP1 brings the tracking in: a VIVE Mars Rover (or any tracker that sends **FreeD** over
 UDP) is added to the project, its pose is read by the native engine, and the camera and its field of view move in
-the editor's 3D view as the real one moves. Rendering the wall from that camera (the inner frustum) is a later step
+the editor's 3D view as the real one moves. A screen can then be painted from that camera, and a surface can show the
+**virtual world** as that camera sees it — together, the inner frustum
 ([plans/virtual-production.md](../plans/virtual-production.md)).
 
 **Tracking needs the native engine.** The engine opens the tracker's UDP port and reads every packet itself; the
@@ -98,6 +99,36 @@ editor. Without the native engine there is no tracking, so the projection stays 
 A projection from a tracked camera is not carried by **Import from project**: tracked cameras belong to the stage,
 not to the show, so pick the camera again in the receiving project.
 
+## Show the virtual world from the tracked camera
+
+The section above projects *whatever a surface shows* from the camera. Here the surface's picture **is the virtual
+world** — a set, a landscape, a room that is not there — rendered from the tracked camera's position and lens. Project
+that surface from the same camera onto the screen and you have the full inner frustum: through the lens, the screen
+becomes a window into the world, with real parallax.
+
+1. **Mark the world.** In the 3D scene, select each model that belongs to the virtual set and turn on
+   **Virtual world (VP)**. The models stay in the 3D view, where you place and scale the world around the stage. The
+   Virtual Production workspace lists them under **World**.
+2. **Make a Virtual camera surface.** Select a surface, choose **Virtual cam** as its content, and pick the tracked
+   camera. The camera's inspector then says which surfaces it is **shown on**.
+3. **Project it from the same camera.** Bind that surface to the screen model and set the screen's UVs to project from
+   the same tracked camera (the section above).
+4. **Move the camera.** Through the lens, the world stays put behind the screen: near objects slide across far ones as
+   the camera dollies, exactly as if the screen were a hole in the wall. Seen from anywhere else the screen looks
+   distorted — it is painted for the lens only.
+
+**A world model is never in the room.** Projectors leave it out: a calibrated output never draws it, it never hides
+the venue from a projector, and nothing is projected onto it. Only Virtual camera surfaces render it.
+
+**It needs the native engine.** The engine renders the world from its own tracker every frame. On macOS and Linux, or
+with the engine switched off, the surface shows a card — *Virtual world from <camera> — rendered by the native
+engine* — never a silent black. A world model the engine cannot draw yet (a file still loading, a material it does
+not support) is left out of the picture rather than blanking it; the surface's content settings list each one and
+why.
+
+**Import from project** keeps a model's **Virtual world** switch, but clears a Virtual camera surface's camera (cameras
+belong to the stage): pick it again in the receiving project.
+
 ## Testing without a Mars
 
 `scripts/vp-freed-send.cjs` sends FreeD from the command line: a synthetic camera walking a 2 m circle at 1.6 m
@@ -149,6 +180,16 @@ machine the Mars sends to (with ArtLux closed, since only one program can listen
   `venueLink`'s calibrated-output doc) send `proj.follow = <cameraId>` and a **pose-independent** view (the stage
   origin), so a moving camera never changes the scene3d JSON; the engine re-aims from its own tracker each frame
   using the lens in the `vp` message (`fovDeg`, `aspect`, `near`, `far`).
+- **The virtual world (VP3-2).** `SceneModel.vpWorld` marks a model; `SurfaceContent.type = 'VP_CAMERA'` +
+  `vpCameraId` is the surface (the plugin's `vpCameraSource.tsx`: a placeholder card as the browser drawable,
+  `nativeSource` → `none`, `unsupported` with no camera). `venueLink.ts` builds every model through one
+  `modelEntry()`: `calibDoc` walks `venueModels()` (drops `vpWorld`), and `vpWorldDoc()` walks `worldModels()` with
+  the **identity** view — `mv` = world, `nm` of world, world-space light `dir`, identity `proj`, no transparent sort
+  `z` — leaving out (not refusing on) a model it cannot describe. `nativeLink.withVpWorld` puts it on each VP_CAMERA
+  surface of the engine document as `content.world`; `setVpWorld` (from `App`) keeps the world models by identity,
+  so only a world change (or a GLB landing, `venueGen`) re-sends the document, never the tracker. The projector
+  window is sent `withoutVpWorld(scene)`, `rendersVenue` ignores world models, and the engine's scene3d models carry
+  `vpWorld: true` so its 3D view keeps them out of projector depth. `verify:invariants` holds all of it.
 
 ## See also
 

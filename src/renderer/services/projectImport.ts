@@ -768,6 +768,14 @@ function remapSurface(s: Surface, maps: Maps, layers: Map<string, string> | null
     const s = maps.surface.get(content.sliceOf);
     if (s) content.sliceOf = s; else delete content.sliceOf;
   }
+  // VP3-2: `vpCameraId` names a TRACKED CAMERA (ProjectData.vp), which is not imported (see the lensProfileId note in
+  // remapScene3D) — the id would point at a camera this project does not have. CLEARED, with a warning; the surface
+  // stays a Virtual camera surface, so re-picking its camera here is one choice. (A model's `vpWorld` is a plain flag
+  // and carries as it is.)
+  if (content.vpCameraId) {
+    delete content.vpCameraId;
+    warn({ kind: 'cleared', message: `${where}: surface "${s.name}" showed the virtual world from a tracked camera, which is not imported — re-pick its camera here.` });
+  }
   // `panelId` (shared/protocol SavedPanelWindow) is not in a project at all: it is a registered PANEL id in
   // the machine's prefs (where a panel window stood, main/panelWindows.ts). Nothing to carry or remap.
   // `shaderId` names a BUILT-IN shader, not an object in the document — the same category as

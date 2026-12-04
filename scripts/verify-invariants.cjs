@@ -11245,8 +11245,11 @@ check(
     for (const m of sdk.slice(a, b).matchAll(/kind: ((?:'[a-z0-9]+'(?: \| )?)+)/g)) for (const k of m[1].matchAll(/'([a-z0-9]+)'/g)) kinds.add(k[1]);
     kinds.delete('unsupported');
     const rt = read('engine/artlux-engine/src/runtime.rs');
-    const s0 = rt.indexOf('let source = match src["kind"].as_str().unwrap_or("none") {');
-    const s1 = rt.indexOf('\n            };', s0);
+    // VP3-2 put a content-typed source (VP_CAMERA) in front of the kind match — `… else { match src["kind"] … } };` —
+    // so the surface parser is found by that prefix (the old form kept as the fallback).
+    let s0 = rt.indexOf('Source::VpCamera(vp) } else { match src["kind"].as_str().unwrap_or("none") {');
+    let s1 = rt.indexOf('\n            } };', s0);
+    if (s0 < 0) { s0 = rt.indexOf('let source = match src["kind"].as_str().unwrap_or("none") {'); s1 = rt.indexOf('\n            };', s0); }
     if (s0 < 0 || s1 < 0) return 'the engine document parser moved (runtime.rs doc)';
     const eng = new Set([...rt.slice(s0, s1).matchAll(/^\s+"([a-z0-9]+)" =>/gm)].map((m) => m[1]));
     for (const k of kinds) if (!eng.has(k)) problems.push(`the SDK names '${k}' but the engine does not draw it`);
@@ -12465,6 +12468,39 @@ check(
     if (!/proj:\s*engineProj\(m\)/.test(read('src/renderer/engine/venueLink.ts'))) problems.push('venueLink.planeSrc no longer builds proj through engineProj');
     const vpp = read('src/renderer/services/vpProjection.ts');
     if (!/export function vpEngineProj[\s\S]{0,300}vpViewProj\(c\)/.test(vpp)) problems.push('vpEngineProj no longer builds its view WITHOUT a pose');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+// ── VP3-2: the virtual world never reaches a projector ────────────────────────────────────────────
+check(
+  'a `vpWorld` model never reaches a projector\'s venue (calibDoc, the projector window, rendersVenue)',
+  'SceneModel.vpWorld marks the VIRTUAL WORLD a Virtual camera surface renders from a tracked camera (VP3-2). It is ' +
+  'not in the room: a projector that drew it would paint a virtual set onto the real walls, occlude the venue with ' +
+  'geometry that is not there, and project content onto it. Nothing fails when that happens — the wall just shows ' +
+  'the wrong picture. So calibDoc takes its models ONLY through venueModels (which drops vpWorld), the projector ' +
+  'window is sent the scene through withoutVpWorld, and rendersVenue does not count a world model as venue geometry ' +
+  '(a scene of world models only would otherwise put a calibrated output in render mode drawing nothing: black). ' +
+  'The world itself is built separately, in world space (vpWorldDoc), for the VP_CAMERA surfaces only.',
+  () => {
+    const problems = [];
+    const vl = read('src/renderer/engine/venueLink.ts');
+    const vm = /export const venueModels = \(scene: Scene3D\): SceneModel\[\] => \(scene\.models \?\? \[\]\)\.filter\(\(m\) => m\.visible && !m\.vpWorld\);/;
+    if (!vm.test(vl)) problems.push('venueLink.venueModels no longer drops vpWorld models');
+    // The function's text up to its closing brace at column 0 (its return TYPE has braces of its own).
+    const fnText = (anchor) => { const i = vl.indexOf(anchor); if (i < 0) return null; const j = vl.indexOf('\n}\n', i); return vl.slice(i, j < 0 ? undefined : j); };
+    const cd = fnText('export function calibDoc(');
+    if (!cd) problems.push('venueLink.calibDoc is gone');
+    else {
+      if (!/for \(const m of venueModels\(scene\)\)/.test(cd)) problems.push('calibDoc no longer walks venueModels(scene) — a vpWorld model would reach the projector');
+      if (/scene\.models/.test(cd)) problems.push('calibDoc reads scene.models directly again (bypassing venueModels)');
+    }
+    const wd = fnText('export function vpWorldDoc(');
+    if (!wd || !/for \(const m of worldModels\(scene\)\)/.test(wd)) problems.push('vpWorldDoc no longer takes ONLY the world models');
+    const app = read('src/renderer/App.tsx');
+    if (!/port\.postMessage\(\{ t: 'scene', scene3D: withoutVpWorld\(/.test(app)) problems.push('App sends the projector window the scene WITH the virtual world');
+    if (!/some\(m => m\.visible && !m\.vpWorld\)/.test(app)) problems.push('rendersVenue counts a vpWorld model as venue geometry');
+    if (!/surfaces: withVpWorld\(surfaces\)/.test(read('src/renderer/engine/nativeLink.ts'))) problems.push('nativeLink no longer fills content.world on a VP_CAMERA surface');
     return problems.length ? problems.join('; ') : null;
   },
 );

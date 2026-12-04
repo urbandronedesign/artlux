@@ -25,7 +25,7 @@ import * as THREE from 'three';
 import type { Scene3D, SceneModel, TrackedCamera, VpProjectData } from '../../../shared/protocol';
 
 import { vpFollowOf } from './vpSource';
-export { VP_SOURCE_PREFIX, isVpSource, vpSourceOf, vpFollowOf } from './vpSource';
+export { VP_SOURCE_PREFIX, isVpSource, vpSourceOf, vpFollowOf, withoutVpWorld } from './vpSource';
 
 /** The clip range the engine renders a tracked camera with (vpModel.engineMessage) — keep them in step. */
 export const VP_NEAR = 0.05, VP_FAR = 250;

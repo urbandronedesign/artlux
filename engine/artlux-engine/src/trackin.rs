@@ -314,6 +314,16 @@ pub fn view_proj_of(pose: &Pose, lens: &Lens) -> ([f32; 16], [f32; 3]) {
     (vp.map(|x| x as f32), pose.pos.map(|x| x as f32))
 }
 
+/// VP3-2: the same two matrices SEPARATELY, in f64 — view (three's matrixWorldInverse) and projection — and the eye.
+/// A world rendered from the camera needs V on its own (model-view = V × world, its normal matrix, the lights' view-
+/// space direction), and composes it in f64 as three's renderer does before the one rounding to f32.
+pub fn view_and_proj_of(pose: &Pose, lens: &Lens) -> ([f64; 16], [f64; 16], [f64; 3]) {
+    (view_matrix(pose.pos, pose.quat), lens.projection_gl(), pose.pos)
+}
+
+/// Column-major 4×4 product, public for the VP world (vpworld.rs composes V × world with it, f64).
+pub fn mul4_pub(a: &[f64; 16], b: &[f64; 16]) -> [f64; 16] { mul4(a, b) }
+
 static GLOBAL: OnceLock<Arc<Tracker>> = OnceLock::new();
 /// serve.rs installs the process's tracker once; the render's threads read it through `global()`.
 pub fn install(t: Arc<Tracker>) { let _ = GLOBAL.set(t); }
@@ -433,18 +443,25 @@ impl Cam {
     fn pose(&self, now: f64) -> Option<Pose> {
         let at = now + (self.cfg.predict_ms - self.cfg.delay_ms) * 0.001;
         let (tp, tq) = self.sample(at)?;
+        let (lt, lp) = self.last?;
+        Some(Pose { zoom: lp.zoom, focus: lp.focus, user: lp.user, age_ms: (now - lt) * 1000., ..self.place(tp, tq) })
+    }
+
+    /// VP3-2: no packet yet — the tracker at its own origin, unrotated, placed exactly as a real sample would be.
+    fn rest_pose(&self) -> Pose { self.place([0.; 3], QI) }
+
+    /// A tracker-frame pose through nodal and stage (the raw lens fields zero — `pose` fills them from the packet).
+    fn place(&self, tp: [f64; 3], tq: Quat) -> Pose {
         let (n, s) = (&self.cfg.nodal, &self.cfg.stage);
         let o = qrot(tq, n.t);
         let p = [tp[0] + o[0], tp[1] + o[1], tp[2] + o[2]];
         let q = qmul(tq, n.r);
         let w = qrot(s.r, p);
-        let (lt, lp) = self.last?;
-        Some(Pose {
+        Pose {
             pos: [s.t[0] + s.s * w[0], s.t[1] + s.s * w[1], s.t[2] + s.s * w[2]],
             quat: qnorm(qmul(s.r, q)),
-            zoom: lp.zoom, focus: lp.focus, user: lp.user,
-            age_ms: (now - lt) * 1000.,
-        })
+            zoom: 0, focus: 0, user: 0, age_ms: f64::INFINITY,
+        }
     }
 }
 
@@ -559,6 +576,30 @@ impl Tracker {
         let st = self.state.lock().unwrap();
         let c = st.cams.iter().find(|c| c.cfg.id == id)?;
         Some(view_proj_of(&c.pose(now)?, &c.cfg.lens))
+    }
+
+    /// VP3-2: camera `id`'s view and projection apart (f64, GL clip, column-major) and its eye, sampled NOW — what a
+    /// surface showing the virtual world renders from. Unlike `view_proj_gl`, a CONFIGURED camera that has never sent a
+    /// packet still answers: its REST pose (the tracker at its own origin, unrotated, through nodal and stage — where
+    /// the operator placed the rig), so the surface shows the world from the stage rather than black while the
+    /// tracker boots. None only for a camera the `vp` message does not name (the caller then looks from the origin).
+    pub fn view_and_proj(&self, id: &str) -> Option<([f64; 16], [f64; 16], [f64; 3])> {
+        let now = self.now();
+        let st = self.state.lock().unwrap();
+        let c = st.cams.iter().find(|c| c.cfg.id == id)?;
+        let pose = c.pose(now).unwrap_or_else(|| c.rest_pose());
+        Some(view_and_proj_of(&pose, &c.cfg.lens))
+    }
+
+    /// VP3-2: the same, rounded to f32 once (the contract's shape: view, projection, eye).
+    pub fn view_and_proj_gl(&self, id: &str) -> Option<([f32; 16], [f32; 16], [f32; 3])> {
+        self.view_and_proj(id).map(|(v, p, e)| (v.map(|x| x as f32), p.map(|x| x as f32), e.map(|x| x as f32)))
+    }
+
+    /// VP3-2: camera `id`'s lens as configured (the VP world's default picture aspect).
+    pub fn lens(&self, id: &str) -> Option<Lens> {
+        let st = self.state.lock().unwrap();
+        st.cams.iter().find(|c| c.cfg.id == id).map(|c| c.cfg.lens)
     }
 
     /// One `vpPose` line, or None when no camera is configured.

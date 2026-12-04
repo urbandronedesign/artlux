@@ -25,6 +25,9 @@
 //!                   calib3d.rs) may carry "follow":"<camera id>": the engine then REPLACES its view / eye every frame
 //!                   with that camera's (trackin.rs `view_proj_gl`), live or frozen at its last pose; the host's own
 //!                   view / eye stand until the first packet (and are what the browser path draws).
+//!                   VP3-2: a document surface whose content is {"type":"VP_CAMERA","vpCameraId":id,"world":{…}} shows
+//!                   the virtual world from that camera, rendered here per tick (runtime.rs header, vpworld.rs) — the
+//!                   world in world space, the camera's view / projection substituted by the engine.
 //!   engine → main   {"type":"vpPose","cams":[{"id","ok","ageMs","hz","bad","pos","quat","zoom","focus","user","raw"}…]}
 //!                   VP1: 30 Hz while any camera is configured — the UI's throttled copy; the render reads the ring itself
 //! stdin closing (main gone, crashed or quit) also ends it: the engine never outlives the app.
