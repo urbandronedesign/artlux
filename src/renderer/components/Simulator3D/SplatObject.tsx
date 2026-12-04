@@ -17,6 +17,8 @@ import { TransformControls } from '@react-three/drei';
 import * as THREE from 'three';
 import { EDITOR_SPLAT_BUDGET, RENDER_DEFAULTS, SPLAT_LOOK_DEFAULTS, type SceneModel } from '../../../../shared/protocol';
 import { applyModelTransform } from './venuePlacement';
+// VP3-4: the look / crop as the engine takes them — one writer, shared with the document path (venueLink.vpWorld3d).
+import { splatLookOf, splatCropOf } from './engineView';
 import { ledUnderPointer } from './pickPriority';
 import { useModelDragTarget } from './ObjectDrag';
 import type { ModelTransform } from './ModelObject';
@@ -166,9 +168,10 @@ export const SplatObject: React.FC<Props> = ({ model, rendered = false, roomFill
   }, [bytes, cropKey]);
   // G4-1: and its look (relit / captured, house, exposure) — engineView.tsx sends them with it.
   const lk = model.splat;
-  useEffect(() => { group.userData.engineSplatLook = { look: lk?.look ?? SPLAT_LOOK_DEFAULTS.look, house: lk?.house ?? SPLAT_LOOK_DEFAULTS.house, exposure: lk?.exposure ?? SPLAT_LOOK_DEFAULTS.exposure, shine: lk?.shine ?? SPLAT_LOOK_DEFAULTS.shine }; }, [group, lk?.look, lk?.house, lk?.exposure, lk?.shine]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- the four fields ARE what splatLookOf reads
+  useEffect(() => { group.userData.engineSplatLook = splatLookOf(model); }, [group, lk?.look, lk?.house, lk?.exposure, lk?.shine]);
   // The engine reads the crop with the cache (engineView.tsx).
-  useEffect(() => { group.userData.engineSplatCrop = crop?.on ? { min: crop.min, max: crop.max } : null; }, [group, cropKey, crop]);
+  useEffect(() => { group.userData.engineSplatCrop = splatCropOf(crop); }, [group, cropKey, crop]);
   // The crop box, drawn while the scan is selected and cropped (in the scan's own coordinates: a child of the group).
   const cropBox = useMemo(() => {
     if (!crop?.on) return null;

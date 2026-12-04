@@ -49,8 +49,44 @@ enum Source { Slice(String, [f64; 4]), Image(String), Effect(Params), Hap(String
 /// VP3-2: a surface whose picture IS the virtual world seen from a tracked camera (vpworld.rs) — the camera's id, the
 /// world (a calib3d venue in WORLD space, as sent: compared whole, so an unchanged world keeps its renderer and its
 /// loaded files across documents) and the picture's size (0 × 0: 1280 wide at the camera's lens aspect).
+/// VP3-4: `full` — the content's `look: 'full'`: the picture is the 3D view's full renderer (view3d.rs, offscreen) drawing
+/// `world3d` (the scene3d message's JSON, the virtual world's models + the scene's lights and look) from the camera;
+/// absent or 'simple', the VP3-2 path above, unchanged.
 #[derive(PartialEq, Clone, Debug)]
-struct VpSpec { cam: String, world: Value, w: u32, h: u32 }
+struct VpSpec { cam: String, world: Value, w: u32, h: u32, full: bool, world3d: Value }
+
+/// VP3-4: one VP_CAMERA surface drawn with the FULL look — its offscreen presenter thread (view3d::present_to) and what
+/// the runtime feeds it each tick. The thread is stopped when this is dropped (never joined: a tick never waits on it).
+struct VpFull {
+    sink: Arc<crate::view3d::Offscreen>,
+    shared: Arc<std::sync::Mutex<crate::view3d::Shared>>,
+    stop: Arc<std::sync::atomic::AtomicBool>,
+    /// The world3d the scene was parsed from (a new document with the same world sends nothing), and its version.
+    src: Value,
+    ver: u64,
+    /// The surface pictures already handed to it, by generation (publish_view's rule), and the last frame taken back.
+    published: HashMap<String, u64>,
+    taken: u64,
+}
+impl VpFull {
+    fn new(gpu: &Arc<Gpu>, sid: &str, cam: &str, w: u32, h: u32) -> Option<VpFull> {
+        let sink = Arc::new(crate::view3d::Offscreen { cam: cam.to_string(), size: (w, h), tick: Default::default(), out: Default::default() });
+        let shared: Arc<std::sync::Mutex<crate::view3d::Shared>> = Default::default();
+        let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let (g, sk, sh, st) = (gpu.clone(), sink.clone(), shared.clone(), stop.clone());
+        std::thread::Builder::new().name(format!("present:vpfull:{sid}")).spawn(move || crate::view3d::present_to(g, crate::view3d::Target::Offscreen(sk), st, sh)).ok()?;
+        Some(VpFull { sink, shared, stop, src: Value::Null, ver: 0, published: HashMap::new(), taken: 0 })
+    }
+    fn fits(&self, cam: &str, w: u32, h: u32) -> bool { self.sink.cam == cam && self.sink.size == (w, h) }
+}
+impl Drop for VpFull { fn drop(&mut self) { self.stop.store(true, std::sync::atomic::Ordering::SeqCst); } }
+
+/// VP3-2/4: the picture's size — the content's, or 1280 wide at the camera's lens aspect.
+fn vp_size(vp: &VpSpec) -> (u32, u32) {
+    if vp.w >= 2 && vp.h >= 2 { return (vp.w, vp.h); }
+    let a = crate::trackin::global().and_then(|t| t.lens(&vp.cam)).map_or(16.0 / 9.0, |l| l.aspect).clamp(0.1, 10.0);
+    (1280, ((1280.0 / a).round() as u32).clamp(2, 4096))
+}
 
 /// Item 2d step 5: a camera surface as the host describes it — the app's track label (which camera), the
 /// colour space of the app's own VideoFrames (what the engine's picture is held to — cam::picture), and
@@ -97,6 +133,8 @@ pub struct Runtime {
     shaders: HashMap<String, crate::shader::Runner>,
     /// VP3-2: one world renderer per VP_CAMERA surface (vpworld.rs), kept while its camera and world hold.
     vp_worlds: HashMap<String, crate::vpworld::VpWorld>,
+    /// VP3-4: one offscreen full-look presenter per VP_CAMERA surface asking for `look: 'full'`.
+    vp_full: HashMap<String, VpFull>,
     sources_summary: String,
     /// E2: a shader surface on an engine projector, drawn AGAIN at that output's size by its own runner
     /// (`<sid>@proj`, its own feedback history) — as the app's projector window runs its own copy.
@@ -268,7 +306,7 @@ struct LaneRt { path: String, sid: String, leaf: AutoLeaf, keys: Vec<crate::eval
 impl Runtime {
     pub fn new(gpu: Arc<Gpu>) -> Self {
         Runtime { #[cfg(windows)] previews: Default::default(), gpu, out: None, hold: crate::hold::Hold::open(), #[cfg(windows)] shm_maps: HashMap::new(), broadcast: false, out_cfg: (44.0, true, false), doc: None, pictures: HashMap::new(), gens: HashMap::new(),
-            images: HashMap::new(), effects: HashMap::new(), shaders: HashMap::new(), vp_worlds: HashMap::new(), sources_summary: String::new(), proj_pictures: HashMap::new(), rasters: HashMap::new(), blobs: None, compositor: None, comp_tex: HashMap::new(), rng: Rng::new(0x5eed), cache: TexCache::default(), gen: 0, path_gens: HashMap::new(), frames: 0,
+            images: HashMap::new(), effects: HashMap::new(), shaders: HashMap::new(), vp_worlds: HashMap::new(), vp_full: HashMap::new(), sources_summary: String::new(), proj_pictures: HashMap::new(), rasters: HashMap::new(), blobs: None, compositor: None, comp_tex: HashMap::new(), rng: Rng::new(0x5eed), cache: TexCache::default(), gen: 0, path_gens: HashMap::new(), frames: 0,
             outputs: None, projectors: Vec::new(), proj_published: HashMap::new(), proj_opts: HashMap::new(), calib_surfaces: Vec::new(), venue_published: HashMap::new(), calib_ver: 0, opts_ver: 0,
             #[cfg(windows)] spouts: HashMap::new(),
             #[cfg(feature = "ndi")] ndis: HashMap::new(),
@@ -708,6 +746,8 @@ impl Runtime {
                 world: if c["world"].is_object() { c["world"].clone() } else { src["world"].clone() },
                 w: src["w"].as_u64().or(c["w"].as_u64()).unwrap_or(0).min(4096) as u32,
                 h: src["h"].as_u64().or(c["h"].as_u64()).unwrap_or(0).min(4096) as u32,
+                full: c["look"].as_str().or(src["look"].as_str()) == Some("full"),
+                world3d: if c["world3d"].is_object() { c["world3d"].clone() } else { src["world3d"].clone() },
             });
             let source = if let Some(vp) = vp { Source::VpCamera(vp) } else { match src["kind"].as_str().unwrap_or("none") {
                 "image" => Source::Image(src["path"].as_str().unwrap_or_default().to_string()),
@@ -831,7 +871,8 @@ impl Runtime {
         self.pending_cams.retain(|k, l| matches!(doc.sources.get(k), Some(Source::Camera(c)) if &c.label == l));
         // Keep the effects' state (Fire's heat) across documents for surfaces that are still effects.
         self.effects.retain(|k, _| matches!(doc.sources.get(k), Some(Source::Effect(_))));
-        self.vp_worlds.retain(|k, r| matches!(doc.sources.get(k), Some(Source::VpCamera(v)) if r.fits(&v.cam, &v.world)));
+        self.vp_worlds.retain(|k, r| matches!(doc.sources.get(k), Some(Source::VpCamera(v)) if !v.full && r.fits(&v.cam, &v.world)));
+        self.vp_full.retain(|k, r| matches!(doc.sources.get(k), Some(Source::VpCamera(v)) if v.full && { let (w, h) = vp_size(v); r.fits(&v.cam, w, h) }));
         self.shaders.retain(|k, r| matches!(doc.sources.get(k.trim_end_matches("@proj")), Some(Source::Shader(s)) if r.fits(s)));
         self.proj_pictures.retain(|k, _| matches!(doc.sources.get(k), Some(Source::Shader(_) | Source::Raster)));
         self.rasters.retain(|k, _| matches!(doc.sources.get(k.trim_end_matches("@proj")), Some(Source::Raster)) || !doc.sources.contains_key(k.trim_end_matches("@proj")));
@@ -902,6 +943,12 @@ impl Runtime {
             if let Some(Source::VpCamera(vp)) = doc.sources.get(sid) {
                 if crate::trackin::global().is_none() { return Err(format!("surface '{}': virtual camera: no camera tracking in this engine", name_of(d, sid))); }
                 if vp.cam.is_empty() { return Err(format!("surface '{}': virtual camera: no camera chosen", name_of(d, sid))); }
+                // VP3-4: the full look draws `world3d` (view3d Scene::parse reads any object; files that fail to load
+                // just draw less, as in the 3D window).
+                if vp.full {
+                    if !vp.world3d.is_object() { return Err(format!("surface '{}': virtual camera: the full look was asked for with no world3d", name_of(d, sid))); }
+                    continue;
+                }
                 if !vp.world.is_object() { return Err(format!("surface '{}': virtual camera: no world sent", name_of(d, sid))); }
                 if crate::vpworld::VpWorld::parse(&vp.world).is_none() { return Err(format!("surface '{}': virtual camera: its world is not one the engine can draw", name_of(d, sid))); }
                 continue;
@@ -1196,7 +1243,8 @@ impl Runtime {
         let Some(rig) = self.rig.as_mut() else { return };
         let empty = serde_json::Map::new();
         let app = v["lights"].as_object().unwrap_or(&empty);
-        let view_open = self.view.as_ref().is_some_and(|(_, o)| o.load(std::sync::atomic::Ordering::Relaxed));
+        // VP3-4: a full-look VP world lights with the heads too — resolved as for an open 3D view.
+        let view_open = self.view.as_ref().is_some_and(|(_, o)| o.load(std::sync::atomic::Ordering::Relaxed)) || !self.vp_full.is_empty();
         // (The wire's rule is unchanged: nothing is solved when the app sent no light bytes. O4-6 below still gives the
         // 3D view every head.)
         if app.is_empty() && !view_open { return; }
@@ -1664,6 +1712,47 @@ impl Runtime {
                 }
                 // VP3-2: the world from the tracked camera, every tick (the camera moves at the tracker's rate, not the
                 // document's) — redrawn only when the pose, the size or a picture it shows changed (vpworld.rs key).
+                Source::VpCamera(vp) if vp.full => {
+                    // VP3-4: the FULL look — an offscreen view3d presenter on its own thread, fed here, asked for one frame
+                    // per tick; its newest FINISHED frame becomes the picture (a frame not ready by this tick: the last
+                    // picture stays — a tick never waits on the GPU or the presenter).
+                    let (w, h) = vp_size(vp);
+                    if !self.vp_full.contains_key(sid) {
+                        match VpFull::new(&self.gpu, sid, &vp.cam, w, h) {
+                            Some(r) => { self.vp_full.insert(sid.clone(), r); }
+                            None => { eprintln!("artlux-engine: VP world (full look): no presenter thread for surface {sid}"); self.pictures.remove(sid); continue; }
+                        }
+                    }
+                    let r = self.vp_full.get_mut(sid).unwrap();
+                    {
+                        let mut sh = r.shared.lock().unwrap();
+                        if r.src != vp.world3d {
+                            r.src = vp.world3d.clone();
+                            r.ver += 1;
+                            sh.scene = Some((r.ver, Arc::new(crate::view3d::Scene::parse(&vp.world3d).for_camera())));
+                        }
+                        // The pictures its screens wear (never its own: last tick's picture of another surface at worst).
+                        for (k, p) in &self.pictures {
+                            if k == sid { continue; }
+                            let Some(&g) = self.gens.get(k) else { continue };
+                            if r.published.get(k) != Some(&g) {
+                                sh.pictures.insert(k.clone(), (g, Arc::new(Picture { w: p.w, h: p.h, rgba: p.rgba.clone(), mips: p.mips, crop: p.crop, tex: p.tex.clone() })));
+                                r.published.insert(k.clone(), g);
+                            }
+                        }
+                        sh.pictures.retain(|k, _| self.pictures.contains_key(k) && k != sid);
+                        r.published.retain(|k, _| self.pictures.contains_key(k) && k != sid);
+                        // The lights in the world: this tick's resolved heads (check_bytes resolves them while one is open).
+                        if *sh.beams != self.light_beams { sh.beams = Arc::new(self.light_beams.clone()); sh.beams_gen += 1; }
+                    }
+                    r.sink.tick.fetch_add(1, std::sync::atomic::Ordering::Release);
+                    let done = r.sink.out.lock().unwrap().clone();
+                    if let Some((g, tex)) = done.filter(|(g, _)| *g != r.taken) {
+                        r.taken = g;
+                        self.pictures.insert(sid.clone(), Picture::gpu_frame(w, h, tex, [0, 0, w, h]));
+                        self.gen += 1; self.gens.insert(sid.clone(), self.gen << 2 | 2);
+                    }
+                }
                 Source::VpCamera(vp) => {
                     if self.vp_worlds.get(sid).is_none_or(|r| !r.fits(&vp.cam, &vp.world)) {
                         match crate::vpworld::VpWorld::new(&self.gpu, sid, &vp.cam, &vp.world) {
@@ -1671,10 +1760,7 @@ impl Runtime {
                             None => { self.pictures.remove(sid); continue; }   // the verdict refused it already (LEDs)
                         }
                     }
-                    let (w, h) = if vp.w >= 2 && vp.h >= 2 { (vp.w, vp.h) } else {
-                        let a = crate::trackin::global().and_then(|t| t.lens(&vp.cam)).map_or(16.0 / 9.0, |l| l.aspect).clamp(0.1, 10.0);
-                        (1280, ((1280.0 / a).round() as u32).clamp(2, 4096))
-                    };
+                    let (w, h) = vp_size(vp);
                     let r = self.vp_worlds.get_mut(sid).unwrap();
                     // The pictures the world's meshes wear (never its own — last tick's picture of another surface at worst).
                     let mut pics: HashMap<String, (u64, Arc<Picture>)> = HashMap::new();

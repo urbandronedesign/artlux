@@ -11,12 +11,12 @@
 //     app's card below is shown instead of black;
 //   • the BROWSER drawable: a placeholder CARD — the browser path (macOS / Linux, or the engine switched off) does not
 //     render the world, and a surface that is silently black reads as a dead output. The card says what it is and why.
-//   • the inspector fragment: which tracked camera.
+//   • the inspector fragment: which tracked camera, and the Look (VP3-4: Simple / Full).
 
 import React, { memo, useSyncExternalStore } from 'react';
 import type { NativeSource } from '@artlux/sdk/renderer';
 import type { SurfaceContent } from '@/types';
-import { Field, Select } from '@/components/ui'; // host UI primitives (presentational)
+import { Field, Select, Segmented } from '@/components/ui'; // host UI primitives (presentational)
 import { vpWorldSkipped } from '@/engine/nativeLink';
 import * as vpStore from './vpStore';
 
@@ -99,6 +99,16 @@ export const VpCameraContentEditor = memo(function VpCameraContentEditor({ conte
           {missing && <option value={id}>(missing camera)</option>}
         </Select>
       </Field>
+      {/* VP3-4: HOW the engine draws the world. Simple = VP3-2's unlit look (content.world); Full = the 3D view's renderer
+          over the world models (content.world3d, built by the 3D view — nativeLink). Absent = Simple. */}
+      <Field label="Look">
+        <Segmented<'simple' | 'full'> value={content.look === 'full' ? 'full' : 'simple'} onChange={(v) => onChange({ look: v === 'full' ? 'full' : undefined })}
+          options={[
+            { value: 'simple', label: 'Simple', title: 'Fast, unlit: the world in its own materials — any GPU' },
+            { value: 'full', label: 'Full', title: "The 3D view's renderer: the scene's lights, HDRI, splats, haze — RTX recommended" },
+          ]} />
+      </Field>
+      {content.look === 'full' && <div className="text-micro text-fg-3">Lit as the 3D view's Rendered look. Heavier on the GPU — keep Simple when the picture only needs the world's own colours.</div>}
       {cams.length === 0 && <div className="text-micro text-fg-3">No tracked camera yet — add one in the Virtual Production workspace.</div>}
       <div className="text-micro text-fg-3">
         {world.length

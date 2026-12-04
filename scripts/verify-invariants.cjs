@@ -4690,7 +4690,7 @@ check(
     if (!/uv = vec2<f32>\(ndc\.x \* 0\.5 \+ 0\.5, 0\.5 - ndc\.y \* 0\.5\)/.test(v))
       problems.push('view3d.rs changed its projected UV (its pictures are top-row-first; three\'s are not)');
     // The engine window's projection preview: what each mesh wears, and the frustums.
-    if (!/content: m \? engineContent\(c, m\)/.test(read(E)) || !/lines/.test(read(E)))
+    if (!/content: model \? engineContent\(root, model\)/.test(read(E)) || !/lines/.test(read(E)))
       problems.push('engineView.tsx no longer sends what each venue mesh wears / the projector frustums');
     if (!/Mode::Triangles \| Mode::TriangleStrip \| Mode::TriangleFan/.test(v))
       problems.push('view3d.rs no longer counts every primitive three makes a Mesh — content would land on the wrong meshes');
@@ -9493,7 +9493,8 @@ check(
     if (!read(L).includes('pub fn resolve(&self, dmx: &Value, o: &Over) -> Beam')) problems.push('lightpack.rs no longer resolves a light\'s state');
     if (!read(T).includes('sh.beams = Arc::new(self.light_beams.clone());')) problems.push('runtime.rs no longer publishes the resolved states to the 3D view');
     if (!/beams: \{ haze: r4\(beams\.haze\), cones: beams\.cones, rendered: beams\.rendered, selected: beams\.selected, lightGain: /.test(e)) problems.push('engineView no longer sends the beams\' look (and the rig\'s light gain)');
-    if (!/<EngineViewLink fixtures=\{fixtures\} beams=\{\{/.test(s)) problems.push('Simulator3D no longer hands the engine view the beams\' look');
+    // VP3-4: the look is built by ONE function (engineBeams(look)) for the engine view and the Full-look Virtual camera.
+    if (!/<EngineViewLink fixtures=\{fixtures\} beams=\{engineBeams\(renderedLook\)\} \/>/.test(s) || !/const engineBeams = \(look: boolean\): EngineBeams => \(\{/.test(s)) problems.push('Simulator3D no longer hands the engine view the beams\' look');
     return problems.length ? problems.join('; ') : null;
   },
 );
@@ -9677,7 +9678,7 @@ check(
     if (!/upscaling\?: 'off' \| 'auto' \| 'dlaa' \| 'quality' \| 'balanced' \| 'performance' \| 'ultra';/.test(read('shared/protocol.ts'))) problems.push('scene3D.upscaling is gone from the protocol');
     // R4-5: Auto is the default everywhere the absent value is read — the panel, the scene sent to the engine, the engine.
     if (!/if name == "auto" \{ return Some\(if out\.0 as u64 \* out\.1 as u64 > AUTO_DLAA_MAX_PX \{ Mode::Quality \} else \{ Mode::Dlaa \}\); \}/.test(D) || !/pub const AUTO_DLAA_MAX_PX: u64 = 2560 \* 1440;/.test(D)) problems.push('Auto no longer means DLAA to 1440p, Quality above');
-    if (!/upscaling: scene3D\.upscaling \?\? 'auto',/.test(read('src/renderer/components/Simulator3D/Simulator3D.tsx')) || !/<select value=\{scene3D\.upscaling \?\? 'auto'\}/.test(read('src/renderer/contexts/panels/scene3d.tsx')) || !/upscaling: "auto"\.into\(\)/.test(V)) problems.push('a project without an Upscaling is no longer Auto everywhere');
+    if (!/upscaling: scene3D\.upscaling \?\? 'auto',/.test(read('src/renderer/components/Simulator3D/engineView.tsx')) || !/<select value=\{scene3D\.upscaling \?\? 'auto'\}/.test(read('src/renderer/contexts/panels/scene3d.tsx')) || !/upscaling: "auto"\.into\(\)/.test(V)) problems.push('a project without an Upscaling is no longer Auto everywhere');
     return problems.length ? problems.join('; ') : null;
   },
 );
@@ -11085,7 +11086,7 @@ check(
       || !/let \(amb, hemi\) = if look\.env \{ \(0\.8f32, 0\.7f32\) \} else \{ \(0\.35, 0\.3\) \};/.test(V)) problems.push('Shaded\'s ambient / hemisphere intensities differ from Lighting.tsx');
     if (!/return \(vec3<f32>\(lights\.m\.y\) \+ hemi\) \* s\.base \* \(1\.0 - s\.metal\) \* 0\.31830988 \* g_occ \+ spots_in;/.test(V)) problems.push('Shaded is no longer three\'s ambient + hemisphere irradiance × diffuse / π');
     if (/let sky = mix\(0\.18, 0\.42/.test(V)) problems.push('the old studio light is back');
-    if (!/env: !!scene3D\.environment,/.test(SIM) || !/env: !!beams\.env,/.test(E)) problems.push('the editor no longer sends its Environment toggle');
+    if (!/env: !!scene3D\.environment,/.test(E) || !/\.\.\.sceneBeams\(scene3D, fixtureProfiles, look,/.test(SIM) || !/env: !!beams\.env,/.test(E)) problems.push('the editor no longer sends its Environment toggle');
     if (!/<color attach="background" args=\{\['#0d0d0d'\]\} \/>/.test(SIM) || !/let bg = 0\.0039546;/.test(V)) problems.push('the background differs (#0d0d0d is 0.0039546 linear)');
     if (!/let house_pl = &mesh_pl;/.test(V)) problems.push('the housings\' pipeline no longer shares the mesh layout — they read another object\'s uniform as their lights');
     if (!/pass\.set_pipeline\(house\);\s*pass\.set_bind_group\(1, &house_obj, &\[\]\);\s*pass\.set_bind_group\(2, &no_depth_bind, &\[\]\);/.test(V)) problems.push('the housings no longer bind their (unused) groups 1 and 2');
@@ -11109,7 +11110,7 @@ check(
     const V = read('engine/artlux-engine/src/view3d.rs'), S = read('src/renderer/services/view3d.ts');
     const E = read('src/renderer/components/Simulator3D/engineView.tsx'), SIM = read('src/renderer/components/Simulator3D/Simulator3D.tsx');
     const MV = read('src/renderer/components/Simulator3D/MultiView.tsx');
-    if (!/layout: beams\.quad \? 'quad' : 'single'/.test(E) || !/rendered: !!renderedLook,\s*quad,/.test(SIM)) problems.push('the editor no longer sends its layout to the engine window');
+    if (!/layout: beams\.quad \? 'quad' : 'single'/.test(E) || !/engineEnvMap\([^\n]*\),\s*quad,/.test(SIM) || !/beams=\{engineBeams\(renderedLook\)\}/.test(SIM)) problems.push('the editor no longer sends its layout to the engine window');
     if (!/let quad = v\["layout"\]\.as_str\(\) == Some\("quad"\);/.test(V)) problems.push('the engine no longer reads the layout');
     // The panes: the same views in the same corners.
     const tsPanes = [...S.matchAll(/\{ id: '(\w+)', view: '(\w+)', col: (\d), row: (\d) \}/g)].map((m) => `${m[2]}:${m[3]}${m[4]}`).join(' ');
@@ -12516,7 +12517,39 @@ check(
     const app = read('src/renderer/App.tsx');
     if (!/port\.postMessage\(\{ t: 'scene', scene3D: withoutVpWorld\(/.test(app)) problems.push('App sends the projector window the scene WITH the virtual world');
     if (!/some\(m => m\.visible && !m\.vpWorld\)/.test(app)) problems.push('rendersVenue counts a vpWorld model as venue geometry');
-    if (!/surfaces: withVpWorld\(surfaces\)/.test(read('src/renderer/engine/nativeLink.ts'))) problems.push('nativeLink no longer fills content.world on a VP_CAMERA surface');
+    if (!/surfaces: withVpWorld\(surfaces[,)]/.test(read('src/renderer/engine/nativeLink.ts'))) problems.push('nativeLink no longer fills content.world on a VP_CAMERA surface');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+// ── VP3-4: a Full-look Virtual camera's world is built from the DOCUMENT, never from a mounted component ─────────
+check(
+  'a Full-look Virtual camera\'s world (content.world3d) is built from the document, with no component mounted',
+  'VP3-4 (plans/virtual-production.md §6.1b): the engine draws a Full-look Virtual camera with its real 3D renderer, ' +
+  'from the scene3d message narrowed to the world models. Its first version read the editor\'s live three.js scene ' +
+  'from a component inside the 3D canvas — so in --headless / --broadcast (how shows run), and before the 3D view was ' +
+  'ever opened, the surface silently fell back to the Simple look. Output never depends on a component being mounted ' +
+  '(CLAUDE.md). So venueLink.vpWorld3d builds it from the project (load + recenterClone + applyModelTransform, as the ' +
+  'components place things), through the SAME entry writers and sceneMessage as the 3D window\'s buildScene — one ' +
+  'serializer, two sources — and nativeLink asks it from the document path. Nothing React may feed it.',
+  () => {
+    const problems = [];
+    const vl = read('src/renderer/engine/venueLink.ts'), nl = read('src/renderer/engine/nativeLink.ts');
+    const ev = read('src/renderer/components/Simulator3D/engineView.tsx');
+    if (/from 'react'|@react-three|useThree|Simulator3D'/.test(vl)) problems.push('venueLink.ts imports React / r3f / Simulator3D');
+    if (/from 'react'|@react-three|useThree|Simulator3D'/.test(nl)) problems.push('nativeLink.ts imports React / r3f / Simulator3D');
+    const i = vl.indexOf('export function vpWorld3d(');
+    const fn = i < 0 ? '' : vl.slice(i, vl.indexOf('\n}\n', i));
+    if (!fn) problems.push('venueLink.vpWorld3d is gone');
+    else {
+      if (!/for \(const m of worldModels\(scene\)\)/.test(fn)) problems.push('vpWorld3d no longer takes ONLY the world models');
+      for (const w of ['splatEntry(', 'planeEntry(', 'glbEntry(', 'sceneMessage(', 'sceneBeams(']) if (!fn.includes(w)) problems.push(`vpWorld3d no longer writes through engineView's ${w.slice(0, -1)} (a second serializer?)`);
+      if (/JSON\.stringify/.test(fn)) problems.push('vpWorld3d serializes on its own — use sceneMessage');
+    }
+    const bs = ev.indexOf('export function buildScene('), bsText = bs < 0 ? '' : ev.slice(bs, ev.indexOf('\n}\n', bs));
+    for (const w of ['splatEntry(', 'planeEntry(', 'glbEntry(', 'sceneMessage(']) if (!bsText.includes(w)) problems.push(`buildScene no longer writes through ${w.slice(0, -1)} — the two paths would drift`);
+    if (!/world3d: vpWorld3dFor\(/.test(nl) || !/venueLink\.vpWorld3d\(/.test(nl)) problems.push('nativeLink no longer builds world3d from the document (venueLink.vpWorld3d)');
+    if (/setVpWorld3d|VpWorld3dLink/.test(nl + read('src/renderer/components/Simulator3D/Simulator3D.tsx') + ev)) problems.push('a component feeds world3d again (VpWorld3dLink / setVpWorld3d)');
     return problems.length ? problems.join('; ') : null;
   },
 );

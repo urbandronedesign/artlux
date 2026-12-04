@@ -160,6 +160,9 @@ export function setVenue(scene: Scene3D | null, render: string[], calibrating: s
 // A world GLB that finishes loading re-sends it through venueLink.venueGen, already in the change key.
 let vpWorld: Scene3D | null = null;
 export function setVpWorld(scene: Scene3D | null): void {
+  // VP3-4: the scene's look (all but its models), kept by identity while no top-level setting changed.
+  if (!scene) vpLook = null;
+  else if (!vpLook || Object.keys({ ...scene, ...vpLook }).some((k) => k !== 'models' && (scene as never)[k] !== (vpLook as never)[k])) vpLook = scene;
   const next = scene ? venueLink.worldModels(scene) : [];
   const prev = vpWorld?.models ?? [];
   if (next.length === prev.length && next.every((m, i) => m === prev[i])) return;
@@ -169,8 +172,27 @@ export function setVpWorld(scene: Scene3D | null): void {
 let vpSkipped: { id: string; name: string; why: string }[] = [];
 const vpSkipLogged = new Set<string>();
 export function vpWorldSkipped(): readonly { id: string; name: string; why: string }[] { return vpSkipped; }
-/** The document's surfaces with each VP_CAMERA surface's `world` filled in (the engine's contract: content.world). */
-function withVpWorld(surfaces: Surface[]): Surface[] {
+// VP3-4 — the FULL look's world (`content.world3d`): the 3D view's own scene3d message narrowed to the world models,
+// built FROM THE DOCUMENT by venueLink.vpWorld3d (no canvas, no component: a headless show has it too). setVpWorld keeps
+// the scene's LOOK (everything but its models) by identity while no top-level setting changed, so the key below moves
+// only with the world models (vpWorld), the look, the fixtures and profiles, the vp slice (projections from a tracked
+// camera) and a file / scan cache / HDRI atlas landing (venueGen) — never with the tracker, which touches none of them.
+let vpLook: Scene3D | null = null;
+let vp3dKey: unknown[] = [];
+let vp3d: unknown = null;
+/** The world3d object for this document, rebuilt only when its key moved. */
+function vpWorld3dFor(fixtures: Fixture[], profiles: ReadonlyMap<string, FixtureProfile>): unknown {
+  const key = [vpWorld, vpLook, fixtures, profiles, venueLink.venueGen(), docStore.getSlice('vp')];
+  if (key.length === vp3dKey.length && key.every((k, i) => k === vp3dKey[i])) return vp3d;
+  vp3dKey = key;
+  const r = venueLink.vpWorld3d({ ...(vpLook ?? {}), models: vpWorld?.models ?? [] } as Scene3D, fixtures, profiles);
+  vp3d = JSON.parse(r.json);
+  console.info(`[vp] world3d: ${(vp3d as { models: unknown[] }).models.length} world model(s)${r.pending.length ? `, ${r.pending.length} still loading` : ''}`);
+  return vp3d;
+}
+/** The document's surfaces with each VP_CAMERA surface's `world` filled in (the engine's contract: content.world), and
+ *  for a Full-look one `world3d` too (VP3-4) — `world` stays, so the engine can fall back to Simple. */
+function withVpWorld(surfaces: Surface[], fixtures: Fixture[], profiles: ReadonlyMap<string, FixtureProfile>): Surface[] {
   if (!surfaces.some((s) => s.content.type === 'VP_CAMERA')) { vpSkipped = []; return surfaces; }
   const wd = venueLink.vpWorldDoc(vpWorld ?? ({ models: [] } as unknown as Scene3D));
   shipVenueMaps();   // a world mesh's non-PNG map is the app's decode, as on the venue (before the document naming it)
@@ -188,7 +210,8 @@ function withVpWorld(surfaces: Surface[]): Surface[] {
     if (s.content.type !== 'VP_CAMERA') return s;
     const res = cams.find((c) => c.id === s.content.vpCameraId)?.sensor?.resolution;
     const w = res && res[0] > 0 ? Math.round(res[0]) : 1920, h = res && res[1] > 0 ? Math.round(res[1]) : 1080;
-    return { ...s, content: { ...s.content, type: 'VP_CAMERA', vpCameraId: s.content.vpCameraId ?? '', world: wd.world, w, h } } as unknown as Surface;
+    const full = s.content.look === 'full' ? { world3d: vpWorld3dFor(fixtures, profiles) } : {};
+    return { ...s, content: { ...s.content, type: 'VP_CAMERA', vpCameraId: s.content.vpCameraId ?? '', world: wd.world, w, h, ...full } } as unknown as Surface;
   });
 }
 
@@ -491,13 +514,13 @@ function link(inputs: LinkInputs, surfaces: Surface[], fixtures: Fixture[], brig
   shipFallbacks(surfaces, fallback);
   for (const [key, content] of layerContent) if (sources[key]?.kind === 'raster') shipRaster(key, contentSource.nativeRaster(key, content));
   const sourcesKey = JSON.stringify(sources);
-  const refs = [prerollKey, surfaces, fixtures, inputs.fixtureProfiles, inputs.controllers, inputs.protocol, inputs.targetIp, inputs.broadcast, inputs.gamma, inputs.artNetPort, inputs.outputEnabled, projOutputs, projHwKey, venueScene, venueKey, venueLink.venueGen(), bakedSeq, vpWorld, docStore.getSlice('vp'), ...lightingRefs()];
+  const refs = [prerollKey, surfaces, fixtures, inputs.fixtureProfiles, inputs.controllers, inputs.protocol, inputs.targetIp, inputs.broadcast, inputs.gamma, inputs.artNetPort, inputs.outputEnabled, projOutputs, projHwKey, venueScene, venueKey, venueLink.venueGen(), bakedSeq, vpWorld, vpLook, docStore.getSlice('vp'), ...lightingRefs()];
   if (sourcesKey !== lastSources || lanesKey !== lastLanes || refs.length !== lastRefs.length || refs.some((r, i) => r !== lastRefs[i])) {
     lastRefs = refs; lastSources = sourcesKey; lastLanes = lanesKey; rev++;
     const ln = lanesView ? timeline.nativeLanes(engineLane) : { gen: 0, lanes: [] };
     lanePaths = ln.lanes.map((l) => l.path);
     const doc = {
-      rev, fixtures, surfaces: withVpWorld(surfaces), controllers: inputs.controllers,
+      rev, fixtures, surfaces: withVpWorld(surfaces, fixtures, inputs.fixtureProfiles), controllers: inputs.controllers,
       defaults: { protocol: inputs.protocol, ip: inputs.targetIp, broadcast: inputs.broadcast },
       gamma: inputs.gamma, port: inputs.artNetPort, outputEnabled: inputs.outputEnabled, sources, lanes: ln, lighting: lightingDoc(), preroll,
       lights: fixtures.filter((f) => isLight(f)).map((f) => f.id),

@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { modelBindings, type Scene3D, type SceneModel, type ProjectorCalibration } from '../../../shared/protocol';
+import { modelBindings, isSplatModel, type Scene3D, type SceneModel, type ProjectorCalibration, type FixtureProfile } from '../../../shared/protocol';
+import type { Fixture } from '../types';
 import { recenterClone, applyModelTransform } from '../components/Simulator3D/venuePlacement';
-import { engineContent, engineProj, engineUnder } from '../components/Simulator3D/engineView';
+import { engineContent, engineProj, engineUnder, splatEntry, planeEntry, glbEntry, worldFlag, splatLookOf, splatCropOf, sceneMessage, sceneBeams, engineEnvMap } from '../components/Simulator3D/engineView';
+import { envAtlasFile, envRestAtlas, type EnvSun } from '../services/envAtlas';
 import { cameraPose, glProjectionMatrix, PROJECTOR_NEAR, PROJECTOR_FAR, VENUE_LIGHTS } from '@artlux/plugin-calibration/playback';
 
 // E6f — RENDER-FROM-PROJECTOR, DESCRIBED FOR THE NATIVE ENGINE (engine half: engine/artlux-engine/src/calib3d.rs).
@@ -345,4 +347,88 @@ export function vpWorldDoc(scene: Scene3D): { world: unknown; surfaces: string[]
     world: { proj: new THREE.Matrix4().toArray(), models, lights: venueLights(cam.matrixWorldInverse) },
     surfaces: [...surfaces], skipped,
   };
+}
+
+// ── VP3-4 — THE FULL LOOK's world (`content.world3d`), FROM THE DOCUMENT ───────────────────────────────────────────
+// The engine's real 3D renderer draws a Full-look Virtual camera's picture, so it is handed the scene3d message itself —
+// written by the SAME entry writers and sceneMessage as the 3D view's (engineView.tsx), narrowed to the world models.
+// Built here, from the project and with no canvas, because OUTPUT NEVER DEPENDS ON A COMPONENT BEING MOUNTED: a
+// headless / broadcast show never opens the 3D view, and it must draw Full exactly as the editor does. Each model is
+// placed as its component places it (ModelObject: recenterClone in a group carrying the transform; PlaneObject: the
+// 16/9 × 1 quad in such a group; SplatObject: the group itself), and a scan's cache and the HDRI's atlases are asked
+// of main / envAtlas here, landing through `gen` like a venue file. Always the Rendered look; no editor overlays.
+type Pending<T> = { state: 'loading' } | { state: 'ok'; v: T } | { state: 'error' };
+const splatCaches = new Map<string, Pending<string>>();
+try {
+  // G9-2: a hosted scan's better cache is ready — ask again (SplatObject does the same for the editor).
+  window.artlux?.onSplatReady?.((p) => { if (splatCaches.delete(p)) { gen++; changed(); } });
+} catch { /* no bridge (a test page) */ }
+function splatCache(path: string): Pending<string> {
+  const hit = splatCaches.get(path);
+  if (hit) return hit;
+  const entry: Pending<string> = { state: 'loading' };
+  splatCaches.set(path, entry);
+  void (async () => {
+    let next: Pending<string> = { state: 'error' };
+    try {
+      const r = await window.artlux?.prepareSplat?.(path);
+      if (r?.ok) next = { state: 'ok', v: r.cache };
+      else console.warn(`[vp] the scan ${path} has no cache for the virtual world: ${(r as { error?: string } | undefined)?.error ?? 'no bridge'}`);
+    } catch (e) { console.warn(`[vp] the scan ${path} has no cache for the virtual world`, e); }
+    if (splatCaches.get(path) !== entry) return;
+    splatCaches.set(path, next);
+    gen++;
+    changed();
+  })();
+  return entry;
+}
+const envFiles = new Map<string, { atlas: string | null; rest: { file: string; suns: EnvSun[] } | null; asked: boolean }>();
+function envOf(path: string): { atlas: string | null; rest: { file: string; suns: EnvSun[] } | null } {
+  let e = envFiles.get(path);
+  if (!e) {
+    const made = { atlas: null as string | null, rest: null as { file: string; suns: EnvSun[] } | null, asked: true };
+    envFiles.set(path, made);
+    // The same promises the 3D view's window uses (envAtlas caches per path): made once, whoever asks first.
+    void envAtlasFile(path).then((f) => {
+      if (!f) return;
+      made.atlas = f; gen++; changed();
+      void envRestAtlas(path).then((r) => { if (r) { made.rest = r; gen++; changed(); } });
+    });
+    e = made;
+  }
+  return e;
+}
+
+/** The world3d message for a Full-look Virtual camera, and the world models not (yet) in it. */
+export function vpWorld3d(scene: Scene3D, fixtures: Fixture[], profiles: ReadonlyMap<string, FixtureProfile>): { json: string; pending: string[] } {
+  const models: unknown[] = [];
+  const pending: string[] = [];
+  const world = worldFlag(true);
+  for (const m of worldModels(scene)) {
+    const g = new THREE.Group();
+    if (isSplatModel(m)) {
+      if (!m.path) continue;
+      const c = splatCache(m.path);
+      if (c.state !== 'ok') { if (c.state === 'loading') pending.push(m.id); continue; }
+      applyModelTransform(g, m);
+      g.updateMatrixWorld(true);
+      models.push(splatEntry(m.id, c.v, g.matrixWorld, splatCropOf(m.splat?.crop), splatLookOf(m), world));
+    } else if (m.kind === 'plane') {
+      applyModelTransform(g, m);
+      g.updateMatrixWorld(true);   // the quad is the group's only child, unmoved: its world matrix is the group's
+      models.push(planeEntry(m.id, m.layerId ? null : (m.surfaceId ?? null), 16 / 9, 1, g.matrixWorld, world));
+    } else {
+      if (!m.path) continue;
+      const f = load(m.path);
+      if (f.state !== 'ok') { if (f.state === 'loading') pending.push(m.id); continue; }
+      const cloned = recenterClone(f.scene, m.origin);
+      g.add(cloned);
+      applyModelTransform(g, m);
+      g.updateMatrixWorld(true);
+      models.push(glbEntry(m.id, m.path, cloned, m, world));
+    }
+  }
+  const env = scene.environmentMap?.path ? envOf(scene.environmentMap.path) : { atlas: null, rest: null };
+  const beams = sceneBeams(scene, profiles, true, engineEnvMap(scene, env.atlas, env.rest));
+  return { json: sceneMessage(models, [], [], fixtures, beams), pending };
 }

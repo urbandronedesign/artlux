@@ -347,6 +347,21 @@ impl Scene {
         }).collect();
         Scene { models, splats, handles, leds, lights, lines, look, grid, gizmo, selected_model, quad }
     }
+    /// VP3-4: the scene as a tracked camera's picture shows it (runtime.rs VpFull, the VP_CAMERA `world3d`): the
+    /// virtual world, never the editor's furniture — no floor grid or numbers, no gizmo, handles, selection or overlay
+    /// lines, one view — and always the Rendered look (Shaded is the editor's schematic; the full look is the point).
+    pub fn for_camera(mut self) -> Scene {
+        self.grid = GridLook { visible: false, labels: false };
+        self.gizmo = None;
+        self.selected_model = None;
+        self.handles.clear();
+        self.lines.clear();
+        self.quad = false;
+        self.look.selected.clear();
+        self.look.rendered = true;
+        self.look.refine_still = false;
+        self
+    }
 }
 
 // ── The camera: an orbit around a target, driven by the window's mouse ────────────────────────────────
@@ -4013,12 +4028,83 @@ struct PaneDraw { cones: (u32, u32), blines: (u32, u32), grid: (u32, u32), gnomo
 /// running sums, a vec4 a pixel (a stand-in of one when photo mode is not enabled).
 struct Defer { gb: [wgpu::TextureView; 4], gb_tex: [wgpu::Texture; 4], guide: [wgpu::TextureView; 3], guide_tex: [wgpu::Texture; 3], depth: wgpu::TextureView, depth_tex: wgpu::Texture, bind: wgpu::BindGroup, pool_gen: u64, acc: wgpu::Buffer }
 
+// ── VP3-4: one presenter, two kinds of target ───────────────────────────────────────────────────────
+//
+// plans/virtual-production.md §6.1b: a Virtual camera surface's picture can be the FULL 3D look (PBR, the traced
+// lights, HDRI, splats, beams and haze) seen from a tracked camera. That renderer is this presenter, and it was tied to
+// a window. The seam is the smallest that keeps one renderer: `present_to` takes a `Target`, and only five things
+// differ for an offscreen one — its size (the camera's picture, fixed), the camera (trackin's pose and lens, every
+// frame, instead of the orbit `Cam`), its pace (one frame per runtime tick asked, never the display's vsync), where the
+// frame goes (a fresh texture published to `Offscreen::out` after its submit, instead of the swapchain), and what is
+// switched off (DLSS — stable has none and VP budgets assume none, §6.6 —, photo mode, the heartbeat). Everything
+// editor-only in the scene (grid, labels, gizmo, selection, the four views) is stripped from the scene by
+// `Scene::for_camera` where runtime parses it, so the loop has no branch for it.
+
+/// Where a presenter's frames go.
+pub enum Target {
+    /// The engine's 3D window (outputs.rs open_view) — unchanged since before VP3-4.
+    Window { window: Arc<Window>, surface: wgpu::Surface<'static> },
+    /// VP3-4: a VP_CAMERA surface's picture (runtime.rs VpFull).
+    Offscreen(Arc<Offscreen>),
+}
+
+/// VP3-4: the hand-off between an offscreen presenter and the runtime. The presenter draws into a texture it made for
+/// that frame, SUBMITS, and only then sets `out` — so whatever the runtime then submits reading it is queued after the
+/// write (one queue). A fresh texture per drawn frame (vpworld.rs's rule): a projector presenter or the 3D window may
+/// still hold the previous picture's texture, and a texture never written twice can never be read half-drawn.
+pub struct Offscreen {
+    /// The tracked camera (trackin.rs id) the frame is drawn from.
+    pub cam: String,
+    /// The picture's size (the VP_CAMERA content's w × h) — fixed for the presenter's life (a new size is a new one).
+    pub size: (u32, u32),
+    /// Bumped by the runtime every tick: the presenter draws at most one frame per value (the tick is the pace).
+    pub tick: std::sync::atomic::AtomicU64,
+    /// The last finished frame: (generation, texture — Rgba8Unorm holding sRGB-encoded bytes, as every picture).
+    pub out: Mutex<Option<(u64, wgpu::Texture)>>,
+}
+
+/// VP3-4: the offscreen picture's texel format — what pictures hold (vpworld.rs: Rgba8Unorm with sRGB-encoded bytes).
+/// It is RENDERED through an sRGB view, so the post pass writes linear light and the hardware encodes, exactly as the
+/// window's sRGB swapchain does: the picture is the window's pixels.
+const OFF_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
+const OFF_VIEW: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
+
+/// VP3-4: a tracked camera's frame as the main pane's camera. trackin hands three's GL matrices (column-major; clip z in
+/// −1…1, the lens's own near/far); the presenter's convention is WebGPU clip (z 0…1, not reversed — `perspective`) with
+/// near/far 0.03/4000, which the clusters, the haze and the AO all assume. So the x, y and w rows are the lens's
+/// (overscan, any off-axis term — m[8], m[9] — kept), and the z row is rewritten for the presenter's range.
+pub fn tracked_pane(view: &[f32; 16], proj_gl: &[f32; 16], eye: [f32; 3], w: u32, h: u32) -> PaneCam {
+    let (near, far) = (0.03f32, 4000.0f32);
+    let nf = 1.0 / (near - far);
+    let mut proj_m = *proj_gl;
+    proj_m[2] = 0.0; proj_m[6] = 0.0; proj_m[10] = far * nf; proj_m[14] = near * far * nf;
+    // The view is rigid (trackin view_matrix): its rows are right, up and −forward.
+    let up = norm([view[1], view[5], view[9]]);
+    let fwd = norm([-view[2], -view[6], -view[10]]);
+    PaneCam { view: PaneView::Persp, rect: (0, 0, w, h), vp: mul(&proj_m, view), view_m: *view, proj_m, eye, fwd, up,
+        px: 2.0 / (proj_gl[5].abs().max(1e-6) * h.max(1) as f32), zoom: None, target: add(eye, fwd) }
+}
+/// VP3-4: the vertical field of view (degrees) a GL projection draws — the AO and the haze read it (they assume a
+/// symmetric frustum; the lens is one).
+pub fn fov_of(proj_gl: &[f32; 16]) -> f32 { (2.0 * (1.0 / proj_gl[5].abs().max(1e-6)).atan()).to_degrees() }
+
 /// One open 3D view: draw `shared` into `window` until `stop`. Never returns early on a missing file or
 /// a refused texture — the view just shows less (logged once).
 pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'static>, stop: Arc<AtomicBool>, shared: Arc<Mutex<Shared>>) {
+    present_to(gpu, Target::Window { window, surface }, stop, shared)
+}
+
+/// The presenter, to a window or (VP3-4) offscreen — see `Target`.
+pub fn present_to(gpu: Arc<Gpu>, target: Target, stop: Arc<AtomicBool>, shared: Arc<Mutex<Shared>>) {
     let d = &gpu.device;
-    let caps = surface.get_capabilities(&gpu.adapter);
-    let surf_format = caps.formats.iter().copied().find(|f| f.is_srgb()).unwrap_or(caps.formats[0]);
+    let (window, surface, off) = match target { Target::Window { window, surface } => (Some(window), Some(surface), None), Target::Offscreen(o) => (None, None, Some(o)) };
+    let caps = surface.as_ref().map(|s| s.get_capabilities(&gpu.adapter));
+    let surf_format = caps.as_ref().map_or(OFF_VIEW, |caps| caps.formats.iter().copied().find(|f| f.is_srgb()).unwrap_or(caps.formats[0]));
+    // VP3-4: the offscreen presenter's pace (the last runtime tick it drew for), its frames' generation, its one log line.
+    let mut off_tick = 0u64;
+    let mut off_gen = 0u64;
+    let mut off_said = false;
+    let stats_name = if off.is_some() { "vpfull" } else { "view3d" };
     // E4b: the scene is drawn LINEAR into an HDR target and finished by post.rs (a copy in Shaded; bloom and AgX in
     // Rendered) — so every scene pipeline below targets the HDR format, and only the last pass the surface's.
     let format = crate::post::HDR;
@@ -4924,15 +5010,21 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
     let mut defer: Option<Defer> = None;
 
     while !stop.load(Ordering::SeqCst) {
-        let size = window.inner_size();
+        // VP3-4: offscreen, one frame per runtime tick at most (nothing paces it like a vsync'd present would).
+        if let Some(o) = &off {
+            let t = o.tick.load(Ordering::Acquire);
+            if t == off_tick { std::thread::sleep(Duration::from_millis(1)); continue; }
+            off_tick = t;
+        }
+        let size = match (&window, &off) { (Some(w), _) => w.inner_size(), (_, Some(o)) => PhysicalSize::new(o.size.0.max(1), o.size.1.max(1)), _ => unreachable!() };
         if size.width == 0 || size.height == 0 { std::thread::sleep(Duration::from_millis(50)); continue; }
         if configured != Some(size) {
-            surface.configure(d, &wgpu::SurfaceConfiguration {
+            if let (Some(surface), Some(caps)) = (&surface, &caps) { surface.configure(d, &wgpu::SurfaceConfiguration {
                 // R2-2: COPY_SRC where the surface offers it — Save still copies the frame out before it is presented.
                 usage: wgpu::TextureUsages::RENDER_ATTACHMENT | (caps.usages & wgpu::TextureUsages::COPY_SRC), format: surf_format, width: size.width, height: size.height,
                 present_mode: wgpu::PresentMode::Fifo, desired_maximum_frame_latency: 2, alpha_mode: caps.alpha_modes[0],
                 view_formats: vec![], color_space: wgpu::SurfaceColorSpace::Auto,
-            });
+            }); }
             depth_gen += 1;
             targets = None;
             defer = None;
@@ -4946,6 +5038,13 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
             let s = shared.lock().unwrap();
             (s.scene.clone(), s.colors.clone(), s.pictures.clone(), s.cam, s.beams.clone(), s.hover_axis, s.drag.clone(), s.beams_gen, s.flats, s.active)
         };
+        // VP3-4: offscreen, the camera is the TRACKED one — read here, once a frame, at the moment the frame is drawn
+        // (trackin's live pose: delay, prediction, lens and overscan applied), so it is also a change-key part below.
+        // A camera the tracker does not know (yet) draws nothing: the surface keeps its last picture.
+        let tracked = off.as_ref().and_then(|o| crate::trackin::global().and_then(|t| t.view_and_proj_gl(&o.cam)));
+        if off.is_some() && tracked.is_none() { continue; }
+        // The vertical fov the AO and the haze read — the orbit camera's, or the tracked lens's (overscan included).
+        let fov_y = tracked.as_ref().map_or(cam.fov, |t| fov_of(&t.1));
         // A finished drag's offset is drawn until the scene that carries the committed positions arrives.
         if let (Some(dg), Some((ver, _))) = (&drag, &sc) {
             if dg.ended_at_scene.is_some_and(|e| *ver > e) {
@@ -5195,6 +5294,8 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
             let spin = beam_states.values().any(|b| b.gobo_spin.is_some_and(|s| s != 0.0) || b.prism_spin.is_some_and(|s| s != 0.0));
             let mut hc = std::collections::hash_map::DefaultHasher::new();
             [cam.target[0], cam.target[1], cam.target[2], cam.yaw, cam.pitch, cam.dist, cam.fov].map(f32::to_bits).hash(&mut hc);
+            // VP3-4: a moving tracked camera redraws every tick, a still one never.
+            if let Some((v, p, e)) = &tracked { v.map(f32::to_bits).hash(&mut hc); p.map(f32::to_bits).hash(&mut hc); e.map(f32::to_bits).hash(&mut hc); }
             for f in &flats { [f.target[0], f.target[1], f.target[2], f.zoom].map(f32::to_bits).hash(&mut hc); f.framed.hash(&mut hc); }
             active.hash(&mut hc);
             [hs((size.width, size.height)), hs((sc.as_ref().map(|s| s.0), follow_gen)), hs(colors.as_ref().map(|c| c.0)),
@@ -5213,6 +5314,8 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
         let rp = scene.as_ref().map_or(Render::default(), |s| s.look.render);
         photo = rt_on && key == last_key && still_at.elapsed().as_secs_f32() >= rp.photo_delay && deferred_on()
             && scene.as_ref().is_some_and(|s| s.look.rendered && !s.quad && (s.look.refine_still || photo_env()));
+        // VP3-4: never offscreen (a previs still is not a camera's live picture — §6.6).
+        if off.is_some() { photo = false; }
         if photo && !photo_was { photo_at = std::time::Instant::now(); tell_host(photo_msg("refining", 0, rp.photo_samples)); eprintln!("artlux-engine: 3D view photo: refining (paths of {} bounces, up to {} samples)", rp.photo_bounces, rp.photo_samples); }
         if !photo && photo_was {
             let moved: Vec<&str> = KEY_PART_NAMES.iter().zip(key_parts.iter().zip(last_parts.iter())).filter(|(_, (a, b))| a != b).map(|(n, _)| *n).collect();
@@ -5223,6 +5326,8 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
         pt_k_drawn = pt_k;
         // R2-2: a save asked for draws a frame (the window's picture as it stands, the refined one in photo mode).
         let save_now = shared.lock().unwrap().save.take();
+        // VP3-4: offscreen, no heartbeat (no compositor can lose a texture) and no sleep (the tick paces it, above).
+        if off.is_some() && key == last_key && dlss_settle == 0 { continue; }
         if key == last_key && dlss_settle == 0 && !(photo && pt_n < rp.photo_samples) && save_now.is_none() && last_present.elapsed() < Duration::from_millis(250) { std::thread::sleep(Duration::from_millis(4)); continue; }
         if dlss_settle > 0 { dlss_settle -= 1; }
         if dlss.is_none() && dlss_settle > 0 && !(dlss_mode.is_some() && !dlss_failed) { dlss_settle = 0; }
@@ -5255,6 +5360,8 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
         let rendered_pre = scene.as_ref().is_some_and(|s| s.look.rendered) && !four;
         // R4-5: 'auto' (the default) picks by the output's size — DLAA up to 1440p, Quality above.
         dlss_mode = crate::dlss::Mode::choose(scene.as_ref().map_or("auto", |s| s.look.upscaling.as_str()), osize);
+        // VP3-4: never offscreen — stable has no DLSS, and the VP budget (§6.6) assumes none.
+        if off.is_some() { dlss_mode = None; }
         if rendered_pre && deferred_on() && dlss_mode.is_some() && !dlss_failed && dlss.is_none() {
             match crate::dlss::Dlss::new(&gpu) {
                 Ok(x) => { eprintln!("artlux-engine: DLSS ready (NGX) — {}", dlss_mode.map_or("", |m| m.name())); dlss = Some(x); }
@@ -5281,7 +5388,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
         if rsize != osize { post_out.ensure(d, osize.0, osize.1); }
         // The scene's targets follow the render size (a resize, or DLSS picking its size after the first frames).
         if scene_size != rsize { targets = None; defer = None; depth_gen += 1; scene_size = rsize; }
-        let sf = window.scale_factor().max(0.1) as f32 * rsize.0 as f32 / size.width.max(1) as f32;   // render px per css px
+        let sf = window.as_ref().map_or(1.0, |w| w.scale_factor().max(0.1) as f32) * rsize.0 as f32 / size.width.max(1) as f32;   // render px per css px
         // The flat panes, framed on the venue when the four views open — MultiView: the models' bounding sphere, once
         // their bounds have held still (files load late) for half a second.
         if four && !was_quad { flats.iter_mut().for_each(|f| f.framed = false); shared.lock().unwrap().flats.iter_mut().for_each(|f| f.framed = false); }
@@ -5309,7 +5416,8 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                 }
             }
         }
-        let panes = pane_cams(&cam, &flats, four, rsize.0, rsize.1, sf);
+        // VP3-4: offscreen, the one pane is the tracked camera's (the scene is never four views there — Scene::for_camera).
+        let panes = match &tracked { Some((v, p, e)) => vec![tracked_pane(v, p, *e, rsize.0, rsize.1)], None => pane_cams(&cam, &flats, four, rsize.0, rsize.1, sf) };
         // The MAIN pane — the whole view, or Perspective of the four: what the deferred frame, its clusters and AO use.
         let main_k = panes.iter().position(|p| p.view == PaneView::Persp).expect("a perspective pane");
         let main = &panes[main_k];
@@ -5587,7 +5695,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
         // The floor numbers, laid out against this frame's camera, in css pixels.
         let grid_look = scene.as_ref().map(|s| s.grid).unwrap_or_default();
         // The floor grid and the gnomon, against the same reference the numbers use.
-        let css_h0 = size.height as f32 / window.scale_factor().max(0.1) as f32;
+        let css_h0 = size.height as f32 / window.as_ref().map_or(1.0, |w| w.scale_factor().max(0.1) as f32);
         let mut n_gnomon = 0u32;
         // D4d: per pane, the grid's lines and the gnomon (ranges into one buffer each).
         let mut pane_grid: Vec<((u32, u32), (u32, u32))> = Vec::with_capacity(panes.len());
@@ -5638,7 +5746,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
         let label_verts = if grid_look.visible && grid_look.labels && label_bind.is_some() {
             let (vpm, fwd, up, css_h) = if four { (main.vp, main.fwd, main.up, main.rect.3 as f32 / sf) } else {
                 let (vpm, fwd, up) = camera_frame(&cam, aspect);
-                (vpm, fwd, up, size.height as f32 / window.scale_factor().max(0.1) as f32)
+                (vpm, fwd, up, size.height as f32 / window.as_ref().map_or(1.0, |w| w.scale_factor().max(0.1) as f32))
             };
             crate::labels::build(&mut label_state, &vpm, eye, fwd, up, css_h, cell_aspect)
         } else { Vec::new() };
@@ -5878,14 +5986,24 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
         // (the swapchain image: the vsync wait lives here, so `frame` alone said little), `v.encode` (passes to submit).
         crate::prof::add("v.prep", frame_at.elapsed());
         let acquire_at = std::time::Instant::now();
-        let frame = match surface.get_current_texture() {
-            wgpu::CurrentSurfaceTexture::Success(t) | wgpu::CurrentSurfaceTexture::Suboptimal(t) => t,
-            wgpu::CurrentSurfaceTexture::Timeout | wgpu::CurrentSurfaceTexture::Occluded => { std::thread::sleep(Duration::from_millis(8)); continue; }
-            _ => { configured = None; continue; }
+        // VP3-4: offscreen, the frame's own new texture (see `Offscreen`) instead of the swapchain's image.
+        let (frame, off_tex) = match &surface {
+            Some(surface) => (Some(match surface.get_current_texture() {
+                wgpu::CurrentSurfaceTexture::Success(t) | wgpu::CurrentSurfaceTexture::Suboptimal(t) => t,
+                wgpu::CurrentSurfaceTexture::Timeout | wgpu::CurrentSurfaceTexture::Occluded => { std::thread::sleep(Duration::from_millis(8)); continue; }
+                _ => { configured = None; continue; }
+            }), None),
+            None => (None, Some(d.create_texture(&wgpu::TextureDescriptor { label: Some("vp full picture"), size: wgpu::Extent3d { width: size.width, height: size.height, depth_or_array_layers: 1 },
+                mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format: OFF_FORMAT,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_SRC, view_formats: &[OFF_VIEW] }))),
         };
         crate::prof::add("v.acquire", acquire_at.elapsed());
         let encode_at = std::time::Instant::now();
-        let view = frame.texture.create_view(&Default::default());
+        let view = match (&frame, &off_tex) {
+            (Some(frame), _) => frame.texture.create_view(&Default::default()),
+            (_, Some(t)) => t.create_view(&wgpu::TextureViewDescriptor { format: Some(OFF_VIEW), ..Default::default() }),
+            _ => unreachable!(),
+        };
         // The targets this frame's look draws into (made on first need at this size — see `targets`).
         if look.rendered && deferred_on() {
             if defer.is_none() {
@@ -6536,7 +6654,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                 if volume_on() && beams_on() && look.haze > 0.0 && !(rt_ao_frame && crate::ao::ao_only()) {
                     let (near, far) = (0.03f32, 4000.0f32);
                     let nf = 1.0 / (near - far);
-                    let t = (cam.fov.to_radians() / 2.0).tan();
+                    let t = (fov_y.to_radians() / 2.0).tan();
                     let aspect_r = rsize.0 as f32 / rsize.1.max(1) as f32;
                     let (rt, upv) = (norm(cross(main.fwd, main.up)), main.up);
                     let vu: Vec<f32> = [eye[0], eye[1], eye[2], 0.0, main.fwd[0], main.fwd[1], main.fwd[2], 0.0,
@@ -6773,7 +6891,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                     match (deferred, defer.as_ref()) {
                         // D4c: the deferred frame's AO reads the G-buffer's own normals (GB1); the forward one rebuilds them from depth.
                         (true, Some(df)) => {
-                            ao1.run(d, &gpu.queue, &mut enc, &df.depth, depth_gen, Some((&df.gb[1], &view_m)), hdr, lit, rsize.0, rsize.1, cam.fov, 0.03, 4000.0, rt_ao_frame);
+                            ao1.run(d, &gpu.queue, &mut enc, &df.depth, depth_gen, Some((&df.gb[1], &view_m)), hdr, lit, rsize.0, rsize.1, fov_y, 0.03, 4000.0, rt_ao_frame);
                             if tr_ss {
                                 if let Some(t) = gt.as_mut() { t.mark(&mut enc, "gpu.ao"); }
                                 // T5: the finished frame (real glass is not in it) into the transmission copy, then its mips, each from the
@@ -6812,7 +6930,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                                 drop(pass);
                             }
                         }
-                        _ => if let Some((_, depth)) = targets.as_ref() { ao.run(d, &gpu.queue, &mut enc, depth, depth_gen, None, hdr, lit, rsize.0, rsize.1, cam.fov, 0.03, 4000.0, false) },
+                        _ => if let Some((_, depth)) = targets.as_ref() { ao.run(d, &gpu.queue, &mut enc, depth, depth_gen, None, hdr, lit, rsize.0, rsize.1, fov_y, 0.03, 4000.0, false) },
                     }
                     if let Some(t) = gt.as_mut() { t.mark(&mut enc, if tr_ss && deferred { "gpu.trans" } else { "gpu.ao" }); }
                 }
@@ -6920,11 +7038,29 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
             }
         }
         crate::prof::add("v.encode", encode_at.elapsed());
-        if let Some((id, path)) = save_now { save_frame(&gpu, &frame.texture, surf_format, id, path); }
-        window.pre_present_notify();
-        gpu.queue.present(frame);   // wgpu 30: presenting is the queue's, after the submit
-        // The window opens hidden (outputs.rs open_view): shown once it has a frame to show — never a white client.
-        if !shown { shown = true; window.set_visible(true); }
+        match (frame, &window, &off, off_tex) {
+            (Some(frame), Some(window), _, _) => {
+                if let Some((id, path)) = save_now { save_frame(&gpu, &frame.texture, surf_format, id, path); }
+                window.pre_present_notify();
+                gpu.queue.present(frame);   // wgpu 30: presenting is the queue's, after the submit
+                // The window opens hidden (outputs.rs open_view): shown once it has a frame to show — never a white client.
+                if !shown { shown = true; window.set_visible(true); }
+            }
+            // VP3-4: published AFTER the submit above — the runtime's reads queue behind this frame's writes.
+            (_, _, Some(o), Some(t)) => {
+                off_gen += 1;
+                // ARTLUX_VPFULL_DEBUG=<dir>: every published frame saved there as a PNG, with the change-key parts that
+                // drew it — what found that a lit white reaches an RGBW LED as W alone (test-engine-vp-full.cjs).
+                if let Ok(dir) = std::env::var("ARTLUX_VPFULL_DEBUG") {
+                    let moved: Vec<&str> = KEY_PART_NAMES.iter().zip(key_parts.iter().zip(last_parts.iter())).filter(|(_, (a, b))| a != b).map(|(n, _)| *n).collect();
+                    eprintln!("artlux-engine: vpfull frame {off_gen}: drawn for {moved:?}");
+                    save_frame(&gpu, &t, OFF_FORMAT, off_gen, format!("{dir}/vpfull-{off_gen}.png"));
+                }
+                *o.out.lock().unwrap() = Some((off_gen, t));
+                if !off_said { off_said = true; eprintln!("artlux-engine: VP world (full look) drawn from tracked camera {} ({}×{}, {})", o.cam, size.width, size.height, if rt_on { "ray-traced lighting" } else { "no ray tracing on this GPU" }); }
+            }
+            _ => {}
+        }
         // R2-3: the time since the last present — a photo frame's length, steering its paths a pixel.
         let present_gap = last_present.elapsed();
         last_key = key; last_parts = key_parts; last_present = std::time::Instant::now();
@@ -6942,7 +7078,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
         }
         photo_was = photo;
         crate::prof::add("frame", frame_at.elapsed());
-        crate::prof::report("view3d");
+        crate::prof::report(stats_name);
     }
 }
 

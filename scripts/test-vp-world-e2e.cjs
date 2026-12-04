@@ -6,7 +6,11 @@
 //   a pixel fixture samples the middle of the Virtual camera surface; the world is one emissive red box 2 m ahead.
 //   camera looking at it → the LED is red; panned 90° → black.
 //
-//   node scripts/test-vp-world-e2e.cjs [--packaged node_modules/electron/dist/electron.exe]
+// --full (VP3-4): the surface's Look is Full — the app must build `content.world3d` from the DOCUMENT (venueLink.vpWorld3d)
+// with no 3D view mounted (headless never mounts one), and say so in the log; the LED checks hold either way (the engine
+// falls back to the Simple look when it does not draw Full).
+//
+//   node scripts/test-vp-world-e2e.cjs [--full] [--packaged node_modules/electron/dist/electron.exe]
 // Scratch profile; kills only the app it started.
 'use strict';
 const { spawn, execSync } = require('node:child_process');
@@ -20,8 +24,9 @@ const { appArgs, ROOT } = require('./lib/test-app.cjs');
 if (process.platform !== 'win32') { console.log('Windows only (the engine is) — skipped'); process.exit(0); }
 const args = process.argv.slice(2);
 const EXE = args.includes('--packaged') ? path.resolve(args[args.indexOf('--packaged') + 1]) : path.join(ROOT, 'node_modules', 'electron', 'dist', 'electron.exe');
-const ART = 6498;        // Art-Net out, not 6454 (the app's own input socket)
-const FREED = 40151;     // not Mars's 40000
+const FULL = args.includes('--full');
+const ART = +(process.env.VP_E2E_ART_PORT || 6498);      // Art-Net out, not 6454 (the app's own input socket)
+const FREED = +(process.env.VP_E2E_FREED_PORT || 40151);    // not Mars's 40000
 const WORK = fs.mkdtempSync(path.join(os.tmpdir(), 'artlux-vp-world-e2e-'));
 const PROFILE = path.join(WORK, 'profile');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -57,7 +62,7 @@ function project() {
   const file = path.join(WORK, 'vp-world.artlux');
   fs.writeFileSync(file, JSON.stringify({
     version: '1.2', timestamp: '2026-01-01T00:00:00.000Z',
-    surfaces: [{ id: 'sV', name: 'Virtual camera', x: 0, y: 0, width: 1, height: 1, rotation: 0, zIndex: 0, content: { type: 'VP_CAMERA', vpCameraId: 'cam1', opacity: 1 } }],
+    surfaces: [{ id: 'sV', name: 'Virtual camera', x: 0, y: 0, width: 1, height: 1, rotation: 0, zIndex: 0, content: { type: 'VP_CAMERA', vpCameraId: 'cam1', opacity: 1, ...(FULL ? { look: 'full' } : {}) } }],
     fixtures: [{ id: 'f1', name: 'centre LED', surfaceId: 'sV', x: 0.45, y: 0.498, width: 0.1, height: 0.004, rotation: 0, reverse: false, colorData: [],
       startAddress: 1, ledCount: 1, universe: 0, colorOrder: 'RGB', channelsPerPixel: 3 }],
     controllers: [], groups: [], scenes: [], cueBanks: [], globalBrightness: 1,
@@ -87,7 +92,8 @@ function project() {
   const child = spawn(EXE, [...appArgs(EXE), `--user-data-dir=${PROFILE}`, '--headless', '--native-engine', `--project=${project()}`], { env, stdio: ['ignore', log, log] });
   let pose = null, sending = true;
   (async () => { while (sending) { if (pose) fd.send(encode({ camera: 1, roll: 0, x: 0, y: 0, z: 0, zoom: 0, focus: 0, ...pose }), FREED, '127.0.0.1'); await sleep(20); } })();
-  const red = (c) => !!c && c[0] > 150 && c[1] < 40 && c[2] < 40;
+  // Full (VP3-4) LIGHTS the emissive box (tone map, room light, bloom), so its red is dominant rather than pure.
+  const red = FULL ? (c) => !!c && c[0] > 120 && c[0] > 2 * c[1] && c[0] > 2 * c[2] : (c) => !!c && c[0] > 150 && c[1] < 40 && c[2] < 40;
   const black = (c) => !!c && c[0] < 20 && c[1] < 20 && c[2] < 20;
   const until = async (pred, ms) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (pred(led)) return true; await sleep(100); } return pred(led); };
   try {
@@ -98,7 +104,12 @@ function project() {
     pose = { pan: 0, tilt: 0 };
     check(await until(red, 3000), 'and back: red again', `LED ${JSON.stringify(led)}`);
     const L = fs.readFileSync(logf, 'utf8');
-    check(/VP world drawn from tracked camera cam1/.test(L), 'the engine log says it draws the world from cam1');
+    // The engine names the look it draws. Full can only be drawn from `content.world3d`, which headless can only have
+    // from the DOCUMENT path (venueLink.vpWorld3d) — no 3D view is ever mounted here. (The renderer's own `[vp] world3d`
+    // line goes to its devtools console, which headless does not forward to this log.)
+    check(FULL ? /VP world \(full look\) drawn from tracked camera cam1/.test(L) : /VP world drawn from tracked camera cam1/.test(L),
+      FULL ? 'Full look, headless: the engine was sent world3d and draws the full look from cam1' : 'the engine log says it draws the world from cam1',
+      (L.match(/VP world[^\n]*/g) ?? []).join(' | '));
     check(!/the virtual world leaves out/.test(L), 'the app left no world model out');
   } catch (e) {
     check(false, 'the run', e.message);

@@ -300,6 +300,10 @@ export interface SurfaceContent {
   // of the VIRTUAL WORLD (SceneModel.vpWorld models) this surface shows — drawn by the native engine from its own
   // tracker. Not carried across a project import (cameras are not imported; projectImport clears it).
   vpCameraId?: string;
+  // VP3-4: HOW the engine draws that world. 'simple' (absent — VP3-2's look): the world's own materials, unlit, fast on
+  // any GPU (content.world). 'full': the engine's 3D-view renderer — the scene's lights, HDRI, splats, haze — over the
+  // world models only (content.world3d, nativeLink); RTX recommended. The engine falls back to 'simple' without it.
+  look?: 'simple' | 'full';
   // CAMERA — WHICH video input to open. Absent ⇒ the OS default device, which is what a camera surface
   // ALWAYS used before: `getUserMedia({ video: true })` and no way to say otherwise. On a machine with
   // one webcam that is invisible; on a machine that also has a VIRTUAL camera (NDI Webcam Input, OBS,

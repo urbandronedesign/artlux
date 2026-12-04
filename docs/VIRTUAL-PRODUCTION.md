@@ -119,6 +119,18 @@ becomes a window into the world, with real parallax.
    the camera dollies, exactly as if the screen were a hole in the wall. Seen from anywhere else the screen looks
    distorted — it is painted for the lens only.
 
+**Choose the Look.** The Virtual camera surface's content settings have a **Look** choice:
+
+- **Simple** (the default) — the world in its own colours and textures, unlit. Fast on any GPU. Use it to line up the
+  world against the stage, for a world that is already baked (a video, a lit render, a scan with its light in it), or
+  when the machine also has to drive many outputs.
+- **Full** — the 3D view's renderer draws the world from the camera: the scene's light fixtures and their beams in the
+  haze, the HDRI environment, Gaussian splats, reflections — lit as the 3D view's **Rendered** look, whatever the 3D
+  view is showing at the time. It is much heavier: an RTX card is recommended. The world's lights and look are set
+  where you set them for the 3D view (**Rendering**, the fixtures), and only the world models are drawn — the venue is
+  not. It works the same in a headless or broadcast show, with the 3D view never opened. Until a world file, a scan or
+  the HDRI has finished loading, the picture leaves it out (or keeps the studio room) and fills in when it lands.
+
 **A world model is never in the room.** Projectors leave it out: a calibrated output never draws it, it never hides
 the venue from a projector, and nothing is projected onto it. Only Virtual camera surfaces render it.
 
@@ -222,6 +234,18 @@ machine the Mars sends to (with ArtLux closed, since only one program can listen
   so only a world change (or a GLB landing, `venueGen`) re-sends the document, never the tracker. The projector
   window is sent `withoutVpWorld(scene)`, `rendersVenue` ignores world models, and the engine's scene3d models carry
   `vpWorld: true` so its 3D view keeps them out of projector depth. `verify:invariants` holds all of it.
+- **Full look (VP3-4).** `SurfaceContent.look: 'simple' | 'full'` (absent = simple). For `full`, `withVpWorld` adds
+  `content.world3d` beside `world` (kept, the engine's fallback): the **scene3d message itself**, narrowed to the
+  `vpWorld` models, always the Rendered look, no editor overlays (selection, gizmo, handles, lines, grid, quad). It is
+  built **from the document**, never from the 3D canvas — output never depends on a mounted component, and headless
+  never mounts one: `venueLink.vpWorld3d` places each world model as its component does (`load` + `recenterClone` +
+  `applyModelTransform`; a plane's 16/9 × 1 quad; a scan's cache from `prepareSplat`) and writes it through the SAME
+  `engineView` entry writers (`glbEntry` / `planeEntry` / `splatEntry`) and `sceneMessage` that the 3D window's
+  `buildScene` uses, with `sceneBeams` (the scene's half of EngineBeams, also Simulator3D's) and `engineEnvMap`. A
+  file, a scan cache or an HDRI atlas landing bumps `venueGen`. nativeLink's `vpWorld3dFor` keys it on the world
+  models, the scene's look (`vpLook`, kept by identity in `setVpWorld`), fixtures, profiles, `venueGen` and the vp slice
+  — never the tracker. `verify:invariants` holds the single serializer and the no-component rule;
+  `npm run test:vp-world-e2e:full` proves it headless (the engine logs the full look).
 
 - **Outer frustum, feather, overscan (VP3-3).** `TrackedCamera.source = { kind: 'fixed' }` (the `vp` message sends
   `fixed: true`, no port) and `TrackedCamera.overscan` (a fraction; the `vp` message carries it, and

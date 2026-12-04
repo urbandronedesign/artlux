@@ -10,7 +10,9 @@ import { getLivePreview, type SnapSettings } from '../../services/scene3dQuality
 import { isResolvedLight } from '../../services/fixtureKind';
 import { rigMetrics, mountShift } from '../../services/profileRig';
 import { isLight } from '../../services/fixtureKind';
-import { modelScaleXYZ, type SceneModel, type EngineGizmoGesture, type Scene3DBackdrop } from '../../../../shared/protocol';
+import { modelScaleXYZ, SPLAT_LOOK_DEFAULTS, ENV_MAP_DEFAULTS, type Scene3D, type SceneModel, type EngineGizmoGesture, type Scene3DBackdrop } from '../../../../shared/protocol';
+import type { EnvSun } from '../../services/envAtlas';
+import { RENDERED_LIGHT_GAIN } from './RenderedMode';
 import { findScreens } from './modelScreens';
 import { usesProjectedUv, DEFAULT_BIAS_M } from './projectedMapping';
 import { vpEngineProj, vpUnderOf, vpViewProj } from '../../services/vpProjection';
@@ -158,19 +160,48 @@ export function engineContent(root: THREE.Object3D, model: SceneModel, exact = f
   return { src, mesh };
 }
 
-function buildScene(scene: THREE.Scene, fixtures: Fixture[], beams: EngineBeams): string {
+// ── THE MODEL ENTRIES — one writer per kind, shared by the two paths that describe the 3D world to the engine: the
+// CANVAS path (buildScene, reading the editor's own three.js scene for the engine's 3D window) and the DOCUMENT path
+// (venueLink.vpWorld3d, VP3-4: a Full-look Virtual camera's world, built with no canvas so a headless show has it).
+// The key order IS the wire format; the scene3d message is compared byte for byte across this refactor.
+type WorldFlag = { vpWorld?: true };
+/** VP3-2: a VIRTUAL WORLD model is flagged, so the engine keeps it out of projector depth / occlusion and never projects
+ *  venue content onto it. */
+export const worldFlag = (on: boolean): WorldFlag => (on ? { vpWorld: true } : {});
+/** G1-2: a Gaussian-splat capture — its cache (main's prepareSplat), placed by its group's world matrix. */
+export function splatEntry(id: string, cache: string, matrix: THREE.Matrix4, crop: unknown, look: unknown, world: WorldFlag) {
+  return { id, kind: 'splat', path: cache, matrix: matrix.elements.map(r4), ...(crop ? { crop } : {}), ...((look as object | undefined) ?? {}), ...world };
+}
+/** A flat screen: the surface it shows (null: a timeline-layer binding, dark in the engine) and its quad. */
+export function planeEntry(id: string, surfaceId: string | null, w: number, h: number, matrix: THREE.Matrix4, world: WorldFlag) {
+  return { id, kind: 'plane', surfaceId, w, h, matrix: matrix.elements.map(r4), ...world };
+}
+/** A venue file: its recentred root's world matrix and what each of its meshes wears (engineContent). */
+export function glbEntry(id: string, path: string, root: THREE.Object3D, model: SceneModel | undefined, world: WorldFlag) {
+  return { id, kind: 'glb', path, matrix: root.matrixWorld.elements.map(r4), content: model ? engineContent(root, model) : null, ...world };
+}
+/** G4-1: a scan's look as the engine takes it (SplatObject tags its group with this). */
+export function splatLookOf(m: SceneModel) {
+  const lk = m.splat;
+  return { look: lk?.look ?? SPLAT_LOOK_DEFAULTS.look, house: lk?.house ?? SPLAT_LOOK_DEFAULTS.house, exposure: lk?.exposure ?? SPLAT_LOOK_DEFAULTS.exposure, shine: lk?.shine ?? SPLAT_LOOK_DEFAULTS.shine };
+}
+/** G1-3d: a scan's crop as the engine takes it (null: none). */
+export const splatCropOf = (crop: { on?: boolean; min: number[]; max: number[] } | null | undefined) => (crop?.on ? { min: crop.min, max: crop.max } : null);
+
+/** THE scene3d message, from the editor's three.js scene. `keep` narrows the MODELS (and splats / screens) it lists,
+ *  nothing else: absent, every visible model — byte-for-byte what it always was. */
+type ModelKeep = (o: THREE.Object3D) => boolean;
+export function buildScene(scene: THREE.Scene, fixtures: Fixture[], beams: EngineBeams, keep?: ModelKeep): string {
   const models: unknown[] = [];
   scene.updateMatrixWorld();
   scene.traverse((o) => {
     if (!o.userData?.modelId || !o.visible) return;
-    // VP3-2: a VIRTUAL WORLD model is drawn in the 3D view (that is where the world is laid out) but flagged, so the
-    // engine keeps it out of projector depth / occlusion and never projects venue content onto it.
-    const world = o.userData.vpWorld === true ? { vpWorld: true } : {};
+    if (keep && !keep(o)) return;
+    const world = worldFlag(o.userData.vpWorld === true);
     // G1-2: a Gaussian-splat capture (SplatObject) — its cache, placed by the group's world matrix (the engine draws the
     // splats; the editor shows their point preview). Absent until main has made the cache.
     if (typeof o.userData.engineSplat === 'string' && o.userData.engineSplat) {
-      models.push({ id: o.userData.modelId, kind: 'splat', path: o.userData.engineSplat, matrix: o.matrixWorld.elements.map(r4),
-        ...(o.userData.engineSplatCrop ? { crop: o.userData.engineSplatCrop } : {}), ...(o.userData.engineSplatLook ?? {}), ...world });
+      models.push(splatEntry(o.userData.modelId, o.userData.engineSplat, o.matrixWorld, o.userData.engineSplatCrop, o.userData.engineSplatLook, world));
       return;
     }
     const plane = o.userData.enginePlane as { surfaceId: string | null } | undefined;
@@ -178,14 +209,12 @@ function buildScene(scene: THREE.Scene, fixtures: Fixture[], beams: EngineBeams)
       const mesh = o.children.find((c) => (c as THREE.Mesh).isMesh) as THREE.Mesh | undefined;
       if (!mesh) return;
       const g = mesh.geometry as THREE.PlaneGeometry;
-      models.push({ id: o.userData.modelId, kind: 'plane', surfaceId: plane.surfaceId, w: g.parameters?.width ?? 16 / 9, h: g.parameters?.height ?? 1, matrix: mesh.matrixWorld.elements.map(r4), ...world });
+      models.push(planeEntry(o.userData.modelId, plane.surfaceId, g.parameters?.width ?? 16 / 9, g.parameters?.height ?? 1, mesh.matrixWorld, world));
       return;
     }
     o.traverse((c) => {
       if (typeof c.userData?.enginePath === 'string' && c.userData.enginePath) {
-        const m = c.userData.engineModel as SceneModel | undefined;
-        models.push({ id: o.userData.modelId, kind: 'glb', path: c.userData.enginePath, matrix: c.matrixWorld.elements.map(r4),
-          content: m ? engineContent(c, m) : null, ...world });
+        models.push(glbEntry(o.userData.modelId, c.userData.enginePath, c, c.userData.engineModel as SceneModel | undefined, world));
       }
     });
   });
@@ -216,6 +245,12 @@ function buildScene(scene: THREE.Scene, fixtures: Fixture[], beams: EngineBeams)
       }
     }
   });
+  return sceneMessage(models, handles, lines, fixtures, beams);
+}
+
+/** The rest of the scene3d message — LEDs, lights, the look, the editor's overlays — around the models, handles and
+ *  lines either path collected. The document path (venueLink.vpWorld3d) passes no handles or lines. */
+export function sceneMessage(models: unknown[], handles: unknown[], lines: number[], fixtures: Fixture[], beams: EngineBeams): string {
   const leds = fixtures.filter((f) => !isLight(f) && (f.ledCount | 0) > 0).map((f) => ({ id: f.id, pos: Array.from(computeLedPositions(f), r4) }));
   const lights = fixtures.filter((f) => isLight(f)).map((f) => {
     const p = effectivePos(f);
@@ -395,6 +430,53 @@ export interface EngineBeams { profiles: ReadonlyMap<string, FixtureProfile>; ha
   grid: boolean; gridLabels: boolean;
   /** D4d: the editor's 3D view is in the four-view layout (services/view3d `quad`) — the engine window follows it. */
   quad?: boolean }
+
+/** THE SCENE'S half of EngineBeams — what the project says about the look (haze, light gain, glow, the render settings,
+ *  the HDRI), computable with no component mounted: Simulator3D adds the editor's half (selection, gizmo, grid, quad)
+ *  for the engine's window, and VP3-4's Full-look Virtual camera (venueLink.vpWorld3d) uses it as it is. `look`: the
+ *  Rendered look (the camera's always is) or Shaded. `envMap`: engineEnvMap, once its atlas is made. */
+export function sceneBeams(scene3D: Scene3D, profiles: ReadonlyMap<string, FixtureProfile>, look: boolean, envMap: EngineBeams['envMap']): EngineBeams {
+  // venueLit / lightGain (Simulator3D): Rendered always lights the room from the rig, at the authored gain or 1.
+  const venueLit = look || (scene3D.lightIntensity ?? 1) > 0;
+  const lightGain = look ? Math.max(1, scene3D.lightIntensity ?? 1) * RENDERED_LIGHT_GAIN : scene3D.lightIntensity;
+  return {
+    profiles,
+    // The same look Beams is given, so the engine's window draws what the editor does.
+    haze: look ? Math.max(scene3D.hazeDensity ?? 0.35, 0.35) : (scene3D.hazeDensity ?? 0.35),
+    cones: scene3D.beamCones !== false && !look,
+    rendered: !!look,
+    selected: [], grid: false, gridLabels: false,
+    lightGain: venueLit ? lightGain : 0,
+    // The Environment toggle, as <Lighting env> is given it: Shaded's fill is brighter with it on.
+    env: !!scene3D.environment,
+    glow: scene3D.glowStrength ?? 1,
+    projBeams: scene3D.projectorBeams ?? 1,
+    ledLights: scene3D.ledLights ?? 1,
+    upscaling: scene3D.upscaling ?? 'auto',
+    refineStill: !!scene3D.refineStill,
+    render: (scene3D.render ?? {}) as Record<string, number | boolean>,
+    envMap,
+  };
+}
+/** P3/P5: the scene's HDRI as the engine takes it, from its prefiltered atlas and (once made) the lifted suns. null
+ *  until the atlas exists — the engine keeps its studio room meanwhile. */
+export function engineEnvMap(scene3D: Scene3D, atlas: string | null, rest: { file: string; suns: EnvSun[] } | null): EngineBeams['envMap'] {
+  if (!atlas) return null;
+  const e = scene3D.environmentMap;
+  return {
+    atlas,
+    ...(rest && rest.suns.length ? { restAtlas: rest.file, suns: rest.suns } : {}),
+    intensity: e?.intensity ?? ENV_MAP_DEFAULTS.intensity,
+    rotation: ((e?.rotation ?? ENV_MAP_DEFAULTS.rotation) * Math.PI) / 180,
+    backdrop: e?.backdrop ?? ENV_MAP_DEFAULTS.backdrop,
+    blur: e?.blur ?? ENV_MAP_DEFAULTS.blur,
+    groundHeight: e?.groundHeight ?? ENV_MAP_DEFAULTS.groundHeight,
+    groundSize: e?.groundSize ?? ENV_MAP_DEFAULTS.groundSize,
+    groundX: e?.groundX ?? ENV_MAP_DEFAULTS.groundX,
+    groundZ: e?.groundZ ?? ENV_MAP_DEFAULTS.groundZ,
+    lightingDistance: e?.lightingDistance ?? ENV_MAP_DEFAULTS.lightingDistance,
+  };
+}
 
 /** Mounted inside the Canvas while the engine's 3D view is open: keeps the engine's scene current. */
 export const EngineViewLink: React.FC<{ fixtures: Fixture[]; beams: EngineBeams }> = ({ fixtures, beams }) => {

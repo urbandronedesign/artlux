@@ -51,7 +51,7 @@ import { BackdropGizmo } from './BackdropGizmo';
 import { useBackdropGizmo } from '../../services/backdropGizmo';
 import { envAtlasFile, envRestAtlas, type EnvSun } from '../../services/envAtlas';
 import { MeasureTool } from './MeasureTool';
-import { EngineViewLink, EngineCameraBridge, currentEditorCamera, applyEngineGizmo, applyEngineModelGizmo } from './engineView';
+import { EngineViewLink, sceneBeams, engineEnvMap, type EngineBeams, EngineCameraBridge, currentEditorCamera, applyEngineGizmo, applyEngineModelGizmo } from './engineView';
 import { getOsnap, setOsnap, subscribeOsnap, toggleOsnapKind, OSNAP_KINDS, OSNAP_LABEL, OSNAP_HINT } from '../../services/snap3d';
 import { MultiView, multiViewEvents } from './MultiView';
 import { htmlPosition } from './htmlPosition';
@@ -724,6 +724,23 @@ const Simulator3D: React.FC<Props> = ({
   const venueLit = renderedLook || (scene3D.lightIntensity ?? 1) > 0;
   const lightGain = renderedLook ? Math.max(1, scene3D.lightIntensity ?? 1) * RENDERED_LIGHT_GAIN : scene3D.lightIntensity;
 
+  // THE ENGINE'S LOOK for its 3D window: the scene's half (engineView.sceneBeams — shared with VP3-4's Full-look Virtual
+  // camera, which builds it with no component mounted) in the editor's look, plus the editor's half.
+  const engineBeams = (look: boolean): EngineBeams => ({
+    ...sceneBeams(scene3D, fixtureProfiles, look,
+      engineEnvMap(scene3D, envPath && envAtlas?.path === envPath ? envAtlas.file : null, envRest?.path === envPath ? envRest : null)),
+    quad,
+    selected: selectedFixtureIds,
+    grid: scene3D.gridVisible !== false,
+    gridLabels: scene3D.gridLabels !== false,
+    gizmo: { fixtures: gizmoFixtures, mode, space: gizmoSpace, activeId: selectedFixtureId, snap },
+    selectedModel: selectedModelId ?? null,
+    // G1-3c: no model handles in the engine's window while a scan tool asks for points — as in this view
+    // (SplatObject / ModelObject hide theirs): a click on them would grab the gizmo instead of picking.
+    model: selectedModelId && !picking ? (scene3D.models ?? []).find((m) => m.id === selectedModelId) ?? null : null,
+    modelMode: transformMode,
+  });
+
   return (
     <div
       className="flex flex-col w-full h-full bg-surface-0"
@@ -1105,45 +1122,7 @@ const Simulator3D: React.FC<Props> = ({
           mouseButtons={mode === 'select' ? (ortho ? SELECT_MOUSE_FLAT : SELECT_MOUSE) : TOOL_MOUSE} />
         <GizmoOrbitGuard />
         <EngineCameraBridge />
-        {engineView && <EngineViewLink fixtures={fixtures} beams={{
-          profiles: fixtureProfiles,
-          // The same look Beams is given above, so the engine's window draws what the editor does.
-          haze: renderedLook ? Math.max(scene3D.hazeDensity ?? 0.35, 0.35) : (scene3D.hazeDensity ?? 0.35),
-          cones: scene3D.beamCones !== false && !renderedLook,
-          rendered: !!renderedLook,
-          quad,
-          selected: selectedFixtureIds,
-          grid: scene3D.gridVisible !== false,
-          gridLabels: scene3D.gridLabels !== false,
-          gizmo: { fixtures: gizmoFixtures, mode, space: gizmoSpace, activeId: selectedFixtureId, snap },
-          selectedModel: selectedModelId ?? null,
-          // G1-3c: no model handles in the engine's window while a scan tool asks for points — as in this view
-          // (SplatObject / ModelObject hide theirs): a click on them would grab the gizmo instead of picking.
-          model: selectedModelId && !picking ? (scene3D.models ?? []).find((m) => m.id === selectedModelId) ?? null : null,
-          modelMode: transformMode,
-          lightGain: venueLit ? lightGain : 0,
-          // The Environment toggle, as <Lighting env> is given it: Shaded's fill is brighter with it on.
-          env: !!scene3D.environment,
-          glow: scene3D.glowStrength ?? 1,
-          projBeams: scene3D.projectorBeams ?? 1,
-          ledLights: scene3D.ledLights ?? 1,
-          upscaling: scene3D.upscaling ?? 'auto',
-          refineStill: !!scene3D.refineStill,
-          render: (scene3D.render ?? {}) as Record<string, number | boolean>,
-          envMap: envPath && envAtlas?.path === envPath ? {
-            atlas: envAtlas.file,
-            ...(envRest?.path === envPath && envRest.suns.length ? { restAtlas: envRest.file, suns: envRest.suns } : {}),
-            intensity: scene3D.environmentMap?.intensity ?? ENV_MAP_DEFAULTS.intensity,
-            rotation: ((scene3D.environmentMap?.rotation ?? ENV_MAP_DEFAULTS.rotation) * Math.PI) / 180,
-            backdrop: scene3D.environmentMap?.backdrop ?? ENV_MAP_DEFAULTS.backdrop,
-            blur: scene3D.environmentMap?.blur ?? ENV_MAP_DEFAULTS.blur,
-            groundHeight: scene3D.environmentMap?.groundHeight ?? ENV_MAP_DEFAULTS.groundHeight,
-            groundSize: scene3D.environmentMap?.groundSize ?? ENV_MAP_DEFAULTS.groundSize,
-            groundX: scene3D.environmentMap?.groundX ?? ENV_MAP_DEFAULTS.groundX,
-            groundZ: scene3D.environmentMap?.groundZ ?? ENV_MAP_DEFAULTS.groundZ,
-            lightingDistance: scene3D.environmentMap?.lightingDistance ?? ENV_MAP_DEFAULTS.lightingDistance,
-          } : null,
-        }} />}
+        {engineView && <EngineViewLink fixtures={fixtures} beams={engineBeams(renderedLook)} />}
         {/* Press-and-drag the selection itself, with object snaps — after the guard, whose window
             listener must decide "gizmo handle?" first. Not while picking calibration anchors or looking
             through a projector. */}
