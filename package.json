@@ -29,7 +29,8 @@
     "assets:mediapipe": "node scripts/fetch-mediapipe-assets.cjs",
     "fetch:redist": "node scripts/fetch-redist.cjs",
     "fetch:opencv": "node scripts/fetch-opencv-dll.cjs",
-    "prepack:assets": "npm run fetch:redist && npm run fetch:opencv && npm run assets:mediapipe",
+    "fetch:dxc": "node scripts/fetch-dxc.cjs",
+    "prepack:assets": "npm run fetch:redist && npm run fetch:opencv && npm run fetch:dxc && npm run assets:mediapipe",
     "build:engine": "node scripts/build-engine.cjs",
     "build:native": "cargo build --release --manifest-path native/output-engine/Cargo.toml && cargo build --release --manifest-path native/spout-receiver/Cargo.toml && cargo build --release --manifest-path native/hap/Cargo.toml && node scripts/copy-native.cjs && node scripts/build-audio.cjs --optional",
     "build:audio": "node scripts/build-audio.cjs",
@@ -261,6 +262,18 @@
         {
           "from": "engine/target/release/dxil.dll",
           "to": "engine/dxil.dll"
+        },
+        {
+          "from": "build/dxc/LICENSE-MS.txt",
+          "to": "engine/DXC-LICENSE-MS.txt"
+        },
+        {
+          "from": "build/dxc/LICENSE-LLVM.txt",
+          "to": "engine/DXC-LICENSE-LLVM.txt"
+        },
+        {
+          "from": "build/dxc/LICENSE-MIT.txt",
+          "to": "engine/DXC-LICENSE-MIT.txt"
         },
         {
           "from": "native/audio-engine/artlux_audio.dll",

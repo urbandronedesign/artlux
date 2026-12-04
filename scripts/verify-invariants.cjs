@@ -12410,6 +12410,13 @@ check(
     const pa = raw('scripts/package-app.cjs');
     if (!/run\('node scripts\/build-engine\.cjs', CHANNEL === 'dev' \? \{\} : \{ ARTLUX_ENGINE_DLSS: '0' \}\)/.test(pa)) bad.push('package-app: a stable package must build its engine WITHOUT DLSS');
     if (!/includes\('NVSDK_NGX'\)/.test(pa) || !/\/\^nvngx\/i\.test\(f\)/.test(pa)) bad.push('package-app no longer checks the stable PACKAGE for DLSS (an nvngx DLL, an engine linking NGX)');
+    // DXC from Microsoft's redistributable release (2026-12-04), never a build machine's SDK copy: fetched (pinned +
+    // hashed) before CI builds the engine, before a local stable build, and the stable PACKAGE refused without it.
+    const fd = raw('scripts/fetch-dxc.cjs');
+    if (!/const ZIP_SHA256 = '[0-9a-f]{64}'/.test(fd) || !/'dxil\.dll': '[0-9a-f]{64}'/.test(fd) || !/'dxcompiler\.dll': '[0-9a-f]{64}'/.test(fd)) bad.push('fetch-dxc.cjs no longer pins the release by SHA-256');
+    if (!/- name: Fetch DXC \(Windows\)\n\s+if: runner\.os == 'Windows'\n\s+run: npm run fetch:dxc\n[\s\S]*?- name: Build the native render engine \(Windows\)[\s\S]*?- name: Verify packaged resources/.test(ci)) bad.push('build.yml: DXC must be fetched before the engine build and the resource check');
+    if (!/run\('node scripts\/fetch-dxc\.cjs'\);[^\n]*\n\s*run\('node scripts\/build-engine\.cjs'/.test(pa) || !/is not DXC's official redistributable release/.test(pa)) bad.push('package-app: a stable package must fetch the official DXC before building the engine, and refuse other DXC DLLs');
+    if (!/official\.isPinned\(official\.DST\)\) dir = official\.DST;/.test(raw('scripts/build-engine.cjs'))) bad.push('build-engine no longer prefers the official DXC (build/dxc)');
     const nsis = raw('build/installer.nsh').replace(/\r\n/g, '\n');
     if (!/!if "\$\{PRODUCT_NAME\}" == "ArtLux Dev"[\s\S]*?!define ARTLUX_RULE "ArtLux"\s/.test(nsis)) bad.push('build/installer.nsh: stable rule names no longer compile to "ArtLux"');
     return bad.length ? bad.join('; ') : null;

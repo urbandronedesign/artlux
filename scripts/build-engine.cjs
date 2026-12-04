@@ -31,8 +31,13 @@ if (r.status !== 0) process.exit(r.status ?? 1);
 // none found → the engine compiles with FXC and draws without rays, as before. ARTLUX_ENGINE_DXC_DIR overrides.
 if (process.platform === 'win32') {
   const out = path.join(ROOT, 'engine', 'target', 'release');
+  // Microsoft's REDISTRIBUTABLE release first (`npm run fetch:dxc` → build/dxc, pinned + hash-checked — what CI and every
+  // stable package use; package-app refuses a stable package without it). The SDK copy is a dev-machine fallback only.
   let dir = process.env.ARTLUX_ENGINE_DXC_DIR || null;
+  const official = require('./fetch-dxc.cjs');
+  if (!dir && official.isPinned(official.DST)) dir = official.DST;
   if (!dir) {
+    console.warn(`[build-engine] build/dxc has no official DXC ${official.VERSION} (npm run fetch:dxc) — falling back to the Windows SDK's copy; a STABLE package refuses it`);
     const kits = 'C:/Program Files (x86)/Windows Kits/10/bin';
     const vers = fs.existsSync(kits) ? fs.readdirSync(kits).filter((v) => /^10\./.test(v) && fs.existsSync(path.join(kits, v, 'x64', 'dxcompiler.dll'))).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })) : [];
     if (vers.length) dir = path.join(kits, vers[vers.length - 1], 'x64');

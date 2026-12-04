@@ -52,6 +52,7 @@ native/syphon-receiver/Syphon.framework/
 # (electron-builder would otherwise skip a missing extraResources path SILENTLY and ship an installer
 # that cannot install the NDI Runtime — exactly how NDI ended up dead on a fresh machine).
 build/ndi/
+build/dxc/
 build/vcredist/
 
 # MediaPipe offline assets (WASM runtime + BlazePose .task models) — large binaries fetched with

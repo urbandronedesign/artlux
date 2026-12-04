@@ -132,6 +132,13 @@ jobs:
       # THE NATIVE RENDER ENGINE (plans/native-engine.md, E1a) — a separate binary, not the output-engine
       # addon above. Windows first (§9c): it is declared only in build.win.extraResources, so the
       # resource check below fails a Windows package that lacks it, and macOS / Linux do not ship it yet.
+      # The engine's DirectX Shader Compiler, from Microsoft's REDISTRIBUTABLE release (pinned + hash-checked), not the
+      # runner's Windows SDK — scripts/fetch-dxc.cjs. Before the engine build (which copies it) and before the resource
+      # check (its licence texts ship in resources/engine/); package-app refuses a stable package without it.
+      - name: Fetch DXC (Windows)
+        if: runner.os == 'Windows'
+        run: npm run fetch:dxc
+
       # NEVER with DLSS, on either line: a stable release is public and DLSS may not be distributed until NVIDIA
       # agrees (owner 2026-12-04); a dev run is a build check. CI has no NGX SDK anyway — this says it on purpose,
       # and scripts/package-app.cjs refuses a stable package whose engine links NGX.

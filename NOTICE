@@ -233,12 +233,17 @@ the two kinds of use, because they carry very different obligations:
                                     https://github.com/microsoft/DirectXShaderCompiler
     Unmodified Microsoft binaries placed beside the native render engine
     (`resources/engine/`), which loads them to compile its DirectX 12 shaders (hardware
-    ray queries need DXC). `scripts/build-engine.cjs` copies them from the build
-    machine's Windows SDK (`bin/<version>/x64`), the same build Microsoft publishes as
-    DXC release v1.8.2502. DXC is redistributable: `dxcompiler.dll` under the
-    University of Illinois/NCSA Open Source Licence (LLVM) with Microsoft's MIT-licensed
-    additions, `dxil.dll` under Microsoft's DXIL redistribution licence shipped with
-    each DXC release. Absent, the engine falls back to FXC and draws without rays.
+    ray queries need DXC). They come from Microsoft's "DirectX Shader Compiler
+    Redistributable Package", release v1.8.2502 (`dxc_2025_02_20.zip`), fetched by
+    `npm run fetch:dxc` and checked against pinned SHA-256 hashes; a stable package
+    whose DLLs differ is refused. Their licence texts ship beside them
+    (`resources/engine/DXC-LICENSE-*.txt`): `dxcompiler.dll` under the University of
+    Illinois/NCSA Open Source Licence (LLVM) and MIT; `dxil.dll` under the Microsoft
+    Software License Terms for the DirectX Shader Compiler, which permit distributing it
+    inside an application on conditions we accept by shipping it — our terms must
+    protect it and Microsoft at least as much as Microsoft's, and we indemnify Microsoft
+    against claims arising from our distribution (LICENSE-MS, "Distribution
+    Requirements"). Absent, the engine falls back to FXC and draws without rays.
 
 --------------------------------------------------------------------------------------
 4. THE APPLICATION ITSELF

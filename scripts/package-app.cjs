@@ -54,6 +54,7 @@ const DROP = {
     // The native render engine: the Calibrator makes calibrations and outputs no show — and engineHost would start
     // the engine in it on Windows if it shipped (it no longer does: decide() is Show only).
     'engine/target/release/artlux-engine.exe', 'engine/target/release/dxcompiler.dll', 'engine/target/release/dxil.dll',
+    'build/dxc/LICENSE-MS.txt', 'build/dxc/LICENSE-LLVM.txt', 'build/dxc/LICENSE-MIT.txt',
     'native/audio-engine/artlux_audio.dll',
     'native/audio-engine/audio_engine.node', 'resources/fixture-library', 'scripts/lidar-emitter.cjs',
     'native/spout-receiver/spout-receiver.node', 'native/ndi/ndi.node', 'build/ndi/NDI-Runtime.exe',
@@ -165,6 +166,7 @@ if (process.platform === 'win32' && !CI && !flags.includes('--no-engine') && app
   // engine WITHOUT NDI / DLSS — say so before it happens, not after a show is lit with SMAA.
   if (CHANNEL === 'dev' && !process.env.NGX_SDK_DIR) console.warn('[package] NGX_SDK_DIR is not set — the engine is rebuilt WITHOUT DLSS (set it, or --no-engine to keep the built one)');
   if (!process.env.NDI_SDK_DIR && process.env.ARTLUX_ENGINE_NDI !== '1') console.warn('[package] NDI_SDK_DIR is not set — the engine is rebuilt WITHOUT NDI');
+  run('node scripts/fetch-dxc.cjs');   // the engine's DXC from Microsoft's redistributable release (pinned) — before the build copies it
   run('node scripts/build-engine.cjs', CHANNEL === 'dev' ? {} : { ARTLUX_ENGINE_DLSS: '0' });
 }
 run('npx electron-vite build', { ARTLUX_APP: app, ARTLUX_CHANNEL: CHANNEL });
@@ -191,6 +193,14 @@ if (CHANNEL === 'stable') {
     for (const f of fs.readdirSync(dir)) if (/^nvngx/i.test(f)) problems.push(`${path.relative(ROOT, dir)}\\${f} — NVIDIA's DLSS runtime in a stable package`);
     const exe = path.join(dir, 'artlux-engine.exe');
     if (fs.existsSync(exe) && fs.readFileSync(exe).includes('NVSDK_NGX')) problems.push(`${path.relative(ROOT, exe)} links NVIDIA's NGX (built with the dlss feature)`);
+    // DXC must be Microsoft's redistributable release, byte for byte (scripts/fetch-dxc.cjs), not a build machine's SDK copy.
+    const { DLL_SHA256 } = require('./fetch-dxc.cjs');
+    const crypto = require('node:crypto');
+    for (const [f, h] of Object.entries(DLL_SHA256)) {
+      const p = path.join(dir, f);
+      if (!fs.existsSync(p)) problems.push(`${path.relative(ROOT, p)} missing`);
+      else if (crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex') !== h) problems.push(`${path.relative(ROOT, p)} is not DXC's official redistributable release (npm run fetch:dxc, then rebuild the engine)`);
+    }
   }
   if (problems.length) { console.error(`[package] REFUSED — ${problems.join('; ')}`); process.exit(1); }
   console.log(`[package] ${app}: no DLSS in the stable package${app === 'calibrator' ? ', and no engine' : ''} ✓`);
