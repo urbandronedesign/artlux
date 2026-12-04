@@ -425,10 +425,41 @@ struct Cam {
     /// prediction — kept 2 s like the ring. Auto-delay correlates the tracker's own motion, not a smoothed copy of it
     /// (a one-euro filter's lag would be measured as part of the delay, and then corrected twice).
     raw: VecDeque<(f64, Quat)>,
+    /// The pose last HANDED TO A RENDER (`steady`) — returned again, bit for bit, while the camera has not really moved.
+    held: Option<Pose>,
+}
+
+/// STILL-CAMERA HYSTERESIS (`Cam::steady`). Every render that follows a tracked camera — the Full look's presenter
+/// (view3d, VP3-4), the Simple look (vpworld, VP3-2), a projection that follows it (view3d / calib3d / outputs,
+/// VP3-1) — redraws when the pose's BITS change. A camera standing still never gives the same bits twice: the
+/// interpolation/extrapolation between samples is not exact in floating point, and a real tracker has sensor noise.
+/// So a still camera redrew every tick (found in VP3-4). The fix lives HERE, once, instead of a tolerance in each
+/// consumer's change key: below these thresholds the held pose is returned unchanged, so every key is stable.
+/// The thresholds are far below one pixel: 0.1 mm of travel, and 2e-5 rad of turn (≈ 0.03 px on a 1280 px, 50° lens).
+/// A slow drift is not lost — it accumulates against the HELD pose until it crosses a threshold, then the new pose is
+/// taken whole (a step of at most these amounts — invisible). Jitter larger than that is real, and is drawn.
+const HOLD_POS_M: f64 = 1e-4;
+const HOLD_ANGLE_RAD: f64 = 2e-5;
+
+/// Whether `b` is within the hold thresholds of `a` (and the lens counts are equal — a focus pull is never held).
+fn holds(a: &Pose, b: &Pose) -> bool {
+    let d2 = (0..3).map(|i| (a.pos[i] - b.pos[i]).powi(2)).sum::<f64>();
+    // The angle between two unit quaternions: 2·acos(|dot|); compared without the acos: |dot| ≥ cos(θ/2).
+    d2 <= HOLD_POS_M * HOLD_POS_M && qdot(a.quat, b.quat).abs() >= (HOLD_ANGLE_RAD * 0.5).cos()
+        && a.zoom == b.zoom && a.focus == b.focus
 }
 
 impl Cam {
-    fn new(cfg: CamCfg) -> Cam { Cam { cfg, ring: VecDeque::new(), last: None, bad: 0, euro: Euro::default(), raw: VecDeque::new() } }
+    fn new(cfg: CamCfg) -> Cam { Cam { cfg, ring: VecDeque::new(), last: None, bad: 0, euro: Euro::default(), raw: VecDeque::new(), held: None } }
+
+    /// `live_pose` through the still-camera hysteresis (HOLD_*): what every RENDER reads. The vpPose report and
+    /// autodelay read the live values — the operator sees the tracker as it is.
+    fn steady(&mut self, now: f64) -> Option<Pose> {
+        let p = self.live_pose(now)?;
+        if let Some(h) = self.held { if holds(&h, &p) { return Some(Pose { age_ms: p.age_ms, user: p.user, ..h }); } }
+        self.held = Some(p);
+        Some(p)
+    }
 
     fn push(&mut self, t: f64, p: Packet) {
         let (mut pos, mut q) = to_artlux(&p, &self.cfg.axes);
@@ -610,8 +641,8 @@ impl Tracker {
     /// The pose of camera `id` sampled NOW (delay / prediction applied) — what the render calls (VP3).
     pub fn pose(&self, id: &str) -> Option<Pose> {
         let now = self.now();
-        let st = self.state.lock().unwrap();
-        st.cams.iter().find(|c| c.cfg.id == id)?.live_pose(now)
+        let mut st = self.state.lock().unwrap();
+        st.cams.iter_mut().find(|c| c.cfg.id == id)?.steady(now)
     }
 
     /// VP3-1: camera `id`'s view-projection (GL clip, column-major — `proj.view`'s convention) and eye, sampled NOW.
@@ -619,9 +650,10 @@ impl Tracker {
     /// freezes at its last pose (`Cam::sample` clamps the extrapolation), it never snaps the projection away.
     pub fn view_proj_gl(&self, id: &str) -> Option<([f32; 16], [f32; 3])> {
         let now = self.now();
-        let st = self.state.lock().unwrap();
-        let c = st.cams.iter().find(|c| c.cfg.id == id)?;
-        Some(view_proj_of(&c.live_pose(now)?, &c.cfg.lens))
+        let mut st = self.state.lock().unwrap();
+        let c = st.cams.iter_mut().find(|c| c.cfg.id == id)?;
+        let p = c.steady(now)?;
+        Some(view_proj_of(&p, &c.cfg.lens))
     }
 
     /// VP3-2: camera `id`'s view and projection apart (f64, GL clip, column-major) and its eye, sampled NOW — what a
@@ -631,9 +663,9 @@ impl Tracker {
     /// tracker boots. None only for a camera the `vp` message does not name (the caller then looks from the origin).
     pub fn view_and_proj(&self, id: &str) -> Option<([f64; 16], [f64; 16], [f64; 3])> {
         let now = self.now();
-        let st = self.state.lock().unwrap();
-        let c = st.cams.iter().find(|c| c.cfg.id == id)?;
-        let pose = c.live_pose(now).unwrap_or_else(|| c.rest_pose());
+        let mut st = self.state.lock().unwrap();
+        let c = st.cams.iter_mut().find(|c| c.cfg.id == id)?;
+        let pose = c.steady(now).unwrap_or_else(|| c.rest_pose());
         Some(view_and_proj_of(&pose, &c.cfg.lens))
     }
 
@@ -889,6 +921,37 @@ mod tests {
         }
         assert!(!CamCfg::parse(&serde_json::json!({"id":"c","port":40000})).unwrap().fixed);
         assert!(CamCfg::parse(&serde_json::json!({"id":"c","port":70000})).is_err());
+    }
+
+    /// The still-camera hysteresis: a camera that does not really move hands every render the SAME bits (so no change
+    /// key moves and nothing redraws), a real move goes through at once, and a slow drift is followed, not lost.
+    #[test]
+    fn a_still_camera_holds_its_pose_bit_for_bit() {
+        let mut cam = Cam::new(cfg());
+        cam.push(0.00, pk(10., 5., 0., 1000., 2000., 1500.));
+        cam.push(0.02, pk(10., 5., 0., 1000., 2000., 1500.));
+        let a = cam.steady(0.03).unwrap();
+        // Sensor noise far under the thresholds (0.02 mm, 0.0003°), and extrapolation at another instant: held exactly.
+        cam.push(0.04, pk(10.0003, 5., 0., 1000.02, 2000., 1500.));
+        let b = cam.steady(0.047).unwrap();
+        assert_eq!((a.pos, a.quat), (b.pos, b.quat), "a still camera must give the same bits");
+        // A real move (1 mm): taken whole, at once.
+        cam.push(0.06, pk(10., 5., 0., 1001., 2000., 1500.));
+        cam.push(0.08, pk(10., 5., 0., 1001., 2000., 1500.));
+        let c = cam.steady(0.08).unwrap();
+        assert!((c.pos[0] - a.pos[0] - 0.001).abs() < 1e-9, "{:?} vs {:?}", c.pos, a.pos);
+        // A slow drift of 0.03 mm a step: held for a few steps, then followed — never more than a threshold behind.
+        let mut t = 0.1; let mut x = 1001.;
+        for _ in 0..20 {
+            x += 0.03; t += 0.02;
+            cam.push(t, pk(10., 5., 0., x, 2000., 1500.)); cam.push(t + 0.001, pk(10., 5., 0., x, 2000., 1500.));
+            let p = cam.steady(t + 0.001).unwrap();
+            assert!((x * 0.001 - p.pos[0]).abs() <= HOLD_POS_M + 1e-9, "drift lost: {} vs {}", p.pos[0], x * 0.001);
+        }
+        // A turn over the angle threshold (0.01° ≫ 2e-5 rad) is taken.
+        cam.push(t + 0.02, pk(10.01, 5., 0., x, 2000., 1500.)); cam.push(t + 0.021, pk(10.01, 5., 0., x, 2000., 1500.));
+        let d = cam.steady(t + 0.021).unwrap();
+        assert!(qdot(d.quat, a.quat).abs() < (HOLD_ANGLE_RAD * 0.5).cos());
     }
 
     #[test]

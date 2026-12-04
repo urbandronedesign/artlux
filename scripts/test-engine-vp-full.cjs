@@ -89,7 +89,9 @@ const doc = (rev, dim) => ({ rev, fixtures: [pixel, light(dim)], surfaces: [surf
     led = [m[18], m[19], m[20], m[21]]; packets++;   // RGBW: a white the LED sampler sees goes to W (raw[3])
   });
   await new Promise((r) => sock.bind(PORT, '127.0.0.1', r));
-  const eng = spawn(ENGINE, ['--serve'], { cwd: WORK, stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, ARTLUX_ENGINE_STATS: '1', ARTLUX_NVWARP_PRETEND: '1', ARTLUX_ENGINE_HOLD: path.join(WORK, 'hold') } });
+  const eng = spawn(ENGINE, ['--serve'], { cwd: WORK, stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, ARTLUX_ENGINE_STATS: '1', ARTLUX_NVWARP_PRETEND: '1', ARTLUX_ENGINE_HOLD: path.join(WORK, 'hold'),
+    // Every published frame logged (and saved) — how 3b counts redraws.
+    ARTLUX_VPFULL_DEBUG: (fs.mkdirSync(path.join(WORK, 'frames'), { recursive: true }), path.join(WORK, 'frames')) } });
   const lines = []; let buf = '', err = '';
   eng.stdout.on('data', (d) => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { try { lines.push(JSON.parse(buf.slice(0, i))); } catch { /* not ours */ } buf = buf.slice(i + 1); } });
   eng.stderr.on('data', (d) => { err += d; });
@@ -130,6 +132,23 @@ const doc = (rev, dim) => ({ rev, fixtures: [pixel, light(dim)], surfaces: [surf
     ok(await until(black, 2000), `3. FreeD panned 90° — looking away: LED ${JSON.stringify(led)} black`);
     ok(/VP world \(full look\) drawn from tracked camera cam1/.test(err), 'the engine says it draws the full look from cam1');
     ok(!/VP world drawn from tracked camera/.test(err), 'the simple look (vpworld.rs) was not used for it');
+    // 3b. A STILL camera that keeps STREAMING (a tripod: FreeD goes on, with sensor noise far under a pixel) is not
+    //     redrawn — trackin's still-camera hysteresis hands every render the same bits (found in VP3-4: it redrew
+    //     every tick). Counted from the presenter's own "vpfull frame N" lines over 3 s; a real move then redraws.
+    const frames = (from) => (err.slice(from).match(/vpfull frame \d+:/g) || []).length;
+    let k = 0;
+    freedPose = { pan: 90 };
+    await sleep(800);                       // let the last move settle
+    const still0 = err.length;
+    const tS = Date.now();
+    while (Date.now() - tS < 3000) { k++; freedPose = { pan: 90 + (k % 2 ? 0.0002 : -0.0002), x: k % 2 ? 0.01 : -0.01 }; await sleep(20); }
+    const stillN = frames(still0);
+    ok(stillN <= 1, `3b. a still camera streaming FreeD (with 0.01 mm / 0.0002° noise) is not redrawn: ${stillN} frames in 3 s`);
+    const move0 = err.length;
+    const tM = Date.now();
+    while (Date.now() - tM < 1000) { freedPose = { pan: 90 + 10 * (Date.now() - tM) / 1000 }; await sleep(20); }
+    const moveN = frames(move0);
+    ok(moveN >= 10, `    and a camera that moves is redrawn: ${moveN} frames in 1 s`);
     // 4. the cost while the camera MOVES (every tick redraws): an 11 s pan sweep over the box, read from the 5 s stats windows.
     const t0 = Date.now();
     const mark = err.length;
