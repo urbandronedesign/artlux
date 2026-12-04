@@ -10305,7 +10305,7 @@ check(
     const S = read('engine/artlux-engine/src/splatio.rs');
     if (!/pub const PLY_TO_ARTLUX: \[f32; 4\] = \[0\.0, 0\.0, 0\.0, 1\.0\];/.test(S)) problems.push('PLY space is no longer turned 180° about Z');
     if (!/pub const LCC_TO_ARTLUX: \[f32; 4\] = \[0\.0, 0\.0, std::f32::consts::FRAC_1_SQRT_2, std::f32::consts::FRAC_1_SQRT_2\];/.test(S)) problems.push('LCC is no longer turned Y-up by Euler (90, 0, 180)');
-    if (!/match fmt \{ "gltf" => \{\}, "lcc" \| "lcc2" => s\.transform\(LCC_TO_ARTLUX, 1\.0, \[0\.0; 3\]\), _ => s\.transform\(PLY_TO_ARTLUX, 1\.0, \[0\.0; 3\]\) \}/.test(S)) problems.push('read_any no longer turns each format into ArtLux axes');
+    if (!/match fmt \{ "gltf" \| "tiles" => \{\}, "lcc" \| "lcc2" => s\.transform\(LCC_TO_ARTLUX, 1\.0, \[0\.0; 3\]\), _ => s\.transform\(PLY_TO_ARTLUX, 1\.0, \[0\.0; 3\]\) \}/.test(S)) problems.push('read_any no longer turns each format into ArtLux axes');
     if (!/let m = sh_rotation\(&r\);/.test(S)) problems.push('a splat’s SH no longer turns with it');
     return problems.length ? problems.join('; ') : null;
   },
@@ -10617,6 +10617,37 @@ check(
     if (!/files\.iter\(\)\.chain\(env\.iter\(\)\)/.test(E) || !N.includes('out.push(meta.environment)')) problems.push('the environment is left out on one side');
     if (!O.includes('onSplatReady?.((p) => { if (p === model.path) setRev((r) => r + 1); })') || !O.includes('group, webgpu, rev]')) problems.push('a scan never takes its finest level (SPLAT_READY is not heard)');
     if (!read('src/main/splatFiles.ts').includes("basename(path).toLowerCase() === 'lod-meta.json'")) problems.push('Collect would copy lod-meta.json without its chunk folders');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
+  'a Spark .rad and a 3D Tiles tileset: Spark’s cut and inflate, Cesium’s placing, the same tile walk in engine and main (G9-3)',
+  'G9-3 (plans/engine-g-gaussian-splats.md): read from their sources, not guessed. A .rad’s tree is stored ROOT FIRST, so ' +
+  'chunk 0 alone is a coarse cut (main fetches header + chunk 0 for the first look); a node is drawn where its children ' +
+  'were not all read, and an inner node’s LOD opacity (1..2) is drawn INFLATED as Spark does (d = 4a − 3, scales × ' +
+  'exp((d² − 1)/e)^⅓, alpha 1) — drawn raw it is a faint blur. A tileset is placed as Cesium places it (tile × Y-up→Z-up ' +
+  '× node, into an ENU frame, then Y-up): drop the axis turn and every tile lies on its back. Its tiles are chosen by ' +
+  'the core spec’s REPLACE / ADD — the engine (splattiles.rs) builds what main (splatNet.ts hostedTiles) mirrored, so ' +
+  'the two walks must agree, or the engine reads a tile main never fetched. Collect copies a tileset or a chunked .rad ' +
+  'whole. Engine tests splatrad / splattiles; test:engine-splats rad / radurl / radoff and tiles / tilesurl / tilesoff.',
+  () => {
+    const R = read('engine/artlux-engine/src/splatrad.rs');
+    const T = read('engine/artlux-engine/src/splattiles.rs');
+    const E = read('engine/artlux-engine/src/splatio.rs');
+    const N = read('src/main/splatNet.ts');
+    const F = read('src/main/splatFiles.ts');
+    const problems = [];
+    if (!E.includes('"rad" => "rad"') || !E.includes('crate::splattiles::is_tileset(p) => "tiles"')) problems.push('the engine no longer takes .rad / tileset.json');
+    if (!E.includes('KHR_gaussian_splatting_compression_spz_2')) problems.push('a glTF’s SPZ payload is no longer read (Cesium’s splat tiles are SPZ)');
+    if (!R.includes('else if cs > i && cs + cc <= end { stack.extend((cs..cs + cc).rev()); }') || !R.includes('else { push(i, true); }')) problems.push('the .rad cut no longer draws a node whose children were not read');
+    if (!R.includes('let d = (a * 4.0 - 3.0).min(5.0);') || !R.includes('((d * d - 1.0) / std::f32::consts::E).exp().cbrt()')) problems.push('a .rad inner node is no longer inflated as Spark draws it');
+    if (!R.includes('let want = if level < 0 { 1 } else { chunks.len() };') || !N.includes('const { b } = await range(url, at + c0.offset, c0.bytes);')) problems.push('the .rad coarse look is no longer chunk 0 on both sides');
+    if (!T.includes('let place = |u: &String| (uri_path(dir, u), mul(pre, &mul(&m, &Y2Z)));') || !T.includes('let pre = mul(&Z2Y, &site(root));')) problems.push('a tile is no longer placed as Cesium places it (tile × Y-up→Z-up, ENU, Y-up)');
+    if (!T.includes('if !coarse && !draw.is_empty() && (kids.is_empty() || refine == "ADD")') || !N.includes("if (lv >= 0 && draw.length && (!kids.length || rf === 'ADD')) out.push(...draw);")) problems.push('the engine and main may choose a level’s tiles differently (REPLACE / ADD)');
+    if (!T.includes('if coarse && !draw.is_empty() { out.extend(draw.iter().map(place)); return Ok(()); }') || !N.includes('if (lv < 0 && draw.length) { out.push(...draw); return; }')) problems.push('“coarse” means different tiles in the engine and main');
+    if (!F.includes("if (ext === '.json' && isTileset(path)) return dirname(path);") || !F.includes("if (ext === '.rad' && radIsChunked(path)) return dirname(path);")) problems.push('Collect would copy a tileset / chunked .rad without its tiles / chunks');
+    if (!read('src/renderer/help/entries/scene3d.ts').includes('a Spark .rad and a 3D Tiles tileset')) problems.push('the help no longer says a URL opens .rad / 3D Tiles');
     return problems.length ? problems.join('; ') : null;
   },
 );

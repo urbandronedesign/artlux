@@ -24,7 +24,8 @@
 //!     SH_DEGREE_l_COEF_m);
 //!   · XGRIDS `.lcc` (meta.lcc + index.bin + data.bin [+ shcoef.bin]: 32-byte records over a quadtree of units, its
 //!     finest level read) and `.lcc2` (a JSON tree whose finest nodes name ranges of SOG / SPZ chunk files).
-//!   Spark's `.rad` is G9's (the streaming step).
+//!   G9: PlayCanvas Streamed SOG (`lod-meta.json`, below), Spark's `.rad` (splatrad.rs), 3D Tiles splat tilesets
+//!   (splattiles.rs) — and a glTF's SPZ payload (`KHR_gaussian_splatting_compression_spz_2`, here).
 //!
 //! **The cache** (`.alsplat`): "ALSPLAT1", a u32 JSON length, the JSON (padded to 16), then three sections the JSON
 //! locates: `gpu` — splat.rs's 48-byte GPU form (uploaded as it is); `sh` — the view-dependent colour, u8 a value
@@ -134,16 +135,16 @@ impl Splats {
 fn u16le(b: &[u8], o: usize) -> u16 { u16::from_le_bytes([b[o], b[o + 1]]) }
 fn u32le(b: &[u8], o: usize) -> u32 { u32::from_le_bytes([b[o], b[o + 1], b[o + 2], b[o + 3]]) }
 fn f32le(b: &[u8], o: usize) -> f32 { f32::from_le_bytes([b[o], b[o + 1], b[o + 2], b[o + 3]]) }
-fn need(b: &[u8], n: usize, what: &str) -> Result<(), String> { if b.len() < n { Err(format!("{what}: {} bytes, {n} needed", b.len())) } else { Ok(()) } }
+pub(crate) fn need(b: &[u8], n: usize, what: &str) -> Result<(), String> { if b.len() < n { Err(format!("{what}: {} bytes, {n} needed", b.len())) } else { Ok(()) } }
 fn sigmoid(x: f32) -> f32 { 1.0 / (1.0 + (-x).exp()) }
-fn norm_q(q: [f32; 4]) -> [f32; 4] { let l = q.iter().map(|v| v * v).sum::<f32>().sqrt(); if l < 1e-12 { [1.0, 0.0, 0.0, 0.0] } else { q.map(|v| v / l) } }
-fn half(h: u16) -> f32 {
+pub(crate) fn norm_q(q: [f32; 4]) -> [f32; 4] { let l = q.iter().map(|v| v * v).sum::<f32>().sqrt(); if l < 1e-12 { [1.0, 0.0, 0.0, 0.0] } else { q.map(|v| v / l) } }
+pub(crate) fn half(h: u16) -> f32 {
     let (s, e, m) = ((h >> 15) as u32, ((h >> 10) & 31) as u32, (h & 1023) as u32);
     let v = if e == 0 { (m as f32) * 2f32.powi(-24) } else if e == 31 { if m == 0 { f32::INFINITY } else { f32::NAN } } else { f32::from_bits(((e + 112) << 23) | (m << 13)) };
     if s == 1 { -v } else { v }
 }
 fn gunzip(b: &[u8]) -> Result<Vec<u8>, String> { let mut o = Vec::new(); flate2::read::GzDecoder::new(b).read_to_end(&mut o).map_err(|e| format!("gzip: {e}"))?; Ok(o) }
-fn inflate_raw(b: &[u8]) -> Result<Vec<u8>, String> { let mut o = Vec::new(); flate2::read::DeflateDecoder::new(b).read_to_end(&mut o).map_err(|e| format!("deflate: {e}"))?; Ok(o) }
+pub(crate) fn inflate_raw(b: &[u8]) -> Result<Vec<u8>, String> { let mut o = Vec::new(); flate2::read::DeflateDecoder::new(b).read_to_end(&mut o).map_err(|e| format!("deflate: {e}"))?; Ok(o) }
 fn unzstd(b: &[u8]) -> Result<Vec<u8>, String> {
     let mut d = ruzstd::decoding::StreamingDecoder::new(b).map_err(|e| format!("zstd: {e}"))?;
     let mut o = Vec::new(); d.read_to_end(&mut o).map_err(|e| format!("zstd: {e}"))?; Ok(o)
@@ -486,9 +487,6 @@ pub fn read_gltf(path: &Path, b: &[u8]) -> Result<Splats, String> {
         let bin = if b.len() >= o + 8 && &b[o + 4..o + 8] == b"BIN\0" { let l = u32le(b, o) as usize; need(b, o + 8 + l, "glb bin")?; Some(b[o + 8..o + 8 + l].to_vec()) } else { None };
         (j, bin)
     } else { (serde_json::from_slice(b).map_err(|e| format!("gltf json: {e}"))?, None) };
-    if json["extensionsUsed"].as_array().is_some_and(|a| a.iter().any(|v| v == "KHR_gaussian_splatting_compression_spz")) {
-        return Err("a glTF with SPZ-compressed splats (KHR_gaussian_splatting_compression_spz) — not read yet; export it uncompressed or as .spz".into());
-    }
     let dir = path.parent().unwrap_or(Path::new("."));
     let buffers: Vec<Vec<u8>> = json["buffers"].as_array().cloned().unwrap_or_default().iter().enumerate().map(|(i, bf)| -> Result<Vec<u8>, String> {
         match bf["uri"].as_str() {
@@ -553,6 +551,22 @@ pub fn read_gltf(path: &Path, b: &[u8]) -> Result<Splats, String> {
             let Some(ext) = prim["extensions"].get("KHR_gaussian_splatting") else { continue };
             found = true;
             if prim["mode"].as_u64().unwrap_or(4) != 0 { return Err("a KHR_gaussian_splatting primitive whose mode is not POINTS".into()); }
+            // G9-3: SPZ-compressed — the primitive's KHR_gaussian_splatting names a bufferView holding a whole `.spz`
+            // (`KHR_gaussian_splatting_compression_spz_2`, the draft Cesium reads; its older name too). Its values are
+            // the glTF's own axes, read raw (Cesium decodes it with coordinateSystem UNSPECIFIED); the attributes it
+            // provides are not read from accessors.
+            let spz = ["KHR_gaussian_splatting_compression_spz_2", "KHR_gaussian_splatting_compression_spz"].iter().find_map(|k| ext["extensions"].get(*k));
+            if let Some(z) = spz {
+                let bv = &json["bufferViews"][z["bufferView"].as_u64().ok_or("an SPZ splat primitive without a bufferView")? as usize];
+                let buf = buffers.get(bv["buffer"].as_u64().unwrap_or(0) as usize).ok_or("SPZ bufferView buffer")?;
+                let (o, l) = (bv["byteOffset"].as_u64().unwrap_or(0) as usize, bv["byteLength"].as_u64().unwrap_or(0) as usize);
+                need(buf, o + l, "SPZ bufferView")?;
+                let mut s = read_spz_raw(&buf[o..o + l])?;
+                if ext["colorSpace"].as_str() == Some("lin_rec709_display") { for c in &mut s.color { *c = c.map(lin_to_srgb); } }
+                apply_mat(&mut s, &m);
+                all.append(s)?;
+                continue;
+            }
             let at = &prim["attributes"];
             let get = |k: &str| at[k].as_u64().ok_or(format!("splat primitive has no {k}"));
             let (p, n) = accessor(get("POSITION")?)?;
@@ -576,18 +590,22 @@ pub fn read_gltf(path: &Path, b: &[u8]) -> Result<Splats, String> {
                 s.color.push([0, 1, 2].map(|c| { let v = (0.5 + SH_C0 * dc[i * 3 + c]).clamp(0.0, 1.0); if linear { lin_to_srgb(v) } else { v } }));
                 for cf in &coefs { for c in 0..3 { s.sh.push(cf[i * 3 + c]); } }
             }
-            // The node's matrix as rotation + uniform scale + translation (a splat cannot shear).
-            let cols = [[m[0], m[1], m[2]], [m[4], m[5], m[6]], [m[8], m[9], m[10]]];
-            let k = (cols.iter().map(|c| (c[0] * c[0] + c[1] * c[1] + c[2] * c[2]).sqrt()).product::<f32>()).cbrt();
-            if (k - 1.0).abs() > 1e-6 || m[12] != 0.0 || m[13] != 0.0 || m[14] != 0.0 || cols.iter().enumerate().any(|(i, c)| (0..3).any(|j| (c[j] - if i == j { 1.0 } else { 0.0 }).abs() > 1e-6)) {
-                let rm = cols.map(|c| c.map(|v| v / k.max(1e-12)));
-                s.transform(mat_to_q([[rm[0][0], rm[1][0], rm[2][0]], [rm[0][1], rm[1][1], rm[2][1]], [rm[0][2], rm[1][2], rm[2][2]]]), k, [m[12], m[13], m[14]]);
-            }
+            apply_mat(&mut s, &m);
             all.append(s)?;
         }
     }
     if !found { return Err("no KHR_gaussian_splatting primitive in this glTF (a mesh model goes in as a venue model)".into()); }
     Ok(all)
+}
+/// A column-major 4×4 applied to every splat, as rotation + uniform scale + translation (a splat cannot shear: the
+/// scale is the cube root of the columns' lengths). The identity is skipped.
+pub fn apply_mat(s: &mut Splats, m: &[f32; 16]) {
+    let cols = [[m[0], m[1], m[2]], [m[4], m[5], m[6]], [m[8], m[9], m[10]]];
+    let k = (cols.iter().map(|c| (c[0] * c[0] + c[1] * c[1] + c[2] * c[2]).sqrt()).product::<f32>()).cbrt();
+    if (k - 1.0).abs() > 1e-6 || m[12] != 0.0 || m[13] != 0.0 || m[14] != 0.0 || cols.iter().enumerate().any(|(i, c)| (0..3).any(|j| (c[j] - if i == j { 1.0 } else { 0.0 }).abs() > 1e-6)) {
+        let rm = cols.map(|c| c.map(|v| v / k.max(1e-12)));
+        s.transform(mat_to_q([[rm[0][0], rm[1][0], rm[2][0]], [rm[0][1], rm[1][1], rm[2][1]], [rm[0][2], rm[1][2], rm[2][2]]]), k, [m[12], m[13], m[14]]);
+    }
 }
 fn lin_to_srgb(v: f32) -> f32 { if v <= 0.003_130_8 { v * 12.92 } else { 1.055 * v.powf(1.0 / 2.4) - 0.055 } }
 fn mat_to_q(m: [[f32; 3]; 3]) -> [f32; 4] {
@@ -760,7 +778,9 @@ pub fn sog_files(p: &Path) -> Result<SogFiles, String> {
 // ArtLux reads ONE level into its own cache (its own LOD tree is built from it): the finest for the scan itself, the
 // coarsest for a first look while the finest downloads (main/splatCache.ts — a URL's coarse-first open).
 
-/// `--level N` (or `coarse`) of `--splat-build`: which Streamed SOG level a build reads (default 0, the finest).
+/// `--level N` (or `coarse`) of `--splat-build`: which level a build reads (default 0, the finest) — a Streamed SOG's level;
+/// G9-3: for a `.rad` and a 3D Tiles tileset, 0 the finest and `coarse` the first look (their own meaning: splatrad.rs,
+/// splattiles.rs).
 static LODSOG_LEVEL: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0);
 fn lodsog_level() -> i64 { LODSOG_LEVEL.load(std::sync::atomic::Ordering::Relaxed) }
 
@@ -800,6 +820,9 @@ pub fn format_of(p: &Path) -> Option<&'static str> {
         "ply" => "ply", "splat" => "splat", "spz" => "spz", "sog" => "sog", "glb" | "gltf" => "gltf", "lcc" => "lcc", "lcc2" => "lcc2", "alsplat" => "alsplat",
         "json" if name == "meta.json" => "sog",
         "json" if name == "lod-meta.json" => "lodsog",
+        // G9-3: Spark's `.rad` (its LOD tree's leaves — or a coarse first look), a 3D Tiles tileset of splat tiles.
+        "rad" => "rad",
+        "json" if name.ends_with("tileset.json") || crate::splattiles::is_tileset(p) => "tiles",
         _ => return None,
     })
 }
@@ -807,7 +830,7 @@ pub fn format_of(p: &Path) -> Option<&'static str> {
 /// Any supported splat file, in ArtLux axes.
 pub fn read_any(path: &str) -> Result<(Splats, &'static str), String> {
     let p = Path::new(path);
-    let fmt = format_of(p).ok_or(format!("{path}: not a splat file this version reads (.ply .splat .spz .sog .glb .gltf .lcc .lcc2)"))?;
+    let fmt = format_of(p).ok_or(format!("{path}: not a splat file this version reads (.ply .splat .spz .sog .glb .gltf .lcc .lcc2 .rad, lod-meta.json, tileset.json)"))?;
     let rd = || std::fs::read(p).map_err(|e| format!("{path}: {e}"));
     let mut s = match fmt {
         "ply" => read_ply_raw(&rd()?)?,
@@ -818,10 +841,12 @@ pub fn read_any(path: &str) -> Result<(Splats, &'static str), String> {
         "lcc" => read_lcc_raw(p)?,
         "lcc2" => read_lcc2_raw(p)?,
         "lodsog" => read_lodsog_raw(p, lodsog_level())?,
+        "rad" => crate::splatrad::read_rad_raw(p, lodsog_level())?,
+        "tiles" => crate::splattiles::read_tiles(p, lodsog_level())?,
         _ => return Err(format!("{path}: a cache is read with read_cache")),
     };
     if s.is_empty() { return Err(format!("{path}: no splats")); }
-    match fmt { "gltf" => {}, "lcc" | "lcc2" => s.transform(LCC_TO_ARTLUX, 1.0, [0.0; 3]), _ => s.transform(PLY_TO_ARTLUX, 1.0, [0.0; 3]) }
+    match fmt { "gltf" | "tiles" => {}, "lcc" | "lcc2" => s.transform(LCC_TO_ARTLUX, 1.0, [0.0; 3]), _ => s.transform(PLY_TO_ARTLUX, 1.0, [0.0; 3]) }
     Ok((s, fmt))
 }
 
@@ -915,6 +940,99 @@ pub fn build_cli(args: &[String]) -> std::process::ExitCode {
         Ok(mut m) => { m["ms"] = serde_json::json!(t.elapsed().as_millis() as u64); println!("{m}"); ExitCode::SUCCESS }
         Err(e) => { eprintln!("{e}"); ExitCode::from(1) }
     }
+}
+
+/// SPZ's six arrays (position, alpha, colour, scale, rotation, SH) for `s` as stored — `version` < 3 x y z + derived w,
+/// 3+ smallest-three. The tests' encoder, and G9-3's (a glTF's SPZ payload, `--splat-write-tiles`): not a quality export.
+pub fn spz_arrays(s: &Splats, version: u32) -> Vec<Vec<u8>> {
+    let frac = 12;
+    let dim = sh_dim(s.sh_degree);
+    let mut pos = Vec::new(); let mut alp = Vec::new(); let mut col = Vec::new(); let mut sca = Vec::new(); let mut rot = Vec::new(); let mut sh = Vec::new();
+    let u8c = |v: f32| v.round().clamp(0.0, 255.0) as u8;
+    for i in 0..s.len() {
+        for k in 0..3 { let f = (s.pos[i][k] * (1 << frac) as f32).round() as i32; pos.extend_from_slice(&f.to_le_bytes()[..3]); }
+        alp.push(u8c(s.opacity[i] * 255.0));
+        for k in 0..3 { let x = (s.color[i][k] - 0.5) / SH_C0; col.push(u8c(x * 0.15 * 255.0 + 127.5)); }
+        for k in 0..3 { sca.push(u8c((s.scale[i][k].ln() + 10.0) * 16.0)); }
+        let [w, x, y, z] = s.rot[i];
+        let xyzw = [x, y, z, w];
+        if version < 3 {
+            let sg = if w < 0.0 { -1.0 } else { 1.0 };
+            for k in 0..3 { rot.push(u8c((xyzw[k] * sg + 1.0) * 127.5)); }
+        } else {
+            let largest = (0..4).max_by(|&a, &b| xyzw[a].abs().total_cmp(&xyzw[b].abs())).unwrap();
+            let sg = if xyzw[largest] < 0.0 { -1.0 } else { 1.0 };
+            let mut comp = largest as u32;
+            for j in 0..4 { if j != largest {
+                let v = xyzw[j] * sg;
+                let mag = (511.0 * (v.abs() / std::f32::consts::FRAC_1_SQRT_2) + 0.5) as u32;
+                comp = (comp << 10) | ((v < 0.0) as u32) << 9 | mag.min(511);
+            } }
+            rot.extend_from_slice(&comp.to_le_bytes());
+        }
+        for j in 0..dim { for c in 0..3 { sh.push(u8c(s.sh[i * dim * 3 + j * 3 + c] * 128.0 + 128.0)); } }
+    }
+    vec![pos, alp, col, sca, rot, sh]
+}
+
+/// A whole `.spz` (v3, one gzip stream) for `s`, raw — what `read_spz_raw` reads back.
+pub fn spz_file(s: &Splats) -> Vec<u8> {
+    use std::io::Write;
+    let mut d = Vec::new();
+    for v in [0x5053_474eu32, 3, s.len() as u32] { d.extend_from_slice(&v.to_le_bytes()); }
+    d.extend_from_slice(&[s.sh_degree, 12, 0, 0]);
+    for a in spz_arrays(s, 3) { d.extend_from_slice(&a); }
+    let mut e = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+    e.write_all(&d).unwrap();
+    e.finish().unwrap()
+}
+
+/// A `.glb` of `s` (glTF axes) as one `KHR_gaussian_splatting` POINTS primitive — float accessors, or with `spz` the
+/// whole set as an SPZ payload (`KHR_gaussian_splatting_compression_spz_2`, POSITION's accessor kept for its count and
+/// bounds as the draft asks). G9-3's `--splat-write-tiles` and the tests; not a quality export.
+pub fn glb_of(s: &Splats, spz: bool) -> Vec<u8> {
+    let n = s.len();
+    let dim = sh_dim(s.sh_degree).min(15);
+    let mut bin: Vec<u8> = Vec::new();
+    let mut views: Vec<serde_json::Value> = Vec::new(); let mut accs: Vec<serde_json::Value> = Vec::new();
+    let mut add = |vals: Option<Vec<f32>>, ty: &str, minmax: Option<([f32; 3], [f32; 3])>| -> usize {
+        let mut a = serde_json::json!({ "componentType": 5126, "count": n, "type": ty });
+        if let Some(vals) = vals { let o = bin.len(); for v in &vals { bin.extend_from_slice(&v.to_le_bytes()); } views.push(serde_json::json!({ "buffer": 0, "byteOffset": o, "byteLength": vals.len() * 4 })); a["bufferView"] = serde_json::json!(views.len() - 1); }
+        if let Some((lo, hi)) = minmax { a["min"] = serde_json::json!(lo); a["max"] = serde_json::json!(hi); }
+        accs.push(a); accs.len() - 1
+    };
+    let (mut lo, mut hi) = ([f32::MAX; 3], [f32::MIN; 3]);
+    for p in &s.pos { for k in 0..3 { lo[k] = lo[k].min(p[k]); hi[k] = hi[k].max(p[k]); } }
+    let mut attrs = serde_json::Map::new();
+    let mut ext = serde_json::json!({ "kernel": "ellipse", "colorSpace": "srgb_rec709_display" });
+    let some = |v: Vec<f32>| if spz { None } else { Some(v) };
+    attrs.insert("POSITION".into(), add(some(s.pos.iter().flatten().copied().collect()), "VEC3", Some((lo, hi))).into());
+    attrs.insert("KHR_gaussian_splatting:ROTATION".into(), add(some(s.rot.iter().flat_map(|q| [q[1], q[2], q[3], q[0]]).collect()), "VEC4", None).into());
+    attrs.insert("KHR_gaussian_splatting:SCALE".into(), add(some(s.scale.iter().flatten().copied().collect()), "VEC3", None).into());
+    attrs.insert("KHR_gaussian_splatting:OPACITY".into(), add(some(s.opacity.clone()), "SCALAR", None).into());
+    attrs.insert("KHR_gaussian_splatting:SH_DEGREE_0_COEF_0".into(), add(some(s.color.iter().flat_map(|c| c.map(|v| (v - 0.5) / SH_C0)).collect()), "VEC3", None).into());
+    let mut j = 0;
+    for l in 1..=3u32 { for m in 0..(2 * l + 1) { if j >= dim { break; }
+        attrs.insert(format!("KHR_gaussian_splatting:SH_DEGREE_{l}_COEF_{m}"), add(some((0..n).flat_map(|i| [0, 1, 2].map(|c| s.sh[i * dim * 3 + j * 3 + c])).collect()), "VEC3", None).into());
+        j += 1;
+    } }
+    if spz {
+        let z = spz_file(s);
+        let o = bin.len(); bin.extend_from_slice(&z);
+        views.push(serde_json::json!({ "buffer": 0, "byteOffset": o, "byteLength": z.len() }));
+        ext["extensions"] = serde_json::json!({ "KHR_gaussian_splatting_compression_spz_2": { "bufferView": views.len() - 1 } });
+    }
+    let mut used = vec!["KHR_gaussian_splatting"];
+    if spz { used.push("KHR_gaussian_splatting_compression_spz_2"); }
+    let json = serde_json::json!({ "asset": { "version": "2.0" }, "extensionsUsed": used, "scene": 0, "scenes": [{ "nodes": [0] }], "nodes": [{ "mesh": 0 }],
+        "meshes": [{ "primitives": [{ "mode": 0, "attributes": attrs, "extensions": { "KHR_gaussian_splatting": ext } }] }],
+        "buffers": [{ "byteLength": bin.len() }], "bufferViews": views, "accessors": accs });
+    let mut js = serde_json::to_vec(&json).unwrap(); while js.len() % 4 != 0 { js.push(b' '); }
+    while bin.len() % 4 != 0 { bin.push(0); }
+    let mut g = b"glTF".to_vec(); g.extend_from_slice(&2u32.to_le_bytes()); g.extend_from_slice(&((12 + 8 + js.len() + 8 + bin.len()) as u32).to_le_bytes());
+    g.extend_from_slice(&(js.len() as u32).to_le_bytes()); g.extend_from_slice(b"JSON"); g.extend_from_slice(&js);
+    g.extend_from_slice(&(bin.len() as u32).to_le_bytes()); g.extend_from_slice(&[b'B', b'I', b'N', 0]); g.extend_from_slice(&bin);
+    g
 }
 
 fn webp_lossless(w: u32, h: u32, px: &[u8]) -> Vec<u8> {
@@ -1125,36 +1243,6 @@ mod tests {
         close(&r, &s, 0.006, 2e-5, 0.02, 0.003, 0.003, 0.0);
     }
 
-    fn spz_arrays(s: &Splats, version: u32) -> Vec<Vec<u8>> {
-        let frac = 12;
-        let dim = sh_dim(s.sh_degree);
-        let mut pos = Vec::new(); let mut alp = Vec::new(); let mut col = Vec::new(); let mut sca = Vec::new(); let mut rot = Vec::new(); let mut sh = Vec::new();
-        let u8c = |v: f32| v.round().clamp(0.0, 255.0) as u8;
-        for i in 0..s.len() {
-            for k in 0..3 { let f = (s.pos[i][k] * (1 << frac) as f32).round() as i32; pos.extend_from_slice(&f.to_le_bytes()[..3]); }
-            alp.push(u8c(s.opacity[i] * 255.0));
-            for k in 0..3 { let x = (s.color[i][k] - 0.5) / SH_C0; col.push(u8c(x * 0.15 * 255.0 + 127.5)); }
-            for k in 0..3 { sca.push(u8c((s.scale[i][k].ln() + 10.0) * 16.0)); }
-            let [w, x, y, z] = s.rot[i];
-            let xyzw = [x, y, z, w];
-            if version < 3 {
-                let sg = if w < 0.0 { -1.0 } else { 1.0 };
-                for k in 0..3 { rot.push(u8c((xyzw[k] * sg + 1.0) * 127.5)); }
-            } else {
-                let largest = (0..4).max_by(|&a, &b| xyzw[a].abs().total_cmp(&xyzw[b].abs())).unwrap();
-                let sg = if xyzw[largest] < 0.0 { -1.0 } else { 1.0 };
-                let mut comp = largest as u32;
-                for j in 0..4 { if j != largest {
-                    let v = xyzw[j] * sg;
-                    let mag = (511.0 * (v.abs() / std::f32::consts::FRAC_1_SQRT_2) + 0.5) as u32;
-                    comp = (comp << 10) | ((v < 0.0) as u32) << 9 | mag.min(511);
-                } }
-                rot.extend_from_slice(&comp.to_le_bytes());
-            }
-            for j in 0..dim { for c in 0..3 { sh.push(u8c(s.sh[i * dim * 3 + j * 3 + c] * 128.0 + 128.0)); } }
-        }
-        vec![pos, alp, col, sca, rot, sh]
-    }
     // v2 stores x y z in 8 bits and DERIVES w — coarse where w is near 0 (w 0.098 read back as 0: a 0.995 dot); the FORMAT's
     // loss (why SPZ v3 went to smallest-three, 9 bits), held to 1e-2 here; v3 / v4 to 5e-4.
     fn spz_tol(r: &Splats, s: &Splats, version: u32) { close(r, s, 1.0 / 4096.0 + 1e-6, if version < 3 { 1e-2 } else { 5e-4 }, 0.035, 0.003, 0.005, 1.0 / 128.0 + 1e-6); }

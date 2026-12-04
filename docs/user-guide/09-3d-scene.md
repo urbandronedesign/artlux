@@ -661,8 +661,10 @@ against the venue itself rather than a model of it.
 
 - **Load it with the + in OBJECTS**, like a model. ArtLux reads XGRIDS scans (pick the `meta.lcc`, or the
   `.lcc2`), SuperSplat and PlayCanvas files (`.ply` — plain or compressed —, `.sog`, the `meta.json` of an
-  unzipped SOG, or the `lod-meta.json` of a *Streamed SOG* folder), `.spz`, `.splat`, and a `.glb` / `.gltf` that
-  carries splats. Spark's `.rad` and 3D Tiles are not read yet.
+  unzipped SOG, or the `lod-meta.json` of a *Streamed SOG* folder), `.spz`, `.splat`, a `.glb` / `.gltf` that
+  carries splats (plain or SPZ-compressed), a Spark `.rad`, and a 3D Tiles splat tileset (its `tileset.json` — the
+  kind Cesium serves). A `.rad` or a tileset that already holds coarser versions of the scan is read at its full
+  detail; ArtLux then makes its own coarser versions, as for any scan.
 - **The first load reads the whole scan once** — about a second per million splats — and a notice says how
   many it holds. Opening the project again is immediate. (After some ArtLux updates a scan is read once more, the
   first time it opens: the update changed how ArtLux keeps it ready.)
@@ -756,7 +758,7 @@ against the venue itself rather than a model of it.
   one is lit by your rig there too.
 - **Projector calibration does not use a scan** — calibrate on a venue model as before.
 - **The project carries it.** Collect Assets copies the scan with the show — the whole folder for an XGRIDS
-  scan or an unzipped SOG, which are many files. The prepared copy ArtLux draws from is made on each machine
+  scan, an unzipped SOG, a 3D Tiles tileset or a `.rad` saved as several files, which are many files. The prepared copy ArtLux draws from is made on each machine
   and is not part of the project: the venue PC makes its own the first time it opens the show.
 - **Open a scan from a web address.** A venue scanned once can be put on a web server and opened from any machine,
   without copying it around:
@@ -780,6 +782,13 @@ against the venue itself rather than a model of it.
   replaces it when it has downloaded — a toast is not shown for that; the scan simply sharpens. Unlike a scan saved
   with *Save for streaming*, a Streamed SOG's finest level is downloaded whole before it shows.
   What it fetched is kept on the machine too, so it also opens offline.
+
+  **A Spark `.rad`** and **a 3D Tiles tileset of splats** (paste the address of its `tileset.json`) open the same way,
+  in two steps: a coarse version of the whole venue first — for a `.rad` its first few megabytes, for a tileset the
+  top tile of each branch — then the full detail, which replaces it once it has all downloaded. A tileset placed on
+  the globe (the usual case for one made in Cesium) arrives at the scene's origin, standing up, as it was captured:
+  you place it in the venue like any scan. Its tiles must sit in the tileset's folder or below it on the server.
+  Not read yet: tilesets made of *subtree* files (implicit tiling), and tiles that are not splats.
 - **On macOS and Linux** the 3D view in its own window does not exist; the editor's 3D view draws the scan there
   (up to a million splats, lit by your rig in the Rendered look as described above).
 - **What a scan costs** — measured on an RTX 5090 at 4K (*Upscaling* Auto), a 30-million-splat room filling the

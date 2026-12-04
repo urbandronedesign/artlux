@@ -171,3 +171,161 @@ export async function lodSogFetch(url: string, dir: string, meta: any, level: nu
   await Promise.all(Array.from({ length: 6 }, one));
   for (const w of want) if (w.startsWith('\u0000')) { const m = w.slice(1); const p = await get(join(dir, `${m}.pending`)); if (p) await put(join(dir, m), p); }
 }
+
+// ── G9-3: one shape for a hosted capture read level by level ─────────────────────────────────────────────────────────
+// A Streamed SOG, a Spark `.rad` and a 3D Tiles tileset are all MIRRORED under splat-net/<key(url)>/files, file for file
+// as the server lays them out, so the engine builds from the mirror exactly as from a folder on disk (`--splat-build
+// <entry> --level 0|coarse`) and the scan opens offline with what was fetched. `local(level)` is the entry the engine
+// reads for that level; `fetch(level)` brings what it needs; `layered` says whether a coarse first look exists.
+
+export interface Hosted { kind: 'lodsog' | 'rad' | 'tiles'; text: string; layered: boolean; local(level: number): string; fetch(level: number): Promise<void> }
+
+const pathOf = (url: string) => url.replace(/[?#].*$/, '');
+/** Which hosted reader a URL takes (by its path's name), or null. */
+export function hostedKind(url: string): Hosted['kind'] | null {
+  const p = pathOf(url).toLowerCase();
+  if (p.endsWith('/lod-meta.json')) return 'lodsog';
+  if (p.endsWith('.rad')) return 'rad';
+  if (p.endsWith('.json')) return 'tiles';
+  return null;
+}
+
+/** A whole file to `file` (streamed to disk — a .rad is hundreds of MB), atomically. */
+async function download(url: string, file: string): Promise<void> {
+  const r = await fetch(url);
+  if (!r.ok || !r.body) throw new Error(`${url}: HTTP ${r.status}`);
+  await mkdir(dirname(file), { recursive: true });
+  const { createWriteStream } = await import('node:fs');
+  const { Readable } = await import('node:stream');
+  const { pipeline } = await import('node:stream/promises');
+  await pipeline(Readable.fromWeb(r.body as any), createWriteStream(`${file}.part`));
+  await rename(`${file}.part`, file);
+}
+
+export async function hosted(url: string): Promise<Hosted> {
+  const kind = hostedKind(url);
+  if (kind === 'lodsog') {
+    const m = await lodSogMeta(url);
+    return { kind, text: m.text, layered: (Number(m.meta?.lodLevels) || 1) > 1, local: () => join(m.dir, 'lod-meta.json'), fetch: (lv) => lodSogFetch(url, m.dir, m.meta, lv) };
+  }
+  if (kind === 'rad') return hostedRad(url);
+  if (kind === 'tiles') return hostedTiles(url);
+  throw new Error('not a scan this version opens from a web address (an ArtLux cache, lod-meta.json, .rad or a 3D Tiles tileset.json)');
+}
+
+// A Spark .rad (engine splatrad.rs): 'RAD0' + JSON (padded to 8), then 64K-splat chunks — inside the file at `offset`, or
+// each its own `.radc` beside it (`filename`). Its tree is stored root first, so CHUNK 0 alone is a coarse cut of the
+// whole scene: the first look is the header + chunk 0 (one range request, a few MB), the finest the whole file.
+async function hostedRad(url: string): Promise<Hosted> {
+  const dir = join(netRoot(), key(url), 'files');
+  const name = decodeURIComponent(pathOf(url).split('/').pop() || 'scan.rad');
+  const headFile = join(dir, `${name}.head`);
+  let head: Buffer;
+  try {
+    const a = await range(url, 0, 8);
+    if (a.b.readUInt32LE(0) !== 0x30444152) throw new Error('not a Spark .rad (no RAD0)');
+    const l = a.b.readUInt32LE(4);
+    const js = await range(url, 8, ((l + 7) & ~7));
+    head = Buffer.concat([a.b, js.b]);
+    await put(headFile, head);
+  } catch (e) {
+    const have = await get(headFile);
+    if (!have) throw e;
+    console.warn(`[splats] ${url}: ${(e as Error).message} — opened from what this machine fetched before`);
+    head = have;
+  }
+  const l = head.readUInt32LE(4);
+  const text = head.subarray(8, 8 + l).toString('utf8');
+  const meta = JSON.parse(text);
+  const chunks: Array<{ offset: number; bytes: number; filename?: string }> = Array.isArray(meta?.chunks) ? meta.chunks : [];
+  if (!chunks.length) throw new Error('a .rad without chunks');
+  const chunked = chunks.some((c) => typeof c.filename === 'string');
+  const at = head.length;   // where the chunks start (8 + the padded JSON)
+  const base = pathOf(url).replace(/[^/]*$/, '');
+  return {
+    kind: 'rad', text, layered: !!meta.lodTree && chunks.length > 1,
+    // Chunked: the header file + its .radc files (all of them, or chunk 0's). One file: the whole of it, or for the
+    // coarse look a copy cut after chunk 0 (in its own folder, so the finest's download never meets it).
+    local: (lv) => (chunked || lv >= 0 ? join(dir, name) : join(dir, 'coarse', name)),
+    fetch: async (lv) => {
+      if (chunked) {
+        if (!(await get(join(dir, name)))) await put(join(dir, name), head);
+        const want = lv < 0 ? chunks.slice(0, 1) : chunks;
+        let next = 0;
+        const one = async () => { while (next < want.length) { const c = want[next++]; const f = join(dir, c.filename!); const have = await get(f);
+          if (have && have.length === c.bytes) continue; const r = await fetch(new URL(c.filename!, base).toString()); if (!r.ok) throw new Error(`${c.filename}: HTTP ${r.status}`); await put(f, Buffer.from(await r.arrayBuffer())); } };
+        await Promise.all(Array.from({ length: 6 }, one));
+        return;
+      }
+      if (lv >= 0) { const have = await get(join(dir, name)); if (!have || have.length < at + Number(meta.allChunkBytes || 0)) await download(url, join(dir, name)); return; }
+      const f = join(dir, 'coarse', name);
+      const c0 = chunks[0];
+      const have = await get(f);
+      if (have && have.length === at + c0.offset + c0.bytes) return;
+      const { b } = await range(url, at + c0.offset, c0.bytes);
+      await put(f, Buffer.concat([head, Buffer.alloc(c0.offset), b]));
+    },
+  };
+}
+
+// A 3D Tiles tileset of splat tiles (engine splattiles.rs — the SAME walk: a tile's content counts at the finest when it
+// has no children or its children ADD; the coarse look is the first content down each branch; a `.json` content is an
+// external tileset). Tiles must sit in or below the tileset's folder on the server (the mirror keeps that layout).
+async function hostedTiles(url: string): Promise<Hosted> {
+  const dir = join(netRoot(), key(url), 'files');
+  const base = pathOf(url).replace(/[^/]*$/, '');
+  const name = decodeURIComponent(pathOf(url).split('/').pop() || 'tileset.json');
+  /** A URI of a JSON at `from` (a URL), as a URL and as its mirror path. */
+  const where = (uri: string, from: string) => {
+    const u = new URL(uri, from).toString();
+    if (!pathOf(u).startsWith(base)) throw new Error(`${uri}: a tile outside the tileset's folder (this version mirrors tilesets whose tiles sit beside or below tileset.json)`);
+    return { u, f: join(dir, ...decodeURIComponent(pathOf(u).slice(base.length)).split('/')) };
+  };
+  /** A JSON (the tileset, an external one): from the network, or offline from the mirror. */
+  const json = async (u: string, f: string): Promise<{ text: string; v: any }> => {
+    let text: string;
+    try { const r = await fetch(u); if (!r.ok) throw new Error(`HTTP ${r.status}`); text = await r.text(); await put(f, Buffer.from(text, 'utf8')); }
+    catch (e) { const have = await get(f); if (!have) throw new Error(`${u}: ${(e as Error).message}`); text = have.toString('utf8'); }
+    return { text, v: JSON.parse(text) };
+  };
+  const root = await json(url, join(dir, name));
+  if (!root.v?.root) throw new Error('not a 3D Tiles tileset (no root)');
+  /** The content URLs (+ mirror paths) of one level. */
+  const contents = async (lv: number) => {
+    const out: Array<{ u: string; f: string }> = [];
+    let budget = 200_000;
+    const walk = async (t: any, from: string, refine: string): Promise<void> => {
+      if (--budget < 0) throw new Error('3D Tiles: more than 200 000 tiles');
+      if (t?.implicitTiling) throw new Error('3D Tiles implicit tiling (subtree files) is not read yet');
+      const rf = typeof t?.refine === 'string' ? t.refine.toUpperCase() : refine;
+      const uris: string[] = [];
+      const one = (c: any) => { const s = c?.uri ?? c?.url; if (typeof s === 'string') uris.push(s); };
+      if (t?.content) one(t.content);
+      for (const c of t?.contents ?? []) one(c);
+      const isJson = (s: string) => pathOf(s).toLowerCase().endsWith('.json');
+      const draw = uris.filter((s) => !isJson(s)).map((s) => where(s, from));
+      const kids: Array<{ t: any; from: string }> = (t?.children ?? []).map((c: any) => ({ t: c, from }));
+      for (const s of uris.filter(isJson)) { const w = where(s, from); const e = await json(w.u, w.f); kids.push({ t: e.v?.root, from: w.u }); }
+      if (lv < 0 && draw.length) { out.push(...draw); return; }
+      if (lv >= 0 && draw.length && (!kids.length || rf === 'ADD')) out.push(...draw);
+      for (const k of kids) await walk(k.t, k.from, rf);
+    };
+    await walk(root.v.root, url, 'REPLACE');
+    return out;
+  };
+  const coarse = await contents(-1), finest = await contents(0);
+  const same = coarse.length === finest.length && coarse.every((c, i) => c.u === finest[i].u);
+  return {
+    kind: 'tiles', text: root.text, layered: !same, local: () => join(dir, name),
+    fetch: async (lv) => {
+      const want = lv < 0 ? coarse : finest;
+      let next = 0;
+      const one = async () => { while (next < want.length) { const w = want[next++]; if (await get(w.f)) continue;
+        const r = await fetch(w.u); if (!r.ok) throw new Error(`${w.u}: HTTP ${r.status}`); const b = Buffer.from(await r.arrayBuffer());
+        // A .gltf's external buffers come with it.
+        if (pathOf(w.u).toLowerCase().endsWith('.gltf')) { for (const bf of JSON.parse(b.toString('utf8'))?.buffers ?? []) { if (typeof bf?.uri === 'string' && !bf.uri.startsWith('data:')) { const x = where(bf.uri, w.u); if (!(await get(x.f))) { const rb = await fetch(x.u); if (!rb.ok) throw new Error(`${x.u}: HTTP ${rb.status}`); await put(x.f, Buffer.from(await rb.arrayBuffer())); } } } }
+        await put(w.f, b); } };
+      await Promise.all(Array.from({ length: 6 }, one));
+    },
+  };
+}

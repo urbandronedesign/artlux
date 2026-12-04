@@ -748,6 +748,36 @@ usable feature: a real venue, any size, as captured, with our beams and haze in 
 > downloaded WHOLE before it shows (no per-chunk refinement — ArtLux's own cache, Save for streaming, streams node by
 > node); its intermediate levels are not used. **Next: G9-3** — Spark `.rad` and 3D Tiles splats (read their decoders /
 > Cesium's refine first), or G10 (4D) — the owner's call.
+>
+> ✅ **G9-3 done (2026-12-04) — Spark `.rad` and 3D Tiles splat tilesets, on disk and from a URL, coarse first.** Read
+> from their SOURCES first (2026-12-04): Spark's `rust/spark-lib/src/rad.rs` holds the DECODER too (`RadDecoder`, every
+> `decode_*`; `splat_encode.rs` `decode_quat_oct888` / `decode_scale8`; `splatVertex.glsl` `lodInflate`), and Cesium's
+> `GaussianSplatPrimitive.js` / `GaussianSplat3DTileContent.js` / `GltfSpzLoader.js`. Findings: a `.rad` is 'RAD0' + JSON
+> + 64K chunks 'RADC' of PLANAR raw-deflate properties (oct88r8 interleaved), values as ArtLux's (display rgb, linear
+> scales, xyzw) in its source's frame (PLY space); its tree is ROOT FIRST (`chunk_tree`), so chunk 0 is a coarse cut;
+> inner nodes carry an LOD opacity 1..2 drawn INFLATED (d = min(4a − 3, 5), scales × exp((d² − 1)/e)^⅓, alpha 1).
+> 3D Tiles: REFINE is the core spec's — Cesium's splat path draws whatever its ordinary traversal selected, merged;
+> a tile is placed computedTransform × Y-up→Z-up × node, then into an ENU frame at the tileset's centre; the SPZ
+> extension Cesium reads is `KHR_gaussian_splatting_compression_spz_2` (a bufferView holding a whole `.spz`, decoded
+> raw = the glTF's axes). **Engine:** `splatrad.rs` (reader: level 0 the leaves, `coarse` chunk 0's frontier; chunked
+> `.radc` too; an SH palette) and `splattiles.rs` (the walk: finest = leaves + ADD parents, coarse = first content down
+> each branch; external tilesets; CESIUM_RTC; ENU at the root transform's origin when on the globe — the capture's
+> origin stays ArtLux's — else at the bounding centre; implicit tiling and b3dm/pnts refused with a message); glTF SPZ
+> payloads in `read_gltf`; `--splat-write-rad` / `--splat-write-tiles` (dev / tests). **Main:** splatNet.ts `hosted()`
+> — one shape (`local(level)`, `fetch(level)`, `layered`) for Streamed SOG, `.rad` (header + chunk 0 by ONE range
+> request for the first look, the whole file streamed to disk for the finest) and tilesets (the same walk as the
+> engine; tiles must sit under the tileset's folder); splatCache `prepareHosted` replaces prepareLodSog. Collect copies
+> a tileset / chunked `.rad` folder whole. **Proof:** engine tests (99/99) — `.rad` in Spark's default AND its other
+> encodings, the tree's finest = the leaves, coarse = chunk 0's cut, a truncated file reads coarse; a tileset with SPZ
+> tiles, an external tileset, placed on the globe reads back where it was; ADD keeps the parent; Cesium's ENU frame.
+> test:engine-splats `rad` / `tiles` (on disk, drawn as the scan), `radurl` (builds [4052, 36591], the engine DREW
+> 4052 then 36591) / `tilesurl` ([4574, 36591], drew 4574 then 36591), `radoff` / `tilesoff` (server down: from the
+> mirror); url / urloff / lodsog* re-run green. Guard G9-3; guide ch. 9; help `scene3d.add-scan-url`. **Limits:** the
+> finest of a hosted `.rad` / tileset is downloaded whole before it shows (no per-chunk / per-tile refinement — ArtLux's
+> own cache, Save for streaming, streams node by node); a `.rad`'s and a tileset's own coarser levels are not used
+> beyond the first look (ArtLux builds its own tree); implicit tiling, `.b3dm`/`.pnts`, tiles outside the tileset's
+> folder, Cesium ion's tokens not read. Spark's `.rad` written from a real capture was not available offline: the
+> reader is held to Spark's own decoder, not to a file Spark wrote. **Next: G10** (4D splats) — the owner's call.
 
 ## 6. Later, separate decisions
 

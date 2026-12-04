@@ -362,6 +362,17 @@ const VARIANTS = {
   lodsog: { splat: false, scanPath: path.join(WORK, 'lodsog', 'lod-meta.json'), lodsogEditor: true, scan: { position: at([0, 0, 0]) }, pts: { wall: [-1.0, 1.4, -2], box: [0.8, 1.15, -0.95], green: [0.4, 1.0, -0.5], above: [-1.0, 2.2, -2] } },
   lodsogurl: { splat: false, urlScan: 'lodsog/lod-meta.json', netRate: 1000, lodsog: true, scan: { position: at([0, 0, 0]) }, pts: { wall: [-1.0, 1.4, -2], box: [0.8, 1.15, -0.95], above: [-1.0, 2.2, -2] } },
   lodsogoff: { splat: false, urlScan: 'lodsog/lod-meta.json', netDown: true, scan: { position: at([0, 0, 0]) }, pts: { wall: [-1.0, 1.4, -2], box: [0.8, 1.15, -0.95], above: [-1.0, 2.2, -2] } },
+  // G9-3: the test scan as a Spark .RAD (the engine's --splat-write-rad: a tree over it in Spark's layout, chunks of 4 096
+  // so chunk 0 is a coarse cut) and as a 3D TILES tileset (--splat-write-tiles: a coarse root, two halves — one SPZ, one
+  // through an external tileset — and the site PLACED ON THE GLOBE, an ENU frame at Nantes, which reading must undo).
+  // Each on disk, hosted (netFrac: a link at a fortieth of the files' size a second — the full scan takes ~40 s, after the engine window has opened, its coarse
+  // look a fraction), and with the server down. The same checks as the Streamed SOG's.
+  rad: { splat: false, scanPath: path.join(WORK, 'rad', 'scene.rad'), lodsogEditor: true, scan: { position: at([0, 0, 0]) }, pts: { wall: [-1.0, 1.4, -2], box: [0.8, 1.15, -0.95], green: [0.4, 1.0, -0.5], above: [-1.0, 2.2, -2] } },
+  radurl: { splat: false, urlScan: 'rad/scene.rad', netFrac: 40, lodsog: true, scan: { position: at([0, 0, 0]) }, pts: { wall: [-1.0, 1.4, -2], box: [0.8, 1.15, -0.95], above: [-1.0, 2.2, -2] } },
+  radoff: { splat: false, urlScan: 'rad/scene.rad', netDown: true, scan: { position: at([0, 0, 0]) }, pts: { wall: [-1.0, 1.4, -2], box: [0.8, 1.15, -0.95], above: [-1.0, 2.2, -2] } },
+  tiles: { splat: false, scanPath: path.join(WORK, 'tiles', 'tileset.json'), lodsogEditor: true, scan: { position: at([0, 0, 0]) }, pts: { wall: [-1.0, 1.4, -2], box: [0.8, 1.15, -0.95], green: [0.4, 1.0, -0.5], above: [-1.0, 2.2, -2] } },
+  tilesurl: { splat: false, urlScan: 'tiles/tileset.json', netFrac: 40, lodsog: true, scan: { position: at([0, 0, 0]) }, pts: { wall: [-1.0, 1.4, -2], box: [0.8, 1.15, -0.95], above: [-1.0, 2.2, -2] } },
+  tilesoff: { splat: false, urlScan: 'tiles/tileset.json', netDown: true, scan: { position: at([0, 0, 0]) }, pts: { wall: [-1.0, 1.4, -2], box: [0.8, 1.15, -0.95], above: [-1.0, 2.2, -2] } },
   lodsetting: { splat: false, big: true, scan: { position: at([0, 0, 0]) }, render: { splatBudget: 0.25 }, env: { ARTLUX_ENGINE_STATS: '1' }, stats: true, pts: { wall: [-1.0, 1.4, -2] } },
   // G4-1: the scan RELIT — at house 0 with the Room fill at 0 (a true blackout) a wash 1.5 m over the floor lights a pool
   // there; the floor away from it and the wall are dark. `relit1`: house 1 — the wall as captured. With
@@ -495,7 +506,7 @@ async function run(tag) {
     // the first preview's points one pixel wide. The scan is a red wall: the editor's frame must hold a patch of it.
     // BEFORE the engine's window opens: the editor then pauses its own view (dimmed, "The 3D view is in its own window").
     // (Not for a scan that is not the red wall: the sparse grey floor, a real capture.)
-    if (v.scan && !v.sparse && !v.table && !v.scanPath && !v.netRate) {
+    if (v.scan && !v.sparse && !v.table && !v.scanPath && !v.netRate && !v.netFrac) {
       await sleep(3000);   // the cache is made and its preview built (main, then the editor)
       const ed = path.join(WORK, `sp-${tag}-editor.png`);
       await page.screenshot({ path: ed });
@@ -661,7 +672,7 @@ ${r}`);
       for (let i = 0; i < 120 && ![...fs.readFileSync(logf, 'utf8').matchAll(/view3d splats — (\d+) drawn \(scan\)/g)].some((m) => +m[1] > 30000); i++) await sleep(500);
       await sleep(3000); await cam(); await sleep(2000);
       const L = fs.readFileSync(logf, 'utf8');
-      out.builds = [...L.matchAll(/\[splats\] lod-meta\.json: (\d+) splats/g)].map((m) => +m[1]);
+      out.builds = [...L.matchAll(/\[splats\] (?:lod-meta\.json|scene\.rad|tileset\.json): (\d+) splats/g)].map((m) => +m[1]);
       // (What the engine DREW — a coarse cache under one page has no tree, so no "LOD tree" line: it is read whole.)
       out.loads = [...L.matchAll(/view3d splats — (\d+) drawn \(scan\)/g)].map((m) => +m[1]);
       const fr = path.join(WORK, `sp-${tag}-full.png`); capture(fr);
@@ -712,7 +723,14 @@ const dom = (c) => { const m = Math.max(...c); if (m < 40) return 'dark'; if (m 
   const r = {};
   // G9-1: the hosted caches — the engine's own --splat-build of the test scans — and the server.
   // G9-2: the test scan as a Streamed SOG folder (served, or read from disk).
-  if (only.some((t) => VARIANTS[t]?.urlScan || VARIANTS[t]?.lodsogEditor)) execSync(`"${path.join(ROOT, 'engine', 'target', 'release', 'artlux-engine.exe')}" --splat-write-lodsog "${SPLATS}" "${path.join(WORK, 'lodsog')}"`, { stdio: 'ignore' });
+  if (only.some((t) => VARIANTS[t]?.urlScan || VARIANTS[t]?.lodsogEditor)) {
+    const eng = path.join(ROOT, 'engine', 'target', 'release', 'artlux-engine.exe');
+    execSync(`"${eng}" --splat-write-lodsog "${SPLATS}" "${path.join(WORK, 'lodsog')}"`, { stdio: 'ignore' });
+    // G9-3: the .rad (a tree, chunks of 4 096) and the tileset (SPZ, external, on the globe).
+    fs.mkdirSync(path.join(WORK, 'rad'), { recursive: true });
+    execSync(`"${eng}" --splat-write-rad "${SPLATS}" "${path.join(WORK, 'rad', 'scene.rad')}" --tree --chunk 4096`, { stdio: 'ignore' });
+    execSync(`"${eng}" --splat-write-tiles "${SPLATS}" "${path.join(WORK, 'tiles')}" --spz --geo`, { stdio: 'ignore' });
+  }
   if (only.some((t) => VARIANTS[t]?.urlScan)) {
     const eng = path.join(ROOT, 'engine', 'target', 'release', 'artlux-engine.exe');
     for (const [src, out] of [[SPLATS, 'scene.alsplat'], [SPLATS_BIG, 'scene-big.alsplat']]) execSync(`"${eng}" --splat-build "${src}" "${path.join(WORK, out)}"`, { stdio: 'ignore' });
@@ -720,7 +738,9 @@ const dom = (c) => { const m = Math.max(...c); if (m < 40) return 'dark'; if (m 
   }
   for (const tag of only) {
     const v = VARIANTS[tag];
-    net.rate = v?.netRate ?? 0; net.up = !v?.netDown; net.served = 0; net.requests = 0;
+    // (netFrac: the link's rate from what it serves — the hosted folder's bytes over netFrac seconds.)
+    const folderBytes = (d) => fs.readdirSync(d, { withFileTypes: true }).reduce((a, e) => a + (e.isDirectory() ? folderBytes(path.join(d, e.name)) : fs.statSync(path.join(d, e.name)).size), 0);
+    net.rate = v?.netFrac ? Math.round(folderBytes(path.dirname(path.join(WORK, v.urlScan))) / v.netFrac) : (v?.netRate ?? 0); net.up = !v?.netDown; net.served = 0; net.requests = 0;
     r[tag] = await run(tag);
     if (v?.urlScan) r[tag] = { ...(r[tag] ?? {}), served: net.served, requests: net.requests, size: fs.statSync(path.join(WORK, v.urlScan)).size };
   }
@@ -855,6 +875,16 @@ const dom = (c) => { const m = Math.max(...c); if (m < 40) return 'dark'; if (m 
     note(dom(lu.wall) === 'red' && dom(lu.box) === 'blue' && dom(lu.above) !== 'red', 'and the full scan stands where the scan does', `${fmt(lu.wall)} ${fmt(lu.box)} ${fmt(lu.above)}`);
   }
   if (lo2) note(dom(lo2.wall) === 'red' && dom(lo2.box) === 'blue' && dom(lo2.above) !== 'red', 'OFFLINE, a hosted Streamed SOG opens from what was fetched', `${fmt(lo2.wall)} ${fmt(lo2.box)} ${fmt(lo2.above)}`);
+  // G9-3: a Spark .rad and a 3D Tiles tileset — the same three proofs.
+  for (const [what, disk, url, off] of [['a Spark .rad', r.rad, r.radurl, r.radoff], ['a 3D Tiles tileset (SPZ tiles, an external tileset, placed on the globe)', r.tiles, r.tilesurl, r.tilesoff]]) {
+    if (disk) note(dom(disk.wall) === 'red' && dom(disk.box) === 'blue' && dom(disk.green) === 'green' && dom(disk.above) !== 'red', `${what} on disk draws as the scan (its finest)`, `${fmt(disk.wall)} ${fmt(disk.box)} ${fmt(disk.green)} ${fmt(disk.above)}`);
+    if (url) {
+      note(url.builds?.length >= 2 && url.builds[0] < url.builds[1], `${what} from a URL: the COARSE look built first, then the finest`, `builds ${JSON.stringify(url.builds)}`);
+      note(url.loads?.length >= 2 && url.loads[0] < 10000 && url.loads[url.loads.length - 1] > 30000, `${what} from a URL: the engine drew the coarse scan, then the full one`, `the engine drew ${JSON.stringify(url.loads)} splats, in that order`);
+      note(dom(url.wall) === 'red' && dom(url.box) === 'blue' && dom(url.above) !== 'red', `${what} from a URL: the full scan stands where the scan does`, `${fmt(url.wall)} ${fmt(url.box)} ${fmt(url.above)}`);
+    }
+    if (off) note(dom(off.wall) === 'red' && dom(off.box) === 'blue' && dom(off.above) !== 'red', `OFFLINE, ${what} opens from what was fetched`, `${fmt(off.wall)} ${fmt(off.box)} ${fmt(off.above)}`);
+  }
   const fx = r.framedRelit, fx1 = r.framedRelit1;
   if (fx?.edPts) {
     const e = fx.edPts, lum = (c) => (c[0] + c[1] + c[2]) / 3;

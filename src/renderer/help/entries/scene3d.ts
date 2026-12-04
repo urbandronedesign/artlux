@@ -111,9 +111,11 @@ export const scene3dHelp: HelpEntry[] = [
     short: 'Open a scanned venue hosted on a web server, streamed as you look around.',
     body: 'Paste the address of a scan saved with Save for streaming (the Scan card) and put on a web server — any server that answers byte ranges, which almost all do. '
       + 'Nothing is downloaded up front: the whole venue shows coarse at once and sharpens where you look, as a big scan on disk does. '
-      + 'What has been seen is kept on this machine, so the scan opens again without the network, as far as it was seen.',
+      + 'What has been seen is kept on this machine, so the scan opens again without the network, as far as it was seen. '
+      + 'It also opens a SuperSplat Streamed SOG (its lod-meta.json), a Spark .rad and a 3D Tiles tileset of splats (its tileset.json, e.g. from Cesium): '
+      + 'a coarse version of the whole venue shows first, and the full detail replaces it once it has downloaded.',
     group: '3D Scene',
-    keywords: ['scan', 'splat', 'url', 'web', 'stream', 'streaming', 'cloud', 'http', 'remote', 'gaussian'],
+    keywords: ['scan', 'splat', 'url', 'web', 'stream', 'streaming', 'cloud', 'http', 'remote', 'gaussian', 'rad', 'spark', 'sog', 'supersplat', '3d tiles', 'tileset', 'cesium'],
   },
 
   {

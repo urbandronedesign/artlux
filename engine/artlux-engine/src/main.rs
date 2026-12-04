@@ -14,7 +14,7 @@
 //!   artlux-engine --mp4-compare <bake.mp4> <ref.mp4> [--start S]   a bake frame by frame against its source (E6a)
 //!   artlux-engine --serve                     ArtLux main's child: hello / ping / pong / quit on stdio (E1a)
 //!   artlux-engine --splat-bench <f.ply|f.splat|synth:N> [--size WxH] [--frames N] [--keybits 32|16] [--flip] [--png out]   splats project / sort / draw timed (G0)
-//!   artlux-engine --splat-build <in> <out.alsplat>   any splat file (.ply .splat .spz .sog .glb .lcc .lcc2) → the 3D view's cache (G1)
+//!   artlux-engine --splat-build <in> <out.alsplat>   any splat file (.ply .splat .spz .sog .glb .lcc .lcc2 .rad, lod-meta.json, tileset.json) → the 3D view's cache (G1)
 //!   artlux-engine --info                      every adapter the native API offers, best first
 //!   artlux-engine --selftest                  the headless test on the best HARDWARE adapter
 //!   artlux-engine --selftest --allow-software the same, falling back to WARP / lavapipe (CI)
@@ -117,6 +117,13 @@ fn main() -> ExitCode {
     // G9-2 (dev / tests): a splat file as a two-level Streamed SOG folder (what test:engine-splats serves).
     if let Some(i) = args.iter().position(|a| a == "--splat-write-lodsog") {
         return artlux_engine::splatio::write_lodsog_cli(&args[i + 1..]);
+    }
+    // G9-3 (dev / tests): a splat file as a Spark .rad / a 3D Tiles splat tileset (what test:engine-splats serves).
+    if let Some(i) = args.iter().position(|a| a == "--splat-write-rad") {
+        return artlux_engine::splatrad::write_rad_cli(&args[i + 1..]);
+    }
+    if let Some(i) = args.iter().position(|a| a == "--splat-write-tiles") {
+        return artlux_engine::splattiles::write_tiles_cli(&args[i + 1..]);
     }
     if let Some(i) = args.iter().position(|a| a == "--splat-synth") {
         return artlux_engine::splat::synth_cli(&args[i + 1..]);
