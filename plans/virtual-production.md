@@ -113,6 +113,41 @@ What FreeD does **not** carry is as important as what it does:
 We should **import** these rather than redo them when they are good (decision row 3). We should **verify** them with our
 own check (§4.4), because a bad nodal offset is the most common reason "the background slides" in VP.
 
+### 2.4 Mars's Live Link output, and why ArtLux reads FreeD (checked 2026-12-05)
+The owner asked whether Mars's **Live Link** stream (the one Unreal uses, said to include smoothing) can be used.
+What VIVE's own pages state:
+- **Transport.** It is **Unreal's Message Bus over UDP** (UdpMessaging). In Unreal you add Mars as a **static
+  endpoint** (*Project Settings ▸ Plugins ▸ UDP Messaging ▸ Static Endpoints*, Mars IP + the port from the Mars
+  network settings, e.g. 6666), then a *Message Bus Source* of the **"VIVE Live Link"** type.
+- **Content.** Each Rover appears as a Live Link **subject** ("Rover 1", …) that drives a CineCameraActor through a
+  *Live Link Controller*, under a "Stage Center" actor, after *Recenter* on the Mars dashboard.
+- **Not stated anywhere:** no smoothing, filter, interpolation or delay setting is documented for either output. Nor
+  is it stated whether Live Link carries zoom/focus or timecode. FreeD does carry FIZTrack zoom/focus (Aximmetry's
+  and VIVE's FreeD pages).
+
+**Decision: ArtLux keeps reading FreeD, and does not implement Live Link.**
+- **Proprietary format.** Live Link from Mars is Unreal's Message Bus wire format: a segmented UDP protocol with
+  Unreal's own struct serialisation, plus VIVE's message type on top. Neither is published.
+- **Fragile and legally awkward.** Reading it outside Unreal would mean reverse-engineering both from packet
+  captures. That is fragile across Unreal and Mars versions. Epic's source is under the Unreal EULA, so it cannot be
+  copied into ArtLux.
+- **Where the smoothing probably lives.** It is most likely Unreal-side: Live Link's buffering and interpolation,
+  per source. Third-party plugins report that this interpolation itself can cause jitter (Assimilate's Live Link
+  plugin turns it off and evaluates "Latest"). It is probably not a better signal coming out of Mars.
+- **ArtLux already does the same work, on FreeD and measured:**
+  - a one-euro filter (adaptive smoothing: strong when still, light when moving);
+  - delay and prediction;
+  - the still-camera hold (§5.4, VP fix 83532eb6);
+  - automatic delay measurement, which accounts for whatever the smoothing costs in latency.
+
+**VP0 (Monday) adds three checks:**
+1. Look in the Mars dashboard for any smoothing/filter option. If one exists, record FreeD with it off and on
+   (logger), and compare the still jitter and the lag. If it applies to FreeD, ArtLux gets it for free.
+2. Tune ArtLux's one-euro filter on the real still and panning recordings until the picture is steady on the tripod
+   without visible lag on a whip-pan.
+3. If Mars ever ships **OpenTrackIO**, the open SMPTE protocol, prefer it: it is documented, carries timecode and a
+   lens model, and ArtLux already has a reader slot for it (§3.1, `source.kind: 'opentrackio'`).
+
 ## 3. Architecture
 
 ```
