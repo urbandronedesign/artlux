@@ -111,10 +111,14 @@ export function engineMessage(vp: VpProjectData): string {
 // Stored as quaternions [x,y,z,w] (the engine's and OpenTrackIO's form); edited as pan / tilt / roll in degrees
 // about the scene's Y-up axes, applied in YXZ order (pan about Y, then tilt about X, then roll about Z) — the
 // camera-operator order, and three.js' 'YXZ' Euler, so the editor's 3D view agrees with what is typed.
+// SIGNS ARE THE OPERATOR'S, NOT THREE.JS': positive pan turns RIGHT and positive roll is CLOCKWISE seen from behind
+// the camera — FreeD's and the engine's convention (trackin.rs: q = Ry(−pan)·Rx(tilt)·Rz(−roll)). three.js' Y and Z
+// rotations are the other way round, so pan and roll are negated at this boundary and nowhere else. Found by
+// test:vp-e2e (2026-12-04): a FreeD pan of +30° read "−30" in the inspector while the 3D frustum turned correctly.
 const D2R = Math.PI / 180;
 
 export function quatFromPanTiltRoll(panDeg: number, tiltDeg: number, rollDeg: number): [number, number, number, number] {
-  const [y, x, z] = [panDeg * D2R / 2, tiltDeg * D2R / 2, rollDeg * D2R / 2];
+  const [y, x, z] = [-panDeg * D2R / 2, tiltDeg * D2R / 2, -rollDeg * D2R / 2];
   const cx = Math.cos(x), sx = Math.sin(x), cy = Math.cos(y), sy = Math.sin(y), cz = Math.cos(z), sz = Math.sin(z);
   // YXZ: q = qy · qx · qz
   return [
@@ -134,7 +138,7 @@ export function panTiltRollFromQuat(q: [number, number, number, number]): [numbe
   let pan: number, roll: number;
   if (Math.abs(m23) < 0.9999999) { pan = Math.atan2(m13, m33); roll = Math.atan2(m21, m22); }
   else { const m31 = 2 * (x * z - w * y), m11 = 1 - 2 * (y * y + z * z); pan = Math.atan2(-m31, m11); roll = 0; }
-  return [pan / D2R, tilt / D2R, roll / D2R];
+  return [-pan / D2R, tilt / D2R, -roll / D2R];   // operator signs (see above)
 }
 
 /** Vertical FOV from the horizontal one and the sensor's aspect (the frustum drawn in the 3D view). */
