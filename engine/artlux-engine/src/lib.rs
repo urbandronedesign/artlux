@@ -89,6 +89,10 @@ pub mod dlss;
 pub mod spout;
 // VP1: FreeD camera tracking, read off the wire here (plans/virtual-production.md §3 rule 1).
 pub mod trackin;
+// VP: the lens model — (zoom, focus) grid → focal / principal point / Brown–Conrady, off-axis projection (§4.1).
+pub mod lens;
+// VP: SMPTE LTC timecode decoded off an audio input (§5.3).
+pub mod tc;
 
 /// BUILT ONCE PER DEVICE, AND KEPT — plans/engine-optimisation-and-deferred-3d.md O1-1. A pipeline (with its sampler,
 /// its layout…) is a shader COMPILE on DX12 (naga → HLSL → the DX compiler), and several were made on the hot path:
