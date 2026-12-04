@@ -20,7 +20,16 @@ name: Build
 #   step with each other and with docs/BRANCHES.md if the dev line ever moves to another branch.
 
 on:
+  # A manual run. On the dev branch with `rehearse_stable` ticked it is the STABLE REHEARSAL (owner 2026-12-04, before
+  # the engine reaches main): ArtLux Show + ArtLux Calibrator packaged exactly as a v* tag packages them, on all three
+  # OSes, from the dev tree — and NOTHING uploaded or published (the release job is tag-only; the upload step skips a
+  # rehearsal). It proves a tag cut after the merge would build, before anything is merged.
   workflow_dispatch:
+    inputs:
+      rehearse_stable:
+        description: 'Package the STABLE products (Show + Calibrator) from this branch — no upload, no release'
+        type: boolean
+        default: false
   push:
     tags:
       - 'v*'
@@ -207,14 +216,14 @@ jobs:
       # unchanged; the Calibrator publishes ArtLux-Calibrator-<v>-<arch> and calibrator.yml.
       # --ci: the steps above already staged the redistributables, OpenCV and the audio engine.
       - name: Package ArtLux Show
-        if: github.ref != 'refs/heads/feat/e0-engine'
+        if: github.ref != 'refs/heads/feat/e0-engine' || inputs.rehearse_stable
         run: node scripts/package-app.cjs show --ci
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Package ArtLux Calibrator
-        if: github.ref != 'refs/heads/feat/e0-engine'
+        if: github.ref != 'refs/heads/feat/e0-engine' || inputs.rehearse_stable
         run: node scripts/package-app.cjs calibrator --ci
         env:
           # No Developer ID in CI -- do not let electron-builder hunt the keychain for one. macOS
@@ -227,7 +236,7 @@ jobs:
       # The dev line: package ArtLux Dev (its own appId/folder/profile, installable beside the stable
       # ArtLux) into release/dev — to prove it still builds on this OS. Not uploaded, not published.
       - name: Package ArtLux Dev (build check)
-        if: github.ref == 'refs/heads/feat/e0-engine'
+        if: github.ref == 'refs/heads/feat/e0-engine' && !inputs.rehearse_stable
         run: node scripts/package-app.cjs show --ci --channel=dev
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
@@ -246,7 +255,7 @@ jobs:
       # Stable only. A dev-line run is a build check: its installers are NOT uploaded — run artifacts of
       # a public repo are downloadable by any signed-in GitHub user, and dev builds are not distributed.
       - name: Upload artifacts
-        if: github.ref != 'refs/heads/feat/e0-engine'
+        if: github.ref != 'refs/heads/feat/e0-engine' && !inputs.rehearse_stable
         uses: actions/upload-artifact@v4
         with:
           name: artlux-${{ matrix.os }}

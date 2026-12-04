@@ -134,6 +134,23 @@ tag-only; a dev-line run must not upload or publish; `ARTLUX_NO_DLSS` must be se
 
 ---
 
+## Before the engine reaches main — stable without DLSS, and the stable rehearsal
+
+Decided 2026-12-04 for the first stable release that carries the native engine:
+
+- **A stable product never carries DLSS.** Stable's config (`package.json` `build`) names no `nvngx_*.dll`; only
+  `scripts/package-app.cjs --channel=dev` adds them. A stable package builds its engine without the `dlss`
+  feature, and package-app **refuses** a stable package whose engine folder holds an `nvngx` DLL or whose engine
+  links NGX. ArtLux Dev keeps DLSS. The 3D view of a stable build uses SMAA; outputs are unaffected.
+- **ArtLux Calibrator ships no engine** and never starts one.
+- **Preferences ▸ Engine ▸ Native output engine** turns the engine off on a machine (next start): a venue's way
+  back to the app's own output.
+
+**The stable rehearsal.** Actions ▸ Build ▸ *Run workflow* on `feat/e0-engine` with **rehearse_stable** ticked
+(or `gh workflow run build.yml --ref feat/e0-engine -f rehearse_stable=true`) packages ArtLux Show and ArtLux
+Calibrator **exactly as a `v*` tag would**, on all three OSes, from the dev tree — and uploads and publishes
+nothing. It is how a release cut after the merge is proven to build before anything is merged.
+
 ## Keeping dev up to date with main
 
 Fixes land on `main` and are released from there; dev picks them up by **merging main into dev**, never the
