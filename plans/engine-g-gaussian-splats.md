@@ -779,6 +779,66 @@ usable feature: a real venue, any size, as captured, with our beams and haze in 
 > folder, Cesium ion's tokens not read. Spark's `.rad` written from a real capture was not available offline: the
 > reader is held to Spark's own decoder, not to a file Spark wrote. **Next: G10** (4D splats) — the owner's call.
 
+### G10-0 — the 4D survey and the design (2026-12-04)
+
+**What exists (researched 2026-12-04).** Still **no standard**: MPEG's Gaussian splat coding is an *exploration*
+(Part 45; a V-PCC splat profile at CDAM, a G-PCC one at WD) and dynamic splats are only a topic for a later version.
+The vendors each ship a closed container: **Gracia** (`.mint`; its web SDK is "Proprietary — all rights reserved",
+a minified Emscripten/WASM bundle, no format text — **not readable**, and not ours to reverse), 4DV.ai, Volinga,
+4Dviews (splat export in its Unity plugin). Research codecs (PackUV, 4DGC, 4DGCPro, SAGA anchors) have no shipped
+tool. The one **open** container is **`.splat4d`** (splats4D, MIT, Rust CLI + spec): `SP4D` + JSON header with a GOP
+table, a static section (per-attribute "this splat never moves" bitmaps + base values), then closed GOPs (default
+30 frames) of a zigzag keyframe + integer temporal deltas, zstd, byte-plane-shuffled; seek = one GOP. Its limits:
+**no SH**, and **a constant splat count with index correspondence** (a per-frame reconstruction whose splats are
+born and die does not fit). Upstream 61 stars.
+
+**What every pipeline does write** is a **numbered sequence of per-frame splat files** (`frame_0000.ply` …, also
+`.spz` / `.splat` / `.sog`): 4DGS research code, the Dynamic 3D Gaussians dataset, the splats4D encoder's own
+input, ChronoSplat-style players. So the **input** is a frame folder in any format G1 already reads (+ `.splat4d`),
+and — exactly as G3 did for static scans — ArtLux **plays from its own cache**, never from the vendor's file.
+
+**What the code gives (measured 2026-12-04).** The engine is told the clock every tick (`nativeLink` → `tick` →
+`Transport`), and MP4 is frame-exact because **the app sends the frame time it draws** (`mp4[sid]`) and an
+`Mp4Worker` keeps a read-ahead ring (`LEAD_US` 120 ms, 2–6 pictures; a scrub waits for its frame; `preroll.rs`
+opens files before the cut). The splat side has **no pool shared across models** — each model owns its
+`SplatGpu`; a changed `path` rebuilds buffers *and pipelines* (`view3d.rs` ~4983) — but the **sort runs every frame
+anyway**, so a frame swap costs only its **upload**: 48 B/splat (+ SH), i.e. 100k–300k splats = 4.8–14.4 MB a
+frame, 144–432 MB/s at 30 fps — fine for PCIe, **not** for a disk read raw. No clip kind or automation lane drives a
+scene model today (`ClipKindContribution` is flags + `preWarm`); the editor's splats (G7) are a one-shot LOD cut over
+IPC.
+
+**The design.**
+- **The cache `.al4d`** (built once at import, `--splat-build-4d <folder|.splat4d> <out>`): `ALSPLAT4` + JSON (fps,
+  frame count, max splats, SH degree, bbox of all frames, a frame table of offsets) and **per-frame independent
+  records** — quantized SPZ-style (24-bit position in the clip's bbox, log scale u8, smallest-three quaternion,
+  RGBA8, SH u8) then zstd (ruzstd, already in for SPZ v4 — no new dependency). **Every frame is a keyframe**: frame-exact scrubbing costs one read, and splats may be
+  born and die freely (per-frame reconstructions don't keep identities). ~12–16 B/splat before zstd ⇒ 100k splats
+  ≈ 1.5 MB/frame ≈ 45 MB/s at 30 fps — an SSD's easy rate. Temporal deltas (`.splat4d`-style GOPs when the source
+  keeps identities) are an **optional later step**, not the baseline.
+- **Playback in the engine:** a `Splat4dWorker` beside `Mp4Worker` — the same contract: the app sends the **clip-local
+  frame time it wants** (`s4d[modelId]` on the tick, like `mp4[sid]`); the worker keeps a ring (~4 frames ahead,
+  wrapping on loops), decodes into the 48 B gpu form off the render thread; the render thread **writes the frame
+  into a fixed buffer sized for the clip's max count** (no rebuild — `count` changes, pipelines stay) and the
+  per-frame sort does the rest. A scrub waits for its frame; preroll opens the clip before its cut. No LOD tree per
+  frame (a performer is 50k–500k splats — under the budget); the per-view budget still applies.
+- **In the project:** the 4D capture is a **`SceneModel` of kind `splat`** whose source is a `.al4d` (placed,
+  cropped, relit like any scan: G2/G4/G5 for free) and **played by a timeline clip** of a new core kind **`'volume'`**
+  on a video-style track that **names the model** (`VideoClip.volume = {modelId, in, rate, loop}`) — trim, move,
+  loop and speed are the timeline's existing verbs. Outside every clip the model shows its **first frame** (or is
+  hidden — owner's call). Core types stay core (the clip kind and the model field in `types.ts` / `protocol.ts`).
+- **The editor's 3D view:** shows the frame at the playhead, fetched from the cache over IPC (one frame, not a ring)
+  — live while paused/scrubbing, **throttled while playing** (the engine window is the true playback).
+
+**Steps.**
+| Step | What | Done when |
+|---|---|---|
+| **G10-1** | `.al4d` writer + reader; frame-folder input in every G1 format; `--splat-write-seq` test data (a moving synthetic scan) | engine tests: a folder → cache → frame N bit-for-bit (within quantization) of frame N; births/deaths across frames |
+| **G10-2** | `Splat4dWorker` + the fixed frame buffer + `s4d` on the tick + preroll | a test drives the clock: the engine draws frame N at time N/fps, scrubbed and looped, no rebuild per frame |
+| **G10-3** | the `'volume'` clip kind, import (OBJECTS + a frame folder), the clip on the timeline, save/load, Collect | a project plays a 4D capture on the timeline beside a video clip, frame-exact |
+| **G10-4** | the editor shows the frame at the playhead | the editor's 3D view follows scrubbing |
+| **G10-5** | `.splat4d` as an input (MIT spec; no SH) | a `.splat4d` imports and plays as its frame folder does |
+| **G10-6** | measured: disk rate, upload, frame time at 100k / 300k splats, 30 / 60 fps; guide + help | numbers in the plan; ch. 9 + help |
+
 ## 6. Later, separate decisions
 
 - **Network streaming:** the cache's chunks fetched by HTTP range from a URL (Spark `.rad`, Streamed SOG, 3D Tiles
