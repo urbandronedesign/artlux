@@ -1,14 +1,26 @@
 # VP — Virtual production with VIVE Mars CamTrack (evaluation + plan, for the owner's review)
 
-## Decisions (owner — to answer, see §12)
+## Decisions (owner, 2026-12-04 — answers to §12)
 
 | Question | Decision |
 |---|---|
-| First target: LED volume (ICVFX), green screen / AR composite, or projection VP | _open_ |
-| Hardware on hand (Mars kit + how many Rovers, FIZTrack, LED wall + processor, SDI card, sync card) | _open_ |
-| Lens data: trust Mars's own lens calibration, or calibrate in ArtLux | _open_ |
-| SDI I/O: Blackmagic DeckLink first, AJA later, or both | _open_ |
-| Generative AI: cloud services with the operator's own keys, local models only, or both | _open_ |
+| First target | **Projection VP** (rear projection / a projection-mapped set) first. LED-wall ICVFX and green screen / AR follow, served by the same VP3 core. |
+| Hardware on hand | **VIVE Mars kit with 1 Rover**, a **professional RTX card**, a **Blackmagic DeckLink SDI card**, and a **genlock generator**. **No** FIZTrack, **no** LED wall/processor, **no** NVIDIA Sync card. |
+| Lens data | **Import Mars's calibration, then verify in ArtLux** (§4.4). Recalibrate in ArtLux (ChArUco wizard) only when the check fails. |
+| Generative AI | **ComfyUI through ComfyQ** (github.com/b2renger/ComfyQ), on **several machines**, so the show/server PC computes nothing. **ArtLux dispatches** the jobs (§9.0). |
+| Unreal interop | **OpenTrackIO output, later.** It is small once VP1 exists. ArtLux stays the main renderer. |
+
+**What the answers change:**
+- **Projection first.** VP3's first wall is a projected screen calibrated with our calibration plugin, and LED-specific
+  work (canvas maps to an LED processor, pixel pitch, moiré, frame multiplexing) moves after VP8 until a wall is
+  available.
+- **One Rover**, so multi-camera (VP9) cannot be tested and is parked.
+- **No FIZTrack**, so zoom and focus are fixed: a prime or a taped zoom, one lens-profile sample per focus mark, entered
+  by hand. Lens encoders are wired in only when one is borrowed.
+- **No Sync card** (§5.1). The pro RTX can join swap groups across its *own* outputs, but locking to the **studio
+  genlock** needs the Sync card. Until one is borrowed, we lock **render** to the Mars packet clock (Mars takes the
+  generator's reference) and to the **DeckLink's reference input**, not **scanout**. That is good enough for projection,
+  because projectors re-time their input anyway, and it is not good enough for LED walls.
 
 **Status:** plan only, written 2026-12-04, **nothing built**. The owner's ask: *"implement virtual production in
 artlux using vive mars system — a very detailed plan using state of the art in 2026, also taking into account the
@@ -361,6 +373,40 @@ All of these need **the camera's picture in the engine**, which today we have on
 
 ## 9. Generative AI — what the 2026 state of the art can and cannot do on set
 
+### 9.0 Where generation runs: a ComfyUI farm behind ComfyQ, dispatched by ArtLux (owner's decision)
+The owner already runs **ComfyQ**: a booking and queue front-end for ComfyUI, written in Node, Express, Socket.IO and
+SQLite. It has one "lane" per served workflow, each lane runs its own ComfyUI process, and machines are found on the
+LAN by a beacon and `GET /federation/self`. ComfyQ itself is **one machine per server**, and its own plan calls
+multi-node "future work" with "no cross-instance job routing". The owner wants several machines so that **the
+show/server PC computes nothing**. **ArtLux does the dispatching**, and ComfyQ stays unchanged:
+- **Discovery.** Main-side, the plugin listens for ComfyQ's LAN beacon and asks each machine for `/federation/self`. That
+  gives its served workflow(s), its lanes' ComfyUI ports and whether it is busy. A machine list in the VP settings can
+  pin or exclude machines, or add one by address (for networks where broadcast is blocked).
+- **Jobs.** Each ArtLux AI feature *is* a ComfyUI workflow, stored in API format (`*.api.json`) with a small manifest of
+  its inputs and outputs, i.e. the same `workflows/<id>/` + `.meta.json` shape ComfyQ uses, so the same folder serves
+  both. Examples: depth + segmentation layers, inpaint/outpaint, text → panorama/HDRI, image → 3D prop, video matting
+  for prep, and later Marble-style world nodes when ComfyUI nodes exist. ArtLux picks a free machine that serves the
+  workflow, uploads the inputs (`/upload/image`), posts the graph to that lane's **ComfyUI `/prompt`** with the
+  parameters filled in, follows progress on ComfyUI's WebSocket, and fetches the results from `/history` + `/view`
+  into the project's `assets/`, with the provenance sidecar (§9.6, adding machine and workflow hash).
+  - We talk to **ComfyUI's own HTTP API**, which is stable and documented, and **not** to ComfyQ's internal job routes
+    and Socket.IO events, which are undocumented and could change.
+  - We respect ComfyQ's bookings: a machine whose lane is booked by someone else is "busy". A **reservation** is made through
+    ComfyQ's booking event when we can do so without guessing its API, at the latest in VP6-2, after reading
+    `server/routes/jobs.js` and `realtimeBus.js`.
+- **Balancing.** Each job goes to the least-loaded machine that serves its workflow. A batch (e.g. 12 layers to
+  inpaint) is split across machines. A machine that drops out has its jobs re-queued, and a job is retried at most twice.
+- **Show safety.** All dispatch traffic runs in **main**, and none of it runs in the engine. The show PC does no
+  inference. **No job is dispatched while the transport plays in show mode** (a guard and an invariant), and results
+  only *land* as files, so nothing generative reaches the wall live.
+- **Security.** ComfyQ is classroom-trust (a typed username, an optional admin password) and ComfyUI has no auth at all.
+  The farm therefore belongs on the production LAN, never on the internet. ArtLux shows each machine's address and
+  never sends project media to a machine the operator has not listed or accepted.
+- **Licence.** ComfyQ states no licence (read 2026-12-04). We **do not copy its code**, we only speak ComfyUI's API to
+  machines it runs on. Ask the author before reusing anything from the repo.
+- **Cloud models** (Marble, hosted image models) stay possible as an *extra* ComfyUI node or a direct call with the
+  operator's key (§9.1), always optional.
+
 **One rule over everything:** generative models are **preparation tools, never the show path**. Every generated
 result is **baked to a file in the project's `assets/`** (portable, reproducible offline, the venue has no internet).
 Nothing generative runs between the tracker and the wall. Two reasons:
@@ -398,7 +444,8 @@ This is the Cuebric approach, and very effective for VP backgrounds that are far
   (SAM 2/3 for object masks) and **inpaint** each layer's disoccluded background (FLUX.1 Fill / SDXL inpaint class
   models, or the cloud equivalents). The result is cards at their depths in the scene, which gives good parallax for a
   camera that moves less than the scene depth.
-- **Runtime: local, ONNX.** These are offline, one-shot models. They run in a **separate sidecar process**
+- **Runtime (superseded by §9.0: these run as ComfyUI workflows on the farm).** The original idea, kept as the fallback
+  for a single-machine install with no farm: they run in a **separate sidecar process**
   (`artlux-ai.exe`, ONNX Runtime with **DirectML** on any GPU, **TensorRT EP** on NVIDIA when present), launched on demand
   and killed after. The model weights are downloaded on first use into `userData/models/` with a hash check, the same
   doctrine as `fetch-dxc.cjs`. **Nothing ships inside the installer.** The sidecar is never running while the show plays
@@ -460,7 +507,7 @@ This is the Cuebric approach, and very effective for VP backgrounds that are far
 | **VP3** | **Inner frustum on a wall.** Engine `Projection::OffAxis`, multi-view per frame, outer (stage-eye) + inner + per-wall projection pass + feather + overscan; "LED processor output" canvas map. Works on any 3D screens, including a **projector screen** (projection VP comes free here). | Nodal lock-off test < 1 px slide at 50 fps; inner ≤ 8 ms on the RTX box at 1080p wall share; frame time logged |
 | **VP4** | **Sync + latency.** NVIDIA Sync framelock (pro cards), free-run fallback on GeForce (UI says so), auto-delay from optical flow, LTC reader, timecode on the transport + takes. | Measured motion-to-wall in frames with the moving-bar test card + a high-speed phone; auto-delay within ±2 ms of manual |
 | **VP5** | **SDI.** DeckLink in/out (`sdi.rs`), RP188 TC, key & fill out, camera feed in the 3D view and in the wizards. | 1080p50 in→out loop latency measured; TC frame-accurate over a 10-min run |
-| **VP6** | **Generative worlds (prep).** Marble `.spz/.ply` import verified (units/axes); the AI sidecar framework (`artlux-ai.exe`, ONNX Runtime DirectML/TRT, model fetch + hashes, keychain keys, provenance sidecars); 2.5D layers (depth + segmentation + inpaint); text → HDRI/panorama; "Generate world/prop" dialogs. | A Marble world on the wall with correct parallax and scale; sidecar never runs during show mode (invariant); provenance file on every generated asset |
+| **VP6** | **Generative worlds (prep), on the ComfyQ farm (§9.0).** VP6-1: Marble `.spz/.ply` import verified (units/axes). VP6-2: the farm dispatcher in main (beacon + `/federation/self` discovery, machine list, ComfyUI `/prompt` + WebSocket + `/history`, least-loaded balancing, retries, results → `assets/` + provenance). VP6-3: the ArtLux workflow pack (`workflows/<id>/`: depth layers, inpaint/outpaint, text → panorama/HDRI, image → prop) and the "Generate" dialogs. | A 12-layer inpaint batch split across ≥2 machines with nothing computed on the show PC (GPU load logged); no dispatch in show mode (invariant); a Marble world on the projected wall with correct parallax and scale; provenance file on every generated asset |
 | **VP7** | **Lighting from the world.** A scene-probe sample source for DMX + pixel fixtures (§7), per-fixture beam integration, RGBW mapping. | A virtual sunset drives a real RGBW fixture; colour measured with a meter within ΔE 3 of the predicted |
 | **VP8** | **Colour + composite.** OCIO/ACES 2.0 LUT bake, wall output transforms (PQ), camera-matched wall correction via chart; keyer; set extension with an analytic wall mask; AR with AI matte (opt-in); moiré predictor; lens metadata from SDI. | ΔE through camera < 2 on a chart displayed on the wall; set-extension seam invisible on a slow pan (owner's judgement + pixel diff) |
 | **VP9** | **Multi-camera.** Up to 3 Rovers, tally-driven priority, frame-multiplexing output (needs processor support). | Two cameras each see their own inner frustum on one wall in camera |
@@ -489,7 +536,7 @@ assets the existing renderer already draws.
   in the generated OSC block.
 - **New `verify:invariants` checks:**
   - no FreeD/OpenTrackIO parsing outside the engine on the show path;
-  - the AI sidecar refuses to start in show mode;
+  - no AI job is dispatched to the farm (and no sidecar starts) in show mode;
   - API keys never reach the project file or the machine log;
   - the FreeD axis table has a test row for every `axes` value;
   - VP output windows use the same reveal rule (`ready-to-show` + `did-finish-load` + backstop) as every window.
@@ -500,7 +547,7 @@ assets the existing renderer already draws.
   - `bench:vp`: inner/outer/wall timing at 1–3 cameras.
 - **No DLSS in stable**: VP budgets are measured with DLSS off.
 
-## 12. Questions for the owner
+## 12. Questions for the owner (answered 2026-12-04 — see Decisions at the top)
 
 1. **First target.** LED wall ICVFX, green-screen virtual studio / AR, or **projection VP** (our strength: rear
    projection or a mapped set, much cheaper than LED)? VP3 serves all three, and the order of VP5/VP7/VP8 changes with the answer.
