@@ -221,7 +221,7 @@ async function settle(fn, ms = 4000) {
   const logf = path.join(WORK, 'app.log');
   const log = fs.openSync(logf, 'w');
   const env = { ...process.env, ARTLUX_CDP_PORT: CDP_PORT }; delete env.ELECTRON_RUN_AS_NODE;
-  const child = spawn(EXE, [`--user-data-dir=${PROFILE}`, '--native-engine', `--project=${project}`], { env, stdio: ['ignore', log, log] });
+  const child = spawn(EXE, [...require('./lib/test-app.cjs').appArgs(EXE), `--user-data-dir=${PROFILE}`, '--native-engine', `--project=${project}`], { env, stdio: ['ignore', log, log] });
   const failures = [];
   const note = (ok, label, detail) => { console.log(`   ${ok ? 'PASS' : 'FAIL'}  ${label}${detail ? ' — ' + detail : ''}`); if (!ok) failures.push(label); };
   let browser = null;

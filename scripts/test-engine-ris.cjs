@@ -174,7 +174,7 @@ async function run(tag, extra) {
   const env = { ...process.env };
   delete env.ELECTRON_RUN_AS_NODE; delete env.ARTLUX_VIEW3D_DEFERRED; delete env.ARTLUX_VIEW3D_RIS; delete env.ARTLUX_VIEW3D_RR;
   Object.assign(env, { ARTLUX_CDP_PORT: CDP_PORT, ARTLUX_VIEW3D_DLSS: 'dlaa', ARTLUX_VIEW3D_BEAMS: '0', ARTLUX_ENGINE_STATS: '1', ARTLUX_NVWARP_PRETEND: '1' }, extra);
-  const child = spawn(EXE, [`--user-data-dir=${PROFILE}`, '--native-engine', `--project=${project}`], { env, stdio: ['ignore', log, log] });
+  const child = spawn(EXE, [...require('./lib/test-app.cjs').appArgs(EXE), `--user-data-dir=${PROFILE}`, '--native-engine', `--project=${project}`], { env, stdio: ['ignore', log, log] });
   let browser = null, out = null;
   try {
     let ver = null;

@@ -71,7 +71,7 @@ async function launch(tag) {
   const logf = path.join(WORK, `app-${tag}.log`);
   const log = fs.openSync(logf, 'w');
   const env = { ...process.env, ARTLUX_CDP_PORT: CDP_PORT }; delete env.ELECTRON_RUN_AS_NODE;
-  const child = spawn(EXE, [`--user-data-dir=${PROFILE}`, '--native-engine', `--project=${path.join(WORK, 'place.artlux')}`], { env, stdio: ['ignore', log, log] });
+  const child = spawn(EXE, [...require('./lib/test-app.cjs').appArgs(EXE), `--user-data-dir=${PROFILE}`, '--native-engine', `--project=${path.join(WORK, 'place.artlux')}`], { env, stdio: ['ignore', log, log] });
   let ver = null;
   for (let i = 0; i < 90 && !ver; i++) { try { ver = JSON.parse(await get(`http://127.0.0.1:${CDP_PORT}/json/version`)); } catch { await sleep(1000); } }
   if (!ver) throw new Error('no CDP endpoint');

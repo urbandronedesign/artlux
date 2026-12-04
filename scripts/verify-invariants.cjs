@@ -12323,6 +12323,24 @@ check(
 
 // ── Two lines: ArtLux Dev never leaks into a stable package, and nothing from the dev line is published ──
 check(
+  'every test that launches ArtLux from --packaged <exe> loads the app when that exe is the repo’s bare electron.exe',
+  'scripts/lib/test-app.cjs: a bare Electron (node_modules/electron/dist/electron.exe) carries no app — launched with ' +
+  'only a test’s flags it opens Electron’s welcome window, the test fails on "no CDP endpoint", and the window is left on ' +
+  'the owner’s screen (2026-12-04: 44 tests did this, only test-engine-splats passed the repo). appArgs(exe) puts the ' +
+  'repo root first for a bare Electron; enginePath(exe) is the repo’s engine build there.',
+  () => {
+    const fs = require('node:fs');
+    const bad = [];
+    for (const f of fs.readdirSync(path.join(ROOT, 'scripts')).filter((n) => /^test-.*\.cjs$/.test(n))) {
+      const src = raw('scripts/' + f);
+      if (!/spawn\(EXE/.test(src)) continue;
+      if (!/appArgs\(EXE\)|asElectron|args = \['\.'/.test(src)) bad.push(f);
+    }
+    return bad.length ? `launch a bare electron.exe without the app (use require('./lib/test-app.cjs').appArgs(EXE)): ${bad.join(', ')}` : null;
+  },
+);
+
+check(
   'the dev channel is a separate, unpublished app, and the stable products and release are untouched by it',
   'ArtLux Dev (docs/BRANCHES.md) installs BESIDE the stable app only because every name that identifies ' +
   'an installed app differs: appId, productName (exe, folder, userData, single-instance lock), updater ' +

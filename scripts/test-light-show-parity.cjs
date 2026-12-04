@@ -65,7 +65,7 @@ fs.writeFileSync(project, JSON.stringify(p, null, 2));
   const logf = path.join(WORK, 'run-engine.log');
   const log = fs.openSync(logf, 'w');
   const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE;
-  const child = spawn(EXE, [`--user-data-dir=${PROFILE}`, '--headless', `--project=${project}`, '--native-engine'], { env, stdio: ['ignore', log, log] });
+  const child = spawn(EXE, [...require('./lib/test-app.cjs').appArgs(EXE), `--user-data-dir=${PROFILE}`, '--headless', `--project=${project}`, '--native-engine'], { env, stdio: ['ignore', log, log] });
   try { await sleep(34000); } finally { try { execSync(`taskkill /PID ${child.pid} /T /F`, { stdio: 'ignore' }); } catch { /* gone */ } }
   const lines = fs.readFileSync(logf, 'utf8').split(/\r?\n/);
   let failed = 0;

@@ -89,7 +89,7 @@ const hashNoise = (src) => /fract\s*\(\s*sin\s*\([\s\S]{0,80}?\)\s*\*\s*4375/.te
 (async () => {
   fs.mkdirSync(PROFILE, { recursive: true });
   const env = { ...process.env, ARTLUX_CDP_PORT: '9334' }; delete env.ELECTRON_RUN_AS_NODE;
-  const child = spawn(EXE, [`--user-data-dir=${PROFILE}`], { env, stdio: 'ignore' });
+  const child = spawn(EXE, [...require('./lib/test-app.cjs').appArgs(EXE), `--user-data-dir=${PROFILE}`], { env, stdio: 'ignore' });
   try {
     let browser;
     for (let i = 0; i < 80 && !browser; i++) { try { browser = await puppeteer.connect({ browserURL: 'http://127.0.0.1:9334', defaultViewport: null }); } catch { await sleep(250); } }

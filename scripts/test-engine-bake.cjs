@@ -24,7 +24,7 @@ const arg = (k) => { const i = process.argv.indexOf(k); return i > 0 ? process.a
 const EXE = arg('--packaged') && path.resolve(arg('--packaged'));
 const FILM = arg('--mp4') ? path.resolve(arg('--mp4')) : process.env.ARTLUX_MP4;
 if (!EXE || !FILM || !fs.existsSync(FILM)) { console.error('usage: node scripts/test-engine-bake.cjs --packaged <ArtLux.exe> --mp4 <film.mp4>  (a Full HD or 4K H.264 film, 6 s or more)'); process.exit(2); }
-const ENGINE = path.join(path.dirname(EXE), 'resources', 'engine', 'artlux-engine.exe');
+const ENGINE = require('./lib/test-app.cjs').enginePath(EXE);
 const TONE = path.join(ROOT, 'native', 'audio-engine', 'tone-100.wav');
 const KEEP = process.argv.includes('--keep');
 const CDP_PORT = '9379';
@@ -64,7 +64,7 @@ function buildProject() {
   const logf = path.join(WORK, 'app.log');
   const log = fs.openSync(logf, 'w');
   const env = { ...process.env, ARTLUX_CDP_PORT: CDP_PORT, ARTLUX_ENGINE_DOC_DUMP: path.join(WORK, 'doc.json') }; delete env.ELECTRON_RUN_AS_NODE;
-  const child = spawn(EXE, [`--user-data-dir=${PROFILE}`, '--native-engine', `--project=${project}`], { env, stdio: ['ignore', log, log] });
+  const child = spawn(EXE, [...require('./lib/test-app.cjs').appArgs(EXE), `--user-data-dir=${PROFILE}`, '--native-engine', `--project=${project}`], { env, stdio: ['ignore', log, log] });
   let failed = 0;
   const check = (name, ok, extra = '') => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${extra ? ' — ' + extra : ''}`); if (!ok) failed++; };
   let browser = null;

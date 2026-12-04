@@ -43,7 +43,7 @@ async function run(engineAudio, restart = false, extraEnv = {}) {
   const logf = path.join(WORK, `run-${engineAudio ? 'engine' : 'addon'}${Object.keys(extraEnv).length ? '-mut' : ''}.log`);
   const log = fs.openSync(logf, 'w');
   const env = { ...process.env, ...extraEnv }; delete env.ELECTRON_RUN_AS_NODE;
-  const args = [`--user-data-dir=${PROFILE}`, '--headless', `--project=${project}`, '--native-engine', ...(engineAudio ? ['--engine-audio'] : [])];
+  const args = [...require('./lib/test-app.cjs').appArgs(EXE), `--user-data-dir=${PROFILE}`, '--headless', `--project=${project}`, '--native-engine', ...(engineAudio ? ['--engine-audio'] : [])];
   const child = spawn(EXE, args, { env, stdio: ['ignore', log, log] });
   try {
     if (!restart) await sleep(20000);

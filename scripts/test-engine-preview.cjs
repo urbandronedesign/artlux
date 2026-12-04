@@ -78,7 +78,7 @@ async function run(name, env0) {
   const log = fs.openSync(logf, 'w');
   const env = { ...process.env, ARTLUX_CDP_PORT: CDP_PORT, ...env0 };
   delete env.ELECTRON_RUN_AS_NODE;
-  const child = spawn(EXE, [`--user-data-dir=${profile}`, '--native-engine', `--project=${buildProject()}`], { env, stdio: ['ignore', log, log] });
+  const child = spawn(EXE, [...require('./lib/test-app.cjs').appArgs(EXE), `--user-data-dir=${profile}`, '--native-engine', `--project=${buildProject()}`], { env, stdio: ['ignore', log, log] });
   let browser = null;
   const out = { cpu: NaN, stage: NaN, dec: NaN, console: [] };
   try {

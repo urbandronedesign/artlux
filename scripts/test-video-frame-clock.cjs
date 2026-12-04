@@ -73,7 +73,7 @@ async function run(skew) {
   const log = fs.openSync(logf, 'w');
   const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE;
   if (skew) env.ARTLUX_TRANSPORT_SKEW_MS = String(skew);
-  const child = spawn(EXE, [`--user-data-dir=${PROFILE}`, '--headless', `--project=${project}`, '--native-engine'], { env, stdio: ['ignore', log, log] });
+  const child = spawn(EXE, [...require('./lib/test-app.cjs').appArgs(EXE), `--user-data-dir=${PROFILE}`, '--headless', `--project=${project}`, '--native-engine'], { env, stdio: ['ignore', log, log] });
   try {
     await sleep(12000);
     for (const k of [...all.keys()]) all.set(k, []);
