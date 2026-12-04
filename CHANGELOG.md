@@ -1,6 +1,9 @@
 # Changelog
 
-## v0.39.0-rc.1 — pre-release, for testing
+## v0.39.0-rc.2 — pre-release, for testing
+
+*rc.2 over rc.1:* the engine's shader compiler (DXC) now comes from Microsoft's official redistributable release, with
+its licence texts beside it — the same compiler version, so nothing should look different. Test rc.2, not rc.1.
 
 **A test build, not for shows.** It is published as a pre-release: installed ArtLux does not update to it and the
 Launcher does not offer it. Install it by hand on a machine you can test on. This is the first release with the
