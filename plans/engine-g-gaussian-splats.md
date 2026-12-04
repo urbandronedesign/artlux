@@ -781,6 +781,10 @@ usable feature: a real venue, any size, as captured, with our beams and haze in 
 
 ### G10-0 — the 4D survey and the design (2026-12-04)
 
+> **POSTPONED by the owner, 2026-12-04** — asked to choose the inputs (frame folder + `.splat4d`), what a model shows
+> outside its clips and what the editor shows, the owner postponed the whole feature. The survey and design below
+> stand as the starting point; those three questions are still open. **The G plan ends at G9.**
+
 **What exists (researched 2026-12-04).** Still **no standard**: MPEG's Gaussian splat coding is an *exploration*
 (Part 45; a V-PCC splat profile at CDAM, a G-PCC one at WD) and dynamic splats are only a topic for a later version.
 The vendors each ship a closed container: **Gracia** (`.mint`; its web SDK is "Proprietary — all rights reserved",
