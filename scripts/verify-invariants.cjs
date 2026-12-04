@@ -9906,12 +9906,12 @@ check(
   'workflow builds it in its own step) or on purpose with --no-engine.',
   () => {
     const P = read('scripts/package-app.cjs');
-    const at = P.indexOf("run('node scripts/build-engine.cjs');");
+    const at = P.indexOf("run('node scripts/build-engine.cjs'");
     const vite = P.indexOf("run('npx electron-vite build'");
     const builder = P.indexOf('npx electron-builder --config');
     if (at < 0) return 'package-app.cjs no longer builds the engine';
     if (!(at < vite && at < builder)) return 'package-app.cjs builds the engine after it packages';
-    if (!/if \(process\.platform === 'win32' && !CI && !flags\.includes\('--no-engine'\)\) \{/.test(P)) return 'the engine build is no longer gated on Windows / not CI / --no-engine';
+    if (!/if \(process\.platform === 'win32' && !CI && !flags\.includes\('--no-engine'\) && app === 'show'\) \{/.test(P)) return 'the engine build is no longer gated on Windows / not CI / --no-engine / Show (the Calibrator ships no engine)';
     const W = read('.github/workflows/build.yml');
     if (!/run: npm run build:engine/.test(W)) return 'CI no longer builds the engine itself (package-app skips it under --ci)';
     return null;
@@ -10226,7 +10226,7 @@ check(
     if (!/let spec_g = mix\(vec3<f32>\(g_f0\), s\.base, s\.metal\) \* fab\.x \+ vec3<f32>\(fab\.y\);/.test(V)) problems.push('the specular albedo guide is no longer the shading’s DFG term');
     if (!/ngx::FEATURE_RAY_RECONSTRUCTION \} else \{ ngx::FEATURE_SUPER_SAMPLING \}/.test(D) || !/c!\("DLSS\.Roughness\.Mode"\), 1\)/.test(D)) problems.push('dlss.rs no longer makes the Ray Reconstruction feature (packed roughness)');
     if (!/c!\("DLSS\.Denoise\.Mode"\), 0\)/.test(D)) problems.push('a Super Resolution made after RR may denoise (the shared parameter block)');
-    if (!/nvngx_dlssd\.dll/.test(read('scripts/build-engine.cjs')) || !/engine\/target\/release\/nvngx_dlssd\.dll/.test(read('package.json'))) problems.push('nvngx_dlssd.dll is no longer built beside the engine and shipped');
+    if (!/nvngx_dlssd\.dll/.test(read('scripts/build-engine.cjs')) || !/from: 'engine\/target\/release\/nvngx_dlssd\.dll'/.test(read('scripts/package-app.cjs'))) problems.push('nvngx_dlssd.dll is no longer built beside the engine and shipped (in ArtLux Dev — stable ships no DLSS)');
     return problems.length ? problems.join('; ') : null;
   },
 );
@@ -11563,8 +11563,11 @@ check(
     if (!/return \{ on: true, why: 'the default on Windows' \};\s*\}$/.test(body)) problems.push('engineHost decide(): the engine is no longer ON by default on Windows');
     if (!/nativeEngineOff\?: boolean;/.test(read('shared/protocol.ts'))) problems.push('Prefs.nativeEngineOff is gone');
     const pr = read('src/renderer/components/Preferences.tsx');
-    // E6i step 3 (the owner, 2026-11-25): the Preferences way off is GONE on Windows — the engine is the output there.
-    if (/setPrefs\?\.\(\{ nativeEngineOff/.test(pr) || /return \{ on: false, why: 'turned off in Preferences' \}/.test(eh)) problems.push('Preferences turns the native engine off again (E6i step 3 removed it on Windows: the app draws only as an emergency)');
+    // E6i step 3 (2026-11-25) removed the Preferences way off; the owner put it BACK on 2026-12-04 for the first stable
+    // release with the engine — a venue updating from v0.38.0 needs a way back to the app's own output without a command line.
+    if (!/setPrefs\?\.\(\{ nativeEngineOff: !v \}\)/.test(pr) || !/if \(getPrefs\(\)\.nativeEngineOff === true\) return \{ on: false, why: 'turned off in Preferences' \};/.test(eh)) problems.push('Preferences no longer turns the native engine off (owner 2026-12-04: a venue needs a way back without a command line)');
+    // ArtLux Calibrator never starts the engine (it ships none — scripts/package-app.cjs DROP).
+    if (!/if \(__ARTLUX_APP__ === 'calibrator'\) return \{ on: false,/.test(body)) problems.push('engineHost decide(): ArtLux Calibrator would start the native engine');
     if (!/<NativeEngineSwitch \/>/.test(pr)) problems.push('Preferences ▸ Engine no longer says whether the native engine runs');
     // E6i step 3 — THE SWITCH-OVER: while the engine is in charge the app's frames never reach the wire and the app's
     // projector windows of the engine's outputs never draw (a death: covered, the held picture; only an EMERGENCY —
@@ -12371,7 +12374,9 @@ check(
   'cache. If the dev identity ever reached `show`, a dev build would install over a venue; if `show` lost ' +
   'its historical names every installed ArtLux would stop updating. Dev builds carry DLSS, which may not ' +
   'be distributed publicly until NVIDIA agrees — so the dev line has no feed, CI uploads and publishes ' +
-  'nothing from it, and only a CI build check may leave DLSS out (ARTLUX_NO_DLSS).',
+  'nothing from it. Since 2026-12-04 (owner) the STABLE products carry NO DLSS at all: their config names no nvngx DLL, ' +
+  'their engine is built without the dlss feature (CI and package-app), and package-app refuses a stable package that ' +
+  'has either — only a local ArtLux Dev adds the runtime (the dev check in CI leaves it out: ARTLUX_NO_DLSS).',
   () => {
     const { execFileSync } = require('node:child_process');
     const pkg = JSON.parse(raw('package.json')).build;
@@ -12396,6 +12401,13 @@ check(
     if (/dev-latest|gh release (create|upload)/.test(ci)) bad.push('build.yml: the dev line must not publish a release');
     if (!/- name: Upload artifacts\n\s+if: github\.ref != 'refs\/heads\/feat\/e0-engine'\n/.test(ci)) bad.push('build.yml: a dev-line run must not upload its installers as artifacts');
     if (!/ARTLUX_NO_DLSS: \$\{\{ github\.ref == 'refs\/heads\/feat\/e0-engine' && '1' \|\| '' \}\}/.test(ci)) bad.push('build.yml: ARTLUX_NO_DLSS must be set for the dev line only');
+    const hasDlss = (c) => (c.win?.extraResources ?? []).some((r) => /nvngx/i.test(typeof r === 'string' ? r : r.from));
+    if (hasDlss(show) || hasDlss(cal)) bad.push('a STABLE product config names the NVIDIA DLSS runtime (owner 2026-12-04: no DLSS in a public release)');
+    if (!hasDlss(dev)) bad.push('ArtLux Dev (local) no longer ships the DLSS runtime');
+    if (!/- name: Build the native render engine \(Windows\)\n\s+if: runner\.os == 'Windows'\n\s+run: npm run build:engine\n\s+env:\n\s+ARTLUX_ENGINE_DLSS: '0'\n/.test(ci)) bad.push('build.yml: CI must build the engine WITHOUT DLSS (ARTLUX_ENGINE_DLSS 0)');
+    const pa = raw('scripts/package-app.cjs');
+    if (!/run\('node scripts\/build-engine\.cjs', CHANNEL === 'dev' \? \{\} : \{ ARTLUX_ENGINE_DLSS: '0' \}\)/.test(pa)) bad.push('package-app: a stable package must build its engine WITHOUT DLSS');
+    if (!/includes\('NVSDK_NGX'\)/.test(pa) || !/\/\^nvngx\/i\.test\(f\)/.test(pa)) bad.push('package-app no longer checks the stable PACKAGE for DLSS (an nvngx DLL, an engine linking NGX)');
     const nsis = raw('build/installer.nsh').replace(/\r\n/g, '\n');
     if (!/!if "\$\{PRODUCT_NAME\}" == "ArtLux Dev"[\s\S]*?!define ARTLUX_RULE "ArtLux"\s/.test(nsis)) bad.push('build/installer.nsh: stable rule names no longer compile to "ArtLux"');
     return bad.length ? bad.join('; ') : null;

@@ -28,10 +28,12 @@ topic you last looked at.
 
 **Engine** — the output loop:
 
-- **Native output engine** *(Windows)* — ArtLux draws your output (LED pixels, light fixtures, projector outputs)
-  in its own native engine, always; this line says that it is running. There is no switch: if the engine cannot
-  run at all, ArtLux draws the output itself so the show keeps going, and the machine log says why. A projector
-  you are calibrating is drawn by ArtLux's own window while the session is open.
+- **Native output engine** *(Windows)* — on by default: ArtLux draws your output (LED pixels, light fixtures,
+  projector outputs) in its own native engine. Turn it off to have ArtLux draw the output itself, as releases
+  before the engine did — your way back if a show looks or behaves differently on this machine. The switch takes
+  effect at the **next start**, never mid-show; the line beside it says what is running now. While it is on and
+  the engine cannot run at all, ArtLux draws the output itself so the show keeps going, and the machine log says
+  why. A projector you are calibrating is drawn by ArtLux's own window while the session is open.
 
 - **FPS** — output frame rate (what goes on the wire).
 - **Engine rate (fps)** — how often a new frame is *made*: composited, sampled for your fixtures and

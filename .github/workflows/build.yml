@@ -122,9 +122,14 @@ jobs:
       # THE NATIVE RENDER ENGINE (plans/native-engine.md, E1a) — a separate binary, not the output-engine
       # addon above. Windows first (§9c): it is declared only in build.win.extraResources, so the
       # resource check below fails a Windows package that lacks it, and macOS / Linux do not ship it yet.
+      # NEVER with DLSS, on either line: a stable release is public and DLSS may not be distributed until NVIDIA
+      # agrees (owner 2026-12-04); a dev run is a build check. CI has no NGX SDK anyway — this says it on purpose,
+      # and scripts/package-app.cjs refuses a stable package whose engine links NGX.
       - name: Build the native render engine (Windows)
         if: runner.os == 'Windows'
         run: npm run build:engine
+        env:
+          ARTLUX_ENGINE_DLSS: '0'
 
       # NDI ON macOS — built here, because nothing else ever built it: until v0.35.0 the only ndi.node was
       # the Windows prebuilt, packaged for Windows only, so NDI was silently "unavailable" on every Mac.

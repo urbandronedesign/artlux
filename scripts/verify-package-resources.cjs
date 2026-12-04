@@ -64,6 +64,11 @@ const declarations = [
   ...normalise(PKG.build?.[PLATFORM]?.extraResources).map((e) => ({ ...e, scope: PLATFORM })),
   ...normalise(PKG.build?.extraFiles).map((e) => ({ ...e, scope: 'all', kind: 'extraFiles' })),
   ...normalise(PKG.build?.[PLATFORM]?.extraFiles).map((e) => ({ ...e, scope: PLATFORM, kind: 'extraFiles' })),
+  // ArtLux Dev only: NVIDIA's DLSS runtime, which scripts/package-app.cjs adds to the DEV config (stable's — package.json
+  // `build` — names none: DLSS is not distributed publicly until NVIDIA agrees). package-app passes ARTLUX_CHANNEL.
+  ...(process.env.ARTLUX_CHANNEL === 'dev' && PLATFORM === 'win'
+    ? ['nvngx_dlss.dll', 'nvngx_dlssd.dll'].map((f) => ({ from: `engine/target/release/${f}`, to: `engine/${f}`, scope: 'win (dev)' }))
+    : []),
 ];
 
 if (!declarations.length) {

@@ -51,13 +51,20 @@ import * as enginePreview from './enginePreview';
  * effect at the next launch, never mid-show.
  */
 function decide(): { on: boolean; why: string } {
+  // ArtLux Calibrator makes calibrations and outputs no show: it ships no engine (scripts/package-app.cjs DROP) and
+  // never starts one — before 2026-12-04 nothing here asked which app was running, so it tried to on Windows.
+  // `=== 'calibrator'`, not `!== 'show'`: `suite` (npm run dev, the combined app) runs shows and keeps the engine.
+  if (__ARTLUX_APP__ === 'calibrator') return { on: false, why: 'ArtLux Calibrator — the engine is ArtLux Show’s' };
   if (process.argv.includes('--no-native-engine')) return { on: false, why: '--no-native-engine' };
   if (process.env.ARTLUX_NATIVE_ENGINE === '0') return { on: false, why: 'ARTLUX_NATIVE_ENGINE=0' };
   if (process.argv.includes('--native-engine')) return { on: true, why: '--native-engine' };
   if (process.env.ARTLUX_NATIVE_ENGINE === '1') return { on: true, why: 'ARTLUX_NATIVE_ENGINE=1' };
   // Windows only (the owner, 2026-11-26): macOS and Linux keep the browser engine — it is their output.
   if (process.platform !== 'win32') return { on: false, why: `Windows only — ${process.platform} uses the browser engine` };
-  if (getPrefs().nativeEngineOff === true) logger.log('warn', 'engine', 'pref-off-ignored', { why: 'Preferences no longer turns the native engine off (E6i) — --no-native-engine does, for a test or a tech' });
+  // THE PER-MACHINE WAY OFF, back (owner 2026-12-04, the first stable release with the engine): E6i step 3 had removed
+  // it, but a venue updating from a release without the engine needs a way back to the app's own output that is not a
+  // command line. Read once at launch: the switch takes effect at the next start, never mid-show.
+  if (getPrefs().nativeEngineOff === true) return { on: false, why: 'turned off in Preferences' };
   return { on: true, why: 'the default on Windows' };
 }
 let decided: { on: boolean; why: string } | null = null;

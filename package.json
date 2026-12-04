@@ -263,14 +263,6 @@
           "to": "engine/dxil.dll"
         },
         {
-          "from": "engine/target/release/nvngx_dlss.dll",
-          "to": "engine/nvngx_dlss.dll"
-        },
-        {
-          "from": "engine/target/release/nvngx_dlssd.dll",
-          "to": "engine/nvngx_dlssd.dll"
-        },
-        {
           "from": "native/audio-engine/artlux_audio.dll",
           "to": "engine/artlux_audio.dll"
         },

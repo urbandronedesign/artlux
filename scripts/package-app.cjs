@@ -51,6 +51,10 @@ const base = JSON.parse(JSON.stringify(pkg.build));
 const DROP = {
   show: ['native/calib/calib.node', 'native/calib/opencv_world4110.dll'],
   calibrator: [
+    // The native render engine: the Calibrator makes calibrations and outputs no show — and engineHost would start
+    // the engine in it on Windows if it shipped (it no longer does: decide() is Show only).
+    'engine/target/release/artlux-engine.exe', 'engine/target/release/dxcompiler.dll', 'engine/target/release/dxil.dll',
+    'native/audio-engine/artlux_audio.dll',
     'native/audio-engine/audio_engine.node', 'resources/fixture-library', 'scripts/lidar-emitter.cjs',
     'native/spout-receiver/spout-receiver.node', 'native/ndi/ndi.node', 'build/ndi/NDI-Runtime.exe',
     'native/ndi/macos/ndi.node', 'native/ndi/macos/libndi.dylib',
@@ -113,12 +117,17 @@ if (CHANNEL === 'dev') {
   config.directories = { ...config.directories, output: 'release/dev' };
 }
 
-// ARTLUX_NO_DLSS=1 (CI's dev build check): leave NVIDIA's DLSS runtime out rather than let electron-builder
-// skip a missing glob silently — the same rule scripts/verify-package-resources.cjs applies.
-if (process.env.ARTLUX_NO_DLSS === '1') {
-  const noDlss = (list) => (list ?? []).filter((r) => !/(^|\/)nvngx_dlssd?\.dll$/i.test(typeof r === 'string' ? r : r.from));
-  config.win = { ...config.win, extraResources: noDlss(config.win.extraResources) };
-}
+// DLSS IS THE DEV CHANNEL'S ONLY (owner 2026-12-04, docs/BRANCHES.md). NVIDIA's DLSS runtime may not be distributed
+// publicly until NVIDIA has agreed, and the stable products ARE public releases — so package.json `build` (stable's
+// config) names no nvngx DLL, stable's engine is built WITHOUT the `dlss` feature (below: the NGX static library linked
+// into the exe is the SDK too), and a check after packaging proves both. Only ArtLux Dev adds the runtime, and CI's dev
+// build check leaves it out (ARTLUX_NO_DLSS=1: CI has no NGX SDK) — the same rule scripts/verify-package-resources.cjs
+// applies, so electron-builder never skips a missing glob silently.
+const DLSS_RESOURCES = [
+  { from: 'engine/target/release/nvngx_dlss.dll', to: 'engine/nvngx_dlss.dll' },
+  { from: 'engine/target/release/nvngx_dlssd.dll', to: 'engine/nvngx_dlssd.dll' },
+];
+if (CHANNEL === 'dev' && process.env.ARTLUX_NO_DLSS !== '1') config.win = { ...config.win, extraResources: [...config.win.extraResources, ...DLSS_RESOURCES] };
 
 const OUT = CHANNEL === 'dev' ? 'dev' : app;
 const cfgFile = path.join(ROOT, 'release', `builder-${OUT}.json`);
@@ -149,15 +158,17 @@ if (!DIR_ONLY && !CI) {
 // Cargo is incremental: an unchanged engine costs seconds. CI builds it in its own step (build.yml), so --ci skips
 // this; --no-engine skips it on purpose (an app-only repackage, the engine known current). Windows only — the engine
 // is not packaged elsewhere (macOS / Linux keep the browser engine).
-if (process.platform === 'win32' && !CI && !flags.includes('--no-engine')) {
+// The Calibrator ships no engine, so it builds none. Stable builds it WITHOUT DLSS whatever this shell has (one
+// engine/target serves both channels: the next dev package rebuilds the feature back in — cargo, a minute or two).
+if (process.platform === 'win32' && !CI && !flags.includes('--no-engine') && app === 'show') {
   // The build's optional features follow THIS shell (NDI_SDK_DIR, NGX_SDK_DIR): a shell without them rebuilds the
   // engine WITHOUT NDI / DLSS — say so before it happens, not after a show is lit with SMAA.
-  if (!process.env.NGX_SDK_DIR) console.warn('[package] NGX_SDK_DIR is not set — the engine is rebuilt WITHOUT DLSS (set it, or --no-engine to keep the built one)');
+  if (CHANNEL === 'dev' && !process.env.NGX_SDK_DIR) console.warn('[package] NGX_SDK_DIR is not set — the engine is rebuilt WITHOUT DLSS (set it, or --no-engine to keep the built one)');
   if (!process.env.NDI_SDK_DIR && process.env.ARTLUX_ENGINE_NDI !== '1') console.warn('[package] NDI_SDK_DIR is not set — the engine is rebuilt WITHOUT NDI');
-  run('node scripts/build-engine.cjs');
+  run('node scripts/build-engine.cjs', CHANNEL === 'dev' ? {} : { ARTLUX_ENGINE_DLSS: '0' });
 }
 run('npx electron-vite build', { ARTLUX_APP: app, ARTLUX_CHANNEL: CHANNEL });
-if (!DIR_ONLY) run('npm run verify:resources');
+if (!DIR_ONLY) run('npm run verify:resources', { ARTLUX_CHANNEL: CHANNEL });
 run('node scripts/verify-plugins.cjs', { ARTLUX_APP: app });
 
 // Through the CLI with a CONFIG FILE, not the programmatic API with an object: handed an object,
@@ -167,4 +178,21 @@ run('node scripts/verify-plugins.cjs', { ARTLUX_APP: app });
 fs.mkdirSync(path.dirname(cfgFile), { recursive: true });
 fs.writeFileSync(cfgFile, JSON.stringify(config, null, 2));
 run(`npx electron-builder --config "${cfgFile}" ${DIR_ONLY ? '--dir' : ''} --publish never`);
+
+// THE PACKAGE ITSELF, checked — not the config that should have produced it (a `--no-engine` repackage, or a CI
+// runner that somehow had the SDK, would ship whatever engine/target held). A stable product must carry no NVIDIA
+// DLSS: no nvngx DLL in its engine folder, and no NGX library linked into the engine exe (its NVSDK_NGX_* imports are
+// the marker — absent from an engine built without the `dlss` feature). The Calibrator carries no engine at all.
+if (CHANNEL === 'stable') {
+  const unpacked = fs.readdirSync(path.join(ROOT, 'release', OUT)).filter((d) => /-unpacked$/.test(d)).map((d) => path.join(ROOT, 'release', OUT, d, 'resources', 'engine'));
+  const problems = [];
+  for (const dir of unpacked.filter((d) => fs.existsSync(d))) {
+    if (app === 'calibrator') { problems.push(`${path.relative(ROOT, dir)} exists — the Calibrator ships no engine`); continue; }
+    for (const f of fs.readdirSync(dir)) if (/^nvngx/i.test(f)) problems.push(`${path.relative(ROOT, dir)}\\${f} — NVIDIA's DLSS runtime in a stable package`);
+    const exe = path.join(dir, 'artlux-engine.exe');
+    if (fs.existsSync(exe) && fs.readFileSync(exe).includes('NVSDK_NGX')) problems.push(`${path.relative(ROOT, exe)} links NVIDIA's NGX (built with the dlss feature)`);
+  }
+  if (problems.length) { console.error(`[package] REFUSED — ${problems.join('; ')}`); process.exit(1); }
+  console.log(`[package] ${app}: no DLSS in the stable package${app === 'calibrator' ? ', and no engine' : ''} ✓`);
+}
 console.log(`[package] ${app}: done → release/${OUT}`);
