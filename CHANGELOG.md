@@ -1,14 +1,45 @@
 # Changelog
 
-## Unreleased
+## v0.39.0-rc.1 — pre-release, for testing
+
+**A test build, not for shows.** It is published as a pre-release: installed ArtLux does not update to it and the
+Launcher does not offer it. Install it by hand on a machine you can test on. This is the first release with the
+native output engine; v0.38.0 stays the current release until this one has been tried on real rigs.
+
+**Worth testing in particular:** a show you know, on Windows, with the engine on and then off (Preferences ▸ Engine);
+the same show on macOS and Linux; sound; undo/redo, *unsaved changes* and autosave; panels opened in their own
+windows; projectors using **projected** mapping (see below).
+
+### Your way back: the engine can be turned off
+
+**Preferences ▸ Engine ▸ Native output engine** turns the engine off on that machine, from the next start: ArtLux
+then draws the output itself, as v0.38.0 did. Measured before this release: the same show puts the same Art-Net
+bytes on the wire as v0.38.0, with the engine on and with it off.
 
 ### The native output engine is on by default on Windows
 
 On Windows, ArtLux now draws your output — LED pixels, light fixtures and projector outputs — in its native engine
-by default. Shows look the same: anything the engine cannot draw stays with the app, output by output. There is no
-switch to turn it off: if the engine cannot run at all, ArtLux draws the output itself so the show keeps going, and
-the machine log says why. If the engine restarts, your lights and projectors keep its last picture until it is back,
-rather than flicking to a different drawing. See [Preferences](docs/user-guide/12-preferences-monitoring.md).
+by default. Shows look the same: anything the engine cannot draw stays with the app, output by output. If the engine
+cannot run at all, ArtLux draws the output itself so the show keeps going, and the machine log says why. If the
+engine restarts, your lights and projectors keep its last picture until it is back, rather than flicking to a
+different drawing. See [Preferences](docs/user-guide/12-preferences-monitoring.md). macOS and Linux keep the output
+they had. The 3D view's Rendered look, photo mode and upscaling need the engine, so they work on Windows only, and
+in this release without NVIDIA DLSS.
+
+### Panels in their own windows, and a safer document
+
+Any panel — the timeline, the 3D scene, the Show Machine, Preferences, patching, the DMX monitor and more — can open
+in its own window, on any screen, and dock back. Undo/redo, the *unsaved changes* question and a new **autosave**
+(every 30 s) are kept by a background process (the Show Host) rather than by the editor window.
+
+### The 3D scene
+
+Four views at once, flat Top/Front/Right views, saved views, snapping and a measure tool; a **Rendered** look for
+lighting simulation with beams, glow and HDRI lighting; Gaussian-splat **scans** of a venue (Windows).
+
+### ArtLux Calibrator
+
+The Calibrator no longer carries or starts the output engine — it makes calibrations and outputs no show.
 
 Calibrated projectors whose venue model has image textures on its walls, floor or props (PNG or JPEG), glowing
 (emissive) textures, surface relief (normal maps), painted vertex colours, glass or other see-through materials, or
@@ -23,6 +54,9 @@ that output with the app — the show's other projectors stay on the engine.
 On a calibrated projector drawing the venue, a mesh set to **projected** mapping showed its picture upside down on
 the wall, while the 3D view showed it correctly. It now shows the picture the right way up on the projector too.
 See [Calibration](docs/CALIBRATION.md).
+
+⚠ **If you flipped that content by hand to make it look right, it is now upside down** — undo your flip. Shows that
+play from a calibration file are not affected: their baked picture was always the right way up.
 
 ### Fades and projector brightness reach a calibrated projector
 
