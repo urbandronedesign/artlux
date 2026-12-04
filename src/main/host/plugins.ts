@@ -15,7 +15,7 @@
 import { ipcMain, type BrowserWindow } from 'electron';
 import type { MainPlugin, MainPluginContext, MainPluginIpc, PluginStatus } from '@artlux/sdk/main';
 import * as bootReport from '../bootReport';
-import { audioCall, engineAudioEnabled, nativeEngineEnabled, onProjectorsOwned, noteVp, onVpPose, vpStatus } from '../engineHost';
+import { audioCall, engineAudioEnabled, nativeEngineEnabled, onProjectorsOwned, noteVp, onVpPose, vpStatus, noteLtc, ltcDevices, measureVpDelay, cancelVpDelay } from '../engineHost';
 import { plugin as ndi } from '@artlux/plugin-ndi/main';
 import { plugin as calibration } from '@artlux/plugin-calibration/main';
 import { plugin as spout } from '@artlux/plugin-spout/main';
@@ -54,7 +54,7 @@ function makeContext(getWindow: () => BrowserWindow | null): MainPluginContext {
     // E6f: who shows the projector outputs (plugins/ndi stands its senders down while the engine does).
     ...(nativeEngineEnabled() ? { nativeEngine: { onProjectorsOwned } } : {}),
     // VP1: camera tracking is the engine's — always present, so the VP context can say WHY it cannot run.
-    vp: { status: vpStatus, configure: noteVp, onPose: onVpPose } };
+    vp: { status: vpStatus, configure: noteVp, onPose: onVpPose, configureLtc: noteLtc, ltcDevices, measureDelay: measureVpDelay, cancelDelay: cancelVpDelay } };
 }
 
 export function activateMainPlugins(getWindow: () => BrowserWindow | null): void {

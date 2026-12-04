@@ -37,6 +37,14 @@
 //!                   facing · visible : 0 (calib3d.rs `Src` has the formula the browser shares).
 //!   engine → main   {"type":"vpPose","cams":[{"id","ok","ageMs","hz","bad","pos","quat","zoom","focus","user","raw","fixed"?}…]}
 //!                   VP1: 30 Hz while any camera is configured — the UI's throttled copy; the render reads the ring itself
+//!   main → engine   {"type":"vpMeasureDelay","camera":id,"surface":sid,"seconds":8,"cancel"?:true}   VP4 §5.4: measure the
+//!                   camera's tracking delay against a surface showing its feed (autodelay.rs has the contract)
+//!   engine → main   {"type":"vpDelay","camera","surface","ok","delayMs","confidence","peakCorr","why","frames","samples"}
+//!   main → engine   {"type":"ltc","device":"<capture input name, empty = off>","channel":n}   VP4: the LTC timecode input
+//!                   (ltc.rs has the contract); every vpPose then carries "tc":{"locked","tc","fps","df",…} (null when
+//!                   off) and each camera its newest sample's "tc" while locked. Handled on the stdin thread, opened on
+//!                   the LTC thread.
+//!   main → engine   {"type":"ltcDevices"}  →  engine → main {"type":"ltcDevices","list":[{"name","channels"}…]}
 //! stdin closing (main gone, crashed or quit) also ends it: the engine never outlives the app.
 //!
 //! Exit codes main acts on: 0 clean, 2 REFUSED (no usable hardware adapter — restarting would refuse
@@ -174,6 +182,8 @@ pub fn run(policy: AdapterPolicy) -> ExitCode {
                     Some("raster") => rt.raster(&m),
                     Some("view3d") => rt.view3d(&m),
                     Some("view3dSave") => rt.view3d_save(&m),
+                    // VP4 §5.4: measure a camera's tracking delay (autodelay.rs) — answered by one `vpDelay`, later.
+                    Some("vpMeasureDelay") => rt.vp_measure_delay(&m),
                     // The editor's previews of the films drawn here (preview.rs).
                     #[cfg(windows)]
                     Some("previewOn" | "previewOff" | "previewFree" | "previewForget") => rt.previews.message(&m),
@@ -239,6 +249,10 @@ pub fn run(policy: AdapterPolicy) -> ExitCode {
             match serde_json::from_str::<serde_json::Value>(&line) {
                 Ok(v) if v["type"] == "audio" => { let _ = atx.send(v); }
                 Ok(v) if v["type"] == "vp" => tracker.configure(&v),
+                // VP4 §5.3: the LTC input (ltc.rs) — its own capture thread; vpPose carries the timecode, so the report
+                // thread must run even with no camera configured.
+                Ok(v) if v["type"] == "ltc" => { crate::ltc::configure(&v); tracker.ensure_reporting(); }
+                Ok(v) if v["type"] == "ltcDevices" => crate::ltc::list_devices_async(),
                 Ok(v) => { let _ = tx.send(v); }
                 Err(e) => eprintln!("artlux-engine: bad message: {e}"),
             }

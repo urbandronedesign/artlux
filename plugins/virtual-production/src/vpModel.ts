@@ -17,7 +17,15 @@ export function normalizeVp(v: unknown): VpProjectData {
   return {
     cameras: Array.isArray(o.cameras) ? o.cameras.map(normalizeCamera) : [],
     lenses: Array.isArray(o.lenses) ? o.lenses : [],
+    // VP4: the LTC input, kept only when it names a device (no key at all otherwise — an untouched project saves as before).
+    ...(o.ltc && typeof o.ltc.device === 'string' && o.ltc.device
+      ? { ltc: { device: o.ltc.device, channel: Math.max(0, Math.round(num(o.ltc.channel, 0))) } } : {}),
   };
+}
+
+/** VP4 §5.3 — the engine's `ltc` message body (engine/…/ltc.rs): the input and channel, device "" = off. */
+export function ltcMessage(vp: VpProjectData): string {
+  return JSON.stringify({ device: vp.ltc?.device ?? '', channel: vp.ltc?.channel ?? 0 });
 }
 
 const num = (x: unknown, d: number): number => (typeof x === 'number' && Number.isFinite(x) ? x : d);

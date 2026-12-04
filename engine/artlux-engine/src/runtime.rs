@@ -203,6 +203,8 @@ pub struct Runtime {
     /// VP1: the tracked cameras (trackin.rs) — owned by serve.rs and configured from its stdin thread, so tracking
     /// reports whether or not this thread draws; the render samples `pose(id)` from here (VP3).
     pub tracker: Option<Arc<crate::trackin::Tracker>>,
+    /// VP4 §5.4: a tracking-delay measurement in flight (autodelay.rs) — `vpMeasureDelay` starts it, the ticks feed it.
+    autodelay: Option<crate::autodelay::Session>,
     // ── E4a: the engine's 3D view (view3d.rs) ──
     /// What the view's presenter reads, and whether a view is open (set by the windows thread too: closing
     /// the window from its title bar clears it).
@@ -313,7 +315,63 @@ impl Runtime {
             #[cfg(windows)] mp4s: HashMap::new(), #[cfg(windows)] prerolls: HashMap::new(), haps: HashMap::new(), hap_pics: HashMap::new(), launch_at: None, conv: None,
             #[cfg(windows)] cams: HashMap::new(), resolved: HashMap::new(), pending_cams: HashMap::new(), last_doc: None, redo: false, tracker: None,
             view: None, view_scene_ver: 0, view_published: HashMap::new(), view_colors_gen: 0, view_last_summary: String::new(), clock_diffs: 0, transport: Default::default(), draw_at: None, draw_stats: (0, 0, 0), draw_max_step: 0, comp_draw: (0, 0), vids: HashMap::new(), frame_agree: (0, 0), clock_ticks: 0, comp_sub: HashMap::new(), next_drawn: 0, handovers: 0, clip_bad: Default::default(), src_paths: HashMap::new(), judge: Default::default(), clock_rev: 0, lanes: Vec::new(), auto_fx: HashMap::new(), auto_diffs: 0, auto_ticks: 0, show: Default::default(), light_diffs: 0, light_ticks: 0, rig: None, light_fix: HashMap::new(), byte_diffs: 0, byte_ticks: 0, light_solved: HashMap::new(), light_beams: HashMap::new(), cropper: None, slice_keys: HashMap::new(), led_key: 0, led_raw: Vec::new(), led_pending: None, led_plan: None, hap_checked: HashMap::new(), led_raw_rev: u64::MAX, tick_at: None, tick_dt: 1.0 / 60.0, comp_keys: HashMap::new(),
+            autodelay: None,
             #[cfg(windows)] bake: None }
+    }
+
+    /// VP4 §5.4: `{"type":"vpMeasureDelay","camera","surface","seconds"}` — start (or restart) a measurement; with
+    /// `"cancel":true`, drop the one in flight unanswered. Refused at once (one `vpDelay` with `why`) when there is no
+    /// tracker or the request names no camera / surface.
+    pub fn vp_measure_delay(&mut self, m: &Value) {
+        if m["cancel"].as_bool() == Some(true) { self.autodelay = None; return; }
+        let camera = m["camera"].as_str().unwrap_or_default().to_string();
+        let surface = m["surface"].as_str().unwrap_or_default().to_string();
+        use std::io::Write;
+        let refuse = |why: &str| {
+            let line = serde_json::json!({ "type": "vpDelay", "camera": camera, "surface": surface, "ok": false, "delayMs": null, "confidence": 0, "peakCorr": 0, "why": why, "frames": 0, "samples": 0 });
+            let mut o = std::io::stdout().lock();
+            let _ = writeln!(o, "{line}").and_then(|_| o.flush());
+        };
+        let Some(tr) = self.tracker.clone() else { return refuse("no camera tracking in this engine") };
+        if camera.is_empty() { return refuse("no camera chosen"); }
+        if surface.is_empty() { return refuse("no camera-feed surface chosen"); }
+        let s = crate::autodelay::Session::new(camera, surface, tr.now_s(), m["seconds"].as_f64().unwrap_or(8.0));
+        if let Some(ms) = s.test_feed_ms { eprintln!("artlux-engine: vp: TEST FEED — surface '{}' shows a noise texture following the tracker {ms} ms late", s.surface); }
+        self.autodelay = Some(s);
+    }
+
+    /// VP4 §5.4: one tick of a measurement — the tracker's new raw samples, and the feed surface's picture read back at
+    /// 160×90 when it is a NEW frame (its generation moved). Called right after the pictures are drawn; when the window
+    /// closes the session leaves for its own thread (autodelay.rs `finish`).
+    fn autodelay_step(&mut self) {
+        use std::io::Write;
+        let Some(tr) = self.tracker.clone() else { self.autodelay = None; return };
+        let Some(s) = self.autodelay.as_mut() else { return };
+        let now = tr.now_s();
+        let fresh = tr.raw_since(&s.camera, s.cursor);
+        if let Some(l) = fresh.last() { s.cursor = l.0; }
+        s.raw.extend(fresh);
+        if let Some(lag) = s.test_feed_ms {
+            // TEST HOOK (autodelay.rs header): the surface's picture IS the tracker's own motion, `lag` ms late.
+            let (w, h, rgba) = s.test_picture(now - lag * 0.001);
+            self.pictures.insert(s.surface.clone(), Picture::canvas(w, h, rgba));
+            self.gen += 1; self.gens.insert(s.surface.clone(), self.gen << 2 | 2);
+        }
+        let gen = self.gens.get(&s.surface).copied();
+        if let (Some(pic), Some(g)) = (self.pictures.get(&s.surface), gen) {
+            if s.last_gen != Some(g) {
+                s.last_gen = Some(g);
+                let sc = s.scaler.get_or_insert_with(|| crate::bakescale::Scaler::new(&self.gpu, crate::autodelay::W as u32, crate::autodelay::H as u32));
+                match crate::prof::time("autodelay", || sc.frame(&self.gpu, pic, g)) {
+                    Ok(rgba) => s.frames.push((now, crate::autodelay::luma(&rgba))),
+                    Err(e) => eprintln!("artlux-engine: vp: auto-delay read: {e}"),
+                }
+            }
+        }
+        if now >= s.until {
+            let s = self.autodelay.take().unwrap();
+            s.finish(|line| { let mut o = std::io::stdout().lock(); let _ = writeln!(o, "{line}").and_then(|_| o.flush()); });
+        }
     }
 
     /// E4a: the 3D view's shared state and its open flag (serve.rs makes them; the windows thread shares them).
@@ -1068,6 +1126,8 @@ impl Runtime {
         self.transport.tick(v);   // E3: the engine's own clock, before anything needs a document
         self.transport.publish(); // E3p: …and the audio thread holds the sound to it
         self.draw_at = self.draw_clock(v);
+        // VP4 §5.4: a measurement whose surface stopped being drawn (no document, a stale revision) still ends, answered.
+        if let (Some(s), Some(tr)) = (&self.autodelay, &self.tracker) { if tr.now_s() > s.until + 1.0 { self.autodelay_step(); } }
         let Some(mut doc) = self.doc.take() else { return Ok(()) };
         let eval_at = std::time::Instant::now();
         self.evaluate_lanes(&mut doc, v);
@@ -1421,13 +1481,15 @@ impl Runtime {
         // The pictures are needed by the wire AND by the projectors, each owned on its own (E1f-3).
         // E4a: an open 3D view needs the pictures and the LED colours too, owned wire or not.
         let viewing = self.view_open();
-        if (!doc.owns && self.projectors.is_empty() && !viewing) || v["rev"].as_u64() != Some(doc.rev) {
+        // VP4 §5.4: a delay measurement needs its feed surface drawn, owned wire or not.
+        if (!doc.owns && self.projectors.is_empty() && !viewing && self.autodelay.is_none()) || v["rev"].as_u64() != Some(doc.rev) {
             // Nothing drawn: no film to preview — the editor decodes its own (preview.rs drops the rings).
             #[cfg(windows)] if self.previews.on() { self.previews.publish(&self.gpu, &[]); }
             return Ok(());
         }
         let brightness = v["brightness"].as_f64().unwrap_or(1.0) as f32;
         crate::prof::time("sources", || self.draw_sources(doc, v))?;
+        if self.autodelay.is_some() { self.autodelay_step(); }
         #[cfg(windows)] if self.previews.on() { crate::prof::time("preview", || self.publish_previews(doc)); }
         crate::prof::time("publish", || self.publish_projectors(doc, v));
         if !doc.owns && !viewing { return Ok(()); }

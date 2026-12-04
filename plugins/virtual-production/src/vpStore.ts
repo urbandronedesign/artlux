@@ -7,7 +7,7 @@
 
 import type { RendererHostServices, PluginIpc } from '@artlux/sdk/renderer';
 import type { VpProjectData, Scene3D } from '../../../shared/protocol';
-import { EMPTY_VP, normalizeVp, engineMessage } from './vpModel';
+import { EMPTY_VP, normalizeVp, engineMessage, ltcMessage } from './vpModel';
 
 /** One camera as the engine reports it (its `vpPose` line). Positions in the 3D scene's units, Y-up. */
 export interface VpLivePose {
@@ -20,6 +20,8 @@ export interface VpLivePose {
   quat: [number, number, number, number];
   zoom?: number; focus?: number; user?: number;
   raw?: { pan: number; tilt: number; roll: number; x: number; y: number; z: number };
+  /** VP4: the LTC timecode the newest FreeD sample was stamped with on arrival — only while LTC is locked. */
+  tc?: string;
   /** Local receive time (performance.now), so a pose the engine stopped sending reads as stale. */
   at: number;
 }
@@ -115,6 +117,15 @@ export const world = (): readonly { id: string; name: string }[] => worldList;
 /** Names of the Virtual camera surfaces that show the world from this camera. */
 export const viewers = (cameraId: string): string[] => viewerMap.get(cameraId) ?? [];
 
+// ── VP4 §5.4: what the delay measurement needs (vpDelay.tsx) ──────────────────────────────────────
+/** The plugin's IPC (null before start / after stop). */
+export const pluginIpc = (): PluginIpc | null => ipc;
+/** Every surface, for the camera-feed picker: id, name and content type (read on render — a picker, not a hot path). */
+export function surfaceList(): { id: string; name: string; type: string }[] {
+  return ((host?.surfaces.list() ?? []) as { id: string; name?: string; content?: { type?: string } }[])
+    .map((s) => ({ id: s.id, name: s.name || s.id, type: String(s.content?.type ?? '') }));
+}
+
 // ── Live poses ──────────────────────────────────────────────────────────────────────────────────
 export function pose(id: string): VpLivePose | undefined { return poses.get(id); }
 export function isStale(p: VpLivePose | undefined): boolean {
@@ -131,10 +142,36 @@ function ingestPose(msg: unknown): void {
       id: c.id, ok: !!c.ok, ageMs: Number(c.ageMs) || 0, hz: Number(c.hz) || 0, bad: Number(c.bad) || 0,
       pos: [Number(c.pos[0]) || 0, Number(c.pos[1]) || 0, Number(c.pos[2]) || 0],
       quat: [Number(c.quat[0]) || 0, Number(c.quat[1]) || 0, Number(c.quat[2]) || 0, Number(c.quat[3] ?? 1)],
-      zoom: c.zoom, focus: c.focus, user: c.user, raw: c.raw, at,
+      zoom: c.zoom, focus: c.focus, user: c.user, raw: c.raw, tc: typeof c.tc === 'string' ? c.tc : undefined, at,
     });
   }
+  ingestTc((msg as { tc?: unknown }).tc);
   bump();
+}
+
+// ── LTC timecode (VP4 §5.3) ─────────────────────────────────────────────────────────────────────
+/** The engine's LTC input as its vpPose reports it; null = no input configured (or no report yet). */
+export interface VpLtcLive { locked: boolean; tc: string | null; fps: number | null; df: boolean; err?: string; at: number }
+export interface VpLtcDevice { name: string; channels: number }
+let ltcLive: VpLtcLive | null = null;
+let ltcDevs: VpLtcDevice[] | null = null;
+function ingestTc(t: unknown): void {
+  if (!t || typeof t !== 'object') { ltcLive = null; return; }
+  const o = t as Partial<VpLtcLive>;
+  ltcLive = { locked: !!o.locked, tc: typeof o.tc === 'string' ? o.tc : null, fps: typeof o.fps === 'number' ? o.fps : null,
+    df: !!o.df, err: typeof o.err === 'string' ? o.err : undefined, at: performance.now() };
+}
+/** The live timecode — null when off, or when the engine has stopped reporting (stale for > STALE_MS). */
+export function ltc(): VpLtcLive | null { return ltcLive && performance.now() - ltcLive.at <= STALE_MS ? ltcLive : null; }
+/** The sound-card inputs the engine can read (null until fetched). */
+export const ltcDevices = (): VpLtcDevice[] | null => ltcDevs;
+/** Ask the engine for its inputs again (the picker's refresh; also once at start). */
+export async function refreshLtcDevices(): Promise<void> {
+  try {
+    const l = (await ipc?.invoke('vp:ltcDevices')) as unknown;
+    ltcDevs = Array.isArray(l) ? (l as Partial<VpLtcDevice>[]).filter((d) => typeof d?.name === 'string').map((d) => ({ name: d.name as string, channels: Math.max(1, Number(d.channels) || 1) })) : [];
+  } catch { ltcDevs = []; }
+  bump(true);
 }
 
 // ── Engine status ───────────────────────────────────────────────────────────────────────────────
@@ -149,6 +186,7 @@ async function pollStatus(): Promise<void> {
 // ── Lifecycle (main window only) ────────────────────────────────────────────────────────────────
 let unsubs: (() => void)[] = [];
 let lastSent = '';
+let lastLtcSent = '';
 export function start(h: RendererHostServices, i: PluginIpc): void {
   host = h; ipc = i;
   // The engine gets the WHOLE set whenever it changes (it diffs sockets itself); main keeps the last one and re-sends
@@ -159,8 +197,16 @@ export function start(h: RendererHostServices, i: PluginIpc): void {
     lastSent = m;
     ipc?.send('vp:configure', m);
   };
+  // VP4: the LTC input the same way (main keeps it and re-sends it to a restarted engine).
+  const pushLtc = (): void => {
+    const m = ltcMessage(doc());
+    if (m === lastLtcSent) return;
+    lastLtcSent = m;
+    ipc?.send('vp:ltc', m);
+  };
   push();
-  if (h.vp) unsubs.push(h.vp.subscribe(() => { push(); bump(true); }));
+  pushLtc();
+  if (h.vp) unsubs.push(h.vp.subscribe(() => { push(); pushLtc(); bump(true); }));
   // Panels re-render only when the SET of following models changes, not on every scene edit (a gizmo drag).
   readFollowers();
   unsubs.push(h.scene3D.subscribe(() => { const f = readFollowers(), w = readWorld(); if (f || w) bump(true); }));
@@ -171,4 +217,4 @@ export function start(h: RendererHostServices, i: PluginIpc): void {
   const t = setInterval(() => { void pollStatus(); bump(); }, 2000);   // also re-reads staleness for the dots
   unsubs.push(() => clearInterval(t));
 }
-export function stop(): void { unsubs.forEach((u) => u()); unsubs = []; host = null; ipc = null; followMap.clear(); followSig = ''; viewerMap.clear(); worldList = []; worldSig = ''; }
+export function stop(): void { unsubs.forEach((u) => u()); unsubs = []; ltcLive = null; ltcDevs = null; lastLtcSent = ''; host = null; ipc = null; followMap.clear(); followSig = ''; viewerMap.clear(); worldList = []; worldSig = ''; }

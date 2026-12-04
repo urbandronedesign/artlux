@@ -79,6 +79,10 @@ windows = { version = "0.62", features = [
   "Graphics_Imaging",
   "Win32_System_WinRT",
   "Storage_Streams",
+  # VP4 (ltc.rs): LTC timecode read from a sound-card input — WASAPI shared-mode capture, no new crate.
+  "Win32_Media_Audio",
+  "Win32_UI_Shell_PropertiesSystem",
+  "Win32_System_Performance",
 ] }
 # E0d: Spout's own library (the same crate the app's receiver uses), for a REAL sender and the sender
 # registry. Not the receive path's pixels: those come from the sender's texture on the GPU.

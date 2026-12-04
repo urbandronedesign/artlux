@@ -64,6 +64,20 @@ export interface MainPluginContext {
     status(): { on: boolean; state: string; why: string };
     configure(json: string): void;
     onPose(cb: (msg: unknown) => void): () => void;
+    /**
+     * VP4 §5.3 — the LTC timecode input: `configureLtc('{"device":"<input name, empty = off>","channel":n}')`, kept and
+     * re-sent to a restarted engine like the cameras; the live timecode comes back inside `onPose` (its `tc`).
+     * `ltcDevices()` lists the engine's sound-card inputs as `[{name, channels}]` ([] with the engine down).
+     */
+    configureLtc?(json: string): void;
+    ltcDevices?(): Promise<unknown[]>;
+    /**
+     * VP4 §5.4 — measure a camera's tracking delay: the engine reads the surface showing that camera's feed and the
+     * tracker for `seconds` (the operator pans sharply meanwhile) and resolves with its `vpDelay` answer
+     * `{ok, delayMs, confidence, peakCorr, why, frames, samples}`. `cancelDelay(camera)` stops one in flight.
+     */
+    measureDelay?(req: { camera: string; surface: string; seconds?: number }): Promise<Record<string, unknown>>;
+    cancelDelay?(camera: string): void;
   };
 }
 

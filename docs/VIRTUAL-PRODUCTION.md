@@ -58,7 +58,7 @@ not moving, and they start working on the next machine that runs the engine.
 | UDP port | the port the engine listens on for this camera (1–65535); not shown for a fixed camera | 40000, then the next free one |
 | FreeD camera ID | only packets with this ID are used; −1 accepts any | −1 (any) |
 | Axes | the tracker's axis convention (above) | VIVE Mars |
-| Delay (ms) | the pose is read this far in the past, to line tracking up with a camera's video delay (0–500 ms) | 0 |
+| Delay (ms) | the pose is read this far in the past, to line tracking up with a camera's video delay (0–500 ms) — **Measure delay** finds it for you (below) | 0 |
 | Predict (ms) | the pose is extrapolated this far ahead, to hide render lag (0–200 ms) | 0 |
 | Filter | **None**, or **One-euro** (smooths jitter when still, follows fast moves); **Min cutoff** (Hz) lowers jitter, **Beta** reduces lag on fast moves | None (1 Hz, 0.007) |
 | Horizontal FOV ° | the lens's horizontal field of view — VP1 has no lens encoders, so the lens is fixed (1–170°) | 50° |
@@ -173,6 +173,63 @@ The camera's inspector lists a model projecting its outside view from it as *<mo
 project** keeps the outside surface but clears a camera it was projected from — pick it again in the receiving
 project; until then the surface shows through the mesh UVs.
 
+## Timecode (LTC)
+
+ArtLux can read **LTC** — the timecode a sync generator, a sound recorder or the Mars's own timecode loop sends as an
+audio signal — so every tracking sample carries the same clock as the camera's and the sound's media.
+
+1. **Wire the LTC into a sound-card input** of this computer: the generator's LTC output (or the cable that feeds the
+   Mars's timecode jack, split or looped through) into a line input of an audio interface. Any channel will do.
+2. **In the Virtual Production context**, under **LTC timecode**, pick that **Input** and the **Channel** the cable is
+   on. Refresh the list if the interface was plugged in after the context opened.
+3. **Read the display.** It shows the timecode as *HH:MM:SS:FF* with its rate, and **✓ locked** once the engine
+   reads consecutive frames. Drop-frame timecode (29.97) shows **DF** and a `;` before the frames.
+
+The input and channel are saved with the project. The engine opens the input without taking it from anyone: a sound
+desk recording the same input keeps working.
+
+**What "locked" means:** the engine is decoding frame after frame, each one exactly one later than the last. It
+turns to **! no signal** about three frames after the timecode stops — the cable is out, the generator is stopped, or
+the level is too low (LTC wants a line level; a microphone input with no gain reads nothing). While it is locked,
+every pose that arrives from a tracker is stamped with the timecode at the moment it arrived; the camera's live
+numbers show it.
+
+The timecode is read but nothing follows it yet: the show timeline does not chase it.
+
+## Measure the tracking delay
+
+The tracker's pose and the camera's picture reach ArtLux at different times — the video is usually later, by a few
+frames. Until **Delay** matches that difference, the virtual world swims against the real one on every pan. Instead of
+nudging the slider by eye, let ArtLux measure it from the camera's own picture.
+
+**What it measures.** While you pan, ArtLux compares *how fast the tracker says the camera is turning* with *how fast
+the camera's picture is sliding*. Both peak at the same moments — a whip pan — and the time between the two peaks is
+the delay. It does not care which way you pan or how far; only *when* each pan starts and stops.
+
+1. Bring the camera's feed into ArtLux as a surface — a **Camera**, **NDI** or **Spout** source — and point the camera
+   at something with detail (the set, the LED wall showing content, a chart). A blank wall gives the picture nothing to
+   slide.
+2. In **Virtual Production**, select the camera. Under **Timing ▸ Camera feed**, pick that surface (live inputs are
+   listed first).
+3. Press **Measure delay** and, for the 8 seconds it counts down, **pan the camera sharply left and right four or five
+   times, with short pauses in between**. Quick starts and stops matter more than distance; a slow, even sweep tells
+   it little. Tilts work too.
+4. Read the result and press **Apply** to set **Delay** to it. Nothing changes until you do.
+
+**Reading the confidence.** **✓ good** — apply it. **! fair** — measure again; two results within a couple of
+milliseconds of each other are worth applying. **✕ poor** — do not apply: the pans were too gentle, the picture had
+no detail, or the surface picked is not this camera. If it says *pan the camera more*, the tracker or the picture
+barely moved. A measured delay **below zero** means the picture arrives *before* the tracking — almost always the
+wrong feed.
+
+Measure again whenever the video path changes (a new capture card, a scaler, a different NDI route): the delay
+belongs to the path, not the camera. Measuring needs the native engine, and the feed surface must be one the engine
+draws.
+
+**The fallback is the slider.** Put a grid on the LED wall, pan sharply, and drag **Delay** until the grid in the
+camera's picture stops sliding against the virtual world at the start and end of each pan. Too little delay and the
+virtual world moves first; too much and it trails.
+
 ## Testing without a Mars
 
 `scripts/vp-freed-send.cjs` sends FreeD from the command line: a synthetic camera walking a 2 m circle at 1.6 m
@@ -196,6 +253,8 @@ machine the Mars sends to (with ArtLux closed, since only one program can listen
 | Bad packets keep rising | something that is not FreeD sends to this port |
 | Green dot, camera moves the wrong way | wrong **Axes**, or the stage rotation is off |
 | Green dot, camera in the wrong place or wrong size | **Stage origin → scene** offset or scale |
+| Timecode says **no signal** | wrong input or channel, the generator is stopped, or the level is too low for a line input |
+| The input list is empty | the engine is not running, or Windows sees no recording device (Sound settings ▸ Input) |
 
 <!-- audience:contributor -->
 ## How it is built
@@ -246,6 +305,31 @@ machine the Mars sends to (with ArtLux closed, since only one program can listen
   models, the scene's look (`vpLook`, kept by identity in `setVpWorld`), fixtures, profiles, `venueGen` and the vp slice
   — never the tracker. `verify:invariants` holds the single serializer and the no-component rule;
   `npm run test:vp-world-e2e:full` proves it headless (the engine logs the full look).
+
+- **LTC timecode (VP4 §5.3).** `VpProjectData.ltc = { device, channel }` (core, optional). The renderer sends
+  `ltcMessage()` on `plugin:vp:ltc` → `engineHost.noteLtc` → the engine's `{"type":"ltc","device","channel"}` (kept
+  and re-sent on every `hello`); `plugin:vp:ltcDevices` → `engineHost.ltcDevices()` → `{"type":"ltcDevices"}`, answered
+  by the engine with `[{name, channels}]`. The engine (`ltc.rs`) captures the input with WASAPI shared mode (the
+  `windows` crate it already links — JUCE's C API in `audio.rs` is output-only) on its own thread, feeds `tc.rs`, and
+  places each word at the QPC instant its first bit was captured. `tc_at(instant)` extrapolates from the newest word;
+  `trackin.rs` stamps every FreeD sample with it at arrival, and `vpPose` carries a top-level `tc` plus each camera's
+  newest stamp. `ARTLUX_LTC_FILE=<wav>` replaces the device with a looped real-time WAV; `npm run test:ltc` encodes
+  its own LTC and checks lock, rate and the per-camera stamp.
+
+- **Measured delay (VP4 §5.4).** `engine/…/autodelay.rs`: the request `{"type":"vpMeasureDelay","camera","surface",
+  "seconds"}` (or `"cancel":true`) starts a `Session` on the render thread, which polls `Tracker::raw_since` (raw
+  orientations, before filter / delay / predict, on the tracker's clock `now_s`) and reads the feed surface back at
+  160×90 through `bakescale::Scaler` only when its generation moved (a NEW frame). `tick_with` draws the sources while a
+  session runs even when the engine owns nothing. When the window closes, a thread of its own turns frames into image
+  speed (phase correlation: mean removed, Hann window, 256×128 radix-2 FFT, parabolic sub-pixel peak) and quaternions
+  into angular speed, resamples both to 1 kHz, z-scores them and cross-correlates over ±300 ms with a parabolic peak;
+  confidence = peak × (1 − next-best lag outside the main lobe / peak). One `{"type":"vpDelay","camera","surface",
+  "ok","delayMs","confidence","peakCorr","why","frames","samples"}` answers. Main: `engineHost.measureVpDelay` (waiters
+  by camera, timeout seconds + 15 s) / `cancelVpDelay`, lent as `MainPluginContext.vp.measureDelay/cancelDelay`, relayed
+  as `plugin:vp:measureDelay` / `vp:cancelDelay`; the UI is the plugin's `vpDelay.tsx`, which never applies on its own.
+  `npm run test:autodelay` proves it end to end without a camera through the test hook `ARTLUX_VP_TEST_FEED=1` (+
+  `ARTLUX_VP_TEST_FEED_DELAY_MS`): the measured surface shows a noise texture following the tracker's own yaw / pitch
+  that many ms late. Never set it in the app.
 
 - **Outer frustum, feather, overscan (VP3-3).** `TrackedCamera.source = { kind: 'fixed' }` (the `vp` message sends
   `fixed: true`, no port) and `TrackedCamera.overscan` (a fraction; the `vp` message carries it, and

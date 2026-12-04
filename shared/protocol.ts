@@ -1659,6 +1659,12 @@ export interface LensProfile {
 export interface VpProjectData {
   cameras: TrackedCamera[];
   lenses: LensProfile[];
+  /**
+   * VP4 §5.3 — the LTC TIMECODE INPUT: a sound-card input (its Windows name, as the engine lists it) and the channel
+   * (0-based) the LTC is wired to. Absent / empty device = no timecode. The engine reads it (ltc.rs); every tracking
+   * sample is then stamped with the timecode at its arrival.
+   */
+  ltc?: { device: string; channel: number };
 }
 
 // Full project file (kept loose here so shared/ stays decoupled from renderer types).

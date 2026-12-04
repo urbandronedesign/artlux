@@ -41,6 +41,9 @@
 //!   Before a camera's first packet: ok false and ageMs / pos / quat / raw null. `err` is added when its port could not
 //!   be bound (another program holds it — Mars's own dashboard tool, a second ArtLux…). `raw` is the newest packet as
 //!   decoded (degrees, millimetres, FreeD's own frame), so VP0's axis survey can be read off the UI.
+//!   VP4 §5.3: a top-level `"tc"` (ltc.rs `status_json`, null with no LTC input) and, per camera while LTC is locked,
+//!   `"tc":"HH:MM:SS:FF"` — the timecode its newest sample was stamped with on arrival. With an LTC input and no
+//!   camera the line still comes (`cams: []`), so the timecode display reads before any tracker is set up.
 //!
 //! ArtLux's world (checked against view3d.rs and the editor): three.js conventions — Y-UP, RIGHT-HANDED, METRES, and a
 //! camera at identity looks along −Z with +X to its right.
@@ -400,7 +403,12 @@ const EXTRAPOLATE_MAX_S: f64 = 0.1;
 const STALE_S: f64 = 0.5;
 
 #[derive(Clone, Copy, Debug)]
-struct Sample { t: f64, pos: [f64; 3], quat: Quat }
+struct Sample {
+    t: f64, pos: [f64; 3], quat: Quat,
+    /// VP4 §5.3: the LTC timecode at the packet's ARRIVAL (ltc.rs `tc_at`, + how far into that frame) — None while no
+    /// LTC input is locked. So a recorded take / OpenTrackIO out carries the house clock per sample, not per report.
+    tc: Option<(crate::ltc::Tc, f64)>,
+}
 
 /// The pose `Tracker::pose` hands the render: the LENS ENTRANCE PUPIL in ArtLux world (metres, xyzw) at the moment
 /// asked for (delay and prediction applied), plus the newest packet's raw lens counts.
@@ -413,13 +421,19 @@ struct Cam {
     last: Option<(f64, Packet)>,
     bad: u64,
     euro: Euro,
+    /// VP4 §5.4 (autodelay.rs): the RAW orientation series — mapped to ArtLux axes, BEFORE the filter, delay or
+    /// prediction — kept 2 s like the ring. Auto-delay correlates the tracker's own motion, not a smoothed copy of it
+    /// (a one-euro filter's lag would be measured as part of the delay, and then corrected twice).
+    raw: VecDeque<(f64, Quat)>,
 }
 
 impl Cam {
-    fn new(cfg: CamCfg) -> Cam { Cam { cfg, ring: VecDeque::new(), last: None, bad: 0, euro: Euro::default() } }
+    fn new(cfg: CamCfg) -> Cam { Cam { cfg, ring: VecDeque::new(), last: None, bad: 0, euro: Euro::default(), raw: VecDeque::new() } }
 
     fn push(&mut self, t: f64, p: Packet) {
         let (mut pos, mut q) = to_artlux(&p, &self.cfg.axes);
+        self.raw.push_back((t, q));
+        while self.raw.len() > RING_MAX || self.raw.front().is_some_and(|s| s.0 < t - RING_S) { self.raw.pop_front(); }
         if let Some((mc, beta)) = self.cfg.filter {
             // Keep the quaternion in the previous one's hemisphere, or q and −q (the same rotation) average to garbage.
             if self.euro.t.is_some() && qdot(q, [self.euro.x[3], self.euro.x[4], self.euro.x[5], self.euro.x[6]]) < 0. { q = q.map(|c| -c); }
@@ -427,7 +441,7 @@ impl Cam {
             pos = [o[0], o[1], o[2]];
             q = qnorm([o[3], o[4], o[5], o[6]]);
         }
-        self.ring.push_back(Sample { t, pos, quat: q });
+        self.ring.push_back(Sample { t, pos, quat: q, tc: None });
         while self.ring.len() > RING_MAX || self.ring.front().is_some_and(|s| s.t < t - RING_S) { self.ring.pop_front(); }
         self.last = Some((t, p));
     }
@@ -528,7 +542,7 @@ impl Tracker {
                     let mut c = old.swap_remove(i);
                     // History is in TRACKER axes after the filter: a change to either makes it a different signal.
                     if c.cfg.axes != cfg.axes || c.cfg.filter != cfg.filter || c.cfg.camera_id != cfg.camera_id {
-                        c.ring.clear(); c.euro = Euro::default();
+                        c.ring.clear(); c.euro = Euro::default(); c.raw.clear();
                     }
                     c.cfg = cfg;
                     c
@@ -554,6 +568,12 @@ impl Tracker {
             }
         }
         drop(readers);
+        self.ensure_reporting();
+    }
+
+    /// The 30 Hz report thread, started once — by the first `vp` config, or (VP4) the first `ltc` one: the timecode
+    /// display must read with no camera configured.
+    pub fn ensure_reporting(self: &Arc<Self>) {
         if !self.reporting.swap(true, Ordering::SeqCst) {
             let me = Arc::downgrade(self);
             let _ = std::thread::Builder::new().name("vp-report".into()).spawn(move || report_loop(me));
@@ -571,7 +591,13 @@ impl Tracker {
             while !sp.load(Ordering::SeqCst) {
                 match sock.recv_from(&mut buf) {
                     // Stamped BEFORE anything else: the arrival time is the only clock FreeD has.
-                    Ok((n, _)) => { let t = epoch.elapsed().as_secs_f64(); ingest(&st, port, &buf[..n], t); }
+                    Ok((n, _)) => {
+                        let at = Instant::now();
+                        let t = at.duration_since(epoch).as_secs_f64();
+                        ingest(&st, port, &buf[..n], t);
+                        // VP4: the timecode at the same arrival instant, onto the samples just pushed (one cheap lock).
+                        if let Some(tc) = crate::ltc::tc_at(at) { stamp_tc(&st, port, t, tc); }
+                    }
                     // Timeouts are the stop check's heartbeat; Windows also reports an ICMP "port unreachable" from an
                     // earlier send as ConnectionReset on a UDP recv — neither ends the reader.
                     Err(_) => {}
@@ -622,11 +648,23 @@ impl Tracker {
         st.cams.iter().find(|c| c.cfg.id == id).map(|c| c.cfg.lens)
     }
 
+    /// VP4 §5.4: the tracker's clock (seconds since this Tracker was made) — what every sample is stamped with, so a
+    /// video frame stamped with it lines up with them.
+    pub fn now_s(&self) -> f64 { self.now() }
+
+    /// VP4 §5.4 (autodelay.rs): camera `id`'s RAW orientation samples newer than `after` (tracker clock, ArtLux axes,
+    /// before filter / delay / predict). The caller polls with its last time as a cursor — the ring keeps only 2 s.
+    pub fn raw_since(&self, id: &str, after: f64) -> Vec<(f64, Quat)> {
+        let st = self.state.lock().unwrap();
+        st.cams.iter().find(|c| c.cfg.id == id).map_or_else(Vec::new, |c| c.raw.iter().filter(|s| s.0 > after).copied().collect())
+    }
+
     /// One `vpPose` line, or None when no camera is configured.
     pub fn report(&self) -> Option<String> {
         let now = self.now();
         let st = self.state.lock().unwrap();
-        if st.cams.is_empty() { return None; }
+        let ltc = crate::ltc::on();
+        if st.cams.is_empty() && !ltc { return None; }
         let cams: Vec<serde_json::Value> = st.cams.iter().map(|c| {
             let hz = c.ring.iter().rev().take_while(|s| s.t > now - 1.).count() as f64;
             let pose = c.pose(now);
@@ -650,9 +688,11 @@ impl Tracker {
                 j["ok"] = true.into(); j["hz"] = 0.0.into(); j["fixed"] = true.into(); j["ageMs"] = 0.0.into();
                 j["pos"] = serde_json::json!(p.map(|p| p.pos)); j["quat"] = serde_json::json!(p.map(|p| p.quat));
             } else if let Some(e) = st.errors.get(&c.cfg.port) { j["err"] = e.clone().into(); }
+            // VP4: the newest sample's timecode (stamped at its arrival) — present only while LTC is locked.
+            if let Some((tc, _)) = c.ring.back().and_then(|s| s.tc) { j["tc"] = tc.to_string().into(); }
             j
         }).collect();
-        Some(serde_json::json!({ "type": "vpPose", "cams": cams }).to_string())
+        Some(serde_json::json!({ "type": "vpPose", "cams": cams, "tc": if ltc { crate::ltc::status_json() } else { serde_json::Value::Null } }).to_string())
     }
 }
 
@@ -670,6 +710,14 @@ fn ingest(st: &Mutex<State>, port: u16, b: &[u8], t: f64) {
                 c.push(t, p);
             }
         }
+    }
+}
+
+/// VP4: stamp the samples a datagram just pushed (time `t`, port `port`) with the timecode at their arrival.
+fn stamp_tc(st: &Mutex<State>, port: u16, t: f64, tc: (crate::ltc::Tc, f64)) {
+    let mut st = st.lock().unwrap();
+    for c in st.cams.iter_mut().filter(|c| c.cfg.port == port) {
+        for s in c.ring.iter_mut().rev().take_while(|s| s.t == t) { s.tc = Some(tc); }
     }
 }
 

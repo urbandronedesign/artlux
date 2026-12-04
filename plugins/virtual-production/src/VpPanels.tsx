@@ -11,6 +11,8 @@ import type { PanelProps } from '@artlux/sdk/renderer';
 import type { TrackedCamera, VpAxes } from '../../../shared/protocol';
 import { Button, IconButton, Field, NumberField, Select, ListRow } from '@/components/ui'; // host UI primitives (presentational)
 import * as vpStore from './vpStore';
+import { MeasureDelay } from './vpDelay';
+import { VpLtcSection } from './VpLtc';
 import { addCamera, patchCamera, removeCamera, quatFromPanTiltRoll, panTiltRollFromQuat, isFixed, portOf, DEFAULT_FREED_PORT } from './vpModel';
 
 function useVp(): number { return useSyncExternalStore(vpStore.subscribe, vpStore.getRev); }
@@ -91,6 +93,8 @@ export const VpCameraList = memo(function VpCameraList(_props: PanelProps) {
           ? <div className="text-micro text-fg-3">No model is the virtual world yet — select a model in the 3D scene and turn on Virtual world (VP).</div>
           : vpStore.world().map((m) => <div key={m.id} className="text-mini text-fg-1 truncate">{m.name}</div>)}
       </section>
+      {/* VP4 §5.3: the LTC timecode input (VpLtc.tsx). */}
+      <VpLtcSection />
     </div>
   );
 });
@@ -225,6 +229,8 @@ export const VpCameraInspector = memo(function VpCameraInspector(_props: PanelPr
       {!fixed && <section className="space-y-1">
         <div className="text-mini uppercase text-fg-2">Timing</div>
         <NumberField label="Delay (ms)" value={cam.delayMs} step={1} min={0} max={500} onChange={(n) => patch({ delayMs: n })} />
+        {/* VP4 §5.4: the delay measured from the camera's own picture (vpDelay.tsx) — shown, applied only on Apply. */}
+        <MeasureDelay cam={cam} />
         <NumberField label="Predict (ms)" value={cam.predictMs} step={1} min={0} max={200} onChange={(n) => patch({ predictMs: n })} />
         <Field label="Filter">
           <Select value={cam.filter.kind} onChange={(e) => patch({ filter: { ...cam.filter, kind: e.target.value === 'one-euro' ? 'one-euro' : 'none' } })}>

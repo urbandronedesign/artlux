@@ -95,6 +95,10 @@ pub mod vpworld;
 pub mod lens;
 // VP: SMPTE LTC timecode decoded off an audio input (§5.3).
 pub mod tc;
+// VP4 §5.3: the LTC input — a capture thread feeding tc.rs; `tc_at` stamps tracking samples.
+pub mod ltc;
+// VP4 §5.4: the tracking delay measured — tracker angular speed × camera-feed image motion, cross-correlated.
+pub mod autodelay;
 
 /// BUILT ONCE PER DEVICE, AND KEPT — plans/engine-optimisation-and-deferred-3d.md O1-1. A pipeline (with its sampler,
 /// its layout…) is a shader COMPILE on DX12 (naga → HLSL → the DX compiler), and several were made on the hot path:

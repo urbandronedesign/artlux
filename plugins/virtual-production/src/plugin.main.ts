@@ -21,6 +21,12 @@ export const plugin: MainPlugin = {
     const vp = ctx.vp;
     ctx.ipc.handle('vp:status', () => vp?.status() ?? { on: false, state: 'off', why: 'this build has no engine link' });
     ctx.ipc.on('vp:configure', (json) => { if (typeof json === 'string') vp?.configure(json); });
+    // VP4 §5.3: the LTC input (the engine opens the sound card) and the list of inputs to pick it from.
+    ctx.ipc.on('vp:ltc', (json) => { if (typeof json === 'string') vp?.configureLtc?.(json); });
+    ctx.ipc.handle('vp:ltcDevices', () => vp?.ltcDevices?.() ?? []);
+    // VP4 §5.4: measure a camera's tracking delay (resolves after the measuring window with the engine's answer).
+    ctx.ipc.handle('vp:measureDelay', (req) => vp?.measureDelay?.(req as { camera: string; surface: string; seconds?: number }) ?? { ok: false, why: 'this build has no engine link' });
+    ctx.ipc.on('vp:cancelDelay', (cam) => { if (typeof cam === 'string') vp?.cancelDelay?.(cam); });
     // The pose copy is UI-only; when no window is open `send` simply goes nowhere.
     poseUnsub = vp?.onPose((msg) => ctx.ipc.send('vp:pose', msg)) ?? null;
   },
