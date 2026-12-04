@@ -5,6 +5,8 @@
 | Question | Decision |
 |---|---|
 | Tracking protocol | **FreeD** (owner, 2026-12-05). Live Link is not read ([virtual-production.md §2.4](virtual-production.md)). |
+| A separate "ArtLux VP" app, like the Calibrator | **No, VP stays in ArtLux Show** (owner, 2026-12-05). VP needs the engine and everything Show does (mapping, calibration, DMX, cues). It gets a built-in **"Virtual Production" named workspace** and a **"Start in Virtual Production"** option (UX1). It can be revisited after UX3/UX5. |
+| Machines | **A control machine and a render machine, at some point** (owner, 2026-12-05): §12, phases R1–R4. Building it ON the planned multi-machine sync, not beside it. |
 | The "VP Stage" object (§3): build it, and auto-create the hidden surfaces/bindings | _open_ |
 | A Shoot mode (§5.3): a separate context, or a mode inside the VP context | _open_ |
 | Who drives the shoot: the ArtLux operator only, or also the DP/gaffer from the tablet remote | _open_ |
@@ -259,7 +261,7 @@ nothing to click when everything is fine.
 
 | Phase | What | Gate |
 |---|---|---|
-| **UX1** | Status-bar VP chip, the **Health** dock tab, the §8 small fixes, a cleaner camera-inspector grouping, `layoutRev` bump | From any context, a pulled tracker cable is noticed within 1 s (chip + toast); the owner finds every camera setting without help |
+| **UX1** | Status-bar VP chip, the **Health** dock tab, the §8 small fixes, a cleaner camera-inspector grouping, `layoutRev` bump; the built-in **"Virtual Production" named workspace** + **"Start in Virtual Production"** preference + **"New VP project"** on the welcome screen | From any context, a pulled tracker cable is noticed within 1 s (chip + toast); the owner finds every camera setting without help |
 | **UX2** | **Camera View** (engine preview of the VP_CAMERA picture + frame lines, overscan band, TC burn, status) as companion + dock tab | 20 Hz blit with no React per frame (invariant); the picture matches the wall |
 | **UX3** | **VP Stage** object + compiler + the Stage outline browser + inspector; "managed by" badges; Modified-outside banner | Unit tests: compile is idempotent and leaves non-managed things untouched; the owner rebuilds the docs' 14-step recipe in **one Stage, ≤ 5 actions** |
 | **UX4** | **3D overlays**: frustum border on screens, overscan band, stage eye, latency ghost, "Set origin from tracker now", gizmo placement | The border lands where the projected picture's edge is (pixel check in the engine 3D view, as test:engine-vp-outer) |
@@ -284,6 +286,83 @@ The recommended order is **UX1 → UX2 → UX3 → UX4 → UX5 → UX6**:
   - extend `test:vp-e2e` to create a Stage from a project file and assert the generated surfaces and bindings and the
     wire result (the red-box LED test, through a Stage).
 - **Screenshots:** hand-made, few, IPs redacted (§2.7).
+
+## 12. Later: a control machine and a render machine
+
+### 12.1 Why, and the shape
+On a real stage the operator's machine and the machine that renders the camera's view should be two PCs. That is how
+nDisplay, disguise and Pixotope stages are built, for three reasons:
+- **Show safety.** Editing, the AI farm, the UI and a crashing panel never cost the render a frame.
+- **GPU budget.** The render PC's GPU does the inner frustum, the Full look and the outputs, and nothing else.
+- **Placement.** The render PC sits by the projectors or LED processors, with the Sync card and the DeckLink; the
+  control PC sits with the operator, or the DP.
+
+```
+ VIVE Mars ──FreeD (direct)──────────────────────────────┐
+ genlock ─────────────────────────────────────────┐      │
+                                                  ▼      ▼
+ ┌──────── CONTROL PC (ArtLux Show, normal UI) ─────┐  ┌──────── RENDER PC (ArtLux Show, render-node mode) ────────┐
+ │ authoring: Stage, world, mapping, timeline, cues │  │ native engine: tracking (FreeD in HERE), inner/outer      │
+ │ lighting/DMX out (or on the render PC — a choice)│  │ frustum, Full look, projector/LED outputs, Sync, DeckLink │
+ │ show-control tablet server, AI farm dispatch     │  │ no editing UI (a status screen + local safety only)       │
+ │ Camera View, Health, Checks for EVERY node       │◀─┤ back: poses 30 Hz, health, Camera View (NDI, low-res)     │
+ └──────────────── project push, live edits, clock + cues ─────────────────▶│                                         │
+                                                                            └─────────────────────────────────────────┘
+```
+
+**Rules:**
+- **Tracking goes straight to the render PC.** Mars's FreeD destination is the render PC. A hop through the
+  control PC would add latency to the one path that cannot afford it (plan §5.2, Rule 1). The control PC gets the
+  throttled pose copy back for its UI, exactly as the renderer gets it from the engine today.
+- **The render node is ArtLux Show** (`--broadcast` / headless, the existing mode), not a new app. Same engine, same
+  project format, same plugin. This is consistent with the "no separate app" decision.
+- **No pixels over the network on the show path.** Media and the world live on the render PC: the project is pushed,
+  hash-diffed. Only the clock, cues, document edits and small telemetry cross the network. The only picture going back
+  is the Camera View preview, as a low-res **NDI** stream from the engine, which already sends NDI of its windows
+  (`ndi.rs`).
+
+### 12.2 Built on the planned multi-machine sync, not beside it
+[multi-machine-sync.md](multi-machine-sync.md) (designed 2026-08-11, not started) already decides the hard parts for
+a master/slave wall:
+- a frame-locked **software** clock over Ethernet, with **Quadro Sync** as the hardware answer;
+- **local media** on every node;
+- the **master pushes** the project, hash-diffed;
+- **keep free-running** if the master is lost;
+- master/slave as **a setting**;
+- a **P0 measurement gate** on LAN jitter.
+
+The VP control/render split is **that plan, with VP extras**. Control = master. Render = a node, which also:
+1. receives **live document edits** (not only cues), so moving a screen or changing the world on the control PC shows
+   on the wall at edit rate;
+2. sends **VP telemetry** back (vpPose, health, engine stats, check results) and the Camera View over NDI;
+3. owns the **tracker input** and the **LTC input** (the timecode arrives where the samples are stamped).
+
+**Losing the control PC never stops the render.** It keeps rendering the last document from the live tracker, which is
+the multi-machine plan's "keep free-running", and is right for VP: the camera can keep rolling.
+
+### 12.3 What it changes in the UX
+- The **Stage outline** gains a **Nodes** block: each render PC with its role, status, GPU, frame time, and which
+  outputs and cameras it owns. A Stage names the node that renders it.
+- **Health and Checks run per node.** The status-bar chip shows the worst node.
+- **Camera View** on the control PC shows the NDI stream from the render node, labelled as such (latency included).
+  On a single machine it is the local engine preview.
+- **Shoot mode and the tablet** talk to the control PC, which forwards to the nodes. One door, wherever the render is.
+- The render PC's own screen shows a **status page**: node name, connected/not, tracking, timecode, frame time, a
+  big "RENDER NODE — edit on <control PC>". There are **no editing controls**, so nothing is changed by accident at
+  the wall.
+
+### 12.4 Phases (after UX3, because the Stage is what a node renders)
+
+| Phase | What | Gate |
+|---|---|---|
+| **R0** | = multi-machine-sync **P0**: measure clock-offset jitter on the stage LAN (and on the A6000 + another PC) | the number decides software lock vs Quadro Sync, as that plan says |
+| **R1** | **Render-node mode** of Show: discovery, pairing, project push (hash-diffed), live document edits, the status page | an edit on the control PC reaches the render node's output in < 100 ms; pulling the network cable keeps the render running |
+| **R2** | **Telemetry back**: vpPose/health/stats/checks per node into the control PC's Health and Checks, plus the Nodes block | a tracker unplugged at the render PC shows on the control PC within 1 s |
+| **R3** | **Camera View over NDI** from the render node (low-res, labelled) | visible on the control PC; costs < 1 ms on the render node |
+| **R4** | **Several render nodes** (a wall split over PCs, several cameras): the multi-machine plan's frame lock, with the R0 answer applied | two nodes' halves of one wall stay within 1 frame (software) or 0 (Sync) |
+
+The offline parts can be built and tested on **one PC** with two ArtLux instances (scratch profiles, loopback), the
+way the VP tests already run. The real gate is the stage LAN (R0) and, for R4, the Sync card.
 
 ## 11. Questions for the owner
 1. **The Stage object (§3):** build it, with auto-created hidden surfaces, or keep the primitives and only improve the
