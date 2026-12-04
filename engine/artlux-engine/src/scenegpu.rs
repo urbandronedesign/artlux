@@ -38,15 +38,21 @@ static CPU: Mutex<Option<HashMap<String, CpuState>>> = Mutex::new(None);
 /// consumers do, on their loader threads).
 pub fn cpu(path: &str) -> Result<Arc<Loaded>, String> {
     let key = file_key(path);
+    // The look-up and the claim are ONE critical section: checked under one lock and marked Loading under the next,
+    // two outputs opening the same venue at once both saw "nobody has it" and both parsed it (engine CI caught it,
+    // `one_parse_for_every_consumer`, 3 runs of 12). Whoever finds nothing claims the slot before letting go.
+    let slot: Slot = Arc::new((Mutex::new(None), Condvar::new()));
     let waiting = {
         let mut g = CPU.lock().unwrap_or_else(|e| e.into_inner());
         let m = g.get_or_insert_with(HashMap::new);
         m.retain(|_, s| !matches!(s, CpuState::Done(w) if w.strong_count() == 0));
-        match m.get(&key) {
+        let found = match m.get(&key) {
             Some(CpuState::Done(w)) => { if let Some(l) = w.upgrade() { eprintln!("artlux-engine: venue {path}: shared (parsed once)"); return Ok(l); } None }
             Some(CpuState::Loading(s)) => Some(s.clone()),
             None => None,
-        }
+        };
+        if found.is_none() { m.insert(key.clone(), CpuState::Loading(slot.clone())); }
+        found
     };
     if let Some(s) = waiting {
         let (lock, cv) = &*s;
@@ -55,8 +61,6 @@ pub fn cpu(path: &str) -> Result<Arc<Loaded>, String> {
         eprintln!("artlux-engine: venue {path}: shared (waited for its parse)");
         return r.as_ref().unwrap().clone();
     }
-    let slot: Slot = Arc::new((Mutex::new(None), Condvar::new()));
-    CPU.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(HashMap::new).insert(key.clone(), CpuState::Loading(slot.clone()));
     let t0 = std::time::Instant::now();
     let r = crate::view3d::load_glb(path).map(|cpu| Arc::new(Loaded { key: key.clone(), cpu }));
     eprintln!("artlux-engine: venue {path}: parsed in {:.0} ms", t0.elapsed().as_secs_f64() * 1e3);
