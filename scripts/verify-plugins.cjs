@@ -84,7 +84,10 @@ const CHECKS = [
   { plugin: 'syphon',         where: 'main',     marker: 'syphon] native receiver loaded', note: 'syphonManager native-load log' },
   { plugin: 'hap',            where: 'renderer', marker: 'hap:decode',           note: 'hapDecode plugin-IPC channel' },
   { plugin: 'hap',            where: 'main',     marker: 'hap] native decoder loaded', note: 'hapManager native-load log' },
-  { plugin: 'mp4',            where: 'renderer', marker: 'mp4-webcodecs',        note: 'mp4Codec id (renderer-only)' },
+  // NOT the codec id 'mp4-webcodecs': the host's nativeLink.ts names that id too (E6j pre-roll), so in a build that puts
+  // nativeLink in another chunk (the Calibrator, found by the 2026-12-04 stable rehearsal) the id read as a split module.
+  // A string only mp4Codec.ts holds tells the module's own identity.
+  { plugin: 'mp4',            where: 'renderer', marker: 'an MP4 with no decoded frame yet', note: 'mp4Codec module (renderer-only)' },
   { plugin: 'mediapipe',      where: 'renderer', marker: 'mediapipe] subscriber', note: 'poseStore subscriber log (renderer-only)' },
   { plugin: 'augmenta',       where: 'renderer', marker: 'augmenta] subscriber', note: 'augmentaStore subscriber log (renderer-only)' },
   { plugin: 'show-control',   where: 'renderer', marker: 'showctl:command',      note: 'command intake channel (plugin.renderer)' },
