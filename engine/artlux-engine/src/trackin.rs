@@ -1,0 +1,637 @@
+//! VP1 — CAMERA TRACKING INPUT (plans/virtual-production.md §2, §3, §5.4; plans/vp-kickoff-a6000.md §5).
+//!
+//! The engine binds the FreeD UDP sockets ITSELF. Rule 1 of the VP plan: the pose never crosses IPC on the show path —
+//! two hops of JSON (main → renderer → engine) between the packet and the frame that uses it is latency VP cannot
+//! afford. Main sends only CONFIGURATION (`{"type":"vp",…}`, below); the pose comes straight off the wire into a ring
+//! buffer here, and the render samples it (`Tracker::pose`) at the moment it draws. Main gets a throttled copy (30 Hz
+//! `vpPose`) for the UI and nothing else.
+//!
+//! Per bound port: ONE reader thread (std UdpSocket, 100 ms read timeout so a reconfigure can stop it). Each packet is
+//! stamped on arrival with `Instant` (QPC on Windows) — FreeD carries no time of its own — mapped to ArtLux axes, run
+//! through the optional one-euro filter, and pushed into its camera's 2 s ring. A camera is a port plus an optional
+//! FreeD camera-id filter, so two Rovers may share one port.
+//!
+//! The tracker lives OUTSIDE the render thread (serve.rs owns it; the stdin thread configures it): tracking must report
+//! even when nothing is rendering — the operator checks the numbers move before there is any show to tick.
+//!
+//! THE CONFIG (main → engine; a new message REPLACES the whole set, diffed by id + port so an unchanged camera keeps its
+//! socket, its history and its counters — a delay slider being dragged must not drop the stream):
+//!   {"type":"vp","cameras":[{"id":"cam1","port":40000,"cameraId":null|n,"axes":"mars"|"freed-zup"|"unreal"|"custom",
+//!     "custom":{"pos":["x","z","-y"],"rot":[1,1,1]}, "delayMs":0,"predictMs":0,
+//!     "filter":{"kind":"none"|"one-euro","minCutoff":1.0,"beta":0.0},
+//!     "nodal":{"t":[x,y,z],"r":[x,y,z,w]}, "stage":{"t":[x,y,z],"r":[x,y,z,w],"scale":1}}]}
+//!   Translations are in METRES (the scene's unit), quaternions xyzw, nodal in the TRACKER's frame (ArtLux axes).
+//!
+//! THE REPORT (engine → main, 30 Hz, nothing while no camera is configured):
+//!   {"type":"vpPose","cams":[{"id":"cam1","ok":true,"ageMs":3.2,"hz":50.0,"bad":0,"pos":[x,y,z],"quat":[x,y,z,w],
+//!     "zoom":n,"focus":n,"user":n,"raw":{"pan":..,"tilt":..,"roll":..,"x":..,"y":..,"z":..}}]}
+//!   Before a camera's first packet: ok false and ageMs / pos / quat / raw null. `err` is added when its port could not
+//!   be bound (another program holds it — Mars's own dashboard tool, a second ArtLux…). `raw` is the newest packet as
+//!   decoded (degrees, millimetres, FreeD's own frame), so VP0's axis survey can be read off the UI.
+//!
+//! ArtLux's world (checked against view3d.rs and the editor): three.js conventions — Y-UP, RIGHT-HANDED, METRES, and a
+//! camera at identity looks along −Z with +X to its right.
+
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::io::Write;
+use std::net::UdpSocket;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+// ───────────────────────────────────────── FreeD D1 (scripts/lib/freed.cjs, exactly) ─────────────────────────────────
+
+pub const LEN: usize = 29;
+const ANGLE: f64 = 32768.0; // counts per degree
+const POS: f64 = 64.0; // counts per millimetre
+
+/// One D1 packet, in FreeD's own units and frame: degrees, millimetres, raw encoder counts.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Packet {
+    pub camera: u8,
+    pub pan: f64, pub tilt: f64, pub roll: f64,
+    pub x: f64, pub y: f64, pub z: f64,
+    pub zoom: u32, pub focus: u32, pub user: u16,
+    /// False on a bad checksum — the packet is still returned (a logger must show bad packets), never USED.
+    pub ok: bool,
+}
+
+fn s24(b: &[u8], o: usize) -> i32 {
+    let v = ((b[o] as i32) << 16) | ((b[o + 1] as i32) << 8) | b[o + 2] as i32;
+    if v & 0x80_0000 != 0 { v - 0x100_0000 } else { v }
+}
+fn u24(b: &[u8], o: usize) -> u32 { ((b[o] as u32) << 16) | ((b[o + 1] as u32) << 8) | b[o + 2] as u32 }
+
+/// (0x40 − Σ bytes 0..27) mod 256.
+pub fn checksum(b: &[u8]) -> u8 { b[..LEN - 1].iter().fold(0x40u8, |s, &x| s.wrapping_sub(x)) }
+
+/// Decode one D1 packet from the start of `b`; None for anything that is not one.
+pub fn decode(b: &[u8]) -> Option<Packet> {
+    if b.len() < LEN || b[0] != 0xD1 { return None; }
+    Some(Packet {
+        camera: b[1],
+        pan: s24(b, 2) as f64 / ANGLE, tilt: s24(b, 5) as f64 / ANGLE, roll: s24(b, 8) as f64 / ANGLE,
+        x: s24(b, 11) as f64 / POS, y: s24(b, 14) as f64 / POS, z: s24(b, 17) as f64 / POS,
+        zoom: u24(b, 20), focus: u24(b, 23),
+        user: ((b[26] as u16) << 8) | b[27] as u16,
+        ok: checksum(b) == b[28],
+    })
+}
+
+// ───────────────────────────────────────── quaternions (xyzw; no math crate in the engine) ──────────────────────────
+
+pub type Quat = [f64; 4];
+pub const QI: Quat = [0., 0., 0., 1.];
+
+pub fn qmul(a: Quat, b: Quat) -> Quat {
+    [
+        a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1],
+        a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0],
+        a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3],
+        a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2],
+    ]
+}
+pub fn qnorm(q: Quat) -> Quat {
+    let n = (q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]).sqrt();
+    if n < 1e-12 { QI } else { [q[0] / n, q[1] / n, q[2] / n, q[3] / n] }
+}
+/// Rotation of `deg` degrees about a unit axis (right-hand rule).
+pub fn qaxis(axis: [f64; 3], deg: f64) -> Quat {
+    let h = deg.to_radians() * 0.5;
+    let s = h.sin();
+    [axis[0] * s, axis[1] * s, axis[2] * s, h.cos()]
+}
+pub fn qrot(q: Quat, v: [f64; 3]) -> [f64; 3] {
+    // v + 2w(u×v) + 2u×(u×v)
+    let u = [q[0], q[1], q[2]];
+    let c = |a: [f64; 3], b: [f64; 3]| [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+    let t = c(u, v);
+    let t = [2. * t[0], 2. * t[1], 2. * t[2]];
+    let k = c(u, t);
+    [v[0] + q[3] * t[0] + k[0], v[1] + q[3] * t[1] + k[1], v[2] + q[3] * t[2] + k[2]]
+}
+fn qdot(a: Quat, b: Quat) -> f64 { a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3] }
+/// Slerp, shortest arc. `u` may exceed 1: the same arc continued — that IS constant-angular-velocity extrapolation.
+pub fn slerp(a: Quat, b: Quat, u: f64) -> Quat {
+    let mut b = b;
+    let mut d = qdot(a, b);
+    if d < 0. { b = [-b[0], -b[1], -b[2], -b[3]]; d = -d; }
+    if d > 0.9995 {
+        // Nearly the same rotation: sin θ → 0, nlerp is exact to well under the 0.01° the test holds.
+        return qnorm([a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u, a[3] + (b[3] - a[3]) * u]);
+    }
+    let th = d.acos();
+    let s = th.sin();
+    let (ka, kb) = (((1. - u) * th).sin() / s, (u * th).sin() / s);
+    qnorm([ka * a[0] + kb * b[0], ka * a[1] + kb * b[1], ka * a[2] + kb * b[2], ka * a[3] + kb * b[3]])
+}
+
+// ───────────────────────────────────────── THE axis table: FreeD → ArtLux ────────────────────────────────────────────
+
+/// How a tracker's frame maps onto ArtLux's. ONE function (`to_artlux`) reads it; a new tracker adds a variant + a row
+/// in the table test, never a second conversion function (plan §2.1).
+#[derive(Clone, Debug, PartialEq)]
+pub enum Axes {
+    /// VIVE Mars. Assumed = FreedZup until VP0 (Monday, on the real hardware) measures what Mars actually puts on the
+    /// wire — FreeD's spec has no axis convention and every vendor adds its own sign flips. Change THIS row then.
+    Mars,
+    /// FreeD as commonly read: Z up, X right, Y forward (away from the operator), millimetres.
+    /// artlux.x = X, artlux.y = Z, artlux.z = −Y.
+    FreedZup,
+    /// Mars's "Unreal axis" option, best effort: Unreal's frame (X forward, Y right, Z up — left-handed) in the same
+    /// FreeD fields. artlux.x = Y, artlux.y = Z, artlux.z = −X. Units are taken as FreeD's millimetres; if Mars writes
+    /// Unreal centimetres into the mm field, VP0 sees a 10× scale and this row gets the factor. Unreal's yaw/pitch/roll
+    /// signs (yaw right, pitch up, roll right-wing-down) match our pan/tilt/roll definitions, so rotation is shared.
+    Unreal,
+    /// Escape hatch: per ArtLux axis, which FreeD axis (and sign) feeds it; and a sign per pan / tilt / roll.
+    Custom { pos: [(usize, f64); 3], rot: [f64; 3] },
+}
+
+impl Axes {
+    fn parse(v: &serde_json::Value) -> Result<Axes, String> {
+        match v["axes"].as_str().unwrap_or("mars") {
+            "mars" => Ok(Axes::Mars),
+            "freed-zup" => Ok(Axes::FreedZup),
+            "unreal" => Ok(Axes::Unreal),
+            "custom" => {
+                let c = &v["custom"];
+                let mut pos = [(0usize, 1f64), (2, 1.), (1, -1.)];
+                if let Some(a) = c["pos"].as_array() {
+                    if a.len() != 3 { return Err("custom.pos needs 3 entries".into()); }
+                    for (i, e) in a.iter().enumerate() {
+                        let s = e.as_str().unwrap_or("").trim().to_ascii_lowercase();
+                        let (sign, name) = if let Some(r) = s.strip_prefix('-') { (-1., r) } else { (1., s.trim_start_matches('+')) };
+                        let idx = match name { "x" => 0, "y" => 1, "z" => 2, _ => return Err(format!("custom.pos[{i}]: '{s}'")) };
+                        pos[i] = (idx, sign);
+                    }
+                }
+                let mut rot = [1., 1., 1.];
+                if let Some(a) = c["rot"].as_array() {
+                    for (i, e) in a.iter().take(3).enumerate() { rot[i] = if e.as_f64().unwrap_or(1.) < 0. { -1. } else { 1. }; }
+                }
+                Ok(Axes::Custom { pos, rot })
+            }
+            o => Err(format!("unknown axes '{o}'")),
+        }
+    }
+}
+
+/// A FreeD packet → the TRACKER's pose in ArtLux's world: position in metres, orientation as a quaternion.
+///
+/// Rotation definitions (all vendors are mapped ONTO these): pan = about the vertical, positive = turn RIGHT seen from
+/// above; tilt = about the camera's right axis, positive = look UP; roll = about the view axis, positive = CLOCKWISE
+/// seen from behind the camera. At pan = tilt = roll = 0 the camera looks along FreeD +Y = ArtLux −Z — three's
+/// camera at identity, so the base rotation is the identity. Intrinsic order pan → tilt → roll (a pan/tilt head's own
+/// order: the tilt axis rides on the pan).
+///   pan  +p : about +Y by −p  (right-hand rule about +Y turns −Z toward −X; turning right is the other way)
+///   tilt +t : about +X by +t  (turns −Z toward +Y)
+///   roll +r : about −Z by +r  (= about +Z by −r; right-hand about the view axis is clockwise seen from behind)
+pub fn to_artlux(p: &Packet, axes: &Axes) -> ([f64; 3], Quat) {
+    let f = [p.x * 0.001, p.y * 0.001, p.z * 0.001];
+    let (pos, s) = match axes {
+        Axes::Mars | Axes::FreedZup => ([f[0], f[2], -f[1]], [1., 1., 1.]),
+        Axes::Unreal => ([f[1], f[2], -f[0]], [1., 1., 1.]),
+        Axes::Custom { pos, rot } => ([pos[0].1 * f[pos[0].0], pos[1].1 * f[pos[1].0], pos[2].1 * f[pos[2].0]], *rot),
+    };
+    let q = qmul(qmul(qaxis([0., 1., 0.], -s[0] * p.pan), qaxis([1., 0., 0.], s[1] * p.tilt)), qaxis([0., 0., 1.], -s[2] * p.roll));
+    (pos, qnorm(q))
+}
+
+// ───────────────────────────────────────── config ───────────────────────────────────────────────────────────────────
+
+/// A rigid transform with a uniform scale (the stage's; the nodal offset's is 1).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Xf { pub t: [f64; 3], pub r: Quat, pub s: f64 }
+impl Default for Xf { fn default() -> Self { Xf { t: [0.; 3], r: QI, s: 1. } } }
+impl Xf {
+    fn parse(v: &serde_json::Value) -> Xf {
+        let mut x = Xf::default();
+        if let Some(a) = v["t"].as_array() { for i in 0..3 { x.t[i] = a.get(i).and_then(|e| e.as_f64()).unwrap_or(0.); } }
+        if let Some(a) = v["r"].as_array() {
+            if a.len() == 4 { x.r = qnorm([0, 1, 2, 3].map(|i| a[i].as_f64().unwrap_or(0.))); }
+        }
+        if let Some(s) = v["scale"].as_f64() { if s.is_finite() && s > 0. { x.s = s; } }
+        x
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct CamCfg {
+    pub id: String,
+    pub port: u16,
+    pub camera_id: Option<u8>,
+    pub axes: Axes,
+    pub delay_ms: f64,
+    pub predict_ms: f64,
+    /// One-euro (minCutoff Hz, beta); None = unfiltered.
+    pub filter: Option<(f64, f64)>,
+    pub nodal: Xf,
+    pub stage: Xf,
+}
+
+impl CamCfg {
+    pub fn parse(v: &serde_json::Value) -> Result<CamCfg, String> {
+        let id = v["id"].as_str().ok_or("camera without an id")?.to_string();
+        let port = v["port"].as_u64().filter(|p| (1..=65535).contains(p)).ok_or_else(|| format!("camera '{id}': bad port"))? as u16;
+        let f = &v["filter"];
+        let filter = (f["kind"].as_str() == Some("one-euro"))
+            .then(|| (f["minCutoff"].as_f64().unwrap_or(1.).max(1e-3), f["beta"].as_f64().unwrap_or(0.).max(0.)));
+        Ok(CamCfg {
+            camera_id: v["cameraId"].as_u64().map(|n| n as u8),
+            axes: Axes::parse(v).map_err(|e| format!("camera '{id}': {e}"))?,
+            delay_ms: v["delayMs"].as_f64().unwrap_or(0.),
+            predict_ms: v["predictMs"].as_f64().unwrap_or(0.),
+            filter,
+            nodal: Xf { s: 1., ..Xf::parse(&v["nodal"]) },
+            stage: Xf::parse(&v["stage"]),
+            id,
+            port,
+        })
+    }
+}
+
+// ───────────────────────────────────────── one-euro filter (Casiez, Roussel & Vogel, CHI 2012) ─────────────────────
+
+/// Seven channels: position xyz + quaternion xyzw (filtered component-wise, renormalised after — for the small steps
+/// between two tracking samples that is indistinguishable from filtering on the manifold, and far cheaper).
+#[derive(Clone, Debug, Default)]
+struct Euro { t: Option<f64>, x: [f64; 7], dx: [f64; 7] }
+
+impl Euro {
+    fn alpha(cutoff: f64, dt: f64) -> f64 { 1. / (1. + 1. / (2. * std::f64::consts::PI * cutoff * dt)) }
+    fn step(&mut self, t: f64, v: [f64; 7], min_cutoff: f64, beta: f64) -> [f64; 7] {
+        let Some(t0) = self.t else { self.t = Some(t); self.x = v; self.dx = [0.; 7]; return v; };
+        // Two packets in the same QPC tick (a burst after a network stall): a tiny dt, not a division by zero.
+        let dt = (t - t0).max(1e-4);
+        self.t = Some(t);
+        let ad = Self::alpha(1.0, dt); // the derivative's own cutoff: the paper's d_cutoff = 1 Hz
+        for i in 0..7 {
+            let d = (v[i] - self.x[i]) / dt;
+            self.dx[i] += ad * (d - self.dx[i]);
+            let a = Self::alpha(min_cutoff + beta * self.dx[i].abs(), dt);
+            self.x[i] += a * (v[i] - self.x[i]);
+        }
+        self.x
+    }
+}
+
+// ───────────────────────────────────────── per camera ───────────────────────────────────────────────────────────────
+
+const RING_S: f64 = 2.0;
+const RING_MAX: usize = 4096; // a 1 kHz flood still keeps a bounded 2 s
+const EXTRAPOLATE_MAX_S: f64 = 0.1;
+const STALE_S: f64 = 0.5;
+
+#[derive(Clone, Copy, Debug)]
+struct Sample { t: f64, pos: [f64; 3], quat: Quat }
+
+/// The pose `Tracker::pose` hands the render: the LENS ENTRANCE PUPIL in ArtLux world (metres, xyzw) at the moment
+/// asked for (delay and prediction applied), plus the newest packet's raw lens counts.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Pose { pub pos: [f64; 3], pub quat: Quat, pub zoom: u32, pub focus: u32, pub user: u16, pub age_ms: f64 }
+
+struct Cam {
+    cfg: CamCfg,
+    ring: VecDeque<Sample>,
+    last: Option<(f64, Packet)>,
+    bad: u64,
+    euro: Euro,
+}
+
+impl Cam {
+    fn new(cfg: CamCfg) -> Cam { Cam { cfg, ring: VecDeque::new(), last: None, bad: 0, euro: Euro::default() } }
+
+    fn push(&mut self, t: f64, p: Packet) {
+        let (mut pos, mut q) = to_artlux(&p, &self.cfg.axes);
+        if let Some((mc, beta)) = self.cfg.filter {
+            // Keep the quaternion in the previous one's hemisphere, or q and −q (the same rotation) average to garbage.
+            if self.euro.t.is_some() && qdot(q, [self.euro.x[3], self.euro.x[4], self.euro.x[5], self.euro.x[6]]) < 0. { q = q.map(|c| -c); }
+            let o = self.euro.step(t, [pos[0], pos[1], pos[2], q[0], q[1], q[2], q[3]], mc, beta);
+            pos = [o[0], o[1], o[2]];
+            q = qnorm([o[3], o[4], o[5], o[6]]);
+        }
+        self.ring.push_back(Sample { t, pos, quat: q });
+        while self.ring.len() > RING_MAX || self.ring.front().is_some_and(|s| s.t < t - RING_S) { self.ring.pop_front(); }
+        self.last = Some((t, p));
+    }
+
+    /// The tracker's pose (its own frame, before nodal / stage) at time `at`: interpolated between the two samples
+    /// around it, or carried on at the last two samples' velocity past the newest — clamped to 100 ms, because a stream
+    /// that stopped must freeze, not fly off.
+    fn sample(&self, at: f64) -> Option<([f64; 3], Quat)> {
+        let n = self.ring.len();
+        let last = *self.ring.back()?;
+        if at >= last.t {
+            if n < 2 { return Some((last.pos, last.quat)); }
+            let prev = self.ring[n - 2];
+            let span = last.t - prev.t;
+            if span <= 1e-6 { return Some((last.pos, last.quat)); }
+            let u = (at - last.t).min(EXTRAPOLATE_MAX_S) / span;
+            let pos = [0, 1, 2].map(|i| last.pos[i] + (last.pos[i] - prev.pos[i]) * u);
+            return Some((pos, slerp(prev.quat, last.quat, 1. + u)));
+        }
+        let first = self.ring[0];
+        if at <= first.t { return Some((first.pos, first.quat)); }
+        let i = self.ring.partition_point(|s| s.t <= at); // 1..n-1 here
+        let (a, b) = (self.ring[i - 1], self.ring[i]);
+        let u = if b.t > a.t { (at - a.t) / (b.t - a.t) } else { 1. };
+        Some(([0, 1, 2].map(|k| a.pos[k] + (b.pos[k] - a.pos[k]) * u), slerp(a.quat, b.quat, u)))
+    }
+
+    /// world = stage ∘ tracker ∘ nodal — the entrance pupil in the venue, sampled at now − delay + predict.
+    fn pose(&self, now: f64) -> Option<Pose> {
+        let at = now + (self.cfg.predict_ms - self.cfg.delay_ms) * 0.001;
+        let (tp, tq) = self.sample(at)?;
+        let (n, s) = (&self.cfg.nodal, &self.cfg.stage);
+        let o = qrot(tq, n.t);
+        let p = [tp[0] + o[0], tp[1] + o[1], tp[2] + o[2]];
+        let q = qmul(tq, n.r);
+        let w = qrot(s.r, p);
+        let (lt, lp) = self.last?;
+        Some(Pose {
+            pos: [s.t[0] + s.s * w[0], s.t[1] + s.s * w[1], s.t[2] + s.s * w[2]],
+            quat: qnorm(qmul(s.r, q)),
+            zoom: lp.zoom, focus: lp.focus, user: lp.user,
+            age_ms: (now - lt) * 1000.,
+        })
+    }
+}
+
+// ───────────────────────────────────────── the tracker: sockets, readers, report ────────────────────────────────────
+
+#[derive(Default)]
+struct State { cams: Vec<Cam>, errors: HashMap<u16, String> }
+
+struct Reader { stop: Arc<AtomicBool>, thread: std::thread::JoinHandle<()> }
+
+pub struct Tracker {
+    epoch: Instant,
+    state: Arc<Mutex<State>>,
+    readers: Mutex<HashMap<u16, Reader>>,
+    reporting: AtomicBool,
+}
+
+impl Default for Tracker { fn default() -> Self { Self::new() } }
+
+impl Tracker {
+    pub fn new() -> Tracker {
+        Tracker { epoch: Instant::now(), state: Arc::default(), readers: Mutex::default(), reporting: AtomicBool::new(false) }
+    }
+
+    fn now(&self) -> f64 { self.epoch.elapsed().as_secs_f64() }
+
+    /// `{"type":"vp","cameras":[…]}` — replaces the whole set. Called from serve.rs's stdin thread: binds are instant
+    /// and a stopped reader joins within its 100 ms read timeout, well inside main's ping watchdog.
+    pub fn configure(self: &Arc<Self>, m: &serde_json::Value) {
+        let mut cfgs = Vec::new();
+        for c in m["cameras"].as_array().map(|a| a.as_slice()).unwrap_or(&[]) {
+            match CamCfg::parse(c) {
+                Ok(c) if cfgs.iter().any(|o: &CamCfg| o.id == c.id) => eprintln!("artlux-engine: vp: duplicate camera id '{}' ignored", c.id),
+                Ok(c) => cfgs.push(c),
+                Err(e) => eprintln!("artlux-engine: vp: {e}"),
+            }
+        }
+        let wanted: HashSet<u16> = cfgs.iter().map(|c| c.port).collect();
+        {
+            let mut st = self.state.lock().unwrap();
+            let mut old: Vec<Cam> = std::mem::take(&mut st.cams);
+            st.cams = cfgs.into_iter().map(|cfg| match old.iter().position(|o| o.cfg.id == cfg.id && o.cfg.port == cfg.port) {
+                Some(i) => {
+                    let mut c = old.swap_remove(i);
+                    // History is in TRACKER axes after the filter: a change to either makes it a different signal.
+                    if c.cfg.axes != cfg.axes || c.cfg.filter != cfg.filter || c.cfg.camera_id != cfg.camera_id {
+                        c.ring.clear(); c.euro = Euro::default();
+                    }
+                    c.cfg = cfg;
+                    c
+                }
+                None => Cam::new(cfg),
+            }).collect();
+            st.errors.retain(|p, _| wanted.contains(p));
+        }
+        // Sockets: close the ones no camera wants (state unlocked — a reader takes that lock per packet), open new ones.
+        let mut readers = self.readers.lock().unwrap();
+        let gone: Vec<u16> = readers.keys().copied().filter(|p| !wanted.contains(p)).collect();
+        for p in gone {
+            if let Some(r) = readers.remove(&p) { r.stop.store(true, Ordering::SeqCst); let _ = r.thread.join(); }
+        }
+        for &p in &wanted {
+            if readers.contains_key(&p) { continue; }
+            match self.open(p) {
+                Ok(r) => { readers.insert(p, r); self.state.lock().unwrap().errors.remove(&p); }
+                Err(e) => {
+                    eprintln!("artlux-engine: vp: port {p}: {e}");
+                    self.state.lock().unwrap().errors.insert(p, format!("port {p}: {e}"));
+                }
+            }
+        }
+        drop(readers);
+        if !self.reporting.swap(true, Ordering::SeqCst) {
+            let me = Arc::downgrade(self);
+            let _ = std::thread::Builder::new().name("vp-report".into()).spawn(move || report_loop(me));
+        }
+    }
+
+    fn open(&self, port: u16) -> std::io::Result<Reader> {
+        // All interfaces: Mars sends unicast to the IP its dashboard is given, and which NIC that is is the venue's call.
+        let sock = UdpSocket::bind(("0.0.0.0", port))?;
+        sock.set_read_timeout(Some(Duration::from_millis(100)))?;
+        let stop = Arc::new(AtomicBool::new(false));
+        let (st, sp, epoch) = (self.state.clone(), stop.clone(), self.epoch);
+        let thread = std::thread::Builder::new().name(format!("freed:{port}")).spawn(move || {
+            let mut buf = [0u8; 2048];
+            while !sp.load(Ordering::SeqCst) {
+                match sock.recv_from(&mut buf) {
+                    // Stamped BEFORE anything else: the arrival time is the only clock FreeD has.
+                    Ok((n, _)) => { let t = epoch.elapsed().as_secs_f64(); ingest(&st, port, &buf[..n], t); }
+                    // Timeouts are the stop check's heartbeat; Windows also reports an ICMP "port unreachable" from an
+                    // earlier send as ConnectionReset on a UDP recv — neither ends the reader.
+                    Err(_) => {}
+                }
+            }
+        })?;
+        Ok(Reader { stop, thread })
+    }
+
+    /// The pose of camera `id` sampled NOW (delay / prediction applied) — what the render calls (VP3).
+    pub fn pose(&self, id: &str) -> Option<Pose> {
+        let now = self.now();
+        let st = self.state.lock().unwrap();
+        st.cams.iter().find(|c| c.cfg.id == id)?.pose(now)
+    }
+
+    /// One `vpPose` line, or None when no camera is configured.
+    pub fn report(&self) -> Option<String> {
+        let now = self.now();
+        let st = self.state.lock().unwrap();
+        if st.cams.is_empty() { return None; }
+        let cams: Vec<serde_json::Value> = st.cams.iter().map(|c| {
+            let hz = c.ring.iter().rev().take_while(|s| s.t > now - 1.).count() as f64;
+            let pose = c.pose(now);
+            let age = c.last.map(|(t, _)| (now - t) * 1000.);
+            let mut j = serde_json::json!({
+                "id": c.cfg.id,
+                "ok": age.is_some_and(|a| a <= STALE_S * 1000.),
+                "ageMs": age,
+                "hz": hz,
+                "bad": c.bad,
+                "pos": pose.map(|p| p.pos),
+                "quat": pose.map(|p| p.quat),
+                "zoom": c.last.map(|l| l.1.zoom),
+                "focus": c.last.map(|l| l.1.focus),
+                "user": c.last.map(|l| l.1.user),
+                "raw": c.last.map(|(_, p)| serde_json::json!({ "pan": p.pan, "tilt": p.tilt, "roll": p.roll, "x": p.x, "y": p.y, "z": p.z })),
+            });
+            if let Some(e) = st.errors.get(&c.cfg.port) { j["err"] = e.clone().into(); }
+            j
+        }).collect();
+        Some(serde_json::json!({ "type": "vpPose", "cams": cams }).to_string())
+    }
+}
+
+/// Every datagram → its packets → the cameras on that port that take them. A datagram may hold several D1 packets
+/// back to back (some senders batch); each complete one is used.
+fn ingest(st: &Mutex<State>, port: u16, b: &[u8], t: f64) {
+    let mut st = st.lock().unwrap();
+    for chunk in b.chunks_exact(LEN) {
+        let Some(p) = decode(chunk) else { continue };
+        for c in st.cams.iter_mut().filter(|c| c.cfg.port == port) {
+            if !p.ok {
+                // A bad checksum's camera byte is as untrusted as the rest: counted on every camera of the port.
+                c.bad += 1;
+            } else if c.cfg.camera_id.is_none_or(|id| id == p.camera) {
+                c.push(t, p);
+            }
+        }
+    }
+}
+
+/// 30 Hz to main, from its own thread: tracking reports whether or not anything renders. Ends with the tracker.
+fn report_loop(t: std::sync::Weak<Tracker>) {
+    let period = Duration::from_micros(33_333);
+    let mut next = Instant::now();
+    loop {
+        let Some(tr) = t.upgrade() else { return };
+        if let Some(line) = tr.report() {
+            let mut o = std::io::stdout().lock();
+            let _ = writeln!(o, "{line}").and_then(|_| o.flush());
+        }
+        drop(tr);
+        next += period;
+        let now = Instant::now();
+        if next > now { std::thread::sleep(next - now); } else { next = now; }
+    }
+}
+
+// ───────────────────────────────────────── tests ────────────────────────────────────────────────────────────────────
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn hex(s: &str) -> Vec<u8> { (0..s.len()).step_by(2).map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap()).collect() }
+
+    /// Packets from the reference encoder (scripts/lib/freed.cjs `encode`) and what its `decode` read back.
+    #[test]
+    fn decodes_the_js_fixtures() {
+        // node -e "const f=require('./scripts/lib/freed.cjs'); console.log(f.encode({...}).toString('hex'))"
+        let a = decode(&hex("d101064000fe60000040000134a0fe0bf00177000003e80007d012343c")).unwrap();
+        assert_eq!(a, Packet { camera: 1, pan: 12.5, tilt: -3.25, roll: 0.5, x: 1234.5, y: -2000.25, z: 1500., zoom: 1000, focus: 2000, user: 4660, ok: true });
+        let b = decode(&hex("d107a60ccd2c8000e98000f8300007d000000000ffffff0000000000d8")).unwrap();
+        assert_eq!(b, Packet { camera: 7, pan: -179.89999389648438, tilt: 89., roll: -45., x: -8000., y: 8000., z: 0., zoom: 16777215, focus: 0, user: 0, ok: true });
+        let c = decode(&hex("d1ff7ffeb88001480000217ffffa800000000001000001ffffffffff5c")).unwrap();
+        assert_eq!(c, Packet { camera: 255, pan: 255.989990234375, tilt: -255.989990234375, roll: 0.001007080078125, x: 131071.90625, y: -131072., z: 0.015625, zoom: 1, focus: 16777215, user: 65535, ok: true });
+        // A flipped byte: still decoded (a logger shows it), flagged.
+        let mut bad = hex("d101064000fe60000040000134a0fe0bf00177000003e80007d012343c");
+        bad[5] ^= 1;
+        assert!(!decode(&bad).unwrap().ok);
+        assert!(decode(&bad[..28]).is_none());
+        assert!(decode(&[0xD2; 29]).is_none());
+    }
+
+    fn pk(pan: f64, tilt: f64, roll: f64, x: f64, y: f64, z: f64) -> Packet {
+        Packet { camera: 1, pan, tilt, roll, x, y, z, zoom: 0, focus: 0, user: 0, ok: true }
+    }
+    fn close(a: [f64; 3], b: [f64; 3], eps: f64) -> bool { (0..3).all(|i| (a[i] - b[i]).abs() < eps) }
+
+    /// THE axis table: one row per `Axes` value — a known packet → position (m) + where the camera looks + its up.
+    #[test]
+    fn axis_table() {
+        let fwd = |q| qrot(q, [0., 0., -1.]);
+        let up = |q| qrot(q, [0., 1., 0.]);
+        let s = std::f64::consts::FRAC_1_SQRT_2;
+        // (axes, packet, position, forward, up)
+        let rows: Vec<(Axes, Packet, [f64; 3], [f64; 3], [f64; 3])> = vec![
+            // FreeD Z-up: X right, Y forward, Z up. Identity looks along FreeD +Y = ArtLux −Z.
+            (Axes::FreedZup, pk(0., 0., 0., 1000., 2000., 3000.), [1., 3., -2.], [0., 0., -1.], [0., 1., 0.]),
+            (Axes::FreedZup, pk(90., 0., 0., 0., 0., 0.), [0., 0., 0.], [1., 0., 0.], [0., 1., 0.]),   // pan right → +X
+            (Axes::FreedZup, pk(0., 45., 0., 0., 0., 0.), [0., 0., 0.], [0., s, -s], [0., s, s]),       // tilt up
+            (Axes::FreedZup, pk(0., 0., 90., 0., 0., 0.), [0., 0., 0.], [0., 0., -1.], [1., 0., 0.]),   // roll clockwise: up → right
+            (Axes::FreedZup, pk(90., 45., 0., 0., 0., 0.), [0., 0., 0.], [s, s, 0.], [-s, s, 0.]),      // tilt rides on pan
+            // Mars = FreedZup until VP0 measures it.
+            (Axes::Mars, pk(90., 0., 0., 1000., 2000., 3000.), [1., 3., -2.], [1., 0., 0.], [0., 1., 0.]),
+            // Unreal: X forward, Y right, Z up.
+            (Axes::Unreal, pk(0., 0., 0., 1000., 2000., 3000.), [2., 3., -1.], [0., 0., -1.], [0., 1., 0.]),
+            (Axes::Unreal, pk(-90., 0., 0., 0., 0., 0.), [0., 0., 0.], [-1., 0., 0.], [0., 1., 0.]),
+            // Custom: a tracker with Y up and Z toward the operator, pan sign flipped.
+            (Axes::Custom { pos: [(0, 1.), (1, 1.), (2, 1.)], rot: [-1., 1., 1.] }, pk(90., 0., 0., 1000., 2000., 3000.), [1., 2., 3.], [-1., 0., 0.], [0., 1., 0.]),
+        ];
+        for (i, (axes, p, pos, f, u)) in rows.into_iter().enumerate() {
+            let (gp, q) = to_artlux(&p, &axes);
+            assert!(close(gp, pos, 1e-9), "row {i}: pos {gp:?} != {pos:?}");
+            assert!(close(fwd(q), f, 1e-9), "row {i}: forward {:?} != {f:?}", fwd(q));
+            assert!(close(up(q), u, 1e-9), "row {i}: up {:?} != {u:?}", up(q));
+        }
+    }
+
+    fn cfg() -> CamCfg {
+        CamCfg { id: "c".into(), port: 1, camera_id: None, axes: Axes::FreedZup, delay_ms: 0., predict_ms: 0., filter: None, nodal: Xf::default(), stage: Xf::default() }
+    }
+
+    #[test]
+    fn composition_stage_and_nodal() {
+        let mut c = cfg();
+        // Nodal: the pupil 10 cm in front of the puck (tracker frame −Z). Stage: turned 90° about Y, moved, scaled 2.
+        c.nodal = Xf { t: [0., 0., -0.1], r: QI, s: 1. };
+        c.stage = Xf { t: [5., 0., 0.], r: qaxis([0., 1., 0.], 90.), s: 2. };
+        let mut cam = Cam::new(c);
+        cam.push(0., pk(90., 0., 0., 0., 0., 1000.)); // at 1 m height, panned right: looking +X
+        let p = cam.pose(0.).unwrap();
+        // tracker: (0,1,0), pupil 0.1 along +X → (0.1,1,0); stage rot 90° about Y: (0,1,-0.1); ×2 → (0,2,-0.2); +5x.
+        assert!(close(p.pos, [5., 2., -0.2], 1e-9), "{:?}", p.pos);
+        assert!(close(qrot(p.quat, [0., 0., -1.]), [0., 0., -1.], 1e-9));
+    }
+
+    #[test]
+    fn interpolation_delay_and_extrapolation() {
+        let mut c = cfg();
+        c.delay_ms = 10.;
+        let mut cam = Cam::new(c.clone());
+        cam.push(0.00, pk(0., 0., 0., 0., 0., 0.));
+        cam.push(0.02, pk(20., 0., 0., 20., 0., 0.));
+        // now 0.02, delay 10 ms → halfway: x 10 mm, pan 10°.
+        let p = cam.pose(0.02).unwrap();
+        assert!(close(p.pos, [0.010, 0., 0.], 1e-12), "{:?}", p.pos);
+        let (_, q) = to_artlux(&pk(10., 0., 0., 0., 0., 0.), &Axes::FreedZup);
+        assert!(qdot(p.quat, q).abs() > 1. - 1e-12);
+        // Prediction past the newest: constant velocity (1 mm/ms), clamped at 100 ms.
+        cam.cfg.delay_ms = 0.;
+        cam.cfg.predict_ms = 30.;
+        assert!(close(cam.pose(0.02).unwrap().pos, [0.050, 0., 0.], 1e-12));
+        cam.cfg.predict_ms = 500.;
+        assert!(close(cam.pose(0.02).unwrap().pos, [0.120, 0., 0.], 1e-12));
+    }
+
+    #[test]
+    fn one_euro_smooths_and_converges() {
+        let mut c = cfg();
+        c.filter = Some((1.0, 0.0));
+        let mut cam = Cam::new(c);
+        cam.push(0., pk(0., 0., 0., 0., 0., 0.));
+        cam.push(0.02, pk(0., 0., 0., 100., 0., 0.)); // a 10 cm jump: heavily smoothed at 1 Hz
+        let x = cam.ring.back().unwrap().pos[0];
+        assert!(x > 0. && x < 0.02, "{x}");
+        for i in 2..500 { cam.push(i as f64 * 0.02, pk(0., 0., 0., 100., 0., 0.)); }
+        assert!((cam.ring.back().unwrap().pos[0] - 0.1).abs() < 1e-6);
+    }
+}

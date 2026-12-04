@@ -78,6 +78,7 @@
     "test:projector-parity": "node scripts/test-projector-parity.cjs",
     "test:projector-windows": "node scripts/test-projector-windows.cjs",
     "test:engine-runtime": "node scripts/test-engine-runtime.cjs",
+    "test:freed": "node scripts/test-freed.cjs",
     "test:native-takeover": "node scripts/test-native-takeover.cjs",
     "test:native-projectors": "node scripts/test-native-projectors.cjs",
     "test:engine-hold": "node scripts/test-engine-hold.cjs",

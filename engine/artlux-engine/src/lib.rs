@@ -87,6 +87,8 @@ pub mod motion;
 pub mod dlss;
 #[cfg(windows)]
 pub mod spout;
+// VP1: FreeD camera tracking, read off the wire here (plans/virtual-production.md §3 rule 1).
+pub mod trackin;
 
 /// BUILT ONCE PER DEVICE, AND KEPT — plans/engine-optimisation-and-deferred-3d.md O1-1. A pipeline (with its sampler,
 /// its layout…) is a shader COMPILE on DX12 (naga → HLSL → the DX compiler), and several were made on the hot path:

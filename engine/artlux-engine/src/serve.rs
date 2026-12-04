@@ -16,6 +16,11 @@
 //!   engine → main   {"type":"projOwns","rev":r,"owns":b,"why":"...","open":n,"owned":[id…],"kept":[id…]}   E1f-3:
 //!                   which outputs the engine's own windows now show (main covers those app windows) — E6i step 2:
 //!                   PER OUTPUT; `kept` the ones the app keeps, `why` their reasons, `owns` = at least one shown
+//!   main → engine   {"type":"vp","cameras":[{"id","port","cameraId","axes","custom","delayMs","predictMs","filter",
+//!                   "nodal","stage"}…]}   VP1: the tracked cameras — replaces the whole set (trackin.rs has the contract).
+//!                   Handled on the STDIN thread, not the render thread: tracking must report with nothing rendering.
+//!   engine → main   {"type":"vpPose","cams":[{"id","ok","ageMs","hz","bad","pos","quat","zoom","focus","user","raw"}…]}
+//!                   VP1: 30 Hz while any camera is configured — the UI's throttled copy; the render reads the ring itself
 //! stdin closing (main gone, crashed or quit) also ends it: the engine never outlives the app.
 //!
 //! Exit codes main acts on: 0 clean, 2 REFUSED (no usable hardware adapter — restarting would refuse
@@ -78,8 +83,11 @@ pub fn run(policy: AdapterPolicy) -> ExitCode {
     // E3m: sound — its own thread (a device open takes seconds; no frame may wait for it). audio.rs `serve`.
     let (atx, arx) = std::sync::mpsc::channel::<serde_json::Value>();
     let audio = std::thread::Builder::new().name("audio".into()).spawn(move || crate::audio::serve(arx)).expect("audio thread");
+    // VP1: camera tracking (trackin.rs) — its own reader threads and 30 Hz report; the render thread only samples it.
+    let tracker = std::sync::Arc::new(crate::trackin::Tracker::new());
     let render = {
         let gpu = gpu.clone();
+        let tracker = tracker.clone();
         std::thread::Builder::new().name("render".into()).spawn(move || {
           // A PANICKING RENDER THREAD ENDS THE PROCESS (E6a, found by test:engine-bake: a wgpu validation error panics).
           // The stdin thread would otherwise go on answering pings, so main saw a live engine that would never draw
@@ -87,6 +95,7 @@ pub fn run(policy: AdapterPolicy) -> ExitCode {
           // restarts the engine — the watchdog rung every other failure already takes.
           let body = std::panic::AssertUnwindSafe(move || {
             let mut rt = crate::runtime::Runtime::new(gpu.clone());
+            rt.tracker = Some(tracker);
             // E1f-3: the projector outputs' windows thread. Its report (which outputs actually opened) is
             // the answer main waits for: {"type":"projOwns",...} for the document that asked.
             let proj_rev = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
@@ -211,6 +220,7 @@ pub fn run(policy: AdapterPolicy) -> ExitCode {
         if line.starts_with("{\"type\":") {
             match serde_json::from_str::<serde_json::Value>(&line) {
                 Ok(v) if v["type"] == "audio" => { let _ = atx.send(v); }
+                Ok(v) if v["type"] == "vp" => tracker.configure(&v),
                 Ok(v) => { let _ = tx.send(v); }
                 Err(e) => eprintln!("artlux-engine: bad message: {e}"),
             }
