@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { X, Camera, Check, AlertTriangle, Loader2, MousePointer, ScanLine, Aperture } from 'lucide-react';
 import type { MainToProjector } from '@/projector/bridge'; // host bridge type — transitional seam (props still App-driven)
+import { withoutVpWorld } from '@/services/vpSource'; // VP3-2 / UX1 §8: the calibration picture is the PHYSICAL venue only — never the virtual world
 import type { ProjectorCalibration, ProjectorOutput, Scene3D, CamMask, MarkerMap, FiducialMarker } from '../../../shared/protocol';
 import { CameraViewport, type CameraViewportHandle } from './calib/CameraViewport';
 import { CameraParamsPanel } from './calib/CameraParamsPanel';
@@ -147,7 +148,7 @@ export const AutoAlignWizard: React.FC<Props> = (props) => {
       send({ t: 'calib', mode: 'pattern' }); send({ t: 'calibPattern', kind: 'white', index: -1 });
       onSetCalibPickMode(false);
     } else if (step === 'verify' && result) {
-      send({ t: 'scene', scene3D }); send({ t: 'calib', mode: 'render', calibration: result.calibration });
+      send({ t: 'scene', scene3D: withoutVpWorld(scene3D) }); send({ t: 'calib', mode: 'render', calibration: result.calibration });
       onSetCalibPickMode(false);
     } else {
       onSetCalibPickMode(false);

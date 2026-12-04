@@ -281,9 +281,16 @@ export const WorkspaceShell: React.FC<Props> = ({ viewports, selection, drawers 
                 },
                 // Same rule the hand-built shell applies: the 3D venue scene pairs with the context's
                 // own viewport while split view is on, and a 3D context is already showing it.
+                // …and a 3D context's COMPANION (its `companion` viewport: the 2D stage for `3d`, the Camera
+                // View for VP) goes BESIDE the scene while split view is on, on the LEFT as the hand-built
+                // path puts it. Before 2026-12-05 the docked path had only the first rule, so a 3D context's
+                // companion was unreachable under docking (the default shell): found when VP's Camera View
+                // mounted only as a dock tab with `splitView: true`.
                 splitWith: showRightPane && !activeIsScene3d
                   ? { id: SCENE_3D_VIEWPORT, ratio: layout.splitRatio, onRatio: (r) => layoutStore.set({ splitRatio: r }) }
-                  : undefined,
+                  : activeIsScene3d && layout.splitView && context.companion
+                    ? { id: context.companion, before: true, ratio: layout.splitRatio, onRatio: (r) => layoutStore.set({ splitRatio: r }) }
+                    : undefined,
               }}
             />
             {drawers}

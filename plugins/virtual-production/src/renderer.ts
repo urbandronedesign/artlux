@@ -5,4 +5,5 @@
 
 export { plugin } from './plugin.renderer';
 export * as vpStore from './vpStore';
+export { newVpDocument } from './vpModel';
 export type { VpLivePose, VpEngineStatus } from './vpStore';

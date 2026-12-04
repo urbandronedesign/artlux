@@ -3,7 +3,7 @@ import { Fixture, Surface, SurfaceContent, SourceType, AppSettings, FixtureGroup
 import { defaultScene3D, defaultProjectorOutput, defaultCornerPin, defaultSoftEdge, WINDOWED_DISPLAY, modelBindings } from '../../shared/protocol';
 import type { ProjectorCalibration, VpProjectData } from '../../shared/protocol';
 import { loadCalibrationAuthoring, loadedCalibrationAuthoring, calibSession, resolveProjectedScene } from '@artlux/plugin-calibration/playback';
-import { vpStore } from '@artlux/plugin-virtual-production/renderer';
+import { vpStore, newVpDocument } from '@artlux/plugin-virtual-production/renderer';
 import { resolveVpProjectedScene, withoutVpWorld } from './services/vpProjection';
 import type { AppInfo, UpdateEvent, Scene3D, SceneModel, ProjectorOutput, OutputSpan, DisplayInfo, SoftEdge, SrcRect } from '../../shared/protocol';
 import { spanTiles, tileName } from './services/outputSpan';
@@ -3418,7 +3418,7 @@ const App: React.FC = () => {
   // folder with a dialog) and by `--new-project=` (where the launcher picked it), so the definition
   // of "a new project" exists once. Splitting the dialog from the save is the whole point: the
   // launcher gets to choose WHERE, and never what a project IS.
-  const writeNewProjectTo = async (projectFile: string) => {
+  const writeNewProjectTo = async (projectFile: string, vpDoc?: VpProjectData) => {
       const st = makeNewProjectState();
       // Save from the fresh values directly — setState above hasn't applied to THIS closure yet, so
       // buildProjectData() still reads the OUTGOING show out of it, field by field.
@@ -3430,7 +3430,10 @@ const App: React.FC = () => {
       // 2.8c. resetToNewProject now returns the clean document itself: the code that resets a field and the
       // code that writes it out are the same code, so they cannot disagree again.
       const clean = resetToNewProject(st);
-      const data = { ...buildProjectData(), ...clean };
+      // UX1 New VP Project: the VP document rides the SAME write (and replaces the reset's empty one), so the new file
+      // opens with its tracked camera rather than one that exists only until the next save.
+      const data = { ...buildProjectData(), ...clean, ...(vpDoc ? { vp: vpDoc } : {}) };
+      if (vpDoc) setVp(vpDoc);
       const path = await window.artlux?.saveProject?.(data, projectFile);
       if (path) { setCurrentProjectPath(path); refreshRecents(); }
       return path;
@@ -3442,6 +3445,15 @@ const App: React.FC = () => {
       const res = await window.artlux?.newProjectFolder?.();
       if (!res) return; // user cancelled the folder dialog → keep the current project
       await writeNewProjectTo(res.projectFile);
+  };
+
+  // UX1 (plans/vp-ux.md §9): a new project with one tracked camera at the defaults, opened on the VP workbench.
+  const handleNewVpProject = async () => {
+      if (!contextRegistry.get('vp')) return;
+      const res = await window.artlux?.newProjectFolder?.();
+      if (!res) return;
+      await writeNewProjectTo(res.projectFile, newVpDocument());
+      goToContext('vp');
   };
 
   const handleOpenProjectFolder = async () => {
@@ -3749,6 +3761,7 @@ const App: React.FC = () => {
       if (action.startsWith('context:')) { goToContext(action.slice('context:'.length)); return; }
       switch (action) {
           case 'new': handleNewProject(); break;
+          case 'new-vp-project': void handleNewVpProject(); break;
           case 'new-project-folder': handleNewProject(); break; // legacy menu id → folder flow
           case 'open': handleOpenProject(); break;
           case 'open-project-folder': handleOpenProjectFolder(); break;
@@ -5242,6 +5255,10 @@ const App: React.FC = () => {
           // the active workspace's layout (the two are kept in step), and applying here would undo the
           // Safe-Mode rule above that boots defaults rather than whatever the operator left open.
           workspaceStore.hydrate(prefs.workspaces);
+          // UX1: Preferences ▸ Appearance ▸ Start in Virtual Production. AFTER the workspace list (a switch would
+          // otherwise be banked into the wrong one) and through goToContext (layoutRev travels). Not in Safe Mode —
+          // that boots defaults on purpose — and a no-op where no VP workbench is registered.
+          if (prefs.startInVp === true && !SAFE_MODE && contextRegistry.get('vp')) goToContext('vp');
           if (Array.isArray(prefs.fixtureTemplates)) setTemplates(prefs.fixtureTemplates as FixtureTemplate[]);
           // Reopen the last project — UNLESS an explicit --project= was given, which owns the load in
           // its own effect above. Without this guard the two race and the document is whichever IPC

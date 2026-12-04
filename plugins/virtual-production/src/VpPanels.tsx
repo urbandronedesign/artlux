@@ -10,6 +10,8 @@ import { Plus, Trash2, Video } from 'lucide-react';
 import type { PanelProps } from '@artlux/sdk/renderer';
 import type { TrackedCamera, VpAxes } from '../../../shared/protocol';
 import { Button, IconButton, Field, NumberField, Select, ListRow } from '@/components/ui'; // host UI primitives (presentational)
+import { useToast } from '@/components/ui/feedback';   // refusals are toasts, never a silent no-op
+import { help as helpTip } from '@/services/helpBus';  // F1 / hover help (help/entries/vp.ts)
 import * as vpStore from './vpStore';
 import { MeasureDelay } from './vpDelay';
 import { VpLtcSection } from './VpLtc';
@@ -112,7 +114,7 @@ function Vec3Field({ label, value, step, onChange }: { label: string; value: [nu
     <div className="space-y-1">
       <div className="text-mini uppercase text-fg-2">{label}</div>
       {(['X', 'Y', 'Z'] as const).map((ax, i) => (
-        <NumberField key={ax} label={ax} value={value[i]} step={step}
+        <NumberField key={ax} label={`${ax} (m)`} value={value[i]} step={step}
           onChange={(n) => { const v = [...value] as [number, number, number]; v[i] = n; onChange(v); }} />
       ))}
     </div>
@@ -126,7 +128,7 @@ function RotField({ label, value, onChange }: { label: string; value: [number, n
     <div className="space-y-1">
       <div className="text-mini uppercase text-fg-2">{label}</div>
       {names.map((n, i) => (
-        <NumberField key={n} label={`${n} °`} value={Math.round(ptr[i] * 100) / 100} step={0.5}
+        <NumberField key={n} label={`${n} (°)`} value={Math.round(ptr[i] * 100) / 100} step={0.5}
           onChange={(deg) => { const e = [...ptr]; e[i] = deg; onChange(quatFromPanTiltRoll(e[0], e[1], e[2])); }} />
       ))}
     </div>
@@ -181,6 +183,55 @@ function LiveReadout({ cam }: { cam: TrackedCamera }): React.ReactElement {
   );
 }
 
+/** UX1 §8: the FreeD camera-id byte as a choice, not a number with a magic −1. Rover ids 1–3 (VIVE Mars); a project
+ *  that already names another id keeps it as an extra option rather than silently losing it. */
+function FreedIdSelect({ value, onChange }: { value: number | undefined; onChange: (v: number | undefined) => void }): React.ReactElement {
+  const ids = [1, 2, 3];
+  if (typeof value === 'number' && !ids.includes(value)) ids.push(value);
+  return (
+    <Field label="FreeD camera">
+      <Select value={value === undefined ? 'any' : String(value)} {...helpTip('vp.freed-id')}
+        onChange={(e) => onChange(e.target.value === 'any' ? undefined : Number(e.target.value))}>
+        <option value="any">Any</option>
+        {ids.map((n) => <option key={n} value={String(n)}>{n}</option>)}
+      </Select>
+    </Field>
+  );
+}
+
+/** UX1 §8: a FIXED camera placed where a tracked camera is NOW — its live pose (stage ∘ nodal already applied by the
+ *  engine) becomes the eye's stage offset, with the nodal offset reset, so the eye's rest pose IS that pose. Live truth:
+ *  refused, with a toast, when the chosen camera is not receiving (a stale pose is exactly the one not to copy). */
+function PlaceAtCamera({ cam }: { cam: TrackedCamera }): React.ReactElement | null {
+  const toast = useToast();
+  const tracked = vpStore.doc().cameras.filter((c) => !isFixed(c));
+  const [from, setFrom] = React.useState<string>('');
+  if (!tracked.length) return <div className="text-micro text-fg-3">Add a tracked camera to place this eye where it stands.</div>;
+  const src = tracked.find((c) => c.id === from) ?? tracked[0];
+  const place = (): void => {
+    const p = vpStore.pose(src.id);
+    if (!p || vpStore.isStale(p)) { toast.warn(`${src.name} is not receiving tracking`, 'Its live position is what gets copied — start the tracker, then place again.'); return; }
+    vpStore.setDoc(patchCamera(vpStore.doc(), cam.id, { stage: { t: [...p.pos], r: [...p.quat], scale: 1 }, nodal: { t: [0, 0, 0], r: [0, 0, 0, 1] } }));
+    toast.success(`${cam.name} placed at ${src.name}`);
+  };
+  return (
+    <div className="space-y-1">
+      {tracked.length > 1 && (
+        <Field label="From">
+          <Select value={src.id} onChange={(e) => setFrom(e.target.value)}>
+            {tracked.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </Select>
+        </Field>
+      )}
+      <Button size="sm" onClick={place} {...helpTip('vp.place-at-camera')}>Place at {src.name}’s current position</Button>
+    </div>
+  );
+}
+
+const SectionHead = ({ children }: { children: React.ReactNode }): React.ReactElement => <div className="text-mini uppercase text-fg-2">{children}</div>;
+
+// UX1 §4: the camera inspector, grouped Live · Source · Lens · Placement · Timing. Units on every number (m / mm / ° /
+// % / ms / Hz). The house NumberField has no drag-to-scrub, so none is added here (one numeric control app-wide).
 export const VpCameraInspector = memo(function VpCameraInspector(_props: PanelProps) {
   useVp();
   const vp = vpStore.doc();
@@ -192,19 +243,20 @@ export const VpCameraInspector = memo(function VpCameraInspector(_props: PanelPr
   return (
     <div className="flex flex-col gap-3 p-2">
       <section className="space-y-1">
-        <div className="text-mini uppercase text-fg-2">Live</div>
+        <SectionHead>Live</SectionHead>
         <LiveReadout cam={cam} />
+        <button type="button" className="text-micro text-accent hover:underline" onClick={() => vpStore.openHealth()} {...helpTip('vp.health')}>Open VP Health (graphs)</button>
       </section>
 
       <section className="space-y-1">
-        <div className="text-mini uppercase text-fg-2">Camera</div>
+        <SectionHead>Source</SectionHead>
         <Field label="Name">
           <input className="w-full bg-surface-2 border border-line-1 rounded px-1 text-xs text-fg-1" value={cam.name}
             onChange={(e) => patch({ name: e.target.value })} />
         </Field>
         {/* VP3-3: a FIXED camera is a "stage eye" with no tracker — the viewpoint the outer frustum is projected from. */}
         <Field label="Source">
-          <Select value={fixed ? 'fixed' : 'freed'}
+          <Select value={fixed ? 'fixed' : 'freed'} {...helpTip('vp.source')}
             onChange={(e) => patch({ source: e.target.value === 'fixed' ? { kind: 'fixed' } : src })}>
             <option value="freed">FreeD tracker</option>
             <option value="fixed">Fixed stage eye (no tracker)</option>
@@ -214,45 +266,23 @@ export const VpCameraInspector = memo(function VpCameraInspector(_props: PanelPr
           <>
             <NumberField label="UDP port" value={src.port} step={1} min={1} max={65535}
               onChange={(n) => patch({ source: { ...src, port: Math.round(n) } })} />
-            <NumberField label="FreeD camera ID (−1 = any)" value={src.cameraId ?? -1} step={1} min={-1} max={255}
-              onChange={(n) => patch({ source: { ...src, cameraId: n < 0 ? undefined : Math.round(n) } })} />
+            <FreedIdSelect value={src.cameraId} onChange={(v) => patch({ source: { ...src, cameraId: v } })} />
             <Field label="Axes">
-              <Select value={cam.axes} onChange={(e) => patch({ axes: e.target.value as VpAxes })}>
+              <Select value={cam.axes} onChange={(e) => patch({ axes: e.target.value as VpAxes })} {...helpTip('vp.axes')}>
                 {AXES.map((a) => <option key={a.v} value={a.v}>{a.label}</option>)}
               </Select>
             </Field>
           </>
         )}
-        {fixed && <div className="text-micro text-fg-3">Placed and aimed by Stage origin → scene below.</div>}
       </section>
 
-      {!fixed && <section className="space-y-1">
-        <div className="text-mini uppercase text-fg-2">Timing</div>
-        <NumberField label="Delay (ms)" value={cam.delayMs} step={1} min={0} max={500} onChange={(n) => patch({ delayMs: n })} />
-        {/* VP4 §5.4: the delay measured from the camera's own picture (vpDelay.tsx) — shown, applied only on Apply. */}
-        <MeasureDelay cam={cam} />
-        <NumberField label="Predict (ms)" value={cam.predictMs} step={1} min={0} max={200} onChange={(n) => patch({ predictMs: n })} />
-        <Field label="Filter">
-          <Select value={cam.filter.kind} onChange={(e) => patch({ filter: { ...cam.filter, kind: e.target.value === 'one-euro' ? 'one-euro' : 'none' } })}>
-            <option value="none">None</option>
-            <option value="one-euro">One-euro</option>
-          </Select>
-        </Field>
-        {cam.filter.kind === 'one-euro' && (
-          <>
-            <NumberField label="Min cutoff (Hz)" value={cam.filter.minCutoff} step={0.1} min={0.01} onChange={(n) => patch({ filter: { ...cam.filter, minCutoff: n } })} />
-            <NumberField label="Beta" value={cam.filter.beta} step={0.001} min={0} onChange={(n) => patch({ filter: { ...cam.filter, beta: n } })} />
-          </>
-        )}
-      </section>}
-
       <section className="space-y-1">
-        <div className="text-mini uppercase text-fg-2">Lens (fixed — no encoders yet)</div>
-        <NumberField label="Horizontal FOV °" value={cam.fovDeg} step={0.5} min={1} max={170} onChange={(n) => patch({ fovDeg: n })} />
+        <SectionHead>Lens (fixed — no encoders yet)</SectionHead>
+        <NumberField label="Horizontal FOV (°)" value={cam.fovDeg} step={0.5} min={1} max={170} onChange={(n) => patch({ fovDeg: n })} />
         <NumberField label="Sensor width (mm)" value={cam.sensor.widthMm} step={0.1} min={1} onChange={(n) => patch({ sensor: { ...cam.sensor, widthMm: n } })} />
         <NumberField label="Sensor height (mm)" value={cam.sensor.heightMm} step={0.1} min={1} onChange={(n) => patch({ sensor: { ...cam.sensor, heightMm: n } })} />
         {/* VP3-3 (plan §5.2): the inner frustum drawn wider than the lens, so a fast pan's lag does not show its edge. */}
-        <NumberField label="Overscan %" value={Math.round((cam.overscan ?? 0) * 1000) / 10} step={1} min={0} max={100}
+        <NumberField label="Overscan (%)" value={Math.round((cam.overscan ?? 0) * 1000) / 10} step={1} min={0} max={100}
           onChange={(n) => patch({ overscan: Math.max(0, Math.min(100, n)) / 100 })} />
         <div className="text-micro text-fg-3">10–20 % hides the inner frustum's lag on a fast pan; it costs resolution in the camera's view.</div>
         <div className="text-micro text-fg-3">
@@ -266,17 +296,35 @@ export const VpCameraInspector = memo(function VpCameraInspector(_props: PanelPr
       </section>
 
       <section className="space-y-3">
-        <div className="text-mini uppercase text-fg-2">Stage origin → scene</div>
-        <Vec3Field label="Offset" value={cam.stage.t} step={0.01} onChange={(t) => patch({ stage: { ...cam.stage, t } })} />
-        <RotField label="Rotation" value={cam.stage.r} onChange={(r) => patch({ stage: { ...cam.stage, r } })} />
-        <NumberField label="Scale" value={cam.stage.scale} step={0.01} min={0.001} onChange={(n) => patch({ stage: { ...cam.stage, scale: n } })} />
+        <SectionHead>Placement</SectionHead>
+        {fixed && <PlaceAtCamera cam={cam} />}
+        <div className="text-micro text-fg-3">{fixed ? 'Stage origin → scene places and aims this eye.' : 'Stage origin → scene: where the tracker’s origin sits in the 3D scene.'}</div>
+        <Vec3Field label="Stage offset" value={cam.stage.t} step={0.01} onChange={(t) => patch({ stage: { ...cam.stage, t } })} />
+        <RotField label="Stage rotation" value={cam.stage.r} onChange={(r) => patch({ stage: { ...cam.stage, r } })} />
+        <NumberField label="Stage scale (×)" value={cam.stage.scale} step={0.01} min={0.001} onChange={(n) => patch({ stage: { ...cam.stage, scale: n } })} />
+        <Vec3Field label="Tracker → lens offset" value={cam.nodal.t} step={0.001} onChange={(t) => patch({ nodal: { ...cam.nodal, t } })} />
+        <RotField label="Tracker → lens rotation" value={cam.nodal.r} onChange={(r) => patch({ nodal: { ...cam.nodal, r } })} />
       </section>
 
-      <section className="space-y-3">
-        <div className="text-mini uppercase text-fg-2">Tracker → lens (nodal)</div>
-        <Vec3Field label="Offset" value={cam.nodal.t} step={0.001} onChange={(t) => patch({ nodal: { ...cam.nodal, t } })} />
-        <RotField label="Rotation" value={cam.nodal.r} onChange={(r) => patch({ nodal: { ...cam.nodal, r } })} />
-      </section>
+      {!fixed && <section className="space-y-1">
+        <SectionHead>Timing</SectionHead>
+        <NumberField label="Delay (ms)" value={cam.delayMs} step={1} min={0} max={500} onChange={(n) => patch({ delayMs: n })} />
+        {/* VP4 §5.4 + UX1 §8: THE one Measure delay door (the measured result is shown, applied only on Apply). */}
+        <MeasureDelay cam={cam} />
+        <NumberField label="Predict (ms)" value={cam.predictMs} step={1} min={0} max={200} onChange={(n) => patch({ predictMs: n })} />
+        <Field label="Filter">
+          <Select value={cam.filter.kind} onChange={(e) => patch({ filter: { ...cam.filter, kind: e.target.value === 'one-euro' ? 'one-euro' : 'none' } })} {...helpTip('vp.filter')}>
+            <option value="none">None</option>
+            <option value="one-euro">One-euro</option>
+          </Select>
+        </Field>
+        {cam.filter.kind === 'one-euro' && (
+          <>
+            <NumberField label="Min cutoff (Hz)" value={cam.filter.minCutoff} step={0.1} min={0.01} onChange={(n) => patch({ filter: { ...cam.filter, minCutoff: n } })} />
+            <NumberField label="Beta (×)" value={cam.filter.beta} step={0.001} min={0} onChange={(n) => patch({ filter: { ...cam.filter, beta: n } })} />
+          </>
+        )}
+      </section>}
 
       <div className="flex justify-end">
         <IconButton title="Remove camera" onClick={() => { vpStore.setDoc(removeCamera(vpStore.doc(), cam.id)); vpStore.select(null); }}>

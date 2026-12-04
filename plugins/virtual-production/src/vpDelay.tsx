@@ -12,6 +12,7 @@
 import React, { memo, useEffect, useState, useSyncExternalStore } from 'react';
 import type { TrackedCamera } from '../../../shared/protocol';
 import { Button, Field, Select } from '@/components/ui'; // host UI primitives (presentational)
+import { help as helpTip } from '@/services/helpBus';
 import * as vpStore from './vpStore';
 import { patchCamera } from './vpModel';
 
@@ -96,7 +97,7 @@ function Result({ cam, run }: { cam: TrackedCamera; run: Extract<Run, { phase: '
       </div>
       <div className="flex items-center gap-2">
         <Button size="sm" disabled={same} title={same ? 'The camera already uses this delay' : `Set this camera's Delay to ${delay} ms`}
-          onClick={() => vpStore.setDoc(patchCamera(vpStore.doc(), cam.id, { delayMs: delay }))}>
+          onClick={() => vpStore.setDoc(patchCamera(vpStore.doc(), cam.id, { delayMs: delay, delayMeasured: { at: Date.now(), ms: r.delayMs as number } }))}>
           {same ? 'Applied' : `Apply ${delay} ms`}
         </Button>
         {r.delayMs < 0 && <span className="text-mini text-fg-2">The picture leads the tracker — check the feed is this camera.</span>}
@@ -131,7 +132,7 @@ export const MeasureDelay = memo(function MeasureDelay({ cam }: { cam: TrackedCa
       <div className="flex items-center gap-2">
         {measuring
           ? <Button size="sm" onClick={() => cancel(cam.id)}>Cancel</Button>
-          : <Button size="sm" disabled={!can} title={why || `Listen for ${SECONDS} s while you pan`} onClick={() => void measure(cam.id, choice)}>Measure delay</Button>}
+          : <Button size="sm" disabled={!can} title={why || `Listen for ${SECONDS} s while you pan`} onClick={() => void measure(cam.id, choice)} {...helpTip('vp.measure-delay')}>Measure delay</Button>}
         {!measuring && why && <span className="text-mini text-fg-2">{why}</span>}
       </div>
       {run?.phase === 'measuring' && <Countdown run={run} />}

@@ -7,6 +7,7 @@ import { Tooltip } from './ui/Tooltip';
 import { timeline as engine } from '../services/timeline';
 import * as bootGate from '../services/bootGate';
 import { StateMachine } from '../types';
+import { statusItemRegistry } from '../host/registries';
 
 // The Edit / Perform / Calib preset switcher that used to live here was REMOVED: workspace contexts
 // replaced it. A preset only toggled panel VISIBILITY; a context also decides what is IN the panels,
@@ -177,6 +178,14 @@ const RecChip: React.FC = () => {
   );
 };
 
+// PLUGIN CHIPS (SDK `statusItems`). The bar names none of them — a plugin's live "is it working?" (VP's tracking /
+// timecode / delay chip) lands here from any context. Subscribed because plugins activate after the first render;
+// each item is its own component and re-renders on its own store, never with this bar's ~1 Hz telemetry.
+const PluginStatusItems: React.FC = React.memo(() => {
+  const items = useSyncExternalStore(statusItemRegistry.subscribe, statusItemRegistry.all);
+  return <>{items.map((it) => <it.Component key={it.id} />)}</>;
+});
+
 export const StatusBar: React.FC<Props> = ({ help, lang, connected, leftOpen, onToggleLeft, rightOpen, onToggleRight, targetIp, stateMachine }) => {
   const { renderFps, outputStats } = useSyncExternalStore(telemetry.subscribe, telemetry.get);
   const [hint, setHint] = useState<HelpText | null>(null);
@@ -217,6 +226,7 @@ export const StatusBar: React.FC<Props> = ({ help, lang, connected, leftOpen, on
     <div className="flex items-center gap-4 shrink-0">
       {/* First in the cluster: while a take is running it is the most show-critical thing on this bar. */}
       <RecChip />
+      <PluginStatusItems />
       <BootChip />
       <ShowStateChip sm={stateMachine} />
       <Tooltip id="general.render-fps">

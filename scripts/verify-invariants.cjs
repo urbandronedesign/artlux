@@ -637,6 +637,10 @@ check(
     const live = new Set();
     for (const m of core.matchAll(/contextRegistry\.register\(\{\s*\n?\s*id:\s*'([^']+)'/g)) live.add(m[1]);
     if (live.size < 5) return `only found ${live.size} registered contexts — the register() shape this check greps for has changed`;
+    // …and the ones a PLUGIN registers (VP's 'vp' — UX1's goToContext('vp') from App's Start-in-VP / New VP Project).
+    for (const f of walk('plugins')) {
+      for (const m of read(f).matchAll(/contexts\.register\(\{\s*id:\s*'([^']+)'/g)) live.add(m[1]);
+    }
 
     const problems = [];
     const want = (id, where) => { if (!live.has(id)) problems.push(`${where} → '${id}' is not a registered context`); };
@@ -12461,6 +12465,88 @@ check(
       }
     }
     return bad.length ? `FreeD decoding outside engine/: ${bad.join(', ')}` : null;
+  },
+);
+
+// ── VP-UX §5.1: the Camera View blits on its own loop, never through React ─────────────────────────
+check(
+  'the VP Camera View draws at ≤ 20 Hz on its own loop, writes no React state per frame, and asks the engine only while shown',
+  'The Program Preview rule (docs/WORKSPACE.md "Live previews"): the editor repaints per frame during playback, and ' +
+  'a setState in a preview loop re-renders the panel (and its <select>s drop the operator\'s pick) 20 times a second. ' +
+  'The Camera View also ASKS the engine for its picture (`vp:watchPictures`): a view that stopped saying so on ' +
+  'unmount would keep the engine drawing a Virtual camera — and shipping it to the editor — for a panel nobody sees.',
+  () => {
+    const f = 'plugins/virtual-production/src/VpCameraView.tsx';
+    if (!exists(f)) return `${f} is missing`;
+    const src = read(f);
+    const bad = [];
+    const tick = fnBody(src, 'tick');
+    if (!tick) return 'VpCameraView.tsx: the `const tick = ` loop body was not found';
+    if (/\bset[A-Z]\w*\s*\(|\bpatch\s*\(|\bforceUpdate\b|\bdispatch\s*\(/.test(tick)) bad.push('the tick loop calls a React state setter (setX / patch / dispatch)');
+    if (!/1000\s*\/\s*VIEW_HZ/.test(tick) || !/const VIEW_HZ = (\d+);/.test(src) || +/const VIEW_HZ = (\d+);/.exec(src)[1] > 20) bad.push('the loop is not capped at VIEW_HZ ≤ 20');
+    if (!/drawImage\(/.test(tick)) bad.push('the picture is not blitted in the loop (a blit through React instead?)');
+    if (!/want\(\s*viewKey\s*,\s*null\s*\)/.test(src.slice(src.indexOf('return () =>', src.indexOf('const tick = '))))) bad.push('unmount does not withdraw the view\'s surface (want(viewKey, null))');
+    if (!/clientWidth\s*>\s*0/.test(tick)) bad.push('the loop no longer checks the view is laid out before asking the engine');
+    const main = read('plugins/virtual-production/src/plugin.main.ts');
+    if (!/ipc\.on\(\s*'vp:watchPictures'[\s\S]{0,160}watchPictures/.test(main)) bad.push("plugin.main.ts: 'vp:watchPictures' no longer reaches ctx.vp.watchPictures");
+    return bad.length ? bad.join('; ') : null;
+  },
+);
+
+// ── VP-UX UX1: the VP status chip is LIVE truth, and Health/chip never put a frame through React ─────────────
+check(
+  'the VP status chip reads the engine\'s live poses (not the camera list) on its own clock, and reaches the status bar',
+  'Live-show safety (DESIGN-SYSTEM §6, plans/vp-ux.md §2.3): "tracking" means packets ARRIVING. A chip built from the ' +
+  'configured cameras would read "tracking" with the tracker cable on the floor — the one moment it exists for. So the ' +
+  'summary is computed in vpStore.evaluate() from trackOf() (the engine\'s live poses + staleness), on a timer (a pulled ' +
+  'cable is exactly when NO packet arrives to trigger anything), and the chip only renders that summary. The status bar ' +
+  'renders plugin chips through the statusItems registry — drop that and the chip silently vanishes from every context.',
+  () => {
+    const problems = [];
+    const store = stripComments(read('plugins/virtual-production/src/vpStore.ts'));
+    const ev = fnBody(store, 'evaluate');
+    if (!ev) problems.push('vpStore.evaluate() is gone');
+    else if (!/trackOf\(c\.id\)/.test(ev)) problems.push('evaluate() no longer derives tracking from trackOf() (the live poses)');
+    const tr = fnBody(store, 'trackOf');
+    if (!tr || !/poses\.get\(/.test(tr) || !/isStale\(/.test(tr)) problems.push('trackOf() no longer reads the live pose and its staleness');
+    if (!/setInterval\(evaluate,\s*(\d+)\)/.test(store) || +/setInterval\(evaluate,\s*(\d+)\)/.exec(store)[1] > 250) problems.push('evaluate() is not on its own ≤ 250 ms clock (a pulled cable would never be noticed)');
+    const chip = stripComments(read('plugins/virtual-production/src/VpStatusChip.tsx'));
+    if (!/useSyncExternalStore\(vpStore\.subscribeStatus,\s*vpStore\.getStatus\)/.test(chip)) problems.push('the chip no longer renders vpStore.getStatus()');
+    if (/\.doc\(\)|\.cameras\b/.test(chip)) problems.push('the chip reads the camera DOCUMENT — configuration, not live tracking');
+    if (!/ctx\.statusItems\.register\(\{[^}]*VpStatusChip/.test(read('plugins/virtual-production/src/plugin.renderer.ts'))) problems.push('plugin.renderer.ts no longer registers the chip as a status item');
+    const bar = stripComments(read('src/renderer/components/StatusBar.tsx'));
+    if (!/statusItemRegistry\.all/.test(bar) || !/<PluginStatusItems\s*\/>/.test(bar)) problems.push('StatusBar no longer renders the plugin status items');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
+  'VP Health draws on its own ≤ 20 Hz loop while visible, and neither Health nor the chip sets React state per frame',
+  'The Program Preview rule (docs/WORKSPACE.md "Live previews", plans/vp-ux.md §2.6): the editor repaints per frame ' +
+  'during playback, and a setState in a telemetry loop re-renders the panel 20 times a second and drops the operator\'s ' +
+  '<select> picks. Health paints a canvas and writes its verdict into textContent from its own capped rAF, skipped while ' +
+  'the tab is hidden; the chip subscribes to a cached summary that changes only on an event.',
+  () => {
+    const problems = [];
+    const f = 'plugins/virtual-production/src/VpHealth.tsx';
+    if (!exists(f)) return `${f} is missing`;
+    const src = stripComments(read(f));
+    const tick = fnBody(src, 'tick');
+    if (!tick) return 'VpHealth.tsx: the `const tick = ` loop body was not found';
+    if (/\bset[A-Z]\w*\s*\(|\bforceUpdate\b|\bdispatch\s*\(|\bbump\s*\(/.test(tick)) problems.push('the Health loop calls a React state setter');
+    const hz = /const HEALTH_HZ = (\d+);/.exec(src);
+    if (!hz || +hz[1] > 20 || !/1000\s*\/\s*HEALTH_HZ/.test(tick)) problems.push('the Health loop is not capped at HEALTH_HZ ≤ 20');
+    if (!/document\.hidden/.test(tick) || !/clientWidth === 0/.test(tick)) problems.push('the Health loop no longer skips drawing while the tab is not visible');
+    if (!/cancelAnimationFrame\(raf\)/.test(src)) problems.push('the Health loop is not cancelled on unmount');
+    if (/\buseState\b/.test(src)) problems.push('VpHealth.tsx holds React state (the live numbers belong in the canvas / textContent)');
+    const chip = stripComments(read('plugins/virtual-production/src/VpStatusChip.tsx'));
+    if (/\buseState\b|requestAnimationFrame|setInterval/.test(chip)) problems.push('the VP chip keeps its own state or timer (it must only render the store\'s cached summary)');
+    // The calibration wizards draw the PHYSICAL venue: the virtual world must not reach their projector picture.
+    for (const w of ['CalibWizard', 'ManualWizard', 'AutoAlignWizard']) {
+      const ws = read(`plugins/calibration/src/${w}.tsx`);
+      if (/send\(\{ t: 'scene', scene3D \}\)/.test(ws)) problems.push(`${w} sends the projector the scene WITH the virtual world (use withoutVpWorld)`);
+    }
+    return problems.length ? problems.join('; ') : null;
   },
 );
 

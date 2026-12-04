@@ -696,7 +696,12 @@ impl Runtime {
     #[cfg(windows)]
     fn publish_previews(&mut self, doc: &Doc) {
         let mut films: Vec<(String, &'static str, u64, &Picture)> = Vec::new();
-        for (sid, src) in &doc.sources {
+        // VP-UX §5.1: the surfaces a Camera View watches (a Virtual camera's picture), whoever owns the wire.
+        for sid in self.previews.watched() {
+            if let (Some(pic), Some(&g)) = (self.pictures.get(sid), self.gens.get(sid)) { films.push((sid.clone(), crate::preview::SURFACE, g, pic)); }
+        }
+        let films_on = self.previews.films_on();
+        for (sid, src) in doc.sources.iter().filter(|_| films_on) {
             let (p, kind) = match src { Source::Hap(p) => (p, "hap"), Source::Mp4(p, _) => (p, "mp4"), _ => continue };
             if films.iter().any(|f| &f.0 == p) { continue; }
             if let (Some(pic), Some(g)) = (self.pictures.get(sid), self.gens.get(sid)) { films.push((p.clone(), kind, g >> 2, pic)); }
@@ -1482,9 +1487,13 @@ impl Runtime {
         // E4a: an open 3D view needs the pictures and the LED colours too, owned wire or not.
         let viewing = self.view_open();
         // VP4 §5.4: a delay measurement needs its feed surface drawn, owned wire or not.
-        if (!doc.owns && self.projectors.is_empty() && !viewing && self.autodelay.is_none()) || v["rev"].as_u64() != Some(doc.rev) {
-            // Nothing drawn: no film to preview — the editor decodes its own (preview.rs drops the rings).
-            #[cfg(windows)] if self.previews.on() { self.previews.publish(&self.gpu, &[]); }
+        // VP-UX §5.1: a Camera View in the editor needs its Virtual camera surface drawn, owned wire or not.
+        #[cfg(windows)] let watching = self.previews.watching();
+        #[cfg(not(windows))] let watching = false;
+        if (!doc.owns && self.projectors.is_empty() && !viewing && self.autodelay.is_none() && !watching) || v["rev"].as_u64() != Some(doc.rev) {
+            // Nothing drawn: no film to preview — the editor decodes its own (preview.rs drops the rings). A watched
+            // surface keeps its ring over a document change (rev mismatch): it is redrawn next tick.
+            #[cfg(windows)] if self.previews.on() && !watching { self.previews.publish(&self.gpu, &[]); }
             return Ok(());
         }
         let brightness = v["brightness"].as_f64().unwrap_or(1.0) as f32;

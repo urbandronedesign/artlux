@@ -16,6 +16,7 @@ import type {
   SettingsSection, SettingsSectionRegistry,
   PanelContribution, PanelRegistry,
   SceneVizContribution, SceneVizRegistry,
+  StatusItemContribution, StatusItemRegistry,
   SmTriggerContribution, SmTriggerRegistry,
   TrackingSurfaceContribution, TrackingSurfaceRegistry,
   ProjectorPanelContribution, ProjectorPanelRegistry,
@@ -114,6 +115,23 @@ const sceneVizzes: SceneVizContribution<Scene3D>[] = [];
 export const sceneVizRegistry: SceneVizRegistry<Scene3D> = {
   register(v) { upsertById(sceneVizzes, v, 'scene-viz'); },
   all() { return sceneVizzes.slice(); },
+};
+
+// ── Status-bar items (UX1: a plugin's always-visible chip — VP's tracking/timecode/delay) ───────
+// List-backed through upsertById like every other list registry (a second activation replaces, never doubles). The
+// bar subscribes, because plugins activate after App's first render. `all()` returns a CACHED array, replaced only on
+// register, so the bar can hand it to useSyncExternalStore directly.
+const statusItems: StatusItemContribution[] = [];
+let statusItemsSorted: StatusItemContribution[] = [];
+const statusItemSubs = new Set<() => void>();
+export const statusItemRegistry: StatusItemRegistry = {
+  register(s) {
+    upsertById(statusItems, s, 'status item');
+    statusItemsSorted = statusItems.slice().sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+    statusItemSubs.forEach((f) => f());
+  },
+  all() { return statusItemsSorted; },
+  subscribe(cb) { statusItemSubs.add(cb); return () => { statusItemSubs.delete(cb); }; },
 };
 
 // ── State-machine triggers (plugin-owned show-graph conditions) ─────────────────────────────

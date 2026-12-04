@@ -861,6 +861,27 @@ export interface SceneVizRegistry<Scene = unknown> {
   all(): SceneVizContribution<Scene>[];
 }
 
+// ─── Status-bar item contribution ───────────────────────────────────────────────────────────
+// A small chip in the editor's STATUS BAR — one of the only two surfaces visible in EVERY context (Calibration and
+// Preferences included), so it is where a plugin answers "is my live thing working?" from anywhere (VP's tracking /
+// timecode / delay chip, plans/vp-ux.md §4). The bar renders `Component` in its right-hand cluster, before the
+// built-in chips, sorted by `order`. Rules the component must keep (the bar re-renders on its own telemetry ~1 Hz):
+//   · React.memo it, and re-render only when its SUMMARY changes (useSyncExternalStore on a cached object) — never
+//     per frame; anything that ticks (a clock) is written to a DOM ref.
+//   · Status is colour + glyph + words (DESIGN-SYSTEM §6); render null when there is nothing to say.
+//   · It sits inside the app's FeedbackProvider, so it may raise toasts (useToast) for once-per-event warnings.
+export interface StatusItemContribution {
+  id: string;
+  order?: number;
+  Component: ComponentType;
+}
+export interface StatusItemRegistry {
+  register(s: StatusItemContribution): void;
+  all(): StatusItemContribution[];
+  /** Fires when an item registers (activation can land after the bar's first render). */
+  subscribe(cb: () => void): () => void;
+}
+
 // ─── State-machine trigger contribution ─────────────────────────────────────────────────────
 // A condition the show graph can transition on, owned by a plugin: a person entering a LiDAR trigger
 // zone, a pose appearing on a camera, a DMX channel crossing a level. The host persists only the
@@ -1406,6 +1427,7 @@ export interface RendererPluginContext<C = unknown, SurfaceT = unknown, Clip = u
   panels: PanelRegistry;
   contexts: ContextRegistry;
   sceneViz: SceneVizRegistry;
+  statusItems: StatusItemRegistry;
   smTriggers: SmTriggerRegistry;
   trackingSurfaces: TrackingSurfaceRegistry;
   projectorPanels: ProjectorPanelRegistry;
@@ -1591,7 +1613,8 @@ export function useDraggable(opts?: {
     handleProps: { onPointerDown, onDoubleClick },
   };
 }
-
+
+
 // ─── THE NATIVE ENGINE'S PREVIEW OF A FILM ─────────────────────────────────────────────────────────────────────
 // While the native engine draws the show it sends the editor each new frame of every HAP / MP4 film it draws, shrunk to
 // at most 1024 pixels on its longer side, as a GPU texture over the preload's shared-texture relay (engine preview.rs,

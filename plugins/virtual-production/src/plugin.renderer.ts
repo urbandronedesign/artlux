@@ -11,12 +11,15 @@
 
 import React from 'react';
 import type { ComponentType } from 'react';
-import { Video } from 'lucide-react';
+import { Video, Activity } from 'lucide-react';
 import type { RendererPlugin, RendererPluginContext } from '@artlux/sdk/renderer';
 import { SCENE_3D_VIEWPORT } from '@/components/shell/viewportIds'; // the ONE scene3d viewport id — a leaf module, never the shell
 import * as vpStore from './vpStore';
 import { VpCameraList, VpCameraInspector } from './VpPanels';
 import VpCameraViz from './VpCameraViz';
+import { VpHealthPanel } from './VpHealth';
+import { VpStatusChip } from './VpStatusChip';
+import { registerCameraView } from './VpCameraView';
 import * as vpCameraSource from './vpCameraSource';
 import { VP_CAMERA } from './vpCameraSource';
 import type { SurfaceContent } from '@/types';
@@ -47,16 +50,29 @@ export const plugin: RendererPlugin = {
 
     ctx.panels.register({ id: 'vp.cameras', mount: 'browser', title: 'Tracked cameras', icon: React.createElement(Video, { size: 12 }), grow: true, Component: VpCameraList });
     ctx.panels.register({ id: 'vp.camera', mount: 'inspector', title: 'Camera', Component: VpCameraInspector });
+    // UX1 (plans/vp-ux.md §5.2): the Health dock tab. `menuAction` is its ONE reveal door — View ▸ VP Health and the
+    // status chip both dispatch it, and the host's openDockPanel goes to this context and writes the dock tree.
+    ctx.panels.register({ id: 'vp.health', mount: 'dock', title: 'VP Health', icon: React.createElement(Activity, { size: 12 }), menuAction: vpStore.HEALTH_ACTION, Component: VpHealthPanel });
+    // UX2 (the Camera View, its own file): the dock tab 'vp.cameraView' and the companion viewport 'vp.viewport.camera'.
+    registerCameraView(ctx);
+    // UX1 §4: the VP chip in the status bar — every context, Preferences and Calibration included.
+    ctx.statusItems.register({ id: 'vp.status', order: 10, Component: VpStatusChip });
 
     ctx.contexts.register({
       id: 'vp', title: 'Virtual Production', shortTitle: 'VP', icon: React.createElement(Video, { size: 16 }),
       cluster: 'build', order: 8,
       viewport: SCENE_3D_VIEWPORT,
+      // UX1/UX2: split view puts the Camera View beside the one 3D scene (the host pins the scene to the right pane and
+      // resolves a non-persistent companion from the panel registry — WorkspaceShell `leftViewport`, dockTree meta).
+      companion: 'vp.viewport.camera',
       bottom: VIEWPORT_TIMELINE,
       browser: ['vp.cameras'],
+      dock: ['vp.health', 'vp.cameraView'],
       inspector: ['vp.camera'],
-      layout: { showLeft: true, showRight: true, dockOpen: false, splitView: false, bottomOpen: false },
-      layoutRev: 1,
+      // All five banked keys declared (an omitted one inherits the OUTGOING context's value — WORKSPACE.md). UX1: the
+      // dock opens on Health and split view pairs 3D with the Camera View — the arrangement VP operators work in.
+      layout: { showLeft: true, showRight: true, dockOpen: true, splitView: true, bottomOpen: false },
+      layoutRev: 2,
       hint: {
         en: 'Tracked cinema cameras — point the tracker’s FreeD output at this PC, add the camera, and watch it move in the 3D view.',
         fr: 'Caméras de tournage suivies — dirigez la sortie FreeD du tracker vers ce PC, ajoutez la caméra, et regardez-la bouger dans la vue 3D.',

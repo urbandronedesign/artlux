@@ -33,7 +33,25 @@ let delivered = 0;
 // An import this machine refused: previews stay off for this run (the editor decodes) rather than fail every frame.
 let broken = false;
 
-export function attach(w: (line: string) => void): void { write = w; }
+export function attach(w: (line: string) => void): void { write = w; sendWatch(); }
+
+// ── WATCHED SURFACES (plans/vp-ux.md §5.1, the VP Camera View) ─────────────────────────────────────────────────────
+// A surface the editor cannot draw itself (a Virtual camera: only the engine renders it) previewed through the SAME
+// door, kind "surface". It replaces nothing the app draws, so it is NOT gated on the wire's owner (`wanted` above): it
+// runs exactly while a Camera View is mounted and names the surface. ≤ WATCH_MAX px, ≤ 20 Hz (the engine throttles).
+export const WATCH_MAX = 960;
+let watched: string[] = [];
+function sendWatch(): void {
+  if (!available()) return;
+  write(JSON.stringify({ type: 'previewWatch', pid: process.pid, max: WATCH_MAX, surfaces: watched }));
+}
+/** The surfaces the editor's Camera View shows (kept, and re-sent to a restarted engine by `attach`). */
+export function watch(ids: string[]): void {
+  const next = [...new Set(ids.filter((x) => typeof x === 'string' && x))].sort();
+  if (next.join('|') === watched.join('|')) return;
+  watched = next;
+  sendWatch();
+}
 
 // `ARTLUX_ENGINE_PREVIEW=0`: the editor decodes its films itself, as before (A/B, test:engine-preview, a fallback).
 const OFF = process.env.ARTLUX_ENGINE_PREVIEW === '0';
@@ -98,7 +116,7 @@ function deliver(rid: number, slot: number, idx: number): void {
   const r = rings.get(rid);
   const handle = r?.handles[slot];
   if (!r || !handle) return;   // a ring already gone: the engine forgets it on our previewForget
-  const win = on ? editor() : null;
+  const win = on || r.kind === 'surface' ? editor() : null;
   if (!win) return;
   let imported: Electron.SharedTextureImported | null = null;
   try {

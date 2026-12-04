@@ -7,7 +7,7 @@
 
 import {
   contentSourceRegistry, clipKindRegistry, projectorChannelRegistry,
-  settingsSectionRegistry, panelRegistry, contextRegistry, sceneVizRegistry, projectorPanelRegistry,
+  settingsSectionRegistry, panelRegistry, contextRegistry, sceneVizRegistry, projectorPanelRegistry, statusItemRegistry,
   smTriggerRegistry,
   trackingSurfaceRegistry,
   videoCodecRegistry, automationTargetRegistry,
@@ -134,6 +134,7 @@ function makeContext(win: 'main' | 'projector', host: RendererHostServices): Ren
     panels: panelRegistry,
     contexts: contextRegistry,
     sceneViz: sceneVizRegistry,
+    statusItems: statusItemRegistry,
     smTriggers: smTriggerRegistry,
     trackingSurfaces: trackingSurfaceRegistry,
     projectorPanels: projectorPanelRegistry,

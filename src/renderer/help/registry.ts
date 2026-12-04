@@ -31,6 +31,7 @@ import { scenesHelp } from './entries/scenes';
 import { scene3dHelp } from './entries/scene3d';
 import { routingHelp } from './entries/routing';
 import { chromeHelp } from './entries/chrome';
+import { vpHelp } from './entries/vp';
 
 export type { HelpEntry } from './types';
 
@@ -46,6 +47,7 @@ const ALL: HelpEntry[] = [
   ...scene3dHelp,
   ...routingHelp,
   ...chromeHelp,
+  ...vpHelp,
 ];
 
 // Build the id → entry map. A duplicate id is a bug (two controls fighting over one help page), so warn

@@ -87,6 +87,7 @@
     "test:autodelay": "node scripts/test-autodelay.cjs",
     "test:vp-e2e": "node scripts/test-vp-e2e.cjs --packaged node_modules/electron/dist/electron.exe",
     "test:vp-world-e2e": "node scripts/test-vp-world-e2e.cjs --packaged node_modules/electron/dist/electron.exe",
+    "test:vp-camera-view": "node scripts/test-vp-camera-view.cjs --packaged node_modules/electron/dist/electron.exe",
     "test:vp-world-e2e:full": "node scripts/test-vp-world-e2e.cjs --full --packaged node_modules/electron/dist/electron.exe",
     "test:native-takeover": "node scripts/test-native-takeover.cjs",
     "test:native-projectors": "node scripts/test-native-projectors.cjs",

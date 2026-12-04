@@ -22,6 +22,8 @@ export interface VpLivePose {
   raw?: { pan: number; tilt: number; roll: number; x: number; y: number; z: number };
   /** VP4: the LTC timecode the newest FreeD sample was stamped with on arrival — only while LTC is locked. */
   tc?: string;
+  /** UX1: the tracker's NOISE over the last 1 s of raw samples (engine trackin.rs `Cam::jitter`) — σ in mm and °. */
+  jit?: { posMm: number; angDeg: number };
   /** Local receive time (performance.now), so a pose the engine stopped sending reads as stale. */
   at: number;
 }
@@ -118,6 +120,10 @@ export const world = (): readonly { id: string; name: string }[] => worldList;
 export const viewers = (cameraId: string): string[] => viewerMap.get(cameraId) ?? [];
 
 // ── VP4 §5.4: what the delay measurement needs (vpDelay.tsx) ──────────────────────────────────────
+/** UX1: the menu action that reveals the Health dock tab (host dispatchMenu → openDockPanel: goes to the VP context,
+ *  writes the dock tree — ensureTree + setActive, re-adding a closed tab). The chip and View ▸ VP Health share it. */
+export const HEALTH_ACTION = 'vp-health';
+export function openHealth(): void { host?.ui?.menuAction?.(HEALTH_ACTION); }
 /** The plugin's IPC (null before start / after stop). */
 export const pluginIpc = (): PluginIpc | null => ipc;
 /** Every surface, for the camera-feed picker: id, name and content type (read on render — a picker, not a hot path). */
@@ -143,10 +149,147 @@ function ingestPose(msg: unknown): void {
       pos: [Number(c.pos[0]) || 0, Number(c.pos[1]) || 0, Number(c.pos[2]) || 0],
       quat: [Number(c.quat[0]) || 0, Number(c.quat[1]) || 0, Number(c.quat[2]) || 0, Number(c.quat[3] ?? 1)],
       zoom: c.zoom, focus: c.focus, user: c.user, raw: c.raw, tc: typeof c.tc === 'string' ? c.tc : undefined, at,
+      jit: c.jit && typeof c.jit === 'object' ? { posMm: Number(c.jit.posMm) || 0, angDeg: Number(c.jit.angDeg) || 0 } : undefined,
     });
   }
   ingestTc((msg as { tc?: unknown }).tc);
+  recordHistory(at);
   bump();
+}
+
+// ── UX1: HEALTH HISTORY (the Health tab's 10 s graphs) ──────────────────────────────────────────
+// One ring per camera, appended on every vpPose (the engine reports ≤30 Hz). Plain typed arrays, written in place: the
+// Health panel's canvas loop READS them at ≤20 Hz and nothing here ever touches React (plans/vp-ux.md §2.6).
+export const HISTORY_S = 10;
+const HIST_N = 512;   // > 10 s × 30 Hz, with headroom for a faster report
+export interface VpHistory {
+  /** performance.now() of each sample, and the series. `n` = how many are valid; `head` = the next write slot. */
+  t: Float64Array; hz: Float32Array; posMm: Float32Array; angDeg: Float32Array; ageMs: Float32Array;
+  /** LTC per sample: 1 locked · 0 configured but not locked · -1 off. */
+  tc: Int8Array;
+  n: number; head: number;
+}
+const history = new Map<string, VpHistory>();
+function recordHistory(at: number): void {
+  const l = ltcLive;
+  const tc = !l ? -1 : l.locked ? 1 : 0;
+  for (const p of poses.values()) {
+    if (p.at !== at) continue;   // only the cameras this report carried
+    let h = history.get(p.id);
+    if (!h) {
+      h = { t: new Float64Array(HIST_N), hz: new Float32Array(HIST_N), posMm: new Float32Array(HIST_N), angDeg: new Float32Array(HIST_N), ageMs: new Float32Array(HIST_N), tc: new Int8Array(HIST_N), n: 0, head: 0 };
+      history.set(p.id, h);
+    }
+    const i = h.head;
+    h.t[i] = at; h.hz[i] = p.ok ? p.hz : 0; h.posMm[i] = p.jit?.posMm ?? NaN; h.angDeg[i] = p.jit?.angDeg ?? NaN;
+    h.ageMs[i] = p.ok ? p.ageMs : NaN; h.tc[i] = tc;
+    h.head = (i + 1) % HIST_N; h.n = Math.min(HIST_N, h.n + 1);
+  }
+}
+/** The camera's health ring (read-only to callers; undefined before its first report). */
+export const historyOf = (id: string): VpHistory | undefined => history.get(id);
+
+// ── UX1: THE LIVE VP STATUS (status-bar chip + tracking-loss toasts) ────────────────────────────
+// LIVE-SHOW SAFETY (DESIGN-SYSTEM §6, plans/vp-ux.md §2.3): "tracking" means packets ARRIVING — this reads the engine's
+// live poses (`pose()` / `isStale()`), never just the configured camera list. Evaluated on a 250 ms clock (not per
+// packet, and not only when a packet arrives: a pulled cable is exactly the moment packets STOP arriving), and its
+// subscribers fire only when the SUMMARY CHANGES — never per tick — so the chip re-renders a handful of times per event.
+export type VpLevel = 'ok' | 'warn' | 'bad' | 'off';
+export type VpTrack = 'receiving' | 'stale' | 'none';
+export interface VpStatus {
+  /** Nothing to report: the project has no tracked camera and no LTC input — the chip hides. */
+  idle: boolean;
+  level: VpLevel;
+  /** The words the chip shows (already the worst-first summary). */
+  text: string;
+  /** The tooltip: one line per thing checked. */
+  detail: string;
+}
+/** A delay older than this (or never measured) is amber: a lens or cable change since may have moved it. */
+export const DELAY_STALE_MS = 24 * 3600 * 1000;
+export interface VpTrackEvent { kind: 'lost' | 'back'; cameraId: string; name: string }
+
+let status: VpStatus = { idle: true, level: 'off', text: '', detail: '' };
+const statusSubs = new Set<() => void>();
+const eventSubs = new Set<(e: VpTrackEvent) => void>();
+const camTrack = new Map<string, VpTrack>();
+export const subscribeStatus = (cb: () => void): (() => void) => { statusSubs.add(cb); return () => { statusSubs.delete(cb); }; };
+/** ⚠ Cached: the same object until something the chip shows changes (useSyncExternalStore compares with Object.is). */
+export const getStatus = (): VpStatus => status;
+/** Tracking lost / back, once per EVENT (a transition), never per tick — the toast's feed. */
+export const onTrackEvent = (cb: (e: VpTrackEvent) => void): (() => void) => { eventSubs.add(cb); return () => { eventSubs.delete(cb); }; };
+
+/** One tracked camera's live state, from the engine's poses. */
+export function trackOf(id: string): VpTrack {
+  const p = poses.get(id);
+  if (!p) return 'none';
+  return isStale(p) ? (p.ageMs > 0 || camTrack.get(id) === 'receiving' || camTrack.get(id) === 'stale' ? 'stale' : 'none') : 'receiving';
+}
+
+const fmtAge = (ms: number): string => (ms < 3600e3 ? `${Math.max(1, Math.round(ms / 60e3))} min` : ms < 48 * 3600e3 ? `${Math.round(ms / 3600e3)} h` : `${Math.round(ms / 86400e3)} d`);
+
+function evaluate(): void {
+  const vp = doc();
+  const tracked = vp.cameras.filter((c) => c.source.kind !== 'fixed');
+  const ltcOn = !!vp.ltc?.device;
+  let next: VpStatus;
+  if (!vp.cameras.length && !ltcOn) {
+    next = { idle: true, level: 'off', text: '', detail: '' };
+  } else if (engine.state !== 'unknown' && !engine.on) {
+    next = { idle: false, level: 'off', text: 'VP: engine off', detail: `Tracking and timecode need the native engine — it is off for this run${engine.why ? ` (${engine.why})` : ''}.` };
+  } else {
+    const lines: string[] = [];
+    let level: VpLevel = 'ok';
+    const worse = (l: VpLevel): void => { if (l === 'bad' || (l === 'warn' && level === 'ok')) level = l; };
+    let head = '';
+    // Tracking — the worst camera wins the chip's words.
+    const lost: string[] = [], none: string[] = [];
+    let hz = 0;
+    for (const c of tracked) {
+      const tr = trackOf(c.id);
+      const prev = camTrack.get(c.id);
+      if (prev === 'receiving' && tr === 'stale') eventSubs.forEach((f) => f({ kind: 'lost', cameraId: c.id, name: c.name }));
+      if (prev === 'stale' && tr === 'receiving') eventSubs.forEach((f) => f({ kind: 'back', cameraId: c.id, name: c.name }));
+      camTrack.set(c.id, tr);
+      const p = poses.get(c.id);
+      if (tr === 'stale') lost.push(c.name);
+      else if (tr === 'none') none.push(c.name);
+      else hz = Math.max(hz, p?.hz ?? 0);
+      lines.push(`${c.name}: ${tr === 'receiving' ? `receiving ${Math.round(p?.hz ?? 0)} Hz` : tr === 'stale' ? 'tracking LOST — no fresh pose' : 'no tracking received yet'}`);
+    }
+    for (const c of vp.cameras) if (c.source.kind === 'fixed') lines.push(`${c.name}: fixed — no tracker`);
+    // The chip's words, worst first: a LOST camera is the whole headline; otherwise one part per thing checked.
+    if (lost.length) { worse('bad'); head = `VP: tracking lost · ${lost.join(', ')}`; }
+    const parts: string[] = [];
+    if (none.length) { worse('warn'); parts.push(`no tracking · ${none.join(', ')}`); }
+    else parts.push(tracked.length ? `tracking ${Math.round(hz)} Hz` : 'fixed cameras');
+    // Timecode.
+    const l = ltc();
+    let tcWord = '';
+    if (ltcOn) {
+      if (l?.locked) { tcWord = 'TC locked'; lines.push(`Timecode: locked${l.tc ? ` ${l.tc}` : ''}`); }
+      else { worse('warn'); tcWord = 'TC no signal'; lines.push('Timecode: no signal on the LTC input'); }
+    } else lines.push('Timecode: off');
+    // Delay age, per tracked camera.
+    const now = Date.now();
+    let delayWord = '', delayWarn = '';
+    for (const c of tracked) {
+      const m = c.delayMeasured;
+      if (!m) { worse('warn'); lines.push(`${c.name}: delay ${Math.round(c.delayMs)} ms — never measured`); if (!delayWarn) delayWarn = 'delay never measured'; continue; }
+      const age = now - m.at;
+      if (age > DELAY_STALE_MS) { worse('warn'); if (!delayWarn) delayWarn = `delay measured ${fmtAge(age)} ago`; }
+      lines.push(`${c.name}: delay ${Math.round(c.delayMs)} ms — measured ${fmtAge(age)} ago (${Math.round(m.ms)} ms)`);
+      if (!delayWord) delayWord = `${Math.round(c.delayMs)} ms`;
+    }
+    if (!head) head = `VP: ${[...parts, tcWord, delayWarn || delayWord].filter(Boolean).join(' · ')}`;
+    next = { idle: false, level, text: head, detail: lines.join('\n') };
+  }
+  // Forget cameras that left the document (a re-added id starts from 'none', not from a stale memory).
+  for (const id of [...camTrack.keys()]) if (!tracked.some((c) => c.id === id)) camTrack.delete(id);
+  if (next.idle !== status.idle || next.level !== status.level || next.text !== status.text || next.detail !== status.detail) {
+    status = next;
+    statusSubs.forEach((f) => f());
+  }
 }
 
 // ── LTC timecode (VP4 §5.3) ─────────────────────────────────────────────────────────────────────
@@ -216,5 +359,10 @@ export function start(h: RendererHostServices, i: PluginIpc): void {
   void pollStatus();
   const t = setInterval(() => { void pollStatus(); bump(); }, 2000);   // also re-reads staleness for the dots
   unsubs.push(() => clearInterval(t));
+  // UX1: the live status clock (chip + toasts). 250 ms (≤ 4 Hz text, plans/vp-ux.md §2.6) — a pulled cable shows within
+  // STALE_MS + 0.25 s < 1 s.
+  evaluate();
+  const ev = setInterval(evaluate, 250);
+  unsubs.push(() => clearInterval(ev));
 }
-export function stop(): void { unsubs.forEach((u) => u()); unsubs = []; ltcLive = null; ltcDevs = null; lastLtcSent = ''; host = null; ipc = null; followMap.clear(); followSig = ''; viewerMap.clear(); worldList = []; worldSig = ''; }
+export function stop(): void { unsubs.forEach((u) => u()); unsubs = []; history.clear(); camTrack.clear(); status = { idle: true, level: 'off', text: '', detail: '' }; ltcLive = null; ltcDevs = null; lastLtcSent = ''; host = null; ipc = null; followMap.clear(); followSig = ''; viewerMap.clear(); worldList = []; worldSig = ''; }

@@ -46,7 +46,7 @@ interface Ctx {
    * It becomes redundant the moment the operator can simply DRAG the 3D viewport into a pane. Until
    * then the viewport group honours it, so both render paths put the same thing on screen.
    */
-  splitWith?: { id: string; ratio: number; onRatio: (r: number) => void };
+  splitWith?: { id: string; ratio: number; onRatio: (r: number) => void; before?: boolean };
   // ── A PANEL WINDOW'S TREE (E5/W5) ─ renderer/panel.tsx renders its own tree through this same
   // component. Three differences, each opt-in so the editor's path is untouched:
   /** Keep a section whose `appliesTo` does not match: alone in a window it must say what to select. */
@@ -350,6 +350,23 @@ const GroupBody: React.FC<{ node: Extract<DockNode, { kind: 'group' }>; ctx: Ctx
   const activeId = node.activeId && resolved.some((r) => r.id === node.activeId) ? node.activeId : resolved[0]?.id;
   const active = resolved.find((r) => r.id === activeId);
   const split = node.region === 'viewport' ? ctx.splitWith : undefined;
+  // The paired pane: a PERSISTENT viewport (the 3D scene, the 2D stage) is positioned over a slot; a REGISTRY panel
+  // (a plugin's companion, e.g. VP's Camera View) renders its own body here — a ViewportSlot for it would stay empty
+  // forever, because PersistentLayer draws only persistent ids.
+  const pairPane = (sp: NonNullable<typeof split>, share: number) => {
+    const reg = ctx.persistentIds.includes(sp.id) ? null : panelRegistry.get(sp.id);
+    return (
+      <div className="relative min-w-0 overflow-hidden" style={{ flex: `${share} 1 0%` }}>
+        {reg
+          ? <div className="absolute inset-0 overflow-auto">
+              <ErrorBoundary variant="panel" label={reg.title ?? sp.id}>
+                <PanelBody Component={reg.Component} contextId={ctx.contextId} selection={ctx.selection} />
+              </ErrorBoundary>
+            </div>
+          : <ViewportSlot id={sp.id} />}
+      </div>
+    );
+  };
   // The viewport group is what pairs. NOT gated on the main pane being a persistent viewport: in
   // Calibration the PLUGIN claims the viewport, so the main pane is a registry panel (the wizard rail
   // and camera) and the 3D scene is the thing beside it — which is the entire workbench. Gating on it
@@ -403,8 +420,14 @@ const GroupBody: React.FC<{ node: Extract<DockNode, { kind: 'group' }>; ctx: Ctx
       )}
       {!node.collapsed && (
       <div className="flex-1 min-h-0 relative flex">
+        {/* `splitRatio` is ALWAYS the LEFT pane's share (the hand-built shell's rule, and RatioSplitter's: it
+            sizes the first two DOM panes by the pointer's x). A companion that goes BEFORE the main pane is
+            therefore rendered first in the DOM, not visually reversed — a row-reverse would make the
+            splitter resize the wrong pane. */}
+        {split?.before && pairPane(split, split.ratio)}
+        {split?.before && <RatioSplitter onRatio={split.onRatio} />}
         {active && (
-          <div className="relative min-w-0 min-h-0 overflow-hidden" style={{ flex: split ? `${split.ratio} 1 0%` : '1 1 0%' }}>
+          <div className="relative min-w-0 min-h-0 overflow-hidden" style={{ flex: split ? `${split.before ? 1 - split.ratio : split.ratio} 1 0%` : '1 1 0%' }}>
             {active.panel
               ? <div className="absolute inset-0 overflow-auto">
                   {ctx.renderTabBody ? ctx.renderTabBody(active.panel) : (
@@ -416,12 +439,8 @@ const GroupBody: React.FC<{ node: Extract<DockNode, { kind: 'group' }>; ctx: Ctx
               : <ViewportSlot id={active.id} />}
           </div>
         )}
-        {split && (
-          <>
-            <RatioSplitter onRatio={split.onRatio} />
-            <div className="relative min-w-0" style={{ flex: `${1 - split.ratio} 1 0%` }}><ViewportSlot id={split.id} /></div>
-          </>
-        )}
+        {split && !split.before && <RatioSplitter onRatio={split.onRatio} />}
+        {split && !split.before && pairPane(split, 1 - split.ratio)}
       </div>
       )}
       {menu && <TabMenu ctx={ctx} node={node} at={menu} onClose={() => setMenu(null)} />}

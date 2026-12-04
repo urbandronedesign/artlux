@@ -65,6 +65,7 @@ function template(): MenuItemConstructorOptions[] {
       label: 'File',
       submenu: [
         { label: 'New Project…', accelerator: 'CmdOrCtrl+N', click: () => send('new') },
+        { label: 'New VP Project…', click: () => send('new-vp-project') },
         { label: 'Open…', accelerator: 'CmdOrCtrl+O', click: () => send('open') },
         { label: 'Open Project Folder…', accelerator: 'CmdOrCtrl+Shift+O', click: () => send('open-project-folder') },
         { label: 'Open Recent', submenu: recentItems },
@@ -154,6 +155,7 @@ function template(): MenuItemConstructorOptions[] {
         { label: 'Augmenta Monitor…', click: () => send('augmenta-monitor') },
         { label: 'Show Control…', click: () => send('show-control') },
         { label: 'Audio Bed…', click: () => send('audio-bed') },
+        { label: 'VP Health', click: () => send('vp-health') },
         { type: 'separator' },
         { role: 'resetZoom' },
         { role: 'zoomIn' },

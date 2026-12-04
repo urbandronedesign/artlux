@@ -95,10 +95,33 @@ const readout = (page) => page.evaluate(() => {
       check(Number.isFinite(got) && Math.abs(got - want) < (k.includes('°') ? 0.15 : 0.002), `${k} = ${want}`, `shows ${r?.[k]}`);
     }
     check(r?.['Bad packets'] === '0', 'no bad packets');
+    // UX1: the status-bar chip reads the live tracker, and clicking it opens VP Health, whose verdict names the rate.
+    const chip = await page.evaluate(() => { const c = document.querySelector('[data-testid="vp-status-chip"]'); return c ? { state: c.getAttribute('data-state'), text: c.textContent } : null; });
+    check(!!chip && /tracking \d+ Hz/.test(chip.text) && chip.state !== 'bad', 'the VP status chip says tracking, with the rate', JSON.stringify(chip));
+    await page.evaluate(() => document.querySelector('[data-testid="vp-status-chip"]')?.click());
+    let verdict = null;
+    for (let i = 0; i < 10; i++) { await sleep(300); verdict = await page.evaluate(() => document.querySelector('[data-testid="vp-health-verdict"]')?.textContent ?? null); if (verdict && /Hz/.test(verdict)) break; }
+    const vhz = parseFloat(/(\d+(?:\.\d+)?) Hz/.exec(verdict ?? '')?.[1] ?? 'NaN');
+    check(vhz > 40 && vhz < 60 && /^Tracking steady:/.test(verdict ?? ''), 'the VP Health verdict names ~50 Hz', verdict ?? 'no verdict (Health tab not shown?)');
     const shot = path.join(WORK, 'vp-receiving.png');
     await page.screenshot({ path: shot });
 
     clearInterval(sending); sending = null;
+    // UX1 gate: a pulled tracker is noticed within 1 s, from the status bar (chip red + a toast).
+    const t0 = Date.now();
+    let lost = null;
+    while (Date.now() - t0 < 1000) {
+      lost = await page.evaluate(() => {
+        const c = document.querySelector('[data-testid="vp-status-chip"]');
+        const toast = [...document.querySelectorAll('[role="status"], [role="alert"], div')].some((d) => d.childElementCount <= 3 && /^Tracking lost: Camera 1/.test((d.textContent || '').trim()));
+        return { state: c?.getAttribute('data-state') ?? null, text: c?.textContent ?? null, toast };
+      });
+      if (lost.state === 'bad' && lost.toast) break;
+      await sleep(100);
+    }
+    const ms = Date.now() - t0;
+    check(lost?.state === 'bad' && /tracking lost/.test(lost?.text ?? ''), `the chip turns "tracking lost" within 1 s (${ms} ms)`, JSON.stringify(lost));
+    check(!!lost?.toast, 'a "Tracking lost" toast appeared', JSON.stringify(lost));
     let s = null;
     for (let i = 0; i < 10; i++) { await sleep(500); s = await readout(page); if (s.state === 'Stale') break; }
     check(s?.state === 'Stale', 'a silent tracker turns "Stale"', JSON.stringify(s));

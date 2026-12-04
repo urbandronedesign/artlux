@@ -37,7 +37,8 @@
 //!
 //! THE REPORT (engine → main, 30 Hz, nothing while no camera is configured):
 //!   {"type":"vpPose","cams":[{"id":"cam1","ok":true,"ageMs":3.2,"hz":50.0,"bad":0,"pos":[x,y,z],"quat":[x,y,z,w],
-//!     "zoom":n,"focus":n,"user":n,"raw":{"pan":..,"tilt":..,"roll":..,"x":..,"y":..,"z":..}}]}
+//!     "zoom":n,"focus":n,"user":n,"raw":{"pan":..,"tilt":..,"roll":..,"x":..,"y":..,"z":..},
+//!     "jit":{"posMm":σ,"angDeg":σ}}]}   ← UX1: the raw samples' noise over the last 1 s (Cam::jitter); absent below 3 samples
 //!   Before a camera's first packet: ok false and ageMs / pos / quat / raw null. `err` is added when its port could not
 //!   be bound (another program holds it — Mars's own dashboard tool, a second ArtLux…). `raw` is the newest packet as
 //!   decoded (degrees, millimetres, FreeD's own frame), so VP0's axis survey can be read off the UI.
@@ -425,6 +426,9 @@ struct Cam {
     /// prediction — kept 2 s like the ring. Auto-delay correlates the tracker's own motion, not a smoothed copy of it
     /// (a one-euro filter's lag would be measured as part of the delay, and then corrected twice).
     raw: VecDeque<(f64, Quat)>,
+    /// UX1 (plans/vp-ux.md §5.2): the RAW positions beside `raw` (same arrival times, same trim) — only for the
+    /// report's jitter σ. Kept apart so `raw_since` (autodelay) keeps its shape.
+    rawp: VecDeque<(f64, [f64; 3])>,
     /// The pose last HANDED TO A RENDER (`steady`) — returned again, bit for bit, while the camera has not really moved.
     held: Option<Pose>,
 }
@@ -450,7 +454,7 @@ fn holds(a: &Pose, b: &Pose) -> bool {
 }
 
 impl Cam {
-    fn new(cfg: CamCfg) -> Cam { Cam { cfg, ring: VecDeque::new(), last: None, bad: 0, euro: Euro::default(), raw: VecDeque::new(), held: None } }
+    fn new(cfg: CamCfg) -> Cam { Cam { cfg, ring: VecDeque::new(), last: None, bad: 0, euro: Euro::default(), raw: VecDeque::new(), rawp: VecDeque::new(), held: None } }
 
     /// `live_pose` through the still-camera hysteresis (HOLD_*): what every RENDER reads. The vpPose report and
     /// autodelay read the live values — the operator sees the tracker as it is.
@@ -461,10 +465,36 @@ impl Cam {
         Some(p)
     }
 
+    /// UX1 (plans/vp-ux.md §5.2): JITTER — the tracker's sample noise over the last 1 s of RAW samples, as σ in mm
+    /// and degrees. Not the spread around the mean: a camera dollying at constant speed has a huge spread and no noise.
+    /// Each sample is compared with the midpoint of its two neighbours (a second difference, which a constant-velocity
+    /// move cancels); for white noise of σ that residual has variance 1.5·σ², hence the √1.5. Cheap: ≤ ~60 samples at
+    /// 50 Hz, once per report (30 Hz). None below 3 samples in the window.
+    fn jitter(&self, now: f64) -> Option<(f64, f64)> {
+        let from = now - 1.0;
+        let p: Vec<[f64; 3]> = self.rawp.iter().filter(|s| s.0 > from).map(|s| s.1).collect();
+        let q: Vec<Quat> = self.raw.iter().filter(|s| s.0 > from).map(|s| s.1).collect();
+        if p.len() < 3 || q.len() < 3 { return None; }
+        let mut sp = 0.;
+        for w in p.windows(3) { sp += (0..3).map(|i| (w[1][i] - 0.5 * (w[0][i] + w[2][i])).powi(2)).sum::<f64>(); }
+        let mut sa = 0.;
+        for w in q.windows(3) {
+            // The neighbours' midpoint on the sphere (hemisphere-aligned, normalised); the angle to it is 2·acos|dot|.
+            let b = if qdot(w[0], w[2]) < 0. { w[2].map(|c| -c) } else { w[2] };
+            let m = qnorm([w[0][0] + b[0], w[0][1] + b[1], w[0][2] + b[2], w[0][3] + b[3]]);
+            let a = 2. * qdot(w[1], m).abs().min(1.).acos();
+            sa += a * a;
+        }
+        let n = (p.len() - 2) as f64; let na = (q.len() - 2) as f64;
+        Some(((sp / n / 1.5).sqrt() * 1000., (sa / na / 1.5).sqrt().to_degrees()))
+    }
+
     fn push(&mut self, t: f64, p: Packet) {
         let (mut pos, mut q) = to_artlux(&p, &self.cfg.axes);
         self.raw.push_back((t, q));
         while self.raw.len() > RING_MAX || self.raw.front().is_some_and(|s| s.0 < t - RING_S) { self.raw.pop_front(); }
+        self.rawp.push_back((t, pos));
+        while self.rawp.len() > RING_MAX || self.rawp.front().is_some_and(|s| s.0 < t - RING_S) { self.rawp.pop_front(); }
         if let Some((mc, beta)) = self.cfg.filter {
             // Keep the quaternion in the previous one's hemisphere, or q and −q (the same rotation) average to garbage.
             if self.euro.t.is_some() && qdot(q, [self.euro.x[3], self.euro.x[4], self.euro.x[5], self.euro.x[6]]) < 0. { q = q.map(|c| -c); }
@@ -573,7 +603,7 @@ impl Tracker {
                     let mut c = old.swap_remove(i);
                     // History is in TRACKER axes after the filter: a change to either makes it a different signal.
                     if c.cfg.axes != cfg.axes || c.cfg.filter != cfg.filter || c.cfg.camera_id != cfg.camera_id {
-                        c.ring.clear(); c.euro = Euro::default(); c.raw.clear();
+                        c.ring.clear(); c.euro = Euro::default(); c.raw.clear(); c.rawp.clear();
                     }
                     c.cfg = cfg;
                     c
@@ -722,6 +752,8 @@ impl Tracker {
             } else if let Some(e) = st.errors.get(&c.cfg.port) { j["err"] = e.clone().into(); }
             // VP4: the newest sample's timecode (stamped at its arrival) — present only while LTC is locked.
             if let Some((tc, _)) = c.ring.back().and_then(|s| s.tc) { j["tc"] = tc.to_string().into(); }
+            // UX1: the tracker's noise over the last second of RAW samples (before filter / delay / prediction).
+            if !c.cfg.fixed { if let Some((pm, ad)) = c.jitter(now) { j["jit"] = serde_json::json!({ "posMm": pm, "angDeg": ad }); } }
             j
         }).collect();
         Some(serde_json::json!({ "type": "vpPose", "cams": cams, "tc": if ltc { crate::ltc::status_json() } else { serde_json::Value::Null } }).to_string())
@@ -965,5 +997,19 @@ mod tests {
         assert!(x > 0. && x < 0.02, "{x}");
         for i in 2..500 { cam.push(i as f64 * 0.02, pk(0., 0., 0., 100., 0., 0.)); }
         assert!((cam.ring.back().unwrap().pos[0] - 0.1).abs() < 1e-6);
+    }
+
+    /// UX1: jitter is NOISE, not motion — a constant-velocity dolly reads ~0, the same move with ±0.5 mm noise reads it.
+    #[test]
+    fn jitter_is_noise_not_motion() {
+        let cfg = CamCfg::parse(&serde_json::json!({"id":"c","port":40000})).unwrap();
+        let mut c = Cam::new(cfg);
+        for i in 0..50 { let t = i as f64 * 0.02; c.rawp.push_back((t, [t, 0., 0.])); c.raw.push_back((t, [0., 0., 0., 1.])); }
+        let (pm, ad) = c.jitter(0.99).unwrap();
+        assert!(pm < 1e-6 && ad < 1e-6, "constant motion read as jitter: {pm} mm {ad}°");
+        c.rawp.clear();
+        for i in 0..50 { let t = i as f64 * 0.02; c.rawp.push_back((t, [t + if i % 2 == 0 { 0.0005 } else { -0.0005 }, 0., 0.])); }
+        let (pm, _) = c.jitter(0.99).unwrap();
+        assert!(pm > 0.3 && pm < 2.0, "±0.5 mm noise read as {pm} mm");
     }
 }

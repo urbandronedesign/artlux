@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { X, Camera, Check, AlertTriangle, Loader2, ChevronLeft, ChevronRight, Aperture, MonitorUp, Crosshair } from 'lucide-react';
 import type { MainToProjector } from '@/projector/bridge'; // host bridge type — transitional seam (props still App-driven)
+import { withoutVpWorld } from '@/services/vpSource'; // VP3-2 / UX1 §8: the calibration picture is the PHYSICAL venue only — never the virtual world
 import type { ProjectorCalibration, ProjectorOutput, Scene3D } from '../../../shared/protocol';
 import * as cam from './calibCapture';
 import * as calibHost from './calibHost';
@@ -148,7 +149,7 @@ export const CalibWizard: React.FC<Props> = (props) => {
       onSetCalibPickMode(true); onPoseModeChange(surfaceId, true);
     } else if (step === 'verify') {
       onSetCalibPickMode(false); onPoseModeChange(surfaceId, false);
-      if (testProj && cal) { send({ t: 'scene', scene3D }); send({ t: 'calib', mode: 'render', calibration: cal, meshLook }); }
+      if (testProj && cal) { send({ t: 'scene', scene3D: withoutVpWorld(scene3D) }); send({ t: 'calib', mode: 'render', calibration: cal, meshLook }); }
       else send({ t: 'calib', mode: 'idle' });
     } else { // prereq — show a white field so the operator can confirm the output window is alive + targeted
       send({ t: 'calib', mode: 'pattern' }); showWhite();

@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { X, Check, AlertTriangle, Loader2, ChevronLeft, ChevronRight, Aperture, MonitorUp, Trash2, Wand2, Undo2, Move3d, Crosshair } from 'lucide-react';
 import type { MainToProjector } from '@/projector/bridge';
+import { withoutVpWorld } from '@/services/vpSource'; // VP3-2 / UX1 §8: the calibration picture is the PHYSICAL venue only — never the virtual world
 import type { ProjectorCalibration, ProjectorOutput, Scene3D } from '../../../shared/protocol';
 import * as calibHost from './calibHost';
 import { WizardRoot, WizardColumn, WizardView } from './wizardLayout';
@@ -124,7 +125,7 @@ export const ManualWizard: React.FC<Props> = (props) => {
   // The venue scene for the picking wireframe underlay (models change rarely; the solve churns often —
   // so the scene rides its own effect, not the per-solve one below).
   useEffect(() => {
-    if (step === 'pose') send({ t: 'scene', scene3D });
+    if (step === 'pose') send({ t: 'scene', scene3D: withoutVpWorld(scene3D) });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step, scene3D]);
 
@@ -151,7 +152,7 @@ export const ManualWizard: React.FC<Props> = (props) => {
       onSetCalibPickMode(true); calibWorkspace.poseModeChange(true);
     } else if (step === 'verify') {
       onSetCalibPickMode(false); calibWorkspace.poseModeChange(false);
-      if (testProj && cal) { send({ t: 'scene', scene3D }); send({ t: 'calib', mode: 'render', calibration: cal, meshLook }); }
+      if (testProj && cal) { send({ t: 'scene', scene3D: withoutVpWorld(scene3D) }); send({ t: 'calib', mode: 'render', calibration: cal, meshLook }); }
       else send({ t: 'calib', mode: 'idle' });
     } else { // prereq + lens — white field so the operator can see the output is alive + targeted
       send({ t: 'calib', mode: 'pattern' }); showWhite();

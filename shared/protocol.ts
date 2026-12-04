@@ -1626,6 +1626,9 @@ export interface TrackedCamera {
   custom?: { pos: [string, string, string]; rot: [number, number, number] };
   /** Tracking→video alignment: the pose is read this long in the past (plan §5.4). */
   delayMs: number;
+  /** UX1 (plans/vp-ux.md §4): when the delay was last MEASURED and applied (Measure delay ▸ Apply), and the value then.
+   *  Absent = never measured — the VP status chip says so. Epoch ms. */
+  delayMeasured?: { at: number; ms: number };
   /** Extrapolation to hide render lag (plan §5.4). */
   predictMs: number;
   filter: { kind: 'none' | 'one-euro'; minCutoff: number; beta: number };
@@ -1870,6 +1873,9 @@ export interface Prefs {
   /** Show the startup splash (credits + licence + the plugin/native boot console). Default: true.
       Editor mode only — headless/broadcast never open it regardless (see main/splashWindow.ts). */
   showSplash?: boolean;
+  /** UX1 (plans/vp-ux.md): open the editor on the Virtual Production workbench (Preferences ▸ Appearance). Per-MACHINE
+   *  (it is how this computer is used, not what the show is); absent = off. Applied once at boot via goToContext. */
+  startInVp?: boolean;
   /** E6e: the native output engine OFF on this machine (Preferences ▸ Engine ▸ Native output engine). Named for the
    *  polarity so ABSENCE means on — the default on Windows (main/engineHost.ts decide()); read at launch only. */
   nativeEngineOff?: boolean;

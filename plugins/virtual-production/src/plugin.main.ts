@@ -27,6 +27,8 @@ export const plugin: MainPlugin = {
     // VP4 §5.4: measure a camera's tracking delay (resolves after the measuring window with the engine's answer).
     ctx.ipc.handle('vp:measureDelay', (req) => vp?.measureDelay?.(req as { camera: string; surface: string; seconds?: number }) ?? { ok: false, why: 'this build has no engine link' });
     ctx.ipc.on('vp:cancelDelay', (cam) => { if (typeof cam === 'string') vp?.cancelDelay?.(cam); });
+    // VP-UX §5.1: the Camera View's surfaces — the engine previews exactly these (≤ 960 px, ≤ 20 Hz), [] = none.
+    ctx.ipc.on('vp:watchPictures', (ids) => vp?.watchPictures?.(Array.isArray(ids) ? ids.filter((x): x is string => typeof x === 'string') : []));
     // The pose copy is UI-only; when no window is open `send` simply goes nowhere.
     poseUnsub = vp?.onPose((msg) => ctx.ipc.send('vp:pose', msg)) ?? null;
   },

@@ -78,6 +78,12 @@ export interface MainPluginContext {
      */
     measureDelay?(req: { camera: string; surface: string; seconds?: number }): Promise<Record<string, unknown>>;
     cancelDelay?(camera: string): void;
+    /**
+     * VP-UX §5.1 — the Camera View: the engine sends the editor a small preview (≤ 960 px, ≤ 20 Hz) of exactly these
+     * surfaces' pictures over the engine-preview relay (kind "surface"); [] stops it. Kept and re-sent to a restarted
+     * engine. Not gated on who owns the wire — it replaces nothing the app draws.
+     */
+    watchPictures?(surfaceIds: string[]): void;
   };
 }
 

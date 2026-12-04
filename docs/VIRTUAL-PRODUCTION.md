@@ -12,6 +12,41 @@ editor only shows a copy. On macOS and Linux, and on a Windows machine where the
 **Preferences**, nothing listens: the cameras stay in the project, the Virtual Production context says why they are
 not moving, and they start working on the next machine that runs the engine.
 
+## Start a VP project
+
+- **File ▸ New VP Project…** makes a new project folder with one tracked camera at the defaults (UDP port 40000,
+  VIVE Mars axes) and opens it on the **Virtual Production** workbench. Then follow *Connect a VIVE Mars* below.
+- **Preferences ▸ Appearance ▸ Start in Virtual Production** opens ArtLux on that workbench every time.
+- The **Virtual Production** workspace (the workspace chip in the title bar, or **Context ▸ Workspace**) is the
+  shipped VP arrangement: the 3D view beside the **Camera View** in split view, the **VP Health** tab open in the
+  dock. It is offered once; delete it like any other workspace if you do not want it.
+
+## Is it working? The VP chip and VP Health
+
+**The VP chip** sits in the status bar in every workbench — Calibration and Preferences included — as soon as the
+project has a tracked camera or a timecode input. It reads what is **arriving**, not what is configured:
+
+| The chip says | Meaning |
+|---|---|
+| ✓ `VP: tracking 50 Hz · TC locked · 83 ms` | poses are arriving, timecode is locked, the delay in use was measured within the last day |
+| ! amber, e.g. `no tracking · Camera 1`, `TC no signal`, `delay never measured`, `delay measured 3 d ago` | something needs a look before the shoot |
+| ✕ red, `VP: tracking lost · Camera 1` | a camera that was receiving has had no fresh pose for half a second |
+| – `VP: engine off` | the native engine is not running, so nothing is tracked |
+
+When a camera's tracking is lost, a notice also pops up once, from any workbench; another, quieter one says when it
+is back. Hover the chip for one line per camera. **Click it to open VP Health** (also **View ▸ VP Health**).
+
+**VP Health** is a dock tab of the Virtual Production workbench. For each tracked camera it gives a verdict in
+words — *Tracking steady: 50 Hz, jitter 0.04 mm / 0.003°*, or *noisy*, *uneven*, *late*, *LOST* — the delay in use
+against the last measured one, and four lanes over the last 10 seconds:
+
+| Lane | What it shows |
+|---|---|
+| Rate | packets per second |
+| Jitter | the tracker's own noise: the position's σ over the last second, before any filter (a steady move is not noise) |
+| Age | how old the newest packet is |
+| TC | timecode: green locked, amber no signal, grey off |
+
 ## Connect a VIVE Mars
 
 1. **Find this computer's IP address** on the network the Mars is on (`ipconfig` in a command prompt — the IPv4
@@ -56,7 +91,7 @@ not moving, and they start working on the next machine that runs the engine.
 |---|---|---|
 | Source | **FreeD tracker**, or **Fixed stage eye (no tracker)** — a camera placed only by its stage origin, used as the viewpoint of the outer frustum (below) | FreeD tracker |
 | UDP port | the port the engine listens on for this camera (1–65535); not shown for a fixed camera | 40000, then the next free one |
-| FreeD camera ID | only packets with this ID are used; −1 accepts any | −1 (any) |
+| FreeD camera | **Any**, or the Rover id (**1**, **2**, **3**) — only packets with that id are used | Any |
 | Axes | the tracker's axis convention (above) | VIVE Mars |
 | Delay (ms) | the pose is read this far in the past, to line tracking up with a camera's video delay (0–500 ms) — **Measure delay** finds it for you (below) | 0 |
 | Predict (ms) | the pose is extrapolated this far ahead, to hide render lag (0–200 ms) | 0 |
@@ -64,8 +99,13 @@ not moving, and they start working on the next machine that runs the engine.
 | Horizontal FOV ° | the lens's horizontal field of view — VP1 has no lens encoders, so the lens is fixed (1–170°) | 50° |
 | Sensor width / height (mm) | the sensor's size; its aspect shapes the frustum drawn in the 3D view | 24.89 × 18.66 (Super 35) |
 | Overscan % | the projection from this camera is drawn this much wider than the lens sees, on both sides, so a fast pan does not show the edge before the render catches up (0–100 %; 10–20 % is the usual range) | 0 % |
-| Stage origin → scene | offset, rotation and scale from the tracker's origin to the venue's | none |
-| Tracker → lens (nodal) | offset and rotation from the tracker puck to the lens's entrance pupil | none |
+| Stage offset / rotation / scale | from the tracker's origin to the venue's (metres, degrees) | none |
+| Tracker → lens offset / rotation | from the tracker puck to the lens's entrance pupil (metres, degrees) | none |
+
+The settings are grouped **Live** (the readout, and a link to VP Health) · **Source** · **Lens** · **Placement** ·
+**Timing** (delay, Measure delay, predict, filter). A **fixed stage eye** has **Place at the current camera position**
+under Placement: pick a tracked camera and the eye is put exactly where that camera stands now (refused, with a
+notice, while that camera is not receiving).
 
 The cameras are saved with the project. A project with no tracked camera saves exactly as before, and an older
 ArtLux opens a project that has them and ignores them.
@@ -143,6 +183,38 @@ why.
 **Import from project** keeps a model's **Virtual world** switch, but clears a Virtual camera surface's camera (cameras
 belong to the stage): pick it again in the receiving project.
 
+## Camera View — what the camera sees
+
+The **Camera View** shows the picture of a Virtual camera surface: the world as the tracked camera sees it, as the
+native engine draws it, with framing guides on top. Use it while you line up the world, measure delay, or check a
+shot — it answers "what will be on the wall behind the actor, in frame?" without looking at the camera monitor.
+
+**Open it** in the Virtual Production workspace: turn on the split view to put it beside the 3D view, or open its tab
+in the dock. Pick the **tracked camera** in the view's header; when more than one Virtual camera surface shows that
+camera, a second list picks which one.
+
+**The guides** are toggled from the header, and each view remembers its own choice:
+
+- **Frame** — the frame lines for the camera's recording format (the sensor resolution's aspect), fitted inside the
+  real lens.
+- **Safe** — the 90 % (action) and 80 % (title) safe areas inside the frame.
+- **Overscan** — the **overscan band** shaded. The picture is rendered wider than the lens by the camera's
+  **Overscan**, so the real lens sees only the middle of it; the shaded band around the dashed rectangle is the margin
+  that absorbs tracking lag on a fast pan and **will not be in the shot**. No overscan, no band.
+- **TC** — the timecode burned in at the bottom, while the timecode input is locked (see below).
+- **Info** — the camera's name, its tracking status (*● 50 Hz* receiving, *▲ stale*, *○ no data*, *■ fixed*) and the
+  delay and prediction in use.
+- **Cross** — a centre cross.
+
+**The picture is a preview**: downscaled, and refreshed at most 20 times a second. It costs the engine very little,
+and only while a Camera View is open and on screen. It is not the image that goes to the screens — that one is drawn
+at full size every frame.
+
+**When it is empty**, the view says what is missing: no tracked camera yet, no Virtual camera surface showing the
+chosen camera (make one: a surface whose content is **Virtual cam**, set to that camera), or the native engine is
+off (on macOS and Linux, or switched off in Preferences, the view says *Camera View needs the native engine*). *Waiting
+for the engine's picture* means the engine has not sent a frame yet — usually for a second after a project opens.
+
 ## Outside the camera's view: outer frustum, feather, overscan
 
 Projecting from the tracked camera fills only the part of the screen the lens sees — everything else on the screen is
@@ -214,7 +286,7 @@ the delay. It does not care which way you pan or how far; only *when* each pan s
 3. Press **Measure delay** and, for the 8 seconds it counts down, **pan the camera sharply left and right four or five
    times, with short pauses in between**. Quick starts and stops matter more than distance; a slow, even sweep tells
    it little. Tilts work too.
-4. Read the result and press **Apply** to set **Delay** to it. Nothing changes until you do.
+4. Read the result and press **Apply** to set **Delay** to it. Nothing changes until you do. Apply also records when the delay was measured — the VP chip turns amber when that is more than a day old, or never happened.
 
 **Reading the confidence.** **✓ good** — apply it. **! fair** — measure again; two results within a couple of
 milliseconds of each other are worth applying. **✕ poor** — do not apply: the pans were too gentle, the picture had
@@ -340,6 +412,15 @@ machine the Mars sends to (with ArtLux closed, since only one program can listen
   `follow`, `soft 0`, no cull, no occlusion), and `modelBindings()` lists its surface so every pump streams it. The
   blend is `mix(under, inner, w)` with `w` the inner projection's own edge ramp × facing × occlusion, written once in
   `projectedMapping.ts` (GLSL `BODY_FRAG` and the node twin): with no under source it is the old `inner × w` exactly.
+- **Camera View (VP-UX §5.1, UX2).** `VpCameraView.tsx` registers the dock tab `vp.cameraView` and the viewport
+  `vp.viewport.camera` (a context's `companion`). The picture comes through the engine's film-preview door, not a new
+  transport: `vp:watchPictures` (plugin main) → `ctx.vp.watchPictures` → `enginePreview.watch` → the engine's
+  `{"type":"previewWatch","pid","max":960,"surfaces":[…]}` (preview.rs). A watched surface is a ring of kind
+  `surface` (path = surface id, idx = its picture's generation), shrunk at most every 50 ms, sent whoever owns the
+  wire (it replaces nothing the app draws), and it keeps the engine drawing its sources while watched (runtime.rs
+  `tick_with`). The renderer receives it with `createEnginePreviews('surface')`. Each view asks only while mounted
+  AND laid out (a hidden tab asks for nothing); its loop is the Program Preview's — ≤ 20 Hz, canvases only, no React
+  state per frame (`verify:invariants`). `npm run test:vp-camera-view` checks the picture's centre pixel and the rate.
 
 ## See also
 

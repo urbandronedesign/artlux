@@ -90,6 +90,9 @@ export function addCamera(vp: VpProjectData): VpProjectData {
   return { ...vp, cameras: [...vp.cameras, newCamera(id, nextNumberedName('Camera', vp.cameras), port)] };
 }
 
+/** UX1: the VP document a "New VP Project" starts from — one tracked camera with the defaults (port 40000, Mars axes). */
+export const newVpDocument = (): VpProjectData => addCamera(EMPTY_VP);
+
 /** The UDP port a camera listens on, or undefined (VP3-3: a FIXED camera has no tracker). */
 export const portOf = (c: TrackedCamera): number | undefined => (c.source.kind === 'fixed' ? undefined : c.source.port);
 export const isFixed = (c: TrackedCamera): boolean => c.source.kind === 'fixed';
