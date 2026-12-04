@@ -59,7 +59,9 @@ pub const DEPTH_FAR: f32 = 250.0;
 #[derive(Clone, Debug)]
 pub struct Src { pub surface: String, pub proj: Option<Proj> }
 #[derive(Clone, Debug)]
-pub struct Proj { pub view: [f32; 16], pub eye: [f32; 3], pub soft: f32, pub cull: bool, pub occlude: bool, pub bias: f32 }
+/// VP3-1: `follow` — a tracked camera's id: the engine replaces view / eye with that camera's every frame
+/// (`View::followed`, called by the presenter, outputs.rs); the host's own stand until its first packet.
+pub struct Proj { pub view: [f32; 16], pub eye: [f32; 3], pub soft: f32, pub cull: bool, pub occlude: bool, pub bias: f32, pub follow: Option<String> }
 
 /// One placed mesh: its model-view (three's modelViewMatrix) and world matrix (modelMatrix), as the host computed them —
 /// and, wearing its OWN material, that material and three's normalMatrix.
@@ -121,7 +123,9 @@ pub struct Post { pub dist: Option<[f32; 9]>, pub blend: Option<Blend> }
 
 /// A calibrated output's venue, from the document's `calib`.
 #[derive(Clone, Debug)]
-pub struct View { pub proj: [f32; 16], pub models: Vec<Model>, pub post: Option<Post>, pub warped: bool, pub lights: Option<Lights> }
+/// `post` is shared (Arc): VP3-1's `followed` copies the view every frame a tracked camera moves, and a rig blend's map is
+/// the size of the output — megabytes that must not be copied 60 times a second.
+pub struct View { pub proj: [f32; 16], pub models: Vec<Model>, pub post: Option<Arc<Post>>, pub warped: bool, pub lights: Option<Lights> }
 
 fn xf_of(x: &Value) -> Option<Xf> {
     let own = x.get("own").filter(|o| o.is_object()).and_then(|o| Some(Own {
@@ -202,6 +206,7 @@ fn src_of(v: &Value) -> Option<Src> {
         cull: p.get("cull").and_then(|x| x.as_bool()).unwrap_or(false),
         occlude: p.get("occlude").and_then(|x| x.as_bool()).unwrap_or(false),
         bias: p.get("bias").and_then(|x| x.as_f64()).unwrap_or(0.0) as f32,
+        follow: p.get("follow").and_then(|x| x.as_str()).filter(|x| !x.is_empty()).map(str::to_string),
     }));
     Some(Src { surface, proj })
 }
@@ -230,7 +235,36 @@ impl View {
         // `warped`: the output carries a residual warp — the venue is then the warp stage's SOURCE (outputs.rs, path B).
         let l = &v["lights"];
         let lights = (|| Some(Lights { ambient: fl::<3>(&l["ambient"])?, sky: fl::<3>(&l["sky"])?, ground: fl::<3>(&l["ground"])?, dir: fl::<3>(&l["dir"])? }))();
-        Some(View { proj, models, post: post_of(&v["post"]), warped: v["warped"].as_bool().unwrap_or(false), lights })
+        Some(View { proj, models, post: post_of(&v["post"]).map(Arc::new), warped: v["warped"].as_bool().unwrap_or(false), lights })
+    }
+    /// VP3-1 — THE VENUE AS A TRACKED CAMERA PROJECTS IT: None when no source follows a camera (the presenter draws
+    /// `self` untouched — the common case pays one walk of the sources). Otherwise a copy with every following source's
+    /// view / eye replaced, and a hash of what was substituted (the presenter's change key: a still camera hashes the
+    /// same, so a still venue is not redrawn). `last` is the presenter's own memory of each camera's last matrix: a
+    /// camera the tracker no longer has a pose for (a reconfigure cleared its history) keeps its last one rather than
+    /// snapping back to the host's placeholder; one never seen leaves the host's matrix in place.
+    pub fn followed(&self, last: &mut HashMap<String, ([f32; 16], [f32; 3])>, out_id: &str) -> Option<(View, u64)> {
+        if !self.models.iter().any(|m| m.src.iter().any(|s| s.proj.as_ref().is_some_and(|p| p.follow.is_some()))) { return None; }
+        let tr = crate::trackin::global();
+        let mut v = self.clone();
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        for m in &mut v.models {
+            for p in m.src.iter_mut().filter_map(|s| s.proj.as_mut()) {
+                let Some(id) = p.follow.clone() else { continue };
+                if let Some(now) = tr.and_then(|t| t.view_proj_gl(&id)) {
+                    if last.insert(id.clone(), now).is_none() {
+                        eprintln!("artlux-engine: projector output '{out_id}': projection follows tracked camera {id}");
+                    }
+                }
+                let Some(&(view, eye)) = last.get(&id) else { continue };
+                p.view = view;
+                p.eye = eye;
+                use std::hash::Hash;
+                (view.map(f32::to_bits), eye.map(f32::to_bits)).hash(&mut h);
+            }
+        }
+        use std::hash::Hasher;
+        Some((v, h.finish()))
     }
     /// The surfaces it shows (the presenters need their pictures).
     /// E6i step 4: the raster keys of the maps the app decodes for this venue (published to the presenter as is).
@@ -1219,9 +1253,14 @@ impl Renderer {
         // pass is change-gated; a static venue's map is the same either way).
         let mut keys: Vec<[u32; 16]> = draws.iter().filter_map(|dr| dr.occl).collect();
         keys.sort(); keys.dedup();
-        self.dmaps.retain(|k, _| keys.contains(k));
+        // VP3-1: a map whose projector MOVED (a tracked camera's — a new key every frame it moves) hands its targets to
+        // the new key instead of 2 × 1024² textures made and dropped per frame; the new key draws it (dmap_key moves).
+        let mut spare: Vec<(wgpu::TextureView, wgpu::TextureView, wgpu::BindGroup)> = Vec::new();
+        let gone: Vec<[u32; 16]> = self.dmaps.keys().filter(|k| !keys.contains(k)).copied().collect();
+        for k in gone { if let Some(x) = self.dmaps.remove(&k) { spare.push(x); } }
         for k in &keys {
             if self.dmaps.contains_key(k) { continue; }
+            if let Some(x) = spare.pop() { self.dmaps.insert(*k, x); continue; }
             let mk = |format: wgpu::TextureFormat, usage: wgpu::TextureUsages| d.create_texture(&wgpu::TextureDescriptor {
                 label: Some("calib3d depth map"), size: wgpu::Extent3d { width: DEPTH_SIZE, height: DEPTH_SIZE, depth_or_array_layers: 1 }, mip_level_count: 1, sample_count: 1,
                 dimension: wgpu::TextureDimension::D2, format, usage, view_formats: &[] }).create_view(&Default::default());
@@ -1405,10 +1444,10 @@ mod tests {
             "blend": { "soft": [0.1, 0, 0, 0.05], "gamma": 2.2, "gain": [1, 0.9, 0.8], "lift": [0, 0, 0.01], "map": { "w": 2, "h": 1, "alpha": [255, 128], "black": [0, 255] } } } });
         let p = View::parse(&v).unwrap().post.unwrap();
         assert_eq!(p.dist.unwrap()[6], 0.01f32);
-        let b = p.blend.unwrap();
+        let b = p.blend.as_ref().unwrap();
         assert_eq!(b.map.as_ref().unwrap().2, vec![255u8, 128]);
         // A grid of the wrong size is no grid (BlendEffect would read past it).
         let bad = serde_json::json!({ "proj": id, "models": [], "post": { "dist": null, "blend": { "soft": [0, 0, 0, 0], "gamma": 2.2, "gain": [1, 1, 1], "lift": [0, 0, 0], "map": { "w": 3, "h": 1, "alpha": [1], "black": [1] } } } });
-        assert!(View::parse(&bad).unwrap().post.unwrap().blend.unwrap().map.is_none());
+        assert!(View::parse(&bad).unwrap().post.unwrap().blend.as_ref().unwrap().map.is_none());
     }
 }

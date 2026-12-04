@@ -19,6 +19,9 @@ import { dragHandles } from '../../services/dragHandles';
 import { ProjectorFrustum } from './ProjectorFrustum';
 import { registerView } from '../../services/viewBus';
 import { cameraPose, glProjectionMatrix, resolveProjectedScene, calibSession } from '@artlux/plugin-calibration/playback';
+import { vpStore } from '@artlux/plugin-virtual-production/renderer';
+import { resolveVpProjectedScene, vpFollowOf } from '../../services/vpProjection';
+import { useDocSlice } from '../../state/docStore';
 import { AnchorMarker } from './AnchorMarker';
 import { SnapCursor } from './SnapCursor';
 import { setSnapHover, getSnapHover } from './vertexSnap';
@@ -702,9 +705,16 @@ const Simulator3D: React.FC<Props> = ({
   // Resolve any LIVE projected-mapping source (a model's uvProjFrom → that projector's solved matrix)
   // before rendering. The same call runs at App's scene push for the projector windows, so the editor
   // and the wall are driven by one function rather than two implementations of the same matrix.
+  // VP3-1: a model projected from a TRACKED CAMERA (uvProjFrom 'vp:<id>') re-aims from the camera's last known pose.
+  // The VP store notifies at most ~4 Hz, and this view subscribes to it ONLY while some model follows a camera, so a
+  // project without VP never re-renders for it. (The native engine follows the tracker itself, at its own rate.)
+  const vpDoc = useDocSlice('vp');
+  const follows = useMemo(() => !!scene3D.models?.some((m) => vpFollowOf(m)), [scene3D.models]);
+  const vpRev = useSyncExternalStore(vpStore.subscribe, () => (follows ? vpStore.getRev() : 0));
   const models: SceneModel[] = useMemo(
-    () => resolveProjectedScene(scene3D, projectorCalibs).models ?? [],
-    [scene3D, projectorCalibs]);
+    () => resolveVpProjectedScene(resolveProjectedScene(scene3D, projectorCalibs), vpDoc, vpStore.pose).models ?? [],
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- vpRev is the pose clock: vpStore.pose reads the newest pose
+    [scene3D, projectorCalibs, vpDoc, vpRev]);
   // Does the venue want SIMULATED fixture lighting at all? Absent gain means 1 (the historical
   // default), so only an explicit 0 turns the real lights off — see the two mount sites below.
   // Rendered (the lighting-simulation look) always lights the room from the rig — that is its purpose

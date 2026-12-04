@@ -59,6 +59,7 @@ import {
   normalizeTimeline, normalizeStateMachine, normalizeCueBanks, normalizeNamedPoses,
 } from '../types';
 import { withPathOwner, pathOwner } from './paramPath';
+import { isVpSource } from './vpSource'; // three-free (this module runs under plain node)
 // ⚠ THE NEUTRAL SDK ENTRY, NOT '@artlux/sdk/renderer'. Both re-export these two, but `/renderer`
 // imports React at runtime, and this module has to stay loadable by a plain `tsc` + `node` harness
 // with no bundler, no DOM and no React (scripts/tsconfig.test.json states that constraint for the
@@ -825,7 +826,14 @@ function remapScene3D(s3: Scene3D, maps: Maps, layers: Map<string, string> | nul
       const s = maps.surface.get(m.surfaceId);
       if (s) next.surfaceId = s; else delete next.surfaceId;
     }
-    if (m.uvProjFrom) {
+    if (isVpSource(m.uvProjFrom)) {
+      // VP3-1: `vp:<cameraId>` is a TRACKED CAMERA, not a surface — never looked up in the surface map. Tracked cameras
+      // are the stage's hardware and are not imported (see the lensProfileId note above), so the id would point at a
+      // camera this project does not have: CLEARED, like any other reference with no counterpart. The model keeps
+      // its last bake (`uvProjView`) if it has one, else falls back to its mesh UVs.
+      delete next.uvProjFrom;
+      warn({ kind: 'cleared', message: `${where}: model "${m.name}" was projected from a tracked camera, which is not imported — re-pick its camera here.` });
+    } else if (m.uvProjFrom) {
       const s = maps.surface.get(m.uvProjFrom);
       if (s) next.uvProjFrom = s; else delete next.uvProjFrom;
     }

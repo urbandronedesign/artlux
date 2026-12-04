@@ -291,6 +291,24 @@ For each LED wall (a screen mesh, flat or curved, from our existing screens or a
    processor (HDMI/DP/SDI) through a **canvas map**. It is the projector-output machinery with a new "LED processor
    output" type: no warp, exact 1:1 pixels, per-tile offsets.
 
+### 6.1b How VP3 is built on what exists (found 2026-12-04, while starting VP3)
+The engine **already has the inner-frustum mechanism**, as *projected mapping*. A 3D model's content can be projected
+from a viewpoint (`Scene3DModel.uvMode: 'projected'`), and that viewpoint can already be **live**: `uvProjFrom` = a
+calibrated projector, re-resolved when it moves. It is drawn in both the engine's 3D view (`view3d.rs` `Src.proj`) and
+the calibrated projector outputs (`calib3d.rs`, render-from-projector), with occlusion. So VP3 is four steps, and no
+new renderer:
+- **VP3-1:** a third live source, *project from a tracked camera* (`uvProjFrom = 'vp:<id>'`, `proj.follow`). The
+  engine replaces the projection's view/eye **every frame** from its own tracker, with no IPC hop, and redraws while the
+  pose moves. Whatever a surface shows (a test grid, a video) is then projected onto the screen meshes from where the
+  real camera is. That is the projection-VP inner frustum, and the grid version of it is the nodal check of §4.4.
+- **VP3-2:** the surface's picture *is* the virtual world seen from that camera: an offscreen render of a chosen
+  "world" (GLB / splat) from the tracked pose with the lens's off-axis projection (`lens.rs`). The first cut reuses
+  `calib3d::Renderer` (unlit/own materials, already offscreen-capable). The full `view3d` look (RT, splats) needs
+  `present()` split from its window, which is a larger refactor, and is VP3-4.
+- **VP3-3:** the outer frustum + feather + overscan, i.e. the part of the screen outside the camera's view, shows the
+  outer content, with a soft edge (the projected source's `soft` already exists).
+- **VP3-4:** the full renderer offscreen (RT lighting, splats, HDRI) for the world, with budgets measured (§6.6).
+
 ### 6.2 Engine work
 - **`Cam` grows an off-axis form.** Today `view3d.rs` builds a symmetric `perspective(fov, aspect)`. VP needs
   `Projection::OffAxis { l, r, b, t, n, f }` (or a full 4×4) and **jitter compatibility** for DLSS (dev) / TAA. We add it

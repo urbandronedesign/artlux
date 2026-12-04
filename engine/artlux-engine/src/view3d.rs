@@ -226,7 +226,25 @@ pub struct Content { pub src: Vec<Src>, pub mesh: Vec<i32> }
 pub struct Src { pub surface: Option<String>, pub proj: Option<Proj> }
 /// `throw` (D5d): how far along the projector's view axis its target sits (clip w of the target's bounds centre, metres;
 /// 0 = unknown) — where its light, as a light, lands at the picture's own brightness.
-pub struct Proj { pub view: [f32; 16], pub eye: [f32; 3], pub soft: f32, pub cull: bool, pub occlude: bool, pub bias: f32, pub throw: f32 }
+/// VP3-1: `follow` — a tracked camera's id (trackin.rs): the engine projects from THAT camera, its view-projection and
+/// eye replacing `view` / `eye` every frame (`live`, written by the windows thread's `follow` step, read through `cur`).
+/// Until its first packet the host's own matrix stands; a stream that stops freezes there (never snaps back).
+pub struct Proj { pub view: [f32; 16], pub eye: [f32; 3], pub soft: f32, pub cull: bool, pub occlude: bool, pub bias: f32, pub throw: f32,
+    pub follow: Option<String>, pub live: std::sync::Mutex<Option<([f32; 16], [f32; 3])>> }
+impl Proj {
+    /// The view-projection and eye to draw with THIS frame: the followed camera's, else the host's.
+    pub fn cur(&self) -> ([f32; 16], [f32; 3]) { self.live.lock().unwrap().unwrap_or((self.view, self.eye)) }
+    /// Sample the followed camera now; true when its matrix MOVED (a still camera samples the same bits — no redraw).
+    /// The first sample also returns true: the host's placeholder is being replaced.
+    fn follow(&self) -> bool {
+        let (Some(id), Some(tr)) = (&self.follow, crate::trackin::global()) else { return false };
+        let Some(v) = tr.view_proj_gl(id) else { return false };   // no packet yet: the host's matrix stands
+        let mut l = self.live.lock().unwrap();
+        if *l == Some(v) { return false; }
+        *l = Some(v);
+        true
+    }
+}
 
 impl Scene {
     pub fn parse(v: &serde_json::Value) -> Scene {
@@ -255,6 +273,8 @@ impl Scene {
                         occlude: p.get("occlude").and_then(|x| x.as_bool()).unwrap_or(true),
                         bias: p.get("bias").and_then(|x| x.as_f64()).unwrap_or(0.02) as f32,
                         throw: p.get("throw").and_then(|x| x.as_f64()).unwrap_or(0.0) as f32,
+                        follow: p.get("follow").and_then(|x| x.as_str()).filter(|x| !x.is_empty()).map(str::to_string),
+                        live: Default::default(),
                     }),
                 }).collect(),
                 mesh: c.get("mesh").and_then(|s| s.as_array()).into_iter().flatten().map(|x| x.as_i64().unwrap_or(-1) as i32).collect(),
@@ -4675,8 +4695,9 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
         v.extend_from_slice(m); v.extend_from_slice(&normal_matrix(m)); v.extend_from_slice(&color); v.extend_from_slice(&flags);
         match proj {
             Some((p, has_depth)) => {
-                v.extend_from_slice(&p.view);
-                v.extend_from_slice(&[p.eye[0], p.eye[1], p.eye[2], p.soft]);
+                let (pv, pe) = p.cur();   // VP3-1: a followed camera's, this frame
+                v.extend_from_slice(&pv);
+                v.extend_from_slice(&[pe[0], pe[1], pe[2], p.soft]);
                 v.extend_from_slice(&[1.0, p.cull as u32 as f32, has_depth as u32 as f32, p.bias]);
             }
             None => v.extend_from_slice(&[0.0; 24]),
@@ -4849,6 +4870,10 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
     let mut led_logged = usize::MAX;
     let mut last_led_log = std::time::Instant::now() - Duration::from_secs(2);
     let mut scene: Option<Arc<Scene>> = None;
+    // VP3-1: bumped when a projection that follows a tracked camera moves (a change-key part), and the (model, camera)
+    // bindings already logged — one line per binding, not one per scene version.
+    let mut follow_gen = 0u64;
+    let mut follow_logged: std::collections::HashSet<(String, String)> = Default::default();
 
     // A surface's live picture as a texture, re-uploaded only when its generation moves. Shared by the
     // flat screens and the venue meshes that wear content, so one surface is one upload.
@@ -4942,6 +4967,23 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                 depth_dirty = true;   // anything moved, anything re-projected
                 scene = Some(sc.clone());
             }
+        }
+        // VP3-1 — PROJECTIONS THAT FOLLOW A TRACKED CAMERA: sampled ONCE here, before anything reads them (the change
+        // key, the depth maps, the objects' uniforms, the projector lights all go through `Proj::cur`), so one frame
+        // projects from one pose. A move redraws the view and its projector depth maps; a still camera costs a compare.
+        if let Some(sc) = &scene {
+            let mut moved = false;
+            for m in &sc.models {
+                for p in m.content.iter().flat_map(|c| c.src.iter()).filter_map(|s| s.proj.as_ref()) {
+                    if !p.follow() { continue; }
+                    moved = true;
+                    let id = p.follow.clone().unwrap_or_default();
+                    if follow_logged.insert((m.id.clone(), id.clone())) {
+                        eprintln!("artlux-engine: 3D view: projection follows tracked camera {id} (model {})", m.id);
+                    }
+                }
+            }
+            if moved { follow_gen = follow_gen.wrapping_add(1); depth_dirty = true; }
         }
         // G3-4: the scans' budget and memory (Rendering ▸ Scans; the env variables override them, for the tests). Either
         // changed: every scan's GPU state is made again (its sort's capacity and its pool are sized when it is made).
@@ -5126,7 +5168,7 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
             [cam.target[0], cam.target[1], cam.target[2], cam.yaw, cam.pitch, cam.dist, cam.fov].map(f32::to_bits).hash(&mut hc);
             for f in &flats { [f.target[0], f.target[1], f.target[2], f.zoom].map(f32::to_bits).hash(&mut hc); f.framed.hash(&mut hc); }
             active.hash(&mut hc);
-            [hs((size.width, size.height)), hs(sc.as_ref().map(|s| s.0)), hs(colors.as_ref().map(|c| c.0)),
+            [hs((size.width, size.height)), hs((sc.as_ref().map(|s| s.0), follow_gen)), hs(colors.as_ref().map(|c| c.0)),
                 hs((beams_gen, spin.then(|| started.elapsed().as_nanos()))), hc.finish(),
                 // Pictures, order-free (a cloned map need not iterate in the same order).
                 pics.iter().map(|(sid, (g, _))| hs((sid, g))).fold(0u64, |a, x| a ^ x),
@@ -5617,8 +5659,17 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                 match want {
                     None => { depths.remove(&m.id); }
                     Some(p) => {
-                        let key = format!("{:?}", p.view);
-                        if depths.get(&m.id).map(|x| x.key.as_str()) != Some(key.as_str()) {
+                        let (pv, pe) = p.cur();
+                        let key = format!("{:?}", pv);
+                        // VP3-1: a map that exists only changed projector — a tracked camera moves it every frame — so its
+                        // camera is rewritten in place (no new 1024² targets per frame, no re-bound prims) and redrawn.
+                        if let Some(x) = depths.get_mut(&m.id).filter(|x| x.key != key) {
+                            let mut cv = mul(&GL_TO_WGPU, &pv).to_vec();
+                            cv.extend_from_slice(&[pe[0], pe[1], pe[2], 1.0, 0.0, 0.0, 0.0, 0.0]);
+                            gpu.queue.write_buffer(&x._cam, 0, &bytes(&cv));
+                            x.key = key;
+                            depth_dirty = true;
+                        } else if !depths.contains_key(&m.id) {
                             let ext = wgpu::Extent3d { width: DEPTH_SIZE, height: DEPTH_SIZE, depth_or_array_layers: 1 };
                             let color = d.create_texture(&wgpu::TextureDescriptor { label: Some("projector depth"), size: ext, mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2,
                                 format: wgpu::TextureFormat::R32Float, usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_SRC, view_formats: &[] });
@@ -5626,8 +5677,8 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                                 format: DEPTH, usage: wgpu::TextureUsages::RENDER_ATTACHMENT, view_formats: &[] });
                             let view = color.create_view(&Default::default());
                             let cam = d.create_buffer(&wgpu::BufferDescriptor { label: Some("projector cam"), size: 96, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
-                            let mut cv = mul(&GL_TO_WGPU, &p.view).to_vec();
-                            cv.extend_from_slice(&[p.eye[0], p.eye[1], p.eye[2], 1.0, 0.0, 0.0, 0.0, 0.0]);
+                            let mut cv = mul(&GL_TO_WGPU, &pv).to_vec();
+                            cv.extend_from_slice(&[pe[0], pe[1], pe[2], 1.0, 0.0, 0.0, 0.0, 0.0]);
                             gpu.queue.write_buffer(&cam, 0, &bytes(&cv));
                             let cam_bind = d.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: &cam_layout, entries: &[wgpu::BindGroupEntry { binding: 0, resource: cam.as_entire_binding() }] });
                             let bind = mk_depth_bind(&view);
@@ -5843,11 +5894,12 @@ pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stati
                     for s in &c.src {
                         let (Some(p), Some(sid)) = (&s.proj, &s.surface) else { continue };
                         if !plane_tex.contains_key(sid) || !depths.contains_key(&m.id) { continue; }
-                        let key = format!("{:?}{sid}", p.view);
+                        let (pv, pe) = p.cur();
+                        let key = format!("{:?}{sid}", pv);
                         if pls.len() >= PROJ_MAX || pls.iter().any(|x| x.0 == key) { continue; }
                         let mut u = [0f32; 24];
-                        u[..16].copy_from_slice(&p.view);
-                        u[16..20].copy_from_slice(&[p.eye[0], p.eye[1], p.eye[2], p.soft]);
+                        u[..16].copy_from_slice(&pv);
+                        u[16..20].copy_from_slice(&[pe[0], pe[1], pe[2], p.soft]);
                         u[20..24].copy_from_slice(&[p.throw, p.bias, 0.0, 0.0]);
                         pls.push((key, m.id.clone(), sid.clone(), u));
                     }

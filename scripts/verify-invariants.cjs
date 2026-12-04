@@ -12444,6 +12444,31 @@ check(
   },
 );
 
+// ── VP3-1: a `vp:` projection source is a tracked camera, never a surface id ──────────────────────────
+check(
+  'a `vp:<cameraId>` uvProjFrom is never looked up as a projector surface, and the engine follows it',
+  'SceneModel.uvProjFrom holds EITHER a calibrated ProjectorOutput\'s surfaceId OR `vp:<cameraId>` (a tracked camera, ' +
+  'VP3-1). A reader that treats every value as a surface id silently drops the camera projection (calibration ' +
+  'resolver: "no solve" → stale bake) or remaps it through the wrong namespace (projectImport). And the engine ' +
+  'paths must carry `follow` with a pose-INDEPENDENT view: the editor\'s live copy in the scene3d JSON would rebuild ' +
+  'and resend the whole scene at tracker rate.',
+  () => {
+    const problems = [];
+    const cal = read('plugins/calibration/src/projectedScene.ts');
+    if (!/startsWith\('vp:'\)/.test(cal)) problems.push('calibration projectedScene.ts no longer skips `vp:` sources');
+    const imp = read('src/renderer/services/projectImport.ts');
+    if (!/isVpSource\(m\.uvProjFrom\)[\s\S]{0,600}else if \(m\.uvProjFrom\)/.test(imp)) problems.push('projectImport no longer checks isVpSource before mapping uvProjFrom as a surface id');
+    const ev = read('src/renderer/components/Simulator3D/engineView.tsx');
+    const ep = braceBody(ev, 'export function engineProj(');
+    if (!ep || !/vpEngineProj\(/.test(ep) || !/follow:/.test(ep)) problems.push('engineView.engineProj no longer sends `follow` from vpEngineProj (the pose-independent view)');
+    if (/proj:\s*usesProjectedUv\(/.test(ev)) problems.push('engineView builds proj inline again instead of through engineProj');
+    if (!/proj:\s*engineProj\(m\)/.test(read('src/renderer/engine/venueLink.ts'))) problems.push('venueLink.planeSrc no longer builds proj through engineProj');
+    const vpp = read('src/renderer/services/vpProjection.ts');
+    if (!/export function vpEngineProj[\s\S]{0,300}vpViewProj\(c\)/.test(vpp)) problems.push('vpEngineProj no longer builds its view WITHOUT a pose');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
 // ── AI farm (VP6-2): dispatch is preparation, never the show path ────────────────────────────────
 check(
   'the AI farm stays out of the engine and the renderer, and never dispatches during a show',

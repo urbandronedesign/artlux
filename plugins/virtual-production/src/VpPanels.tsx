@@ -213,6 +213,10 @@ export const VpCameraInspector = memo(function VpCameraInspector(_props: PanelPr
         <NumberField label="Horizontal FOV °" value={cam.fovDeg} step={0.5} min={1} max={170} onChange={(n) => patch({ fovDeg: n })} />
         <NumberField label="Sensor width (mm)" value={cam.sensor.widthMm} step={0.1} min={1} onChange={(n) => patch({ sensor: { ...cam.sensor, widthMm: n } })} />
         <NumberField label="Sensor height (mm)" value={cam.sensor.heightMm} step={0.1} min={1} onChange={(n) => patch({ sensor: { ...cam.sensor, heightMm: n } })} />
+        <div className="text-micro text-fg-3">
+          {/* VP3-1: where this camera's view is projected (a venue model's mapping set to this camera). */}
+          Projected onto: {vpStore.followers(cam.id).length ? vpStore.followers(cam.id).join(', ') : 'nothing yet — project a screen model from this camera'}
+        </div>
       </section>
 
       <section className="space-y-3">

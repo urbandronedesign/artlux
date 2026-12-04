@@ -3,6 +3,8 @@ import { Fixture, Surface, SurfaceContent, SourceType, AppSettings, FixtureGroup
 import { defaultScene3D, defaultProjectorOutput, defaultCornerPin, defaultSoftEdge, WINDOWED_DISPLAY, modelBindings } from '../../shared/protocol';
 import type { ProjectorCalibration, VpProjectData } from '../../shared/protocol';
 import { loadCalibrationAuthoring, loadedCalibrationAuthoring, calibSession, resolveProjectedScene } from '@artlux/plugin-calibration/playback';
+import { vpStore } from '@artlux/plugin-virtual-production/renderer';
+import { resolveVpProjectedScene } from './services/vpProjection';
 import type { AppInfo, UpdateEvent, Scene3D, SceneModel, ProjectorOutput, OutputSpan, DisplayInfo, SoftEdge, SrcRect } from '../../shared/protocol';
 import { spanTiles, tileName } from './services/outputSpan';
 import type { ProjectorToMain, MainToProjector } from './projector/bridge';
@@ -4890,7 +4892,10 @@ const App: React.FC = () => {
               // calibration, so a mesh projected from another output could never be resolved inside
               // it. Never written back into the document — the projector's pose is the source of
               // truth, and a baked copy would silently disagree after a re-solve.
-              port.postMessage({ t: 'scene', scene3D: resolveProjectedScene(scene3D, projectorOutputs) });
+              // VP3-1: a mesh projected from a TRACKED CAMERA is resolved here too, from the camera's pose at this
+              // push (services/vpProjection.ts). Tracking is the engine's, and an engine-owned output follows the
+              // tracker itself; this window path only needs a sane picture, not a live one.
+              port.postMessage({ t: 'scene', scene3D: resolveVpProjectedScene(resolveProjectedScene(scene3D, projectorOutputs), docStore.getSlice('vp'), vpStore.pose) });
               // `meshLook: 'shaded'` explicitly: the window keeps the last look it was given, and a
               // calibration wizard leaves it on 'edges' (its Points underlay / Verify look). Without
               // this, Apply & finish handed the show an output still drawing the wireframe instead of

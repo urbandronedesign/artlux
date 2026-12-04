@@ -12,7 +12,9 @@ import { rigMetrics, mountShift } from '../../services/profileRig';
 import { isLight } from '../../services/fixtureKind';
 import { modelScaleXYZ, type SceneModel, type EngineGizmoGesture, type Scene3DBackdrop } from '../../../../shared/protocol';
 import { findScreens } from './modelScreens';
-import { usesProjectedUv, usesProjectedOcclusion, DEFAULT_BIAS_M } from './projectedMapping';
+import { usesProjectedUv, DEFAULT_BIAS_M } from './projectedMapping';
+import { vpEngineProj } from '../../services/vpProjection';
+import { docStore } from '../../state/docStore';
 
 // E4a — THE ENGINE'S 3D VIEW, editor half (engine half: engine/artlux-engine/src/view3d.rs; plans/
 // native-engine.md E4, plans/3d-workbench.md Phase 4).
@@ -58,7 +60,9 @@ interface EngineSrc {
   layer?: string;
   /** `throw` (D5d): clip w of the model's bounds centre — how far along the projector's axis its target sits; the
    *  engine's projector LIGHT lands at the picture's own brightness there. */
-  proj?: { view: number[]; eye: number[]; soft: number; cull: boolean; occlude: boolean; bias: number; throw?: number };
+  proj?: { view: number[]; eye: number[]; soft: number; cull: boolean; occlude: boolean; bias: number; throw?: number;
+    /** VP3-1: the tracked camera this projection follows (the engine re-aims it per frame from its tracker). */
+    follow?: string };
 }
 
 /**
@@ -78,6 +82,28 @@ function projThrow(root: THREE.Object3D, vp: number[]): number {
   return Math.max(0, vp[3] * c.x + vp[7] * c.y + vp[11] * c.z + vp[15]);
 }
 
+/**
+ * A model's projection as the engine takes it, or undefined. VP3-1: a model projected from a TRACKED CAMERA
+ * (`uvProjFrom = 'vp:<id>'`) carries `follow: <id>` — the engine re-aims it from its own tracker every frame — and a
+ * POSE-INDEPENDENT view (the camera at its stage origin, services/vpProjection.ts), never the editor's live copy: a
+ * moving camera must not change this JSON, or the whole scene3d message would be rebuilt and re-sent at tracker rate.
+ * Shared with venueLink (the calibrated-output doc), so both paths say the same thing.
+ */
+export function engineProj(model: SceneModel, throwOf?: (view: number[]) => number, r: (v: number) => number = (v) => v):
+  EngineSrc['proj'] {
+  const vp = vpEngineProj(model, docStore.getSlice('vp'));
+  const base = vp ? { view: vp.view, eye: vp.eye } : usesProjectedUv(model) ? { view: model.uvProjView!, eye: model.uvProjEye ?? [0, 0, 0] } : null;
+  if (!base) return undefined;
+  return {
+    view: base.view.map(r), eye: base.eye.map(r),
+    soft: model.uvProjSoft ?? 0, cull: !!model.uvProjCull,
+    // Occlusion asks usesProjectedOcclusion, which needs a matrix; a followed model has one by construction.
+    occlude: !model.uvProjOccludeOff, bias: model.uvProjBias ?? DEFAULT_BIAS_M,
+    ...(throwOf ? { throw: r(throwOf(base.view)) } : {}),
+    ...(vp ? { follow: vp.follow } : {}),
+  };
+}
+
 export function engineContent(root: THREE.Object3D, model: SceneModel, exact = false): { src: EngineSrc[]; mesh: number[] } | null {
   const src: EngineSrc[] = [];
   const r = exact ? (v: number) => v : r4;
@@ -87,12 +113,7 @@ export function engineContent(root: THREE.Object3D, model: SceneModel, exact = f
     src.push({
       surface: model.layerId ? null : model.surfaceId!,
       ...(model.layerId ? { layer: model.layerId } : {}),
-      proj: usesProjectedUv(model) ? {
-        view: model.uvProjView!.map(r), eye: (model.uvProjEye ?? [0, 0, 0]).map(r),
-        soft: model.uvProjSoft ?? 0, cull: !!model.uvProjCull,
-        occlude: usesProjectedOcclusion(model), bias: model.uvProjBias ?? DEFAULT_BIAS_M,
-        throw: r(projThrow(root, model.uvProjView!)),
-      } : undefined,
+      proj: engineProj(model, (v) => r(projThrow(root, v)), r),
     });
   }
   const screenSrc = new Map<string, number>();

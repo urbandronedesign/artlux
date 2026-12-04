@@ -23,6 +23,8 @@ import { isLight } from '../../services/fixtureKind';
 // editor only; in a panel window both are the editor's, over the live channel.
 import { captureViewProj } from '../../services/viewerView';
 import { DEFAULT_BIAS_M } from '../../services/projectedDefaults';
+import { isVpSource, vpSourceOf, VP_SOURCE_PREFIX } from '../../services/vpSource'; // three-free: this panel may detach
+import { useDocSlice } from '../../state/docStore';
 import { useModelScreens, useFocusedScreen, focusScreen } from '../../services/modelScreenNames';
 
 // The 3D venue workbench, as panels — Objects and Fixtures in the browser column, the selected
@@ -410,8 +412,12 @@ export const ModelTransformPanel: React.FC = () => {
   const projectors = (projectorOutputs ?? [])
     .filter((o) => o.calibration?.poseRms != null)
     .map((o) => ({ surfaceId: o.surfaceId, name: surfaces.find((s) => s.id === o.surfaceId)?.name ?? o.surfaceId }));
+  // VP3-1: the project's tracked cameras (ProjectData.vp — a core type, read from the doc store; the VP plugin owns
+  // only their behaviour). Any camera can project: with no pose yet it projects from its stage origin.
+  const vpCameras = useDocSlice('vp').cameras;
   if (!m) return null;
   const [sx, sy, sz] = modelScaleXYZ(m);
+  const followId = isVpSource(m.uvProjFrom) ? m.uvProjFrom.slice(VP_SOURCE_PREFIX.length) : null;
   return (
     <>
       <div className="text-micro font-bold uppercase tracking-wider text-fg-3 truncate">{m.name}</div>
@@ -473,10 +479,14 @@ export const ModelTransformPanel: React.FC = () => {
           <span className="text-fg-2 shrink-0">UVs</span>
           <Tooltip id="scene3d.model-uvs">
             <select
-              value={m.uvProjFrom ? `p:${m.uvProjFrom}` : m.uvMode === 'projected' ? 'projected' : 'authored'}
+              value={followId !== null ? `c:${followId}` : m.uvProjFrom ? `p:${m.uvProjFrom}` : m.uvMode === 'projected' ? 'projected' : 'authored'}
               onChange={(e) => {
                 const v = e.target.value;
-                if (v.startsWith('p:')) {
+                if (v.startsWith('c:')) {
+                  // VP3-1: LIVE from a TRACKED CAMERA — stored as `vp:<cameraId>` (never a surface id). The editor
+                  // re-aims it from the camera's last pose; the native engine follows the tracker every frame.
+                  a.updateModel(m.id, { uvMode: 'projected', uvProjFrom: vpSourceOf(v.slice(2)) });
+                } else if (v.startsWith('p:')) {
                   // LIVE from a real projector: store only the SOURCE. The matrix is derived on every
                   // publish (resolveProjectedScene), so re-solving that projector or moving the mesh
                   // re-projects instead of leaving a stale bake behind.
@@ -502,6 +512,13 @@ export const ModelTransformPanel: React.FC = () => {
               {projectors.length > 0 && (
                 <optgroup label="Projected from a projector">
                   {projectors.map((p) => <option key={p.surfaceId} value={`p:${p.surfaceId}`}>{p.name}</option>)}
+                </optgroup>
+              )}
+              {(vpCameras.length > 0 || followId !== null) && (
+                <optgroup label="Tracked camera">
+                  {vpCameras.map((c) => <option key={c.id} value={`c:${c.id}`}>{c.name}</option>)}
+                  {/* A camera deleted since: say so rather than show a select pointing at nothing. */}
+                  {followId !== null && !vpCameras.some((c) => c.id === followId) && <option value={`c:${followId}`}>(missing camera)</option>}
                 </optgroup>
               )}
             </select>

@@ -19,8 +19,18 @@
 //!   {"type":"vp","cameras":[{"id":"cam1","port":40000,"cameraId":null|n,"axes":"mars"|"freed-zup"|"unreal"|"custom",
 //!     "custom":{"pos":["x","z","-y"],"rot":[1,1,1]}, "delayMs":0,"predictMs":0,
 //!     "filter":{"kind":"none"|"one-euro","minCutoff":1.0,"beta":0.0},
-//!     "nodal":{"t":[x,y,z],"r":[x,y,z,w]}, "stage":{"t":[x,y,z],"r":[x,y,z,w],"scale":1}}]}
+//!     "nodal":{"t":[x,y,z],"r":[x,y,z,w]}, "stage":{"t":[x,y,z],"r":[x,y,z,w],"scale":1},
+//!     "fovDeg":50,"aspect":1.7778,"near":0.05,"far":250}]}
 //!   Translations are in METRES (the scene's unit), quaternions xyzw, nodal in the TRACKER's frame (ArtLux axes).
+//!   VP3-1 lens: `fovDeg` is the HORIZONTAL field of view (a cinema lens is specified by its sensor WIDTH — three's
+//!   `fov` is vertical, `view_proj_gl` converts), `aspect` the sensor's width / height. Absent (a VP1 host): 50° and
+//!   16:9, near 0.05, far 250 — three's defaults for a projector frustum, so the depth precision matches the browser's.
+//!
+//! THE RENDER'S SIDE (VP3-1): a projected source whose `proj` carries `"follow":"<camera id>"` (view3d.rs, calib3d.rs)
+//! has its view-projection and eye REPLACED every frame by `view_proj_gl` — the tracked camera projects the picture.
+//! They reach the tracker through `global()` (installed once by serve.rs): the 3D view's windows thread and every
+//! projector presenter are their own threads, and a process-wide handle is the plumbing they already share with
+//! nothing else to thread through.
 //!
 //! THE REPORT (engine → main, 30 Hz, nothing while no camera is configured):
 //!   {"type":"vpPose","cams":[{"id":"cam1","ok":true,"ageMs":3.2,"hz":50.0,"bad":0,"pos":[x,y,z],"quat":[x,y,z,w],
@@ -36,7 +46,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::io::Write;
 use std::net::UdpSocket;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 // ───────────────────────────────────────── FreeD D1 (scripts/lib/freed.cjs, exactly) ─────────────────────────────────
@@ -227,7 +237,87 @@ pub struct CamCfg {
     pub filter: Option<(f64, f64)>,
     pub nodal: Xf,
     pub stage: Xf,
+    /// VP3-1: the lens as the host knows it — HORIZONTAL fov (degrees), sensor width / height, clip planes (metres).
+    pub lens: Lens,
 }
+
+/// The camera's lens for the render: symmetric for now. VP2 (lens.rs) adds the principal point and the zoom/focus
+/// encoder curves — `view_proj_gl` is the one place that will read them.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Lens { pub fov_deg: f64, pub aspect: f64, pub near: f64, pub far: f64 }
+impl Default for Lens { fn default() -> Self { Lens { fov_deg: 50., aspect: 16. / 9., near: 0.05, far: 250. } } }
+impl Lens {
+    fn parse(v: &serde_json::Value) -> Lens {
+        let d = Lens::default();
+        // Every field guarded on its own: a nonsense value (0°, a negative aspect, far ≤ near) falls back rather than
+        // building a matrix full of infinities that would blank the projection.
+        let pos = |k: &str, def: f64| v[k].as_f64().filter(|x| x.is_finite() && *x > 0.).unwrap_or(def);
+        let fov_deg = v["fovDeg"].as_f64().filter(|x| x.is_finite() && *x > 0.1 && *x < 179.).unwrap_or(d.fov_deg);
+        let near = pos("near", d.near);
+        let far = pos("far", d.far);
+        Lens { fov_deg, aspect: pos("aspect", d.aspect), near, far: if far > near { far } else { d.far.max(near * 2.) } }
+    }
+
+    /// three.js PerspectiveCamera.updateProjectionMatrix + Matrix4.makePerspective (GL clip, z in [−w, w]), column-major
+    /// as Matrix4.toArray — zoom 1, no film offset, no view offset. THREE'S fov is VERTICAL: fovY from our horizontal.
+    /// TODO(VP2): the off-axis principal point (lens.rs `Lens::off_axis`) shifts left/right/top/bottom here, exactly as
+    /// three's filmOffset / setViewOffset do — the matrix's [8] and [9] stop being 0; nothing else changes.
+    pub fn projection_gl(&self) -> [f64; 16] {
+        let fov_y = 2. * ((self.fov_deg.to_radians() * 0.5).tan() / self.aspect).atan();
+        let (n, f) = (self.near, self.far);
+        let top = n * (fov_y * 0.5).tan();
+        let height = 2. * top;
+        let width = self.aspect * height;
+        let left = -0.5 * width;
+        let (l, r, t, b) = (left, left + width, top, top - height);
+        let mut m = [0f64; 16];
+        m[0] = 2. * n / (r - l);
+        m[5] = 2. * n / (t - b);
+        m[8] = (r + l) / (r - l);
+        m[9] = (t + b) / (t - b);
+        m[10] = -(f + n) / (f - n);
+        m[11] = -1.;
+        m[14] = -2. * f * n / (f - n);
+        m
+    }
+}
+
+/// Column-major 4×4 product a × b (three's multiplyMatrices).
+fn mul4(a: &[f64; 16], b: &[f64; 16]) -> [f64; 16] {
+    let mut o = [0f64; 16];
+    for c in 0..4 { for r in 0..4 { o[c * 4 + r] = (0..4).map(|k| a[k * 4 + r] * b[c * 4 + k]).sum(); } }
+    o
+}
+
+/// The inverse of a camera's world matrix (three's matrixWorldInverse) from its position and rotation: Rᵀ and −Rᵀp.
+/// Rigid, scale 1 — a camera has no scale, so the closed form is exact where a general inverse would add rounding.
+fn view_matrix(pos: [f64; 3], q: Quat) -> [f64; 16] {
+    let (x, y, z, w) = (q[0], q[1], q[2], q[3]);
+    // three's Matrix4.compose rotation part (column-major R).
+    let r = [
+        1. - 2. * (y * y + z * z), 2. * (x * y + w * z), 2. * (x * z - w * y),
+        2. * (x * y - w * z), 1. - 2. * (x * x + z * z), 2. * (y * z + w * x),
+        2. * (x * z + w * y), 2. * (y * z - w * x), 1. - 2. * (x * x + y * y),
+    ];
+    // R[col c][row k] = r[c*3+k]; Rᵀ[col c][row k] = R[col k][row c] = r[k*3+c].
+    let mut m = [0f64; 16];
+    for c in 0..3 { for k in 0..3 { m[c * 4 + k] = r[k * 3 + c]; } }
+    for k in 0..3 { m[12 + k] = -(0..3).map(|c| r[k * 3 + c] * pos[c]).sum::<f64>(); }
+    m[15] = 1.;
+    m
+}
+
+/// projection × view (three's `camera.projectionMatrix × camera.matrixWorldInverse`, what the host's captureViewProj
+/// sends as `proj.view`) for a pose and a lens — f64 throughout, as three computes it, rounded to f32 once at the end.
+pub fn view_proj_of(pose: &Pose, lens: &Lens) -> ([f32; 16], [f32; 3]) {
+    let vp = mul4(&lens.projection_gl(), &view_matrix(pose.pos, pose.quat));
+    (vp.map(|x| x as f32), pose.pos.map(|x| x as f32))
+}
+
+static GLOBAL: OnceLock<Arc<Tracker>> = OnceLock::new();
+/// serve.rs installs the process's tracker once; the render's threads read it through `global()`.
+pub fn install(t: Arc<Tracker>) { let _ = GLOBAL.set(t); }
+pub fn global() -> Option<&'static Arc<Tracker>> { GLOBAL.get() }
 
 impl CamCfg {
     pub fn parse(v: &serde_json::Value) -> Result<CamCfg, String> {
@@ -244,6 +334,7 @@ impl CamCfg {
             filter,
             nodal: Xf { s: 1., ..Xf::parse(&v["nodal"]) },
             stage: Xf::parse(&v["stage"]),
+            lens: Lens::parse(v),
             id,
             port,
         })
@@ -460,6 +551,16 @@ impl Tracker {
         st.cams.iter().find(|c| c.cfg.id == id)?.pose(now)
     }
 
+    /// VP3-1: camera `id`'s view-projection (GL clip, column-major — `proj.view`'s convention) and eye, sampled NOW.
+    /// None until its first packet (the caller keeps the host's matrix); after that always Some — a stream that stops
+    /// freezes at its last pose (`Cam::sample` clamps the extrapolation), it never snaps the projection away.
+    pub fn view_proj_gl(&self, id: &str) -> Option<([f32; 16], [f32; 3])> {
+        let now = self.now();
+        let st = self.state.lock().unwrap();
+        let c = st.cams.iter().find(|c| c.cfg.id == id)?;
+        Some(view_proj_of(&c.pose(now)?, &c.cfg.lens))
+    }
+
     /// One `vpPose` line, or None when no camera is configured.
     pub fn report(&self) -> Option<String> {
         let now = self.now();
@@ -585,7 +686,7 @@ mod tests {
     }
 
     fn cfg() -> CamCfg {
-        CamCfg { id: "c".into(), port: 1, camera_id: None, axes: Axes::FreedZup, delay_ms: 0., predict_ms: 0., filter: None, nodal: Xf::default(), stage: Xf::default() }
+        CamCfg { id: "c".into(), port: 1, camera_id: None, axes: Axes::FreedZup, delay_ms: 0., predict_ms: 0., filter: None, nodal: Xf::default(), stage: Xf::default(), lens: Lens::default() }
     }
 
     #[test]
@@ -620,6 +721,33 @@ mod tests {
         assert!(close(cam.pose(0.02).unwrap().pos, [0.050, 0., 0.], 1e-12));
         cam.cfg.predict_ms = 500.;
         assert!(close(cam.pose(0.02).unwrap().pos, [0.120, 0., 0.], 1e-12));
+    }
+
+    /// VP3-1: `view_proj_of` IS three's `projectionMatrix × matrixWorldInverse` for a PerspectiveCamera whose fov is the
+    /// vertical one our horizontal implies. Reference numbers from three itself (node_modules/three):
+    ///   node -e "const T=require('three'); fovY=2*atan(tan(fovX/2)/aspect); c=new T.PerspectiveCamera(fovY°,aspect,n,f);
+    ///   c.position.set(..); c.quaternion.set(..).normalize(); c.updateMatrixWorld(true);
+    ///   new T.Matrix4().multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse).toArray()"
+    #[test]
+    fn view_proj_matches_three() {
+        let pose = |pos: [f64; 3], quat: Quat| Pose { pos, quat, zoom: 0, focus: 0, user: 0, age_ms: 0. };
+        let cases: [(Lens, Pose, [f64; 16]); 2] = [
+            (Lens::default(), pose([0.; 3], QI),
+                [2.144506921, 0., 0., 0., 0., 3.812456748, 0., 0., 0., 0., -1.00040008, -1., 0., 0., -0.100020004, 0.]),
+            (Lens { fov_deg: 70., aspect: 1.5, near: 0.1, far: 100. },
+                pose([1.5, 2.2, -3.1], [0.10468478451804274, 0.3140543535541282, -0.05234239225902137, 0.9421630606623845]),
+                [1.138605671, 0.3521460839, -0.5819847245, -0.5808219178, -0.04695281118, 2.083530996, 0.230597721, 0.2301369863,
+                 -0.8608015383, 0.3521460839, -0.7823851249, -0.7808219178, -4.273097091, -4.020334457, -2.259931987, -2.055616438]),
+        ];
+        for (i, (lens, p, want)) in cases.iter().enumerate() {
+            let (vp, eye) = view_proj_of(p, lens);
+            for k in 0..16 { assert!((vp[k] as f64 - want[k]).abs() < 1e-5, "case {i} [{k}]: {} != {}", vp[k], want[k]); }
+            assert_eq!(eye, p.pos.map(|x| x as f32));
+        }
+        // An old (VP1) message: the defaults; a nonsense one: the defaults too, never a matrix of infinities.
+        assert_eq!(Lens::parse(&serde_json::json!({})), Lens::default());
+        assert_eq!(Lens::parse(&serde_json::json!({"fovDeg":0,"aspect":-1,"near":1,"far":0.5})).fov_deg, 50.);
+        assert!(Lens::parse(&serde_json::json!({"near":1,"far":0.5})).far > 1.);
     }
 
     #[test]

@@ -754,6 +754,8 @@ fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'static>, 
     let prof_label = format!("output '{}'", spec.id);
     let mut plain_warp: Option<projector::Warp> = None;
     let mut calib_drawn: Option<u64> = None;   // O2-3: the calibrated venue's change key, as last drawn
+    // VP3-1: each tracked camera's last matrix, for a venue source that follows one (calib3d View::followed).
+    let mut follow_last: HashMap<String, ([f32; 16], [f32; 3])> = HashMap::new();
     let mut pub_seen = 0u64;                     // O2-7: the last publish this presenter woke for
     // O2-6: the hold and the NDI capture read the raster back only when something was DRAWN since they last did.
     let (mut hold_dirty, mut ndi_dirty) = (true, true);
@@ -852,10 +854,15 @@ fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'static>, 
             // display's rate whatever moved — a still on a 4K venue at 60 a second, 8× MSAA each time. A file still
             // loading keeps it drawing every pass until it lands (the load itself is not a key).
             let r = calib_r.get_or_insert_with(|| crate::calib3d::Renderer::new(&gpu, &spec.id));
+            // VP3-1: a source that follows a tracked camera projects from its pose of THIS pass, and a move is a change
+            // (its hash joins the key). A still camera hashes the same: no redraw. The presenter wakes at least every
+            // WAKE_AT_LEAST (16 ms) without a publish, so a camera moving over a still picture is seen within a frame.
+            let followed = view.followed(&mut follow_last, &spec.id);
+            let view: &crate::calib3d::View = followed.as_ref().map_or(&**view, |f| &f.0);
             let ck = {
                 use std::hash::{Hash, Hasher};
                 let mut h = std::collections::hash_map::DefaultHasher::new();
-                (*cver, ov, size.width, size.height).hash(&mut h);
+                (*cver, ov, size.width, size.height, followed.as_ref().map(|f| f.1)).hash(&mut h);
                 pics.iter().map(|(sid, (g, _))| { let mut e = std::collections::hash_map::DefaultHasher::new(); (sid, g).hash(&mut e); e.finish() }).fold(0u64, |a, x| a ^ x).hash(&mut h);
                 h.finish()
             };

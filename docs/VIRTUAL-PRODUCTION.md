@@ -74,6 +74,30 @@ on the top edge so a rolled camera reads as rolled. It follows the live pose in 
 Production. A camera that is not receiving is drawn dimmed — at its stage origin if it has never received. The
 selected camera is drawn in the accent colour.
 
+## Project the world from the tracked camera
+
+This is the **inner frustum** of in-camera VFX: a screen in the venue shows the picture exactly as the real camera
+needs to see it, so that through the lens the screen reads as a window onto the world behind it.
+
+1. Load the screen as a **venue model** in the 3D scene, and bind a **surface** to it — the surface plays the world
+   (a render, a video, an effect).
+2. Set the model's **UVs** to project from the tracked camera — the cameras are listed under **Tracked camera**,
+   beside the solved projectors.
+3. Move the camera. The picture on the screen moves *with the camera*: from the camera's position it always
+   looks undistorted and correctly placed, while from anywhere else it looks stretched. That is correct — the screen
+   is painted for one eye, the lens.
+
+The camera's inspector says which models it is **projected onto**. The footprint controls — soft edge, back-face cull,
+occlusion — work as they do for a projector. A camera that has not received a pose yet projects from its stage origin, looking
+straight ahead.
+
+**Two rates.** The real output, drawn by the native engine, follows the tracker every frame. The editor's own 3D
+preview re-aims a few times a second, so it lags behind a fast move — judge the timing on the output, never on the
+editor. Without the native engine there is no tracking, so the projection stays at the camera's stage origin.
+
+A projection from a tracked camera is not carried by **Import from project**: tracked cameras belong to the stage,
+not to the show, so pick the camera again in the receiving project.
+
 ## Testing without a Mars
 
 `scripts/vp-freed-send.cjs` sends FreeD from the command line: a synthetic camera walking a 2 m circle at 1.6 m
@@ -115,6 +139,16 @@ machine the Mars sends to (with ArtLux closed, since only one program can listen
   anywhere under `src/`, `plugins/` or `shared/` — the pose must never cross IPC on the show path.
 - The renderer keeps the live poses in `vpStore` (render-free). The 3D overlay (`VpCameraViz`, a scene-viz
   contribution) writes its transform in `useFrame`; panels re-render at most 4 Hz.
+- **Projected from a camera (VP3-1).** `SceneModel.uvProjFrom = 'vp:<cameraId>'` — the prefix is the type tag
+  (`src/renderer/services/vpSource.ts`), so it never collides with a projector output's surfaceId; the calibration
+  resolver and `projectImport` check it first (`verify:invariants`). `services/vpProjection.ts` turns it into a
+  matrix: a `THREE.PerspectiveCamera` (vertical FOV from the horizontal one and the sensor aspect, near 0.05, far 250)
+  at the pose, `projectionMatrix × matrixWorldInverse`. The editor (`Simulator3D`) and the projector windows
+  (`App`) resolve it from `vpStore`'s last pose; `Simulator3D` subscribes to `vpStore` only while some model
+  follows a camera. The engine paths (`engineView.engineProj`, shared by the editor's scene3d message and
+  `venueLink`'s calibrated-output doc) send `proj.follow = <cameraId>` and a **pose-independent** view (the stage
+  origin), so a moving camera never changes the scene3d JSON; the engine re-aims from its own tracker each frame
+  using the lens in the `vp` message (`fovDeg`, `aspect`, `near`, `far`).
 
 ## See also
 

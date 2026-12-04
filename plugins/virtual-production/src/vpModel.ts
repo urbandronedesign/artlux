@@ -89,7 +89,8 @@ export function removeCamera(vp: VpProjectData, id: string): VpProjectData {
 
 /**
  * THE ENGINE'S `vp` MESSAGE (the contract engine/…/trackin.rs reads): the whole set, every time it changes. Only
- * FreeD sources are sent in VP1 — OpenTrackIO is stored but the engine has no reader for it yet.
+ * FreeD sources are sent in VP1 — OpenTrackIO is stored but the engine has no reader for it yet. VP3-1 adds each camera's
+ * lens (fovDeg, aspect, near, far) for projected mapping from the camera.
  */
 export function engineMessage(vp: VpProjectData): string {
   const cameras = vp.cameras.filter((c) => c.source.kind === 'freed').map((c) => ({
@@ -103,6 +104,13 @@ export function engineMessage(vp: VpProjectData): string {
     filter: c.filter,
     nodal: c.nodal,
     stage: c.stage,
+    // VP3-1: the lens the engine projects a followed model through (`proj.follow`) — horizontal FOV, sensor aspect,
+    // and the clip range. Must match the renderer's placeholder (src/renderer/services/vpProjection.ts VP_NEAR/FAR),
+    // so the engine's view and the editor's agree the moment the tracker speaks.
+    fovDeg: c.fovDeg,
+    aspect: c.sensor.widthMm > 0 && c.sensor.heightMm > 0 ? c.sensor.widthMm / c.sensor.heightMm : 16 / 9,
+    near: 0.05,
+    far: 250,
   }));
   return JSON.stringify({ cameras });
 }

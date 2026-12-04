@@ -17,8 +17,14 @@
 //!                   which outputs the engine's own windows now show (main covers those app windows) — E6i step 2:
 //!                   PER OUTPUT; `kept` the ones the app keeps, `why` their reasons, `owns` = at least one shown
 //!   main → engine   {"type":"vp","cameras":[{"id","port","cameraId","axes","custom","delayMs","predictMs","filter",
-//!                   "nodal","stage"}…]}   VP1: the tracked cameras — replaces the whole set (trackin.rs has the contract).
-//!                   Handled on the STDIN thread, not the render thread: tracking must report with nothing rendering.
+//!                   "nodal","stage","fovDeg","aspect","near","far"}…]}   VP1: the tracked cameras — replaces the whole set
+//!                   (trackin.rs has the contract). Handled on the STDIN thread, not the render thread: tracking must
+//!                   report with nothing rendering. VP3-1: the lens — fovDeg HORIZONTAL (default 50), aspect = sensor
+//!                   w / h (16/9), near 0.05, far 250.
+//!                   VP3-1: a projected source's `proj` (scene3d model content → view3d.rs; a calibrated output's venue →
+//!                   calib3d.rs) may carry "follow":"<camera id>": the engine then REPLACES its view / eye every frame
+//!                   with that camera's (trackin.rs `view_proj_gl`), live or frozen at its last pose; the host's own
+//!                   view / eye stand until the first packet (and are what the browser path draws).
 //!   engine → main   {"type":"vpPose","cams":[{"id","ok","ageMs","hz","bad","pos","quat","zoom","focus","user","raw"}…]}
 //!                   VP1: 30 Hz while any camera is configured — the UI's throttled copy; the render reads the ring itself
 //! stdin closing (main gone, crashed or quit) also ends it: the engine never outlives the app.
@@ -85,6 +91,8 @@ pub fn run(policy: AdapterPolicy) -> ExitCode {
     let audio = std::thread::Builder::new().name("audio".into()).spawn(move || crate::audio::serve(arx)).expect("audio thread");
     // VP1: camera tracking (trackin.rs) — its own reader threads and 30 Hz report; the render thread only samples it.
     let tracker = std::sync::Arc::new(crate::trackin::Tracker::new());
+    // VP3-1: and process-wide — the 3D view's and the projector outputs' threads sample it for `proj.follow`.
+    crate::trackin::install(tracker.clone());
     let render = {
         let gpu = gpu.clone();
         let tracker = tracker.clone();

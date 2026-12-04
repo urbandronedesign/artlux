@@ -2,8 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { modelBindings, type Scene3D, type SceneModel, type ProjectorCalibration } from '../../../shared/protocol';
 import { recenterClone, applyModelTransform } from '../components/Simulator3D/venuePlacement';
-import { engineContent } from '../components/Simulator3D/engineView';
-import { usesProjectedUv, usesProjectedOcclusion, DEFAULT_BIAS_M } from '../components/Simulator3D/projectedMapping';
+import { engineContent, engineProj } from '../components/Simulator3D/engineView';
 import { cameraPose, glProjectionMatrix, PROJECTOR_NEAR, PROJECTOR_FAR, VENUE_LIGHTS } from '@artlux/plugin-calibration/playback';
 
 // E6f — RENDER-FROM-PROJECTOR, DESCRIBED FOR THE NATIVE ENGINE (engine half: engine/artlux-engine/src/calib3d.rs).
@@ -200,10 +199,8 @@ function venueLights(view: THREE.Matrix4) {
 function planeSrc(m: SceneModel) {
   return {
     surface: m.layerId ? venueLayerSurface(m.layerId) : m.surfaceId!,
-    proj: usesProjectedUv(m) ? {
-      view: m.uvProjView!, eye: m.uvProjEye ?? [0, 0, 0], soft: m.uvProjSoft ?? 0, cull: !!m.uvProjCull,
-      occlude: usesProjectedOcclusion(m), bias: m.uvProjBias ?? DEFAULT_BIAS_M,
-    } : undefined,
+    // engineProj: the same answer the editor's engine view gets — including VP3-1's `follow` for a tracked camera.
+    proj: engineProj(m),
   };
 }
 

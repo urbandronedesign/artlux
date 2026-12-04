@@ -944,6 +944,10 @@ export interface SceneModel {
   // behaviour. Absent = the frozen bake captured from the viewer camera, which stays glued to the mesh.
   // Resolution happens on the way OUT (see projectedMapping.resolveProjectedScene); the derived values
   // are never written back into the document, because the projector's pose is the source of truth.
+  // VP3-1: `'vp:<cameraId>'` (the prefix is the type tag — an output's surfaceId never starts with it) projects from a
+  // TRACKED CAMERA (ProjectData.vp) instead: the editor resolves it from the camera's last known pose, and the native
+  // engine follows the tracker itself every frame (`proj.follow`). See src/renderer/services/vpProjection.ts. Any
+  // code that treats this field as a surface id must check the prefix first (verify:invariants).
   uvProjFrom?: string;
   uvProjEye?: [number, number, number]; // projector position in world space — for the back-face test
   uvProjSoft?: number;                // edge falloff of the projected footprint, in NDC (0 = hard)

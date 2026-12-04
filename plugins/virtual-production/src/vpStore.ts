@@ -6,7 +6,7 @@
 // drop the operator's clicks — CLAUDE.md, the renderer repaints per frame).
 
 import type { RendererHostServices, PluginIpc } from '@artlux/sdk/renderer';
-import type { VpProjectData } from '../../../shared/protocol';
+import type { VpProjectData, Scene3D } from '../../../shared/protocol';
 import { EMPTY_VP, normalizeVp, engineMessage } from './vpModel';
 
 /** One camera as the engine reports it (its `vpPose` line). Positions in the 3D scene's units, Y-up. */
@@ -62,6 +62,27 @@ export const hasDocument = (): boolean => !!host?.vp;
 export const selectedId = (): string | null => selected;
 export function select(id: string | null): void { selected = id; bump(true); }
 
+// ── Models projected from a camera (VP3-1) ─────────────────────────────────────────────────────
+// `SceneModel.uvProjFrom = 'vp:<cameraId>'` — the tag is core's (src/renderer/services/vpSource.ts); repeated as a
+// literal here because a plugin does not import core services. The inspector's "Projected onto" line reads this.
+let followSig = '';
+const followMap = new Map<string, string[]>();
+function readFollowers(): boolean {
+  const models = (host?.scene3D.get() as Scene3D | undefined)?.models ?? [];
+  followMap.clear();
+  for (const m of models) {
+    if (m.uvMode !== 'projected' || !m.uvProjFrom?.startsWith('vp:')) continue;
+    const id = m.uvProjFrom.slice(3);
+    followMap.set(id, [...(followMap.get(id) ?? []), m.name || m.id]);
+  }
+  const sig = JSON.stringify([...followMap]);
+  if (sig === followSig) return false;
+  followSig = sig;
+  return true;
+}
+/** Names of the venue models projected from this camera. */
+export const followers = (cameraId: string): string[] => followMap.get(cameraId) ?? [];
+
 // ── Live poses ──────────────────────────────────────────────────────────────────────────────────
 export function pose(id: string): VpLivePose | undefined { return poses.get(id); }
 export function isStale(p: VpLivePose | undefined): boolean {
@@ -108,9 +129,12 @@ export function start(h: RendererHostServices, i: PluginIpc): void {
   };
   push();
   if (h.vp) unsubs.push(h.vp.subscribe(() => { push(); bump(true); }));
+  // Panels re-render only when the SET of following models changes, not on every scene edit (a gizmo drag).
+  readFollowers();
+  unsubs.push(h.scene3D.subscribe(() => { if (readFollowers()) bump(true); }));
   unsubs.push(i.on('vp:pose', (msg) => ingestPose(msg)));
   void pollStatus();
   const t = setInterval(() => { void pollStatus(); bump(); }, 2000);   // also re-reads staleness for the dots
   unsubs.push(() => clearInterval(t));
 }
-export function stop(): void { unsubs.forEach((u) => u()); unsubs = []; host = null; ipc = null; }
+export function stop(): void { unsubs.forEach((u) => u()); unsubs = []; host = null; ipc = null; followMap.clear(); followSig = ''; }
