@@ -161,6 +161,12 @@ The settings are grouped **Live** (the readout, and a link to VP Health) · **So
 under Placement: pick a tracked camera and the eye is put exactly where that camera stands now (refused, with a
 notice, while that camera is not receiving).
 
+**Set stage origin from tracker now** (a tracked camera's Placement) is the quick way to line the tracked space up with
+the venue. Stand the camera on the stage's origin mark, facing the screens, hold it still, and press it. The camera's
+spot becomes the scene's origin and its heading becomes straight ahead; its height, tilt and roll stay as the tracker
+reports them. It is refused, with a notice, while the camera is not receiving. **Restore the previous origin** appears
+underneath and puts the old values back, because camera settings are not undoable with Ctrl+Z.
+
 The cameras are saved with the project. A project with no tracked camera saves exactly as before, and an older
 ArtLux opens a project that has them and ignores them.
 
@@ -169,7 +175,38 @@ ArtLux opens a project that has them and ignores them.
 Each tracked camera is drawn as a small body with its **frustum** — the four edges of what the lens sees, with a tick
 on the top edge so a rolled camera reads as rolled. It follows the live pose in every context, not only Virtual
 Production. A camera that is not receiving is drawn dimmed — at its stage origin if it has never received. The
-selected camera is drawn in the accent colour.
+selected camera is drawn in the accent colour (so is its border on the screens, below — select a Stage to light its
+camera).
+
+**Where the picture lands on the screens.** On every screen projected from a camera, the 3D view draws the camera's
+**frustum border**, computed from the same lens and pose as the projection itself:
+
+- the **solid line** is what the lens frames — the shot;
+- the **shaded band** outside it is the overscan margin, the part of the picture that exists only to hide lag on a pan;
+- the **fainter line** at the band's outer edge is the edge of the projected picture;
+- with an edge feather, the **faintest line** inside is where the picture starts to fade out.
+
+It follows the camera as it moves. A screen the camera does not see has no border.
+
+A **stage eye** (a fixed camera) is drawn as a sphere with a long, faint frustum: it is a viewpoint for the picture
+outside the lens, not a camera.
+
+The **latency ghost** is a dashed copy of the camera as it was one **delay** ago (Timing ▸ Delay). It is drawn while
+**VP Health** is open, and only for a camera with a delay. The gap between the camera and its ghost is how far the
+camera travels in that time on a pan — the distance the overscan band has to cover.
+
+**Show in 3D**, at the bottom of the Virtual Production browser, switches each of these on or off: **Frustum border on
+screens**, **Stage eyes**, **Latency ghost**. They are settings of this computer, not of the show.
+
+**Place it by dragging.** While the Virtual Production workspace is open, the selected camera has a handle in the 3D
+view. Choose it under Placement ▸ **3D handle**: **Move**, **Turn**, or **Off**.
+
+- On a **stage eye** the handle moves and aims the eye itself.
+- On a **tracked camera** it sits on the **stage origin** — where the tracker's zero lands in the scene, marked with
+  three short axes. Moving it moves the whole tracked space. Turning is about the vertical only, because the tracker's
+  own floor calibration sets tilt and roll.
+
+The drag writes Stage offset / rotation as you go, so the picture on the screens follows the drag.
 
 ## Project the world from the tracked camera
 
@@ -427,6 +464,24 @@ machine the Mars sends to (with ArtLux closed, since only one program can listen
   import a plugin. No `recordHistory`: `vp` is not an undoable slice, and an undo step holding half a Stage would leave
   the two disagreeing. UI end to end: `npm run test:vp-stage-e2e` (three actions → the Camera View shows the world,
   ● Ready, the saved primitives, Delete ▸ Remove them too).
+- **3D overlays (UX4, [plans/vp-ux.md](../plans/vp-ux.md) §6)** — all in the scene-viz `VpCameraViz.tsx`, editor-side
+  (the engine's own 3D window draws none of them). The **frustum border** is not rasterised: in clip space `ndc.x = k`
+  is `x − k·w = 0`, a plane in world space, so `vpOverlay.ts` (pure) clips each screen triangle against the frustum at
+  three levels — picture `k = 1`, frame `1/(1+overscan)`, feather `1 − soft` — on the overscanned matrix
+  `vpProjection.vpViewProj` (the projection's own), and emits the side-tagged edges as segments plus the band (picture
+  minus frame, four convex pieces) as triangles. Points are lifted 0.4 % toward the camera's eye — the same ray, so the
+  same ndc, but in front of the screen for the depth test. `npm run test:vp-overlay` holds every point to its `|ndc|`
+  and checks lengths, area, tessellation, misses and the near plane; `npm run test:vp-overlay-e2e` checks in the real
+  3D view that the edge line sits on the projected red picture's edge (median 0.5 px), follows a 4° pan, and the rest
+  below. Buffers are fixed-capacity and rewritten in place with a draw range (a geometry swap per pose freezes the
+  WebGPU view) — `verify:invariants` holds that and the shared matrix. The band is 6 % opaque because blending is in
+  linear light (14 % read as a solid pink frame and hid the edge line). The **ghost** reads `vpStore.poseAgo` (a 2 s
+  ring of reported poses) at `delayMs` before the newest; it shows while the Health panel is **mounted**
+  (`healthMounted`), and the **handle** while the VP browser is (`workspaceMounted`) — mount counts, because a plugin
+  cannot ask the host which context is active. **Set stage origin from tracker now** is `vpPlace.stageFromPose`: it
+  inverts the engine's `world = stage ∘ tracker ∘ nodal` (trackin.rs `place`) for the lens in the tracker's frame, then
+  takes a yaw-only stage putting it at x = z = 0 at the same height, heading −Z (unit-tested in `test:vp-overlay`; the
+  e2e test checks the picture returns to its pre-pan pixel). Overlay switches are `localStorage['artlux.vp.overlays']`.
 - **The virtual world (VP3-2).** `SceneModel.vpWorld` marks a model; `SurfaceContent.type = 'VP_CAMERA'` +
   `vpCameraId` is the surface (the plugin's `vpCameraSource.tsx`: a placeholder card as the browser drawable,
   `nativeSource` → `none`, `unsupported` with no camera). `venueLink.ts` builds every model through one

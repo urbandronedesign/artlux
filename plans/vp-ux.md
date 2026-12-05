@@ -19,6 +19,32 @@ tree, inspector, status bar and F1 help ([docs/WORKSPACE.md](../docs/WORKSPACE.m
 
 ---
 
+**UX4 built (2026-12-05).** The §6 overlays, with these decisions taken while building it:
+- **The frustum border is exact geometry, not a shader.** `ndc = k` is a world-space plane, so the border is where the
+  frustum's side planes cut each screen triangle (`vpOverlay.ts`, pure), from the projection's own matrix
+  (`vpProjection.vpViewProj`). Plain line segments + a band mesh: one implementation for both renderers, and checkable
+  to the pixel. Three lines: **frame** (solid, what the lens frames), **picture edge** (fainter, overscan included),
+  **feather start** (faintest); the overscan **band** tinted between frame and edge. Accent when its camera (or its
+  Stage) is selected.
+- **The ghost trails the drawn camera by `delayMs`** (the engine already reports the delayed pose, so the ghost shows the
+  distance travelled in one delay — what overscan must cover). Shown while the Health panel is mounted; Health is the VP
+  workspace's default dock tab, so in practice it shows in VP whenever a delay is set.
+- **"Set stage origin from tracker now" takes the heading only** (yaw), puts the lens at x = z = 0 at its current height;
+  tilt and roll stay the tracker's floor calibration. Not undoable, so **Restore the previous origin** is offered.
+- **The handle:** a stage eye moves / turns as itself; a tracked camera's handle is its **stage origin** (turn = about the
+  vertical only). Shown only while the VP browser is mounted (a plugin cannot ask which context is active). Nodal offsets
+  stay typed — they are millimetres.
+- **Overlay switches** ("Show in 3D", bottom of the VP browser) are a per-machine view preference, not in the show file;
+  the 3D view's own View menu has no plugin seam, so they live with VP.
+- **Not done:** clicking screens in 3D to add them to a Stage (the list stays); **world bounds** (needs §9's generated
+  worlds to carry a viewing area); overlays in the engine's own 3D window (editor view only).
+- **Gate:** `test:vp-overlay` (geometry: every border point at its `|ndc|`, lengths, band area, tessellation, misses, near
+  plane; the origin maths through the engine's placement formula) and `test:vp-overlay-e2e` — in the real 3D view the
+  picture-edge line sits on the projected red picture's edge (**median 0.5 px, p90 1 px**), the frame line inside it,
+  both follow a 4° pan; Set origin brings the picture back to its pre-pan pixel and Restore undoes it exactly; the handle
+  drag moves the origin without orbiting the view; the ghost appears with Health. Found on the way: the band at 14 %
+  opacity read as a solid frame (blending is in linear light) — 6 %.
+
 **UX3 built (2026-12-05).** As §3 says, with these decisions taken while building it:
 - **What the plugin does on its own:** only **creates** — a managed surface or stage eye that is missing (a scene stored
   before the Stage removes it on recall) is put back, under the same id. Every **change** waits for the operator:

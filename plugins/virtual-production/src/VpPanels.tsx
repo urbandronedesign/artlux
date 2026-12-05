@@ -5,11 +5,11 @@
 // drop the operator's pick mid-interaction (CLAUDE.md). Colour is status only (DESIGN-SYSTEM.md): the dot is
 // ok / warn / neutral; nothing gets a per-camera hue.
 
-import React, { memo, useSyncExternalStore } from 'react';
+import React, { memo, useEffect, useSyncExternalStore } from 'react';
 import { Plus, Trash2, Video } from 'lucide-react';
 import type { PanelProps } from '@artlux/sdk/renderer';
 import type { TrackedCamera, VpAxes } from '../../../shared/protocol';
-import { Button, IconButton, Field, NumberField, Select, ListRow } from '@/components/ui'; // host UI primitives (presentational)
+import { Button, IconButton, Field, NumberField, Select, ListRow, Segmented, Toggle } from '@/components/ui'; // host UI primitives (presentational)
 import { useToast } from '@/components/ui/feedback';   // refusals are toasts, never a silent no-op
 import { help as helpTip } from '@/services/helpBus';  // F1 / hover help (help/entries/vp.ts)
 import * as vpStore from './vpStore';
@@ -17,6 +17,7 @@ import { MeasureDelay } from './vpDelay';
 import { VpLtcSection } from './VpLtc';
 import { VpStageOutline, VpStageInspector } from './VpStages';
 import { managedBy } from './vpStage';
+import { stageFromPose } from './vpPlace';
 import { addCamera, patchCamera, removeCamera, quatFromPanTiltRoll, panTiltRollFromQuat, isFixed, portOf, DEFAULT_FREED_PORT } from './vpModel';
 
 function useVp(): number { return useSyncExternalStore(vpStore.subscribe, vpStore.getRev); }
@@ -58,6 +59,8 @@ function EngineNotice(): React.ReactElement | null {
 // ── Browser: the camera list ────────────────────────────────────────────────────────────────────
 export const VpCameraList = memo(function VpCameraList(_props: PanelProps) {
   useVp();
+  // UX4: "the VP workspace is open" = this browser is mounted — the 3D placement handle shows only then.
+  useEffect(() => vpStore.workspaceMounted(), []);
   const vp = vpStore.doc();
   const sel = vpStore.selectedId();
   if (!vpStore.hasDocument()) return <div className="p-2 text-mini text-fg-2">No project document in this window.</div>;
@@ -103,9 +106,26 @@ export const VpCameraList = memo(function VpCameraList(_props: PanelProps) {
       </section>
       {/* VP4 §5.3: the LTC timecode input (VpLtc.tsx). */}
       <VpLtcSection />
+      <ShowIn3D />
     </div>
   );
 });
+
+/** UX4 §6: which VP overlays the 3D view draws — a view preference of this machine, not the show's. */
+function ShowIn3D(): React.ReactElement {
+  const o = vpStore.overlays();
+  return (
+    <section className="space-y-1 pt-2 border-t border-line-1" {...helpTip('vp.overlays')}>
+      <div className="text-mini uppercase text-fg-2">Show in 3D</div>
+      <Toggle label="Frustum border on screens" checked={o.border} onChange={(v) => vpStore.setOverlays({ border: v })}
+        title="Where each camera's picture lands on its screens: the lens's frame, the overscan band, the picture's edge" />
+      <Toggle label="Stage eyes" checked={o.eyes} onChange={(v) => vpStore.setOverlays({ eyes: v })}
+        title="The fixed viewpoints the outside picture is drawn from" />
+      <Toggle label="Latency ghost (with Health open)" checked={o.ghost} onChange={(v) => vpStore.setOverlays({ ghost: v })}
+        title="The camera as it was one delay ago — the gap is what overscan has to cover" />
+    </section>
+  );
+}
 
 // ── Inspector: the selected camera ──────────────────────────────────────────────────────────────
 const AXES: { v: VpAxes; label: string }[] = [
@@ -202,6 +222,34 @@ function FreedIdSelect({ value, onChange }: { value: number | undefined; onChang
         {ids.map((n) => <option key={n} value={String(n)}>{n}</option>)}
       </Select>
     </Field>
+  );
+}
+
+/**
+ * UX4 §6: "Set stage origin from tracker now" — Mars's Recenter, in ArtLux terms (vpPlace.stageFromPose): the camera's
+ * spot becomes the scene's origin (x = z = 0, same height) and its heading straight ahead. Refused on a stale pose (live
+ * truth). The vp document is not in undo, so the previous origin is offered back until the camera changes.
+ */
+function SetOriginFromTracker({ cam }: { cam: TrackedCamera }): React.ReactElement {
+  const toast = useToast();
+  const [prev, setPrev] = React.useState<{ id: string; stage: TrackedCamera['stage'] } | null>(null);
+  const set = (): void => {
+    const p = vpStore.pose(cam.id);
+    if (!p || vpStore.isStale(p)) { toast.warn(`${cam.name} is not receiving tracking`, 'The live position is what becomes the origin — start the tracker, then try again.'); return; }
+    setPrev({ id: cam.id, stage: cam.stage });
+    vpStore.setDoc(patchCamera(vpStore.doc(), cam.id, { stage: stageFromPose(cam, p.pos, p.quat) }));
+    toast.success('Stage origin set', `${cam.name} is now at the scene's origin, looking straight ahead (−Z).`);
+  };
+  return (
+    <div className="space-y-1">
+      <Button size="sm" onClick={set} {...helpTip('vp.set-origin')}>Set stage origin from tracker now</Button>
+      <div className="text-micro text-fg-3">Stand the camera on the stage's origin mark, facing the screens, hold it still, then press.</div>
+      {prev?.id === cam.id && (
+        <button type="button" className="text-micro text-accent hover:underline" onClick={() => { vpStore.setDoc(patchCamera(vpStore.doc(), cam.id, { stage: prev.stage })); setPrev(null); }}>
+          Restore the previous origin
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -318,6 +366,16 @@ const CameraInspector = memo(function CameraInspector() {
       <section className="space-y-3">
         <SectionHead>Placement</SectionHead>
         {fixed && <PlaceAtCamera cam={cam} />}
+        {!fixed && <SetOriginFromTracker cam={cam} />}
+        {/* UX4 §6: the handle in the 3D view — on a stage eye itself, on a tracked camera's stage origin. */}
+        <Field label="3D handle">
+          <div {...helpTip('vp.handle')}><Segmented<vpStore.VpGizmo> value={vpStore.gizmoMode()} onChange={(m) => vpStore.setGizmoMode(m)}
+            options={[
+              { value: 'move', label: 'Move', title: fixed ? 'Drag the eye in the 3D view' : 'Drag the stage origin in the 3D view — the whole tracked space moves with it' },
+              { value: 'rotate', label: 'Turn', title: fixed ? 'Aim the eye in the 3D view' : 'Turn the tracked space about the vertical' },
+              { value: 'off', label: 'Off', title: 'No handle in the 3D view' },
+            ]} /></div>
+        </Field>
         <div className="text-micro text-fg-3">{fixed ? 'Stage origin → scene places and aims this eye.' : 'Stage origin → scene: where the tracker’s origin sits in the 3D scene.'}</div>
         <Vec3Field label="Stage offset" value={cam.stage.t} step={0.01} onChange={(t) => patch({ stage: { ...cam.stage, t } })} />
         <RotField label="Stage rotation" value={cam.stage.r} onChange={(r) => patch({ stage: { ...cam.stage, r } })} />

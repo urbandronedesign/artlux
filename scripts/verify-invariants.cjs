@@ -12728,6 +12728,34 @@ check(
   },
 );
 
+// ── VP-UX UX4: the frustum border is the projection's own edge, drawn in place ───────────────────────
+check(
+  'the VP frustum border uses the projection\'s own matrix and rewrites fixed buffers in place',
+  'UX4 (plans/vp-ux.md §6): the border answers "where on the wall is the camera looking?", so it must come from THE ' +
+  'matrix the projection itself uses (vpProjection.vpViewProj — overscan, aspect, clip range) and from the pure plane ' +
+  'clipper test:vp-overlay holds to |ndc| = 1; a second copy of the lens maths would drift from the picture the first ' +
+  'time overscan or the clip range changed, and the line would lie. It moves at tracker rate, so its geometry is built ' +
+  'ONCE and rewritten in place with a draw range: replacing a drawn object\'s geometry per pose compiles a pipeline per ' +
+  'frame and freezes the WebGPU view (PolyLine.tsx, TrackingViz.tsx).',
+  () => {
+    const bad = [];
+    const viz = read('plugins/virtual-production/src/VpCameraViz.tsx');
+    const sb = /const ScreenBorders[\s\S]*?\n};\n/.exec(viz)?.[0] ?? '';
+    if (!sb) return 'VpCameraViz.tsx has no ScreenBorders';
+    if (!/from '@\/services\/vpProjection'/.test(viz) || !/vpViewProj\(cam,/.test(sb)) bad.push('ScreenBorders does not take its matrix from vpProjection.vpViewProj');
+    if (!/addScreenOverlay\(/.test(sb)) bad.push('ScreenBorders does not use vpOverlay.addScreenOverlay');
+    const useFrame = /useFrame\(\(\) => \{[\s\S]*?\n {2}\}\);/.exec(sb)?.[0] ?? '';
+    if (/new THREE\.(?:BufferGeometry|LineSegments|Mesh|BufferAttribute)\b|<PolyLine\b/.test(useFrame)) bad.push('ScreenBorders builds geometry inside its frame loop (rewrite the fixed buffers instead)');
+    if (!/setDrawRange\(/.test(useFrame) || !/needsUpdate = true/.test(useFrame)) bad.push('ScreenBorders no longer updates its buffers in place (setDrawRange + needsUpdate)');
+    if (!/frustumCulled = false/.test(sb)) bad.push('ScreenBorders objects are frustum-culled on their first frame\'s bounds');
+    const ov = read('plugins/virtual-production/src/vpOverlay.ts');
+    for (const m of ov.matchAll(/^import\s+(?!type\b)[^;]*from\s+'([^']+)'/gm)) bad.push(`vpOverlay.ts imports a value from ${m[1]} — it must stay pure (test:vp-overlay runs it under node)`);
+    const pkg = raw('package.json');
+    if (!/"test:vp-overlay"/.test(pkg) || !/"test:vp-overlay-e2e"/.test(pkg)) bad.push('package.json lost test:vp-overlay / test:vp-overlay-e2e');
+    return bad.length ? bad.join('; ') : null;
+  },
+);
+
 const ok = (m) => console.log(`\x1b[32m✓\x1b[0m ${m}`);
 const bad = (m) => console.error(`\x1b[31m✗\x1b[0m ${m}`);
 

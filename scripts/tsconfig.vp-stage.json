@@ -16,5 +16,5 @@
     "outDir": "../.tmp-vpstage",
     "types": ["node"]
   },
-  "include": ["test-vp-stage.ts"]
+  "include": ["test-vp-stage.ts", "test-vp-overlay.ts"]
 }

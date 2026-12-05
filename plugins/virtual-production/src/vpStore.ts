@@ -156,6 +156,7 @@ function ingestPose(msg: unknown): void {
   }
   ingestTc((msg as { tc?: unknown }).tc);
   recordHistory(at);
+  recordGhost(at);
   bump();
 }
 
@@ -190,6 +191,66 @@ function recordHistory(at: number): void {
 }
 /** The camera's health ring (read-only to callers; undefined before its first report). */
 export const historyOf = (id: string): VpHistory | undefined => history.get(id);
+
+// ── UX4: the 3D overlays (plans/vp-ux.md §6) — view state, per machine, never in the document ──────
+// What the operator chose to see in the 3D view. A VIEW preference like the grid's, so it is not saved with the show
+// (two operators on one project see what each wants) and an absent / unreadable store means "all on".
+export interface VpOverlayPrefs { border: boolean; eyes: boolean; ghost: boolean }
+const OVERLAY_KEY = 'artlux.vp.overlays';
+let overlayPrefs: VpOverlayPrefs = (() => {
+  const d: VpOverlayPrefs = { border: true, eyes: true, ghost: true };
+  try { const v = JSON.parse(localStorage.getItem(OVERLAY_KEY) ?? 'null'); return v && typeof v === 'object' ? { ...d, ...v } : d; } catch { return d; }
+})();
+export const overlays = (): VpOverlayPrefs => overlayPrefs;
+export function setOverlays(p: Partial<VpOverlayPrefs>): void {
+  overlayPrefs = { ...overlayPrefs, ...p };
+  try { localStorage.setItem(OVERLAY_KEY, JSON.stringify(overlayPrefs)); } catch { /* private window: this session only */ }
+  bump(true);
+}
+// "Is the operator looking?" — counted by MOUNT, the way the panels themselves exist: the latency ghost shows while the
+// Health tab is open (§6: latency made visible while it is being judged), and the placement handle only while the VP
+// workspace is (a camera selected in VP must not grow handles in the Stage or Projection workspace).
+let healthOpen = 0, vpOpen = 0;
+const mountCounter = (inc: (d: number) => void) => (): (() => void) => { inc(1); bump(true); return () => { inc(-1); bump(true); }; };
+export const healthMounted = mountCounter((d) => { healthOpen += d; });
+export const workspaceMounted = mountCounter((d) => { vpOpen += d; });
+export const isHealthOpen = (): boolean => healthOpen > 0;
+export const isWorkspaceOpen = (): boolean => vpOpen > 0;
+/** The 3D placement handle on the selected camera (its stage origin; a stage eye's own pose). Ephemeral. */
+export type VpGizmo = 'off' | 'move' | 'rotate';
+let gizmo: VpGizmo = 'move';
+export const gizmoMode = (): VpGizmo => gizmo;
+export function setGizmoMode(m: VpGizmo): void { gizmo = m; bump(true); }
+
+// THE GHOST'S RING: every reported pose of the last 2 s per camera, so the 3D view can draw where the camera was
+// `delayMs` ago. Typed arrays written in place (same rule as the Health ring) — the overlay reads them per frame.
+const GHOST_N = 128;   // > 2 s × 30 Hz, with headroom; a delay is ≤ 500 ms
+interface GhostRing { t: Float64Array; pq: Float32Array; n: number; head: number }
+const ghostRings = new Map<string, GhostRing>();
+function recordGhost(at: number): void {
+  for (const p of poses.values()) {
+    if (p.at !== at || !p.ok) continue;
+    let g = ghostRings.get(p.id);
+    if (!g) { g = { t: new Float64Array(GHOST_N), pq: new Float32Array(GHOST_N * 7), n: 0, head: 0 }; ghostRings.set(p.id, g); }
+    g.t[g.head] = at; g.pq.set([...p.pos, ...p.quat], g.head * 7);
+    g.head = (g.head + 1) % GHOST_N; g.n = Math.min(GHOST_N, g.n + 1);
+  }
+}
+/**
+ * The pose camera `id` reported `ms` before its NEWEST report (the newest sample at or before that instant), or
+ * undefined when the ring does not reach that far back. Written into `out` (pos[3] + quat[4]) — no allocation per frame.
+ */
+export function poseAgo(id: string, ms: number, out: Float32Array): boolean {
+  const g = ghostRings.get(id);
+  if (!g || !g.n) return false;
+  const newest = (g.head - 1 + GHOST_N) % GHOST_N;
+  const want = g.t[newest] - ms;
+  for (let k = 0; k < g.n; k++) {
+    const i = (newest - k + GHOST_N) % GHOST_N;
+    if (g.t[i] <= want) { out.set(g.pq.subarray(i * 7, i * 7 + 7)); return true; }
+  }
+  return false;
+}
 
 // ── UX1: THE LIVE VP STATUS (status-bar chip + tracking-loss toasts) ────────────────────────────
 // LIVE-SHOW SAFETY (DESIGN-SYSTEM §6, plans/vp-ux.md §2.3): "tracking" means packets ARRIVING — this reads the engine's
@@ -485,4 +546,4 @@ export function start(h: RendererHostServices, i: PluginIpc): void {
   const ev = setInterval(evaluate, 250);
   unsubs.push(() => clearInterval(ev));
 }
-export function stop(): void { if (ensureTimer) { clearTimeout(ensureTimer); ensureTimer = null; } stageDrift.clear(); driftSig = ''; selectedStage = null; unsubs.forEach((u) => u()); unsubs = []; history.clear(); camTrack.clear(); status = { idle: true, level: 'off', text: '', detail: '' }; ltcLive = null; ltcDevs = null; lastLtcSent = ''; host = null; ipc = null; followMap.clear(); followSig = ''; viewerMap.clear(); worldList = []; worldSig = ''; }
+export function stop(): void { if (ensureTimer) { clearTimeout(ensureTimer); ensureTimer = null; } stageDrift.clear(); driftSig = ''; selectedStage = null; unsubs.forEach((u) => u()); unsubs = []; history.clear(); ghostRings.clear(); camTrack.clear(); status = { idle: true, level: 'off', text: '', detail: '' }; ltcLive = null; ltcDevs = null; lastLtcSent = ''; host = null; ipc = null; followMap.clear(); followSig = ''; viewerMap.clear(); worldList = []; worldSig = ''; }

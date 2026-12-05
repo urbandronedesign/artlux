@@ -135,4 +135,28 @@ export const vpHelp: HelpEntry[] = [
     group: 'Virtual production',
     keywords: ['vp', 'stage', 'modified', 're-apply', 'keep', 'drift'],
   },
+  {
+    id: 'vp.overlays',
+    title: 'Show in 3D',
+    short: 'What the 3D view draws for virtual production: the frustum border on the screens, the stage eyes, the latency ghost.',
+    body: 'The frustum border shows where each camera’s picture lands: the solid line is what the lens frames, the shaded band is the overscan margin, the fainter line is the picture’s edge, and the faintest one is where the edge feather starts. The latency ghost is the camera as it was one delay ago; it shows while VP Health is open. These are settings of this computer, not of the show.',
+    group: 'Virtual production',
+    keywords: ['vp', 'frustum', 'border', 'overscan', 'ghost', 'latency', 'stage eye', 'overlay'],
+  },
+  {
+    id: 'vp.handle',
+    title: '3D handle',
+    short: 'Drag the selected camera’s placement in the 3D view: a stage eye itself, or a tracked camera’s stage origin.',
+    body: 'On a tracked camera the handle sits on the stage origin, where the tracker’s zero lands in the scene. Moving it moves the whole tracked space. Turning it is about the vertical only, because the tracker’s own floor calibration sets tilt and roll. The handle shows while the Virtual Production workspace is open.',
+    group: 'Virtual production',
+    keywords: ['vp', 'gizmo', 'handle', 'move', 'rotate', 'stage origin', 'stage eye'],
+  },
+  {
+    id: 'vp.set-origin',
+    title: 'Set stage origin from tracker now',
+    short: 'The camera’s current spot becomes the scene’s origin, and its heading becomes straight ahead.',
+    body: 'Stand the camera on the stage’s origin mark, facing the screens, hold it still and press. Its height, tilt and roll stay as the tracker reports them. If the result is wrong, “Restore the previous origin” puts the old values back.',
+    group: 'Virtual production',
+    keywords: ['vp', 'origin', 'recenter', 'stage', 'tracker', 'zero'],
+  },
 ];

@@ -162,6 +162,8 @@ const CameraHealth = memo(function CameraHealth({ cam, register }: { cam: Tracke
 
 export const VpHealthPanel = memo(function VpHealthPanel(_props: PanelProps) {
   useVp();
+  // UX4 §6: the 3D view draws the latency ghost while this tab is open (where latency is being judged).
+  useEffect(() => vpStore.healthMounted(), []);
   const vp = vpStore.doc();
   const rootRef = useRef<HTMLDivElement>(null);
   const els = useRef(new Map<string, { cv: HTMLCanvasElement | null; words: HTMLSpanElement | null; glyph: HTMLSpanElement | null; delay: HTMLDivElement | null }>());
