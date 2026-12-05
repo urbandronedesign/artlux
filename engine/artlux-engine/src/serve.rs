@@ -253,7 +253,12 @@ pub fn run(policy: AdapterPolicy) -> ExitCode {
         if line.starts_with("{\"type\":") {
             match serde_json::from_str::<serde_json::Value>(&line) {
                 Ok(v) if v["type"] == "audio" => { let _ = atx.send(v); }
-                Ok(v) if v["type"] == "vp" => tracker.configure(&v),
+                Ok(v) if v["type"] == "vp" => {
+                    tracker.configure(&v);
+                    // VP-K K7-3: the SDI program outs ride with the cameras (sdiout.rs); their status is in the VP report.
+                    #[cfg(windows)]
+                    { crate::sdiout::configure(&v); if crate::sdiout::on() { tracker.ensure_reporting(); } }
+                }
                 // VP4 §5.3: the LTC input (ltc.rs) — its own capture thread; vpPose carries the timecode, so the report
                 // thread must run even with no camera configured.
                 Ok(v) if v["type"] == "ltc" => { crate::ltc::configure(&v); tracker.ensure_reporting(); }

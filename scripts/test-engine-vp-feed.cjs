@@ -22,7 +22,10 @@
 //      own AI is off and says why; test:vp-assist-e2e proves the in-engine one on a real person): a GREEN COSTUME (a square close to the screen's green) — keyed through to the blue
 //      background by the colour key alone; kept, in its own green, while a fresh person mask (`keyMask`, as the app's
 //      segmenter sends it) covers it; and keyed through again once the masks stop (older than 0.4 s: never trusted);
-// and the `plateDevices` answer (the DeckLinks it sees, whether ffmpeg is there).
+//   G. VP-K K7-3, an SDI PROGRAM OUT of the key (`sdiOuts` in the VP message) on a machine with NO card: the status line
+//      says why (state error, the DeckLink reason), the key goes on being keyed on the wire meanwhile, and taking the
+//      output away clears its line;
+// and the `plateDevices` answer (the DeckLinks it sees — `decklinkOut` too: those that can play out — and ffmpeg).
 // Touches no ArtLux process: it spawns its own engine and kills only that pid.
 
 const { spawn } = require('node:child_process');
@@ -234,10 +237,25 @@ const doc = (rev) => ({ rev, fixtures, controllers: [], defaults: { protocol: 'a
       ok(blue(rgb()), `F. the masks stop: after 0.4 s the key goes on without them — keyed through again [${rgb()}] after ${Date.now() - t5} ms`);
     }
 
+    // G — an SDI program out with no card.
+    {
+      const rgb = (a) => (dmx1 && dmx1.length >= a + 2 ? [dmx1[a - 1], dmx1[a], dmx1[a + 1]] : null);
+      const grey = (c) => !!c && Math.abs(c[0] - 128) < 14 && Math.abs(c[1] - 128) < 14 && Math.abs(c[2] - 128) < 14;
+      send({ type: 'vp', cameras: [], sdiOuts: [{ id: 'sdi-test', surface: 'sK', device: '', mode: 'auto', keyFill: false }] });
+      const sdiLine = async (pred, ms) => { const t = Date.now(); while (Date.now() - t < ms) { const l = lines.filter((x) => x.type === 'vpPose' && Array.isArray(x.sdiOuts)).slice(-1)[0]; const o = l && l.sdiOuts.find((x) => x.id === 'sdi-test'); if (pred(o, l)) return o; await sleep(100); } return undefined; };
+      const st = await sdiLine((o) => o && o.state === 'error', 8000);
+      ok(!!st && /DeckLink/.test(st.why || '') && st.surface === 'sK' && st.mode === '720p50', `G. an SDI out with no card: the status says why, in the mode Auto chose from the key's plate (under 1080 lines at 50 fps → 720p50) — ${JSON.stringify(st)}`);
+      await sleep(400);
+      ok(grey(rgb(1)), `G. and the key goes on, on the wire — [${rgb(1)}]`);
+      send({ type: 'vp', cameras: [] });
+      const gone = await sdiLine((o, l) => !!l && !o, 3000);
+      ok(gone === undefined && lines.filter((x) => x.type === 'vpPose' && Array.isArray(x.sdiOuts)).slice(-1)[0]?.sdiOuts.length === 0, 'G. the output taken away: its status line goes');
+    }
+
     // The device list.
     send({ type: 'plateDevices' });
     const pd = await waitFor((l) => l.type === 'plateDevices', 10000);
-    ok(!!pd && Array.isArray(pd.decklink) && typeof pd.ffmpeg === 'boolean', `plateDevices answers: ${pd?.decklink?.length ?? '?'} DeckLink(s)${pd?.decklinkWhy ? ` (${pd.decklinkWhy})` : ''}, ffmpeg ${pd?.ffmpeg}`);
+    ok(!!pd && Array.isArray(pd.decklink) && Array.isArray(pd.decklinkOut) && typeof pd.ffmpeg === 'boolean', `plateDevices answers: ${pd?.decklink?.length ?? '?'} DeckLink(s)${pd?.decklinkWhy ? ` (${pd.decklinkWhy})` : ''}, ffmpeg ${pd?.ffmpeg}`);
 
     // A surface removed: its input closes and leaves the status.
     send({ type: 'doc', doc: { ...doc(2), surfaces: doc(2).surfaces.slice(0, 1), fixtures: fixtures.slice(0, 1) } });

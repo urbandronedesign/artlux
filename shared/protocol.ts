@@ -1726,6 +1726,11 @@ export interface VpStage {
   world: { models: string[]; look: 'simple' | 'full' };
   /** VP-K K7-2: a green-screen Stage's takes record its key's plate + matte too (absent = yes; false = tracking only). */
   recordMedia?: boolean;
+  /** VP-K K7-3 — SDI PROGRAM OUT (absent = none): the Stage's picture played out on a DeckLink — a green screen's KEY
+   *  (its composite, or with `keyFill` its foreground + matte on two SDIs for a vision mixer), a wall's camera view.
+   *  `device` = a DeckLink persistent ID or name ('' / absent = the first that can play out); `mode` = a display mode
+   *  ('1080p50', …; absent = 'auto': the plate's own format). */
+  programOut?: { device?: string; mode?: string; keyFill?: boolean };
   /** UX6 — WORLD PRESETS (Shoot mode's world switcher): named sets of world models. Switching makes a preset's models
    *  `world.models`; every model of a preset is kept marked as the virtual world, and those of the other presets are
    *  hidden (`visible: false`), so a parked world never shows up in the physical venue. Absent = no presets. */

@@ -5,7 +5,7 @@
 
 import { nextNumberedName } from '@artlux/sdk';
 import type { TrackedCamera, VpProjectData } from '../../../shared/protocol';
-import { normalizeStage } from './vpStage';
+import { normalizeStage, sdiOuts } from './vpStage';
 
 export const EMPTY_VP: VpProjectData = { cameras: [], lenses: [] };
 
@@ -159,7 +159,9 @@ export function engineMessage(vp: VpProjectData, frozen?: ReadonlyMap<string, { 
     // VP3-3: the inner frustum widened by this fraction on both tangents (vpProjection.vpViewProj applies the same).
     overscan: c.overscan ?? 0,
   }));
-  return JSON.stringify({ cameras });
+  // VP-K K7-3: the SDI program outs ride with the cameras (engine sdiout.rs).
+  const outs = sdiOuts(vp.stages ?? []);
+  return JSON.stringify({ cameras, ...(outs.length ? { sdiOuts: outs } : {}) });
 }
 
 // The rotation conversions live in vpPlace.ts (pure — the take export in main and the tests use them too).

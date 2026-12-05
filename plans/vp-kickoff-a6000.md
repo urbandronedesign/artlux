@@ -49,7 +49,7 @@ has seen a real Mars:**
 - **SDI out** (VP5). The DeckLink INPUT (K1) is built but untested on a card: §5.1 step 0 is its first run;
 - framelock (no Sync card);
 - the **setup assistant** (UX5, which waits for Monday's facts);
-- SDI program out (K7-3) and a motion-aware filter.
+- a motion-aware filter. SDI program out (K7-3) is built but has never driven a card — B13 is its first run.
 
 **The green-screen keyer — built 2026-12-05, tested only on downloaded stock clips** ([vp-keyer.md](vp-keyer.md)):
 
@@ -65,6 +65,7 @@ has seen a real Mars:**
 | **Finishing**: light wrap; the actor's shadow kept over the world (needs a learned screen) | K6 | cargo `light_wrap_and_shadow…` |
 | **Green-screen Stage**: Kind = Green screen makes the feed + key; Shoot mode / tablet / OSC key controls; the take records the key | K7-1 | `test:vp-stage` §9, `test-vp-shoot-e2e` §9 |
 | **Plate + matte with a take** (H.264 references + a frame index, by the engine) | K7-2 | `cargo test vprec`, `test-vp-shoot-e2e` §9 |
+| **SDI program out** (the key, or key & fill, on a DeckLink's SDI) — **not run on a card yet** | K7-3 | `cargo test sdiout`, `test:engine-vp-feed` §G, `test:vp-stage` §10 |
 
 **Monday is the keyer's first real footage.** The thresholds most likely to need retuning are the hue gates (tuned on
 a *recoloured* shirt) — §6.1 says how to check them.
@@ -284,6 +285,7 @@ Recorded plate reads the originals directly).
 | B10 | **Finishing** (needs B1's learned screen, a world behind): an actor standing on the green floor with a hard light making a shadow; **Shadow** 100 %, then **Light wrap** 30 % in front of a bright world | the shadow lies on the world where it lies on the floor, the same depth; a stand / cable makes none; the actor's outline takes the world's colour without a glow line (owner's eye) — record the values the owner likes |
 | B11 | **The green-screen Stage, as the DP will run it**: a Stage with Kind = **Green screen** (its screens = the green models, its world), the made feed's Input = the DeckLink; then **Shoot mode**: Composite ↔ Matte from the panel and from the tablet, AI on / off, Off the screen = World; record a take | the composite on the monitor follows the panel and the tablet within a frame or two (owner's eye); the take's row in Takes and its file header carry the key's settings |
 | B12 | **Plate + matte at the real rate**: B11's take, 60 s at 1080p50, the Full look on | the Takes row says "+ plate & matte (≈ 3000 frames)" with **0 dropped** (record the number if not); open the two MP4s in a player — the plate is the camera, the matte white where the actor is; the index's `tc` matches the camera's timecode |
+| B13 | **SDI program out — the card's first run** (needs the DeckLink's SDI OUT to a monitor, and the reference in): B11's Stage, **Program out (SDI)** on, Format Auto; then Key & fill on into a mixer (or two monitors) if the card has a keyer | the status line reads the card, the format the camera runs (e.g. 1080p50), frames rising, **reference locked**; the monitor shows the composite, smooth on a pan (owner's eye — judder → the scheduled-playback path, plan K7-3); key & fill: the foreground on one SDI, white-on-black matte on the other. A crash when it opens → the IDL vs the installed Desktop Video SDK (as K1, §5.1) |
 
 **C. On the recorded plates, afterwards (numbers for the plan).**
 

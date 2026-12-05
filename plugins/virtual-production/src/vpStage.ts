@@ -30,6 +30,18 @@ export const VP_CAMERA_TYPE = 'VP_CAMERA';
 /** VP-K K7: a green-screen Stage's managed pieces — the camera's picture and its key (the plugin's own content types). */
 export const VP_SDI_TYPE = 'VP_SDI';
 export const VP_KEY_TYPE = 'VP_KEY';
+/** VP-K K7-3: the SDI program outs the Stages ask for, as the engine reads them (the VP message's `sdiOuts`): a green
+ *  screen plays its KEY surface (composite, or key & fill), a wall its camera view. A Stage whose surface is not made
+ *  yet asks for nothing. */
+export function sdiOuts(stages: readonly VpStage[]): { id: string; surface: string; device: string; mode: string; keyFill: boolean }[] {
+  return stages.filter((s) => s.programOut).flatMap((s) => {
+    const surface = isGreen(s) ? s.managed.keySurface : s.managed.innerSurface;
+    return surface ? [{ id: `sdi-${s.id}`, surface, device: s.programOut!.device ?? '', mode: s.programOut!.mode ?? 'auto', keyFill: isGreen(s) && s.programOut!.keyFill === true }] : [];
+  });
+}
+/** The display modes an SDI program out offers (sdiout.rs MODES — the same names). */
+export const SDI_MODES = ['1080p23.98', '1080p24', '1080p25', '1080p29.97', '1080p30', '1080p50', '1080p59.94', '1080p60', '1080i50', '1080i59.94', '720p50', '720p59.94', '720p60', '2160p25', '2160p50'] as const;
+
 /** A green-screen Stage? (absent kind = a wall: every Stage made before K7.) */
 export const isGreen = (s: VpStage): boolean => s.kind === 'greenscreen';
 /** The key fields a green-screen Stage OWNS on its Key (everything else there — strength, AI, finishing… — is the
@@ -128,6 +140,9 @@ export function normalizeStage(s: Partial<VpStage>, i: number): VpStage {
     name: String(s.name ?? `Stage ${i + 1}`),
     ...(s.kind === 'greenscreen' ? { kind: 'greenscreen' as const } : {}),
     ...(s.recordMedia === false ? { recordMedia: false } : {}),
+    ...(s.programOut && typeof s.programOut === 'object' ? { programOut: {
+      ...(str(s.programOut.device) ? { device: str(s.programOut.device) } : {}), ...(str(s.programOut.mode) ? { mode: str(s.programOut.mode) } : {}),
+      ...(s.programOut.keyFill === true ? { keyFill: true } : {}) } } : {}),
     camera: typeof s.camera === 'string' ? s.camera : '',
     screens: ids(s.screens),
     world: { models: ids(s.world?.models), look: s.world?.look === 'full' ? 'full' : 'simple' },

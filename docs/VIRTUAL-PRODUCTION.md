@@ -357,6 +357,15 @@ screen* and *Off the screen*. Nothing is projected onto a green screen. Set the 
 finishing) on the Key surface as below; the Stage never changes those. Switching the Kind back to **LED / projection**
 removes the feed and the key (it asks first).
 
+**Program out (SDI).** In the Stage's **Program out (SDI)** section, switch on **Play the key out on SDI** (on an LED /
+projection Stage: the camera view) to send the picture to a monitor or a vision mixer through a Blackmagic DeckLink's
+SDI output. Pick the **Card** (or leave the first one that can play out) and the **Format** — **Auto** follows the
+camera's own format, which is what a genlocked studio wants. **Key & fill** (green-screen Stages, on a card with an
+external keyer) sends the keyed foreground on one SDI and its matte on the next, for a mixer that keys over its own
+picture; off, the finished composite goes out. The line under it says what the card is doing — frames sent, whether
+it is locked to the studio reference — or why it cannot (no card, a format the card refuses, no keyer); the show goes
+on without it, and the card is tried again every few seconds.
+
 **By hand:** add a surface, set its content to **Key**, then pick:
 
 - **Plate** — the camera's picture: a **Camera feed** surface (listed first).
@@ -766,6 +775,18 @@ machine the Mars sends to (with ArtLux closed, since only one program can listen
   camera, a Virtual camera standing in for the camera picture: frames, coverage, the Screen view's light, save, Forget,
   read back after a restart) and `npm run test:vp-learn-e2e` (in the app: the screens and the file built by the app,
   saved beside the project). `verify:invariants` pins the per-pixel distance, the plate lens and no `clear_texture`.
+- **SDI program out (VP-K K7-3).** `VpStage.programOut` → `vpStage.sdiOuts` → the VP message's `sdiOuts` (main forwards
+  it whole) → engine `sdiout.rs configure`. Per output: a thread opens the card (`sdi.rs play`: `IDeckLinkOutput`
+  EnableVideoOutput in the mode's FourCC, two BGRA frames used in turn, `IDeckLinkKeyer` Enable(external) for key &
+  fill, `DisplayVideoFrameSync`) and sets `ready`; only then does the render thread (`runtime.rs`, after the keys) PACK
+  each new picture — scaled to the mode, in BGRA byte order, opaque, or the key's premultiplied matte texture with its α
+  for key & fill — and start a read-back into a ring of 3, never waited for (a full ring drops and counts). `auto` =
+  `mode_for(plate w, h, fps)`, the nearest progressive mode. Status (`sdiOuts` in vpPose): opening / ok (frames,
+  dropped, reference lock) / error + why; a failed card is retried every 5 s. The interfaces are hand-declared from the
+  SDK 12.0 IDL like K1's input (`verify:invariants` pins their IIDs and method order). Proven WITHOUT a card: `cargo
+  test sdiout` (the mode table's FourCCs; the pack pass read back — scaling, BGRA order, opaque vs α), `test:engine-vp-
+  feed` §G (no driver: the status says why, the key goes on), `test:vp-stage` §10, `test-vp-shoot-e2e` §9 (the
+  inspector's status line). On a card: runbook B13.
 - **Plate + matte with a take (VP-K K7-2).** `vprec.rs`: armed by `vptake.rs start` when the message carries
   `record.surface` (the host sends the green-screen Stage's key unless `VpStage.recordMedia === false`; main's
   `engineHost.vpTake` passes it through), finished by `stop` (the summary is the answer's `plate`, mapped by

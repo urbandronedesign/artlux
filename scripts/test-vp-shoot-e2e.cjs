@@ -25,7 +25,7 @@
 //      over the camera view, the Stage's camera + screens); in Shoot mode the panel has the Key group; OSC
 //      /artlux/vp/key/view matte · /ai 1 · /offscreen world and the tablet's Key group (AI off) write the Key's
 //      settings; a take recorded now carries the key's settings in its header and in the project, and (K7-2) the key's
-//      plate + matte as two MP4s + a frame index beside it.
+//      plate + matte as two MP4s + a frame index beside it; and (K7-3) Program out on with no card: the inspector says why.
 //
 //   node scripts/test-vp-shoot-e2e.cjs
 // Scratch profile; kills only the app it started. Needs `npx electron-vite build` and the engine built.
@@ -410,6 +410,14 @@ function project() {
         'K7-2: the take recorded the plate + matte — two MP4s and a frame index beside it, stored relative', JSON.stringify(md));
       check(!!md && md.dropped <= Math.max(1, md.frames * 0.05) && lines.every((l, i) => l.n === i && typeof l.tc === 'string'), 'every frame numbered with the plate’s timecode, (almost) none dropped', lines.length ? `${lines[0].tc} … ${lines[lines.length - 1].tc}, dropped ${md && md.dropped}` : 'no index');
       await page.keyboard.press('Escape');
+      // K7-3 — PROGRAM OUT (SDI), the whole loop with no card: the Stage asks for it, the engine tries, and the Stage's
+      // inspector says why it cannot (the DeckLink driver is not on this machine).
+      await sleep(400);
+      const st9 = await page.evaluate(() => window.__vpStages.doc().vp.stages[0]);
+      await page.evaluate((s) => { window.__vpStages.saveStage({ ...s, programOut: {} }); window.__vpStages.selectStage(s.id); }, st9);
+      let po = '';
+      for (let i = 0; i < 60 && !/DeckLink/.test(po); i++) { po = await page.evaluate(() => document.querySelector('[data-vp-program-out-status]')?.textContent || ''); if (!/DeckLink/.test(po)) await sleep(150); }
+      check(/DeckLink/.test(po) && await page.evaluate(() => !!document.querySelector('[data-vp-program-out]')), 'K7-3: Program out on — the engine tries the card and the Stage’s inspector says why it cannot', po);
     }
     pose = { pan: 0, tilt: 0 };
     sse.destroy();

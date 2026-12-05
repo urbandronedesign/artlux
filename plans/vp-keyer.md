@@ -325,6 +325,20 @@ message from fixed fields and dropped `record` — fixed.
 **Not yet:** a 10-bit / ProRes plate (Media Foundation has no ProRes encoder — the camera's own recording covers it);
 the A6000's 1080p50 rate with the Full look running (Monday: runbook B12); audio.
 
+## K7-3 (SDI program out) status (2026-12-05)
+
+**Built, NOT tested on a card** (this PC has none — runbook B13 is its first run): a Stage's **Program out (SDI)** — the
+green screen's key (its composite, or **key & fill** on two SDIs from the card's own external keyer) or a wall's
+camera view, played out by the engine on a DeckLink (`sdiout.rs` + `sdi.rs play`: IDeckLinkOutput, DisplayVideoFrameSync,
+BGRA). **Auto** format = the plate's own (a genlocked studio runs one format). Only an OPEN card costs the render thread
+anything (a pack pass + a read-back, never waited for); a missing card says why and is retried every 5 s.
+Tests without a card: the mode table, the pack pass read back (scaling, BGRA, α), the missing-card path on the wire
+and in the app's inspector. **Choices to revisit on the card:** DisplayVideoFrameSync shows the NEWEST frame at the
+card's next boundary — a render rate below the output rate repeats frames, above it skips; scheduled playback
+(ScheduleVideoFrame + a completion callback) is the smoother path if B13 shows judder. 8-bit BGRA out (10-bit v210 out
+would need a pack to v210 — not needed for a monitor or a mixer's preview). The fill for key & fill is PREMULTIPLIED
+(shaped) — check the mixer expects that (most do; some want unshaped).
+
 ## 5. Phases
 
 | Phase | What | Gate (measured, not felt) |

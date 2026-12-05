@@ -218,6 +218,9 @@ pub struct Runtime {
     /// VP-K K2: one keyer per Key surface (its pyramids are sized to its plate), and what it last keyed (the plate's and
     /// the background's generations + the settings) — a still plate over a still world is not keyed again.
     keyers: HashMap<String, (crate::keyer::Keyer, String)>,
+    /// VP-K K7-3: each key's plate surface (an SDI out on "auto" follows the plate's format), and the SDI program outs.
+    key_plates: HashMap<String, String>,
+    #[cfg(windows)] sdi_outs: crate::sdiout::Outs,
     /// VP-K K3: one learned screen per Key surface that names a camera and screens.
     learns: HashMap<String, LearnRt>,
     /// VP-K K4: the latest AI person mask per Key surface (the app's segmenter): its texture, when it arrived, and how
@@ -370,7 +373,7 @@ impl Runtime {
             outputs: None, projectors: Vec::new(), proj_published: HashMap::new(), proj_opts: HashMap::new(), calib_surfaces: Vec::new(), venue_published: HashMap::new(), calib_ver: 0, opts_ver: 0,
             #[cfg(windows)] spouts: HashMap::new(),
             #[cfg(feature = "ndi")] ndis: HashMap::new(),
-            plates: HashMap::new(), plate_tc: HashMap::new(), v210: None, keyers: HashMap::new(), learns: HashMap::new(), key_masks: HashMap::new(), #[cfg(windows)] assists: HashMap::new(),
+            plates: HashMap::new(), plate_tc: HashMap::new(), v210: None, keyers: HashMap::new(), key_plates: HashMap::new(), #[cfg(windows)] sdi_outs: Default::default(), learns: HashMap::new(), key_masks: HashMap::new(), #[cfg(windows)] assists: HashMap::new(),
             #[cfg(windows)] mp4s: HashMap::new(), #[cfg(windows)] prerolls: HashMap::new(), haps: HashMap::new(), hap_pics: HashMap::new(), launch_at: None, conv: None,
             #[cfg(windows)] cams: HashMap::new(), resolved: HashMap::new(), pending_cams: HashMap::new(), last_doc: None, redo: false, tracker: None,
             view: None, view_scene_ver: 0, view_published: HashMap::new(), view_colors_gen: 0, view_last_summary: String::new(), clock_diffs: 0, transport: Default::default(), draw_at: None, draw_stats: (0, 0, 0), draw_max_step: 0, comp_draw: (0, 0), vids: HashMap::new(), frame_agree: (0, 0), clock_ticks: 0, comp_sub: HashMap::new(), next_drawn: 0, handovers: 0, clip_bad: Default::default(), src_paths: HashMap::new(), judge: Default::default(), clock_rev: 0, lanes: Vec::new(), auto_fx: HashMap::new(), auto_diffs: 0, auto_ticks: 0, show: Default::default(), light_diffs: 0, light_ticks: 0, rig: None, light_fix: HashMap::new(), byte_diffs: 0, byte_ticks: 0, light_solved: HashMap::new(), light_beams: HashMap::new(), cropper: None, slice_keys: HashMap::new(), led_key: 0, led_raw: Vec::new(), led_pending: None, led_plan: None, hap_checked: HashMap::new(), led_raw_rev: u64::MAX, tick_at: None, tick_dt: 1.0 / 60.0, comp_keys: HashMap::new(),
@@ -2160,7 +2163,22 @@ impl Runtime {
         for (sid, spec) in comps { self.composite(&sid, &spec, v); }
         // VP-K K2: the keys, from the pictures drawn above (the feed, the world) — before the slices, so a slice of a key works.
         let keys: Vec<(String, KeySpec)> = doc.sources.iter().filter_map(|(k, s)| if let Source::Key(c) = s { Some((k.clone(), c.clone())) } else { None }).collect();
-        for (sid, spec) in keys { self.keyed(&sid, &spec); }
+        for (sid, spec) in keys { self.key_plates.insert(sid.clone(), spec.plate.clone()); self.keyed(&sid, &spec); }
+        // VP-K K7-3: the SDI program outs — each OPEN card gets this tick's new picture of its surface (sdiout.rs: a pack
+        // pass and a read-back, never waited for). Key & fill plays a key's premultiplied foreground + its matte.
+        #[cfg(windows)]
+        if crate::sdiout::on() {
+            let mut outs = std::mem::take(&mut self.sdi_outs);
+            let gpu = self.gpu.clone();
+            outs.tick(&gpu, &mut |s: &crate::sdiout::Spec| {
+                let plate = self.key_plates.get(&s.surface).cloned();
+                let (pw, ph, fps) = match plate.as_deref().and_then(|p| self.pictures.get(p).map(|pic| (pic.w, pic.h, crate::plate::fps_of(p).unwrap_or(0.0)))) { Some(x) => x, None => (1920, 1080, 0.0) };
+                let gen = self.gens.get(&s.surface).copied().unwrap_or(0);
+                let tex = if s.key_fill { self.keyers.get(&s.surface).and_then(|(k, _)| k.matte().cloned())? } else { self.visible_texture(&s.surface)?.0 };
+                Some(crate::sdiout::Source { tex, gen, w: pw, h: ph, fps })
+            });
+            self.sdi_outs = outs;
+        }
         // E6f: the slices, from the pictures drawn above (a slice of a composite included; slices do not nest).
         let slices: Vec<(String, String, [f64; 4])> = doc.sources.iter().filter_map(|(k, s)| if let Source::Slice(of, r) = s { Some((k.clone(), of.clone(), *r)) } else { None }).collect();
         for (sid, of, r) in slices { self.slice(&sid, &of, r); }

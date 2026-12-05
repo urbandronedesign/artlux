@@ -109,6 +109,8 @@ pub mod plate;
 // VP-K K1 / VP5: a DeckLink SDI input, the SDK 12.0 COM interfaces declared by hand (no SDK at build time).
 #[cfg(windows)]
 pub mod sdi;
+#[cfg(windows)]
+pub mod sdiout;
 // VP: the lens model — (zoom, focus) grid → focal / principal point / Brown–Conrady, off-axis projection (§4.1).
 pub mod lens;
 // VP: SMPTE LTC timecode decoded off an audio input (§5.3).

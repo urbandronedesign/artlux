@@ -159,7 +159,7 @@ pub fn list_devices_async() {
         let deck = json!({ "devices": [], "why": "DeckLink input is Windows only in this build" });
         let ffmpeg = std::process::Command::new(ffmpeg_exe("ffmpeg")).arg("-version").stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null())
             .status().is_ok_and(|s| s.success());
-        let line = json!({ "type": "plateDevices", "decklink": deck["devices"], "decklinkWhy": deck["why"], "ffmpeg": ffmpeg });
+        let line = json!({ "type": "plateDevices", "decklink": deck["devices"], "decklinkOut": deck["outputs"], "decklinkWhy": deck["why"], "ffmpeg": ffmpeg });
         let mut o = std::io::stdout().lock();
         let _ = writeln!(o, "{line}").and_then(|_| o.flush());
     });

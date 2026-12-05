@@ -772,7 +772,7 @@ impl Tracker {
             j
         }).collect();
         // UX6: a take in progress (vptake.rs) — its samples and length so far, for the REC display.
-        Some(serde_json::json!({ "type": "vpPose", "cams": cams, "tc": if ltc { crate::ltc::status_json() } else { serde_json::Value::Null }, "take": crate::vptake::status_json(), "plates": crate::plate::status_json(), "learn": crate::learn::status_json(), "assist": crate::learn::assist_json() }).to_string())
+        Some(serde_json::json!({ "type": "vpPose", "cams": cams, "tc": if ltc { crate::ltc::status_json() } else { serde_json::Value::Null }, "take": crate::vptake::status_json(), "plates": crate::plate::status_json(), "learn": crate::learn::status_json(), "assist": crate::learn::assist_json(), "sdiOuts": sdi_outs() }).to_string())
     }
 }
 
@@ -1043,4 +1043,12 @@ mod tests {
         let (pm, _) = c.jitter(0.99).unwrap();
         assert!(pm > 0.3 && pm < 2.0, "±0.5 mm noise read as {pm} mm");
     }
+}
+
+/// VP-K K7-3: the SDI program outs' status lines (sdiout.rs; none off Windows).
+fn sdi_outs() -> serde_json::Value {
+    #[cfg(windows)]
+    { crate::sdiout::status_json() }
+    #[cfg(not(windows))]
+    { serde_json::Value::Array(Vec::new()) }
 }

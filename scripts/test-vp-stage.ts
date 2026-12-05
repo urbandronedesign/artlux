@@ -8,7 +8,8 @@
 //
 //   npm run test:vp-stage
 import type { SceneModel, TrackedCamera, VpProjectData, VpStage } from '../shared/protocol';
-import { compileStage, editStage, deleteStage, adoptStage, ensureStages, driftOf, newStage, managedCount, activeWorld, type StageDoc, type StagePlan, type StageSurface } from '../plugins/virtual-production/src/vpStage';
+import { compileStage, editStage, deleteStage, adoptStage, ensureStages, driftOf, newStage, managedCount, activeWorld, sdiOuts, normalizeStage, type StageDoc, type StagePlan, type StageSurface } from '../plugins/virtual-production/src/vpStage';
+import { engineMessage } from '../plugins/virtual-production/src/vpModel';
 
 let fails = 0;
 const check = (ok: boolean, what: string, detail = ''): void => { if (!ok) fails++; console.log(`  ${ok ? 'PASS' : 'FAIL'}  ${what}${detail ? ` — ${detail}` : ''}`); };
@@ -206,6 +207,25 @@ console.log('9. K7: a green-screen Stage');
   check(managedCount(sm, dm) === 3, 'it counts 3 things it made (camera view, feed, key)', String(managedCount(sm, dm)));
   check(JSON.stringify(adoptStage(sm, dm).screens) === '["wallL","wallR"]', 'Keep keeps a green Stage’s (unprojected) screens');
   check(JSON.stringify(clone({ s: dm.surfaces.find((x) => x.id === 's-show'), m: dm.models.find((m) => m.id === 'bystander'), c: dm.vp.cameras.find((c) => c.id === 'other') })) === JSON.stringify(untouched), 'and nothing else was touched');
+}
+
+console.log('10. K7-3: SDI program out');
+{
+  const wall: VpStage = { ...newStage(base.vp, 'stW', 'Wall'), managed: { innerSurface: 'stW-inner' } };
+  const green: VpStage = { ...newStage(base.vp, 'stK', 'Green'), kind: 'greenscreen', managed: { innerSurface: 'stK-inner', keySurface: 'stK-key' } };
+  check(sdiOuts([wall, green]).length === 0, 'no programOut: nothing played out');
+  const o = sdiOuts([{ ...wall, programOut: {} }, { ...green, programOut: { device: 'DeckLink 8K Pro (1)', mode: '1080p50', keyFill: true } }]);
+  check(JSON.stringify(o) === JSON.stringify([
+    { id: 'sdi-stW', surface: 'stW-inner', device: '', mode: 'auto', keyFill: false },
+    { id: 'sdi-stK', surface: 'stK-key', device: 'DeckLink 8K Pro (1)', mode: '1080p50', keyFill: true },
+  ]), 'a wall plays its camera view; a green screen its KEY (key & fill only there), device and mode as set', JSON.stringify(o));
+  check(sdiOuts([{ ...wall, programOut: { keyFill: true } }])[0].keyFill === false, 'a wall never keys & fills (it has no key)');
+  check(sdiOuts([{ ...green, managed: { innerSurface: 'x' }, programOut: {} }]).length === 0, 'a green Stage whose key is not made yet asks for nothing');
+  const msg = JSON.parse(engineMessage({ ...base.vp, stages: [{ ...green, programOut: {} }] } as VpProjectData));
+  check(Array.isArray(msg.sdiOuts) && msg.sdiOuts[0].surface === 'stK-key' && Array.isArray(msg.cameras), 'the VP message carries them beside the cameras', JSON.stringify(msg.sdiOuts));
+  check(!('sdiOuts' in JSON.parse(engineMessage(base.vp))), 'and says nothing of them when there are none (an old project’s message unchanged)');
+  const n = normalizeStage({ ...green, programOut: { device: '', mode: 'nonsense-but-kept', keyFill: 'yes' as unknown as boolean } }, 0);
+  check(JSON.stringify(n.programOut) === '{"mode":"nonsense-but-kept"}', 'a stored programOut is read defensively (keyFill only when true; an empty device dropped)', JSON.stringify(n.programOut));
 }
 
 console.log(fails ? `\n${fails} FAILED` : '\nall ok');

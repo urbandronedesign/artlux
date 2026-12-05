@@ -159,6 +159,7 @@ function ingestPose(msg: unknown): void {
   ingestTc((msg as { tc?: unknown }).tc);
   ingestTake((msg as { take?: unknown }).take);
   ingestPlates((msg as { plates?: unknown }).plates);
+  { const o = (msg as { sdiOuts?: unknown }).sdiOuts; const at = performance.now(); sdiLive = Array.isArray(o) ? (o as Partial<VpSdiOutLive>[]).filter((x) => x && typeof x.id === 'string').map((x) => ({ ...x, at }) as VpSdiOutLive) : []; }
   ingestLearn((msg as { learn?: unknown }).learn);
   ingestAssist((msg as { assist?: unknown }).assist);
   recordHistory(at);
@@ -440,7 +441,12 @@ export interface VpPlateLive {
   device?: string; model?: string; mode?: string; signal?: boolean | null; reference?: boolean | null; noSignalFrames?: number; decoder?: string; at: number;
 }
 export interface VpDeckLink { name: string; model: string; id: string | null; detect: boolean; reference: boolean }
-export interface VpPlateDevices { decklink: VpDeckLink[]; decklinkWhy?: string; ffmpeg: boolean }
+export interface VpPlateDevices { decklink: VpDeckLink[]; decklinkWhy?: string; ffmpeg: boolean; /** K7-3: the cards that can play out. */ decklinkOut?: { name: string; model: string; id: string | null; keying: boolean }[] }
+/** VP-K K7-3: an SDI program out as the engine reports it (vpPose `sdiOuts`). */
+export interface VpSdiOutLive { id: string; surface: string; state: 'opening' | 'ok' | 'error'; why?: string | null; device?: string; mode?: string; keyFill?: boolean; frames?: number; dropped?: number; reference?: boolean | null; at: number }
+let sdiLive: VpSdiOutLive[] = [];
+/** The live status of a Stage's SDI program out (fresh within STALE_MS). */
+export const sdiOutOf = (stageId: string): VpSdiOutLive | undefined => sdiLive.find((x) => x.id === `sdi-${stageId}` && performance.now() - x.at <= STALE_MS);
 let platesLive: VpPlateLive[] = [];
 let plateDevs: VpPlateDevices | null = null;
 function ingestPlates(p: unknown): void {
@@ -704,7 +710,9 @@ export function start(h: RendererHostServices, i: PluginIpc): void {
     // K4 (test-vp-assist-e2e): the engine's assist lines.
     assist: () => assistLines(),
     // K7 (test-vp-shoot-e2e): a Stage edit, as the inspector makes one.
-    saveStage: (s: VpStage) => saveStage(s) };
+    saveStage: (s: VpStage) => saveStage(s),
+    // K7-3: open a Stage in the inspector (its Program out section).
+    selectStage: (id: string) => selectStage(id) };
   unsubs.push(h.surfaces.subscribe(() => { const w = readWorld(), r = readDrift(), k = readKeys(); scheduleEnsure(); if (w || r || k) bump(true); }));
   unsubs.push(i.on('vp:pose', (msg) => ingestPose(msg)));
   void pollStatus();

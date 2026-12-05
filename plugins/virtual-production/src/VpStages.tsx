@@ -14,7 +14,7 @@ import { useToast, useConfirm, usePrompt } from '@/components/ui/feedback';
 import { help as helpTip } from '@/services/helpBus';
 import { nextNumberedName } from '@artlux/sdk';
 import * as vpStore from './vpStore';
-import { newStage, isEye, managedCount, STAGE_PRESETS, activeWorld, isGreen } from './vpStage';
+import { newStage, isEye, managedCount, STAGE_PRESETS, activeWorld, isGreen, SDI_MODES } from './vpStage';
 import { isFixed } from './vpModel';
 
 function useVp(): number { return useSyncExternalStore(vpStore.subscribe, vpStore.getRev); }
@@ -333,6 +333,8 @@ export const VpStageInspector = memo(function VpStageInspector({ id }: { id: str
         )}
       </section>}
 
+      <ProgramOut st={st} save={save} />
+
       <section className="space-y-1">
         <SectionHead>Made by this Stage</SectionHead>
         <div className="text-micro text-fg-3">
@@ -345,3 +347,48 @@ export const VpStageInspector = memo(function VpStageInspector({ id }: { id: str
     </div>
   );
 });
+
+/** VP-K K7-3 — PROGRAM OUT (SDI): the Stage's picture on a DeckLink's SDI — a green screen's key (or its key & fill for a
+ *  vision mixer), a wall's camera view. The engine plays it out; the line under it says what the card is doing. */
+function ProgramOut({ st, save }: { st: VpStage; save: (p: Partial<VpStage>) => void }): React.ReactElement {
+  const po = st.programOut;
+  const green = isGreen(st);
+  const devs = vpStore.plateDevices();
+  const outs = devs?.decklinkOut ?? [];
+  const live = vpStore.sdiOutOf(st.id);
+  const sel = outs.find((d) => (d.id ?? d.name) === po?.device || d.name === po?.device);
+  React.useEffect(() => { if (po && !devs) void vpStore.refreshPlateDevices(); }, [!!po, !!devs]);
+  let line: { text: string; cls: string } | null = null;
+  if (po) {
+    if (!live) line = { text: 'Waiting for the engine…', cls: 'text-fg-3' };
+    else if (live.state === 'error') line = { text: live.why || 'The card could not play out.', cls: 'text-danger' };
+    else if (live.state === 'opening') line = { text: 'Opening the card…', cls: 'text-fg-3' };
+    else line = { text: `${live.device || 'DeckLink'} · ${live.mode}${live.keyFill ? ' · key & fill' : ''} · ${live.frames ?? 0} frames${live.dropped ? ` · ${live.dropped} dropped` : ''}${live.reference === true ? ' · reference locked' : live.reference === false ? ' · NO reference' : ''}`, cls: live.reference === false ? 'text-warn' : 'text-ok' };
+  }
+  return (
+    <section className="space-y-1" data-vp-program-out>
+      <SectionHead>Program out (SDI)</SectionHead>
+      <Toggle label={green ? 'Play the key out on SDI' : 'Play the camera view out on SDI'} checked={!!po} onChange={(v) => save({ programOut: v ? {} : undefined })} />
+      {po && <>
+        <Field label="Card">
+          <Select value={po.device ?? ''} onChange={(e) => save({ programOut: { ...po, device: e.target.value || undefined } })}>
+            <option value="">The first DeckLink that can play out</option>
+            {outs.map((d) => <option key={d.id ?? d.name} value={d.id ?? d.name}>{d.name}{d.model && d.model !== d.name ? ` (${d.model})` : ''}</option>)}
+            {po.device && !sel && <option value={po.device}>{po.device} (not found)</option>}
+          </Select>
+        </Field>
+        <Field label="Format">
+          <Select value={po.mode ?? ''} onChange={(e) => save({ programOut: { ...po, mode: e.target.value || undefined } })}>
+            <option value="">Auto — the camera’s own format</option>
+            {SDI_MODES.map((m) => <option key={m} value={m}>{m}</option>)}
+          </Select>
+        </Field>
+        {green && <Toggle label="Key & fill (for a vision mixer)" checked={po.keyFill === true} onChange={(v) => save({ programOut: { ...po, keyFill: v || undefined } })}
+          title="The keyed foreground on one SDI and its matte on the next, from the card's own keyer — the mixer keys it over its own picture. Off: the finished composite." />}
+        {green && po.keyFill && sel && !sel.keying && <div className="text-micro text-warn">{sel.name} cannot key & fill — the card has no external keyer.</div>}
+        {line && <div className={`text-micro ${line.cls}`} data-vp-program-out-status>{line.text}</div>}
+        {devs?.decklinkWhy && !outs.length && <div className="text-micro text-fg-3">{devs.decklinkWhy}</div>}
+      </>}
+    </section>
+  );
+}

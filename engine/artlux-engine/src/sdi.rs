@@ -136,6 +136,58 @@ unsafe trait IDeckLinkStatus: IUnknown {
     unsafe fn GetBytes(&self, id: u32, buf: *mut c_void, size: *mut u32) -> HRESULT;
 }
 
+// ── VP-K K7-3: the OUTPUT half (DeckLinkAPI.idl, SDK 12.0) — every method up to the last one used, in the IDL's order.
+
+#[interface("BE2D9020-461E-442F-84B7-E949CB953B9D")]
+unsafe trait IDeckLinkOutput: IUnknown {
+    unsafe fn DoesSupportVideoMode(&self, connection: u32, mode: u32, pixel: u32, conversion: u32, flags: u32, actual: *mut u32, supported: *mut BOOL) -> HRESULT;
+    unsafe fn GetDisplayMode(&self, mode: u32, out: *mut Option<IDeckLinkDisplayMode>) -> HRESULT;
+    unsafe fn GetDisplayModeIterator(&self, it: *mut *mut c_void) -> HRESULT;
+    unsafe fn SetScreenPreviewCallback(&self, cb: *mut c_void) -> HRESULT;
+    unsafe fn EnableVideoOutput(&self, mode: u32, flags: u32) -> HRESULT;
+    unsafe fn DisableVideoOutput(&self) -> HRESULT;
+    unsafe fn SetVideoOutputFrameMemoryAllocator(&self, a: *mut c_void) -> HRESULT;
+    unsafe fn CreateVideoFrame(&self, w: i32, h: i32, row: i32, pixel: u32, flags: u32, out: *mut Option<IDeckLinkMutableVideoFrame>) -> HRESULT;
+    unsafe fn CreateAncillaryData(&self, pixel: u32, out: *mut *mut c_void) -> HRESULT;
+    unsafe fn DisplayVideoFrameSync(&self, frame: *mut c_void) -> HRESULT;
+    unsafe fn ScheduleVideoFrame(&self, frame: *mut c_void, time: i64, duration: i64, scale: i64) -> HRESULT;
+    unsafe fn SetScheduledFrameCompletionCallback(&self, cb: *mut c_void) -> HRESULT;
+    unsafe fn GetBufferedVideoFrameCount(&self, n: *mut u32) -> HRESULT;
+    unsafe fn EnableAudioOutput(&self, rate: u32, kind: u32, channels: u32, stream: u32) -> HRESULT;
+    unsafe fn DisableAudioOutput(&self) -> HRESULT;
+    unsafe fn WriteAudioSamplesSync(&self, buf: *mut c_void, n: u32, written: *mut u32) -> HRESULT;
+    unsafe fn BeginAudioPreroll(&self) -> HRESULT;
+    unsafe fn EndAudioPreroll(&self) -> HRESULT;
+    unsafe fn ScheduleAudioSamples(&self, buf: *mut c_void, n: u32, time: i64, scale: i64, written: *mut u32) -> HRESULT;
+    unsafe fn GetBufferedAudioSampleFrameCount(&self, n: *mut u32) -> HRESULT;
+    unsafe fn FlushBufferedAudioSamples(&self) -> HRESULT;
+    unsafe fn SetAudioCallback(&self, cb: *mut c_void) -> HRESULT;
+    unsafe fn StartScheduledPlayback(&self, start: i64, scale: i64, speed: f64) -> HRESULT;
+    unsafe fn StopScheduledPlayback(&self, at: i64, actual: *mut i64, scale: i64) -> HRESULT;
+    unsafe fn IsScheduledPlaybackRunning(&self, active: *mut BOOL) -> HRESULT;
+    unsafe fn GetScheduledStreamTime(&self, scale: i64, time: *mut i64, speed: *mut f64) -> HRESULT;
+    unsafe fn GetReferenceStatus(&self, status: *mut u32) -> HRESULT;
+}
+
+#[interface("69E2639F-40DA-4E19-B6F2-20ACE815C390")]
+unsafe trait IDeckLinkMutableVideoFrame: IDeckLinkVideoFrame {
+    unsafe fn SetFlags(&self, flags: u32) -> HRESULT;
+}
+
+#[interface("89AFCAF5-65F8-421E-98F7-96FE5F5BFBA3")]
+unsafe trait IDeckLinkKeyer: IUnknown {
+    unsafe fn Enable(&self, external: BOOL) -> HRESULT;
+    unsafe fn SetLevel(&self, level: u8) -> HRESULT;
+    unsafe fn RampUp(&self, frames: u32) -> HRESULT;
+    unsafe fn RampDown(&self, frames: u32) -> HRESULT;
+    unsafe fn Disable(&self) -> HRESULT;
+}
+
+const FORMAT_8BIT_BGRA: u32 = 0x4247_5241;                 // bmdFormat8BitBGRA 'BGRA'
+const REFERENCE_LOCKED: u32 = 1 << 1;                       // bmdReferenceLocked
+const ATTR_SUPPORTS_EXTERNAL_KEYING: u32 = 0x6B65_7965;    // BMDDeckLinkSupportsExternalKeying 'keye'
+const ATTR_VIDEO_OUTPUT_CONNECTIONS: u32 = 0x766F_636E;    // BMDDeckLinkVideoOutputConnections 'vocn'
+
 // The enum values used (DeckLinkAPI.idl / DeckLinkAPIModes.idl / DeckLinkAPITypes.idl, SDK 12.0).
 const FORMAT_10BIT_YUV: u32 = 0x7632_3130;                 // bmdFormat10BitYUV 'v210'
 const INPUT_ENABLE_FORMAT_DETECTION: u32 = 1;               // bmdVideoInputEnableFormatDetection
@@ -165,7 +217,7 @@ fn bstr(f: impl FnOnce(*mut BSTR) -> HRESULT) -> Option<String> {
 
 // ───────────────────────────────────────── the device list ────────────────────────────────────────────────────────
 
-struct Deck { deck: IDeckLink, name: String, model: String, id: Option<i64>, input: bool, detect: bool, reference: bool }
+struct Deck { deck: IDeckLink, name: String, model: String, id: Option<i64>, input: bool, detect: bool, reference: bool, output: bool, keying: bool }
 
 fn decks() -> Result<Vec<Deck>, String> {
     unsafe {
@@ -183,7 +235,9 @@ fn decks() -> Result<Vec<Deck>, String> {
             let int = |id: u32| attrs.as_ref().and_then(|a| { let mut v = 0i64; a.GetInt(id, &mut v).is_ok().then_some(v) });
             let flag = |id: u32| attrs.as_ref().is_some_and(|a| { let mut v = BOOL(0); a.GetFlag(id, &mut v).is_ok() && v.as_bool() });
             let input = deck.cast::<IDeckLinkInput>().is_ok() && int(ATTR_VIDEO_INPUT_CONNECTIONS).is_none_or(|c| c != 0);
-            out.push(Deck { name, model, id: int(ATTR_PERSISTENT_ID), input, detect: flag(ATTR_SUPPORTS_INPUT_FORMAT_DETECTION), reference: flag(ATTR_HAS_REFERENCE_INPUT), deck });
+            let output = deck.cast::<IDeckLinkOutput>().is_ok() && int(ATTR_VIDEO_OUTPUT_CONNECTIONS).is_none_or(|c| c != 0);
+            out.push(Deck { name, model, id: int(ATTR_PERSISTENT_ID), input, detect: flag(ATTR_SUPPORTS_INPUT_FORMAT_DETECTION), reference: flag(ATTR_HAS_REFERENCE_INPUT),
+                output, keying: flag(ATTR_SUPPORTS_EXTERNAL_KEYING), deck });
         }
         Ok(out)
     }
@@ -193,8 +247,10 @@ fn decks() -> Result<Vec<Deck>, String> {
 /// persistent ID) is what a project stores — stable across reboots and slot order; the name is the fallback.
 pub fn list() -> Value {
     match decks() {
-        Ok(d) => json!({ "devices": d.iter().filter(|d| d.input).map(|d| json!({ "name": d.name, "model": d.model, "id": d.id.map(|i| i.to_string()), "detect": d.detect, "reference": d.reference })).collect::<Vec<_>>() }),
-        Err(e) => json!({ "devices": [], "why": e }),
+        Ok(d) => json!({ "devices": d.iter().filter(|d| d.input).map(|d| json!({ "name": d.name, "model": d.model, "id": d.id.map(|i| i.to_string()), "detect": d.detect, "reference": d.reference })).collect::<Vec<_>>(),
+            // K7-3: the cards that can PLAY OUT (an SDI program out), and which can key & fill (external keying).
+            "outputs": d.iter().filter(|d| d.output).map(|d| json!({ "name": d.name, "model": d.model, "id": d.id.map(|i| i.to_string()), "keying": d.keying })).collect::<Vec<_>>() }),
+        Err(e) => json!({ "devices": [], "outputs": [], "why": e }),
     }
 }
 
@@ -311,4 +367,50 @@ pub fn capture(slot: &Arc<Slot>, key: &str, sid: &str, device: &str) -> Result<(
         let _ = input.SetCallback(std::ptr::null_mut());
     }
     Ok(())
+}
+
+// ───────────────────────────────────────── K7-3: play out ────────────────────────────────────────────────────────
+
+/// PLAY OUT on `device` (a persistent ID or a display name; "" = the first DeckLink that can output) in display `mode`
+/// (a BMDDisplayMode FourCC, `w` × `h`) — every frame `out` is handed (BGRA, `w` × `h`, from sdiout.rs's ring), shown
+/// with DisplayVideoFrameSync (the card shows it at its next frame boundary, locked to its reference). `key_fill`: the
+/// card's EXTERNAL keyer on — fill on the first SDI, the frame's α as key on the second. Runs on sdiout's output thread
+/// until it is stopped; `ready` is set once the card is open, so the render thread packs nothing for a card that is not.
+pub fn play(out: &crate::sdiout::Feed, device: &str, mode: u32, w: u32, h: u32, key_fill: bool) -> Result<(), String> {
+    let all = decks()?;
+    let d = all.iter().filter(|d| d.output).find(|d| device.is_empty() || d.id.map(|i| i.to_string()).as_deref() == Some(device) || d.name == device)
+        .ok_or_else(|| if all.is_empty() { "no DeckLink card found".to_string() } else { format!("DeckLink \"{device}\" cannot play out here (have: {})", all.iter().filter(|d| d.output).map(|d| d.name.clone()).collect::<Vec<_>>().join(", ")) })?;
+    unsafe {
+        let output: IDeckLinkOutput = d.deck.cast().map_err(|e| format!("{}: no output interface: {e}", d.name))?;
+        output.EnableVideoOutput(mode, 0).ok().map_err(|e| format!("{}: cannot play out in this mode: {e}", d.name))?;
+        let keyer: Option<IDeckLinkKeyer> = if key_fill {
+            if !d.keying { let _ = output.DisableVideoOutput(); return Err(format!("{} cannot key & fill (no external keying on this model)", d.name)); }
+            let k: IDeckLinkKeyer = d.deck.cast().map_err(|e| { let _ = output.DisableVideoOutput(); format!("{}: no keyer: {e}", d.name) })?;
+            k.Enable(BOOL(1)).ok().map_err(|e| { let _ = output.DisableVideoOutput(); format!("{}: the keyer would not start: {e}", d.name) })?;
+            let _ = k.SetLevel(255);
+            Some(k)
+        } else { None };
+        // Two frames, used in turn: the card may still be scanning one out while the next is filled.
+        let mut frames: Vec<IDeckLinkMutableVideoFrame> = Vec::new();
+        for _ in 0..2 {
+            let mut f: Option<IDeckLinkMutableVideoFrame> = None;
+            output.CreateVideoFrame(w as i32, h as i32, (w * 4) as i32, FORMAT_8BIT_BGRA, 0, &mut f).ok().map_err(|e| format!("{}: CreateVideoFrame: {e}", d.name))?;
+            frames.push(f.ok_or("CreateVideoFrame gave nothing")?);
+        }
+        eprintln!("artlux-engine: decklink: playing out on {} ({}){}", d.name, d.model, if key_fill { ", key & fill" } else { "" });
+        out.opened(&d.name);
+        let mut n = 0usize;
+        let res = out.serve(&mut |bgra: &[u8]| -> Result<(), String> {
+            let f = &frames[n % 2];
+            n += 1;
+            let mut p: *mut c_void = std::ptr::null_mut();
+            f.GetBytes(&mut p).ok().map_err(|e| format!("GetBytes: {e}"))?;
+            if p.is_null() { return Err("the card gave no frame memory".into()); }
+            std::ptr::copy_nonoverlapping(bgra.as_ptr(), p as *mut u8, bgra.len().min((w * 4 * h) as usize));
+            output.DisplayVideoFrameSync(f.as_raw()).ok().map_err(|e| format!("DisplayVideoFrameSync: {e}"))
+        }, &mut || { let mut r = 0u32; output.GetReferenceStatus(&mut r).is_ok().then_some(r & REFERENCE_LOCKED != 0) });
+        if let Some(k) = &keyer { let _ = k.Disable(); }
+        let _ = output.DisableVideoOutput();
+        res
+    }
 }
