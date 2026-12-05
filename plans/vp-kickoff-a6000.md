@@ -22,7 +22,7 @@ memory of this one except this page, the plans and the memory index.
 
 | | |
 |---|---|
-| Branch | **`feat/vp`** (off `feat/e0-engine`). Head at the time of writing: `4d85dbcf`. The owner merges; Claude never runs `git merge`. |
+| Branch | **`feat/vp`** (off `feat/e0-engine`). Head at the time of writing: `c33074b3`. The owner merges; Claude never runs `git merge`. |
 | Autonomy | **Decided (owner, 2026-12-05):** Claude commits **and pushes** each verified step on `feat/vp` without asking. Identity `urbandronedesign <urbandrone@gmail.com>` + the Claude co-author line. |
 | First target | **Projection VP** (owner, 2026-12-04). A green-screen composite is now planned too ([vp-keyer.md](vp-keyer.md)). |
 | Hardware | VIVE Mars + **1 Rover**, **RTX A6000** PC, **DeckLink** SDI card, **genlock generator**. No FIZTrack, no LED wall, no NVIDIA Sync card. |
@@ -49,7 +49,21 @@ has seen a real Mars:**
 - **SDI out** (VP5). The DeckLink INPUT (K1) is built but untested on a card: §5.1 step 0 is its first run;
 - framelock (no Sync card);
 - the **setup assistant** (UX5, which waits for Monday's facts);
-- the **keyer** (K1+).
+- the keyer's **K5–K6** (garbage mattes, shadow keep, post outputs).
+
+**The green-screen keyer — built 2026-12-05, tested only on downloaded stock clips** ([vp-keyer.md](vp-keyer.md)):
+
+| What | Phase | Proven so far by |
+|---|---|---|
+| DeckLink input in the engine (v210, format detection, TC, reference lock) + recorded plates through ffmpeg | K1 | `test:engine-vp-feed` (no card: pattern + files) |
+| The keyer: auto screen colour, LOCAL screen estimate, linear IBK matte, unmix, despill, shrink/soften, views | K2 | cargo `keyer::tests`, 0.89 ms at 1080p on the 5090 |
+| **Learn the screen**: the empty screen measured by the tracked camera, kept in the screen's texture space | K3 | `test:engine-vp-learn`, `test:vp-learn-e2e` (synthetic camera) |
+| **AI assist**: MODNet on ONNX Runtime + DirectML in the engine (768 × 448, 8.1 ms on the 5090), the app's MediaPipe as fallback; the mask fills only where sure | K4-1/2 | `test:vp-assist-e2e`, cargo `the_ai_mask…` |
+| **Refined edge**: a guided filter snaps the AI's edge to the picture; it draws the outline only off the screen's hue | K4-3 | `assist::tests::mask_quality` (two clips with a synthetic green shirt) |
+| Flicker measured (toggling pixels): the AI key 6–12× steadier than the colour key | K4-4 | same harness |
+
+**Monday is the keyer's first real footage.** The thresholds most likely to need retuning are the hue gates (tuned on
+a *recoloured* shirt) — §6.1 says how to check them.
 
 ## 2. The machine: what an RTX A6000 means for VP
 
@@ -84,6 +98,10 @@ Follow [docs/DEVELOPMENT.md](../docs/DEVELOPMENT.md) for the toolchain, with the
    - run `npm run test:freed`, `npm run test:vp-take`, `npm run test:vp-stage` and `node scripts/test-vp-shoot-e2e.cjs`.
      They use a scratch profile and kill only their own processes. Their timings on this card go into the record
      (tablet world switch, take rate);
+   - **the keyer's tests** (no camera needed — §6.1 lists them with what each proves): `npm run test:engine-vp-feed`,
+     `npm run test:engine-vp-learn`, `npm run test:vp-learn-e2e`, the cargo keyer/learn/assist unit tests, and the
+     three timings (keyer at 1080p, MODNet per frame, the AI assist live). If `onnxruntime.dll` fails to load here, the
+     status line says why and the app's MediaPipe fallback takes over — record that, it is a valid outcome;
    - run `npm run dev`, then **File ▸ New VP Project** and add a camera;
    - start `node scripts/vp-freed-send.cjs`: the camera goes green and walks its circle.
 5. **DeckLink:**
@@ -227,6 +245,50 @@ After recording, Claude lists every clip in [vp-keyer.md](vp-keyer.md) (§5, K0 
 file. It also computes a first **screen evenness** number from P1: the darkest 10 % of the screen in stops below the
 brightest 10 %, measured on the frame. That tells us before any keyer code how hard the problem is.
 
+### 6.1 The keyer's tests, in order (Claude runs them; the owner judges by eye where a step says so)
+
+Everything below uses a scratch profile and kills only its own processes. Cargo runs from `engine/artlux-engine`
+with `~/.cargo/bin` and `build/onnxruntime` on PATH and `ARTLUX_ORT_DIR=<repo>/build/onnxruntime`. **The engine's
+own MP4 reader (Media Foundation) cannot read ProRes / DNxHR** — the manual cargo harnesses need an H.264 copy of a
+plate: `ffmpeg -i P5.mov -c:v libx264 -crf 12 -pix_fmt yuv420p -an P5.mp4` (the owner's ffmpeg from §6; the app's
+Recorded plate reads the originals directly).
+
+**A. Before any camera (part of the §3 smoke test).** All must pass; times go into the record with the GPU name.
+
+| # | Run | Proves | Pass |
+|---|---|---|---|
+| A1 | `cargo test --release -p artlux-engine --lib -- keyer learn assist` | the keyer, learn and AI-fusion unit tests | 5 passed |
+| A2 | `npm run test:engine-vp-feed` | K1 (pattern, v210 file, recorded plate via ffmpeg, the DeckLink enumeration), K2 over the wire, K4 masks over the wire + stale refusal | all ok (§D runs only where ffmpeg is installed) |
+| A3 | `npm run test:engine-vp-learn` · `npm run test:vp-learn-e2e` | K3 learn → save → load, in the engine and from the app | all ok |
+| A4 | `cargo test … keyer::tests::time_at_1080p -- --ignored --nocapture` | the K2 gate | ≤ 1.5 ms at 1080p (5090: 0.89) |
+| A5 | `ARTLUX_KEY_CLIP=<any person clip .mp4> cargo test … assist::tests::modnet_on_a_clip -- --ignored --nocapture` | ONNX Runtime + DirectML load on THIS card, MODNet's time | it prints the time; the mask PNG is the person (5090: 8.1 ms at 768 × 448). Over ~16 ms → note it: at 50p the mask then trails by 2 frames (§9 q4) |
+| A6 | `ARTLUX_ASSIST_CLIP=<person clip .mp4> npm run test:vp-assist-e2e` | the AI assist live in the app: the ENGINE makes the masks, one tick behind, MediaPipe stood down | PASS lines; record `inferMs` and `lagMs` |
+
+**B. With the camera (after §5.1 step 0 gives a picture).**
+
+| # | Do | Pass |
+|---|---|---|
+| B1 | A Key on the DeckLink feed, empty screen, view **Matte** — Learn off, then **Learn the screen** (the K3 walk above) | the learned Matte is black edge to edge, corners included, where Learn-off showed fog; the coverage line reaches 100 % |
+| B2 | Actor in, P5 framing: views **Comp**, **Matte**, **Screen**; **AI assist off** | a usable key in the lit centre; note where it fails (the dark corner, the jacket) — that is the baseline |
+| B3 | **AI assist on**; the status line under the switch | reads *in the engine (DirectML)*, its ms a picture and ms behind the camera (≈ one frame); the **AI** view shows the person white |
+| B4 | P8's dark jacket and the glossy / green-ish object, AI on | no holes in the jacket or the object (owner's eye, Matte view); the object keeps its own colour in Comp |
+| B5 | A stand or a C-stand placed on the screen, AI on | it is gone from the Matte except where it touches the actor |
+| B6 | P7: fast head turns, arm waves, loose hair, AI on | hair keeps a soft edge (not a hard cut-out); a fast arm does not leave a ghost or a hole one frame behind it |
+| B7 | **Flicker**: camera still, actor still, 10 s, AI on vs off, Matte view full screen | no pixels sparkling inside the body; the outline steady (owner's eye) |
+| B8 | A costume as close to the SCREEN's green as can be found (a green T-shirt; a green card held to the chest) | its outline is kept (the hue gate let the fill through) — if its edge is eaten, record the shirt and that frame: the 0.08–0.16 outline gate (keyer.rs MATTE bit 8) is the knob, and C2 measures it |
+
+**C. On the recorded plates, afterwards (numbers for the plan).**
+
+| # | Run | What it gives |
+|---|---|---|
+| C1 | `ARTLUX_KEY_CLIP=P5.mp4 ARTLUX_KEY_EVERY=10 cargo test … assist::tests::mask_quality -- --ignored --nocapture` | the yardstick on OUR light and camera: the table (holes, shirt, stand, edge, flicker, toggle) vs the colour key alone. P5 is the clean shot it rebuilds the hard plate from; compare with plan K4-3's two stock clips |
+| C2 | the same with `ARTLUX_KEY_SWEEP=1`, and with `ARTLUX_NET=512x288` / `1024x576` | whether the guided filter's radius and the net size measured on stock footage hold here — and the A6000's net time at each size |
+| C3 | `ARTLUX_KEY_CLIP=P8.mp4 ARTLUX_KEY_OUT=<dir> cargo test … assist::tests::ai_assist_on_a_clip_video -- --ignored --nocapture` (and P6, P7) | `ai-grid.mp4` + `ai-keyed.mp4` to look at with the owner — the K4 verdict on real footage |
+| C4 | `cargo test … keyer::tests::key_a_real_clip_video` on P6 (`ARTLUX_KEY_CLIP`, `ARTLUX_KEY_OUT`) | the corner fog with one colour vs the local screen — how much the dark corner costs before the AI |
+
+**Record** every number in the session record next to the 5090's, and add a "Monday's plates" table under plan
+K4-3. A threshold changed because of a real plate is a fix to push (autonomy, §1) with its before/after numbers.
+
 ## 7. What the session must produce (Claude)
 
 - **A session record** `plans/2026-12-07-vp-a6000-session-record.md`, in the style of the earlier session records:
@@ -235,6 +297,7 @@ brightest 10 %, measured on the frame. That tells us before any keyer code how h
   - each §5 step pass/fail with what was fixed;
   - the camera-picture door that worked (§5.1);
   - the K0 clip list;
+  - the keyer's results (§6.1 A–C): times on this card, each B step pass/fail with the owner's verdict, the C tables;
   - surprises, and the decisions taken.
 - **Plan §2 of [virtual-production.md](virtual-production.md) rewritten from facts** (FreeD, axes, rate, lens/TC
   answers, smoothing).
@@ -278,11 +341,13 @@ brightest 10 %, measured on the frame. That tells us before any keyer code how h
 1. the screen: a painted cyc or cloth, or green shown on a wall or projection?
 2. where the composite goes: monitor, NDI, or SDI to a vision mixer?
 3. live only, or should takes also record plate + matte for post?
-4. TensorRT on the show PC for the AI assist?
+4. the AI assist runs on ONNX Runtime + DirectML (decided 2026-12-05): is A5/A6's time on the A6000 good enough, or
+   is the TensorRT EP (same model) needed?
 5. are the screen's lights DMX fixtures ArtLux could drive?
-6. K1 (DeckLink input in the engine) as the next build after Monday?
+6. which keyer step next, given §6.1's results: K5 (garbage mattes, shadow keep), a motion-aware filter for the
+   moving outline, or retuning on the real plates?
 
 **Next build after Monday**, in the room, given what failed: VP2 (the lens), UX5 (setup assistant, now that the facts
-exist), or K1.
+exist), or the keyer's next step (q6 above).
 
 **Later, just to list:** which **ComfyQ machines** exist on the network (VP6).
