@@ -22,7 +22,7 @@ memory of this one except this page, the plans and the memory index.
 
 | | |
 |---|---|
-| Branch | **`feat/vp`** (off `feat/e0-engine`). Head at the time of writing: `c33074b3`. The owner merges; Claude never runs `git merge`. |
+| Branch | **`feat/vp`** (off `feat/e0-engine`). Head at the time of writing: `93fa9f70`. The owner merges; Claude never runs `git merge`. |
 | Autonomy | **Decided (owner, 2026-12-05):** Claude commits **and pushes** each verified step on `feat/vp` without asking. Identity `urbandronedesign <urbandrone@gmail.com>` + the Claude co-author line. |
 | First target | **Projection VP** (owner, 2026-12-04). A green-screen composite is now planned too ([vp-keyer.md](vp-keyer.md)). |
 | Hardware | VIVE Mars + **1 Rover**, **RTX A6000** PC, **DeckLink** SDI card, **genlock generator**. No FIZTrack, no LED wall, no NVIDIA Sync card. |
@@ -377,13 +377,15 @@ K4-3. A threshold changed because of a real plate is a fix to push (autonomy, §
 
 **The keyer** ([vp-keyer.md](vp-keyer.md) §7):
 1. the screen: a painted cyc or cloth, or green shown on a wall or projection?
-2. where the composite goes: monitor, NDI, or SDI to a vision mixer?
-3. live only, or should takes also record plate + matte for post?
+2. where the composite goes: a monitor, or a vision mixer — and if a mixer, composite or **key & fill** (both built, K7-3;
+   B13 is the first card run)?
+3. ~~live only, or takes with plate + matte?~~ Built (K7-2, on by default for a green-screen Stage) — keep it on?
 4. the AI assist runs on ONNX Runtime + DirectML (decided 2026-12-05): is A5/A6's time on the A6000 good enough, or
    is the TensorRT EP (same model) needed?
 5. are the screen's lights DMX fixtures ArtLux could drive?
-6. which keyer step next, given §6.1's results: K5 (garbage mattes, shadow keep), a motion-aware filter for the
-   moving outline, or retuning on the real plates?
+6. which keyer step next, given §6.1's results: retuning on the real plates (the hue gates first), a motion-aware
+   filter for the moving outline, scheduled SDI playback (if B13 judders), or chroma denoise?
+7. the camera: is the free-running Pocket 4K's drift (§4.2 #11) acceptable, or does VP need a genlockable camera?
 
 **Next build after Monday**, in the room, given what failed: VP2 (the lens), UX5 (setup assistant, now that the facts
 exist), or the keyer's next step (q6 above).
