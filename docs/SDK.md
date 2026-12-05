@@ -87,7 +87,7 @@ state there); `projectors.onMessage` only fires in the main window (it owns the 
 | Service | Methods | Notes |
 |---|---|---|
 | `projectorOutputs` | `get`/`list`/`patch`/`subscribe` | Read + patch persisted `ProjectorOutput`s (calibration, useCalibration, …). |
-| `surfaces` | `list`/`get`/`subscribe` | **Read-only** view of the project's `Surface`s (a plugin that samples or targets surfaces). |
+| `surfaces` | `list`/`get`/`subscribe`; optional `setContent`, `upsert`, `remove` | A view of the project's `Surface`s (a plugin that samples or targets surfaces). The optional writers are narrow: `setContent` swaps a surface's content (calibration's test source); `upsert`/`remove` create and delete **only surfaces the plugin records as its own** — the VP Stage's managed surfaces, and `verify:invariants` allows no other caller. |
 | `scene3D` | `get`/`patch`/`subscribe` | Read + patch the 3D scene (venue, camMask, markerMap, tracking flags). |
 | `projectors` | `send(surfaceId,msg)` / `onMessage(cb)` | main→projector send + projector→main back-channel (patternShown/crosshair/confirm). |
 | `ui` | `goToContext(id)` · `menuAction(action)` | Optional (no shell in a projector window). `menuAction` runs a menu action — it opens (toggles) the panel that declares it wherever it is mounted, so one plugin's panel can open another's by id alone (the zone editor's **Calibrate…** → `pose-calibrate`). |

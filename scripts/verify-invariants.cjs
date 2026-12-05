@@ -12468,6 +12468,57 @@ check(
   },
 );
 
+// ── VP: the project loader keeps the WHOLE vp record ────────────────────────────────────────────────
+check(
+  'opening a project keeps every key of ProjectData.vp (the LTC input, the Stages), not just cameras + lenses',
+  'Found 2026-12-05 building UX3: applyProjectData rebuilt `vp` as { cameras, lenses }, so the VP4 LTC input (`vp.ltc`) ' +
+  'was dropped on EVERY reopen since VP4 — the save wrote it, the load threw it away, and the timecode input read ' +
+  '"off" with nothing said — and a UX3 Stage vanished the same way (test:vp-world-e2e --stage found it: the headless ' +
+  'show opened with no Stage). The VP plugin normalises the record (vpModel.normalizeVp); the loader must hand it ' +
+  'over whole.',
+  () => {
+    const app = read('src/renderer/App.tsx');
+    const m = /setVp\(\{\s*\.\.\.\(data\?\.vp && typeof data\.vp === 'object' \? data\.vp : \{\}\)/.exec(app);
+    if (!m) return 'App.tsx applyProjectData does not spread data.vp into setVp — the loader drops vp.ltc / vp.stages';
+    const norm = read('plugins/virtual-production/src/vpModel.ts');
+    if (!/o\.ltc/.test(norm) || !/o\.stages/.test(norm)) return 'vpModel.normalizeVp no longer reads ltc and stages';
+    return null;
+  },
+);
+
+// ── VP-UX UX3: a Stage writes surfaces through ONE applier, and only its own ───────────────────────
+check(
+  'a VP Stage writes surfaces only through its applier, the compiler stays pure, and creates/removes only its managed ids',
+  'UX3 (plans/vp-ux.md §3): a plugin may now CREATE and REMOVE surfaces (SDK SurfacesService.upsert/remove) — the one ' +
+  'exception to "surfaces are core and a plugin only reads them", granted for the Stage\'s own pieces. If any other ' +
+  'file called them, the operator\'s surfaces would be a plugin\'s to write, with no "Managed by" badge to say so. ' +
+  'The compiler (vpStage.ts) must stay pure — no host, no React — because its rules (idempotent, touches only what it ' +
+  'names, never reverts a hand edit) are proven by test:vp-stage on plain documents, and a host call would escape it. ' +
+  'And the compiler may only mint ids into `managed` and only remove ids it took from `managed`.',
+  () => {
+    const bad = [];
+    const callRe = /\.surfaces\.(?:upsert|remove)!?\s*\(/;
+    for (const dir of ['src', 'plugins']) {
+      for (const f of walk(dir)) {
+        if (f.includes('/node_modules/') || !/\.(ts|tsx)$/.test(f)) continue;
+        if (callRe.test(read(f)) && f !== 'plugins/virtual-production/src/vpStore.ts') bad.push(`${f} calls host.surfaces.upsert/remove (only the VP Stage applier, vpStore.applyPlan, may)`);
+      }
+    }
+    const store = read('plugins/virtual-production/src/vpStore.ts');
+    const calls = store.match(/\.surfaces\.(?:upsert|remove)!?\s*\(/g) ?? [];
+    const applier = /function applyPlan\([\s\S]*?\n}\n/.exec(store)?.[0] ?? '';
+    if (calls.length !== (applier.match(/\.surfaces\.(?:upsert|remove)!?\s*\(/g) ?? []).length) bad.push('vpStore.ts writes surfaces outside applyPlan');
+    const comp = read('plugins/virtual-production/src/vpStage.ts');
+    for (const m of comp.matchAll(/^import\s+(?!type\b)[^;]*from\s+'([^']+)'/gm)) bad.push(`vpStage.ts imports a value from ${m[1]} — the compiler must stay pure (type-only imports)`);
+    if (/\b(?:host|window|document|React)\b\s*[.?]/.test(comp.replace(/\/\/.*$/gm, ''))) bad.push('vpStage.ts reaches a host / window / document / React');
+    // Minted ids go into `managed` only; removals come only from `managed` ids.
+    for (const m of comp.matchAll(/removeSurfaces\.push\(([^)]*)\)/g)) if (!/managed\.(?:outerSurface|innerSurface)|\bid\b/.test(m[1])) bad.push(`vpStage.ts removes a surface that is not a managed id: ${m[1]}`);
+    if (/removeSurfaces\.push\(id\)/.test(comp) && !/for \(const id of \[stage\.managed\.innerSurface, stage\.managed\.outerSurface\]\)/.test(comp)) bad.push('vpStage.ts deleteStage removes ids that are not the Stage\'s managed surfaces');
+    if (!/"test:vp-stage"/.test(raw('package.json'))) bad.push('package.json lost test:vp-stage');
+    return bad.length ? bad.join('; ') : null;
+  },
+);
+
 // ── VP-UX §5.1: the Camera View blits on its own loop, never through React ─────────────────────────
 check(
   'the VP Camera View draws at ≤ 20 Hz on its own loop, writes no React state per frame, and asks the engine only while shown',

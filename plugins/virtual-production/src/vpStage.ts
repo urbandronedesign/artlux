@@ -1,0 +1,445 @@
+// UX3 (plans/vp-ux.md §3) — THE VP STAGE COMPILER. Pure: no React, no host, no IPC — so it is unit-tested on its own
+// (scripts/test-vp-stage.ts) and the plugin is only the thing that applies what it returns.
+//
+// A Stage is the operator's INTENT — "Camera A looks at Wall 1 and Wall 2, which show World X; outside the lens, the
+// world from a stage eye". The engine never reads it. This file turns it into the PRIMITIVES the engine already reads
+// (VP1–VP3, unchanged), the same doctrine as a context manifest compiled into the dock tree:
+//   • the INNER surface — a Virtual camera (VP_CAMERA) surface showing the world from the camera, in the Stage's Look;
+//   • each SCREEN model — bound to that surface, projected from the camera (`uvProjFrom 'vp:<cam>'`), its edge feather
+//     (`uvProjSoft`) and its outside view (`uvProjUnder`);
+//   • the WORLD models — `vpWorld: true`;
+//   • the camera's OVERSCAN;
+//   • for an outer frustum from a stage eye: a FIXED camera (the eye) and a second Virtual camera surface from it.
+//
+// THREE RULES, each guarded by the unit test:
+//   1. IDEMPOTENT. Compiling what a compile produced changes nothing — so the plugin can run it whenever it likes.
+//   2. IT TOUCHES ONLY WHAT IT NAMES. It creates and deletes only `stage.managed` things, writes only the fields above on
+//      the screens/world/camera the Stage lists, and leaves every other surface, model and camera byte-identical.
+//   3. A HAND EDIT IS NEVER SILENTLY REVERTED. The plan separates CREATES (a managed thing is missing — a scene recall
+//      or a delete took it; recreating loses nothing) from CHANGES (something exists and disagrees with the Stage —
+//      maybe the operator's work). The plugin applies creates on its own and shows changes as "Modified outside the
+//      Stage — Re-apply / Keep". `adopt` is Keep: the Stage takes the document's side.
+
+import type { VpProjectData, VpStage, TrackedCamera, SceneModel } from '../../../shared/protocol';
+
+/** The `uvProjFrom` tag of a tracked camera — core's (src/renderer/services/vpSource.ts), repeated as a literal because
+ *  a plugin does not import core services (vpStore does the same). */
+const VP_PREFIX = 'vp:';
+const fromOf = (cameraId: string): string => VP_PREFIX + cameraId;
+export const VP_CAMERA_TYPE = 'VP_CAMERA';
+
+/** The surface fields the compiler reads and writes (a structural subset of the renderer's Surface). */
+export interface StageSurface {
+  id: string; name: string;
+  x: number; y: number; width: number; height: number; rotation: number; zIndex: number;
+  content: { type: string; vpCameraId?: string; look?: 'simple' | 'full'; opacity?: number; [k: string]: unknown };
+  aspect?: string;
+  [k: string]: unknown;
+}
+
+/** What the compiler reads. */
+export interface StageDoc {
+  vp: VpProjectData;
+  surfaces: readonly StageSurface[];
+  models: readonly SceneModel[];
+}
+
+/** One difference between the Stage and the document, in the operator's words. */
+export interface StageIssue {
+  kind: 'create' | 'change' | 'missing';
+  /** What it is about: a surface, a model or a camera id. */
+  target: { type: 'surface' | 'model' | 'camera'; id: string };
+  /** One line, verbs and names ("Wall L is no longer projected from Camera 1"). */
+  what: string;
+}
+
+/** What applying a Stage means. Every field is a full replacement of what it names, never a merge the host must do. */
+export interface StagePlan {
+  /** The new VP record (cameras + this Stage), or null when unchanged. */
+  vp: VpProjectData | null;
+  /** Surfaces to create or replace (full objects). */
+  upsertSurfaces: StageSurface[];
+  /** Surfaces to delete (only ever ids the Stage created). */
+  removeSurfaces: string[];
+  /** Per-model field patches — a key set to `undefined` CLEARS that field. */
+  models: Record<string, Partial<SceneModel>>;
+  issues: StageIssue[];
+}
+
+export interface CompileOptions {
+  /** 'all' = make the document match the Stage (an edit, Re-apply). 'creates' = only recreate missing managed pieces —
+   *  what the plugin does on its own (rule 3). */
+  apply: 'all' | 'creates';
+  /** A fresh id for a managed piece, given the readable one it would like (`<stage id>-inner` / `-outer` / `-eye`):
+   *  the plugin returns it as is when free, so a project file can name the pieces before they exist. Injected so the
+   *  test is deterministic. */
+  newId: (wanted: string) => string;
+}
+
+// ── Defaults ────────────────────────────────────────────────────────────────────────────────────
+/** Overscan and feather presets (plans/vp-ux.md §7.1 step 6) — the "Handheld" one is the new Stage's default. */
+export const STAGE_PRESETS = {
+  handheld: { overscan: 0.2, feather: 0.05 },
+  tripod: { overscan: 0.1, feather: 0.03 },
+} as const;
+
+/** A new Stage: the first tracked (non-fixed) camera that no other Stage uses, Handheld inner, outer from a stage eye. */
+export function newStage(vp: VpProjectData, id: string, name: string): VpStage {
+  const used = new Set((vp.stages ?? []).map((s) => s.camera));
+  const tracked = vp.cameras.filter((c) => c.source.kind !== 'fixed' && !isEye(vp, c.id));
+  const cam = tracked.find((c) => !used.has(c.id)) ?? tracked[0];
+  return {
+    id, name, camera: cam?.id ?? '', screens: [],
+    world: { models: [], look: 'simple' },
+    inner: { ...STAGE_PRESETS.handheld },
+    outer: { mode: 'stageEye' },
+    managed: {},
+  };
+}
+
+/** Read a stored Stage defensively (an older or hand-edited file may hold anything). */
+export function normalizeStage(s: Partial<VpStage>, i: number): VpStage {
+  const num = (x: unknown, d: number, lo: number, hi: number): number => (typeof x === 'number' && Number.isFinite(x) ? Math.max(lo, Math.min(hi, x)) : d);
+  const ids = (x: unknown): string[] => (Array.isArray(x) ? x.filter((v): v is string => typeof v === 'string' && v !== '') : []);
+  const str = (x: unknown): string | undefined => (typeof x === 'string' && x ? x : undefined);
+  const mode = s.outer?.mode === 'surface' || s.outer?.mode === 'none' ? s.outer.mode : 'stageEye';
+  return {
+    id: String(s.id ?? `stage-${i + 1}`),
+    name: String(s.name ?? `Stage ${i + 1}`),
+    camera: typeof s.camera === 'string' ? s.camera : '',
+    screens: ids(s.screens),
+    world: { models: ids(s.world?.models), look: s.world?.look === 'full' ? 'full' : 'simple' },
+    inner: { overscan: num(s.inner?.overscan, STAGE_PRESETS.handheld.overscan, 0, 1), feather: num(s.inner?.feather, STAGE_PRESETS.handheld.feather, 0, 0.5) },
+    outer: { mode, ...(mode === 'surface' && str(s.outer?.surfaceId) ? { surfaceId: str(s.outer?.surfaceId) } : {}) },
+    managed: {
+      ...(str(s.managed?.innerSurface) ? { innerSurface: str(s.managed?.innerSurface) } : {}),
+      ...(str(s.managed?.outerSurface) ? { outerSurface: str(s.managed?.outerSurface) } : {}),
+      ...(str(s.managed?.eye) ? { eye: str(s.managed?.eye) } : {}),
+    },
+  };
+}
+
+/** Is this camera a stage eye some Stage created (listed apart from the tracked cameras)? */
+export const isEye = (vp: VpProjectData, cameraId: string): boolean => (vp.stages ?? []).some((s) => s.managed.eye === cameraId);
+
+/** Which Stage made this surface or camera, if any — the "Managed by Stage A" badge. */
+export function managedBy(vp: VpProjectData | undefined, id: string): VpStage | undefined {
+  return (vp?.stages ?? []).find((s) => s.managed.innerSurface === id || s.managed.outerSurface === id || s.managed.eye === id);
+}
+
+// ── The compiler ────────────────────────────────────────────────────────────────────────────────
+const nameOf = (doc: StageDoc, type: 'model' | 'camera' | 'surface', id: string): string =>
+  (type === 'model' ? doc.models.find((m) => m.id === id)?.name
+    : type === 'camera' ? doc.vp.cameras.find((c) => c.id === id)?.name
+      : doc.surfaces.find((s) => s.id === id)?.name) || id;
+
+/** The fields a Stage sets on a screen, given the inner surface, the camera and the outside view. */
+function screenFields(stage: VpStage, inner: string, under: SceneModel['uvProjUnder']): Partial<SceneModel> {
+  return {
+    surfaceId: inner, layerId: undefined,
+    uvMode: 'projected', uvProjFrom: fromOf(stage.camera),
+    uvProjSoft: stage.inner.feather,
+    uvProjUnder: under,
+  };
+}
+/** Compare a screen's field with what the Stage wants. `uvProjUnder` compares only its persisted half (surfaceId,
+ *  from) — `view`/`eye` are derived on the way out and never written. Absent and 0 are the same feather. */
+function sameField(key: keyof SceneModel, have: unknown, want: unknown): boolean {
+  if (key === 'uvProjSoft') return (Number(have) || 0) === (Number(want) || 0);
+  if (key === 'uvProjUnder') {
+    const h = have as SceneModel['uvProjUnder'], w = want as SceneModel['uvProjUnder'];
+    return (h?.surfaceId ?? '') === (w?.surfaceId ?? '') && (h?.from ?? '') === (w?.from ?? '');
+  }
+  return (have ?? undefined) === (want ?? undefined);
+}
+
+/** A new managed surface's rect: a 16:9-ish tile in a corner of the stage canvas, stacked, on top. The rect does not
+ *  change what the screens show (they bind the surface itself) — it is where the surface sits in the 2D stage. */
+function managedRect(doc: StageDoc, cam: TrackedCamera | undefined, slot: number): Pick<StageSurface, 'x' | 'y' | 'width' | 'height' | 'rotation' | 'zIndex'> & { aspect?: string } {
+  const [rw, rh] = cam?.sensor.resolution ?? [1920, 1080];
+  const ratio = rw > 0 && rh > 0 ? rh / rw : 9 / 16;
+  const width = 0.3;
+  const z = doc.surfaces.reduce((m, s) => Math.max(m, s.zIndex), -1) + 1 + slot;
+  return { x: 0.02 + slot * 0.32, y: 0.02, width, height: Math.min(0.9, width * ratio), rotation: 0, zIndex: z, ...(Math.abs(ratio - 9 / 16) < 0.01 ? { aspect: '16:9' } : {}) };
+}
+
+/**
+ * Compile one Stage against the document. Returns the plan — never mutates `doc`. With `apply: 'creates'` only the
+ * missing managed pieces are in the plan's writes; every difference is still reported in `issues`.
+ */
+export function compileStage(stageIn: VpStage, doc: StageDoc, opt: CompileOptions): StagePlan {
+  const all = opt.apply === 'all';
+  const issues: StageIssue[] = [];
+  const upserts: StageSurface[] = [];
+  const models: Record<string, Partial<SceneModel>> = {};
+  let stage: VpStage = { ...stageIn, managed: { ...stageIn.managed } };
+  let cameras = doc.vp.cameras;
+  let vpChanged = false;
+  const cam = cameras.find((c) => c.id === stage.camera);
+
+  // ── The camera's overscan ──
+  if (cam && (cam.overscan ?? 0) !== stage.inner.overscan) {
+    issues.push({ kind: 'change', target: { type: 'camera', id: cam.id }, what: `${cam.name}'s overscan is ${Math.round((cam.overscan ?? 0) * 100)} %, the Stage says ${Math.round(stage.inner.overscan * 100)} %` });
+    if (all) { cameras = cameras.map((c) => (c.id === cam.id ? { ...c, overscan: stage.inner.overscan } : c)); vpChanged = true; }
+  }
+
+  // ── A managed Virtual camera surface: create when missing, report a disagreement ──
+  const surfaceById = new Map(doc.surfaces.map((s) => [s.id, s]));
+  const ensureVpSurface = (key: 'innerSurface' | 'outerSurface', cameraId: string, label: string, slot: number): string => {
+    let id = stage.managed[key];
+    const have = id ? surfaceById.get(id) : undefined;
+    const look = stage.world.look === 'full' ? 'full' as const : undefined;
+    if (!have) {
+      if (!id) { id = opt.newId(`${stage.id}-${key === 'innerSurface' ? 'inner' : 'outer'}`); stage = { ...stage, managed: { ...stage.managed, [key]: id } }; vpChanged = true; }
+      issues.push({ kind: 'create', target: { type: 'surface', id }, what: `create the ${label} surface` });
+      upserts.push({
+        id, name: `${stage.name} — ${label}`,
+        ...managedRect(doc, cameras.find((c) => c.id === cameraId), slot),
+        content: { type: VP_CAMERA_TYPE, vpCameraId: cameraId, opacity: 1, ...(look ? { look } : {}) },
+      });
+      return id;
+    }
+    const c = have.content;
+    if (c.type !== VP_CAMERA_TYPE || c.vpCameraId !== cameraId || (c.look === 'full' ? 'full' : undefined) !== look) {
+      issues.push({ kind: 'change', target: { type: 'surface', id: have.id }, what: `${have.name} no longer shows the world from ${nameOf(doc, 'camera', cameraId)}${c.type === VP_CAMERA_TYPE && c.vpCameraId === cameraId ? ` in the ${stage.world.look === 'full' ? 'Full' : 'Simple'} look` : ''}` });
+      if (all) {
+        const { look: _drop, ...rest } = c;
+        upserts.push({ ...have, content: { ...rest, type: VP_CAMERA_TYPE, vpCameraId: cameraId, ...(look ? { look } : {}) } });
+      }
+    }
+    return have.id;
+  };
+
+  // ── Inner + outer ──
+  let inner: string | undefined;
+  let under: SceneModel['uvProjUnder'];
+  if (cam) {
+    inner = ensureVpSurface('innerSurface', cam.id, 'camera view', 0);
+    if (stage.outer.mode === 'stageEye') {
+      let eyeId = stage.managed.eye;
+      let eye = eyeId ? cameras.find((c) => c.id === eyeId) : undefined;
+      if (!eye) {
+        if (!eyeId) { eyeId = opt.newId(`${stage.id}-eye`); stage = { ...stage, managed: { ...stage.managed, eye: eyeId } }; }
+        issues.push({ kind: 'create', target: { type: 'camera', id: eyeId }, what: 'create the stage eye (a fixed camera)' });
+        // Placed where the tracked camera's stage origin is, looking the same way, wider — a starting point the
+        // operator then moves to the middle of the acting area (docs: Outside the camera's view).
+        eye = {
+          ...cam, id: eyeId, name: `${stage.name} eye`, source: { kind: 'fixed' },
+          delayMs: 0, predictMs: 0, delayMeasured: undefined, overscan: 0, filter: { kind: 'none', minCutoff: 1, beta: 0.007 },
+          nodal: { t: [0, 0, 0], r: [0, 0, 0, 1] }, fovDeg: Math.max(90, cam.fovDeg), colour: undefined,
+        };
+        cameras = [...cameras, eye];
+        vpChanged = true;
+      }
+      const outer = ensureVpSurface('outerSurface', eye.id, 'outside view', 1);
+      under = { surfaceId: outer, from: fromOf(eye.id) };
+    } else if (stage.outer.mode === 'surface' && stage.outer.surfaceId) {
+      if (!surfaceById.has(stage.outer.surfaceId)) issues.push({ kind: 'missing', target: { type: 'surface', id: stage.outer.surfaceId }, what: `the outside-view surface is gone` });
+      else under = { surfaceId: stage.outer.surfaceId };
+    }
+  } else {
+    issues.push({ kind: 'missing', target: { type: 'camera', id: stage.camera }, what: stage.camera ? 'the Stage\'s tracked camera is gone' : 'no tracked camera chosen' });
+  }
+
+  // ── Screens ──
+  const modelById = new Map(doc.models.map((m) => [m.id, m]));
+  const worldSet = new Set(stage.world.models);
+  for (const sid of stage.screens) {
+    const m = modelById.get(sid);
+    if (!m) { issues.push({ kind: 'missing', target: { type: 'model', id: sid }, what: `a screen of the Stage is not in the 3D scene any more` }); continue; }
+    if (!inner) continue;
+    const want: Partial<SceneModel> = { ...screenFields(stage, inner, under), ...(m.vpWorld && !worldSet.has(sid) ? { vpWorld: undefined } : {}) };
+    const diff: Partial<SceneModel> = {};
+    for (const k of Object.keys(want) as (keyof SceneModel)[]) {
+      if (!sameField(k, m[k], want[k])) (diff as Record<string, unknown>)[k] = want[k];
+    }
+    if (Object.keys(diff).length === 0) continue;
+    issues.push({ kind: 'change', target: { type: 'model', id: sid }, what: describeScreenDiff(m, diff, doc, stage) });
+    if (all) models[sid] = diff;
+  }
+
+  // ── World ──
+  for (const wid of stage.world.models) {
+    const m = modelById.get(wid);
+    if (!m) { issues.push({ kind: 'missing', target: { type: 'model', id: wid }, what: `a world model of the Stage is not in the 3D scene any more` }); continue; }
+    if (m.vpWorld === true) continue;
+    issues.push({ kind: 'change', target: { type: 'model', id: wid }, what: `${m.name || wid} is not marked as the virtual world` });
+    if (all) models[wid] = { ...(models[wid] ?? {}), vpWorld: true };
+  }
+
+  const nextStage = stage;
+  const stages = (doc.vp.stages ?? []).map((s) => (s.id === nextStage.id ? nextStage : s));
+  if (!stages.some((s) => s.id === nextStage.id)) stages.push(nextStage);
+  // A plan that writes only creates still has to persist the ids it minted for them, or the next pass mints new ones.
+  const stageChanged = JSON.stringify(nextStage) !== JSON.stringify((doc.vp.stages ?? []).find((s) => s.id === nextStage.id));
+  // With apply 'creates' `cameras` can only have GAINED the eye: the overscan write above is gated on `all`.
+  return {
+    vp: vpChanged || stageChanged ? { ...doc.vp, cameras, stages } : null,
+    upsertSurfaces: all ? upserts : upserts.filter((s) => !surfaceById.has(s.id)),
+    removeSurfaces: [],
+    models: all ? models : {},
+    issues,
+  };
+}
+
+function describeScreenDiff(m: SceneModel, diff: Partial<SceneModel>, doc: StageDoc, stage: VpStage): string {
+  const n = m.name || m.id;
+  if ('surfaceId' in diff || 'layerId' in diff) return `${n} shows ${m.surfaceId ? nameOf(doc, 'surface', m.surfaceId) : m.layerId ? 'a timeline layer' : 'nothing'}, not the Stage's camera view`;
+  if ('uvProjFrom' in diff || 'uvMode' in diff) return `${n} is not projected from ${nameOf(doc, 'camera', stage.camera)}`;
+  if ('uvProjUnder' in diff) return `${n}'s outside view is not the Stage's`;
+  if ('uvProjSoft' in diff) return `${n}'s edge feather is ${(m.uvProjSoft ?? 0).toFixed(2)}, the Stage says ${stage.inner.feather.toFixed(2)}`;
+  if ('vpWorld' in diff) return `${n} is a screen and is marked as the virtual world`;
+  return `${n} differs from the Stage`;
+}
+
+/** Changes and missing things only — what the "Modified outside the Stage" banner lists. */
+export const driftOf = (plan: StagePlan): StageIssue[] => plan.issues.filter((i) => i.kind !== 'create');
+
+// ── Edits that RELEASE what a Stage set ────────────────────────────────────────────────────────
+/** The fields to clear on a screen the Stage no longer lists — only those still holding the Stage's values (rule 3:
+ *  a field the operator changed since is theirs now). */
+export function releaseScreen(stage: VpStage, m: SceneModel): Partial<SceneModel> {
+  const out: Partial<SceneModel> = {};
+  if (m.uvProjFrom === fromOf(stage.camera)) { out.uvProjFrom = undefined; out.uvMode = undefined; out.uvProjSoft = undefined; }
+  if (stage.managed.innerSurface && m.surfaceId === stage.managed.innerSurface) out.surfaceId = undefined;
+  const u = m.uvProjUnder;
+  if (u && ((stage.managed.outerSurface && u.surfaceId === stage.managed.outerSurface) || (stage.outer.mode === 'surface' && u.surfaceId === stage.outer.surfaceId))) out.uvProjUnder = undefined;
+  return out;
+}
+
+/**
+ * Edit a Stage: the plan that takes the document from `prev` to `next` — the full compile of `next`, plus the releases
+ * of what `prev` set and `next` no longer asks for (an unticked screen or world model, an outer frustum switched away
+ * from the stage eye). `prev` null = a new Stage.
+ */
+export function editStage(prev: VpStage | null, next: VpStage, doc: StageDoc, newId: (p: string) => string): StagePlan {
+  let stage = next;
+  const extraModels: Record<string, Partial<SceneModel>> = {};
+  const removeSurfaces: string[] = [];
+  let cameras = doc.vp.cameras;
+  if (prev) {
+    for (const sid of prev.screens) {
+      if (next.screens.includes(sid)) continue;
+      const m = doc.models.find((x) => x.id === sid);
+      if (m) extraModels[sid] = releaseScreen(prev, m);
+    }
+    for (const wid of prev.world.models) {
+      if (next.world.models.includes(wid)) continue;
+      const m = doc.models.find((x) => x.id === wid);
+      if (m?.vpWorld) extraModels[wid] = { vpWorld: undefined };
+    }
+    // Leaving the stage eye: the eye and its surface were the Stage's — remove them with it.
+    if (prev.outer.mode === 'stageEye' && next.outer.mode !== 'stageEye') {
+      if (prev.managed.outerSurface) removeSurfaces.push(prev.managed.outerSurface);
+      if (prev.managed.eye) cameras = cameras.filter((c) => c.id !== prev.managed.eye);
+      stage = { ...stage, managed: { innerSurface: stage.managed.innerSurface } };
+      if (!stage.managed.innerSurface) stage = { ...stage, managed: {} };
+    }
+    // A new camera: the screens' old projection source is replaced by the compile below; the inner surface follows too.
+  }
+  const docForCompile: StageDoc = {
+    ...doc,
+    vp: { ...doc.vp, cameras, stages: (doc.vp.stages ?? []).map((s) => (s.id === stage.id ? stage : s)) },
+    surfaces: doc.surfaces.filter((s) => !removeSurfaces.includes(s.id)),
+  };
+  if (!(doc.vp.stages ?? []).some((s) => s.id === stage.id)) docForCompile.vp = { ...docForCompile.vp, stages: [...(docForCompile.vp.stages ?? []), stage] };
+  const plan = compileStage(stage, docForCompile, { apply: 'all', newId });
+  const models = { ...extraModels };
+  for (const [id, p] of Object.entries(plan.models)) models[id] = { ...(models[id] ?? {}), ...p };
+  return {
+    ...plan,
+    vp: plan.vp ?? docForCompile.vp,
+    removeSurfaces: [...plan.removeSurfaces, ...removeSurfaces],
+    models,
+  };
+}
+
+/** Delete a Stage. `removeManaged` (the operator's answer to "Remove the N things it created?") deletes the surfaces
+ *  and the eye it made and releases its screens; false leaves them as ordinary surfaces/cameras the operator owns. */
+export function deleteStage(stage: VpStage, doc: StageDoc, removeManaged: boolean): StagePlan {
+  const models: Record<string, Partial<SceneModel>> = {};
+  const removeSurfaces: string[] = [];
+  let cameras = doc.vp.cameras;
+  if (removeManaged) {
+    for (const sid of stage.screens) {
+      const m = doc.models.find((x) => x.id === sid);
+      if (m) models[sid] = releaseScreen(stage, m);
+    }
+    for (const id of [stage.managed.innerSurface, stage.managed.outerSurface]) if (id && doc.surfaces.some((s) => s.id === id)) removeSurfaces.push(id);
+    if (stage.managed.eye) cameras = cameras.filter((c) => c.id !== stage.managed.eye);
+  }
+  return {
+    vp: { ...doc.vp, cameras, stages: (doc.vp.stages ?? []).filter((s) => s.id !== stage.id) },
+    upsertSurfaces: [], removeSurfaces, models, issues: [],
+  };
+}
+
+/** How many things a Stage created that still exist — the number in "Remove the N things it created?". */
+export function managedCount(stage: VpStage, doc: StageDoc): number {
+  return [stage.managed.innerSurface, stage.managed.outerSurface].filter((id) => id && doc.surfaces.some((s) => s.id === id)).length
+    + (stage.managed.eye && doc.vp.cameras.some((c) => c.id === stage.managed.eye) ? 1 : 0);
+}
+
+/**
+ * KEEP — the Stage takes the document's side of every difference (rule 3's other answer). Representable differences
+ * become the Stage's values (an overscan, a feather, a Look, the inner surface's camera); a screen or world model the
+ * operator re-purposed, or deleted, leaves the Stage; a managed surface re-pointed at another camera stops being managed.
+ */
+export function adoptStage(stage: VpStage, doc: StageDoc): VpStage {
+  let s: VpStage = { ...stage, screens: [...stage.screens], world: { ...stage.world, models: [...stage.world.models] }, inner: { ...stage.inner }, outer: { ...stage.outer }, managed: { ...stage.managed } };
+  const cam = doc.vp.cameras.find((c) => c.id === s.camera);
+  if (cam) s.inner.overscan = cam.overscan ?? 0;
+  const inner = s.managed.innerSurface ? doc.surfaces.find((x) => x.id === s.managed.innerSurface) : undefined;
+  if (inner?.content.type === VP_CAMERA_TYPE) {
+    s.world.look = inner.content.look === 'full' ? 'full' : 'simple';
+    if (inner.content.vpCameraId && inner.content.vpCameraId !== s.camera && doc.vp.cameras.some((c) => c.id === inner.content.vpCameraId)) s.camera = inner.content.vpCameraId;
+  } else if (inner) {
+    s.managed = { ...s.managed, innerSurface: undefined };
+  }
+  const outer = s.managed.outerSurface ? doc.surfaces.find((x) => x.id === s.managed.outerSurface) : undefined;
+  if (outer && (outer.content.type !== VP_CAMERA_TYPE || outer.content.vpCameraId !== s.managed.eye)) {
+    s.outer = { mode: 'surface', surfaceId: outer.id };
+    s.managed = { innerSurface: s.managed.innerSurface };
+  }
+  const feathers: number[] = [];
+  s.screens = s.screens.filter((sid) => {
+    const m = doc.models.find((x) => x.id === sid);
+    if (!m) return false;
+    const projected = m.uvMode === 'projected' && m.uvProjFrom === fromOf(s.camera) && (!s.managed.innerSurface || m.surfaceId === s.managed.innerSurface) && !m.layerId;
+    if (projected) feathers.push(m.uvProjSoft ?? 0);
+    return projected;
+  });
+  // One feather per Stage: Keep takes the screen that was CHANGED (the first that differs). Screens still on the old
+  // value then show as drift, and Re-apply brings them to the kept one.
+  const changed = feathers.find((f) => f !== s.inner.feather);
+  if (changed !== undefined) s.inner.feather = changed;
+  s.world.models = s.world.models.filter((wid) => doc.models.find((x) => x.id === wid)?.vpWorld === true);
+  // A Stage whose outside view no longer matches what its screens show takes the first screen's outside view.
+  const first = doc.models.find((x) => x.id === s.screens[0]);
+  if (first && s.outer.mode !== 'stageEye') {
+    const u = first.uvProjUnder;
+    s.outer = u?.surfaceId && !u.from ? { mode: 'surface', surfaceId: u.surfaceId } : u?.surfaceId ? s.outer : { mode: 'none' };
+  }
+  return s;
+}
+
+/** Every Stage's managed pieces created when missing — the plugin's own pass (rule 3). Returns null when nothing to do. */
+export function ensureStages(doc: StageDoc, newId: (p: string) => string): StagePlan | null {
+  let cur: StageDoc = doc;
+  const merged: StagePlan = { vp: null, upsertSurfaces: [], removeSurfaces: [], models: {}, issues: [] };
+  for (const st of doc.vp.stages ?? []) {
+    // A Stage that has NEVER been applied (nothing recorded in `managed` — one written into a project file by hand or by
+    // a tool) gets its full first compile: there is no hand edit of its pieces to lose yet. Every later pass is creates.
+    const first = !st.managed.innerSurface && !st.managed.outerSurface && !st.managed.eye && !!st.camera;
+    const plan = compileStage(st, cur, { apply: first ? 'all' : 'creates', newId });
+    merged.issues.push(...plan.issues);
+    if (plan.vp) { merged.vp = plan.vp; cur = { ...cur, vp: plan.vp }; }
+    for (const u of plan.upsertSurfaces) {
+      merged.upsertSurfaces = [...merged.upsertSurfaces.filter((x) => x.id !== u.id), u];
+      cur = { ...cur, surfaces: cur.surfaces.some((x) => x.id === u.id) ? cur.surfaces.map((x) => (x.id === u.id ? u : x)) : [...cur.surfaces, u] };
+    }
+    for (const [id, p] of Object.entries(plan.models)) merged.models[id] = { ...(merged.models[id] ?? {}), ...p };
+    if (Object.keys(plan.models).length) cur = { ...cur, models: cur.models.map((m) => (plan.models[m.id] ? { ...m, ...plan.models[m.id] } : m)) };
+  }
+  return merged.vp || merged.upsertSurfaces.length || Object.keys(merged.models).length ? merged : null;
+}

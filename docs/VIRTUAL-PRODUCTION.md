@@ -47,6 +47,60 @@ against the last measured one, and four lanes over the last 10 seconds:
 | Age | how old the newest packet is |
 | TC | timecode: green locked, amber no signal, grey off |
 
+## Set up a shot: the Stage
+
+A **Stage** is one shooting setup, said once: *this camera looks at these screens, which show this world; outside the
+lens, show this*. ArtLux makes and maintains everything that implies — the sections further down describe those
+pieces one by one, and with a Stage you do not set any of them by hand.
+
+**Make one** in the Virtual Production workspace: **New stage** at the top of the browser. It picks the first tracked
+camera no other Stage uses, a handheld overscan, and a stage eye for the outside view. Then, in the Stage's
+inspector:
+
+1. **Screens** — tick the venue models that are the physical screens (load them in the 3D workspace first).
+2. **World** — tick the models the camera sees through the screens, and choose the **Look** (Simple or Full, see
+   *Show the virtual world* below).
+
+That is the whole setup: three actions where the manual recipe took about fourteen across four workspaces. Move the
+camera and the screens show the world from it.
+
+**What the Stage makes and keeps in step:**
+
+| The Stage's setting | What it sets |
+|---|---|
+| Camera | a **Virtual camera surface** showing the world from that camera (*Stage 1 — camera view*); each screen is bound to it and **projected from** the camera |
+| Screens | on each screen: the surface, *projected from the tracked camera*, the **edge feather** and the **outside view** |
+| World | the **Virtual world (VP)** switch on each world model |
+| Inside the lens | the camera's **Overscan**, and the screens' **Edge feather**. **Handheld** = 20 %, 0.05; **Tripod** = 10 %, 0.03 |
+| Outside the lens | **Stage eye**: a fixed camera (*Stage 1 eye*) and a second Virtual camera surface from it. **Surface**: any surface, laid on the screens through their own UVs. **Black**: nothing |
+
+**Its status** is shown beside its name, in words: **● Ready** when the camera is receiving, there are screens and a
+world, and everything the Stage set is still as it set it. Otherwise the first thing to fix: *No camera*, *Camera
+gone*, *Tracking lost*, *No tracking*, *Modified*, *No screens*, *No world*.
+
+**The pieces are ordinary, and labelled.** The surfaces and the stage eye a Stage made are normal surfaces and
+cameras: they show in the surface list and the 3D view, and the stage eye is placed and aimed like any fixed camera
+(**edit the stage eye** in the Stage's inspector). Where they are edited, a note says **Managed by Stage 1** — on the
+surfaces, on each screen and world model, and on the stage eye.
+
+**Modified outside the Stage.** If something the Stage set is changed elsewhere — by hand, or by a scene recall — the
+Stage says **▲ Modified** and lists what differs. ArtLux never undoes your change by itself. **Re-apply** puts the
+Stage's settings back; **Keep** makes the Stage take the change (a new feather becomes the Stage's feather; a screen
+you re-purposed leaves the Stage).
+
+**Recalling a scene stored before the Stage existed** takes its surfaces away, because a scene stores the surfaces.
+The Stage puts back a surface or stage eye it made as soon as it is missing; the screens' settings then show as
+*Modified* — **Re-apply**, then **Update** the scene so it holds the Stage's surfaces from then on.
+
+**Untick a screen** and the Stage releases it: the projection it set is cleared (a setting you changed since is left
+as you set it). **Switch Outside the lens away from Stage eye** and the stage eye and its surface are removed.
+
+**Delete a Stage** with the bin beside its name. If it made anything, you are asked: **Remove them too** (its
+surfaces and stage eye go, and its screens are released) or **Keep them** (they stay as ordinary surfaces and
+settings you edit by hand).
+
+**Stage edits are not undoable** with Ctrl+Z, like the tracked cameras' own settings. Delete always asks first.
+
 ## Connect a VIVE Mars
 
 1. **Find this computer's IP address** on the network the Mars is on (`ipconfig` in a command prompt — the IPv4
@@ -118,6 +172,9 @@ Production. A camera that is not receiving is drawn dimmed — at its stage orig
 selected camera is drawn in the accent colour.
 
 ## Project the world from the tracked camera
+
+*A Stage does this section, the next one and the outer frustum for you (see* Set up a shot: the Stage *above). They
+describe the pieces it sets, for when you build or adjust one by hand.*
 
 This is the **inner frustum** of in-camera VFX: a screen in the venue shows the picture exactly as the real camera
 needs to see it, so that through the lens the screen reads as a window onto the world behind it.
@@ -355,6 +412,21 @@ machine the Mars sends to (with ArtLux closed, since only one program can listen
   `venueLink`'s calibrated-output doc) send `proj.follow = <cameraId>` and a **pose-independent** view (the stage
   origin), so a moving camera never changes the scene3d JSON; the engine re-aims from its own tracker each frame
   using the lens in the `vp` message (`fovDeg`, `aspect`, `near`, `far`).
+- **Stages (UX3, [plans/vp-ux.md](../plans/vp-ux.md) §3).** `VpProjectData.stages: VpStage[]` (core type) is intent
+  only — the engine never reads one. `plugins/virtual-production/src/vpStage.ts` is a **pure compiler**
+  (`compileStage` / `editStage` / `deleteStage` / `adoptStage` / `ensureStages`) that returns a plan: the new `vp`
+  record, whole surfaces to upsert, surface ids to remove, and per-model field patches (a key set to `undefined`
+  clears it). `vpStore.applyPlan` is the ONLY place a plan reaches the host — through the SDK's
+  `SurfacesService.upsert/remove` (added for this, optional), `scene3D.patch` and `vp.set`; `verify:invariants`
+  holds both (no other caller, no value import in the compiler). Its rules, proven by `npm run test:vp-stage` on plain
+  documents: idempotent; touches only what it names; a **create** (a managed piece missing) is applied by the plugin's
+  own debounced pass, a **change** (something present that disagrees) only by an edit or Re-apply. A Stage with an
+  empty `managed` has never been applied and gets a full first compile on load — so a project file can carry a Stage
+  alone (`test:vp-world-e2e:stage`, headless). Managed ids are readable — `<stage>-inner`, `-outer`, `-eye` — unless
+  taken. Core's `components/VpStageBadge.tsx` repeats the ownership rule for the "Managed by" note, since core does not
+  import a plugin. No `recordHistory`: `vp` is not an undoable slice, and an undo step holding half a Stage would leave
+  the two disagreeing. UI end to end: `npm run test:vp-stage-e2e` (three actions → the Camera View shows the world,
+  ● Ready, the saved primitives, Delete ▸ Remove them too).
 - **The virtual world (VP3-2).** `SceneModel.vpWorld` marks a model; `SurfaceContent.type = 'VP_CAMERA'` +
   `vpCameraId` is the surface (the plugin's `vpCameraSource.tsx`: a placeholder card as the browser drawable,
   `nativeSource` → `none`, `unsupported` with no camera). `venueLink.ts` builds every model through one

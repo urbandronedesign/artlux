@@ -25,6 +25,7 @@ import { captureViewProj } from '../../services/viewerView';
 import { DEFAULT_BIAS_M } from '../../services/projectedDefaults';
 import { isVpSource, vpSourceOf, VP_SOURCE_PREFIX } from '../../services/vpSource'; // three-free: this panel may detach
 import { useDocSlice } from '../../state/docStore';
+import { VpStageBadge } from '../../components/VpStageBadge';
 import { useModelScreens, useFocusedScreen, focusScreen } from '../../services/modelScreenNames';
 
 // The 3D venue workbench, as panels — Objects and Fixtures in the browser column, the selected
@@ -457,6 +458,8 @@ export const ModelTransformPanel: React.FC = () => {
   return (
     <>
       <div className="text-micro font-bold uppercase tracking-wider text-fg-3 truncate">{m.name}</div>
+      {/* UX3: a screen or world model a VP Stage lists says so. */}
+      <VpStageBadge kind="model" id={m.id} />
       {/* VP3-2: the model belongs to the VIRTUAL WORLD (a Virtual camera surface renders it), not the physical venue. */}
       <Toggle label="Virtual world (VP)" checked={m.vpWorld === true} helpId="scene3d.model-vp-world"
         onChange={(v) => a.updateModel(m.id, { vpWorld: v || undefined })} />

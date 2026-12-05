@@ -2819,8 +2819,11 @@ const App: React.FC = () => {
       // In-project wall-clock schedule (show-control plugin). Opaque array at App scope; the plugin
       // owns/normalizes the entry shape. Flows through buildProjectData → the .artlux file.
       setSchedule(Array.isArray(data?.schedule) ? data.schedule : []);
-      // Virtual production (optional, additive): absent ⇒ no tracked cameras.
+      // Virtual production (optional, additive): absent ⇒ no tracked cameras. The WHOLE record is kept — its other keys
+      // (VP4 `ltc`, UX3 `stages`) are the VP plugin's to normalise (vpModel.normalizeVp). This used to rebuild the record
+      // from cameras + lenses only, which silently dropped the LTC input on every reopen and, with UX3, every Stage.
       setVp({
+        ...(data?.vp && typeof data.vp === 'object' ? data.vp : {}),
         cameras: Array.isArray(data?.vp?.cameras) ? data.vp.cameras : [],
         lenses: Array.isArray(data?.vp?.lenses) ? data.vp.lenses : [],
       });
@@ -4115,6 +4118,19 @@ const App: React.FC = () => {
       // A test source over the show content (and back) — the plugin keeps the show's copy in
       // calibRig.testBackup, so this is a plain replace.
       setContent: (id, content) => setSurfaces((prev) => prev.map((s) => s.id === id ? { ...s, content: content as Surface['content'] } : s)),
+      // UX3: the VP Stage's own surfaces (SDK SurfacesService.upsert/remove — only ids a plugin records as its own). No
+      // recordHistory: the Stage lives in ProjectData.vp, which undo does not snapshot, so an undo step holding half of
+      // a Stage would leave the two disagreeing (docs/VIRTUAL-PRODUCTION.md says Stage edits are not undoable).
+      upsert: (surface) => {
+        const s = surface as Surface;
+        setSurfaces((prev) => (prev.some((x) => x.id === s.id) ? prev.map((x) => (x.id === s.id ? s : x)) : [...prev, s]));
+      },
+      remove: (ids) => {
+        const gone = new Set(ids);
+        setSurfaces((prev) => prev.filter((s) => !gone.has(s.id)));
+        setProjectorOutputs((prev) => prev.filter((o) => !gone.has(o.surfaceId))); // as handleRemoveSurface: the reconciler closes its window
+        setSelectedSurfaceId((cur) => (cur && gone.has(cur) ? null : cur));
+      },
     },
     ui: { goToContext: (id: string) => goToContext(id), menuAction: (action: string) => dispatchMenuRef.current(action) },
     bakes: {

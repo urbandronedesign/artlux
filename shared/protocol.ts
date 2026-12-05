@@ -1668,6 +1668,33 @@ export interface VpProjectData {
    * sample is then stamped with the timecode at its arrival.
    */
   ltc?: { device: string; channel: number };
+  /**
+   * UX3 (plans/vp-ux.md §3) — VP STAGES: the operator's INTENT ("Camera A looks at Wall 1, which shows World X"), which
+   * the VP plugin COMPILES into the primitives above and in the rest of the document (a Virtual camera surface, the
+   * screen models' projection fields, the vpWorld flags, a fixed stage eye). The primitives stay the truth: the engine
+   * never reads a Stage. Project scope, beside the cameras, so a scene recall never carries or reverts one. Absent on
+   * every project that never made a Stage.
+   */
+  stages?: VpStage[];
+}
+
+/** UX3: one shooting setup. The compiler (plugins/virtual-production/src/vpStage.ts) is the ONLY writer of what it implies. */
+export interface VpStage {
+  id: string;
+  name: string;
+  /** The tracked camera (TrackedCamera id) whose view the screens show — the inner frustum. '' = not chosen yet. */
+  camera: string;
+  /** The PHYSICAL screens (scene3D model ids — venue meshes): each is projected from the camera. */
+  screens: string[];
+  /** What the camera sees: these models are the virtual world (vpWorld), drawn in this Look. */
+  world: { models: string[]; look: 'simple' | 'full' };
+  /** The inner frustum: overscan (fraction, written to the camera) and the screens' edge feather (uvProjSoft, NDC). */
+  inner: { overscan: number; feather: number };
+  /** Outside the camera's view: the world from a fixed stage eye, an existing surface through the mesh UVs, or black. */
+  outer: { mode: 'stageEye' | 'surface' | 'none'; surfaceId?: string };
+  /** What the Stage CREATED, so it can recreate a missing piece and offer to remove them with it. Nothing else is ever
+   *  created or deleted by a Stage. `eye` is the fixed camera it made for `outer.mode: 'stageEye'`. */
+  managed: { innerSurface?: string; outerSurface?: string; eye?: string };
 }
 
 // Full project file (kept loose here so shared/ stays decoupled from renderer types).

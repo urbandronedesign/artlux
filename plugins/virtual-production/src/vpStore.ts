@@ -8,6 +8,8 @@
 import type { RendererHostServices, PluginIpc } from '@artlux/sdk/renderer';
 import type { VpProjectData, Scene3D } from '../../../shared/protocol';
 import { EMPTY_VP, normalizeVp, engineMessage, ltcMessage } from './vpModel';
+import type { VpStage, SceneModel } from '../../../shared/protocol';
+import { compileStage, ensureStages, editStage, deleteStage, adoptStage, driftOf, type StageDoc, type StagePlan, type StageSurface, type StageIssue } from './vpStage';
 
 /** One camera as the engine reports it (its `vpPose` line). Positions in the 3D scene's units, Y-up. */
 export interface VpLivePose {
@@ -64,7 +66,7 @@ export function setDoc(next: VpProjectData): void { host?.vp?.set(next); }
 export const hasDocument = (): boolean => !!host?.vp;
 
 export const selectedId = (): string | null => selected;
-export function select(id: string | null): void { selected = id; bump(true); }
+export function select(id: string | null): void { selected = id; if (id) selectedStage = null; bump(true); }
 
 // ── Models projected from a camera (VP3-1) ─────────────────────────────────────────────────────
 // `SceneModel.uvProjFrom = 'vp:<cameraId>'` — the tag is core's (src/renderer/services/vpSource.ts); repeated as a
@@ -326,6 +328,117 @@ async function pollStatus(): Promise<void> {
   } catch { /* main half missing (a calibrator build): leave 'unknown' */ }
 }
 
+// ── VP Stages (UX3, plans/vp-ux.md §3) ────────────────────────────────────────────────────────────
+// vpStage.ts compiles; this is the ONE place its plans reach the host (verify:invariants: the plugin's surface writes —
+// host.surfaces.upsert/remove — live here and nowhere else). Three callers: an edit from the Stage inspector, Re-apply /
+// Keep / Delete, and the plugin's own pass, which only recreates MISSING managed pieces (rule 3 of vpStage.ts).
+let selectedStage: string | null = null;
+export const selectedStageId = (): string | null => selectedStage;
+/** Select a Stage (the inspector shows it). Selecting a camera clears it, and the other way round. */
+export function selectStage(id: string | null): void { selectedStage = id; if (id) selected = null; bump(true); }
+/** The id a Stage asks for (`<stage>-inner` …) when nothing in the document has it yet, else that with a random tail. */
+function newId(wanted: string): string {
+  const used = new Set<string>([...((host?.surfaces.list() ?? []) as { id: string }[]).map((s) => s.id), ...doc().cameras.map((c) => c.id)]);
+  return used.has(wanted) ? `${wanted}-${Date.now().toString(36)}${Math.floor(Math.random() * 1e4)}` : wanted;
+}
+
+/** The document as the compiler reads it — straight from the host (always current). */
+export function stageDoc(): StageDoc {
+  return {
+    vp: doc(),
+    surfaces: (host?.surfaces.list() ?? []) as StageSurface[],
+    models: ((host?.scene3D.get() as Scene3D | undefined)?.models ?? []) as SceneModel[],
+  };
+}
+/** The host can create surfaces (an older host without SurfacesService.upsert leaves Stages read-only, and says so). */
+export const canApplyStages = (): boolean => !!host?.surfaces.upsert && !!host?.surfaces.remove && !!host?.vp;
+
+/** Apply a plan: the VP record, then the surfaces, then the models — all queued in one tick. */
+function applyPlan(plan: StagePlan): void {
+  if (!host || !canApplyStages()) return;
+  if (plan.vp) host.vp!.set(plan.vp);
+  for (const s of plan.upsertSurfaces) host.surfaces.upsert!(s);
+  if (plan.removeSurfaces.length) host.surfaces.remove!(plan.removeSurfaces);
+  const ids = Object.keys(plan.models);
+  if (ids.length) {
+    const models = ((host.scene3D.get() as Scene3D | undefined)?.models ?? []).map((m) => {
+      const p = plan.models[m.id];
+      if (!p) return m;
+      const out = { ...m } as Record<string, unknown>;
+      // A key set to undefined CLEARS the field (the plan's contract) — deleted, so the saved file does not grow keys.
+      for (const [k, v] of Object.entries(p)) { if (v === undefined) delete out[k]; else out[k] = v; }
+      return out as unknown as SceneModel;
+    });
+    host.scene3D.patch({ models } as Partial<Scene3D>);
+  }
+}
+
+/** The Stages, as stored. */
+export const stages = (): readonly VpStage[] => doc().stages ?? [];
+/** Edit a Stage (or add one: `prev` absent from the document). Compiles and applies everything it implies. */
+export function saveStage(next: VpStage): void {
+  const d = stageDoc();
+  const prev = (d.vp.stages ?? []).find((s) => s.id === next.id) ?? null;
+  applyPlan(editStage(prev, next, d, newId));
+}
+/** Re-apply: make the document match the Stage again (the banner's first answer). */
+export function reapplyStage(id: string): void {
+  const d = stageDoc();
+  const st = (d.vp.stages ?? []).find((s) => s.id === id);
+  if (st) applyPlan(compileStage(st, d, { apply: 'all', newId }));
+}
+/** Keep: the Stage takes the document's side (the banner's second answer). */
+export function keepStage(id: string): void {
+  const d = stageDoc();
+  const st = (d.vp.stages ?? []).find((s) => s.id === id);
+  if (!st) return;
+  const kept = adoptStage(st, d);
+  host?.vp?.set({ ...d.vp, stages: (d.vp.stages ?? []).map((s) => (s.id === id ? kept : s)) });
+}
+/** Delete a Stage; `removeManaged` removes the surfaces and the eye it created and releases its screens. */
+export function removeStage(id: string, removeManaged: boolean): void {
+  const d = stageDoc();
+  const st = (d.vp.stages ?? []).find((s) => s.id === id);
+  if (!st) return;
+  applyPlan(deleteStage(st, d, removeManaged));
+  if (selectedStage === id) selectStage(null);
+}
+/** What differs between a Stage and the document (the "Modified outside the Stage" banner), cached per pass. */
+const stageDrift = new Map<string, StageIssue[]>();
+export const driftFor = (id: string): readonly StageIssue[] => stageDrift.get(id) ?? [];
+let driftSig = '';
+function readDrift(): boolean {
+  const d = stageDoc();
+  stageDrift.clear();
+  for (const st of d.vp.stages ?? []) stageDrift.set(st.id, driftOf(compileStage(st, d, { apply: 'all', newId: () => '?' })));
+  const sig = JSON.stringify([...stageDrift]);
+  if (sig === driftSig) return false;
+  driftSig = sig;
+  return true;
+}
+
+// The plugin's own pass: recreate MISSING managed pieces (and give a never-applied Stage its first compile), debounced
+// so a project load — whose slices land one after another — is seen whole. A pass that would repeat the same writes is
+// a host that did not take them: stop after 3, rather than loop.
+let ensureTimer: ReturnType<typeof setTimeout> | null = null;
+let ensureLast = '';
+let ensureRepeats = 0;
+function scheduleEnsure(): void {
+  if (ensureTimer) clearTimeout(ensureTimer);
+  ensureTimer = setTimeout(() => {
+    ensureTimer = null;
+    if (!canApplyStages() || !(doc().stages ?? []).length) return;
+    const plan = ensureStages(stageDoc(), newId);
+    if (!plan) { ensureLast = ''; ensureRepeats = 0; return; }
+    const sig = JSON.stringify([plan.upsertSurfaces.map((s) => s.id), Object.keys(plan.models)]);
+    ensureRepeats = sig === ensureLast ? ensureRepeats + 1 : 0;
+    ensureLast = sig;
+    if (ensureRepeats >= 3) { console.warn('[vp] Stage: the host did not take the recreated pieces — stopped retrying', sig); return; }
+    console.info(`[vp] Stage: recreated ${plan.upsertSurfaces.length} surface(s)${Object.keys(plan.models).length ? `, compiled ${Object.keys(plan.models).length} model(s)` : ''}`);
+    applyPlan(plan);
+  }, 300);
+}
+
 // ── Lifecycle (main window only) ────────────────────────────────────────────────────────────────
 let unsubs: (() => void)[] = [];
 let lastSent = '';
@@ -349,12 +462,19 @@ export function start(h: RendererHostServices, i: PluginIpc): void {
   };
   push();
   pushLtc();
-  if (h.vp) unsubs.push(h.vp.subscribe(() => { push(); pushLtc(); bump(true); }));
-  // Panels re-render only when the SET of following models changes, not on every scene edit (a gizmo drag).
+  if (h.vp) unsubs.push(h.vp.subscribe(() => { push(); pushLtc(); readDrift(); scheduleEnsure(); bump(true); }));
+  // Panels re-render only when the SET of following models changes, not on every scene edit (a gizmo drag) — or when a
+  // Stage's drift changes (readDrift re-signs it the same way).
   readFollowers();
-  unsubs.push(h.scene3D.subscribe(() => { const f = readFollowers(), w = readWorld(); if (f || w) bump(true); }));
+  unsubs.push(h.scene3D.subscribe(() => { const f = readFollowers(), w = readWorld(), r = readDrift(); scheduleEnsure(); if (f || w || r) bump(true); }));
   readWorld();
-  unsubs.push(h.surfaces.subscribe(() => { if (readWorld()) bump(true); }));
+  readDrift();
+  scheduleEnsure();
+  // UX3 test hook (scripts/test-vp-stage-e2e.cjs), like the Camera View's window.__vpCameraView: the document as the host
+  // holds it, and the host's own save (host.project.save — no dialog, refuses with no path). Ctrl+S is a NATIVE menu
+  // accelerator, which a CDP key press never reaches.
+  if (typeof window !== 'undefined') (window as unknown as { __vpStages?: unknown }).__vpStages = { doc: () => stageDoc(), save: () => h.project.save() };
+  unsubs.push(h.surfaces.subscribe(() => { const w = readWorld(), r = readDrift(); scheduleEnsure(); if (w || r) bump(true); }));
   unsubs.push(i.on('vp:pose', (msg) => ingestPose(msg)));
   void pollStatus();
   const t = setInterval(() => { void pollStatus(); bump(); }, 2000);   // also re-reads staleness for the dots
@@ -365,4 +485,4 @@ export function start(h: RendererHostServices, i: PluginIpc): void {
   const ev = setInterval(evaluate, 250);
   unsubs.push(() => clearInterval(ev));
 }
-export function stop(): void { unsubs.forEach((u) => u()); unsubs = []; history.clear(); camTrack.clear(); status = { idle: true, level: 'off', text: '', detail: '' }; ltcLive = null; ltcDevs = null; lastLtcSent = ''; host = null; ipc = null; followMap.clear(); followSig = ''; viewerMap.clear(); worldList = []; worldSig = ''; }
+export function stop(): void { if (ensureTimer) { clearTimeout(ensureTimer); ensureTimer = null; } stageDrift.clear(); driftSig = ''; selectedStage = null; unsubs.forEach((u) => u()); unsubs = []; history.clear(); camTrack.clear(); status = { idle: true, level: 'off', text: '', detail: '' }; ltcLive = null; ltcDevs = null; lastLtcSent = ''; host = null; ipc = null; followMap.clear(); followSig = ''; viewerMap.clear(); worldList = []; worldSig = ''; }

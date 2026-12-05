@@ -5,6 +5,7 @@
 
 import { nextNumberedName } from '@artlux/sdk';
 import type { TrackedCamera, VpProjectData } from '../../../shared/protocol';
+import { normalizeStage } from './vpStage';
 
 export const EMPTY_VP: VpProjectData = { cameras: [], lenses: [] };
 
@@ -20,6 +21,8 @@ export function normalizeVp(v: unknown): VpProjectData {
     // VP4: the LTC input, kept only when it names a device (no key at all otherwise — an untouched project saves as before).
     ...(o.ltc && typeof o.ltc.device === 'string' && o.ltc.device
       ? { ltc: { device: o.ltc.device, channel: Math.max(0, Math.round(num(o.ltc.channel, 0))) } } : {}),
+    // UX3: the Stages (vpStage.ts), kept only when there are some — an untouched project saves as before.
+    ...(Array.isArray(o.stages) && o.stages.length ? { stages: o.stages.map((s, i) => normalizeStage(s ?? {}, i)) } : {}),
   };
 }
 

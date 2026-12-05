@@ -7,10 +7,10 @@
 | Tracking protocol | **FreeD** (owner, 2026-12-05). Live Link is not read ([virtual-production.md §2.4](virtual-production.md)). |
 | A separate "ArtLux VP" app, like the Calibrator | **No, VP stays in ArtLux Show** (owner, 2026-12-05). VP needs the engine and everything Show does (mapping, calibration, DMX, cues). It gets a built-in **"Virtual Production" named workspace** and a **"Start in Virtual Production"** option (UX1). It can be revisited after UX3/UX5. |
 | Machines | **A control machine and a render machine, at some point** (owner, 2026-12-05): §12, phases R1–R4. Building it ON the planned multi-machine sync, not beside it. |
-| The "VP Stage" object (§3): build it, and auto-create the hidden surfaces/bindings | _open_ |
+| The "VP Stage" object (§3): build it, and auto-create the hidden surfaces/bindings | **Build it** (owner, 2026-12-05) — **UX3 built** the same day (below) |
 | A Shoot mode (§5.3): a separate context, or a mode inside the VP context | _open_ |
 | Who drives the shoot: the ArtLux operator only, or also the DP/gaffer from the tablet remote | _open_ |
-| First UX phase to build | _open_ |
+| First UX phase to build | **UX1 + UX2** (owner, 2026-12-05) — built and pushed (2bc71b18) |
 
 **Status:** plan only, written 2026-12-05, on branch `feat/vp`. It follows VP1, VP3 and the offline parts of VP4, which are
 built ([virtual-production.md](virtual-production.md)). Everything here builds on the existing shell: contexts, dock
@@ -18,6 +18,25 @@ tree, inspector, status bar and F1 help ([docs/WORKSPACE.md](../docs/WORKSPACE.m
 [docs/DESIGN-SYSTEM.md](../docs/DESIGN-SYSTEM.md). No new visual language is needed.
 
 ---
+
+**UX3 built (2026-12-05).** As §3 says, with these decisions taken while building it:
+- **What the plugin does on its own:** only **creates** — a managed surface or stage eye that is missing (a scene stored
+  before the Stage removes it on recall) is put back, under the same id. Every **change** waits for the operator:
+  the Stage shows *▲ Modified* with **Re-apply / Keep**. A Stage with an empty `managed` (written into a file, never
+  applied) gets a full first compile on load — which is what lets a headless show open a Stage alone.
+- **Keep = adopt:** a changed overscan/feather/Look/camera becomes the Stage's; a re-purposed or deleted screen or world
+  model leaves the Stage; a managed outer surface re-pointed elsewhere becomes `outer: surface`.
+- **The stage eye is managed** (`managed.eye`), created at the tracked camera's stage origin with ≥ 90° FOV; leaving
+  *Stage eye* removes it and its surface. Managed ids are readable (`<stage>-inner/-outer/-eye`).
+- **One feather per Stage** (not per screen); **the world is global** (the engine draws every `vpWorld` model in every
+  Virtual camera), so two Stages with different worlds are not possible yet — a Stage *marks* its world.
+- **Not undoable** (the `vp` slice is not in undo; half a Stage in an undo step would leave the two disagreeing).
+  Delete asks: *Remove them too / Keep them*.
+- **The screens are ticked in a list**, not clicked in 3D (that waits for UX4's 3D overlays/picking).
+- **Gate:** `test:vp-stage` (compiler rules, 30 checks) and `test:vp-stage-e2e` — the recipe in **3 actions** (New stage,
+  tick the screen, tick the world) in the real app, the engine's picture in the Camera View, *● Ready*, the saved
+  primitives, Delete. Found on the way: the project loader dropped every `vp` key but cameras + lenses — **the VP4 LTC
+  input was lost on every reopen**; fixed, with an invariant.
 
 ## 1. The problem, measured on what is built today
 
@@ -365,8 +384,7 @@ The offline parts can be built and tested on **one PC** with two ArtLux instance
 way the VP tests already run. The real gate is the stage LAN (R0) and, for R4, the Sync card.
 
 ## 11. Questions for the owner
-1. **The Stage object (§3):** build it, with auto-created hidden surfaces, or keep the primitives and only improve the
-   panels? The recommendation is to build it, because it is the change that turns 14 steps into one place.
+1. ~~**The Stage object (§3)**~~ — decided: build it (2026-12-05); UX3 built.
 2. **Shoot mode:** a mode inside the VP context (recommended) or its own rail entry?
 3. **Who drives the shoot:** only the ArtLux operator, or the DP/gaffer from the tablet too? This decides how much of
    UX6 goes over the show-control remote.

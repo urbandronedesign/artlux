@@ -2,6 +2,7 @@ import React from 'react';
 import type { Surface, SurfaceContent } from '../../types';
 import { ContentEditor } from '../../components/ContentEditor';
 import { useEditorPick, useEditorActions } from '../../state/EditorStore';
+import { VpStageBadge } from '../../components/VpStageBadge';
 
 // The surface Content section, in a file of its own (E5/W5) so that the other parameter sections
 // (contexts/panels/inspector.tsx) can open in a panel window without it. It cannot yet: ContentEditor
@@ -24,9 +25,13 @@ export const SurfaceContentPanel: React.FC = () => {
   const setContentType = (type: SurfaceContent['type']) =>
     a.updateSurface(surface.id, { content: { type } });
   return (
-    <ContentEditor
-      content={surface.content} onChange={setContent} onTypeChange={setContentType}
-      layers={timeline.layers} surfaces={surfaces} selfId={surface.id}
-    />
+    <>
+      {/* UX3: a surface a VP Stage made says so (and that editing it here shows on the Stage as Modified). */}
+      <VpStageBadge kind="surface" id={surface.id} />
+      <ContentEditor
+        content={surface.content} onChange={setContent} onTypeChange={setContentType}
+        layers={timeline.layers} surfaces={surfaces} selfId={surface.id}
+      />
+    </>
   );
 };

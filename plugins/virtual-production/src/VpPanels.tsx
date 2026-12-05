@@ -15,6 +15,8 @@ import { help as helpTip } from '@/services/helpBus';  // F1 / hover help (help/
 import * as vpStore from './vpStore';
 import { MeasureDelay } from './vpDelay';
 import { VpLtcSection } from './VpLtc';
+import { VpStageOutline, VpStageInspector } from './VpStages';
+import { managedBy } from './vpStage';
 import { addCamera, patchCamera, removeCamera, quatFromPanTiltRoll, panTiltRollFromQuat, isFixed, portOf, DEFAULT_FREED_PORT } from './vpModel';
 
 function useVp(): number { return useSyncExternalStore(vpStore.subscribe, vpStore.getRev); }
@@ -67,6 +69,9 @@ export const VpCameraList = memo(function VpCameraList(_props: PanelProps) {
   return (
     <div className="flex flex-col gap-2 p-2">
       <EngineNotice />
+      {/* UX3: the Stages first — the operator's intent; the cameras below are what a Stage is built from. */}
+      <VpStageOutline />
+      <div className="text-mini uppercase text-fg-2 pt-2 border-t border-line-1">Cameras</div>
       {vp.cameras.length === 0 && (
         <div className="text-mini text-fg-2">No tracked camera yet. Add one, then point the tracker's FreeD output at
           this computer's IP address and the camera's port.</div>
@@ -80,6 +85,7 @@ export const VpCameraList = memo(function VpCameraList(_props: PanelProps) {
               <span className="flex items-center gap-2 min-w-0 w-full">
                 <StatusDot cam={c} />
                 <span className="truncate flex-1">{c.name}</span>
+                {managedBy(vp, c.id) && <span className="text-micro text-fg-3 shrink-0" title={`Managed by ${managedBy(vp, c.id)!.name}`}>stage eye</span>}
                 <span className="font-mono text-micro text-fg-3">{isFixed(c) ? 'fixed' : `:${portOf(c)}`}</span>
                 <span className="font-mono text-micro text-fg-2 w-12 text-right">{!isFixed(c) && p && !vpStore.isStale(p) ? `${Math.round(p.hz)} Hz` : '—'}</span>
               </span>
@@ -234,6 +240,14 @@ const SectionHead = ({ children }: { children: React.ReactNode }): React.ReactEl
 // % / ms / Hz). The house NumberField has no drag-to-scrub, so none is added here (one numeric control app-wide).
 export const VpCameraInspector = memo(function VpCameraInspector(_props: PanelProps) {
   useVp();
+  // UX3: a selected Stage takes the inspector (one inspector, selection-driven — plans/vp-ux.md §4).
+  const stageId = vpStore.selectedStageId();
+  if (stageId) return <VpStageInspector id={stageId} />;
+  return <CameraInspector />;
+});
+
+const CameraInspector = memo(function CameraInspector() {
+  useVp();
   const vp = vpStore.doc();
   const cam = vp.cameras.find((c) => c.id === vpStore.selectedId()) ?? vp.cameras[0];
   if (!cam) return <div className="p-2 text-mini text-fg-2">Add a tracked camera to edit it here.</div>;
@@ -242,6 +256,12 @@ export const VpCameraInspector = memo(function VpCameraInspector(_props: PanelPr
   const src = cam.source.kind === 'freed' ? cam.source : { kind: 'freed' as const, port: portOf(cam) ?? DEFAULT_FREED_PORT };
   return (
     <div className="flex flex-col gap-3 p-2">
+      {/* UX3: the stage eye a Stage made — the badge, and the way back to the Stage. */}
+      {managedBy(vp, cam.id) && (
+        <div className="text-micro text-fg-2 bg-surface-2 border border-line-1 rounded px-2 py-1">
+          Managed by <button type="button" className="text-accent hover:underline" onClick={() => vpStore.selectStage(managedBy(vp, cam.id)!.id)}>{managedBy(vp, cam.id)!.name}</button> — its stage eye. Place and aim it here; the Stage removes it when you leave the stage eye.
+        </div>
+      )}
       <section className="space-y-1">
         <SectionHead>Live</SectionHead>
         <LiveReadout cam={cam} />

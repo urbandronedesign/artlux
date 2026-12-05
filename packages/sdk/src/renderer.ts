@@ -1000,6 +1000,14 @@ export interface SurfacesService<S = unknown> {
   /** Replace a surface's CONTENT (a test source over the show content, and back). Optional: a host that
    *  does not offer it leaves the plugin read-only, and the plugin says so rather than pretending. */
   setContent?(id: string, content: unknown): void;
+  /** UX3 (the VP Stage): create a surface, or replace the one with that id — whole objects, the host does not merge.
+   *  Optional, like setContent. The exception to "read + subscribe only", and a narrow one: a plugin may create and
+   *  remove only surfaces it records as its own (the VP Stage's `managed` ids — verify:invariants holds the VP plugin
+   *  to calling these from its Stage applier alone), so the operator's surfaces are never a plugin's to write. */
+  upsert?(surface: S): void;
+  /** UX3: delete surfaces by id (only ones the plugin created — see upsert). Their projector outputs go with them, as
+   *  when the operator deletes a surface. */
+  remove?(ids: string[]): void;
 }
 
 export interface Scene3DService<S = unknown> {

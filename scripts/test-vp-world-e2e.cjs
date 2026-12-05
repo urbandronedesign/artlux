@@ -25,6 +25,10 @@ if (process.platform !== 'win32') { console.log('Windows only (the engine is) �
 const args = process.argv.slice(2);
 const EXE = args.includes('--packaged') ? path.resolve(args[args.indexOf('--packaged') + 1]) : path.join(ROOT, 'node_modules', 'electron', 'dist', 'electron.exe');
 const FULL = args.includes('--full');
+// --stage (UX3): the project holds NO surface and NO world flag — only a VP STAGE written into the file, never applied
+// (`managed` empty). The plugin's own pass gives it its first compile on load, headless, with no UI: the inner surface
+// appears under its readable id (`<stage>-inner`), which the fixture samples.
+const STAGE = args.includes('--stage');
 const ART = +(process.env.VP_E2E_ART_PORT || 6498);      // Art-Net out, not 6454 (the app's own input socket)
 const FREED = +(process.env.VP_E2E_FREED_PORT || 40151);    // not Mars's 40000
 const WORK = fs.mkdtempSync(path.join(os.tmpdir(), 'artlux-vp-world-e2e-'));
@@ -62,14 +66,19 @@ function project() {
   const file = path.join(WORK, 'vp-world.artlux');
   fs.writeFileSync(file, JSON.stringify({
     version: '1.2', timestamp: '2026-01-01T00:00:00.000Z',
-    surfaces: [{ id: 'sV', name: 'Virtual camera', x: 0, y: 0, width: 1, height: 1, rotation: 0, zIndex: 0, content: { type: 'VP_CAMERA', vpCameraId: 'cam1', opacity: 1, ...(FULL ? { look: 'full' } : {}) } }],
-    fixtures: [{ id: 'f1', name: 'centre LED', surfaceId: 'sV', x: 0.45, y: 0.498, width: 0.1, height: 0.004, rotation: 0, reverse: false, colorData: [],
+    surfaces: STAGE ? [{ id: 'other', name: 'Other', x: 0, y: 0, width: 1, height: 1, rotation: 0, zIndex: 0, content: { type: 'NONE' } }]
+      : [{ id: 'sV', name: 'Virtual camera', x: 0, y: 0, width: 1, height: 1, rotation: 0, zIndex: 0, content: { type: 'VP_CAMERA', vpCameraId: 'cam1', opacity: 1, ...(FULL ? { look: 'full' } : {}) } }],
+    // Fixtures sit in STAGE-canvas coordinates. A Stage puts its surface in a corner tile (vpStage.managedRect: x 0.02,
+    // y 0.02, 0.3 wide, the camera's aspect tall) — so with --stage the LED is at that tile's centre.
+    fixtures: [{ id: 'f1', name: 'centre LED', surfaceId: STAGE ? 'stA-inner' : 'sV', ...(STAGE ? { x: 0.12, y: 0.02 + 0.15 * 720 / 1280 - 0.002 } : { x: 0.45, y: 0.498 }), width: 0.1, height: 0.004, rotation: 0, reverse: false, colorData: [],
       startAddress: 1, ledCount: 1, universe: 0, colorOrder: 'RGB', channelsPerPixel: 3 }],
     controllers: [], groups: [], scenes: [], cueBanks: [], globalBrightness: 1,
-    scene3D: { models: [{ id: 'world-box', name: 'Red box', kind: 'glb', path: box, vpWorld: true, position: { x: 0, y: 0, z: -2 }, rotation: { x: 0, y: 0, z: 0 }, scale: 1, visible: true }],
+    scene3D: { models: [{ id: 'world-box', name: 'Red box', kind: 'glb', path: box, ...(STAGE ? {} : { vpWorld: true }), position: { x: 0, y: 0, z: -2 }, rotation: { x: 0, y: 0, z: 0 }, scale: 1, visible: true }],
       lightIntensity: 1, environment: false, exposure: 1, gridVisible: false, reflectiveFloor: false },
     vp: { cameras: [{ id: 'cam1', name: 'Camera 1', source: { kind: 'freed', port: FREED }, axes: 'freed-zup', fovDeg: 50,
-      sensor: { widthMm: 24.89, heightMm: 18.66, resolution: [1280, 720] } }], lenses: [] },
+      sensor: { widthMm: 24.89, heightMm: 18.66, resolution: [1280, 720] } }], lenses: [],
+      ...(STAGE ? { stages: [{ id: 'stA', name: 'Stage A', camera: 'cam1', screens: [], world: { models: ['world-box'], look: FULL ? 'full' : 'simple' },
+        inner: { overscan: 0, feather: 0 }, outer: { mode: 'none' }, managed: {} }] } : {}) },
   }, null, 2));
   return file;
 }

@@ -48,8 +48,9 @@ export const plugin: RendererPlugin = {
     // Everything else is editor-only: a projector window has no document and no rail.
     if (ctx.window !== 'main') return;
 
-    ctx.panels.register({ id: 'vp.cameras', mount: 'browser', title: 'Tracked cameras', icon: React.createElement(Video, { size: 12 }), grow: true, Component: VpCameraList });
-    ctx.panels.register({ id: 'vp.camera', mount: 'inspector', title: 'Camera', Component: VpCameraInspector });
+    ctx.panels.register({ id: 'vp.cameras', mount: 'browser', title: 'Stages & cameras', icon: React.createElement(Video, { size: 12 }), grow: true, Component: VpCameraList });
+    // UX3: one selection-driven inspector — the selected Stage, else the selected camera (the id stays: banked dock trees name it).
+    ctx.panels.register({ id: 'vp.camera', mount: 'inspector', title: 'Inspector', Component: VpCameraInspector });
     // UX1 (plans/vp-ux.md §5.2): the Health dock tab. `menuAction` is its ONE reveal door — View ▸ VP Health and the
     // status chip both dispatch it, and the host's openDockPanel goes to this context and writes the dock tree.
     ctx.panels.register({ id: 'vp.health', mount: 'dock', title: 'VP Health', icon: React.createElement(Activity, { size: 12 }), menuAction: vpStore.HEALTH_ACTION, Component: VpHealthPanel });
