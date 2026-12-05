@@ -8,8 +8,8 @@
 | A separate "ArtLux VP" app, like the Calibrator | **No, VP stays in ArtLux Show** (owner, 2026-12-05). VP needs the engine and everything Show does (mapping, calibration, DMX, cues). It gets a built-in **"Virtual Production" named workspace** and a **"Start in Virtual Production"** option (UX1). It can be revisited after UX3/UX5. |
 | Machines | **A control machine and a render machine, at some point** (owner, 2026-12-05): §12, phases R1–R4. Building it ON the planned multi-machine sync, not beside it. |
 | The "VP Stage" object (§3): build it, and auto-create the hidden surfaces/bindings | **Build it** (owner, 2026-12-05) — **UX3 built** the same day (below) |
-| A Shoot mode (§5.3): a separate context, or a mode inside the VP context | _open_ |
-| Who drives the shoot: the ArtLux operator only, or also the DP/gaffer from the tablet remote | _open_ |
+| A Shoot mode (§5.3): a separate context, or a mode inside the VP context | **A mode inside VP** (owner, 2026-12-05) — **UX6 built** the same day (below) |
+| Who drives the shoot: the ArtLux operator only, or also the DP/gaffer from the tablet remote | _open_ — UX6 exposes every control over **OSC**; the tablet page waits for this answer |
 | First UX phase to build | **UX1 + UX2** (owner, 2026-12-05) — built and pushed (2bc71b18) |
 
 **Status:** plan only, written 2026-12-05, on branch `feat/vp`. It follows VP1, VP3 and the offline parts of VP4, which are
@@ -18,6 +18,33 @@ tree, inspector, status bar and F1 help ([docs/WORKSPACE.md](../docs/WORKSPACE.m
 [docs/DESIGN-SYSTEM.md](../docs/DESIGN-SYSTEM.md). No new visual language is needed.
 
 ---
+
+**UX6 built (2026-12-05).** Shoot mode, a mode inside VP, with these decisions taken while building it:
+- **The mode swaps the panels, not the layout:** the browser becomes the Shoot panel, the inspector a lock note, the 3D
+  handle goes; the Camera View and Health tabs stay where they are (a plugin cannot resize the companion). Enter: the
+  **Shoot mode** button at the top of the VP browser or OSC; leave: **Esc** / the button / OSC. Leaving changes nothing
+  on the wire.
+- **World switch = a Stage edit over WORLD PRESETS** (`VpStage.worlds`): every preset model keeps `vpWorld`, the parked
+  ones are hidden, so a parked world never enters the venue. **A cut only** — no dissolve (the engine would have to draw
+  two worlds and mix them; not built). A world switch is *not* a scene cue: it is a Stage edit reached by a button or
+  OSC (cue → OSC works through the existing OSC tracks).
+- **Exposure = a Stage edit too** (`inner/outer.exposure`, stops, saved with the show), applied by a new engine grade
+  pass (`vpgrade.rs`, linear light). Outer exposure only for a stage eye's picture. **No colour** (tint/white balance) —
+  exposure only.
+- **Freeze and Hide inner are live, never saved.** Freeze sends the camera to the engine as a fixed camera at the held
+  pose (no engine change); Hide inner promotes the outer source to the screens' only one (`vpHideInner`, at all three
+  scene consumers — guarded). Both show on the status chip (FROZEN / INNER HIDDEN) from every workspace.
+- **Every control is an OSC address** (`/artlux/vp/…`, docs/OSC.md), through one action layer shared with the panel.
+  **The tablet page is not built** — §11 Q3 is still open.
+- **Not done:** Record take (tracking + timecode recording — needs the engine to record at full rate; a phase of its
+  own), Green inner (VP8), a world dissolve, colour controls, the tablet.
+- **Gate:** `test:vp-shoot-e2e`, on the wire (Art-Net = the wall): an OSC world switch reaches the inner LED in a median
+  **34 ms = 2.0 frames at 60 fps** (the gate allows 33.3 ms + 5 ms of timing slack — it is AT the gate, not under it).
+  The first build took **100 ms = 6 frames**: the document path alone is 2 frames; the engine re-created the world
+  renderer and re-parsed the files on every switch. Fixed: the world document carries the parked models `hidden`
+  (loaded, never drawn) and the engine re-bases its renderer in place. Also on the wire: inner −1 stop 255 → 184,
+  outer −2 → 134, Reset; Freeze holds through a 90° pan, unfreeze follows; no setup control reachable; Esc changes
+  nothing. Full look's world switch is not measured.
 
 **UX4 built (2026-12-05).** The §6 overlays, with these decisions taken while building it:
 - **The frustum border is exact geometry, not a shader.** `ndc = k` is a world-space plane, so the border is where the
@@ -411,7 +438,7 @@ way the VP tests already run. The real gate is the stage LAN (R0) and, for R4, t
 
 ## 11. Questions for the owner
 1. ~~**The Stage object (§3)**~~ — decided: build it (2026-12-05); UX3 built.
-2. **Shoot mode:** a mode inside the VP context (recommended) or its own rail entry?
+2. ~~**Shoot mode**~~ — decided: a mode inside VP (2026-12-05); UX6 built.
 3. **Who drives the shoot:** only the ArtLux operator, or the DP/gaffer from the tablet too? This decides how much of
    UX6 goes over the show-control remote.
 4. **First phase:** UX1 + UX2 before Monday, so health and the camera's view are there for the hardware session?

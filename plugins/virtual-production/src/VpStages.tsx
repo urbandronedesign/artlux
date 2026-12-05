@@ -10,11 +10,11 @@ import { Plus, Trash2, Clapperboard } from 'lucide-react';
 import type { VpStage, TrackedCamera, SceneModel } from '../../../shared/protocol';
 import { isMeshModel } from '../../../shared/protocol';
 import { Button, IconButton, Field, NumberField, Select, ListRow, Segmented } from '@/components/ui'; // host UI primitives (presentational)
-import { useToast, useConfirm } from '@/components/ui/feedback';
+import { useToast, useConfirm, usePrompt } from '@/components/ui/feedback';
 import { help as helpTip } from '@/services/helpBus';
 import { nextNumberedName } from '@artlux/sdk';
 import * as vpStore from './vpStore';
-import { newStage, isEye, managedCount, STAGE_PRESETS } from './vpStage';
+import { newStage, isEye, managedCount, STAGE_PRESETS, activeWorld } from './vpStage';
 import { isFixed } from './vpModel';
 
 function useVp(): number { return useSyncExternalStore(vpStore.subscribe, vpStore.getRev); }
@@ -125,6 +125,41 @@ function ModelChecklist({ models, chosen, onChange, empty, helpId, list }: { mod
   );
 }
 
+/**
+ * UX6: the Stage's WORLD PRESETS — what Shoot mode's world buttons switch between. "Save as world preset" names the
+ * world ticked above; clicking a preset switches to it here too (the same Stage edit as in Shoot mode). A preset's
+ * models stay the virtual world while another is on, hidden (vpStage.ts), so they never show in the physical venue.
+ */
+function WorldPresets({ st, save }: { st: VpStage; save: (p: Partial<VpStage>) => void }): React.ReactElement {
+  const prompt = usePrompt();
+  const ws = st.worlds ?? [];
+  const active = activeWorld(st);
+  const add = async (): Promise<void> => {
+    const name = await prompt({ title: 'Save as world preset', initial: nextNumberedName('World', ws), confirmLabel: 'Save' });
+    if (!name) return;
+    save({ worlds: [...ws, { id: `w-${Date.now().toString(36)}`, name, models: [...st.world.models] }] });
+  };
+  return (
+    <div className="space-y-1" {...helpTip('vp.shoot.world')}>
+      {ws.map((w) => (
+        <div key={w.id} className="flex items-center gap-1">
+          <button type="button" className={`flex-1 text-left text-xs truncate rounded px-1 ${active?.id === w.id ? 'text-accent' : 'text-fg-1'}`}
+            title={`Switch to ${w.name}: ${w.models.length} model${w.models.length === 1 ? '' : 's'}`}
+            onClick={() => save({ world: { ...st.world, models: [...w.models] } })}>
+            {active?.id === w.id ? '● ' : '○ '}{w.name}
+          </button>
+          <IconButton title={`Remove the preset ${w.name} (its models leave the Stage unless the active world has them)`}
+            onClick={() => { const rest = ws.filter((x) => x.id !== w.id); save(rest.length ? { worlds: rest } : { worlds: undefined }); }}>
+            <Trash2 size={12} />
+          </IconButton>
+        </div>
+      ))}
+      <Button size="sm" disabled={!st.world.models.length} onClick={() => { void add(); }}>Save as world preset</Button>
+      {ws.length > 0 && <div className="text-micro text-fg-3">The other presets’ models are hidden while one is on. Shoot mode switches them with one click.</div>}
+    </div>
+  );
+}
+
 export const VpStageInspector = memo(function VpStageInspector({ id }: { id: string }) {
   useVp();
   const toast = useToast();
@@ -215,6 +250,7 @@ export const VpStageInspector = memo(function VpStageInspector({ id }: { id: str
         <div className="text-micro text-fg-3">What the camera sees through the screens. Ticked models are marked as the virtual world: projectors leave them out.</div>
         <ModelChecklist models={worldCandidates} chosen={st.world.models} onChange={(ids) => save({ world: { ...st.world, models: ids } })} helpId="vp.stage.world" list="world"
           empty="No model to use as the world — load one in the 3D workspace." />
+        <WorldPresets st={st} save={save} />
         <Field label="Look">
           <Segmented<'simple' | 'full'> value={st.world.look} onChange={(v) => save({ world: { ...st.world, look: v } })}
             options={[

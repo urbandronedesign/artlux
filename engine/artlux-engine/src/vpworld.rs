@@ -135,6 +135,22 @@ impl VpWorld {
     /// Still the world and camera this renderer was made for?
     pub fn fits(&self, cam: &str, world: &Value) -> bool { self.cam == cam && &self.src == world }
 
+    /// The tracked camera it draws from.
+    pub fn camera(&self) -> &str { &self.cam }
+
+    /// UX6 (Shoot mode's world switch): the same camera, ANOTHER world — re-parse it in place, KEEPING the renderer (its
+    /// loaded files, textures and pipelines), so a switch costs a document, never a parse. A world preset's parked models
+    /// are in the document already (`hidden`, loaded, not drawn — calib3d Model), so switching to one draws at once.
+    /// False: not a world this can draw (the caller replaces the renderer, which reports why).
+    pub fn rebase(&mut self, world: &Value) -> bool {
+        let Some((base, worlds)) = Self::parse(world) else { return false };
+        self.base = base;
+        self.worlds = worlds;
+        self.src = world.clone();
+        self.key = 0;   // draw the new world on this tick, whatever the camera did
+        true
+    }
+
     /// The surfaces the world's meshes wear (their pictures are handed to `render`).
     pub fn surfaces(&self) -> Vec<String> { self.base.surfaces() }
 

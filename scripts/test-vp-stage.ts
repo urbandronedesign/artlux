@@ -8,7 +8,7 @@
 //
 //   npm run test:vp-stage
 import type { SceneModel, TrackedCamera, VpProjectData, VpStage } from '../shared/protocol';
-import { compileStage, editStage, deleteStage, adoptStage, ensureStages, driftOf, newStage, managedCount, type StageDoc, type StagePlan, type StageSurface } from '../plugins/virtual-production/src/vpStage';
+import { compileStage, editStage, deleteStage, adoptStage, ensureStages, driftOf, newStage, managedCount, activeWorld, type StageDoc, type StagePlan, type StageSurface } from '../plugins/virtual-production/src/vpStage';
 
 let fails = 0;
 const check = (ok: boolean, what: string, detail = ''): void => { if (!ok) fails++; console.log(`  ${ok ? 'PASS' : 'FAIL'}  ${what}${detail ? ` — ${detail}` : ''}`); };
@@ -129,6 +129,34 @@ const applied = apply(bare, e!);
 check(ensureStages(applied, newId) === null, 'after which the pass has nothing to do');
 const later: StageDoc = { ...applied, models: applied.models.map((m) => (m.id === 'wallL' ? { ...m, uvProjSoft: 0.3 } : m)) };
 check(ensureStages(later, newId) === null, 'and a later hand edit is left alone (the Stage now has a managed record)');
+
+console.log('8. UX6: world presets and exposure');
+{
+  const b2: StageDoc = { ...base, models: [...base.models, model('desert', 'Desert')] };
+  let st8: VpStage = { ...newStage(b2.vp, 'stC', 'Stage C'), screens: ['wallL'], world: { models: ['forest'], look: 'simple' }, outer: { mode: 'stageEye' },
+    worlds: [{ id: 'wf', name: 'Forest', models: ['forest'] }, { id: 'wd', name: 'Desert', models: ['desert'] }] };
+  let d8 = apply(b2, editStage(null, st8, b2, newId));
+  st8 = stageOf(d8, 'stC');
+  const mf = () => d8.models.find((m) => m.id === 'forest')!, md = () => d8.models.find((m) => m.id === 'desert')!;
+  check(mf().vpWorld === true && mf().visible !== false && md().vpWorld === true && md().visible === false, 'the active world shown, the parked one marked AND hidden (never in the venue)');
+  check(activeWorld(st8)?.id === 'wf', 'the active preset is Forest');
+  const sw = { ...st8, world: { ...st8.world, models: ['desert'] } };
+  d8 = apply(d8, editStage(st8, sw, d8, newId));
+  check(md().visible === true && mf().visible === false && mf().vpWorld === true, 'switching to Desert: Desert shown, Forest parked (still the world, hidden)');
+  check(driftOf(compileStage(stageOf(d8, 'stC'), d8, { apply: 'all', newId })).length === 0, 'no drift after a switch');
+  const hidden: StageDoc = { ...d8, models: d8.models.map((m) => (m.id === 'desert' ? { ...m, visible: false } : m)) };
+  check(ensureStages(hidden, newId) === null && driftOf(compileStage(stageOf(hidden, 'stC'), hidden, { apply: 'all', newId })).some((i) => /hidden/.test(i.what)), 'hiding the active world by hand is reported, not reverted');
+  const ex = { ...stageOf(d8, 'stC'), inner: { ...stageOf(d8, 'stC').inner, exposure: -1.5 }, outer: { mode: 'stageEye' as const, exposure: 0.5 } };
+  d8 = apply(d8, editStage(stageOf(d8, 'stC'), ex, d8, newId));
+  const sc = stageOf(d8, 'stC');
+  check(d8.surfaces.find((x) => x.id === sc.managed.innerSurface)?.content.vpExposure === -1.5 && d8.surfaces.find((x) => x.id === sc.managed.outerSurface)?.content.vpExposure === 0.5, 'inner / outer exposure reach the two managed surfaces as vpExposure');
+  const ex0 = { ...sc, inner: { ...sc.inner, exposure: 0 } };
+  d8 = apply(d8, editStage(sc, ex0, d8, newId));
+  check(!('vpExposure' in (d8.surfaces.find((x) => x.id === sc.managed.innerSurface)?.content ?? {})), 'exposure back to 0 removes the key (an untouched surface saves as before)');
+  const noPresets = { ...stageOf(d8, 'stC'), worlds: undefined, world: { ...stageOf(d8, 'stC').world, models: ['desert'] } };
+  d8 = apply(d8, editStage(stageOf(d8, 'stC'), noPresets, d8, newId));
+  check(mf().vpWorld === undefined && mf().visible === true, 'dropping the presets releases the parked world: unmarked and shown again');
+}
 
 console.log(fails ? `\n${fails} FAILED` : '\nall ok');
 process.exit(fails ? 1 : 0);

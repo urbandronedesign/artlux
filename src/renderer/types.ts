@@ -304,6 +304,9 @@ export interface SurfaceContent {
   // any GPU (content.world). 'full': the engine's 3D-view renderer — the scene's lights, HDRI, splats, haze — over the
   // world models only (content.world3d, nativeLink); RTX recommended. The engine falls back to 'simple' without it.
   look?: 'simple' | 'full';
+  // UX6 (Shoot mode): that picture's exposure in STOPS (absent = 0) — the engine scales it in linear light (vpgrade.rs).
+  // A VP Stage writes it from its inner / outer exposure.
+  vpExposure?: number;
   // CAMERA — WHICH video input to open. Absent ⇒ the OS default device, which is what a camera surface
   // ALWAYS used before: `getUserMedia({ video: true })` and no way to say otherwise. On a machine with
   // one webcam that is invisible; on a machine that also has a VIRTUAL camera (NDI Webcam Input, OBS,

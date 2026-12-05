@@ -52,8 +52,9 @@ enum Source { Slice(String, [f64; 4]), Image(String), Effect(Params), Hap(String
 /// VP3-4: `full` — the content's `look: 'full'`: the picture is the 3D view's full renderer (view3d.rs, offscreen) drawing
 /// `world3d` (the scene3d message's JSON, the virtual world's models + the scene's lights and look) from the camera;
 /// absent or 'simple', the VP3-2 path above, unchanged.
+/// UX6: `stops` — the content's `vpExposure`, Shoot mode's inner / outer exposure (vpgrade.rs); 0 = the picture as drawn.
 #[derive(PartialEq, Clone, Debug)]
-struct VpSpec { cam: String, world: Value, w: u32, h: u32, full: bool, world3d: Value }
+struct VpSpec { cam: String, world: Value, w: u32, h: u32, full: bool, world3d: Value, stops: f32 }
 
 /// VP3-4: one VP_CAMERA surface drawn with the FULL look — its offscreen presenter thread (view3d::present_to) and what
 /// the runtime feeds it each tick. The thread is stopped when this is dropped (never joined: a tick never waits on it).
@@ -135,6 +136,10 @@ pub struct Runtime {
     vp_worlds: HashMap<String, crate::vpworld::VpWorld>,
     /// VP3-4: one offscreen full-look presenter per VP_CAMERA surface asking for `look: 'full'`.
     vp_full: HashMap<String, VpFull>,
+    /// UX6: each VP_CAMERA surface's newest UNGRADED picture and the stops it was last graded at (vpgrade.rs) — so an
+    /// exposure change regrades a still camera's picture without redrawing the world.
+    vp_raw: HashMap<String, (u32, u32, wgpu::Texture, f32)>,
+    vp_grade: crate::vpgrade::Grade,
     sources_summary: String,
     /// E2: a shader surface on an engine projector, drawn AGAIN at that output's size by its own runner
     /// (`<sid>@proj`, its own feedback history) — as the app's projector window runs its own copy.
@@ -308,7 +313,7 @@ struct LaneRt { path: String, sid: String, leaf: AutoLeaf, keys: Vec<crate::eval
 impl Runtime {
     pub fn new(gpu: Arc<Gpu>) -> Self {
         Runtime { #[cfg(windows)] previews: Default::default(), gpu, out: None, hold: crate::hold::Hold::open(), #[cfg(windows)] shm_maps: HashMap::new(), broadcast: false, out_cfg: (44.0, true, false), doc: None, pictures: HashMap::new(), gens: HashMap::new(),
-            images: HashMap::new(), effects: HashMap::new(), shaders: HashMap::new(), vp_worlds: HashMap::new(), vp_full: HashMap::new(), sources_summary: String::new(), proj_pictures: HashMap::new(), rasters: HashMap::new(), blobs: None, compositor: None, comp_tex: HashMap::new(), rng: Rng::new(0x5eed), cache: TexCache::default(), gen: 0, path_gens: HashMap::new(), frames: 0,
+            images: HashMap::new(), effects: HashMap::new(), shaders: HashMap::new(), vp_worlds: HashMap::new(), vp_full: HashMap::new(), vp_raw: HashMap::new(), vp_grade: Default::default(), sources_summary: String::new(), proj_pictures: HashMap::new(), rasters: HashMap::new(), blobs: None, compositor: None, comp_tex: HashMap::new(), rng: Rng::new(0x5eed), cache: TexCache::default(), gen: 0, path_gens: HashMap::new(), frames: 0,
             outputs: None, projectors: Vec::new(), proj_published: HashMap::new(), proj_opts: HashMap::new(), calib_surfaces: Vec::new(), venue_published: HashMap::new(), calib_ver: 0, opts_ver: 0,
             #[cfg(windows)] spouts: HashMap::new(),
             #[cfg(feature = "ndi")] ndis: HashMap::new(),
@@ -811,6 +816,7 @@ impl Runtime {
                 h: src["h"].as_u64().or(c["h"].as_u64()).unwrap_or(0).min(4096) as u32,
                 full: c["look"].as_str().or(src["look"].as_str()) == Some("full"),
                 world3d: if c["world3d"].is_object() { c["world3d"].clone() } else { src["world3d"].clone() },
+                stops: c["vpExposure"].as_f64().filter(|x| x.is_finite()).unwrap_or(0.0).clamp(-8.0, 8.0) as f32,
             });
             let source = if let Some(vp) = vp { Source::VpCamera(vp) } else { match src["kind"].as_str().unwrap_or("none") {
                 "image" => Source::Image(src["path"].as_str().unwrap_or_default().to_string()),
@@ -934,8 +940,11 @@ impl Runtime {
         self.pending_cams.retain(|k, l| matches!(doc.sources.get(k), Some(Source::Camera(c)) if &c.label == l));
         // Keep the effects' state (Fire's heat) across documents for surfaces that are still effects.
         self.effects.retain(|k, _| matches!(doc.sources.get(k), Some(Source::Effect(_))));
-        self.vp_worlds.retain(|k, r| matches!(doc.sources.get(k), Some(Source::VpCamera(v)) if !v.full && r.fits(&v.cam, &v.world)));
+        // UX6: kept while its CAMERA holds — a new world is re-based in place at the tick (vpworld.rs `rebase`), so its
+        // loaded files survive a world switch.
+        self.vp_worlds.retain(|k, r| matches!(doc.sources.get(k), Some(Source::VpCamera(v)) if !v.full && r.camera() == v.cam));
         self.vp_full.retain(|k, r| matches!(doc.sources.get(k), Some(Source::VpCamera(v)) if v.full && { let (w, h) = vp_size(v); r.fits(&v.cam, w, h) }));
+        self.vp_raw.retain(|k, _| matches!(doc.sources.get(k), Some(Source::VpCamera(_))));
         self.shaders.retain(|k, r| matches!(doc.sources.get(k.trim_end_matches("@proj")), Some(Source::Shader(s)) if r.fits(s)));
         self.proj_pictures.retain(|k, _| matches!(doc.sources.get(k), Some(Source::Shader(_) | Source::Raster)));
         self.rasters.retain(|k, _| matches!(doc.sources.get(k.trim_end_matches("@proj")), Some(Source::Raster)) || !doc.sources.contains_key(k.trim_end_matches("@proj")));
@@ -1818,14 +1827,16 @@ impl Runtime {
                     }
                     r.sink.tick.fetch_add(1, std::sync::atomic::Ordering::Release);
                     let done = r.sink.out.lock().unwrap().clone();
-                    if let Some((g, tex)) = done.filter(|(g, _)| *g != r.taken) {
-                        r.taken = g;
-                        self.pictures.insert(sid.clone(), Picture::gpu_frame(w, h, tex, [0, 0, w, h]));
-                        self.gen += 1; self.gens.insert(sid.clone(), self.gen << 2 | 2);
-                    }
+                    let fresh = done.filter(|(g, _)| *g != r.taken).map(|(g, tex)| { r.taken = g; tex });
+                    self.vp_out(sid, w, h, fresh, vp.stops);
                 }
                 Source::VpCamera(vp) => {
-                    if self.vp_worlds.get(sid).is_none_or(|r| !r.fits(&vp.cam, &vp.world)) {
+                    let kept = match self.vp_worlds.get_mut(sid) {
+                        Some(r) if r.fits(&vp.cam, &vp.world) => true,
+                        Some(r) if r.camera() == vp.cam => r.rebase(&vp.world),   // UX6: a world switch keeps the renderer
+                        _ => false,
+                    };
+                    if !kept {
                         match crate::vpworld::VpWorld::new(&self.gpu, sid, &vp.cam, &vp.world) {
                             Some(r) => { self.vp_worlds.insert(sid.clone(), r); }
                             None => { self.pictures.remove(sid); continue; }   // the verdict refused it already (LEDs)
@@ -1842,10 +1853,8 @@ impl Runtime {
                         }
                     }
                     let has = self.pictures.get(sid).is_some_and(|p| p.w == w && p.h == h);
-                    if let Some(tex) = crate::prof::time("vpworld", || r.render(&self.gpu, &pics, w, h, has)) {
-                        self.pictures.insert(sid.clone(), Picture::gpu_frame(w, h, tex, [0, 0, w, h]));
-                        self.gen += 1; self.gens.insert(sid.clone(), self.gen << 2 | 2);
-                    }
+                    let fresh = crate::prof::time("vpworld", || r.render(&self.gpu, &pics, w, h, has));
+                    self.vp_out(sid, w, h, fresh, vp.stops);
                 }
                 Source::Comp(_) => {}   // composited below, once its tracks are drawn
                 Source::Slice(..) => {}  // E6f: cut below, once every other picture is drawn
@@ -1869,6 +1878,22 @@ impl Runtime {
             }
         }
         Ok(())
+    }
+
+    /// UX6: publish a VP_CAMERA surface's picture through its exposure (vpgrade.rs). `fresh` = a newly drawn picture, or
+    /// None (nothing moved) — then only an exposure change since the last grade re-publishes, from the kept raw picture.
+    fn vp_out(&mut self, sid: &str, w: u32, h: u32, fresh: Option<wgpu::Texture>, stops: f32) {
+        let raw = match fresh {
+            Some(t) => t,
+            None => match self.vp_raw.get(sid) {
+                Some((rw, rh, t, at)) if *at != stops && *rw == w && *rh == h => t.clone(),
+                _ => return,
+            },
+        };
+        let tex = if stops.abs() < 1e-4 { raw.clone() } else { self.vp_grade.apply(&self.gpu, &raw, w, h, stops) };
+        self.vp_raw.insert(sid.to_string(), (w, h, raw, stops));
+        self.pictures.insert(sid.to_string(), Picture::gpu_frame(w, h, tex, [0, 0, w, h]));
+        self.gen += 1; self.gens.insert(sid.to_string(), self.gen << 2 | 2);
     }
 
     fn place_and_send(&mut self, doc: &mut Doc, v: &Value, brightness: f32, viewing: bool) -> Result<(), String> {

@@ -159,4 +159,28 @@ export const vpHelp: HelpEntry[] = [
     group: 'Virtual production',
     keywords: ['vp', 'origin', 'recenter', 'stage', 'tracker', 'zero'],
   },
+  {
+    id: 'vp.shoot',
+    title: 'Shoot mode',
+    short: 'The Virtual Production workspace while the camera rolls: world presets, exposure, Freeze and Hide inner, and nothing that changes the setup.',
+    body: 'Leave with Esc or the Leave button. Leaving never changes what is on the screens: a frozen camera or a hidden inner stays so, and the VP status chip says so, until you switch it back. Every control is also an OSC address under /artlux/vp/.',
+    group: 'Virtual production',
+    keywords: ['vp', 'shoot', 'take', 'freeze', 'hide inner', 'live'],
+  },
+  {
+    id: 'vp.shoot.world',
+    title: 'World presets',
+    short: 'Named sets of world models. Switching makes one the virtual world and hides the others, as a cut.',
+    body: 'Make them in the Stage’s World section: tick the models, then Save as world preset. The models of the other presets stay marked as the virtual world but hidden, so they never appear in the physical venue. Over OSC: /artlux/vp/world with a name or a number.',
+    group: 'Virtual production',
+    keywords: ['vp', 'world', 'preset', 'switch', 'cut'],
+  },
+  {
+    id: 'vp.shoot.exposure',
+    title: 'Exposure inside and outside the lens',
+    short: 'Brighten or darken the camera’s picture and the outside view separately, in stops. Saved with the show.',
+    body: 'Inside the lens is the picture the camera sees on the screens; outside the lens is the world from the stage eye (only a stage eye’s picture has an exposure here). The native engine applies it in linear light. Reset puts both back to 0.',
+    group: 'Virtual production',
+    keywords: ['vp', 'exposure', 'stops', 'brightness', 'inner', 'outer'],
+  },
 ];

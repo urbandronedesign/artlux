@@ -361,7 +361,7 @@ const VpCameraViz: React.FC<{ scene3D: unknown }> = ({ scene3D }) => {
       {vp.cameras.map((c) => <OneCamera key={c.id} cam={c} selected={c.id === hi} showEye={prefs.eyes} />)}
       {ghosts.map((c) => <Ghost key={`g-${c.id}`} cam={c} />)}
       <ScreenBorders scene3D={(scene3D ?? {}) as Scene3D} highlight={hi} />
-      {selCam && gizmo !== 'off' && vpStore.isWorkspaceOpen() && <PlacementHandle key={selCam.id} cam={selCam} mode={gizmo} />}
+      {selCam && gizmo !== 'off' && vpStore.isWorkspaceOpen() && !vpStore.isShoot() && <PlacementHandle key={selCam.id} cam={selCam} mode={gizmo} />}
     </group>
   );
 };

@@ -11,7 +11,8 @@
 //
 //   npm run test:vp-overlay
 import type { TrackedCamera } from '../shared/protocol';
-import { vpViewProj } from '../src/renderer/services/vpProjection';
+import { vpViewProj, vpHideInner, resolveVpProjectedScene } from '../src/renderer/services/vpProjection';
+import type { Scene3D, SceneModel } from '../shared/protocol';
 import { stageFromPose } from '../plugins/virtual-production/src/vpPlace';
 import { addScreenOverlay, clearOverlay, makeOverlayOut, overlayLevels, type OverlayOut } from '../plugins/virtual-production/src/vpOverlay';
 
@@ -147,6 +148,27 @@ const ub = qr(before.quat, [0, 1, 0]), ua = qr(after.quat, [0, 1, 0]);
 check(near(ub[1], ua[1], 1e-5), 'roll unchanged (the up vector keeps its height)');
 const moved = place({ ...pc, stage: ns }, [tp[0] + 0.5, tp[1], tp[2]], tq);
 check(near(Math.hypot(moved.pos[0] - after.pos[0], moved.pos[2] - after.pos[2]), 0.5, 1e-3), 'and the tracked space keeps its scale (0.5 m in the tracker = 0.5 m in the scene)');
+
+console.log('7. UX6: Hide inner (vpHideInner)');
+{
+  const m = (id: string, extra: Partial<SceneModel>): SceneModel => ({ id, name: id, path: `${id}.glb`, position: { x: 0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0 }, scale: 1, visible: true, ...extra });
+  const scene = { models: [
+    m('wallA', { surfaceId: 'in', uvMode: 'projected', uvProjFrom: 'vp:c', uvProjSoft: 0.1, uvProjUnder: { surfaceId: 'out', from: 'vp:eye' } }),
+    m('wallB', { surfaceId: 'in', uvMode: 'projected', uvProjFrom: 'vp:c', uvProjUnder: { surfaceId: 'bg' } }),
+    m('wallC', { surfaceId: 'in', uvMode: 'projected', uvProjFrom: 'vp:c' }),
+    m('other', { surfaceId: 'x', uvMode: 'projected', uvProjFrom: 'vp:d', uvProjUnder: { surfaceId: 'out', from: 'vp:eye' } }),
+  ] } as unknown as Scene3D;
+  check(vpHideInner(scene, new Set()) === scene, 'nothing hidden: the very scene comes back');
+  const h = vpHideInner(scene, new Set(['c']));
+  const [a, b, cc, o] = h.models!;
+  check(a.surfaceId === 'out' && a.uvProjFrom === 'vp:eye' && a.uvMode === 'projected' && !a.uvProjUnder && a.uvProjSoft === 0, 'a stage-eye outside view becomes the screen’s only source, projected from the eye');
+  check(b.surfaceId === 'bg' && b.uvMode === undefined && !b.uvProjFrom && !b.uvProjUnder, 'a surface outside view becomes the screen’s source through its own UVs');
+  check(cc === scene.models![2], 'a screen with no outside view is left as it is');
+  check(o === scene.models![3], 'a screen of another camera is untouched');
+  const vp = { cameras: [cam({ id: 'eye', source: { kind: 'fixed' }, stage: { t: [0, 1, 5], r: [0, 0, 0, 1], scale: 1 } }), cam({ id: 'c' })], lenses: [] };
+  const r = resolveVpProjectedScene(h, vp as never);
+  check(Array.isArray(r.models![0].uvProjEye) && r.models![0].uvProjEye![2] === 5, 'and the promoted projection is then aimed from the eye like any other');
+}
 
 console.log(fails ? `\n${fails} FAILED` : '\nall ok');
 process.exit(fails ? 1 : 0);

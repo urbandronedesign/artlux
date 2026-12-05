@@ -32,7 +32,7 @@ export const VP_CAMERA_TYPE = 'VP_CAMERA';
 export interface StageSurface {
   id: string; name: string;
   x: number; y: number; width: number; height: number; rotation: number; zIndex: number;
-  content: { type: string; vpCameraId?: string; look?: 'simple' | 'full'; opacity?: number; [k: string]: unknown };
+  content: { type: string; vpCameraId?: string; look?: 'simple' | 'full'; opacity?: number; vpExposure?: number; [k: string]: unknown };
   aspect?: string;
   [k: string]: unknown;
 }
@@ -83,6 +83,17 @@ export const STAGE_PRESETS = {
   tripod: { overscan: 0.1, feather: 0.03 },
 } as const;
 
+/** UX6: Shoot mode's exposure range, in stops either way. */
+export const EXPOSURE_RANGE = 4;
+
+/** UX6: every model a Stage's world presets name, the active world's included. */
+export const presetModels = (stage: VpStage): Set<string> => new Set([...(stage.worlds ?? []).flatMap((w) => w.models), ...stage.world.models]);
+/** UX6: the preset whose models ARE the active world (same set), if any. */
+export function activeWorld(stage: VpStage): { id: string; name: string; models: string[] } | undefined {
+  const cur = [...stage.world.models].sort().join('|');
+  return (stage.worlds ?? []).find((w) => [...w.models].sort().join('|') === cur);
+}
+
 /** A new Stage: the first tracked (non-fixed) camera that no other Stage uses, Handheld inner, outer from a stage eye. */
 export function newStage(vp: VpProjectData, id: string, name: string): VpStage {
   const used = new Set((vp.stages ?? []).map((s) => s.camera));
@@ -102,6 +113,7 @@ export function normalizeStage(s: Partial<VpStage>, i: number): VpStage {
   const num = (x: unknown, d: number, lo: number, hi: number): number => (typeof x === 'number' && Number.isFinite(x) ? Math.max(lo, Math.min(hi, x)) : d);
   const ids = (x: unknown): string[] => (Array.isArray(x) ? x.filter((v): v is string => typeof v === 'string' && v !== '') : []);
   const str = (x: unknown): string | undefined => (typeof x === 'string' && x ? x : undefined);
+  const stops = (x: unknown): number => (typeof x === 'number' && Number.isFinite(x) ? Math.round(Math.max(-EXPOSURE_RANGE, Math.min(EXPOSURE_RANGE, x)) * 100) / 100 : 0);
   const mode = s.outer?.mode === 'surface' || s.outer?.mode === 'none' ? s.outer.mode : 'stageEye';
   return {
     id: String(s.id ?? `stage-${i + 1}`),
@@ -109,8 +121,10 @@ export function normalizeStage(s: Partial<VpStage>, i: number): VpStage {
     camera: typeof s.camera === 'string' ? s.camera : '',
     screens: ids(s.screens),
     world: { models: ids(s.world?.models), look: s.world?.look === 'full' ? 'full' : 'simple' },
-    inner: { overscan: num(s.inner?.overscan, STAGE_PRESETS.handheld.overscan, 0, 1), feather: num(s.inner?.feather, STAGE_PRESETS.handheld.feather, 0, 0.5) },
-    outer: { mode, ...(mode === 'surface' && str(s.outer?.surfaceId) ? { surfaceId: str(s.outer?.surfaceId) } : {}) },
+    // UX6: world presets, kept only when there are some (an untouched Stage saves as before).
+    ...(Array.isArray(s.worlds) && s.worlds.length ? { worlds: s.worlds.filter((w) => w && typeof w === 'object').map((w, k) => ({ id: String(w.id ?? `w${k + 1}`), name: String(w.name ?? `World ${k + 1}`), models: ids(w.models) })) } : {}),
+    inner: { overscan: num(s.inner?.overscan, STAGE_PRESETS.handheld.overscan, 0, 1), feather: num(s.inner?.feather, STAGE_PRESETS.handheld.feather, 0, 0.5), ...(stops(s.inner?.exposure) ? { exposure: stops(s.inner?.exposure) } : {}) },
+    outer: { mode, ...(mode === 'surface' && str(s.outer?.surfaceId) ? { surfaceId: str(s.outer?.surfaceId) } : {}), ...(mode === 'stageEye' && stops(s.outer?.exposure) ? { exposure: stops(s.outer?.exposure) } : {}) },
     managed: {
       ...(str(s.managed?.innerSurface) ? { innerSurface: str(s.managed?.innerSurface) } : {}),
       ...(str(s.managed?.outerSurface) ? { outerSurface: str(s.managed?.outerSurface) } : {}),
@@ -128,6 +142,7 @@ export function managedBy(vp: VpProjectData | undefined, id: string): VpStage | 
 }
 
 // ── The compiler ────────────────────────────────────────────────────────────────────────────────
+const fmtStops = (x: number): string => `${x > 0 ? '+' : ''}${x.toFixed(1)} stops`;
 const nameOf = (doc: StageDoc, type: 'model' | 'camera' | 'surface', id: string): string =>
   (type === 'model' ? doc.models.find((m) => m.id === id)?.name
     : type === 'camera' ? doc.vp.cameras.find((c) => c.id === id)?.name
@@ -185,7 +200,8 @@ export function compileStage(stageIn: VpStage, doc: StageDoc, opt: CompileOption
 
   // ── A managed Virtual camera surface: create when missing, report a disagreement ──
   const surfaceById = new Map(doc.surfaces.map((s) => [s.id, s]));
-  const ensureVpSurface = (key: 'innerSurface' | 'outerSurface', cameraId: string, label: string, slot: number): string => {
+  const ensureVpSurface = (key: 'innerSurface' | 'outerSurface', cameraId: string, label: string, slot: number, exposure: number): string => {
+    const ev = exposure ? { vpExposure: exposure } : {};
     let id = stage.managed[key];
     const have = id ? surfaceById.get(id) : undefined;
     const look = stage.world.look === 'full' ? 'full' as const : undefined;
@@ -195,16 +211,20 @@ export function compileStage(stageIn: VpStage, doc: StageDoc, opt: CompileOption
       upserts.push({
         id, name: `${stage.name} — ${label}`,
         ...managedRect(doc, cameras.find((c) => c.id === cameraId), slot),
-        content: { type: VP_CAMERA_TYPE, vpCameraId: cameraId, opacity: 1, ...(look ? { look } : {}) },
+        content: { type: VP_CAMERA_TYPE, vpCameraId: cameraId, opacity: 1, ...(look ? { look } : {}), ...ev },
       });
       return id;
     }
     const c = have.content;
-    if (c.type !== VP_CAMERA_TYPE || c.vpCameraId !== cameraId || (c.look === 'full' ? 'full' : undefined) !== look) {
+    if (c.type === VP_CAMERA_TYPE && c.vpCameraId === cameraId && (c.look === 'full' ? 'full' : undefined) === look && (Number(c.vpExposure) || 0) !== exposure) {
+      // UX6: only the exposure differs — the Shoot panel's control, said in its own words.
+      issues.push({ kind: 'change', target: { type: 'surface', id: have.id }, what: `${have.name}'s exposure is ${fmtStops(Number(c.vpExposure) || 0)}, the Stage says ${fmtStops(exposure)}` });
+      if (all) { const { vpExposure: _e, ...rest } = c; upserts.push({ ...have, content: { ...rest, ...ev } }); }
+    } else if (c.type !== VP_CAMERA_TYPE || c.vpCameraId !== cameraId || (c.look === 'full' ? 'full' : undefined) !== look) {
       issues.push({ kind: 'change', target: { type: 'surface', id: have.id }, what: `${have.name} no longer shows the world from ${nameOf(doc, 'camera', cameraId)}${c.type === VP_CAMERA_TYPE && c.vpCameraId === cameraId ? ` in the ${stage.world.look === 'full' ? 'Full' : 'Simple'} look` : ''}` });
       if (all) {
-        const { look: _drop, ...rest } = c;
-        upserts.push({ ...have, content: { ...rest, type: VP_CAMERA_TYPE, vpCameraId: cameraId, ...(look ? { look } : {}) } });
+        const { look: _drop, vpExposure: _e, ...rest } = c;
+        upserts.push({ ...have, content: { ...rest, type: VP_CAMERA_TYPE, vpCameraId: cameraId, ...(look ? { look } : {}), ...ev } });
       }
     }
     return have.id;
@@ -214,7 +234,7 @@ export function compileStage(stageIn: VpStage, doc: StageDoc, opt: CompileOption
   let inner: string | undefined;
   let under: SceneModel['uvProjUnder'];
   if (cam) {
-    inner = ensureVpSurface('innerSurface', cam.id, 'camera view', 0);
+    inner = ensureVpSurface('innerSurface', cam.id, 'camera view', 0, stage.inner.exposure ?? 0);
     if (stage.outer.mode === 'stageEye') {
       let eyeId = stage.managed.eye;
       let eye = eyeId ? cameras.find((c) => c.id === eyeId) : undefined;
@@ -231,7 +251,7 @@ export function compileStage(stageIn: VpStage, doc: StageDoc, opt: CompileOption
         cameras = [...cameras, eye];
         vpChanged = true;
       }
-      const outer = ensureVpSurface('outerSurface', eye.id, 'outside view', 1);
+      const outer = ensureVpSurface('outerSurface', eye.id, 'outside view', 1, stage.outer.exposure ?? 0);
       under = { surfaceId: outer, from: fromOf(eye.id) };
     } else if (stage.outer.mode === 'surface' && stage.outer.surfaceId) {
       if (!surfaceById.has(stage.outer.surfaceId)) issues.push({ kind: 'missing', target: { type: 'surface', id: stage.outer.surfaceId }, what: `the outside-view surface is gone` });
@@ -259,12 +279,19 @@ export function compileStage(stageIn: VpStage, doc: StageDoc, opt: CompileOption
   }
 
   // ── World ──
-  for (const wid of stage.world.models) {
+  // UX6: with WORLD PRESETS, every preset model stays marked as the world, and visibility says which world is on —
+  // the active world's models shown, the others' hidden (a parked world must never appear in the physical venue, which
+  // is every unmarked model). Without presets, visibility is not the Stage's (as before UX6).
+  const presets = (stage.worlds ?? []).length > 0;
+  const parked = presets ? [...presetModels(stage)].filter((id) => !worldSet.has(id)) : [];
+  for (const wid of [...stage.world.models, ...parked]) {
     const m = modelById.get(wid);
-    if (!m) { issues.push({ kind: 'missing', target: { type: 'model', id: wid }, what: `a world model of the Stage is not in the 3D scene any more` }); continue; }
-    if (m.vpWorld === true) continue;
-    issues.push({ kind: 'change', target: { type: 'model', id: wid }, what: `${m.name || wid} is not marked as the virtual world` });
-    if (all) models[wid] = { ...(models[wid] ?? {}), vpWorld: true };
+    if (!m) { if (worldSet.has(wid)) issues.push({ kind: 'missing', target: { type: 'model', id: wid }, what: `a world model of the Stage is not in the 3D scene any more` }); continue; }
+    const want: Partial<SceneModel> = { ...(m.vpWorld === true ? {} : { vpWorld: true }) };
+    if (presets) { const vis = worldSet.has(wid); if ((m.visible !== false) !== vis) want.visible = vis; }
+    if (!Object.keys(want).length) continue;
+    issues.push({ kind: 'change', target: { type: 'model', id: wid }, what: 'vpWorld' in want ? `${m.name || wid} is not marked as the virtual world` : want.visible ? `${m.name || wid} is hidden, but its world is the one on` : `${m.name || wid} is shown, but its world is not the one on` });
+    if (all) models[wid] = { ...(models[wid] ?? {}), ...want };
   }
 
   const nextStage = stage;
@@ -323,10 +350,17 @@ export function editStage(prev: VpStage | null, next: VpStage, doc: StageDoc, ne
       const m = doc.models.find((x) => x.id === sid);
       if (m) extraModels[sid] = releaseScreen(prev, m);
     }
-    for (const wid of prev.world.models) {
-      if (next.world.models.includes(wid)) continue;
+    // A world model the Stage no longer names (neither the active world nor a preset): unmarked — and shown again if a
+    // preset had parked it.
+    const keep = (next.worlds ?? []).length ? presetModels(next) : new Set(next.world.models);
+    for (const wid of (prev.worlds ?? []).length ? presetModels(prev) : new Set(prev.world.models)) {
+      if (keep.has(wid)) continue;
       const m = doc.models.find((x) => x.id === wid);
-      if (m?.vpWorld) extraModels[wid] = { vpWorld: undefined };
+      if (!m) continue;
+      const out: Partial<SceneModel> = {};
+      if (m.vpWorld) out.vpWorld = undefined;
+      if (m.visible === false && (prev.worlds ?? []).length && !prev.world.models.includes(wid)) out.visible = true;
+      if (Object.keys(out).length) extraModels[wid] = out;
     }
     // Leaving the stage eye: the eye and its surface were the Stage's — remove them with it.
     if (prev.outer.mode === 'stageEye' && next.outer.mode !== 'stageEye') {
@@ -392,6 +426,9 @@ export function adoptStage(stage: VpStage, doc: StageDoc): VpStage {
   const inner = s.managed.innerSurface ? doc.surfaces.find((x) => x.id === s.managed.innerSurface) : undefined;
   if (inner?.content.type === VP_CAMERA_TYPE) {
     s.world.look = inner.content.look === 'full' ? 'full' : 'simple';
+    const ie = Number(inner.content.vpExposure) || 0;   // UX6
+    s.inner = { ...s.inner, exposure: ie || undefined };
+    if (!ie) delete s.inner.exposure;
     if (inner.content.vpCameraId && inner.content.vpCameraId !== s.camera && doc.vp.cameras.some((c) => c.id === inner.content.vpCameraId)) s.camera = inner.content.vpCameraId;
   } else if (inner) {
     s.managed = { ...s.managed, innerSurface: undefined };
@@ -400,6 +437,9 @@ export function adoptStage(stage: VpStage, doc: StageDoc): VpStage {
   if (outer && (outer.content.type !== VP_CAMERA_TYPE || outer.content.vpCameraId !== s.managed.eye)) {
     s.outer = { mode: 'surface', surfaceId: outer.id };
     s.managed = { innerSurface: s.managed.innerSurface };
+  } else if (outer && s.outer.mode === 'stageEye') {
+    const oe = Number(outer.content.vpExposure) || 0;   // UX6
+    s.outer = oe ? { ...s.outer, exposure: oe } : { mode: 'stageEye' };
   }
   const feathers: number[] = [];
   s.screens = s.screens.filter((sid) => {

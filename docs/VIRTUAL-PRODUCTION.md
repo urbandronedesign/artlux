@@ -362,6 +362,39 @@ numbers show it.
 
 The timecode is read but nothing follows it yet: the show timeline does not chase it.
 
+## Shoot mode
+
+**Shoot mode** is the Virtual Production workspace while the camera rolls. Press **Shoot mode** at the top of the
+VP browser. The browser becomes a small panel of take-time controls, the inspector says that setup is locked, and the
+3D handle goes away. Nothing that changes the setup (cameras, Stages, placement, delay) can be reached. The Camera
+View and VP Health stay where they are.
+
+**Leave** with **Esc** or the **Leave** button. Leaving never changes what is on the screens: a frozen camera or a
+hidden inner stays that way until you switch it back. The VP status chip says **FROZEN** or **INNER HIDDEN** while it
+does, from every workspace.
+
+The panel drives one Stage: the first, or the one you pick at its top when there are several.
+
+- **World** — one big button per **world preset** of the Stage; the one on is marked ●. A click switches the world as
+  a cut. Make the presets beforehand, outside Shoot mode: in the Stage's **World** section tick the models of one
+  world and press **Save as world preset**; tick the next world's models and save again. Clicking a preset there
+  switches to it too. The models of the presets that are not on stay marked as the virtual world but are **hidden**,
+  so a parked world never shows up in the physical venue. With the native engine the switch reaches the screens
+  within two frames: the engine keeps every preset's models loaded.
+- **Exposure** — **Inside the lens** (the camera's picture on the screens) and **Outside the lens** (the world from the
+  stage eye), in stops, −4 to +4. **Reset exposure** puts both back to 0. Exposure is part of the Stage and is saved
+  with the show. Outside the lens is available only when the Stage's outside view is a stage eye. The native engine
+  applies it, in linear light.
+- **Freeze** — holds the picture at the camera's pose of that moment, for a locked-off shot: the camera can move,
+  the screens do not follow. Press **Frozen** to follow the camera again. Refused, with a notice, while the camera is
+  not receiving tracking.
+- **Hide inner** — the screens show only the outside view, for lighting reference shots. Not offered when the Stage
+  has no outside view (the screens would go black).
+
+Freeze and Hide inner are **not saved**: reopening a project never comes back frozen or hidden, or in Shoot mode.
+Every control is also an **OSC address**, so a remote or a show controller can drive the take — see
+[OSC.md](OSC.md) (External control addresses ▸ Virtual production). A world switch has no dissolve yet, only a cut.
+
 ## Measure the tracking delay
 
 The tracker's pose and the camera's picture reach ArtLux at different times — the video is usually later, by a few
@@ -464,6 +497,23 @@ machine the Mars sends to (with ArtLux closed, since only one program can listen
   import a plugin. No `recordHistory`: `vp` is not an undoable slice, and an undo step holding half a Stage would leave
   the two disagreeing. UI end to end: `npm run test:vp-stage-e2e` (three actions → the Camera View shows the world,
   ● Ready, the saved primitives, Delete ▸ Remove them too).
+- **Shoot mode (UX6, [plans/vp-ux.md](../plans/vp-ux.md) §5.3).** A mode INSIDE the VP context (`vpStore.isShoot`:
+  the browser renders `VpShoot.tsx`, the inspector a lock, the placement handle hidden). One action layer
+  (`vpShootActions.ts`) behind both the panel and OSC (`vpOsc.ts`, routed by the host's
+  `oscController.addControlRoute`; `verify:docs` reads `plugins/*/src/*Osc.ts` against docs/OSC.md). **World switch and
+  exposure are Stage edits**: `VpStage.worlds` presets — every preset model keeps `vpWorld`, the parked ones
+  `visible: false` (the compiler owns `visible` only when presets exist); `inner/outer.exposure` (stops) →
+  `content.vpExposure` on the managed VP_CAMERA surfaces → the engine's grade pass (`vpgrade.rs`: decode, × 2^stops,
+  encode; regraded from the kept raw picture when only the exposure moves). **Freeze and Hide inner are live state**
+  (never saved): a frozen camera is sent to the engine as a FIXED camera at the held pose (`engineMessage(vp, frozen)`
+  — no engine change); Hide inner is `vpProjection.vpHideInner` (the under promoted to the screen's only source),
+  applied at the three consumers of the resolved scene — Simulator3D, `nativeLink.setVenue` and the projector window's
+  scene — on its own `subscribeLive` signal so App never re-renders on a pose. **Speed of a world switch:** the
+  document path alone is ~2 frames; the first build re-created the engine's world renderer and re-parsed the files
+  (6 frames). Now the Simple-look world document carries the parked models `hidden: true` (calib3d `Model.hidden`:
+  loaded, never drawn; `venueLink.worldModelsAll`), and `VpWorld::rebase` keeps the renderer when only the world
+  changed. `npm run test:vp-shoot-e2e` measures it on the wire (OSC datagram → first Art-Net frame with the new world).
+  The Full look's presenter is not measured.
 - **3D overlays (UX4, [plans/vp-ux.md](../plans/vp-ux.md) §6)** — all in the scene-viz `VpCameraViz.tsx`, editor-side
   (the engine's own 3D window draws none of them). The **frustum border** is not rasterised: in clip space `ndc.x = k`
   is `x − k·w = 0`, a plane in world space, so `vpOverlay.ts` (pure) clips each screen triangle against the frustum at

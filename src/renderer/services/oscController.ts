@@ -20,6 +20,14 @@ export function setControlPrefix(prefix: string): void {
 }
 export function getControlPrefix(): string { return controlPrefix; }
 
+// PLUGIN CONTROL ROUTES (UX6 — the VP plugin's Shoot-mode addresses, vpOsc.ts). A route gets every control address
+// the switch below does not own, already stripped of the prefix, and returns true when it took it. The addresses are
+// a plugin's, so a plugin owns them; verify:docs reads `plugins/*/src/*Osc.ts` beside this file, so a route's
+// addresses are held to docs/OSC.md exactly like the ones here.
+type ControlRoute = (rest: string, args: (number | string)[]) => boolean;
+const routes = new Set<ControlRoute>();
+export function addControlRoute(fn: ControlRoute): () => void { routes.add(fn); return () => { routes.delete(fn); }; }
+
 // Map a control address (already stripped of the prefix) + args to a transport/state action.
 function handleControl(rest: string, args: (number | string)[]): void {
   const num = (a: unknown): number => (typeof a === 'number' ? a : Number(a) || 0);
@@ -45,6 +53,7 @@ function handleControl(rest: string, args: (number | string)[]): void {
       if (rest === '/state/trigger' && args[0] != null) { timeline.triggerSmTransition(String(args[0])); break; }
       const m = /^\/state\/(.+)$/.exec(rest);
       if (m) { timeline.triggerSmTransition(m[1]); break; }
+      for (const r of routes) if (r(rest, args)) return;
       // Unknown control address — ignore (forward-compatible).
     }
   }

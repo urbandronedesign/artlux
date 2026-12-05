@@ -20,7 +20,7 @@ import { ProjectorFrustum } from './ProjectorFrustum';
 import { registerView } from '../../services/viewBus';
 import { cameraPose, glProjectionMatrix, resolveProjectedScene, calibSession } from '@artlux/plugin-calibration/playback';
 import { vpStore } from '@artlux/plugin-virtual-production/renderer';
-import { resolveVpProjectedScene, vpFollowOf, vpUnderOf } from '../../services/vpProjection';
+import { resolveVpProjectedScene, vpFollowOf, vpUnderOf, vpHideInner } from '../../services/vpProjection';
 import { useDocSlice } from '../../state/docStore';
 import { AnchorMarker } from './AnchorMarker';
 import { SnapCursor } from './SnapCursor';
@@ -712,7 +712,8 @@ const Simulator3D: React.FC<Props> = ({
   const follows = useMemo(() => !!scene3D.models?.some((m) => vpFollowOf(m) || vpUnderOf(m)), [scene3D.models]);
   const vpRev = useSyncExternalStore(vpStore.subscribe, () => (follows ? vpStore.getRev() : 0));
   const models: SceneModel[] = useMemo(
-    () => resolveVpProjectedScene(resolveProjectedScene(scene3D, projectorCalibs), vpDoc, vpStore.pose).models ?? [],
+    // UX6: Shoot mode's Hide inner (vpHideInner — live, never saved), before the projections are resolved.
+    () => resolveVpProjectedScene(resolveProjectedScene(vpHideInner(scene3D, vpStore.hiddenInnerSet()), projectorCalibs), vpDoc, vpStore.pose).models ?? [],
     // eslint-disable-next-line react-hooks/exhaustive-deps -- vpRev is the pose clock: vpStore.pose reads the newest pose
     [scene3D, projectorCalibs, vpDoc, vpRev]);
   // Does the venue want SIMULATED fixture lighting at all? Absent gain means 1 (the historical

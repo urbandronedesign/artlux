@@ -4,7 +4,7 @@ import { defaultScene3D, defaultProjectorOutput, defaultCornerPin, defaultSoftEd
 import type { ProjectorCalibration, VpProjectData } from '../../shared/protocol';
 import { loadCalibrationAuthoring, loadedCalibrationAuthoring, calibSession, resolveProjectedScene } from '@artlux/plugin-calibration/playback';
 import { vpStore, newVpDocument } from '@artlux/plugin-virtual-production/renderer';
-import { resolveVpProjectedScene, withoutVpWorld } from './services/vpProjection';
+import { resolveVpProjectedScene, withoutVpWorld, vpHideInner } from './services/vpProjection';
 import type { AppInfo, UpdateEvent, Scene3D, SceneModel, ProjectorOutput, OutputSpan, DisplayInfo, SoftEdge, SrcRect } from '../../shared/protocol';
 import { spanTiles, tileName } from './services/outputSpan';
 import type { ProjectorToMain, MainToProjector } from './projector/bridge';
@@ -4839,6 +4839,8 @@ const App: React.FC = () => {
   }, [scene3D, projectorOutputs, calibratingOutputId]);
 
   // Push the current config (surface + corner-pin + transport) to one projector window.
+  // UX6: Shoot mode's live VP state (Hide inner) — its own signal, so this re-renders on a toggle, never on a pose.
+  const vpLiveRev = useSyncExternalStore(vpStore.subscribeLive, vpStore.getLiveRev);
   const pushProjectorStateRef = useRef<(surfaceId: string) => void>(() => {});
   pushProjectorStateRef.current = (surfaceId: string) => {
       const port = projectorPortsRef.current.get(surfaceId);
@@ -4926,7 +4928,7 @@ const App: React.FC = () => {
               // push (services/vpProjection.ts). Tracking is the engine's, and an engine-owned output follows the
               // tracker itself; this window path only needs a sane picture, not a live one.
               // VP3-2: without the VIRTUAL WORLD's models (withoutVpWorld) — the window draws the physical venue only.
-              port.postMessage({ t: 'scene', scene3D: withoutVpWorld(resolveVpProjectedScene(resolveProjectedScene(scene3D, projectorOutputs), docStore.getSlice('vp'), vpStore.pose)) });
+              port.postMessage({ t: 'scene', scene3D: withoutVpWorld(resolveVpProjectedScene(resolveProjectedScene(vpHideInner(scene3D, vpStore.hiddenInnerSet()), projectorOutputs), docStore.getSlice('vp'), vpStore.pose)) });
               // `meshLook: 'shaded'` explicitly: the window keeps the last look it was given, and a
               // calibration wizard leaves it on 'edges' (its Points underlay / Verify look). Without
               // this, Apply & finish handed the show an output still drawing the wireframe instead of
@@ -4979,7 +4981,7 @@ const App: React.FC = () => {
   // Re-push config (incl. the edit toggle) whenever anything a projector renders changes.
   useEffect(() => {
       for (const surfaceId of projectorPortsRef.current.keys()) pushProjectorStateRef.current(surfaceId);
-  }, [surfaces, projectorOutputs, activeTimeline, isVideoPlaying, editingOutputIds, identifyOutputIds, alignAid, mutedOutputIds, displays, projectorFpsCap, projectorBrightness, scene3D, calibratingOutputId, nvAvailable]);
+  }, [surfaces, projectorOutputs, activeTimeline, isVideoPlaying, editingOutputIds, identifyOutputIds, alignAid, mutedOutputIds, displays, projectorFpsCap, projectorBrightness, scene3D, calibratingOutputId, nvAvailable, vpLiveRev]);
   // ── THE SHOW STARTS AT THE TOP ────────────────────────────────────────────────────────────────
   // The gate armed on its own, so a show is about to begin: put BOTH clocks back on their in-points
   // first. In the ordinary case this is a no-op — opening a project already restarted them (swap with
@@ -5027,8 +5029,9 @@ const App: React.FC = () => {
   // session owns. The engine draws those outputs itself where it can (nativeLink.calibFor, venueLink).
   useEffect(() => {
       const render = projectorOutputs.filter(o => o.enabled && rendersVenue(o, scene3D)).map(o => o.surfaceId);
-      nativeLink.setVenue(render.length ? resolveProjectedScene(scene3D, projectorOutputs) : null, render, calibratingOutputId);
-  }, [scene3D, projectorOutputs, calibratingOutputId]);
+      // UX6: Shoot mode's Hide inner (vpHideInner) — live state, applied here on the way to the engine, never saved.
+      nativeLink.setVenue(render.length ? resolveProjectedScene(vpHideInner(scene3D, vpStore.hiddenInnerSet()), projectorOutputs) : null, render, calibratingOutputId);
+  }, [scene3D, projectorOutputs, calibratingOutputId, vpLiveRev]);
   // VP3-2: the VIRTUAL WORLD a Virtual camera surface shows — nativeLink keeps only the vpWorld models, by identity.
   useEffect(() => { nativeLink.setVpWorld(scene3D ?? null); }, [scene3D]);
   useEffect(() => bootGate.subscribe((p) => nativeLink.setBooting(p.booting)), []);

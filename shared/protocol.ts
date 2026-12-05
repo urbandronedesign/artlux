@@ -1688,10 +1688,16 @@ export interface VpStage {
   screens: string[];
   /** What the camera sees: these models are the virtual world (vpWorld), drawn in this Look. */
   world: { models: string[]; look: 'simple' | 'full' };
-  /** The inner frustum: overscan (fraction, written to the camera) and the screens' edge feather (uvProjSoft, NDC). */
-  inner: { overscan: number; feather: number };
-  /** Outside the camera's view: the world from a fixed stage eye, an existing surface through the mesh UVs, or black. */
-  outer: { mode: 'stageEye' | 'surface' | 'none'; surfaceId?: string };
+  /** UX6 — WORLD PRESETS (Shoot mode's world switcher): named sets of world models. Switching makes a preset's models
+   *  `world.models`; every model of a preset is kept marked as the virtual world, and those of the other presets are
+   *  hidden (`visible: false`), so a parked world never shows up in the physical venue. Absent = no presets. */
+  worlds?: { id: string; name: string; models: string[] }[];
+  /** The inner frustum: overscan (fraction, written to the camera) and the screens' edge feather (uvProjSoft, NDC).
+   *  UX6: `exposure` (stops, absent = 0) — written to the inner surface's content as `vpExposure`. */
+  inner: { overscan: number; feather: number; exposure?: number };
+  /** Outside the camera's view: the world from a fixed stage eye, an existing surface through the mesh UVs, or black.
+   *  UX6: `exposure` (stops) — only a stage eye's picture has one (the outer surface the Stage made). */
+  outer: { mode: 'stageEye' | 'surface' | 'none'; surfaceId?: string; exposure?: number };
   /** What the Stage CREATED, so it can recreate a missing piece and offer to remove them with it. Nothing else is ever
    *  created or deleted by a Stage. `eye` is the fixed camera it made for `outer.mode: 'stageEye'`. */
   managed: { innerSurface?: string; outerSurface?: string; eye?: string };

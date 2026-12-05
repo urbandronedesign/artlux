@@ -49,6 +49,21 @@ Under the control prefix (default `/artlux`):
 Transport messages flow through the same intent path the timeline's state-machine uses, so the app
 stays the single writer of play/pause.
 
+**Virtual production — Shoot mode.** The same actions as the Shoot panel's controls
+([VIRTUAL-PRODUCTION.md](VIRTUAL-PRODUCTION.md#shoot-mode)), on the Stage that Shoot mode drives (the one picked in
+the Shoot panel, else the first). They work in and out of Shoot mode. A refused one (no world of that name, a camera
+that is not receiving) does nothing and is logged with its reason.
+
+| Address | Args | Action |
+|---|---|---|
+| `/artlux/vp/shoot` | `i` 0/1 (none = 1) | enter / leave Shoot mode |
+| `/artlux/vp/world` | `s` name, or `i` number (1 = the first preset) | switch the world to that preset — a cut |
+| `/artlux/vp/freeze` | `i` 0/1 (none = 1) | hold the picture at the camera's current pose / follow it again |
+| `/artlux/vp/hide` | `i` 0/1 (none = 1) | show only the outside view on the screens / show the inner again |
+| `/artlux/vp/exposure/inner` | `f` stops (−4 … +4) | the camera's picture's exposure |
+| `/artlux/vp/exposure/outer` | `f` stops (−4 … +4) | the stage eye's picture's exposure |
+| `/artlux/vp/exposure/reset` | — | both exposures back to 0 |
+
 #### State triggers from named devices (your own addresses)
 The `/artlux/state/<id>` route above needs a transition's internal id and accepts every sender. To
 let **a device use its own address**, and only that device, do this:

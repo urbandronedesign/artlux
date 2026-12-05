@@ -112,3 +112,30 @@ export function resolveVpProjectedScene(
   });
   return changed ? { ...scene, models: next } : scene;
 }
+
+/**
+ * UX6 — SHOOT MODE'S "HIDE INNER" (plans/vp-ux.md §5.3: outer only, for lighting reference shots). A screen projected
+ * from a camera in `hidden` shows its OUTER source alone: the under becomes the screen's only source — projected from
+ * its own camera (a stage eye) when it was, else through the mesh's UVs. A screen with no under is left as it is (there
+ * is nothing to show instead; the Shoot panel does not offer Hide inner without an outside view).
+ *
+ * Live state, never written to the document — applied on the way out at EVERY consumer of the resolved scene, before
+ * resolveVpProjectedScene (which then aims the promoted under like any projection): the editor's 3D view
+ * (Simulator3D), the engine's venue (App → nativeLink.setVenue) and a projector window's scene (App). Identity-
+ * preserving: with nothing hidden the very scene given comes back.
+ */
+export function vpHideInner(scene: Scene3D, hidden: ReadonlySet<string>): Scene3D {
+  if (!hidden.size || !scene.models?.length) return scene;
+  let changed = false;
+  const models = scene.models.map((m) => {
+    const id = vpFollowOf(m);
+    const u = m.uvProjUnder;
+    if (!id || !hidden.has(id) || !u?.surfaceId) return m;
+    changed = true;
+    const { uvProjUnder: _u, ...rest } = m;
+    return u.from
+      ? { ...rest, surfaceId: u.surfaceId, uvProjFrom: u.from, uvProjSoft: 0, uvProjCull: false, uvProjView: undefined, uvProjEye: undefined }
+      : { ...rest, surfaceId: u.surfaceId, uvMode: undefined, uvProjFrom: undefined, uvProjSoft: undefined, uvProjView: undefined, uvProjEye: undefined };
+  });
+  return changed ? { ...scene, models } : scene;
+}

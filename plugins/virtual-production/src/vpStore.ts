@@ -192,6 +192,46 @@ function recordHistory(at: number): void {
 /** The camera's health ring (read-only to callers; undefined before its first report). */
 export const historyOf = (id: string): VpHistory | undefined => history.get(id);
 
+// ── UX6: SHOOT MODE (plans/vp-ux.md §5.3) — live state, never saved ───────────────────────────────
+// What the operator does DURING a take. None of it is in the document: reopening a project never comes back frozen,
+// hidden or in Shoot mode. The world switch and the exposure are NOT here — they are Stage edits (vpStage.ts), saved
+// with the show like any look.
+//   • FREEZE: the camera's pose at the moment of freezing is held — the engine is sent that camera as a FIXED camera
+//     at that pose (vpModel.engineMessage), so the wall, the Camera View and the 3D view all hold it, with no engine
+//     change. Refused on a stale pose (live truth: a frozen picture of a lost tracker is the wrong picture).
+//   • HIDE INNER: the camera's screens show their outside view alone (vpProjection.vpHideInner, applied by the host at
+//     every consumer of the resolved scene). Its own small change signal (`subscribeLive`), so App — which applies it
+//     to the engine's venue — re-renders on a toggle, never on the 4 Hz pose bump.
+let shoot = false;
+const frozen = new Map<string, { pos: [number, number, number]; quat: [number, number, number, number] }>();
+const hiddenInner = new Set<string>();
+const liveSubs = new Set<() => void>();
+let liveRev = 0;
+let pushEngine: (() => void) | null = null;   // start() sets it: a freeze changes the engine's camera set
+function bumpLive(): void { liveRev++; pushEngine?.(); liveSubs.forEach((f) => f()); bump(true); }
+export const subscribeLive = (cb: () => void): (() => void) => { liveSubs.add(cb); return () => { liveSubs.delete(cb); }; };
+export const getLiveRev = (): number => liveRev;
+export const isShoot = (): boolean => shoot;
+let shootStage: string | null = null;
+/** The Stage Shoot mode drives (vpShoot.shootStage falls back to the first). */
+export const shootStageId = (): string | null => shootStage;
+export function setShootStage(id: string | null): void { shootStage = id; bump(true); }
+export function setShoot(on: boolean): void { if (shoot === on) return; shoot = on; if (on) { selected = null; selectedStage = null; } bumpLive(); }
+export const isFrozen = (id: string): boolean => frozen.has(id);
+/** Freeze / unfreeze camera `id`. Returns false (and changes nothing) when freezing a camera with no fresh pose. */
+export function setFrozen(id: string, on: boolean): boolean {
+  if (!on) { if (frozen.delete(id)) bumpLive(); return true; }
+  const p = poses.get(id);
+  if (!p || isStale(p)) return false;
+  frozen.set(id, { pos: [...p.pos], quat: [...p.quat] });
+  bumpLive();
+  return true;
+}
+export const isInnerHidden = (id: string): boolean => hiddenInner.has(id);
+export function setInnerHidden(id: string, on: boolean): void { if (on === hiddenInner.has(id)) return; if (on) hiddenInner.add(id); else hiddenInner.delete(id); bumpLive(); }
+/** The cameras whose inner is hidden — what the host hands vpProjection.vpHideInner. */
+export const hiddenInnerSet = (): ReadonlySet<string> => hiddenInner;
+
 // ── UX4: the 3D overlays (plans/vp-ux.md §6) — view state, per machine, never in the document ──────
 // What the operator chose to see in the 3D view. A VIEW preference like the grid's, so it is not saved with the show
 // (two operators on one project see what each wants) and an absent / unreadable store means "all on".
@@ -344,6 +384,11 @@ function evaluate(): void {
       lines.push(`${c.name}: delay ${Math.round(c.delayMs)} ms — measured ${fmtAge(age)} ago (${Math.round(m.ms)} ms)`);
       if (!delayWord) delayWord = `${Math.round(c.delayMs)} ms`;
     }
+    // UX6: a frozen camera is said first — the wall is deliberately not following it.
+    const fz = tracked.filter((c) => frozen.has(c.id)).map((c) => c.name);
+    if (fz.length) { worse('warn'); parts.unshift(`FROZEN · ${fz.join(', ')}`); lines.push(`Frozen (Shoot mode): ${fz.join(', ')} — the wall holds the pose taken when frozen`); }
+    const hi = tracked.filter((c) => hiddenInner.has(c.id)).map((c) => c.name);
+    if (hi.length) { worse('warn'); parts.unshift(`INNER HIDDEN · ${hi.join(', ')}`); lines.push(`Inner hidden (Shoot mode): ${hi.join(', ')} — the screens show the outside view only`); }
     if (!head) head = `VP: ${[...parts, tcWord, delayWarn || delayWord].filter(Boolean).join(' · ')}`;
     next = { idle: false, level, text: head, detail: lines.join('\n') };
   }
@@ -509,7 +554,7 @@ export function start(h: RendererHostServices, i: PluginIpc): void {
   // The engine gets the WHOLE set whenever it changes (it diffs sockets itself); main keeps the last one and re-sends
   // it to a restarted engine, so the renderer never has to know the engine restarted.
   const push = (): void => {
-    const m = engineMessage(doc());
+    const m = engineMessage(doc(), frozen);
     if (m === lastSent) return;
     lastSent = m;
     ipc?.send('vp:configure', m);
@@ -522,6 +567,7 @@ export function start(h: RendererHostServices, i: PluginIpc): void {
     ipc?.send('vp:ltc', m);
   };
   push();
+  pushEngine = push;
   pushLtc();
   if (h.vp) unsubs.push(h.vp.subscribe(() => { push(); pushLtc(); readDrift(); scheduleEnsure(); bump(true); }));
   // Panels re-render only when the SET of following models changes, not on every scene edit (a gizmo drag) — or when a
@@ -546,4 +592,4 @@ export function start(h: RendererHostServices, i: PluginIpc): void {
   const ev = setInterval(evaluate, 250);
   unsubs.push(() => clearInterval(ev));
 }
-export function stop(): void { if (ensureTimer) { clearTimeout(ensureTimer); ensureTimer = null; } stageDrift.clear(); driftSig = ''; selectedStage = null; unsubs.forEach((u) => u()); unsubs = []; history.clear(); ghostRings.clear(); camTrack.clear(); status = { idle: true, level: 'off', text: '', detail: '' }; ltcLive = null; ltcDevs = null; lastLtcSent = ''; host = null; ipc = null; followMap.clear(); followSig = ''; viewerMap.clear(); worldList = []; worldSig = ''; }
+export function stop(): void { pushEngine = null; shoot = false; frozen.clear(); hiddenInner.clear(); if (ensureTimer) { clearTimeout(ensureTimer); ensureTimer = null; } stageDrift.clear(); driftSig = ''; selectedStage = null; unsubs.forEach((u) => u()); unsubs = []; history.clear(); ghostRings.clear(); camTrack.clear(); status = { idle: true, level: 'off', text: '', detail: '' }; ltcLive = null; ltcDevs = null; lastLtcSent = ''; host = null; ipc = null; followMap.clear(); followSig = ''; viewerMap.clear(); worldList = []; worldSig = ''; }

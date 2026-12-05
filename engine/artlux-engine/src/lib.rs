@@ -91,6 +91,7 @@ pub mod spout;
 pub mod trackin;
 // VP3-2: a surface whose picture is the virtual world seen from a tracked camera (calib3d offscreen).
 pub mod vpworld;
+pub mod vpgrade;
 // VP: the lens model — (zoom, focus) grid → focal / principal point / Brown–Conrady, off-axis projection (§4.1).
 pub mod lens;
 // VP: SMPTE LTC timecode decoded off an audio input (§5.3).

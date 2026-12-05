@@ -113,10 +113,18 @@ export function removeCamera(vp: VpProjectData, id: string): VpProjectData {
  * FreeD sources are sent in VP1 — OpenTrackIO is stored but the engine has no reader for it yet. VP3-1 adds each camera's
  * lens (fovDeg, aspect, near, far) for projected mapping from the camera.
  */
-export function engineMessage(vp: VpProjectData): string {
+export function engineMessage(vp: VpProjectData, frozen?: ReadonlyMap<string, { pos: [number, number, number]; quat: [number, number, number, number] }>): string {
   // VP3-3: a FIXED camera ("stage eye") is sent too — `fixed: true` and no port: the engine places it by its stage
   // offset alone and never listens for it.
-  const cameras = vp.cameras.filter((c) => c.source.kind === 'freed' || c.source.kind === 'fixed').map((c) => ({
+  // UX6: a FROZEN camera (Shoot mode, vpStore) is sent the same way — fixed, its stage the pose it held when frozen and
+  // no nodal (that pose is already the lens's): the engine draws it there until it is unfrozen, and needs no new message.
+  const cams = vp.cameras.map((c) => {
+    const f = frozen?.get(c.id);
+    return f && c.source.kind !== 'fixed'
+      ? { ...c, source: { kind: 'fixed' as const }, stage: { t: f.pos, r: f.quat, scale: 1 }, nodal: { t: [0, 0, 0] as [number, number, number], r: [0, 0, 0, 1] as [number, number, number, number] } }
+      : c;
+  });
+  const cameras = cams.filter((c) => c.source.kind === 'freed' || c.source.kind === 'fixed').map((c) => ({
     id: c.id,
     ...(c.source.kind === 'freed' ? { port: c.source.port } : { fixed: true }),
     cameraId: c.source.kind === 'freed' && typeof c.source.cameraId === 'number' ? c.source.cameraId : null,

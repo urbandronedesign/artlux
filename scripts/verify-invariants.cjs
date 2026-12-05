@@ -11470,7 +11470,8 @@ check(
     const ps = read('plugins/calibration/src/ProjectorScene.tsx');
     if (!/= distortionValues\(calibration\);/.test(ps) || !/const v = blendValues\(look\), m = v\.map;/.test(ps)) problems.push('ProjectorScene\'s effects no longer build their uniforms from renderLook (the engine is handed renderLook\'s values — they would drift)');
     const app = read('src/renderer/App.tsx');
-    if (!/const render = projectorOutputs\.filter\(o => o\.enabled && rendersVenue\(o, scene3D\)\)[\s\S]{0,200}nativeLink\.setVenue\(render\.length \? resolveProjectedScene\(scene3D, projectorOutputs\) : null, render, calibratingOutputId\)/.test(app)) problems.push('App no longer hands nativeLink the render-mode outputs through rendersVenue and the scene it sends the windows');
+    // (UX6: the scene may pass through Shoot mode's vpHideInner first — live state, the same scene the windows get.)
+    if (!/const render = projectorOutputs\.filter\(o => o\.enabled && rendersVenue\(o, scene3D\)\)[\s\S]{0,400}nativeLink\.setVenue\(render\.length \? resolveProjectedScene\((?:vpHideInner\(scene3D, vpStore\.hiddenInnerSet\(\)\)|scene3D), projectorOutputs\) : null, render, calibratingOutputId\)/.test(app)) problems.push('App no longer hands nativeLink the render-mode outputs through rendersVenue and the scene it sends the windows');
     const vl = read('src/renderer/engine/venueLink.ts');
     for (const [what, re] of [
       ['the editor\'s placement (recenterClone + applyModelTransform)', /const cloned = recenterClone\(f\.scene, m\.origin\);[\s\S]{0,120}applyModelTransform\(g, m\);/],
@@ -12650,7 +12651,9 @@ check(
       if (/scene\.models/.test(cd)) problems.push('calibDoc reads scene.models directly again (bypassing venueModels)');
     }
     const wd = fnText('export function vpWorldDoc(');
-    if (!wd || !/for \(const m of worldModels\(scene\)\)/.test(wd)) problems.push('vpWorldDoc no longer takes ONLY the world models');
+    // UX6: worldModelsAll — the world models INCLUDING parked (hidden) presets, sent loaded-but-not-drawn; still only vpWorld.
+    if (!wd || !/for \(const m of worldModelsAll\(scene\)\)/.test(wd)) problems.push('vpWorldDoc no longer takes ONLY the world models');
+    if (!/export const worldModelsAll = \(scene: Scene3D\): SceneModel\[\] => \(scene\.models \?\? \[\]\)\.filter\(\(m\) => m\.vpWorld === true\);/.test(read('src/renderer/engine/venueLink.ts'))) problems.push('venueLink.worldModelsAll no longer takes only vpWorld models');
     const app = read('src/renderer/App.tsx');
     if (!/port\.postMessage\(\{ t: 'scene', scene3D: withoutVpWorld\(/.test(app)) problems.push('App sends the projector window the scene WITH the virtual world');
     if (!/some\(m => m\.visible && !m\.vpWorld\)/.test(app)) problems.push('rendersVenue counts a vpWorld model as venue geometry');
@@ -12752,6 +12755,36 @@ check(
     for (const m of ov.matchAll(/^import\s+(?!type\b)[^;]*from\s+'([^']+)'/gm)) bad.push(`vpOverlay.ts imports a value from ${m[1]} — it must stay pure (test:vp-overlay runs it under node)`);
     const pkg = raw('package.json');
     if (!/"test:vp-overlay"/.test(pkg) || !/"test:vp-overlay-e2e"/.test(pkg)) bad.push('package.json lost test:vp-overlay / test:vp-overlay-e2e');
+    return bad.length ? bad.join('; ') : null;
+  },
+);
+
+// ── VP-UX UX6: Shoot mode reaches every output, and locks the setup ───────────────────────────────────
+check(
+  'VP Shoot mode: Hide inner reaches every consumer of the resolved scene, Freeze reaches the engine, and Shoot mode hides the setup',
+  'UX6 (plans/vp-ux.md §5.3): Hide inner is LIVE state applied on the way out (vpProjection.vpHideInner), so it must be ' +
+  'applied at EVERY consumer of the resolved scene — the editor\'s 3D view, the engine\'s venue and a projector ' +
+  'window\'s scene. One forgotten site and the operator sees the inner hidden in the 3D view while the wall still shows ' +
+  'it (the WYSIWYG lie of a live control). Freeze reaches the engine only through engineMessage(doc, frozen). And Shoot ' +
+  'mode\'s promise is "no setup control is reachable": the browser and the inspector must switch before any setup UI ' +
+  'renders, and the placement handle must be gated on it.',
+  () => {
+    const bad = [];
+    const app = read('src/renderer/App.tsx');
+    if ((app.match(/vpHideInner\(scene3D, vpStore\.hiddenInnerSet\(\)\)/g) ?? []).length < 2) bad.push('App.tsx no longer applies vpHideInner to BOTH the engine venue (setVenue) and the projector window scene');
+    if (!/\[scene3D, projectorOutputs, calibratingOutputId, vpLiveRev\]/.test(app)) bad.push('App.tsx setVenue no longer re-runs on the live VP state (vpLiveRev)');
+    const sim = read('src/renderer/components/Simulator3D/Simulator3D.tsx');
+    if (!/vpHideInner\(scene3D, vpStore\.hiddenInnerSet\(\)\)/.test(sim)) bad.push('Simulator3D no longer applies vpHideInner');
+    const store = read('plugins/virtual-production/src/vpStore.ts');
+    if (!/engineMessage\(doc\(\), frozen\)/.test(store)) bad.push('vpStore no longer sends the frozen cameras to the engine');
+    const panels = read('plugins/virtual-production/src/VpPanels.tsx');
+    const list = /export const VpCameraList[\s\S]*?\n}\);\n/.exec(panels)?.[0] ?? '';
+    const insp = /export const VpCameraInspector[\s\S]*?\n}\);\n/.exec(panels)?.[0] ?? '';
+    const shootAt = list.indexOf('if (vpStore.isShoot()) return <VpShootPanel />');
+    if (shootAt < 0 || shootAt > list.indexOf('<Button')) bad.push('VpCameraList renders setup UI before it checks Shoot mode');
+    if (!/if \(vpStore\.isShoot\(\)\) return <VpShootLock \/>/.test(insp) || insp.indexOf('isShoot') > insp.indexOf('VpStageInspector id')) bad.push('VpCameraInspector renders setup UI in Shoot mode');
+    if (!/!vpStore\.isShoot\(\) && <PlacementHandle/.test(read('plugins/virtual-production/src/VpCameraViz.tsx'))) bad.push('the 3D placement handle is not gated on Shoot mode');
+    if (!/"test:vp-shoot-e2e"/.test(raw('package.json'))) bad.push('package.json lost test:vp-shoot-e2e');
     return bad.length ? bad.join('; ') : null;
   },
 );

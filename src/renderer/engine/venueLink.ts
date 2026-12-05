@@ -295,6 +295,10 @@ function modelEntry(m: SceneModel, cam: ViewCam, projScreen: THREE.Matrix4 | nul
 export const venueModels = (scene: Scene3D): SceneModel[] => (scene.models ?? []).filter((m) => m.visible && !m.vpWorld);
 /** VP3-2: the virtual world's models (the complement of venueModels, visible ones only). */
 export const worldModels = (scene: Scene3D): SceneModel[] => (scene.models ?? []).filter((m) => m.visible && m.vpWorld === true);
+/** UX6: every model marked as the virtual world, HIDDEN ONES INCLUDED — a VP world preset parks the other worlds' models
+ *  hidden, and the Simple-look world document carries them (`hidden: true`: loaded, never drawn) so a world switch is a
+ *  document change with nothing to parse (engine vpworld.rs `rebase`). Never a venue model either way. */
+export const worldModelsAll = (scene: Scene3D): SceneModel[] => (scene.models ?? []).filter((m) => m.vpWorld === true);
 
 /**
  * The calibrated venue as the engine draws it for one output, or the reason it cannot. `scene` is the one App
@@ -337,11 +341,12 @@ export function vpWorldDoc(scene: Scene3D): { world: unknown; surfaces: string[]
   const models: unknown[] = [];
   const surfaces = new Set<string>();
   const skipped: { id: string; name: string; why: string }[] = [];
-  for (const m of worldModels(scene)) {
+  for (const m of worldModelsAll(scene)) {
     const r = modelEntry(m, cam, null, surfaces);
     if (!r) continue;
-    if ('why' in r) { skipped.push({ id: m.id, name: m.name || m.id, why: r.why }); continue; }
-    models.push(r.model);
+    if ('why' in r) { if (m.visible) skipped.push({ id: m.id, name: m.name || m.id, why: r.why }); continue; }
+    // UX6: a parked (hidden) world model is sent loaded-but-not-drawn — see worldModelsAll.
+    models.push(m.visible ? r.model : { ...(r.model as object), hidden: true });
   }
   return {
     world: { proj: new THREE.Matrix4().toArray(), models, lights: venueLights(cam.matrixWorldInverse) },

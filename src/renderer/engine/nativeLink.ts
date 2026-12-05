@@ -163,7 +163,9 @@ export function setVpWorld(scene: Scene3D | null): void {
   // VP3-4: the scene's look (all but its models), kept by identity while no top-level setting changed.
   if (!scene) vpLook = null;
   else if (!vpLook || Object.keys({ ...scene, ...vpLook }).some((k) => k !== 'models' && (scene as never)[k] !== (vpLook as never)[k])) vpLook = scene;
-  const next = scene ? venueLink.worldModels(scene) : [];
+  // UX6: hidden world models too (a world preset's parked ones) — the Simple-look document loads them without drawing
+  // them; the Full look's world3d narrows to the visible ones itself (venueLink.vpWorld3d → worldModels).
+  const next = scene ? venueLink.worldModelsAll(scene) : [];
   const prev = vpWorld?.models ?? [];
   if (next.length === prev.length && next.every((m, i) => m === prev[i])) return;
   vpWorld = next.length ? { ...(scene as Scene3D), models: next } : null;

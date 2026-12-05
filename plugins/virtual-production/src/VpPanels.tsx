@@ -16,6 +16,7 @@ import * as vpStore from './vpStore';
 import { MeasureDelay } from './vpDelay';
 import { VpLtcSection } from './VpLtc';
 import { VpStageOutline, VpStageInspector } from './VpStages';
+import { VpShootPanel, VpShootLock } from './VpShoot';
 import { managedBy } from './vpStage';
 import { stageFromPose } from './vpPlace';
 import { addCamera, patchCamera, removeCamera, quatFromPanTiltRoll, panTiltRollFromQuat, isFixed, portOf, DEFAULT_FREED_PORT } from './vpModel';
@@ -64,6 +65,8 @@ export const VpCameraList = memo(function VpCameraList(_props: PanelProps) {
   const vp = vpStore.doc();
   const sel = vpStore.selectedId();
   if (!vpStore.hasDocument()) return <div className="p-2 text-mini text-fg-2">No project document in this window.</div>;
+  // UX6: Shoot mode takes the browser column (VpShoot.tsx) — no setup control while the camera rolls.
+  if (vpStore.isShoot()) return <VpShootPanel />;
   const add = (): void => {
     const next = addCamera(vp);
     vpStore.setDoc(next);
@@ -72,6 +75,8 @@ export const VpCameraList = memo(function VpCameraList(_props: PanelProps) {
   return (
     <div className="flex flex-col gap-2 p-2">
       <EngineNotice />
+      {/* UX6: into Shoot mode — the take-time controls (worlds, exposure, freeze, hide inner). */}
+      <Button size="sm" onClick={() => vpStore.setShoot(true)} {...helpTip('vp.shoot')}>Shoot mode</Button>
       {/* UX3: the Stages first — the operator's intent; the cameras below are what a Stage is built from. */}
       <VpStageOutline />
       <div className="text-mini uppercase text-fg-2 pt-2 border-t border-line-1">Cameras</div>
@@ -289,6 +294,7 @@ const SectionHead = ({ children }: { children: React.ReactNode }): React.ReactEl
 export const VpCameraInspector = memo(function VpCameraInspector(_props: PanelProps) {
   useVp();
   // UX3: a selected Stage takes the inspector (one inspector, selection-driven — plans/vp-ux.md §4).
+  if (vpStore.isShoot()) return <VpShootLock />;   // UX6: setup is out of reach while shooting
   const stageId = vpStore.selectedStageId();
   if (stageId) return <VpStageInspector id={stageId} />;
   return <CameraInspector />;

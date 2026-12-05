@@ -121,7 +121,9 @@ pub struct Lights { pub ambient: [f32; 3], pub sky: [f32; 3], pub ground: [f32; 
 pub enum Geo { Plane { w: f64, h: f64 }, Glb { path: String } }
 
 #[derive(Clone, Debug)]
-pub struct Model { pub id: String, pub geo: Geo, pub meshes: Vec<Xf>, pub src: Vec<Src>, pub mesh_src: Vec<i32> }
+/// UX6: `hidden` — a VP world preset's PARKED model: its file is loaded (so switching the world to it costs no parse),
+/// but it is never drawn. Absent in every other document.
+pub struct Model { pub id: String, pub geo: Geo, pub meshes: Vec<Xf>, pub src: Vec<Src>, pub mesh_src: Vec<i32>, pub hidden: bool }
 
 /// The blend look, as BlendEffect's uniforms (renderLook.blendValues): soft edge l r t b, gamma, gain, lift, and the
 /// solved rig blend's two 8-bit grids (w, h, alpha, black) — absent, BlendEffect binds white 1×1 and uHasBlend 0.
@@ -239,13 +241,14 @@ impl View {
                 "plane" => models.push(Model {
                     id, geo: Geo::Plane { w: m["w"].as_f64()?, h: m["h"].as_f64()? },
                     meshes: vec![Xf { mv: m16(&m["mv"])?, world: m16(&m["world"])?, own: None }],
-                    src: vec![src_of(&m["src"])?], mesh_src: vec![0],
+                    src: vec![src_of(&m["src"])?], mesh_src: vec![0], hidden: m["hidden"].as_bool().unwrap_or(false),
                 }),
                 "glb" => models.push(Model {
                     id, geo: Geo::Glb { path: m["path"].as_str()?.to_string() },
                     meshes: m["meshes"].as_array()?.iter().map(xf_of).collect::<Option<Vec<_>>>()?,
                     src: m["content"]["src"].as_array()?.iter().map(src_of).collect::<Option<Vec<_>>>()?,
                     mesh_src: m["content"]["mesh"].as_array()?.iter().map(|x| x.as_i64().unwrap_or(-1) as i32).collect(),
+                    hidden: m["hidden"].as_bool().unwrap_or(false),
                 }),
                 _ => return None,
             }
@@ -1112,7 +1115,7 @@ impl Renderer {
         let mut objs: Vec<u8> = Vec::new();
         // The venue files first: a textured own mesh needs its file's images to say which map it wears.
         for m in &view.models { if let Geo::Glb { path } = &m.geo { let _ = self.glb(gpu, path); } }
-        for m in &view.models {
+        for m in view.models.iter().filter(|m| !m.hidden) {   // UX6: a parked model is loaded above, never drawn
             for (k, xf) in m.meshes.iter().enumerate() {
                 // A mesh in its OWN material: the Own uniform in its slot (mv, normal matrix, material, the lights).
                 if let (Some(o), Geo::Glb { path }, Some(l)) = (&xf.own, &m.geo, &view.lights) {
