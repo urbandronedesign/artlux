@@ -51,6 +51,13 @@ enum Source { Key(KeySpec), Plate(crate::plate::Spec), Slice(String, [f64; 4]), 
 #[derive(PartialEq, Clone, Debug)]
 struct KeySpec { plate: String, background: String, settings: crate::keyer::Settings, learn: LearnSpec }
 
+/// VP-K K4-2: one Key's in-engine AI assist (assist.rs).
+#[cfg(windows)]
+enum EngineAssist {
+    Running { worker: crate::assist::Assist, feeder: crate::assist::Feeder, fed: u64, mask: Option<(wgpu::Texture, u64, std::time::Instant)> },
+    Failed(String),
+}
+
 /// VP-K K3: LEARN THE SCREEN for a Key — the tracked camera the plate comes from, the green screen's meshes (a venue
 /// document of those models, as a VP_CAMERA's world: `content.key.screens`), learning on / off, a clear counter (bumped
 /// = forget), and the file the learned screen is kept in ('' = not kept).
@@ -214,6 +221,10 @@ pub struct Runtime {
     /// VP-K K4: the latest AI person mask per Key surface (the app's segmenter): its texture, when it arrived, and how
     /// many arrived (for the rate in the status line).
     key_masks: HashMap<String, (wgpu::Texture, std::time::Instant, u64)>,
+    /// VP-K K4-2: the in-engine assist per Key (ONNX Runtime + DirectML, assist.rs): the worker, its read-back feeder,
+    /// the last plate generation fed, the mask uploaded (texture, the plate generation it came from) — or why it cannot run.
+    #[cfg(windows)]
+    assists: HashMap<String, EngineAssist>,
     /// Item 2c-4: one MP4 decoder per surface (mf.rs — on the GPU where the decoder takes the device), and
     /// the GPU conversion they share (yuv.rs).
     #[cfg(windows)]
@@ -357,7 +368,7 @@ impl Runtime {
             outputs: None, projectors: Vec::new(), proj_published: HashMap::new(), proj_opts: HashMap::new(), calib_surfaces: Vec::new(), venue_published: HashMap::new(), calib_ver: 0, opts_ver: 0,
             #[cfg(windows)] spouts: HashMap::new(),
             #[cfg(feature = "ndi")] ndis: HashMap::new(),
-            plates: HashMap::new(), v210: None, keyers: HashMap::new(), learns: HashMap::new(), key_masks: HashMap::new(),
+            plates: HashMap::new(), v210: None, keyers: HashMap::new(), learns: HashMap::new(), key_masks: HashMap::new(), #[cfg(windows)] assists: HashMap::new(),
             #[cfg(windows)] mp4s: HashMap::new(), #[cfg(windows)] prerolls: HashMap::new(), haps: HashMap::new(), hap_pics: HashMap::new(), launch_at: None, conv: None,
             #[cfg(windows)] cams: HashMap::new(), resolved: HashMap::new(), pending_cams: HashMap::new(), last_doc: None, redo: false, tracker: None,
             view: None, view_scene_ver: 0, view_published: HashMap::new(), view_colors_gen: 0, view_last_summary: String::new(), clock_diffs: 0, transport: Default::default(), draw_at: None, draw_stats: (0, 0, 0), draw_max_step: 0, comp_draw: (0, 0), vids: HashMap::new(), frame_agree: (0, 0), clock_ticks: 0, comp_sub: HashMap::new(), next_drawn: 0, handovers: 0, clip_bad: Default::default(), src_paths: HashMap::new(), judge: Default::default(), clock_rev: 0, lanes: Vec::new(), auto_fx: HashMap::new(), auto_diffs: 0, auto_ticks: 0, show: Default::default(), light_diffs: 0, light_ticks: 0, rig: None, light_fix: HashMap::new(), byte_diffs: 0, byte_ticks: 0, light_solved: HashMap::new(), light_beams: HashMap::new(), cropper: None, slice_keys: HashMap::new(), led_key: 0, led_raw: Vec::new(), led_pending: None, led_plan: None, hap_checked: HashMap::new(), led_raw_rev: u64::MAX, tick_at: None, tick_dt: 1.0 / 60.0, comp_keys: HashMap::new(),
@@ -532,6 +543,64 @@ impl Runtime {
         self.key_masks.insert(sid.to_string(), (t, std::time::Instant::now(), n));
     }
 
+    /// VP-K K4: the Key's person mask this tick — (texture + a change key, the margin in mask texels) — and its status line.
+    /// The engine's own worker first (its lag is a frame or two: a 3-texel margin at 512 across); without ONNX Runtime or
+    /// the model here, the app's masks (`keyMask`, its lag is several frames: 6 texels at 256 across).
+    fn assist_mask(&mut self, sid: &str, plate: &wgpu::Texture, pg: u64) -> (Option<(wgpu::Texture, u64)>, f32) {
+        let fresh = |at: std::time::Instant| at.elapsed() < std::time::Duration::from_millis(400);
+        #[cfg(windows)]
+        {
+            if !self.assists.contains_key(sid) {
+                let st = match crate::assist::Assist::start(sid, self.gpu.clone()) {
+                    Ok(worker) => EngineAssist::Running { worker, feeder: crate::assist::Feeder::new(&self.gpu), fed: 0, mask: None },
+                    Err(e) => { eprintln!("artlux-engine: key {sid}: in-engine AI assist off — {e}"); EngineAssist::Failed(e) }
+                };
+                self.assists.insert(sid.to_string(), st);
+            }
+            let gpu = self.gpu.clone();
+            if self.cropper.is_none() { self.cropper = Some(crate::crop::Cropper::new(&gpu)); }
+            let cropper = self.cropper.as_ref().unwrap();
+            if let Some(EngineAssist::Running { worker, feeder, fed, mask }) = self.assists.get_mut(sid) {
+                if let Some(e) = worker.error() {
+                    crate::learn::set_assist(sid, Some(serde_json::json!({ "source": "engine", "err": e })));
+                } else {
+                    // A NEW plate frame: shrunk to the net's size, its read-back started and handed STRAIGHT to the worker
+                    // (which waits for the map — the render thread does not); a busy worker's frame is reclaimed later.
+                    if *fed != pg {
+                        *fed = pg;
+                        let small = cropper.crop(&gpu, plate, [0.0, 0.0, plate.width() as f64, plate.height() as f64], crate::assist::NET_W, crate::assist::NET_H);
+                        if let Some(j) = feeder.start(&gpu, &small, pg) { if let Err(j) = worker.offer(j) { feeder.give_back(j); } }
+                    }
+                    if let Some(m) = worker.latest() {
+                        if mask.as_ref().is_none_or(|x| x.1 != m.gen) {
+                            let t = gpu.device.create_texture(&wgpu::TextureDescriptor {
+                                label: Some("assist mask"), size: wgpu::Extent3d { width: crate::assist::NET_W, height: crate::assist::NET_H, depth_or_array_layers: 1 }, mip_level_count: 1, sample_count: 1,
+                                dimension: wgpu::TextureDimension::D2, format: wgpu::TextureFormat::R8Unorm, usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST, view_formats: &[],
+                            });
+                            gpu.queue.write_texture(t.as_image_copy(), &m.data, wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(crate::assist::NET_W), rows_per_image: None }, wgpu::Extent3d { width: crate::assist::NET_W, height: crate::assist::NET_H, depth_or_array_layers: 1 });
+                            *mask = Some((t, m.gen, m.at));
+                        }
+                        crate::learn::set_assist(sid, Some(serde_json::json!({ "source": "engine", "ageMs": (m.at.elapsed().as_secs_f64() * 1e3).round(), "masks": worker.runs(),
+                            "inferMs": (m.infer_ms * 10.0).round() / 10.0, "lagMs": (m.src_at.elapsed().as_secs_f64() * 1e3).round() })));
+                    } else {
+                        crate::learn::set_assist(sid, Some(serde_json::json!({ "source": "engine", "state": if worker.ready() { "running" } else { "loading" }, "masks": 0 })));
+                    }
+                    return (mask.as_ref().filter(|m| fresh(m.2)).map(|m| (m.0.clone(), m.1)), 3.0);
+                }
+            }
+        }
+        // The app's masks (vpAssist.ts → keyMask): the fallback.
+        let why = {
+            #[cfg(windows)]
+            { match self.assists.get(sid) { Some(EngineAssist::Failed(e)) => Some(e.clone()), Some(EngineAssist::Running { worker, .. }) => worker.error(), None => None } }
+            #[cfg(not(windows))]
+            { Some("the in-engine AI is Windows only".to_string()) }
+        };
+        let m = self.key_masks.get(sid);
+        crate::learn::set_assist(sid, Some(serde_json::json!({ "source": "app", "ageMs": m.map(|m| (m.1.elapsed().as_secs_f64() * 1e3).round()), "masks": m.map_or(0, |m| m.2), "engineWhy": why })));
+        (m.filter(|m| fresh(m.1)).map(|m| (m.0.clone(), m.2)), 6.0)
+    }
+
     /// VP-K K3: learn the Key's screen from this plate frame (when learning) and render what is learned from the
     /// camera's pose — (screen, variance, a change key: the pose and the frames learned). None: no camera / screens /
     /// tracker, the meshes still loading, or nothing learned yet. Status line every second (learn.rs status).
@@ -596,16 +665,16 @@ impl Runtime {
         // K3: the learned screen, seen from the camera's pose for this frame (and learned from this frame, when learning).
         let learned = self.learned_screen(sid, &spec.learn, &plate, pg);
         // K4: the AI's person mask, while FRESH (a mask older than 0.4 s describes an actor who has moved — the key goes
-        // on without it rather than fill the wrong place). Its arrival count is in the change key.
-        let mask = self.key_masks.get(sid).filter(|m| spec.settings.assist && m.1.elapsed() < std::time::Duration::from_millis(400)).map(|m| (m.0.clone(), m.2));
-        crate::learn::set_assist(sid, spec.settings.assist, self.key_masks.get(sid).map(|m| (m.1.elapsed().as_secs_f64() * 1e3, m.2)));
+        // on without it rather than fill the wrong place). Its plate generation / arrival count is in the change key.
+        // K4-2: the ENGINE's own (ONNX Runtime + DirectML, every plate frame, no IPC) when it runs here; else the app's.
+        let (mask, margin) = if spec.settings.assist { self.assist_mask(sid, &plate, pg) } else { crate::learn::set_assist(sid, None); (None, 6.0) };
         let sig = format!("{pg}|{:?}|{:?}|{}|{:?}", bg.as_ref().map(|b| b.1), spec, learned.as_ref().map_or(String::new(), |l| l.2.clone()), mask.as_ref().map(|m| m.1));
         if self.keyers.get(sid).is_some_and(|(_, s)| *s == sig) && self.pictures.contains_key(sid) { return; }
         let (k, s) = self.keyers.entry(sid.to_string()).or_insert_with(|| (crate::keyer::Keyer::new(&self.gpu), String::new()));
         let lrn = learned.as_ref().map(|l| crate::keyer::Learned { screen: &l.0, var: &l.1 });
         // The margin: 6 mask texels — at the segmenter's 256 px across a 1920 picture, ~45 px of actor movement between
         // the frame the net saw and this one (its lag at ~20 Hz). Inside that band of the outline the colour key decides.
-        let ast = mask.as_ref().map(|m| crate::keyer::Assist { mask: &m.0, margin: 6.0 });
+        let ast = mask.as_ref().map(|m| crate::keyer::Assist { mask: &m.0, margin });
         let tex = crate::prof::time("key", || k.key_full(&self.gpu, &plate, bg.as_ref().map(|b| &b.0), lrn, ast, &spec.settings));
         *s = sig;
         self.pictures.insert(sid.to_string(), Picture::gpu_frame(w, h, tex, [0, 0, w, h]));
@@ -1073,8 +1142,10 @@ impl Runtime {
         self.ndis.retain(|k, _| matches!(doc.sources.get(k), Some(Source::Ndi(_))));
         // VP-K K1: an input whose surface is gone, or now asks for another input, is closed (its thread stops).
         self.plates.retain(|k, (p, _)| matches!(doc.sources.get(k), Some(Source::Plate(s)) if *s == p.spec));
-        self.keyers.retain(|k, _| { let keep = matches!(doc.sources.get(k), Some(Source::Key(_))); if !keep { crate::learn::set_assist(k, false, None); } keep });
+        self.keyers.retain(|k, _| { let keep = matches!(doc.sources.get(k), Some(Source::Key(_))); if !keep { crate::learn::set_assist(k, None); } keep });
         self.key_masks.retain(|k, _| matches!(doc.sources.get(k), Some(Source::Key(s)) if s.settings.assist));
+        #[cfg(windows)]
+        self.assists.retain(|k, _| matches!(doc.sources.get(k), Some(Source::Key(s)) if s.settings.assist));
         self.learns.retain(|k, _| { let keep = matches!(doc.sources.get(k), Some(Source::Key(s)) if !s.learn.camera.is_empty()); if !keep { crate::learn::forget(k); } keep });
         // E3k: THE DECODER THAT DECODED A NEXT CLIP AHEAD IS HANDED TO ITS TRACK. When the app crosses the cut its
         // document names that clip's file under the track (`layer:<id>`), and the `clip:<id>` key is gone; without

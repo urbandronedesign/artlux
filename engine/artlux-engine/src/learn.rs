@@ -26,10 +26,10 @@ pub fn on() -> bool { !STATUS.lock().unwrap().is_empty() || !ASSIST.lock().unwra
 
 // K4 — the AI assist's line per Key (on, the last mask's age in ms, masks received) — `assist` in the vpPose report.
 static ASSIST: std::sync::Mutex<std::collections::BTreeMap<String, serde_json::Value>> = std::sync::Mutex::new(std::collections::BTreeMap::new());
-pub fn set_assist(sid: &str, on: bool, last: Option<(f64, u64)>) {
+/// The Key's assist line (None = assist off: removed). K4-2: `source` = "engine" (ONNX Runtime in this process) or "app".
+pub fn set_assist(sid: &str, line: Option<serde_json::Value>) {
     let mut a = ASSIST.lock().unwrap();
-    if !on { a.remove(sid); return; }
-    a.insert(sid.to_string(), serde_json::json!({ "surface": sid, "ageMs": last.map(|l| l.0.round()), "masks": last.map_or(0, |l| l.1) }));
+    match line { None => { a.remove(sid); } Some(mut v) => { v["surface"] = sid.into(); a.insert(sid.to_string(), v); } }
 }
 pub fn assist_json() -> serde_json::Value { serde_json::Value::Array(ASSIST.lock().unwrap().values().cloned().collect()) }
 

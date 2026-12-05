@@ -222,6 +222,17 @@ baseline that makes the gate's question concrete.
    work). Licences: RVM is GPL-3.0 (out); MatAnyone / RMBG are non-commercial (compatible with ArtLux's own non-commercial
    licence, still the owner's call).
 
+## K4-2 status (2026-12-05) — owner's decision: ONNX Runtime + DirectML
+
+**Built** — the mask in the engine: `assist.rs` (ONNX Runtime 1.24.4 DirectML, loaded at run time; MODNet 512 × 288; a
+worker per Key fed by a GPU shrink + read-back the worker waits for), `fetch-onnxruntime.cjs` (Microsoft NuGet packages +
+MODNet, pinned, Authenticode-checked), build-engine copy, package + NOTICE. The app's MediaPipe path is the fallback.
+**Measured (RTX 5090):** 5.2 ms median a frame (p90 5.8) — the plan's gate (≤ 6 ms at full rate) met at the median; the
+picture behind the mask in use 34 ms old at a 30 Hz tick (one tick); on the real clip the mask is the person.
+**Not yet:** the A6000's number (Monday); fp16 MODNet (half the size, maybe faster on DirectML) not tried; TensorRT EP
+switchable later with the same model if the A6000 needs it; zero-copy (DirectML on the engine's own D3D12 device)
+instead of the 590 KB read-back — not needed at these numbers.
+
 ## 5. Phases
 
 | Phase | What | Gate (measured, not felt) |

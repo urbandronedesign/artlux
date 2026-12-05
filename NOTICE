@@ -229,6 +229,28 @@ the two kinds of use, because they carry very different obligations:
     links it) and bundled into the installer. Apache-2.0 permits redistribution; the
     licence text ships with the OpenCV release and is reproduced by that project.
 
+  ONNX Runtime 1.24.4 (DirectML build) — `onnxruntime.dll`   (Windows only)
+    MIT License, © Microsoft Corporation. The native engine LOADS it at run time (the
+    `ort` crate, load-dynamic) to run the green-screen keyer's AI assist (VP-K K4-2). From
+    the NuGet package Microsoft.ML.OnnxRuntime.DirectML 1.24.4, fetched by
+    `npm run fetch:onnxruntime`, checked against pinned SHA-256 hashes and Microsoft's
+    Authenticode signature. Licence text: `resources/engine/ONNXRUNTIME-LICENSE.txt`.
+
+  DirectML 1.15.4 — `DirectML.dll`   (Windows only)
+    Microsoft Software License Terms — Microsoft DirectX Machine Learning. Distributed
+    INSIDE this application, as its §1(a) permits (applications developed with Machine
+    Learning tools and frameworks that run on Windows); never on its own (§3(e)). From the
+    NuGet package Microsoft.AI.DirectML 1.15.4, pinned and hash-checked as above. Licence
+    text: `resources/engine/DIRECTML-LICENSE.txt`.
+
+  MODNet (portrait matting model) — `models/modnet.onnx`
+    Apache License 2.0 — https://github.com/ZHKKKe/MODNet ; the ONNX export published as
+    https://huggingface.co/Xenova/modnet. Model weights, loaded by ONNX Runtime above.
+
+  MediaPipe selfie segmenter (landscape) — `mediapipe/models/selfie_segmenter_landscape.tflite`
+    Apache License 2.0 (Google). The app-side fallback for the keyer's AI assist, run by
+    @mediapipe/tasks-vision (already listed with the pose models).
+
   DirectX Shader Compiler (DXC) 1.8.2502 — `dxcompiler.dll`, `dxil.dll`   (Windows only)
                                     https://github.com/microsoft/DirectXShaderCompiler
     Unmodified Microsoft binaries placed beside the native render engine

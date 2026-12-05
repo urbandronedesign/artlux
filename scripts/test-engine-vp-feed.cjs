@@ -18,7 +18,8 @@
 //      keyed over a BLUE background plate, on the wire (universe 1): the square stays grey, a dark CORNER is the
 //      background (blue) with the local screen colour — and NOT with one colour for the frame (the classic key leaves
 //      fog there: the reason the keyer exists); the Matte view is white in the square;
-//   F. VP-K K4, the AI ASSIST: a GREEN COSTUME (a square close to the screen's green) — keyed through to the blue
+//   F. VP-K K4, the AI ASSIST — its APP FALLBACK (this engine runs with ONNX Runtime pointed at an empty folder, so its
+//      own AI is off and says why; test:vp-assist-e2e proves the in-engine one on a real person): a GREEN COSTUME (a square close to the screen's green) — keyed through to the blue
 //      background by the colour key alone; kept, in its own green, while a fresh person mask (`keyMask`, as the app's
 //      segmenter sends it) covers it; and keyed through again once the masks stop (older than 0.4 s: never trusted);
 // and the `plateDevices` answer (the DeckLinks it sees, whether ffmpeg is there).
@@ -115,7 +116,7 @@ const doc = (rev) => ({ rev, fixtures, controllers: [], defaults: { protocol: 'a
     dmx = m.subarray(18); packets++;
   });
   await new Promise((r) => sock.bind(PORT, '127.0.0.1', r));
-  const eng = spawn(ENGINE, ['--serve'], { stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, ARTLUX_NVWARP_PRETEND: '1', ARTLUX_ENGINE_HOLD: path.join(WORK, 'hold') } });
+  const eng = spawn(ENGINE, ['--serve'], { stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, ARTLUX_NVWARP_PRETEND: '1', ARTLUX_ENGINE_HOLD: path.join(WORK, 'hold'), ARTLUX_ORT_DIR: path.join(WORK, 'no-onnxruntime') } });
   const lines = []; let buf = '', err = '';
   eng.stdout.on('data', (d) => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { try { lines.push(JSON.parse(buf.slice(0, i))); } catch { /* not ours */ } buf = buf.slice(i + 1); } });
   eng.stderr.on('data', (d) => { err += d; });
@@ -226,7 +227,7 @@ const doc = (rev) => ({ rev, fixtures, controllers: [], defaults: { protocol: 'a
       ok(greenish(rgb()), `F. with a fresh person mask: the costume is KEPT, in its own green [${rgb()}]`);
       await sleep(1200);   // a second of masks streaming at 10 Hz, as the segmenter sends them
       const as = lines.filter((l) => l.type === 'vpPose' && Array.isArray(l.assist)).map((l) => l.assist.find((a) => a.surface === 'sKa')).filter(Boolean).pop();
-      ok(as && as.masks > 3 && as.ageMs < 400, `F. the status line: ${JSON.stringify(as)}`);
+      ok(as && as.source === 'app' && as.masks > 3 && as.ageMs < 400 && /ONNX Runtime/.test(as.engineWhy || ''), `F. the status line: the app's masks, and why not the engine's — ${JSON.stringify(as)}`);
       masking = false;
       const t5 = Date.now();
       while (Date.now() - t5 < 3000 && !blue(rgb())) await sleep(50);

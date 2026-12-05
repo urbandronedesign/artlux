@@ -466,11 +466,14 @@ function ingestLearn(p: unknown): void {
   learnLive = Array.isArray(p) ? (p as Partial<VpLearnLive>[]).filter((x) => x && typeof x.surface === 'string').map((x) => ({ ...x, at }) as VpLearnLive) : [];
 }
 // K4: the engine's AI-assist line per Key (`assist` in vpPose): the last mask's age and how many arrived.
-export interface VpAssistLive { surface: string; ageMs: number | null; masks: number; at: number }
+export interface VpAssistLive { surface: string; ageMs: number | null; masks: number; at: number;
+  /** K4-2: who makes the mask — the engine (ONNX Runtime + DirectML) or the app (MediaPipe) — its time, and why the
+   *  engine's is not running when it is the app's. */
+  source?: 'engine' | 'app'; inferMs?: number; err?: string; engineWhy?: string | null; state?: string; lagMs?: number }
 let assistLive: VpAssistLive[] = [];
 function ingestAssist(p: unknown): void {
   const at = performance.now();
-  assistLive = Array.isArray(p) ? (p as Partial<VpAssistLive>[]).filter((x) => x && typeof x.surface === 'string').map((x) => ({ surface: x.surface!, ageMs: typeof x.ageMs === 'number' ? x.ageMs : null, masks: Number(x.masks) || 0, at })) : [];
+  assistLive = Array.isArray(p) ? (p as Partial<VpAssistLive>[]).filter((x) => x && typeof x.surface === 'string').map((x) => ({ ...x, surface: x.surface!, ageMs: typeof x.ageMs === 'number' ? x.ageMs : null, masks: Number(x.masks) || 0, at })) : [];
 }
 /** The engine's assist line for every Key (the editor finds its own by the Key whose plate it shows). */
 export const assistLines = (): VpAssistLive[] => assistLive.filter((a) => performance.now() - a.at <= STALE_MS);

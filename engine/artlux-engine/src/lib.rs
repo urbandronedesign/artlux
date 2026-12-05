@@ -99,6 +99,9 @@ pub mod v210;
 pub mod keyer;
 // VP-K K3: learn the screen — the empty green screen in the screen meshes' own texture space, from the tracked camera.
 pub mod learn;
+// VP-K K4-2: the AI assist in the engine — ONNX Runtime + DirectML (loaded at run time) running MODNet on the plate.
+#[cfg(windows)]
+pub mod assist;
 // VP-K K1: the camera's picture as a live input — DeckLink, a recorded plate, a test pattern (plate.rs).
 pub mod plate;
 // VP-K K1 / VP5: a DeckLink SDI input, the SDK 12.0 COM interfaces declared by hand (no SDK at build time).

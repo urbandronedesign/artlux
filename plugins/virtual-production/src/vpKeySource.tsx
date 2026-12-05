@@ -68,15 +68,23 @@ function AssistSection({ k, set }: { k: Key; set: (p: Partial<Key>) => void }) {
   const on = k.assist === true;
   const err = assistError();
   const st = assistStats();
-  const line = vpStore.assistLines().find((a) => a.masks > 0);
+  // The engine's line for THIS Key: the one whose masks it reports (the editor knows the content, not the surface — a
+  // project has one or two Keys; the first with a line stands in).
+  const line = vpStore.assistLines()[0];
   let text = 'Off. On: an AI finds the person and fixes what the colour cannot decide — green clothes, deep shadow, a stand in the screen.';
   let cls = 'text-fg-3';
-  if (on && err) { text = err; cls = 'text-danger'; }
-  else if (on && !line) { text = 'Starting the AI…'; cls = 'text-fg-3'; }
-  else if (on && line) {
+  if (on && !line) { text = 'Starting the AI…'; }
+  else if (on && line?.source === 'engine' && line.err) { text = line.err; cls = 'text-danger'; }
+  else if (on && line?.source === 'engine' && !line.masks) { text = line.state === 'loading' ? 'Loading the AI model in the engine…' : 'AI running in the engine — waiting for a picture.'; }
+  else if (on && line?.source === 'engine') {
     const fresh = line.ageMs !== null && line.ageMs < 400;
-    text = fresh ? `AI on · ${st.inferMs.toFixed(0)} ms a picture · last mask ${Math.round(line.ageMs ?? 0)} ms ago` : 'AI on, but its masks are late — the key goes on without them.';
+    text = fresh ? `AI on, in the engine (DirectML) · ${line.inferMs?.toFixed(1) ?? '?'} ms a picture · ${Math.round(line.lagMs ?? 0)} ms behind the camera` : 'AI on, but its masks are late — the key goes on without them.';
     cls = fresh ? 'text-ok' : 'text-warn';
+  } else if (on && line) {
+    const fresh = line.ageMs !== null && line.ageMs < 400 && line.masks > 0;
+    if (err) { text = err; cls = 'text-danger'; }
+    else text = fresh ? `AI on, in the app (fallback: ${line.engineWhy ?? 'the engine has no AI here'}) · ${st.inferMs.toFixed(0)} ms a picture · a few frames late` : `Starting the app's AI (the engine's: ${line.engineWhy ?? 'not available'})…`;
+    cls = err ? 'text-danger' : fresh ? 'text-warn' : 'text-fg-3';
   }
   return (
     <div className="space-y-1 pt-1 border-t border-line-1">

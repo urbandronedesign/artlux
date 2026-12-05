@@ -49,6 +49,21 @@ if (process.platform === 'win32') {
     console.log('[build-engine] no DXC found (Windows SDK) — the engine compiles with FXC and draws without rays');
   }
 }
+// VP-K K4-2: ONNX Runtime (DirectML) + MODNet beside the engine — the in-engine AI assist (assist.rs loads them at run
+// time; without them the engine keys without its own AI and the app's segmenter is used). From build/onnxruntime
+// (`npm run fetch:onnxruntime`, pinned + hash-checked).
+if (process.platform === 'win32') {
+  const out = path.join(ROOT, 'engine', 'target', 'release');
+  const ort = require('./fetch-onnxruntime.cjs');
+  if (ort.ready()) {
+    for (const f of ['onnxruntime.dll', 'DirectML.dll']) fs.copyFileSync(path.join(ort.DST, f), path.join(out, f));
+    fs.mkdirSync(path.join(out, 'models'), { recursive: true });
+    fs.copyFileSync(path.join(ort.DST, 'models', 'modnet.onnx'), path.join(out, 'models', 'modnet.onnx'));
+    console.log(`[build-engine] ONNX Runtime ${ort.ORT_VERSION} (DirectML ${ort.DML_VERSION}) + MODNet from ${ort.DST} — the in-engine AI assist`);
+  } else {
+    console.log('[build-engine] no ONNX Runtime staged (npm run fetch:onnxruntime) — the engine keys without its own AI (the app’s segmenter is the fallback)');
+  }
+}
 // The DLSS runtime beside the engine: NGX loads nvngx_dlss.dll from the exe's folder (the driver supplies the rest).
 if (dlss) {
   const out = path.join(ROOT, 'engine', 'target', 'release');

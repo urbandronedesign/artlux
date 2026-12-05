@@ -4,8 +4,9 @@
 // A green-screen clip with a person in it (ARTLUX_ASSIST_CLIP — any MP4; the K2/K3 tests used Mixkit's free "man on a
 // green screen on a phone call", id 28286, 720p) plays on a Video surface; a Key keys it with AI ASSIST on, in its AI
 // view (the person mask the keyer receives). The test opens the Key in the Camera View and checks:
-//   1. the app's segmenter runs (MediaPipe's landscape selfie segmenter, the GPU delegate) and the ENGINE receives its
-//      masks — the vpPose report's `assist` line counts them, and the last one is fresh;
+//   1. the ENGINE makes the masks itself (VP-K K4-2: ONNX Runtime + DirectML running MODNet on every plate frame, no IPC —
+//      the vpPose report's `assist` line says source "engine", counts them, the last fresh, at most a frame or two behind
+//      the plate); the app's MediaPipe segmenter stands down;
 //   2. the mask IS the person: bright where the man is (the frame's middle, his shirt), dark in the screen's corners;
 //   3. the costs, printed: masks per second, the segmenter's time per picture.
 // Skipped without a clip. Scratch profile; kills only the app it started. Needs `npx electron-vite build`, the engine
@@ -74,7 +75,13 @@ const check = (ok, what, detail = '') => { if (!ok) fails++; console.log(`  ${ok
     let a = null;
     const t0 = Date.now();
     while (Date.now() - t0 < 60000) { a = await page.evaluate(() => (window.__vpStages.assist() || []).find((x) => x.surface === 'sK') ?? null); if (a && a.masks > 20) break; await sleep(250); }
-    check(!!a && a.masks > 20 && a.ageMs !== null && a.ageMs < 400, 'the app’s segmenter runs and the engine receives fresh masks', JSON.stringify(a));
+    check(!!a && a.source === 'engine' && !a.err && a.masks > 20 && a.ageMs !== null && a.ageMs < 400, 'the ENGINE makes the masks (ONNX Runtime + DirectML), fresh', JSON.stringify(a));
+    // The assist's real LAG: the age of the plate picture behind the mask now in use (shrink → read-back → net → upload).
+    const lags = [];
+    for (let i = 0; i < 20; i++) { const x = await page.evaluate(() => (window.__vpStages.assist() || []).find((y) => y.surface === 'sK') ?? null); if (x && typeof x.lagMs === 'number') lags.push(x.lagMs); await sleep(100); }
+    lags.sort((p, q) => p - q);
+    const lag = lags[Math.floor(lags.length / 2)];
+    check(lags.length > 10 && lag < 60, 'the picture behind the mask in use is young (median lag, in ms)', `median ${lag} ms, max ${lags[lags.length - 1]} ms, ${a?.inferMs} ms a picture`);
     // 3. the costs.
     const m0 = a?.masks ?? 0, t1 = Date.now();
     await sleep(4000);
@@ -98,8 +105,7 @@ const check = (ok, what, detail = '') => { if (!ok) fails++; console.log(`  ${ok
     }
     check(person > 200 && corners < 40, 'the AI view: the person is white (his shirt, his head), the screen’s corners black', `person ${person}, corners ${corners}`);
     const st = await page.evaluate(() => window.__vpAssist ? { ...window.__vpAssist.stats(), error: window.__vpAssist.error() } : null);
-    console.log(`     segmenter: ${st ? `${st.inferMs.toFixed(1)} ms a picture, ${st.masks} masks sent${st.error ? `, error: ${st.error}` : ''}` : 'no stats'}`);
-    check(!!st && !st.error && st.inferMs > 0, 'the segmenter reports its time and no error', JSON.stringify(st));
+    check(!!st && st.masks === 0, 'the app’s MediaPipe segmenter stood down (the engine covers the Key)', JSON.stringify(st));
   } catch (e) {
     check(false, 'the run', e.message);
   } finally {

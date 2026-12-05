@@ -1,5 +1,7 @@
 // VP-K K4 — THE AI ASSIST'S PERSON MASK, made here, for every Key with **AI assist** on (plans/vp-keyer.md §2 item 4).
 //
+// K4-2 (owner, 2026-12-05: ONNX Runtime + DirectML): the ENGINE now makes the mask itself (engine assist.rs) wherever its
+// runtime and model are present; this module is the FALLBACK — it stands down for every Key the engine covers.
 // The first mask source, chosen because it adds NO binary: MediaPipe's landscape selfie segmenter (Apache-2.0, 256 ×
 // 144, ~250 KB — staged offline by scripts/fetch-mediapipe-assets.cjs beside the pose models) through
 // @mediapipe/tasks-vision, which the app already ships for pose tracking, on the GPU delegate. It reads the ENGINE'S
@@ -75,7 +77,10 @@ function assisted(): { key: string; plate: string }[] {
 }
 
 async function step(): Promise<void> {
-  const keys = assisted();
+  // K4-2: a Key the ENGINE makes masks for (ONNX Runtime + DirectML, every plate frame, no IPC) needs nothing from here —
+  // this segmenter is the fallback where the engine cannot run its own (no runtime / model, another platform).
+  const engine = new Set(vpStore.assistLines().filter((a) => a.source === 'engine' && !a.err).map((a) => a.surface));
+  const keys = assisted().filter((k) => !engine.has(k.key));
   const wanted = new Set(keys.map((k) => `assist:${k.key}`));
   // Withdraw the watches of Keys no longer assisted (the engine stops sending their plates' previews).
   for (const k of [...lastGen.keys()]) if (!wanted.has(k)) { want(k, null); lastGen.delete(k); }

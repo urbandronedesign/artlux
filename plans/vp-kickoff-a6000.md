@@ -75,7 +75,7 @@ Follow [docs/DEVELOPMENT.md](../docs/DEVELOPMENT.md) for the toolchain, with the
 3. **Code:**
    ```bash
    git clone https://github.com/urbandronedesign/artlux && cd artlux && git switch feat/vp
-   npm install && npm run build:native && npm run fetch:dxc
+   npm install && npm run build:native && npm run fetch:dxc && npm run fetch:onnxruntime
    NDI_SDK_DIR="<NDI 6 SDK>" node scripts/build-engine.cjs     # no NGX → no DLSS, as intended
    npm run verify
    npx electron-vite build

@@ -414,12 +414,14 @@ person in the picture, and
 - where it is **sure there is no one**, the matte is cleared — a stand, a cable, a light on the screen disappears;
 - **along the person's outline**, the colour key decides as before — the AI does not draw hair or fine edges.
 
-The **AI** view shows what it finds (white = a person). The line under the switch says how it is doing: the time per
-picture and how old the last result is. The AI runs a few frames behind the camera, so it only overrides well inside
-the person and well away from them; a result older than 0.4 s is not used at all — the key goes on without it.
+The **AI** view shows what it finds (white = a person). The line under the switch says how it is doing.
 
-It needs the AI's model on this machine (installed with ArtLux), and a GPU that runs it; when it cannot load, the line
-says so and the key works without it. Garbage mattes for what is off the screen (the ceiling, the floor beyond the
+**Where it runs.** Normally **in the native engine**, on every camera frame, on the graphics card (DirectX 12 — any
+recent card): the line reads *AI on, in the engine (DirectML) · … ms a picture · … ms behind the camera* — about one
+frame behind. Where the engine cannot run it (its AI files are missing, or the engine is off), the **app** runs a
+smaller AI instead, a few frames behind the camera: the line says *in the app (fallback: …)* and why. Either way the AI
+only overrides well inside the person and well away from them, by a margin as wide as its delay, and a result older
+than 0.4 s is not used at all — the key goes on without it. Garbage mattes for what is off the screen (the ceiling, the floor beyond the
 cyc) are not built yet.
 
 ## Outside the camera's view: outer frustum, feather, overscan
@@ -718,7 +720,15 @@ machine the Mars sends to (with ArtLux closed, since only one program can listen
 - **AI assist (VP-K K4).** The keyer's MATTE takes an optional person mask (R8, any size): judged over a 3 × 3
   neighbourhood of `amargin` mask texels (6 — its lag), the minimum's smoothstep(0.80, 0.95) is the CORE (`max(a,
   core)`, and a core pixel the key read as screen keeps its plate colour — a green costume is not spill), the maximum's
-  smoothstep(0.20, 0.05) is OUTSIDE (× (1 − outside)); the colour key keeps the band between. The FIRST mask source adds
+  smoothstep(0.20, 0.05) is OUTSIDE (× (1 − outside)); the colour key keeps the band between. K4-2 (owner's decision,
+  2026-12-05): the mask is made IN THE ENGINE — `assist.rs`, ONNX Runtime 1.24.4 with the DirectML EP, LOADED AT RUN TIME
+  (`ort` rc.12, load-dynamic, API 24; `onnxruntime.dll` + `DirectML.dll` + `models/modnet.onnx` beside the engine, staged by
+  `npm run fetch:onnxruntime` — Microsoft's NuGet packages, pinned by SHA-256, Authenticode-checked — copied by
+  build-engine.cjs, shipped by the package), MODNet (Apache-2.0) at 512 × 288: the render thread shrinks each new plate
+  frame on the GPU and starts its read-back, the worker thread waits for the map, runs the net on the newest frame
+  (busy → dropped) and publishes the newest mask; margin 3 texels. Measured on the RTX 5090: 5.2 ms median a frame, the
+  picture behind the mask in use 34 ms old at a 30 Hz tick (one tick). Without the files the status says why and the
+  app's segmenter below is the FALLBACK (it stands down for every Key the engine covers). The app's mask source adds
   no binary: `vpAssist.ts` runs MediaPipe's landscape selfie segmenter (Apache-2.0, 256 × 144, staged by
   `fetch-mediapipe-assets`) through @mediapipe/tasks-vision on the GPU delegate, on the engine's preview of the plate
   (the Camera View's door), and sends `vp:keyMask` → main → engine `keyMask` (base64 bytes); the runtime keeps the
@@ -728,8 +738,9 @@ machine the Mars sends to (with ArtLux closed, since only one program can listen
   runtime would cut it (plans/vp-keyer.md, owner decision). Proven by `cargo test` (`keyer::tests::the_ai_mask…`: a green
   shirt 100 % holes → 0 % inside the lag band, a light stand removed, no fog, the shirt stays green),
   `test:engine-vp-feed` §F (a mask over the wire keeps a green costume; stale masks are refused) and
-  `test:vp-assist-e2e` (a real person, in the app). `verify:invariants` pins sure-only, the 0.4 s refusal and the lazy
-  load.
+  `test:vp-assist-e2e` (a real person, in the app: the ENGINE's masks, one tick behind, the app's segmenter stood down),
+  `assist::tests::modnet_on_a_clip` (manual: MODNet on DirectML, its time, its mask). `verify:invariants` pins sure-only,
+  the 0.4 s refusal, the lazy load, the run-time-loaded pinned ONNX Runtime and the render thread never waiting for it.
 - **Takes (UX6).** Recorded in the ENGINE, at the packet: `trackin.rs record_take` runs in the FreeD reader right after
   ingest and the LTC stamp, formats one line per sample (raw packet, `place()` of the unfiltered tracker pose, the
   sample's tc) and hands it to `vptake.rs`'s writer thread (a BufWriter; a slow disk never stalls a socket). Main picks

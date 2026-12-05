@@ -322,6 +322,13 @@ renderer) and `test:projector-windows [--fullscreen]` (the engine's output windo
 first and are not part of `npm run verify` (they open GPU windows). The engine's own test modes are listed at
 the top of `engine/artlux-engine/src/main.rs`.
 
+**The keyer's in-engine AI** (VP-K K4-2): `npm run fetch:onnxruntime` stages ONNX Runtime (DirectML) + DirectML + the
+MODNet model in `build/onnxruntime/` (pinned, hash-checked; `prepack:assets` runs it), and `build-engine.cjs` copies them
+beside the engine. Without them the engine builds and runs the same — the Key's AI assist falls back to the app's
+segmenter and says why. A manual check: `cargo test --release -p artlux-engine --lib assist::tests::modnet_on_a_clip --
+--ignored --nocapture` with `ARTLUX_ORT_DIR=build/onnxruntime` (and it on PATH, for DirectML.dll), `ARTLUX_KEY_CLIP`,
+`ARTLUX_KEY_OUT`.
+
 ### Building the engine WITH NDI on another machine (e.g. the RTX test PC)
 
 **Why this exists.** The CI dev build (`gh workflow run build.yml --ref feat/e0-engine`) ships an engine

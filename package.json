@@ -30,7 +30,8 @@
     "fetch:redist": "node scripts/fetch-redist.cjs",
     "fetch:opencv": "node scripts/fetch-opencv-dll.cjs",
     "fetch:dxc": "node scripts/fetch-dxc.cjs",
-    "prepack:assets": "npm run fetch:redist && npm run fetch:opencv && npm run fetch:dxc && npm run assets:mediapipe",
+    "fetch:onnxruntime": "node scripts/fetch-onnxruntime.cjs",
+    "prepack:assets": "npm run fetch:redist && npm run fetch:opencv && npm run fetch:dxc && npm run fetch:onnxruntime && npm run assets:mediapipe",
     "build:engine": "node scripts/build-engine.cjs",
     "build:native": "cargo build --release --manifest-path native/output-engine/Cargo.toml && cargo build --release --manifest-path native/spout-receiver/Cargo.toml && cargo build --release --manifest-path native/hap/Cargo.toml && node scripts/copy-native.cjs && node scripts/build-audio.cjs --optional",
     "build:audio": "node scripts/build-audio.cjs",
@@ -289,6 +290,30 @@
         {
           "from": "build/dxc/LICENSE-MS.txt",
           "to": "engine/DXC-LICENSE-MS.txt"
+        },
+        {
+          "from": "build/onnxruntime/onnxruntime.dll",
+          "to": "engine/onnxruntime.dll"
+        },
+        {
+          "from": "build/onnxruntime/DirectML.dll",
+          "to": "engine/DirectML.dll"
+        },
+        {
+          "from": "build/onnxruntime/models/modnet.onnx",
+          "to": "engine/models/modnet.onnx"
+        },
+        {
+          "from": "build/onnxruntime/ONNXRUNTIME-LICENSE.txt",
+          "to": "engine/ONNXRUNTIME-LICENSE.txt"
+        },
+        {
+          "from": "build/onnxruntime/DIRECTML-LICENSE.txt",
+          "to": "engine/DIRECTML-LICENSE.txt"
+        },
+        {
+          "from": "build/onnxruntime/models/MODNET-LICENSE.txt",
+          "to": "engine/models/MODNET-LICENSE.txt"
         },
         {
           "from": "build/dxc/LICENSE-LLVM.txt",

@@ -12933,11 +12933,39 @@ check(
     if (!/mn = min\(mn, m\); mx = max\(mx, m\);/.test(matte)) bad.push('the mask is no longer judged over a neighbourhood (min / max)');
     if (!/a2 = max\(a, core\) \* \(1\.0 - outside\);/.test(matte)) bad.push('the matte is no longer core-filled / outside-cleared — and only that');
     const rt = read('engine/artlux-engine/src/runtime.rs');
-    if (!/m\.1\.elapsed\(\) < std::time::Duration::from_millis\(400\)/.test(rt)) bad.push('the engine no longer refuses a mask older than 0.4 s');
+    if (!/let fresh = \|at: std::time::Instant\| at\.elapsed\(\) < std::time::Duration::from_millis\(400\);/.test(rt) || !/filter\(\|m\| fresh\(m\.2\)\)/.test(rt) || !/filter\(\|m\| fresh\(m\.1\)\)/.test(rt)) bad.push('the engine no longer refuses a mask older than 0.4 s (its own and the app\'s)');
     for (const f of walk('plugins')) if (/\.tsx?$/.test(f) && /ImageSegmenter/.test(read(f)) && !/vpAssist\.ts$/.test(f)) bad.push(`${f} runs the segmenter (only vpAssist.ts does)`);
     const as = read('plugins/virtual-production/src/vpAssist.ts');
     if (!/await import\('@mediapipe\/tasks-vision'\)/.test(as) || /^import[^\n]*@mediapipe\/tasks-vision/m.test(as)) bad.push('vpAssist.ts no longer loads tasks-vision lazily');
     if (!/selfie_segmenter_landscape\.tflite/.test(raw('scripts/fetch-mediapipe-assets.cjs'))) bad.push('the segmenter model is no longer staged by fetch-mediapipe-assets');
+    return bad.length ? bad.join('; ') : null;
+  },
+);
+
+// ── VP-K K4-2: the in-engine AI — ONNX Runtime loaded at run time, pinned, shipped, and never on the render thread's clock
+check(
+  'the in-engine AI loads a PINNED ONNX Runtime at run time, ships it, and the render thread never waits for it',
+  'VP-K K4-2 (owner, 2026-12-05: ONNX Runtime + DirectML). ONNX Runtime is a large native binary: cargo must not fetch ' +
+  'one at build time (the `ort` crate\'s default `download-binaries`) — the engine LOADS the DLL that ' +
+  'scripts/fetch-onnxruntime.cjs pins by SHA-256 (Microsoft\'s NuGet packages, Authenticode-checked when pinned), the ' +
+  'version the crate targets (rc.12 → 1.24). The package ships it, DirectML and the model, with their licences. And the ' +
+  'AI runs BESIDE the frame: the render thread submits the read-back and goes on; the worker waits for the map.',
+  () => {
+    const bad = [];
+    const cargo = read('engine/artlux-engine/Cargo.toml');
+    const ortLine = /^ort = \{[^\n]*\}/m.exec(cargo)?.[0] ?? '';
+    if (!/default-features = false/.test(ortLine) || !/"load-dynamic"/.test(ortLine) || !/"directml"/.test(ortLine) || /download-binaries|copy-dylibs/.test(ortLine)) bad.push('the ort dependency must be default-features = false with load-dynamic + directml (no download-binaries)');
+    if (!/version = "=2\.0\.0-rc\.12"/.test(ortLine) || !/"api-24"/.test(ortLine)) bad.push('the ort crate is no longer pinned to rc.12 / API 24 (the DLL fetch-onnxruntime pins is 1.24)');
+    const f = raw('scripts/fetch-onnxruntime.cjs');
+    if (/sha256: ''/.test(f) || /: ''\s*[,}]/.test(/const FILES_SHA256 = \{[^}]*\}/.exec(f)?.[0] ?? '') || !/const ORT_VERSION = '1\.24\.4';/.test(f)) bad.push('fetch-onnxruntime no longer pins every file by SHA-256 (ORT 1.24.4)');
+    const pkg = raw('package.json');
+    for (const x of ['build/onnxruntime/onnxruntime.dll', 'build/onnxruntime/DirectML.dll', 'build/onnxruntime/models/modnet.onnx', 'build/onnxruntime/DIRECTML-LICENSE.txt']) if (!pkg.includes(`"from": "${x}"`)) bad.push(`the package no longer ships ${x}`);
+    if (!/npm run fetch:onnxruntime/.test(pkg)) bad.push('prepack:assets no longer fetches ONNX Runtime');
+    const a = read('engine/artlux-engine/src/assist.rs');
+    const feeder = /impl Feeder \{[\s\S]*?\n\}/.exec(a)?.[0] ?? '';
+    if (/PollType::Wait/.test(feeder)) bad.push('the Feeder (render thread) waits on the GPU — the worker must');
+    if (!/job\.mapped\.load/.test(a)) bad.push('the worker no longer waits for its own read-back');
+    if (!/NOTICE/.test('NOTICE') || !/ONNX Runtime 1\.24\.4/.test(raw('NOTICE')) || !/DirectML 1\.15\.4/.test(raw('NOTICE'))) bad.push('NOTICE lost ONNX Runtime / DirectML');
     return bad.length ? bad.join('; ') : null;
   },
 );

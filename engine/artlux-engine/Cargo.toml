@@ -56,6 +56,9 @@ dlss = []
 # E0c: D3D12 shared textures + handle duplication. The SAME `windows` line wgpu-hal 30 uses (0.62), so
 # its ID3D12Device and ours are one type.
 [target.'cfg(windows)'.dependencies]
+# VP-K K4-2 (assist.rs): ONNX Runtime, LOADED AT RUN TIME (load-dynamic — no binary download by cargo), with the DirectML
+# execution provider. rc.12 targets ONNX Runtime 1.24 = the onnxruntime.dll scripts/fetch-onnxruntime.cjs pins (1.24.4).
+ort = { version = "=2.0.0-rc.12", default-features = false, features = ["std", "load-dynamic", "directml", "api-24"] }
 # VP-K K1 (sdi.rs): the `interface` / `implement` macros expand to `windows_core::` paths, so the crate is named directly —
 # the version `windows` 0.62 already pulls (no new download).
 windows-core = "0.62"
