@@ -8,7 +8,8 @@
 //      the vpPose report's `assist` line says source "engine", counts them, the last fresh, at most a frame or two behind
 //      the plate); the app's MediaPipe segmenter stands down;
 //   2. the mask IS the person: bright where the man is (the frame's middle, his shirt), dark in the screen's corners;
-//   3. the costs, printed: masks per second, the segmenter's time per picture.
+//   3. the costs, printed: masks per second, the segmenter's time per picture — and, with ARTLUX_ASSIST_FPS=<the clip's
+//      rate>, checked: one mask per new frame.
 // Skipped without a clip. Scratch profile; kills only the app it started. Needs `npx electron-vite build`, the engine
 // built, and the MediaPipe assets (npm run assets:mediapipe).
 //
@@ -83,11 +84,20 @@ const check = (ok, what, detail = '') => { if (!ok) fails++; console.log(`  ${ok
     const lag = lags[Math.floor(lags.length / 2)];
     check(lags.length > 10 && lag < 60, 'the picture behind the mask in use is young (median lag, in ms)', `median ${lag} ms, max ${lags[lags.length - 1]} ms, ${a?.inferMs} ms a picture`);
     // 3. the costs.
-    const m0 = a?.masks ?? 0, t1 = Date.now();
+    // The count is read AGAIN here, not reused from step 1: that one is ~2 s older (the lag loop above), and dividing
+    // six seconds of masks by four read as 38 masks/s on a 25 fps clip (2026-12-05) — the engine was feeding the net once
+    // per new frame all along (logged: every step one frame, 40 000 µs). Against the clip's own rate it is now a check.
+    const a1 = await page.evaluate(() => (window.__vpStages.assist() || []).find((x) => x.surface === 'sK') ?? null);
+    const m0 = a1?.masks ?? 0, t1 = Date.now();
     await sleep(4000);
     const a2 = await page.evaluate(() => (window.__vpStages.assist() || []).find((x) => x.surface === 'sK') ?? null);
     const rate = ((a2?.masks ?? 0) - m0) / ((Date.now() - t1) / 1000);
     console.log(`     masks: ${rate.toFixed(1)} per second; the last ${Math.round(a2?.ageMs ?? -1)} ms old`);
+    // ARTLUX_ASSIST_FPS=<the clip's frame rate>: never MORE than one mask per frame (a repeated picture is not re-run).
+    // Not a lower bound: the net runs once per picture the ENGINE shows, and a 1080p60 file here shows 30 new pictures a
+    // second (measured 2026-12-05: 30.0 masks/s; a 25 fps clip gives 25.0).
+    const fps = Number(process.env.ARTLUX_ASSIST_FPS || 0);
+    if (fps > 0) check(rate <= fps * 1.1 && rate > 5, `at most one mask per frame (the clip is ${fps} fps)`, `${rate.toFixed(1)} masks a second`);
     // 2. the AI view: the person bright, the screen's corners dark (the view letterboxes the 16:9 picture).
     const at = (u, v) => page.evaluate((u, v) => {
       const c = [...document.querySelectorAll('[data-vp-camera-picture]')].filter((x) => x.clientWidth > 40).sort((a, b) => b.width * b.height - a.width * a.height)[0];

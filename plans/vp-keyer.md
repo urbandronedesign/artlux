@@ -282,10 +282,12 @@ frame, no added 1/50 s blur; `mixkit-<id>-1080p25.mp4`), measured with `ARTLUX_K
 |Δα| 1.01‰, shirt holes 0.09 %, stand 5.2 %, edge 61.6‰, toggle 2.8‱ (colour key alone 44.3‱); 28293 0.89‰, 0.53 %,
 0.2 %, 60.0‰, 6.6‱ (colour key 50.2‱). The matte is per frame, so it holds; the edge error rises a little (48 → 60‰ on
 28293) because a moving outline travels 2.4× further between frames. Live: mask 33 ms behind a 40 ms frame.
-**Noticed, not fixed:** live on a VIDEO-surface file the worker ran ~38 masks/s on the 25 fps clip (45/s on 60 fps) —
-more than one per frame, so the file path's plate generation advances more often than the picture changes. The DeckLink
-path (`Source::Plate`) bumps the generation only on a new `seq`, so on set the AI runs once per frame; the file path's
-over-count was not chased.
+**"Extra masks" on video files — a TEST bug, fixed:** `test-vp-assist-e2e` printed ~38 masks/s on the 25 fps clip
+(45/s on 60 fps). Logged in the engine, every plate generation the net was fed was a NEW frame (192 of 203 steps exactly
+40 000 µs, the rest ±1 µs, one start-up jump) — the engine was right. The test read its starting count before its ~2 s lag
+loop and divided by the last 4 s only. Fixed: re-read before the window; with `ARTLUX_ASSIST_FPS=<rate>` it now checks
+at most one mask per frame — 25.0/s on both 25 fps clips; 30.0/s on the 1080p60 file (the net runs once per picture the
+engine SHOWS, and that file shows 30 new pictures a second in this test).
 
 ## K5 (garbage matte) status (2026-12-05)
 
