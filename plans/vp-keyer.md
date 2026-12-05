@@ -238,7 +238,9 @@ instead of the 590 KB read-back — not needed at these numbers.
 **The yardstick:** `assist::tests::mask_quality` (manual, ignored). Truth = the keyer's α on the clip AS SHOT (clean,
 lit); the plate is REBUILT hard from it (shirt → screen green, a grey stand, 2.5 stops of falloff), so the truth is
 exact for the hard plate (caveat: our keyer on a clean plate, not hand-made). Every 10th frame (plus the next one, for
-flicker) of two Mixkit 720p clips. `ARTLUX_NET=<w>x<h>` and `ARTLUX_KEY_SWEEP=1` sweep the net size and the filter.
+flicker) of two Mixkit 720p clips — kept OUTSIDE the repo in `E:\zakirtlux-vp-artifacts	est-clips\` (with their
+sources and the commands, README.md; the pages and videos shown to the owner are beside them). `ARTLUX_NET=<w>x<h>` and
+`ARTLUX_KEY_SWEEP=1` sweep the net size and the filter.
 
 | clip 28286 (green shirt to the edge) | \|Δα\|‰ | holes % | shirt holes % | stand left % | edge \|Δα\|‰ | toggle‱ |
 |---|---|---|---|---|---|---|
