@@ -404,6 +404,37 @@ mod tests {
         let mut net_ms = Vec::new();
         let as_shot = std::env::var("ARTLUX_KEY_AS_SHOT").is_ok_and(|v| v != "0");
         let mut bgv = std::env::var("ARTLUX_KEY_BG").ok().map(|p| { let r = crate::mf::Mp4In::open_with(&p, Some(&gpu)).unwrap(); let t = r.frame_times(); (r, t) });
+        // K6, the FINISHING: `ARTLUX_KEY_WRAP=<0..1>` (+ `ARTLUX_KEY_WRAP_R=<px>`, default 12) and `ARTLUX_KEY_SHADOW=<0..1>`.
+        let envf = |k: &str, d: f32| std::env::var(k).ok().and_then(|v| v.parse::<f32>().ok()).unwrap_or(d);
+        let (wrap, wrap_r, shadow) = (envf("ARTLUX_KEY_WRAP", 0.0), envf("ARTLUX_KEY_WRAP_R", 12.0), envf("ARTLUX_KEY_SHADOW", 0.0));
+        // The shadow needs a LEARNED screen (K3: the empty screen, measured). A locked-off clip has no empty frame, so
+        // with `ARTLUX_KEY_LEARN=1` (as shot only) it is learned from the clip: every 5th frame, wherever the colour key
+        // sees pure screen (α = 0), the BRIGHTEST sample per pixel (a passing shadow is darker, so it never wins). A pixel
+        // the talent never uncovered stays unlearned (coverage 0 — no shadow there), as on set.
+        let learned_tex = (as_shot && std::env::var("ARTLUX_KEY_LEARN").is_ok_and(|v| v != "0")).then(|| {
+            let mut best: Option<(u32, u32, Vec<u8>, Vec<bool>)> = None;
+            for ts in times.iter().step_by(5) {
+                let pic = rx.picture(&gpu, &conv, *ts).unwrap();
+                let [vx, vy, vw, vh] = pic.crop.unwrap_or([0, 0, pic.w, pic.h]);
+                let all = match &pic.tex { Some(t) => crate::read_texture_rgba(&gpu, t, pic.w, pic.h), None => pic.rgba.to_vec() };
+                let mut px = vec![0u8; (vw * vh * 4) as usize];
+                for y in 0..vh { let s = (((vy + y) * pic.w + vx) * 4) as usize; px[(y * vw * 4) as usize..((y + 1) * vw * 4) as usize].copy_from_slice(&all[s..s + (vw * 4) as usize]); }
+                let t = up(vw, vh, &px, wgpu::TextureFormat::Rgba8Unorm);
+                let m = crate::read_texture_rgba(&gpu, &k.key(&gpu, &t, None, &crate::keyer::Settings { view: crate::keyer::View::Matte, ..Default::default() }), vw, vh);
+                let (_, _, scr, got) = best.get_or_insert_with(|| (vw, vh, vec![0u8; (vw * vh * 4) as usize], vec![false; (vw * vh) as usize]));
+                for i in 0..(vw * vh) as usize {
+                    if m[i * 4] == 0 && (!got[i] || px[i * 4 + 1] > scr[i * 4 + 1]) { scr[i * 4..i * 4 + 4].copy_from_slice(&px[i * 4..i * 4 + 4]); got[i] = true; }
+                }
+            }
+            let (w, h, mut scr, got) = best.unwrap();
+            let var: Vec<u8> = got.iter().flat_map(|g| [0u8, 0, 0, if *g { 255 } else { 0 }]).collect();
+            // COVERAGE is the screen texture's α (keyer.rs: `cov = l.a`), as learn.rs renders it: 0 where nothing was
+            // learned. (A first version set α = 1 everywhere — the unlearned pixels then read as a learned BLACK screen
+            // and left a yellow-green rim on the shoulder, 2026-12-05. The app's learner clears to transparent.)
+            for (i, g) in got.iter().enumerate() { scr[i * 4 + 3] = if *g { 255 } else { 0 }; }
+            eprintln!("learned the screen from the clip: {:.1} % of the picture", got.iter().filter(|g| **g).count() as f64 * 100.0 / got.len() as f64);
+            (up(w, h, &scr, wgpu::TextureFormat::Rgba8Unorm), up(w, h, &var, wgpu::TextureFormat::Rgba8Unorm))
+        });
         for (n, ts) in times.iter().enumerate() {
             // The background VIDEO's frame n (looped), scaled to the plate's size.
             let bg_frame = |w: u32, h: u32, bgv: &mut Option<(crate::mf::Mp4In, Vec<i64>)>| -> Option<wgpu::Texture> {
@@ -458,7 +489,8 @@ mod tests {
             if n > 3 { net_ms.push(m.last_ms); }
             let mask = up(NET_W, NET_H, &m.data, wgpu::TextureFormat::R8Unorm);
             let key = |k: &mut crate::keyer::Keyer, assist: bool, view: crate::keyer::View| crate::read_texture_rgba(&gpu,
-                &k.key_full(&gpu, &plate, Some(bgt), None, Some(crate::keyer::Assist { mask: &mask, margin: 4.5 }), &crate::keyer::Settings { view, assist, ..Default::default() }), w, h);
+                &k.key_full(&gpu, &plate, Some(bgt), learned_tex.as_ref().map(|(s, v)| crate::keyer::Learned { screen: s, var: v }), Some(crate::keyer::Assist { mask: &mask, margin: 4.5 }),
+                    &crate::keyer::Settings { view, assist, wrap, wrap_radius: wrap_r, shadow, ..Default::default() }), w, h);
             let without = key(&mut k, false, crate::keyer::View::Comp);
             let aiview = key(&mut k, true, crate::keyer::View::Assist);
             let with = key(&mut k, true, crate::keyer::View::Comp);
