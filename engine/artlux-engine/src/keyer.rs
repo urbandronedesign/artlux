@@ -602,6 +602,76 @@ mod tests {
         eprintln!("{w}x{h}: {:.2} ms per key (shrink + soften on, waited, incl. a 1-px read-back)", t0.elapsed().as_secs_f64() * 1e3 / 60.0);
     }
 
+    /// MANUAL — the clip KEYED, as videos to watch: `ARTLUX_KEY_CLIP=<mp4> ARTLUX_KEY_OUT=<dir> cargo test --release -p
+    /// artlux-engine --lib keyer::tests::key_a_real_clip_video -- --ignored --nocapture`. Every frame of the clip, made
+    /// BADLY LIT (2.5 stops darker towards the corners, as `key_a_real_clip`), keyed, and encoded by the engine's own MP4
+    /// writer (encode.rs) into `<dir>/keyed-grid.mp4` — a 2×2: the plate | one colour for the frame (the classic key) /
+    /// the local key's matte | the local key's composite — and `<dir>/keyed.mp4`, the composite at full size.
+    #[test]
+    #[ignore]
+    #[cfg(windows)]
+    fn key_a_real_clip_video() {
+        let (Ok(clip), Ok(outdir)) = (std::env::var("ARTLUX_KEY_CLIP"), std::env::var("ARTLUX_KEY_OUT")) else { eprintln!("set ARTLUX_KEY_CLIP and ARTLUX_KEY_OUT"); return };
+        let gpu = gpu().expect("a GPU");
+        let mut rx = crate::mf::Mp4In::open_with(&clip, Some(&gpu)).expect("open the clip");
+        let times = rx.frame_times();
+        let fps = if times.len() > 1 { (times.len() - 1) as f64 * 1e6 / (times[times.len() - 1] - times[0]).max(1) as f64 } else { 30.0 };
+        let conv = crate::yuv::GpuConvert::new(&gpu);
+        let mut k = Keyer::new(&gpu);
+        std::fs::create_dir_all(&outdir).unwrap();
+        let dir = std::path::Path::new(&outdir);
+        let (mut grid, mut full): (Option<crate::encode::Mp4Out>, Option<crate::encode::Mp4Out>) = (None, None);
+        let mut bg: Option<wgpu::Texture> = None;
+        let t0 = std::time::Instant::now();
+        let mut key_ms = 0.0;
+        for (n, ts) in times.iter().enumerate() {
+            let pic = rx.picture(&gpu, &conv, *ts).expect("a frame");
+            let [vx, vy, vw, vh] = pic.crop.unwrap_or([0, 0, pic.w, pic.h]);
+            let all = match &pic.tex { Some(t) => crate::read_texture_rgba(&gpu, t, pic.w, pic.h), None => pic.rgba.to_vec() };
+            let (w, h) = (vw, vh);
+            // Badly lit: 2.5 stops down towards the corners (gamma ≈ 2.2 picture).
+            let mut px = vec![0u8; (w * h * 4) as usize];
+            for y in 0..h { for x in 0..w {
+                let (u, v) = (x as f32 / w as f32 - 0.5, y as f32 / h as f32 - 0.5);
+                let f = 2f32.powf(-2.5 * (u * u + v * v) / 0.5).powf(1.0 / 2.2);
+                let si = (((vy + y) * pic.w + vx + x) * 4) as usize; let di = ((y * w + x) * 4) as usize;
+                for c in 0..3 { px[di + c] = (all[si + c] as f32 * f) as u8; }
+                px[di + 3] = 255;
+            } }
+            let bgt = bg.get_or_insert_with(|| upload(&gpu, w, h, &(0..h).flat_map(|y| (0..w).map(move |x| (x, y))).flat_map(|(x, y)| {
+                let g = (x % 64 < 2 || y % 64 < 2) as u8 * 40;
+                [((200.0 * (1.0 - y as f32 / h as f32)) as u8).saturating_add(g), 90 + g, ((60.0 + 150.0 * x as f32 / w as f32) as u8).saturating_add(g), 255]
+            }).collect::<Vec<u8>>()));
+            let plate = upload(&gpu, w, h, &px);
+            let tk = std::time::Instant::now();
+            let one = crate::read_texture_rgba(&gpu, &k.key(&gpu, &plate, Some(bgt), &Settings { local: false, ..Default::default() }), w, h);
+            let matte = crate::read_texture_rgba(&gpu, &k.key(&gpu, &plate, Some(bgt), &Settings { view: View::Matte, ..Default::default() }), w, h);
+            let comp = crate::read_texture_rgba(&gpu, &k.key(&gpu, &plate, Some(bgt), &Settings::default()), w, h);
+            key_ms += tk.elapsed().as_secs_f64() * 1e3;
+            // The 2×2 at the plate's size: each tile a 2×2 box-average of its picture.
+            let (hw, hh) = (w / 2, h / 2);
+            let mut g4 = vec![0u8; (w * h * 4) as usize];
+            for (q, src) in [&px, &one, &matte, &comp].iter().enumerate() {
+                let (ox, oy) = ((q as u32 % 2) * hw, (q as u32 / 2) * hh);
+                for y in 0..hh { for x in 0..hw {
+                    let di = (((oy + y) * w + ox + x) * 4) as usize;
+                    for c in 0..3 {
+                        let s = |dx: u32, dy: u32| src[(((2 * y + dy) * w + 2 * x + dx) * 4) as usize + c] as u32;
+                        g4[di + c] = ((s(0, 0) + s(1, 0) + s(0, 1) + s(1, 1) + 2) / 4) as u8;
+                    }
+                    g4[di + 3] = 255;
+                } }
+            }
+            let mk = |name: &str| crate::encode::Mp4Out::create(&dir.join(name).to_string_lossy(), &crate::encode::Settings { w, h, fps, bitrate: 4_000_000, audio: false }).expect("an encoder");
+            grid.get_or_insert_with(|| mk("keyed-grid.mp4")).frame(&g4, false).unwrap();
+            full.get_or_insert_with(|| mk("keyed.mp4")).frame(&comp, false).unwrap();
+            if n == times.len() / 2 { image::save_buffer(dir.join("keyed-grid-mid.png"), &g4, w, h, image::ExtendedColorType::Rgba8).unwrap(); }
+        }
+        grid.unwrap().finish().unwrap();
+        full.unwrap().finish().unwrap();
+        eprintln!("{} frames at {fps:.2} fps in {:.1} s (3 keys + read-backs a frame: {:.2} ms) → {}", times.len(), t0.elapsed().as_secs_f64(), key_ms / times.len() as f64, dir.display());
+    }
+
     /// MANUAL: the K2 gate (≤ 1.5 ms at 1080p): `cargo test --release -p artlux-engine --lib keyer::tests::time_at_1080p
     /// -- --ignored --nocapture`. GPU time from timestamp queries would be tighter; this is the wall time of 100 keys
     /// submitted back to back and waited for once at the end (what a render tick pays), default settings + shrink + soften.
