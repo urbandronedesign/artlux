@@ -58,6 +58,12 @@ npm run dev            # launch the Electron app (electron-vite dev)
 > `cmake --build native/audio-engine/build --config Release` — then copy `build/Release/audio_engine.node` and
 > `artlux_audio.dll` up one level, as the script does (measured 2026-11-24, VS 2022's bundled CMake).
 
+> **"CMake is not installed", or "generator Visual Studio 18 2026 does not match the generator used previously"?**
+> Both are handled by `build:audio` itself since 2026-12-05: with no `cmake` on PATH it uses the CMake Visual Studio
+> ships (found by vswhere), and an existing `native/audio-engine/build` keeps the Visual Studio it was configured with
+> (read from its CMakeCache) instead of switching to a newer one installed since. Delete `build/` only to move a tree
+> to another Visual Studio on purpose — it costs the JUCE and libspatialaudio downloads.
+
 The other three native crates have their own opt-in scripts (not run by `build:native`): **`build:ndi`**
 (the NDI addon; a prebuilt `native/ndi/ndi.node` is committed, so you rarely rebuild it), **`build:calib`**
 (OpenCV projector calibration — needs OpenCV + LLVM in a vcvars64 env, see `scripts/build-calib.ps1`),

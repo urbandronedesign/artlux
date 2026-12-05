@@ -160,12 +160,37 @@ if (wantAsio && asioSdk) {
 // `configure`, NOT `reconfigure`: reconfigure CLEANS the build directory first, which throws away the
 // FetchContent clones of JUCE and libspatialaudio and turns a two-minute rebuild into a fresh download.
 // Passing -D to an existing cache updates it in place, which is all that is wanted.
+// ⚠ TWO WAYS A WORKING MACHINE STOPPED BUILDING (2026-12-05, both at once, after Visual Studio 2026 was installed):
+//
+// 1. CMAKE NOT ON PATH. Visual Studio ships its own CMake (Common7/IDE/CommonExtensions/Microsoft/CMake), but only
+//    its developer prompt puts it on PATH — so a plain shell said "CMake is not installed" on a machine with three
+//    copies. Not on PATH → the newest Visual Studio's copy, found by vswhere, handed to cmake-js with --cmake-path.
+//
+// 2. THE GENERATOR CHANGED UNDER AN EXISTING TREE. cmake-js picks the NEWEST Visual Studio; a build/ configured by
+//    the previous one then fails "generator: Visual Studio 18 2026 does not match the generator used previously:
+//    Visual Studio 17 2022". Wiping build/ would cost the FetchContent clones (see `configure` above), so the tree
+//    keeps the generator it was configured with: read from its CMakeCache, passed back as -G. A fresh tree gets
+//    cmake-js's own choice.
+const run = (args) => spawnSync(process.execPath, [cmakeJs, ...args], { cwd: base, stdio: 'inherit' });
+const tool = [];
+const onPath = spawnSync('cmake', ['--version'], { stdio: 'ignore', shell: process.platform === 'win32' }).status === 0;
+if (!onPath && process.platform === 'win32') {
+  const vswhere = path.join(process.env['ProgramFiles(x86)'] || 'C:/Program Files (x86)', 'Microsoft Visual Studio', 'Installer', 'vswhere.exe');
+  const found = fs.existsSync(vswhere)
+    ? spawnSync(vswhere, ['-all', '-products', '*', '-sort', '-find', 'Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin/cmake.exe'], { encoding: 'utf8' }).stdout.split(/\r?\n/).map((s) => s.trim()).filter((s) => s && fs.existsSync(s))
+    : [];
+  if (found.length) { tool.push('--cmake-path=' + found[0]); console.log(`[build-audio] CMake is not on PATH — using Visual Studio's: ${found[0]}`); }
+}
+const cache = path.join(base, 'build', 'CMakeCache.txt');
+const gen = fs.existsSync(cache) ? /^CMAKE_GENERATOR:INTERNAL=(.+)$/m.exec(fs.readFileSync(cache, 'utf8'))?.[1]?.trim() : undefined;
+if (gen) { tool.push('--generator=' + gen); console.log(`[build-audio] the existing build/ was configured with "${gen}" — kept`); }
+
 console.log('[build-audio] cmake-js build (JUCE + libspatialaudio)…');
 // Unconditional: cmakeArgs always carries an explicit ARTLUX_ENABLE_ASIO now, ON or OFF, so the
 // cache can never keep a value the environment no longer asks for.
-const cfg = spawnSync(process.execPath, [cmakeJs, 'configure', ...cmakeArgs], { cwd: base, stdio: 'inherit' });
+const cfg = run(['configure', ...tool, ...cmakeArgs]);
 if (cfg.status !== 0) fail('cmake-js configure failed (see the output above).');
-const build = spawnSync(process.execPath, [cmakeJs, 'build'], { cwd: base, stdio: 'inherit' });
+const build = run(['build', ...tool]);
 if (build.status !== 0) {
   fail('cmake-js build failed (see the output above).',
        'On Windows LNK1104 = the dev app is RUNNING and holding audio_engine.node — CLOSE IT and retry.');
