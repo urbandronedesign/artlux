@@ -12885,7 +12885,7 @@ check(
     const matte = /const MATTE: &str = r#"([\s\S]*?)"#;/.exec(k)?.[1] ?? '';
     if (!/let db = lin\(b\);/.test(matte) || !/raw = 1\.0 - clamp\(lin\(c\) \/ db, 0\.0, 1\.0\)/.test(matte)) bad.push('the matte no longer pulls the LINEAR difference against the local screen colour');
     if (!/let ar = clamp\(raw, 0\.0, 1\.0\);/.test(matte) || !/c - \(1\.0 - ar\) \* b/.test(matte) || /c - \(1\.0 - a\) \* b/.test(matte)) bad.push('the edge is no longer unmixed with the RAW α');
-    if (!/textureStore\(dst, vec2<u32>\(id\.xy\), vec4<f32>\(f \* a, a\)\)/.test(matte)) bad.push('the key no longer stores the foreground premultiplied by the clipped α');
+    if (!/textureStore\(dst, vec2<u32>\(id\.xy\), vec4<f32>\(f \* a2, a2\)\)/.test(matte) || !/var a2 = a;/.test(matte)) bad.push('the key no longer stores the foreground premultiplied by the clipped α (K4: after the AI assist, a2)');
     if (!/c = k\.rgb \+ b \* \(1\.0 - k\.a\);/.test(k)) bad.push('the composite is no longer premultiplied-over');
     const src = read('plugins/virtual-production/src/vpKeySource.tsx');
     if (!/export function nativeSource\([^)]*\): NativeSource \{ return \{ kind: 'none' \}; \}/.test(src)) bad.push('the Key is no longer left to the engine (nativeSource must answer none)');
@@ -12914,6 +12914,30 @@ check(
     if (!/view_and_proj_plate\(&ls\.camera\)/.test(rt)) bad.push('the learned screen is no longer seen through the plate lens (view_and_proj_plate)');
     if (!/let lens = Lens \{ overscan: 0\.0, \.\.c\.cfg\.lens \};/.test(read('engine/artlux-engine/src/trackin.rs'))) bad.push('view_and_proj_plate no longer drops the overscan');
     for (const t of ['test:engine-vp-learn', 'test:vp-learn-e2e']) if (!new RegExp(`"${t}"`).test(raw('package.json'))) bad.push(`package.json lost ${t}`);
+    return bad.length ? bad.join('; ') : null;
+  },
+);
+
+// ── VP-K K4: the AI assist decides only where it is sure, and never late ─────────────────────────────────────────────
+check(
+  'the AI assist overrides the colour key only where its mask is sure, and a late mask is never used',
+  'VP-K K4: a real-time segmenter is coarse (256 × 144), soft and a few frames LATE — it cannot draw hair, and where an ' +
+  'actor moved since the frame it saw, it is wrong. So the keyer takes it only where it is SURE over a neighbourhood ' +
+  'as wide as its lag (the minimum around a pixel → the core, the matte cannot fall below it; the maximum → outside, ' +
+  'the matte goes to 0), the colour key keeps the band between, and a mask older than 0.4 s is not used at all — a ' +
+  'stale mask would fill the place the actor LEFT. The segmenter runs only in vpAssist.ts and is loaded lazily, like ' +
+  'the pose plugin (a machine where it cannot load keys without it).',
+  () => {
+    const bad = [];
+    const matte = /const MATTE: &str = r#"([\s\S]*?)"#;/.exec(read('engine/artlux-engine/src/keyer.rs'))?.[1] ?? '';
+    if (!/mn = min\(mn, m\); mx = max\(mx, m\);/.test(matte)) bad.push('the mask is no longer judged over a neighbourhood (min / max)');
+    if (!/a2 = max\(a, core\) \* \(1\.0 - outside\);/.test(matte)) bad.push('the matte is no longer core-filled / outside-cleared — and only that');
+    const rt = read('engine/artlux-engine/src/runtime.rs');
+    if (!/m\.1\.elapsed\(\) < std::time::Duration::from_millis\(400\)/.test(rt)) bad.push('the engine no longer refuses a mask older than 0.4 s');
+    for (const f of walk('plugins')) if (/\.tsx?$/.test(f) && /ImageSegmenter/.test(read(f)) && !/vpAssist\.ts$/.test(f)) bad.push(`${f} runs the segmenter (only vpAssist.ts does)`);
+    const as = read('plugins/virtual-production/src/vpAssist.ts');
+    if (!/await import\('@mediapipe\/tasks-vision'\)/.test(as) || /^import[^\n]*@mediapipe\/tasks-vision/m.test(as)) bad.push('vpAssist.ts no longer loads tasks-vision lazily');
+    if (!/selfie_segmenter_landscape\.tflite/.test(raw('scripts/fetch-mediapipe-assets.cjs'))) bad.push('the segmenter model is no longer staged by fetch-mediapipe-assets');
     return bad.length ? bad.join('; ') : null;
   },
 );

@@ -772,7 +772,7 @@ impl Tracker {
             j
         }).collect();
         // UX6: a take in progress (vptake.rs) — its samples and length so far, for the REC display.
-        Some(serde_json::json!({ "type": "vpPose", "cams": cams, "tc": if ltc { crate::ltc::status_json() } else { serde_json::Value::Null }, "take": crate::vptake::status_json(), "plates": crate::plate::status_json(), "learn": crate::learn::status_json() }).to_string())
+        Some(serde_json::json!({ "type": "vpPose", "cams": cams, "tc": if ltc { crate::ltc::status_json() } else { serde_json::Value::Null }, "take": crate::vptake::status_json(), "plates": crate::plate::status_json(), "learn": crate::learn::status_json(), "assist": crate::learn::assist_json() }).to_string())
     }
 }
 

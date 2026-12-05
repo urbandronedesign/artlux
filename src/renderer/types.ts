@@ -317,7 +317,10 @@ export interface SurfaceContent {
   // (absent = the composite; matte / plate / screen / despill to judge the key); `strength` 0..1 (absent 0.5); `local`
   // (absent = on: each pixel against the screen colour around it); `screen` a picked screen colour (absent = automatic);
   // `shrink` px (> 0 shrinks, < 0 grows), `soften` px, `spill` 0..1 (absent 1).
-  key?: { plate?: string; background?: string; view?: 'comp' | 'matte' | 'plate' | 'screen' | 'despill'; strength?: number; local?: boolean;
+  key?: { plate?: string; background?: string; view?: 'comp' | 'matte' | 'plate' | 'screen' | 'despill' | 'assist'; strength?: number; local?: boolean;
+    // VP-K K4: the AI assist — a person mask from the app's segmenter (vpAssist.ts) fills holes and clears the screen
+    // where it is sure; the colour key keeps the edges.
+    assist?: boolean;
     screen?: [number, number, number]; shrink?: number; soften?: number; spill?: number;
     // VP-K K3 — LEARN THE SCREEN: the tracked camera the plate comes from (ProjectData.vp.cameras[].id) and the scene
     // models that ARE the green screen; `learn` = learning now (on while the camera walks the empty set); `clear` =

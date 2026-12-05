@@ -22,7 +22,16 @@ static STATUS: std::sync::Mutex<std::collections::BTreeMap<String, serde_json::V
 pub fn set_status(sid: &str, v: serde_json::Value) { STATUS.lock().unwrap().insert(sid.to_string(), v); }
 pub fn forget(sid: &str) { STATUS.lock().unwrap().remove(sid); }
 pub fn status_json() -> serde_json::Value { serde_json::Value::Array(STATUS.lock().unwrap().values().cloned().collect()) }
-pub fn on() -> bool { !STATUS.lock().unwrap().is_empty() }
+pub fn on() -> bool { !STATUS.lock().unwrap().is_empty() || !ASSIST.lock().unwrap().is_empty() }
+
+// K4 — the AI assist's line per Key (on, the last mask's age in ms, masks received) — `assist` in the vpPose report.
+static ASSIST: std::sync::Mutex<std::collections::BTreeMap<String, serde_json::Value>> = std::sync::Mutex::new(std::collections::BTreeMap::new());
+pub fn set_assist(sid: &str, on: bool, last: Option<(f64, u64)>) {
+    let mut a = ASSIST.lock().unwrap();
+    if !on { a.remove(sid); return; }
+    a.insert(sid.to_string(), serde_json::json!({ "surface": sid, "ageMs": last.map(|l| l.0.round()), "masks": last.map_or(0, |l| l.1) }));
+}
+pub fn assist_json() -> serde_json::Value { serde_json::Value::Array(ASSIST.lock().unwrap().values().cloned().collect()) }
 
 /// One screen mesh as drawn: calib3d's buffers, its world matrix (column-major), and its atlas layer.
 pub struct Mesh { pub vb: wgpu::Buffer, pub ib: wgpu::Buffer, pub n: u32, pub world: [f32; 16], pub layer: u32 }

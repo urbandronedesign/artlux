@@ -128,6 +128,8 @@ export const HEALTH_ACTION = 'vp-health';
 export function openHealth(): void { host?.ui?.menuAction?.(HEALTH_ACTION); }
 /** The plugin's IPC (null before start / after stop). */
 export const pluginIpc = (): PluginIpc | null => ipc;
+/** Every surface as the host keeps it, content included (the AI assist reads which Keys ask for it). */
+export function surfaceListFull(): unknown[] { return host?.surfaces.list() ?? []; }
 /** Every surface, for the camera-feed picker: id, name and content type (read on render — a picker, not a hot path). */
 export function surfaceList(): { id: string; name: string; type: string }[] {
   return ((host?.surfaces.list() ?? []) as { id: string; name?: string; content?: { type?: string } }[])
@@ -158,6 +160,7 @@ function ingestPose(msg: unknown): void {
   ingestTake((msg as { take?: unknown }).take);
   ingestPlates((msg as { plates?: unknown }).plates);
   ingestLearn((msg as { learn?: unknown }).learn);
+  ingestAssist((msg as { assist?: unknown }).assist);
   recordHistory(at);
   recordGhost(at);
   bump();
@@ -462,6 +465,15 @@ function ingestLearn(p: unknown): void {
   const at = performance.now();
   learnLive = Array.isArray(p) ? (p as Partial<VpLearnLive>[]).filter((x) => x && typeof x.surface === 'string').map((x) => ({ ...x, at }) as VpLearnLive) : [];
 }
+// K4: the engine's AI-assist line per Key (`assist` in vpPose): the last mask's age and how many arrived.
+export interface VpAssistLive { surface: string; ageMs: number | null; masks: number; at: number }
+let assistLive: VpAssistLive[] = [];
+function ingestAssist(p: unknown): void {
+  const at = performance.now();
+  assistLive = Array.isArray(p) ? (p as Partial<VpAssistLive>[]).filter((x) => x && typeof x.surface === 'string').map((x) => ({ surface: x.surface!, ageMs: typeof x.ageMs === 'number' ? x.ageMs : null, masks: Number(x.masks) || 0, at })) : [];
+}
+/** The engine's assist line for every Key (the editor finds its own by the Key whose plate it shows). */
+export const assistLines = (): VpAssistLive[] => assistLive.filter((a) => performance.now() - a.at <= STALE_MS);
 /** A Key's learn status by its uid (fresh within STALE_MS). */
 export function learnOf(uid: string | undefined): VpLearnLive | undefined {
   return uid ? learnLive.find((l) => l.uid === uid && performance.now() - l.at <= STALE_MS) : undefined;
@@ -656,7 +668,9 @@ export function start(h: RendererHostServices, i: PluginIpc): void {
   // accelerator, which a CDP key press never reaches.
   if (typeof window !== 'undefined') (window as unknown as { __vpStages?: unknown }).__vpStages = { doc: () => stageDoc(), save: () => h.project.save(),
     // K3 (test-vp-learn-e2e): a Key's learn status, and a surface edit through the host (as the content editor makes one).
-    learn: (uid: string) => learnOf(uid), upsertSurface: (s: unknown) => h.surfaces.upsert?.(s as never) };
+    learn: (uid: string) => learnOf(uid), upsertSurface: (s: unknown) => h.surfaces.upsert?.(s as never),
+    // K4 (test-vp-assist-e2e): the engine's assist lines.
+    assist: () => assistLines() };
   unsubs.push(h.surfaces.subscribe(() => { const w = readWorld(), r = readDrift(); scheduleEnsure(); if (w || r) bump(true); }));
   unsubs.push(i.on('vp:pose', (msg) => ingestPose(msg)));
   void pollStatus();
@@ -668,4 +682,4 @@ export function start(h: RendererHostServices, i: PluginIpc): void {
   const ev = setInterval(evaluate, 250);
   unsubs.push(() => clearInterval(ev));
 }
-export function stop(): void { pushEngine = null; shoot = false; takeRun = null; takeLive = null; takeLost = null; takeBusy = false; frozen.clear(); hiddenInner.clear(); if (ensureTimer) { clearTimeout(ensureTimer); ensureTimer = null; } stageDrift.clear(); driftSig = ''; selectedStage = null; unsubs.forEach((u) => u()); unsubs = []; history.clear(); ghostRings.clear(); camTrack.clear(); status = { idle: true, level: 'off', text: '', detail: '' }; ltcLive = null; ltcDevs = null; platesLive = []; plateDevs = null; learnLive = []; lastLtcSent = ''; host = null; ipc = null; followMap.clear(); followSig = ''; viewerMap.clear(); worldList = []; worldSig = ''; }
+export function stop(): void { pushEngine = null; shoot = false; takeRun = null; takeLive = null; takeLost = null; takeBusy = false; frozen.clear(); hiddenInner.clear(); if (ensureTimer) { clearTimeout(ensureTimer); ensureTimer = null; } stageDrift.clear(); driftSig = ''; selectedStage = null; unsubs.forEach((u) => u()); unsubs = []; history.clear(); ghostRings.clear(); camTrack.clear(); status = { idle: true, level: 'off', text: '', detail: '' }; ltcLive = null; ltcDevs = null; platesLive = []; plateDevs = null; learnLive = []; assistLive = []; lastLtcSent = ''; host = null; ipc = null; followMap.clear(); followSig = ''; viewerMap.clear(); worldList = []; worldSig = ''; }

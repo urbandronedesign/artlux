@@ -37,7 +37,8 @@ const VIEW_HZ = 20;
 
 // ── The engine's pictures (one receiver for the plugin) ──────────────────────────────────────────
 let previews: EnginePreviews | null = null;
-function receiver(): EnginePreviews {
+/** The plugin's one receiver of engine pictures — the Camera View's, and the AI assist's (vpAssist.ts). */
+export function receiver(): EnginePreviews {
   // NO freshness window: the engine redraws a Virtual camera only when its pose (or a picture it shows) changes, so a
   // still camera sends nothing for as long as it stays still — and its last frame is still exactly what it sees. (A
   // film's receiver times out to fall back to its own decoder; here there is nothing to fall back to.) The engine
@@ -58,7 +59,8 @@ function syncWatch(): void {
   sentWatch = sig;
   ipcRef?.send('vp:watchPictures', ids);
 }
-function want(view: string, surfaceId: string | null): void {
+/** Ask the engine for `surfaceId`'s picture on behalf of `view` (null = no longer) — the union is sent. */
+export function want(view: string, surfaceId: string | null): void {
   if (surfaceId) { if (wants.get(view) === surfaceId) return; wants.set(view, surfaceId); }
   else if (!wants.delete(view)) return;
   syncWatch();

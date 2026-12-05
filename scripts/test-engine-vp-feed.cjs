@@ -18,6 +18,9 @@
 //      keyed over a BLUE background plate, on the wire (universe 1): the square stays grey, a dark CORNER is the
 //      background (blue) with the local screen colour — and NOT with one colour for the frame (the classic key leaves
 //      fog there: the reason the keyer exists); the Matte view is white in the square;
+//   F. VP-K K4, the AI ASSIST: a GREEN COSTUME (a square close to the screen's green) — keyed through to the blue
+//      background by the colour key alone; kept, in its own green, while a fresh person mask (`keyMask`, as the app's
+//      segmenter sends it) covers it; and keyed through again once the masks stop (older than 0.4 s: never trusted);
 // and the `plateDevices` answer (the DeckLinks it sees, whether ffmpeg is there).
 // Touches no ArtLux process: it spawns its own engine and kills only that pid.
 
@@ -73,6 +76,10 @@ const keyPlate = path.join(WORK, 'badly-lit.v210plate'), bluePlate = path.join(W
   fs.writeFileSync(keyPlate, Buffer.concat([v210.plateHeader({ w, h, fps: [25, 1], tc: '01:00:00:00' }), v210.pack(w, h, px)]));
   fs.writeFileSync(bluePlate, Buffer.concat([v210.plateHeader({ w, h, fps: [25, 1] }), v210.pack(w, h, () => [0, 0, 1])]));
 }
+// F's plate: an even green screen with a GREEN-COSTUME square (what a colour key takes for screen).
+const shirtPlate = path.join(WORK, 'green-shirt.v210plate');
+fs.writeFileSync(shirtPlate, Buffer.concat([v210.plateHeader({ w: 192, h: 108, fps: [25, 1] }),
+  v210.pack(192, 108, (x, y) => (x >= 72 && x < 120 && y >= 30 && y < 78 ? [0.16, 0.52, 0.26] : [0.10, 0.62, 0.20]))]));
 const keySurf = (id, key, x) => ({ id, name: id, x, y: 2, width: 1, height: 1, rotation: 0, zIndex: 0, content: { type: 'VP_KEY', key } });
 // One LED (universe 1, RGB) at (u, v) of a surface whose top-left is (ox, oy) — fixture positions are in the STAGE's
 // coordinates, not the surface's; 3 channels from `addr`.
@@ -88,13 +95,15 @@ const fixtures = [
   { id: 'fB', name: 'plate', surfaceId: 'sB', x: 2.45, y: 0.5, width: 0.1, height: 0.002, rotation: 0, reverse: false, colorData: [], startAddress: 481, ledCount: 1, universe: 0, channelsPerPixel: 3 },
   { id: 'fD', name: 'prores', surfaceId: 'sD', x: 6.45, y: 0.5, width: 0.1, height: 0.002, rotation: 0, reverse: false, colorData: [], startAddress: 487, ledCount: 1, universe: 0, channelsPerPixel: 3 },
   // E: the key (local) — the square's centre and a dark corner; the key (one colour) — the same corner; the matte view — the square.
+  led('fShirt', 'sKa', [6, 2], 0.5, 0.5, 13),
   led('eSq', 'sK', [0, 2], 0.5, 0.5, 1), led('eCorner', 'sK', [0, 2], 0.06, 0.08, 4), led('eCorner1', 'sK1', [2, 2], 0.06, 0.08, 7), led('eMatte', 'sKm', [4, 2], 0.5, 0.5, 10),
   { id: 'fC', name: 'decklink', surfaceId: 'sC', x: 4.45, y: 0.5, width: 0.1, height: 0.002, rotation: 0, reverse: false, colorData: [], startAddress: 484, ledCount: 1, universe: 0, channelsPerPixel: 3 },
 ];
 const doc = (rev) => ({ rev, fixtures, controllers: [], defaults: { protocol: 'artnet', ip: '127.0.0.1', broadcast: false }, gamma: 1, port: PORT, outputEnabled: true, sources: {}, lights: [],
   surfaces: [surf('sA', { input: 'pattern', w: 480, h: 270, fps: 50 }, 0), surf('sB', { input: 'file', path: plate, loop: true }, 2), surf('sC', { input: 'decklink', device: 'nope' }, 4),
     surf('sP', { input: 'file', path: keyPlate, loop: true }, 8), surf('sBl', { input: 'file', path: bluePlate, loop: true }, 10),
-    keySurf('sK', { plate: 'sP', background: 'sBl' }, 0), keySurf('sK1', { plate: 'sP', background: 'sBl', local: false }, 2), keySurf('sKm', { plate: 'sP', view: 'matte' }, 4), ...(prores ? [surf('sD', { input: 'file', path: prores, loop: true }, 6)] : [])] });
+    keySurf('sK', { plate: 'sP', background: 'sBl' }, 0), keySurf('sK1', { plate: 'sP', background: 'sBl', local: false }, 2), keySurf('sKm', { plate: 'sP', view: 'matte' }, 4),
+    surf('sSh', { input: 'file', path: shirtPlate, loop: true }, 12), keySurf('sKa', { plate: 'sSh', background: 'sBl', assist: true }, 6), ...(prores ? [surf('sD', { input: 'file', path: prores, loop: true }, 6)] : [])] });
 
 (async () => {
   const sock = dgram.createSocket('udp4');
@@ -197,6 +206,31 @@ const doc = (rev) => ({ rev, fixtures, controllers: [], defaults: { protocol: 'a
       const c1 = rgb(7);
       ok(!!c1 && !blue(c1), `E. one colour for the frame (Local screen colour off): that corner is NOT clean — fog — [${c1}] (why the local colour exists)`);
       ok(rgb(10)?.[0] > 240, `E. the Matte view is white in the square — [${rgb(10)}]`);
+    }
+
+    // F — the AI assist.
+    {
+      const rgb = () => (dmx1 && dmx1.length >= 15 ? [dmx1[12], dmx1[13], dmx1[14]] : null);
+      const blue = (c) => !!c && c[2] > 220 && c[0] < 25 && c[1] < 25;
+      const greenish = (c) => !!c && c[1] > 100 && c[1] > 1.6 * c[0] && c[2] < 120;
+      await sleep(500);
+      ok(blue(rgb()), `F. a green costume, no mask yet: the colour key takes it for screen — keyed through to blue [${rgb()}]`);
+      // The mask: the costume square (and a little around it), 48 × 27, sent every 100 ms as the segmenter would.
+      const [mw, mh] = [48, 27];
+      const mask = Buffer.alloc(mw * mh);
+      for (let y = 0; y < mh; y++) for (let x = 0; x < mw; x++) mask[y * mw + x] = (x >= 17 && x < 31 && y >= 6 && y < 21) ? 255 : 0;
+      let masking = true;
+      (async () => { while (masking) { send({ type: 'keyMask', surface: 'sKa', w: mw, h: mh, data: mask.toString('base64') }); await sleep(100); } })();
+      const t4 = Date.now();
+      while (Date.now() - t4 < 3000 && !greenish(rgb())) await sleep(50);
+      ok(greenish(rgb()), `F. with a fresh person mask: the costume is KEPT, in its own green [${rgb()}]`);
+      await sleep(1200);   // a second of masks streaming at 10 Hz, as the segmenter sends them
+      const as = lines.filter((l) => l.type === 'vpPose' && Array.isArray(l.assist)).map((l) => l.assist.find((a) => a.surface === 'sKa')).filter(Boolean).pop();
+      ok(as && as.masks > 3 && as.ageMs < 400, `F. the status line: ${JSON.stringify(as)}`);
+      masking = false;
+      const t5 = Date.now();
+      while (Date.now() - t5 < 3000 && !blue(rgb())) await sleep(50);
+      ok(blue(rgb()), `F. the masks stop: after 0.4 s the key goes on without them — keyed through again [${rgb()}] after ${Date.now() - t5} ms`);
     }
 
     // The device list.

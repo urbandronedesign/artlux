@@ -183,6 +183,8 @@ pub fn run(policy: AdapterPolicy) -> ExitCode {
                     Some("output") => rt.output(&m),
                     Some("scene3d") => rt.scene3d(&m),
                     Some("raster") => rt.raster(&m),
+                    // VP-K K4: an AI person mask for a Key (the app's segmenter) — kept until the next one.
+                    Some("keyMask") => rt.key_mask(&m),
                     Some("view3d") => rt.view3d(&m),
                     Some("view3dSave") => rt.view3d_save(&m),
                     // VP4 §5.4: measure a camera's tracking delay (autodelay.rs) — answered by one `vpDelay`, later.

@@ -117,6 +117,8 @@ export const plugin: MainPlugin = {
       const x = writeExports(abs, r.projectPath);
       return x.csv || x.otio ? { ok: true, csv: x.csv, otio: x.otio, why: x.why || undefined } : { ok: false, why: x.why };
     });
+    // VP-K K4: an AI person mask for a Key (vpAssist.ts) → the engine, as is.
+    ctx.ipc.on('vp:keyMask', (json) => { if (typeof json === 'string') vp?.keyMask?.(json); });
     ctx.ipc.on('vp:takeReveal', (req) => {
       const r = (req ?? {}) as { projectPath?: unknown; file?: unknown };
       if (typeof r.file !== 'string') return;

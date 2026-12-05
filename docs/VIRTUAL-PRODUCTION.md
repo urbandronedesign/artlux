@@ -404,8 +404,23 @@ learning (a dimmer, the iris), the key follows it. **Screen** view shows what it
 **Learn again** (press **Forget**, then **Learn the screen**) when you move a light, the screen, or the screen's model in
 the 3D scene. A project that was never saved keeps what it learned for this run only.
 
-What it does not do yet: garbage mattes for what is off the screen (a stand, the ceiling — keyed only if it is green),
-and AI help for green clothes or deep shadow (plans/vp-keyer.md K4).
+### AI assist
+
+Some things a colour key cannot decide: a **green or teal costume** (the key sees screen), a **dark jacket in deep
+shadow**, **a stand or a light** standing on the screen. Turn on **AI assist** in the Key's settings: an AI finds the
+person in the picture, and
+
+- where it is **sure of a person**, the matte has no holes — and a green costume keeps its own green;
+- where it is **sure there is no one**, the matte is cleared — a stand, a cable, a light on the screen disappears;
+- **along the person's outline**, the colour key decides as before — the AI does not draw hair or fine edges.
+
+The **AI** view shows what it finds (white = a person). The line under the switch says how it is doing: the time per
+picture and how old the last result is. The AI runs a few frames behind the camera, so it only overrides well inside
+the person and well away from them; a result older than 0.4 s is not used at all — the key goes on without it.
+
+It needs the AI's model on this machine (installed with ArtLux), and a GPU that runs it; when it cannot load, the line
+says so and the key works without it. Garbage mattes for what is off the screen (the ceiling, the floor beyond the
+cyc) are not built yet.
 
 ## Outside the camera's view: outer frustum, feather, overscan
 
@@ -700,6 +715,21 @@ machine the Mars sends to (with ArtLux closed, since only one program can listen
   camera, a Virtual camera standing in for the camera picture: frames, coverage, the Screen view's light, save, Forget,
   read back after a restart) and `npm run test:vp-learn-e2e` (in the app: the screens and the file built by the app,
   saved beside the project). `verify:invariants` pins the per-pixel distance, the plate lens and no `clear_texture`.
+- **AI assist (VP-K K4).** The keyer's MATTE takes an optional person mask (R8, any size): judged over a 3 × 3
+  neighbourhood of `amargin` mask texels (6 — its lag), the minimum's smoothstep(0.80, 0.95) is the CORE (`max(a,
+  core)`, and a core pixel the key read as screen keeps its plate colour — a green costume is not spill), the maximum's
+  smoothstep(0.20, 0.05) is OUTSIDE (× (1 − outside)); the colour key keeps the band between. The FIRST mask source adds
+  no binary: `vpAssist.ts` runs MediaPipe's landscape selfie segmenter (Apache-2.0, 256 × 144, staged by
+  `fetch-mediapipe-assets`) through @mediapipe/tasks-vision on the GPU delegate, on the engine's preview of the plate
+  (the Camera View's door), and sends `vp:keyMask` → main → engine `keyMask` (base64 bytes); the runtime keeps the
+  latest per Key and ignores one older than 0.4 s; status `assist` in vpPose. Measured on a real green-screen clip
+  (Mixkit, 720p, RTX 5090): 12.5 ms a picture, 15 masks a second, the mask = the person. Its LAG is the path's
+  (preview ≤ 20 Hz + inference + two IPC hops — not measured end to end; ~60–110 ms by its parts); an in-engine
+  runtime would cut it (plans/vp-keyer.md, owner decision). Proven by `cargo test` (`keyer::tests::the_ai_mask…`: a green
+  shirt 100 % holes → 0 % inside the lag band, a light stand removed, no fog, the shirt stays green),
+  `test:engine-vp-feed` §F (a mask over the wire keeps a green costume; stale masks are refused) and
+  `test:vp-assist-e2e` (a real person, in the app). `verify:invariants` pins sure-only, the 0.4 s refusal and the lazy
+  load.
 - **Takes (UX6).** Recorded in the ENGINE, at the packet: `trackin.rs record_take` runs in the FreeD reader right after
   ingest and the LTC stamp, formats one line per sample (raw packet, `place()` of the unfiltered tracker pose, the
   sample's tc) and hands it to `vptake.rs`'s writer thread (a BufWriter; a slow disk never stalls a socket). Main picks

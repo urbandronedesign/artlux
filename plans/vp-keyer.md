@@ -197,6 +197,31 @@ a taped zoom). Coverage of a screen never seen stays the estimate's (by design).
 below the brightest) and the Health verdict line are not built — the Screen view shows the learned screen meanwhile.
 Learning from a recorded plate + take (offline) is not built: today learning needs the live tracker.
 
+## K4 status (2026-12-05)
+
+**Built (K4-1)** — the FUSION in the keyer (any person mask: sure-core fills, sure-outside clears, the colour key keeps
+the edge band, a core pixel keeps its own colour), the engine's `keyMask` input (fresh ≤ 0.4 s), and a FIRST mask
+source with no new binary: MediaPipe's landscape selfie segmenter in the app (`vpAssist.ts`) on the engine's preview of
+the plate. The Key's **AI assist** switch + status, the **AI** view.
+
+**Measured:** synthetic — a green shirt, 100 % holes → 0 % inside the lag band (53 % still within ~19 px of its own
+outline: the colour key's call there), a light stand on the screen removed, fog 0; real clip (Mixkit 28286, 720p, RTX
+5090) — 12.5 ms a picture, 15 masks/s, the mask is the person (white 255 on him, 0 in the screen's corners).
+
+**Not measured:** the mask's LAG end to end (~60–110 ms by its parts: preview ≤ 20 Hz, inference, IPC). The plan's gate
+("≤ 6 ms at full rate, or half rate with no visible lag on a fast arm move") is NOT met by this path — it is the
+baseline that makes the gate's question concrete.
+
+**Decision for the owner (this is §7 q4, now sharper):** the production mask runtime —
+1. **keep MediaPipe in the app** (no new binary, any GPU, 15 Hz, 3–6 frames late — the margin absorbs it for a
+   presenter; a fast arm outruns it);
+2. **ONNX Runtime + DirectML in the engine** (any DX12 GPU, the plate at full rate with no IPC; ships onnxruntime.dll +
+   DirectML.dll, ~25 MB; a model to choose — MODNet (Apache-2.0) or a selfie segmenter converted);
+3. **TensorRT in the engine** (NVIDIA only, fastest, the largest runtime download — the plan's original line);
+4. **a small segmenter written in WGSL on the engine's own GPU path** (no dependency, works where wgpu works — weeks of
+   work). Licences: RVM is GPL-3.0 (out); MatAnyone / RMBG are non-commercial (compatible with ArtLux's own non-commercial
+   licence, still the owner's call).
+
 ## 5. Phases
 
 | Phase | What | Gate (measured, not felt) |

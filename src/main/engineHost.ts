@@ -603,6 +603,12 @@ export function ltcDevices(): Promise<unknown[]> {
     if (first) write('{"type":"ltcDevices"}');
   });
 }
+// VP-K K4: an AI person mask for a Key (the renderer's segmenter) — straight through while the engine is up; never kept
+// (a mask is worthless a moment later: the engine ignores one older than 0.4 s anyway).
+export function keyMask(json: string): void {
+  if (!flag() || status.state !== 'up' || typeof json !== 'string' || !json.startsWith('{')) return;
+  write(`{"type":"keyMask",${json.slice(1)}`);
+}
 // VP-K K1: the camera inputs a VP_SDI surface can open — DeckLinks (engine sdi.rs) and whether ffmpeg can play camera
 // files (plate.rs). Same shape as ltcDevices: one request in flight, every waiter gets the one answer.
 let plateDevicesWaiters: ((r: Record<string, unknown>) => void)[] = [];

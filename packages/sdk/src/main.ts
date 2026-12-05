@@ -76,6 +76,8 @@ export interface MainPluginContext {
      * decklinkWhy?, ffmpeg}` (DeckLink cards the engine finds; whether ffmpeg is there to play camera files).
      */
     plateDevices?(): Promise<Record<string, unknown>>;
+    /** VP-K K4: an AI person mask for a Key — `{surface, w, h, data: base64 of w·h bytes}` — sent to the engine as is. */
+    keyMask?(json: string): void;
     /**
      * VP4 §5.4 — measure a camera's tracking delay: the engine reads the surface showing that camera's feed and the
      * tracker for `seconds` (the operator pans sharply meanwhile) and resolves with its `vpDelay` answer

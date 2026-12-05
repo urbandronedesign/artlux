@@ -211,6 +211,9 @@ pub struct Runtime {
     keyers: HashMap<String, (crate::keyer::Keyer, String)>,
     /// VP-K K3: one learned screen per Key surface that names a camera and screens.
     learns: HashMap<String, LearnRt>,
+    /// VP-K K4: the latest AI person mask per Key surface (the app's segmenter): its texture, when it arrived, and how
+    /// many arrived (for the rate in the status line).
+    key_masks: HashMap<String, (wgpu::Texture, std::time::Instant, u64)>,
     /// Item 2c-4: one MP4 decoder per surface (mf.rs — on the GPU where the decoder takes the device), and
     /// the GPU conversion they share (yuv.rs).
     #[cfg(windows)]
@@ -354,7 +357,7 @@ impl Runtime {
             outputs: None, projectors: Vec::new(), proj_published: HashMap::new(), proj_opts: HashMap::new(), calib_surfaces: Vec::new(), venue_published: HashMap::new(), calib_ver: 0, opts_ver: 0,
             #[cfg(windows)] spouts: HashMap::new(),
             #[cfg(feature = "ndi")] ndis: HashMap::new(),
-            plates: HashMap::new(), v210: None, keyers: HashMap::new(), learns: HashMap::new(),
+            plates: HashMap::new(), v210: None, keyers: HashMap::new(), learns: HashMap::new(), key_masks: HashMap::new(),
             #[cfg(windows)] mp4s: HashMap::new(), #[cfg(windows)] prerolls: HashMap::new(), haps: HashMap::new(), hap_pics: HashMap::new(), launch_at: None, conv: None,
             #[cfg(windows)] cams: HashMap::new(), resolved: HashMap::new(), pending_cams: HashMap::new(), last_doc: None, redo: false, tracker: None,
             view: None, view_scene_ver: 0, view_published: HashMap::new(), view_colors_gen: 0, view_last_summary: String::new(), clock_diffs: 0, transport: Default::default(), draw_at: None, draw_stats: (0, 0, 0), draw_max_step: 0, comp_draw: (0, 0), vids: HashMap::new(), frame_agree: (0, 0), clock_ticks: 0, comp_sub: HashMap::new(), next_drawn: 0, handovers: 0, clip_bad: Default::default(), src_paths: HashMap::new(), judge: Default::default(), clock_rev: 0, lanes: Vec::new(), auto_fx: HashMap::new(), auto_diffs: 0, auto_ticks: 0, show: Default::default(), light_diffs: 0, light_ticks: 0, rig: None, light_fix: HashMap::new(), byte_diffs: 0, byte_ticks: 0, light_solved: HashMap::new(), light_beams: HashMap::new(), cropper: None, slice_keys: HashMap::new(), led_key: 0, led_raw: Vec::new(), led_pending: None, led_plan: None, hap_checked: HashMap::new(), led_raw_rev: u64::MAX, tick_at: None, tick_dt: 1.0 / 60.0, comp_keys: HashMap::new(),
@@ -512,6 +515,23 @@ impl Runtime {
         Some((self.cropper.as_ref().unwrap().crop(&self.gpu, &src, [vx as f64, vy as f64, vw as f64, vh as f64], vw, vh), gen))
     }
 
+    /// VP-K K4: `{"type":"keyMask","surface","w","h","data": base64 of w·h bytes}` — a person probability per texel (0–255),
+    /// from the app's segmenter, the plate's picture as it saw it. Kept as an R8 texture until the next one.
+    pub fn key_mask(&mut self, v: &Value) {
+        use base64::Engine as _;
+        let (Some(sid), Some(w), Some(h), Some(data)) = (v["surface"].as_str(), v["w"].as_u64(), v["h"].as_u64(), v["data"].as_str()) else { return };
+        let (w, h) = (w as u32, h as u32);
+        let Ok(px) = base64::engine::general_purpose::STANDARD.decode(data) else { return };
+        if w == 0 || h == 0 || w > 1024 || h > 1024 || px.len() != (w * h) as usize { return; }
+        let n = self.key_masks.get(sid).map_or(0, |m| m.2) + 1;
+        let t = self.gpu.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("key mask"), size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 }, mip_level_count: 1, sample_count: 1,
+            dimension: wgpu::TextureDimension::D2, format: wgpu::TextureFormat::R8Unorm, usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST, view_formats: &[],
+        });
+        self.gpu.queue.write_texture(t.as_image_copy(), &px, wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(w), rows_per_image: None }, wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 });
+        self.key_masks.insert(sid.to_string(), (t, std::time::Instant::now(), n));
+    }
+
     /// VP-K K3: learn the Key's screen from this plate frame (when learning) and render what is learned from the
     /// camera's pose — (screen, variance, a change key: the pose and the frames learned). None: no camera / screens /
     /// tracker, the meshes still loading, or nothing learned yet. Status line every second (learn.rs status).
@@ -575,11 +595,18 @@ impl Runtime {
         let (w, h) = (plate.width(), plate.height());
         // K3: the learned screen, seen from the camera's pose for this frame (and learned from this frame, when learning).
         let learned = self.learned_screen(sid, &spec.learn, &plate, pg);
-        let sig = format!("{pg}|{:?}|{:?}|{}", bg.as_ref().map(|b| b.1), spec, learned.as_ref().map_or(String::new(), |l| l.2.clone()));
+        // K4: the AI's person mask, while FRESH (a mask older than 0.4 s describes an actor who has moved — the key goes
+        // on without it rather than fill the wrong place). Its arrival count is in the change key.
+        let mask = self.key_masks.get(sid).filter(|m| spec.settings.assist && m.1.elapsed() < std::time::Duration::from_millis(400)).map(|m| (m.0.clone(), m.2));
+        crate::learn::set_assist(sid, spec.settings.assist, self.key_masks.get(sid).map(|m| (m.1.elapsed().as_secs_f64() * 1e3, m.2)));
+        let sig = format!("{pg}|{:?}|{:?}|{}|{:?}", bg.as_ref().map(|b| b.1), spec, learned.as_ref().map_or(String::new(), |l| l.2.clone()), mask.as_ref().map(|m| m.1));
         if self.keyers.get(sid).is_some_and(|(_, s)| *s == sig) && self.pictures.contains_key(sid) { return; }
         let (k, s) = self.keyers.entry(sid.to_string()).or_insert_with(|| (crate::keyer::Keyer::new(&self.gpu), String::new()));
         let lrn = learned.as_ref().map(|l| crate::keyer::Learned { screen: &l.0, var: &l.1 });
-        let tex = crate::prof::time("key", || k.key_learned(&self.gpu, &plate, bg.as_ref().map(|b| &b.0), lrn, &spec.settings));
+        // The margin: 6 mask texels — at the segmenter's 256 px across a 1920 picture, ~45 px of actor movement between
+        // the frame the net saw and this one (its lag at ~20 Hz). Inside that band of the outline the colour key decides.
+        let ast = mask.as_ref().map(|m| crate::keyer::Assist { mask: &m.0, margin: 6.0 });
+        let tex = crate::prof::time("key", || k.key_full(&self.gpu, &plate, bg.as_ref().map(|b| &b.0), lrn, ast, &spec.settings));
         *s = sig;
         self.pictures.insert(sid.to_string(), Picture::gpu_frame(w, h, tex, [0, 0, w, h]));
         self.gen += 1; self.gens.insert(sid.to_string(), self.gen << 2 | 2);
@@ -1046,7 +1073,8 @@ impl Runtime {
         self.ndis.retain(|k, _| matches!(doc.sources.get(k), Some(Source::Ndi(_))));
         // VP-K K1: an input whose surface is gone, or now asks for another input, is closed (its thread stops).
         self.plates.retain(|k, (p, _)| matches!(doc.sources.get(k), Some(Source::Plate(s)) if *s == p.spec));
-        self.keyers.retain(|k, _| matches!(doc.sources.get(k), Some(Source::Key(_))));
+        self.keyers.retain(|k, _| { let keep = matches!(doc.sources.get(k), Some(Source::Key(_))); if !keep { crate::learn::set_assist(k, false, None); } keep });
+        self.key_masks.retain(|k, _| matches!(doc.sources.get(k), Some(Source::Key(s)) if s.settings.assist));
         self.learns.retain(|k, _| { let keep = matches!(doc.sources.get(k), Some(Source::Key(s)) if !s.learn.camera.is_empty()); if !keep { crate::learn::forget(k); } keep });
         // E3k: THE DECODER THAT DECODED A NEXT CLIP AHEAD IS HANDED TO ITS TRACK. When the app crosses the cut its
         // document names that clip's file under the track (`layer:<id>`), and the `clip:<id>` key is gone; without

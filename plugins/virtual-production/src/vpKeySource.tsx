@@ -15,6 +15,7 @@ import type { SurfaceContent } from '@/types';
 import { Button, Field, Select, Segmented, Slider, Toggle } from '@/components/ui'; // host UI primitives (presentational)
 import { help as helpTip } from '@/services/helpBus';
 import * as vpStore from './vpStore';
+import { assistError, assistStats } from './vpAssist';
 
 export const VP_KEY = 'VP_KEY';
 type Key = NonNullable<SurfaceContent['key']>;
@@ -24,6 +25,7 @@ export const KEY_VIEWS: { value: NonNullable<Key['view']>; label: string; title:
   { value: 'plate', label: 'Plate', title: 'The camera picture as it arrives' },
   { value: 'screen', label: 'Screen', title: 'The screen colour the keyer compares each pixel with — dark or patchy areas of the screen show here' },
   { value: 'despill', label: 'Foreground', title: 'The kept foreground alone, unmixed and despilled, over black' },
+  { value: 'assist', label: 'AI', title: 'The AI assist’s person mask: white = sure of a person' },
 ];
 
 const W = 1280, H = 720;
@@ -60,6 +62,30 @@ export const release = (key: string): void => { cards.delete(key); };
 
 /** The engine reads the content itself (keyer.rs) — never the app's to draw. */
 export function nativeSource(_key: string, _content: SurfaceContent): NativeSource { return { kind: 'none' }; }
+
+/** K4 — the AI ASSIST: on / off, and how it is doing (masks arriving, how old the last one is, the segmenter's time). */
+function AssistSection({ k, set }: { k: Key; set: (p: Partial<Key>) => void }) {
+  const on = k.assist === true;
+  const err = assistError();
+  const st = assistStats();
+  const line = vpStore.assistLines().find((a) => a.masks > 0);
+  let text = 'Off. On: an AI finds the person and fixes what the colour cannot decide — green clothes, deep shadow, a stand in the screen.';
+  let cls = 'text-fg-3';
+  if (on && err) { text = err; cls = 'text-danger'; }
+  else if (on && !line) { text = 'Starting the AI…'; cls = 'text-fg-3'; }
+  else if (on && line) {
+    const fresh = line.ageMs !== null && line.ageMs < 400;
+    text = fresh ? `AI on · ${st.inferMs.toFixed(0)} ms a picture · last mask ${Math.round(line.ageMs ?? 0)} ms ago` : 'AI on, but its masks are late — the key goes on without them.';
+    cls = fresh ? 'text-ok' : 'text-warn';
+  }
+  return (
+    <div className="space-y-1 pt-1 border-t border-line-1">
+      <Toggle label="AI assist" checked={on} onChange={(v) => set({ assist: v ? true : undefined })}
+        title="A person mask from an AI segmenter: where it is sure of a person the matte cannot have holes, where it is sure of none it is cleared. The colour key keeps the edges and the hair." />
+      <div className={`text-micro ${cls}`} data-vp-assist-status>{text}</div>
+    </div>
+  );
+}
 
 /** K3 — LEARN THE SCREEN: which tracked camera the plate comes from, which models are the green screen, Learn / Clear, and
  *  what the engine has learned (frames, how much of the screen in view). */
@@ -142,6 +168,7 @@ export const VpKeyEditor = memo(function VpKeyEditor({ content, onChange }: { co
       <Slider label="Shrink" value={k.shrink ?? 0} min={-8} max={8} step={0.5} format={(v) => `${v > 0 ? '+' : ''}${v} px`} onChange={(v) => set({ shrink: v })} />
       <Slider label="Soften" value={k.soften ?? 0} min={0} max={16} step={0.5} format={(v) => `${v} px`} onChange={(v) => set({ soften: v })} />
       <Slider label="Spill" value={k.spill ?? 1} min={0} max={1} step={0.05} format={(v) => `${Math.round(v * 100)} %`} onChange={(v) => set({ spill: v })} />
+      <AssistSection k={k} set={set} />
       <LearnSection k={k} set={set} />
       <div className="text-micro text-fg-3">
         Keys the camera's green screen by the native engine. Look at <span className="text-fg-1">Matte</span> while you set Strength: no grey in the
