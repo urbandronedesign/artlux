@@ -49,7 +49,7 @@ has seen a real Mars:**
 - **SDI out** (VP5). The DeckLink INPUT (K1) is built but untested on a card: §5.1 step 0 is its first run;
 - framelock (no Sync card);
 - the **setup assistant** (UX5, which waits for Monday's facts);
-- the keyer's finishing (light wrap, shadow keep, a motion-aware filter) and post outputs.
+- the keyer's shoot integration (K7: Stage kind, tablet/OSC, plate + matte recording, SDI out) and a motion-aware filter.
 
 **The green-screen keyer — built 2026-12-05, tested only on downloaded stock clips** ([vp-keyer.md](vp-keyer.md)):
 
@@ -62,6 +62,7 @@ has seen a real Mars:**
 | **Refined edge**: a guided filter snaps the AI's edge to the picture; it draws the outline only off the screen's hue | K4-3 | `assist::tests::mask_quality` (two clips with a synthetic green shirt) |
 | Flicker measured (toggling pixels): the AI key 6–12× steadier than the colour key | K4-4 | same harness |
 | **Garbage matte**: the screen models through the tracked lens; off the screen = keyed / the plate / the world (a person the AI sees kept) | K5 | cargo `the_garbage_matte…`, `test:engine-vp-learn` §4 |
+| **Finishing**: light wrap; the actor's shadow kept over the world (needs a learned screen) | K6 | cargo `light_wrap_and_shadow…` |
 
 **Monday is the keyer's first real footage.** The thresholds most likely to need retuning are the hue gates (tuned on
 a *recoloured* shirt) — §6.1 says how to check them.
@@ -278,6 +279,7 @@ Recorded plate reads the originals directly).
 | B7 | **Flicker**: camera still, actor still, 10 s, AI on vs off, Matte view full screen | no pixels sparkling inside the body; the outline steady (owner's eye) |
 | B8 | A costume as close to the SCREEN's green as can be found (a green T-shirt; a green card held to the chest) | its outline is kept (the hue gate let the fill through) — if its edge is eaten, record the shirt and that frame: the 0.08–0.16 outline gate (keyer.rs MATTE bit 8) is the knob, and C2 measures it |
 | B9 | **Off the screen** = World (the Key's *The green screen* section; needs the camera's lens + the screen model right — §5 steps 2 and 7): frame wide so the studio shows around the screen, pan | the studio is replaced by the world and the outline follows the pan without sliding; raise **Screen edge** until no grey line shows at the border — record the value. Then an arm past the screen's edge with AI on: kept |
+| B10 | **Finishing** (needs B1's learned screen, a world behind): an actor standing on the green floor with a hard light making a shadow; **Shadow** 100 %, then **Light wrap** 30 % in front of a bright world | the shadow lies on the world where it lies on the floor, the same depth; a stand / cable makes none; the actor's outline takes the world's colour without a glow line (owner's eye) — record the values the owner likes |
 
 **C. On the recorded plates, afterwards (numbers for the plan).**
 

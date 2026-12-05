@@ -420,6 +420,18 @@ what happens **Off the screen**:
 view, raise it until no grey line remains along the screen's border. **Edge softness** blurs that border. The outline
 is only as exact as the camera's lens setting and the screen model's position — check both if it slides when you pan.
 
+### Finishing: light wrap and shadow
+
+Two settings make the actor sit *in* the world rather than on top of it. Both are off until you raise them; judge them in
+the composite (**Comp** view).
+
+- **Light wrap** — the world's light around the actor spills onto the actor's edge, as real light would: in front of a
+  bright sky the outline picks up the sky's colour. Start around 30 %; **Wrap reach** is how far in from the edge it goes.
+- **Shadow** — the actor's shadow on the green floor is kept, over the world, as deep as it is on the floor (100 %) or
+  lighter. It needs a **learned screen** (*Learn the screen* above): only the empty screen, measured, says what is a
+  shadow and what is just a darker part of the screen. Where nothing was learned, no shadow is drawn. Things standing on
+  the screen that are not green — a stand, a cable — are never taken for a shadow.
+
 ### AI assist
 
 Some things a colour key cannot decide: a **green or teal costume** (the key sees screen), a **dark jacket in deep
@@ -746,6 +758,16 @@ machine the Mars sends to (with ArtLux closed, since only one program can listen
   an arm past the screen's edge, in all modes) and `test:engine-vp-learn` §4 (a tracked camera panned past the screen's
   edge: off / keep keep it, world removes it, with and without anything learned). `verify:invariants` pins off by default,
   the footprint without learning and the person-only keep.
+- **Finishing (VP-K K6).** `Settings.wrap` / `wrap_radius` / `shadow` (`content.key.wrap`, `wrapRadius`, `shadow`;
+  all absent = off). SHADOW: the MATTE stores in the screen texture's α the luma ratio of the plate to the screen it
+  compared with, gated by the screen's chromaticity (smoothstep(0.06, 0.03) of the rg-chroma distance), snapped to 1
+  above 0.95, × the LEARNED coverage (the local estimate absorbs a broad shadow — measured: a 45 % shadow read as none),
+  and 1 off the garbage footprint; OUT multiplies the world by mix(1, ratio, shadow × (1 − smoothstep(0, 0.1, α))). LIGHT
+  WRAP: OUT averages the world over two rings of 8 taps (`wrap_r`, ½ `wrap_r`) weighted by each tap's transparency, and
+  adds wrap × that mean × (transparent share) × α to the premultiplied foreground. Cost at 1080p within the timing's
+  noise (0.71 vs 0.90 ms, RTX 5090). Proven by `cargo test` (`keyer::tests::light_wrap_and_shadow…`: a 45 % floor shadow
+  carried as 0.48, none on the plain screen, none from a grey stand, none without a learned screen; the actor's edge
+  reddened by a red world, his middle not). `verify:invariants` pins off by default and the learned-only shadow.
 - **AI assist (VP-K K4).** The keyer's MATTE takes an optional person mask (R8, any size): judged over a 3 × 3
   neighbourhood of `amargin` mask texels (6 — its lag), the minimum's smoothstep(0.80, 0.95) is the CORE (`max(a,
   core)`, and a core pixel the key read as screen keeps its plate colour — a green costume is not spill), the maximum's

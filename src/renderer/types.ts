@@ -331,6 +331,9 @@ export interface SurfaceContent {
     // never keyed (`keep`) or replaced by the world (`world`; a person the AI sees there is kept). Absent = off.
     // `garbageGrow` px the footprint is grown by (< 0 shrinks; absent 8), `garbageSoft` px of blur on it (absent 4).
     garbage?: 'keep' | 'world'; garbageGrow?: number; garbageSoft?: number;
+    // VP-K K6 — THE FINISHING: `wrap` 0..1 light wrap (the world's light on the actor's edge; absent 0), `wrapRadius` px
+    // (absent 12); `shadow` 0..1, the actor's shadow on the screen carried onto the world (absent 0; needs a learned screen).
+    wrap?: number; wrapRadius?: number; shadow?: number;
     /** A stable id the engine's learn status echoes (the content editor knows its content, not its surface). */
     uid?: string };
   // CAMERA — WHICH video input to open. Absent ⇒ the OS default device, which is what a camera surface

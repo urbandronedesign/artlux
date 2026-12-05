@@ -168,6 +168,22 @@ function GarbageSection({ k, set, ready }: { k: Key; set: (p: Partial<Key>) => v
   );
 }
 
+/** K6 — THE FINISHING: the world's light on the actor's edge (light wrap) and the actor's shadow carried onto the world. */
+function FinishSection({ k, set }: { k: Key; set: (p: Partial<Key>) => void }) {
+  const wrap = k.wrap ?? 0, shadow = k.shadow ?? 0;
+  const learned = vpStore.learnOf(k.uid)?.state === 'ok';
+  return (
+    <div className="space-y-1 pt-1 border-t border-line-1" data-vp-finish>
+      <div className="text-mini uppercase text-fg-2">Finishing</div>
+      <Slider label="Light wrap" value={wrap} min={0} max={1} step={0.05} format={(v) => `${Math.round(v * 100)} %`} onChange={(v) => set({ wrap: v || undefined })} />
+      {wrap > 0 && <Slider label="Wrap reach" value={k.wrapRadius ?? 12} min={1} max={64} step={1} format={(v) => `${v} px`} onChange={(v) => set({ wrapRadius: v })} />}
+      <Slider label="Shadow" value={shadow} min={0} max={1} step={0.05} format={(v) => `${Math.round(v * 100)} %`} onChange={(v) => set({ shadow: v || undefined })} />
+      {shadow > 0 && !learned && <div className="text-micro text-warn">The shadow needs a learned screen (above): only the empty screen, measured, says what is shadow.</div>}
+      <div className="text-micro text-fg-3">Light wrap lets the world’s light spill onto the actor’s edge. Shadow keeps the actor’s shadow on the floor, over the world.</div>
+    </div>
+  );
+}
+
 /** The content editor's fragment. Memo'd: the editor repaints per frame during playback. */
 export const VpKeyEditor = memo(function VpKeyEditor({ content, onChange }: { content: SurfaceContent; onChange: (p: Partial<SurfaceContent>) => void }) {
   useSyncExternalStore(vpStore.subscribe, vpStore.getRev);
@@ -205,6 +221,7 @@ export const VpKeyEditor = memo(function VpKeyEditor({ content, onChange }: { co
       <Slider label="Spill" value={k.spill ?? 1} min={0} max={1} step={0.05} format={(v) => `${Math.round(v * 100)} %`} onChange={(v) => set({ spill: v })} />
       <AssistSection k={k} set={set} />
       <LearnSection k={k} set={set} />
+      <FinishSection k={k} set={set} />
       <div className="text-micro text-fg-3">
         Keys the camera's green screen by the native engine. Look at <span className="text-fg-1">Matte</span> while you set Strength: no grey in the
         screen, no holes in the actor. <span className="text-fg-1">Screen</span> shows the screen colour it compares with — the dark areas there are where more light helps.

@@ -283,6 +283,20 @@ the outline is as exact as both); the plan table's K5 temporal / finishing items
 **Renamed:** the plan table's "K5 temporal + finishing" is now K6-scope; this K5 is the garbage matte the owner
 asked for (2026-12-05).
 
+## K6 (finishing) status (2026-12-05)
+
+**Built** — the finishing items of the plan's table row "K5 temporal + finishing": **light wrap** (the world's light on
+the actor's edge, two rings of 8 taps) and **shadow keep** (the actor's shadow on the screen carried onto the world —
+against the LEARNED screen only, gated by the screen's hue so a stand or a wall is never a shadow). Both off by default;
+editor section *Finishing*. Unit test `light_wrap_and_shadow_finish_the_composite`; 1080p cost within noise.
+**Found while building:** the shadow cannot be read against the local screen estimate — it learns a broad shadow as
+screen (a 45 % shadow measured as none). So *shadow keep needs Learn the screen*; the UI says so.
+**Not built, and why:** the temporal matte filter — measured and dropped in K4-4 (a steady matte trailed a green
+costume; the AI key already toggles 6–12× less than the colour key); chroma denoise — the DeckLink path already rebuilds
+4:2:2 chroma edge-aware, judge on Monday's 10-bit plates before adding a pass; edge colour correction beyond the unmix +
+light wrap — wait for a real plate that needs it. **Not yet:** the controls clicked in the running app; a real shadow
+on a real learned floor (Monday, runbook B10). **Naming:** the plan table's "K6 shoot integration + out" is now K7.
+
 ## 5. Phases
 
 | Phase | What | Gate (measured, not felt) |

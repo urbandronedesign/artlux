@@ -66,6 +66,15 @@ pub struct Settings {
     pub garbage_grow: f32,
     /// Pixels of blur on the footprint's edge.
     pub garbage_soft: f32,
+    /// K6 — LIGHT WRAP, 0..1: the world's light around the actor bleeds onto the actor's edge (as real light would), so
+    /// the actor sits IN the world instead of on it. 0 = off (the default).
+    pub wrap: f32,
+    /// Pixels the wrap reaches in from the edge.
+    pub wrap_radius: f32,
+    /// K6 — SHADOW, 0..1: the actor's shadow on the screen (a darker patch of the screen's OWN colour) carried onto the
+    /// world. 0 = removed with the screen (the default), 1 = as deep as on the floor. Needs a LEARNED screen (K3): only
+    /// the empty screen, measured, says what is shadow; where nothing was learned there is none.
+    pub shadow: f32,
 }
 
 /// K5 — outside the green screen (see `Settings::garbage`).
@@ -73,7 +82,7 @@ pub struct Settings {
 pub enum Garbage { Off, Keep, World }
 
 impl Default for Settings {
-    fn default() -> Self { Settings { view: View::Comp, strength: 0.5, local: true, screen: None, shrink: 0.0, soften: 0.0, spill: 1.0, assist: false, refine: true, refine_bits: 1 | 2 | 4 | 8, garbage: Garbage::Off, garbage_grow: 8.0, garbage_soft: 4.0 } }
+    fn default() -> Self { Settings { view: View::Comp, strength: 0.5, local: true, screen: None, shrink: 0.0, soften: 0.0, spill: 1.0, assist: false, refine: true, refine_bits: 1 | 2 | 4 | 8, garbage: Garbage::Off, garbage_grow: 8.0, garbage_soft: 4.0, wrap: 0.0, wrap_radius: 12.0, shadow: 0.0 } }
 }
 
 impl Settings {
@@ -94,6 +103,9 @@ impl Settings {
             garbage: match k["garbage"].as_str() { Some("keep") => Garbage::Keep, Some("world") => Garbage::World, _ => Garbage::Off },
             garbage_grow: f("garbageGrow", d.garbage_grow, -32.0, 32.0),
             garbage_soft: f("garbageSoft", d.garbage_soft, 0.0, 32.0),
+            wrap: f("wrap", d.wrap, 0.0, 1.0),
+            wrap_radius: f("wrapRadius", d.wrap_radius, 1.0, 64.0),
+            shadow: f("shadow", d.shadow, 0.0, 1.0),
         }
     }
 }
@@ -107,7 +119,7 @@ struct P {
     fixed: vec4<f32>,          // xyz = a picked screen colour, w = 1 when picked
     strength: f32, spill: f32, radius: f32, mode: u32,   // radius / mode: the morph pass's (0 min, 1 max, 2 blur; dir in bit 4)
     learned: u32, assist: u32, amargin: f32, refine: u32,   // K3: a learned screen is bound; K4: a person mask, its margin (mask texels), its edge refined (guided filter)
-    garbage: u32, g0: u32, g1: u32, g2: u32,                // K5: 0 off, 1 keep outside the screen, 2 the world outside (a person the AI sees kept)
+    garbage: u32, wrap: f32, wrap_r: f32, shadow: f32,      // K5: 0 off, 1 keep outside the screen, 2 the world outside (a person the AI sees kept); K6: light wrap (amount, px), shadow kept
 };
 // K3: n2 / l* / k* = the DRIFT match's sums — the live picture and the learned screen over pixels that are both screen.
 struct Stats { maxd: atomic<u32>, cnt: atomic<u32>, sr: atomic<u32>, sg: atomic<u32>, sb: atomic<u32>,
@@ -292,7 +304,20 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
         let v = textureLoad(lvar, vec2<u32>(id.xy), 0).rgb * gain * gain;
         sig = sqrt(max(v.g + 0.25 * (v.r + v.b), 0.0));
     }
-    textureStore(scr, vec2<u32>(id.xy), vec4<f32>(b, 1.0));
+    // K6 — THE SHADOW: how much darker than the screen behind it this pixel is — but only where it has the screen's OWN
+    // chromaticity (a shadow darkens the green, it does not change it: a grey stand, a wall, skin are not shadows), and
+    // a ratio within the noise of 1 (≥ 0.95) is no shadow at all. Kept in the screen texture's α for the OUT pass.
+    // Only against the LEARNED screen (× its coverage): the local estimate learns a broad shadow AS screen (measured:
+    // a 45 % shadow read as none), the learned one is the empty screen, measured before anyone stood there.
+    let cy = dot(c, vec3<f32>(0.2126, 0.7152, 0.0722));
+    let by = dot(b, vec3<f32>(0.2126, 0.7152, 0.0722));
+    var sh = 1.0;
+    if (by > 0.02) {
+        let ratio = clamp(cy / by, 0.0, 1.0);
+        let hd = length(c / max(c.r + c.g + c.b, 1e-3) - b / max(b.r + b.g + b.b, 1e-3));
+        sh = mix(1.0, mix(ratio, 1.0, smoothstep(0.85, 0.95, ratio)), smoothstep(0.06, 0.03, hd) * step(0.01, lin(b)) * cov);
+    }
+    textureStore(scr, vec2<u32>(id.xy), vec4<f32>(b, sh));
     let db = lin(b);
     // IBK colour difference: how much of THIS screen's green difference the pixel still has (linear: see `lin`).
     var raw = 1.0;
@@ -383,6 +408,7 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
         if (p.garbage == 2u) { oa = select(0.0, smoothstep(0.3, 0.7, person), p.assist == 1u); }
         f = mix(clamp(c, vec3<f32>(0.0), vec3<f32>(1.0)), f, g);
         a2 = mix(oa, a2, g);
+        textureStore(scr, vec2<u32>(id.xy), vec4<f32>(b, mix(1.0, sh, g)));   // no shadow off the screen
     }
     textureStore(dst, vec2<u32>(id.xy), vec4<f32>(f * a2, a2));
 }
@@ -487,8 +513,33 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
         case 4u: { c = k.rgb; }                                                 // the foreground (unmixed, despilled) over black
         case 5u: { c = vec3<f32>(textureSampleLevel(amask, smp, (vec2<f32>(id.xy) + 0.5) / vec2<f32>(f32(p.w), f32(p.h)), 0.0).r); }   // K4: the AI's person mask
         default: {                                                              // the composite
-            let b = textureSampleLevel(bg, smp, (vec2<f32>(id.xy) + 0.5) / vec2<f32>(f32(p.w), f32(p.h)), 0.0).rgb;
-            c = k.rgb + b * (1.0 - k.a);                                       // premultiplied foreground over the world
+            let res = vec2<f32>(f32(p.w), f32(p.h));
+            let uv = (vec2<f32>(id.xy) + 0.5) / res;
+            var b = textureSampleLevel(bg, smp, uv, 0.0).rgb;
+            // K6 — SHADOW: the world under a transparent pixel darkened by the screen's shadow there (never under the
+            // actor: a partly covered edge pixel's ratio is part actor, so it fades out by α 0.1).
+            if (p.shadow > 0.0) {
+                let sh = textureLoad(screen, vec2<u32>(id.xy), 0).a;
+                b = b * mix(1.0, sh, p.shadow * (1.0 - smoothstep(0.0, 0.1, k.a)));
+            }
+            var fg = k.rgb;
+            // K6 — LIGHT WRAP: the world's light from around the actor (two rings of taps, `wrap_r` px and half that)
+            // where the matte around is transparent, added to the actor's edge — weighted by how much of the
+            // neighbourhood is world (1 − mean α) and by the pixel's own α (the wrap is ON the actor).
+            if (p.wrap > 0.0 && k.a > 0.0) {
+                var wb = vec3<f32>(0.0); var wa = 0.0;
+                for (var i = 0; i < 16; i = i + 1) {
+                    let ang = f32(i) * 0.3926991 + select(0.0, 0.19635, i >= 8);
+                    let rr = select(p.wrap_r, 0.5 * p.wrap_r, i >= 8);
+                    let o = vec2<f32>(cos(ang), sin(ang)) * rr;
+                    let q = clamp(vec2<i32>(vec2<f32>(id.xy) + o), vec2<i32>(0), vec2<i32>(i32(p.w) - 1, i32(p.h) - 1));
+                    let ta = textureLoad(key, q, 0).a;
+                    wb = wb + textureSampleLevel(bg, smp, (vec2<f32>(q) + 0.5) / res, 0.0).rgb * (1.0 - ta);
+                    wa = wa + (1.0 - ta);
+                }
+                if (wa > 0.0) { fg = fg + p.wrap * (wb / wa) * (wa / 16.0) * k.a; }
+            }
+            c = fg + b * (1.0 - k.a);                                          // premultiplied foreground over the world
         }
     }
     textureStore(dst, vec2<u32>(id.xy), vec4<f32>(clamp(c, vec3<f32>(0.0), vec3<f32>(1.0)), 1.0));
@@ -581,6 +632,7 @@ impl Keyer {
         put(&mut b, 56, self.amargin.to_le_bytes());
         put(&mut b, 60, self.refine.to_le_bytes());
         put(&mut b, 64, self.garbage.to_le_bytes());
+        put(&mut b, 68, s.wrap.to_le_bytes()); put(&mut b, 72, s.wrap_radius.to_le_bytes()); put(&mut b, 76, s.shadow.to_le_bytes());
         gpu.queue.write_buffer(&self.uni, 0, &b);
     }
 
@@ -1096,6 +1148,59 @@ mod tests {
         assert!(px(edge.saturating_sub(10), 0.3) < 5, "10 px inside the screen: keyed");
     }
 
+    /// K6 — THE FINISHING (with a learned screen — the shadow needs one). A dark-suited actor (a block) on a green screen, the screen's floor half in his SHADOW (the
+    /// same green at 45 %), a grey stand on the screen, and a bright RED world behind. SHADOW 1: the world under the
+    /// shadow darkens to about 45 %, under the plain screen it is untouched — and the grey stand (keyed out by the AI's
+    /// "outside") casts NO shadow (it is not the screen's colour). LIGHT WRAP 1: the actor's edge turns red (the world's
+    /// light), his middle does not. Both 0 (the defaults): the composite is exactly the K2 one.
+    #[test]
+    fn light_wrap_and_shadow_finish_the_composite() {
+        let Some(gpu) = gpu() else { return };
+        let (w, h) = (320u32, 180u32);
+        let scr = [0.10f32, 0.62, 0.20];
+        let (ax0, ax1, ay0, ay1) = (130u32, 190u32, 30u32, 150u32);   // the actor
+        let shadow_px = |x: u32, y: u32| y >= 120 && x >= 190 && x < 280;   // the shadow on the floor, to his right
+        let stand_px = |x: u32, y: u32| (x as i32 - 60).abs() < 4 && y > 30;
+        let mut rgba = vec![0u8; (w * h * 4) as usize];
+        let mut mask = vec![0u8; (w * h * 4) as usize];
+        for y in 0..h { for x in 0..w {
+            let i = (y * w + x) as usize;
+            let actor = x >= ax0 && x < ax1 && y >= ay0 && y < ay1;
+            let c = if actor { [0.12f32, 0.11, 0.13] } else if stand_px(x, y) { [0.40, 0.40, 0.42] } else if shadow_px(x, y) { scr.map(|v| v * 0.45) } else { scr };
+            for k in 0..3 { rgba[i * 4 + k] = (c[k] * 255.0).round() as u8; }
+            rgba[i * 4 + 3] = 255;
+            let m = if actor { 255 } else { 0 }; mask[i * 4] = m; mask[i * 4 + 1] = m; mask[i * 4 + 2] = m; mask[i * 4 + 3] = 255;
+        } }
+        let red: Vec<u8> = (0..w * h).flat_map(|_| [230u8, 40, 30, 255]).collect();
+        let (plate, bgt, mtex) = (upload(&gpu, w, h, &rgba), upload(&gpu, w, h, &red), upload(&gpu, w, h, &mask));
+        let mut k = Keyer::new(&gpu);
+        // The LEARNED screen (K3): the empty screen, measured — everywhere the plain green, fully covered, a little noise.
+        let lscr: Vec<u8> = (0..w * h).flat_map(|_| [(scr[0] * 255.0) as u8, (scr[1] * 255.0) as u8, (scr[2] * 255.0) as u8, 255]).collect();
+        let lvar: Vec<u8> = (0..w * h).flat_map(|_| [0u8, 0, 0, 255]).collect();
+        let (lt, vt) = (upload(&gpu, w, h, &lscr), upload(&gpu, w, h, &lvar));
+        let mut comp = |wrap: f32, shadow: f32, learned: bool| -> Vec<u8> {
+            let s = Settings { wrap, shadow, assist: true, refine: false, ..Default::default() };
+            let o = k.key_full(&gpu, &plate, Some(&bgt), learned.then_some(Learned { screen: &lt, var: &vt }), Some(Assist { mask: &mtex, margin: 1.0 }), &s);
+            crate::read_texture_rgba(&gpu, &o, w, h)
+        };
+        let (base, shd, wrp, unlearned) = (comp(0.0, 0.0, true), comp(0.0, 1.0, true), comp(1.0, 0.0, true), comp(0.0, 1.0, false));
+        let px = |m: &[u8], x: u32, y: u32| { let i = ((y * w + x) * 4) as usize; [m[i], m[i + 1], m[i + 2]] };
+        let (in_shadow, plain, on_stand, beside_stand) = ((235, 160), (235, 60), (60, 90), (75, 90));
+        let (edge, middle) = ((ax0 + 1, 90), (160, 90));
+        eprintln!("shadow 1: world in the shadow {:?} (base {:?}), plain screen {:?}, where the stand was {:?} beside it {:?}",
+            px(&shd, in_shadow.0, in_shadow.1), px(&base, in_shadow.0, in_shadow.1), px(&shd, plain.0, plain.1), px(&shd, on_stand.0, on_stand.1), px(&shd, beside_stand.0, beside_stand.1));
+        eprintln!("wrap 1: the actor's edge {:?} (base {:?}), his middle {:?} (base {:?})", px(&wrp, edge.0, edge.1), px(&base, edge.0, edge.1), px(&wrp, middle.0, middle.1), px(&base, middle.0, middle.1));
+        let r = |m: &[u8], p: (u32, u32)| px(m, p.0, p.1)[0] as f32;
+        assert!(r(&base, in_shadow) > 220.0 && r(&base, plain) > 220.0, "without the shadow the world is untouched");
+        let ratio = r(&shd, in_shadow) / r(&base, in_shadow);
+        assert!((ratio - 0.45).abs() < 0.08, "the shadow's depth carried over: {ratio}");
+        assert!(r(&shd, plain) > 220.0, "the plain screen casts no shadow");
+        assert!(r(&shd, on_stand) > 215.0, "the grey stand (keyed out by the AI) casts no shadow: {:?}", px(&shd, on_stand.0, on_stand.1));
+        assert!(r(&unlearned, in_shadow) > 220.0, "nothing learned: no shadow (the estimate cannot tell one)");
+        assert!(r(&wrp, edge) > r(&base, edge) + 40.0, "the wrap reddens the actor's edge");
+        assert!((r(&wrp, middle) - r(&base, middle)).abs() < 3.0, "but not his middle");
+    }
+
     /// MANUAL: the K2 gate (≤ 1.5 ms at 1080p): `cargo test --release -p artlux-engine --lib keyer::tests::time_at_1080p
     /// -- --ignored --nocapture`. GPU time from timestamp queries would be tighter; this is the wall time of 100 keys
     /// submitted back to back and waited for once at the end (what a render tick pays), default settings + shrink + soften.
@@ -1114,6 +1219,14 @@ mod tests {
         for _ in 0..100 { last = Some(k.key(&gpu, &plate, None, &s)); }
         let _ = crate::read_texture_rgba(&gpu, last.as_ref().unwrap(), 1, 1);
         eprintln!("1080p: {:.2} ms per key ({})", t0.elapsed().as_secs_f64() * 1e3 / 100.0, gpu.info.name);
+        // K6: the finishing on — light wrap (16 taps of the world + the matte) and the shadow, over a 1080p world.
+        let bgt = upload(&gpu, w, h, &rgba);
+        let s6 = Settings { wrap: 0.5, shadow: 1.0, ..s.clone() };
+        let _ = crate::read_texture_rgba(&gpu, &k.key(&gpu, &plate, Some(&bgt), &s6), 1, 1);
+        let t0 = std::time::Instant::now();
+        for _ in 0..100 { last = Some(k.key(&gpu, &plate, Some(&bgt), &s6)); }
+        let _ = crate::read_texture_rgba(&gpu, last.as_ref().unwrap(), 1, 1);
+        eprintln!("1080p with light wrap + shadow: {:.2} ms per key", t0.elapsed().as_secs_f64() * 1e3 / 100.0);
     }
 
     #[test]

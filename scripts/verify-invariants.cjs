@@ -12886,7 +12886,11 @@ check(
     if (!/let db = lin\(b\);/.test(matte) || !/raw = 1\.0 - clamp\(lin\(c\) \/ db, 0\.0, 1\.0\)/.test(matte)) bad.push('the matte no longer pulls the LINEAR difference against the local screen colour');
     if (!/let ar = clamp\(raw, 0\.0, 1\.0\);/.test(matte) || !/c - \(1\.0 - ar\) \* b/.test(matte) || /c - \(1\.0 - a\) \* b/.test(matte)) bad.push('the edge is no longer unmixed with the RAW α');
     if (!/textureStore\(dst, vec2<u32>\(id\.xy\), vec4<f32>\(f \* a2, a2\)\)/.test(matte) || !/var a2 = a;/.test(matte)) bad.push('the key no longer stores the foreground premultiplied by the clipped α (K4: after the AI assist, a2)');
-    if (!/c = k\.rgb \+ b \* \(1\.0 - k\.a\);/.test(k)) bad.push('the composite is no longer premultiplied-over');
+    if (!/var fg = k\.rgb;/.test(k) || !/c = fg \+ b \* \(1\.0 - k\.a\);/.test(k)) bad.push('the composite is no longer premultiplied-over');
+    // K6: the finishing defaults OFF (a Key made before it composites exactly as it did), and the shadow is read only
+    // against the LEARNED screen — the local estimate learns a broad shadow as screen (measured: a 45 % shadow read as none).
+    if (!/wrap: 0\.0, wrap_radius: 12\.0, shadow: 0\.0/.test(k)) bad.push('the light wrap / shadow are no longer off by default');
+    if (!/smoothstep\(0\.06, 0\.03, hd\) \* step\(0\.01, lin\(b\)\) \* cov\)/.test(k)) bad.push('the shadow is no longer gated by the screen\'s hue and the LEARNED coverage');
     const src = read('plugins/virtual-production/src/vpKeySource.tsx');
     if (!/export function nativeSource\([^)]*\): NativeSource \{ return \{ kind: 'none' \}; \}/.test(src)) bad.push('the Key is no longer left to the engine (nativeSource must answer none)');
     if (!/c\["type"\] == "VP_KEY"/.test(read('engine/artlux-engine/src/runtime.rs'))) bad.push('the engine no longer reads a VP_KEY surface from its content');
