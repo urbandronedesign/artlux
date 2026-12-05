@@ -14,8 +14,8 @@ import { Button, Field, Select, Slider } from '@/components/ui'; // host UI prim
 import { useToast } from '@/components/ui/feedback';
 import { help as helpTip } from '@/services/helpBus';
 import * as vpStore from './vpStore';
-import { shootStage, switchWorld, setExposure, freeze, hideInner, recordTake, type ShootResult } from './vpShootActions';
-import { activeWorld, EXPOSURE_RANGE } from './vpStage';
+import { shootStage, switchWorld, setExposure, freeze, hideInner, recordTake, keyState, setKeyView, setKeyAssist, setOffScreen, type ShootResult } from './vpShootActions';
+import { activeWorld, EXPOSURE_RANGE, isGreen } from './vpStage';
 
 function useVp(): number { return useSyncExternalStore(vpStore.subscribe, vpStore.getRev); }
 const fmt = (v: number): string => `${v > 0 ? '+' : ''}${v.toFixed(1)} stops`;
@@ -73,8 +73,18 @@ export const VpShootPanel = memo(function VpShootPanel() {
   const frozen = !!cam && vpStore.isFrozen(cam);
   const hidden = !!cam && vpStore.isInnerHidden(cam);
   const active = st ? activeWorld(st) : undefined;
-  const outerHas = st?.outer.mode === 'stageEye';
+  const outerHas = st?.outer.mode === 'stageEye' && !isGreen(st);
   const run = vpStore.takeRunning(), prog = vpStore.takeProgress(), busy = vpStore.isTakeBusy();
+  const ks = keyState();   // K7: a green-screen Stage's key (undefined for a wall)
+  const green = !!st && isGreen(st);
+  const seg = (id: string, value: string, items: [string, string, string][], onPick: (v: string) => void): React.ReactElement => (
+    <div className="grid grid-cols-3 gap-2" data-vp-shoot-seg={id}>
+      {items.map(([v, label, title]) => (
+        <button key={v} type="button" aria-pressed={value === v} title={title} onClick={() => onPick(v)}
+          className={`min-h-12 rounded border px-2 text-sm font-medium ${value === v ? 'border-accent text-accent bg-surface-3' : 'border-line-2 text-fg-1 bg-surface-2'}`}>{label}</button>
+      ))}
+    </div>
+  );
 
   return (
     <div className="flex flex-col gap-3 p-2" data-vp-shoot-panel>
@@ -116,6 +126,17 @@ export const VpShootPanel = memo(function VpShootPanel() {
               )}
           </section>
 
+          {/* K7: THE KEY of a green-screen Stage — what the monitor shows, the AI, and what is off the screen. */}
+          {green && (ks ? (
+            <section className="space-y-2" data-vp-shoot-key>
+              <div className="text-mini uppercase text-fg-2">Key</div>
+              {seg('view', ks.view, [['comp', 'Composite', 'The key over the world (OSC /artlux/vp/key/view comp)'], ['matte', 'Matte', 'Judge the key: white = kept, black = the world'], ['plate', 'Plate', 'The camera’s picture as shot']], (v) => say(setKeyView(v)))}
+              <BigToggle id="ai" on={ks.assist} onLabel="AI assist on" offLabel="AI assist" title="The AI finds the person: no holes in a costume, no stands left on the screen (OSC /artlux/vp/key/ai)" onClick={() => say(setKeyAssist(!ks.assist))} />
+              <div className="text-micro text-fg-2">Off the screen</div>
+              {seg('off', ks.off, [['keyed', 'Keyed', 'Keyed like the rest'], ['plate', 'Plate', 'Never keyed: the picture as shot'], ['world', 'World', 'The virtual world (a person the AI sees kept)']], (v) => say(setOffScreen(v)))}
+            </section>
+          ) : <div className="text-micro text-warn">This green-screen Stage has no key yet — leave Shoot mode and open the Stage.</div>)}
+
           <section className="space-y-2" {...helpTip('vp.shoot.exposure')}>
             <div className="text-mini uppercase text-fg-2">Exposure</div>
             <Slider label="Inside the lens" value={st.inner.exposure ?? 0} min={-EXPOSURE_RANGE} max={EXPOSURE_RANGE} step={0.1} format={fmt}
@@ -139,9 +160,9 @@ export const VpShootPanel = memo(function VpShootPanel() {
             <BigToggle id="freeze" on={frozen} onLabel="Frozen" offLabel="Freeze" disabled={!cam}
               title={frozen ? 'The wall holds the pose taken when frozen. Click to follow the camera again.' : 'Hold the picture at the camera’s current pose — for a locked-off shot'}
               onClick={() => say(freeze(!frozen))} />
-            <BigToggle id="hide" on={hidden} onLabel="Inner hidden" offLabel="Hide inner" disabled={!cam || st.outer.mode === 'none'}
+            {!green && <BigToggle id="hide" on={hidden} onLabel="Inner hidden" offLabel="Hide inner" disabled={!cam || st.outer.mode === 'none'}
               title={st.outer.mode === 'none' ? 'Needs an outside view (the Stage’s Outside the lens)' : hidden ? 'The screens show the outside view only. Click to show the camera’s picture again.' : 'Show only the outside view on the screens — for lighting reference shots'}
-              onClick={() => say(hideInner(!hidden))} />
+              onClick={() => say(hideInner(!hidden))} />}
           </section>
         </>
       )}

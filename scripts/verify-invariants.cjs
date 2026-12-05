@@ -12513,9 +12513,14 @@ check(
     for (const m of comp.matchAll(/^import\s+(?!type\b)[^;]*from\s+'([^']+)'/gm)) bad.push(`vpStage.ts imports a value from ${m[1]} — the compiler must stay pure (type-only imports)`);
     if (/\b(?:host|window|document|React)\b\s*[.?]/.test(comp.replace(/\/\/.*$/gm, ''))) bad.push('vpStage.ts reaches a host / window / document / React');
     // Minted ids go into `managed` only; removals come only from `managed` ids.
-    for (const m of comp.matchAll(/removeSurfaces\.push\(([^)]*)\)/g)) if (!/managed\.(?:outerSurface|innerSurface)|\bid\b/.test(m[1])) bad.push(`vpStage.ts removes a surface that is not a managed id: ${m[1]}`);
-    if (/removeSurfaces\.push\(id\)/.test(comp) && !/for \(const id of \[stage\.managed\.innerSurface, stage\.managed\.outerSurface\]\)/.test(comp)) bad.push('vpStage.ts deleteStage removes ids that are not the Stage\'s managed surfaces');
+    for (const m of comp.matchAll(/removeSurfaces\.push\(([^)]*)\)/g)) if (!/managed\.(?:outerSurface|innerSurface|feedSurface|keySurface)|\bid\b/.test(m[1])) bad.push(`vpStage.ts removes a surface that is not a managed id: ${m[1]}`);
+    if (/removeSurfaces\.push\(id\)/.test(comp) && !/for \(const id of \[stage\.managed\.innerSurface, stage\.managed\.outerSurface, stage\.managed\.feedSurface, stage\.managed\.keySurface\]\)/.test(comp)) bad.push('vpStage.ts deleteStage removes ids that are not the Stage\'s managed surfaces');
     if (!/"test:vp-stage"/.test(raw('package.json'))) bad.push('package.json lost test:vp-stage');
+    // K7: a green-screen Stage never projects onto its screens, owns only the four routing fields of its Key, and Shoot
+    // mode's key controls write only a Stage's MANAGED key — through applyPlan like every Stage write.
+    if (!/if \(isGreen\(stage\)\) \{[\s\S]{0,400}?continue;\s*\}/.test(comp)) bad.push('vpStage.ts no longer skips projecting onto a green screen');
+    if (!/const KEY_OWNED = \['plate', 'background', 'camera', 'screenIds'\] as const;/.test(comp)) bad.push('vpStage.ts no longer owns ONLY plate / background / camera / screenIds on a green Stage\'s Key');
+    if (!/export function patchKey[\s\S]{0,300}?stages\(\)\.some\(\(st\) => st\.managed\.keySurface === surfaceId\)[\s\S]{0,600}?applyPlan\(/.test(store)) bad.push('vpStore.patchKey no longer writes only a Stage-managed key, through applyPlan');
     return bad.length ? bad.join('; ') : null;
   },
 );

@@ -20,7 +20,11 @@
 //      meanwhile; then the take is in the project's list, its .vptake.jsonl and .csv are in <project>/assets/takes/,
 //      every 50 Hz packet is in the file with no gap, the OpenTrackIO file beside them says the same pan in its own sign,
 //      and the CSV's pan is the pan the tracker sent (the orientation
-//      convention end to end). The timecode half is test:ltc's (the engine with a real LTC signal).
+//      convention end to end). The timecode half is test:ltc's (the engine with a real LTC signal);
+//   9. VP-K K7 — A GREEN-SCREEN STAGE: the Stage switched to Kind = green screen makes a Camera feed and a Key (the feed
+//      over the camera view, the Stage's camera + screens); in Shoot mode the panel has the Key group; OSC
+//      /artlux/vp/key/view matte · /ai 1 · /offscreen world and the tablet's Key group (AI off) write the Key's
+//      settings; a take recorded now carries the key's settings in its header and in the project.
 //
 //   node scripts/test-vp-shoot-e2e.cjs
 // Scratch profile; kills only the app it started. Needs `npx electron-vite build` and the engine built.
@@ -354,6 +358,46 @@ function project() {
       for (let i = 0; i < 30 && !back; i++) { back = fs.existsSync(absO) && fs.existsSync(absC); if (!back) await sleep(100); }
       const n = back ? fs.readFileSync(absO, 'utf8').trim().split('\n').length : 0;
       check(back && n === tk.samples, 'Write again: the CSV and OpenTrackIO files are made again from the take file', `${n} samples`);
+    }
+    console.log('9. a green-screen Stage (K7)');
+    {
+      const st0 = await page.evaluate(() => window.__vpStages.doc().vp.stages[0]);
+      await page.evaluate((s) => window.__vpStages.saveStage({ ...s, kind: 'greenscreen' }), st0);
+      let g = null;
+      for (let i = 0; i < 40; i++) {
+        g = await page.evaluate(() => { const d = window.__vpStages.doc(); const s = d.vp.stages[0]; const by = (id) => d.surfaces.find((x) => x.id === id);
+          return { s, feed: by(s.managed.feedSurface), key: by(s.managed.keySurface), outer: s.managed.outerSurface || null, eye: s.managed.eye || null }; });
+        if (g.feed && g.key) break;
+        await sleep(150);
+      }
+      const k = g && g.key && g.key.content.key;
+      check(!!g && g.s.kind === 'greenscreen' && g.feed?.content.type === 'VP_SDI' && g.key?.content.type === 'VP_KEY' && k.plate === g.feed.id && k.background === g.s.managed.innerSurface && k.camera === g.s.camera,
+        'Kind = green screen: a Camera feed and a Key are made (the feed over the camera view, the Stage camera)', JSON.stringify(k));
+      check(!!g && !g.outer && !g.eye, 'and the stage eye + outside view are gone');
+      await fire('/artlux/vp/shoot', 'i', 1);
+      let keyUi = false;
+      for (let i = 0; i < 20 && !keyUi; i++) { keyUi = await page.evaluate(() => !!document.querySelector('[data-vp-shoot-key]')); if (!keyUi) await sleep(150); }
+      check(keyUi && !(await page.evaluate(() => !!document.querySelector('[data-vp-shoot="hide"]'))), 'Shoot mode shows the Key group (and no Hide inner)');
+      const keyNow = () => page.evaluate((id) => window.__vpStages.doc().surfaces.find((x) => x.id === id)?.content.key || {}, g.key.id);
+      await fire('/artlux/vp/key/view', 's', 'matte'); await fire('/artlux/vp/key/ai', 'i', 1); await fire('/artlux/vp/key/offscreen', 's', 'world');
+      let kk = {};
+      for (let i = 0; i < 20; i++) { kk = await keyNow(); if (kk.view === 'matte' && kk.assist === true && kk.garbage === 'world') break; await sleep(100); }
+      check(kk.view === 'matte' && kk.assist === true && kk.garbage === 'world' && kk.plate === g.feed.id, 'OSC key/view matte, key/ai 1, key/offscreen world: written on the Key (its plate kept)', JSON.stringify({ view: kk.view, assist: kk.assist, garbage: kk.garbage }));
+      let kg = null;
+      for (let i = 0; i < 20 && !kg; i++) { const t = vpTab(); kg = t && t.groups.find((x) => x.title === 'Key'); if (!kg) await sleep(150); }
+      check(!!kg && kg.controls.find((c) => c.id === 'keyai')?.on === true, 'the tablet has the Key group, AI on', kg ? JSON.stringify(kg.controls.map((c) => c.id)) : 'none');
+      const off = await post({ kind: 'ext', section: 'vp', control: 'keyai', value: false });
+      for (let i = 0; i < 20; i++) { kk = await keyNow(); if (kk.assist !== true) break; await sleep(100); }
+      check(off.status === 200 && kk.assist !== true, 'AI off from the tablet', `${off.status}`);
+      await fire('/artlux/vp/record', 'i', 1);
+      await sleep(1200);
+      await fire('/artlux/vp/record', 'i', 0);
+      let t2 = null;
+      for (let i = 0; i < 40 && !t2; i++) { t2 = (await page.evaluate(() => window.__vpStages.doc().vp.takes || [])).find((t) => t.name !== 'Stage A T1'); if (!t2) await sleep(150); }
+      const head = t2 && fs.existsSync(path.join(WORK, t2.file)) ? JSON.parse(fs.readFileSync(path.join(WORK, t2.file), 'utf8').split('\n')[0]) : null;
+      check(!!t2 && t2.key?.view === 'matte' && t2.key?.garbage === 'world' && !('screens' in (t2.key || {})) && head?.meta?.key?.garbage === 'world',
+        'a take now carries the key’s settings (in the project and the file header; no meshes)', JSON.stringify({ take: t2, head: head && head.meta && head.meta.key }));
+      await page.keyboard.press('Escape');
     }
     pose = { pan: 0, tilt: 0 };
     sse.destroy();

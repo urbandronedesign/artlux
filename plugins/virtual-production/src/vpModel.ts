@@ -29,6 +29,8 @@ export function normalizeVp(v: unknown): VpProjectData {
       cams: Array.isArray(t.cams) ? t.cams.filter((c): c is string => typeof c === 'string') : [],
       started: num(t.started, 0), secs: num(t.secs, 0), samples: num(t.samples, 0),
       tcIn: typeof t.tcIn === 'string' ? t.tcIn : null, tcOut: typeof t.tcOut === 'string' ? t.tcOut : null,
+      // K7: a green-screen take's key settings at the start (a plain object; absent on other takes).
+      ...(t.key && typeof t.key === 'object' && !Array.isArray(t.key) ? { key: t.key } : {}),
     })) } : {}),
   };
 }

@@ -297,6 +297,21 @@ costume; the AI key already toggles 6–12× less than the colour key); chroma d
 light wrap — wait for a real plate that needs it. **Not yet:** the controls clicked in the running app; a real shadow
 on a real learned floor (Monday, runbook B10). **Naming:** the plan table's "K6 shoot integration + out" is now K7.
 
+## K7-1 (shoot integration) status (2026-12-05)
+
+**Built** — the first slice of the plan table's "shoot integration + out" (renamed K7): a Stage's **Kind** — LED /
+projection wall (as before) or **Green screen**: its screens are the physical green (never projected), and the Stage
+makes and keeps a **Camera feed** (DeckLink) and a **Key** of it over the world from the tracked camera, with the Stage's
+camera + screens for Learn / Off the screen; it owns only those routing fields — the operator's key settings never drift.
+**Shoot mode** gets a **Key** group (Composite / Matte / Plate, AI assist, Off the screen) — the same actions on the
+tablet's VP tab and over OSC `/artlux/vp/key/{view,ai,offscreen}`; a take records the key's settings (header +
+project). Tests: `test:vp-stage` §9 (17 checks), `test-vp-shoot-e2e` §9 in the real app (Stage switched to green →
+feed + key made, Shoot panel's Key group, OSC + tablet writes, the take's key). Found on the way: a key edited over OSC
+did not refresh the Shoot panel / tablet (a surface change re-rendered them only for world / drift changes) — fixed
+(`readKeys`); and the take normalizer dropped the new field — fixed.
+**Next (K7-2, K7-3):** recording the plate + matte with a take (for post); SDI program out / key & fill (VP5's output
+half — needs the DeckLink output on the card, Monday's hardware); closed-loop screen lighting stays optional.
+
 ## 5. Phases
 
 | Phase | What | Gate (measured, not felt) |

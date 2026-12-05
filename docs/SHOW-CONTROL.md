@@ -45,7 +45,8 @@ client is watching" rule — the sampler stays free when nobody is looking.
    only the tablet buttons are gone.)
    **Virtual production tab** (only in a project with a VP Stage): the director of photography drives the
    take from here — the Stage's state in words, the **world presets**, **exposure** inside and outside the
-   lens, **Freeze**, **Hide inner** and **Record take**. They are the same controls as the operator's Shoot mode
+   lens, **Freeze**, **Hide inner** and **Record take** — and, on a green-screen Stage, the **Key** (Composite /
+   Matte / Plate, AI assist, Off the screen). They are the same controls as the operator's Shoot mode
    ([VIRTUAL-PRODUCTION.md](VIRTUAL-PRODUCTION.md#shoot-mode)) and act at once on both screens. A control
    that cannot be used says why underneath; a press the app refuses comes back as a red notice with the
    reason. The operator's **Lock** freezes this tab like every other.

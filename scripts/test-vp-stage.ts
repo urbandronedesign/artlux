@@ -158,5 +158,55 @@ console.log('8. UX6: world presets and exposure');
   check(mf().vpWorld === undefined && mf().visible === true, 'dropping the presets releases the parked world: unmarked and shown again');
 }
 
+console.log('9. K7: a green-screen Stage');
+{
+  // A wall Stage switched to a green screen: the screens are released (never projected), the eye + outside view go,
+  // a Camera feed and a Key are made — the feed keyed over the inner surface, the Stage's camera and screens.
+  let st9: VpStage = { ...newStage(base.vp, 'stG', 'Green'), screens: ['wallL'], world: { models: ['forest'], look: 'simple' } };
+  let d9 = apply(base, editStage(null, st9, base, newId));
+  st9 = stageOf(d9, 'stG');
+  check(d9.models.find((m) => m.id === 'wallL')?.uvProjFrom === 'vp:cam1' && !!st9.managed.eye, 'as a wall first: wallL projected, an eye made');
+  const g = { ...st9, kind: 'greenscreen' as const };
+  d9 = apply(d9, editStage(st9, g, d9, newId));
+  const sg = stageOf(d9, 'stG');
+  const wl9 = d9.models.find((m) => m.id === 'wallL')!;
+  check(!wl9.uvProjFrom && !wl9.surfaceId && !wl9.uvMode, 'green: wallL is no longer projected onto (it is the physical green)', JSON.stringify({ f: wl9.uvProjFrom, s: wl9.surfaceId, m: wl9.uvMode }));
+  check(!sg.managed.eye && !sg.managed.outerSurface && !d9.vp.cameras.some((c) => c.id === st9.managed.eye) && !d9.surfaces.some((x) => x.id === st9.managed.outerSurface), 'green: the eye and the outside view are removed');
+  const feed = d9.surfaces.find((x) => x.id === sg.managed.feedSurface), key = d9.surfaces.find((x) => x.id === sg.managed.keySurface);
+  const k = key?.content.key as { plate?: string; background?: string; camera?: string; screenIds?: string[]; uid?: string } | undefined;
+  check(feed?.content.type === 'VP_SDI', 'green: a Camera feed surface is made', JSON.stringify(feed?.content));
+  check(key?.content.type === 'VP_KEY' && k?.plate === feed?.id && k?.background === sg.managed.innerSurface && k?.camera === 'cam1' && JSON.stringify(k?.screenIds) === '["wallL"]' && !!k?.uid,
+    'green: the Key keys the feed over the camera view, with the Stage camera + screens', JSON.stringify(k));
+  check(writes(compileStage(sg, d9, { apply: 'all', newId })) === 0, 'green: compiling the compiled document plans nothing (idempotent)');
+  // The operator's own key settings are never touched; a re-pointed plate is drift, reverted only by Re-apply.
+  const tuned: StageDoc = { ...d9, surfaces: d9.surfaces.map((x) => (x.id === key!.id ? { ...x, content: { ...x.content, key: { ...k, strength: 0.8, assist: true, wrap: 0.3 } } } : x)) };
+  check(writes(compileStage(sg, tuned, { apply: 'all', newId })) === 0, 'green: the operator’s strength / AI / wrap are theirs — no drift');
+  const repointed: StageDoc = { ...tuned, surfaces: tuned.surfaces.map((x) => (x.id === key!.id ? { ...x, content: { ...x.content, key: { ...(x.content.key as object), plate: 's-show' } } } : x)) };
+  check(ensureStages(repointed, newId) === null && driftOf(compileStage(sg, repointed, { apply: 'all', newId })).length === 1, 'green: a re-pointed plate is reported, not reverted by the plugin');
+  const re = apply(repointed, compileStage(sg, repointed, { apply: 'all', newId }));
+  const rk = re.surfaces.find((x) => x.id === key!.id)?.content.key as Record<string, unknown>;
+  check(rk.plate === feed?.id && rk.strength === 0.8 && rk.assist === true, 'green: Re-apply puts the plate back and keeps the operator’s settings', JSON.stringify(rk));
+  // A screen added to the Stage reaches the Key.
+  const more = { ...sg, screens: ['wallL', 'wallR'] };
+  const dm = apply(re, editStage(sg, more, re, newId));
+  check(JSON.stringify((dm.surfaces.find((x) => x.id === key!.id)?.content.key as { screenIds?: string[] }).screenIds) === '["wallL","wallR"]', 'green: a screen added to the Stage reaches the Key');
+  // A missing key (a scene recall dropped it) is recreated by the plugin's own pass.
+  const dropped: StageDoc = { ...dm, surfaces: dm.surfaces.filter((x) => x.id !== key!.id) };
+  const ens9 = ensureStages(dropped, newId);
+  check(!!ens9 && ens9.upsertSurfaces.some((x) => x.id === key!.id), 'green: a missing Key is recreated');
+  // Back to a wall: feed and key go, the screens are projected again, an eye is made.
+  const sm = stageOf(dm, 'stG');
+  const dw = apply(dm, editStage(sm, { ...sm, kind: undefined }, dm, newId));
+  const sw9 = stageOf(dw, 'stG');
+  check(!dw.surfaces.some((x) => x.id === sm.managed.feedSurface || x.id === sm.managed.keySurface) && !sw9.managed.feedSurface && !sw9.managed.keySurface, 'back to a wall: the feed and the key are removed');
+  check(dw.models.find((m) => m.id === 'wallL')?.uvProjFrom === 'vp:cam1' && !!sw9.managed.eye, 'back to a wall: the screens are projected again, an eye made');
+  // Deleting a green Stage with its pieces removes feed + key too; Keep keeps a green Stage's screens.
+  const del = apply(dm, deleteStage(sm, dm, true));
+  check(!del.surfaces.some((x) => x.id === sm.managed.feedSurface || x.id === sm.managed.keySurface || x.id === sm.managed.innerSurface), 'deleting it removes feed, key and camera view');
+  check(managedCount(sm, dm) === 3, 'it counts 3 things it made (camera view, feed, key)', String(managedCount(sm, dm)));
+  check(JSON.stringify(adoptStage(sm, dm).screens) === '["wallL","wallR"]', 'Keep keeps a green Stage’s (unprojected) screens');
+  check(JSON.stringify(clone({ s: dm.surfaces.find((x) => x.id === 's-show'), m: dm.models.find((m) => m.id === 'bystander'), c: dm.vp.cameras.find((c) => c.id === 'other') })) === JSON.stringify(untouched), 'and nothing else was touched');
+}
+
 console.log(fails ? `\n${fails} FAILED` : '\nall ok');
 process.exit(fails ? 1 : 0);

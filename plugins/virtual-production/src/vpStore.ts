@@ -223,7 +223,7 @@ export const isShoot = (): boolean => shoot;
 // `take`: samples, secs). Live state, never saved — the finished take is (VpProjectData.takes, by vpShootActions).
 // A take the engine stopped holding while we think it records (the engine restarted mid-take) is said, not hidden:
 // `takeLost` names it on the status chip until the next take starts. Whatever was written before that stays on disk.
-export interface VpTakeRun { name: string; file: string; started: number; stage: string | null; cams: string[] }
+export interface VpTakeRun { name: string; file: string; started: number; stage: string | null; cams: string[]; key?: Record<string, unknown> }
 let takeRun: VpTakeRun | null = null;
 let takeBusy = false;
 let takeLive: { samples: number; secs: number } | null = null;
@@ -570,6 +570,25 @@ function applyPlan(plan: StagePlan): void {
 
 /** The Stages, as stored. */
 export const stages = (): readonly VpStage[] => doc().stages ?? [];
+
+/** VP-K K7: merge `patch` into a green-screen Stage's KEY (`content.key` — Shoot mode's key controls), through the
+ *  Stage applier like every surface a Stage writes: only a surface some Stage MANAGES as its key, never another. False
+ *  when it is not one, or the host cannot write surfaces. A key set to undefined is removed (absent = the default). */
+export function patchKey(surfaceId: string, patch: Record<string, unknown>): boolean {
+  if (!stages().some((st) => st.managed.keySurface === surfaceId)) return false;
+  const s = (host?.surfaces.list() ?? []).find((x) => (x as { id: string }).id === surfaceId) as (StageSurface & { content: { key?: Record<string, unknown> } }) | undefined;
+  if (!s || s.content?.type !== 'VP_KEY' || !canApplyStages()) return false;
+  const key: Record<string, unknown> = { ...(s.content.key ?? {}) };
+  for (const [k, v] of Object.entries(patch)) { if (v === undefined) delete key[k]; else key[k] = v; }
+  applyPlan({ vp: null, upsertSurfaces: [{ ...s, content: { ...s.content, key } }], removeSurfaces: [], models: {}, issues: [] });
+  return true;
+}
+/** The content.key of a surface (a VP_KEY), or undefined. */
+export function keyOf(surfaceId: string | undefined): Record<string, unknown> | undefined {
+  if (!surfaceId) return undefined;
+  const s = (host?.surfaces.list() ?? []).find((x) => (x as { id: string }).id === surfaceId) as { content?: { type?: string; key?: Record<string, unknown> } } | undefined;
+  return s?.content?.type === 'VP_KEY' ? (s.content.key ?? {}) : undefined;
+}
 /** Edit a Stage (or add one: `prev` absent from the document). Compiles and applies everything it implies. */
 export function saveStage(next: VpStage): void {
   const d = stageDoc();
@@ -609,6 +628,16 @@ function readDrift(): boolean {
   const sig = JSON.stringify([...stageDrift]);
   if (sig === driftSig) return false;
   driftSig = sig;
+  return true;
+}
+
+// K7: the Stages' KEYS as Shoot mode and the tablet show them — a key edited anywhere (the Key editor, OSC, the tablet)
+// is a SURFACE change, which re-renders the VP panels only when this signature moves (not on every surface edit).
+let keySig = '';
+function readKeys(): boolean {
+  const sig = JSON.stringify((doc().stages ?? []).filter((s) => s.managed.keySurface).map((s) => { const k = keyOf(s.managed.keySurface) ?? {}; return [k.view, k.assist, k.garbage]; }));
+  if (sig === keySig) return false;
+  keySig = sig;
   return true;
 }
 
@@ -673,8 +702,10 @@ export function start(h: RendererHostServices, i: PluginIpc): void {
     // K3 (test-vp-learn-e2e): a Key's learn status, and a surface edit through the host (as the content editor makes one).
     learn: (uid: string) => learnOf(uid), upsertSurface: (s: unknown) => h.surfaces.upsert?.(s as never),
     // K4 (test-vp-assist-e2e): the engine's assist lines.
-    assist: () => assistLines() };
-  unsubs.push(h.surfaces.subscribe(() => { const w = readWorld(), r = readDrift(); scheduleEnsure(); if (w || r) bump(true); }));
+    assist: () => assistLines(),
+    // K7 (test-vp-shoot-e2e): a Stage edit, as the inspector makes one.
+    saveStage: (s: VpStage) => saveStage(s) };
+  unsubs.push(h.surfaces.subscribe(() => { const w = readWorld(), r = readDrift(), k = readKeys(); scheduleEnsure(); if (w || r || k) bump(true); }));
   unsubs.push(i.on('vp:pose', (msg) => ingestPose(msg)));
   void pollStatus();
   const t = setInterval(() => { void pollStatus(); bump(); }, 2000);   // also re-reads staleness for the dots
@@ -685,4 +716,4 @@ export function start(h: RendererHostServices, i: PluginIpc): void {
   const ev = setInterval(evaluate, 250);
   unsubs.push(() => clearInterval(ev));
 }
-export function stop(): void { pushEngine = null; shoot = false; takeRun = null; takeLive = null; takeLost = null; takeBusy = false; frozen.clear(); hiddenInner.clear(); if (ensureTimer) { clearTimeout(ensureTimer); ensureTimer = null; } stageDrift.clear(); driftSig = ''; selectedStage = null; unsubs.forEach((u) => u()); unsubs = []; history.clear(); ghostRings.clear(); camTrack.clear(); status = { idle: true, level: 'off', text: '', detail: '' }; ltcLive = null; ltcDevs = null; platesLive = []; plateDevs = null; learnLive = []; assistLive = []; lastLtcSent = ''; host = null; ipc = null; followMap.clear(); followSig = ''; viewerMap.clear(); worldList = []; worldSig = ''; }
+export function stop(): void { pushEngine = null; shoot = false; takeRun = null; takeLive = null; takeLost = null; takeBusy = false; frozen.clear(); hiddenInner.clear(); if (ensureTimer) { clearTimeout(ensureTimer); ensureTimer = null; } stageDrift.clear(); driftSig = ''; keySig = ''; selectedStage = null; unsubs.forEach((u) => u()); unsubs = []; history.clear(); ghostRings.clear(); camTrack.clear(); status = { idle: true, level: 'off', text: '', detail: '' }; ltcLive = null; ltcDevs = null; platesLive = []; plateDevs = null; learnLive = []; assistLive = []; lastLtcSent = ''; host = null; ipc = null; followMap.clear(); followSig = ''; viewerMap.clear(); worldList = []; worldSig = ''; }

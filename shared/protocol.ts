@@ -1680,6 +1680,9 @@ export interface VpTake {
   samples: number;
   tcIn?: string | null;
   tcOut?: string | null;
+  /** VP-K K7: a green-screen Stage's KEY at the start of the take (its settings — view, strength, AI assist, off the
+   *  screen, finishing; not the meshes) — what the composite was, written beside the tracking. */
+  key?: Record<string, unknown>;
 }
 
 export interface VpProjectData {
@@ -1707,6 +1710,10 @@ export interface VpProjectData {
 export interface VpStage {
   id: string;
   name: string;
+  /** VP-K K7 — WHAT KIND of stage: `wall` (absent — LED / projection: the screens SHOW the world, projected from the
+   *  camera) or `greenscreen` (the screens are the physical GREEN: never projected; the Stage makes a Camera feed and a
+   *  Key — the feed keyed over the world from the camera, the screens as its green screen). */
+  kind?: 'wall' | 'greenscreen';
   /** The tracked camera (TrackedCamera id) whose view the screens show — the inner frustum. '' = not chosen yet. */
   camera: string;
   /** The PHYSICAL screens (scene3D model ids — venue meshes): each is projected from the camera. */
@@ -1725,7 +1732,7 @@ export interface VpStage {
   outer: { mode: 'stageEye' | 'surface' | 'none'; surfaceId?: string; exposure?: number };
   /** What the Stage CREATED, so it can recreate a missing piece and offer to remove them with it. Nothing else is ever
    *  created or deleted by a Stage. `eye` is the fixed camera it made for `outer.mode: 'stageEye'`. */
-  managed: { innerSurface?: string; outerSurface?: string; eye?: string };
+  managed: { innerSurface?: string; outerSurface?: string; eye?: string; feedSurface?: string; keySurface?: string };
 }
 
 // Full project file (kept loose here so shared/ stays decoupled from renderer types).

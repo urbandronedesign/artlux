@@ -27,6 +27,14 @@ import type { VpProjectData, VpStage, TrackedCamera, SceneModel } from '../../..
 const VP_PREFIX = 'vp:';
 const fromOf = (cameraId: string): string => VP_PREFIX + cameraId;
 export const VP_CAMERA_TYPE = 'VP_CAMERA';
+/** VP-K K7: a green-screen Stage's managed pieces — the camera's picture and its key (the plugin's own content types). */
+export const VP_SDI_TYPE = 'VP_SDI';
+export const VP_KEY_TYPE = 'VP_KEY';
+/** A green-screen Stage? (absent kind = a wall: every Stage made before K7.) */
+export const isGreen = (s: VpStage): boolean => s.kind === 'greenscreen';
+/** The key fields a green-screen Stage OWNS on its Key (everything else there — strength, AI, finishing… — is the
+ *  operator's, never compared or written). */
+const KEY_OWNED = ['plate', 'background', 'camera', 'screenIds'] as const;
 
 /** The surface fields the compiler reads and writes (a structural subset of the renderer's Surface). */
 export interface StageSurface {
@@ -118,6 +126,7 @@ export function normalizeStage(s: Partial<VpStage>, i: number): VpStage {
   return {
     id: String(s.id ?? `stage-${i + 1}`),
     name: String(s.name ?? `Stage ${i + 1}`),
+    ...(s.kind === 'greenscreen' ? { kind: 'greenscreen' as const } : {}),
     camera: typeof s.camera === 'string' ? s.camera : '',
     screens: ids(s.screens),
     world: { models: ids(s.world?.models), look: s.world?.look === 'full' ? 'full' : 'simple' },
@@ -129,6 +138,8 @@ export function normalizeStage(s: Partial<VpStage>, i: number): VpStage {
       ...(str(s.managed?.innerSurface) ? { innerSurface: str(s.managed?.innerSurface) } : {}),
       ...(str(s.managed?.outerSurface) ? { outerSurface: str(s.managed?.outerSurface) } : {}),
       ...(str(s.managed?.eye) ? { eye: str(s.managed?.eye) } : {}),
+      ...(str(s.managed?.feedSurface) ? { feedSurface: str(s.managed?.feedSurface) } : {}),
+      ...(str(s.managed?.keySurface) ? { keySurface: str(s.managed?.keySurface) } : {}),
     },
   };
 }
@@ -138,7 +149,7 @@ export const isEye = (vp: VpProjectData, cameraId: string): boolean => (vp.stage
 
 /** Which Stage made this surface or camera, if any — the "Managed by Stage A" badge. */
 export function managedBy(vp: VpProjectData | undefined, id: string): VpStage | undefined {
-  return (vp?.stages ?? []).find((s) => s.managed.innerSurface === id || s.managed.outerSurface === id || s.managed.eye === id);
+  return (vp?.stages ?? []).find((s) => s.managed.innerSurface === id || s.managed.outerSurface === id || s.managed.eye === id || s.managed.feedSurface === id || s.managed.keySurface === id);
 }
 
 // ── The compiler ────────────────────────────────────────────────────────────────────────────────
@@ -230,12 +241,39 @@ export function compileStage(stageIn: VpStage, doc: StageDoc, opt: CompileOption
     return have.id;
   };
 
+  // ── K7: a green-screen Stage's Camera feed + Key (created when missing; on the Key only the fields the Stage owns) ──
+  const ensureGreen = (c: TrackedCamera): void => {
+    let feed = stage.managed.feedSurface;
+    if (!feed || !surfaceById.has(feed)) {
+      if (!feed) { feed = opt.newId(`${stage.id}-feed`); stage = { ...stage, managed: { ...stage.managed, feedSurface: feed } }; vpChanged = true; }
+      issues.push({ kind: 'create', target: { type: 'surface', id: feed }, what: 'create the camera feed surface' });
+      upserts.push({ id: feed, name: `${stage.name} — camera feed`, ...managedRect(doc, c, 1), content: { type: VP_SDI_TYPE, sdi: { input: 'decklink' } } });
+    }
+    const want = { plate: feed, background: stage.managed.innerSurface, camera: c.id, screenIds: [...stage.screens] };
+    let key = stage.managed.keySurface;
+    const have = key ? surfaceById.get(key) : undefined;
+    if (!have) {
+      if (!key) { key = opt.newId(`${stage.id}-key`); stage = { ...stage, managed: { ...stage.managed, keySurface: key } }; vpChanged = true; }
+      issues.push({ kind: 'create', target: { type: 'surface', id: key }, what: 'create the key surface' });
+      upserts.push({ id: key, name: `${stage.name} — key`, ...managedRect(doc, c, 2), content: { type: VP_KEY_TYPE, key: { ...want, uid: `key-${key}` } } });
+      return;
+    }
+    const k = (have.content.key ?? {}) as Record<string, unknown>;
+    const same = have.content.type === VP_KEY_TYPE && KEY_OWNED.every((f) => JSON.stringify(k[f] ?? null) === JSON.stringify((want as Record<string, unknown>)[f] ?? null));
+    if (same) return;
+    issues.push({ kind: 'change', target: { type: 'surface', id: have.id }, what: have.content.type !== VP_KEY_TYPE ? `${have.name} is no longer a key` : `${have.name} no longer keys the Stage's camera feed over its world with its screens` });
+    if (all) upserts.push({ ...have, content: { ...have.content, type: VP_KEY_TYPE, key: { ...(have.content.type === VP_KEY_TYPE ? k : {}), ...want } } });
+  };
+
   // ── Inner + outer ──
   let inner: string | undefined;
   let under: SceneModel['uvProjUnder'];
   if (cam) {
     inner = ensureVpSurface('innerSurface', cam.id, 'camera view', 0, stage.inner.exposure ?? 0);
-    if (stage.outer.mode === 'stageEye') {
+    if (isGreen(stage)) {
+      // K7: a green screen has no outside view (nothing is projected) — the world behind the key is the inner surface.
+      ensureGreen(cam);
+    } else if (stage.outer.mode === 'stageEye') {
       let eyeId = stage.managed.eye;
       let eye = eyeId ? cameras.find((c) => c.id === eyeId) : undefined;
       if (!eye) {
@@ -268,6 +306,14 @@ export function compileStage(stageIn: VpStage, doc: StageDoc, opt: CompileOption
     const m = modelById.get(sid);
     if (!m) { issues.push({ kind: 'missing', target: { type: 'model', id: sid }, what: `a screen of the Stage is not in the 3D scene any more` }); continue; }
     if (!inner) continue;
+    // K7: a green screen is the PHYSICAL green — never projected onto, never the world (the Key reads it as its screen).
+    if (isGreen(stage)) {
+      if (m.vpWorld && !worldSet.has(sid)) {
+        issues.push({ kind: 'change', target: { type: 'model', id: sid }, what: `${m.name || sid} is a green screen and is marked as the virtual world` });
+        if (all) models[sid] = { vpWorld: undefined };
+      }
+      continue;
+    }
     const want: Partial<SceneModel> = { ...screenFields(stage, inner, under), ...(m.vpWorld && !worldSet.has(sid) ? { vpWorld: undefined } : {}) };
     const diff: Partial<SceneModel> = {};
     for (const k of Object.keys(want) as (keyof SceneModel)[]) {
@@ -362,12 +408,29 @@ export function editStage(prev: VpStage | null, next: VpStage, doc: StageDoc, ne
       if (m.visible === false && (prev.worlds ?? []).length && !prev.world.models.includes(wid)) out.visible = true;
       if (Object.keys(out).length) extraModels[wid] = out;
     }
+    // K7 — a kind switch. To a green screen: the screens stop being projected (released like unticked ones). Back to a
+    // wall: the Stage's feed and key go with it (they were its), and the screens are compiled as walls again below.
+    if (!isGreen(prev) && isGreen(next)) {
+      for (const sid of prev.screens) { const m = doc.models.find((x) => x.id === sid); if (m) extraModels[sid] = { ...(extraModels[sid] ?? {}), ...releaseScreen(prev, m) }; }
+    }
+    if (isGreen(prev) && !isGreen(next)) {
+      for (const id of [prev.managed.feedSurface, prev.managed.keySurface]) if (id && doc.surfaces.some((s) => s.id === id)) removeSurfaces.push(id);
+      const { feedSurface: _f, keySurface: _k, ...rest } = stage.managed;
+      stage = { ...stage, managed: rest };
+    }
     // Leaving the stage eye: the eye and its surface were the Stage's — remove them with it.
-    if (prev.outer.mode === 'stageEye' && next.outer.mode !== 'stageEye') {
+    if (!isGreen(next) && prev.outer.mode === 'stageEye' && next.outer.mode !== 'stageEye') {
       if (prev.managed.outerSurface) removeSurfaces.push(prev.managed.outerSurface);
       if (prev.managed.eye) cameras = cameras.filter((c) => c.id !== prev.managed.eye);
-      stage = { ...stage, managed: { innerSurface: stage.managed.innerSurface } };
-      if (!stage.managed.innerSurface) stage = { ...stage, managed: {} };
+      const { outerSurface: _o, eye: _e, ...keep } = stage.managed;
+      stage = { ...stage, managed: keep };
+    }
+    // To a green screen with a stage eye: the eye and its outside view are not used — removed with the switch.
+    if (!isGreen(prev) && isGreen(next) && prev.outer.mode === 'stageEye') {
+      if (prev.managed.outerSurface) removeSurfaces.push(prev.managed.outerSurface);
+      if (prev.managed.eye) cameras = cameras.filter((c) => c.id !== prev.managed.eye);
+      const { outerSurface: _o, eye: _e, ...keep } = stage.managed;
+      stage = { ...stage, managed: keep };
     }
     // A new camera: the screens' old projection source is replaced by the compile below; the inner surface follows too.
   }
@@ -399,7 +462,7 @@ export function deleteStage(stage: VpStage, doc: StageDoc, removeManaged: boolea
       const m = doc.models.find((x) => x.id === sid);
       if (m) models[sid] = releaseScreen(stage, m);
     }
-    for (const id of [stage.managed.innerSurface, stage.managed.outerSurface]) if (id && doc.surfaces.some((s) => s.id === id)) removeSurfaces.push(id);
+    for (const id of [stage.managed.innerSurface, stage.managed.outerSurface, stage.managed.feedSurface, stage.managed.keySurface]) if (id && doc.surfaces.some((s) => s.id === id)) removeSurfaces.push(id);
     if (stage.managed.eye) cameras = cameras.filter((c) => c.id !== stage.managed.eye);
   }
   return {
@@ -410,7 +473,7 @@ export function deleteStage(stage: VpStage, doc: StageDoc, removeManaged: boolea
 
 /** How many things a Stage created that still exist — the number in "Remove the N things it created?". */
 export function managedCount(stage: VpStage, doc: StageDoc): number {
-  return [stage.managed.innerSurface, stage.managed.outerSurface].filter((id) => id && doc.surfaces.some((s) => s.id === id)).length
+  return [stage.managed.innerSurface, stage.managed.outerSurface, stage.managed.feedSurface, stage.managed.keySurface].filter((id) => id && doc.surfaces.some((s) => s.id === id)).length
     + (stage.managed.eye && doc.vp.cameras.some((c) => c.id === stage.managed.eye) ? 1 : 0);
 }
 
@@ -440,6 +503,19 @@ export function adoptStage(stage: VpStage, doc: StageDoc): VpStage {
   } else if (outer && s.outer.mode === 'stageEye') {
     const oe = Number(outer.content.vpExposure) || 0;   // UX6
     s.outer = oe ? { ...s.outer, exposure: oe } : { mode: 'stageEye' };
+  }
+  // K7: a green screen is never projected — Keep keeps the screens that still exist, and the Key's camera / screens the
+  // operator re-pointed become the Stage's (its plate / background stay the Stage's own pieces).
+  if (isGreen(s)) {
+    s.screens = s.screens.filter((sid) => doc.models.some((x) => x.id === sid));
+    const key = s.managed.keySurface ? doc.surfaces.find((x) => x.id === s.managed.keySurface) : undefined;
+    const k = key?.content.type === VP_KEY_TYPE ? (key.content.key ?? {}) as { camera?: string; screenIds?: string[] } : undefined;
+    if (key && !k) s.managed = { ...s.managed, keySurface: undefined };
+    if (k?.camera && doc.vp.cameras.some((c) => c.id === k.camera)) s.camera = k.camera;
+    if (Array.isArray(k?.screenIds)) s.screens = k.screenIds.filter((sid) => doc.models.some((x) => x.id === sid));
+    if (!s.managed.keySurface) { const { keySurface: _k, ...rest } = s.managed; s.managed = rest; }
+    s.world.models = s.world.models.filter((wid) => doc.models.find((x) => x.id === wid)?.vpWorld === true);
+    return s;
   }
   const feathers: number[] = [];
   s.screens = s.screens.filter((sid) => {

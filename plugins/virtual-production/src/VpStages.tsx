@@ -14,7 +14,7 @@ import { useToast, useConfirm, usePrompt } from '@/components/ui/feedback';
 import { help as helpTip } from '@/services/helpBus';
 import { nextNumberedName } from '@artlux/sdk';
 import * as vpStore from './vpStore';
-import { newStage, isEye, managedCount, STAGE_PRESETS, activeWorld } from './vpStage';
+import { newStage, isEye, managedCount, STAGE_PRESETS, activeWorld, isGreen } from './vpStage';
 import { isFixed } from './vpModel';
 
 function useVp(): number { return useSyncExternalStore(vpStore.subscribe, vpStore.getRev); }
@@ -36,7 +36,7 @@ export function stageStatus(st: VpStage): StageStatus {
     if (!p) return { level: 'warn', glyph: '○', word: 'No tracking', why: `${cam.name}: nothing received yet — check the tracker's FreeD destination and port.` };
   }
   if (drift.length) return { level: 'warn', glyph: '▲', word: 'Modified', why: `Modified outside the Stage: ${drift[0].what}${drift.length > 1 ? ` (+${drift.length - 1})` : ''}` };
-  if (!st.screens.length) return { level: 'warn', glyph: '▲', word: 'No screens', why: 'Tick the screens the camera looks at.' };
+  if (!st.screens.length) return { level: 'warn', glyph: '▲', word: 'No screens', why: isGreen(st) ? 'Tick the models that are the green screen.' : 'Tick the screens the camera looks at.' };
   if (!st.world.models.length) return { level: 'warn', glyph: '▲', word: 'No world', why: 'Tick the models that are the virtual world.' };
   return { level: 'ok', glyph: '●', word: 'Ready', why: 'Tracking, screens and world in place, and the document matches the Stage.' };
 }
@@ -179,6 +179,20 @@ export const VpStageInspector = memo(function VpStageInspector({ id }: { id: str
   const drift = vpStore.driftFor(st.id);
   const status = stageStatus(st);
   const surfaces = vpStore.surfaceList().filter((s) => s.id !== st.managed.innerSurface && s.id !== st.managed.outerSurface);
+  const green = isGreen(st);
+  const sName = (id: string | undefined, fb: string): string | false => !!id && `${vpStore.surfaceList().find((s) => s.id === id)?.name ?? fb} (surface)`;
+  // K7: switching the kind removes what the other kind made (a wall's stage eye; a green screen's feed + key, with the
+  // operator's key settings) — said first.
+  const setKind = async (k: 'wall' | 'greenscreen'): Promise<void> => {
+    if ((k === 'greenscreen') === green) return;
+    const lose = k === 'greenscreen'
+      ? [st.managed.eye && 'the stage eye and its outside view'].filter(Boolean)
+      : [st.managed.keySurface && 'the key (and its settings)', st.managed.feedSurface && 'the camera feed'].filter(Boolean);
+    if (lose.length && !await confirm({ title: k === 'greenscreen' ? 'Make it a green screen?' : 'Make it an LED / projection wall?',
+      message: `${k === 'greenscreen' ? 'Its screens stop being projected onto (they are the green). ' : 'Its screens are projected onto again. '}This removes ${lose.join(' and ')}. Stage edits are not undoable.`,
+      confirmLabel: 'Switch', danger: true })) return;
+    save({ kind: k === 'greenscreen' ? 'greenscreen' : undefined });
+  };
   const eye = st.managed.eye ? vp.cameras.find((c) => c.id === st.managed.eye) : undefined;
 
   const remove = async (): Promise<void> => {
@@ -191,7 +205,7 @@ export const VpStageInspector = memo(function VpStageInspector({ id }: { id: str
     }
     const ans = await confirm({
       title: `Delete "${st.name}"?`,
-      message: `It created ${n} thing${n > 1 ? 's' : ''} (${[st.managed.innerSurface && 'the camera-view surface', st.managed.outerSurface && 'the outside-view surface', eye && 'the stage eye'].filter(Boolean).join(', ')}). Remove ${n > 1 ? 'them' : 'it'} too, and release its screens — or keep ${n > 1 ? 'them' : 'it'} as ordinary surfaces you edit by hand? Stage edits are not undoable.`,
+      message: `It created ${n} thing${n > 1 ? 's' : ''} (${[st.managed.innerSurface && 'the camera-view surface', st.managed.outerSurface && 'the outside-view surface', eye && 'the stage eye', st.managed.feedSurface && 'the camera feed', st.managed.keySurface && 'the key'].filter(Boolean).join(', ')}). Remove ${n > 1 ? 'them' : 'it'} too, and release its screens — or keep ${n > 1 ? 'them' : 'it'} as ordinary surfaces you edit by hand? Stage edits are not undoable.`,
       confirmLabel: 'Remove them too', altLabel: 'Keep them', danger: true,
     });
     if (!ans) return;
@@ -223,6 +237,16 @@ export const VpStageInspector = memo(function VpStageInspector({ id }: { id: str
         </div>
       )}
 
+      <section className="space-y-1" data-vp-stage-kind>
+        <Field label="Kind">
+          <Segmented<'wall' | 'greenscreen'> value={green ? 'greenscreen' : 'wall'} onChange={(v) => { void setKind(v); }}
+            options={[
+              { value: 'wall', label: 'LED / projection', title: 'The screens SHOW the world, projected from the tracked camera' },
+              { value: 'greenscreen', label: 'Green screen', title: 'The screens are the green: the camera’s picture is keyed over the world' },
+            ]} />
+        </Field>
+      </section>
+
       <section className="space-y-1">
         <SectionHead>Camera</SectionHead>
         <Field label="Tracked camera">
@@ -240,7 +264,7 @@ export const VpStageInspector = memo(function VpStageInspector({ id }: { id: str
 
       <section className="space-y-1">
         <SectionHead>Screens</SectionHead>
-        <div className="text-micro text-fg-3">The physical screens the camera looks at. Each is projected from the camera.</div>
+        <div className="text-micro text-fg-3">{green ? 'The models that ARE the green screen, placed where it really is — the key measures and masks with them. Nothing is projected onto them.' : 'The physical screens the camera looks at. Each is projected from the camera.'}</div>
         <ModelChecklist models={screenCandidates} chosen={st.screens} onChange={(ids) => save({ screens: ids })} helpId="vp.stage.screens" list="screens"
           empty="No venue mesh in the 3D scene — load the screens as a model first (3D workspace)." />
       </section>
@@ -260,7 +284,17 @@ export const VpStageInspector = memo(function VpStageInspector({ id }: { id: str
         </Field>
       </section>
 
-      <section className="space-y-1">
+      {green && (
+        <section className="space-y-1">
+          <SectionHead>The key</SectionHead>
+          <div className="text-micro text-fg-3">
+            The camera’s picture comes in on <b className="text-fg-1">{sName(st.managed.feedSurface, 'the camera feed') || 'the camera feed'}</b> (pick the DeckLink input there) and is keyed
+            over the world by <b className="text-fg-1">{sName(st.managed.keySurface, 'the key') || 'the key'}</b> — its strength, AI assist, Learn the screen and finishing are set on that surface, and in Shoot mode.
+          </div>
+        </section>
+      )}
+
+      {!green && <section className="space-y-1">
         <SectionHead>Inside the lens</SectionHead>
         <NumberField label="Overscan (%)" value={Math.round(st.inner.overscan * 100)} step={1} min={0} max={100}
           onChange={(v) => save({ inner: { ...st.inner, overscan: Math.max(0, Math.min(1, v / 100)) } })} />
@@ -270,9 +304,9 @@ export const VpStageInspector = memo(function VpStageInspector({ id }: { id: str
           <Button size="sm" onClick={() => save({ inner: { ...STAGE_PRESETS.handheld } })}>Handheld (20 %)</Button>
           <Button size="sm" onClick={() => save({ inner: { ...STAGE_PRESETS.tripod } })}>Tripod (10 %)</Button>
         </div>
-      </section>
+      </section>}
 
-      <section className="space-y-1">
+      {!green && <section className="space-y-1">
         <SectionHead>Outside the lens</SectionHead>
         <div {...helpTip('vp.stage.outer')}><Segmented<VpStage['outer']['mode']> value={st.outer.mode}
           onChange={(m) => save({ outer: m === 'surface' ? { mode: 'surface', surfaceId: st.outer.surfaceId } : { mode: m } })}
@@ -295,14 +329,14 @@ export const VpStageInspector = memo(function VpStageInspector({ id }: { id: str
             </Select>
           </Field>
         )}
-      </section>
+      </section>}
 
       <section className="space-y-1">
         <SectionHead>Made by this Stage</SectionHead>
         <div className="text-micro text-fg-3">
           {[st.managed.innerSurface && `${vpStore.surfaceList().find((s) => s.id === st.managed.innerSurface)?.name ?? 'camera view'} (surface)`,
             st.managed.outerSurface && `${vpStore.surfaceList().find((s) => s.id === st.managed.outerSurface)?.name ?? 'outside view'} (surface)`,
-            eye && `${eye.name} (fixed camera)`].filter(Boolean).join(' · ') || 'Nothing yet.'}
+            eye && `${eye.name} (fixed camera)`, sName(st.managed.feedSurface, 'camera feed'), sName(st.managed.keySurface, 'key')].filter(Boolean).join(' · ') || 'Nothing yet.'}
         </div>
         <div className="text-micro text-fg-3">They carry a “Managed by {st.name}” badge where they are edited. Change them here; a change made there shows as Modified.</div>
       </section>

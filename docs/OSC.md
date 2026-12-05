@@ -64,6 +64,9 @@ that is not receiving) does nothing and is logged with its reason.
 | `/artlux/vp/exposure/inner` | `f` stops (−4 … +4) | the camera's picture's exposure |
 | `/artlux/vp/exposure/outer` | `f` stops (−4 … +4) | the stage eye's picture's exposure |
 | `/artlux/vp/exposure/reset` | — | both exposures back to 0 |
+| `/artlux/vp/key/view` | `s` `comp` / `matte` / `plate` | a green-screen Stage: what its key shows |
+| `/artlux/vp/key/ai` | `i` 0/1 (none = 1) | a green-screen Stage: the key's AI assist off / on |
+| `/artlux/vp/key/offscreen` | `s` `keyed` / `plate` / `world` | a green-screen Stage: what is off the green screen |
 
 #### State triggers from named devices (your own addresses)
 The `/artlux/state/<id>` route above needs a transition's internal id and accepts every sender. To

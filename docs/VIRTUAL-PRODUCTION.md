@@ -349,7 +349,15 @@ A feed that cannot run is black: a missing card never stops the show from loadin
 A **Key** surface shows the camera's picture with its green screen replaced by another surface — typically the
 virtual world seen from the tracked camera. The native engine keys it at the camera's frame rate.
 
-**Make one:** add a surface, set its content to **Key**, then pick:
+**The quick way: a green-screen Stage.** Make a Stage (*Set up a shot*, above) and set its **Kind** to **Green screen**.
+Tick the models that **are** the green screen as its screens and the virtual world as its world. ArtLux then makes
+the three surfaces a key needs — the world seen from the tracked camera, a **Camera feed** (pick the DeckLink input
+on it), and a **Key** of the feed over the world, with the Stage's camera and screens already set for *Learn the
+screen* and *Off the screen*. Nothing is projected onto a green screen. Set the key itself (strength, AI assist,
+finishing) on the Key surface as below; the Stage never changes those. Switching the Kind back to **LED / projection**
+removes the feed and the key (it asks first).
+
+**By hand:** add a surface, set its content to **Key**, then pick:
 
 - **Plate** — the camera's picture: a **Camera feed** surface (listed first).
 - **Over** — what replaces the screen: a **Virtual camera** surface (listed first), any other surface, or black.
@@ -534,10 +542,14 @@ The panel drives one Stage: the first, or the one you pick at its top when there
   the screens do not follow. Press **Frozen** to follow the camera again. Refused, with a notice, while the camera is
   not receiving tracking.
 - **Hide inner** — the screens show only the outside view, for lighting reference shots. Not offered when the Stage
-  has no outside view (the screens would go black).
+  has no outside view (the screens would go black), nor for a green-screen Stage.
+- **Key** — on a **green-screen** Stage: what the key shows (**Composite**, **Matte** to judge it, **Plate** as shot),
+  **AI assist** on / off, and **Off the screen** (Keyed / Plate / World). They change the Stage's Key surface and are
+  saved with the show, like the same settings in its editor.
 
 - **Record take** — records the tracking of every tracked camera, with timecode, for post (below). Red while it
-  runs, with the take's name and length.
+  runs, with the take's name and length. On a green-screen Stage the take also notes the key's settings at the start
+  (what the composite was), in the take file's header and in the project.
 
 Freeze and Hide inner are **not saved**: reopening a project never comes back frozen or hidden, or in Shoot mode.
 
@@ -747,6 +759,20 @@ machine the Mars sends to (with ArtLux closed, since only one program can listen
   camera, a Virtual camera standing in for the camera picture: frames, coverage, the Screen view's light, save, Forget,
   read back after a restart) and `npm run test:vp-learn-e2e` (in the app: the screens and the file built by the app,
   saved beside the project). `verify:invariants` pins the per-pixel distance, the plate lens and no `clear_texture`.
+- **Green-screen Stage (VP-K K7-1).** `VpStage.kind: 'greenscreen'` (absent = wall). `vpStage.ts compileStage`: the
+  inner Virtual camera surface as before; no outer / eye; the screens are NEVER given projection fields (only a stray
+  `vpWorld` is reported); `ensureGreen` makes `managed.feedSurface` (VP_SDI, `{ input: 'decklink' }`) and
+  `managed.keySurface` (VP_KEY `{ plate: feed, background: inner, camera, screenIds, uid }`) and owns ONLY those four
+  key fields (`KEY_OWNED`) — strength, AI, finishing are the operator's and never drift. `editStage` on a kind switch
+  releases the projected screens and removes the eye (to green), or removes feed + key (to a wall); `deleteStage` /
+  `managedCount` / `managedBy` include feed + key; `adoptStage` keeps a green Stage's screens and takes the Key's
+  re-pointed camera / screens. Shoot mode (`vpShootActions.ts setKeyView / setKeyAssist / setOffScreen / keyState`)
+  writes the Stage's managed key through `vpStore.patchKey` → `applyPlan` (the one door a plugin writes surfaces by,
+  and only a managed key); the panel, the tablet's **Key** group and OSC `/artlux/vp/key/{view,ai,offscreen}` call them.
+  `recordTake` puts the key's settings (no meshes / paths) into the take header's `meta.key` and `VpTake.key`. Proven by
+  `test:vp-stage` §9 (17 checks: projection released, eye removed, feed + key made and idempotent, the operator's key
+  settings never drift, a re-pointed plate reported then re-applied, screens reach the key, a missing key recreated,
+  back to a wall, delete, Keep, bystanders untouched).
 - **Garbage matte (VP-K K5).** The Key's Learn camera + screens give a FOOTPRINT every frame: `runtime.rs
   learned_screen` renders `learn.rs Learner::render` from the plate's pose whenever the meshes and the pose exist —
   learned or not (frames 0 → no learned screen, still the footprint: the variance target's α, 1 where a screen mesh

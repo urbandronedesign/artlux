@@ -13,8 +13,8 @@
 
 import { registerTabletSection, type TabletControl, type TabletResult } from '@artlux/plugin-show-control/renderer';
 import * as vpStore from './vpStore';
-import { shootStage, switchWorld, setExposure, freeze, hideInner, recordTake } from './vpShootActions';
-import { activeWorld, EXPOSURE_RANGE } from './vpStage';
+import { shootStage, switchWorld, setExposure, freeze, hideInner, recordTake, keyState, setKeyView, setKeyAssist, setOffScreen } from './vpShootActions';
+import { activeWorld, EXPOSURE_RANGE, isGreen } from './vpStage';
 
 function view(): { title?: string; controls: TabletControl[] }[] | null {
   const st = shootStage();
@@ -31,13 +31,20 @@ function view(): { title?: string; controls: TabletControl[] }[] | null {
     { controls: [{ kind: 'status', text: `${st.name} — ${words.join(' · ')}`, level }] },
   ];
   if (stages.length > 1) groups.push({ title: 'Stage', controls: [{ kind: 'choices', id: 'stage', items: stages.map((s) => ({ value: s.id, label: s.name, active: s.id === st.id })) }] });
+  // K7: a green-screen Stage's key — what the monitor shows, the AI, and what is off the screen.
+  const ks = keyState();
+  if (ks) groups.push({ title: 'Key', controls: [
+    { kind: 'choices', id: 'keyview', items: [{ value: 'comp', label: 'Composite' }, { value: 'matte', label: 'Matte' }, { value: 'plate', label: 'Plate' }].map((x) => ({ ...x, active: ks.view === x.value })) },
+    { kind: 'toggle', id: 'keyai', label: 'AI assist', onLabel: 'AI assist on', on: ks.assist },
+    { kind: 'choices', id: 'offscreen', items: [{ value: 'keyed', label: 'Keyed' }, { value: 'plate', label: 'Plate' }, { value: 'world', label: 'World' }].map((x) => ({ ...x, active: ks.off === x.value })) },
+  ] });
   groups.push(
     { title: 'World', controls: [{ kind: 'choices', id: 'world', items: (st.worlds ?? []).map((w) => ({ value: w.id, label: w.name, active: active?.id === w.id })),
       empty: 'No world presets — the operator saves them in the Stage.' }] },
     { title: 'Exposure', controls: [
       { kind: 'slider', id: 'inner', label: 'Inside the lens', value: st.inner.exposure ?? 0, min: -EXPOSURE_RANGE, max: EXPOSURE_RANGE, step: 0.1, unit: 'stops' },
       { kind: 'slider', id: 'outer', label: 'Outside the lens', value: st.outer.exposure ?? 0, min: -EXPOSURE_RANGE, max: EXPOSURE_RANGE, step: 0.1, unit: 'stops',
-        ...(st.outer.mode !== 'stageEye' ? { disabled: 'Only the world from a stage eye has an exposure here.' } : {}) },
+        ...(st.outer.mode !== 'stageEye' || isGreen(st) ? { disabled: 'Only the world from a stage eye has an exposure here.' } : {}) },
       { kind: 'button', id: 'reset', label: 'Reset exposure' },
     ] },
     { title: 'Take', controls: [
@@ -46,8 +53,8 @@ function view(): { title?: string; controls: TabletControl[] }[] | null {
         ...(vpStore.isTakeBusy() ? { disabled: 'The recorder is busy — a moment.' } : !vpStore.takeRunning() && !vpStore.doc().cameras.some((c) => c.source.kind !== 'fixed' && !vpStore.isStale(vpStore.pose(c.id))) ? { disabled: 'No camera is receiving tracking.' } : {}) },
       { kind: 'toggle', id: 'freeze', label: 'Freeze', onLabel: 'Frozen', on: frozen,
         ...(!cam ? { disabled: 'The Stage has no tracked camera.' } : !frozen && tr !== 'receiving' ? { disabled: 'The camera is not receiving tracking.' } : {}) },
-      { kind: 'toggle', id: 'hide', label: 'Hide inner', onLabel: 'Inner hidden', on: hidden,
-        ...(!cam ? { disabled: 'The Stage has no tracked camera.' } : st.outer.mode === 'none' && !hidden ? { disabled: 'The Stage has no outside view.' } : {}) },
+      ...(isGreen(st) ? [] : [{ kind: 'toggle' as const, id: 'hide', label: 'Hide inner', onLabel: 'Inner hidden', on: hidden,
+        ...(!cam ? { disabled: 'The Stage has no tracked camera.' } : st.outer.mode === 'none' && !hidden ? { disabled: 'The Stage has no outside view.' } : {}) }]),
     ] },
   );
   return groups;
@@ -58,10 +65,13 @@ function act(control: string, value: string | number | boolean | undefined): Tab
     case 'stage': vpStore.setShootStage(String(value ?? '')); return { ok: true };
     case 'world': return switchWorld(String(value ?? ''));
     case 'inner': case 'outer': return setExposure(control, Number(value));
-    case 'reset': { const r = setExposure('inner', 0); const st = shootStage(); return st?.outer.mode === 'stageEye' && r.ok ? setExposure('outer', 0) : r; }
+    case 'reset': { const r = setExposure('inner', 0); const st = shootStage(); return st?.outer.mode === 'stageEye' && !isGreen(st) && r.ok ? setExposure('outer', 0) : r; }
     case 'freeze': return freeze(!!value);
     case 'hide': return hideInner(!!value);
     case 'record': return recordTake(!!value);
+    case 'keyview': return setKeyView(String(value ?? ''));
+    case 'keyai': return setKeyAssist(!!value);
+    case 'offscreen': return setOffScreen(String(value ?? ''));
     default: return { ok: false, why: `unknown control "${control}"` };
   }
 }
