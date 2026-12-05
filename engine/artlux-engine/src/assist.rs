@@ -193,8 +193,12 @@ mod tests {
     /// plate — very good there, not hand-made ground truth.
     /// Scores per keyer setting, over the sampled frames: mean |α − α_T| (×1000), fog (α > 0.02 where α_T = 0), holes
     /// (α < 0.98 where α_T = 1), the SHIRT's holes, the STAND left, the EDGE band's error (within 3 px of α_T's edge),
-    /// and FLICKER: each sampled frame is keyed with the NEXT one too, and the edge band's frame-to-frame change is compared
-    /// with the truth's — mean |Δα − Δα_T| (×1000): what an audience sees as a shimmering outline.
+    /// and two over TIME — each sampled frame is keyed with the NEXT one too: FLICKER, the edge band's frame-to-frame change
+    /// against the truth's, mean |Δα − Δα_T| (×1000) — on a MOVING outline that is the edge "boiling", not shimmer; and
+    /// TOGGLE, the pixels anywhere in the frame the truth held still (|Δα_T| < 0.02) whose α jumped (> 0.1), per ten
+    /// thousand — what the eye sees as flicker. (K4-4, 2026-12-05: a "steady matte" — last frame's α kept where the plate
+    /// did not change — was measured and DROPPED: a green costume moving over the green screen barely changes the plate,
+    /// so it read as still and trailed; edge error up, toggles not down.)
     #[test]
     #[ignore]
     #[cfg(windows)]
@@ -225,7 +229,7 @@ mod tests {
         let mut configs: Vec<(String, bool, u32, f32, f32)> = vec![("colour key only".into(), false, 0, 1.5, 3e-3), ("AI: sure core / outside".into(), true, 0, 1.5, 3e-3),
             ("AI: + refined fill".into(), true, 1, 1.5, 3e-3), ("AI: + hue gate, outside(q)".into(), true, 1 | 2 | 4, 1.5, 3e-3), ("AI: default (+ outline gate)".into(), true, d.refine_bits, GF_TEXELS, GF_EPS)];
         if sweep { configs.truncate(1); for r in [1.5f32, 2.25, 3.0] { for e in [3e-3f32] { configs.push((format!("default r={r} eps={e:.0e}"), true, d.refine_bits, r, e)); } } }
-        let mut acc: Vec<[f64; 7]> = vec![[0.0; 7]; configs.len()];
+        let mut acc: Vec<[f64; 8]> = vec![[0.0; 8]; configs.len()];
         let mut nframes = 0;
         // The previous frame's (α, α_T) per setting — the flicker's other half.
         let mut prev: Vec<Option<(Vec<f32>, Vec<f32>)>> = vec![None; configs.len()];
@@ -290,9 +294,15 @@ mod tests {
                 let al: Vec<f32> = o.chunks_exact(4).map(|p| p[0] as f32 / 255.0).collect();
                 if second {
                     if let Some((pa, pt)) = prev[ci].take() {
-                        let (mut s, mut c) = (0f64, 0f64);
-                        for i in 0..al.len() { if band[i] { s += (((al[i] - pa[i]) - (at[i] - pt[i])).abs()) as f64; c += 1.0; } }
+                        let (mut s, mut c, mut s2, mut c2) = (0f64, 0f64, 0f64, 0f64);
+                        for i in 0..al.len() {
+                            if band[i] { s += (((al[i] - pa[i]) - (at[i] - pt[i])).abs()) as f64; c += 1.0; }
+                            // TOGGLE, over the WHOLE frame: a pixel the truth held still (|Δα_T| < 0.02) that toggled in ours
+                            // (|Δα| > 0.1) — what the eye sees as flicker; per ten thousand of the still pixels.
+                            if (at[i] - pt[i]).abs() < 0.02 { c2 += 1.0; if (al[i] - pa[i]).abs() > 0.1 { s2 += 1.0; } }
+                        }
                         acc[ci][6] += if c > 0.0 { s / c } else { 0.0 };
+                        acc[ci][7] += if c2 > 0.0 { s2 / c2 } else { 0.0 };
                     }
                     continue;
                 }
@@ -319,10 +329,10 @@ mod tests {
         let nf = nframes as f64;
         net_ms.sort_by(|a, b| a.total_cmp(b));
         eprintln!("{nframes} frames of {} — MODNet at {nw}x{nh}: median {:.1} ms a frame — vs the truth (lower is better):", std::path::Path::new(&clip).file_name().unwrap().to_string_lossy(), net_ms[net_ms.len() / 2]);
-        eprintln!("  {:<28} {:>9} {:>7} {:>7} {:>8} {:>7} {:>9} {:>9}", "setting", "|Δα|‰", "fog%", "holes%", "shirt%", "stand%", "edge|Δα|‰", "flicker‰");
+        eprintln!("  {:<28} {:>9} {:>7} {:>7} {:>8} {:>7} {:>9} {:>9} {:>9}", "setting", "|Δα|‰", "fog%", "holes%", "shirt%", "stand%", "edge|Δα|‰", "flicker‰", "toggle‱");
         for (ci, (name, _, _, _, _)) in configs.iter().enumerate() {
             let r = acc[ci];
-            eprintln!("  {:<28} {:>9.2} {:>7.2} {:>7.2} {:>8.2} {:>7.1} {:>9.1} {:>9.1}", name, r[0] / nf * 1000.0, r[1] / nf * 100.0, r[2] / nf * 100.0, r[3] / nf * 100.0, r[4] / nf * 100.0, r[5] / nf * 1000.0, r[6] / nf * 1000.0);
+            eprintln!("  {:<28} {:>9.2} {:>7.2} {:>7.2} {:>8.2} {:>7.1} {:>9.1} {:>9.1} {:>9.1}", name, r[0] / nf * 1000.0, r[1] / nf * 100.0, r[2] / nf * 100.0, r[3] / nf * 100.0, r[4] / nf * 100.0, r[5] / nf * 1000.0, r[6] / nf * 1000.0, r[7] / nf * 10000.0);
         }
     }
 

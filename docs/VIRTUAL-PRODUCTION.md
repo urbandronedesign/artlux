@@ -736,7 +736,7 @@ machine the Mars sends to (with ArtLux closed, since only one program can listen
   screen0's (smoothstep(0.015, 0.045)); bit 8 holds it, where mn < ~0.4 (the outline), to a pixel clearly off that hue
   (smoothstep(0.08, 0.16)); bit 2 clears q < 0.1 where mn < 0.5. Measured by `assist::tests::mask_quality` (manual:
   truth = the keyer on the clean clip, the plate rebuilt hard — green shirt, a stand, 2.5 stops falloff; columns
-  |Δα|, fog, holes, shirt, stand, edge band, frame-to-frame flicker). Without the files the status says why and the
+  |Δα|, fog, holes, shirt, stand, edge band, and over time the moving edge's boil and the still pixels that toggle). Without the files the status says why and the
   app's segmenter below is the FALLBACK (it stands down for every Key the engine covers). The app's mask source adds
   no binary: `vpAssist.ts` runs MediaPipe's landscape selfie segmenter (Apache-2.0, 256 × 144, staged by
   `fetch-mediapipe-assets`) through @mediapipe/tasks-vision on the GPU delegate, on the engine's preview of the plate
