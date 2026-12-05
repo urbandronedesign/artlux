@@ -144,6 +144,14 @@ export const contentHelp: HelpEntry[] = [
     keywords: ['virtual production', 'vp', 'inner frustum', 'tracked camera', 'freed', 'world'],
   },
   {
+    id: 'content.vpfeed',
+    title: 'Camera feed (VP)',
+    short: 'The real camera’s picture: a DeckLink SDI input, a recorded plate, or a test pattern.',
+    body: 'The cinema camera’s own picture, read by the native engine at 10 bits (4:2:2) with its timecode. **DeckLink** captures the camera’s SDI, follows its format by itself, and reads the timecode the camera embeds. **Recorded plate** plays a file as if it were live, looping: a camera file (ProRes, DNxHR — needs ffmpeg on this machine) or a .v210plate. **Test pattern** is bars, a ramp and a moving box with a running timecode, to check the chain without a camera. The status line says the format, the rate, the timecode and whether the signal and the reference are locked. Measure delay and the Camera View can use this surface; it is what the green-screen keyer will key.',
+    group: 'Content',
+    keywords: ['virtual production', 'vp', 'sdi', 'decklink', 'blackmagic', 'camera', 'feed', 'plate', 'capture', 'timecode', 'rp188', 'green screen'],
+  },
+  {
     id: 'content.shader',
     title: 'Shader',
     short: 'Run a GLSL shader as this surface’s content.',

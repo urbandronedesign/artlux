@@ -285,7 +285,8 @@ shot — it answers "what will be on the wall behind the actor, in frame?" witho
 
 **Open it** in the Virtual Production workspace: turn on the split view to put it beside the 3D view, or open its tab
 in the dock. Pick the **tracked camera** in the view's header; when more than one Virtual camera surface shows that
-camera, a second list picks which one.
+camera, or the project has a **Camera feed** (the real camera's picture, below), a second list picks which picture —
+the feeds are listed as *Feed: …*, after the Virtual camera surfaces.
 
 **The guides** are toggled from the header, and each view remembers its own choice:
 
@@ -308,6 +309,40 @@ at full size every frame.
 chosen camera (make one: a surface whose content is **Virtual cam**, set to that camera), or the native engine is
 off (on macOS and Linux, or switched off in Preferences, the view says *Camera View needs the native engine*). *Waiting
 for the engine's picture* means the engine has not sent a frame yet — usually for a second after a project opens.
+
+## The real camera's picture: a Camera feed
+
+A **Camera feed** surface shows the cinema camera's own picture: 10-bit, 4:2:2, with the timecode the camera sends.
+The native engine reads it, so a feed is only seen where the engine runs (Windows, not switched off in Preferences);
+elsewhere the surface shows a card that says so. It is the picture **Measure delay** reads, the Camera View can show
+it, and it is what the green-screen keyer will key.
+
+**Make one:** add a surface and set its content to **Camera feed**. Then pick its **Input**:
+
+- **A DeckLink card** (listed by name): the camera's SDI into a Blackmagic DeckLink. Install Blackmagic **Desktop
+  Video** first; the card then appears in the list (the refresh button looks again). The feed follows the camera's
+  format by itself — switch the camera from 50p to 25p and it follows — and reads the timecode the camera embeds in its
+  SDI.
+- **Recorded plate (file)**: a camera file played as if it were live, looping (**Play once** stops at its end). Use it
+  to work on a shot without the camera — the footage recorded on set. A ProRes or DNxHR file needs **ffmpeg** on this
+  machine (on the PATH, or named by the `ARTLUX_FFMPEG` environment variable); without it the surface says so. The
+  timecode is the file's own.
+- **Test pattern**: colour bars, a grey ramp and a moving box, with a timecode running from 10:00:00:00 — to check the
+  chain with no camera at all.
+
+**The status line** under the input says what the engine receives: the size, the rate, *10-bit 4:2:2*, the timecode,
+and for a DeckLink whether the **reference** (genlock) is locked. When it cannot run it says why instead:
+
+| Status | What to do |
+|---|---|
+| *No DeckLink driver (Blackmagic Desktop Video is not installed)* | install Desktop Video, then restart ArtLux |
+| *DeckLink "…" not found* | the card the project names is not in this machine — pick another in **Input** |
+| *No signal on …* | no SDI on that input: the cable, the camera's SDI output, or the wrong input |
+| *reference NOT locked* | the DeckLink's reference input has no genlock — the picture works, but it is not in step with the studio clock |
+| *This file needs ffmpeg* | install ffmpeg, or record the plate in another format |
+| *Not running* | the surface is not in the show yet, or the engine is off |
+
+A feed that cannot run is black: a missing card never stops the show from loading.
 
 ## Outside the camera's view: outer frustum, feather, overscan
 
@@ -558,6 +593,18 @@ machine the Mars sends to (with ArtLux closed, since only one program can listen
   tablet-section seam (`tabletExt.ts`, imported through its renderer barrel as calibration imports `commandExt`),
   calling the same `vpShootActions`; its view states tracking in words, never the rate, so tablets repaint only on
   a change. `test:vp-shoot-e2e` pairs a tablet in the scratch profile and times `POST /command` → Art-Net.
+- **Camera feed (VP-K K1, [plans/vp-keyer.md](../plans/vp-keyer.md)).** Content type `VP_SDI` (`content.sdi`), read by the
+  engine like VP_CAMERA (the CONTENT says it; the native answer is `none`). `plate.rs` runs one input thread per surface
+  — `sdi.rs` (DeckLink), a `.v210plate` / an ffmpeg pipe (`-c:v v210`), or the test pattern — each replacing the LATEST
+  frame (v210 bytes + its timecode); the render thread decodes a new one on the GPU (`v210.rs`: BT.709 limited range,
+  the odd pixels' chroma rebuilt EDGE-AWARE from the luma — a plain average puts a mixed rim on every hard edge, which a
+  keyer cannot remove). `sdi.rs` declares the DeckLink COM interfaces itself (SDK 12.0 IDL, no SDK at build time); the
+  method order is the binary interface and `verify:invariants` pins it. Status lines (`plate::status_json`) ride on
+  the tracker's 30 Hz `vpPose` report as `plates`; `plateDevices` lists the cards (+ whether ffmpeg runs). Proven by
+  `cargo test` (v210 pack/decode, GPU = CPU reference within one level, edge-aware vs plain on a green-screen edge, the
+  pattern, the timecode base) and `npm run test:engine-vp-feed` (on the wire: the eight bars exact, a plate's every
+  frame + its timecode, a missing DeckLink black with its reason, and — where ffmpeg is installed — a ProRes 422 HQ
+  file). **Not tested on a card yet:** the first run is the A6000's.
 - **Takes (UX6).** Recorded in the ENGINE, at the packet: `trackin.rs record_take` runs in the FreeD reader right after
   ingest and the LTC stamp, formats one line per sample (raw packet, `place()` of the unfiltered tracker pose, the
   sample's tc) and hands it to `vptake.rs`'s writer thread (a BufWriter; a slow disk never stalls a socket). Main picks

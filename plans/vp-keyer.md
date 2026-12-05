@@ -142,6 +142,22 @@ DeckLink SDI ─▶ sdi.rs (10-bit 4:2:2 + RP188) ─▶ keyer.rs ────�
   - optionally, the take also records the **plate and the matte** (a ProRes 4444 pair, or the plate plus a luma
     matte, the matteGL convention), so post can refine the key on the same frames.
 
+## K1 status (2026-12-05)
+
+**Built, tested without a card** (the dev PC has none; the A6000's DeckLink is the first real run — kickoff §5.1 step 0):
+- engine `v210.rs` (10-bit 4:2:2 → the picture on the GPU, edge-aware chroma), `plate.rs` (live inputs on their own
+  threads: DeckLink, a recorded plate — `.v210plate` or any camera file through ffmpeg — and a test pattern; timecode
+  per frame; status lines in the 30 Hz report), `sdi.rs` (the DeckLink, SDK 12.0 COM interfaces declared by hand;
+  format detection; RP188; signal + reference lock);
+- the **Camera feed** content type (`VP_SDI`) in the VP plugin: input picker (cards by persistent ID, a file, the
+  pattern), live status line, browser-path card; Measure delay and the Camera View list it.
+- Proven: `cargo test` (v210 + plate), `npm run test:engine-vp-feed` (bars exact on the wire; a plate's frames and
+  timecode; a missing card black with its reason; ProRes via ffmpeg where installed — not run here: no ffmpeg on the dev
+  PC), `verify:invariants` (the COM method order, IIDs, the engine-only rule — proven to fire).
+- **Not yet:** the K1 gates (0 dropped frames over 10 min at 1080p50; capture → texture ≤ 1 frame; the chroma rebuild
+  vs a 4:4:4 chart) need the card; a `.v210plate` is not written by anything but tests (plates come from Media Express
+  + ffmpeg); 4:4:4 / RGB SDI is captured as 4:2:2 (the card converts); the float plate for the keyer is K2's.
+
 ## 5. Phases
 
 | Phase | What | Gate (measured, not felt) |

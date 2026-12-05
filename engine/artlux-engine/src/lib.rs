@@ -93,6 +93,13 @@ pub mod trackin;
 pub mod vpworld;
 pub mod vpgrade;
 pub mod vptake;
+// VP-K K1: 10-bit 4:2:2 (v210) → the picture on the GPU, edge-aware chroma (plans/vp-keyer.md).
+pub mod v210;
+// VP-K K1: the camera's picture as a live input — DeckLink, a recorded plate, a test pattern (plate.rs).
+pub mod plate;
+// VP-K K1 / VP5: a DeckLink SDI input, the SDK 12.0 COM interfaces declared by hand (no SDK at build time).
+#[cfg(windows)]
+pub mod sdi;
 // VP: the lens model — (zoom, focus) grid → focal / principal point / Brown–Conrady, off-axis projection (§4.1).
 pub mod lens;
 // VP: SMPTE LTC timecode decoded off an audio input (§5.3).

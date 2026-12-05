@@ -46,7 +46,7 @@ has seen a real Mars:**
 
 **Not built:**
 - the **lens** (VP2): a fixed FOV only, so use a prime or a taped zoom;
-- **SDI in/out** (VP5): the DeckLink cannot feed the engine yet, see §5.1;
+- **SDI out** (VP5). The DeckLink INPUT (K1) is built but untested on a card: §5.1 step 0 is its first run;
 - framelock (no Sync card);
 - the **setup assistant** (UX5, which waits for Monday's facts);
 - the **keyer** (K1+).
@@ -158,9 +158,20 @@ step, **pass** means the "Done when" line holds. On a failure, read the machine 
 
 ### 5.1 The camera's picture in ArtLux: find out which door works
 
-Steps 8 and 9 (and later the keyer) need the camera's picture as a surface. The DeckLink has no engine reader yet
-(K1 / VP5). Try these in order, and record which one worked and its latency, read off a timecode burn-in or a
-stopwatch filmed through the chain:
+Steps 8 and 9 (and later the keyer) need the camera's picture as a surface. **K1 was built on 2026-12-05 without a
+card** (the dev PC has none), so the first thing to try is the new door, and the others are its fallbacks. Record which
+one worked and its latency, read off a timecode burn-in or a stopwatch filmed through the chain:
+0. **A Camera feed surface, Input = the DeckLink** (guide: *The real camera's picture*). This is K1's first real run:
+   - the card must appear in **Input** once Desktop Video is installed (if it does not, read the status line and the
+     machine log for `decklink:`);
+   - the status line must read `1920×1080 · 50 fps · 10-bit 4:2:2 · TC hh:mm:ss:ff · reference locked`, with the
+     camera's own timecode;
+   - switching the camera's frame rate must be followed (format detection);
+   - pulling the SDI cable must give *No signal*, plugging it back the picture;
+   - run Measure delay on this surface (step 8).
+
+   A crash of the engine when the feed opens points at the hand-declared COM interfaces in `engine/artlux-engine/src/
+   sdi.rs`: read the log, and compare with the IDL of the installed Desktop Video's SDK.
 1. **A Camera surface** (the app's camera content). Desktop Video exposes the DeckLink as a capture device; check
    whether it appears in ArtLux's camera list. If it does, the engine shares it (camshared). Check the delay
    measurement still runs.
@@ -174,7 +185,11 @@ stopwatch filmed through the chain:
 Why this matters: [vp-keyer.md](vp-keyer.md) §5. **Every keyer phase is judged on this footage**, and the screen's real,
 uneven light is exactly what we need to capture. No code is involved.
 
-**Record in Media Express from the DeckLink**, 10-bit (ProRes 422 HQ or DNxHR HQX), at the project rate. At the same
+**Record in Media Express from the DeckLink**, 10-bit (ProRes 422 HQ or DNxHR HQX), at the project rate. (Media Express and
+ArtLux cannot both hold the card's input — close the Camera feed surface's project, or switch its Input to the test
+pattern, while recording.) **Install ffmpeg on this machine** (`winget install Gyan.FFmpeg`) so ArtLux can play the
+plates back afterwards (Camera feed ▸ Recorded plate) — and run `node scripts/test-engine-vp-feed.cjs`: its section D
+(a ProRes file through ffmpeg) runs only where ffmpeg is installed. At the same
 time, **record a take in ArtLux** (step 11) so each clip has its tracking and LTC. Name each clip and take by its number
 below. Folder: `E:\zaki\artlux-vp-plates\`. Expect about 1–2 GB per minute.
 

@@ -12819,6 +12819,56 @@ check(
   },
 );
 
+// ── VP-K K1: the DeckLink COM interfaces are declared by hand — their METHOD ORDER is the binary interface ──────────
+check(
+  'the DeckLink interfaces in sdi.rs keep the SDK 12.0 method order, and the camera input is read in the engine only',
+  'VP-K K1: there is no DeckLink SDK at build time — sdi.rs declares the COM interfaces itself, from the SDK 12.0 IDL. A COM ' +
+  'call is "the n-th function of the table": a method moved, dropped or inserted still COMPILES, then calls the wrong ' +
+  'function on the card — a crash or garbage, only on the machine that has one (the dev PC has none). So the order of ' +
+  'every interface is pinned here, method by method, as the IDL has it. And the picture is the engine\'s alone: only it can ' +
+  'open a DeckLink, so a Camera feed surface is never drawn by the app (its native answer is `none`, its card says so).',
+  () => {
+    const bad = [];
+    const sdi = read('engine/artlux-engine/src/sdi.rs');
+    const want = {
+      IDeckLinkIterator: ['Next'],
+      IDeckLink: ['GetModelName', 'GetDisplayName'],
+      IDeckLinkInput: ['DoesSupportVideoMode', 'GetDisplayMode', 'GetDisplayModeIterator', 'SetScreenPreviewCallback', 'EnableVideoInput', 'DisableVideoInput', 'GetAvailableVideoFrameCount', 'SetVideoInputFrameMemoryAllocator', 'EnableAudioInput', 'DisableAudioInput', 'GetAvailableAudioSampleFrameCount', 'StartStreams', 'StopStreams', 'PauseStreams', 'FlushStreams', 'SetCallback', 'GetHardwareReferenceClock'],
+      IDeckLinkInputCallback: ['VideoInputFormatChanged', 'VideoInputFrameArrived'],
+      IDeckLinkVideoFrame: ['GetWidth', 'GetHeight', 'GetRowBytes', 'GetPixelFormat', 'GetFlags', 'GetBytes', 'GetTimecode', 'GetAncillaryData'],
+      IDeckLinkVideoInputFrame: ['GetStreamTime', 'GetHardwareReferenceTimestamp'],
+      IDeckLinkTimecode: ['GetBCD', 'GetComponents', 'GetString', 'GetFlags', 'GetTimecodeUserBits'],
+      IDeckLinkDisplayMode: ['GetName', 'GetDisplayMode', 'GetWidth', 'GetHeight', 'GetFrameRate', 'GetFieldDominance', 'GetFlags'],
+      IDeckLinkProfileAttributes: ['GetFlag', 'GetInt', 'GetFloat', 'GetString'],
+      IDeckLinkStatus: ['GetFlag', 'GetInt', 'GetFloat', 'GetString', 'GetBytes'],
+    };
+    const iid = {
+      IDeckLinkIterator: '50FB36CD-3063-4B73-BDBB-958087F2D8BA', IDeckLink: 'C418FBDD-0587-48ED-8FE5-640F0A14AF91', IDeckLinkInput: 'C21CDB6E-F414-46E4-A636-80A566E0ED37',
+      IDeckLinkInputCallback: 'C6FCE4C9-C4E4-4047-82FB-5D238232A902', IDeckLinkVideoFrame: '3F716FE0-F023-4111-BE5D-EF4414C05B17', IDeckLinkVideoInputFrame: '05CFE374-537C-4094-9A57-680525118F44',
+      IDeckLinkTimecode: 'BC6CFBD3-8317-4325-AC1C-1216391E9340', IDeckLinkDisplayMode: '3EB2C1AB-0A3D-4523-A3AD-F40D7FB14E78', IDeckLinkProfileAttributes: '17D4BF8E-4911-473A-80A0-731CF6FF345B',
+      IDeckLinkStatus: '5F558200-4028-49BC-BEAC-DB3FA4A96E46',
+    };
+    for (const [name, methods] of Object.entries(want)) {
+      const m = new RegExp(`#\\[interface\\("([0-9A-F-]+)"\\)\\]\\s*unsafe trait ${name}: (\\w+) \\{([\\s\\S]*?)\\n\\}`).exec(sdi);
+      if (!m) { bad.push(`${name} is no longer declared`); continue; }
+      if (m[1] !== iid[name]) bad.push(`${name}'s IID is ${m[1]}, the SDK 12.0 IDL says ${iid[name]}`);
+      const parent = name === 'IDeckLinkVideoInputFrame' ? 'IDeckLinkVideoFrame' : 'IUnknown';
+      if (m[2] !== parent) bad.push(`${name} inherits ${m[2]}, the IDL says ${parent}`);
+      const got = [...m[3].matchAll(/unsafe fn (\w+)\(/g)].map((x) => x[1]);
+      if (got.join() !== methods.join()) bad.push(`${name}'s methods are [${got.join(', ')}], the IDL's order is [${methods.join(', ')}]`);
+    }
+    if (!/GUID::from_u128\(0xBA6C6F44_6DA5_4DCE_94AA_EE2D1372A676\)/.test(sdi)) bad.push('the CDeckLinkIterator CLSID changed');
+    if (!/const FORMAT_10BIT_YUV: u32 = 0x7632_3130;/.test(sdi)) bad.push('bmdFormat10BitYUV is no longer v210');
+    // The camera input is the engine's: no DeckLink anywhere in the app's code, and the feed's native answer is `none`.
+    for (const f of [...walk('src'), ...walk('plugins')]) if (/\.tsx?$/.test(f) && /IDeckLink|CDeckLinkIterator/.test(read(f))) bad.push(`${f} talks to the DeckLink (only the engine does)`);
+    const feed = read('plugins/virtual-production/src/vpCameraFeed.tsx');
+    if (!/export function nativeSource\([^)]*\): NativeSource \{ return \{ kind: 'none' \}; \}/.test(feed)) bad.push('the Camera feed is no longer left to the engine (nativeSource must answer none)');
+    if (!/c\["type"\] == "VP_SDI"/.test(read('engine/artlux-engine/src/runtime.rs'))) bad.push('the engine no longer reads a VP_SDI surface from its content');
+    if (!/"test:engine-vp-feed"/.test(raw('package.json'))) bad.push('package.json lost test:engine-vp-feed');
+    return bad.length ? bad.join('; ') : null;
+  },
+);
+
 const ok = (m) => console.log(`\x1b[32m✓\x1b[0m ${m}`);
 const bad = (m) => console.error(`\x1b[31m✗\x1b[0m ${m}`);
 

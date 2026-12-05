@@ -47,6 +47,7 @@
 //!                   off) and each camera its newest sample's "tc" while locked. Handled on the stdin thread, opened on
 //!                   the LTC thread.
 //!   main → engine   {"type":"ltcDevices"}  →  engine → main {"type":"ltcDevices","list":[{"name","channels"}…]}
+//!   main → engine   {"type":"plateDevices"} → engine → main {"type":"plateDevices","decklink":[{name,model,id,detect,reference}…],"ffmpeg":bool}
 //! stdin closing (main gone, crashed or quit) also ends it: the engine never outlives the app.
 //!
 //! Exit codes main acts on: 0 clean, 2 REFUSED (no usable hardware adapter — restarting would refuse
@@ -255,6 +256,8 @@ pub fn run(policy: AdapterPolicy) -> ExitCode {
                 // thread must run even with no camera configured.
                 Ok(v) if v["type"] == "ltc" => { crate::ltc::configure(&v); tracker.ensure_reporting(); }
                 Ok(v) if v["type"] == "ltcDevices" => crate::ltc::list_devices_async(),
+                // VP-K K1: the camera inputs a VP_SDI surface can open (DeckLinks; ffmpeg for camera files).
+                Ok(v) if v["type"] == "plateDevices" => crate::plate::list_devices_async(),
                 // UX6: record a take (vptake.rs) — answered at once by one `vpTake` line (a stop after the file is flushed).
                 Ok(v) if v["type"] == "vpTake" => {
                     let line = crate::vptake::message(&v);

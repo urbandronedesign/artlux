@@ -64,11 +64,15 @@ function want(view: string, surfaceId: string | null): void {
   syncWatch();
 }
 
-/** The Virtual camera surfaces showing the world from this camera (id + name), read on render (≤ 4 Hz). */
-function viewerSurfaces(cameraId: string): { id: string; name: string }[] {
-  return ((hostRef?.surfaces.list() ?? []) as { id: string; name?: string; content?: { type?: string; vpCameraId?: string } }[])
-    .filter((s) => s.content?.type === 'VP_CAMERA' && s.content.vpCameraId === cameraId)
-    .map((s) => ({ id: s.id, name: s.name || s.id }));
+/** What the view can show for this camera, read on render (≤ 4 Hz): the Virtual camera surfaces showing the world
+ *  from it first (the default — unchanged), then every CAMERA FEED surface (VP-K K1: the real camera's picture —
+ *  `feed: true`, so the overlays that only mean something for a render, the overscan band, are left off). */
+function viewerSurfaces(cameraId: string): { id: string; name: string; feed: boolean }[] {
+  const all = (hostRef?.surfaces.list() ?? []) as { id: string; name?: string; content?: { type?: string; vpCameraId?: string } }[];
+  return [
+    ...all.filter((s) => s.content?.type === 'VP_CAMERA' && s.content.vpCameraId === cameraId).map((s) => ({ id: s.id, name: s.name || s.id, feed: false })),
+    ...all.filter((s) => s.content?.type === 'VP_SDI').map((s) => ({ id: s.id, name: `Feed: ${s.name || s.id}`, feed: true })),
+  ];
 }
 
 // ── A test hook (scripts/test-vp-camera-view.cjs): blits counted, never read by the app ───────────
@@ -189,8 +193,9 @@ const CameraView = memo(function CameraView({ panel, bleed }: { panel: string; b
   const live = !!(cam && surface && !engineOff && !engineDown);
 
   // What the loop reads — through refs, so a pick does not restart it.
-  const curRef = useRef({ cam, surfaceId: surface?.id ?? null, overlays: prefs.overlays, live });
-  curRef.current = { cam, surfaceId: surface?.id ?? null, overlays: prefs.overlays, live };
+  const overlays = surface?.feed ? { ...prefs.overlays, overscan: false } : prefs.overlays;
+  const curRef = useRef({ cam, surfaceId: surface?.id ?? null, overlays, live });
+  curRef.current = { cam, surfaceId: surface?.id ?? null, overlays, live };
 
   useEffect(() => {
     const rx = receiver();
@@ -249,7 +254,7 @@ const CameraView = memo(function CameraView({ panel, bleed }: { panel: string; b
       )}
       {surfaces.length > 1 && (
         <div className="w-32 shrink-0">
-          <Select value={surface?.id ?? ''} onChange={(e) => patch({ surface: e.target.value || null })} aria-label="Virtual camera surface">
+          <Select value={surface?.id ?? ''} onChange={(e) => patch({ surface: e.target.value || null })} aria-label="Picture">
             {surfaces.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
           </Select>
         </div>

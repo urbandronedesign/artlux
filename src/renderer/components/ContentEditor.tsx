@@ -2,7 +2,7 @@ import React from 'react';
 import { SurfaceContent, SourceType, VideoLayer, Surface } from '../types';
 import { FULL_RECT, type SrcRect } from '../../../shared/protocol';
 import { clampRect } from '../services/outputSpan';
-import { Monitor, Image as ImageIcon, Video, Sparkles, Network, Cast, Radio, Slash, Film, Clapperboard, Crosshair, PersonStanding, Radar, Crop, Code2, Type, Aperture } from 'lucide-react';
+import { Monitor, Image as ImageIcon, Video, Sparkles, Network, Cast, Radio, Slash, Film, Clapperboard, Crosshair, PersonStanding, Radar, Crop, Code2, Type, Aperture, Camera as CameraIcon } from 'lucide-react';
 import { Slider } from './ui';
 import { Tooltip } from './ui/Tooltip';
 import { help } from '../services/helpBus';
@@ -56,6 +56,7 @@ function typeLabelOf(t: SurfaceContent['type']): string {
   if (t === 'SHADER') return 'Shader';
   if (t === 'TEXT') return 'Text';
   if (t === 'VP_CAMERA') return 'Virtual camera';
+  if (t === 'VP_SDI') return 'Camera feed';
   const s = String(t);
   return s.charAt(0) + s.slice(1).toLowerCase();
 }
@@ -267,6 +268,12 @@ const ContentEditorImpl: React.FC<ContentEditorProps> = ({ content: c, onChange,
         <Tooltip id="content.vpcamera">
           <button onClick={() => pickType('VP_CAMERA')} className={btnCls(c.type === 'VP_CAMERA')} title="Virtual camera (VP) — the virtual world seen from a tracked camera" {...help('content.vpcamera')}>
             <Aperture size={16} className="mb-1" /><span className="text-micro">Virtual cam</span>
+          </button>
+        </Tooltip>
+        {/* VP-K K1: the real camera's picture — a DeckLink, a recorded plate, the test pattern (the VP plugin's fragment). */}
+        <Tooltip id="content.vpfeed">
+          <button onClick={() => pickType('VP_SDI')} className={btnCls(c.type === 'VP_SDI')} title="Camera feed (VP) — the real camera's picture: DeckLink SDI, a recorded plate, or a test pattern" {...help('content.vpfeed')}>
+            <CameraIcon size={16} className="mb-1" /><span className="text-micro">Camera feed</span>
           </button>
         </Tooltip>
         {canSlice && (

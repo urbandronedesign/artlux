@@ -72,6 +72,11 @@ export interface MainPluginContext {
     configureLtc?(json: string): void;
     ltcDevices?(): Promise<unknown[]>;
     /**
+     * VP-K K1: the camera inputs a camera-feed surface can open — `{decklink:[{name, model, id, detect, reference}],
+     * decklinkWhy?, ffmpeg}` (DeckLink cards the engine finds; whether ffmpeg is there to play camera files).
+     */
+    plateDevices?(): Promise<Record<string, unknown>>;
+    /**
      * VP4 §5.4 — measure a camera's tracking delay: the engine reads the surface showing that camera's feed and the
      * tracker for `seconds` (the operator pans sharply meanwhile) and resolves with its `vpDelay` answer
      * `{ok, delayMs, confidence, peakCorr, why, frames, samples}`. `cancelDelay(camera)` stops one in flight.

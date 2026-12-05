@@ -87,6 +87,7 @@
     "test:autodelay": "node scripts/test-autodelay.cjs",
     "test:vp-stage": "tsc -p scripts/tsconfig.vp-stage.json && node .tmp-vpstage/scripts/test-vp-stage.js",
     "test:vp-overlay": "tsc -p scripts/tsconfig.vp-stage.json && node .tmp-vpstage/scripts/test-vp-overlay.js",
+    "test:engine-vp-feed": "node scripts/test-engine-vp-feed.cjs",
     "test:vp-take": "tsc -p scripts/tsconfig.vp-stage.json && node .tmp-vpstage/scripts/test-vp-take.js",
     "test:vp-stage-e2e": "node scripts/test-vp-stage-e2e.cjs --packaged node_modules/electron/dist/electron.exe",
     "test:vp-overlay-e2e": "node scripts/test-vp-overlay-e2e.cjs",

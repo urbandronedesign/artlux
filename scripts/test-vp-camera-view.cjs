@@ -6,6 +6,8 @@
 // PICTURE canvas (the overlays are a separate canvas above it, so the centre cross does not hide the centre pixel):
 //   camera looking at the box → the centre pixel is red; panned 90° → not red; back → red.
 //   the blit rate (the view's own counter, window.__vpCameraView) stays ≤ 20 per second and is not zero;
+//   VP-K K1: a CAMERA FEED (the test pattern, 480×270) picked in the view's picture list ("Feed: …") — its bars are in
+//   the view: the red bar red, the blue bar blue (the engine's v210 decode, through the same preview door);
 //   leaving the VP context withdraws the watch (the engine stops sending: no blit for a second).
 //
 //   node scripts/test-vp-camera-view.cjs [--packaged <ArtLux.exe>]
@@ -62,7 +64,8 @@ function project() {
   const file = path.join(WORK, 'vp-camera-view.artlux');
   fs.writeFileSync(file, JSON.stringify({
     version: '1.2', timestamp: '2026-01-01T00:00:00.000Z',
-    surfaces: [{ id: 'sV', name: 'Virtual camera', x: 0, y: 0, width: 1, height: 1, rotation: 0, zIndex: 0, content: { type: 'VP_CAMERA', vpCameraId: 'cam1', opacity: 1 } }],
+    surfaces: [{ id: 'sV', name: 'Virtual camera', x: 0, y: 0, width: 1, height: 1, rotation: 0, zIndex: 0, content: { type: 'VP_CAMERA', vpCameraId: 'cam1', opacity: 1 } },
+      { id: 'sF', name: 'Pattern', x: 2, y: 0, width: 1, height: 1, rotation: 0, zIndex: 1, content: { type: 'VP_SDI', opacity: 1, sdi: { input: 'pattern', w: 480, h: 270, fps: 50 } } }],
     fixtures: [], controllers: [], groups: [], scenes: [], cueBanks: [], globalBrightness: 1,
     scene3D: { models: [{ id: 'world-box', name: 'Red box', kind: 'glb', path: box, vpWorld: true, position: { x: 0, y: 0, z: -2 }, rotation: { x: 0, y: 0, z: 0 }, scale: 1, visible: true }],
       lightIntensity: 1, environment: false, exposure: 1, gridVisible: false, reflectiveFloor: false },
@@ -136,11 +139,34 @@ function project() {
     const b1 = await blits(), secs = (Date.now() - t0) / 1000;
     const rate = (b1 - b0) / secs;
     check(rate > 2 && rate <= 21, 'the Camera View blits at ≤ 20 Hz while the camera moves', `${rate.toFixed(1)} blits/s`);
+    moving = false;
+    // VP-K K1: the CAMERA FEED in the same view — picked from its picture list.
+    const picked = await page.evaluate(() => {
+      const sel = [...document.querySelectorAll('select[aria-label="Picture"]')].find((x) => x.offsetParent);
+      if (!sel) return null;
+      const opt = [...sel.options].find((o) => /^Feed: /.test(o.text));
+      if (!opt) return [...sel.options].map((o) => o.text).join(' | ');
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(sel, opt.value);
+      sel.dispatchEvent(new Event('change', { bubbles: true }));
+      return opt.text;
+    });
+    check(picked === 'Feed: Pattern', 'the Camera View lists the Camera feed in its picture list, and picks it', String(picked));
+    // A point of the PICTURE (480×270 pattern coordinates) in the letterboxed view canvas.
+    const at = (px, py) => page.evaluate((px, py) => {
+      const c = [...document.querySelectorAll('[data-vp-camera-picture]')].filter((x) => x.clientWidth > 40).sort((a, b) => b.width * b.height - a.width * a.height)[0];
+      if (!c || !c.width) return null;
+      const s = Math.min(c.width / 480, c.height / 270), x0 = (c.width - 480 * s) / 2, y0 = (c.height - 270 * s) / 2;
+      const d = c.getContext('2d').getImageData(Math.floor(x0 + px * s), Math.floor(y0 + py * s), 1, 1).data;
+      return [d[0], d[1], d[2]];
+    }, px, py);
+    let rb = null;
+    for (let i = 0; i < 80; i++) { rb = [await at(330, 162), await at(390, 162)]; if (rb[0] && rb[0][0] > 200 && rb[0][1] < 50 && rb[0][2] < 50 && rb[1][2] > 200 && rb[1][0] < 50 && rb[1][1] < 50) break; await sleep(100); }
+    const good = !!rb[0] && rb[0][0] > 200 && rb[0][1] < 50 && rb[0][2] < 50 && rb[1][2] > 200 && rb[1][0] < 50 && rb[1][1] < 50;
+    check(good, 'the feed’s test pattern is in the view: the red bar red, the blue bar blue', JSON.stringify(rb));
     // Leaving the context: the view unmounts, the watch is withdrawn, nothing blits.
     await page.evaluate(() => { [...document.querySelectorAll('[role="tablist"] button')].find((x) => (x.textContent || '').trim() !== 'VP')?.click(); });
     await sleep(1500);
     const gone = await page.evaluate(() => Object.keys(window.__vpCameraView || {}).length);
-    moving = false;
     check(gone === 0, 'leaving the VP context unmounts the Camera View', `${gone} view(s) left`);
     const L = fs.readFileSync(logf, 'utf8');
     check(/preview: sV → the editor at/.test(L), 'the engine previews the Virtual camera surface through the film-preview door', (L.match(/preview: sV[^\n]*/) ?? [''])[0]);

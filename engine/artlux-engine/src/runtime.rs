@@ -44,7 +44,7 @@ use std::sync::Arc;
 struct CompSpec { w: u32, h: u32, single: bool, layers: Vec<(String, f32, String, Option<crate::eval::ClipTime>, crate::eval::Track)> }
 
 #[derive(PartialEq)]
-enum Source { Slice(String, [f64; 4]), Image(String), Effect(Params), Hap(String), Spout(String), Ndi(String), Mp4(String, i64), Camera(CamSpec), Shader(crate::shader::Spec), Raster, Blobs(u32, u32), Comp(CompSpec), VpCamera(VpSpec), None }
+enum Source { Plate(crate::plate::Spec), Slice(String, [f64; 4]), Image(String), Effect(Params), Hap(String), Spout(String), Ndi(String), Mp4(String, i64), Camera(CamSpec), Shader(crate::shader::Spec), Raster, Blobs(u32, u32), Comp(CompSpec), VpCamera(VpSpec), None }
 
 /// VP3-2: a surface whose picture IS the virtual world seen from a tracked camera (vpworld.rs) — the camera's id, the
 /// world (a calib3d venue in WORLD space, as sent: compared whole, so an unchanged world keeps its renderer and its
@@ -174,6 +174,10 @@ pub struct Runtime {
     /// Item 2b: one NDI receiver (its own thread) per surface, and the last frame number drawn.
     #[cfg(feature = "ndi")]
     ndis: HashMap<String, (crate::ndi::NdiIn, u64)>,
+    /// VP-K K1: one live 10-bit input per VP_SDI surface (plate.rs — DeckLink, a recorded plate or the test pattern),
+    /// the last frame drawn, and the v210 decoder they share (v210.rs).
+    plates: HashMap<String, (crate::plate::PlateIn, u64)>,
+    v210: Option<crate::v210::GpuV210>,
     /// Item 2c-4: one MP4 decoder per surface (mf.rs — on the GPU where the decoder takes the device), and
     /// the GPU conversion they share (yuv.rs).
     #[cfg(windows)]
@@ -317,6 +321,7 @@ impl Runtime {
             outputs: None, projectors: Vec::new(), proj_published: HashMap::new(), proj_opts: HashMap::new(), calib_surfaces: Vec::new(), venue_published: HashMap::new(), calib_ver: 0, opts_ver: 0,
             #[cfg(windows)] spouts: HashMap::new(),
             #[cfg(feature = "ndi")] ndis: HashMap::new(),
+            plates: HashMap::new(), v210: None,
             #[cfg(windows)] mp4s: HashMap::new(), #[cfg(windows)] prerolls: HashMap::new(), haps: HashMap::new(), hap_pics: HashMap::new(), launch_at: None, conv: None,
             #[cfg(windows)] cams: HashMap::new(), resolved: HashMap::new(), pending_cams: HashMap::new(), last_doc: None, redo: false, tracker: None,
             view: None, view_scene_ver: 0, view_published: HashMap::new(), view_colors_gen: 0, view_last_summary: String::new(), clock_diffs: 0, transport: Default::default(), draw_at: None, draw_stats: (0, 0, 0), draw_max_step: 0, comp_draw: (0, 0), vids: HashMap::new(), frame_agree: (0, 0), clock_ticks: 0, comp_sub: HashMap::new(), next_drawn: 0, handovers: 0, clip_bad: Default::default(), src_paths: HashMap::new(), judge: Default::default(), clock_rev: 0, lanes: Vec::new(), auto_fx: HashMap::new(), auto_diffs: 0, auto_ticks: 0, show: Default::default(), light_diffs: 0, light_ticks: 0, rig: None, light_fix: HashMap::new(), byte_diffs: 0, byte_ticks: 0, light_solved: HashMap::new(), light_beams: HashMap::new(), cropper: None, slice_keys: HashMap::new(), led_key: 0, led_raw: Vec::new(), led_pending: None, led_plan: None, hap_checked: HashMap::new(), led_raw_rev: u64::MAX, tick_at: None, tick_dt: 1.0 / 60.0, comp_keys: HashMap::new(),
@@ -818,7 +823,10 @@ impl Runtime {
                 world3d: if c["world3d"].is_object() { c["world3d"].clone() } else { src["world3d"].clone() },
                 stops: c["vpExposure"].as_f64().filter(|x| x.is_finite()).unwrap_or(0.0).clamp(-8.0, 8.0) as f32,
             });
-            let source = if let Some(vp) = vp { Source::VpCamera(vp) } else { match src["kind"].as_str().unwrap_or("none") {
+            // VP-K K1: the camera's picture (a DeckLink, a recorded plate, the test pattern) — the CONTENT says it, as for
+            // VP_CAMERA: only the engine can read a DeckLink, so this surface is never the app's to draw.
+            let plate = (c["type"] == "VP_SDI").then(|| crate::plate::Spec::from_json(&c["sdi"]));
+            let source = if let Some(p) = plate { Source::Plate(p) } else if let Some(vp) = vp { Source::VpCamera(vp) } else { match src["kind"].as_str().unwrap_or("none") {
                 "image" => Source::Image(src["path"].as_str().unwrap_or_default().to_string()),
                 "effect" => Source::Effect(Params::from_json(&s["content"])),
                 "hap" => Source::Hap(src["path"].as_str().unwrap_or_default().to_string()),
@@ -896,6 +904,8 @@ impl Runtime {
         self.spouts.retain(|k, _| matches!(doc.sources.get(k), Some(Source::Spout(_))));
         #[cfg(feature = "ndi")]
         self.ndis.retain(|k, _| matches!(doc.sources.get(k), Some(Source::Ndi(_))));
+        // VP-K K1: an input whose surface is gone, or now asks for another input, is closed (its thread stops).
+        self.plates.retain(|k, (p, _)| matches!(doc.sources.get(k), Some(Source::Plate(s)) if *s == p.spec));
         // E3k: THE DECODER THAT DECODED A NEXT CLIP AHEAD IS HANDED TO ITS TRACK. When the app crosses the cut its
         // document names that clip's file under the track (`layer:<id>`), and the `clip:<id>` key is gone; without
         // this the retain below would close the warm decoder and the track would open a cold one at the cut.
@@ -1012,6 +1022,9 @@ impl Runtime {
             let src = &d["sources"][sid];
             // VP3-2: a world the engine cannot read, or no tracker in this process, is the only refusal — a camera
             // with no pose yet is drawn from its rest pose (vpworld.rs), never a reason to give the wire back.
+            // VP-K K1: a camera input is always the engine's (only it can read a DeckLink). An input that cannot run — no
+            // card, no signal, no file — draws black and says why in its status line; it never hands the show back.
+            if let Some(Source::Plate(_)) = doc.sources.get(sid) { continue; }
             if let Some(Source::VpCamera(vp)) = doc.sources.get(sid) {
                 if crate::trackin::global().is_none() { return Err(format!("surface '{}': virtual camera: no camera tracking in this engine", name_of(d, sid))); }
                 if vp.cam.is_empty() { return Err(format!("surface '{}': virtual camera: no camera chosen", name_of(d, sid))); }
@@ -1613,6 +1626,29 @@ impl Runtime {
                     #[cfg(not(windows))]
                     { let _ = name; self.pictures.remove(sid); }
                 }
+                Source::Plate(spec) => {
+                    // VP-K K1: a live input — the NEWEST frame its thread has, decoded on the GPU when it is a new one
+                    // (v210.rs, edge-aware chroma). No frame yet (a DeckLink with no signal, a file still opening): black.
+                    if !self.plates.contains_key(sid) {
+                        self.plates.insert(sid.clone(), (crate::plate::PlateIn::open(sid, spec), 0));
+                        // Its status rides on the tracker's 30 Hz report — started here too, for a project with no camera.
+                        if let Some(t) = crate::trackin::global() { t.ensure_reporting(); }
+                    }
+                    let (rx, last) = self.plates.get_mut(sid).unwrap();
+                    if let Some(f) = rx.latest() {
+                        if f.seq != *last || !self.pictures.contains_key(sid) {
+                            *last = f.seq;
+                            let dec = self.v210.get_or_insert_with(|| crate::v210::GpuV210::new(&self.gpu));
+                            match dec.decode(&self.gpu, &f.data, f.w, f.h) {
+                                Ok(tex) => {
+                                    self.pictures.insert(sid.clone(), Picture::gpu_frame(f.w, f.h, tex, [0, 0, f.w, f.h]));
+                                    self.gen += 1; self.gens.insert(sid.clone(), self.gen << 2 | 2);
+                                }
+                                Err(e) => eprintln!("artlux-engine: surface {sid}: {e}"),
+                            }
+                        }
+                    }
+                }
                 Source::Ndi(name) => {
                     #[cfg(feature = "ndi")]
                     {
@@ -2002,7 +2038,7 @@ impl Runtime {
         match doc.sources.get(&sid) {
             None => return Err(format!("the engine's document has no surface {sid}")),
             Some(Source::None) => return Err("the engine does not draw this surface's content".into()),
-            Some(Source::Spout(_) | Source::Ndi(_) | Source::Camera(_) | Source::Blobs(..) | Source::VpCamera(_)) => return Err("a live source — it shows whatever arrives, and stepping a clock does not move it".into()),
+            Some(Source::Spout(_) | Source::Ndi(_) | Source::Camera(_) | Source::Blobs(..) | Source::VpCamera(_) | Source::Plate(_)) => return Err("a live source — it shows whatever arrives, and stepping a clock does not move it".into()),
             _ => {}
         }
         let s = crate::encode::Settings {

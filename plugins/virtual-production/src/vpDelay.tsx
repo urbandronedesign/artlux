@@ -59,8 +59,8 @@ function cancel(cameraId: string): void {
   bump();
 }
 
-/** Live inputs first: a camera feed is a CAMERA / NDI / SPOUT surface, but any surface the engine draws can be read. */
-const LIVE = new Set(['CAMERA', 'NDI', 'SPOUT']);
+/** Live inputs first: a camera feed is a CAMERA / NDI / SPOUT surface or (VP-K K1) a Camera feed — the DeckLink — but any surface the engine draws can be read. */
+const LIVE = new Set(['VP_SDI', 'CAMERA', 'NDI', 'SPOUT']);
 
 function Countdown({ run }: { run: Extract<Run, { phase: 'measuring' }> }): React.ReactElement {
   const [, tick] = useState(0);

@@ -728,7 +728,8 @@ impl Tracker {
         let now = self.now();
         let st = self.state.lock().unwrap();
         let ltc = crate::ltc::on();
-        if st.cams.is_empty() && !ltc { return None; }
+        // VP-K K1: an open camera input (plate.rs) keeps the report running too — its status rides on it (`plates`).
+        if st.cams.is_empty() && !ltc && !crate::plate::on() { return None; }
         let cams: Vec<serde_json::Value> = st.cams.iter().map(|c| {
             let hz = c.ring.iter().rev().take_while(|s| s.t > now - 1.).count() as f64;
             let pose = c.pose(now);
@@ -759,7 +760,7 @@ impl Tracker {
             j
         }).collect();
         // UX6: a take in progress (vptake.rs) — its samples and length so far, for the REC display.
-        Some(serde_json::json!({ "type": "vpPose", "cams": cams, "tc": if ltc { crate::ltc::status_json() } else { serde_json::Value::Null }, "take": crate::vptake::status_json() }).to_string())
+        Some(serde_json::json!({ "type": "vpPose", "cams": cams, "tc": if ltc { crate::ltc::status_json() } else { serde_json::Value::Null }, "take": crate::vptake::status_json(), "plates": crate::plate::status_json() }).to_string())
     }
 }
 

@@ -156,6 +156,7 @@ function ingestPose(msg: unknown): void {
   }
   ingestTc((msg as { tc?: unknown }).tc);
   ingestTake((msg as { take?: unknown }).take);
+  ingestPlates((msg as { plates?: unknown }).plates);
   recordHistory(at);
   recordGhost(at);
   bump();
@@ -427,6 +428,39 @@ function evaluate(): void {
   }
 }
 
+// ── VP-K K1: CAMERA INPUTS (engine plate.rs: a DeckLink, a recorded plate, the test pattern) ───────────────────
+/** One open input as the engine reports it (inside vpPose, `plates`). `id` = "<surface id>|<input key>". */
+export interface VpPlateLive {
+  id: string; surface: string; input: string; state: 'starting' | 'ok' | 'nosignal' | 'error' | 'ended';
+  w?: number; h?: number; fps?: number; format?: string; tc?: string | null; frames?: number; dropped?: number; err?: string;
+  device?: string; model?: string; mode?: string; signal?: boolean | null; reference?: boolean | null; noSignalFrames?: number; decoder?: string; at: number;
+}
+export interface VpDeckLink { name: string; model: string; id: string | null; detect: boolean; reference: boolean }
+export interface VpPlateDevices { decklink: VpDeckLink[]; decklinkWhy?: string; ffmpeg: boolean }
+let platesLive: VpPlateLive[] = [];
+let plateDevs: VpPlateDevices | null = null;
+function ingestPlates(p: unknown): void {
+  const at = performance.now();
+  platesLive = Array.isArray(p) ? (p as Partial<VpPlateLive>[]).filter((x) => x && typeof x.id === 'string').map((x) => ({ ...x, at }) as VpPlateLive) : [];
+}
+/** The key an input is reported under — the engine's Spec::key, spelled the same (plate.rs). */
+export function plateKey(sdi: { input?: string; path?: string; device?: string } | undefined): string {
+  const i = sdi?.input ?? 'pattern';
+  return i === 'file' ? `file:${sdi?.path ?? ''}` : i === 'decklink' ? `decklink:${sdi?.device ?? ''}` : 'pattern';
+}
+/** The live status of an input (by its key, or by surface id), when the engine has reported it within STALE_MS. */
+export function plateLive(key: string, surface?: string): VpPlateLive | undefined {
+  return platesLive.find((p) => performance.now() - p.at <= STALE_MS && (surface ? p.id === `${surface}|${key}` : p.id.endsWith(`|${key}`)));
+}
+export const plateDevices = (): VpPlateDevices | null => plateDevs;
+/** Ask the engine which DeckLinks it sees and whether ffmpeg is there (the editor's list; its refresh button). */
+export async function refreshPlateDevices(): Promise<void> {
+  const i = ipc;
+  if (!i) return;
+  try { plateDevs = await i.invoke('vp:plateDevices') as VpPlateDevices; } catch { plateDevs = { decklink: [], ffmpeg: false, decklinkWhy: 'the engine did not answer' }; }
+  bump();
+}
+
 // ── LTC timecode (VP4 §5.3) ─────────────────────────────────────────────────────────────────────
 /** The engine's LTC input as its vpPose reports it; null = no input configured (or no report yet). */
 export interface VpLtcLive { locked: boolean; tc: string | null; fps: number | null; df: boolean; err?: string; at: number }
@@ -619,4 +653,4 @@ export function start(h: RendererHostServices, i: PluginIpc): void {
   const ev = setInterval(evaluate, 250);
   unsubs.push(() => clearInterval(ev));
 }
-export function stop(): void { pushEngine = null; shoot = false; takeRun = null; takeLive = null; takeLost = null; takeBusy = false; frozen.clear(); hiddenInner.clear(); if (ensureTimer) { clearTimeout(ensureTimer); ensureTimer = null; } stageDrift.clear(); driftSig = ''; selectedStage = null; unsubs.forEach((u) => u()); unsubs = []; history.clear(); ghostRings.clear(); camTrack.clear(); status = { idle: true, level: 'off', text: '', detail: '' }; ltcLive = null; ltcDevs = null; lastLtcSent = ''; host = null; ipc = null; followMap.clear(); followSig = ''; viewerMap.clear(); worldList = []; worldSig = ''; }
+export function stop(): void { pushEngine = null; shoot = false; takeRun = null; takeLive = null; takeLost = null; takeBusy = false; frozen.clear(); hiddenInner.clear(); if (ensureTimer) { clearTimeout(ensureTimer); ensureTimer = null; } stageDrift.clear(); driftSig = ''; selectedStage = null; unsubs.forEach((u) => u()); unsubs = []; history.clear(); ghostRings.clear(); camTrack.clear(); status = { idle: true, level: 'off', text: '', detail: '' }; ltcLive = null; ltcDevs = null; platesLive = []; plateDevs = null; lastLtcSent = ''; host = null; ipc = null; followMap.clear(); followSig = ''; viewerMap.clear(); worldList = []; worldSig = ''; }

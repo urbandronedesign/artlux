@@ -23,6 +23,7 @@ import { VpStatusChip } from './VpStatusChip';
 import { registerCameraView } from './VpCameraView';
 import * as vpCameraSource from './vpCameraSource';
 import { VP_CAMERA } from './vpCameraSource';
+import * as vpCameraFeed from './vpCameraFeed';
 import { addControlRoute } from '@/services/oscController'; // host module — the OSC control router's route seam
 import { handleVpOsc } from './vpOsc';
 import { registerVpTablet } from './vpTablet';
@@ -50,6 +51,17 @@ export const plugin: RendererPlugin = {
       nativeSource: (key, content) => vpCameraSource.nativeSource(key, content as SurfaceContent),
       // TRANSITIONAL editor (on the runtime provider, as plugins without a UI half do): it reads vpStore, the runtime's.
       editor: vpCameraSource.VpCameraContentEditor as never,
+    });
+
+    // VP-K K1: the CAMERA FEED — the real camera's picture (a DeckLink, a recorded plate, the test pattern), read by the
+    // native engine (vpCameraFeed.tsx). Every window, for the same reason as the Virtual camera: no provider, no card.
+    ctx.contentSources.register({
+      type: vpCameraFeed.VP_SDI,
+      getDrawable: (key, content) => vpCameraFeed.getDrawable(key, content as SurfaceContent),
+      getDrawableGeneration: (key) => vpCameraFeed.getDrawableGeneration(key),
+      release: (key) => vpCameraFeed.release(key),
+      nativeSource: (key, content) => vpCameraFeed.nativeSource(key, content as SurfaceContent),
+      editor: vpCameraFeed.VpCameraFeedEditor as never,
     });
 
     // Everything else is editor-only: a projector window has no document and no rail.

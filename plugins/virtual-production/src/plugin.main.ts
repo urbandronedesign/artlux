@@ -12,7 +12,7 @@
 // it), the engine records into it, and at stop main writes the CSV and the OpenTrackIO file for post beside it
 // (vpTakeFile.ts, vpOpenTrackIO.ts).
 
-import { app, shell } from 'electron';
+import { app, dialog, shell } from 'electron';
 import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
@@ -69,6 +69,14 @@ export const plugin: MainPlugin = {
     // VP4 §5.3: the LTC input (the engine opens the sound card) and the list of inputs to pick it from.
     ctx.ipc.on('vp:ltc', (json) => { if (typeof json === 'string') vp?.configureLtc?.(json); });
     ctx.ipc.handle('vp:ltcDevices', () => vp?.ltcDevices?.() ?? []);
+    // VP-K K1: the camera inputs for a Camera feed surface (DeckLinks, ffmpeg for camera files).
+    // VP-K K1: pick a recorded plate (the K0 footage) for a Camera feed surface.
+    ctx.ipc.handle('vp:pickPlate', async () => {
+      const r = await dialog.showOpenDialog({ title: 'Choose a recorded plate', properties: ['openFile'],
+        filters: [{ name: 'Camera files', extensions: ['mov', 'mxf', 'mp4', 'v210plate'] }, { name: 'All files', extensions: ['*'] }] });
+      return r.canceled ? null : r.filePaths[0] ?? null;
+    });
+    ctx.ipc.handle('vp:plateDevices', () => vp?.plateDevices?.() ?? { decklink: [], ffmpeg: false, decklinkWhy: 'this build has no engine link' });
     // VP4 §5.4: measure a camera's tracking delay (resolves after the measuring window with the engine's answer).
     ctx.ipc.handle('vp:measureDelay', (req) => vp?.measureDelay?.(req as { camera: string; surface: string; seconds?: number }) ?? { ok: false, why: 'this build has no engine link' });
     ctx.ipc.on('vp:cancelDelay', (cam) => { if (typeof cam === 'string') vp?.cancelDelay?.(cam); });

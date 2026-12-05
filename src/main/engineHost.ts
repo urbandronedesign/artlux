@@ -603,6 +603,20 @@ export function ltcDevices(): Promise<unknown[]> {
     if (first) write('{"type":"ltcDevices"}');
   });
 }
+// VP-K K1: the camera inputs a VP_SDI surface can open — DeckLinks (engine sdi.rs) and whether ffmpeg can play camera
+// files (plate.rs). Same shape as ltcDevices: one request in flight, every waiter gets the one answer.
+let plateDevicesWaiters: ((r: Record<string, unknown>) => void)[] = [];
+export function plateDevices(): Promise<Record<string, unknown>> {
+  if (!flag() || status.state !== 'up') return Promise.resolve({ decklink: [], ffmpeg: false, decklinkWhy: 'the native engine is not running' });
+  return new Promise((resolve) => {
+    const first = plateDevicesWaiters.length === 0;
+    let done = false;
+    const w = (r: Record<string, unknown>): void => { if (!done) { done = true; resolve(r); } };
+    plateDevicesWaiters.push(w);
+    setTimeout(() => { plateDevicesWaiters = plateDevicesWaiters.filter((x) => x !== w); w({ decklink: [], ffmpeg: false, decklinkWhy: 'the engine did not answer' }); }, 8000);
+    if (first) write('{"type":"plateDevices"}');
+  });
+}
 // VP4 §5.4: measure a camera's tracking delay (engine autodelay.rs) — the engine samples the camera-feed surface and the
 // tracker for `seconds`, then answers ONE `vpDelay` line. Waiters by camera id: a second request for the same camera
 // restarts the engine's measurement, so the first waiter gets the second answer (one answer, one camera).
@@ -815,6 +829,10 @@ function spawnEngine(): void {
         // UX6: a take's start / stop answer — to the oldest waiter (requests are answered in order).
         const w = vpTakeWaiters.shift();
         w?.(m as unknown as Record<string, unknown>);
+      } else if (m.type === 'plateDevices') {
+        // VP-K K1: the answer to plateDevices().
+        const ws = plateDevicesWaiters; plateDevicesWaiters = [];
+        for (const w of ws) w(m as unknown as Record<string, unknown>);
       } else if (m.type === 'ltcDevices') {
         // VP4: the answer to ltcDevices() — every waiter gets the one list.
         const list = Array.isArray((m as { list?: unknown }).list) ? (m as { list: unknown[] }).list : [];
