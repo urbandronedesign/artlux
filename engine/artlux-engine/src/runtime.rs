@@ -544,7 +544,7 @@ impl Runtime {
     }
 
     /// VP-K K4: the Key's person mask this tick — (texture + a change key, the margin in mask texels) — and its status line.
-    /// The engine's own worker first (its lag is a frame or two: a 3-texel margin at 512 across); without ONNX Runtime or
+    /// The engine's own worker first (its lag is a frame or two: a 4.5-texel margin at 768 across, ~11 px of a 1920 picture); without ONNX Runtime or
     /// the model here, the app's masks (`keyMask`, its lag is several frames: 6 texels at 256 across).
     fn assist_mask(&mut self, sid: &str, plate: &wgpu::Texture, pg: u64) -> (Option<(wgpu::Texture, u64)>, f32) {
         let fresh = |at: std::time::Instant| at.elapsed() < std::time::Duration::from_millis(400);
@@ -585,7 +585,7 @@ impl Runtime {
                     } else {
                         crate::learn::set_assist(sid, Some(serde_json::json!({ "source": "engine", "state": if worker.ready() { "running" } else { "loading" }, "masks": 0 })));
                     }
-                    return (mask.as_ref().filter(|m| fresh(m.2)).map(|m| (m.0.clone(), m.1)), 3.0);
+                    return (mask.as_ref().filter(|m| fresh(m.2)).map(|m| (m.0.clone(), m.1)), 4.5);
                 }
             }
         }

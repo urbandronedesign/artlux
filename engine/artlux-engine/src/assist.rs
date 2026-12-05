@@ -6,7 +6,7 @@
 //! LOADED AT RUN TIME (`ort` load-dynamic): an engine without the files works exactly as before and says why in the
 //! Key's status — the app's MediaPipe segmenter (vpAssist.ts) is then the mask source.
 //!
-//! THE PATH, per Key: the render thread shrinks each NEW plate frame to the net's size (512 × 288, 16:9, a multiple of 32
+//! THE PATH, per Key: the render thread shrinks each NEW plate frame to the net's size (768 × 448, ~16:9, multiples of 32
 //! as MODNet needs) on the GPU and reads that back PIPELINED (copied this tick, mapped and taken the next: the render
 //! thread never waits on the GPU for it); a WORKER thread runs the net on the newest frame only (a slow net drops frames,
 //! it never queues them) and publishes the newest mask; the render thread uploads it as the keyer's `Assist`.
@@ -17,8 +17,8 @@ use std::sync::mpsc::{sync_channel, SyncSender, TrySendError};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Instant;
 
-pub const NET_W: u32 = 512;
-pub const NET_H: u32 = 288;
+pub const NET_W: u32 = 768;
+pub const NET_H: u32 = 448;
 
 /// The newest mask: NET_W × NET_H bytes (0–255), the plate generation it was made from, when it was ready, the net's time.
 #[derive(Clone)]
@@ -59,14 +59,17 @@ pub fn model_path() -> Option<std::path::PathBuf> { let p = base_dir().join("mod
 pub struct Job { buf: wgpu::Buffer, mapped: Arc<AtomicBool>, free: Arc<AtomicBool>, pub gen: u64, pub at: Instant }
 
 /// One Key's in-engine assist: the worker's input slot and its output.
-pub struct Assist { tx: SyncSender<Job>, shared: Arc<Mutex<Shared>>, stop: Arc<AtomicBool> }
+pub struct Assist { tx: SyncSender<Job>, shared: Arc<Mutex<Shared>>, stop: Arc<AtomicBool>, pub w: u32, pub h: u32 }
 
 impl Drop for Assist { fn drop(&mut self) { self.stop.store(true, Ordering::SeqCst); } }
 
 impl Assist {
     /// Start the worker (loads the model on its own thread — a session takes a moment to build). Err when ONNX Runtime
     /// or the model is not here. The worker holds the device to wait for its own read-backs.
-    pub fn start(sid: &str, gpu: Arc<crate::Gpu>) -> Result<Assist, String> {
+    pub fn start(sid: &str, gpu: Arc<crate::Gpu>) -> Result<Assist, String> { Self::start_sized(sid, gpu, NET_W, NET_H) }
+
+    /// `start` at another net size (multiples of 32 — MODNet's input is dynamic): the measuring harness compares sizes.
+    pub fn start_sized(sid: &str, gpu: Arc<crate::Gpu>, nw: u32, nh: u32) -> Result<Assist, String> {
         runtime()?;
         let model = model_path().ok_or_else(|| format!("no AI model beside the engine ({}) — npm run fetch:onnxruntime", base_dir().join("models").join("modnet.onnx").display()))?;
         let (tx, rx) = sync_channel::<Job>(1);
@@ -86,9 +89,9 @@ impl Assist {
                 Ok(s) => s,
                 Err(e) => { eprintln!("artlux-engine: assist {name}: {e}"); sh.lock().unwrap().err = Some(format!("the AI model could not start: {e}")); return; }
             };
-            eprintln!("artlux-engine: assist {name}: MODNet on ONNX Runtime (DirectML), {NET_W}x{NET_H}");
+            eprintln!("artlux-engine: assist {name}: MODNet on ONNX Runtime (DirectML), {nw}x{nh}");
             sh.lock().unwrap().ready = true;
-            let mut input = vec![0f32; (3 * NET_W * NET_H) as usize];
+            let mut input = vec![0f32; (3 * nw * nh) as usize];
             while !st.load(Ordering::SeqCst) {
                 let Ok(job) = rx.recv_timeout(std::time::Duration::from_millis(200)) else { continue };
                 // The read-back lands: wait for it HERE (the render thread submitted it and went on).
@@ -100,14 +103,14 @@ impl Assist {
                 let rgba = job.buf.slice(..).get_mapped_range().map(|v| v.to_vec()).unwrap_or_default();
                 job.buf.unmap();
                 job.free.store(true, Ordering::SeqCst);
-                if rgba.len() < (NET_W * NET_H * 4) as usize { continue; }
+                if rgba.len() < (nw * nh * 4) as usize { continue; }
                 let t0 = Instant::now();
-                let plane = (NET_W * NET_H) as usize;
+                let plane = (nw * nh) as usize;
                 for i in 0..plane {
                     for c in 0..3 { input[c * plane + i] = (rgba[i * 4 + c] as f32 / 255.0 - 0.5) / 0.5; }
                 }
                 let out = (|| -> Result<Vec<u8>, String> {
-                    let t = ort::value::Tensor::from_array(([1usize, 3, NET_H as usize, NET_W as usize], input.clone())).map_err(|e| e.to_string())?;
+                    let t = ort::value::Tensor::from_array(([1usize, 3, nh as usize, nw as usize], input.clone())).map_err(|e| e.to_string())?;
                     let o = session.run(ort::inputs![t]).map_err(|e| e.to_string())?;
                     let (_, m) = o[0].try_extract_tensor::<f32>().map_err(|e| e.to_string())?;
                     Ok(m.iter().map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u8).collect())
@@ -126,7 +129,7 @@ impl Assist {
                 }
             }
         }).map_err(|e| e.to_string())?;
-        Ok(Assist { tx, shared, stop })
+        Ok(Assist { tx, shared, stop, w: nw, h: nh })
     }
 
     /// Hand the worker a frame. Busy (it is still on the last one): Err(job) — the caller reclaims the buffer.
@@ -142,12 +145,13 @@ impl Assist {
 /// The render thread's half: shrink a plate to the net's size on the GPU and start its read-back into a FREE buffer —
 /// the worker waits for the map and frees it. Three buffers: one the worker reads, one in flight, one spare. A frame
 /// the worker could not take (busy) is reclaimed here once its map lands.
-pub struct Feeder { bufs: Vec<(wgpu::Buffer, Arc<AtomicBool>)>, reclaim: Vec<Job> }
+pub struct Feeder { bufs: Vec<(wgpu::Buffer, Arc<AtomicBool>)>, reclaim: Vec<Job>, w: u32, h: u32 }
 
 impl Feeder {
-    pub fn new(gpu: &crate::Gpu) -> Feeder {
-        let mk = || (gpu.device.create_buffer(&wgpu::BufferDescriptor { label: Some("assist readback"), size: (NET_W * 4 * NET_H) as u64, usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ, mapped_at_creation: false }), Arc::new(AtomicBool::new(true)));
-        Feeder { bufs: vec![mk(), mk(), mk()], reclaim: Vec::new() }
+    pub fn new(gpu: &crate::Gpu) -> Feeder { Self::sized(gpu, NET_W, NET_H) }
+    pub fn sized(gpu: &crate::Gpu, w: u32, h: u32) -> Feeder {
+        let mk = || (gpu.device.create_buffer(&wgpu::BufferDescriptor { label: Some("assist readback"), size: (w * 4 * h) as u64, usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ, mapped_at_creation: false }), Arc::new(AtomicBool::new(true)));
+        Feeder { bufs: vec![mk(), mk(), mk()], reclaim: Vec::new(), w, h }
     }
 
     /// Start the read-back of `small` (the plate shrunk to NET_W × NET_H, RGBA8) — the Job to hand the worker — when a
@@ -158,8 +162,8 @@ impl Feeder {
         let (buf, free) = self.bufs.iter().find(|(_, f)| f.load(Ordering::SeqCst))?.clone();
         free.store(false, Ordering::SeqCst);
         let mut enc = gpu.device.create_command_encoder(&Default::default());
-        enc.copy_texture_to_buffer(small.as_image_copy(), wgpu::TexelCopyBufferInfo { buffer: &buf, layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(NET_W * 4), rows_per_image: None } },
-            wgpu::Extent3d { width: NET_W, height: NET_H, depth_or_array_layers: 1 });
+        enc.copy_texture_to_buffer(small.as_image_copy(), wgpu::TexelCopyBufferInfo { buffer: &buf, layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(self.w * 4), rows_per_image: None } },
+            wgpu::Extent3d { width: self.w, height: self.h, depth_or_array_layers: 1 });
         gpu.queue.submit([enc.finish()]);
         let mapped = Arc::new(AtomicBool::new(false));
         let m2 = mapped.clone();
@@ -176,6 +180,151 @@ impl Feeder {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::keyer::{GF_EPS, GF_TEXELS};
+
+    /// MANUAL — THE MASK, MEASURED (the "perfect mask" work: every change gets a number, not an eyeball).
+    /// `ARTLUX_ORT_DIR=<build/onnxruntime>` (on PATH), `ARTLUX_KEY_CLIP=<mp4>`, optional `ARTLUX_KEY_OUT=<dir>` (PNGs of the
+    /// middle frame), `ARTLUX_KEY_EVERY=<n>` (every n-th frame, default 10); `-- --ignored --nocapture`.
+    ///
+    /// TRUTH from the clip AS SHOT (a clean, well-lit screen): the keyer's matte α_T, its separated foreground F and its
+    /// screen estimate B — then a HARD plate REBUILT from them: F with the whole shirt (edge included — the edge's colour
+    /// lives in F) recoloured a screen-like green, over B with a grey stand on it, 2.5 stops of falloff to the corners.
+    /// So α_T is the right answer for the hard plate EXACTLY (the stand: 0). Caveat: α_T is our own keyer on a clean
+    /// plate — very good there, not hand-made ground truth.
+    /// Scores per keyer setting, over the sampled frames: mean |α − α_T| (×1000), fog (α > 0.02 where α_T = 0), holes
+    /// (α < 0.98 where α_T = 1), the SHIRT's holes, the STAND left, the EDGE band's error (within 3 px of α_T's edge),
+    /// and FLICKER: each sampled frame is keyed with the NEXT one too, and the edge band's frame-to-frame change is compared
+    /// with the truth's — mean |Δα − Δα_T| (×1000): what an audience sees as a shimmering outline.
+    #[test]
+    #[ignore]
+    #[cfg(windows)]
+    fn mask_quality() {
+        let Ok(clip) = std::env::var("ARTLUX_KEY_CLIP") else { eprintln!("set ARTLUX_KEY_CLIP"); return };
+        let every: usize = std::env::var("ARTLUX_KEY_EVERY").ok().and_then(|x| x.parse().ok()).unwrap_or(10).max(1);
+        let out = std::env::var("ARTLUX_KEY_OUT").ok();
+        let gpu = std::sync::Arc::new(crate::Gpu::open(crate::AdapterPolicy { allow_software: true, force_software: false }).unwrap());
+        let mut rx = crate::mf::Mp4In::open_with(&clip, Some(&gpu)).unwrap();
+        let conv = crate::yuv::GpuConvert::new(&gpu);
+        let times = rx.frame_times();
+        // ARTLUX_NET=<w>x<h>: MODNet's input size (multiples of 32), default NET_W x NET_H (768x448).
+        let (nw, nh) = std::env::var("ARTLUX_NET").ok().and_then(|v| { let (a, b) = v.split_once('x')?; Some((a.parse().ok()?, b.parse().ok()?)) }).unwrap_or((NET_W, NET_H));
+        let a = Assist::start_sized("quality", gpu.clone(), nw, nh).expect("ONNX Runtime + MODNet");
+        let mut feeder = Feeder::sized(&gpu, nw, nh);
+        let mut net_ms = Vec::new();
+        let cropper = crate::crop::Cropper::new(&gpu);
+        let mut k = crate::keyer::Keyer::new(&gpu);
+        let up = |w: u32, h: u32, px: &[u8], f: wgpu::TextureFormat| -> wgpu::Texture {
+            use wgpu::util::DeviceExt;
+            gpu.device.create_texture_with_data(&gpu.queue, &wgpu::TextureDescriptor { label: None, size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 }, mip_level_count: 1, sample_count: 1,
+                dimension: wgpu::TextureDimension::D2, format: f, usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_SRC, view_formats: &[] }, wgpu::util::TextureDataOrder::LayerMajor, px)
+        };
+        // The settings measured (name, AI on). New ones are added here as the work goes on.
+        // ARTLUX_KEY_SWEEP=1: the guided filter's radius (mask texels) × ε, all three refinements on.
+        let sweep = std::env::var("ARTLUX_KEY_SWEEP").is_ok();
+        let d = crate::keyer::Settings::default();
+        let mut configs: Vec<(String, bool, u32, f32, f32)> = vec![("colour key only".into(), false, 0, 1.5, 3e-3), ("AI: sure core / outside".into(), true, 0, 1.5, 3e-3),
+            ("AI: + refined fill".into(), true, 1, 1.5, 3e-3), ("AI: + hue gate, outside(q)".into(), true, 1 | 2 | 4, 1.5, 3e-3), ("AI: default (+ outline gate)".into(), true, d.refine_bits, GF_TEXELS, GF_EPS)];
+        if sweep { configs.truncate(1); for r in [1.5f32, 2.25, 3.0] { for e in [3e-3f32] { configs.push((format!("default r={r} eps={e:.0e}"), true, d.refine_bits, r, e)); } } }
+        let mut acc: Vec<[f64; 7]> = vec![[0.0; 7]; configs.len()];
+        let mut nframes = 0;
+        // The previous frame's (α, α_T) per setting — the flicker's other half.
+        let mut prev: Vec<Option<(Vec<f32>, Vec<f32>)>> = vec![None; configs.len()];
+        for (n, ts) in times.iter().enumerate().filter(|(n, _)| n % every == every / 2 || n % every == every / 2 + 1) {
+            let second = n % every == every / 2 + 1;
+            let pic = rx.picture(&gpu, &conv, *ts).unwrap();
+            let [vx, vy, vw, vh] = pic.crop.unwrap_or([0, 0, pic.w, pic.h]);
+            let all = match &pic.tex { Some(t) => crate::read_texture_rgba(&gpu, t, pic.w, pic.h), None => pic.rgba.to_vec() };
+            let (w, h) = (vw, vh);
+            let mut orig = vec![0u8; (w * h * 4) as usize];
+            for y in 0..h { let s = (((vy + y) * pic.w + vx) * 4) as usize; orig[(y * w * 4) as usize..((y + 1) * w * 4) as usize].copy_from_slice(&all[s..s + (w * 4) as usize]); }
+            // TRUTH from the clean plate.
+            let otex = up(w, h, &orig, wgpu::TextureFormat::Rgba8Unorm);
+            let view = |k: &mut crate::keyer::Keyer, v: crate::keyer::View| crate::read_texture_rgba(&gpu, &k.key(&gpu, &otex, None, &crate::keyer::Settings { view: v, ..Default::default() }), w, h);
+            let at: Vec<f32> = view(&mut k, crate::keyer::View::Matte).chunks_exact(4).map(|p| { let v = p[0] as f32 / 255.0; if v < 0.02 { 0.0 } else if v > 0.98 { 1.0 } else { v } }).collect();
+            let fp = view(&mut k, crate::keyer::View::Despill);   // the foreground, premultiplied by α_T
+            let bs = view(&mut k, crate::keyer::View::Screen);    // the screen behind
+            // The HARD plate, rebuilt.
+            let mut hard = vec![0u8; (w * h * 4) as usize];
+            let mut shirt = vec![false; (w * h) as usize];
+            let stand_x = w as f32 * 0.88;
+            for y in 0..h { for x in 0..w {
+                let i = (y * w + x) as usize;
+                let al = at[i];
+                let mut f = [0f32; 3];
+                if al > 0.0 { for c in 0..3 { f[c] = fp[i * 4 + c] as f32 / 255.0 / al; } }
+                let l = 0.2126 * f[0] + 0.7152 * f[1] + 0.0722 * f[2];
+                let neutral = (f[0] - f[1]).abs() < 0.15 && (f[1] - f[2]).abs() < 0.15;
+                if al > 0.0 && y > h * 55 / 100 && l > 0.25 && neutral { f = [0.30 * l, 0.95 * l, 0.32 * l]; shirt[i] = al >= 1.0; }
+                let mut b = [bs[i * 4] as f32 / 255.0, bs[i * 4 + 1] as f32 / 255.0, bs[i * 4 + 2] as f32 / 255.0];
+                if (x as f32 - stand_x).abs() < 4.0 && y > h / 4 { b = [0.38, 0.38, 0.40]; }
+                let (u, v) = (x as f32 / w as f32 - 0.5, y as f32 / h as f32 - 0.5);
+                let fall = 2f32.powf(-2.5 * (u * u + v * v) / 0.5).powf(1.0 / 2.2);
+                for c in 0..3 { hard[i * 4 + c] = ((f[c] * al + b[c] * (1.0 - al)) * fall * 255.0).clamp(0.0, 255.0).round() as u8; }
+                hard[i * 4 + 3] = 255;
+            } }
+            let stand: Vec<bool> = (0..(w * h) as usize).map(|i| { let (x, y) = (i as u32 % w, i as u32 / w); (x as f32 - stand_x).abs() < 4.0 && y > h / 4 && at[i] == 0.0 }).collect();
+            // The edge band: within 3 px of a pixel where α_T jumps.
+            let mut edge0 = vec![false; (w * h) as usize];
+            for y in 0..h { for x in 0..w { let i = (y * w + x) as usize;
+                if (x + 1 < w && (at[i] - at[i + 1]).abs() > 0.3) || (y + 1 < h && (at[i] - at[i + w as usize]).abs() > 0.3) || (at[i] > 0.0 && at[i] < 1.0) { edge0[i] = true; } } }
+            let mut band = vec![false; (w * h) as usize];
+            for y in 0..h as i32 { for x in 0..w as i32 { if edge0[(y as u32 * w + x as u32) as usize] { for dy in -3..=3 { for dx in -3..=3 {
+                let (xx, yy) = (x + dx, y + dy); if xx >= 0 && yy >= 0 && xx < w as i32 && yy < h as i32 { band[(yy as u32 * w + xx as u32) as usize] = true; } } } } } }
+            let htex = up(w, h, &hard, wgpu::TextureFormat::Rgba8Unorm);
+            // MODNet on the hard plate (offline: this frame's own mask).
+            let small = cropper.crop(&gpu, &htex, [0.0, 0.0, w as f64, h as f64], nw, nh);
+            let gen = n as u64 + 1;
+            let t0 = Instant::now();
+            loop {
+                if let Some(j) = feeder.start(&gpu, &small, gen) { if let Err(j) = a.offer(j) { feeder.give_back(j); } else { break; } }
+                std::thread::sleep(std::time::Duration::from_millis(1));
+                assert!(t0.elapsed().as_secs() < 20);
+            }
+            let m = loop { if let Some(e) = a.error() { panic!("{e}"); } if let Some(m) = a.latest().filter(|m| m.gen == gen) { break m; } std::thread::sleep(std::time::Duration::from_millis(1)); };
+            if nframes > 2 && !second { net_ms.push(m.last_ms); }
+            let mask = up(nw, nh, &m.data, wgpu::TextureFormat::R8Unorm);
+            for (ci, (_, assist, bits, gr, ge)) in configs.iter().enumerate() {
+                k.gf_texels = *gr; k.gf_eps = *ge;
+                let s = crate::keyer::Settings { view: crate::keyer::View::Matte, assist: *assist, refine: *bits != 0, refine_bits: *bits, ..Default::default() };
+                let o = crate::read_texture_rgba(&gpu, &k.key_full(&gpu, &htex, None, None, Some(crate::keyer::Assist { mask: &mask, margin: 4.5 }), &s), w, h);
+                let al: Vec<f32> = o.chunks_exact(4).map(|p| p[0] as f32 / 255.0).collect();
+                if second {
+                    if let Some((pa, pt)) = prev[ci].take() {
+                        let (mut s, mut c) = (0f64, 0f64);
+                        for i in 0..al.len() { if band[i] { s += (((al[i] - pa[i]) - (at[i] - pt[i])).abs()) as f64; c += 1.0; } }
+                        acc[ci][6] += if c > 0.0 { s / c } else { 0.0 };
+                    }
+                    continue;
+                }
+                prev[ci] = Some((al.clone(), at.clone()));
+                let mean = |sel: &dyn Fn(usize) -> bool, f: &dyn Fn(usize) -> f32| { let mut s = 0.0; let mut c = 0.0; for i in 0..al.len() { if sel(i) { s += f(i) as f64; c += 1.0; } } if c > 0.0 { s / c } else { 0.0 } };
+                acc[ci][0] += mean(&|_| true, &|i| (al[i] - at[i]).abs());
+                acc[ci][1] += mean(&|i| at[i] == 0.0 && !stand[i], &|i| (al[i] > 0.02) as u8 as f32);
+                acc[ci][2] += mean(&|i| at[i] == 1.0, &|i| (al[i] < 0.98) as u8 as f32);
+                acc[ci][3] += mean(&|i| shirt[i], &|i| (al[i] < 0.98) as u8 as f32);
+                acc[ci][4] += mean(&|i| stand[i], &|i| (al[i] > 0.02) as u8 as f32);
+                acc[ci][5] += mean(&|i| band[i], &|i| (al[i] - at[i]).abs());
+                if let (Some(dir), true) = (&out, nframes == 3) {
+                    let d = std::path::Path::new(dir); std::fs::create_dir_all(d).unwrap();
+                    image::save_buffer(d.join(format!("q-{ci}-matte.png")), &o, w, h, image::ExtendedColorType::Rgba8).unwrap();
+                    if ci == 0 {
+                        image::save_buffer(d.join("q-hard.png"), &hard, w, h, image::ExtendedColorType::Rgba8).unwrap();
+                        let tp: Vec<u8> = at.iter().flat_map(|v| { let b = (v * 255.0) as u8; [b, b, b, 255] }).collect();
+                        image::save_buffer(d.join("q-truth.png"), &tp, w, h, image::ExtendedColorType::Rgba8).unwrap();
+                    }
+                }
+            }
+            if !second { nframes += 1; }
+        }
+        let nf = nframes as f64;
+        net_ms.sort_by(|a, b| a.total_cmp(b));
+        eprintln!("{nframes} frames of {} — MODNet at {nw}x{nh}: median {:.1} ms a frame — vs the truth (lower is better):", std::path::Path::new(&clip).file_name().unwrap().to_string_lossy(), net_ms[net_ms.len() / 2]);
+        eprintln!("  {:<28} {:>9} {:>7} {:>7} {:>8} {:>7} {:>9} {:>9}", "setting", "|Δα|‰", "fog%", "holes%", "shirt%", "stand%", "edge|Δα|‰", "flicker‰");
+        for (ci, (name, _, _, _, _)) in configs.iter().enumerate() {
+            let r = acc[ci];
+            eprintln!("  {:<28} {:>9.2} {:>7.2} {:>7.2} {:>8.2} {:>7.1} {:>9.1} {:>9.1}", name, r[0] / nf * 1000.0, r[1] / nf * 100.0, r[2] / nf * 100.0, r[3] / nf * 100.0, r[4] / nf * 100.0, r[5] / nf * 1000.0, r[6] / nf * 1000.0);
+        }
+    }
 
     /// MANUAL — THE AI ASSIST ON A REAL CLIP, AS VIDEO: every frame of `ARTLUX_KEY_CLIP`, made HARD for a colour key — the
     /// screen darkened 2.5 stops towards the corners, the person's WHITE SHIRT recoloured a screen-like GREEN, a grey
@@ -251,7 +400,7 @@ mod tests {
             if n > 3 { net_ms.push(m.last_ms); }
             let mask = up(NET_W, NET_H, &m.data, wgpu::TextureFormat::R8Unorm);
             let key = |k: &mut crate::keyer::Keyer, assist: bool, view: crate::keyer::View| crate::read_texture_rgba(&gpu,
-                &k.key_full(&gpu, &plate, Some(bgt), None, Some(crate::keyer::Assist { mask: &mask, margin: 3.0 }), &crate::keyer::Settings { view, assist, ..Default::default() }), w, h);
+                &k.key_full(&gpu, &plate, Some(bgt), None, Some(crate::keyer::Assist { mask: &mask, margin: 4.5 }), &crate::keyer::Settings { view, assist, ..Default::default() }), w, h);
             let without = key(&mut k, false, crate::keyer::View::Comp);
             let aiview = key(&mut k, true, crate::keyer::View::Assist);
             let with = key(&mut k, true, crate::keyer::View::Comp);

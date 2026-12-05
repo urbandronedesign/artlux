@@ -233,6 +233,38 @@ picture behind the mask in use 34 ms old at a 30 Hz tick (one tick); on the real
 switchable later with the same model if the A6000 needs it; zero-copy (DirectML on the engine's own D3D12 device)
 instead of the 590 KB read-back — not needed at these numbers.
 
+## K4-3 status (2026-12-05) — "we still haven't a perfect mask": measured, then fixed in order
+
+**The yardstick:** `assist::tests::mask_quality` (manual, ignored). Truth = the keyer's α on the clip AS SHOT (clean,
+lit); the plate is REBUILT hard from it (shirt → screen green, a grey stand, 2.5 stops of falloff), so the truth is
+exact for the hard plate (caveat: our keyer on a clean plate, not hand-made). Every 10th frame (plus the next one, for
+flicker) of two Mixkit 720p clips. `ARTLUX_NET=<w>x<h>` and `ARTLUX_KEY_SWEEP=1` sweep the net size and the filter.
+
+| clip 28286 (green shirt to the edge) | \|Δα\|‰ | holes % | shirt holes % | stand left % | edge \|Δα\|‰ | flicker‰ |
+|---|---|---|---|---|---|---|
+| colour key only | 205 | 60.9 | 100 | 100 | 218 | 58.8 |
+| K4-2 (512 × 288, sure core / outside) | 10.4 | 2.64 | 4.34 | 30 | 217 | — |
+| **K4-3 default** (768 × 448, refined edge, gates) | **1.21** | **0.04** | **0.06** | **3.5** | **53.3** | 63.9 |
+
+| clip 28293 (green shirt under a jacket) | \|Δα\|‰ | holes % | shirt holes % | stand left % | edge \|Δα\|‰ | flicker‰ |
+|---|---|---|---|---|---|---|
+| colour key only | 29.9 | 9.43 | 100 | 100 | 59.5 | 37.4 |
+| K4-2 | 2.34 | 0.65 | 6.80 | 8.1 | 60.3 | — |
+| **K4-3 default** | **0.96** | **0.03** | **0.32** | **0** | **48.2** | 51.9 |
+
+**What did it, step by step:** (1) the guided filter snaps the mask's edge to the picture and its q fills like the core
+(holes 2.6 → 0.1 %); (2) outside(q) and a hue gate against screen0 (the LOCAL estimate backfired — it learns a green
+costume as screen); (3) a sharper net: 768 × 448 costs 8.1 ms vs 6.0 (1024 × 576: 10.4 ms, no better) and takes the
+stand from 28 % to 3.5 %; but it fogged 28293's hair (edge 59.5 → 78‰) — (4) the OUTLINE GATE (bit 8) fixed that: at
+the outline the fill needs a pixel clearly off the screen's hue (0.08–0.16; ≥ 0.10 starts losing the shirt's edge on
+28286 — a costume closer to the screen's hue falls back to the colour key's edge, not to a hole inside).
+**Tried and dropped (no gain worth the code):** fp16 not tried (8 ms is within budget); a motion-adaptive temporal
+blend of the mask (flicker 50.7 → 50.0‰); softer fill thresholds (less flicker, more holes — the clips disagree).
+**Open — flicker:** the refined fill shimmers more than the colour key alone (51.9 vs 37.4‰ on 28293): the refit
+follows the plate's grain frame to frame. A real fix is temporal on the matte with motion (a later step, or the
+A6000's look decides whether it shows). Defaults are tuned on TWO clips with a synthetic costume — Monday's real
+plates are the real test.
+
 ## 5. Phases
 
 | Phase | What | Gate (measured, not felt) |

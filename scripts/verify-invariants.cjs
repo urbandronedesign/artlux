@@ -12926,12 +12926,20 @@ check(
   'as wide as its lag (the minimum around a pixel → the core, the matte cannot fall below it; the maximum → outside, ' +
   'the matte goes to 0), the colour key keeps the band between, and a mask older than 0.4 s is not used at all — a ' +
   'stale mask would fill the place the actor LEFT. The segmenter runs only in vpAssist.ts and is loaded lazily, like ' +
-  'the pose plugin (a machine where it cannot load keys without it).',
+  'the pose plugin (a machine where it cannot load keys without it). ' +
+  'K4-3 (measured, assist::tests::mask_quality): the mask REFITTED to the picture (a guided filter on the plate’s ' +
+  'luma) may fill more than the sure core — but never where the pixel has the SCREEN’s hue (a green costume rarely ' +
+  'does), and at the outline (the raw mask not sure all around) only where it is CLEARLY off that hue: unguarded, the ' +
+  'refined fill fogged a real outline (edge error 59.5 → 78‰); its clearing never reaches inside the body (mn < 0.5).',
   () => {
     const bad = [];
     const matte = /const MATTE: &str = r#"([\s\S]*?)"#;/.exec(read('engine/artlux-engine/src/keyer.rs'))?.[1] ?? '';
     if (!/mn = min\(mn, m\); mx = max\(mx, m\);/.test(matte)) bad.push('the mask is no longer judged over a neighbourhood (min / max)');
-    if (!/a2 = max\(a, core\) \* \(1\.0 - outside\);/.test(matte)) bad.push('the matte is no longer core-filled / outside-cleared — and only that');
+    if (!/a2 = max\(a, fill\) \* \(1\.0 - out2\);/.test(matte) || !/var fill = core;/.test(matte) || !/var out2 = outside;/.test(matte)) bad.push('the matte is no longer core-filled / outside-cleared — and only that (plus the gated refinements)');
+    if (!/qf = qf \* smoothstep\(0\.015, 0\.045, d\)/.test(matte)) bad.push('the refined fill no longer stands down on the screen’s hue (bit 4)');
+    if (!/qf = qf \* max\(smoothstep\(0\.25, 0\.55, mn\), smoothstep\(0\.08, 0\.16, d\)\)/.test(matte)) bad.push('the refined fill is no longer held to a stricter hue gate at the outline (bit 8)');
+    if (!/out2 = max\(outside, smoothstep\(0\.12, 0\.04, q\) \* step\(mn, 0\.5\)\)/.test(matte)) bad.push('the refined clearing may now reach inside the body (mn < 0.5 gate gone)');
+    if (!/refine_bits: 1 \| 2 \| 4 \| 8 \}/.test(read('engine/artlux-engine/src/keyer.rs'))) bad.push('the default refinements are no longer all four (fill, outside(q), hue gate, outline gate — the measured set)');
     const rt = read('engine/artlux-engine/src/runtime.rs');
     if (!/let fresh = \|at: std::time::Instant\| at\.elapsed\(\) < std::time::Duration::from_millis\(400\);/.test(rt) || !/filter\(\|m\| fresh\(m\.2\)\)/.test(rt) || !/filter\(\|m\| fresh\(m\.1\)\)/.test(rt)) bad.push('the engine no longer refuses a mask older than 0.4 s (its own and the app\'s)');
     for (const f of walk('plugins')) if (/\.tsx?$/.test(f) && /ImageSegmenter/.test(read(f)) && !/vpAssist\.ts$/.test(f)) bad.push(`${f} runs the segmenter (only vpAssist.ts does)`);

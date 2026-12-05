@@ -412,7 +412,9 @@ person in the picture, and
 
 - where it is **sure of a person**, the matte has no holes — and a green costume keeps its own green;
 - where it is **sure there is no one**, the matte is cleared — a stand, a cable, a light on the screen disappears;
-- **along the person's outline**, the colour key decides as before — the AI does not draw hair or fine edges.
+- **along the person's outline**, the AI's edge is first snapped to the picture's own edges; it draws the outline only
+  where the colour cannot — the edge of a green costume — and where the colour sees a soft edge (hair, a half-screen
+  pixel), the colour key decides as before.
 
 The **AI** view shows what it finds (white = a person). The line under the switch says how it is doing.
 
@@ -724,10 +726,17 @@ machine the Mars sends to (with ArtLux closed, since only one program can listen
   2026-12-05): the mask is made IN THE ENGINE — `assist.rs`, ONNX Runtime 1.24.4 with the DirectML EP, LOADED AT RUN TIME
   (`ort` rc.12, load-dynamic, API 24; `onnxruntime.dll` + `DirectML.dll` + `models/modnet.onnx` beside the engine, staged by
   `npm run fetch:onnxruntime` — Microsoft's NuGet packages, pinned by SHA-256, Authenticode-checked — copied by
-  build-engine.cjs, shipped by the package), MODNet (Apache-2.0) at 512 × 288: the render thread shrinks each new plate
+  build-engine.cjs, shipped by the package), MODNet (Apache-2.0) at 768 × 448: the render thread shrinks each new plate
   frame on the GPU and starts its read-back, the worker thread waits for the map, runs the net on the newest frame
-  (busy → dropped) and publishes the newest mask; margin 3 texels. Measured on the RTX 5090: 5.2 ms median a frame, the
-  picture behind the mask in use 34 ms old at a 30 Hz tick (one tick). Without the files the status says why and the
+  (busy → dropped) and publishes the newest mask; margin 4.5 texels (~11 px of 1920). Measured on the RTX 5090: 8.1 ms
+  median a frame, the picture behind the mask in use 33 ms old at a 30 Hz tick (one tick). K4-3 — THE REFINED EDGE
+  (`Settings.refine_bits`, default 1|2|4|8): a guided filter (He et al.; guide = plate luma, p = the mask, radius
+  `GF_TEXELS` 2.25 mask texels, ε 3e-3; three compute passes before the matte) refits the mask to the picture, q = ā·I +
+  b̄; bit 1 fills smoothstep(0.35, 0.65, q) like the core; bit 4 drops that fill where the pixel's chromaticity is
+  screen0's (smoothstep(0.015, 0.045)); bit 8 holds it, where mn < ~0.4 (the outline), to a pixel clearly off that hue
+  (smoothstep(0.08, 0.16)); bit 2 clears q < 0.1 where mn < 0.5. Measured by `assist::tests::mask_quality` (manual:
+  truth = the keyer on the clean clip, the plate rebuilt hard — green shirt, a stand, 2.5 stops falloff; columns
+  |Δα|, fog, holes, shirt, stand, edge band, frame-to-frame flicker). Without the files the status says why and the
   app's segmenter below is the FALLBACK (it stands down for every Key the engine covers). The app's mask source adds
   no binary: `vpAssist.ts` runs MediaPipe's landscape selfie segmenter (Apache-2.0, 256 × 144, staged by
   `fetch-mediapipe-assets`) through @mediapipe/tasks-vision on the GPU delegate, on the engine's preview of the plate

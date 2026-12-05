@@ -52,10 +52,16 @@ pub struct Settings {
     pub spill: f32,
     /// K4 — AI ASSIST: use the person mask handed in with the plate (`key_learned`'s `assist`), when there is one.
     pub assist: bool,
+    /// K4-3 — REFINE the AI's edge: a guided filter fits the coarse mask to the plate's own edges, and where a pixel looks
+    /// like screen that refined edge decides (a green costume's outline). Off = the K4-1 fusion (sure core / outside only).
+    pub refine: bool,
+    /// Which refinements (bit 1 the refined fill, 2 outside by the refined edge, 4 the hue gate) — the measuring harness
+    /// compares them; the default is the measured best.
+    pub refine_bits: u32,
 }
 
 impl Default for Settings {
-    fn default() -> Self { Settings { view: View::Comp, strength: 0.5, local: true, screen: None, shrink: 0.0, soften: 0.0, spill: 1.0, assist: false } }
+    fn default() -> Self { Settings { view: View::Comp, strength: 0.5, local: true, screen: None, shrink: 0.0, soften: 0.0, spill: 1.0, assist: false, refine: true, refine_bits: 1 | 2 | 4 | 8 } }
 }
 
 impl Settings {
@@ -71,6 +77,8 @@ impl Settings {
             soften: f("soften", 0.0, 0.0, 16.0),
             spill: f("spill", d.spill, 0.0, 1.0),
             assist: k["assist"].as_bool().unwrap_or(false),
+            refine: k["refine"].as_bool().unwrap_or(true),
+            refine_bits: d.refine_bits,
         }
     }
 }
@@ -83,7 +91,7 @@ struct P {
     w: u32, h: u32, view: u32, local: u32,
     fixed: vec4<f32>,          // xyz = a picked screen colour, w = 1 when picked
     strength: f32, spill: f32, radius: f32, mode: u32,   // radius / mode: the morph pass's (0 min, 1 max, 2 blur; dir in bit 4)
-    learned: u32, assist: u32, amargin: f32, _p2: u32,   // K3: a learned screen is bound; K4: a person mask, its margin (mask texels)
+    learned: u32, assist: u32, amargin: f32, refine: u32,   // K3: a learned screen is bound; K4: a person mask, its margin (mask texels), its edge refined (guided filter)
 };
 // K3: n2 / l* / k* = the DRIFT match's sums — the live picture and the learned screen over pixels that are both screen.
 struct Stats { maxd: atomic<u32>, cnt: atomic<u32>, sr: atomic<u32>, sg: atomic<u32>, sb: atomic<u32>,
@@ -244,6 +252,7 @@ const MATTE: &str = r#"
 @group(0) @binding(7) var scr: texture_storage_2d<rgba16float, write>;
 @group(0) @binding(8) var amask: texture_2d<f32>;
 @group(0) @binding(9) var asmp: sampler;
+@group(0) @binding(10) var gab: texture_2d<f32>;   // K4-3: the guided filter's (mean a, mean b)
 @compute @workgroup_size(8, 8, 1)
 fn main(@builtin(global_invocation_id) id: vec3<u32>) {
     if (id.x >= p.w || id.y >= p.h) { return; }
@@ -311,8 +320,37 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
         }
         let core = smoothstep(0.80, 0.95, mn);
         let outside = smoothstep(0.20, 0.05, mx);
-        a2 = max(a, core) * (1.0 - outside);
-        let forced = core * (1.0 - ar);
+        var fill = core;
+        // K4-3 — THE REFINED EDGE: the guided filter's q = mean_a · I + mean_b — the coarse mask refitted, locally, to the
+        // plate's own brightness I, so its 0.5 contour lands ON the picture's edge — made hard around 0.5 (it says WHERE
+        // the edge is; the colour key says how soft). It fills like the core, so a screen-coloured costume keeps its
+        // outline; where the colour key sees foreground, the colour key's α stands.
+        var out2 = outside;
+        if ((p.refine & 1u) != 0u) {
+            let ab = textureLoad(gab, vec2<u32>(id.xy), 0).rg;
+            let lum = dot(c, vec3<f32>(0.2126, 0.7152, 0.0722));
+            let q = clamp(ab.x * lum + ab.y, 0.0, 1.0);
+            var qf = smoothstep(0.35, 0.65, q);
+            // bit 4 — HUE GATE: a pixel whose CHROMATICITY is the SCREEN's is screen, whatever the AI says (a green costume
+            // has the screen's green DIFFERENCE, rarely its exact hue): the refined fill stands down there. Against the
+            // frame's screen colour (screen0), NOT the local estimate — that one learns a green costume AS screen.
+            // bit 8 — A STRICTER GATE AT THE OUTLINE: where the raw mask is NOT sure of a person all around (mn low: the
+            // outline), a pixel must be clearly off the screen's hue (≥ 0.08–0.16) for the fill to override the colour key —
+            // a hair or edge pixel half screen, half person, is the colour key's to soften; a costume edge far from the
+            // screen's hue still gets its outline. Measured (assist::tests::mask_quality, two clips): without it the fill
+            // fogged the outline (edge |Δα| 59.5 → 78‰ on one clip); with it both clips beat the colour key alone.
+            let cc = c / max(c.r + c.g + c.b, 1e-3);
+            let s0 = screen0();
+            let d = length(cc - s0 / max(s0.r + s0.g + s0.b, 1e-3));
+            if ((p.refine & 4u) != 0u) { qf = qf * smoothstep(0.015, 0.045, d); }
+            if ((p.refine & 8u) != 0u) { qf = qf * max(smoothstep(0.25, 0.55, mn), smoothstep(0.08, 0.16, d)); }
+            fill = max(core, qf);
+            // bit 2 — OUTSIDE BY THE REFINED EDGE: no person by the refitted mask (q < 0.1) clears too, a stand near an arm
+            // included — but only where the raw mask is not sure of a person around (mn < 0.5: never inside the body).
+            if ((p.refine & 2u) != 0u) { out2 = max(outside, smoothstep(0.12, 0.04, q) * step(mn, 0.5)); }
+        }
+        a2 = max(a, fill) * (1.0 - out2);
+        let forced = fill * (1.0 - ar);
         f = mix(f, clamp(c, vec3<f32>(0.0), vec3<f32>(1.0)), forced);
     }
     textureStore(dst, vec2<u32>(id.xy), vec4<f32>(f * a2, a2));
@@ -344,6 +382,55 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
     // gets the straight colour it had, times the new α — zero where it had none: a grow cannot invent colour).
     let straight = me.rgb / max(me.a, 1e-4);
     textureStore(dst, vec2<u32>(id.xy), vec4<f32>(select(vec3<f32>(0.0), straight * a, me.a > 1e-4), a));
+}
+"#;
+
+/// K4-3 — THE GUIDED FILTER (He, Sun & Tang): the coarse AI mask p refitted to the plate's brightness I. Prep: (I, p, I·p, I²)
+/// per pixel; box-averaged; then a = cov(I, p) / (var I + ε), b = mean p − a · mean I; a and b box-averaged again; the
+/// MATTE pass forms q = mean a · I + mean b.
+const GF_PREP: &str = r#"
+@group(0) @binding(0) var<uniform> p: P;
+@group(0) @binding(1) var plate: texture_2d<f32>;
+@group(0) @binding(2) var amask: texture_2d<f32>;
+@group(0) @binding(3) var smp: sampler;
+@group(0) @binding(4) var dst: texture_storage_2d<rgba16float, write>;
+@compute @workgroup_size(8, 8, 1)
+fn main(@builtin(global_invocation_id) id: vec3<u32>) {
+    if (id.x >= p.w || id.y >= p.h) { return; }
+    let i = dot(textureLoad(plate, vec2<u32>(id.xy), 0).rgb, vec3<f32>(0.2126, 0.7152, 0.0722));
+    let m = textureSampleLevel(amask, smp, (vec2<f32>(id.xy) + 0.5) / vec2<f32>(f32(p.w), f32(p.h)), 0.0).r;
+    textureStore(dst, vec2<u32>(id.xy), vec4<f32>(i, m, i * m, i * i));
+}
+"#;
+/// A separable box mean of all four channels (radius `p.radius`, vertical when bit 4 of `p.mode`).
+const BOX4: &str = r#"
+@group(0) @binding(0) var<uniform> p: P;
+@group(0) @binding(1) var src: texture_2d<f32>;
+@group(0) @binding(2) var dst: texture_storage_2d<rgba16float, write>;
+@compute @workgroup_size(8, 8, 1)
+fn main(@builtin(global_invocation_id) id: vec3<u32>) {
+    if (id.x >= p.w || id.y >= p.h) { return; }
+    let r = i32(p.radius);
+    var acc = vec4<f32>(0.0);
+    for (var k = -r; k <= r; k = k + 1) {
+        var q = vec2<i32>(id.xy);
+        if ((p.mode & 16u) != 0u) { q.y = q.y + k; } else { q.x = q.x + k; }
+        q = clamp(q, vec2<i32>(0), vec2<i32>(i32(p.w) - 1, i32(p.h) - 1));
+        acc = acc + textureLoad(src, q, 0);
+    }
+    textureStore(dst, vec2<u32>(id.xy), acc / f32(2 * r + 1));
+}
+"#;
+const GF_AB: &str = r#"
+@group(0) @binding(0) var<uniform> p: P;
+@group(0) @binding(1) var src: texture_2d<f32>;
+@group(0) @binding(2) var dst: texture_storage_2d<rgba16float, write>;
+@compute @workgroup_size(8, 8, 1)
+fn main(@builtin(global_invocation_id) id: vec3<u32>) {
+    if (id.x >= p.w || id.y >= p.h) { return; }
+    let m = textureLoad(src, vec2<u32>(id.xy), 0);   // means of I, p, I·p, I²
+    let a = (m.z - m.x * m.y) / (m.w - m.x * m.x + p.radius);   // p.radius carries ε here
+    textureStore(dst, vec2<u32>(id.xy), vec4<f32>(a, m.y - a * m.x, 0.0, 0.0));
 }
 "#;
 
@@ -379,7 +466,7 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
 
 // ───────────────────────────────────────── the runner ─────────────────────────────────────────────────────────────
 
-struct Sized { w: u32, h: u32, levels: u32, push: wgpu::Texture, pull: wgpu::Texture, key: wgpu::Texture, tmp: wgpu::Texture, scr: wgpu::Texture }
+struct Sized { w: u32, h: u32, levels: u32, push: wgpu::Texture, pull: wgpu::Texture, key: wgpu::Texture, tmp: wgpu::Texture, scr: wgpu::Texture, g1: wgpu::Texture, g2: wgpu::Texture }
 
 /// K4: the AI's PERSON MASK for this plate — a probability 0..1 per texel, any size (the net's own, typically 256 × 144),
 /// sampled bilinear over the plate — and how many mask texels its lag may be off by (the neighbourhood it is judged over).
@@ -389,8 +476,17 @@ pub struct Assist<'a> { pub mask: &'a wgpu::Texture, pub margin: f32 }
 /// both the plate's size.
 pub struct Learned<'a> { pub screen: &'a wgpu::Texture, pub var: &'a wgpu::Texture }
 
+/// The guided filter's defaults (assist::tests::mask_quality sweeps, 2026-12-05): its radius in MASK texels (1.5 at
+/// 512 across ≈ 4 px of a 1280 picture; the box radius scales to the picture) and ε (larger = a smoother refit).
+pub const GF_TEXELS: f32 = 2.25;
+pub const GF_EPS: f32 = 3e-3;
+
 pub struct Keyer {
-    stat1: wgpu::ComputePipeline, stat2: wgpu::ComputePipeline, stat3: wgpu::ComputePipeline, zero16: wgpu::Texture, learned: bool, assist: bool, amargin: f32, conf: wgpu::ComputePipeline, down: wgpu::ComputePipeline,
+    stat1: wgpu::ComputePipeline, stat2: wgpu::ComputePipeline, stat3: wgpu::ComputePipeline, zero16: wgpu::Texture, learned: bool, assist: bool, amargin: f32, refine: u32,
+    gf_prep: wgpu::ComputePipeline, box4: wgpu::ComputePipeline, gf_ab: wgpu::ComputePipeline,
+    /// K4-3: the guided filter's radius (in MASK texels — the mask's own blur) and ε (how strictly it follows the plate's
+    /// edges: smaller = closer). Measured by assist::tests::mask_quality.
+    pub gf_texels: f32, pub gf_eps: f32, conf: wgpu::ComputePipeline, down: wgpu::ComputePipeline,
     top: wgpu::ComputePipeline, up: wgpu::ComputePipeline, matte: wgpu::ComputePipeline, morph: wgpu::ComputePipeline, out: wgpu::ComputePipeline,
     uni: wgpu::Buffer, stats: wgpu::Buffer, smp: wgpu::Sampler, black: wgpu::Texture, sized: Option<Sized>,
 }
@@ -424,12 +520,15 @@ impl Keyer {
         let out = pipeline(d, "key out", format!("{COMMON}{OUT}"));
         let stat3 = pipeline(d, "key stat3", format!("{COMMON}{STAT3}"));
         let zero16 = tex(d, "key zero", 1, 1, 1, wgpu::TextureFormat::Rgba16Float);
+        let gf_prep = pipeline(d, "key gf prep", format!("{COMMON}{GF_PREP}"));
+        let box4 = pipeline(d, "key box4", format!("{COMMON}{BOX4}"));
+        let gf_ab = pipeline(d, "key gf ab", format!("{COMMON}{GF_AB}"));
         let uni = d.create_buffer(&wgpu::BufferDescriptor { label: Some("key params"), size: 64, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
         let stats = d.create_buffer(&wgpu::BufferDescriptor { label: Some("key stats"), size: 64, usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::COPY_SRC, mapped_at_creation: false });
         let smp = d.create_sampler(&wgpu::SamplerDescriptor { mag_filter: wgpu::FilterMode::Linear, min_filter: wgpu::FilterMode::Linear, address_mode_u: wgpu::AddressMode::ClampToEdge, address_mode_v: wgpu::AddressMode::ClampToEdge, ..Default::default() });
         let black = tex(d, "key black", 1, 1, 1, wgpu::TextureFormat::Rgba8Unorm);
         gpu.queue.write_texture(black.as_image_copy(), &[0, 0, 0, 255], wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(4), rows_per_image: None }, wgpu::Extent3d { width: 1, height: 1, depth_or_array_layers: 1 });
-        Keyer { stat1, stat2, stat3, zero16, learned: false, assist: false, amargin: 2.0, conf, down, top, up, matte, morph, out, uni, stats, smp, black, sized: None }
+        Keyer { stat1, stat2, stat3, zero16, learned: false, assist: false, amargin: 2.0, refine: 0, gf_prep, box4, gf_ab, gf_texels: GF_TEXELS, gf_eps: GF_EPS, conf, down, top, up, matte, morph, out, uni, stats, smp, black, sized: None }
     }
 
     fn params(&self, gpu: &crate::Gpu, w: u32, h: u32, s: &Settings, radius: f32, mode: u32) {
@@ -446,6 +545,7 @@ impl Keyer {
         put(&mut b, 48, (self.learned as u32).to_le_bytes());
         put(&mut b, 52, (self.assist as u32).to_le_bytes());
         put(&mut b, 56, self.amargin.to_le_bytes());
+        put(&mut b, 60, self.refine.to_le_bytes());
         gpu.queue.write_buffer(&self.uni, 0, &b);
     }
 
@@ -467,13 +567,14 @@ impl Keyer {
         let d = &gpu.device;
         self.learned = learned.is_some();
         self.assist = s.assist && assist.is_some();
+        self.refine = if self.assist && s.refine { s.refine_bits } else { 0 };
         if let Some(a) = &assist { self.amargin = a.margin.max(0.0); }
         let amv = match &assist { Some(a) => a.mask.create_view(&Default::default()), None => self.zero16.create_view(&Default::default()) };
         let (w, h) = (plate.width(), plate.height());
         if self.sized.as_ref().is_none_or(|z| z.w != w || z.h != h) {
             let levels = 32 - w.max(h).max(1).leading_zeros();
             let f = wgpu::TextureFormat::Rgba16Float;
-            self.sized = Some(Sized { w, h, levels, push: tex(d, "key push", w, h, levels, f), pull: tex(d, "key pull", w, h, levels, f), key: tex(d, "key", w, h, 1, f), tmp: tex(d, "key tmp", w, h, 1, f), scr: tex(d, "key scr", w, h, 1, f) });
+            self.sized = Some(Sized { w, h, levels, push: tex(d, "key push", w, h, levels, f), pull: tex(d, "key pull", w, h, levels, f), key: tex(d, "key", w, h, 1, f), tmp: tex(d, "key tmp", w, h, 1, f), scr: tex(d, "key scr", w, h, 1, f), g1: tex(d, "key gf a", w, h, 1, f), g2: tex(d, "key gf b", w, h, 1, f) });
         }
         let z = self.sized.as_ref().unwrap();
         let out = tex(d, "key out", w, h, 1, wgpu::TextureFormat::Rgba8Unorm);
@@ -492,6 +593,29 @@ impl Keyer {
         };
         let u = self.uni.as_entire_binding();
         let stb = self.stats.as_entire_binding();
+        // K4-3: the guided filter (radius ≈ 3 mask texels in plate pixels: the mask's own blur), when refining — each box
+        // step its own submit (its radius / direction ride in the uniform block, as the morph's).
+        let (g1v, g2v) = (z.g1.create_view(&Default::default()), z.g2.create_view(&Default::default()));
+        if self.refine != 0 {
+            let r = (self.gf_texels * w as f32 / assist.as_ref().map_or(512.0, |a| a.mask.width() as f32)).round().clamp(1.0, 24.0);
+            let step = |this: &Self, p: &wgpu::ComputePipeline, src: &wgpu::TextureView, dst: &wgpu::TextureView, radius: f32, mode: u32, extra: Option<&wgpu::TextureView>| {
+                this.params(gpu, w, h, s, radius, mode);
+                let mut enc = d.create_command_encoder(&Default::default());
+                let bg = match extra {
+                    Some(m) => bind(p, &[u.clone(), wgpu::BindingResource::TextureView(src), wgpu::BindingResource::TextureView(m), wgpu::BindingResource::Sampler(&this.smp), wgpu::BindingResource::TextureView(dst)]),
+                    None => bind(p, &[u.clone(), wgpu::BindingResource::TextureView(src), wgpu::BindingResource::TextureView(dst)]),
+                };
+                run(&mut enc, p, &bg, groups);
+                gpu.queue.submit([enc.finish()]);
+            };
+            step(self, &self.gf_prep, &pv, &g1v, 0.0, 0, Some(&amv));
+            step(self, &self.box4, &g1v, &g2v, r, 0, None);
+            step(self, &self.box4, &g2v, &g1v, r, 16, None);
+            step(self, &self.gf_ab, &g1v, &g2v, self.gf_eps, 0, None);
+            step(self, &self.box4, &g2v, &g1v, r, 0, None);
+            step(self, &self.box4, &g1v, &g2v, r, 16, None);   // (mean a, mean b) in g2
+            self.params(gpu, w, h, s, 0.0, 0);
+        }
         let mut enc = d.create_command_encoder(&Default::default());
         // 1. the screen colour (two reductions — only needed when not picked).
         if s.screen.is_none() {
@@ -529,7 +653,7 @@ impl Keyer {
         let sv = z.scr.create_view(&Default::default());
         run(&mut enc, &self.matte, &bind(&self.matte, &[u.clone(), wgpu::BindingResource::TextureView(&pv), stb.clone(), wgpu::BindingResource::TextureView(&pull0), wgpu::BindingResource::TextureView(&kv),
             wgpu::BindingResource::TextureView(&lv), wgpu::BindingResource::TextureView(&vv), wgpu::BindingResource::TextureView(&sv),
-            wgpu::BindingResource::TextureView(&amv), wgpu::BindingResource::Sampler(&self.smp)]), groups);
+            wgpu::BindingResource::TextureView(&amv), wgpu::BindingResource::Sampler(&self.smp), wgpu::BindingResource::TextureView(&g2v)]), groups);
         gpu.queue.submit([enc.finish()]);
         // 6. the edge: each step its own submit (the morph's radius / mode ride in the uniform block).
         let tv = z.tmp.create_view(&Default::default());
