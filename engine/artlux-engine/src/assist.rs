@@ -177,6 +177,105 @@ impl Feeder {
 mod tests {
     use super::*;
 
+    /// MANUAL — THE AI ASSIST ON A REAL CLIP, AS VIDEO: every frame of `ARTLUX_KEY_CLIP`, made HARD for a colour key — the
+    /// screen darkened 2.5 stops towards the corners, the person's WHITE SHIRT recoloured a screen-like GREEN, a grey
+    /// LIGHT STAND standing on the screen — keyed without and with MODNet (ONNX Runtime + DirectML, run on that very frame:
+    /// an offline render has no lag; live, the mask trails by about one frame), encoded by the engine's own MP4 writer:
+    /// `<out>/ai-grid.mp4` (plate | key without AI / the AI's mask | key with AI) and `<out>/ai-keyed.mp4` (with AI).
+    /// `ARTLUX_ORT_DIR=<build/onnxruntime>` (and it on PATH), `ARTLUX_KEY_CLIP`, `ARTLUX_KEY_OUT`; `-- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    #[cfg(windows)]
+    fn ai_assist_on_a_clip_video() {
+        let (Ok(clip), Ok(outdir)) = (std::env::var("ARTLUX_KEY_CLIP"), std::env::var("ARTLUX_KEY_OUT")) else { eprintln!("set ARTLUX_KEY_CLIP and ARTLUX_KEY_OUT"); return };
+        let gpu = std::sync::Arc::new(crate::Gpu::open(crate::AdapterPolicy { allow_software: true, force_software: false }).unwrap());
+        let mut rx = crate::mf::Mp4In::open_with(&clip, Some(&gpu)).unwrap();
+        let conv = crate::yuv::GpuConvert::new(&gpu);
+        let times = rx.frame_times();
+        let fps = if times.len() > 1 { (times.len() - 1) as f64 * 1e6 / (times[times.len() - 1] - times[0]).max(1) as f64 } else { 30.0 };
+        let a = Assist::start("video", gpu.clone()).expect("ONNX Runtime + MODNet");
+        let mut feeder = Feeder::new(&gpu);
+        let cropper = crate::crop::Cropper::new(&gpu);
+        let mut k = crate::keyer::Keyer::new(&gpu);
+        let dir = std::path::Path::new(&outdir);
+        std::fs::create_dir_all(dir).unwrap();
+        let (mut grid, mut full): (Option<crate::encode::Mp4Out>, Option<crate::encode::Mp4Out>) = (None, None);
+        let mut bg: Option<wgpu::Texture> = None;
+        let up = |w: u32, h: u32, px: &[u8], f: wgpu::TextureFormat| -> wgpu::Texture {
+            use wgpu::util::DeviceExt;
+            gpu.device.create_texture_with_data(&gpu.queue, &wgpu::TextureDescriptor { label: None, size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 }, mip_level_count: 1, sample_count: 1,
+                dimension: wgpu::TextureDimension::D2, format: f, usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_SRC, view_formats: &[] }, wgpu::util::TextureDataOrder::LayerMajor, px)
+        };
+        let mut net_ms = Vec::new();
+        for (n, ts) in times.iter().enumerate() {
+            let pic = rx.picture(&gpu, &conv, *ts).unwrap();
+            let [vx, vy, vw, vh] = pic.crop.unwrap_or([0, 0, pic.w, pic.h]);
+            let all = match &pic.tex { Some(t) => crate::read_texture_rgba(&gpu, t, pic.w, pic.h), None => pic.rgba.to_vec() };
+            let (w, h) = (vw, vh);
+            let mut px = vec![0u8; (w * h * 4) as usize];
+            for y in 0..h { for x in 0..w {
+                let si = (((vy + y) * pic.w + vx + x) * 4) as usize; let di = ((y * w + x) * 4) as usize;
+                let mut c = [all[si] as f32 / 255.0, all[si + 1] as f32 / 255.0, all[si + 2] as f32 / 255.0];
+                // The white shirt (bright, neutral, the lower half) → a screen-like green of the same brightness.
+                let l = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+                let neutral = (c[0] - c[1]).abs() < 0.12 && (c[1] - c[2]).abs() < 0.12;
+                if y > h * 55 / 100 && l > 0.55 && neutral { c = [0.30 * l, 0.95 * l, 0.32 * l]; }
+                // A light stand on the screen, right of the person.
+                if (x as f32 - w as f32 * 0.88).abs() < 4.0 && y > h / 4 { c = [0.38, 0.38, 0.40]; }
+                // Badly lit: 2.5 stops down towards the corners.
+                let (u, v) = (x as f32 / w as f32 - 0.5, y as f32 / h as f32 - 0.5);
+                let f = 2f32.powf(-2.5 * (u * u + v * v) / 0.5).powf(1.0 / 2.2);
+                for k in 0..3 { px[di + k] = (c[k] * f * 255.0).clamp(0.0, 255.0) as u8; }
+                px[di + 3] = 255;
+            } }
+            let bgt = bg.get_or_insert_with(|| up(w, h, &(0..h).flat_map(|y| (0..w).map(move |x| (x, y))).flat_map(|(x, y)| {
+                let g = (x % 64 < 2 || y % 64 < 2) as u8 * 40;
+                [((200.0 * (1.0 - y as f32 / h as f32)) as u8).saturating_add(g), 90 + g, ((60.0 + 150.0 * x as f32 / w as f32) as u8).saturating_add(g), 255]
+            }).collect::<Vec<u8>>(), wgpu::TextureFormat::Rgba8Unorm));
+            let plate = up(w, h, &px, wgpu::TextureFormat::Rgba8Unorm);
+            // MODNet on THIS frame (offline: wait for its mask — live, the mask in use is about one frame older).
+            let small = cropper.crop(&gpu, &plate, [0.0, 0.0, w as f64, h as f64], NET_W, NET_H);
+            let gen = n as u64 + 1;
+            let t0 = Instant::now();
+            loop {
+                if let Some(j) = feeder.start(&gpu, &small, gen) { if let Err(j) = a.offer(j) { feeder.give_back(j); } else { break; } }
+                std::thread::sleep(std::time::Duration::from_millis(1));
+                assert!(t0.elapsed().as_secs() < 20, "the worker took no frame");
+            }
+            let m = loop {
+                if let Some(e) = a.error() { panic!("{e}"); }
+                if let Some(m) = a.latest().filter(|m| m.gen == gen) { break m; }
+                std::thread::sleep(std::time::Duration::from_millis(1));
+                assert!(t0.elapsed().as_secs() < 20, "no mask");
+            };
+            if n > 3 { net_ms.push(m.last_ms); }
+            let mask = up(NET_W, NET_H, &m.data, wgpu::TextureFormat::R8Unorm);
+            let key = |k: &mut crate::keyer::Keyer, assist: bool, view: crate::keyer::View| crate::read_texture_rgba(&gpu,
+                &k.key_full(&gpu, &plate, Some(bgt), None, Some(crate::keyer::Assist { mask: &mask, margin: 3.0 }), &crate::keyer::Settings { view, assist, ..Default::default() }), w, h);
+            let without = key(&mut k, false, crate::keyer::View::Comp);
+            let aiview = key(&mut k, true, crate::keyer::View::Assist);
+            let with = key(&mut k, true, crate::keyer::View::Comp);
+            let (hw, hh) = (w / 2, h / 2);
+            let mut g4 = vec![0u8; (w * h * 4) as usize];
+            for (q, src) in [&px, &without, &aiview, &with].iter().enumerate() {
+                let (ox, oy) = ((q as u32 % 2) * hw, (q as u32 / 2) * hh);
+                for y in 0..hh { for x in 0..hw {
+                    let di = (((oy + y) * w + ox + x) * 4) as usize;
+                    for c in 0..3 { let s = |dx: u32, dy: u32| src[(((2 * y + dy) * w + 2 * x + dx) * 4) as usize + c] as u32; g4[di + c] = ((s(0, 0) + s(1, 0) + s(0, 1) + s(1, 1) + 2) / 4) as u8; }
+                    g4[di + 3] = 255;
+                } }
+            }
+            let mk = |name: &str| crate::encode::Mp4Out::create(&dir.join(name).to_string_lossy(), &crate::encode::Settings { w, h, fps, bitrate: 4_000_000, audio: false }).expect("an encoder");
+            grid.get_or_insert_with(|| mk("ai-grid.mp4")).frame(&g4, false).unwrap();
+            full.get_or_insert_with(|| mk("ai-keyed.mp4")).frame(&with, false).unwrap();
+            if n == times.len() / 2 { image::save_buffer(dir.join("ai-grid-mid.png"), &g4, w, h, image::ExtendedColorType::Rgba8).unwrap(); }
+        }
+        grid.unwrap().finish().unwrap();
+        full.unwrap().finish().unwrap();
+        net_ms.sort_by(|a, b| a.total_cmp(b));
+        eprintln!("{} frames keyed with MODNet on ONNX Runtime + DirectML: median {:.1} ms a frame, p90 {:.1} ms → {}", times.len(), net_ms[net_ms.len() / 2], net_ms[net_ms.len() * 9 / 10], dir.display());
+    }
+
     /// MANUAL (needs build/onnxruntime staged: `npm run fetch:onnxruntime`): MODNet through ONNX Runtime + DirectML on a
     /// frame of a real clip — `ARTLUX_ORT_DIR=<build/onnxruntime> ARTLUX_KEY_CLIP=<mp4> ARTLUX_KEY_OUT=<dir> cargo test
     /// --release -p artlux-engine --lib assist::tests::modnet_on_a_clip -- --ignored --nocapture`. Writes the mask as a
