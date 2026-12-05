@@ -289,6 +289,22 @@ loop and divided by the last 4 s only. Fixed: re-read before the window; with `A
 at most one mask per frame — 25.0/s on both 25 fps clips; 30.0/s on the 1080p60 file (the net runs once per picture the
 engine SHOWS, and that file shows 30 new pictures a second in this test).
 
+**The green line on hair (K4-5, 2026-12-05).** Seen on the as-shot 1080p25 clips over a street video: a one-pixel green
+line along the reporter's dark hair, with AI only (the colour key alone had none). Cause: the refined fill claimed plain
+screen just outside the hair — bit 8 judges hue against screen0 (the frame's mean), and the screen near the top is a
+different shade — and the forced pixel kept the plate's own colour. Measured by `greenline.cjs` (pixels with g > max(r,b)
++ 24 in the AI comp minus the no-AI comp, mid frame): 50 on 28293, 2 on 28286.
+Tried and DROPPED: a LOCAL-estimate hue gate at the outline — the line went (50 → 3) but the local estimate takes a green
+costume as screen: green-shirt edge 62 → 226‰, shirt holes 0.1 → 3 %, even at a 0.004–0.012 threshold. An unconditional
+green limit on the outline's colour turned the green shirt's outline into a grey band.
+SHIPPED: **bit 16** (default on) — the outline's hue gate against the LEARNED screen (× coverage) only; and the outline's
+forced colour keeps the plate's own only in the core, elsewhere its green limited to max(r, b) as far as the colour key
+sees foreground (`smoothstep(0.08, 0.30, ar)`). Results — with a learned screen (mask_quality `ARTLUX_KEY_LEARN=1`: the
+hard plate's background, no person): 28293 edge 54.4 → 37.8‰, toggle 5.6 → 2.3‱, shirt holes unchanged; 28286 edge
+60.1 → 59.4‰; the line 50 → 0 and 2 → 0. Without one: mask numbers identical to K4-3, the line 50 → 29, the green shirt's
+colour unchanged (0.09 % of pixels, ≤ 36/255). Usage note in docs/VIRTUAL-PRODUCTION.md (learn the screen for dark
+hair). Videos: `E:/zaki/artlux-vp-artifacts/09-hair-line-fixed/`.
+
 ## K5 (garbage matte) status (2026-12-05)
 
 **Built** — the plan's §2 item 3, "garbage matte from the geometry, free": the screens' models through the tracked lens

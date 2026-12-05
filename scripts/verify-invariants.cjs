@@ -12959,7 +12959,12 @@ check(
     if (!/qf = qf \* smoothstep\(0\.015, 0\.045, d\)/.test(matte)) bad.push('the refined fill no longer stands down on the screen’s hue (bit 4)');
     if (!/qf = qf \* max\(smoothstep\(0\.25, 0\.55, mn\), smoothstep\(0\.08, 0\.16, d\)\)/.test(matte)) bad.push('the refined fill is no longer held to a stricter hue gate at the outline (bit 8)');
     if (!/out2 = max\(outside, smoothstep\(0\.12, 0\.04, q\) \* step\(mn, 0\.5\)\)/.test(matte)) bad.push('the refined clearing may now reach inside the body (mn < 0.5 gate gone)');
-    if (!/refine_bits: 1 \| 2 \| 4 \| 8[,\s}]/.test(read('engine/artlux-engine/src/keyer.rs'))) bad.push('the default refinements are no longer all four (fill, outside(q), hue gate, outline gate — the measured set)');
+    if (!/refine_bits: 1 \| 2 \| 4 \| 8 \| 16[,\s}]/.test(read('engine/artlux-engine/src/keyer.rs'))) bad.push('the default refinements are no longer all five (fill, outside(q), hue gate, outline gate, learned-screen hue — the measured set)');
+    // The green line around hair (2026-12-05): the outline's LOCAL hue gate is the LEARNED screen's only — against the
+    // local estimate it took a green costume's outline (measured edge 62 -> 226 per mille); and the outline keeps the
+    // plate's own colour only in the core, its green limited elsewhere as far as the colour key sees foreground.
+    if (!/\(p\.refine & 16u\) != 0u && p\.learned == 1u/.test(matte)) bad.push('the outline’s local hue gate (bit 16) is no longer limited to a LEARNED screen (the local estimate holds a green costume)');
+    if (!/let own = mix\(lim, ce, clamp\(core \/ max\(fill, 1e-3\), 0\.0, 1\.0\)\);/.test(matte) || !/smoothstep\(0\.08, 0\.30, ar\)/.test(matte)) bad.push('the AI-filled outline keeps its raw plate colour again (the green line around hair) or limits a green costume’s');
     const rt = read('engine/artlux-engine/src/runtime.rs');
     if (!/let fresh = \|at: std::time::Instant\| at\.elapsed\(\) < std::time::Duration::from_millis\(400\);/.test(rt) || !/filter\(\|m\| fresh\(m\.2\)\)/.test(rt) || !/filter\(\|m\| fresh\(m\.1\)\)/.test(rt)) bad.push('the engine no longer refuses a mask older than 0.4 s (its own and the app\'s)');
     for (const f of walk('plugins')) if (/\.tsx?$/.test(f) && /ImageSegmenter/.test(read(f)) && !/vpAssist\.ts$/.test(f)) bad.push(`${f} runs the segmenter (only vpAssist.ts does)`);

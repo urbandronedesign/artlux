@@ -418,6 +418,10 @@ While you shoot, the key compares each pixel with the learned screen where it ha
 elsewhere. The screen's measured noise sets how hard each part is keyed, and if the light changes a little after
 learning (a dimmer, the iris), the key follows it. **Screen** view shows what it compares with.
 
+With **AI assist** on, a learned screen also gives cleaner hair: it tells the AI where the plain screen is right next
+to the talent, so fine dark hair keeps no thin line of green around it. Without one the line is fainter than before,
+but on a talent with dark hair against a bright screen, learn the screen first.
+
 **Learn again** (press **Forget**, then **Learn the screen**) when you move a light, the screen, or the screen's model in
 the 3D scene. A project that was never saved keeps what it learned for this run only.
 

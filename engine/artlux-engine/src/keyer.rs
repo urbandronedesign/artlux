@@ -82,7 +82,7 @@ pub struct Settings {
 pub enum Garbage { Off, Keep, World }
 
 impl Default for Settings {
-    fn default() -> Self { Settings { view: View::Comp, strength: 0.5, local: true, screen: None, shrink: 0.0, soften: 0.0, spill: 1.0, assist: false, refine: true, refine_bits: 1 | 2 | 4 | 8, garbage: Garbage::Off, garbage_grow: 8.0, garbage_soft: 4.0, wrap: 0.0, wrap_radius: 12.0, shadow: 0.0 } }
+    fn default() -> Self { Settings { view: View::Comp, strength: 0.5, local: true, screen: None, shrink: 0.0, soften: 0.0, spill: 1.0, assist: false, refine: true, refine_bits: 1 | 2 | 4 | 8 | 16, garbage: Garbage::Off, garbage_grow: 8.0, garbage_soft: 4.0, wrap: 0.0, wrap_radius: 12.0, shadow: 0.0 } }
 }
 
 impl Settings {
@@ -389,14 +389,36 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
             let d = length(cc - s0 / max(s0.r + s0.g + s0.b, 1e-3));
             if ((p.refine & 4u) != 0u) { qf = qf * smoothstep(0.015, 0.045, d); }
             if ((p.refine & 8u) != 0u) { qf = qf * max(smoothstep(0.25, 0.55, mn), smoothstep(0.08, 0.16, d)); }
+            // bit 16 — AT THE OUTLINE, THE LEARNED SCREEN: a pixel with the hue of the EMPTY screen measured right here
+            // is screen. screen0 is the frame's mean; a screen lit unevenly (brighter, warmer at the top) differs from it
+            // by more than bit 8's 0.08–0.16, so the refined fill claimed plain screen just outside dark hair — kept at its
+            // own colour, a one-pixel GREEN LINE around the hair on an as-shot plate (2026-12-05). ONLY against the learned
+            // screen (× coverage): the LOCAL estimate learns a screen-green costume AS screen, and gated by it the green
+            // shirt's outline fell to the colour key (measured: edge 62 → 226‰, shirt holes 0.1 → 3 %, even at a
+            // 0.004–0.012 threshold) — the empty screen, measured before anyone stood there, holds no costume.
+            if ((p.refine & 16u) != 0u && p.learned == 1u) {
+                let dl = length(cc - b / max(b.r + b.g + b.b, 1e-3));
+                qf = qf * mix(1.0, max(smoothstep(0.25, 0.55, mn), smoothstep(0.015, 0.045, dl)), cov);
+            }
             fill = max(core, qf);
             // bit 2 — OUTSIDE BY THE REFINED EDGE: no person by the refitted mask (q < 0.1) clears too, a stand near an arm
             // included — but only where the raw mask is not sure of a person around (mn < 0.5: never inside the body).
             if ((p.refine & 2u) != 0u) { out2 = max(outside, smoothstep(0.12, 0.04, q) * step(mn, 0.5)); }
         }
         a2 = max(a, fill) * (1.0 - out2);
+        // The colour where the AI raised the matte past the colour key. In the CORE (sure all around: inside the body) the
+        // plate's own colour — a green costume is the costume, not spill. On the OUTLINE (the refined fill beyond the
+        // core) a pixel is often half screen — a strand of hair over the green — and its own colour, made solid, was a
+        // one-pixel GREEN LINE around dark hair on an as-shot plate (seen 2026-12-05, 1080p25 over a street; the colour key
+        // alone had none). There: the plate with its green limited to max(r, b) (the classic despill, by `spill`) — a
+        // hair/screen mix reads as dark hair, a skin/screen mix as skin. Only as far as the colour key sees FOREGROUND in
+        // the pixel (raw α): a hair/screen mix is partly foreground to it, a screen-green COSTUME's edge is almost pure
+        // "screen" (raw ≈ 0) — limiting its green turned the green shirt's outline into a dark grey band.
+        let ce = clamp(c, vec3<f32>(0.0), vec3<f32>(1.0));
+        let lim = mix(ce, vec3<f32>(ce.r, min(ce.g, max(ce.r, ce.b)), ce.b), clamp(p.spill, 0.0, 1.0) * smoothstep(0.08, 0.30, ar));
+        let own = mix(lim, ce, clamp(core / max(fill, 1e-3), 0.0, 1.0));
         let forced = fill * (1.0 - ar);
-        f = mix(f, clamp(c, vec3<f32>(0.0), vec3<f32>(1.0)), forced);
+        f = mix(f, own, forced);
     }
     // K5 — THE GARBAGE MATTE: g = 1 on the screen (its models through the tracked lens, grown and softened), 0 off it.
     // Off the screen the colour key has nothing to compare with (a wall, the ceiling, a lamp is not "foreground"):

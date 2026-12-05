@@ -260,7 +260,7 @@ mod tests {
         let sweep = std::env::var("ARTLUX_KEY_SWEEP").is_ok();
         let d = crate::keyer::Settings::default();
         let mut configs: Vec<(String, bool, u32, f32, f32)> = vec![("colour key only".into(), false, 0, 1.5, 3e-3), ("AI: sure core / outside".into(), true, 0, 1.5, 3e-3),
-            ("AI: + refined fill".into(), true, 1, 1.5, 3e-3), ("AI: + hue gate, outside(q)".into(), true, 1 | 2 | 4, 1.5, 3e-3), ("AI: default (+ outline gate)".into(), true, d.refine_bits, GF_TEXELS, GF_EPS)];
+            ("AI: + refined fill".into(), true, 1, 1.5, 3e-3), ("AI: + hue gate, outside(q)".into(), true, 1 | 2 | 4, 1.5, 3e-3), ("AI: + outline gate (K4-3)".into(), true, 1 | 2 | 4 | 8, GF_TEXELS, GF_EPS), ("AI: default (+ learned hue)".into(), true, d.refine_bits, GF_TEXELS, GF_EPS)];
         if sweep { configs.truncate(1); for r in [1.5f32, 2.25, 3.0] { for e in [3e-3f32] { configs.push((format!("default r={r} eps={e:.0e}"), true, d.refine_bits, r, e)); } } }
         let mut acc: Vec<[f64; 8]> = vec![[0.0; 8]; configs.len()];
         let mut nframes = 0;
@@ -282,6 +282,9 @@ mod tests {
             let bs = view(&mut k, crate::keyer::View::Screen);    // the screen behind
             // The HARD plate, rebuilt.
             let mut hard = vec![0u8; (w * h * 4) as usize];
+            // ARTLUX_KEY_LEARN=1: the LEARNED screen (K3) handed in too — the hard plate's own background (screen, stand,
+            // falloff) with nobody in it: what "Learn the screen" measures before the talent walks on. Coverage 1.
+            let mut lscr = vec![255u8; (w * h * 4) as usize];
             let mut shirt = vec![false; (w * h) as usize];
             let stand_x = w as f32 * 0.88;
             for y in 0..h { for x in 0..w {
@@ -297,6 +300,7 @@ mod tests {
                 let (u, v) = (x as f32 / w as f32 - 0.5, y as f32 / h as f32 - 0.5);
                 let fall = 2f32.powf(-2.5 * (u * u + v * v) / 0.5).powf(1.0 / 2.2);
                 for c in 0..3 { hard[i * 4 + c] = ((f[c] * al + b[c] * (1.0 - al)) * fall * 255.0).clamp(0.0, 255.0).round() as u8; }
+                for c in 0..3 { lscr[i * 4 + c] = (b[c] * fall * 255.0).clamp(0.0, 255.0).round() as u8; }
                 hard[i * 4 + 3] = 255;
             } }
             let stand: Vec<bool> = (0..(w * h) as usize).map(|i| { let (x, y) = (i as u32 % w, i as u32 / w); (x as f32 - stand_x).abs() < 4.0 && y > h / 4 && at[i] == 0.0 }).collect();
@@ -308,6 +312,8 @@ mod tests {
             for y in 0..h as i32 { for x in 0..w as i32 { if edge0[(y as u32 * w + x as u32) as usize] { for dy in -3..=3 { for dx in -3..=3 {
                 let (xx, yy) = (x + dx, y + dy); if xx >= 0 && yy >= 0 && xx < w as i32 && yy < h as i32 { band[(yy as u32 * w + xx as u32) as usize] = true; } } } } } }
             let htex = up(w, h, &hard, wgpu::TextureFormat::Rgba8Unorm);
+            let learned = std::env::var("ARTLUX_KEY_LEARN").is_ok_and(|v| v != "0")
+                .then(|| (up(w, h, &lscr, wgpu::TextureFormat::Rgba8Unorm), up(w, h, &vec![0u8; (w * h * 4) as usize].iter().enumerate().map(|(i, _)| if i % 4 == 3 { 255 } else { 0 }).collect::<Vec<u8>>(), wgpu::TextureFormat::Rgba8Unorm)));
             // MODNet on the hard plate (offline: this frame's own mask).
             let small = cropper.crop(&gpu, &htex, [0.0, 0.0, w as f64, h as f64], nw, nh);
             let gen = n as u64 + 1;
@@ -323,7 +329,8 @@ mod tests {
             for (ci, (_, assist, bits, gr, ge)) in configs.iter().enumerate() {
                 k.gf_texels = *gr; k.gf_eps = *ge;
                 let s = crate::keyer::Settings { view: crate::keyer::View::Matte, assist: *assist, refine: *bits != 0, refine_bits: *bits, ..Default::default() };
-                let o = crate::read_texture_rgba(&gpu, &k.key_full(&gpu, &htex, None, None, Some(crate::keyer::Assist { mask: &mask, margin: 4.5 }), &s), w, h);
+                let lr = learned.as_ref().map(|(s, v)| crate::keyer::Learned { screen: s, var: v });
+                let o = crate::read_texture_rgba(&gpu, &k.key_full(&gpu, &htex, None, lr, Some(crate::keyer::Assist { mask: &mask, margin: 4.5 }), &s), w, h);
                 let al: Vec<f32> = o.chunks_exact(4).map(|p| p[0] as f32 / 255.0).collect();
                 if second {
                     if let Some((pa, pt)) = prev[ci].take() {
