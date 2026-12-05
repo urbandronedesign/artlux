@@ -44,7 +44,12 @@ use std::sync::Arc;
 struct CompSpec { w: u32, h: u32, single: bool, layers: Vec<(String, f32, String, Option<crate::eval::ClipTime>, crate::eval::Track)> }
 
 #[derive(PartialEq)]
-enum Source { Plate(crate::plate::Spec), Slice(String, [f64; 4]), Image(String), Effect(Params), Hap(String), Spout(String), Ndi(String), Mp4(String, i64), Camera(CamSpec), Shader(crate::shader::Spec), Raster, Blobs(u32, u32), Comp(CompSpec), VpCamera(VpSpec), None }
+enum Source { Key(KeySpec), Plate(crate::plate::Spec), Slice(String, [f64; 4]), Image(String), Effect(Params), Hap(String), Spout(String), Ndi(String), Mp4(String, i64), Camera(CamSpec), Shader(crate::shader::Spec), Raster, Blobs(u32, u32), Comp(CompSpec), VpCamera(VpSpec), None }
+
+/// VP-K K2: a surface whose picture is ANOTHER surface's picture KEYED (keyer.rs) over a third's — the camera feed over
+/// the virtual world: `plate` and `background` are surface ids ('' = none: black behind).
+#[derive(PartialEq, Clone, Debug)]
+struct KeySpec { plate: String, background: String, settings: crate::keyer::Settings }
 
 /// VP3-2: a surface whose picture IS the virtual world seen from a tracked camera (vpworld.rs) — the camera's id, the
 /// world (a calib3d venue in WORLD space, as sent: compared whole, so an unchanged world keeps its renderer and its
@@ -178,6 +183,9 @@ pub struct Runtime {
     /// the last frame drawn, and the v210 decoder they share (v210.rs).
     plates: HashMap<String, (crate::plate::PlateIn, u64)>,
     v210: Option<crate::v210::GpuV210>,
+    /// VP-K K2: one keyer per Key surface (its pyramids are sized to its plate), and what it last keyed (the plate's and
+    /// the background's generations + the settings) — a still plate over a still world is not keyed again.
+    keyers: HashMap<String, (crate::keyer::Keyer, String)>,
     /// Item 2c-4: one MP4 decoder per surface (mf.rs — on the GPU where the decoder takes the device), and
     /// the GPU conversion they share (yuv.rs).
     #[cfg(windows)]
@@ -321,7 +329,7 @@ impl Runtime {
             outputs: None, projectors: Vec::new(), proj_published: HashMap::new(), proj_opts: HashMap::new(), calib_surfaces: Vec::new(), venue_published: HashMap::new(), calib_ver: 0, opts_ver: 0,
             #[cfg(windows)] spouts: HashMap::new(),
             #[cfg(feature = "ndi")] ndis: HashMap::new(),
-            plates: HashMap::new(), v210: None,
+            plates: HashMap::new(), v210: None, keyers: HashMap::new(),
             #[cfg(windows)] mp4s: HashMap::new(), #[cfg(windows)] prerolls: HashMap::new(), haps: HashMap::new(), hap_pics: HashMap::new(), launch_at: None, conv: None,
             #[cfg(windows)] cams: HashMap::new(), resolved: HashMap::new(), pending_cams: HashMap::new(), last_doc: None, redo: false, tracker: None,
             view: None, view_scene_ver: 0, view_published: HashMap::new(), view_colors_gen: 0, view_last_summary: String::new(), clock_diffs: 0, transport: Default::default(), draw_at: None, draw_stats: (0, 0, 0), draw_max_step: 0, comp_draw: (0, 0), vids: HashMap::new(), frame_agree: (0, 0), clock_ticks: 0, comp_sub: HashMap::new(), next_drawn: 0, handovers: 0, clip_bad: Default::default(), src_paths: HashMap::new(), judge: Default::default(), clock_rev: 0, lanes: Vec::new(), auto_fx: HashMap::new(), auto_diffs: 0, auto_ticks: 0, show: Default::default(), light_diffs: 0, light_ticks: 0, rig: None, light_fix: HashMap::new(), byte_diffs: 0, byte_ticks: 0, light_solved: HashMap::new(), light_beams: HashMap::new(), cropper: None, slice_keys: HashMap::new(), led_key: 0, led_raw: Vec::new(), led_pending: None, led_plan: None, hap_checked: HashMap::new(), led_raw_rev: u64::MAX, tick_at: None, tick_dt: 1.0 / 60.0, comp_keys: HashMap::new(),
@@ -459,6 +467,41 @@ impl Runtime {
     /// E6f — a SLICE: the rectangle `r` (0..1 of the source's shown picture) of surface `of`'s picture, at the app's size
     /// round(w·r.w) × round(h·r.h), sampled as the app's canvas does (crop.rs). Re-cut only when the source's picture,
     /// the rectangle or the size changed; no source picture = nothing (black, as the app shows).
+    /// A surface's picture as a texture of exactly its VISIBLE size (a decoded frame's coded padding cut off; a CPU
+    /// picture uploaded once per generation) — what the keyer reads.
+    fn visible_texture(&mut self, of: &str) -> Option<(wgpu::Texture, u64)> {
+        let p = self.pictures.get(of)?;
+        let gen = self.gens.get(of).copied().unwrap_or(0);
+        let [vx, vy, vw, vh] = p.crop.unwrap_or([0, 0, p.w, p.h]);
+        let src = match &p.tex {
+            Some(t) => t.clone(),
+            None => {
+                if self.comp_tex.get(of).map(|e| e.0) != Some(gen) {
+                    self.comp_tex.insert(of.to_string(), (gen, crate::projector::content_texture(&self.gpu, p.w, p.h, &p.rgba)));
+                }
+                self.comp_tex[of].1.clone()
+            }
+        };
+        if [vx, vy, vw, vh] == [0, 0, src.width(), src.height()] { return Some((src, gen)); }
+        if self.cropper.is_none() { self.cropper = Some(crate::crop::Cropper::new(&self.gpu)); }
+        Some((self.cropper.as_ref().unwrap().crop(&self.gpu, &src, [vx as f64, vy as f64, vw as f64, vh as f64], vw, vh), gen))
+    }
+
+    /// VP-K K2: key `spec.plate`'s picture over `spec.background`'s (keyer.rs). Nothing to key yet (no plate picture):
+    /// nothing drawn. The same plate frame over the same world with the same settings is not keyed again.
+    fn keyed(&mut self, sid: &str, spec: &KeySpec) {
+        let Some((plate, pg)) = self.visible_texture(&spec.plate) else { self.pictures.remove(sid); return };
+        let bg = if spec.background.is_empty() { None } else { self.visible_texture(&spec.background) };
+        let sig = format!("{pg}|{:?}|{:?}", bg.as_ref().map(|b| b.1), spec);
+        if self.keyers.get(sid).is_some_and(|(_, s)| *s == sig) && self.pictures.contains_key(sid) { return; }
+        let (w, h) = (plate.width(), plate.height());
+        let (k, s) = self.keyers.entry(sid.to_string()).or_insert_with(|| (crate::keyer::Keyer::new(&self.gpu), String::new()));
+        let tex = crate::prof::time("key", || k.key(&self.gpu, &plate, bg.as_ref().map(|b| &b.0), &spec.settings));
+        *s = sig;
+        self.pictures.insert(sid.to_string(), Picture::gpu_frame(w, h, tex, [0, 0, w, h]));
+        self.gen += 1; self.gens.insert(sid.to_string(), self.gen << 2 | 2);
+    }
+
     fn slice(&mut self, sid: &str, of: &str, r: [f64; 4]) {
         let Some(p) = self.pictures.get(of) else { self.pictures.remove(sid); return };
         let gen = self.gens.get(of).copied().unwrap_or(0);
@@ -826,7 +869,13 @@ impl Runtime {
             // VP-K K1: the camera's picture (a DeckLink, a recorded plate, the test pattern) — the CONTENT says it, as for
             // VP_CAMERA: only the engine can read a DeckLink, so this surface is never the app's to draw.
             let plate = (c["type"] == "VP_SDI").then(|| crate::plate::Spec::from_json(&c["sdi"]));
-            let source = if let Some(p) = plate { Source::Plate(p) } else if let Some(vp) = vp { Source::VpCamera(vp) } else { match src["kind"].as_str().unwrap_or("none") {
+            // VP-K K2: a Key — another surface keyed over a third, drawn here from their pictures.
+            let key = (c["type"] == "VP_KEY").then(|| KeySpec {
+                plate: c["key"]["plate"].as_str().unwrap_or_default().to_string(),
+                background: c["key"]["background"].as_str().unwrap_or_default().to_string(),
+                settings: crate::keyer::Settings::from_json(&c["key"]),
+            });
+            let source = if let Some(k) = key { Source::Key(k) } else if let Some(p) = plate { Source::Plate(p) } else if let Some(vp) = vp { Source::VpCamera(vp) } else { match src["kind"].as_str().unwrap_or("none") {
                 "image" => Source::Image(src["path"].as_str().unwrap_or_default().to_string()),
                 "effect" => Source::Effect(Params::from_json(&s["content"])),
                 "hap" => Source::Hap(src["path"].as_str().unwrap_or_default().to_string()),
@@ -906,6 +955,7 @@ impl Runtime {
         self.ndis.retain(|k, _| matches!(doc.sources.get(k), Some(Source::Ndi(_))));
         // VP-K K1: an input whose surface is gone, or now asks for another input, is closed (its thread stops).
         self.plates.retain(|k, (p, _)| matches!(doc.sources.get(k), Some(Source::Plate(s)) if *s == p.spec));
+        self.keyers.retain(|k, _| matches!(doc.sources.get(k), Some(Source::Key(_))));
         // E3k: THE DECODER THAT DECODED A NEXT CLIP AHEAD IS HANDED TO ITS TRACK. When the app crosses the cut its
         // document names that clip's file under the track (`layer:<id>`), and the `clip:<id>` key is gone; without
         // this the retain below would close the warm decoder and the track would open a cold one at the cut.
@@ -1024,7 +1074,7 @@ impl Runtime {
             // with no pose yet is drawn from its rest pose (vpworld.rs), never a reason to give the wire back.
             // VP-K K1: a camera input is always the engine's (only it can read a DeckLink). An input that cannot run — no
             // card, no signal, no file — draws black and says why in its status line; it never hands the show back.
-            if let Some(Source::Plate(_)) = doc.sources.get(sid) { continue; }
+            if let Some(Source::Plate(_) | Source::Key(_)) = doc.sources.get(sid) { continue; }
             if let Some(Source::VpCamera(vp)) = doc.sources.get(sid) {
                 if crate::trackin::global().is_none() { return Err(format!("surface '{}': virtual camera: no camera tracking in this engine", name_of(d, sid))); }
                 if vp.cam.is_empty() { return Err(format!("surface '{}': virtual camera: no camera chosen", name_of(d, sid))); }
@@ -1894,12 +1944,16 @@ impl Runtime {
                 }
                 Source::Comp(_) => {}   // composited below, once its tracks are drawn
                 Source::Slice(..) => {}  // E6f: cut below, once every other picture is drawn
+                Source::Key(_) => {}     // VP-K K2: keyed below, from the pictures drawn above
                 Source::None => { self.pictures.remove(sid); }
             }
         }
         // E3a: the timeline composites, from the tracks' pictures drawn above (comp.rs).
         let comps: Vec<(String, CompSpec)> = doc.sources.iter().filter_map(|(k, s)| if let Source::Comp(c) = s { Some((k.clone(), c.clone())) } else { None }).collect();
         for (sid, spec) in comps { self.composite(&sid, &spec, v); }
+        // VP-K K2: the keys, from the pictures drawn above (the feed, the world) — before the slices, so a slice of a key works.
+        let keys: Vec<(String, KeySpec)> = doc.sources.iter().filter_map(|(k, s)| if let Source::Key(c) = s { Some((k.clone(), c.clone())) } else { None }).collect();
+        for (sid, spec) in keys { self.keyed(&sid, &spec); }
         // E6f: the slices, from the pictures drawn above (a slice of a composite included; slices do not nest).
         let slices: Vec<(String, String, [f64; 4])> = doc.sources.iter().filter_map(|(k, s)| if let Source::Slice(of, r) = s { Some((k.clone(), of.clone(), *r)) } else { None }).collect();
         for (sid, of, r) in slices { self.slice(&sid, &of, r); }
@@ -2038,7 +2092,7 @@ impl Runtime {
         match doc.sources.get(&sid) {
             None => return Err(format!("the engine's document has no surface {sid}")),
             Some(Source::None) => return Err("the engine does not draw this surface's content".into()),
-            Some(Source::Spout(_) | Source::Ndi(_) | Source::Camera(_) | Source::Blobs(..) | Source::VpCamera(_) | Source::Plate(_)) => return Err("a live source — it shows whatever arrives, and stepping a clock does not move it".into()),
+            Some(Source::Spout(_) | Source::Ndi(_) | Source::Camera(_) | Source::Blobs(..) | Source::VpCamera(_) | Source::Plate(_) | Source::Key(_)) => return Err("a live source — it shows whatever arrives, and stepping a clock does not move it".into()),
             _ => {}
         }
         let s = crate::encode::Settings {

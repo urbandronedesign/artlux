@@ -65,12 +65,13 @@ function want(view: string, surfaceId: string | null): void {
 }
 
 /** What the view can show for this camera, read on render (≤ 4 Hz): the Virtual camera surfaces showing the world
- *  from it first (the default — unchanged), then every CAMERA FEED surface (VP-K K1: the real camera's picture —
+ *  from it first (the default — unchanged), then every KEY (VP-K K2: the composite) and CAMERA FEED surface (VP-K K1: the real camera's picture —
  *  `feed: true`, so the overlays that only mean something for a render, the overscan band, are left off). */
 function viewerSurfaces(cameraId: string): { id: string; name: string; feed: boolean }[] {
   const all = (hostRef?.surfaces.list() ?? []) as { id: string; name?: string; content?: { type?: string; vpCameraId?: string } }[];
   return [
     ...all.filter((s) => s.content?.type === 'VP_CAMERA' && s.content.vpCameraId === cameraId).map((s) => ({ id: s.id, name: s.name || s.id, feed: false })),
+    ...all.filter((s) => s.content?.type === 'VP_KEY').map((s) => ({ id: s.id, name: `Key: ${s.name || s.id}`, feed: true })),
     ...all.filter((s) => s.content?.type === 'VP_SDI').map((s) => ({ id: s.id, name: `Feed: ${s.name || s.id}`, feed: true })),
   ];
 }

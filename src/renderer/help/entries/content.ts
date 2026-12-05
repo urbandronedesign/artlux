@@ -152,6 +152,14 @@ export const contentHelp: HelpEntry[] = [
     keywords: ['virtual production', 'vp', 'sdi', 'decklink', 'blackmagic', 'camera', 'feed', 'plate', 'capture', 'timecode', 'rp188', 'green screen'],
   },
   {
+    id: 'content.vpkey',
+    title: 'Key (VP)',
+    short: 'The camera’s green screen keyed over the virtual world, by the native engine.',
+    body: 'Pick the **Plate** (the Camera feed surface — the camera’s picture) and what it goes **Over** (a Virtual camera surface — the world from the tracked camera). The keyer finds the screen colour itself and compares every pixel with the screen colour **around it**, so a badly lit screen — dark corners, a falloff, a shadow — keys as cleanly as a well lit one; the edge of the actor is unmixed from the screen behind it, and green spill is removed. **Strength** sets how hard it keys: look at the **Matte** view while you set it — no grey left in the screen, no holes in the actor. **Shrink** / **Soften** adjust the edge. **Screen** shows the colour it compares with: the dark patches there are where more light on the screen helps. Turn **Local screen colour** off to see the classic one-colour key for comparison.',
+    group: 'Content',
+    keywords: ['virtual production', 'vp', 'key', 'keyer', 'chroma key', 'green screen', 'blue screen', 'matte', 'composite', 'despill', 'spill', 'ibk'],
+  },
+  {
     id: 'content.shader',
     title: 'Shader',
     short: 'Run a GLSL shader as this surface’s content.',

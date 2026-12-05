@@ -158,6 +158,27 @@ DeckLink SDI ─▶ sdi.rs (10-bit 4:2:2 + RP188) ─▶ keyer.rs ────�
   vs a 4:4:4 chart) need the card; a `.v210plate` is not written by anything but tests (plates come from Media Express
   + ffmpeg); 4:4:4 / RGB SDI is captured as 4:2:2 (the card converts); the float plate for the keyer is K2's.
 
+## K2 status (2026-12-05)
+
+**Built** — the baseline keyer in the engine (`keyer.rs`) and the **Key** content type (`VP_KEY`): auto screen colour,
+local screen colour by push–pull, IBK matte (linear difference), strength, unmix against the local colour, despill,
+shrink / grow / soften, premultiplied composite over any surface; views Composite / Matte / Plate / Screen / Foreground;
+listed in the Camera View.
+
+**Measured:**
+- synthetic badly lit screen (2.5 stops of falloff, known matte, 480×270): one colour fogs **66.5 %** of the screen,
+  local **0.0 %**, no holes, mean |α error| **0.0006** (one colour: 0.225);
+- two real Mixkit clips (720p, a man and a woman on green, downloaded 2026-12-05 for testing — not in the repo), as shot
+  and darkened 2.5 stops to the corners: the local key is clean where one colour fogs the corners; two edge bugs were
+  found on them and fixed (a yellow-green line on skin edges: the matte's difference was not linear in the mix, and the
+  unmix used the clipped α);
+- time: **0.89 ms** per 1080p key on the RTX 5090 (gate ≤ 1.5 ms — to measure on the A6000).
+
+**Not yet** (K2 as planned had them): the **geometry garbage matte** (the screen meshes through the tracked lens) —
+needs the lens model of the camera feed's surface lined up with the tracked camera; the key works on the 8-bit picture
+(the 10-bit float plate path is K3's, with linear light); **out to an engine window / NDI** works as for any surface
+(project it, or send it), no dedicated output yet.
+
 ## 5. Phases
 
 | Phase | What | Gate (measured, not felt) |

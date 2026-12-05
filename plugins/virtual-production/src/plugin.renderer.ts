@@ -24,6 +24,7 @@ import { registerCameraView } from './VpCameraView';
 import * as vpCameraSource from './vpCameraSource';
 import { VP_CAMERA } from './vpCameraSource';
 import * as vpCameraFeed from './vpCameraFeed';
+import * as vpKeySource from './vpKeySource';
 import { addControlRoute } from '@/services/oscController'; // host module — the OSC control router's route seam
 import { handleVpOsc } from './vpOsc';
 import { registerVpTablet } from './vpTablet';
@@ -62,6 +63,16 @@ export const plugin: RendererPlugin = {
       release: (key) => vpCameraFeed.release(key),
       nativeSource: (key, content) => vpCameraFeed.nativeSource(key, content as SurfaceContent),
       editor: vpCameraFeed.VpCameraFeedEditor as never,
+    });
+
+    // VP-K K2: the KEY — the camera feed keyed over the virtual world, by the native engine (vpKeySource.tsx).
+    ctx.contentSources.register({
+      type: vpKeySource.VP_KEY,
+      getDrawable: (key, content) => vpKeySource.getDrawable(key, content as SurfaceContent),
+      getDrawableGeneration: (key) => vpKeySource.getDrawableGeneration(key),
+      release: (key) => vpKeySource.release(key),
+      nativeSource: (key, content) => vpKeySource.nativeSource(key, content as SurfaceContent),
+      editor: vpKeySource.VpKeyEditor as never,
     });
 
     // Everything else is editor-only: a projector window has no document and no rail.

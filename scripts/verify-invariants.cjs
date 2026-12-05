@@ -12869,6 +12869,32 @@ check(
   },
 );
 
+// ── VP-K K2: the keyer's edge — two bugs seen on real footage, each a line in the composite ────────────────────────
+check(
+  'the keyer pulls a LINEAR colour difference and unmixes the edge with the RAW matte, in the engine',
+  'VP-K K2, found on real green-screen footage (2026-12-05): (1) a matte from g − max(r, b) is not linear in an edge ' +
+  'pixel\'s mix — as skin (red-led) blends into the screen the max switches from red to green, a half-and-half pixel ' +
+  'reads ~85 % solid, and a yellow-green line is left on every skin edge; the matte uses lin = g − ½(r + b) (IBK). ' +
+  '(2) unmixing with the CLIPPED matte (the strength\'s white clip makes edges more solid than they are) subtracts too ' +
+  'little screen — the same line; the edge is unmixed with the RAW α and only then given the clipped one. And the key ' +
+  'is the engine\'s: a VP_KEY surface is never drawn by the app (native answer none).',
+  () => {
+    const bad = [];
+    const k = read('engine/artlux-engine/src/keyer.rs');
+    if (!/fn lin\(c: vec3<f32>\) -> f32 \{ return c\.g - 0\.5 \* \(c\.r \+ c\.b\); \}/.test(k)) bad.push('lin() is no longer g − ½(r + b)');
+    const matte = /const MATTE: &str = r#"([\s\S]*?)"#;/.exec(k)?.[1] ?? '';
+    if (!/let db = lin\(b\);/.test(matte) || !/raw = 1\.0 - clamp\(lin\(c\) \/ db, 0\.0, 1\.0\)/.test(matte)) bad.push('the matte no longer pulls the LINEAR difference against the local screen colour');
+    if (!/let ar = clamp\(raw, 0\.0, 1\.0\);/.test(matte) || !/c - \(1\.0 - ar\) \* b/.test(matte) || /c - \(1\.0 - a\) \* b/.test(matte)) bad.push('the edge is no longer unmixed with the RAW α');
+    if (!/textureStore\(dst, vec2<u32>\(id\.xy\), vec4<f32>\(f \* a, a\)\)/.test(matte)) bad.push('the key no longer stores the foreground premultiplied by the clipped α');
+    if (!/c = k\.rgb \+ b \* \(1\.0 - k\.a\);/.test(k)) bad.push('the composite is no longer premultiplied-over');
+    const src = read('plugins/virtual-production/src/vpKeySource.tsx');
+    if (!/export function nativeSource\([^)]*\): NativeSource \{ return \{ kind: 'none' \}; \}/.test(src)) bad.push('the Key is no longer left to the engine (nativeSource must answer none)');
+    if (!/c\["type"\] == "VP_KEY"/.test(read('engine/artlux-engine/src/runtime.rs'))) bad.push('the engine no longer reads a VP_KEY surface from its content');
+    if (!/E\. VP-K K2, a KEY/.test(raw('scripts/test-engine-vp-feed.cjs'))) bad.push('test-engine-vp-feed lost its key section');
+    return bad.length ? bad.join('; ') : null;
+  },
+);
+
 const ok = (m) => console.log(`\x1b[32m✓\x1b[0m ${m}`);
 const bad = (m) => console.error(`\x1b[31m✗\x1b[0m ${m}`);
 

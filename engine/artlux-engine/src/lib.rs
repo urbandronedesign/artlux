@@ -95,6 +95,8 @@ pub mod vpgrade;
 pub mod vptake;
 // VP-K K1: 10-bit 4:2:2 (v210) → the picture on the GPU, edge-aware chroma (plans/vp-keyer.md).
 pub mod v210;
+// VP-K K2: the baseline green-screen keyer — local screen colour (push-pull), IBK matte, despill, edge (keyer.rs).
+pub mod keyer;
 // VP-K K1: the camera's picture as a live input — DeckLink, a recorded plate, a test pattern (plate.rs).
 pub mod plate;
 // VP-K K1 / VP5: a DeckLink SDI input, the SDK 12.0 COM interfaces declared by hand (no SDK at build time).

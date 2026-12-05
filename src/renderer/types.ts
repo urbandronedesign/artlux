@@ -312,6 +312,13 @@ export interface SurfaceContent {
   // live (`path`: a .v210plate, or any camera file ffmpeg reads; `loop`, default on), or the built-in test pattern.
   // Absent = the test pattern. Only the engine can read a DeckLink: the browser path shows a card.
   sdi?: { input: 'pattern' | 'file' | 'decklink'; path?: string; loop?: boolean; device?: string };
+  // VP_KEY (VP-K K2, @artlux/plugin-virtual-production): ANOTHER surface's picture (`plate`, the camera feed) keyed over a
+  // third's (`background`, the virtual world; absent = black) by the native engine (keyer.rs). `view` = what is drawn
+  // (absent = the composite; matte / plate / screen / despill to judge the key); `strength` 0..1 (absent 0.5); `local`
+  // (absent = on: each pixel against the screen colour around it); `screen` a picked screen colour (absent = automatic);
+  // `shrink` px (> 0 shrinks, < 0 grows), `soften` px, `spill` 0..1 (absent 1).
+  key?: { plate?: string; background?: string; view?: 'comp' | 'matte' | 'plate' | 'screen' | 'despill'; strength?: number; local?: boolean;
+    screen?: [number, number, number]; shrink?: number; soften?: number; spill?: number };
   // CAMERA — WHICH video input to open. Absent ⇒ the OS default device, which is what a camera surface
   // ALWAYS used before: `getUserMedia({ video: true })` and no way to say otherwise. On a machine with
   // one webcam that is invisible; on a machine that also has a VIRTUAL camera (NDI Webcam Input, OBS,

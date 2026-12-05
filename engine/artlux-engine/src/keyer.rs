@@ -1,0 +1,664 @@
+//! VP-K K2 (plans/vp-keyer.md §2, §5) — THE BASELINE GREEN-SCREEN KEYER, on the GPU, for an UNEVENLY LIT screen.
+//!
+//! A key built on ONE green colour fails on a badly lit screen: the dark corners are a darker, greyer green than the
+//! colour it compares with, so it either leaves them as fog or — pulled harder — eats into hair, skin and dark costume.
+//! This keyer compares every pixel with the LOCAL screen colour instead — what the screen looks like THERE with nobody
+//! in front of it (Nuke's IBK idea):
+//!
+//!   1. THE SCREEN COLOUR, automatic: the mean of the greenest pixels (the green dominance d = g − max(r, b) within half
+//!      of the frame's maximum) — two GPU reductions, no read-back. Or a colour the operator picks.
+//!   2. WHERE THE SCREEN SURELY IS: a pixel whose green dominance RELATIVE TO ITS OWN BRIGHTNESS (d / g) is close to the
+//!      screen colour's — a dark corner (0.05, 0.20, 0.07) is as "green" as the lit centre (0.10, 0.65, 0.20) by that
+//!      measure, though half as bright. Eroded 3×3, so a mixed edge pixel never seeds the screen estimate.
+//!   3. THE LOCAL SCREEN COLOUR everywhere: a PUSH–PULL fill of those pixels' colours (a mip pyramid of colour × weight,
+//!      then filled back up from the coarsest level) — the screen's own colour where it is visible, and behind the actor
+//!      the colour of the screen around them. A few hundred microseconds; no hand-made clean plate.
+//!   4. THE MATTE: the colour difference against that local colour, IBK-style: α = 1 − l / l_screen with l = g − ½(r + b)
+//!      (LINEAR in an edge pixel's mix, so the edge's α is the mix — g − max(r, b) is not, and leaves a line), then the operator's
+//!      one STRENGTH control (black + white clip together: harder keys cut noise in the screen and fill thin foreground).
+//!   5. UNMIX + SPILL: an edge pixel is α · foreground + (1 − α) · the screen behind it, and that screen colour is known
+//!      (step 3), so its share is SUBTRACTED — the green rim of an edge goes, instead of being greyed. Green left on the
+//!      foreground itself (bounce) is removed and replaced by grey of the same luminance — K5 replaces it with the
+//!      world's light instead (light wrap).
+//!   6. EDGE: shrink / grow (a min / max filter of the matte) and soften (a blur), each separable.
+//!   7. OUT: the composite (the keyed plate over the background, premultiplied) or one of the judging views — the matte,
+//!      the plate, the screen estimate (a screen that is dark or patchy is SEEN), the despilled foreground.
+//!
+//! Plain WGSL compute over Rgba16Float intermediates; every texture is reused while the size holds. The input is the
+//! plate surface's picture (8-bit RGBA today — the v210 decode's output, or any surface; the 10-bit float path is K3's).
+//! `the_local_screen_beats_one_colour` measures what this buys on a synthetic, badly lit screen with a known matte.
+
+use serde_json::Value;
+
+/// What the keyer draws.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum View { Comp, Matte, Plate, Screen, Despill }
+
+/// The operator's settings (a Key surface's `content.key`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Settings {
+    pub view: View,
+    /// 0..1: how hard it keys (black + white clip together). 0.5 = the default.
+    pub strength: f32,
+    /// Compare with the LOCAL screen colour (the push–pull fill) — off = one colour for the whole frame (the classic key).
+    pub local: bool,
+    /// A picked screen colour (R'G'B' 0..1); None = automatic.
+    pub screen: Option<[f32; 3]>,
+    /// Pixels: > 0 shrinks the matte (min filter), < 0 grows it.
+    pub shrink: f32,
+    /// Pixels of blur on the matte's edge.
+    pub soften: f32,
+    /// 0..1: how much green spill is removed.
+    pub spill: f32,
+}
+
+impl Default for Settings {
+    fn default() -> Self { Settings { view: View::Comp, strength: 0.5, local: true, screen: None, shrink: 0.0, soften: 0.0, spill: 1.0 } }
+}
+
+impl Settings {
+    pub fn from_json(k: &Value) -> Settings {
+        let d = Settings::default();
+        let f = |n: &str, dv: f32, lo: f32, hi: f32| k[n].as_f64().map(|x| (x as f32).clamp(lo, hi)).filter(|x| x.is_finite()).unwrap_or(dv);
+        Settings {
+            view: match k["view"].as_str() { Some("matte") => View::Matte, Some("plate") => View::Plate, Some("screen") => View::Screen, Some("despill") => View::Despill, _ => View::Comp },
+            strength: f("strength", d.strength, 0.0, 1.0),
+            local: k["local"].as_bool().unwrap_or(true),
+            screen: k["screen"].as_array().filter(|a| a.len() == 3).map(|a| std::array::from_fn(|i| a[i].as_f64().unwrap_or(0.0).clamp(0.0, 1.0) as f32)),
+            shrink: f("shrink", 0.0, -8.0, 8.0),
+            soften: f("soften", 0.0, 0.0, 16.0),
+            spill: f("spill", d.spill, 0.0, 1.0),
+        }
+    }
+}
+
+// ───────────────────────────────────────── the shaders ────────────────────────────────────────────────────────────
+
+/// Shared by every pass: the uniform block and the screen colour from the statistics buffer.
+const COMMON: &str = r#"
+struct P {
+    w: u32, h: u32, view: u32, local: u32,
+    fixed: vec4<f32>,          // xyz = a picked screen colour, w = 1 when picked
+    strength: f32, spill: f32, radius: f32, mode: u32,   // radius / mode: the morph pass's (0 min, 1 max, 2 blur; dir in bit 4)
+};
+struct Stats { maxd: atomic<u32>, cnt: atomic<u32>, sr: atomic<u32>, sg: atomic<u32>, sb: atomic<u32> };
+fn dom(c: vec3<f32>) -> f32 { return c.g - max(c.r, c.b); }
+// The MATTE's colour difference is LINEAR in the mix (IBK's red / blue weights 0.5): for an edge pixel m = α·fg +
+// (1 − α)·screen, lin(m) = α·lin(fg) + (1 − α)·lin(screen), so 1 − lin(m) / lin(screen) is α for any foreground with
+// lin(fg) ≈ 0. `dom` (g − max(r, b)) is not: as skin (red-led) mixes into the screen the max switches from red to green,
+// and a half-and-half pixel reads ~85 % solid — the yellow-green line that unmixing then leaves on the edge.
+fn lin(c: vec3<f32>) -> f32 { return c.g - 0.5 * (c.r + c.b); }
+"#;
+
+const STAT1: &str = r#"
+@group(0) @binding(0) var<uniform> p: P;
+@group(0) @binding(1) var plate: texture_2d<f32>;
+@group(0) @binding(2) var<storage, read_write> st: Stats;
+@compute @workgroup_size(8, 8, 1)
+fn main(@builtin(global_invocation_id) id: vec3<u32>) {
+    if (id.x >= p.w || id.y >= p.h) { return; }
+    let d = dom(textureLoad(plate, vec2<u32>(id.xy), 0).rgb);
+    if (d > 0.0) { atomicMax(&st.maxd, u32(clamp(d, 0.0, 1.0) * 65535.0)); }
+}
+"#;
+
+const STAT2: &str = r#"
+@group(0) @binding(0) var<uniform> p: P;
+@group(0) @binding(1) var plate: texture_2d<f32>;
+@group(0) @binding(2) var<storage, read_write> st: Stats;
+@compute @workgroup_size(8, 8, 1)
+fn main(@builtin(global_invocation_id) id: vec3<u32>) {
+    if (id.x >= p.w || id.y >= p.h) { return; }
+    let c = textureLoad(plate, vec2<u32>(id.xy), 0).rgb;
+    let m = f32(atomicLoad(&st.maxd)) / 65535.0;
+    if (dom(c) >= 0.5 * m && dom(c) > 0.04) {
+        atomicAdd(&st.cnt, 1u);
+        atomicAdd(&st.sr, u32(c.r * 255.0)); atomicAdd(&st.sg, u32(c.g * 255.0)); atomicAdd(&st.sb, u32(c.b * 255.0));
+    }
+}
+"#;
+
+/// The screen colour: picked, else the statistics' mean, else a generic chroma green.
+const SCREEN: &str = r#"
+fn screen0() -> vec3<f32> {
+    if (p.fixed.w > 0.5) { return p.fixed.xyz; }
+    let n = atomicLoad(&st.cnt);
+    if (n == 0u) { return vec3<f32>(0.1, 0.6, 0.2); }
+    return vec3<f32>(f32(atomicLoad(&st.sr)), f32(atomicLoad(&st.sg)), f32(atomicLoad(&st.sb))) / (255.0 * f32(n));
+}
+"#;
+
+/// Where the screen surely is (eroded 3×3) → the push pyramid's level 0: (colour × weight, weight).
+const CONF: &str = r#"
+@group(0) @binding(0) var<uniform> p: P;
+@group(0) @binding(1) var plate: texture_2d<f32>;
+@group(0) @binding(2) var<storage, read_write> st: Stats;
+@group(0) @binding(3) var push0: texture_storage_2d<rgba16float, write>;
+fn conf(c: vec3<f32>, rel: f32) -> f32 {
+    // Green dominance relative to the pixel's own brightness, against the screen colour's: lighting-independent.
+    let r = dom(c) / max(c.g, 1e-3);
+    return smoothstep(0.55, 0.85, r / max(rel, 1e-3)) * step(0.03, c.g);
+}
+@compute @workgroup_size(8, 8, 1)
+fn main(@builtin(global_invocation_id) id: vec3<u32>) {
+    if (id.x >= p.w || id.y >= p.h) { return; }
+    let s0 = screen0();
+    let rel = dom(s0) / max(s0.g, 1e-3);
+    var w = 1.0;
+    for (var dy = -1; dy <= 1; dy = dy + 1) {
+        for (var dx = -1; dx <= 1; dx = dx + 1) {
+            let q = clamp(vec2<i32>(id.xy) + vec2<i32>(dx, dy), vec2<i32>(0), vec2<i32>(i32(p.w) - 1, i32(p.h) - 1));
+            w = min(w, conf(textureLoad(plate, q, 0).rgb, rel));
+        }
+    }
+    let c = textureLoad(plate, vec2<u32>(id.xy), 0).rgb;
+    textureStore(push0, vec2<u32>(id.xy), vec4<f32>(c * w, w));
+}
+"#;
+
+/// One level of the push pyramid: the mean of the 2×2 below (clamped at an odd edge).
+const DOWN: &str = r#"
+@group(0) @binding(0) var src: texture_2d<f32>;
+@group(0) @binding(1) var dst: texture_storage_2d<rgba16float, write>;
+@compute @workgroup_size(8, 8, 1)
+fn main(@builtin(global_invocation_id) id: vec3<u32>) {
+    let dd = textureDimensions(dst); let sd = textureDimensions(src);
+    if (id.x >= dd.x || id.y >= dd.y) { return; }
+    var acc = vec4<f32>(0.0);
+    for (var k = 0u; k < 4u; k = k + 1u) {
+        let q = min(id.xy * 2u + vec2<u32>(k & 1u, k >> 1u), sd - vec2<u32>(1u));
+        acc = acc + textureLoad(src, q, 0);
+    }
+    textureStore(dst, id.xy, acc * 0.25);
+}
+"#;
+
+/// One level of the pull: this level's own screen colour where it has weight, the coarser fill where it has not.
+const UP: &str = r#"
+@group(0) @binding(0) var fine: texture_2d<f32>;
+@group(0) @binding(1) var coarse: texture_2d<f32>;
+@group(0) @binding(2) var smp: sampler;
+@group(0) @binding(3) var dst: texture_storage_2d<rgba16float, write>;
+@compute @workgroup_size(8, 8, 1)
+fn main(@builtin(global_invocation_id) id: vec3<u32>) {
+    let dd = textureDimensions(dst);
+    if (id.x >= dd.x || id.y >= dd.y) { return; }
+    let f = textureLoad(fine, id.xy, 0);
+    let up = textureSampleLevel(coarse, smp, (vec2<f32>(id.xy) + 0.5) / vec2<f32>(dd), 0.0).rgb;
+    let own = f.rgb / max(f.a, 1e-5);
+    textureStore(dst, id.xy, vec4<f32>(mix(up, own, clamp(f.a * 4.0, 0.0, 1.0)), 1.0));
+}
+"#;
+
+/// The coarsest level of the pull: its own colour, or the screen colour where nothing was seen at all.
+const TOP: &str = r#"
+@group(0) @binding(0) var<uniform> p: P;
+@group(0) @binding(1) var fine: texture_2d<f32>;
+@group(0) @binding(2) var<storage, read_write> st: Stats;
+@group(0) @binding(3) var dst: texture_storage_2d<rgba16float, write>;
+@compute @workgroup_size(8, 8, 1)
+fn main(@builtin(global_invocation_id) id: vec3<u32>) {
+    let dd = textureDimensions(dst);
+    if (id.x >= dd.x || id.y >= dd.y) { return; }
+    let f = textureLoad(fine, id.xy, 0);
+    let c = select(screen0(), f.rgb / max(f.a, 1e-5), f.a > 1e-4);
+    textureStore(dst, id.xy, vec4<f32>(c, 1.0));
+}
+"#;
+
+/// The matte against the screen colour behind each pixel, the strength, and the despill → (despilled colour, α).
+const MATTE: &str = r#"
+@group(0) @binding(0) var<uniform> p: P;
+@group(0) @binding(1) var plate: texture_2d<f32>;
+@group(0) @binding(2) var<storage, read_write> st: Stats;
+@group(0) @binding(3) var screen: texture_2d<f32>;
+@group(0) @binding(4) var dst: texture_storage_2d<rgba16float, write>;
+@compute @workgroup_size(8, 8, 1)
+fn main(@builtin(global_invocation_id) id: vec3<u32>) {
+    if (id.x >= p.w || id.y >= p.h) { return; }
+    let c = textureLoad(plate, vec2<u32>(id.xy), 0).rgb;
+    var b = screen0();
+    if (p.local == 1u) { b = textureLoad(screen, vec2<u32>(id.xy), 0).rgb; }
+    let db = lin(b);
+    // IBK colour difference: how much of THIS screen's green difference the pixel still has (linear: see `lin`).
+    var raw = 1.0;
+    if (db > 0.01) { raw = 1.0 - clamp(lin(c) / db, 0.0, 1.0); }
+    // Strength: the black clip rises (screen noise → 0) and the white clip falls (thin foreground → solid) together.
+    let lo = 0.02 + 0.22 * p.strength;
+    let hi = 1.0 - 0.30 * p.strength;
+    let a = clamp((raw - lo) / max(hi - lo, 1e-3), 0.0, 1.0);
+    // UNMIX: an edge pixel is α · foreground + (1 − α) · the screen behind it — and that screen colour is KNOWN here
+    // (the local estimate), so its share is subtracted: what is left is the foreground, premultiplied. This is what
+    // removes the green rim on an edge — a despill alone only greys it.
+    // Unmixed with the RAW α (the measured mix), not the clipped one: the white clip makes an edge pixel more solid than
+    // it is, and subtracting too little screen leaves a yellow-green line. The straight colour recovered here is then
+    // given the CLIPPED α (premultiplied by it) — the operator's strength shapes the matte, never the colour.
+    let ar = clamp(raw, 0.0, 1.0);
+    var f = max(c - (1.0 - ar) * b, vec3<f32>(0.0)) / max(ar, 0.02);
+    // Spill on the foreground itself (green bounce on skin, a shirt): green above max(r, b), removed and given back as
+    // grey of the same luminance (Rec.709 green weight).
+    let s = max(0.0, f.g - max(f.r, f.b)) * p.spill;
+    f = clamp(f + vec3<f32>(0.7152 * s, -s + 0.7152 * s, 0.7152 * s), vec3<f32>(0.0), vec3<f32>(1.0));
+    textureStore(dst, vec2<u32>(id.xy), vec4<f32>(f * a, a));
+}
+"#;
+
+/// The matte's edge: a separable min / max / box blur of α (mode 0 / 1 / 2; bit 4 = vertical), colour carried.
+const MORPH: &str = r#"
+@group(0) @binding(0) var<uniform> p: P;
+@group(0) @binding(1) var src: texture_2d<f32>;
+@group(0) @binding(2) var dst: texture_storage_2d<rgba16float, write>;
+@compute @workgroup_size(8, 8, 1)
+fn main(@builtin(global_invocation_id) id: vec3<u32>) {
+    if (id.x >= p.w || id.y >= p.h) { return; }
+    let me = textureLoad(src, vec2<u32>(id.xy), 0);
+    let vertical = (p.mode & 16u) != 0u;
+    let mode = p.mode & 15u;
+    let r = i32(ceil(p.radius));
+    var a = me.a; var sum = 0.0; var n = 0.0;
+    for (var k = -r; k <= r; k = k + 1) {
+        var q = vec2<i32>(id.xy);
+        if (vertical) { q.y = q.y + k; } else { q.x = q.x + k; }
+        q = clamp(q, vec2<i32>(0), vec2<i32>(i32(p.w) - 1, i32(p.h) - 1));
+        let v = textureLoad(src, q, 0).a;
+        if (mode == 0u) { a = min(a, v); } else if (mode == 1u) { a = max(a, v); } else { sum = sum + v; n = n + 1.0; }
+    }
+    if (mode == 2u) { a = sum / max(n, 1.0); }
+    // The colour is PREMULTIPLIED: it follows the matte (a pixel the edge moved off loses its colour; one it moved onto
+    // gets the straight colour it had, times the new α — zero where it had none: a grow cannot invent colour).
+    let straight = me.rgb / max(me.a, 1e-4);
+    textureStore(dst, vec2<u32>(id.xy), vec4<f32>(select(vec3<f32>(0.0), straight * a, me.a > 1e-4), a));
+}
+"#;
+
+/// The picture out (8-bit, opaque): the composite or a judging view.
+const OUT: &str = r#"
+@group(0) @binding(0) var<uniform> p: P;
+@group(0) @binding(1) var plate: texture_2d<f32>;
+@group(0) @binding(2) var key: texture_2d<f32>;
+@group(0) @binding(3) var screen: texture_2d<f32>;
+@group(0) @binding(4) var bg: texture_2d<f32>;
+@group(0) @binding(5) var smp: sampler;
+@group(0) @binding(6) var dst: texture_storage_2d<rgba8unorm, write>;
+@compute @workgroup_size(8, 8, 1)
+fn main(@builtin(global_invocation_id) id: vec3<u32>) {
+    if (id.x >= p.w || id.y >= p.h) { return; }
+    let k = textureLoad(key, vec2<u32>(id.xy), 0);
+    var c = vec3<f32>(0.0);
+    switch (p.view) {
+        case 1u: { c = vec3<f32>(k.a); }                                         // matte
+        case 2u: { c = textureLoad(plate, vec2<u32>(id.xy), 0).rgb; }           // plate
+        case 3u: { c = textureLoad(screen, vec2<u32>(id.xy), 0).rgb; }          // the screen estimate
+        case 4u: { c = k.rgb; }                                                 // the foreground (unmixed, despilled) over black
+        default: {                                                              // the composite
+            let b = textureSampleLevel(bg, smp, (vec2<f32>(id.xy) + 0.5) / vec2<f32>(f32(p.w), f32(p.h)), 0.0).rgb;
+            c = k.rgb + b * (1.0 - k.a);                                       // premultiplied foreground over the world
+        }
+    }
+    textureStore(dst, vec2<u32>(id.xy), vec4<f32>(clamp(c, vec3<f32>(0.0), vec3<f32>(1.0)), 1.0));
+}
+"#;
+
+// ───────────────────────────────────────── the runner ─────────────────────────────────────────────────────────────
+
+struct Sized { w: u32, h: u32, levels: u32, push: wgpu::Texture, pull: wgpu::Texture, key: wgpu::Texture, tmp: wgpu::Texture }
+
+pub struct Keyer {
+    stat1: wgpu::ComputePipeline, stat2: wgpu::ComputePipeline, conf: wgpu::ComputePipeline, down: wgpu::ComputePipeline,
+    top: wgpu::ComputePipeline, up: wgpu::ComputePipeline, matte: wgpu::ComputePipeline, morph: wgpu::ComputePipeline, out: wgpu::ComputePipeline,
+    uni: wgpu::Buffer, stats: wgpu::Buffer, smp: wgpu::Sampler, black: wgpu::Texture, sized: Option<Sized>,
+}
+
+fn pipeline(d: &wgpu::Device, label: &str, src: String) -> wgpu::ComputePipeline {
+    let m = d.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some(label), source: wgpu::ShaderSource::Wgsl(src.into()) });
+    d.create_compute_pipeline(&wgpu::ComputePipelineDescriptor { label: Some(label), layout: None, module: &m, entry_point: Some("main"), compilation_options: Default::default(), cache: None })
+}
+
+fn tex(d: &wgpu::Device, label: &str, w: u32, h: u32, levels: u32, format: wgpu::TextureFormat) -> wgpu::Texture {
+    d.create_texture(&wgpu::TextureDescriptor {
+        label: Some(label), size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 }, mip_level_count: levels, sample_count: 1,
+        dimension: wgpu::TextureDimension::D2, format,
+        usage: wgpu::TextureUsages::STORAGE_BINDING | wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_SRC | wgpu::TextureUsages::COPY_DST, view_formats: &[],
+    })
+}
+fn mip(t: &wgpu::Texture, l: u32) -> wgpu::TextureView { t.create_view(&wgpu::TextureViewDescriptor { base_mip_level: l, mip_level_count: Some(1), ..Default::default() }) }
+
+impl Keyer {
+    pub fn new(gpu: &crate::Gpu) -> Keyer {
+        let d = &gpu.device;
+        // The passes that read the statistics carry screen0() (SCREEN); the others only the common block.
+        let stat1 = pipeline(d, "key stat1", format!("{COMMON}{STAT1}"));
+        let stat2 = pipeline(d, "key stat2", format!("{COMMON}{STAT2}"));
+        let conf = pipeline(d, "key conf", format!("{COMMON}{CONF}{SCREEN}"));
+        let down = pipeline(d, "key down", DOWN.to_string());
+        let top = pipeline(d, "key top", format!("{COMMON}{TOP}{SCREEN}"));
+        let up = pipeline(d, "key up", UP.to_string());
+        let matte = pipeline(d, "key matte", format!("{COMMON}{MATTE}{SCREEN}"));
+        let morph = pipeline(d, "key morph", format!("{COMMON}{MORPH}"));
+        let out = pipeline(d, "key out", format!("{COMMON}{OUT}"));
+        let uni = d.create_buffer(&wgpu::BufferDescriptor { label: Some("key params"), size: 64, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
+        let stats = d.create_buffer(&wgpu::BufferDescriptor { label: Some("key stats"), size: 32, usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::COPY_SRC, mapped_at_creation: false });
+        let smp = d.create_sampler(&wgpu::SamplerDescriptor { mag_filter: wgpu::FilterMode::Linear, min_filter: wgpu::FilterMode::Linear, address_mode_u: wgpu::AddressMode::ClampToEdge, address_mode_v: wgpu::AddressMode::ClampToEdge, ..Default::default() });
+        let black = tex(d, "key black", 1, 1, 1, wgpu::TextureFormat::Rgba8Unorm);
+        gpu.queue.write_texture(black.as_image_copy(), &[0, 0, 0, 255], wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(4), rows_per_image: None }, wgpu::Extent3d { width: 1, height: 1, depth_or_array_layers: 1 });
+        Keyer { stat1, stat2, conf, down, top, up, matte, morph, out, uni, stats, smp, black, sized: None }
+    }
+
+    fn params(&self, gpu: &crate::Gpu, w: u32, h: u32, s: &Settings, radius: f32, mode: u32) {
+        let mut b = [0u8; 64];
+        let put = |b: &mut [u8; 64], at: usize, v: [u8; 4]| b[at..at + 4].copy_from_slice(&v);
+        put(&mut b, 0, w.to_le_bytes()); put(&mut b, 4, h.to_le_bytes());
+        put(&mut b, 8, (match s.view { View::Comp => 0u32, View::Matte => 1, View::Plate => 2, View::Screen => 3, View::Despill => 4 }).to_le_bytes());
+        put(&mut b, 12, (s.local as u32).to_le_bytes());
+        let f = s.screen.unwrap_or([0.0; 3]);
+        for i in 0..3 { put(&mut b, 16 + 4 * i, f[i].to_le_bytes()); }
+        put(&mut b, 28, (if s.screen.is_some() { 1.0f32 } else { 0.0 }).to_le_bytes());
+        put(&mut b, 32, s.strength.to_le_bytes()); put(&mut b, 36, s.spill.to_le_bytes());
+        put(&mut b, 40, radius.to_le_bytes()); put(&mut b, 44, mode.to_le_bytes());
+        gpu.queue.write_buffer(&self.uni, 0, &b);
+    }
+
+    /// Key `plate` (w × h, any filterable float-readable format) over `bg` (any size; None = black). Returns the out
+    /// picture, RGBA8, w × h.
+    pub fn key(&mut self, gpu: &crate::Gpu, plate: &wgpu::Texture, bg: Option<&wgpu::Texture>, s: &Settings) -> wgpu::Texture {
+        let d = &gpu.device;
+        let (w, h) = (plate.width(), plate.height());
+        if self.sized.as_ref().is_none_or(|z| z.w != w || z.h != h) {
+            let levels = 32 - w.max(h).max(1).leading_zeros();
+            let f = wgpu::TextureFormat::Rgba16Float;
+            self.sized = Some(Sized { w, h, levels, push: tex(d, "key push", w, h, levels, f), pull: tex(d, "key pull", w, h, levels, f), key: tex(d, "key", w, h, 1, f), tmp: tex(d, "key tmp", w, h, 1, f) });
+        }
+        let z = self.sized.as_ref().unwrap();
+        let out = tex(d, "key out", w, h, 1, wgpu::TextureFormat::Rgba8Unorm);
+        let pv = plate.create_view(&Default::default());
+        let bgv = bg.unwrap_or(&self.black).create_view(&Default::default());
+        let groups = (w.div_ceil(8), h.div_ceil(8));
+        gpu.queue.write_buffer(&self.stats, 0, &[0u8; 32]);
+        self.params(gpu, w, h, s, 0.0, 0);
+        let bind = |p: &wgpu::ComputePipeline, entries: &[wgpu::BindingResource]| d.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: None, layout: &p.get_bind_group_layout(0),
+            entries: &entries.iter().enumerate().map(|(i, r)| wgpu::BindGroupEntry { binding: i as u32, resource: r.clone() }).collect::<Vec<_>>(),
+        });
+        let run = |enc: &mut wgpu::CommandEncoder, p: &wgpu::ComputePipeline, bg: &wgpu::BindGroup, g: (u32, u32)| {
+            let mut cp = enc.begin_compute_pass(&Default::default());
+            cp.set_pipeline(p); cp.set_bind_group(0, bg, &[]); cp.dispatch_workgroups(g.0, g.1, 1);
+        };
+        let u = self.uni.as_entire_binding();
+        let stb = self.stats.as_entire_binding();
+        let mut enc = d.create_command_encoder(&Default::default());
+        // 1. the screen colour (two reductions — only needed when not picked).
+        if s.screen.is_none() {
+            run(&mut enc, &self.stat1, &bind(&self.stat1, &[u.clone(), wgpu::BindingResource::TextureView(&pv), stb.clone()]), groups);
+            run(&mut enc, &self.stat2, &bind(&self.stat2, &[u.clone(), wgpu::BindingResource::TextureView(&pv), stb.clone()]), groups);
+        }
+        // 2–3. the local screen colour: confidence → push pyramid → pull (only when local).
+        let pull0 = mip(&z.pull, 0);
+        if s.local {
+            let p0 = mip(&z.push, 0);
+            run(&mut enc, &self.conf, &bind(&self.conf, &[u.clone(), wgpu::BindingResource::TextureView(&pv), stb.clone(), wgpu::BindingResource::TextureView(&p0)]), groups);
+            let dims = |l: u32| ((w >> l).max(1), (h >> l).max(1));
+            for l in 1..z.levels {
+                let (a, b) = (mip(&z.push, l - 1), mip(&z.push, l));
+                let (lw, lh) = dims(l);
+                run(&mut enc, &self.down, &bind(&self.down, &[wgpu::BindingResource::TextureView(&a), wgpu::BindingResource::TextureView(&b)]), (lw.div_ceil(8), lh.div_ceil(8)));
+            }
+            let last = z.levels - 1;
+            let (lw, lh) = dims(last);
+            let (pf, pt) = (mip(&z.push, last), mip(&z.pull, last));
+            run(&mut enc, &self.top, &bind(&self.top, &[u.clone(), wgpu::BindingResource::TextureView(&pf), stb.clone(), wgpu::BindingResource::TextureView(&pt)]), (lw.div_ceil(8), lh.div_ceil(8)));
+            for l in (0..last).rev() {
+                let (fine, coarse, dst) = (mip(&z.push, l), mip(&z.pull, l + 1), mip(&z.pull, l));
+                let (lw, lh) = dims(l);
+                run(&mut enc, &self.up, &bind(&self.up, &[wgpu::BindingResource::TextureView(&fine), wgpu::BindingResource::TextureView(&coarse), wgpu::BindingResource::Sampler(&self.smp), wgpu::BindingResource::TextureView(&dst)]), (lw.div_ceil(8), lh.div_ceil(8)));
+            }
+        }
+        // 4–5. the matte + despill.
+        let kv = z.key.create_view(&Default::default());
+        run(&mut enc, &self.matte, &bind(&self.matte, &[u.clone(), wgpu::BindingResource::TextureView(&pv), stb.clone(), wgpu::BindingResource::TextureView(&pull0), wgpu::BindingResource::TextureView(&kv)]), groups);
+        gpu.queue.submit([enc.finish()]);
+        // 6. the edge: each step its own submit (the morph's radius / mode ride in the uniform block).
+        let tv = z.tmp.create_view(&Default::default());
+        let mut steps: Vec<(f32, u32)> = Vec::new();
+        if s.shrink.abs() >= 0.5 { let m = if s.shrink > 0.0 { 0 } else { 1 }; steps.push((s.shrink.abs(), m)); steps.push((s.shrink.abs(), m | 16)); }
+        if s.soften >= 0.5 { steps.push((s.soften, 2)); steps.push((s.soften, 2 | 16)); }
+        for (i, (r, m)) in steps.iter().enumerate() {
+            self.params(gpu, w, h, s, *r, *m);
+            let (src, dst) = if i % 2 == 0 { (&kv, &tv) } else { (&tv, &kv) };
+            let mut enc = d.create_command_encoder(&Default::default());
+            run(&mut enc, &self.morph, &bind(&self.morph, &[u.clone(), wgpu::BindingResource::TextureView(src), wgpu::BindingResource::TextureView(dst)]), groups);
+            gpu.queue.submit([enc.finish()]);
+        }
+        // (an even number of steps always ends back in `key`)
+        // 7. out.
+        self.params(gpu, w, h, s, 0.0, 0);
+        let ov = out.create_view(&Default::default());
+        let screen_v = if s.local { pull0 } else { mip(&z.pull, 0) };
+        let mut enc = d.create_command_encoder(&Default::default());
+        run(&mut enc, &self.out, &bind(&self.out, &[u.clone(), wgpu::BindingResource::TextureView(&pv), wgpu::BindingResource::TextureView(&kv), wgpu::BindingResource::TextureView(&screen_v),
+            wgpu::BindingResource::TextureView(&bgv), wgpu::BindingResource::Sampler(&self.smp), wgpu::BindingResource::TextureView(&ov)]), groups);
+        gpu.queue.submit([enc.finish()]);
+        out
+    }
+
+    /// The screen colour the last key used (a read-back — for tests and the status line, never per frame).
+    pub fn screen_colour(&self, gpu: &crate::Gpu) -> Option<[f32; 3]> {
+        let rb = gpu.device.create_buffer(&wgpu::BufferDescriptor { label: Some("key stats rb"), size: 32, usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ, mapped_at_creation: false });
+        let mut enc = gpu.device.create_command_encoder(&Default::default());
+        enc.copy_buffer_to_buffer(&self.stats, 0, &rb, 0, 32);
+        gpu.queue.submit([enc.finish()]);
+        let s = rb.slice(..);
+        s.map_async(wgpu::MapMode::Read, |_| {});
+        let _ = gpu.device.poll(wgpu::PollType::Wait { submission_index: None, timeout: None });
+        let Ok(range) = s.get_mapped_range() else { return None };
+        let v: Vec<u32> = range.chunks_exact(4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
+        (v[1] > 0).then(|| [v[2] as f32 / (255.0 * v[1] as f32), v[3] as f32 / (255.0 * v[1] as f32), v[4] as f32 / (255.0 * v[1] as f32)])
+    }
+}
+
+// ───────────────────────────────────────── tests ────────────────────────────────────────────────────────────────────
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn gpu() -> Option<crate::Gpu> { crate::Gpu::open(crate::AdapterPolicy { allow_software: true, force_software: false }).ok() }
+
+    fn upload(gpu: &crate::Gpu, w: u32, h: u32, rgba: &[u8]) -> wgpu::Texture {
+        let t = tex(&gpu.device, "test plate", w, h, 1, wgpu::TextureFormat::Rgba8Unorm);
+        gpu.queue.write_texture(t.as_image_copy(), rgba, wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(w * 4), rows_per_image: None }, wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 });
+        t
+    }
+
+    /// A BADLY LIT green screen with a KNOWN matte: a screen falling from a lit centre to 2.5 stops darker in the
+    /// corners (and greyer — a dim screen loses saturation in camera), camera noise, and in front of it a soft-edged
+    /// grey-skinned disc with a dark "jacket" below and thin "hair" strands above. Returns (rgba, true alpha).
+    fn badly_lit(w: u32, h: u32) -> (Vec<u8>, Vec<f32>) {
+        let mut rgba = vec![0u8; (w * h * 4) as usize];
+        let mut alpha = vec![0f32; (w * h) as usize];
+        for y in 0..h {
+            for x in 0..w {
+                let (u, v) = (x as f32 / w as f32 - 0.5, y as f32 / h as f32 - 0.5);
+                let r2 = (u * u + v * v) / 0.5;                    // 0 centre … 1 corner
+                let light = 2f32.powf(-2.5 * r2);                  // 2.5 stops down in the corners
+                let grey = 0.35 * r2;                              // and less saturated
+                let mut scr = [0.10, 0.62, 0.20].map(|c: f32| (c * (1.0 - grey) + 0.30 * grey) * light);
+                let s = (x.wrapping_mul(73856093) ^ y.wrapping_mul(19349663)).wrapping_mul(1103515245).wrapping_add(12345);
+                let n = (((s >> 16) & 0xff) as f32 / 255.0 - 0.5) * 0.02;
+                for c in scr.iter_mut() { *c += n; }
+                // The foreground: a disc (soft edge 3 px), a jacket below it, hair strands above.
+                let (cx, cy, rad) = (w as f32 * 0.5, h as f32 * 0.42, h as f32 * 0.18);
+                let dist = ((x as f32 - cx).powi(2) + (y as f32 - cy).powi(2)).sqrt();
+                let mut a = ((rad - dist) / 3.0 + 0.5).clamp(0.0, 1.0);
+                let mut fg = [0.72, 0.55, 0.48];                   // skin
+                if y as f32 > cy + rad * 0.6 && (x as f32 - cx).abs() < rad * 1.6 { a = 1.0; fg = [0.08, 0.08, 0.10]; }   // a dark jacket
+                let in_hair = y as f32 > cy - rad * 1.45 && (y as f32) < cy - rad * 0.9 && (x as f32 - cx).abs() < rad * 0.8 && (x % 9) < 2;
+                if in_hair && a < 1.0 { a = 0.6; fg = [0.25, 0.18, 0.12]; }
+                let i = (y * w + x) as usize;
+                alpha[i] = a;
+                for k in 0..3 { rgba[i * 4 + k] = ((fg[k] * a + scr[k] * (1.0 - a)).clamp(0.0, 1.0) * 255.0).round() as u8; }
+                rgba[i * 4 + 3] = 255;
+            }
+        }
+        (rgba, alpha)
+    }
+
+    fn matte(gpu: &crate::Gpu, k: &mut Keyer, plate: &wgpu::Texture, s: &Settings) -> Vec<f32> {
+        let out = k.key(gpu, plate, None, &Settings { view: View::Matte, ..s.clone() });
+        crate::read_texture_rgba(gpu, &out, plate.width(), plate.height()).chunks_exact(4).map(|p| p[0] as f32 / 255.0).collect()
+    }
+
+    #[test]
+    fn the_local_screen_beats_one_colour() {
+        let Some(gpu) = gpu() else { eprintln!("no GPU: skipped"); return };
+        let (w, h) = (480u32, 270u32);
+        let (rgba, truth) = badly_lit(w, h);
+        let plate = upload(&gpu, w, h, &rgba);
+        let mut k = Keyer::new(&gpu);
+        let score = |m: &[f32]| {
+            let fog = (0..m.len()).filter(|&i| truth[i] == 0.0 && m[i] > 0.02).count() as f32 / truth.iter().filter(|a| **a == 0.0).count() as f32;
+            let holes = (0..m.len()).filter(|&i| truth[i] == 1.0 && m[i] < 0.98).count() as f32 / truth.iter().filter(|a| **a == 1.0).count() as f32;
+            let err = (0..m.len()).map(|i| (m[i] - truth[i]).abs()).sum::<f32>() / m.len() as f32;
+            (fog, holes, err)
+        };
+        let global = score(&matte(&gpu, &mut k, &plate, &Settings { local: false, ..Default::default() }));
+        let local = score(&matte(&gpu, &mut k, &plate, &Settings::default()));
+        eprintln!("one colour: fog {:.1} %, holes {:.1} %, mean |α error| {:.4}", global.0 * 100.0, global.1 * 100.0, global.2);
+        eprintln!("local:      fog {:.1} %, holes {:.1} %, mean |α error| {:.4}", local.0 * 100.0, local.1 * 100.0, local.2);
+        assert!(global.0 > 0.05, "the badly lit screen must defeat the one-colour key, or the test proves nothing (fog {:.3})", global.0);
+        assert!(local.0 < 0.005, "the local screen colour keys the dark corners (fog {:.4} of the screen above α 0.02)", local.0);
+        assert!(local.1 < 0.01, "and leaves the foreground solid (holes {:.4})", local.1);
+        assert!(local.2 < global.2 * 0.5, "the matte error halves at least ({} vs {})", local.2, global.2);
+        // The automatic screen colour is a lit green.
+        let sc = k.screen_colour(&gpu).unwrap();
+        assert!(sc[1] > 0.3 && sc[1] > 2.5 * sc[0] && sc[1] > 2.5 * sc[2], "auto screen colour: a clear green, the mean of the lit-to-mid screen — {sc:?}");
+    }
+
+    /// MANUAL (owner's footage or a downloaded clip): `ARTLUX_KEY_CLIP=<mp4> ARTLUX_KEY_OUT=<dir> cargo test --release
+    /// -p artlux-engine --lib keyer::tests::key_a_real_clip -- --ignored --nocapture`. Decodes one frame (ARTLUX_KEY_T
+    /// seconds in, default 2) with the engine's own MP4 decoder, keys it as shot AND darkened 2.5 stops towards the
+    /// corners (a badly lit screen, made from a good one), with one colour and with the local screen colour, and writes
+    /// PNGs (plate, matte, composite over a test background, the screen estimate) to look at; prints the keyer's time.
+    #[test]
+    #[ignore]
+    #[cfg(windows)]
+    fn key_a_real_clip() {
+        let (Ok(clip), Ok(outdir)) = (std::env::var("ARTLUX_KEY_CLIP"), std::env::var("ARTLUX_KEY_OUT")) else { eprintln!("set ARTLUX_KEY_CLIP and ARTLUX_KEY_OUT"); return };
+        let gpu = gpu().expect("a GPU");
+        let t_us = (std::env::var("ARTLUX_KEY_T").ok().and_then(|x| x.parse::<f64>().ok()).unwrap_or(2.0) * 1e6) as i64;
+        let mut rx = crate::mf::Mp4In::open_with(&clip, Some(&gpu)).expect("open the clip");
+        let conv = crate::yuv::GpuConvert::new(&gpu);
+        let pic = rx.picture(&gpu, &conv, t_us).expect("a frame");
+        let [vx, vy, vw, vh] = pic.crop.unwrap_or([0, 0, pic.w, pic.h]);
+        let full = match &pic.tex { Some(t) => crate::read_texture_rgba(&gpu, t, pic.w, pic.h), None => pic.rgba.to_vec() };
+        let mut rgba = vec![0u8; (vw * vh * 4) as usize];
+        for y in 0..vh { let a = (((vy + y) * pic.w + vx) * 4) as usize; rgba[(y * vw * 4) as usize..((y + 1) * vw * 4) as usize].copy_from_slice(&full[a..a + (vw * 4) as usize]); }
+        let (w, h) = (vw, vh);
+        // A badly lit copy: 2.5 stops down in the corners, in linear light (the picture is Rec.709-ish gamma 2.2 here).
+        let dark: Vec<u8> = rgba.chunks_exact(4).enumerate().flat_map(|(i, p)| {
+            let (x, y) = ((i as u32 % w) as f32 / w as f32 - 0.5, (i as u32 / w) as f32 / h as f32 - 0.5);
+            let k = 2f32.powf(-2.5 * (x * x + y * y) / 0.5).powf(1.0 / 2.2);
+            [(p[0] as f32 * k) as u8, (p[1] as f32 * k) as u8, (p[2] as f32 * k) as u8, 255]
+        }).collect();
+        // The background: a warm-to-cool gradient with a grid, so the edge is easy to judge.
+        let bgpx: Vec<u8> = (0..h).flat_map(|y| (0..w).map(move |x| (x, y))).flat_map(|(x, y)| {
+            let g = (x % 64 < 2 || y % 64 < 2) as u8 * 40;
+            [((200.0 * (1.0 - y as f32 / h as f32)) as u8).saturating_add(g), 90 + g, ((60.0 + 150.0 * x as f32 / w as f32) as u8).saturating_add(g), 255]
+        }).collect();
+        let bg = upload(&gpu, w, h, &bgpx);
+        let mut k = Keyer::new(&gpu);
+        // ARTLUX_KEY_ZOOM="x,y,size": every picture also saved as a 4× crop of that square (edges are judged up close).
+        let zoom: Option<[u32; 3]> = std::env::var("ARTLUX_KEY_ZOOM").ok().and_then(|z| { let v: Vec<u32> = z.split(',').filter_map(|x| x.trim().parse().ok()).collect(); (v.len() == 3).then(|| [v[0], v[1], v[2]]) });
+        let save = |name: &str, px: &[u8]| {
+            let p = std::path::Path::new(&outdir).join(name);
+            image::save_buffer(&p, px, w, h, image::ExtendedColorType::Rgba8).unwrap();
+            eprintln!("wrote {}", p.display());
+            if let Some([zx, zy, zs]) = zoom {
+                let k = 4u32;
+                let z: Vec<u8> = (0..zs * k).flat_map(|y| (0..zs * k).map(move |x| (x, y))).flat_map(|(x, y)| {
+                    let i = (((zy + y / k).min(h - 1) * w + (zx + x / k).min(w - 1)) * 4) as usize; [px[i], px[i + 1], px[i + 2], 255]
+                }).collect();
+                image::save_buffer(p.with_file_name(format!("zoom-{name}")), &z, zs * k, zs * k, image::ExtendedColorType::Rgba8).unwrap();
+            }
+        };
+        std::fs::create_dir_all(&outdir).unwrap();
+        for (tag, px) in [("shot", &rgba), ("dark", &dark)] {
+            let plate = upload(&gpu, w, h, px);
+            save(&format!("{tag}-plate.png"), px);
+            for (mode, local) in [("one", false), ("local", true)] {
+                for (vname, view) in [("matte", View::Matte), ("comp", View::Comp)] {
+                    let out = k.key(&gpu, &plate, Some(&bg), &Settings { view, local, ..Default::default() });
+                    save(&format!("{tag}-{mode}-{vname}.png"), &crate::read_texture_rgba(&gpu, &out, w, h));
+                }
+            }
+            let out = k.key(&gpu, &plate, Some(&bg), &Settings { view: View::Screen, ..Default::default() });
+            save(&format!("{tag}-screen.png"), &crate::read_texture_rgba(&gpu, &out, w, h));
+            eprintln!("{tag}: auto screen colour {:?}", k.screen_colour(&gpu));
+        }
+        // Time: 60 keys of the dark plate, each waited for (an upper bound — submit + wait included).
+        let plate = upload(&gpu, w, h, &dark);
+        let _ = k.key(&gpu, &plate, Some(&bg), &Settings::default());
+        let t0 = std::time::Instant::now();
+        for _ in 0..60 { let o = k.key(&gpu, &plate, Some(&bg), &Settings { shrink: 1.0, soften: 1.0, ..Default::default() }); let _ = crate::read_texture_rgba(&gpu, &o, 1, 1); }
+        eprintln!("{w}x{h}: {:.2} ms per key (shrink + soften on, waited, incl. a 1-px read-back)", t0.elapsed().as_secs_f64() * 1e3 / 60.0);
+    }
+
+    /// MANUAL: the K2 gate (≤ 1.5 ms at 1080p): `cargo test --release -p artlux-engine --lib keyer::tests::time_at_1080p
+    /// -- --ignored --nocapture`. GPU time from timestamp queries would be tighter; this is the wall time of 100 keys
+    /// submitted back to back and waited for once at the end (what a render tick pays), default settings + shrink + soften.
+    #[test]
+    #[ignore]
+    fn time_at_1080p() {
+        let Some(gpu) = gpu() else { return };
+        let (w, h) = (1920u32, 1080u32);
+        let (rgba, _) = badly_lit(w, h);
+        let plate = upload(&gpu, w, h, &rgba);
+        let mut k = Keyer::new(&gpu);
+        let s = Settings { shrink: 1.0, soften: 1.5, ..Default::default() };
+        let _ = crate::read_texture_rgba(&gpu, &k.key(&gpu, &plate, None, &s), 1, 1);
+        let t0 = std::time::Instant::now();
+        let mut last = None;
+        for _ in 0..100 { last = Some(k.key(&gpu, &plate, None, &s)); }
+        let _ = crate::read_texture_rgba(&gpu, last.as_ref().unwrap(), 1, 1);
+        eprintln!("1080p: {:.2} ms per key ({})", t0.elapsed().as_secs_f64() * 1e3 / 100.0, gpu.info.name);
+    }
+
+    #[test]
+    fn unmix_and_despill_give_back_a_neutral_grey_and_views_draw() {
+        let Some(gpu) = gpu() else { return };
+        // A green-tinted grey (spill) on its own: the despilled colour has no excess green and the same luminance.
+        let (w, h) = (16u32, 16u32);
+        let px: Vec<u8> = (0..w * h).flat_map(|_| [120u8, 160, 120, 255]).collect();
+        let plate = upload(&gpu, w, h, &px);
+        let mut k = Keyer::new(&gpu);
+        // A green-tinted grey: the keyer reads it as part foreground, part screen (IBK: its green excess IS a mix with the
+        // screen), unmixes it and removes what is left — the foreground comes back a NEUTRAL grey (r = g = b), brighter
+        // than the plate's 120 because the mix is divided out (120 / α).
+        let s = Settings { screen: Some([0.0, 1.0, 0.0]), strength: 1.0, view: View::Despill, ..Default::default() };
+        let out = crate::read_texture_rgba(&gpu, &k.key(&gpu, &plate, None, &s), w, h);
+        let (r, g, b) = (out[0] as f32, out[1] as f32, out[2] as f32);
+        assert!((g - r).abs() <= 1.0 && (g - b).abs() <= 1.0 && r > 120.0, "a neutral grey after unmix + despill: {r} {g} {b}");
+        // Plate view = the plate; shrink / soften run (an even number of steps ends in the key texture).
+        let pv = crate::read_texture_rgba(&gpu, &k.key(&gpu, &plate, None, &Settings { view: View::Plate, shrink: 2.0, soften: 3.0, ..s.clone() }), w, h);
+        assert_eq!(&pv[0..3], &[120, 160, 120]);
+    }
+
+    #[test]
+    fn shrink_and_soften_move_the_edge() {
+        let Some(gpu) = gpu() else { return };
+        // A hard grey square on pure green: shrink 3 moves the edge in by 3 px; soften makes a ramp.
+        let (w, h) = (64u32, 64u32);
+        let px: Vec<u8> = (0..h).flat_map(|y| (0..w).map(move |x| (x, y))).flat_map(|(x, y)| if (16..48).contains(&x) && (16..48).contains(&y) { [128u8, 128, 128, 255] } else { [25u8, 160, 50, 255] }).collect();
+        let plate = upload(&gpu, w, h, &px);
+        let mut k = Keyer::new(&gpu);
+        let mut m = |s: Settings| -> Vec<u8> { crate::read_texture_rgba(&gpu, &k.key(&gpu, &plate, None, &Settings { view: View::Matte, ..s }), w, h).chunks_exact(4).map(|p| p[0]).collect() };
+        let row = |m: &[u8]| (0..w as usize).map(|x| m[32 * w as usize + x]).collect::<Vec<_>>();
+        let base = row(&m(Settings::default()));
+        assert_eq!((base[15], base[16], base[47], base[48]), (0, 255, 255, 0), "{base:?}");
+        let shr = row(&m(Settings { shrink: 3.0, ..Default::default() }));
+        assert_eq!((shr[18], shr[19], shr[44], shr[45]), (0, 255, 255, 0), "{shr:?}");
+        let grow = row(&m(Settings { shrink: -2.0, ..Default::default() }));
+        assert_eq!((grow[13], grow[14]), (0, 255), "{grow:?}");
+        let soft = row(&m(Settings { soften: 4.0, ..Default::default() }));
+        assert!(soft[16] > 60 && soft[16] < 200 && soft[24] == 255 && soft[8] == 0, "a ramp across the edge: {soft:?}");
+    }
+}

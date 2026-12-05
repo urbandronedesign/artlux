@@ -8,6 +8,8 @@
 //   the blit rate (the view's own counter, window.__vpCameraView) stays ≤ 20 per second and is not zero;
 //   VP-K K1: a CAMERA FEED (the test pattern, 480×270) picked in the view's picture list ("Feed: …") — its bars are in
 //   the view: the red bar red, the blue bar blue (the engine's v210 decode, through the same preview door);
+//   VP-K K2: a KEY (a badly lit green plate with a grey square, keyed over the test pattern) picked in the same list
+//   ("Key: …") — the square grey, the screen's dark corner the pattern's white bar behind it (keyed out, no fog);
 //   leaving the VP context withdraws the watch (the engine stops sending: no blit for a second).
 //
 //   node scripts/test-vp-camera-view.cjs [--packaged <ArtLux.exe>]
@@ -20,6 +22,7 @@ const os = require('node:os');
 const path = require('node:path');
 const dgram = require('node:dgram');
 const { encode } = require('./lib/freed.cjs');
+const v210 = require('./lib/v210.cjs');
 const { appArgs, ROOT } = require('./lib/test-app.cjs');
 
 if (process.platform !== 'win32') { console.log('Windows only (the engine is) — skipped'); process.exit(0); }
@@ -59,13 +62,27 @@ function boxGltf(file) {
 }
 
 function project() {
+  // K2's plate: a badly lit green screen (2.5 stops of falloff to the corners) with a grey square in front.
+  const plate = path.join(WORK, 'badly-lit.v210plate');
+  {
+    const [w, h] = [192, 108];
+    const px = (x, y) => {
+      if (x >= 72 && x < 120 && y >= 30 && y < 78) return [0.5, 0.5, 0.5];
+      const u = x / w - 0.5, v = y / h - 0.5, r2 = (u * u + v * v) / 0.5;
+      const light = Math.pow(2, -2.5 * r2), grey = 0.35 * r2;
+      return [0.10, 0.62, 0.20].map((c) => (c * (1 - grey) + 0.30 * grey) * light);
+    };
+    fs.writeFileSync(plate, Buffer.concat([v210.plateHeader({ w, h, fps: [25, 1] }), v210.pack(w, h, px)]));
+  }
   const box = path.join(WORK, 'box.gltf');
   boxGltf(box);
   const file = path.join(WORK, 'vp-camera-view.artlux');
   fs.writeFileSync(file, JSON.stringify({
     version: '1.2', timestamp: '2026-01-01T00:00:00.000Z',
     surfaces: [{ id: 'sV', name: 'Virtual camera', x: 0, y: 0, width: 1, height: 1, rotation: 0, zIndex: 0, content: { type: 'VP_CAMERA', vpCameraId: 'cam1', opacity: 1 } },
-      { id: 'sF', name: 'Pattern', x: 2, y: 0, width: 1, height: 1, rotation: 0, zIndex: 1, content: { type: 'VP_SDI', opacity: 1, sdi: { input: 'pattern', w: 480, h: 270, fps: 50 } } }],
+      { id: 'sF', name: 'Pattern', x: 2, y: 0, width: 1, height: 1, rotation: 0, zIndex: 1, content: { type: 'VP_SDI', opacity: 1, sdi: { input: 'pattern', w: 480, h: 270, fps: 50 } } },
+      { id: 'sG', name: 'Green plate', x: 4, y: 0, width: 1, height: 1, rotation: 0, zIndex: 2, content: { type: 'VP_SDI', opacity: 1, sdi: { input: 'file', path: plate, loop: true } } },
+      { id: 'sK', name: 'Key', x: 6, y: 0, width: 1, height: 1, rotation: 0, zIndex: 3, content: { type: 'VP_KEY', opacity: 1, key: { plate: 'sG', background: 'sF' } } }],
     fixtures: [], controllers: [], groups: [], scenes: [], cueBanks: [], globalBrightness: 1,
     scene3D: { models: [{ id: 'world-box', name: 'Red box', kind: 'glb', path: box, vpWorld: true, position: { x: 0, y: 0, z: -2 }, rotation: { x: 0, y: 0, z: 0 }, scale: 1, visible: true }],
       lightIntensity: 1, environment: false, exposure: 1, gridVisible: false, reflectiveFloor: false },
@@ -163,6 +180,29 @@ function project() {
     for (let i = 0; i < 80; i++) { rb = [await at(330, 162), await at(390, 162)]; if (rb[0] && rb[0][0] > 200 && rb[0][1] < 50 && rb[0][2] < 50 && rb[1][2] > 200 && rb[1][0] < 50 && rb[1][1] < 50) break; await sleep(100); }
     const good = !!rb[0] && rb[0][0] > 200 && rb[0][1] < 50 && rb[0][2] < 50 && rb[1][2] > 200 && rb[1][0] < 50 && rb[1][1] < 50;
     check(good, 'the feed’s test pattern is in the view: the red bar red, the blue bar blue', JSON.stringify(rb));
+    // VP-K K2: the KEY in the same view.
+    const pickedK = await page.evaluate(() => {
+      const sel = [...document.querySelectorAll('select[aria-label="Picture"]')].find((x) => x.offsetParent);
+      const opt = sel && [...sel.options].find((o) => /^Key: /.test(o.text));
+      if (!opt) return sel ? [...sel.options].map((o) => o.text).join(' | ') : null;
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(sel, opt.value);
+      sel.dispatchEvent(new Event('change', { bubbles: true }));
+      return opt.text;
+    });
+    check(pickedK === 'Key: Key', 'the Camera View lists the Key, and picks it', String(pickedK));
+    // The key is the plate's size (192×108); the corner (u 0.06, v 0.08) lies over the pattern's white bar.
+    const atK = (u, v) => page.evaluate((u, v) => {
+      const c = [...document.querySelectorAll('[data-vp-camera-picture]')].filter((x) => x.clientWidth > 40).sort((a, b) => b.width * b.height - a.width * a.height)[0];
+      if (!c || !c.width) return null;
+      const s = Math.min(c.width / 192, c.height / 108), x0 = (c.width - 192 * s) / 2, y0 = (c.height - 108 * s) / 2;
+      const d = c.getContext('2d').getImageData(Math.floor(x0 + u * 192 * s), Math.floor(y0 + v * 108 * s), 1, 1).data;
+      return [d[0], d[1], d[2]];
+    }, u, v);
+    let kq = null;
+    const greyish = (c) => !!c && Math.abs(c[0] - 128) < 16 && Math.abs(c[1] - 128) < 16 && Math.abs(c[2] - 128) < 16;
+    const white = (c) => !!c && c[0] > 235 && c[1] > 235 && c[2] > 235;
+    for (let i = 0; i < 80; i++) { kq = [await atK(0.5, 0.5), await atK(0.06, 0.08)]; if (greyish(kq[0]) && white(kq[1])) break; await sleep(100); }
+    check(greyish(kq[0]) && white(kq[1]), 'the key in the view: the grey square kept, the badly lit corner keyed out to the white bar behind it', JSON.stringify(kq));
     // Leaving the context: the view unmounts, the watch is withdrawn, nothing blits.
     await page.evaluate(() => { [...document.querySelectorAll('[role="tablist"] button')].find((x) => (x.textContent || '').trim() !== 'VP')?.click(); });
     await sleep(1500);

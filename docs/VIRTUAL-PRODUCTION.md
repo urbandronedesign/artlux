@@ -285,8 +285,8 @@ shot — it answers "what will be on the wall behind the actor, in frame?" witho
 
 **Open it** in the Virtual Production workspace: turn on the split view to put it beside the 3D view, or open its tab
 in the dock. Pick the **tracked camera** in the view's header; when more than one Virtual camera surface shows that
-camera, or the project has a **Camera feed** (the real camera's picture, below), a second list picks which picture —
-the feeds are listed as *Feed: …*, after the Virtual camera surfaces.
+camera, or the project has a **Camera feed** (the real camera's picture, below) or a **Key**, a second list picks which
+picture — keys are listed as *Key: …* and feeds as *Feed: …*, after the Virtual camera surfaces.
 
 **The guides** are toggled from the header, and each view remembers its own choice:
 
@@ -343,6 +343,46 @@ and for a DeckLink whether the **reference** (genlock) is locked. When it cannot
 | *Not running* | the surface is not in the show yet, or the engine is off |
 
 A feed that cannot run is black: a missing card never stops the show from loading.
+
+## Key a green screen
+
+A **Key** surface shows the camera's picture with its green screen replaced by another surface — typically the
+virtual world seen from the tracked camera. The native engine keys it at the camera's frame rate.
+
+**Make one:** add a surface, set its content to **Key**, then pick:
+
+- **Plate** — the camera's picture: a **Camera feed** surface (listed first).
+- **Over** — what replaces the screen: a **Virtual camera** surface (listed first), any other surface, or black.
+
+The key needs no colour picking. It finds the screen colour itself, then compares every pixel with the screen colour
+**around it** — so a screen that is badly lit (dark corners, a falloff away from the lights, the actor's shadow) keys
+as cleanly as a well lit one. The edge of the actor is separated from the screen behind it, so hair and skin edges do
+not keep a green or yellow line, and green spill on the actor is removed.
+
+**Set it up by looking at the views** (the **View** buttons; pick the Key in the **Camera View** to see it large):
+
+| View | What it shows | What to look for |
+|---|---|---|
+| **Composite** | the keyed camera over the background | the result |
+| **Matte** | white = kept, black = keyed out | the screen must be pure black (no grey fog), the actor pure white (no holes); the edge a thin grey ramp |
+| **Plate** | the camera picture as it arrives | |
+| **Screen** | the screen colour the keyer compares each pixel with | dark or patchy areas are where the screen is under-lit — more light there helps the key |
+| **Foreground** | the kept actor alone, over black | green left on the actor |
+
+**The controls:**
+
+- **Strength** (50 % by default) — how hard it keys. Raise it until the Matte shows no grey in the screen; lower it if
+  holes appear in dark clothes or thin hair disappears.
+- **Shrink** — moves the matte's edge in (positive) or out (negative), in pixels: a dark rim around the actor →
+  shrink 1–2 px.
+- **Soften** — blurs the matte's edge, in pixels.
+- **Spill** — how much green is removed from the actor (100 % by default).
+- **Local screen colour** (on) — off compares every pixel with one colour for the whole frame, the classic key. Use it
+  only to compare: on a badly lit screen the corners turn to fog.
+
+What it does not do yet: hand-drawn or automatic garbage mattes (anything off the screen — a stand, the ceiling — is
+keyed only if it is green), learning the empty screen from the tracked camera, and AI help for green clothes or deep
+shadow (plans/vp-keyer.md K3–K4).
 
 ## Outside the camera's view: outer frustum, feather, overscan
 
@@ -605,6 +645,21 @@ machine the Mars sends to (with ArtLux closed, since only one program can listen
   pattern, the timecode base) and `npm run test:engine-vp-feed` (on the wire: the eight bars exact, a plate's every
   frame + its timecode, a missing DeckLink black with its reason, and — where ffmpeg is installed — a ProRes 422 HQ
   file). **Not tested on a card yet:** the first run is the A6000's.
+- **Key (VP-K K2).** Content type `VP_KEY` (`content.key`: `plate` + `background` surface ids, view, strength, local,
+  screen, shrink, soften, spill), read by the engine from the CONTENT; drawn after every other picture (before the
+  slices) from the plate's and the background's VISIBLE textures (`Runtime::visible_texture`), re-keyed only when one
+  of their generations or the settings change. `keyer.rs`, all GPU: auto screen colour (two atomic reductions — the
+  mean of the pixels within half the frame's maximum green dominance), screen confidence by green dominance RELATIVE to
+  brightness (lighting-independent; eroded 3×3), a push–pull mip fill of the local screen colour, the IBK matte with the
+  LINEAR difference g − ½(r + b) (g − max(r, b) left a yellow-green line on skin edges: not linear in the mix), the
+  strength as black + white clip, the edge UNMIXED with the raw α against the local colour then premultiplied by the
+  clipped α (unmixing with the clipped α left the same line), despill to luminance-matched grey, separable min / max /
+  box morph on a premultiplied key, premultiplied-over composite. Proven by `cargo test` (`keyer::tests`: a synthetic
+  screen 2.5 stops darker in its corners with a known matte — one colour fogs 66 % of the screen, local 0 %, mean |α
+  error| 0.0006; unmix + despill; shrink / soften), `test:engine-vp-feed` §E (on the wire: the square kept, the dark
+  corner keyed, the one-colour key's fog there, the matte view), `test:vp-camera-view` (the key in the app), and two
+  manual harnesses — `keyer::tests::key_a_real_clip` (PNGs of a real clip, as shot and darkened) and `time_at_1080p`
+  (0.89 ms on the RTX 5090). `verify:invariants` pins the linear difference and the raw-α unmix.
 - **Takes (UX6).** Recorded in the ENGINE, at the packet: `trackin.rs record_take` runs in the FreeD reader right after
   ingest and the LTC stamp, formats one line per sample (raw packet, `place()` of the unfiltered tracker pose, the
   sample's tc) and hands it to `vptake.rs`'s writer thread (a BufWriter; a slow disk never stalls a socket). Main picks

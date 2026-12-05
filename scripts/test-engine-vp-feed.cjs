@@ -14,6 +14,10 @@
 //   D. (only where ffmpeg is INSTALLED — on PATH, or ARTLUX_FFMPEG) a CAMERA FILE: the same three frames encoded as 10-bit
 //      ProRes 422 HQ in a .mov with a start timecode of 10:00:00:00, played through the ffmpeg pipe — the K0 footage's
 //      path (Media Express records ProRes): every frame on the wire, the timecode read from the file. Skipped otherwise;
+//   E. VP-K K2, a KEY: a BADLY LIT green plate (2.5 stops darker in the corners, greyer there, a grey square in front)
+//      keyed over a BLUE background plate, on the wire (universe 1): the square stays grey, a dark CORNER is the
+//      background (blue) with the local screen colour — and NOT with one colour for the frame (the classic key leaves
+//      fog there: the reason the keyer exists); the Matte view is white in the square;
 // and the `plateDevices` answer (the DeckLinks it sees, whether ffmpeg is there).
 // Touches no ArtLux process: it spawns its own engine and kills only that pid.
 
@@ -56,6 +60,24 @@ let prores = null;
   else console.log('     (no ffmpeg on this machine — section D, the ProRes camera file, skipped)');
 }
 
+// E's plates: a badly lit green screen with a grey square (the screen falls off 2.5 stops towards the corners), and blue.
+const keyPlate = path.join(WORK, 'badly-lit.v210plate'), bluePlate = path.join(WORK, 'blue.v210plate');
+{
+  const [w, h] = [192, 108];
+  const px = (x, y) => {
+    if (x >= 72 && x < 120 && y >= 30 && y < 78) return [0.5, 0.5, 0.5];
+    const u = x / w - 0.5, v = y / h - 0.5, r2 = (u * u + v * v) / 0.5;
+    const light = Math.pow(2, -2.5 * r2), grey = 0.35 * r2;
+    return [0.10, 0.62, 0.20].map((c) => (c * (1 - grey) + 0.30 * grey) * light);
+  };
+  fs.writeFileSync(keyPlate, Buffer.concat([v210.plateHeader({ w, h, fps: [25, 1], tc: '01:00:00:00' }), v210.pack(w, h, px)]));
+  fs.writeFileSync(bluePlate, Buffer.concat([v210.plateHeader({ w, h, fps: [25, 1] }), v210.pack(w, h, () => [0, 0, 1])]));
+}
+const keySurf = (id, key, x) => ({ id, name: id, x, y: 2, width: 1, height: 1, rotation: 0, zIndex: 0, content: { type: 'VP_KEY', key } });
+// One LED (universe 1, RGB) at (u, v) of a surface whose top-left is (ox, oy) — fixture positions are in the STAGE's
+// coordinates, not the surface's; 3 channels from `addr`.
+const led = (id, surfaceId, [ox, oy], u, v, addr) => ({ id, name: id, surfaceId, x: ox + u - 0.01, y: oy + v, width: 0.02, height: 0.002, rotation: 0, reverse: false, colorData: [], startAddress: addr, ledCount: 1, universe: 1, channelsPerPixel: 3 });
+
 const surf = (id, sdi, x) => ({ id, name: id, x, y: 0, width: 1, height: 1, rotation: 0, zIndex: 0, content: { type: 'VP_SDI', sdi } });
 // A: 160 LEDs across the whole width at y = 0.6 (in the bars, below the moving box at y 0.16–0.51) — the engine sizes a
 // surface's atlas cell by its LEDs, so 8 LEDs would read an 8-px-wide downscale (averages); 160 keep each bar 20 LEDs
@@ -63,18 +85,24 @@ const surf = (id, sdi, x) => ({ id, name: id, x, y: 0, width: 1, height: 1, rota
 // RGB, 3 channels a pixel (the default is 4: RGBW with the white pulled out — white would read as W only).
 const fixtures = [
   { id: 'fA', name: 'bars', surfaceId: 'sA', x: 0, y: 0.6, width: 1, height: 0.002, rotation: 0, reverse: false, colorData: [], startAddress: 1, ledCount: 160, universe: 0, channelsPerPixel: 3 },
-  { id: 'fB', name: 'plate', surfaceId: 'sB', x: 0.45, y: 0.5, width: 0.1, height: 0.002, rotation: 0, reverse: false, colorData: [], startAddress: 481, ledCount: 1, universe: 0, channelsPerPixel: 3 },
-  { id: 'fD', name: 'prores', surfaceId: 'sD', x: 0.45, y: 0.5, width: 0.1, height: 0.002, rotation: 0, reverse: false, colorData: [], startAddress: 487, ledCount: 1, universe: 0, channelsPerPixel: 3 },
-  { id: 'fC', name: 'decklink', surfaceId: 'sC', x: 0.45, y: 0.5, width: 0.1, height: 0.002, rotation: 0, reverse: false, colorData: [], startAddress: 484, ledCount: 1, universe: 0, channelsPerPixel: 3 },
+  { id: 'fB', name: 'plate', surfaceId: 'sB', x: 2.45, y: 0.5, width: 0.1, height: 0.002, rotation: 0, reverse: false, colorData: [], startAddress: 481, ledCount: 1, universe: 0, channelsPerPixel: 3 },
+  { id: 'fD', name: 'prores', surfaceId: 'sD', x: 6.45, y: 0.5, width: 0.1, height: 0.002, rotation: 0, reverse: false, colorData: [], startAddress: 487, ledCount: 1, universe: 0, channelsPerPixel: 3 },
+  // E: the key (local) — the square's centre and a dark corner; the key (one colour) — the same corner; the matte view — the square.
+  led('eSq', 'sK', [0, 2], 0.5, 0.5, 1), led('eCorner', 'sK', [0, 2], 0.06, 0.08, 4), led('eCorner1', 'sK1', [2, 2], 0.06, 0.08, 7), led('eMatte', 'sKm', [4, 2], 0.5, 0.5, 10),
+  { id: 'fC', name: 'decklink', surfaceId: 'sC', x: 4.45, y: 0.5, width: 0.1, height: 0.002, rotation: 0, reverse: false, colorData: [], startAddress: 484, ledCount: 1, universe: 0, channelsPerPixel: 3 },
 ];
 const doc = (rev) => ({ rev, fixtures, controllers: [], defaults: { protocol: 'artnet', ip: '127.0.0.1', broadcast: false }, gamma: 1, port: PORT, outputEnabled: true, sources: {}, lights: [],
-  surfaces: [surf('sA', { input: 'pattern', w: 480, h: 270, fps: 50 }, 0), surf('sB', { input: 'file', path: plate, loop: true }, 2), surf('sC', { input: 'decklink', device: 'nope' }, 4), ...(prores ? [surf('sD', { input: 'file', path: prores, loop: true }, 6)] : [])] });
+  surfaces: [surf('sA', { input: 'pattern', w: 480, h: 270, fps: 50 }, 0), surf('sB', { input: 'file', path: plate, loop: true }, 2), surf('sC', { input: 'decklink', device: 'nope' }, 4),
+    surf('sP', { input: 'file', path: keyPlate, loop: true }, 8), surf('sBl', { input: 'file', path: bluePlate, loop: true }, 10),
+    keySurf('sK', { plate: 'sP', background: 'sBl' }, 0), keySurf('sK1', { plate: 'sP', background: 'sBl', local: false }, 2), keySurf('sKm', { plate: 'sP', view: 'matte' }, 4), ...(prores ? [surf('sD', { input: 'file', path: prores, loop: true }, 6)] : [])] });
 
 (async () => {
   const sock = dgram.createSocket('udp4');
-  let dmx = null, packets = 0;
+  let dmx = null, dmx1 = null, packets = 0;
   sock.on('message', (m) => {
-    if (m.length < 18 || m.toString('latin1', 0, 7) !== 'Art-Net' || m.readUInt16LE(8) !== 0x5000 || m.readUInt16LE(14) !== 0) return;
+    if (m.length < 18 || m.toString('latin1', 0, 7) !== 'Art-Net' || m.readUInt16LE(8) !== 0x5000) return;
+    if (m.readUInt16LE(14) === 1) { dmx1 = m.subarray(18); return; }
+    if (m.readUInt16LE(14) !== 0) return;
     dmx = m.subarray(18); packets++;
   });
   await new Promise((r) => sock.bind(PORT, '127.0.0.1', r));
@@ -155,6 +183,20 @@ const doc = (rev) => ({ rev, fixtures, controllers: [], defaults: { protocol: 'a
       const last = dl[dl.length - 1];
       ok(last?.state === 'ok' && last.decoder === 'ffmpeg' && last.w === 96 && [...dtc].every((t) => /^10:00:00:0[0-2]$/.test(t)) && dtc.has('10:00:00:00'),
         `D. its timecode is the FILE's (ffprobe: 10:00:00:00 …) — ${[...dtc].sort().join(' ')} · ${last?.state} via ${last?.decoder}`);
+    }
+
+    // E — the key.
+    {
+      const rgb = (a) => (dmx1 && dmx1.length >= a + 2 ? [dmx1[a - 1], dmx1[a], dmx1[a + 1]] : null);
+      const blue = (c) => !!c && c[2] > 220 && c[0] < 25 && c[1] < 25;
+      const grey = (c) => !!c && Math.abs(c[0] - 128) < 14 && Math.abs(c[1] - 128) < 14 && Math.abs(c[2] - 128) < 14;
+      const t3 = Date.now();
+      while (Date.now() - t3 < 6000 && !(grey(rgb(1)) && blue(rgb(4)) && rgb(10)?.[0] > 240)) await sleep(50);
+      ok(grey(rgb(1)), `E. key: the grey square stays grey — [${rgb(1)}]`);
+      ok(blue(rgb(4)), `E. key: a DARK CORNER of the badly lit screen is keyed out — the background, blue — [${rgb(4)}]`);
+      const c1 = rgb(7);
+      ok(!!c1 && !blue(c1), `E. one colour for the frame (Local screen colour off): that corner is NOT clean — fog — [${c1}] (why the local colour exists)`);
+      ok(rgb(10)?.[0] > 240, `E. the Matte view is white in the square — [${rgb(10)}]`);
     }
 
     // The device list.

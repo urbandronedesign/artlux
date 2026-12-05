@@ -210,6 +210,11 @@ would set it for the actor, not for the screen.
 | P9 | **Feet and floor shadow:** a full-body shot with the shadow on the green floor | 20 s | shadow keep / remove |
 | P10 | **Same as P5 + P6 with one extra light on the dark area** (if a light is free) | 30 s | how much light fixes, versus code |
 
+**Then key them** (K2 is built): a Camera feed surface playing each clip (Recorded plate — needs ffmpeg), a **Key**
+surface with that feed as its Plate over a Virtual camera surface, and the views — Matte for fog and holes, Screen for
+the under-lit areas. Also run `cargo test --release -p artlux-engine --lib keyer::tests::time_at_1080p -- --ignored
+--nocapture` on the A6000 (the K2 gate is ≤ 1.5 ms at 1080p; 0.89 ms on the RTX 5090).
+
 After recording, Claude lists every clip in [vp-keyer.md](vp-keyer.md) (§5, K0 gate) with its LTC in/out and its take
 file. It also computes a first **screen evenness** number from P1: the darkest 10 % of the screen in stops below the
 brightest 10 %, measured on the frame. That tells us before any keyer code how hard the problem is.
