@@ -292,7 +292,7 @@ engine SHOWS, and that file shows 30 new pictures a second in this test).
 **The green line on hair (K4-5, 2026-12-05).** Seen on the as-shot 1080p25 clips over a street video: a one-pixel green
 line along the reporter's dark hair, with AI only (the colour key alone had none). Cause: the refined fill claimed plain
 screen just outside the hair — bit 8 judges hue against screen0 (the frame's mean), and the screen near the top is a
-different shade — and the forced pixel kept the plate's own colour. Measured by `greenline.cjs` (pixels with g > max(r,b)
+different shade — and the forced pixel kept the plate's own colour. Measured by `E:/zaki/artlux-vp-artifacts/tools/greenline.cjs <out>/ai-grid-mid.png` (pixels with g > max(r,b)
 + 24 in the AI comp minus the no-AI comp, mid frame): 50 on 28293, 2 on 28286.
 Tried and DROPPED: a LOCAL-estimate hue gate at the outline — the line went (50 → 3) but the local estimate takes a green
 costume as screen: green-shirt edge 62 → 226‰, shirt holes 0.1 → 3 %, even at a 0.004–0.012 threshold. An unconditional

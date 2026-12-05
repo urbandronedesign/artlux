@@ -62,6 +62,7 @@ has seen a real Mars:**
 | **AI assist**: MODNet on ONNX Runtime + DirectML in the engine (768 × 448, 8.1 ms on the 5090), the app's MediaPipe as fallback; the mask fills only where sure | K4-1/2 | `test:vp-assist-e2e`, cargo `the_ai_mask…` |
 | **Refined edge**: a guided filter snaps the AI's edge to the picture; it draws the outline only off the screen's hue | K4-3 | `assist::tests::mask_quality` (two clips with a synthetic green shirt) |
 | Flicker measured (toggling pixels): the AI key 6–12× steadier than the colour key | K4-4 | same harness |
+| **No green line around dark hair**: at the outline the AI's fill stands down on the LEARNED screen's hue (bit 16) — so it needs a learned screen; without one the line is fainter, not gone | K4-5 | `E:/zaki/artlux-vp-artifacts/tools/greenline.cjs` on `ai_assist_on_a_clip_video` (as shot over a street video, 1080p25): 50 → 0 stray green pixels |
 | **Garbage matte**: the screen models through the tracked lens; off the screen = keyed / the plate / the world (a person the AI sees kept) | K5 | cargo `the_garbage_matte…`, `test:engine-vp-learn` §4 |
 | **Finishing**: light wrap; the actor's shadow kept over the world (needs a learned screen) | K6 | cargo `light_wrap_and_shadow…` |
 | **Green-screen Stage**: Kind = Green screen makes the feed + key; Shoot mode / tablet / OSC key controls; the take records the key | K7-1 | `test:vp-stage` §9, `test-vp-shoot-e2e` §9 |
@@ -265,7 +266,8 @@ the tracked camera, screens = that model — while walking the camera over the e
 the coverage line reaches 100 % from the shooting positions, then shoot P5–P10 with the Key on and compare its Matte
 with Learn off (Forget) and on. This needs the lens FOV right (a prime, its focal length and the sensor width in the
 camera's settings) and the stage origin right (§5 step 2): a learned screen projected through the wrong lens or pose
-lands on the wrong texels.
+lands on the wrong texels. **Learn before keying anyone with dark hair** (K4-5, 2026-12-05): with the AI on, the learned
+screen is what keeps a one-pixel green line off the hair's outline — B6b checks it.
 
 **Then key them** (K2 is built): a Camera feed surface playing each clip (Recorded plate — needs ffmpeg), a **Key**
 surface with that feed as its Plate over a Virtual camera surface, and the views — Matte for fog and holes, Screen for
@@ -293,7 +295,7 @@ Recorded plate reads the originals directly).
 | A3 | `npm run test:engine-vp-learn` · `npm run test:vp-learn-e2e` | K3 learn → save → load, in the engine and from the app | all ok |
 | A4 | `cargo test … keyer::tests::time_at_1080p -- --ignored --nocapture` | the K2 gate | ≤ 1.5 ms at 1080p (5090: 0.89) |
 | A5 | `ARTLUX_KEY_CLIP=<any person clip .mp4> cargo test … assist::tests::modnet_on_a_clip -- --ignored --nocapture` | ONNX Runtime + DirectML load on THIS card, MODNet's time | it prints the time; the mask PNG is the person (5090: 8.1 ms at 768 × 448). Over ~16 ms → note it: at 50p the mask then trails by 2 frames (§9 q4) |
-| A6 | `ARTLUX_ASSIST_CLIP=<person clip .mp4> npm run test:vp-assist-e2e` | the AI assist live in the app: the ENGINE makes the masks, one tick behind, MediaPipe stood down | PASS lines; record `inferMs` and `lagMs` |
+| A6 | `ARTLUX_ASSIST_FPS=25 ARTLUX_ASSIST_CLIP=<person clip .mp4, 25 fps> npm run test:vp-assist-e2e` (the 1080p25 stock clips are in `E:/zaki/artlux-vp-artifacts/test-clips/` — copy them over) | the AI assist live in the app: the ENGINE makes the masks, one tick behind, MediaPipe stood down, **at most one mask per frame** | PASS lines; record `inferMs`, `lagMs` and the masks a second (25.0 on the 5090) |
 
 **B. With the camera (after §5.1 step 0 gives a picture).**
 
@@ -305,6 +307,7 @@ Recorded plate reads the originals directly).
 | B4 | P8's dark jacket and the glossy / green-ish object, AI on | no holes in the jacket or the object (owner's eye, Matte view); the object keeps its own colour in Comp |
 | B5 | A stand or a C-stand placed on the screen, AI on | it is gone from the Matte except where it touches the actor |
 | B6 | P7: fast head turns, arm waves, loose hair, AI on | hair keeps a soft edge (not a hard cut-out); a fast arm does not leave a ghost or a hole one frame behind it |
+| B6b | **Hair edge, learned vs not** (K4-5): P5/P7's talent, dark hair if possible, AI on, view **Comp** over a BRIGHT world; the Key's learned screen on (B1), then **Forget** it, then learn again | learned: no thin green line along the hair's outline (zoom the Camera View on the head; owner's eye); forgotten: a faint line may show — that is the expected difference. A line WITH the learned screen → record the frame (C3 renders it; plan vp-keyer.md K4-5 has the counter) |
 | B7 | **Flicker**: camera still, actor still, 10 s, AI on vs off, Matte view full screen | no pixels sparkling inside the body; the outline steady (owner's eye) |
 | B8 | A costume as close to the SCREEN's green as can be found (a green T-shirt; a green card held to the chest) | its outline is kept (the hue gate let the fill through) — if its edge is eaten, record the shirt and that frame: the 0.08–0.16 outline gate (keyer.rs MATTE bit 8) is the knob, and C2 measures it |
 | B9 | **Off the screen** = World (the Key's *The green screen* section; needs the camera's lens + the screen model right — §5 steps 2 and 7): frame wide so the studio shows around the screen, pan | the studio is replaced by the world and the outline follows the pan without sliding; raise **Screen edge** until no grey line shows at the border — record the value. Then an arm past the screen's edge with AI on: kept |
