@@ -60,6 +60,7 @@ that is not receiving) does nothing and is logged with its reason.
 | `/artlux/vp/world` | `s` name, or `i` number (1 = the first preset) | switch the world to that preset — a cut |
 | `/artlux/vp/freeze` | `i` 0/1 (none = 1) | hold the picture at the camera's current pose / follow it again |
 | `/artlux/vp/hide` | `i` 0/1 (none = 1) | show only the outside view on the screens / show the inner again |
+| `/artlux/vp/record` | `i` 0/1 (none = 1) | start / stop recording a take (every tracked camera's tracking, with timecode) |
 | `/artlux/vp/exposure/inner` | `f` stops (−4 … +4) | the camera's picture's exposure |
 | `/artlux/vp/exposure/outer` | `f` stops (−4 … +4) | the stage eye's picture's exposure |
 | `/artlux/vp/exposure/reset` | — | both exposures back to 0 |

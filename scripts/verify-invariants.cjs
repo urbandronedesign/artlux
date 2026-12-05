@@ -12482,7 +12482,7 @@ check(
     const m = /setVp\(\{\s*\.\.\.\(data\?\.vp && typeof data\.vp === 'object' \? data\.vp : \{\}\)/.exec(app);
     if (!m) return 'App.tsx applyProjectData does not spread data.vp into setVp — the loader drops vp.ltc / vp.stages';
     const norm = read('plugins/virtual-production/src/vpModel.ts');
-    if (!/o\.ltc/.test(norm) || !/o\.stages/.test(norm)) return 'vpModel.normalizeVp no longer reads ltc and stages';
+    if (!/o\.ltc/.test(norm) || !/o\.stages/.test(norm) || !/o\.takes/.test(norm)) return 'vpModel.normalizeVp no longer reads ltc, stages and takes (UX6)';
     return null;
   },
 );
@@ -12792,6 +12792,29 @@ check(
     if (!/from '@artlux\/plugin-show-control\/renderer'/.test(tab) || /plugins\/show-control|show-control\/src/.test(tab)) bad.push('vpTablet.ts must import show-control through its renderer barrel only');
     if (!/from '\.\/vpShootActions'/.test(tab) || /vpStore\.(saveStage|setFrozen|setInnerHidden)\(/.test(tab)) bad.push('vpTablet.ts acts on its own instead of through vpShootActions (the panel and OSC would mean something else)');
     if (!/registerTabletSection/.test(read('plugins/show-control/src/renderer.ts'))) bad.push('show-control\'s renderer barrel no longer exports registerTabletSection');
+    return bad.length ? bad.join('; ') : null;
+  },
+);
+
+// ── VP-UX UX6: a take is recorded at the packet, never from the report ──────────────────────────────
+check(
+  'a VP take records every tracking sample in the engine, at its arrival, through a writer thread',
+  'UX6 Record take: post needs EVERY sample the tracker sent at the moment it arrived, with the timecode of that moment. ' +
+  'The UI only ever sees a 30 Hz throttled copy of the pose — a take built from it (in the renderer, or from the engine\'s ' +
+  'report) would look fine and be missing half its samples, with timestamps from the wrong clock. So the FreeD reader ' +
+  'itself hands each sample to vptake.rs right after the LTC stamp, and one writer thread owns the file (a slow disk must ' +
+  'never stall a socket read). test:ltc proves the rate and the timecode; test:vp-shoot-e2e the file in the app.',
+  () => {
+    const bad = [];
+    const tr = read('engine/artlux-engine/src/trackin.rs');
+    const reader = /ingest\(&st, port, &buf\[\.\.n\], t\);[\s\S]{0,400}?\n\s*}/.exec(tr)?.[0] ?? '';
+    if (!/stamp_tc\(&st, port, t, tc\)[\s\S]*if crate::vptake::on\(\) \{ record_take\(&st, port, t\); \}/.test(reader)) bad.push('the FreeD reader no longer records the take right after the LTC stamp');
+    const report = /fn report\(&self\)[\s\S]*?\n {4}}\n/.exec(tr)?.[0] ?? '';
+    if (/vptake::sample\(/.test(report)) bad.push('the 30 Hz report writes take samples');
+    const vt = read('engine/artlux-engine/src/vptake.rs');
+    if (!/channel::<String>\(\)/.test(vt) || !/BufWriter/.test(vt) || !/for line in rx/.test(vt)) bad.push('vptake.rs no longer writes through its own writer thread');
+    for (const f of walk('plugins/virtual-production/src')) if (/\.tsx?$/.test(f) && /writeFileSync|appendFileSync|createWriteStream/.test(read(f)) && !/plugin\.main\.ts$/.test(f)) bad.push(`${f} writes files (only main may — the CSV at stop)`);
+    if (!/"test:vp-take"/.test(raw('package.json'))) bad.push('package.json lost test:vp-take');
     return bad.length ? bad.join('; ') : null;
   },
 );

@@ -391,6 +391,9 @@ The panel drives one Stage: the first, or the one you pick at its top when there
 - **Hide inner** — the screens show only the outside view, for lighting reference shots. Not offered when the Stage
   has no outside view (the screens would go black).
 
+- **Record take** — records the tracking of every tracked camera, with timecode, for post (below). Red while it
+  runs, with the take's name and length.
+
 Freeze and Hide inner are **not saved**: reopening a project never comes back frozen or hidden, or in Shoot mode.
 
 **The DP's tablet.** The same controls (not Shoot mode itself, and nothing from the setup) are on the show-control
@@ -398,6 +401,29 @@ tablet remote, in its **Virtual production** tab — see [SHOW-CONTROL.md](SHOW-
 once, on both screens, and reaches the wall as fast as a press in the panel. The operator's **Lock** on the Show
 Control panel freezes the tablet. Every control is also an **OSC address** — see [OSC.md](OSC.md) (External control
 addresses ▸ Virtual production). A world switch has no dissolve yet, only a cut.
+
+## Record a take
+
+A **take** is the camera's tracking for one shot, kept for post: a match-move, a VFX hand-off, a check of what the
+camera really did. Press **Record take** in the Shoot panel, in the **Takes** tab (beside VP Health), on the tablet, or
+send `/artlux/vp/record 1` over OSC; press it again to stop. While it records, the VP status chip says **● REC** and the
+take's name, from every workspace.
+
+- **What is in it:** every sample the tracker sent, for every tracked camera, at the moment it arrived — not the
+  smoothed or delayed pose the wall was drawn from, the measured one. Each sample has the camera's position and
+  rotation in the scene, the tracker's raw values (as FreeD sent them) and, when a **timecode** input is set up, the LTC
+  frame it arrived in. Without timecode the take still records; the Takes tab says "no timecode".
+- **Where it goes:** into the project's `assets/takes/` folder, so it travels with the project — two files per take:
+  `<name>.vptake.jsonl` (the take itself) and `<name>.csv` (one row per sample, for a match-move or 3D package). The CSV
+  says its units on its first lines: metres, Y up, the camera looking down −Z; pan / tilt / roll in degrees with the
+  same signs as the camera's settings; the raw tracker values in their own columns. A project that was never saved
+  records into this computer's own takes folder instead, and the Takes tab says so.
+- **Names:** `<Stage> T1`, `T2`, … — a file is never overwritten.
+- **The Takes tab** lists the project's takes, newest first: when, how long, timecode in → out, samples, cameras, and
+  the file. The folder button shows the files; the bin removes a take from the list and **leaves its files on disk**.
+  A take whose file is not where the project says is marked "file not found".
+- If the engine stops while a take records, the chip says **TAKE LOST** with its name; everything recorded until then
+  is in the file.
 
 ## Measure the tracking delay
 
@@ -521,6 +547,15 @@ machine the Mars sends to (with ArtLux closed, since only one program can listen
   tablet-section seam (`tabletExt.ts`, imported through its renderer barrel as calibration imports `commandExt`),
   calling the same `vpShootActions`; its view states tracking in words, never the rate, so tablets repaint only on
   a change. `test:vp-shoot-e2e` pairs a tablet in the scratch profile and times `POST /command` → Art-Net.
+- **Takes (UX6).** Recorded in the ENGINE, at the packet: `trackin.rs record_take` runs in the FreeD reader right after
+  ingest and the LTC stamp, formats one line per sample (raw packet, `place()` of the unfiltered tracker pose, the
+  sample's tc) and hands it to `vptake.rs`'s writer thread (a BufWriter; a slow disk never stalls a socket). Main picks
+  the file (`<project>/assets/takes/`, never overwriting) through the SDK's `vp.take` door (engineHost `vpTake`, answered
+  in order by `vpTake` lines), and at stop writes the CSV with `vpTakeFile.takeCsv` (pure; `npm run test:vp-take`). The
+  finished take is a `VpProjectData.takes` entry, its paths relative to the project folder. Proven by `npm run test:ltc`
+  (the engine with a real LTC signal: every 50 Hz packet, every sample stamped, the timecode advancing at 25 fps across
+  the take) and `test:vp-shoot-e2e` (in the app: OSC start, tablet stop, the files, no gap, the CSV's pan = the sent
+  pan).
 - **3D overlays (UX4, [plans/vp-ux.md](../plans/vp-ux.md) §6)** — all in the scene-viz `VpCameraViz.tsx`, editor-side
   (the engine's own 3D window draws none of them). The **frustum border** is not rasterised: in clip space `ndc.x = k`
   is `x − k·w = 0`, a plane in world space, so `vpOverlay.ts` (pure) clips each screen triangle against the frustum at

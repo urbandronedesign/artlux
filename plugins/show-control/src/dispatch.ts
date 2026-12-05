@@ -22,8 +22,11 @@ export function dispatch(host: RendererHostServices, c: ShowCommand): void {
     case 'enterState': show.enterState(c.id); break;
     case 'setFsmEnabled': show.setFsmEnabled(c.on); break;
     case 'ext': {
+      const said = (r: { ok: boolean; why?: string }): void => {
+        if (r.ok === false) { console.warn(`[show-control] ${c.section}/${c.control} refused: ${r.why}`); noticeSink?.(r.why ?? 'not done'); }
+      };
       const r = runTabletAction(c.section, c.control, c.value);
-      if (r.ok === false) { console.warn(`[show-control] ${c.section}/${c.control} refused: ${r.why}`); noticeSink?.(r.why); }
+      if (r instanceof Promise) void r.then(said, (e) => said({ ok: false, why: String(e) })); else said(r);
       break;
     }
     // Not show actions — owned by whichever plugin registered them (see commandExt.ts).

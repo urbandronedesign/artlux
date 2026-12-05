@@ -658,6 +658,8 @@ impl Tracker {
                         ingest(&st, port, &buf[..n], t);
                         // VP4: the timecode at the same arrival instant, onto the samples just pushed (one cheap lock).
                         if let Some(tc) = crate::ltc::tc_at(at) { stamp_tc(&st, port, t, tc); }
+                        // UX6: a take records every sample here, at the packet's arrival (vptake.rs) — never from the report.
+                        if crate::vptake::on() { record_take(&st, port, t); }
                     }
                     // Timeouts are the stop check's heartbeat; Windows also reports an ICMP "port unreachable" from an
                     // earlier send as ConnectionReset on a UDP recv — neither ends the reader.
@@ -756,7 +758,8 @@ impl Tracker {
             if !c.cfg.fixed { if let Some((pm, ad)) = c.jitter(now) { j["jit"] = serde_json::json!({ "posMm": pm, "angDeg": ad }); } }
             j
         }).collect();
-        Some(serde_json::json!({ "type": "vpPose", "cams": cams, "tc": if ltc { crate::ltc::status_json() } else { serde_json::Value::Null } }).to_string())
+        // UX6: a take in progress (vptake.rs) — its samples and length so far, for the REC display.
+        Some(serde_json::json!({ "type": "vpPose", "cams": cams, "tc": if ltc { crate::ltc::status_json() } else { serde_json::Value::Null }, "take": crate::vptake::status_json() }).to_string())
     }
 }
 
@@ -774,6 +777,21 @@ fn ingest(st: &Mutex<State>, port: u16, b: &[u8], t: f64) {
                 c.push(t, p);
             }
         }
+    }
+}
+
+/// UX6 (vptake.rs): the samples a datagram just pushed (time `t`, port `port`) to the take — the raw packet, the lens
+/// pupil placed in the world WITHOUT filter / delay / prediction (what post wants: the measured camera), and the timecode
+/// the packet arrived in. A fixed camera has no packets, so is never recorded.
+fn record_take(st: &Mutex<State>, port: u16, t: f64) {
+    let st = st.lock().unwrap();
+    for c in st.cams.iter().filter(|c| c.cfg.port == port && !c.cfg.fixed) {
+        let Some((lt, p)) = c.last else { continue };
+        if lt != t { continue; }
+        let (tp, tq) = to_artlux(&p, &c.cfg.axes);
+        let w = c.place(tp, tq);
+        let tc = c.ring.back().filter(|s| s.t == t).and_then(|s| s.tc);
+        crate::vptake::sample(&c.cfg.id, t, &p, w.pos, w.quat, tc);
     }
 }
 

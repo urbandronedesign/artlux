@@ -5,7 +5,7 @@
 // The address list is held to docs/OSC.md by verify:docs (it reads `case '…'` here like it does in oscController.ts).
 
 import * as vpStore from './vpStore';
-import { switchWorld, setExposure, freeze, hideInner, type ShootResult } from './vpShootActions';
+import { switchWorld, setExposure, freeze, hideInner, recordTake, type ShootResult } from './vpShootActions';
 
 const num = (a: unknown): number => (typeof a === 'number' ? a : Number(a));
 const on = (a: unknown): boolean => a === undefined || num(a) !== 0;   // a bare address = on (a button press)
@@ -17,6 +17,8 @@ export function handleVpOsc(rest: string, args: (number | string)[]): boolean {
     case '/vp/world': r = args[0] == null ? { ok: false, why: 'no world named' } : switchWorld(args[0]); break;
     case '/vp/freeze': r = freeze(on(args[0])); break;
     case '/vp/hide': r = hideInner(on(args[0])); break;
+    // Asynchronous (the engine opens / flushes the file): its refusal is logged when it comes.
+    case '/vp/record': void recordTake(on(args[0])).then((x) => { if (x.ok === false) console.warn(`[vp] OSC /artlux/vp/record refused: ${x.why}`); }); return true;
     case '/vp/exposure/inner': r = setExposure('inner', num(args[0])); break;
     case '/vp/exposure/outer': r = setExposure('outer', num(args[0])); break;
       case '/vp/exposure/reset': { r = setExposure('inner', 0); const o = setExposure('outer', 0); if (r.ok && o.ok === false && !/stage eye/.test(o.why)) r = o; break; }   // no outer to reset is not a refusal

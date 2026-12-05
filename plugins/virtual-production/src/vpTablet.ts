@@ -13,7 +13,7 @@
 
 import { registerTabletSection, type TabletControl, type TabletResult } from '@artlux/plugin-show-control/renderer';
 import * as vpStore from './vpStore';
-import { shootStage, switchWorld, setExposure, freeze, hideInner } from './vpShootActions';
+import { shootStage, switchWorld, setExposure, freeze, hideInner, recordTake } from './vpShootActions';
 import { activeWorld, EXPOSURE_RANGE } from './vpStage';
 
 function view(): { title?: string; controls: TabletControl[] }[] | null {
@@ -41,6 +41,9 @@ function view(): { title?: string; controls: TabletControl[] }[] | null {
       { kind: 'button', id: 'reset', label: 'Reset exposure' },
     ] },
     { title: 'Take', controls: [
+      // Record first: it is the one the DP / AC reaches for at "roll". Says the take's name while it runs.
+      { kind: 'toggle', id: 'record', label: 'Record take', onLabel: `REC ${vpStore.takeRunning()?.name ?? ''}`.trim(), on: !!vpStore.takeRunning(),
+        ...(vpStore.isTakeBusy() ? { disabled: 'The recorder is busy — a moment.' } : !vpStore.takeRunning() && !vpStore.doc().cameras.some((c) => c.source.kind !== 'fixed' && !vpStore.isStale(vpStore.pose(c.id))) ? { disabled: 'No camera is receiving tracking.' } : {}) },
       { kind: 'toggle', id: 'freeze', label: 'Freeze', onLabel: 'Frozen', on: frozen,
         ...(!cam ? { disabled: 'The Stage has no tracked camera.' } : !frozen && tr !== 'receiving' ? { disabled: 'The camera is not receiving tracking.' } : {}) },
       { kind: 'toggle', id: 'hide', label: 'Hide inner', onLabel: 'Inner hidden', on: hidden,
@@ -50,7 +53,7 @@ function view(): { title?: string; controls: TabletControl[] }[] | null {
   return groups;
 }
 
-function act(control: string, value: string | number | boolean | undefined): TabletResult {
+function act(control: string, value: string | number | boolean | undefined): TabletResult | Promise<TabletResult> {
   switch (control) {
     case 'stage': vpStore.setShootStage(String(value ?? '')); return { ok: true };
     case 'world': return switchWorld(String(value ?? ''));
@@ -58,6 +61,7 @@ function act(control: string, value: string | number | boolean | undefined): Tab
     case 'reset': { const r = setExposure('inner', 0); const st = shootStage(); return st?.outer.mode === 'stageEye' && r.ok ? setExposure('outer', 0) : r; }
     case 'freeze': return freeze(!!value);
     case 'hide': return hideInner(!!value);
+    case 'record': return recordTake(!!value);
     default: return { ok: false, why: `unknown control "${control}"` };
   }
 }
@@ -67,6 +71,6 @@ export function registerVpTablet(): () => void {
   return registerTabletSection({
     id: 'vp', title: 'Virtual production', view, act,
     // The document / poses (≤ 4 Hz) and the tracking summary (on change) — the snapshot is re-sent only if the view moved.
-    subscribe: (cb) => { const a = vpStore.subscribe(cb), b = vpStore.subscribeStatus(cb); return () => { a(); b(); }; },
+    subscribe: (cb) => { const a = vpStore.subscribe(cb), b = vpStore.subscribeStatus(cb), c = vpStore.subscribeLive(cb); return () => { a(); b(); c(); }; },
   });
 }

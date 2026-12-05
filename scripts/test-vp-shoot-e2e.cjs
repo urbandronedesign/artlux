@@ -15,7 +15,11 @@
 //   7. THE DP'S TABLET (show-control's remote, the VP tab — tabletExt / vpTablet): the snapshot carries the tab with the
 //      presets; a world switch POSTed as the tablet does reaches the wall — timed against the same 2-frame gate; a
 //      refused press (freeze while panned off tracking… here: a world that does not exist) comes back as a notice; and
-//      the operator's Lock refuses the tablet (423) and the wall does not move.
+//      the operator's Lock refuses the tablet (423) and the wall does not move;
+//   8. RECORD TAKE: started over OSC, the camera sweeping a known pan, stopped from the tablet — REC on the status chip
+//      meanwhile; then the take is in the project's list, its .vptake.jsonl and .csv are in <project>/assets/takes/,
+//      every 50 Hz packet is in the file with no gap, and the CSV's pan is the pan the tracker sent (the orientation
+//      convention end to end). The timecode half is test:ltc's (the engine with a real LTC signal).
 //
 //   node scripts/test-vp-shoot-e2e.cjs
 // Scratch profile; kills only the app it started. Needs `npx electron-vite build` and the engine built.
@@ -289,6 +293,47 @@ function project() {
     await sleep(500);
     check(locked.status === 423 && JSON.stringify(inner) === before7, 'locked: the tablet is refused (423) and the wall does not move', `${locked.status}, ${before7} → ${JSON.stringify(inner)}`);
     await page.evaluate(() => window.artlux.pluginSend('showctl:set-lock', false));
+
+    console.log('8. record take');
+    await fire('/artlux/vp/record', 'i', 1);
+    let recOn = false;
+    for (let i = 0; i < 30 && !recOn; i++) { recOn = /● REC Stage A T1/.test(await text()); if (!recOn) await sleep(100); }
+    check(recOn, 'OSC /artlux/vp/record 1: REC Stage A T1 on the status chip');
+    const sent = [];
+    for (let k = 0; k <= 100; k++) { pose = { pan: k * 0.2, tilt: 0 }; sent.push(pose.pan); await sleep(20); }   // a 0 → 20° sweep over ~2 s
+    const sseRec = vpTab();
+    const recCtl = sseRec && sseRec.groups.flatMap((g) => g.controls).find((c) => c.id === 'record');
+    check(!!recCtl && recCtl.on === true, 'the tablet’s Record toggle reads on', JSON.stringify(recCtl));
+    const stop = await post({ kind: 'ext', section: 'vp', control: 'record', value: false });
+    let takes = [];
+    for (let i = 0; i < 40 && !takes.length; i++) { takes = await page.evaluate(() => window.__vpStages.doc().vp.takes || []); if (!takes.length) await sleep(150); }
+    const tk = takes[0];
+    check(stop.status === 200 && !!tk && tk.name === 'Stage A T1', 'stopped from the tablet: the take is in the project', JSON.stringify(tk));
+    const absTake = tk && path.join(WORK, tk.file), absCsv = tk && tk.csv && path.join(WORK, tk.csv);
+    check(!!tk && tk.file === 'assets/takes/Stage_A_T1.vptake.jsonl' && fs.existsSync(absTake) && !!absCsv && fs.existsSync(absCsv), 'its files are in <project>/assets/takes/, stored relative (portable)', tk && `${tk.file} · ${tk.csv}`);
+    if (tk && fs.existsSync(absTake)) {
+      const lines = fs.readFileSync(absTake, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+      const smp = lines.filter((l) => l.cam === 'cam1');
+      const gaps = smp.slice(1).map((l, i) => l.t - smp[i].t);
+      const maxGap = Math.max(...gaps), rate = smp.length / (smp[smp.length - 1].t || 1);
+      check(rate > 45 && rate < 55 && maxGap < 0.06, 'every 50 Hz packet is in it, no gap', `${smp.length} samples, ${rate.toFixed(1)} Hz, longest gap ${(maxGap * 1000).toFixed(0)} ms`);
+      check(lines[0].type === 'artluxVpTake' && lines[0].meta && lines[0].meta.cameras && lines[0].meta.cameras[0].fovDeg === 50 && lines[lines.length - 1].type === 'end', 'header with the camera’s settings, and the end line');
+      check(tk.samples === smp.length && Math.abs(tk.secs - smp[smp.length - 1].t) < 0.01 && tk.tcIn === null, 'the list’s summary matches the file (no timecode input here: tc none)', `${tk.samples} / ${smp.length}, ${tk.secs} s`);
+      const csvRows = fs.readFileSync(absCsv, 'utf8').trim().split('\n').filter((l) => !l.startsWith('#'));
+      const hdr = csvRows[0].split(','), iP = hdr.indexOf('pan_deg'), iR = hdr.indexOf('raw_pan');
+      const worst = Math.max(...csvRows.slice(1).map((r) => { const c = r.split(','); return Math.abs(Number(c[iP]) - Number(c[iR])); }));
+      check(csvRows.length - 1 === smp.length && worst < 1e-3, 'the CSV: one row per sample, and its pan IS the pan the tracker sent (sign and all)', `${csvRows.length - 1} rows, worst |pan − raw pan| ${worst.toExponential(1)}°`);
+      const pans = smp.map((l) => l.raw.pan);
+      check(Math.min(...pans) <= 1 && Math.max(...pans) >= 19, 'the sweep is in it, 0 → 20°', `${Math.min(...pans)} … ${Math.max(...pans)}`);
+    }
+    check(!/● REC/.test(await text()), 'REC is gone from the status chip');
+    await page.keyboard.press('Escape');   // out of Shoot mode (entered over OSC in 6)
+    await sleep(500);
+    await page.evaluate(() => { [...document.querySelectorAll('[role="tab"], button')].find((x) => (x.textContent || '').trim() === 'Takes')?.click(); });
+    let listed = false;
+    for (let i = 0; i < 20 && !listed; i++) { listed = await page.evaluate(() => !!document.querySelector('[data-vp-take="Stage A T1"]')); if (!listed) await sleep(150); }
+    check(listed && /2:0\d|0:02/.test(await page.evaluate(() => document.querySelector('[data-vp-take="Stage A T1"]')?.textContent || '')), 'the Takes tab lists it, with its length', await page.evaluate(() => document.querySelector('[data-vp-take="Stage A T1"]')?.textContent || 'not found'));
+    pose = { pan: 0, tilt: 0 };
     sse.destroy();
   } catch (e) {
     fails++;

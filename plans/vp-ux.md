@@ -41,8 +41,15 @@ tree, inspector, status bar and F1 help ([docs/WORKSPACE.md](../docs/WORKSPACE.m
   generically, presses come back as `{ kind: 'ext' }` through the locked `/command` route, refusals as a `notice`.
   Gate met on the wire: a tablet world switch (`POST /command` → Art-Net) in a median **33 ms = 2.0 frames**; the Lock
   refuses it (423) and the wall does not move.
-- **Not done:** Record take (tracking + timecode recording — needs the engine to record at full rate; a phase of its
-  own), Green inner (VP8), a world dissolve, colour controls.
+- **Record take** (built after, same day): recorded IN THE ENGINE at the packet (`vptake.rs`, a writer thread fed from
+  the FreeD reader), every tracked camera, raw + world pose (unfiltered, undelayed — the measured camera) + the LTC
+  frame of arrival; `<project>/assets/takes/<name>.vptake.jsonl` + a `.csv` for post written by main at stop; listed in
+  a new **Takes** dock tab (VP `layoutRev` 3); Record in the Shoot panel, the Takes tab, the tablet, OSC
+  `/artlux/vp/record`; ● REC / TAKE LOST on the status chip. Proven: `test:ltc` (every 50 Hz packet, every sample
+  stamped, tc advancing at 25 fps), `test:vp-shoot-e2e` §8 (OSC start, tablet stop, files in the project, no gap, the
+  CSV's pan = the sent pan), `test:vp-take` (the CSV). **Not done:** OpenTrackIO / FBX export (the CSV is the hand-off for
+  now), replaying a take into the camera, a slate / notes per take.
+- **Not done:** Green inner (VP8), a world dissolve, colour controls.
 - **Gate:** `test:vp-shoot-e2e`, on the wire (Art-Net = the wall): an OSC world switch reaches the inner LED in a median
   **34 ms = 2.0 frames at 60 fps** (the gate allows 33.3 ms + 5 ms of timing slack — it is AT the gate, not under it).
   The first build took **100 ms = 6 frames**: the document path alone is 2 frames; the engine re-created the world

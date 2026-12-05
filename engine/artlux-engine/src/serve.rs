@@ -41,6 +41,8 @@
 //!                   camera's tracking delay against a surface showing its feed (autodelay.rs has the contract)
 //!   engine → main   {"type":"vpDelay","camera","surface","ok","delayMs","confidence","peakCorr","why","frames","samples"}
 //!   main → engine   {"type":"ltc","device":"<capture input name, empty = off>","channel":n}   VP4: the LTC timecode input
+//!   main → engine   {"type":"vpTake","op":"start","path":…,"cams":[ids],"meta":{…}} | {"type":"vpTake","op":"stop"}
+//!   engine → main   {"type":"vpTake","op":…,"ok":…,"why"|"path","samples","secs","cams":{id:{samples,tcIn,tcOut}}}  UX6
 //!                   (ltc.rs has the contract); every vpPose then carries "tc":{"locked","tc","fps","df",…} (null when
 //!                   off) and each camera its newest sample's "tc" while locked. Handled on the stdin thread, opened on
 //!                   the LTC thread.
@@ -253,6 +255,12 @@ pub fn run(policy: AdapterPolicy) -> ExitCode {
                 // thread must run even with no camera configured.
                 Ok(v) if v["type"] == "ltc" => { crate::ltc::configure(&v); tracker.ensure_reporting(); }
                 Ok(v) if v["type"] == "ltcDevices" => crate::ltc::list_devices_async(),
+                // UX6: record a take (vptake.rs) — answered at once by one `vpTake` line (a stop after the file is flushed).
+                Ok(v) if v["type"] == "vpTake" => {
+                    let line = crate::vptake::message(&v);
+                    let mut o = std::io::stdout().lock();
+                    let _ = writeln!(o, "{line}").and_then(|_| o.flush());
+                }
                 Ok(v) => { let _ = tx.send(v); }
                 Err(e) => eprintln!("artlux-engine: bad message: {e}"),
             }

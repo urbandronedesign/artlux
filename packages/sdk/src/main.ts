@@ -84,6 +84,13 @@ export interface MainPluginContext {
      * engine. Not gated on who owns the wire — it replaces nothing the app draws.
      */
     watchPictures?(surfaceIds: string[]): void;
+    /**
+     * VP-UX UX6 — record a take: the engine writes every tracking sample of `cams` (with its timecode) to `path`
+     * (`.vptake.jsonl`, engine vptake.rs has the format). `{op:'start', path, cams, meta}` resolves when the file is
+     * open; `{op:'stop'}` when it is flushed, with `{samples, secs, cams:{id:{samples, tcIn, tcOut}}}`. `ok:false` + `why`
+     * on any refusal (one take at a time; the engine down).
+     */
+    take?(req: { op: 'start' | 'stop'; path?: string; cams?: string[]; meta?: unknown }): Promise<Record<string, unknown>>;
   };
 }
 

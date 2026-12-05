@@ -84,6 +84,7 @@ async function freePort() {
   const eng = spawn(ENGINE, ['--serve'], { stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, ARTLUX_LTC_FILE: wav } });
   let latest = null, latestAt = 0, hello = null, devices = null, buf = '';
   const waiters = [];
+  const takeAnswers = [];
   eng.stdout.on('data', (b) => {
     buf += b.toString();
     let i;
@@ -94,6 +95,7 @@ async function freePort() {
         const m = JSON.parse(line);
         if (m.type === 'hello') hello = m;
         if (m.type === 'ltcDevices') devices = m;
+        if (m.type === 'vpTake') takeAnswers.push(m);
         if (m.type === 'vpPose') { latest = m; latestAt = performance.now(); waiters.splice(0).forEach((w) => w(m)); }
       } catch { /* not ours */ }
     }
@@ -144,6 +146,35 @@ async function freePort() {
   const cam = bm.cams?.find((c) => c.id === 'cam1');
   check('the camera\'s newest FreeD sample carries a tc', typeof cam?.tc === 'string', cam?.tc);
   if (typeof cam?.tc === 'string' && b.tc) check('…within 2 frames of the input\'s', Math.abs(frames(cam.tc) - frames(b.tc)) <= 2, `${cam.tc} vs ${b.tc}`);
+
+  // UX6 — RECORD TAKE (vptake.rs): two seconds of the 50 Hz FreeD stream into a file, every sample stamped with the LTC
+  // frame it arrived in — the take's timecode IS the house clock, advancing at 25 fps across the samples.
+  {
+    const takePath = path.join(os.tmpdir(), `artlux-ltc-take-${process.pid}.vptake.jsonl`);
+    try { fs.unlinkSync(takePath); } catch { /* none */ }
+    const answer = async () => { for (let t = 0; !takeAnswers.length && t < 50; t++) await sleep(100); return takeAnswers.shift(); };
+    send({ type: 'vpTake', op: 'start', path: takePath, cams: ['cam1'], meta: { test: true } });
+    const a = await answer();
+    check('a take starts (vpTake start answered ok)', a?.ok === true, JSON.stringify(a));
+    await sleep(500);
+    const live = (await nextPose()).take;
+    check('vpPose reports the take while it records', !!live && live.samples > 0, JSON.stringify(live));
+    await sleep(1500);
+    send({ type: 'vpTake', op: 'stop' });
+    const z = await answer();
+    check('it stops with a summary', z?.ok === true && z.samples > 0, JSON.stringify(z));
+    const lines = fs.existsSync(takePath) ? fs.readFileSync(takePath, 'utf8').trim().split('\n').map((l) => JSON.parse(l)) : [];
+    const samples = lines.filter((l) => l.cam === 'cam1');
+    const rate = samples.length / Math.max(1e-6, samples[samples.length - 1]?.t ?? 0);
+    check('every FreeD packet is in it (~50 Hz, as sent)', samples.length === z?.samples && rate > 45 && rate < 55, `${samples.length} samples, ${rate.toFixed(1)} Hz`);
+    check('every sample carries a timecode', samples.length > 0 && samples.every((l) => typeof l.tc === 'string'), samples.find((l) => typeof l.tc !== 'string') ? 'one has none' : '');
+    const f0 = samples[0] && frames(samples[0].tc), f1 = samples.length && frames(samples[samples.length - 1].tc);
+    const span = samples.length ? samples[samples.length - 1].t - samples[0].t : 0;
+    check('the timecode advances at 25 fps across the take (± 1 frame)', Math.abs((f1 - f0) - span * FPS) <= 1, `${samples[0]?.tc} → ${samples[samples.length - 1]?.tc} over ${span.toFixed(2)} s`);
+    check('the summary’s tc in / out are the first / last sample’s', z?.cams?.cam1?.tcIn === samples[0]?.tc && z?.cams?.cam1?.tcOut === samples[samples.length - 1]?.tc, `${z?.cams?.cam1?.tcIn} → ${z?.cams?.cam1?.tcOut}`);
+    check('the file ends with its end line', lines[lines.length - 1]?.type === 'end' && lines[0]?.type === 'artluxVpTake', `${lines[0]?.type} … ${lines[lines.length - 1]?.type}`);
+    try { fs.unlinkSync(takePath); } catch { /* */ }
+  }
 
   send({ type: 'ltc', device: '', channel: 0 });
   await sleep(200);

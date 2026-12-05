@@ -37,8 +37,8 @@ export interface TabletSection {
   view(): TabletSectionView['groups'] | null;
   /** Fires when the view may have changed (the snapshot is re-sent only if it really did). */
   subscribe(cb: () => void): () => void;
-  /** A press / drag from a tablet. */
-  act(control: string, value: string | number | boolean | undefined): TabletResult;
+  /** A press / drag from a tablet. May answer later (a promise) when the action waits on something — a recorder. */
+  act(control: string, value: string | number | boolean | undefined): TabletResult | Promise<TabletResult>;
 }
 
 const sections = new Map<string, TabletSection>();
@@ -71,7 +71,7 @@ export function subscribeTablet(cb: () => void): () => void {
 }
 
 /** Run a tablet press. False-ish results are logged by the caller (a tablet has its own toast for a refusal). */
-export function runTabletAction(section: string, control: string, value: string | number | boolean | undefined): TabletResult {
+export function runTabletAction(section: string, control: string, value: string | number | boolean | undefined): TabletResult | Promise<TabletResult> {
   const s = sections.get(section);
   if (!s) return { ok: false, why: `no tablet section "${section}"` };
   return s.act(control, value);

@@ -14,12 +14,14 @@ import { Button, Field, Select, Slider } from '@/components/ui'; // host UI prim
 import { useToast } from '@/components/ui/feedback';
 import { help as helpTip } from '@/services/helpBus';
 import * as vpStore from './vpStore';
-import { shootStage, switchWorld, setExposure, freeze, hideInner, type ShootResult } from './vpShootActions';
+import { shootStage, switchWorld, setExposure, freeze, hideInner, recordTake, type ShootResult } from './vpShootActions';
 import { activeWorld, EXPOSURE_RANGE } from './vpStage';
 
 function useVp(): number { return useSyncExternalStore(vpStore.subscribe, vpStore.getRev); }
 const fmt = (v: number): string => `${v > 0 ? '+' : ''}${v.toFixed(1)} stops`;
 const THROTTLE_MS = 100;
+/** m:ss (the REC length — whole seconds; the panel re-renders ≤ 4 Hz, never per frame). */
+const fmtTime = (s: number): string => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
 /** The live status in words + glyph + colour (the status chip's own summary). */
 function StatusLine(): React.ReactElement {
@@ -72,6 +74,7 @@ export const VpShootPanel = memo(function VpShootPanel() {
   const hidden = !!cam && vpStore.isInnerHidden(cam);
   const active = st ? activeWorld(st) : undefined;
   const outerHas = st?.outer.mode === 'stageEye';
+  const run = vpStore.takeRunning(), prog = vpStore.takeProgress(), busy = vpStore.isTakeBusy();
 
   return (
     <div className="flex flex-col gap-3 p-2" data-vp-shoot-panel>
@@ -122,6 +125,16 @@ export const VpShootPanel = memo(function VpShootPanel() {
             <Button size="sm" onClick={() => { say(setExposure('inner', 0)); if (outerHas) say(setExposure('outer', 0)); }}>Reset exposure</Button>
           </section>
 
+          {/* UX6: RECORD TAKE — the camera's tracking + timecode, every sample, to a file in the project (the Takes tab).
+              Red while it runs: recording is the one state an operator must never be unsure of. */}
+          <section {...helpTip('vp.take')}>
+            <button type="button" data-vp-shoot="record" aria-pressed={!!run} disabled={busy}
+              title={run ? 'Stop recording — the take is saved in the project (Takes tab)' : 'Record the tracking of every tracked camera, with timecode, for post'}
+              onClick={() => { void recordTake(!run).then(say); }}
+              className={`w-full min-h-14 rounded border px-3 text-sm font-semibold disabled:opacity-40 ${run ? 'border-danger text-danger bg-surface-3' : 'border-line-2 text-fg-1 bg-surface-2'}`}>
+              {run ? `■ Stop — REC ${run.name} · ${fmtTime(prog?.secs ?? 0)}` : busy ? 'Recorder…' : '● Record take'}
+            </button>
+          </section>
           <section className="grid grid-cols-2 gap-2">
             <BigToggle id="freeze" on={frozen} onLabel="Frozen" offLabel="Freeze" disabled={!cam}
               title={frozen ? 'The wall holds the pose taken when frozen. Click to follow the camera again.' : 'Hold the picture at the camera’s current pose — for a locked-off shot'}

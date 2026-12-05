@@ -8,9 +8,29 @@
 //   engine's `vpPose` line (≤30 Hz, throttled again in engineHost) → `plugin:vp:pose` → the renderer's UI store;
 //   `plugin:vp:status` — can tracking run here, and if not, why (engine off on this platform, off in Preferences…).
 // It parses no packet and holds no socket: a FreeD decode outside the engine is a verify:invariants failure.
-// Later VP steps (takes, file export — plan §3's diagram) land here too.
+// UX6: TAKES land here too (plan §3's "takes, file export"): main picks the file (inside the project, so it travels with
+// it), the engine records into it, and at stop main writes the CSV for post beside it (vpTakeFile.ts).
 
+import { app, shell } from 'electron';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import type { MainPlugin, MainPluginContext } from '@artlux/sdk/main';
+import { takeCsv, takeFileName } from './vpTakeFile';
+
+/** Where a take goes: `<project folder>/assets/takes/` (it travels with a portable project), else userData/vp-takes. */
+function takeDir(projectPath: unknown): string {
+  return typeof projectPath === 'string' && projectPath ? join(dirname(projectPath), 'assets', 'takes') : join(app.getPath('userData'), 'vp-takes');
+}
+/** The path the project stores: relative to the project's folder when inside it (portable), else absolute. */
+function stored(projectPath: unknown, abs: string): string {
+  if (typeof projectPath !== 'string' || !projectPath) return abs;
+  const r = relative(dirname(projectPath), abs);
+  return r && !r.startsWith('..') && !isAbsolute(r) ? r.split('\\').join('/') : abs;
+}
+function absOf(projectPath: unknown, file: string): string {
+  return isAbsolute(file) || typeof projectPath !== 'string' || !projectPath ? file : resolve(dirname(projectPath), file);
+}
+let takeOpen: { abs: string; projectPath: unknown } | null = null;
 
 let poseUnsub: (() => void) | null = null;
 
@@ -29,6 +49,46 @@ export const plugin: MainPlugin = {
     ctx.ipc.on('vp:cancelDelay', (cam) => { if (typeof cam === 'string') vp?.cancelDelay?.(cam); });
     // VP-UX §5.1: the Camera View's surfaces — the engine previews exactly these (≤ 960 px, ≤ 20 Hz), [] = none.
     ctx.ipc.on('vp:watchPictures', (ids) => vp?.watchPictures?.(Array.isArray(ids) ? ids.filter((x): x is string => typeof x === 'string') : []));
+    // UX6 — RECORD TAKE. Start: a fresh file under the project (never overwriting: name, name_2, …) and the engine opens it.
+    ctx.ipc.handle('vp:takeStart', async (req) => {
+      const r = (req ?? {}) as { projectPath?: unknown; name?: unknown; cams?: unknown; meta?: unknown };
+      if (!vp?.take) return { ok: false, why: 'this build cannot record takes' };
+      const dir = takeDir(r.projectPath);
+      const base = takeFileName(String(r.name ?? 'take'));
+      let abs = join(dir, `${base}.vptake.jsonl`);
+      for (let i = 2; existsSync(abs); i++) abs = join(dir, `${base}_${i}.vptake.jsonl`);
+      const a = await vp.take({ op: 'start', path: abs, cams: Array.isArray(r.cams) ? r.cams.filter((x): x is string => typeof x === 'string') : [], meta: r.meta ?? null });
+      if (!a.ok) return a;
+      takeOpen = { abs, projectPath: r.projectPath };
+      return { ok: true, file: stored(r.projectPath, abs) };
+    });
+    // Stop: the engine flushes and closes; then the CSV is written beside it (a failure there keeps the take — the JSONL
+    // IS the take; the CSV is a convenience made from it, and can be made again).
+    ctx.ipc.handle('vp:takeStop', async () => {
+      if (!vp?.take) return { ok: false, why: 'this build cannot record takes' };
+      const a = await vp.take({ op: 'stop' });
+      const open = takeOpen; takeOpen = null;
+      if (!a.ok || !open) return a;
+      let csv: string | null = null, why = '';
+      try {
+        const out = takeCsv(readFileSync(open.abs, 'utf-8'));
+        const cabs = open.abs.replace(/\.vptake\.jsonl$/, '.csv');
+        writeFileSync(cabs, out.csv, 'utf-8');
+        csv = stored(open.projectPath, cabs);
+        Object.assign(a, { tcIn: out.summary.tcIn, tcOut: out.summary.tcOut });
+      } catch (e) { why = `the CSV could not be written: ${(e as Error).message}`; }
+      return { ...a, file: stored(open.projectPath, open.abs), csv, csvWhy: why || undefined };
+    });
+    ctx.ipc.on('vp:takeReveal', (req) => {
+      const r = (req ?? {}) as { projectPath?: unknown; file?: unknown };
+      if (typeof r.file !== 'string') return;
+      const abs = absOf(r.projectPath, r.file);
+      if (existsSync(abs)) shell.showItemInFolder(abs); else void shell.openPath(dirname(abs));
+    });
+    ctx.ipc.handle('vp:takeExists', (req) => {
+      const r = (req ?? {}) as { projectPath?: unknown; file?: unknown };
+      return typeof r.file === 'string' && existsSync(absOf(r.projectPath, r.file));
+    });
     // The pose copy is UI-only; when no window is open `send` simply goes nowhere.
     poseUnsub = vp?.onPose((msg) => ctx.ipc.send('vp:pose', msg)) ?? null;
   },

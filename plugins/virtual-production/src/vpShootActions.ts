@@ -68,3 +68,54 @@ export function hideInner(on: boolean): ShootResult {
   vpStore.setInnerHidden(st.camera, on);
   return OK;
 }
+
+// ── RECORD TAKE ─────────────────────────────────────────────────────────────────────────────────
+// Every TRACKED camera is recorded (a multi-camera shoot is one take); the engine writes every sample with its timecode
+// (engine vptake.rs), main picks the file inside the project and writes the CSV at stop (plugin.main.ts). Asynchronous —
+// the engine answers each step — so this one returns a promise; the panel, OSC and the tablet all await it.
+// The finished take is added to the project (VpProjectData.takes) — saved with the show, listed in the Takes tab.
+export async function recordTake(on: boolean): Promise<ShootResult> {
+  const ipc = vpStore.pluginIpc();
+  if (!ipc) return no('the recorder is not available in this window');
+  if (vpStore.isTakeBusy()) return no('the recorder is busy — try again in a moment');
+  const run = vpStore.takeRunning();
+  if (on) {
+    if (run) return OK;   // already recording: pressing Record again is not an error
+    const doc = vpStore.doc();
+    const tracked = doc.cameras.filter((c) => c.source.kind !== 'fixed');
+    if (!tracked.length) return no('there is no tracked camera to record');
+    if (!tracked.some((c) => !vpStore.isStale(vpStore.pose(c.id)))) return no('no camera is receiving tracking — there would be nothing in the take');
+    const st = shootStage();
+    const stage = st?.name ?? null;
+    const n = (doc.takes ?? []).filter((t) => (t.stage ?? null) === stage).length + 1;
+    const name = `${stage ?? 'Take'} T${n}`;
+    // What makes the file readable without the project: each camera's settings at the start, and the timecode input.
+    const meta = {
+      name, stage, ltc: doc.ltc ?? null,
+      cameras: tracked.map((c) => ({ id: c.id, name: c.name, axes: c.axes, fovDeg: c.fovDeg, sensor: c.sensor, overscan: c.overscan ?? 0,
+        stage: c.stage, nodal: c.nodal, delayMs: c.delayMs, predictMs: c.predictMs, port: c.source.kind === 'freed' ? c.source.port : null })),
+    };
+    vpStore.setTakeBusy(true);
+    try {
+      const r = await ipc.invoke('vp:takeStart', { projectPath: vpStore.projectPath(), name, cams: tracked.map((c) => c.id), meta }) as { ok?: boolean; why?: string; file?: string };
+      if (!r?.ok || !r.file) return no(r?.why || 'the take did not start');
+      vpStore.setTakeRun({ name, file: r.file, started: Date.now(), stage, cams: tracked.map((c) => c.id) });
+      return OK;
+    } finally { vpStore.setTakeBusy(false); }
+  }
+  if (!run) return OK;   // not recording: Stop is not an error either
+  vpStore.setTakeBusy(true);
+  try {
+    const r = await ipc.invoke('vp:takeStop') as { ok?: boolean; why?: string; file?: string; csv?: string | null; csvWhy?: string; samples?: number; secs?: number; cams?: Record<string, unknown>; tcIn?: string | null; tcOut?: string | null };
+    vpStore.setTakeRun(null);
+    if (!r?.ok) return no(r?.why || 'the take did not stop cleanly');
+    const doc = vpStore.doc();
+    const take = {
+      id: `take-${Date.now().toString(36)}`, name: run.name, file: r.file ?? run.file, csv: r.csv ?? null,
+      ...(run.stage ? { stage: run.stage } : {}), cams: Object.keys(r.cams ?? {}).length ? Object.keys(r.cams ?? {}) : run.cams,
+      started: run.started, secs: Number(r.secs) || 0, samples: Number(r.samples) || 0, tcIn: r.tcIn ?? null, tcOut: r.tcOut ?? null,
+    };
+    vpStore.setDoc({ ...doc, takes: [...(doc.takes ?? []), take] });
+    return r.csvWhy ? no(`${run.name} is saved, but ${r.csvWhy}`) : OK;
+  } finally { vpStore.setTakeBusy(false); }
+}

@@ -1659,9 +1659,32 @@ export interface LensProfile {
 }
 
 /** ProjectData.vp — optional, additive. */
+/**
+ * UX6 — A RECORDED TAKE (Shoot mode's Record take): every tracking sample of the recorded cameras with its timecode, in
+ * `file` (`.vptake.jsonl`, engine vptake.rs has the format) and `csv` (for post, made at stop). Paths are relative to the
+ * project's folder when the take is inside it (`assets/takes/…` — it travels with a portable project), else absolute.
+ */
+export interface VpTake {
+  id: string;
+  name: string;
+  file: string;
+  csv?: string | null;
+  /** The Stage it was recorded for (its name at the time), and the cameras it holds. */
+  stage?: string;
+  cams: string[];
+  /** Unix ms at the start; length in seconds; samples over all cameras; first / last timecode (null without LTC). */
+  started: number;
+  secs: number;
+  samples: number;
+  tcIn?: string | null;
+  tcOut?: string | null;
+}
+
 export interface VpProjectData {
   cameras: TrackedCamera[];
   lenses: LensProfile[];
+  /** UX6: the takes recorded in this project (newest last). Absent when none — an untouched project saves as before. */
+  takes?: VpTake[];
   /**
    * VP4 §5.3 — the LTC TIMECODE INPUT: a sound-card input (its Windows name, as the engine lists it) and the channel
    * (0-based) the LTC is wired to. Absent / empty device = no timecode. The engine reads it (ltc.rs); every tracking

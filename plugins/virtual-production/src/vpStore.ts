@@ -155,6 +155,7 @@ function ingestPose(msg: unknown): void {
     });
   }
   ingestTc((msg as { tc?: unknown }).tc);
+  ingestTake((msg as { take?: unknown }).take);
   recordHistory(at);
   recordGhost(at);
   bump();
@@ -212,6 +213,29 @@ function bumpLive(): void { liveRev++; pushEngine?.(); liveSubs.forEach((f) => f
 export const subscribeLive = (cb: () => void): (() => void) => { liveSubs.add(cb); return () => { liveSubs.delete(cb); }; };
 export const getLiveRev = (): number => liveRev;
 export const isShoot = (): boolean => shoot;
+
+// UX6 — RECORD TAKE: what this window started (name, file, …) and what the engine says it holds so far (its vpPose
+// `take`: samples, secs). Live state, never saved — the finished take is (VpProjectData.takes, by vpShootActions).
+// A take the engine stopped holding while we think it records (the engine restarted mid-take) is said, not hidden:
+// `takeLost` names it on the status chip until the next take starts. Whatever was written before that stays on disk.
+export interface VpTakeRun { name: string; file: string; started: number; stage: string | null; cams: string[] }
+let takeRun: VpTakeRun | null = null;
+let takeBusy = false;
+let takeLive: { samples: number; secs: number } | null = null;
+let takeLost: string | null = null;
+export const takeRunning = (): VpTakeRun | null => takeRun;
+export const takeProgress = (): { samples: number; secs: number } | null => takeLive;
+export const takeLostName = (): string | null => takeLost;
+export const isTakeBusy = (): boolean => takeBusy;
+export function setTakeBusy(b: boolean): void { takeBusy = b; bump(true); }
+export function setTakeRun(r: VpTakeRun | null): void { takeRun = r; takeLive = null; if (r) takeLost = null; bumpLive(); }
+function ingestTake(t: unknown): void {
+  const o = t && typeof t === 'object' ? t as { samples?: unknown; secs?: unknown } : null;
+  takeLive = o ? { samples: Number(o.samples) || 0, secs: Number(o.secs) || 0 } : null;
+  if (takeRun && !o && !takeBusy && Date.now() - takeRun.started > 3000) { takeLost = takeRun.name; takeRun = null; bumpLive(); }
+}
+/** The open project's file (takes go beside it), or null when it was never saved. */
+export const projectPath = (): string | null => host?.project.path() ?? null;
 let shootStage: string | null = null;
 /** The Stage Shoot mode drives (vpShoot.shootStage falls back to the first). */
 export const shootStageId = (): string | null => shootStage;
@@ -384,6 +408,9 @@ function evaluate(): void {
       lines.push(`${c.name}: delay ${Math.round(c.delayMs)} ms — measured ${fmtAge(age)} ago (${Math.round(m.ms)} ms)`);
       if (!delayWord) delayWord = `${Math.round(c.delayMs)} ms`;
     }
+    // UX6: a take recording is said first of all (REC), a lost one as an error.
+    if (takeRun) parts.unshift(`● REC ${takeRun.name}`);
+    if (takeLost) { worse('bad'); parts.unshift(`TAKE LOST · ${takeLost}`); lines.push(`The take ${takeLost} stopped recording on its own (the engine restarted?) — what was written before that is on disk`); }
     // UX6: a frozen camera is said first — the wall is deliberately not following it.
     const fz = tracked.filter((c) => frozen.has(c.id)).map((c) => c.name);
     if (fz.length) { worse('warn'); parts.unshift(`FROZEN · ${fz.join(', ')}`); lines.push(`Frozen (Shoot mode): ${fz.join(', ')} — the wall holds the pose taken when frozen`); }
@@ -592,4 +619,4 @@ export function start(h: RendererHostServices, i: PluginIpc): void {
   const ev = setInterval(evaluate, 250);
   unsubs.push(() => clearInterval(ev));
 }
-export function stop(): void { pushEngine = null; shoot = false; frozen.clear(); hiddenInner.clear(); if (ensureTimer) { clearTimeout(ensureTimer); ensureTimer = null; } stageDrift.clear(); driftSig = ''; selectedStage = null; unsubs.forEach((u) => u()); unsubs = []; history.clear(); ghostRings.clear(); camTrack.clear(); status = { idle: true, level: 'off', text: '', detail: '' }; ltcLive = null; ltcDevs = null; lastLtcSent = ''; host = null; ipc = null; followMap.clear(); followSig = ''; viewerMap.clear(); worldList = []; worldSig = ''; }
+export function stop(): void { pushEngine = null; shoot = false; takeRun = null; takeLive = null; takeLost = null; takeBusy = false; frozen.clear(); hiddenInner.clear(); if (ensureTimer) { clearTimeout(ensureTimer); ensureTimer = null; } stageDrift.clear(); driftSig = ''; selectedStage = null; unsubs.forEach((u) => u()); unsubs = []; history.clear(); ghostRings.clear(); camTrack.clear(); status = { idle: true, level: 'off', text: '', detail: '' }; ltcLive = null; ltcDevs = null; lastLtcSent = ''; host = null; ipc = null; followMap.clear(); followSig = ''; viewerMap.clear(); worldList = []; worldSig = ''; }

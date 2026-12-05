@@ -23,6 +23,13 @@ export function normalizeVp(v: unknown): VpProjectData {
       ? { ltc: { device: o.ltc.device, channel: Math.max(0, Math.round(num(o.ltc.channel, 0))) } } : {}),
     // UX3: the Stages (vpStage.ts), kept only when there are some — an untouched project saves as before.
     ...(Array.isArray(o.stages) && o.stages.length ? { stages: o.stages.map((s, i) => normalizeStage(s ?? {}, i)) } : {}),
+    // UX6: the recorded takes, kept only when there are some (a malformed entry is dropped, never the list).
+    ...(Array.isArray(o.takes) && o.takes.length ? { takes: o.takes.filter((t) => t && typeof t === 'object' && typeof t.id === 'string' && typeof t.file === 'string').map((t) => ({
+      id: t.id, name: String(t.name ?? t.id), file: t.file, csv: typeof t.csv === 'string' ? t.csv : null, ...(typeof t.stage === 'string' ? { stage: t.stage } : {}),
+      cams: Array.isArray(t.cams) ? t.cams.filter((c): c is string => typeof c === 'string') : [],
+      started: num(t.started, 0), secs: num(t.secs, 0), samples: num(t.samples, 0),
+      tcIn: typeof t.tcIn === 'string' ? t.tcIn : null, tcOut: typeof t.tcOut === 'string' ? t.tcOut : null,
+    })) } : {}),
   };
 }
 
@@ -148,39 +155,10 @@ export function engineMessage(vp: VpProjectData, frozen?: ReadonlyMap<string, { 
   return JSON.stringify({ cameras });
 }
 
-// ── Rotations as the operator types them ──────────────────────────────────────────────────────────
-// Stored as quaternions [x,y,z,w] (the engine's and OpenTrackIO's form); edited as pan / tilt / roll in degrees
-// about the scene's Y-up axes, applied in YXZ order (pan about Y, then tilt about X, then roll about Z) — the
-// camera-operator order, and three.js' 'YXZ' Euler, so the editor's 3D view agrees with what is typed.
-// SIGNS ARE THE OPERATOR'S, NOT THREE.JS': positive pan turns RIGHT and positive roll is CLOCKWISE seen from behind
-// the camera — FreeD's and the engine's convention (trackin.rs: q = Ry(−pan)·Rx(tilt)·Rz(−roll)). three.js' Y and Z
-// rotations are the other way round, so pan and roll are negated at this boundary and nowhere else. Found by
-// test:vp-e2e (2026-12-04): a FreeD pan of +30° read "−30" in the inspector while the 3D frustum turned correctly.
+// The rotation conversions live in vpPlace.ts (pure — the take export in main and the tests use them too).
+export { quatFromPanTiltRoll, panTiltRollFromQuat } from './vpPlace';
+
 const D2R = Math.PI / 180;
-
-export function quatFromPanTiltRoll(panDeg: number, tiltDeg: number, rollDeg: number): [number, number, number, number] {
-  const [y, x, z] = [-panDeg * D2R / 2, tiltDeg * D2R / 2, -rollDeg * D2R / 2];
-  const cx = Math.cos(x), sx = Math.sin(x), cy = Math.cos(y), sy = Math.sin(y), cz = Math.cos(z), sz = Math.sin(z);
-  // YXZ: q = qy · qx · qz
-  return [
-    sx * cy * cz + cx * sy * sz,
-    cx * sy * cz - sx * cy * sz,
-    cx * cy * sz - sx * sy * cz,
-    cx * cy * cz + sx * sy * sz,
-  ];
-}
-
-export function panTiltRollFromQuat(q: [number, number, number, number]): [number, number, number] {
-  const [x, y, z, w] = q;
-  // Rotation matrix terms needed for YXZ extraction (three.js Euler.setFromRotationMatrix, order 'YXZ').
-  const m13 = 2 * (x * z + w * y), m33 = 1 - 2 * (x * x + y * y);
-  const m21 = 2 * (x * y + w * z), m22 = 1 - 2 * (x * x + z * z), m23 = 2 * (y * z - w * x);
-  const tilt = Math.asin(Math.max(-1, Math.min(1, -m23)));
-  let pan: number, roll: number;
-  if (Math.abs(m23) < 0.9999999) { pan = Math.atan2(m13, m33); roll = Math.atan2(m21, m22); }
-  else { const m31 = 2 * (x * z - w * y), m11 = 1 - 2 * (y * y + z * z); pan = Math.atan2(-m31, m11); roll = 0; }
-  return [-pan / D2R, tilt / D2R, -roll / D2R];   // operator signs (see above)
-}
 
 /** Vertical FOV from the horizontal one and the sensor's aspect (the frustum drawn in the 3D view). */
 export function verticalFovDeg(c: TrackedCamera): number {

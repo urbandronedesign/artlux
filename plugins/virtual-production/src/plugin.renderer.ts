@@ -11,13 +11,14 @@
 
 import React from 'react';
 import type { ComponentType } from 'react';
-import { Video, Activity } from 'lucide-react';
+import { Video, Activity, Film } from 'lucide-react';
 import type { RendererPlugin, RendererPluginContext } from '@artlux/sdk/renderer';
 import { SCENE_3D_VIEWPORT } from '@/components/shell/viewportIds'; // the ONE scene3d viewport id — a leaf module, never the shell
 import * as vpStore from './vpStore';
 import { VpCameraList, VpCameraInspector } from './VpPanels';
 import VpCameraViz from './VpCameraViz';
 import { VpHealthPanel } from './VpHealth';
+import { VpTakesPanel } from './VpTakes';
 import { VpStatusChip } from './VpStatusChip';
 import { registerCameraView } from './VpCameraView';
 import * as vpCameraSource from './vpCameraSource';
@@ -60,6 +61,8 @@ export const plugin: RendererPlugin = {
     // UX1 (plans/vp-ux.md §5.2): the Health dock tab. `menuAction` is its ONE reveal door — View ▸ VP Health and the
     // status chip both dispatch it, and the host's openDockPanel goes to this context and writes the dock tree.
     ctx.panels.register({ id: 'vp.health', mount: 'dock', title: 'VP Health', icon: React.createElement(Activity, { size: 12 }), menuAction: vpStore.HEALTH_ACTION, Component: VpHealthPanel });
+    // UX6: the Takes dock tab — the recorded takes (tracking + timecode) and a Record button (VpTakes.tsx).
+    ctx.panels.register({ id: 'vp.takes', mount: 'dock', title: 'Takes', icon: React.createElement(Film, { size: 12 }), Component: VpTakesPanel });
     // UX2 (the Camera View, its own file): the dock tab 'vp.cameraView' and the companion viewport 'vp.viewport.camera'.
     registerCameraView(ctx);
     // UX1 §4: the VP chip in the status bar — every context, Preferences and Calibration included.
@@ -74,12 +77,12 @@ export const plugin: RendererPlugin = {
       companion: 'vp.viewport.camera',
       bottom: VIEWPORT_TIMELINE,
       browser: ['vp.cameras'],
-      dock: ['vp.health', 'vp.cameraView'],
+      dock: ['vp.health', 'vp.cameraView', 'vp.takes'],
       inspector: ['vp.camera'],
       // All five banked keys declared (an omitted one inherits the OUTGOING context's value — WORKSPACE.md). UX1: the
       // dock opens on Health and split view pairs 3D with the Camera View — the arrangement VP operators work in.
       layout: { showLeft: true, showRight: true, dockOpen: true, splitView: true, bottomOpen: false },
-      layoutRev: 2,
+      layoutRev: 3,   // UX6: the Takes tab joined the dock
       hint: {
         en: 'Tracked cinema cameras — point the tracker’s FreeD output at this PC, add the camera, and watch it move in the 3D view.',
         fr: 'Caméras de tournage suivies — dirigez la sortie FreeD du tracker vers ce PC, ajoutez la caméra, et regardez-la bouger dans la vue 3D.',
