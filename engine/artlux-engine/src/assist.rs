@@ -375,6 +375,9 @@ mod tests {
     /// an offline render has no lag; live, the mask trails by about one frame), encoded by the engine's own MP4 writer:
     /// `<out>/ai-grid.mp4` (plate | key without AI / the AI's mask | key with AI) and `<out>/ai-keyed.mp4` (with AI).
     /// `ARTLUX_ORT_DIR=<build/onnxruntime>` (and it on PATH), `ARTLUX_KEY_CLIP`, `ARTLUX_KEY_OUT`; `-- --ignored --nocapture`.
+    /// Options: `ARTLUX_KEY_AS_SHOT=1` keys the plate AS SHOT (no green shirt, no stand, no falloff — the ordinary case);
+    /// `ARTLUX_KEY_BG=<mp4>` composites over that VIDEO (frame n of the plate over frame n of it, looped, scaled to the
+    /// plate) instead of the test gradient.
     #[test]
     #[ignore]
     #[cfg(windows)]
@@ -399,7 +402,17 @@ mod tests {
                 dimension: wgpu::TextureDimension::D2, format: f, usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_SRC, view_formats: &[] }, wgpu::util::TextureDataOrder::LayerMajor, px)
         };
         let mut net_ms = Vec::new();
+        let as_shot = std::env::var("ARTLUX_KEY_AS_SHOT").is_ok_and(|v| v != "0");
+        let mut bgv = std::env::var("ARTLUX_KEY_BG").ok().map(|p| { let r = crate::mf::Mp4In::open_with(&p, Some(&gpu)).unwrap(); let t = r.frame_times(); (r, t) });
         for (n, ts) in times.iter().enumerate() {
+            // The background VIDEO's frame n (looped), scaled to the plate's size.
+            let bg_frame = |w: u32, h: u32, bgv: &mut Option<(crate::mf::Mp4In, Vec<i64>)>| -> Option<wgpu::Texture> {
+                let (r, t) = bgv.as_mut()?;
+                let p = r.picture(&gpu, &conv, t[n % t.len()]).unwrap();
+                let src = p.tex.clone().unwrap_or_else(|| crate::projector::content_texture(&gpu, p.w, p.h, &p.rgba));
+                let [x, y, bw, bh] = p.crop.unwrap_or([0, 0, p.w, p.h]);
+                Some(cropper.crop(&gpu, &src, [x as f64, y as f64, bw as f64, bh as f64], w, h))
+            };
             let pic = rx.picture(&gpu, &conv, *ts).unwrap();
             let [vx, vy, vw, vh] = pic.crop.unwrap_or([0, 0, pic.w, pic.h]);
             let all = match &pic.tex { Some(t) => crate::read_texture_rgba(&gpu, t, pic.w, pic.h), None => pic.rgba.to_vec() };
@@ -408,6 +421,7 @@ mod tests {
             for y in 0..h { for x in 0..w {
                 let si = (((vy + y) * pic.w + vx + x) * 4) as usize; let di = ((y * w + x) * 4) as usize;
                 let mut c = [all[si] as f32 / 255.0, all[si + 1] as f32 / 255.0, all[si + 2] as f32 / 255.0];
+                if as_shot { for k in 0..3 { px[di + k] = all[si + k]; } px[di + 3] = 255; continue; }
                 // The white shirt (bright, neutral, the lower half) → a screen-like green of the same brightness.
                 let l = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
                 let neutral = (c[0] - c[1]).abs() < 0.12 && (c[1] - c[2]).abs() < 0.12;
@@ -420,10 +434,11 @@ mod tests {
                 for k in 0..3 { px[di + k] = (c[k] * f * 255.0).clamp(0.0, 255.0) as u8; }
                 px[di + 3] = 255;
             } }
-            let bgt = bg.get_or_insert_with(|| up(w, h, &(0..h).flat_map(|y| (0..w).map(move |x| (x, y))).flat_map(|(x, y)| {
+            let vbg = bg_frame(w, h, &mut bgv);
+            let bgt = if let Some(t) = vbg.as_ref() { t } else { bg.get_or_insert_with(|| up(w, h, &(0..h).flat_map(|y| (0..w).map(move |x| (x, y))).flat_map(|(x, y)| {
                 let g = (x % 64 < 2 || y % 64 < 2) as u8 * 40;
                 [((200.0 * (1.0 - y as f32 / h as f32)) as u8).saturating_add(g), 90 + g, ((60.0 + 150.0 * x as f32 / w as f32) as u8).saturating_add(g), 255]
-            }).collect::<Vec<u8>>(), wgpu::TextureFormat::Rgba8Unorm));
+            }).collect::<Vec<u8>>(), wgpu::TextureFormat::Rgba8Unorm)) };
             let plate = up(w, h, &px, wgpu::TextureFormat::Rgba8Unorm);
             // MODNet on THIS frame (offline: wait for its mask — live, the mask in use is about one frame older).
             let small = cropper.crop(&gpu, &plate, [0.0, 0.0, w as f64, h as f64], NET_W, NET_H);
@@ -457,9 +472,10 @@ mod tests {
                     g4[di + 3] = 255;
                 } }
             }
-            let mk = |name: &str| crate::encode::Mp4Out::create(&dir.join(name).to_string_lossy(), &crate::encode::Settings { w, h, fps, bitrate: 4_000_000, audio: false }).expect("an encoder");
-            grid.get_or_insert_with(|| mk("ai-grid.mp4")).frame(&g4, false).unwrap();
-            full.get_or_insert_with(|| mk("ai-keyed.mp4")).frame(&with, false).unwrap();
+            // The keyed film at a bitrate that keeps a busy background video readable (4 Mb/s smeared a city street).
+            let mk = |name: &str, bitrate: u32| crate::encode::Mp4Out::create(&dir.join(name).to_string_lossy(), &crate::encode::Settings { w, h, fps, bitrate, audio: false }).expect("an encoder");
+            grid.get_or_insert_with(|| mk("ai-grid.mp4", 8_000_000)).frame(&g4, false).unwrap();
+            full.get_or_insert_with(|| mk("ai-keyed.mp4", 16_000_000)).frame(&with, false).unwrap();
             if n == times.len() / 2 { image::save_buffer(dir.join("ai-grid-mid.png"), &g4, w, h, image::ExtendedColorType::Rgba8).unwrap(); }
         }
         grid.unwrap().finish().unwrap();
