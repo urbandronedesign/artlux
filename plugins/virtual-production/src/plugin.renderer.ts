@@ -24,6 +24,7 @@ import * as vpCameraSource from './vpCameraSource';
 import { VP_CAMERA } from './vpCameraSource';
 import { addControlRoute } from '@/services/oscController'; // host module — the OSC control router's route seam
 import { handleVpOsc } from './vpOsc';
+import { registerVpTablet } from './vpTablet';
 import type { SurfaceContent } from '@/types';
 
 // The timeline drawer's viewport id (src/renderer/contexts/index.tsx VIEWPORT_TIMELINE). Named as a string, not
@@ -31,6 +32,7 @@ import type { SurfaceContent } from '@/types';
 const VIEWPORT_TIMELINE = 'core.viewport.timeline';
 
 let offOsc: (() => void) | null = null;
+let offTablet: (() => void) | null = null;
 
 export const plugin: RendererPlugin = {
   manifest: { id: 'virtual-production', name: 'Virtual Production', version: '0.0.0' },
@@ -96,9 +98,11 @@ export const plugin: RendererPlugin = {
     vpStore.start(ctx.host, ctx.ipc);
     // UX6: Shoot mode over OSC (/artlux/vp/…, vpOsc.ts) — the same actions as the Shoot panel's controls.
     offOsc = addControlRoute(handleVpOsc);
+    // UX6: …and on the tablet (show-control's tablet-section seam, vpTablet.ts) — the DP drives the take from there.
+    offTablet = registerVpTablet();
   },
 
-  deactivate(): void { offOsc?.(); offOsc = null; vpStore.stop(); },
+  deactivate(): void { offOsc?.(); offOsc = null; offTablet?.(); offTablet = null; vpStore.stop(); },
 
   status: () => ({ state: 'ok', detail: 'tracked cameras · 3D camera + frustum · virtual camera source' }),
 };

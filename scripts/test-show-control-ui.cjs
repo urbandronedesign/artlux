@@ -93,7 +93,7 @@ const authed = (req, url) => {
 };
 const clients = new Set();
 const emit =(e) => { for (const r of clients) { try { r.write('data: ' + JSON.stringify(e) + '\n\n'); } catch { /* */ } } };
-const snapshot = () => ({ scenes: SCENES, banks: BANKS, schedule: app.schedule, projectName: 'Stub',
+const snapshot = () => ({ scenes: SCENES, banks: BANKS, schedule: app.schedule, projectName: 'Stub', ...(app.ext ? { ext: app.ext } : {}),
   fsm: { enabled: true, initialStateId: 'st0', states: [{ id: 'st0', name: 'Idle' }], transitions: [] } });
 let playhead = 0;
 const statusEvent = () => ({ t: 'status', status: {
@@ -414,6 +414,51 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   ok('and the remote shows', await waitFor(async () => /this machine/i.test(await text())), (await text()).slice(0, 200));
   ok('with a fresh token saved', /^T\d+$/.test(await page.evaluate(() => localStorage.getItem('artlux.showctl.token')) || ''));
   ok('and the PIN gone from the address', !(await page.evaluate(() => location.search)).includes('pin='));
+
+  // ── A PLUGIN'S TAB (tabletExt.ts — UX6: the DP drives VP Shoot mode from here) ───────────────────
+  console.log('\n[a plugin’s tab: drawn from data, presses sent as ext commands]');
+  const vpView = (frozen) => [{ id: 'vp', title: 'Virtual production', groups: [
+    { controls: [{ kind: 'status', text: 'Stage A — tracking', level: 'ok' }] },
+    { title: 'World', controls: [{ kind: 'choices', id: 'world', items: [{ value: 'wr', label: 'Red', active: true }, { value: 'wb', label: 'Blue' }] }] },
+    { title: 'Exposure', controls: [
+      { kind: 'slider', id: 'inner', label: 'Inside the lens', value: 0, min: -4, max: 4, step: 0.1, unit: 'stops' },
+      { kind: 'slider', id: 'outer', label: 'Outside the lens', value: 0, min: -4, max: 4, step: 0.1, unit: 'stops', disabled: 'The outside view is not a stage eye' },
+      { kind: 'button', id: 'reset', label: 'Reset exposure' }] },
+    { controls: [{ kind: 'toggle', id: 'freeze', label: 'Freeze', onLabel: 'Frozen', on: frozen },
+      { kind: 'toggle', id: 'hide', label: 'Hide inner', onLabel: 'Inner hidden', on: false, disabled: 'No outside view' }] },
+  ] }];
+  app.ext = vpView(false);
+  emit({ t: 'snapshot', snapshot: snapshot() });
+  await wait(400);
+  ok('the tab appears, after Control', (await page.$eval('nav button:nth-child(2)', (e) => e.getAttribute('data-tab') + '|' + e.textContent)) === 'ext:vp|Virtual production');
+  await click('nav button[data-tab="ext:vp"]');
+  t = await text();
+  ok('its controls are drawn', t.includes('Stage A — tracking') && t.includes('Red') && t.includes('Blue') && t.includes('Inside the lens') && t.includes('Freeze'), t.slice(0, 300));
+  ok('the active choice is marked', (await page.$eval('[data-ctl="world"][data-v="wr"]', (e) => e.classList.contains('active'))));
+  ok('a disabled control says why, in words', t.includes('The outside view is not a stage eye') && t.includes('Hide inner: No outside view'));
+  ok('and cannot be pressed', await page.$eval('[data-ctl="hide"]', (e) => e.disabled) && await page.$eval('[data-ctl="outer"]', (e) => e.disabled));
+  const lastCmd = () => (lastPost('/command') || [0, {}])[1].command;
+  await click('[data-ctl="world"][data-v="wb"]');
+  ok('a choice sends { kind: ext, section, control, value }', JSON.stringify(lastCmd()) === JSON.stringify({ kind: 'ext', section: 'vp', control: 'world', value: 'wb' }), JSON.stringify(lastCmd()));
+  await page.$eval('[data-ctl="inner"]', (e) => { e.value = '-1.5'; e.dispatchEvent(new Event('change', { bubbles: true })); });
+  await wait(250);
+  ok('a slider sends its number on release', JSON.stringify(lastCmd()) === JSON.stringify({ kind: 'ext', section: 'vp', control: 'inner', value: -1.5 }), JSON.stringify(lastCmd()));
+  ok('and its readout follows', (await text()).includes('-1.5 stops'));
+  await click('[data-ctl="freeze"]');
+  ok('a toggle sends the state it asks for', JSON.stringify(lastCmd()) === JSON.stringify({ kind: 'ext', section: 'vp', control: 'freeze', value: true }), JSON.stringify(lastCmd()));
+  await click('[data-ctl="reset"]');
+  ok('a button sends no value', JSON.stringify(lastCmd()) === JSON.stringify({ kind: 'ext', section: 'vp', control: 'reset' }), JSON.stringify(lastCmd()));
+  app.ext = vpView(true);
+  emit({ t: 'snapshot', snapshot: snapshot() });
+  await wait(400);
+  ok('the app’s answer repaints it: the toggle now reads Frozen', (await page.$eval('[data-ctl="freeze"]', (e) => e.textContent)).includes('Frozen'));
+  emit({ t: 'notice', text: 'the camera is not receiving tracking' });
+  ok('a refusal from the app is shown', await waitFor(async () => page.$eval('#notice', (e) => e.classList.contains('show') && /not receiving tracking/.test(e.textContent)).catch(() => false)));
+  await shot('ext-tab');
+  app.ext = null;
+  emit({ t: 'snapshot', snapshot: snapshot() });
+  await wait(400);
+  ok('a section that leaves takes its tab with it (back on Control)', !(await page.$('nav button[data-tab="ext:vp"]')) && (await text()).includes('Opening'));
 
   console.log('\n[a command that cannot be delivered SAYS so]');
   await page.setOfflineMode(true);

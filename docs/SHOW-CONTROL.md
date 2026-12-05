@@ -43,6 +43,12 @@ client is watching" rule — the sampler stays free when nobody is looking.
    (There is no per-column fire row: it was removed at the owner's request, 2026-09-12. The
    `fireColumn` **command** still exists and is still reachable over OSC and from a scheduled entry —
    only the tablet buttons are gone.)
+   **Virtual production tab** (only in a project with a VP Stage): the director of photography drives the
+   take from here — the Stage's state in words, the **world presets**, **exposure** inside and outside the
+   lens, **Freeze** and **Hide inner**. They are the same controls as the operator's Shoot mode
+   ([VIRTUAL-PRODUCTION.md](VIRTUAL-PRODUCTION.md#shoot-mode)) and act at once on both screens. A control
+   that cannot be used says why underneath; a press the app refuses comes back as a red notice with the
+   reason. The operator's **Lock** freezes this tab like every other.
 4. **States tab:** drive the project's **state machine** — enable/disable it, fire manual transitions
    from the current state, or **jump to any state** to test. Works in broadcast mode (the tablet is the
    only UI there).
@@ -177,6 +183,19 @@ tablet browser ──HTTP(PWA)──▶  ┐  plugin.main (main process)
   service, which the app wires to the exact `cueBus`/`timeline` singletons the OSC controller uses — so
   the remote drives the show through the identical path and App stays the single writer of `playing`.
   **No new coupling to the show model, no project-file migration for triggers.**
+
+### Tablet sections — a plugin's own tab (`tabletExt.ts`)
+
+`commandExt.ts` lets a plugin own a command kind; `tabletExt.ts` lets it own a **tab**. A plugin registers
+`{ id, title, view(), subscribe(cb), act(control, value) }` through the renderer barrel
+(`registerTabletSection`). `view()` returns its controls **as data** — `status`, `choices`, `toggle`,
+`slider`, `button` — which travel in the snapshot (`ShowSnapshot.ext`, change-only) and are drawn by the
+page's generic `renderExt` with no knowledge of the plugin. A press comes back as one command kind,
+`{ kind: 'ext', section, control, value }`, through the same locked `/command` route and `dispatch.ts`; a
+refusal is pushed back to the tablets as a `notice` event. **Keep a view stable** — no rates or clocks in
+it — or every tablet repaints on every change. First user: Virtual production's Shoot controls
+(`plugins/virtual-production/src/vpTablet.ts`). Covered by `test-show-control-ui.cjs` (the page, against
+a stub) and `test:vp-shoot-e2e` (the real app, on the wire).
 
 ### The `host.show` seam (SDK)
 

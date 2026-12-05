@@ -11,7 +11,11 @@
 //   3. EXPOSURE: inner −1 stop → the red LED reads 255 → ~188 (sRGB of half the light); outer −2 → ~137; Reset → 255;
 //   4. FREEZE: frozen, the camera pans 90° and the LED stays red; unfrozen, it goes black (it follows again);
 //   5. HIDE INNER says so on the status chip, and is refused with no outside view (not reachable here: there is one);
-//   6. LEAVING (Esc) changes nothing on the wire; the setup comes back.
+//   6. LEAVING (Esc) changes nothing on the wire; the setup comes back;
+//   7. THE DP'S TABLET (show-control's remote, the VP tab — tabletExt / vpTablet): the snapshot carries the tab with the
+//      presets; a world switch POSTed as the tablet does reaches the wall — timed against the same 2-frame gate; a
+//      refused press (freeze while panned off tracking… here: a world that does not exist) comes back as a notice; and
+//      the operator's Lock refuses the tablet (423) and the wall does not move.
 //
 //   node scripts/test-vp-shoot-e2e.cjs
 // Scratch profile; kills only the app it started. Needs `npx electron-vite build` and the engine built.
@@ -31,6 +35,8 @@ const CDP_PORT = process.env.ARTLUX_CDP_PORT || '9395';
 const FREED = +(process.env.VP_SHOOT_FREED_PORT || 40174);
 const ART = +(process.env.VP_SHOOT_ART_PORT || 6499);
 const OSC_PORT = +(process.env.VP_SHOOT_OSC_PORT || 10017);
+const TABLET_PORT = +(process.env.VP_SHOOT_TABLET_PORT || 8799);
+const TOKEN = 'tok-vp-shoot-test';
 const FPS = 60;
 const WORK = fs.mkdtempSync(path.join(os.tmpdir(), 'artlux-vp-shoot-e2e-'));
 const PROFILE = path.join(WORK, 'profile');
@@ -99,7 +105,10 @@ function project() {
   fs.mkdirSync(PROFILE, { recursive: true });
   fs.writeFileSync(path.join(PROFILE, 'artlux-prefs.json'), JSON.stringify({ appSettings: {
     outputEnabled: true, artNetIp: '127.0.0.1', artNetPort: ART, broadcast: false, protocol: 'artnet', gamma: 1, fps: FPS,
-    oscEnabled: true, oscListenPort: OSC_PORT, oscListenAddress: '', oscControlPrefix: '/artlux' } }));
+    oscEnabled: true, oscListenPort: OSC_PORT, oscListenAddress: '', oscControlPrefix: '/artlux',
+    plugins: { 'show-control': { enabled: true, port: TABLET_PORT } } } }));
+  // A tablet already paired (show-control auth.ts's sidecar, in the SCRATCH profile): the test is the DP's tablet.
+  fs.writeFileSync(path.join(PROFILE, 'showctl-devices.json'), JSON.stringify({ pin: '4321', devices: [{ token: TOKEN, name: 'DP tablet', pairedAt: Date.now() }] }));
   // The wire: every ArtDmx frame of universe 0, timestamped.
   const art = dgram.createSocket({ type: 'udp4', reuseAddr: true });
   let inner = null, outer = null, packets = 0;
@@ -226,6 +235,61 @@ function project() {
     await fire('/artlux/vp/shoot', 'i', 1);
     await sleep(600);
     check(await page.evaluate(() => !!document.querySelector('[data-vp-shoot-panel]')), 'OSC /artlux/vp/shoot 1 enters it again');
+
+    console.log('7. the DP\u2019s tablet');
+    // The tablet's own stream, as the page opens it: the snapshot must carry the VP tab.
+    const events = [];
+    const sse = http.get(`http://127.0.0.1:${TABLET_PORT}/events?token=${TOKEN}`, (res) => {
+      let buf = '';
+      res.on('data', (d) => { buf += d; let i; while ((i = buf.indexOf('\n\n')) >= 0) { const line = buf.slice(0, i); buf = buf.slice(i + 2); const m = /^data: (.*)$/m.exec(line); if (m) { try { events.push(JSON.parse(m[1])); } catch { /* */ } } } });
+    });
+    sse.on('error', () => { /* reported by the checks */ });
+    const vpTab = () => { const snaps = events.filter((e) => e.t === 'snapshot'); const s = snaps[snaps.length - 1]; return s && (s.snapshot.ext || []).find((x) => x.id === 'vp'); };
+    for (let i = 0; i < 40 && !vpTab(); i++) await sleep(250);
+    const tab = vpTab();
+    const worldCtl = tab && tab.groups.flatMap((g) => g.controls).find((c) => c.id === 'world');
+    check(!!tab && tab.title === 'Virtual production', 'the tablet\u2019s snapshot carries the Virtual production tab', tab ? JSON.stringify(tab.groups[0].controls[0]) : `${events.length} events`);
+    check(!!worldCtl && worldCtl.items.map((x) => x.label).join(',') === 'Red,Blue', 'with the two world presets', JSON.stringify(worldCtl && worldCtl.items));
+    const post = (command) => new Promise((res) => {
+      const body = JSON.stringify({ command });
+      const t0 = performance.now();
+      const rq = http.request({ host: '127.0.0.1', port: TABLET_PORT, path: '/command', method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${TOKEN}`, 'Content-Length': Buffer.byteLength(body) } },
+        (r) => { r.resume(); r.on('end', () => res({ status: r.statusCode, t0 })); });
+      rq.on('error', () => res({ status: 0, t0 })); rq.end(body);
+    });
+    await until(red, 3000);
+    const ttimes = [];
+    for (let i = 0; i < 4; i++) {
+      await sleep(600);
+      const want = i % 2 ? 'wr' : 'wb';
+      const t0 = performance.now();
+      const p = timeTo(i % 2 ? red : blue, t0, 5000);
+      const r1 = await post({ kind: 'ext', section: 'vp', control: 'world', value: want });
+      const r2 = await p;
+      if (r1.status === 200 && r2) ttimes.push(r2.ms);
+    }
+    ttimes.sort((a, b) => a - b);
+    const tmed = ttimes[Math.floor(ttimes.length / 2)];
+    console.log(`    tablet switches: ${ttimes.map((t) => t.toFixed(0)).join(', ')} ms`);
+    check(ttimes.length === 4 && tmed <= 2 * (1000 / FPS) + 5, `a world switch from the tablet reaches the wall within 2 frames (median of 4)`, `median ${tmed?.toFixed(0)} ms = ${(tmed / (1000 / FPS)).toFixed(1)} frames`);
+    const ext = events.length;
+    await post({ kind: 'ext', section: 'vp', control: 'world', value: 'Nowhere' });
+    for (let i = 0; i < 20 && !events.slice(ext).some((e) => e.t === 'notice'); i++) await sleep(150);
+    const notice = events.slice(ext).find((e) => e.t === 'notice');
+    check(!!notice && /no world "Nowhere"/.test(notice.text), 'a refused press comes back to the tablet as a notice, with the reason', notice ? notice.text : 'no notice');
+    await post({ kind: 'ext', section: 'vp', control: 'freeze', value: true });
+    for (let i = 0; i < 20 && !/FROZEN/.test(JSON.stringify(vpTab() || {})); i++) await sleep(150);
+    check(/FROZEN/.test(JSON.stringify(vpTab() || {})) && /FROZEN · Camera 1/.test(await text()), 'Freeze from the tablet: the tablet\u2019s tab and the operator\u2019s status both say FROZEN');
+    await post({ kind: 'ext', section: 'vp', control: 'freeze', value: false });
+    // The operator's Lock (the Show Control panel) refuses every remote — the tablet included.
+    await page.evaluate(() => window.artlux.pluginSend('showctl:set-lock', true));
+    await sleep(400);
+    const before7 = JSON.stringify(inner);
+    const locked = await post({ kind: 'ext', section: 'vp', control: 'world', value: 'wb' });
+    await sleep(500);
+    check(locked.status === 423 && JSON.stringify(inner) === before7, 'locked: the tablet is refused (423) and the wall does not move', `${locked.status}, ${before7} → ${JSON.stringify(inner)}`);
+    await page.evaluate(() => window.artlux.pluginSend('showctl:set-lock', false));
+    sse.destroy();
   } catch (e) {
     fails++;
     console.log(`  FAIL  ${e && e.stack || e}`);

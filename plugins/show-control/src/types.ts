@@ -3,6 +3,8 @@
 // is JSON over HTTP+SSE (see server.ts); these are the payload shapes.
 
 import type { Recurring } from './recurrence';
+import type { TabletSectionView } from './tabletExt';
+export type { TabletSectionView, TabletControl, TabletLevel } from './tabletExt';
 export type { Recurring, RepeatMode } from './recurrence';
 
 // ─── Commands the tablet / scheduler send into the show engine ────────────────────────────────
@@ -20,7 +22,9 @@ export type ShowCommand =
   // free: ScheduleEntry.action is any ShowCommand and POST /command forwards any kind. A nightly
   // { time: '04:00', action: { kind: 'recalibrate', mode: 'check' } } needs no new plumbing at all.
   | { kind: 'recalibrate'; surfaceId?: string; mode: 'check' | 'full' }
-  | { kind: 'calibRevert'; surfaceId: string };          // roll back the last applied calibration
+  | { kind: 'calibRevert'; surfaceId: string }           // roll back the last applied calibration
+  // A press on a plugin's own tablet tab (tabletExt.ts) — the section owns what `control` / `value` mean.
+  | { kind: 'ext'; section: string; control: string; value?: string | number | boolean };
 
 // ─── Snapshot: the show model the tablet renders its buttons from ─────────────────────────────
 export interface SnapScene { id: string; name: string; accent?: string }
@@ -43,6 +47,8 @@ export interface ShowSnapshot {
   fsm: SnapFsm;
   schedule: ScheduleEntry[];
   projectName: string;
+  /** Plugins' own tablet tabs (tabletExt.ts) — absent when none has anything to show. */
+  ext?: TabletSectionView[];
 }
 
 // ─── Live status pushed at a throttled rate ───────────────────────────────────────────────────
@@ -178,7 +184,9 @@ export type ServerEvent =
   // operator had to retype a folder path on a touch keyboard to get it back.
   | { t: 'projects'; scan: ScanResult }
   | { t: 'devices'; devices: DeviceInfo[] }
-  | { t: 'locked'; locked: boolean };
+  | { t: 'locked'; locked: boolean }
+  // A tablet press the app refused, and why (a plugin section's action — tabletExt). Shown once, then gone.
+  | { t: 'notice'; text: string };
 
 // Default UDP-free control port for the PWA (distinct from OSC 10000 / metrics 9464).
 export const DEFAULT_PORT = 8788;

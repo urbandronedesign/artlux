@@ -9,7 +9,7 @@
 | Machines | **A control machine and a render machine, at some point** (owner, 2026-12-05): §12, phases R1–R4. Building it ON the planned multi-machine sync, not beside it. |
 | The "VP Stage" object (§3): build it, and auto-create the hidden surfaces/bindings | **Build it** (owner, 2026-12-05) — **UX3 built** the same day (below) |
 | A Shoot mode (§5.3): a separate context, or a mode inside the VP context | **A mode inside VP** (owner, 2026-12-05) — **UX6 built** the same day (below) |
-| Who drives the shoot: the ArtLux operator only, or also the DP/gaffer from the tablet remote | _open_ — UX6 exposes every control over **OSC**; the tablet page waits for this answer |
+| Who drives the shoot: the ArtLux operator only, or also the DP/gaffer from the tablet remote | **The DP drives from the tablet too** (owner, 2026-12-05) — built the same day (UX6, below) |
 | First UX phase to build | **UX1 + UX2** (owner, 2026-12-05) — built and pushed (2bc71b18) |
 
 **Status:** plan only, written 2026-12-05, on branch `feat/vp`. It follows VP1, VP3 and the offline parts of VP4, which are
@@ -35,9 +35,14 @@ tree, inspector, status bar and F1 help ([docs/WORKSPACE.md](../docs/WORKSPACE.m
   pose (no engine change); Hide inner promotes the outer source to the screens' only one (`vpHideInner`, at all three
   scene consumers — guarded). Both show on the status chip (FROZEN / INNER HIDDEN) from every workspace.
 - **Every control is an OSC address** (`/artlux/vp/…`, docs/OSC.md), through one action layer shared with the panel.
-  **The tablet page is not built** — §11 Q3 is still open.
+- **The DP's tablet** (owner: the DP drives too): a **Virtual production** tab on the show-control remote — world
+  presets, exposure, Freeze, Hide inner, the Stage's state in words; not Shoot mode itself, nothing from the setup. Built
+  on a new show-control seam, **tablet sections** (`tabletExt.ts`): a plugin describes its tab as data, the page draws it
+  generically, presses come back as `{ kind: 'ext' }` through the locked `/command` route, refusals as a `notice`.
+  Gate met on the wire: a tablet world switch (`POST /command` → Art-Net) in a median **33 ms = 2.0 frames**; the Lock
+  refuses it (423) and the wall does not move.
 - **Not done:** Record take (tracking + timecode recording — needs the engine to record at full rate; a phase of its
-  own), Green inner (VP8), a world dissolve, colour controls, the tablet.
+  own), Green inner (VP8), a world dissolve, colour controls.
 - **Gate:** `test:vp-shoot-e2e`, on the wire (Art-Net = the wall): an OSC world switch reaches the inner LED in a median
   **34 ms = 2.0 frames at 60 fps** (the gate allows 33.3 ms + 5 ms of timing slack — it is AT the gate, not under it).
   The first build took **100 ms = 6 frames**: the document path alone is 2 frames; the engine re-created the world
@@ -439,8 +444,7 @@ way the VP tests already run. The real gate is the stage LAN (R0) and, for R4, t
 ## 11. Questions for the owner
 1. ~~**The Stage object (§3)**~~ — decided: build it (2026-12-05); UX3 built.
 2. ~~**Shoot mode**~~ — decided: a mode inside VP (2026-12-05); UX6 built.
-3. **Who drives the shoot:** only the ArtLux operator, or the DP/gaffer from the tablet too? This decides how much of
-   UX6 goes over the show-control remote.
+3. ~~**Who drives the shoot**~~ — decided: the DP from the tablet too (2026-12-05); built in UX6.
 4. **First phase:** UX1 + UX2 before Monday, so health and the camera's view are there for the hardware session?
 
 ## Sources (2026-12-05)

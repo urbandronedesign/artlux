@@ -12761,7 +12761,7 @@ check(
 
 // ── VP-UX UX6: Shoot mode reaches every output, and locks the setup ───────────────────────────────────
 check(
-  'VP Shoot mode: Hide inner reaches every consumer of the resolved scene, Freeze reaches the engine, and Shoot mode hides the setup',
+  'VP Shoot mode: Hide inner reaches every consumer of the resolved scene, Freeze reaches the engine, Shoot mode hides the setup, and the tablet shares its actions',
   'UX6 (plans/vp-ux.md §5.3): Hide inner is LIVE state applied on the way out (vpProjection.vpHideInner), so it must be ' +
   'applied at EVERY consumer of the resolved scene — the editor\'s 3D view, the engine\'s venue and a projector ' +
   'window\'s scene. One forgotten site and the operator sees the inner hidden in the 3D view while the wall still shows ' +
@@ -12785,6 +12785,13 @@ check(
     if (!/if \(vpStore\.isShoot\(\)\) return <VpShootLock \/>/.test(insp) || insp.indexOf('isShoot') > insp.indexOf('VpStageInspector id')) bad.push('VpCameraInspector renders setup UI in Shoot mode');
     if (!/!vpStore\.isShoot\(\) && <PlacementHandle/.test(read('plugins/virtual-production/src/VpCameraViz.tsx'))) bad.push('the 3D placement handle is not gated on Shoot mode');
     if (!/"test:vp-shoot-e2e"/.test(raw('package.json'))) bad.push('package.json lost test:vp-shoot-e2e');
+    // The DP's tablet (vpTablet.ts): show-control's section registry is module state — reached ONLY through its barrel
+    // (a relative import would make a second, empty registry: the tab would silently never appear) — and the tab's
+    // presses go through the SAME actions as the panel and OSC, never a copy of them.
+    const tab = read('plugins/virtual-production/src/vpTablet.ts');
+    if (!/from '@artlux\/plugin-show-control\/renderer'/.test(tab) || /plugins\/show-control|show-control\/src/.test(tab)) bad.push('vpTablet.ts must import show-control through its renderer barrel only');
+    if (!/from '\.\/vpShootActions'/.test(tab) || /vpStore\.(saveStage|setFrozen|setInnerHidden)\(/.test(tab)) bad.push('vpTablet.ts acts on its own instead of through vpShootActions (the panel and OSC would mean something else)');
+    if (!/registerTabletSection/.test(read('plugins/show-control/src/renderer.ts'))) bad.push('show-control\'s renderer barrel no longer exports registerTabletSection');
     return bad.length ? bad.join('; ') : null;
   },
 );

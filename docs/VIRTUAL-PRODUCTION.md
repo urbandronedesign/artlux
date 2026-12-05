@@ -392,8 +392,12 @@ The panel drives one Stage: the first, or the one you pick at its top when there
   has no outside view (the screens would go black).
 
 Freeze and Hide inner are **not saved**: reopening a project never comes back frozen or hidden, or in Shoot mode.
-Every control is also an **OSC address**, so a remote or a show controller can drive the take — see
-[OSC.md](OSC.md) (External control addresses ▸ Virtual production). A world switch has no dissolve yet, only a cut.
+
+**The DP's tablet.** The same controls (not Shoot mode itself, and nothing from the setup) are on the show-control
+tablet remote, in its **Virtual production** tab — see [SHOW-CONTROL.md](SHOW-CONTROL.md). A press there acts at
+once, on both screens, and reaches the wall as fast as a press in the panel. The operator's **Lock** on the Show
+Control panel freezes the tablet. Every control is also an **OSC address** — see [OSC.md](OSC.md) (External control
+addresses ▸ Virtual production). A world switch has no dissolve yet, only a cut.
 
 ## Measure the tracking delay
 
@@ -513,7 +517,10 @@ machine the Mars sends to (with ArtLux closed, since only one program can listen
   (6 frames). Now the Simple-look world document carries the parked models `hidden: true` (calib3d `Model.hidden`:
   loaded, never drawn; `venueLink.worldModelsAll`), and `VpWorld::rebase` keeps the renderer when only the world
   changed. `npm run test:vp-shoot-e2e` measures it on the wire (OSC datagram → first Art-Net frame with the new world).
-  The Full look's presenter is not measured.
+  The Full look's presenter is not measured. **The tablet** (`vpTablet.ts`) is a section on show-control's
+  tablet-section seam (`tabletExt.ts`, imported through its renderer barrel as calibration imports `commandExt`),
+  calling the same `vpShootActions`; its view states tracking in words, never the rate, so tablets repaint only on
+  a change. `test:vp-shoot-e2e` pairs a tablet in the scratch profile and times `POST /command` → Art-Net.
 - **3D overlays (UX4, [plans/vp-ux.md](../plans/vp-ux.md) §6)** — all in the scene-viz `VpCameraViz.tsx`, editor-side
   (the engine's own 3D window draws none of them). The **frustum border** is not rasterised: in clip space `ndc.x = k`
   is `x − k·w = 0`, a plane in world space, so `vpOverlay.ts` (pure) clips each screen triangle against the frustum at

@@ -5,6 +5,11 @@
 import type { RendererHostServices } from '@artlux/sdk/renderer';
 import type { ShowCommand } from './types';
 import { runExternalCommand } from './commandExt';
+import { runTabletAction } from './tabletExt';
+
+/** Where a refused tablet press is said (plugin.renderer → main → every tablet). */
+let noticeSink: ((text: string) => void) | null = null;
+export function setNoticeSink(fn: ((text: string) => void) | null): void { noticeSink = fn; }
 
 export function dispatch(host: RendererHostServices, c: ShowCommand): void {
   const show = host.show;
@@ -16,6 +21,11 @@ export function dispatch(host: RendererHostServices, c: ShowCommand): void {
     case 'triggerTransition': show.triggerTransition(c.id); break;
     case 'enterState': show.enterState(c.id); break;
     case 'setFsmEnabled': show.setFsmEnabled(c.on); break;
+    case 'ext': {
+      const r = runTabletAction(c.section, c.control, c.value);
+      if (r.ok === false) { console.warn(`[show-control] ${c.section}/${c.control} refused: ${r.why}`); noticeSink?.(r.why); }
+      break;
+    }
     // Not show actions — owned by whichever plugin registered them (see commandExt.ts).
     default:
       if (!runExternalCommand(c)) {
