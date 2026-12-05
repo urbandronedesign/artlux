@@ -106,12 +106,12 @@ export async function recordTake(on: boolean): Promise<ShootResult> {
   if (!run) return OK;   // not recording: Stop is not an error either
   vpStore.setTakeBusy(true);
   try {
-    const r = await ipc.invoke('vp:takeStop') as { ok?: boolean; why?: string; file?: string; csv?: string | null; csvWhy?: string; samples?: number; secs?: number; cams?: Record<string, unknown>; tcIn?: string | null; tcOut?: string | null };
+    const r = await ipc.invoke('vp:takeStop') as { ok?: boolean; why?: string; file?: string; csv?: string | null; otio?: string | null; csvWhy?: string; samples?: number; secs?: number; cams?: Record<string, unknown>; tcIn?: string | null; tcOut?: string | null };
     vpStore.setTakeRun(null);
     if (!r?.ok) return no(r?.why || 'the take did not stop cleanly');
     const doc = vpStore.doc();
     const take = {
-      id: `take-${Date.now().toString(36)}`, name: run.name, file: r.file ?? run.file, csv: r.csv ?? null,
+      id: `take-${Date.now().toString(36)}`, name: run.name, file: r.file ?? run.file, csv: r.csv ?? null, ...(r.otio ? { otio: r.otio } : {}),
       ...(run.stage ? { stage: run.stage } : {}), cams: Object.keys(r.cams ?? {}).length ? Object.keys(r.cams ?? {}) : run.cams,
       started: run.started, secs: Number(r.secs) || 0, samples: Number(r.samples) || 0, tcIn: r.tcIn ?? null, tcOut: r.tcOut ?? null,
     };

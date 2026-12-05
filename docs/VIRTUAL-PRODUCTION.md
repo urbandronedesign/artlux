@@ -413,11 +413,22 @@ take's name, from every workspace.
   smoothed or delayed pose the wall was drawn from, the measured one. Each sample has the camera's position and
   rotation in the scene, the tracker's raw values (as FreeD sent them) and, when a **timecode** input is set up, the LTC
   frame it arrived in. Without timecode the take still records; the Takes tab says "no timecode".
-- **Where it goes:** into the project's `assets/takes/` folder, so it travels with the project — two files per take:
-  `<name>.vptake.jsonl` (the take itself) and `<name>.csv` (one row per sample, for a match-move or 3D package). The CSV
-  says its units on its first lines: metres, Y up, the camera looking down −Z; pan / tilt / roll in degrees with the
-  same signs as the camera's settings; the raw tracker values in their own columns. A project that was never saved
+- **Where it goes:** into the project's `assets/takes/` folder, so it travels with the project — three files per take:
+  `<name>.vptake.jsonl` (the take itself), `<name>.csv` (one row per sample, for a match-move or 3D package) and
+  `<name>.opentrackio.jsonl` (the same samples in the open **OpenTrackIO** standard). A project that was never saved
   records into this computer's own takes folder instead, and the Takes tab says so.
+- **The CSV** says its units on its first lines: metres, **Y up**, the camera looking down −Z; pan / tilt / roll in
+  degrees with the same signs as the camera's settings; the raw tracker values in their own columns.
+- **The OpenTrackIO file** is for a tool that reads SMPTE's OpenTrackIO (version 1.0.1): one sample per line, every
+  camera in one file, told apart by its source number (1, 2, … in the order the cameras first appear). It uses the
+  standard's own axes, not ArtLux's — metres, **Z up**, the camera looking along +Y — and its rotation signs: **a
+  positive pan turns the camera LEFT**, the opposite of the pan in the camera's settings and the CSV, while tilt (+ =
+  up) and roll (+ = clockwise from behind) keep their signs. Each sample carries the timecode with its frame rate (and
+  which half of the frame, when the tracker runs at twice the timecode rate), the arrival time, the take's name as the
+  slate, the raw zoom / focus encoders and the focal length the wall was drawn with. Lines are JSON documents; the
+  standard defines the sample, not a file, so a tool that wants one sample per file can split the lines.
+- **Write the files again:** the button on a take's row titled *Write the CSV and OpenTrackIO files again* makes its CSV and OpenTrackIO files again from the take
+  file — for a take recorded before this version, or a file deleted by hand. The take file itself is never changed.
 - **Names:** `<Stage> T1`, `T2`, … — a file is never overwritten.
 - **The Takes tab** lists the project's takes, newest first: when, how long, timecode in → out, samples, cameras, and
   the file. The folder button shows the files; the bin removes a take from the list and **leaves its files on disk**.
@@ -551,11 +562,15 @@ machine the Mars sends to (with ArtLux closed, since only one program can listen
   ingest and the LTC stamp, formats one line per sample (raw packet, `place()` of the unfiltered tracker pose, the
   sample's tc) and hands it to `vptake.rs`'s writer thread (a BufWriter; a slow disk never stalls a socket). Main picks
   the file (`<project>/assets/takes/`, never overwriting) through the SDK's `vp.take` door (engineHost `vpTake`, answered
-  in order by `vpTake` lines), and at stop writes the CSV with `vpTakeFile.takeCsv` (pure; `npm run test:vp-take`). The
+  in order by `vpTake` lines), and at stop writes the CSV with `vpTakeFile.takeCsv` and the OpenTrackIO file with
+  `vpOpenTrackIO.takeOpenTrackIO` (both pure; `npm run test:vp-take`; `vp:takeExport` remakes both). OpenTrackIO's frame
+  is C·R·Cᵀ with C = (x, −z, y), and pan / tilt / roll are read back in its intrinsic Z-X-Y order — `test:vp-take`
+  proves the signs on the camera's forward / up vectors, and with `OTIO_SCHEMA=<official schema.json>` validates every
+  sample against the published schema (ajv 2020). The
   finished take is a `VpProjectData.takes` entry, its paths relative to the project folder. Proven by `npm run test:ltc`
   (the engine with a real LTC signal: every 50 Hz packet, every sample stamped, the timecode advancing at 25 fps across
   the take) and `test:vp-shoot-e2e` (in the app: OSC start, tablet stop, the files, no gap, the CSV's pan = the sent
-  pan).
+  pan, the OpenTrackIO pan = −the sent pan, Write again).
 - **3D overlays (UX4, [plans/vp-ux.md](../plans/vp-ux.md) §6)** — all in the scene-viz `VpCameraViz.tsx`, editor-side
   (the engine's own 3D window draws none of them). The **frustum border** is not rasterised: in clip space `ndc.x = k`
   is `x − k·w = 0`, a plane in world space, so `vpOverlay.ts` (pure) clips each screen triangle against the frustum at

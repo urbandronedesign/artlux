@@ -25,7 +25,7 @@ export function normalizeVp(v: unknown): VpProjectData {
     ...(Array.isArray(o.stages) && o.stages.length ? { stages: o.stages.map((s, i) => normalizeStage(s ?? {}, i)) } : {}),
     // UX6: the recorded takes, kept only when there are some (a malformed entry is dropped, never the list).
     ...(Array.isArray(o.takes) && o.takes.length ? { takes: o.takes.filter((t) => t && typeof t === 'object' && typeof t.id === 'string' && typeof t.file === 'string').map((t) => ({
-      id: t.id, name: String(t.name ?? t.id), file: t.file, csv: typeof t.csv === 'string' ? t.csv : null, ...(typeof t.stage === 'string' ? { stage: t.stage } : {}),
+      id: t.id, name: String(t.name ?? t.id), file: t.file, csv: typeof t.csv === 'string' ? t.csv : null, ...(typeof t.otio === 'string' ? { otio: t.otio } : {}), ...(typeof t.stage === 'string' ? { stage: t.stage } : {}),
       cams: Array.isArray(t.cams) ? t.cams.filter((c): c is string => typeof c === 'string') : [],
       started: num(t.started, 0), secs: num(t.secs, 0), samples: num(t.samples, 0),
       tcIn: typeof t.tcIn === 'string' ? t.tcIn : null, tcOut: typeof t.tcOut === 'string' ? t.tcOut : null,

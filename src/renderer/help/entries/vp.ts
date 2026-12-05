@@ -187,8 +187,8 @@ export const vpHelp: HelpEntry[] = [
     id: 'vp.take',
     title: 'Record take',
     short: 'Records the tracking of every tracked camera, with timecode, for post. The take is saved in the project and listed in the Takes tab.',
-    body: 'Every sample the tracker sends is kept, at the moment it arrived, with the LTC timecode it arrived in (none without a timecode input): the camera’s position and rotation in the scene, and the tracker’s raw values. Two files go into the project’s assets/takes folder: the take itself (.vptake.jsonl) and a CSV a match-move or 3D package imports. Record from the Shoot panel, the Takes tab, the tablet or OSC (/artlux/vp/record). Removing a take from the list keeps its files.',
+    body: 'Every sample the tracker sends is kept, at the moment it arrived, with the LTC timecode it arrived in (none without a timecode input): the camera’s position and rotation in the scene, and the tracker’s raw values. Three files go into the project’s assets/takes folder: the take itself (.vptake.jsonl), a CSV a match-move or 3D package imports (Y up), and an OpenTrackIO file for tools that read the SMPTE standard (Z up; its positive pan turns left). Record from the Shoot panel, the Takes tab, the tablet or OSC (/artlux/vp/record). Removing a take from the list keeps its files.',
     group: 'Virtual production',
-    keywords: ['vp', 'take', 'record', 'rec', 'timecode', 'csv', 'post', 'match move', 'tracking'],
+    keywords: ['vp', 'take', 'record', 'rec', 'timecode', 'csv', 'opentrackio', 'smpte', 'post', 'match move', 'tracking'],
   },
 ];

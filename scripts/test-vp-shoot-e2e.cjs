@@ -18,7 +18,8 @@
 //      the operator's Lock refuses the tablet (423) and the wall does not move;
 //   8. RECORD TAKE: started over OSC, the camera sweeping a known pan, stopped from the tablet — REC on the status chip
 //      meanwhile; then the take is in the project's list, its .vptake.jsonl and .csv are in <project>/assets/takes/,
-//      every 50 Hz packet is in the file with no gap, and the CSV's pan is the pan the tracker sent (the orientation
+//      every 50 Hz packet is in the file with no gap, the OpenTrackIO file beside them says the same pan in its own sign,
+//      and the CSV's pan is the pan the tracker sent (the orientation
 //      convention end to end). The timecode half is test:ltc's (the engine with a real LTC signal).
 //
 //   node scripts/test-vp-shoot-e2e.cjs
@@ -323,16 +324,37 @@ function project() {
       const hdr = csvRows[0].split(','), iP = hdr.indexOf('pan_deg'), iR = hdr.indexOf('raw_pan');
       const worst = Math.max(...csvRows.slice(1).map((r) => { const c = r.split(','); return Math.abs(Number(c[iP]) - Number(c[iR])); }));
       check(csvRows.length - 1 === smp.length && worst < 1e-3, 'the CSV: one row per sample, and its pan IS the pan the tracker sent (sign and all)', `${csvRows.length - 1} rows, worst |pan − raw pan| ${worst.toExponential(1)}°`);
+      // OpenTrackIO beside it: one sample per take sample, Z up, and its pan is MINUS the sent pan (OpenTrackIO's + pan
+      // turns left; FreeD's / ArtLux's turns right) — the camera turned the same way, said in the standard's signs.
+      const absOtio = tk.otio && path.join(WORK, tk.otio);
+      const otio = absOtio && fs.existsSync(absOtio) ? fs.readFileSync(absOtio, 'utf8').trim().split('\n').map((l) => JSON.parse(l)) : [];
+      const worstO = otio.length ? Math.max(...otio.map((o, i) => Math.abs(o.transforms[0].rotation.pan + smp[i].raw.pan))) : Infinity;
+      check(tk.otio === 'assets/takes/Stage_A_T1.opentrackio.jsonl' && otio.length === smp.length && otio.every((o) => o.protocol.name === 'OpenTrackIO' && o.sourceNumber === 1) && worstO < 1e-3,
+        'the OpenTrackIO file: one sample per take sample, its pan = −(the sent pan) (the standard’s + pan turns left)', `${otio.length} samples, worst ${worstO.toExponential(1)}°`);
       const pans = smp.map((l) => l.raw.pan);
       check(Math.min(...pans) <= 1 && Math.max(...pans) >= 19, 'the sweep is in it, 0 → 20°', `${Math.min(...pans)} … ${Math.max(...pans)}`);
     }
-    check(!/● REC/.test(await text()), 'REC is gone from the status chip');
+    // Polled: the chip repaints on the status tick, which may land just after the take reaches the project's list.
+    let recGone = false; const tRec = Date.now();
+    for (let i = 0; i < 30 && !recGone; i++) { recGone = !/● REC/.test(await text()); if (!recGone) await sleep(100); }
+    check(recGone, 'REC is gone from the status chip', `${Date.now() - tRec} ms`);
     await page.keyboard.press('Escape');   // out of Shoot mode (entered over OSC in 6)
     await sleep(500);
     await page.evaluate(() => { [...document.querySelectorAll('[role="tab"], button')].find((x) => (x.textContent || '').trim() === 'Takes')?.click(); });
     let listed = false;
     for (let i = 0; i < 20 && !listed; i++) { listed = await page.evaluate(() => !!document.querySelector('[data-vp-take="Stage A T1"]')); if (!listed) await sleep(150); }
     check(listed && /2:0\d|0:02/.test(await page.evaluate(() => document.querySelector('[data-vp-take="Stage A T1"]')?.textContent || '')), 'the Takes tab lists it, with its length', await page.evaluate(() => document.querySelector('[data-vp-take="Stage A T1"]')?.textContent || 'not found'));
+    // "Write the CSV and OpenTrackIO files again" (a take recorded before the export, a file deleted by hand): delete
+    // both, press the row's button, both are back — made from the take file alone.
+    if (tk && tk.otio && tk.csv) {
+      const absO = path.join(WORK, tk.otio), absC = path.join(WORK, tk.csv);
+      fs.rmSync(absO, { force: true }); fs.rmSync(absC, { force: true });
+      await page.evaluate(() => document.querySelector('[data-vp-take="Stage A T1"] [title^="Write the CSV and OpenTrackIO"]')?.click());
+      let back = false;
+      for (let i = 0; i < 30 && !back; i++) { back = fs.existsSync(absO) && fs.existsSync(absC); if (!back) await sleep(100); }
+      const n = back ? fs.readFileSync(absO, 'utf8').trim().split('\n').length : 0;
+      check(back && n === tk.samples, 'Write again: the CSV and OpenTrackIO files are made again from the take file', `${n} samples`);
+    }
     pose = { pan: 0, tilt: 0 };
     sse.destroy();
   } catch (e) {

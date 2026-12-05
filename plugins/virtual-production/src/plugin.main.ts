@@ -9,13 +9,38 @@
 //   `plugin:vp:status` — can tracking run here, and if not, why (engine off on this platform, off in Preferences…).
 // It parses no packet and holds no socket: a FreeD decode outside the engine is a verify:invariants failure.
 // UX6: TAKES land here too (plan §3's "takes, file export"): main picks the file (inside the project, so it travels with
-// it), the engine records into it, and at stop main writes the CSV for post beside it (vpTakeFile.ts).
+// it), the engine records into it, and at stop main writes the CSV and the OpenTrackIO file for post beside it
+// (vpTakeFile.ts, vpOpenTrackIO.ts).
 
 import { app, shell } from 'electron';
+import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import type { MainPlugin, MainPluginContext } from '@artlux/sdk/main';
 import { takeCsv, takeFileName } from './vpTakeFile';
+import { takeOpenTrackIO } from './vpOpenTrackIO';
+
+/** Write a take's CSV and OpenTrackIO files beside it (from the take file — they can always be made again). Each that
+ *  fails is reported and the others still written: the `.vptake.jsonl` IS the take. */
+function writeExports(abs: string, projectPath: unknown): { csv: string | null; otio: string | null; tcIn?: string | null; tcOut?: string | null; why: string } {
+  let text: string;
+  try { text = readFileSync(abs, 'utf-8'); } catch (e) { return { csv: null, otio: null, why: `the take file could not be read: ${(e as Error).message}` }; }
+  const base = abs.replace(/\.vptake\.jsonl$/, '');
+  const whys: string[] = [];
+  let csv: string | null = null, otio: string | null = null, tcIn: string | null | undefined, tcOut: string | null | undefined;
+  try {
+    const out = takeCsv(text);
+    writeFileSync(`${base}.csv`, out.csv, 'utf-8');
+    csv = stored(projectPath, `${base}.csv`);
+    tcIn = out.summary.tcIn; tcOut = out.summary.tcOut;
+  } catch (e) { whys.push(`the CSV could not be written: ${(e as Error).message}`); }
+  try {
+    const out = takeOpenTrackIO(text, { uuid: randomUUID });
+    writeFileSync(`${base}.opentrackio.jsonl`, out.text, 'utf-8');
+    otio = stored(projectPath, `${base}.opentrackio.jsonl`);
+  } catch (e) { whys.push(`the OpenTrackIO file could not be written: ${(e as Error).message}`); }
+  return { csv, otio, tcIn, tcOut, why: whys.join('; ') };
+}
 
 /** Where a take goes: `<project folder>/assets/takes/` (it travels with a portable project), else userData/vp-takes. */
 function takeDir(projectPath: unknown): string {
@@ -62,22 +87,27 @@ export const plugin: MainPlugin = {
       takeOpen = { abs, projectPath: r.projectPath };
       return { ok: true, file: stored(r.projectPath, abs) };
     });
-    // Stop: the engine flushes and closes; then the CSV is written beside it (a failure there keeps the take — the JSONL
-    // IS the take; the CSV is a convenience made from it, and can be made again).
+    // Stop: the engine flushes and closes; then the CSV + OpenTrackIO are written beside it (a failure there keeps the take —
+    // the JSONL IS the take; the exports are made from it, and can be made again: vp:takeExport).
     ctx.ipc.handle('vp:takeStop', async () => {
       if (!vp?.take) return { ok: false, why: 'this build cannot record takes' };
       const a = await vp.take({ op: 'stop' });
       const open = takeOpen; takeOpen = null;
       if (!a.ok || !open) return a;
-      let csv: string | null = null, why = '';
-      try {
-        const out = takeCsv(readFileSync(open.abs, 'utf-8'));
-        const cabs = open.abs.replace(/\.vptake\.jsonl$/, '.csv');
-        writeFileSync(cabs, out.csv, 'utf-8');
-        csv = stored(open.projectPath, cabs);
-        Object.assign(a, { tcIn: out.summary.tcIn, tcOut: out.summary.tcOut });
-      } catch (e) { why = `the CSV could not be written: ${(e as Error).message}`; }
-      return { ...a, file: stored(open.projectPath, open.abs), csv, csvWhy: why || undefined };
+      const x = writeExports(open.abs, open.projectPath);
+      if (x.tcIn !== undefined) Object.assign(a, { tcIn: x.tcIn, tcOut: x.tcOut });
+      return { ...a, file: stored(open.projectPath, open.abs), csv: x.csv, otio: x.otio, csvWhy: x.why || undefined };
+    });
+    // Write a take's CSV + OpenTrackIO again from its take file (a take recorded before the OpenTrackIO export, or a
+    // file deleted by hand). Never while that take is still recording.
+    ctx.ipc.handle('vp:takeExport', (req) => {
+      const r = (req ?? {}) as { projectPath?: unknown; file?: unknown };
+      if (typeof r.file !== 'string') return { ok: false, why: 'no take file' };
+      const abs = absOf(r.projectPath, r.file);
+      if (takeOpen?.abs === abs) return { ok: false, why: 'this take is still recording' };
+      if (!existsSync(abs)) return { ok: false, why: `the take file is not there: ${r.file}` };
+      const x = writeExports(abs, r.projectPath);
+      return x.csv || x.otio ? { ok: true, csv: x.csv, otio: x.otio, why: x.why || undefined } : { ok: false, why: x.why };
     });
     ctx.ipc.on('vp:takeReveal', (req) => {
       const r = (req ?? {}) as { projectPath?: unknown; file?: unknown };

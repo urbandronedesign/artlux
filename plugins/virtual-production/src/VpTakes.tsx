@@ -8,7 +8,7 @@
 // project copied without its assets) is marked, not hidden.
 
 import React, { memo, useEffect, useState, useSyncExternalStore } from 'react';
-import { FolderOpen, Trash2 } from 'lucide-react';
+import { FileOutput, FolderOpen, Trash2 } from 'lucide-react';
 import type { PanelProps } from '@artlux/sdk/renderer';
 import type { VpTake } from '../../../shared/protocol';
 import { Button, IconButton } from '@/components/ui';
@@ -45,6 +45,14 @@ export const VpTakesPanel = memo(function VpTakesPanel(_props: PanelProps) {
   const exists = useExists(takes);
   const run = vpStore.takeRunning(), prog = vpStore.takeProgress(), busy = vpStore.isTakeBusy();
   const reveal = (file: string): void => { vpStore.pluginIpc()?.send('vp:takeReveal', { projectPath: vpStore.projectPath(), file }); };
+  // Write the CSV + OpenTrackIO again from the take file — a take recorded before the OpenTrackIO export, or a file removed by hand.
+  const reexport = async (t: VpTake): Promise<void> => {
+    const r = await vpStore.pluginIpc()?.invoke('vp:takeExport', { projectPath: vpStore.projectPath(), file: t.file }) as { ok?: boolean; why?: string; csv?: string | null; otio?: string | null } | undefined;
+    if (!r?.ok) { toast.warn('Not written', r?.why || 'the recorder is not available in this window'); return; }
+    const d = vpStore.doc();
+    vpStore.setDoc({ ...d, takes: (d.takes ?? []).map((x) => (x.id === t.id ? { ...x, csv: r.csv ?? x.csv ?? null, ...(r.otio ? { otio: r.otio } : {}) } : x)) });
+    if (r.why) toast.warn('Partly written', r.why); else toast.success(`${t.name}: CSV and OpenTrackIO written`);
+  };
   const remove = async (t: VpTake): Promise<void> => {
     const yes = await confirm({ title: `Remove ${t.name} from the list?`, message: 'Its files stay on disk, in the project’s takes folder.', confirmLabel: 'Remove from list' });
     if (yes !== true) return;
@@ -65,7 +73,7 @@ export const VpTakesPanel = memo(function VpTakesPanel(_props: PanelProps) {
       )}
       {takes.length === 0 && !run && (
         <div className="text-mini text-fg-2">No take yet. Record one here, in Shoot mode, from the tablet or over OSC: every tracking sample of every
-          tracked camera, with timecode, goes to a file in the project — and a CSV beside it for post.</div>
+          tracked camera, with timecode, goes to a file in the project — with a CSV and an OpenTrackIO file beside it for post.</div>
       )}
       {takes.map((t) => (
         <div key={t.id} className="rounded border border-line-1 bg-surface-2 px-2 py-1.5 text-mini" data-vp-take={t.name}>
@@ -73,13 +81,14 @@ export const VpTakesPanel = memo(function VpTakesPanel(_props: PanelProps) {
             <span className="font-medium text-fg-1 truncate flex-1">{t.name}</span>
             <span className="font-mono text-fg-2">{fmtLen(t.secs)}</span>
             <IconButton title="Show the take’s files in the folder" onClick={() => reveal(t.csv || t.file)}><FolderOpen size={12} /></IconButton>
+            <IconButton title="Write the CSV and OpenTrackIO files again from the take" disabled={run?.file === t.file} onClick={() => { void reexport(t); }}><FileOutput size={12} /></IconButton>
             <IconButton title="Remove from the list (the files stay)" onClick={() => { void remove(t); }}><Trash2 size={12} /></IconButton>
           </div>
           <div className="text-micro text-fg-2">
             {fmtWhen(t.started)} · {t.tcIn ? <span className="font-mono">{t.tcIn} → {t.tcOut}</span> : 'no timecode'} · {t.samples} samples · {t.cams.length} camera{t.cams.length === 1 ? '' : 's'}
           </div>
           <div className="text-micro text-fg-3 truncate" title={t.file}>
-            {exists[t.id] === false ? <span className="text-warn">! file not found: {t.file}</span> : <>{t.file}{t.csv ? ' + .csv' : ''}</>}
+            {exists[t.id] === false ? <span className="text-warn">! file not found: {t.file}</span> : <>{t.file}{t.csv ? ' + .csv' : ''}{t.otio ? ' + OpenTrackIO' : ''}</>}
           </div>
         </div>
       ))}

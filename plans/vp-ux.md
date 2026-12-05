@@ -47,8 +47,10 @@ tree, inspector, status bar and F1 help ([docs/WORKSPACE.md](../docs/WORKSPACE.m
   a new **Takes** dock tab (VP `layoutRev` 3); Record in the Shoot panel, the Takes tab, the tablet, OSC
   `/artlux/vp/record`; ● REC / TAKE LOST on the status chip. Proven: `test:ltc` (every 50 Hz packet, every sample
   stamped, tc advancing at 25 fps), `test:vp-shoot-e2e` §8 (OSC start, tablet stop, files in the project, no gap, the
-  CSV's pan = the sent pan), `test:vp-take` (the CSV). **Not done:** OpenTrackIO / FBX export (the CSV is the hand-off for
-  now), replaying a take into the camera, a slate / notes per take.
+  CSV's pan = the sent pan), `test:vp-take` (the CSV). **OpenTrackIO export** (built after, same day): `vpOpenTrackIO.ts`
+  writes `<name>.opentrackio.jsonl` beside the CSV (v1.0.1, Z up, the spec's signs — + pan = left; static every 2 s;
+  timecode + sub-frame), a "Write again" button per take (`vp:takeExport`); every sample valid against the official
+  schema. **Not done:** FBX export, replaying a take into the camera, a slate / notes per take.
 - **Not done:** Green inner (VP8), a world dissolve, colour controls.
 - **Gate:** `test:vp-shoot-e2e`, on the wire (Art-Net = the wall): an OSC world switch reaches the inner LED in a median
   **34 ms = 2.0 frames at 60 fps** (the gate allows 33.3 ms + 5 ms of timing slack — it is AT the gate, not under it).

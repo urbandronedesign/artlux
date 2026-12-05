@@ -1669,6 +1669,8 @@ export interface VpTake {
   name: string;
   file: string;
   csv?: string | null;
+  /** The OpenTrackIO file (SMPTE RIS-OSVP JSON Lines, Z up) written beside it; absent on a take recorded before it. */
+  otio?: string | null;
   /** The Stage it was recorded for (its name at the time), and the cameras it holds. */
   stage?: string;
   cams: string[];
