@@ -1,175 +1,260 @@
-# VP kickoff — Monday morning on the RTX A6000 machine (for the owner and for Claude)
+# VP on the RTX A6000 — Monday 2026-12-07 (for the owner and for Claude)
 
-**What this is.** The hand-over from the planning session of 2026-12-04 to the first working session on virtual
-production. It is written for **both of us**:
-- the owner, who brings the hardware and makes the calls;
-- Claude, which starts the next session with no memory of this one except this page, the plan and the memory index.
+**What this is.** The plan for the first session with the real hardware. It was written on 2026-12-04 and **rewritten
+2026-12-05**, after VP1, VP3, VP4 (offline), the whole VP-UX plan (UX1–UX4, UX6) and the keyer plan. Most of what
+Monday was going to *start* is now built and only tested against synthetic tracking. So Monday becomes three things:
+1. **measure** the hardware (VP0, unchanged);
+2. **prove** what is built, on the real camera;
+3. **record** the test footage the green-screen keyer is built from (K0).
 
-The plan itself, with the *why* behind every part, is [virtual-production.md](virtual-production.md). This page is the
-*what happens on Monday*: one checklist per person, in order.
+It is written for **both of us**: the owner brings the hardware and makes the calls. Claude starts the session with no
+memory of this one except this page, the plans and the memory index.
 
-## 1. Where we are
+**Read first (Claude):**
+- this page;
+- [virtual-production.md](virtual-production.md) (the why);
+- [vp-ux.md](vp-ux.md) (what was built and how it behaves);
+- [vp-keyer.md](vp-keyer.md) (K0);
+- the operator guide [docs/VIRTUAL-PRODUCTION.md](../docs/VIRTUAL-PRODUCTION.md);
+- the memory index.
+
+## 1. Where we are (2026-12-05)
 
 | | |
 |---|---|
-| Plan | [plans/virtual-production.md](virtual-production.md), with the owner's decisions recorded (commit 06dd3dee) |
-| Branch | **`feat/vp`**, created 2026-12-04 from `feat/e0-engine` (VP needs the native engine) |
-| Built so far | **VP0 tools only:** `scripts/lib/freed.cjs` (FreeD codec), `scripts/vp-freed-logger.cjs` (listen + record + summarise), `scripts/vp-freed-send.cjs` (synthetic camera / replay). Round-trip tested on the dev PC. Nothing in the app yet. |
-| First phase | **VP0: hardware survey** (§4 below), then **VP1: tracking input** |
-| First target | **Projection VP** (owner, 2026-12-04) |
-| Hardware | VIVE Mars + **1 Rover**, **RTX A6000** machine, **DeckLink** SDI card, **genlock generator**. No FIZTrack, no LED wall, no NVIDIA Sync card. |
-| AI | ComfyUI farm behind **ComfyQ**, dispatched by ArtLux (plan §9.0). Not before VP6. |
+| Branch | **`feat/vp`** (off `feat/e0-engine`). Head at the time of writing: `4d85dbcf`. The owner merges; Claude never runs `git merge`. |
+| Autonomy | **Decided (owner, 2026-12-05):** Claude commits **and pushes** each verified step on `feat/vp` without asking. Identity `urbandronedesign <urbandrone@gmail.com>` + the Claude co-author line. |
+| First target | **Projection VP** (owner, 2026-12-04). A green-screen composite is now planned too ([vp-keyer.md](vp-keyer.md)). |
+| Hardware | VIVE Mars + **1 Rover**, **RTX A6000** PC, **DeckLink** SDI card, **genlock generator**. No FIZTrack, no LED wall, no NVIDIA Sync card. |
 
-### Branch rules (proposed, for the owner to confirm on Monday)
-- `feat/vp` is a **feature branch off the dev line**. It merges **into `feat/e0-engine`**, never directly into `main`.
-  It reaches stable the way the engine does ([docs/BRANCHES.md](../docs/BRANCHES.md)).
-- Keep it current with `git merge feat/e0-engine` when the engine moves. The owner runs merges: the deny rules block
-  `git merge` for Claude. Claude prepares them and reports conflicts.
-- **To confirm:** may Claude commit and push each *verified* VP step on `feat/vp` without asking, as on the engine plan?
-  Until the owner says yes, Claude commits and asks before pushing.
-- Same identity as everywhere: `urbandronedesign <urbandrone@gmail.com>` + the Claude co-author line.
+**Built and tested, but only with synthetic FreeD** (`scripts/vp-freed-send.cjs`) and synthetic LTC. **Not one of these
+has seen a real Mars:**
+
+| What | Phase | Operator guide section |
+|---|---|---|
+| The engine reads FreeD itself: axis table, delay, predict, one-euro filter, still-camera hold, nodal + stage | VP1 | Connect a VIVE Mars · The camera's settings |
+| The tracked camera + frustum in the 3D view, live numbers, VP chip, tracking-lost toasts, **VP Health** graphs | VP1, UX1 | Is it working? |
+| Projection from the tracked camera onto a 3D screen (inner frustum), outer frustum, feather, overscan, fixed stage eye | VP3 | Project the world… · Outside the camera's view |
+| The virtual world rendered from the tracked camera (Simple look, and **Full**: PBR, RT lights, HDRI, splats) | VP3-2/4 | Show the virtual world… |
+| **Camera View** (frame lines, safe areas, overscan, TC) | UX2 | Camera View |
+| **Stages** (camera + screens + world, compiled), 3D overlays, Set stage origin from tracker | UX3, UX4 | Set up a shot: the Stage · In the 3D view |
+| **LTC in** (sound-card input), every sample stamped | VP4 | Timecode (LTC) |
+| **Measure delay** from the camera's own picture | VP4 | Measure the tracking delay |
+| **Shoot mode**: world presets, exposure, Freeze, Hide inner, OSC `/artlux/vp/*` | UX6 | Shoot mode |
+| **The DP's tablet tab** (show-control remote) | UX6 | Shoot mode (and SHOW-CONTROL.md) |
+| **Record take** + CSV + **OpenTrackIO** export | UX6 | Record a take |
+
+**Not built:**
+- the **lens** (VP2): a fixed FOV only, so use a prime or a taped zoom;
+- **SDI in/out** (VP5): the DeckLink cannot feed the engine yet, see §5.1;
+- framelock (no Sync card);
+- the **setup assistant** (UX5, which waits for Monday's facts);
+- the **keyer** (K1+).
 
 ## 2. The machine: what an RTX A6000 means for VP
 
 - **Ampere (GA102), 48 GB ECC, 4× DisplayPort 1.4a, professional driver.** It has 2nd-generation RT cores, so the
   engine's ray-traced paths (R4 bounce, RIS shadows, T glass, splat shadows) run on it.
-- **It is roughly a 3090-class card**, slower than the RTX 5090 test box, so it is the **conservative reference** for VP
-  budgets. If the inner frustum fits 8 ms here, it fits anywhere we care about. Record every timing with the GPU name.
-- **It can do frame lock:** swap groups/barriers, Mosaic, and **Quadro Sync II** support. We **have no Sync card**, so
-  on Monday we can test swap groups across the A6000's own outputs but **not** studio genlock of scanout (plan §5.1).
-  Borrowing a Quadro Sync II (it fits Ampere pro cards) is what unlocks that.
-- **ECC is on by default** on the A6000. That costs a little memory bandwidth. Leave it on and note it, because it is
-  what the studio machine will run.
-- **DLSS:** the card supports it, but VP is measured **without DLSS** because stable ships without it
-  ([engine-release-to-main decision](../docs/BRANCHES.md#before-the-engine-reaches-main--stable-without-dlss-and-the-stable-rehearsal)).
-  `scripts/build-engine.cjs` builds without DLSS automatically when `NGX_SDK_DIR` is not set, which is what we want on
-  this machine anyway.
-- **NVAPI trap:** this machine has *real* NVAPI warp/framelock. Any test that touches hardware warp sets
-  `ARTLUX_NVWARP_PRETEND`, or a display gets warped invisibly. That happened before on the GeForce box.
+- **Roughly a 3090-class card**, slower than the RTX 5090 test box. It is the **conservative reference** for VP budgets:
+  record every timing with the GPU name.
+- **Frame lock:** the card supports swap groups and Quadro Sync II, but **we have no Sync card**. So studio genlock of
+  scanout cannot be tested (plan §5.1).
+- **ECC** is on by default. Leave it on and note it.
+- **DLSS:** VP is measured **without DLSS**, which is what stable ships. `scripts/build-engine.cjs` leaves it out when
+  `NGX_SDK_DIR` is not set.
+- **NDI in the engine** needs `NDI_SDK_DIR` at build time (the NDI 6 SDK). Without it the engine leaves NDI to the app.
+  Install the NDI SDK if NDI is the fallback camera feed (§5.1).
+- **NVAPI trap:** this machine has *real* NVAPI warp. Any test that touches hardware warp sets `ARTLUX_NVWARP_PRETEND`.
 
-## 3. Before Monday / first hour: setting up the A6000 machine (owner, Claude helps)
+## 3. Setting up the A6000 (first hour; owner, Claude helps)
 
 Follow [docs/DEVELOPMENT.md](../docs/DEVELOPMENT.md) for the toolchain, with these specifics:
-1. **NVIDIA driver:** the current *RTX Enterprise / Production Branch* driver. Write the version down in the session
-   record.
-2. **Toolchain:** Node (the version in `.nvmrc`/DEVELOPMENT.md), Rust stable via rustup, MSVC Build Tools, Git.
-   `cargo` is not on PATH in Git Bash, so prepend `~/.cargo/bin` (the same trap as on the dev PC).
+1. **Driver:** the current *RTX Enterprise / Production Branch* driver. Note the version in the session record.
+2. **Toolchain:** Node, Rust stable via rustup, MSVC Build Tools, Git. `cargo` is not on PATH in Git Bash: prepend
+   `~/.cargo/bin`.
 3. **Code:**
-   - `git clone https://github.com/urbandronedesign/artlux` (or a worktree);
-   - `git switch feat/vp`;
-   - `npm install`;
-   - `npm run build:native`;
-   - `npm run fetch:dxc`;
-   - `node scripts/build-engine.cjs` (no NGX → no DLSS, as intended);
-   - `npm run verify`.
-4. **First run:** `npm run dev`, open a project with the 3D view and check that the engine starts (the Preferences
-   switch shows "Running now"). Note the 3D view's frame time on this card.
-5. **DeckLink:** install Blackmagic **Desktop Video** and update the card's firmware with its updater. Then check that
-   Blackmagic **Media Express** shows the camera's SDI signal and that the card says it is **locked to reference**. The
-   **DeckLink SDK** download is only needed at VP5; get it now if convenient and note the version.
+   ```bash
+   git clone https://github.com/urbandronedesign/artlux && cd artlux && git switch feat/vp
+   npm install && npm run build:native && npm run fetch:dxc
+   NDI_SDK_DIR="<NDI 6 SDK>" node scripts/build-engine.cjs     # no NGX → no DLSS, as intended
+   npm run verify
+   npx electron-vite build
+   ```
+4. **Smoke test before any hardware:**
+   - run `npm run test:freed`, `npm run test:vp-take`, `npm run test:vp-stage` and `node scripts/test-vp-shoot-e2e.cjs`.
+     They use a scratch profile and kill only their own processes. Their timings on this card go into the record
+     (tablet world switch, take rate);
+   - run `npm run dev`, then **File ▸ New VP Project** and add a camera;
+   - start `node scripts/vp-freed-send.cjs`: the camera goes green and walks its circle.
+5. **DeckLink:**
+   - install Blackmagic **Desktop Video** and update the card's firmware;
+   - **Media Express** must show the camera's SDI and say **locked to reference**;
+   - get the **DeckLink SDK** now (needed for K1 / VP5) and note its version.
 6. **Network:**
-   - A dedicated NIC (or a VLAN) for tracking.
-   - **Static IPs:** for example Mars `10.0.0.10`, render PC `10.0.0.20`.
-   - Windows Firewall: allow **UDP in on 40000** (the FreeD port we choose) for Node and, later, for `artlux-engine.exe`.
-7. **Scratch profile for any test run** (`--user-data-dir` to a temp folder). Never test in the owner's profile, and
+   - a dedicated NIC (or VLAN) for tracking, with static IPs, e.g. Mars `10.0.0.10`, render PC `10.0.0.20`;
+   - in the firewall, allow **UDP in on 40000** for `artlux-engine.exe` (and for Node, for the logger).
+7. **Scratch profile for every test run** (`--user-data-dir` to a temp folder). Never test in the owner's profile, and
    kill only the processes the test started.
 
-## 4. VP0: the hardware survey (Monday morning, both of us)
+## 4. VP0: the hardware survey (Monday morning)
 
-**Goal:** replace every "verify (VP0)" in plan §2 with a measured fact, and leave with **recordings** that let VP1 be
-built without the hardware in the room.
+**Goal:** replace every "verify (VP0)" in plan §2 with a measured fact, and leave with **recordings** that replay.
 
 ### 4.1 Physical setup (owner)
-- **Base stations 2.0:** at least 2, high up and covering the camera's working area, as the Mars guide says. Run the
-  Mars room setup / origin in its web console.
-- **Rover on the camera rig**, rigid to the camera body. Measure and note the tracker→sensor offset by tape as a
-  sanity value for the nodal calibration.
-- **Sync:** the **genlock generator** feeds the **Mars REF (BNC)**, the **camera's genlock in**, and the **DeckLink's
-  reference in**. If the generator has **LTC**, it goes to the **Mars TC 3.5 mm** input. Choose the project rate now
-  (e.g. 25p or 50p, as for Europe) and use it everywhere.
+- **Base stations 2.0** (at least 2, high up, covering the working area). Run the Mars room setup / origin in its web
+  console.
+- **Rover rigid on the camera body.** Measure the tracker→sensor offset by tape, as a sanity value for the nodal offset.
+- **Sync:** the genlock generator feeds the **Mars REF (BNC)**, the **camera's genlock in** and the **DeckLink's
+  reference in**.
+  - **LTC:** to the **Mars TC 3.5 mm** input, *and* to the A6000's **sound-card line input**, because ArtLux reads LTC
+    from a sound card (§5).
+  - **Choose the project rate now** (25p or 50p) and use it everywhere.
 - **Camera SDI out → DeckLink in.**
-- **A projector + a screen** (projection first). Calibrate it with ArtLux's calibration plugin the usual way, on the
-  UV grid (the owner's habit). VP3 will need that screen in the 3D scene.
-- In the Mars console, set **FreeD output** for the Rover with destination **render PC IP : 40000**. Note every option
-  the console offers next to it: axis convention, units, rate, Live Link, and any timecode or lens option. Those options
-  *are* survey data, so take screenshots.
+- **A projector + a screen** (projection first). Calibrate it with ArtLux's calibration plugin, on the UV grid. The
+  screen must be in the 3D scene.
+- **In the Mars console:** FreeD output for the Rover → **render PC IP : 40000**. Screenshot every option offered next
+  to it (axis convention, units, rate, smoothing / filter, Live Link, timecode, lens): those *are* survey data.
 
 ### 4.2 Measurements (Claude runs the tools, the owner moves the camera)
-Run each one with a recording, so the files go into the session record folder. The working folder is
-`E:\zaki\vp-recordings\` (outside the repo, because recordings can be large and they contain stage geometry).
+Working folder: `E:\zaki\vp-recordings\` (outside the repo). **The logger needs the port to itself: close ArtLux (or set
+its camera to another port) while it records.**
 
 | # | What | How | Answers plan §… |
 |---|---|---|---|
-| 1 | **Static noise** | camera still on its stand, 60 s: `node scripts/vp-freed-logger.cjs --port 40000 --record 01-static.freed.jsonl --seconds 60` | jitter of a still tracker (min..max of each field) |
-| 2 | **Rate, genlocked vs free** | 30 s with the reference connected, then 30 s with it unplugged (02a/02b) | §2.2: is the stream locked to the reference? (look at gap p1..p99) |
-| 3 | **Axes and units** | move **+X 1 m** by tape, then +Y, then +Z, then pan right 90°, tilt up 30°, roll right (one recording each, 03a–03f) | §2.1: the axis table row for `axes: 'mars'`, and scale (1 m ≈ 1000 mm?) |
-| 4 | **Zoom/focus without encoders** | turn the lens by hand (04) | whether zoom/focus are constant (expected with no FIZTrack) or come from somewhere |
-| 5 | **Mars lens calibration effect** | run Mars's Camera Calibration Tool with the chessboard, then repeat #1 and #3a (05) | whether calibration changes FreeD (nodal applied on the wire? calibrated values?) |
-| 6 | **User bytes** | watch `user` across all of the above | §2.1: does Mars use bytes 26–27 at all? |
-| 7 | **Timecode over the network** | look in the console for TC on any network output; check Live Link options | §2.2: whether we need our own LTC reader (plan §5.3) |
-| 8 | **Export Mars's calibration** | whatever file the Calibration Tool saves (lens + nodal) | §4.2: the import format for VP2 |
-| 9 | **Rough latency feel** | whip-pan with the camera on the DeckLink monitor + the logger's live line | sanity only; the real measurement is VP4 |
-| 10 | **Long run** | 10 min while doing other work (10) | dropped packets, drift, checksum errors, IP changes |
+| 1 | **Static noise** | still on its stand, 60 s: `node scripts/vp-freed-logger.cjs --port 40000 --record 01-static.freed.jsonl --seconds 60` | jitter of a still tracker |
+| 2 | **Rate, genlocked vs free** | 30 s with the reference, 30 s unplugged (02a/02b) | §2.2: locked to the reference? (gap p1..p99) |
+| 3 | **Axes and units** | +X 1 m by tape, then +Y, +Z, pan right 90°, tilt up 30°, roll right (03a–03f) | §2.1: the `axes: 'mars'` row, the scale |
+| 4 | **Zoom/focus without encoders** | turn the lens by hand (04) | constant, or from somewhere? |
+| 5 | **Mars lens calibration** | Mars's Camera Calibration Tool with the chessboard, then repeat #1 and #3a (05) | does calibration change FreeD? |
+| 6 | **User bytes** | watch `user` across all of the above | §2.1 |
+| 7 | **Timecode over the network** | console options; Live Link | §2.2 |
+| 8 | **Export Mars's calibration** | the file the Calibration Tool saves | VP2's import format |
+| 9 | **Mars smoothing** (plan §2.4) | if the console has a smoothing/filter option: #1 + a whip-pan with it off and on (09a/09b) | whether ArtLux's one-euro is still needed |
+| 10 | **Long run** | 10 min while doing other work | drops, drift, checksum errors |
 
-Before leaving the room, run `node scripts/vp-freed-send.cjs --replay 03a.freed.jsonl --to 127.0.0.1:40001` against a
-second logger, to prove the recordings replay.
+Before leaving, prove the replay: `node scripts/vp-freed-send.cjs --replay 03a.freed.jsonl --to 127.0.0.1:40001` into a
+second logger.
 
-### 4.3 What VP0 must produce (Claude)
-- **Plan §2 rewritten from facts:** the FreeD table with Mars's real behaviour, the axis convention, the rate and the
-  lens/TC answers.
-- **A session record** `plans/2026-12-07-vp0-session-record.md` in the style of the earlier session records: the
-  machine (GPU, driver), the setup, every measurement with numbers, surprises and the decisions taken.
-- **The recordings** listed in the record with their meaning, plus a small subset (static, axis moves, a 60 s
-  move) **committed as test fixtures** under `scripts/fixtures/freed/`, once the owner agrees they contain nothing
-  private. They only hold tracker numbers, but check.
-- Memory updated: the VP memory entry plus a "VP test machine" entry for the A6000 recipes, as was done for the RTX box.
+## 5. Prove what is built, on the real camera (Monday, after VP0)
 
-## 5. VP1 right after (Claude builds, the owner judges): tracking input
+Each step is one section of the operator guide ([docs/VIRTUAL-PRODUCTION.md](../docs/VIRTUAL-PRODUCTION.md)). Follow the
+guide **as written**, as an operator would, and note every place it is wrong or unclear: that is the UX5 input. For each
+step, **pass** means the "Done when" line holds. On a failure, read the machine log first, before any theory.
 
-The detail is in plan §3 and §10. The order of work is:
-1. **Engine `trackin.rs`:**
-   - binds the UDP port(s) from the document;
-   - parses FreeD (port `scripts/lib/freed.cjs` exactly; a Rust unit test decodes the committed fixtures and compares
-     with the JS decode);
-   - stamps each packet with QPC, keeps a 2 s ring buffer per camera, and applies the axis table → ArtLux Y-up, delay,
-     one-euro filter and prediction.
-   - Later: an OpenTrackIO reader into the same struct.
-2. **Types:** `TrackedCamera` (plan §3.1) in `shared/protocol.ts`, optional and additive, with no migration.
-3. **The `plugins/virtual-production` plugin** (`/main` + `/renderer` barrels, `sideEffects: false`). It contains:
-   - a **Virtual Production** context;
-   - a camera list with live numbers (throttled 30 Hz from the engine);
-   - the **tracked camera + frustum drawn in the 3D view** (editor *and* engine view).
-4. **Tests:**
-   - `scripts/test-freed.cjs`: synthetic and replayed FreeD → the engine camera pose within 0.1 mm / 0.01°;
-   - the axis-table test;
-   - a new `verify:invariants` check that no FreeD parsing happens outside the engine on the show path.
-5. **Docs:** `docs/VIRTUAL-PRODUCTION.md` (setup + "connect a Mars" first), in the manifest. The doc rule applies from
-   VP1 on.
+| # | Step | Done when |
+|---|---|---|
+| 1 | **Connect the Mars** (guide: Connect a VIVE Mars). Add camera, port 40000, Axes = VIVE Mars. | The dot is green at the Mars's rate; walking forward / up / sideways and panning left moves the 3D camera the **same way**. If not: fix the `mars` row of the axis table from VP0 #3 (engine `trackin.rs` + the test fixture) and push. |
+| 2 | **Stage origin** (Set stage origin from tracker now; offset/scale). | The 3D camera stands where the real one stands in the venue model, within ~2 cm (tape). |
+| 3 | **Filter tuning** (plan §2.4 check 2). On the VP0 still and whip-pan recordings, replayed: one-euro min cutoff / beta. | Steady on the tripod, no visible lag on a whip-pan (owner's eye). Defaults updated if they change. |
+| 4 | **VP Health** with the real stream. | Verdict "Tracking steady"; the jitter number recorded with and without genlock. |
+| 5 | **LTC** (guide: Timecode). The generator's LTC into the sound card, the input picked in the VP browser. | **✓ locked** at the project rate; the chip says TC locked; the value matches the generator's display. |
+| 6 | **A Stage** (guide: Set up a shot): the tracked camera + the calibrated projector screen + a world model. | Status **● Ready**; the 3D view shows the frustum border on the screen. |
+| 7 | **Inner frustum on the real screen** (guide: Project the world…). Camera on a tripod at a measured spot, prime lens, FOV set by the lens's focal length and sensor. | Through the camera, the projected world lines up with a physical edge, and holds when panning (nodal lock-off: < 1 px slide target, plan VP3 gate). Nodal offset tuned and recorded. |
+| 8 | **Measure delay** (guide: Measure the tracking delay): needs the camera picture in ArtLux, see §5.1. | A measured value with confidence "good", and it removes the swim on a pan (owner's eye). Compare with the eye-tuned value. |
+| 9 | **Camera View** with the real stream: frame lines, overscan, TC. | The frame lines match the camera's own monitor framing. |
+| 10 | **Shoot mode + the tablet.** Two world presets; on a real tablet on the same network, pair it (PIN in the Show Control panel) and drive the world, exposure, Freeze and Hide inner. | The world switches from the tablet with no visible delay; Lock on the Show Control panel freezes the tablet. |
+| 11 | **Record a take** with LTC locked, a 30 s camera move, from the tablet. | The take is in the Takes tab with TC in → out matching the generator; the CSV and `.opentrackio.jsonl` are in `assets/takes/`. If time allows, open the OpenTrackIO file in a tool that reads it (Unreal's OpenTrackIO plugin, or a JSON check of a few samples against the camera's real moves). |
+| 12 | **The Full look** on this card: Camera View / projection with the Full look and a real world. | Frame time recorded at 1080p (budget: inner ≤ 8 ms, plan VP3). |
 
-**Done when:** the owner moves the real camera and the camera in ArtLux's 3D view moves the same way, with the same
-axes, at the same scale, with no visible lag in the editor. And the same works from a replayed recording with no Mars
-connected.
+### 5.1 The camera's picture in ArtLux: find out which door works
 
-## 6. Who brings what on Monday
+Steps 8 and 9 (and later the keyer) need the camera's picture as a surface. The DeckLink has no engine reader yet
+(K1 / VP5). Try these in order, and record which one worked and its latency, read off a timecode burn-in or a
+stopwatch filmed through the chain:
+1. **A Camera surface** (the app's camera content). Desktop Video exposes the DeckLink as a capture device; check
+   whether it appears in ArtLux's camera list. If it does, the engine shares it (camshared). Check the delay
+   measurement still runs.
+2. **NDI:** Blackmagic's free *Desktop Video* tools or OBS (DeckLink input → NDI output) → an NDI surface. This adds
+   latency, so it is fine for measuring delay but not for the final composite.
+3. **Spout:** OBS (DeckLink input) → Spout (needs OBS's Spout plugin) → a Spout surface.
+4. If none works, measure the delay by eye (the Delay slider) and leave the measured value for K1.
+
+## 6. K0: test footage for the green-screen keyer (Monday afternoon)
+
+Why this matters: [vp-keyer.md](vp-keyer.md) §5. **Every keyer phase is judged on this footage**, and the screen's real,
+uneven light is exactly what we need to capture. No code is involved.
+
+**Record in Media Express from the DeckLink**, 10-bit (ProRes 422 HQ or DNxHR HQX), at the project rate. At the same
+time, **record a take in ArtLux** (step 11) so each clip has its tracking and LTC. Name each clip and take by its number
+below. Folder: `E:\zaki\artlux-vp-plates\`. Expect about 1–2 GB per minute.
+
+**Set up the screen as it will be used.** Do not fix the lighting first; that is what we are measuring. Note where each
+light is (a phone photo of the set from behind the camera is enough). Lens: the same prime as §5. Exposure: as the DP
+would set it for the actor, not for the screen.
+
+| # | Shot | Length | What it tests |
+|---|---|---|---|
+| P1 | **Empty screen, camera still** (tripod, framed as for a medium shot) | 20 s | the screen's colour and its noise, per pixel |
+| P2 | **Empty screen, slow walk** covering the whole screen, including the darkest corners and the floor | 60 s | **Learn the screen** (K3): every part seen from several angles |
+| P3 | **Empty screen, the camera move used in P5–P8** (repeat it) | 20 s | a clean plate for the same move |
+| P4 | A **colour chart** and a **grey card** in front of the screen, still | 10 s | camera colour, black level |
+| P5 | **Actor, medium shot, centre of the screen**, normal costume, slow camera move | 30 s | the baseline key |
+| P6 | **Actor walks into the darkest corner** and back | 30 s | the corner fog |
+| P7 | **Hair and fast moves:** the actor turns the head and waves an arm fast; loose hair if possible | 20 s | edges, motion blur |
+| P8 | **Dark costume** (a black or navy jacket), and something **green-ish or reflective** (a glossy object, glasses) | 30 s | holes in the matte, spill |
+| P9 | **Feet and floor shadow:** a full-body shot with the shadow on the green floor | 20 s | shadow keep / remove |
+| P10 | **Same as P5 + P6 with one extra light on the dark area** (if a light is free) | 30 s | how much light fixes, versus code |
+
+After recording, Claude lists every clip in [vp-keyer.md](vp-keyer.md) (§5, K0 gate) with its LTC in/out and its take
+file. It also computes a first **screen evenness** number from P1: the darkest 10 % of the screen in stops below the
+brightest 10 %, measured on the frame. That tells us before any keyer code how hard the problem is.
+
+## 7. What the session must produce (Claude)
+
+- **A session record** `plans/2026-12-07-vp-a6000-session-record.md`, in the style of the earlier session records:
+  - the machine (GPU, driver), the setup;
+  - every VP0 measurement with numbers;
+  - each §5 step pass/fail with what was fixed;
+  - the camera-picture door that worked (§5.1);
+  - the K0 clip list;
+  - surprises, and the decisions taken.
+- **Plan §2 of [virtual-production.md](virtual-production.md) rewritten from facts** (FreeD, axes, rate, lens/TC
+  answers, smoothing).
+- **Fixes pushed** as they are found (autonomy, §1): the axis table, filter defaults, guide corrections.
+- **Recordings:** a small subset (static, the axis moves, a 60 s move) committed as test fixtures under
+  `scripts/fixtures/freed/`, if the owner agrees. They hold only tracker numbers, but check. The plates stay **out of
+  the repo**.
+- **Memory updated:** the VP entry, plus a "VP test machine (A6000)" entry with its recipes.
+
+## 8. Who brings what
 
 **Owner:**
-- the camera with its SDI out, and the lens (prime, or a zoom taped at one focal length);
+- the camera with its SDI out, and the **prime** lens (or a zoom taped at one focal length), with its focal length and
+  the camera's sensor size written down;
 - the Mars kit: box, Rover, tracker, base stations, the **calibration chessboard** and the PoE switch;
-- the genlock generator and its cables (BNC to Mars REF, camera, DeckLink; LTC cable to Mars TC);
-- a projector + a screen for the projection target;
+- the genlock generator and its cables:
+  - BNC to Mars REF, the camera and the DeckLink;
+  - LTC to the Mars TC **and to the PC's line input** (a splitter or a second output);
+- a projector + a screen;
+- the **green screen**, the lights as they will be used, and if possible **one extra light** for P10;
+- a **stand-in actor**, with a dark jacket, something glossy, and loose hair if possible;
+- a **colour chart** and a **grey card**;
+- a **tablet** (any browser) on the same network, for step 10;
 - a tape measure and a level;
-- the A6000 machine on the network, with the toolchain installed if possible (§3).
+- **disk space:** ~50 GB free on E: for the plates.
 
 **Claude:**
-- reads this page, [virtual-production.md](virtual-production.md), the memory index, and the last session records
-  first;
-- runs the tools, writes the record, and asks before anything that touches the owner's running apps;
+- reads the "Read first" list at the top;
+- runs the tools and tests and writes the record;
+- asks before anything that touches the owner's running apps;
 - reads the logs before theorising when something is silent.
 
-## 7. Open on Monday (decide in the room)
+## 9. Decisions to take in the room
 
-- Commit/push autonomy on `feat/vp` (§1).
-- The project frame rate (25/50 or 24/48), fixed for the whole test.
-- Whether the recordings may be committed as fixtures (§4.3).
-- Whether we try to **borrow a Quadro Sync II** for VP4 (it is needed for scanout genlock, and for LED walls later).
-- Which **ComfyQ machines** exist on the network, with their names and workflows (for VP6, just to list them).
+**Hardware and setup:**
+- The **project frame rate** (25/50 or 24/48), fixed for the whole test.
+- Whether the FreeD recordings may be committed as fixtures (§7).
+- Whether to **borrow a Quadro Sync II** (scanout genlock; LED walls later).
+
+**The keyer** ([vp-keyer.md](vp-keyer.md) §7):
+1. the screen: a painted cyc or cloth, or green shown on a wall or projection?
+2. where the composite goes: monitor, NDI, or SDI to a vision mixer?
+3. live only, or should takes also record plate + matte for post?
+4. TensorRT on the show PC for the AI assist?
+5. are the screen's lights DMX fixtures ArtLux could drive?
+6. K1 (DeckLink input in the engine) as the next build after Monday?
+
+**Next build after Monday**, in the room, given what failed: VP2 (the lens), UX5 (setup assistant, now that the facts
+exist), or K1.
+
+**Later, just to list:** which **ComfyQ machines** exist on the network (VP6).
