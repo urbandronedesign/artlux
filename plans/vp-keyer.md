@@ -271,6 +271,12 @@ MOVING outline's error changes frame to frame ("boil", 52 vs 37‰ on 28293), no
 a green costume moving over the green screen barely changes the plate, so it read as still and trailed — edge error up
 (52 → 58–110‰), toggles not down. Defaults are tuned on TWO clips with a synthetic costume — Monday's real plates are the
 real test.
+**At full HD (the same day, the 1080p60 versions of both clips, `mixkit-<id>-1080.mp4` in the same folder):** nothing
+retuned — the margin and the filter radius are in MASK texels, so they scale with the plate. K4-3 default: 28286
+|Δα| 1.03‰, shirt holes 0.20 %, stand 5.3 %, edge 56.0‰, toggle 3.7‱; 28293 0.74‰, 0.61 %, 0.2 %, 47.9‰, 4.5‱ —
+the same as 720p within the clips' noise (the colour key alone: toggle 29.0 / 31.4‱). MODNet 8.3 ms (it always sees
+768 × 448); the key 0.84 ms at 1080p; `test-vp-assist-e2e` live on the 1080p60 clip: 45 masks/s, picture behind the mask
+33 ms old. The stand (8 px wide at any size) is a thinner target at 1080p — 3.5 → 5.3 % left on 28286.
 
 ## K5 (garbage matte) status (2026-12-05)
 
