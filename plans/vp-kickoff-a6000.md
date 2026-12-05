@@ -133,12 +133,17 @@ Follow [docs/DEVELOPMENT.md](../docs/DEVELOPMENT.md) for the toolchain, with the
     against the generator: the phase between a camera frame and the tracker's sample drifts slowly (a fraction of a
     frame over minutes). Measure it in VP0 (§4.2 #11) — it decides whether one delay value holds for a whole take.
   - **LTC:** to the **Mars TC 3.5 mm** input, *and* to the A6000's **sound-card line input**, because ArtLux reads LTC
-    from a sound card (§5). **The camera's timecode:** jam-sync it from the same LTC if its menu offers timecode input
-    on the 3.5 mm mic input (check the camera's Setup menu on its firmware), so its clips, ArtLux's takes and the Mars
-    agree. Whether the timecode then reaches ArtLux depends on the HDMI → SDI converter passing it on (§5.1 step 0).
+    from a sound card (§5). **The camera's timecode:** jam-sync it from the same LTC through its **3.5 mm mic input**
+    (a Blackmagic staff answer on their forum: the camera jams to valid LTC there; users report it locks at **mic level**
+    more reliably than line — trim the generator's LTC down; the display shows **EXT** when jammed). That uses the
+    3.5 mm input, so the camera's scratch audio goes on the mini-XLR, not 3.5 mm. Then its clips, ArtLux's takes and the
+    Mars agree. Whether the timecode reaches ArtLux depends on the converter (next point, and §5.1 step 0).
+  - **The converter is a Blackmagic Micro Converter HDMI to SDI** (owner, 2026-12-05): Blackmagic lists HD timecode
+    support on it, HDMI timecode converted to SDI — so the camera's timecode SHOULD arrive in the SDI as RP188, which
+    the Camera feed reads. Not confirmed for this camera + converter pair until §5.1 step 0 shows it.
   - **The project rate: 25p** (the owner's usual) — the camera at 25 fps, its HDMI out 1080p25, the generator at 25, the
     Mars at 25 Hz.
-- **Camera HDMI out → HDMI-to-SDI converter → DeckLink in.**
+- **Camera HDMI out → Micro Converter HDMI to SDI → DeckLink in.**
   - **HDMI overlays OFF** on the camera (its Monitor / HDMI settings — clean feed: no frame guides, no status text, no
     focus assist). Anything drawn on the HDMI picture is in the plate and gets keyed.
   - The camera's HDMI port is full-size but fragile: a cable clamp or a cage, and the camera on **DC power** (its
