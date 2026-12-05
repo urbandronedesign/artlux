@@ -701,6 +701,18 @@ impl Tracker {
         Some(view_and_proj_of(&pose, &c.cfg.lens))
     }
 
+    /// VP-K K3: the view and projection of the REAL camera's picture — the lens WITHOUT overscan (overscan widens only the
+    /// render; the camera's own picture is the lens). Delay / prediction / hold as for the render.
+    pub fn view_and_proj_plate(&self, id: &str) -> Option<([f64; 16], [f64; 16])> {
+        let now = self.now();
+        let mut st = self.state.lock().unwrap();
+        let c = st.cams.iter_mut().find(|c| c.cfg.id == id)?;
+        let pose = c.steady(now).unwrap_or_else(|| c.rest_pose());
+        let lens = Lens { overscan: 0.0, ..c.cfg.lens };
+        let (v, p, _) = view_and_proj_of(&pose, &lens);
+        Some((v, p))
+    }
+
     /// VP3-2: the same, rounded to f32 once (the contract's shape: view, projection, eye).
     pub fn view_and_proj_gl(&self, id: &str) -> Option<([f32; 16], [f32; 16], [f32; 3])> {
         self.view_and_proj(id).map(|(v, p, e)| (v.map(|x| x as f32), p.map(|x| x as f32), e.map(|x| x as f32)))
@@ -729,7 +741,7 @@ impl Tracker {
         let st = self.state.lock().unwrap();
         let ltc = crate::ltc::on();
         // VP-K K1: an open camera input (plate.rs) keeps the report running too — its status rides on it (`plates`).
-        if st.cams.is_empty() && !ltc && !crate::plate::on() { return None; }
+        if st.cams.is_empty() && !ltc && !crate::plate::on() && !crate::learn::on() { return None; }
         let cams: Vec<serde_json::Value> = st.cams.iter().map(|c| {
             let hz = c.ring.iter().rev().take_while(|s| s.t > now - 1.).count() as f64;
             let pose = c.pose(now);
@@ -760,7 +772,7 @@ impl Tracker {
             j
         }).collect();
         // UX6: a take in progress (vptake.rs) — its samples and length so far, for the REC display.
-        Some(serde_json::json!({ "type": "vpPose", "cams": cams, "tc": if ltc { crate::ltc::status_json() } else { serde_json::Value::Null }, "take": crate::vptake::status_json(), "plates": crate::plate::status_json() }).to_string())
+        Some(serde_json::json!({ "type": "vpPose", "cams": cams, "tc": if ltc { crate::ltc::status_json() } else { serde_json::Value::Null }, "take": crate::vptake::status_json(), "plates": crate::plate::status_json(), "learn": crate::learn::status_json() }).to_string())
     }
 }
 

@@ -1076,6 +1076,35 @@ impl Renderer {
     /// O2-3: a venue file still on its way in (drawn every pass until it lands, then only on a change).
     pub fn loading(&self) -> bool { self.glbs.values().any(|g| matches!(g, GlbState::Loading)) }
 
+    /// VP-K K3: every mesh of `view`'s models as GPU buffers for a pass OUTSIDE this renderer (learn.rs — the learned
+    /// green screen): (vertex buffer — 32 bytes: position, normal, UV —, index buffer, index count, world matrix), in
+    /// model then mesh order. None while a GLB is still loading (call again next tick); a failed one contributes none.
+    pub fn mesh_buffers(&mut self, gpu: &Gpu, view: &View) -> Option<Vec<(wgpu::Buffer, wgpu::Buffer, u32, [f32; 16])>> {
+        let mut out = Vec::new();
+        for m in &view.models {
+            match &m.geo {
+                Geo::Plane { w, h } => {
+                    let key = (w.to_bits(), h.to_bits());
+                    if !self.planes.contains_key(&key) { let (v, i) = plane_geometry(*w, *h); self.planes.insert(key, Self::mesh(gpu, &v, &i)); }
+                    let g = &self.planes[&key];
+                    for xf in &m.meshes { out.push((g.vb.clone(), g.ib.clone(), g.n, xf.world)); }
+                }
+                Geo::Glb { path } => {
+                    let p = path.clone();
+                    let _ = self.glb(gpu, &p);
+                    match self.glbs.get(&p) {
+                        Some(GlbState::Loading) => return None,
+                        Some(GlbState::Ready(slots)) => for (k, xf) in m.meshes.iter().enumerate() {
+                            if let Some(Some(g)) = slots.get(k) { out.push((g.vb.clone(), g.ib.clone(), g.n, xf.world)); }
+                        },
+                        _ => {}
+                    }
+                }
+            }
+        }
+        Some(out)
+    }
+
     pub fn draw(&mut self, gpu: &Gpu, view: &View, pictures: &HashMap<String, (u64, Arc<Picture>)>, target: &wgpu::TextureView, w: u32, h: u32, dim: f64) {
         let d = &gpu.device;
         let post = view.post.as_ref();

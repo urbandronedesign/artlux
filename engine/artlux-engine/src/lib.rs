@@ -97,6 +97,8 @@ pub mod vptake;
 pub mod v210;
 // VP-K K2: the baseline green-screen keyer — local screen colour (push-pull), IBK matte, despill, edge (keyer.rs).
 pub mod keyer;
+// VP-K K3: learn the screen — the empty green screen in the screen meshes' own texture space, from the tracked camera.
+pub mod learn;
 // VP-K K1: the camera's picture as a live input — DeckLink, a recorded plate, a test pattern (plate.rs).
 pub mod plate;
 // VP-K K1 / VP5: a DeckLink SDI input, the SDK 12.0 COM interfaces declared by hand (no SDK at build time).

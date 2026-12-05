@@ -210,6 +210,14 @@ would set it for the actor, not for the screen.
 | P9 | **Feet and floor shadow:** a full-body shot with the shadow on the green floor | 20 s | shadow keep / remove |
 | P10 | **Same as P5 + P6 with one extra light on the dark area** (if a light is free) | 30 s | how much light fixes, versus code |
 
+**Learn the screen** (K3 is built), live, before P5: model the green screen in the 3D scene where it really is (a plane
+or the cyc), then a Key with the Camera feed (Input = the DeckLink) as its plate and **Learn the screen** — camera =
+the tracked camera, screens = that model — while walking the camera over the empty set (the same walk as P2). Check
+the coverage line reaches 100 % from the shooting positions, then shoot P5–P10 with the Key on and compare its Matte
+with Learn off (Forget) and on. This needs the lens FOV right (a prime, its focal length and the sensor width in the
+camera's settings) and the stage origin right (§5 step 2): a learned screen projected through the wrong lens or pose
+lands on the wrong texels.
+
 **Then key them** (K2 is built): a Camera feed surface playing each clip (Recorded plate — needs ffmpeg), a **Key**
 surface with that feed as its Plate over a Virtual camera surface, and the views — Matte for fog and holes, Screen for
 the under-lit areas. Also run `cargo test --release -p artlux-engine --lib keyer::tests::time_at_1080p -- --ignored

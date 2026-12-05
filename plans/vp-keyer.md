@@ -179,6 +179,24 @@ needs the lens model of the camera feed's surface lined up with the tracked came
 (the 10-bit float plate path is K3's, with linear light); **out to an engine window / NDI** works as for any surface
 (project it, or send it), no dedicated output yet.
 
+## K3 status (2026-12-05)
+
+**Built** — learn the screen (`learn.rs`, the keyer's `key_learned`, the Key's **Learn the screen** section): the
+distance map, the UV-space gather (Welford mean + variance, capped count), the shoot render (colour, coverage,
+variance), blending with K2's estimate by coverage, the drift gain match, per-pixel black clip from the learned noise,
+saved / read in `assets/vp-screens/`.
+
+**Measured (synthetic cyc, wall + floor, hot spot + 2.5 stops + shadow band):** learned screen from a new pose
+**0.85 %** from the truth (gate < 3 %), 100 % covered; a 50 % see-through veil: |α − 0.5| **0.042** learned vs **0.395**
+estimated (the estimate takes the veil for screen and keys it out); a 30 % light drop after learning: no fog, no holes.
+In the engine and in the app: learning, coverage, save, Forget, read back after restart.
+
+**Not yet:** the K3 gate "fog-free on the K0 plates at a strength where K2 fogs" needs the real plates (Monday) — and
+real plates need the camera's TRACKING recorded with them (the takes), plus the LENS (a fixed FOV until VP2: a prime or
+a taped zoom). Coverage of a screen never seen stays the estimate's (by design). The **Screen evenness** view (stops
+below the brightest) and the Health verdict line are not built — the Screen view shows the learned screen meanwhile.
+Learning from a recorded plate + take (offline) is not built: today learning needs the live tracker.
+
 ## 5. Phases
 
 | Phase | What | Gate (measured, not felt) |

@@ -5034,6 +5034,8 @@ const App: React.FC = () => {
   }, [scene3D, projectorOutputs, calibratingOutputId, vpLiveRev]);
   // VP3-2: the VIRTUAL WORLD a Virtual camera surface shows — nativeLink keeps only the vpWorld models, by identity.
   useEffect(() => { nativeLink.setVpWorld(scene3D ?? null); }, [scene3D]);
+  // VP-K K3: a Key's learned screen is kept beside the project (assets/vp-screens) — the engine is told where.
+  useEffect(() => { nativeLink.setProjectPath(currentProjectPath); }, [currentProjectPath]);
   useEffect(() => bootGate.subscribe((p) => nativeLink.setBooting(p.booting)), []);
   // The same push, driven by a slider in ANOTHER window (E5/W4, live/broker.ts). A client that vanishes
   // mid-drag leaves the projectors at the committed value, not at wherever its hand was.

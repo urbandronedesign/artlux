@@ -49,7 +49,30 @@ enum Source { Key(KeySpec), Plate(crate::plate::Spec), Slice(String, [f64; 4]), 
 /// VP-K K2: a surface whose picture is ANOTHER surface's picture KEYED (keyer.rs) over a third's — the camera feed over
 /// the virtual world: `plate` and `background` are surface ids ('' = none: black behind).
 #[derive(PartialEq, Clone, Debug)]
-struct KeySpec { plate: String, background: String, settings: crate::keyer::Settings }
+struct KeySpec { plate: String, background: String, settings: crate::keyer::Settings, learn: LearnSpec }
+
+/// VP-K K3: LEARN THE SCREEN for a Key — the tracked camera the plate comes from, the green screen's meshes (a venue
+/// document of those models, as a VP_CAMERA's world: `content.key.screens`), learning on / off, a clear counter (bumped
+/// = forget), and the file the learned screen is kept in ('' = not kept).
+#[derive(PartialEq, Clone, Debug, Default)]
+struct LearnSpec { camera: String, screens: Value, on: bool, clear: u64, file: String, uid: String }
+
+/// VP-K K3: a Key's learned screen — the meshes' geometry cache (a calib3d renderer, used only for its buffers), the
+/// parsed document, the learner, and what it last did.
+struct LearnRt {
+    geo: crate::calib3d::Renderer,
+    view: Option<crate::calib3d::View>,
+    src: Value,
+    learner: Option<crate::learn::Learner>,
+    clear: u64,
+    last_gen: u64,
+    was_on: bool,
+    file: String,
+    tried_load: bool,
+    cov_at: std::time::Instant,
+    coverage: f32,
+    msg: String,
+}
 
 /// VP3-2: a surface whose picture IS the virtual world seen from a tracked camera (vpworld.rs) — the camera's id, the
 /// world (a calib3d venue in WORLD space, as sent: compared whole, so an unchanged world keeps its renderer and its
@@ -186,6 +209,8 @@ pub struct Runtime {
     /// VP-K K2: one keyer per Key surface (its pyramids are sized to its plate), and what it last keyed (the plate's and
     /// the background's generations + the settings) — a still plate over a still world is not keyed again.
     keyers: HashMap<String, (crate::keyer::Keyer, String)>,
+    /// VP-K K3: one learned screen per Key surface that names a camera and screens.
+    learns: HashMap<String, LearnRt>,
     /// Item 2c-4: one MP4 decoder per surface (mf.rs — on the GPU where the decoder takes the device), and
     /// the GPU conversion they share (yuv.rs).
     #[cfg(windows)]
@@ -329,7 +354,7 @@ impl Runtime {
             outputs: None, projectors: Vec::new(), proj_published: HashMap::new(), proj_opts: HashMap::new(), calib_surfaces: Vec::new(), venue_published: HashMap::new(), calib_ver: 0, opts_ver: 0,
             #[cfg(windows)] spouts: HashMap::new(),
             #[cfg(feature = "ndi")] ndis: HashMap::new(),
-            plates: HashMap::new(), v210: None, keyers: HashMap::new(),
+            plates: HashMap::new(), v210: None, keyers: HashMap::new(), learns: HashMap::new(),
             #[cfg(windows)] mp4s: HashMap::new(), #[cfg(windows)] prerolls: HashMap::new(), haps: HashMap::new(), hap_pics: HashMap::new(), launch_at: None, conv: None,
             #[cfg(windows)] cams: HashMap::new(), resolved: HashMap::new(), pending_cams: HashMap::new(), last_doc: None, redo: false, tracker: None,
             view: None, view_scene_ver: 0, view_published: HashMap::new(), view_colors_gen: 0, view_last_summary: String::new(), clock_diffs: 0, transport: Default::default(), draw_at: None, draw_stats: (0, 0, 0), draw_max_step: 0, comp_draw: (0, 0), vids: HashMap::new(), frame_agree: (0, 0), clock_ticks: 0, comp_sub: HashMap::new(), next_drawn: 0, handovers: 0, clip_bad: Default::default(), src_paths: HashMap::new(), judge: Default::default(), clock_rev: 0, lanes: Vec::new(), auto_fx: HashMap::new(), auto_diffs: 0, auto_ticks: 0, show: Default::default(), light_diffs: 0, light_ticks: 0, rig: None, light_fix: HashMap::new(), byte_diffs: 0, byte_ticks: 0, light_solved: HashMap::new(), light_beams: HashMap::new(), cropper: None, slice_keys: HashMap::new(), led_key: 0, led_raw: Vec::new(), led_pending: None, led_plan: None, hap_checked: HashMap::new(), led_raw_rev: u64::MAX, tick_at: None, tick_dt: 1.0 / 60.0, comp_keys: HashMap::new(),
@@ -487,16 +512,74 @@ impl Runtime {
         Some((self.cropper.as_ref().unwrap().crop(&self.gpu, &src, [vx as f64, vy as f64, vw as f64, vh as f64], vw, vh), gen))
     }
 
+    /// VP-K K3: learn the Key's screen from this plate frame (when learning) and render what is learned from the
+    /// camera's pose — (screen, variance, a change key: the pose and the frames learned). None: no camera / screens /
+    /// tracker, the meshes still loading, or nothing learned yet. Status line every second (learn.rs status).
+    fn learned_screen(&mut self, sid: &str, ls: &LearnSpec, plate: &wgpu::Texture, pg: u64) -> Option<(wgpu::Texture, wgpu::Texture, String)> {
+        if ls.camera.is_empty() || !ls.screens.is_object() { if self.learns.remove(sid).is_some() { crate::learn::forget(sid); } return None; }
+        let gpu = self.gpu.clone();
+        let st = self.learns.entry(sid.to_string()).or_insert_with(|| LearnRt {
+            geo: crate::calib3d::Renderer::new(&gpu, &format!("learn:{sid}")), view: None, src: Value::Null, learner: None, clear: ls.clear, last_gen: 0,
+            was_on: false, file: String::new(), tried_load: false, cov_at: std::time::Instant::now(), coverage: 0.0, msg: String::new(),
+        });
+        if st.src != ls.screens {
+            st.view = crate::calib3d::View::parse(&ls.screens);
+            st.src = ls.screens.clone();
+            st.learner = None; st.tried_load = false;   // other screens: other texels
+            if st.view.is_none() { st.msg = "the screens could not be read".into(); }
+        }
+        if st.file != ls.file { st.file = ls.file.clone(); st.tried_load = false; }
+        let view = st.view.as_ref()?;
+        let Some(bufs) = st.geo.mesh_buffers(&gpu, view) else { crate::learn::set_status(sid, serde_json::json!({ "surface": sid, "uid": ls.uid, "state": "loading" })); return None };
+        if bufs.is_empty() { crate::learn::set_status(sid, serde_json::json!({ "surface": sid, "uid": ls.uid, "state": "error", "err": "no screen mesh" })); return None; }
+        let meshes: Vec<crate::learn::Mesh> = bufs.into_iter().enumerate().map(|(i, (vb, ib, n, world))| crate::learn::Mesh { vb, ib, n, world, layer: i as u32 }).collect();
+        let layers = meshes.len() as u32;
+        if st.learner.as_ref().is_none_or(|l| l.layers != layers) { st.learner = Some(crate::learn::Learner::new(&gpu, 512, layers)); st.tried_load = false; }
+        let learner = st.learner.as_mut().unwrap();
+        // A saved learned screen is read once (the project's assets/vp-screens), unless it was learned for other screens.
+        if !st.tried_load {
+            st.tried_load = true;
+            if !st.file.is_empty() && std::path::Path::new(&st.file).exists() {
+                match learner.load(&gpu, &st.file) { Ok(()) => eprintln!("artlux-engine: key {sid}: learned screen read from {}", st.file), Err(e) => { st.msg = e.clone(); eprintln!("artlux-engine: key {sid}: {e}"); } }
+            }
+        }
+        if ls.clear != st.clear { learner.clear(&gpu); st.clear = ls.clear; st.msg.clear(); }
+        let (v, p) = crate::trackin::global().and_then(|t| t.view_and_proj_plate(&ls.camera))?;
+        let vp = crate::trackin::mul4_pub(&p, &v);
+        let cam = crate::learn::Cam { vp: vp.map(|x| x as f32), view: v.map(|x| x as f32) };
+        if ls.on && pg != st.last_gen { learner.learn(&gpu, &meshes, &cam, plate); st.last_gen = pg; }
+        // Learning switched off: what was learned is kept in the project's file.
+        if st.was_on && !ls.on && !st.file.is_empty() {
+            match learner.save(&gpu, &st.file) { Ok(()) => eprintln!("artlux-engine: key {sid}: learned screen saved to {}", st.file), Err(e) => { st.msg = e.clone(); eprintln!("artlux-engine: key {sid}: {e}"); } }
+        }
+        st.was_on = ls.on;
+        if learner.frames == 0 {
+            crate::learn::set_status(sid, serde_json::json!({ "surface": sid, "uid": ls.uid, "state": "empty", "learning": ls.on, "frames": 0, "msg": st.msg }));
+            return None;
+        }
+        let (scr, var) = learner.render(&gpu, &meshes, &cam, plate.width(), plate.height());
+        if st.cov_at.elapsed() >= std::time::Duration::from_secs(1) {
+            st.cov_at = std::time::Instant::now();
+            st.coverage = learner.coverage(&gpu, &scr, &var);
+        }
+        crate::learn::set_status(sid, serde_json::json!({ "surface": sid, "uid": ls.uid, "state": "ok", "learning": ls.on, "frames": learner.frames, "coverage": st.coverage, "msg": st.msg }));
+        let key = format!("{:?}|{}", cam.vp.map(|x| x.to_bits()), learner.frames);
+        Some((scr, var, key))
+    }
+
     /// VP-K K2: key `spec.plate`'s picture over `spec.background`'s (keyer.rs). Nothing to key yet (no plate picture):
     /// nothing drawn. The same plate frame over the same world with the same settings is not keyed again.
     fn keyed(&mut self, sid: &str, spec: &KeySpec) {
         let Some((plate, pg)) = self.visible_texture(&spec.plate) else { self.pictures.remove(sid); return };
         let bg = if spec.background.is_empty() { None } else { self.visible_texture(&spec.background) };
-        let sig = format!("{pg}|{:?}|{:?}", bg.as_ref().map(|b| b.1), spec);
-        if self.keyers.get(sid).is_some_and(|(_, s)| *s == sig) && self.pictures.contains_key(sid) { return; }
         let (w, h) = (plate.width(), plate.height());
+        // K3: the learned screen, seen from the camera's pose for this frame (and learned from this frame, when learning).
+        let learned = self.learned_screen(sid, &spec.learn, &plate, pg);
+        let sig = format!("{pg}|{:?}|{:?}|{}", bg.as_ref().map(|b| b.1), spec, learned.as_ref().map_or(String::new(), |l| l.2.clone()));
+        if self.keyers.get(sid).is_some_and(|(_, s)| *s == sig) && self.pictures.contains_key(sid) { return; }
         let (k, s) = self.keyers.entry(sid.to_string()).or_insert_with(|| (crate::keyer::Keyer::new(&self.gpu), String::new()));
-        let tex = crate::prof::time("key", || k.key(&self.gpu, &plate, bg.as_ref().map(|b| &b.0), &spec.settings));
+        let lrn = learned.as_ref().map(|l| crate::keyer::Learned { screen: &l.0, var: &l.1 });
+        let tex = crate::prof::time("key", || k.key_learned(&self.gpu, &plate, bg.as_ref().map(|b| &b.0), lrn, &spec.settings));
         *s = sig;
         self.pictures.insert(sid.to_string(), Picture::gpu_frame(w, h, tex, [0, 0, w, h]));
         self.gen += 1; self.gens.insert(sid.to_string(), self.gen << 2 | 2);
@@ -874,6 +957,14 @@ impl Runtime {
                 plate: c["key"]["plate"].as_str().unwrap_or_default().to_string(),
                 background: c["key"]["background"].as_str().unwrap_or_default().to_string(),
                 settings: crate::keyer::Settings::from_json(&c["key"]),
+                learn: LearnSpec {
+                    camera: c["key"]["camera"].as_str().unwrap_or_default().to_string(),
+                    screens: if c["key"]["screens"].is_object() { c["key"]["screens"].clone() } else { Value::Null },
+                    on: c["key"]["learn"].as_bool().unwrap_or(false),
+                    clear: c["key"]["clear"].as_u64().unwrap_or(0),
+                    file: c["key"]["learnFile"].as_str().unwrap_or_default().to_string(),
+                    uid: c["key"]["uid"].as_str().unwrap_or_default().to_string(),
+                },
             });
             let source = if let Some(k) = key { Source::Key(k) } else if let Some(p) = plate { Source::Plate(p) } else if let Some(vp) = vp { Source::VpCamera(vp) } else { match src["kind"].as_str().unwrap_or("none") {
                 "image" => Source::Image(src["path"].as_str().unwrap_or_default().to_string()),
@@ -956,6 +1047,7 @@ impl Runtime {
         // VP-K K1: an input whose surface is gone, or now asks for another input, is closed (its thread stops).
         self.plates.retain(|k, (p, _)| matches!(doc.sources.get(k), Some(Source::Plate(s)) if *s == p.spec));
         self.keyers.retain(|k, _| matches!(doc.sources.get(k), Some(Source::Key(_))));
+        self.learns.retain(|k, _| { let keep = matches!(doc.sources.get(k), Some(Source::Key(s)) if !s.learn.camera.is_empty()); if !keep { crate::learn::forget(k); } keep });
         // E3k: THE DECODER THAT DECODED A NEXT CLIP AHEAD IS HANDED TO ITS TRACK. When the app crosses the cut its
         // document names that clip's file under the track (`layer:<id>`), and the `clip:<id>` key is gone; without
         // this the retain below would close the warm decoder and the track would open a cold one at the cut.

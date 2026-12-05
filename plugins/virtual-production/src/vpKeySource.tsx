@@ -12,7 +12,8 @@
 import React, { memo, useSyncExternalStore } from 'react';
 import type { NativeSource } from '@artlux/sdk/renderer';
 import type { SurfaceContent } from '@/types';
-import { Field, Select, Segmented, Slider, Toggle } from '@/components/ui'; // host UI primitives (presentational)
+import { Button, Field, Select, Segmented, Slider, Toggle } from '@/components/ui'; // host UI primitives (presentational)
+import { help as helpTip } from '@/services/helpBus';
 import * as vpStore from './vpStore';
 
 export const VP_KEY = 'VP_KEY';
@@ -60,6 +61,52 @@ export const release = (key: string): void => { cards.delete(key); };
 /** The engine reads the content itself (keyer.rs) — never the app's to draw. */
 export function nativeSource(_key: string, _content: SurfaceContent): NativeSource { return { kind: 'none' }; }
 
+/** K3 — LEARN THE SCREEN: which tracked camera the plate comes from, which models are the green screen, Learn / Clear, and
+ *  what the engine has learned (frames, how much of the screen in view). */
+function LearnSection({ k, set }: { k: Key; set: (p: Partial<Key>) => void }) {
+  const cams = vpStore.doc().cameras.filter((c) => c.source.kind !== 'fixed');
+  const models = vpStore.stageDoc().models.filter((m) => m.kind !== 'splat');
+  const ids = k.screenIds ?? [];
+  const live = vpStore.learnOf(k.uid);
+  const ready = !!k.camera && ids.length > 0;
+  const uid = (): Partial<Key> => (k.uid ? {} : { uid: `key-${Math.random().toString(36).slice(2, 10)}` });
+  const learning = k.learn === true;
+  let line: { text: string; cls: string };
+  if (!ready) line = { text: 'Pick the tracked camera and the models that are the green screen, then Learn.', cls: 'text-fg-3' };
+  else if (!live) line = { text: 'Waiting for the engine…', cls: 'text-fg-3' };
+  else if (live.state === 'loading') line = { text: 'Loading the screen models…', cls: 'text-fg-3' };
+  else if (live.state === 'error') line = { text: live.err || 'The screens could not be read.', cls: 'text-danger' };
+  else if (live.state === 'empty') line = { text: learning ? 'Learning — walk the camera over the EMPTY set.' : 'Nothing learned yet — the key uses its estimate.', cls: learning ? 'text-warn' : 'text-fg-3' };
+  else line = { text: `${learning ? 'Learning · ' : ''}${live.frames} frames learned · ${Math.round((live.coverage ?? 0) * 100)} % of the screen in view${live.msg ? ` · ${live.msg}` : ''}`, cls: learning ? 'text-warn' : 'text-ok' };
+  return (
+    <div className="space-y-1 pt-1 border-t border-line-1">
+      <div className="text-mini uppercase text-fg-2">Learn the screen</div>
+      <Field label="Camera">
+        <Select value={k.camera ?? ''} onChange={(e) => set({ camera: e.target.value || undefined, ...uid() })}>
+          <option value="">— the tracked camera —</option>
+          {cams.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+        </Select>
+      </Field>
+      <div className="text-micro text-fg-2">The green screen is:</div>
+      <div className="max-h-28 overflow-auto space-y-0.5">
+        {models.length === 0 && <div className="text-micro text-fg-3">No model in the 3D scene — add the screen's model (a plane, or the cyc's mesh) first.</div>}
+        {models.map((m) => (
+          <Toggle key={m.id} label={m.name || m.id} checked={ids.includes(m.id)}
+            onChange={(on) => set({ screenIds: on ? [...ids, m.id] : ids.filter((x) => x !== m.id), ...uid() })} />
+        ))}
+      </div>
+      <div className="flex gap-1">
+        <Button size="sm" disabled={!ready} onClick={() => set({ learn: !learning, ...uid() })} {...helpTip('vp.learn')}>
+          {learning ? <span className="text-warn">■ Stop learning</span> : '● Learn the screen'}
+        </Button>
+        <Button size="sm" disabled={!ready || !live || live.state !== 'ok'} onClick={() => set({ clear: (k.clear ?? 0) + 1, learn: false })}>Forget</Button>
+      </div>
+      <div className={`text-micro ${line.cls}`} data-vp-learn-status>{line.text}</div>
+      {ready && !vpStore.projectPath() && <div className="text-micro text-warn">This project has never been saved: what is learned is kept for this run only. Save the project to keep it.</div>}
+    </div>
+  );
+}
+
 /** The content editor's fragment. Memo'd: the editor repaints per frame during playback. */
 export const VpKeyEditor = memo(function VpKeyEditor({ content, onChange }: { content: SurfaceContent; onChange: (p: Partial<SurfaceContent>) => void }) {
   useSyncExternalStore(vpStore.subscribe, vpStore.getRev);
@@ -95,6 +142,7 @@ export const VpKeyEditor = memo(function VpKeyEditor({ content, onChange }: { co
       <Slider label="Shrink" value={k.shrink ?? 0} min={-8} max={8} step={0.5} format={(v) => `${v > 0 ? '+' : ''}${v} px`} onChange={(v) => set({ shrink: v })} />
       <Slider label="Soften" value={k.soften ?? 0} min={0} max={16} step={0.5} format={(v) => `${v} px`} onChange={(v) => set({ soften: v })} />
       <Slider label="Spill" value={k.spill ?? 1} min={0} max={1} step={0.05} format={(v) => `${Math.round(v * 100)} %`} onChange={(v) => set({ spill: v })} />
+      <LearnSection k={k} set={set} />
       <div className="text-micro text-fg-3">
         Keys the camera's green screen by the native engine. Look at <span className="text-fg-1">Matte</span> while you set Strength: no grey in the
         screen, no holes in the actor. <span className="text-fg-1">Screen</span> shows the screen colour it compares with — the dark areas there are where more light helps.

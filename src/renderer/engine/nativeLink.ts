@@ -159,7 +159,13 @@ export function setVenue(scene: Scene3D | null, render: string[], calibrating: s
 // model, or the tracker moving the camera (it never touches the document), does not re-send the engine's document.
 // A world GLB that finishes loading re-sends it through venueLink.venueGen, already in the change key.
 let vpWorld: Scene3D | null = null;
+/** VP-K K3: the project's file (App hands it in on change) — where a Key's learned screen is kept, beside it. */
+let projectPathNow: string | null = null;
+export function setProjectPath(p: string | null): void { projectPathNow = p; }
+/** VP-K K3: the whole scene, for a Key's green-screen meshes (any model, not only the world's). */
+let vpScene: Scene3D | null = null;
 export function setVpWorld(scene: Scene3D | null): void {
+  vpScene = scene;
   // VP3-4: the scene's look (all but its models), kept by identity while no top-level setting changed.
   if (!scene) vpLook = null;
   else if (!vpLook || Object.keys({ ...scene, ...vpLook }).some((k) => k !== 'models' && (scene as never)[k] !== (vpLook as never)[k])) vpLook = scene;
@@ -192,6 +198,22 @@ function vpWorld3dFor(fixtures: Fixture[], profiles: ReadonlyMap<string, Fixture
   console.info(`[vp] world3d: ${(vp3d as { models: unknown[] }).models.length} world model(s)${r.pending.length ? `, ${r.pending.length} still loading` : ''}`);
   return vp3d;
 }
+/** VP-K K3: each Key that learns its screen gets the screen models' meshes (`key.screens`, venueLink.screensDoc) and
+ *  the file its learned screen is kept in (`key.learnFile`: `<project>/assets/vp-screens/<surface id>.vpscreen` —
+ *  it travels with the project; none for a project never saved, then it is learned for this run only). */
+function withKeyScreens(surfaces: Surface[], projectPath: string | null): Surface[] {
+  if (!surfaces.some((s) => s.content.type === 'VP_KEY' && s.content.key?.camera && s.content.key?.screenIds?.length)) return surfaces;
+  // The project FILE's folder — on Windows a backslash path ('E:\shows\a.artlux'), so both separators end the folder.
+  const dir = projectPath ? projectPath.replace(/[\\/][^\\/]*$/, '') : null;
+  return surfaces.map((s) => {
+    const k = s.content.key;
+    if (s.content.type !== 'VP_KEY' || !k?.camera || !k.screenIds?.length) return s;
+    const sd = venueLink.screensDoc(vpScene ?? ({ models: [] } as unknown as Scene3D), k.screenIds);
+    const learnFile = dir ? `${dir}/assets/vp-screens/${s.id.replace(/[^A-Za-z0-9_-]/g, '_')}.vpscreen` : '';
+    return { ...s, content: { ...s.content, key: { ...k, screens: sd.world, learnFile } } } as unknown as Surface;
+  });
+}
+
 /** The document's surfaces with each VP_CAMERA surface's `world` filled in (the engine's contract: content.world), and
  *  for a Full-look one `world3d` too (VP3-4) — `world` stays, so the engine can fall back to Simple. */
 function withVpWorld(surfaces: Surface[], fixtures: Fixture[], profiles: ReadonlyMap<string, FixtureProfile>): Surface[] {
@@ -522,7 +544,7 @@ function link(inputs: LinkInputs, surfaces: Surface[], fixtures: Fixture[], brig
     const ln = lanesView ? timeline.nativeLanes(engineLane) : { gen: 0, lanes: [] };
     lanePaths = ln.lanes.map((l) => l.path);
     const doc = {
-      rev, fixtures, surfaces: withVpWorld(surfaces, fixtures, inputs.fixtureProfiles), controllers: inputs.controllers,
+      rev, fixtures, surfaces: withKeyScreens(withVpWorld(surfaces, fixtures, inputs.fixtureProfiles), projectPathNow), controllers: inputs.controllers,
       defaults: { protocol: inputs.protocol, ip: inputs.targetIp, broadcast: inputs.broadcast },
       gamma: inputs.gamma, port: inputs.artNetPort, outputEnabled: inputs.outputEnabled, sources, lanes: ln, lighting: lightingDoc(), preroll,
       lights: fixtures.filter((f) => isLight(f)).map((f) => f.id),

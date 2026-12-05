@@ -354,6 +354,35 @@ export function vpWorldDoc(scene: Scene3D): { world: unknown; surfaces: string[]
   };
 }
 
+/**
+ * VP-K K3 — THE GREEN SCREEN's meshes for a Key that learns its screen (`content.key.screens`): the models `ids`, in
+ * world space like vpWorldDoc's, whatever they show — a green-screen plane normally shows NOTHING (it is painted cloth),
+ * which a venue entry refuses, so a plane is written here with an empty source; a GLB goes through the venue writer
+ * (an unbound one wears its own material: fine, only its geometry is read). A model still loading is left out — the
+ * document is sent again when it lands (venueGen).
+ */
+export function screensDoc(scene: Scene3D, ids: readonly string[]): { world: unknown; missing: string[] } {
+  const cam = new THREE.PerspectiveCamera();
+  cam.updateMatrixWorld(true);
+  const models: unknown[] = [];
+  const missing: string[] = [];
+  for (const id of ids) {
+    const m = (scene.models ?? []).find((x) => x.id === id);
+    if (!m || m.kind === 'splat') { missing.push(id); continue; }
+    if (m.kind === 'plane') {
+      const g = new THREE.Group();
+      applyModelTransform(g, m);
+      g.updateMatrixWorld(true);
+      const w = els(g.matrixWorld);
+      models.push({ id: m.id, kind: 'plane', w: 16 / 9, h: 1, mv: w, world: w, src: { surface: '' } });
+      continue;
+    }
+    const r = modelEntry(m, cam, null, new Set<string>());
+    if (r && 'model' in r) models.push(r.model); else missing.push(id);
+  }
+  return { world: { proj: new THREE.Matrix4().toArray(), models, lights: venueLights(cam.matrixWorldInverse) }, missing };
+}
+
 // ── VP3-4 — THE FULL LOOK's world (`content.world3d`), FROM THE DOCUMENT ───────────────────────────────────────────
 // The engine's real 3D renderer draws a Full-look Virtual camera's picture, so it is handed the scene3d message itself —
 // written by the SAME entry writers and sceneMessage as the 3D view's (engineView.tsx), narrowed to the world models.

@@ -157,6 +157,7 @@ function ingestPose(msg: unknown): void {
   ingestTc((msg as { tc?: unknown }).tc);
   ingestTake((msg as { take?: unknown }).take);
   ingestPlates((msg as { plates?: unknown }).plates);
+  ingestLearn((msg as { learn?: unknown }).learn);
   recordHistory(at);
   recordGhost(at);
   bump();
@@ -453,6 +454,18 @@ export function plateLive(key: string, surface?: string): VpPlateLive | undefine
   return platesLive.find((p) => performance.now() - p.at <= STALE_MS && (surface ? p.id === `${surface}|${key}` : p.id.endsWith(`|${key}`)));
 }
 export const plateDevices = (): VpPlateDevices | null => plateDevs;
+
+// ── VP-K K3: LEARNED SCREENS (engine learn.rs), one line per Key that learns — echoed with the Key's `uid` ──────────
+export interface VpLearnLive { surface: string; uid?: string; state: 'loading' | 'empty' | 'ok' | 'error'; learning?: boolean; frames?: number; coverage?: number; msg?: string; err?: string; at: number }
+let learnLive: VpLearnLive[] = [];
+function ingestLearn(p: unknown): void {
+  const at = performance.now();
+  learnLive = Array.isArray(p) ? (p as Partial<VpLearnLive>[]).filter((x) => x && typeof x.surface === 'string').map((x) => ({ ...x, at }) as VpLearnLive) : [];
+}
+/** A Key's learn status by its uid (fresh within STALE_MS). */
+export function learnOf(uid: string | undefined): VpLearnLive | undefined {
+  return uid ? learnLive.find((l) => l.uid === uid && performance.now() - l.at <= STALE_MS) : undefined;
+}
 /** Ask the engine which DeckLinks it sees and whether ffmpeg is there (the editor's list; its refresh button). */
 export async function refreshPlateDevices(): Promise<void> {
   const i = ipc;
@@ -641,7 +654,9 @@ export function start(h: RendererHostServices, i: PluginIpc): void {
   // UX3 test hook (scripts/test-vp-stage-e2e.cjs), like the Camera View's window.__vpCameraView: the document as the host
   // holds it, and the host's own save (host.project.save — no dialog, refuses with no path). Ctrl+S is a NATIVE menu
   // accelerator, which a CDP key press never reaches.
-  if (typeof window !== 'undefined') (window as unknown as { __vpStages?: unknown }).__vpStages = { doc: () => stageDoc(), save: () => h.project.save() };
+  if (typeof window !== 'undefined') (window as unknown as { __vpStages?: unknown }).__vpStages = { doc: () => stageDoc(), save: () => h.project.save(),
+    // K3 (test-vp-learn-e2e): a Key's learn status, and a surface edit through the host (as the content editor makes one).
+    learn: (uid: string) => learnOf(uid), upsertSurface: (s: unknown) => h.surfaces.upsert?.(s as never) };
   unsubs.push(h.surfaces.subscribe(() => { const w = readWorld(), r = readDrift(); scheduleEnsure(); if (w || r) bump(true); }));
   unsubs.push(i.on('vp:pose', (msg) => ingestPose(msg)));
   void pollStatus();
@@ -653,4 +668,4 @@ export function start(h: RendererHostServices, i: PluginIpc): void {
   const ev = setInterval(evaluate, 250);
   unsubs.push(() => clearInterval(ev));
 }
-export function stop(): void { pushEngine = null; shoot = false; takeRun = null; takeLive = null; takeLost = null; takeBusy = false; frozen.clear(); hiddenInner.clear(); if (ensureTimer) { clearTimeout(ensureTimer); ensureTimer = null; } stageDrift.clear(); driftSig = ''; selectedStage = null; unsubs.forEach((u) => u()); unsubs = []; history.clear(); ghostRings.clear(); camTrack.clear(); status = { idle: true, level: 'off', text: '', detail: '' }; ltcLive = null; ltcDevs = null; platesLive = []; plateDevs = null; lastLtcSent = ''; host = null; ipc = null; followMap.clear(); followSig = ''; viewerMap.clear(); worldList = []; worldSig = ''; }
+export function stop(): void { pushEngine = null; shoot = false; takeRun = null; takeLive = null; takeLost = null; takeBusy = false; frozen.clear(); hiddenInner.clear(); if (ensureTimer) { clearTimeout(ensureTimer); ensureTimer = null; } stageDrift.clear(); driftSig = ''; selectedStage = null; unsubs.forEach((u) => u()); unsubs = []; history.clear(); ghostRings.clear(); camTrack.clear(); status = { idle: true, level: 'off', text: '', detail: '' }; ltcLive = null; ltcDevs = null; platesLive = []; plateDevs = null; learnLive = []; lastLtcSent = ''; host = null; ipc = null; followMap.clear(); followSig = ''; viewerMap.clear(); worldList = []; worldSig = ''; }

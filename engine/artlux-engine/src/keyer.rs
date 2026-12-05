@@ -80,8 +80,11 @@ struct P {
     w: u32, h: u32, view: u32, local: u32,
     fixed: vec4<f32>,          // xyz = a picked screen colour, w = 1 when picked
     strength: f32, spill: f32, radius: f32, mode: u32,   // radius / mode: the morph pass's (0 min, 1 max, 2 blur; dir in bit 4)
+    learned: u32, _p0: u32, _p1: u32, _p2: u32,          // K3: 1 = a learned screen is bound (learn.rs)
 };
-struct Stats { maxd: atomic<u32>, cnt: atomic<u32>, sr: atomic<u32>, sg: atomic<u32>, sb: atomic<u32> };
+// K3: n2 / l* / k* = the DRIFT match's sums — the live picture and the learned screen over pixels that are both screen.
+struct Stats { maxd: atomic<u32>, cnt: atomic<u32>, sr: atomic<u32>, sg: atomic<u32>, sb: atomic<u32>,
+    n2: atomic<u32>, lr: atomic<u32>, lg: atomic<u32>, lb: atomic<u32>, kr: atomic<u32>, kg: atomic<u32>, kb: atomic<u32> };
 fn dom(c: vec3<f32>) -> f32 { return c.g - max(c.r, c.b); }
 // The MATTE's colour difference is LINEAR in the mix (IBK's red / blue weights 0.5): for an edge pixel m = α·fg +
 // (1 − α)·screen, lin(m) = α·lin(fg) + (1 − α)·lin(screen), so 1 − lin(m) / lin(screen) is α for any foreground with
@@ -115,6 +118,26 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
         atomicAdd(&st.cnt, 1u);
         atomicAdd(&st.sr, u32(c.r * 255.0)); atomicAdd(&st.sg, u32(c.g * 255.0)); atomicAdd(&st.sb, u32(c.b * 255.0));
     }
+}
+"#;
+
+/// K3 — THE DRIFT MATCH: where the learned screen is well covered and the live pixel is screen, sum both — the ratio is
+/// the light's change since the screen was learned (a dimmer, a cloud on a window, the camera's iris), per channel.
+const STAT3: &str = r#"
+@group(0) @binding(0) var<uniform> p: P;
+@group(0) @binding(1) var plate: texture_2d<f32>;
+@group(0) @binding(2) var<storage, read_write> st: Stats;
+@group(0) @binding(3) var learned: texture_2d<f32>;
+@compute @workgroup_size(8, 8, 1)
+fn main(@builtin(global_invocation_id) id: vec3<u32>) {
+    if (id.x >= p.w || id.y >= p.h) { return; }
+    let l = textureLoad(learned, vec2<u32>(id.xy), 0);
+    if (l.a < 0.5) { return; }
+    let c = textureLoad(plate, vec2<u32>(id.xy), 0).rgb;
+    if (dom(c) / max(c.g, 1e-3) < 0.5 || c.g < 0.03) { return; }
+    atomicAdd(&st.n2, 1u);
+    atomicAdd(&st.lr, u32(c.r * 255.0)); atomicAdd(&st.lg, u32(c.g * 255.0)); atomicAdd(&st.lb, u32(c.b * 255.0));
+    atomicAdd(&st.kr, u32(clamp(l.r, 0.0, 1.0) * 255.0)); atomicAdd(&st.kg, u32(clamp(l.g, 0.0, 1.0) * 255.0)); atomicAdd(&st.kb, u32(clamp(l.b, 0.0, 1.0) * 255.0));
 }
 "#;
 
@@ -213,18 +236,42 @@ const MATTE: &str = r#"
 @group(0) @binding(2) var<storage, read_write> st: Stats;
 @group(0) @binding(3) var screen: texture_2d<f32>;
 @group(0) @binding(4) var dst: texture_storage_2d<rgba16float, write>;
+@group(0) @binding(5) var learned: texture_2d<f32>;
+@group(0) @binding(6) var lvar: texture_2d<f32>;
+@group(0) @binding(7) var scr: texture_storage_2d<rgba16float, write>;
 @compute @workgroup_size(8, 8, 1)
 fn main(@builtin(global_invocation_id) id: vec3<u32>) {
     if (id.x >= p.w || id.y >= p.h) { return; }
     let c = textureLoad(plate, vec2<u32>(id.xy), 0).rgb;
     var b = screen0();
     if (p.local == 1u) { b = textureLoad(screen, vec2<u32>(id.xy), 0).rgb; }
+    // K3 — THE LEARNED SCREEN where it was learned (coverage), the estimate above where it was not; through the drift
+    // match's gain. Its measured noise (the variance) sets this pixel's black clip below.
+    var cov = 0.0; var sig = 0.0;
+    if (p.learned == 1u) {
+        let l = textureLoad(learned, vec2<u32>(id.xy), 0);
+        cov = l.a;
+        var gain = vec3<f32>(1.0);
+        if (atomicLoad(&st.n2) > 64u) {
+            let live = vec3<f32>(f32(atomicLoad(&st.lr)), f32(atomicLoad(&st.lg)), f32(atomicLoad(&st.lb)));
+            let lrn = vec3<f32>(f32(atomicLoad(&st.kr)), f32(atomicLoad(&st.kg)), f32(atomicLoad(&st.kb)));
+            gain = clamp(live / max(lrn, vec3<f32>(1.0)), vec3<f32>(0.5), vec3<f32>(2.0));
+        }
+        b = mix(b, l.rgb * gain, cov);
+        let v = textureLoad(lvar, vec2<u32>(id.xy), 0).rgb * gain * gain;
+        sig = sqrt(max(v.g + 0.25 * (v.r + v.b), 0.0));
+    }
+    textureStore(scr, vec2<u32>(id.xy), vec4<f32>(b, 1.0));
     let db = lin(b);
     // IBK colour difference: how much of THIS screen's green difference the pixel still has (linear: see `lin`).
     var raw = 1.0;
     if (db > 0.01) { raw = 1.0 - clamp(lin(c) / db, 0.0, 1.0); }
     // Strength: the black clip rises (screen noise → 0) and the white clip falls (thin foreground → solid) together.
-    let lo = 0.02 + 0.22 * p.strength;
+    var lo = 0.02 + 0.22 * p.strength;
+    // K3: where the screen was learned, the black clip is the screen's OWN noise there (3 σ of its colour difference,
+    // measured) — tighter than the strength's guess on a clean screen, wider in a noisy dark corner — never below half
+    // the strength's.
+    if (p.learned == 1u && db > 0.01) { lo = mix(lo, max(clamp(3.0 * sig / db, 0.005, 0.35), 0.5 * lo), cov); }
     let hi = 1.0 - 0.30 * p.strength;
     let a = clamp((raw - lo) / max(hi - lo, 1e-3), 0.0, 1.0);
     // UNMIX: an edge pixel is α · foreground + (1 − α) · the screen behind it — and that screen colour is KNOWN here
@@ -288,7 +335,7 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
     switch (p.view) {
         case 1u: { c = vec3<f32>(k.a); }                                         // matte
         case 2u: { c = textureLoad(plate, vec2<u32>(id.xy), 0).rgb; }           // plate
-        case 3u: { c = textureLoad(screen, vec2<u32>(id.xy), 0).rgb; }          // the screen estimate
+        case 3u: { c = textureLoad(screen, vec2<u32>(id.xy), 0).rgb; }          // the screen it compared with (learned + estimate)
         case 4u: { c = k.rgb; }                                                 // the foreground (unmixed, despilled) over black
         default: {                                                              // the composite
             let b = textureSampleLevel(bg, smp, (vec2<f32>(id.xy) + 0.5) / vec2<f32>(f32(p.w), f32(p.h)), 0.0).rgb;
@@ -301,10 +348,14 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
 
 // ───────────────────────────────────────── the runner ─────────────────────────────────────────────────────────────
 
-struct Sized { w: u32, h: u32, levels: u32, push: wgpu::Texture, pull: wgpu::Texture, key: wgpu::Texture, tmp: wgpu::Texture }
+struct Sized { w: u32, h: u32, levels: u32, push: wgpu::Texture, pull: wgpu::Texture, key: wgpu::Texture, tmp: wgpu::Texture, scr: wgpu::Texture }
+
+/// K3: the learned screen as seen from the camera this frame (learn.rs `Learner::render`): colour + coverage, variance —
+/// both the plate's size.
+pub struct Learned<'a> { pub screen: &'a wgpu::Texture, pub var: &'a wgpu::Texture }
 
 pub struct Keyer {
-    stat1: wgpu::ComputePipeline, stat2: wgpu::ComputePipeline, conf: wgpu::ComputePipeline, down: wgpu::ComputePipeline,
+    stat1: wgpu::ComputePipeline, stat2: wgpu::ComputePipeline, stat3: wgpu::ComputePipeline, zero16: wgpu::Texture, learned: bool, conf: wgpu::ComputePipeline, down: wgpu::ComputePipeline,
     top: wgpu::ComputePipeline, up: wgpu::ComputePipeline, matte: wgpu::ComputePipeline, morph: wgpu::ComputePipeline, out: wgpu::ComputePipeline,
     uni: wgpu::Buffer, stats: wgpu::Buffer, smp: wgpu::Sampler, black: wgpu::Texture, sized: Option<Sized>,
 }
@@ -336,12 +387,14 @@ impl Keyer {
         let matte = pipeline(d, "key matte", format!("{COMMON}{MATTE}{SCREEN}"));
         let morph = pipeline(d, "key morph", format!("{COMMON}{MORPH}"));
         let out = pipeline(d, "key out", format!("{COMMON}{OUT}"));
+        let stat3 = pipeline(d, "key stat3", format!("{COMMON}{STAT3}"));
+        let zero16 = tex(d, "key zero", 1, 1, 1, wgpu::TextureFormat::Rgba16Float);
         let uni = d.create_buffer(&wgpu::BufferDescriptor { label: Some("key params"), size: 64, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
-        let stats = d.create_buffer(&wgpu::BufferDescriptor { label: Some("key stats"), size: 32, usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::COPY_SRC, mapped_at_creation: false });
+        let stats = d.create_buffer(&wgpu::BufferDescriptor { label: Some("key stats"), size: 64, usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::COPY_SRC, mapped_at_creation: false });
         let smp = d.create_sampler(&wgpu::SamplerDescriptor { mag_filter: wgpu::FilterMode::Linear, min_filter: wgpu::FilterMode::Linear, address_mode_u: wgpu::AddressMode::ClampToEdge, address_mode_v: wgpu::AddressMode::ClampToEdge, ..Default::default() });
         let black = tex(d, "key black", 1, 1, 1, wgpu::TextureFormat::Rgba8Unorm);
         gpu.queue.write_texture(black.as_image_copy(), &[0, 0, 0, 255], wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(4), rows_per_image: None }, wgpu::Extent3d { width: 1, height: 1, depth_or_array_layers: 1 });
-        Keyer { stat1, stat2, conf, down, top, up, matte, morph, out, uni, stats, smp, black, sized: None }
+        Keyer { stat1, stat2, stat3, zero16, learned: false, conf, down, top, up, matte, morph, out, uni, stats, smp, black, sized: None }
     }
 
     fn params(&self, gpu: &crate::Gpu, w: u32, h: u32, s: &Settings, radius: f32, mode: u32) {
@@ -355,25 +408,33 @@ impl Keyer {
         put(&mut b, 28, (if s.screen.is_some() { 1.0f32 } else { 0.0 }).to_le_bytes());
         put(&mut b, 32, s.strength.to_le_bytes()); put(&mut b, 36, s.spill.to_le_bytes());
         put(&mut b, 40, radius.to_le_bytes()); put(&mut b, 44, mode.to_le_bytes());
+        put(&mut b, 48, (self.learned as u32).to_le_bytes());
         gpu.queue.write_buffer(&self.uni, 0, &b);
     }
 
     /// Key `plate` (w × h, any filterable float-readable format) over `bg` (any size; None = black). Returns the out
     /// picture, RGBA8, w × h.
     pub fn key(&mut self, gpu: &crate::Gpu, plate: &wgpu::Texture, bg: Option<&wgpu::Texture>, s: &Settings) -> wgpu::Texture {
+        self.key_learned(gpu, plate, bg, None, s)
+    }
+
+    /// `key`, with the LEARNED SCREEN (K3) where there is one: compared against where it was learned, its noise setting
+    /// the black clip, its drift matched; the estimate fills in where nothing was learned.
+    pub fn key_learned(&mut self, gpu: &crate::Gpu, plate: &wgpu::Texture, bg: Option<&wgpu::Texture>, learned: Option<Learned<'_>>, s: &Settings) -> wgpu::Texture {
         let d = &gpu.device;
+        self.learned = learned.is_some();
         let (w, h) = (plate.width(), plate.height());
         if self.sized.as_ref().is_none_or(|z| z.w != w || z.h != h) {
             let levels = 32 - w.max(h).max(1).leading_zeros();
             let f = wgpu::TextureFormat::Rgba16Float;
-            self.sized = Some(Sized { w, h, levels, push: tex(d, "key push", w, h, levels, f), pull: tex(d, "key pull", w, h, levels, f), key: tex(d, "key", w, h, 1, f), tmp: tex(d, "key tmp", w, h, 1, f) });
+            self.sized = Some(Sized { w, h, levels, push: tex(d, "key push", w, h, levels, f), pull: tex(d, "key pull", w, h, levels, f), key: tex(d, "key", w, h, 1, f), tmp: tex(d, "key tmp", w, h, 1, f), scr: tex(d, "key scr", w, h, 1, f) });
         }
         let z = self.sized.as_ref().unwrap();
         let out = tex(d, "key out", w, h, 1, wgpu::TextureFormat::Rgba8Unorm);
         let pv = plate.create_view(&Default::default());
         let bgv = bg.unwrap_or(&self.black).create_view(&Default::default());
         let groups = (w.div_ceil(8), h.div_ceil(8));
-        gpu.queue.write_buffer(&self.stats, 0, &[0u8; 32]);
+        gpu.queue.write_buffer(&self.stats, 0, &[0u8; 64]);
         self.params(gpu, w, h, s, 0.0, 0);
         let bind = |p: &wgpu::ComputePipeline, entries: &[wgpu::BindingResource]| d.create_bind_group(&wgpu::BindGroupDescriptor {
             label: None, layout: &p.get_bind_group_layout(0),
@@ -412,9 +473,16 @@ impl Keyer {
                 run(&mut enc, &self.up, &bind(&self.up, &[wgpu::BindingResource::TextureView(&fine), wgpu::BindingResource::TextureView(&coarse), wgpu::BindingResource::Sampler(&self.smp), wgpu::BindingResource::TextureView(&dst)]), (lw.div_ceil(8), lh.div_ceil(8)));
             }
         }
+        // 3b (K3). the drift match, from the learned screen.
+        let (lv, vv) = match &learned { Some(l) => (l.screen.create_view(&Default::default()), l.var.create_view(&Default::default())), None => (self.zero16.create_view(&Default::default()), self.zero16.create_view(&Default::default())) };
+        if learned.is_some() {
+            run(&mut enc, &self.stat3, &bind(&self.stat3, &[u.clone(), wgpu::BindingResource::TextureView(&pv), stb.clone(), wgpu::BindingResource::TextureView(&lv)]), groups);
+        }
         // 4–5. the matte + despill.
         let kv = z.key.create_view(&Default::default());
-        run(&mut enc, &self.matte, &bind(&self.matte, &[u.clone(), wgpu::BindingResource::TextureView(&pv), stb.clone(), wgpu::BindingResource::TextureView(&pull0), wgpu::BindingResource::TextureView(&kv)]), groups);
+        let sv = z.scr.create_view(&Default::default());
+        run(&mut enc, &self.matte, &bind(&self.matte, &[u.clone(), wgpu::BindingResource::TextureView(&pv), stb.clone(), wgpu::BindingResource::TextureView(&pull0), wgpu::BindingResource::TextureView(&kv),
+            wgpu::BindingResource::TextureView(&lv), wgpu::BindingResource::TextureView(&vv), wgpu::BindingResource::TextureView(&sv)]), groups);
         gpu.queue.submit([enc.finish()]);
         // 6. the edge: each step its own submit (the morph's radius / mode ride in the uniform block).
         let tv = z.tmp.create_view(&Default::default());
@@ -432,7 +500,7 @@ impl Keyer {
         // 7. out.
         self.params(gpu, w, h, s, 0.0, 0);
         let ov = out.create_view(&Default::default());
-        let screen_v = if s.local { pull0 } else { mip(&z.pull, 0) };
+        let screen_v = sv;   // the screen the matte compared with (the estimate, the learned screen, or both)
         let mut enc = d.create_command_encoder(&Default::default());
         run(&mut enc, &self.out, &bind(&self.out, &[u.clone(), wgpu::BindingResource::TextureView(&pv), wgpu::BindingResource::TextureView(&kv), wgpu::BindingResource::TextureView(&screen_v),
             wgpu::BindingResource::TextureView(&bgv), wgpu::BindingResource::Sampler(&self.smp), wgpu::BindingResource::TextureView(&ov)]), groups);

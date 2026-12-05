@@ -12657,7 +12657,7 @@ check(
     const app = read('src/renderer/App.tsx');
     if (!/port\.postMessage\(\{ t: 'scene', scene3D: withoutVpWorld\(/.test(app)) problems.push('App sends the projector window the scene WITH the virtual world');
     if (!/some\(m => m\.visible && !m\.vpWorld\)/.test(app)) problems.push('rendersVenue counts a vpWorld model as venue geometry');
-    if (!/surfaces: withVpWorld\(surfaces[,)]/.test(read('src/renderer/engine/nativeLink.ts'))) problems.push('nativeLink no longer fills content.world on a VP_CAMERA surface');
+    if (!/surfaces: (withKeyScreens\()?withVpWorld\(surfaces[,)]/.test(read('src/renderer/engine/nativeLink.ts'))) problems.push('nativeLink no longer fills content.world on a VP_CAMERA surface');
     return problems.length ? problems.join('; ') : null;
   },
 );
@@ -12891,6 +12891,29 @@ check(
     if (!/export function nativeSource\([^)]*\): NativeSource \{ return \{ kind: 'none' \}; \}/.test(src)) bad.push('the Key is no longer left to the engine (nativeSource must answer none)');
     if (!/c\["type"\] == "VP_KEY"/.test(read('engine/artlux-engine/src/runtime.rs'))) bad.push('the engine no longer reads a VP_KEY surface from its content');
     if (!/E\. VP-K K2, a KEY/.test(raw('scripts/test-engine-vp-feed.cjs'))) bad.push('test-engine-vp-feed lost its key section');
+    return bad.length ? bad.join('; ') : null;
+  },
+);
+
+// ── VP-K K3: learning the screen — three bugs that each silently learned nothing (or the wrong thing) ─────────────
+check(
+  'the learned screen measures visibility per pixel, through the real lens, and clears on any device',
+  'VP-K K3 (2026-12-05), each found by the synthetic studio test before it reached a set: (1) the visibility map ' +
+  'INTERPOLATED the distance across each triangle — distance is not linear over a plane, a 4 m wall read ~9 % long in ' +
+  'its middle, and the visibility test refused ~94 % of the screen (learned nothing, no error); the view-space POSITION ' +
+  'is interpolated and its length taken per pixel. (2) The camera picture is the LENS, not the render: learning through ' +
+  'the overscanned frustum would lay every pixel onto the wrong texel. (3) `clear_texture` needs a device feature not ' +
+  'every adapter grants — Forget reallocates (wgpu zeroes a new texture).',
+  () => {
+    const bad = [];
+    const l = read('engine/artlux-engine/src/learn.rs');
+    const dist = /const DIST: &str = r#"([\s\S]*?)"#;/.exec(l)?.[1] ?? '';
+    if (!/o\.v = \(cam\.view \* w\)\.xyz;/.test(dist) || !/length\(o\.v\)/.test(dist) || /o\.d = length\(/.test(dist)) bad.push('the distance map no longer takes the length per pixel from the interpolated view position');
+    if (/clear_texture/.test(l)) bad.push('learn.rs uses clear_texture (a device feature) — reallocate instead');
+    const rt = read('engine/artlux-engine/src/runtime.rs');
+    if (!/view_and_proj_plate\(&ls\.camera\)/.test(rt)) bad.push('the learned screen is no longer seen through the plate lens (view_and_proj_plate)');
+    if (!/let lens = Lens \{ overscan: 0\.0, \.\.c\.cfg\.lens \};/.test(read('engine/artlux-engine/src/trackin.rs'))) bad.push('view_and_proj_plate no longer drops the overscan');
+    for (const t of ['test:engine-vp-learn', 'test:vp-learn-e2e']) if (!new RegExp(`"${t}"`).test(raw('package.json'))) bad.push(`package.json lost ${t}`);
     return bad.length ? bad.join('; ') : null;
   },
 );

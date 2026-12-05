@@ -318,7 +318,14 @@ export interface SurfaceContent {
   // (absent = on: each pixel against the screen colour around it); `screen` a picked screen colour (absent = automatic);
   // `shrink` px (> 0 shrinks, < 0 grows), `soften` px, `spill` 0..1 (absent 1).
   key?: { plate?: string; background?: string; view?: 'comp' | 'matte' | 'plate' | 'screen' | 'despill'; strength?: number; local?: boolean;
-    screen?: [number, number, number]; shrink?: number; soften?: number; spill?: number };
+    screen?: [number, number, number]; shrink?: number; soften?: number; spill?: number;
+    // VP-K K3 — LEARN THE SCREEN: the tracked camera the plate comes from (ProjectData.vp.cameras[].id) and the scene
+    // models that ARE the green screen; `learn` = learning now (on while the camera walks the empty set); `clear` =
+    // a counter, bumped to forget what was learned. The engine is handed the screens' meshes and the file the learned
+    // screen is kept in by nativeLink (`screens`, `learnFile` — never saved in the project).
+    camera?: string; screenIds?: string[]; learn?: boolean; clear?: number; screens?: unknown; learnFile?: string;
+    /** A stable id the engine's learn status echoes (the content editor knows its content, not its surface). */
+    uid?: string };
   // CAMERA — WHICH video input to open. Absent ⇒ the OS default device, which is what a camera surface
   // ALWAYS used before: `getUserMedia({ video: true })` and no way to say otherwise. On a machine with
   // one webcam that is invisible; on a machine that also has a VIRTUAL camera (NDI Webcam Input, OBS,

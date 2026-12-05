@@ -380,9 +380,32 @@ not keep a green or yellow line, and green spill on the actor is removed.
 - **Local screen colour** (on) — off compares every pixel with one colour for the whole frame, the classic key. Use it
   only to compare: on a badly lit screen the corners turn to fog.
 
-What it does not do yet: hand-drawn or automatic garbage mattes (anything off the screen — a stand, the ceiling — is
-keyed only if it is green), learning the empty screen from the tracked camera, and AI help for green clothes or deep
-shadow (plans/vp-keyer.md K3–K4).
+### Learn the screen
+
+On a badly lit screen, the best key comes from **measuring the empty screen first**. The key then knows the real screen
+colour behind every pixel — in the dark corners, in a shadow band, and behind the actor — instead of guessing it from
+the screen around them. That matters most for what you can see through: hair, smoke, motion blur, a veil.
+
+You need the camera **tracked** (it is the camera of a Stage, or any tracked camera) and the green screen in the **3D
+scene** as a model — a plane, or the cyc's mesh — placed where the real screen is.
+
+1. In the Key's settings, under **Learn the screen**, pick the **Camera** the plate comes from and tick the models that
+   **are the green screen**.
+2. Clear the set (no one in front of the screen), press **Learn the screen**, and walk the camera slowly over the whole
+   screen for about half a minute, at the heights and angles you will shoot from.
+3. Watch the line under the buttons: it counts the frames learned and how much of the screen **in view** is learned.
+   Aim for 100 % from where you will shoot.
+4. Press **Stop learning**. What was learned is saved in the project (`assets/vp-screens/`), so it is there next time.
+
+While you shoot, the key compares each pixel with the learned screen where it has one, and with its estimate
+elsewhere. The screen's measured noise sets how hard each part is keyed, and if the light changes a little after
+learning (a dimmer, the iris), the key follows it. **Screen** view shows what it compares with.
+
+**Learn again** (press **Forget**, then **Learn the screen**) when you move a light, the screen, or the screen's model in
+the 3D scene. A project that was never saved keeps what it learned for this run only.
+
+What it does not do yet: garbage mattes for what is off the screen (a stand, the ceiling — keyed only if it is green),
+and AI help for green clothes or deep shadow (plans/vp-keyer.md K4).
 
 ## Outside the camera's view: outer frustum, feather, overscan
 
@@ -660,6 +683,23 @@ machine the Mars sends to (with ArtLux closed, since only one program can listen
   corner keyed, the one-colour key's fog there, the matte view), `test:vp-camera-view` (the key in the app), and two
   manual harnesses — `keyer::tests::key_a_real_clip` (PNGs of a real clip, as shot and darkened) and `time_at_1080p`
   (0.89 ms on the RTX 5090). `verify:invariants` pins the linear difference and the raw-α unmix.
+- **Learn the screen (VP-K K3).** `learn.rs`: per learn frame, a DISTANCE map of the screen meshes from the camera
+  (R16Float; the view-space position interpolated and its length taken per pixel — interpolating the distance itself
+  read a 4 m wall ~9 % long and refused nearly every texel), then a GATHER — each mesh drawn in its own UV layout into its
+  layer of an Rgba16Float atlas (512², ping-ponged); each texel projects through the camera and, if in frame, visible and
+  green, updates a Welford mean / M2 (count capped at 255: an exponential window). Shooting: the meshes drawn from the
+  camera sampling the atlas → screen colour + coverage (n / 8) and variance, the plate's size. The keyer
+  (`key_learned`) blends it with the estimate by coverage, a STAT3 reduction matches drift (live / learned per channel,
+  0.5–2), and the black clip becomes 3 σ of the learned colour difference. Runtime: `LearnSpec` from `content.key`
+  (camera, screens — `venueLink.screensDoc`, a plane written with an empty source —, learn, clear, learnFile, uid),
+  meshes from `calib3d::Renderer::mesh_buffers`, the camera through `view_and_proj_plate` (the lens WITHOUT overscan);
+  saved (`.vpscreen`: a 256-byte JSON header + raw half floats) when learning stops, read once when it opens; status in
+  the vpPose report as `learn`. Proven by `cargo test` (`learn::tests`: a synthetic cyc, wall + floor, lit with a hot
+  spot, a falloff and a shadow band — 100 % covered, 0.85 % from the truth from a new pose, a 50 % veil read at |α −
+  0.5| 0.042 where the estimate reads 0.395, a 30 % light drop absorbed), `npm run test:engine-vp-learn` (a FreeD
+  camera, a Virtual camera standing in for the camera picture: frames, coverage, the Screen view's light, save, Forget,
+  read back after a restart) and `npm run test:vp-learn-e2e` (in the app: the screens and the file built by the app,
+  saved beside the project). `verify:invariants` pins the per-pixel distance, the plate lens and no `clear_texture`.
 - **Takes (UX6).** Recorded in the ENGINE, at the packet: `trackin.rs record_take` runs in the FreeD reader right after
   ingest and the LTC stamp, formats one line per sample (raw packet, `place()` of the unfiltered tracker pose, the
   sample's tc) and hands it to `vptake.rs`'s writer thread (a BufWriter; a slow disk never stalls a socket). Main picks

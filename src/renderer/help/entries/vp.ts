@@ -184,6 +184,14 @@ export const vpHelp: HelpEntry[] = [
     keywords: ['vp', 'exposure', 'stops', 'brightness', 'inner', 'outer'],
   },
   {
+    id: 'vp.learn',
+    title: 'Learn the screen',
+    short: 'Measures the empty green screen with the tracked camera, so the key knows the real screen colour behind every pixel — behind the actor too.',
+    body: 'Pick the tracked camera the plate comes from and the 3D models that are the green screen, press **Learn the screen**, and walk the camera slowly over the EMPTY set for half a minute, at the heights and angles you will shoot from. Every frame is laid back onto the screen models, so the screen is learned in its own space: its colour, its light falloff, its noise, from any camera position. While shooting, the key compares each pixel with that learned screen — the dark corners, the shadow bands and the area behind the actor are known, not guessed — and the screen’s measured noise sets how hard each part is keyed. If the light changes a little after learning, the key follows it. Press **Stop learning** when done: what was learned is saved in the project. **Forget** clears it (relearn after moving lights or the screen). The Screen view shows what the key compares with.',
+    group: 'Virtual production',
+    keywords: ['vp', 'key', 'learn', 'clean plate', 'green screen', 'screen', 'uneven', 'lighting', 'matte'],
+  },
+  {
     id: 'vp.take',
     title: 'Record take',
     short: 'Records the tracking of every tracked camera, with timecode, for post. The take is saved in the project and listed in the Takes tab.',
