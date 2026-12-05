@@ -58,10 +58,22 @@ pub struct Settings {
     /// Which refinements (bit 1 the refined fill, 2 outside by the refined edge, 4 the hue gate) — the measuring harness
     /// compares them; the default is the measured best.
     pub refine_bits: u32,
+    /// K5 — THE GARBAGE MATTE: what happens OUTSIDE the green screen, the screens' models seen through the tracked lens
+    /// (the Key's Learn camera + screens): nothing (Off), never keyed (Keep — the plate as shot), or replaced by the
+    /// world (World — set extension; a person the AI sees there is kept).
+    pub garbage: Garbage,
+    /// Pixels the screen's footprint is grown by (< 0 shrinks) — room for the tracking and lens error.
+    pub garbage_grow: f32,
+    /// Pixels of blur on the footprint's edge.
+    pub garbage_soft: f32,
 }
 
+/// K5 — outside the green screen (see `Settings::garbage`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Garbage { Off, Keep, World }
+
 impl Default for Settings {
-    fn default() -> Self { Settings { view: View::Comp, strength: 0.5, local: true, screen: None, shrink: 0.0, soften: 0.0, spill: 1.0, assist: false, refine: true, refine_bits: 1 | 2 | 4 | 8 } }
+    fn default() -> Self { Settings { view: View::Comp, strength: 0.5, local: true, screen: None, shrink: 0.0, soften: 0.0, spill: 1.0, assist: false, refine: true, refine_bits: 1 | 2 | 4 | 8, garbage: Garbage::Off, garbage_grow: 8.0, garbage_soft: 4.0 } }
 }
 
 impl Settings {
@@ -79,6 +91,9 @@ impl Settings {
             assist: k["assist"].as_bool().unwrap_or(false),
             refine: k["refine"].as_bool().unwrap_or(true),
             refine_bits: d.refine_bits,
+            garbage: match k["garbage"].as_str() { Some("keep") => Garbage::Keep, Some("world") => Garbage::World, _ => Garbage::Off },
+            garbage_grow: f("garbageGrow", d.garbage_grow, -32.0, 32.0),
+            garbage_soft: f("garbageSoft", d.garbage_soft, 0.0, 32.0),
         }
     }
 }
@@ -92,6 +107,7 @@ struct P {
     fixed: vec4<f32>,          // xyz = a picked screen colour, w = 1 when picked
     strength: f32, spill: f32, radius: f32, mode: u32,   // radius / mode: the morph pass's (0 min, 1 max, 2 blur; dir in bit 4)
     learned: u32, assist: u32, amargin: f32, refine: u32,   // K3: a learned screen is bound; K4: a person mask, its margin (mask texels), its edge refined (guided filter)
+    garbage: u32, g0: u32, g1: u32, g2: u32,                // K5: 0 off, 1 keep outside the screen, 2 the world outside (a person the AI sees kept)
 };
 // K3: n2 / l* / k* = the DRIFT match's sums — the live picture and the learned screen over pixels that are both screen.
 struct Stats { maxd: atomic<u32>, cnt: atomic<u32>, sr: atomic<u32>, sg: atomic<u32>, sb: atomic<u32>,
@@ -253,6 +269,7 @@ const MATTE: &str = r#"
 @group(0) @binding(8) var amask: texture_2d<f32>;
 @group(0) @binding(9) var asmp: sampler;
 @group(0) @binding(10) var gab: texture_2d<f32>;   // K4-3: the guided filter's (mean a, mean b)
+@group(0) @binding(11) var gmat: texture_2d<f32>;  // K5: the screen's footprint (α: 1 = the screen is there), grown + softened
 @compute @workgroup_size(8, 8, 1)
 fn main(@builtin(global_invocation_id) id: vec3<u32>) {
     if (id.x >= p.w || id.y >= p.h) { return; }
@@ -301,6 +318,7 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
     let s = max(0.0, f.g - max(f.r, f.b)) * p.spill;
     f = clamp(f + vec3<f32>(0.7152 * s, -s + 0.7152 * s, 0.7152 * s), vec3<f32>(0.0), vec3<f32>(1.0));
     var a2 = a;
+    var person = 0.0;   // K5: how sure the AI is of a person HERE (the refitted edge when refining) — for the world outside
     // K4 — AI ASSIST: a person mask (coarse, low-resolution, a few frames late) decides only where it is SURE, judged
     // over a neighbourhood as wide as its lag (`amargin` mask texels): the minimum around a pixel sure of a person
     // = the CORE (the matte cannot fall below it: no holes in a green shirt, a dark jacket, a shadowed face); the
@@ -320,6 +338,7 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
         }
         let core = smoothstep(0.80, 0.95, mn);
         let outside = smoothstep(0.20, 0.05, mx);
+        person = textureSampleLevel(amask, asmp, uv, 0.0).r;
         var fill = core;
         // K4-3 — THE REFINED EDGE: the guided filter's q = mean_a · I + mean_b — the coarse mask refitted, locally, to the
         // plate's own brightness I, so its 0.5 contour lands ON the picture's edge — made hard around 0.5 (it says WHERE
@@ -330,6 +349,7 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
             let ab = textureLoad(gab, vec2<u32>(id.xy), 0).rg;
             let lum = dot(c, vec3<f32>(0.2126, 0.7152, 0.0722));
             let q = clamp(ab.x * lum + ab.y, 0.0, 1.0);
+            person = q;
             var qf = smoothstep(0.35, 0.65, q);
             // bit 4 — HUE GATE: a pixel whose CHROMATICITY is the SCREEN's is screen, whatever the AI says (a green costume
             // has the screen's green DIFFERENCE, rarely its exact hue): the refined fill stands down there. Against the
@@ -352,6 +372,17 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
         a2 = max(a, fill) * (1.0 - out2);
         let forced = fill * (1.0 - ar);
         f = mix(f, clamp(c, vec3<f32>(0.0), vec3<f32>(1.0)), forced);
+    }
+    // K5 — THE GARBAGE MATTE: g = 1 on the screen (its models through the tracked lens, grown and softened), 0 off it.
+    // Off the screen the colour key has nothing to compare with (a wall, the ceiling, a lamp is not "foreground"):
+    // KEEP leaves the plate as shot there (α 1, its own colour); WORLD replaces it by the world, except a PERSON the AI
+    // is sure of (an arm or a head past the screen's edge) — the plate's colour, the AI's edge.
+    if (p.garbage != 0u) {
+        let g = textureLoad(gmat, vec2<u32>(id.xy), 0).a;
+        var oa = 1.0;
+        if (p.garbage == 2u) { oa = select(0.0, smoothstep(0.3, 0.7, person), p.assist == 1u); }
+        f = mix(clamp(c, vec3<f32>(0.0), vec3<f32>(1.0)), f, g);
+        a2 = mix(oa, a2, g);
     }
     textureStore(dst, vec2<u32>(id.xy), vec4<f32>(f * a2, a2));
 }
@@ -466,7 +497,7 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
 
 // ───────────────────────────────────────── the runner ─────────────────────────────────────────────────────────────
 
-struct Sized { w: u32, h: u32, levels: u32, push: wgpu::Texture, pull: wgpu::Texture, key: wgpu::Texture, tmp: wgpu::Texture, scr: wgpu::Texture, g1: wgpu::Texture, g2: wgpu::Texture }
+struct Sized { w: u32, h: u32, levels: u32, push: wgpu::Texture, pull: wgpu::Texture, key: wgpu::Texture, tmp: wgpu::Texture, scr: wgpu::Texture, g1: wgpu::Texture, g2: wgpu::Texture, gm: [wgpu::Texture; 2] }
 
 /// K4: the AI's PERSON MASK for this plate — a probability 0..1 per texel, any size (the net's own, typically 256 × 144),
 /// sampled bilinear over the plate — and how many mask texels its lag may be off by (the neighbourhood it is judged over).
@@ -489,6 +520,9 @@ pub struct Keyer {
     pub gf_texels: f32, pub gf_eps: f32, conf: wgpu::ComputePipeline, down: wgpu::ComputePipeline,
     top: wgpu::ComputePipeline, up: wgpu::ComputePipeline, matte: wgpu::ComputePipeline, morph: wgpu::ComputePipeline, out: wgpu::ComputePipeline,
     uni: wgpu::Buffer, stats: wgpu::Buffer, smp: wgpu::Sampler, black: wgpu::Texture, sized: Option<Sized>,
+    /// K5: the green screen's footprint in the plate this frame (its models through the tracked lens; α 1 = screen),
+    /// plate-sized — set by the runtime before `key_full`; None = no garbage matte, whatever the setting.
+    pub footprint: Option<wgpu::Texture>, garbage: u32,
 }
 
 fn pipeline(d: &wgpu::Device, label: &str, src: String) -> wgpu::ComputePipeline {
@@ -523,17 +557,17 @@ impl Keyer {
         let gf_prep = pipeline(d, "key gf prep", format!("{COMMON}{GF_PREP}"));
         let box4 = pipeline(d, "key box4", format!("{COMMON}{BOX4}"));
         let gf_ab = pipeline(d, "key gf ab", format!("{COMMON}{GF_AB}"));
-        let uni = d.create_buffer(&wgpu::BufferDescriptor { label: Some("key params"), size: 64, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
+        let uni = d.create_buffer(&wgpu::BufferDescriptor { label: Some("key params"), size: 80, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
         let stats = d.create_buffer(&wgpu::BufferDescriptor { label: Some("key stats"), size: 64, usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::COPY_SRC, mapped_at_creation: false });
         let smp = d.create_sampler(&wgpu::SamplerDescriptor { mag_filter: wgpu::FilterMode::Linear, min_filter: wgpu::FilterMode::Linear, address_mode_u: wgpu::AddressMode::ClampToEdge, address_mode_v: wgpu::AddressMode::ClampToEdge, ..Default::default() });
         let black = tex(d, "key black", 1, 1, 1, wgpu::TextureFormat::Rgba8Unorm);
         gpu.queue.write_texture(black.as_image_copy(), &[0, 0, 0, 255], wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(4), rows_per_image: None }, wgpu::Extent3d { width: 1, height: 1, depth_or_array_layers: 1 });
-        Keyer { stat1, stat2, stat3, zero16, learned: false, assist: false, amargin: 2.0, refine: 0, gf_prep, box4, gf_ab, gf_texels: GF_TEXELS, gf_eps: GF_EPS, conf, down, top, up, matte, morph, out, uni, stats, smp, black, sized: None }
+        Keyer { stat1, stat2, stat3, zero16, learned: false, assist: false, amargin: 2.0, refine: 0, gf_prep, box4, gf_ab, gf_texels: GF_TEXELS, gf_eps: GF_EPS, conf, down, top, up, matte, morph, out, uni, stats, smp, black, sized: None, footprint: None, garbage: 0 }
     }
 
     fn params(&self, gpu: &crate::Gpu, w: u32, h: u32, s: &Settings, radius: f32, mode: u32) {
-        let mut b = [0u8; 64];
-        let put = |b: &mut [u8; 64], at: usize, v: [u8; 4]| b[at..at + 4].copy_from_slice(&v);
+        let mut b = [0u8; 80];
+        let put = |b: &mut [u8; 80], at: usize, v: [u8; 4]| b[at..at + 4].copy_from_slice(&v);
         put(&mut b, 0, w.to_le_bytes()); put(&mut b, 4, h.to_le_bytes());
         put(&mut b, 8, (match s.view { View::Comp => 0u32, View::Matte => 1, View::Plate => 2, View::Screen => 3, View::Despill => 4, View::Assist => 5 }).to_le_bytes());
         put(&mut b, 12, (s.local as u32).to_le_bytes());
@@ -546,6 +580,7 @@ impl Keyer {
         put(&mut b, 52, (self.assist as u32).to_le_bytes());
         put(&mut b, 56, self.amargin.to_le_bytes());
         put(&mut b, 60, self.refine.to_le_bytes());
+        put(&mut b, 64, self.garbage.to_le_bytes());
         gpu.queue.write_buffer(&self.uni, 0, &b);
     }
 
@@ -568,13 +603,18 @@ impl Keyer {
         self.learned = learned.is_some();
         self.assist = s.assist && assist.is_some();
         self.refine = if self.assist && s.refine { s.refine_bits } else { 0 };
+        self.garbage = match (s.garbage, &self.footprint) {
+            (Garbage::Keep, Some(f)) if f.width() == plate.width() && f.height() == plate.height() => 1,
+            (Garbage::World, Some(f)) if f.width() == plate.width() && f.height() == plate.height() => 2,
+            _ => 0,
+        };
         if let Some(a) = &assist { self.amargin = a.margin.max(0.0); }
         let amv = match &assist { Some(a) => a.mask.create_view(&Default::default()), None => self.zero16.create_view(&Default::default()) };
         let (w, h) = (plate.width(), plate.height());
         if self.sized.as_ref().is_none_or(|z| z.w != w || z.h != h) {
             let levels = 32 - w.max(h).max(1).leading_zeros();
             let f = wgpu::TextureFormat::Rgba16Float;
-            self.sized = Some(Sized { w, h, levels, push: tex(d, "key push", w, h, levels, f), pull: tex(d, "key pull", w, h, levels, f), key: tex(d, "key", w, h, 1, f), tmp: tex(d, "key tmp", w, h, 1, f), scr: tex(d, "key scr", w, h, 1, f), g1: tex(d, "key gf a", w, h, 1, f), g2: tex(d, "key gf b", w, h, 1, f) });
+            self.sized = Some(Sized { w, h, levels, push: tex(d, "key push", w, h, levels, f), pull: tex(d, "key pull", w, h, levels, f), key: tex(d, "key", w, h, 1, f), tmp: tex(d, "key tmp", w, h, 1, f), scr: tex(d, "key scr", w, h, 1, f), g1: tex(d, "key gf a", w, h, 1, f), g2: tex(d, "key gf b", w, h, 1, f), gm: [tex(d, "key garbage 0", w, h, 1, f), tex(d, "key garbage 1", w, h, 1, f)] });
         }
         let z = self.sized.as_ref().unwrap();
         let out = tex(d, "key out", w, h, 1, wgpu::TextureFormat::Rgba8Unorm);
@@ -616,6 +656,25 @@ impl Keyer {
             step(self, &self.box4, &g1v, &g2v, r, 16, None);   // (mean a, mean b) in g2
             self.params(gpu, w, h, s, 0.0, 0);
         }
+        // K5: the footprint grown / shrunk then softened (the morph pass on its α), ping-ponged through gm[0] / gm[1].
+        let mut gmv = z.tmp.create_view(&Default::default());   // (unread when off)
+        if self.garbage != 0 {
+            let fp = self.footprint.as_ref().unwrap().create_view(&Default::default());
+            let mut steps: Vec<(f32, u32)> = Vec::new();
+            if s.garbage_grow.abs() >= 0.5 { let m = if s.garbage_grow > 0.0 { 1 } else { 0 }; steps.push((s.garbage_grow.abs(), m)); steps.push((s.garbage_grow.abs(), m | 16)); }
+            if s.garbage_soft >= 0.5 { steps.push((s.garbage_soft, 2)); steps.push((s.garbage_soft, 2 | 16)); }
+            if steps.is_empty() { steps.push((0.0, 2)); }   // a copy (a zero-radius blur)
+            let views = [z.gm[0].create_view(&Default::default()), z.gm[1].create_view(&Default::default())];
+            for (i, (r, m)) in steps.iter().enumerate() {
+                self.params(gpu, w, h, s, *r, *m);
+                let src = if i == 0 { &fp } else { &views[(i - 1) % 2] };
+                let mut enc = d.create_command_encoder(&Default::default());
+                run(&mut enc, &self.morph, &bind(&self.morph, &[u.clone(), wgpu::BindingResource::TextureView(src), wgpu::BindingResource::TextureView(&views[i % 2])]), groups);
+                gpu.queue.submit([enc.finish()]);
+            }
+            gmv = views[(steps.len() - 1) % 2].clone();
+            self.params(gpu, w, h, s, 0.0, 0);
+        }
         let mut enc = d.create_command_encoder(&Default::default());
         // 1. the screen colour (two reductions — only needed when not picked).
         if s.screen.is_none() {
@@ -653,7 +712,7 @@ impl Keyer {
         let sv = z.scr.create_view(&Default::default());
         run(&mut enc, &self.matte, &bind(&self.matte, &[u.clone(), wgpu::BindingResource::TextureView(&pv), stb.clone(), wgpu::BindingResource::TextureView(&pull0), wgpu::BindingResource::TextureView(&kv),
             wgpu::BindingResource::TextureView(&lv), wgpu::BindingResource::TextureView(&vv), wgpu::BindingResource::TextureView(&sv),
-            wgpu::BindingResource::TextureView(&amv), wgpu::BindingResource::Sampler(&self.smp), wgpu::BindingResource::TextureView(&g2v)]), groups);
+            wgpu::BindingResource::TextureView(&amv), wgpu::BindingResource::Sampler(&self.smp), wgpu::BindingResource::TextureView(&g2v), wgpu::BindingResource::TextureView(&gmv)]), groups);
         gpu.queue.submit([enc.finish()]);
         // 6. the edge: each step its own submit (the morph's radius / mode ride in the uniform block).
         let tv = z.tmp.create_view(&Default::default());
@@ -976,6 +1035,65 @@ mod tests {
         let fgv = run(&mut k, true, View::Despill);
         let i = (((cy + rad * 1.5) as u32) * w + cx as u32) as usize;
         assert!(fgv[i * 4 + 1] as f32 > 1.6 * fgv[i * 4] as f32 && fgv[i * 4 + 1] > 110, "the green shirt stays green: {:?}", &fgv[i * 4..i * 4 + 3]);
+    }
+
+    /// K5 — THE GARBAGE MATTE. A plate whose green screen covers only the LEFT 60 % of the frame; right of it the studio:
+    /// a grey wall with a bright lamp (what a colour key keeps as "foreground"), and an ARM — a person — reaching past the
+    /// screen's edge. The footprint (the screens through the tracked lens, here drawn directly) covers the left 60 %.
+    /// Off: the wall and lamp stay in the key. KEEP: off the screen is the plate as shot (α 1). WORLD: off the screen is
+    /// the world (α 0) — but the arm the AI sees is kept. On the screen, every mode keys exactly as Off.
+    #[test]
+    fn the_garbage_matte_keeps_or_replaces_what_is_off_the_screen() {
+        let Some(gpu) = gpu() else { return };
+        let (w, h) = (480u32, 270u32);
+        let edge = (w as f32 * 0.6) as u32;
+        let mut rgba = vec![0u8; (w * h * 4) as usize];
+        let mut arm = vec![false; (w * h) as usize];
+        let mut fp = vec![0u8; (w * h * 4) as usize];
+        for y in 0..h { for x in 0..w {
+            let i = (y * w + x) as usize;
+            let mut c = if x < edge { [0.10f32, 0.62, 0.20] } else { [0.45, 0.45, 0.47] };   // the screen | the wall
+            if x >= edge && (x as f32 - w as f32 * 0.85).powi(2) + (y as f32 - h as f32 * 0.2).powi(2) < 400.0 { c = [0.95, 0.92, 0.80]; }   // the lamp
+            // The arm: skin, a horizontal bar from the screen's middle out past its edge.
+            if (y as f32 - h as f32 * 0.6).abs() < 12.0 && x as f32 > w as f32 * 0.4 && (x as f32) < w as f32 * 0.75 { c = [0.72, 0.55, 0.48]; arm[i] = true; }
+            for k in 0..3 { rgba[i * 4 + k] = (c[k] * 255.0).round() as u8; }
+            rgba[i * 4 + 3] = 255;
+            fp[i * 4 + 3] = if x < edge { 255 } else { 0 };
+        } }
+        // The AI's mask: the arm, at the net's resolution (here the plate's, blurred by nothing — the fusion is the point).
+        let mask: Vec<u8> = arm.iter().flat_map(|&a| { let v = if a { 255 } else { 0 }; [v, v, v, 255] }).collect();
+        let plate = upload(&gpu, w, h, &rgba);
+        let mtex = upload(&gpu, w, h, &mask);
+        let ftex = upload(&gpu, w, h, &fp);
+        let mut k = Keyer::new(&gpu);
+        let mut run = |g: Garbage, assist: bool| -> Vec<u8> {
+            k.footprint = Some(ftex.clone());
+            let s = Settings { view: View::Matte, garbage: g, assist, refine: false, ..Default::default() };
+            let o = k.key_full(&gpu, &plate, None, None, assist.then_some(Assist { mask: &mtex, margin: 1.0 }), &s);
+            crate::read_texture_rgba(&gpu, &o, w, h)
+        };
+        let at = |m: &[u8], x: f32, y: f32| m[(((y * h as f32) as u32 * w + (x * w as f32) as u32) * 4) as usize];
+        let (off, keep, world, world_ai) = (run(Garbage::Off, false), run(Garbage::Keep, false), run(Garbage::World, false), run(Garbage::World, true));
+        let (wall, lamp, screen, arm_out, arm_in) = ((0.95, 0.9), (0.85, 0.2), (0.2, 0.3), (0.7, 0.6), (0.5, 0.6));
+        eprintln!("α (0–255) wall / lamp / screen / arm off the screen / arm on it — off {:?}, keep {:?}, world {:?}, world+AI {:?}",
+            [at(&off, wall.0, wall.1), at(&off, lamp.0, lamp.1), at(&off, screen.0, screen.1), at(&off, arm_out.0, arm_out.1), at(&off, arm_in.0, arm_in.1)],
+            [at(&keep, wall.0, wall.1), at(&keep, lamp.0, lamp.1), at(&keep, screen.0, screen.1), at(&keep, arm_out.0, arm_out.1), at(&keep, arm_in.0, arm_in.1)],
+            [at(&world, wall.0, wall.1), at(&world, lamp.0, lamp.1), at(&world, screen.0, screen.1), at(&world, arm_out.0, arm_out.1), at(&world, arm_in.0, arm_in.1)],
+            [at(&world_ai, wall.0, wall.1), at(&world_ai, lamp.0, lamp.1), at(&world_ai, screen.0, screen.1), at(&world_ai, arm_out.0, arm_out.1), at(&world_ai, arm_in.0, arm_in.1)]);
+        assert!(at(&off, wall.0, wall.1) > 250 && at(&off, lamp.0, lamp.1) > 250, "without it the studio stays in the key (or the test proves nothing)");
+        for (name, m) in [("off", &off), ("keep", &keep), ("world", &world), ("world+AI", &world_ai)] {
+            assert!(at(m, screen.0, screen.1) < 5, "{name}: the screen is keyed");
+            assert!(at(m, arm_in.0, arm_in.1) > 250, "{name}: the arm over the screen is kept");
+        }
+        assert!(at(&keep, wall.0, wall.1) > 250 && at(&keep, arm_out.0, arm_out.1) > 250, "keep: off the screen is the plate");
+        assert!(at(&world, wall.0, wall.1) < 5 && at(&world, lamp.0, lamp.1) < 5 && at(&world, arm_out.0, arm_out.1) < 5, "world, no AI: off the screen is all world");
+        assert!(at(&world_ai, wall.0, wall.1) < 5 && at(&world_ai, lamp.0, lamp.1) < 5, "world + AI: the wall and lamp are replaced");
+        assert!(at(&world_ai, arm_out.0, arm_out.1) > 250, "world + AI: the arm past the screen's edge is kept");
+        // The edge is grown by 8 px and softened by 4: a pixel 4 px past the footprint is still keyed as screen would be
+        // (the wall there reads as foreground → α 1 in either case); 20 px past it is the world's.
+        let px = |x: u32, y: f32| world[(((y * h as f32) as u32 * w + x) * 4) as usize];
+        assert!(px(edge + 20, 0.3) < 5, "20 px off the screen: the world");
+        assert!(px(edge.saturating_sub(10), 0.3) < 5, "10 px inside the screen: keyed");
     }
 
     /// MANUAL: the K2 gate (≤ 1.5 ms at 1080p): `cargo test --release -p artlux-engine --lib keyer::tests::time_at_1080p

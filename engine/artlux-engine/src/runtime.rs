@@ -604,7 +604,10 @@ impl Runtime {
     /// VP-K K3: learn the Key's screen from this plate frame (when learning) and render what is learned from the
     /// camera's pose — (screen, variance, a change key: the pose and the frames learned). None: no camera / screens /
     /// tracker, the meshes still loading, or nothing learned yet. Status line every second (learn.rs status).
-    fn learned_screen(&mut self, sid: &str, ls: &LearnSpec, plate: &wgpu::Texture, pg: u64) -> Option<(wgpu::Texture, wgpu::Texture, String)> {
+    /// …and K5: the screens' FOOTPRINT from the same pose (the variance target's α: 1 where a screen model covers the
+    /// pixel), returned whenever the camera and the screens are there — learned or not (`frames == 0` → no learned
+    /// screen, still a footprint).
+    fn learned_screen(&mut self, sid: &str, ls: &LearnSpec, plate: &wgpu::Texture, pg: u64) -> Option<(Option<(wgpu::Texture, wgpu::Texture)>, wgpu::Texture, String)> {
         if ls.camera.is_empty() || !ls.screens.is_object() { if self.learns.remove(sid).is_some() { crate::learn::forget(sid); } return None; }
         let gpu = self.gpu.clone();
         let st = self.learns.entry(sid.to_string()).or_insert_with(|| LearnRt {
@@ -642,18 +645,18 @@ impl Runtime {
             match learner.save(&gpu, &st.file) { Ok(()) => eprintln!("artlux-engine: key {sid}: learned screen saved to {}", st.file), Err(e) => { st.msg = e.clone(); eprintln!("artlux-engine: key {sid}: {e}"); } }
         }
         st.was_on = ls.on;
+        let (scr, var) = learner.render(&gpu, &meshes, &cam, plate.width(), plate.height());
+        let key = format!("{:?}|{}", cam.vp.map(|x| x.to_bits()), learner.frames);
         if learner.frames == 0 {
             crate::learn::set_status(sid, serde_json::json!({ "surface": sid, "uid": ls.uid, "state": "empty", "learning": ls.on, "frames": 0, "msg": st.msg }));
-            return None;
+            return Some((None, var, key));
         }
-        let (scr, var) = learner.render(&gpu, &meshes, &cam, plate.width(), plate.height());
         if st.cov_at.elapsed() >= std::time::Duration::from_secs(1) {
             st.cov_at = std::time::Instant::now();
             st.coverage = learner.coverage(&gpu, &scr, &var);
         }
         crate::learn::set_status(sid, serde_json::json!({ "surface": sid, "uid": ls.uid, "state": "ok", "learning": ls.on, "frames": learner.frames, "coverage": st.coverage, "msg": st.msg }));
-        let key = format!("{:?}|{}", cam.vp.map(|x| x.to_bits()), learner.frames);
-        Some((scr, var, key))
+        Some((Some((scr, var.clone())), var, key))
     }
 
     /// VP-K K2: key `spec.plate`'s picture over `spec.background`'s (keyer.rs). Nothing to key yet (no plate picture):
@@ -671,7 +674,9 @@ impl Runtime {
         let sig = format!("{pg}|{:?}|{:?}|{}|{:?}", bg.as_ref().map(|b| b.1), spec, learned.as_ref().map_or(String::new(), |l| l.2.clone()), mask.as_ref().map(|m| m.1));
         if self.keyers.get(sid).is_some_and(|(_, s)| *s == sig) && self.pictures.contains_key(sid) { return; }
         let (k, s) = self.keyers.entry(sid.to_string()).or_insert_with(|| (crate::keyer::Keyer::new(&self.gpu), String::new()));
-        let lrn = learned.as_ref().map(|l| crate::keyer::Learned { screen: &l.0, var: &l.1 });
+        let lrn = learned.as_ref().and_then(|l| l.0.as_ref()).map(|l| crate::keyer::Learned { screen: &l.0, var: &l.1 });
+        // K5: the screens' footprint for the garbage matte (whether or not anything was learned).
+        k.footprint = learned.as_ref().map(|l| l.1.clone());
         // The margin: 6 mask texels — at the segmenter's 256 px across a 1920 picture, ~45 px of actor movement between
         // the frame the net saw and this one (its lag at ~20 Hz). Inside that band of the outline the colour key decides.
         let ast = mask.as_ref().map(|m| crate::keyer::Assist { mask: &m.0, margin });

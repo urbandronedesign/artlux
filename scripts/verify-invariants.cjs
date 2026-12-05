@@ -12939,13 +12939,35 @@ check(
     if (!/qf = qf \* smoothstep\(0\.015, 0\.045, d\)/.test(matte)) bad.push('the refined fill no longer stands down on the screen’s hue (bit 4)');
     if (!/qf = qf \* max\(smoothstep\(0\.25, 0\.55, mn\), smoothstep\(0\.08, 0\.16, d\)\)/.test(matte)) bad.push('the refined fill is no longer held to a stricter hue gate at the outline (bit 8)');
     if (!/out2 = max\(outside, smoothstep\(0\.12, 0\.04, q\) \* step\(mn, 0\.5\)\)/.test(matte)) bad.push('the refined clearing may now reach inside the body (mn < 0.5 gate gone)');
-    if (!/refine_bits: 1 \| 2 \| 4 \| 8 \}/.test(read('engine/artlux-engine/src/keyer.rs'))) bad.push('the default refinements are no longer all four (fill, outside(q), hue gate, outline gate — the measured set)');
+    if (!/refine_bits: 1 \| 2 \| 4 \| 8[,\s}]/.test(read('engine/artlux-engine/src/keyer.rs'))) bad.push('the default refinements are no longer all four (fill, outside(q), hue gate, outline gate — the measured set)');
     const rt = read('engine/artlux-engine/src/runtime.rs');
     if (!/let fresh = \|at: std::time::Instant\| at\.elapsed\(\) < std::time::Duration::from_millis\(400\);/.test(rt) || !/filter\(\|m\| fresh\(m\.2\)\)/.test(rt) || !/filter\(\|m\| fresh\(m\.1\)\)/.test(rt)) bad.push('the engine no longer refuses a mask older than 0.4 s (its own and the app\'s)');
     for (const f of walk('plugins')) if (/\.tsx?$/.test(f) && /ImageSegmenter/.test(read(f)) && !/vpAssist\.ts$/.test(f)) bad.push(`${f} runs the segmenter (only vpAssist.ts does)`);
     const as = read('plugins/virtual-production/src/vpAssist.ts');
     if (!/await import\('@mediapipe\/tasks-vision'\)/.test(as) || /^import[^\n]*@mediapipe\/tasks-vision/m.test(as)) bad.push('vpAssist.ts no longer loads tasks-vision lazily');
     if (!/selfie_segmenter_landscape\.tflite/.test(raw('scripts/fetch-mediapipe-assets.cjs'))) bad.push('the segmenter model is no longer staged by fetch-mediapipe-assets');
+    return bad.length ? bad.join('; ') : null;
+  },
+);
+
+// ── VP-K K5: the garbage matte comes from the GEOMETRY, defaults off, and never needs anything learned
+check(
+  'the garbage matte is the screen models through the tracked lens, off by default, and works before anything is learned',
+  'VP-K K5. Off the green screen a colour key has nothing to compare with — a wall, a lamp, the ceiling read as ' +
+  'foreground. The screens\' models through the tracked lens (the same render as the learned screen, its variance ' +
+  'target\'s α) say where the screen is: off it the plate is kept as shot (keep) or replaced by the world (world, a ' +
+  'person the AI is sure of kept). The footprint must be returned even when NOTHING was learned (frames 0) — the ' +
+  'garbage matte needs only the camera and the models; and the setting defaults OFF, so a Key made before K5 keys ' +
+  'exactly as it did.',
+  () => {
+    const bad = [];
+    const k = read('engine/artlux-engine/src/keyer.rs');
+    if (!/garbage: Garbage::Off,/.test(k)) bad.push('the garbage matte is no longer off by default');
+    if (!/a2 = mix\(oa, a2, g\);/.test(k)) bad.push('the matte is no longer blended to the off-screen value by the footprint');
+    if (!/oa = select\(0\.0, smoothstep\(0\.3, 0\.7, person\), p\.assist == 1u\)/.test(k)) bad.push('world mode no longer keeps (only) a person the AI sees');
+    const rt = read('engine/artlux-engine/src/runtime.rs');
+    if (!/return Some\(\(None, var, key\)\);/.test(rt)) bad.push('the footprint is no longer returned when nothing was learned');
+    if (!/k\.footprint = learned\.as_ref\(\)\.map\(\|l\| l\.1\.clone\(\)\);/.test(rt)) bad.push('the keyer is no longer handed the footprint each frame');
     return bad.length ? bad.join('; ') : null;
   },
 );

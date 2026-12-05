@@ -97,6 +97,7 @@ function AssistSection({ k, set }: { k: Key; set: (p: Partial<Key>) => void }) {
 
 /** K3 — LEARN THE SCREEN: which tracked camera the plate comes from, which models are the green screen, Learn / Clear, and
  *  what the engine has learned (frames, how much of the screen in view). */
+// K5: the same camera + models give the GARBAGE MATTE (GarbageSection, below Learn) — learned or not.
 function LearnSection({ k, set }: { k: Key; set: (p: Partial<Key>) => void }) {
   const cams = vpStore.doc().cameras.filter((c) => c.source.kind !== 'fixed');
   const models = vpStore.stageDoc().models.filter((m) => m.kind !== 'splat');
@@ -114,7 +115,7 @@ function LearnSection({ k, set }: { k: Key; set: (p: Partial<Key>) => void }) {
   else line = { text: `${learning ? 'Learning · ' : ''}${live.frames} frames learned · ${Math.round((live.coverage ?? 0) * 100)} % of the screen in view${live.msg ? ` · ${live.msg}` : ''}`, cls: learning ? 'text-warn' : 'text-ok' };
   return (
     <div className="space-y-1 pt-1 border-t border-line-1">
-      <div className="text-mini uppercase text-fg-2">Learn the screen</div>
+      <div className="text-mini uppercase text-fg-2">The green screen</div>
       <Field label="Camera">
         <Select value={k.camera ?? ''} onChange={(e) => set({ camera: e.target.value || undefined, ...uid() })}>
           <option value="">— the tracked camera —</option>
@@ -137,6 +138,32 @@ function LearnSection({ k, set }: { k: Key; set: (p: Partial<Key>) => void }) {
       </div>
       <div className={`text-micro ${line.cls}`} data-vp-learn-status>{line.text}</div>
       {ready && !vpStore.projectPath() && <div className="text-micro text-warn">This project has never been saved: what is learned is kept for this run only. Save the project to keep it.</div>}
+      <GarbageSection k={k} set={set} ready={ready} />
+    </div>
+  );
+}
+
+const GARBAGE: { value: 'off' | 'keep' | 'world'; label: string; title: string }[] = [
+  { value: 'off', label: 'Keyed', title: 'Off the screen is keyed like the rest (the studio around it may stay in the picture)' },
+  { value: 'keep', label: 'Plate', title: 'Off the screen is never keyed: the camera’s picture as shot' },
+  { value: 'world', label: 'World', title: 'Off the screen is the virtual world (set extension) — a person the AI sees there is kept' },
+];
+
+/** K5 — THE GARBAGE MATTE: what is OFF the green screen — its models seen through the same tracked lens as Learn. */
+function GarbageSection({ k, set, ready }: { k: Key; set: (p: Partial<Key>) => void; ready: boolean }) {
+  const mode = k.garbage ?? 'off';
+  return (
+    <div className="space-y-1 pt-1" data-vp-garbage>
+      <Field label="Off the screen">
+        <Segmented<'off' | 'keep' | 'world'> value={mode} onChange={(v) => set({ garbage: v === 'off' ? undefined : v })} options={GARBAGE} />
+      </Field>
+      {mode !== 'off' && <>
+        <Slider label="Screen edge" value={k.garbageGrow ?? 8} min={-32} max={32} step={1} format={(v) => `${v > 0 ? '+' : ''}${v} px`} onChange={(v) => set({ garbageGrow: v })} />
+        <div className="text-micro text-fg-3">Grows (+) or shrinks (−) the screen’s outline — room for the tracking and the lens. Grow until no green shows at the screen’s border.</div>
+        <Slider label="Edge softness" value={k.garbageSoft ?? 4} min={0} max={32} step={1} format={(v) => `${v} px`} onChange={(v) => set({ garbageSoft: v })} />
+        {!ready && <div className="text-micro text-warn">Needs the tracked camera and the screen models above.</div>}
+        {ready && mode === 'world' && k.assist !== true && <div className="text-micro text-fg-3">Turn on AI assist to keep a person who steps past the screen’s edge — without it everything there is the world.</div>}
+      </>}
     </div>
   );
 }

@@ -327,6 +327,10 @@ export interface SurfaceContent {
     // a counter, bumped to forget what was learned. The engine is handed the screens' meshes and the file the learned
     // screen is kept in by nativeLink (`screens`, `learnFile` — never saved in the project).
     camera?: string; screenIds?: string[]; learn?: boolean; clear?: number; screens?: unknown; learnFile?: string;
+    // VP-K K5 — THE GARBAGE MATTE: off the green screen (those same models through the same tracked lens) the plate is
+    // never keyed (`keep`) or replaced by the world (`world`; a person the AI sees there is kept). Absent = off.
+    // `garbageGrow` px the footprint is grown by (< 0 shrinks; absent 8), `garbageSoft` px of blur on it (absent 4).
+    garbage?: 'keep' | 'world'; garbageGrow?: number; garbageSoft?: number;
     /** A stable id the engine's learn status echoes (the content editor knows its content, not its surface). */
     uid?: string };
   // CAMERA — WHICH video input to open. Absent ⇒ the OS default device, which is what a camera surface

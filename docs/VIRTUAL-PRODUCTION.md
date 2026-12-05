@@ -389,7 +389,7 @@ the screen around them. That matters most for what you can see through: hair, sm
 You need the camera **tracked** (it is the camera of a Stage, or any tracked camera) and the green screen in the **3D
 scene** as a model — a plane, or the cyc's mesh — placed where the real screen is.
 
-1. In the Key's settings, under **Learn the screen**, pick the **Camera** the plate comes from and tick the models that
+1. In the Key's settings, under **The green screen**, pick the **Camera** the plate comes from and tick the models that
    **are the green screen**.
 2. Clear the set (no one in front of the screen), press **Learn the screen**, and walk the camera slowly over the whole
    screen for about half a minute, at the heights and angles you will shoot from.
@@ -403,6 +403,22 @@ learning (a dimmer, the iris), the key follows it. **Screen** view shows what it
 
 **Learn again** (press **Forget**, then **Learn the screen**) when you move a light, the screen, or the screen's model in
 the 3D scene. A project that was never saved keeps what it learned for this run only.
+
+### Off the screen: the garbage matte
+
+Around the green screen the camera sees the studio — a wall, the ceiling, a lamp, the floor beyond the cyc. A colour key
+keeps all of it, because none of it is green. With the camera and the screen models picked (as for Learn — nothing has
+to be learned), the key knows where the screen is in every frame, and the mask follows the camera as it moves. Choose
+what happens **Off the screen**:
+
+- **Keyed** — as before: the whole frame is keyed (the default).
+- **Plate** — never keyed: the camera's picture as shot, for a shot that only replaces what is on the screen.
+- **World** — the virtual world instead (set extension): the studio disappears. With **AI assist** on, a person who
+  steps past the screen's edge — an arm, the top of a head — is kept; without it, everything there is the world.
+
+**Screen edge** grows (+) or shrinks (−) the screen's outline, to absorb small tracking and lens errors: in **Matte**
+view, raise it until no grey line remains along the screen's border. **Edge softness** blurs that border. The outline
+is only as exact as the camera's lens setting and the screen model's position — check both if it slides when you pan.
 
 ### AI assist
 
@@ -423,8 +439,8 @@ recent card): the line reads *AI on, in the engine (DirectML) · … ms a pictur
 frame behind. Where the engine cannot run it (its AI files are missing, or the engine is off), the **app** runs a
 smaller AI instead, a few frames behind the camera: the line says *in the app (fallback: …)* and why. Either way the AI
 only overrides well inside the person and well away from them, by a margin as wide as its delay, and a result older
-than 0.4 s is not used at all — the key goes on without it. Garbage mattes for what is off the screen (the ceiling, the floor beyond the
-cyc) are not built yet.
+than 0.4 s is not used at all — the key goes on without it. For what is off the screen (the ceiling, the floor beyond the cyc), see
+*Off the screen* above.
 
 ## Outside the camera's view: outer frustum, feather, overscan
 
@@ -719,6 +735,17 @@ machine the Mars sends to (with ArtLux closed, since only one program can listen
   camera, a Virtual camera standing in for the camera picture: frames, coverage, the Screen view's light, save, Forget,
   read back after a restart) and `npm run test:vp-learn-e2e` (in the app: the screens and the file built by the app,
   saved beside the project). `verify:invariants` pins the per-pixel distance, the plate lens and no `clear_texture`.
+- **Garbage matte (VP-K K5).** The Key's Learn camera + screens give a FOOTPRINT every frame: `runtime.rs
+  learned_screen` renders `learn.rs Learner::render` from the plate's pose whenever the meshes and the pose exist —
+  learned or not (frames 0 → no learned screen, still the footprint: the variance target's α, 1 where a screen mesh
+  covers the pixel) — and hands it to the keyer as `Keyer::footprint`. `Settings.garbage` (`content.key.garbage`:
+  absent = Off, `keep`, `world`), `garbageGrow` px (default 8; the MORPH pass's max / min, H + V) and `garbageSoft` px
+  (default 4, its box blur) shape it in `gm[0/1]`; the MATTE ends with `a2 = mix(oa, a2, g)` and the plate colour off the
+  screen — `oa` 1 for keep, for world 0 or, with the AI assist on, smoothstep(0.3, 0.7) of the person value (the
+  refitted q when refining, else the raw mask). Proven by `cargo test` (`keyer::tests::the_garbage_matte…`: wall, lamp,
+  an arm past the screen's edge, in all modes) and `test:engine-vp-learn` §4 (a tracked camera panned past the screen's
+  edge: off / keep keep it, world removes it, with and without anything learned). `verify:invariants` pins off by default,
+  the footprint without learning and the person-only keep.
 - **AI assist (VP-K K4).** The keyer's MATTE takes an optional person mask (R8, any size): judged over a 3 × 3
   neighbourhood of `amargin` mask texels (6 — its lag), the minimum's smoothstep(0.80, 0.95) is the CORE (`max(a,
   core)`, and a core pixel the key read as screen keeps its plate colour — a green costume is not spill), the maximum's

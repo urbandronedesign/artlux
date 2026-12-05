@@ -49,7 +49,7 @@ has seen a real Mars:**
 - **SDI out** (VP5). The DeckLink INPUT (K1) is built but untested on a card: §5.1 step 0 is its first run;
 - framelock (no Sync card);
 - the **setup assistant** (UX5, which waits for Monday's facts);
-- the keyer's **K5–K6** (garbage mattes, shadow keep, post outputs).
+- the keyer's finishing (light wrap, shadow keep, a motion-aware filter) and post outputs.
 
 **The green-screen keyer — built 2026-12-05, tested only on downloaded stock clips** ([vp-keyer.md](vp-keyer.md)):
 
@@ -61,6 +61,7 @@ has seen a real Mars:**
 | **AI assist**: MODNet on ONNX Runtime + DirectML in the engine (768 × 448, 8.1 ms on the 5090), the app's MediaPipe as fallback; the mask fills only where sure | K4-1/2 | `test:vp-assist-e2e`, cargo `the_ai_mask…` |
 | **Refined edge**: a guided filter snaps the AI's edge to the picture; it draws the outline only off the screen's hue | K4-3 | `assist::tests::mask_quality` (two clips with a synthetic green shirt) |
 | Flicker measured (toggling pixels): the AI key 6–12× steadier than the colour key | K4-4 | same harness |
+| **Garbage matte**: the screen models through the tracked lens; off the screen = keyed / the plate / the world (a person the AI sees kept) | K5 | cargo `the_garbage_matte…`, `test:engine-vp-learn` §4 |
 
 **Monday is the keyer's first real footage.** The thresholds most likely to need retuning are the hue gates (tuned on
 a *recoloured* shirt) — §6.1 says how to check them.
@@ -275,6 +276,7 @@ Recorded plate reads the originals directly).
 | B5 | A stand or a C-stand placed on the screen, AI on | it is gone from the Matte except where it touches the actor |
 | B6 | P7: fast head turns, arm waves, loose hair, AI on | hair keeps a soft edge (not a hard cut-out); a fast arm does not leave a ghost or a hole one frame behind it |
 | B7 | **Flicker**: camera still, actor still, 10 s, AI on vs off, Matte view full screen | no pixels sparkling inside the body; the outline steady (owner's eye) |
+| B9 | **Off the screen** = World (the Key's *The green screen* section; needs the camera's lens + the screen model right — §5 steps 2 and 7): frame wide so the studio shows around the screen, pan | the studio is replaced by the world and the outline follows the pan without sliding; raise **Screen edge** until no grey line shows at the border — record the value. Then an arm past the screen's edge with AI on: kept |
 | B8 | A costume as close to the SCREEN's green as can be found (a green T-shirt; a green card held to the chest) | its outline is kept (the hue gate let the fill through) — if its edge is eaten, record the shirt and that frame: the 0.08–0.16 outline gate (keyer.rs MATTE bit 8) is the knob, and C2 measures it |
 
 **C. On the recorded plates, afterwards (numbers for the plan).**

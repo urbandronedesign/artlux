@@ -270,6 +270,19 @@ a green costume moving over the green screen barely changes the plate, so it rea
 (52 → 58–110‰), toggles not down. Defaults are tuned on TWO clips with a synthetic costume — Monday's real plates are the
 real test.
 
+## K5 (garbage matte) status (2026-12-05)
+
+**Built** — the plan's §2 item 3, "garbage matte from the geometry, free": the screens' models through the tracked lens
+(the K3 learned-screen render, which now always returns the footprint, learned or not) decide what is OFF the screen —
+**Keyed** (off, the default: old Keys unchanged), **Plate** (never keyed) or **World** (set extension; with the AI
+assist, a person past the screen's edge kept by the AI's edge). Screen edge (grow / shrink, default +8 px) and Edge
+softness (4 px). Editor: *Off the screen* under **The green screen** (was *Learn the screen*). Tests: cargo
+`the_garbage_matte…`, `test:engine-vp-learn` §4 (a real pan past the plane's edge through the engine, also with nothing
+learned). **Not yet:** clicked in the running app (the editor is typechecked only); a real lens and pose (Monday —
+the outline is as exact as both); the plan table's K5 temporal / finishing items (light wrap, shadow keep) remain.
+**Renamed:** the plan table's "K5 temporal + finishing" is now K6-scope; this K5 is the garbage matte the owner
+asked for (2026-12-05).
+
 ## 5. Phases
 
 | Phase | What | Gate (measured, not felt) |

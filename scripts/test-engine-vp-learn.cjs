@@ -13,7 +13,11 @@
 //      learned screen, not a guess;
 //   2. learning OFF: the learned screen is SAVED to `learnFile` (a .vpscreen, the size the header says);
 //   3. CLEAR (the counter bumped): nothing learned (frames 0) — and an engine restart READS the file back (frames > 0
-//      at once, learning off).
+//      at once, learning off);
+//   4. K5 — THE GARBAGE MATTE: the camera panned 30° so the plane's edge crosses the frame — one LED on the screen, the
+//      other past its edge, where the Virtual camera draws black (what a colour key KEEPS: black has no green). In the
+//      MATTE view: off → the off-screen side stays in the key (α 1); `keep` → the same (the plate as shot); `world` → it
+//      goes (α 0) — the screen side keyed in all three; and `world` with nothing learned (forgotten) still works.
 // Touches no ArtLux process: it spawns its own engine and kills only that pid.
 
 const { spawn } = require('node:child_process');
@@ -123,6 +127,28 @@ async function engine(fport) {
     await sleep(2500);
     const s4 = e.learn();
     ok(s4 && s4.state === 'ok' && s4.frames > 30 && s4.learning === false, `3. a restarted engine reads the learned screen back from the project: ${s4?.frames} frames, learning ${s4?.learning}`);
+    // 4. the garbage matte.
+    pan = 30;
+    const mattes = {};
+    for (const [n, g] of [['off', undefined], ['keep', 'keep'], ['world', 'world']]) {
+      rev += 1;
+      e.send({ type: 'doc', doc: doc(rev, { learn: false, view: 'matte', garbage: g, garbageGrow: 0, garbageSoft: 0 }) });
+      await e.waitFor((l) => l.type === 'owns' && l.rev === rev);
+      await sleep(900);
+      mattes[n] = dmx && [dmx[0], dmx[3]];
+    }
+    const side = (m) => m && [Math.min(m[0], m[1]), Math.max(m[0], m[1])];   // [on the screen, past its edge]
+    const [o, k, w] = [side(mattes.off), side(mattes.keep), side(mattes.world)];
+    ok(o && o[0] < 10 && o[1] > 245, `4. garbage off: the screen keyed, past its edge kept by the colour key — α [${mattes.off}]`);
+    ok(k && k[0] < 10 && k[1] > 245, `4. garbage keep: past the edge the plate as shot — α [${mattes.keep}]`);
+    ok(w && w[0] < 10 && w[1] < 10, `4. garbage world: past the edge the world (α 0), the screen keyed — α [${mattes.world}]`);
+    // …and with NOTHING learned (forgotten): the footprint needs only the camera and the models.
+    rev += 1;
+    e.send({ type: 'doc', doc: doc(rev, { learn: false, view: 'matte', garbage: 'world', garbageGrow: 0, garbageSoft: 0, clear: 2, learnFile: '' }) });
+    await e.waitFor((l) => l.type === 'owns' && l.rev === rev);
+    await sleep(900);
+    const s5 = e.learn(), m5 = dmx && [dmx[0], dmx[3]];
+    ok(s5?.frames === 0 && m5 && Math.max(...m5) < 10, `4. garbage world with nothing learned (frames ${s5?.frames}): still the world past the edge — α [${m5}]`);
   } catch (err) {
     ok(false, String(err));
   } finally {
