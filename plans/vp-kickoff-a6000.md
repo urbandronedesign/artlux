@@ -26,6 +26,7 @@ memory of this one except this page, the plans and the memory index.
 | Autonomy | **Decided (owner, 2026-12-05):** Claude commits **and pushes** each verified step on `feat/vp` without asking. Identity `urbandronedesign <urbandrone@gmail.com>` + the Claude co-author line. |
 | First target | **Projection VP** (owner, 2026-12-04). A green-screen composite is now planned too ([vp-keyer.md](vp-keyer.md)). |
 | Hardware | VIVE Mars + **1 Rover**, **RTX A6000** PC, **DeckLink** SDI card, **genlock generator**. No FIZTrack, no LED wall, no NVIDIA Sync card. |
+| Camera (owner, 2026-12-05) | **Blackmagic Pocket Cinema Camera 4K** → its **HDMI** out → an **HDMI-to-SDI converter** → the DeckLink. Usually **1080p25**. The camera has **no genlock input and no SDI** — see §4.1 for what that changes. |
 
 **Built and tested, but only with synthetic FreeD** (`scripts/vp-freed-send.cjs`) and synthetic LTC. **Not one of these
 has seen a real Mars:**
@@ -127,12 +128,27 @@ Follow [docs/DEVELOPMENT.md](../docs/DEVELOPMENT.md) for the toolchain, with the
 - **Base stations 2.0** (at least 2, high up, covering the working area). Run the Mars room setup / origin in its web
   console.
 - **Rover rigid on the camera body.** Measure the tracker→sensor offset by tape, as a sanity value for the nodal offset.
-- **Sync:** the genlock generator feeds the **Mars REF (BNC)**, the **camera's genlock in** and the **DeckLink's
-  reference in**.
+- **Sync:** the genlock generator feeds the **Mars REF (BNC)** and the **DeckLink's reference in**.
+  - **The camera cannot be genlocked.** The Pocket Cinema Camera 4K has no reference input, so its frames free-run
+    against the generator: the phase between a camera frame and the tracker's sample drifts slowly (a fraction of a
+    frame over minutes). Measure it in VP0 (§4.2 #11) — it decides whether one delay value holds for a whole take.
   - **LTC:** to the **Mars TC 3.5 mm** input, *and* to the A6000's **sound-card line input**, because ArtLux reads LTC
-    from a sound card (§5).
-  - **Choose the project rate now** (25p or 50p) and use it everywhere.
-- **Camera SDI out → DeckLink in.**
+    from a sound card (§5). **The camera's timecode:** jam-sync it from the same LTC if its menu offers timecode input
+    on the 3.5 mm mic input (check the camera's Setup menu on its firmware), so its clips, ArtLux's takes and the Mars
+    agree. Whether the timecode then reaches ArtLux depends on the HDMI → SDI converter passing it on (§5.1 step 0).
+  - **The project rate: 25p** (the owner's usual) — the camera at 25 fps, its HDMI out 1080p25, the generator at 25, the
+    Mars at 25 Hz.
+- **Camera HDMI out → HDMI-to-SDI converter → DeckLink in.**
+  - **HDMI overlays OFF** on the camera (its Monitor / HDMI settings — clean feed: no frame guides, no status text, no
+    focus assist). Anything drawn on the HDMI picture is in the plate and gets keyed.
+  - The camera's HDMI port is full-size but fragile: a cable clamp or a cage, and the camera on **DC power** (its
+    battery lasts well under an hour).
+  - The camera records its own BRAW / ProRes internally — that is the **master** for post. ArtLux's take plate + matte
+    (K7-2) are 8-bit references of what came over the HDMI.
+- **In ArtLux's camera settings:** resolution 1920 × 1080; the **sensor width** of the area the camera's recording
+  format uses — the sensor is 18.96 × 10.0 mm (4096 × 2160), and a 16:9 format (UHD / HD) uses a window about
+  **17.8 mm** wide (verify against Blackmagic's spec for the format you record in, then confirm with the lens lineup,
+  §5 step 7); the prime's focal length (Micro Four Thirds mount — no speed booster, or its factor counted).
 - **A projector + a screen** (projection first). Calibrate it with ArtLux's calibration plugin, on the UV grid. The
   screen must be in the 3D scene.
 - **In the Mars console:** FreeD output for the Rover → **render PC IP : 40000**. Screenshot every option offered next
@@ -154,6 +170,7 @@ its camera to another port) while it records.**
 | 8 | **Export Mars's calibration** | the file the Calibration Tool saves | VP2's import format |
 | 9 | **Mars smoothing** (plan §2.4) | if the console has a smoothing/filter option: #1 + a whip-pan with it off and on (09a/09b) | whether ArtLux's one-euro is still needed |
 | 10 | **Long run** | 10 min while doing other work | drops, drift, checksum errors |
+| 11 | **Camera vs reference drift** (the camera cannot be genlocked) | after §5.1 gives a picture: **Measure delay** at the start, again after 10 min with no change | does the delay hold for a take, or wander? If it wanders by more than ~5 ms: note it — the delay may need re-measuring per take, and a genlockable camera (or one with SDI + reference) is the fix |
 
 Before leaving, prove the replay: `node scripts/vp-freed-send.cjs --replay 03a.freed.jsonl --to 127.0.0.1:40001` into a
 second logger.
@@ -187,10 +204,14 @@ one worked and its latency, read off a timecode burn-in or a stopwatch filmed th
 0. **A Camera feed surface, Input = the DeckLink** (guide: *The real camera's picture*). This is K1's first real run:
    - the card must appear in **Input** once Desktop Video is installed (if it does not, read the status line and the
      machine log for `decklink:`);
-   - the status line must read `1920×1080 · 50 fps · 10-bit 4:2:2 · TC hh:mm:ss:ff · reference locked`, with the
-     camera's own timecode;
-   - switching the camera's frame rate must be followed (format detection);
-   - pulling the SDI cable must give *No signal*, plugging it back the picture;
+   - the status line must read `1920×1080 · 25 fps · 10-bit 4:2:2 · … · reference locked` (the DeckLink's own
+     reference — the camera is not genlocked, §4.1);
+   - **the timecode:** if the status line shows `TC hh:mm:ss:ff` matching the camera's, the converter passes the HDMI
+     timecode on as RP188 — record that; if it shows none, the takes rely on the LTC (the frame index's `ltc` field)
+     and the camera's own clips carry its timecode — record that too;
+   - switching the camera's frame rate (25 → 50 and back) must be followed (format detection, through the converter);
+   - pulling the HDMI cable must give *No signal*, plugging it back the picture;
+   - no overlay in the picture (frame guides, text) — else turn the camera's HDMI overlays off (§4.1);
    - run Measure delay on this surface (step 8).
 
    A crash of the engine when the feed opens points at the hand-declared COM interfaces in `engine/artlux-engine/src/
@@ -320,11 +341,13 @@ K4-3. A threshold changed because of a real plate is a fix to push (autonomy, §
 ## 8. Who brings what
 
 **Owner:**
-- the camera with its SDI out, and the **prime** lens (or a zoom taped at one focal length), with its focal length and
-  the camera's sensor size written down;
+- the **Pocket Cinema Camera 4K** on **DC power**, with a **cage or HDMI cable clamp**, its **HDMI → SDI converter**
+  (and its power), the HDMI cable, an SDI cable to the DeckLink; the **prime** lens (or a zoom taped at one focal
+  length), its focal length written down, and the **recording format** you will use (it sets the sensor width);
+- a **3.5 mm cable** for LTC into the camera's mic input, if the camera can jam-sync from it;
 - the Mars kit: box, Rover, tracker, base stations, the **calibration chessboard** and the PoE switch;
 - the genlock generator and its cables:
-  - BNC to Mars REF, the camera and the DeckLink;
+  - BNC to Mars REF and the DeckLink (the camera has no reference input);
   - LTC to the Mars TC **and to the PC's line input** (a splitter or a second output);
 - a projector + a screen;
 - the **green screen**, the lights as they will be used, and if possible **one extra light** for P10;
@@ -343,7 +366,7 @@ K4-3. A threshold changed because of a real plate is a fix to push (autonomy, §
 ## 9. Decisions to take in the room
 
 **Hardware and setup:**
-- The **project frame rate** (25/50 or 24/48), fixed for the whole test.
+- The **project frame rate**: **25p** (the owner's usual — confirm, then keep it for the whole test).
 - Whether the FreeD recordings may be committed as fixtures (§7).
 - Whether to **borrow a Quadro Sync II** (scanout genlock; LED walls later).
 
