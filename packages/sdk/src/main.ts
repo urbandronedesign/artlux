@@ -97,7 +97,8 @@ export interface MainPluginContext {
      * open; `{op:'stop'}` when it is flushed, with `{samples, secs, cams:{id:{samples, tcIn, tcOut}}}`. `ok:false` + `why`
      * on any refusal (one take at a time; the engine down).
      */
-    take?(req: { op: 'start' | 'stop'; path?: string; cams?: string[]; meta?: unknown }): Promise<Record<string, unknown>>;
+    /** VP-K K7-2: `record.surface` = a key whose plate + matte the engine records beside the take file. */
+    take?(req: { op: 'start' | 'stop'; path?: string; cams?: string[]; meta?: unknown; record?: { surface: string } }): Promise<Record<string, unknown>>;
   };
 }
 

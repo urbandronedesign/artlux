@@ -6,7 +6,7 @@
 //   • freeze, hide inner     → LIVE STATE in vpStore (never saved; see there for how each reaches the engine).
 // Every action answers with a result in words, so a refusal is never silent — the panel toasts it, OSC logs it.
 
-import type { VpStage } from '../../../shared/protocol';
+import type { VpStage, VpTake } from '../../../shared/protocol';
 import * as vpStore from './vpStore';
 import { EXPOSURE_RANGE, isGreen } from './vpStage';
 
@@ -149,7 +149,9 @@ export async function recordTake(on: boolean): Promise<ShootResult> {
     };
     vpStore.setTakeBusy(true);
     try {
-      const r = await ipc.invoke('vp:takeStart', { projectPath: vpStore.projectPath(), name, cams: tracked.map((c) => c.id), meta }) as { ok?: boolean; why?: string; file?: string };
+      // K7-2: a green-screen Stage records its key's plate + matte with the take (unless the Stage says not to).
+      const recKey = st && isGreen(st) && st.recordMedia !== false && st.managed.keySurface && vpStore.keyOf(st.managed.keySurface) ? st.managed.keySurface : undefined;
+      const r = await ipc.invoke('vp:takeStart', { projectPath: vpStore.projectPath(), name, cams: tracked.map((c) => c.id), meta, ...(recKey ? { record: { surface: recKey } } : {}) }) as { ok?: boolean; why?: string; file?: string };
       if (!r?.ok || !r.file) return no(r?.why || 'the take did not start');
       vpStore.setTakeRun({ name, file: r.file, started: Date.now(), stage, cams: tracked.map((c) => c.id), ...(key ? { key } : {}) });
       return OK;
@@ -158,7 +160,7 @@ export async function recordTake(on: boolean): Promise<ShootResult> {
   if (!run) return OK;   // not recording: Stop is not an error either
   vpStore.setTakeBusy(true);
   try {
-    const r = await ipc.invoke('vp:takeStop') as { ok?: boolean; why?: string; file?: string; csv?: string | null; otio?: string | null; csvWhy?: string; samples?: number; secs?: number; cams?: Record<string, unknown>; tcIn?: string | null; tcOut?: string | null };
+    const r = await ipc.invoke('vp:takeStop') as { ok?: boolean; why?: string; file?: string; csv?: string | null; otio?: string | null; csvWhy?: string; samples?: number; secs?: number; cams?: Record<string, unknown>; tcIn?: string | null; tcOut?: string | null; media?: VpTake['media'] };
     vpStore.setTakeRun(null);
     if (!r?.ok) return no(r?.why || 'the take did not stop cleanly');
     const doc = vpStore.doc();
@@ -167,8 +169,10 @@ export async function recordTake(on: boolean): Promise<ShootResult> {
       ...(run.stage ? { stage: run.stage } : {}), cams: Object.keys(r.cams ?? {}).length ? Object.keys(r.cams ?? {}) : run.cams,
       started: run.started, secs: Number(r.secs) || 0, samples: Number(r.samples) || 0, tcIn: r.tcIn ?? null, tcOut: r.tcOut ?? null,
       ...(run.key ? { key: run.key } : {}),
+      ...(r.media ? { media: r.media } : {}),
     };
     vpStore.setDoc({ ...doc, takes: [...(doc.takes ?? []), take] });
+    if (r.media?.why) return no(`${run.name} is saved, but its plate + matte were not recorded: ${r.media.why}`);
     return r.csvWhy ? no(`${run.name} is saved, but ${r.csvWhy}`) : OK;
   } finally { vpStore.setTakeBusy(false); }
 }

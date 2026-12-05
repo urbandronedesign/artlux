@@ -1683,6 +1683,10 @@ export interface VpTake {
   /** VP-K K7: a green-screen Stage's KEY at the start of the take (its settings — view, strength, AI assist, off the
    *  screen, finishing; not the meshes) — what the composite was, written beside the tracking. */
   key?: Record<string, unknown>;
+  /** VP-K K7-2: the key's PLATE + MATTE recorded with the take (H.264 references beside the take file, stored relative
+   *  like `file`), the frame index (`index`: one line per frame — its time and timecodes), how many frames are in them
+   *  and how many the recorder dropped; or `why` it could not record them. Absent on a take that did not ask. */
+  media?: { plate?: string; matte?: string; index?: string; frames?: number; dropped?: number; why?: string };
 }
 
 export interface VpProjectData {
@@ -1720,6 +1724,8 @@ export interface VpStage {
   screens: string[];
   /** What the camera sees: these models are the virtual world (vpWorld), drawn in this Look. */
   world: { models: string[]; look: 'simple' | 'full' };
+  /** VP-K K7-2: a green-screen Stage's takes record its key's plate + matte too (absent = yes; false = tracking only). */
+  recordMedia?: boolean;
   /** UX6 — WORLD PRESETS (Shoot mode's world switcher): named sets of world models. Switching makes a preset's models
    *  `world.models`; every model of a preset is kept marked as the virtual world, and those of the other presets are
    *  hidden (`visible: false`), so a parked world never shows up in the physical venue. Absent = no presets. */

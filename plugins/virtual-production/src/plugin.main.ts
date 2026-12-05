@@ -84,13 +84,15 @@ export const plugin: MainPlugin = {
     ctx.ipc.on('vp:watchPictures', (ids) => vp?.watchPictures?.(Array.isArray(ids) ? ids.filter((x): x is string => typeof x === 'string') : []));
     // UX6 — RECORD TAKE. Start: a fresh file under the project (never overwriting: name, name_2, …) and the engine opens it.
     ctx.ipc.handle('vp:takeStart', async (req) => {
-      const r = (req ?? {}) as { projectPath?: unknown; name?: unknown; cams?: unknown; meta?: unknown };
+      const r = (req ?? {}) as { projectPath?: unknown; name?: unknown; cams?: unknown; meta?: unknown; record?: unknown };
       if (!vp?.take) return { ok: false, why: 'this build cannot record takes' };
       const dir = takeDir(r.projectPath);
       const base = takeFileName(String(r.name ?? 'take'));
       let abs = join(dir, `${base}.vptake.jsonl`);
       for (let i = 2; existsSync(abs); i++) abs = join(dir, `${base}_${i}.vptake.jsonl`);
-      const a = await vp.take({ op: 'start', path: abs, cams: Array.isArray(r.cams) ? r.cams.filter((x): x is string => typeof x === 'string') : [], meta: r.meta ?? null });
+      // K7-2: `record.surface` = a green-screen Stage's key — the engine records its plate + matte beside the take file.
+      const rec = r.record && typeof (r.record as { surface?: unknown }).surface === 'string' ? { surface: (r.record as { surface: string }).surface } : undefined;
+      const a = await vp.take({ op: 'start', path: abs, cams: Array.isArray(r.cams) ? r.cams.filter((x): x is string => typeof x === 'string') : [], meta: r.meta ?? null, ...(rec ? { record: rec } : {}) });
       if (!a.ok) return a;
       takeOpen = { abs, projectPath: r.projectPath };
       return { ok: true, file: stored(r.projectPath, abs) };
@@ -104,7 +106,11 @@ export const plugin: MainPlugin = {
       if (!a.ok || !open) return a;
       const x = writeExports(open.abs, open.projectPath);
       if (x.tcIn !== undefined) Object.assign(a, { tcIn: x.tcIn, tcOut: x.tcOut });
-      return { ...a, file: stored(open.projectPath, open.abs), csv: x.csv, otio: x.otio, csvWhy: x.why || undefined };
+      // K7-2: the plate + matte the engine recorded — their paths stored relative, like the take file's.
+      const pm = (a as { plate?: { plate?: string; matte?: string; frames?: string; count?: number; dropped?: number; why?: string } }).plate;
+      const media = pm ? (pm.why ? { why: pm.why, ...(pm.dropped ? { dropped: pm.dropped } : {}) }
+        : { plate: pm.plate && stored(open.projectPath, pm.plate), matte: pm.matte && stored(open.projectPath, pm.matte), index: pm.frames && stored(open.projectPath, pm.frames), frames: pm.count ?? 0, dropped: pm.dropped ?? 0 }) : undefined;
+      return { ...a, plate: undefined, ...(media ? { media } : {}), file: stored(open.projectPath, open.abs), csv: x.csv, otio: x.otio, csvWhy: x.why || undefined };
     });
     // Write a take's CSV + OpenTrackIO again from its take file (a take recorded before the OpenTrackIO export, or a
     // file deleted by hand). Never while that take is still recording.

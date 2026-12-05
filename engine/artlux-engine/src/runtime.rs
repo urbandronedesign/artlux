@@ -212,6 +212,8 @@ pub struct Runtime {
     /// VP-K K1: one live 10-bit input per VP_SDI surface (plate.rs — DeckLink, a recorded plate or the test pattern),
     /// the last frame drawn, and the v210 decoder they share (v210.rs).
     plates: HashMap<String, (crate::plate::PlateIn, u64)>,
+    /// VP-K K7-2: the timecode of each plate's newest decoded frame (a take records it with the frame).
+    plate_tc: HashMap<String, Option<String>>,
     v210: Option<crate::v210::GpuV210>,
     /// VP-K K2: one keyer per Key surface (its pyramids are sized to its plate), and what it last keyed (the plate's and
     /// the background's generations + the settings) — a still plate over a still world is not keyed again.
@@ -368,7 +370,7 @@ impl Runtime {
             outputs: None, projectors: Vec::new(), proj_published: HashMap::new(), proj_opts: HashMap::new(), calib_surfaces: Vec::new(), venue_published: HashMap::new(), calib_ver: 0, opts_ver: 0,
             #[cfg(windows)] spouts: HashMap::new(),
             #[cfg(feature = "ndi")] ndis: HashMap::new(),
-            plates: HashMap::new(), v210: None, keyers: HashMap::new(), learns: HashMap::new(), key_masks: HashMap::new(), #[cfg(windows)] assists: HashMap::new(),
+            plates: HashMap::new(), plate_tc: HashMap::new(), v210: None, keyers: HashMap::new(), learns: HashMap::new(), key_masks: HashMap::new(), #[cfg(windows)] assists: HashMap::new(),
             #[cfg(windows)] mp4s: HashMap::new(), #[cfg(windows)] prerolls: HashMap::new(), haps: HashMap::new(), hap_pics: HashMap::new(), launch_at: None, conv: None,
             #[cfg(windows)] cams: HashMap::new(), resolved: HashMap::new(), pending_cams: HashMap::new(), last_doc: None, redo: false, tracker: None,
             view: None, view_scene_ver: 0, view_published: HashMap::new(), view_colors_gen: 0, view_last_summary: String::new(), clock_diffs: 0, transport: Default::default(), draw_at: None, draw_stats: (0, 0, 0), draw_max_step: 0, comp_draw: (0, 0), vids: HashMap::new(), frame_agree: (0, 0), clock_ticks: 0, comp_sub: HashMap::new(), next_drawn: 0, handovers: 0, clip_bad: Default::default(), src_paths: HashMap::new(), judge: Default::default(), clock_rev: 0, lanes: Vec::new(), auto_fx: HashMap::new(), auto_diffs: 0, auto_ticks: 0, show: Default::default(), light_diffs: 0, light_ticks: 0, rig: None, light_fix: HashMap::new(), byte_diffs: 0, byte_ticks: 0, light_solved: HashMap::new(), light_beams: HashMap::new(), cropper: None, slice_keys: HashMap::new(), led_key: 0, led_raw: Vec::new(), led_pending: None, led_plan: None, hap_checked: HashMap::new(), led_raw_rev: u64::MAX, tick_at: None, tick_dt: 1.0 / 60.0, comp_keys: HashMap::new(),
@@ -681,6 +683,14 @@ impl Runtime {
         // the frame the net saw and this one (its lag at ~20 Hz). Inside that band of the outline the colour key decides.
         let ast = mask.as_ref().map(|m| crate::keyer::Assist { mask: &m.0, margin });
         let tex = crate::prof::time("key", || k.key_full(&self.gpu, &plate, bg.as_ref().map(|b| &b.0), lrn, ast, &spec.settings));
+        // K7-2: a take of this key records its plate + matte (vprec.rs: a pack pass and two read-backs, never waited on).
+        #[cfg(windows)]
+        if crate::vprec::wants(sid) {
+            if let Some(m) = k.matte() {
+                let tc = self.plate_tc.get(&spec.plate).cloned().flatten();
+                crate::vprec::frame(&self.gpu, &plate, m, tc.as_deref(), crate::plate::fps_of(&spec.plate).unwrap_or(0.0));
+            }
+        }
         *s = sig;
         self.pictures.insert(sid.to_string(), Picture::gpu_frame(w, h, tex, [0, 0, w, h]));
         self.gen += 1; self.gens.insert(sid.to_string(), self.gen << 2 | 2);
@@ -1887,6 +1897,7 @@ impl Runtime {
                             let dec = self.v210.get_or_insert_with(|| crate::v210::GpuV210::new(&self.gpu));
                             match dec.decode(&self.gpu, &f.data, f.w, f.h) {
                                 Ok(tex) => {
+                                    self.plate_tc.insert(sid.clone(), f.tc.clone());
                                     self.pictures.insert(sid.clone(), Picture::gpu_frame(f.w, f.h, tex, [0, 0, f.w, f.h]));
                                     self.gen += 1; self.gens.insert(sid.clone(), self.gen << 2 | 2);
                                 }

@@ -120,6 +120,9 @@ fn start(v: &Value) -> Result<Value, String> {
         w.flush()
     }).map_err(|e| format!("no writer thread: {e}"))?;
     *g = Some(Rec { tx, writer, path: path.clone(), cams, t0: None, last_t: 0., sums: BTreeMap::new() });
+    // VP-K K7-2: a green-screen Stage's take also records its key's plate + matte beside the file (vprec.rs).
+    #[cfg(windows)]
+    if let Some(s) = v["record"]["surface"].as_str().filter(|s| !s.is_empty()) { crate::vprec::arm(s, &path); }
     ON.store(true, Ordering::Release);
     eprintln!("artlux-engine: VP take recording to {path}");
     Ok(json!({ "path": path }))
@@ -128,7 +131,10 @@ fn start(v: &Value) -> Result<Value, String> {
 fn stop() -> Result<Value, String> {
     let r = { let mut g = REC.lock().unwrap(); ON.store(false, Ordering::Release); g.take() };
     let Some(r) = r else { return Err("no take is recording".into()) };
-    let sum = summary(&r);
+    #[allow(unused_mut)]
+    let mut sum = summary(&r);
+    #[cfg(windows)]
+    { let p = crate::vprec::finish(); if !p.is_null() { sum["plate"] = p; } }
     let Rec { tx, writer, path, .. } = r;
     // The end line goes through the same channel, after every sample already queued; then the channel closes.
     let _ = tx.send(json!({ "type": "end", "samples": sum["samples"], "secs": sum["secs"] }).to_string());

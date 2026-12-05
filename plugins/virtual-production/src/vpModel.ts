@@ -31,6 +31,11 @@ export function normalizeVp(v: unknown): VpProjectData {
       tcIn: typeof t.tcIn === 'string' ? t.tcIn : null, tcOut: typeof t.tcOut === 'string' ? t.tcOut : null,
       // K7: a green-screen take's key settings at the start (a plain object; absent on other takes).
       ...(t.key && typeof t.key === 'object' && !Array.isArray(t.key) ? { key: t.key } : {}),
+      // K7-2: the plate + matte recorded with it (paths relative, like `file`).
+      ...(t.media && typeof t.media === 'object' ? { media: {
+        ...(typeof t.media.plate === 'string' ? { plate: t.media.plate } : {}), ...(typeof t.media.matte === 'string' ? { matte: t.media.matte } : {}),
+        ...(typeof t.media.index === 'string' ? { index: t.media.index } : {}), ...(typeof t.media.why === 'string' ? { why: t.media.why } : {}),
+        frames: num(t.media.frames, 0), dropped: num(t.media.dropped, 0) } } : {}),
     })) } : {}),
   };
 }

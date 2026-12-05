@@ -49,7 +49,7 @@ has seen a real Mars:**
 - **SDI out** (VP5). The DeckLink INPUT (K1) is built but untested on a card: §5.1 step 0 is its first run;
 - framelock (no Sync card);
 - the **setup assistant** (UX5, which waits for Monday's facts);
-- recording the plate + matte with a take (K7-2), SDI program out (K7-3), and a motion-aware filter.
+- SDI program out (K7-3) and a motion-aware filter.
 
 **The green-screen keyer — built 2026-12-05, tested only on downloaded stock clips** ([vp-keyer.md](vp-keyer.md)):
 
@@ -64,6 +64,7 @@ has seen a real Mars:**
 | **Garbage matte**: the screen models through the tracked lens; off the screen = keyed / the plate / the world (a person the AI sees kept) | K5 | cargo `the_garbage_matte…`, `test:engine-vp-learn` §4 |
 | **Finishing**: light wrap; the actor's shadow kept over the world (needs a learned screen) | K6 | cargo `light_wrap_and_shadow…` |
 | **Green-screen Stage**: Kind = Green screen makes the feed + key; Shoot mode / tablet / OSC key controls; the take records the key | K7-1 | `test:vp-stage` §9, `test-vp-shoot-e2e` §9 |
+| **Plate + matte with a take** (H.264 references + a frame index, by the engine) | K7-2 | `cargo test vprec`, `test-vp-shoot-e2e` §9 |
 
 **Monday is the keyer's first real footage.** The thresholds most likely to need retuning are the hue gates (tuned on
 a *recoloured* shirt) — §6.1 says how to check them.
@@ -282,6 +283,7 @@ Recorded plate reads the originals directly).
 | B9 | **Off the screen** = World (the Key's *The green screen* section; needs the camera's lens + the screen model right — §5 steps 2 and 7): frame wide so the studio shows around the screen, pan | the studio is replaced by the world and the outline follows the pan without sliding; raise **Screen edge** until no grey line shows at the border — record the value. Then an arm past the screen's edge with AI on: kept |
 | B10 | **Finishing** (needs B1's learned screen, a world behind): an actor standing on the green floor with a hard light making a shadow; **Shadow** 100 %, then **Light wrap** 30 % in front of a bright world | the shadow lies on the world where it lies on the floor, the same depth; a stand / cable makes none; the actor's outline takes the world's colour without a glow line (owner's eye) — record the values the owner likes |
 | B11 | **The green-screen Stage, as the DP will run it**: a Stage with Kind = **Green screen** (its screens = the green models, its world), the made feed's Input = the DeckLink; then **Shoot mode**: Composite ↔ Matte from the panel and from the tablet, AI on / off, Off the screen = World; record a take | the composite on the monitor follows the panel and the tablet within a frame or two (owner's eye); the take's row in Takes and its file header carry the key's settings |
+| B12 | **Plate + matte at the real rate**: B11's take, 60 s at 1080p50, the Full look on | the Takes row says "+ plate & matte (≈ 3000 frames)" with **0 dropped** (record the number if not); open the two MP4s in a player — the plate is the camera, the matte white where the actor is; the index's `tc` matches the camera's timecode |
 
 **C. On the recorded plates, afterwards (numbers for the plan).**
 

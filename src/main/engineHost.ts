@@ -644,14 +644,14 @@ export function measureVpDelay(req: { camera: string; surface: string; seconds?:
 // UX6 — a VP TAKE (engine vptake.rs): one request at a time is all the UI makes (start, then stop), so the waiters are a
 // plain queue answered in order by the engine's `vpTake` lines (its stdin thread answers each message before the next).
 let vpTakeWaiters: ((r: Record<string, unknown>) => void)[] = [];
-export function vpTake(req: { op: 'start' | 'stop'; path?: string; cams?: string[]; meta?: unknown }): Promise<Record<string, unknown>> {
+export function vpTake(req: { op: 'start' | 'stop'; path?: string; cams?: string[]; meta?: unknown; record?: { surface: string } }): Promise<Record<string, unknown>> {
   if (!flag() || status.state !== 'up') return Promise.resolve({ ok: false, op: req?.op, why: flag() ? `the engine is ${status.state}` : nativeEngineWhy() });
   return new Promise((resolve) => {
     let done = false;
     const w = (r: Record<string, unknown>): void => { if (!done) { done = true; resolve(r); } };
     vpTakeWaiters.push(w);
     setTimeout(() => { vpTakeWaiters = vpTakeWaiters.filter((x) => x !== w); w({ ok: false, op: req.op, why: 'the engine did not answer' }); }, 10000);
-    write(JSON.stringify({ type: 'vpTake', op: req.op, path: req.path ?? '', cams: req.cams ?? [], meta: req.meta ?? null }));
+    write(JSON.stringify({ type: 'vpTake', op: req.op, path: req.path ?? '', cams: req.cams ?? [], meta: req.meta ?? null, ...(req.record ? { record: req.record } : {}) }));
   });
 }
 /** Stop a measurement in flight (its waiters get `ok:false`, "cancelled"). */

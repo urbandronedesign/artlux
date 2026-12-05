@@ -88,7 +88,7 @@ export const VpTakesPanel = memo(function VpTakesPanel(_props: PanelProps) {
             {fmtWhen(t.started)} · {t.tcIn ? <span className="font-mono">{t.tcIn} → {t.tcOut}</span> : 'no timecode'} · {t.samples} samples · {t.cams.length} camera{t.cams.length === 1 ? '' : 's'}
           </div>
           <div className="text-micro text-fg-3 truncate" title={t.file}>
-            {exists[t.id] === false ? <span className="text-warn">! file not found: {t.file}</span> : <>{t.file}{t.csv ? ' + .csv' : ''}{t.otio ? ' + OpenTrackIO' : ''}</>}
+            {exists[t.id] === false ? <span className="text-warn">! file not found: {t.file}</span> : <>{t.file}{t.csv ? ' + .csv' : ''}{t.otio ? ' + OpenTrackIO' : ''}{t.media?.plate ? ` + plate & matte (${t.media.frames} frames${t.media.dropped ? `, ${t.media.dropped} dropped` : ''})` : ''}{t.media?.why ? <span className="text-warn"> · no plate & matte: {t.media.why}</span> : null}</>}
           </div>
         </div>
       ))}

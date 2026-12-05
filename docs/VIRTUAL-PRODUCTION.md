@@ -586,6 +586,13 @@ take's name, from every workspace.
   standard defines the sample, not a file, so a tool that wants one sample per file can split the lines.
 - **Write the files again:** the button on a take's row titled *Write the CSV and OpenTrackIO files again* makes its CSV and OpenTrackIO files again from the take
   file — for a take recorded before this version, or a file deleted by hand. The take file itself is never changed.
+- **On a green-screen Stage, the plate and the matte too:** the camera's picture as the key saw it
+  (`<name>.plate.mp4`) and the key's matte as grey — white = kept, black = the world — (`<name>.matte.mp4`), plus
+  `<name>.frames.jsonl`, one line per frame: its number in the two videos, its time since the take started, the
+  camera's own timecode and the LTC. They are **references** for post — H.264, 8-bit — what the live key was, frame by
+  frame, and a matte to start from; the camera's own recording stays the master. About 360 MB a minute at 1080p. The
+  Takes tab shows "+ plate & matte (N frames)"; a frame the recorder could not keep up with is dropped (never the show
+  slowed) and counted there. Turn it off with **Record plate + matte with takes** in the Stage's *The key* section.
 - **Names:** `<Stage> T1`, `T2`, … — a file is never overwritten.
 - **The Takes tab** lists the project's takes, newest first: when, how long, timecode in → out, samples, cameras, and
   the file. The folder button shows the files; the bin removes a take from the list and **leaves its files on disk**.
@@ -759,6 +766,17 @@ machine the Mars sends to (with ArtLux closed, since only one program can listen
   camera, a Virtual camera standing in for the camera picture: frames, coverage, the Screen view's light, save, Forget,
   read back after a restart) and `npm run test:vp-learn-e2e` (in the app: the screens and the file built by the app,
   saved beside the project). `verify:invariants` pins the per-pixel distance, the plate lens and no `clear_texture`.
+- **Plate + matte with a take (VP-K K7-2).** `vprec.rs`: armed by `vptake.rs start` when the message carries
+  `record.surface` (the host sends the green-screen Stage's key unless `VpStage.recordMedia === false`; main's
+  `engineHost.vpTake` passes it through), finished by `stop` (the summary is the answer's `plate`, mapped by
+  plugin.main to `VpTake.media` with relative paths). On the render thread, `runtime.rs keyed` calls `vprec::frame` per
+  NEW plate frame of that key: one PACK pass (plate → RGBA8 opaque, the keyer's `matte()` α → grey) and two read-backs
+  into a ring of 4 slots — never a wait; no free slot = a dropped frame, counted. A worker thread polls the device for
+  the maps, strips the 256-byte row padding and feeds two `encode::Mp4Writer`s (24 Mb/s, the plate's rate from
+  `plate::fps_of`, else 30) and writes the index line (`n` = its frame in the MP4s, `t`, the plate's `tc`, the `ltc`).
+  Proven by `cargo test vprec` (30 frames keyed, recorded, decoded back by `mf::Mp4In`: plate colours and matte black /
+  white exact, timecodes 10:00:00:00 → 10:00:01:04, none dropped) and `test-vp-shoot-e2e` §9 (a take of the made key on
+  a pattern feed: two MP4s + the index under assets/takes/, every frame numbered with its timecode).
 - **Green-screen Stage (VP-K K7-1).** `VpStage.kind: 'greenscreen'` (absent = wall). `vpStage.ts compileStage`: the
   inner Virtual camera surface as before; no outer / eye; the screens are NEVER given projection fields (only a stray
   `vpWorld` is reported); `ensureGreen` makes `managed.feedSurface` (VP_SDI, `{ input: 'decklink' }`) and

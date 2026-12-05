@@ -9,7 +9,7 @@ import React, { memo, useSyncExternalStore } from 'react';
 import { Plus, Trash2, Clapperboard } from 'lucide-react';
 import type { VpStage, TrackedCamera, SceneModel } from '../../../shared/protocol';
 import { isMeshModel } from '../../../shared/protocol';
-import { Button, IconButton, Field, NumberField, Select, ListRow, Segmented } from '@/components/ui'; // host UI primitives (presentational)
+import { Button, IconButton, Field, NumberField, Select, ListRow, Segmented, Toggle } from '@/components/ui'; // host UI primitives (presentational)
 import { useToast, useConfirm, usePrompt } from '@/components/ui/feedback';
 import { help as helpTip } from '@/services/helpBus';
 import { nextNumberedName } from '@artlux/sdk';
@@ -291,6 +291,8 @@ export const VpStageInspector = memo(function VpStageInspector({ id }: { id: str
             The camera’s picture comes in on <b className="text-fg-1">{sName(st.managed.feedSurface, 'the camera feed') || 'the camera feed'}</b> (pick the DeckLink input there) and is keyed
             over the world by <b className="text-fg-1">{sName(st.managed.keySurface, 'the key') || 'the key'}</b> — its strength, AI assist, Learn the screen and finishing are set on that surface, and in Shoot mode.
           </div>
+          <Toggle label="Record plate + matte with takes" checked={st.recordMedia !== false} onChange={(v) => save({ recordMedia: v ? undefined : false })}
+            title="Each take also keeps the camera's picture and the key's matte (H.264 references, beside the take file) — about 360 MB a minute at 1080p" />
         </section>
       )}
 

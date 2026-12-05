@@ -312,6 +312,19 @@ did not refresh the Shoot panel / tablet (a surface change re-rendered them only
 **Next (K7-2, K7-3):** recording the plate + matte with a take (for post); SDI program out / key & fill (VP5's output
 half — needs the DeckLink output on the card, Monday's hardware); closed-loop screen lighting stays optional.
 
+## K7-2 (plate + matte recording) status (2026-12-05)
+
+**Built** — a green-screen Stage's take records its key's **plate** and **matte** beside the take file: two H.264 MP4s
+(the engine's own encoder — NVENC here) and a **frame index** (frame n ↔ time, the plate's timecode, the LTC), as
+REFERENCES for post (the camera's 10-bit recording stays the master). Recorded by the engine on its own threads: a pack
+pass + two read-backs per new plate frame, a worker waits for the maps and encodes; a frame with no free slot is dropped
+and counted — the show is never slowed. On by default for a green-screen Stage (*Record plate + matte with takes*).
+Tests: `cargo test vprec` (recorded then DECODED back: colours and matte exact, timecodes, none dropped) and the shoot
+e2e §9 in the real app (45 frames at 25 fps, 0 dropped). Found on the way: main's take bridge rebuilt the engine
+message from fixed fields and dropped `record` — fixed.
+**Not yet:** a 10-bit / ProRes plate (Media Foundation has no ProRes encoder — the camera's own recording covers it);
+the A6000's 1080p50 rate with the Full look running (Monday: runbook B12); audio.
+
 ## 5. Phases
 
 | Phase | What | Gate (measured, not felt) |

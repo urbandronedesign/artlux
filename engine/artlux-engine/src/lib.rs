@@ -93,6 +93,8 @@ pub mod trackin;
 pub mod vpworld;
 pub mod vpgrade;
 pub mod vptake;
+#[cfg(windows)]
+pub mod vprec;
 // VP-K K1: 10-bit 4:2:2 (v210) → the picture on the GPU, edge-aware chroma (plans/vp-keyer.md).
 pub mod v210;
 // VP-K K2: the baseline green-screen keyer — local screen colour (push-pull), IBK matte, despill, edge (keyer.rs).

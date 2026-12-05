@@ -616,6 +616,9 @@ impl Keyer {
         Keyer { stat1, stat2, stat3, zero16, learned: false, assist: false, amargin: 2.0, refine: 0, gf_prep, box4, gf_ab, gf_texels: GF_TEXELS, gf_eps: GF_EPS, conf, down, top, up, matte, morph, out, uni, stats, smp, black, sized: None, footprint: None, garbage: 0 }
     }
 
+    /// VP-K K7-2: the last key's matte (premultiplied RGBA16F, α = the matte), plate-sized — what a take records.
+    pub fn matte(&self) -> Option<&wgpu::Texture> { self.sized.as_ref().map(|z| &z.key) }
+
     fn params(&self, gpu: &crate::Gpu, w: u32, h: u32, s: &Settings, radius: f32, mode: u32) {
         let mut b = [0u8; 80];
         let put = |b: &mut [u8; 80], at: usize, v: [u8; 4]| b[at..at + 4].copy_from_slice(&v);

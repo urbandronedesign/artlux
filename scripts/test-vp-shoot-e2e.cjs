@@ -24,7 +24,8 @@
 //   9. VP-K K7 — A GREEN-SCREEN STAGE: the Stage switched to Kind = green screen makes a Camera feed and a Key (the feed
 //      over the camera view, the Stage's camera + screens); in Shoot mode the panel has the Key group; OSC
 //      /artlux/vp/key/view matte · /ai 1 · /offscreen world and the tablet's Key group (AI off) write the Key's
-//      settings; a take recorded now carries the key's settings in its header and in the project.
+//      settings; a take recorded now carries the key's settings in its header and in the project, and (K7-2) the key's
+//      plate + matte as two MP4s + a frame index beside it.
 //
 //   node scripts/test-vp-shoot-e2e.cjs
 // Scratch profile; kills only the app it started. Needs `npx electron-vite build` and the engine built.
@@ -389,14 +390,25 @@ function project() {
       const off = await post({ kind: 'ext', section: 'vp', control: 'keyai', value: false });
       for (let i = 0; i < 20; i++) { kk = await keyNow(); if (kk.assist !== true) break; await sleep(100); }
       check(off.status === 200 && kk.assist !== true, 'AI off from the tablet', `${off.status}`);
+      // K7-2: the made feed's DeckLink is not on this machine — its input switched to the test pattern (as an operator
+      // would pick a source), so the key has pictures to record.
+      await page.evaluate((id) => { const f = window.__vpStages.doc().surfaces.find((x) => x.id === id); window.__vpStages.upsertSurface({ ...f, content: { ...f.content, sdi: { input: 'pattern', w: 640, h: 360, fps: 25 } } }); }, g.feed.id);
+      await sleep(1500);
       await fire('/artlux/vp/record', 'i', 1);
-      await sleep(1200);
+      await sleep(2500);
       await fire('/artlux/vp/record', 'i', 0);
       let t2 = null;
       for (let i = 0; i < 40 && !t2; i++) { t2 = (await page.evaluate(() => window.__vpStages.doc().vp.takes || [])).find((t) => t.name !== 'Stage A T1'); if (!t2) await sleep(150); }
       const head = t2 && fs.existsSync(path.join(WORK, t2.file)) ? JSON.parse(fs.readFileSync(path.join(WORK, t2.file), 'utf8').split('\n')[0]) : null;
       check(!!t2 && t2.key?.view === 'matte' && t2.key?.garbage === 'world' && !('screens' in (t2.key || {})) && head?.meta?.key?.garbage === 'world',
         'a take now carries the key’s settings (in the project and the file header; no meshes)', JSON.stringify({ take: t2, head: head && head.meta && head.meta.key }));
+      const md = t2 && t2.media;
+      const mabs = (f) => f && path.join(WORK, f);
+      const big = (f) => !!f && fs.existsSync(mabs(f)) && fs.statSync(mabs(f)).size > 2000 && fs.readFileSync(mabs(f)).subarray(4, 8).toString() === 'ftyp';
+      const lines = md && md.index && fs.existsSync(mabs(md.index)) ? fs.readFileSync(mabs(md.index), 'utf8').trim().split('\n').map((l) => JSON.parse(l)) : [];
+      check(!!md && big(md.plate) && big(md.matte) && md.frames > 30 && lines.length === md.frames && md.plate.startsWith('assets/takes/'),
+        'K7-2: the take recorded the plate + matte — two MP4s and a frame index beside it, stored relative', JSON.stringify(md));
+      check(!!md && md.dropped <= Math.max(1, md.frames * 0.05) && lines.every((l, i) => l.n === i && typeof l.tc === 'string'), 'every frame numbered with the plate’s timecode, (almost) none dropped', lines.length ? `${lines[0].tc} … ${lines[lines.length - 1].tc}, dropped ${md && md.dropped}` : 'no index');
       await page.keyboard.press('Escape');
     }
     pose = { pan: 0, tilt: 0 };

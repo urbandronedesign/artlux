@@ -12959,6 +12959,27 @@ check(
   },
 );
 
+// ── VP-K K7-2: the plate + matte recording never makes the render thread wait
+check(
+  'a take\'s plate + matte are recorded beside the show, never on its clock',
+  'VP-K K7-2. Recording two 1080p pictures a frame is 16 MB of read-back and two encodes — on the render thread it would ' +
+  'stall the very frame the wall shows. So the render thread only records COMMANDS (a pack pass, two copies, two ' +
+  'map_async) into a ring, a worker thread waits for the maps and feeds the encoders, and a frame with no free slot is ' +
+  'DROPPED and counted rather than waited for. And main\'s take bridge must pass `record` through — it once rebuilt the ' +
+  'engine message from fixed fields and the plate was silently never recorded.',
+  () => {
+    const bad = [];
+    const r = read('engine/artlux-engine/src/vprec.rs');
+    const frame = /pub fn frame\([\s\S]*?\n}\n/.exec(r)?.[0] ?? '';
+    if (!frame) bad.push('vprec.rs has no frame()');
+    if (/\.poll\(/.test(frame) || /\.recv\(/.test(frame) || /thread::sleep/.test(frame)) bad.push('vprec::frame waits (poll / recv / sleep) — it runs on the render thread');
+    if (!/else \{ r\.dropped \+= 1; return \};/.test(frame)) bad.push('vprec::frame no longer drops a frame when every slot is busy');
+    if (!/\.poll\(wgpu::PollType::Wait/.test(/fn work\([\s\S]*$/.exec(r)?.[0] ?? '')) bad.push('the worker no longer waits for the maps itself');
+    if (!/\.\.\.\(req\.record \? \{ record: req\.record \} : \{\}\)/.test(read('src/main/engineHost.ts'))) bad.push('engineHost.vpTake no longer passes `record` to the engine');
+    return bad.length ? bad.join('; ') : null;
+  },
+);
+
 // ── VP-K K5: the garbage matte comes from the GEOMETRY, defaults off, and never needs anything learned
 check(
   'the garbage matte is the screen models through the tracked lens, off by default, and works before anything is learned',

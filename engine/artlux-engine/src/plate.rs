@@ -134,6 +134,12 @@ pub fn status_json() -> Value {
     Value::Array(STATUS.lock().unwrap().iter().map(|(k, v)| { let mut v = v.clone(); v["id"] = k.clone().into(); v }).collect())
 }
 
+/// VP-K K7-2: the frame rate an input of surface `sid` reports (its running line), if it is delivering.
+pub fn fps_of(sid: &str) -> Option<f64> {
+    let pre = format!("{sid}|");
+    STATUS.lock().unwrap().iter().find(|(k, _)| k.starts_with(&pre)).and_then(|(_, v)| v["fps"].as_f64())
+}
+
 /// The running line of an input that is delivering: its format, rate, timecode, frames and drops.
 pub fn running(sid: &str, input: &str, w: u32, h: u32, fps: (u32, u32), tc: &Option<String>, frames: u64, dropped: u64, extra: Value) -> Value {
     let mut j = json!({ "surface": sid, "input": input, "state": "ok", "w": w, "h": h, "fps": fps.0 as f64 / fps.1.max(1) as f64,

@@ -127,6 +127,7 @@ export function normalizeStage(s: Partial<VpStage>, i: number): VpStage {
     id: String(s.id ?? `stage-${i + 1}`),
     name: String(s.name ?? `Stage ${i + 1}`),
     ...(s.kind === 'greenscreen' ? { kind: 'greenscreen' as const } : {}),
+    ...(s.recordMedia === false ? { recordMedia: false } : {}),
     camera: typeof s.camera === 'string' ? s.camera : '',
     screens: ids(s.screens),
     world: { models: ids(s.world?.models), look: s.world?.look === 'full' ? 'full' : 'simple' },
