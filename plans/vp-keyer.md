@@ -277,6 +277,15 @@ retuned — the margin and the filter radius are in MASK texels, so they scale w
 the same as 720p within the clips' noise (the colour key alone: toggle 29.0 / 31.4‱). MODNet 8.3 ms (it always sees
 768 × 448); the key 0.84 ms at 1080p; `test-vp-assist-e2e` live on the 1080p60 clip: 45 masks/s, picture behind the mask
 33 ms old. The stand (8 px wide at any size) is a thinner target at 1080p — 3.5 → 5.3 % left on 28286.
+**At 1080p25, the camera's on-set rate (the same day):** both clips retimed by `assist::tests::retime_clip` (nearest
+frame, no added 1/50 s blur; `mixkit-<id>-1080p25.mp4`), measured with `ARTLUX_KEY_EVERY=4`. K4-3 default: 28286
+|Δα| 1.01‰, shirt holes 0.09 %, stand 5.2 %, edge 61.6‰, toggle 2.8‱ (colour key alone 44.3‱); 28293 0.89‰, 0.53 %,
+0.2 %, 60.0‰, 6.6‱ (colour key 50.2‱). The matte is per frame, so it holds; the edge error rises a little (48 → 60‰ on
+28293) because a moving outline travels 2.4× further between frames. Live: mask 33 ms behind a 40 ms frame.
+**Noticed, not fixed:** live on a VIDEO-surface file the worker ran ~38 masks/s on the 25 fps clip (45/s on 60 fps) —
+more than one per frame, so the file path's plate generation advances more often than the picture changes. The DeckLink
+path (`Source::Plate`) bumps the generation only on a new `seq`, so on set the AI runs once per frame; the file path's
+over-count was not chased.
 
 ## K5 (garbage matte) status (2026-12-05)
 

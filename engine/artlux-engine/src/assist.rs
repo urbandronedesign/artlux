@@ -182,6 +182,39 @@ mod tests {
     use super::*;
     use crate::keyer::{GF_EPS, GF_TEXELS};
 
+    /// MANUAL — A CLIP RETIMED to the camera's rate (no ffmpeg on the test box): `ARTLUX_KEY_CLIP=<mp4>`,
+    /// `ARTLUX_RETIME_OUT=<mp4>`, optional `ARTLUX_RETIME_FPS` (default 25, the Pocket 4K's rate on set). Each output
+    /// frame is the source frame nearest its time (60 → 25: every 2.4th — a real 25 fps camera also adds a 1/50 s
+    /// blur, which this does not), re-encoded at 40 Mb/s by the engine's own writer.
+    #[test]
+    #[ignore]
+    #[cfg(windows)]
+    fn retime_clip() {
+        let (Ok(clip), Ok(out)) = (std::env::var("ARTLUX_KEY_CLIP"), std::env::var("ARTLUX_RETIME_OUT")) else { eprintln!("set ARTLUX_KEY_CLIP and ARTLUX_RETIME_OUT"); return };
+        let fps: f64 = std::env::var("ARTLUX_RETIME_FPS").ok().and_then(|x| x.parse().ok()).unwrap_or(25.0);
+        let gpu = crate::Gpu::open(crate::AdapterPolicy { allow_software: true, force_software: false }).unwrap();
+        let mut rx = crate::mf::Mp4In::open_with(&clip, Some(&gpu)).unwrap();
+        let conv = crate::yuv::GpuConvert::new(&gpu);
+        let times = rx.frame_times();
+        let (t0, t1) = (times[0], *times.last().unwrap());
+        let mut w: Option<crate::encode::Mp4Out> = None;
+        let mut n = 0u64;
+        loop {
+            let t = t0 + (n as f64 * 1e6 / fps).round() as i64;
+            if t > t1 { break; }
+            let ts = *times.iter().min_by_key(|x| (**x - t).abs()).unwrap();
+            let pic = rx.picture(&gpu, &conv, ts).unwrap();
+            let [vx, vy, vw, vh] = pic.crop.unwrap_or([0, 0, pic.w, pic.h]);
+            let all = match &pic.tex { Some(t) => crate::read_texture_rgba(&gpu, t, pic.w, pic.h), None => pic.rgba.to_vec() };
+            let mut px = vec![0u8; (vw * vh * 4) as usize];
+            for y in 0..vh { let s = (((vy + y) * pic.w + vx) * 4) as usize; px[(y * vw * 4) as usize..((y + 1) * vw * 4) as usize].copy_from_slice(&all[s..s + (vw * 4) as usize]); }
+            w.get_or_insert_with(|| crate::encode::Mp4Out::create(&out, &crate::encode::Settings { w: vw, h: vh, fps, bitrate: 40_000_000, audio: false }).expect("an encoder")).frame(&px, false).unwrap();
+            n += 1;
+        }
+        w.unwrap().finish().unwrap();
+        eprintln!("{n} frames at {fps} fps → {out}");
+    }
+
     /// MANUAL — THE MASK, MEASURED (the "perfect mask" work: every change gets a number, not an eyeball).
     /// `ARTLUX_ORT_DIR=<build/onnxruntime>` (on PATH), `ARTLUX_KEY_CLIP=<mp4>`, optional `ARTLUX_KEY_OUT=<dir>` (PNGs of the
     /// middle frame), `ARTLUX_KEY_EVERY=<n>` (every n-th frame, default 10); `-- --ignored --nocapture`.
