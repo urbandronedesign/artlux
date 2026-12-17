@@ -1,0 +1,62 @@
+# v0.39.0-rc.2 — test campaign on the RTX box (2026-12-17)
+
+What was tested, what was found, what was fixed. Build under test: the **published** rc.2 installer
+(`ArtLux-0.39.0-rc.2-x64.exe`, unpacked with 7-Zip; byte-identical to the copy installed in Program Files),
+against the published **v0.38.0** installer unpacked the same way. Every run: a scratch `--user-data-dir`,
+its own pid tree only, `ARTLUX_NVWARP_PRETEND` set. Working copies under `E:\zaki\rc2-test\` (not in git).
+
+"Fixed build" below = rc.2 with `resources/app.asar`'s `out/` rebuilt from this branch (engine and native
+addons stay rc.2's). Caveat: it was bundled against the main checkout's `node_modules` (feat/vp), so its chunking
+differs slightly from a clean `npm ci` build — the fixes are source-level, the next rc is the real proof.
+
+## Found and fixed
+
+| # | Finding | Fix |
+|---|---|---|
+| 1 | **One fixture with a colour order outside the enum (`"rgb"`) stops ALL output — engine on AND off.** `COLOR_ORDER[...]` misses, `order[0]` throws every frame in `packUniverses`, and with the engine on the app throws before the document reaches it. The engine's own packer has always read unknown orders as RGB. (Known since 12-04 as "invalid colorOrder crashes the renderer".) | `packUniverses.ts` falls back to RGB, as `pack.rs` does; `verify:invariants` guards both. Proven in the real app: 3 universes alive, engine on and off. |
+| 2 | **The release notes claimed "the same Art-Net bytes as v0.38.0", and `test:release-wire` "passed"** — but on this machine it FAILED on 5 of 6 universes. Two intended fixes were being measured, not packing: (a) a 3-channel strip with no RGBW mode set lost its white in v0.38.0 (3a00febf, *not* in the CHANGELOG); (b) LEDs on an auto-fitted surface sampled the pre-fit outline (3c33624b, in the CHANGELOG). | Test: modes set explicitly, the image surface already the picture's shape, and fix (a) checked on its own universe as an INTENDED change (old = new minus min(r,g,b), exactly). Result: 6/6 universes **byte-identical** to v0.38.0, engine on and off. CHANGELOG: new section *RGB strips keep their white* (⚠ changes what some rigs show) and the "same bytes" sentence now names both exceptions. |
+| 3 | macOS / Linux (and Windows with the engine switched off) show the Rendering panel's engine-only controls with nothing to say they do nothing there; the 3D window button's tooltip still said "start ArtLux with --native-engine". | The Rendering panel says so in one line when the engine is not running (settings stay — they are saved with the show); tooltip names the real way (Preferences ▸ Engine / Windows only). 3D guide: "always on on Windows" corrected. |
+| 4 | `test:native-takeover` cannot test a stable build: its NDI surface keeps the whole wire with the app ("this engine build has no NDI" — CI builds without the SDK), so B–D measured the fallback (6 FAILs). | `--no-ndi`. With it, rc.2: **NATIVE TAKEOVER OK** (engine bytes identical, kill → app back in 163 ms, restart → engine again). |
+| 5 | **The engine's 3D window, closed, is only hidden — and freed by chance.** `close_view` hides it and leaves it to `reap()` once its render thread ends, but `about_to_wait` kept polling only for closing OUTPUTS: the first pass usually comes before the thread ends, the loop then `Wait`s, and the hidden window + surface lived on until an unrelated event (still there 8 s after Close; `test:engine-view-place` "closed" FAILS on rc.2 every run). Not visible to the operator. | `outputs.rs`: a closing 3D view polls too. Verified with a stable-style engine build (no DLSS, no NDI) — see below. |
+
+## Passed on rc.2 (unmodified)
+
+- **Wire / parity suite (`--packaged` rc.2):** engine-hold, timeline-wire, timeline-video-wire (HAP), fade-over-lane-wire,
+  light-bytes, light-show-parity, shader-wire, shader-parity, text-wire, tracking-wire, transport-clock,
+  video-frame-clock, clock-parity, automation-parity, engine-audio-show, engine-preview, engine-bake, native-takeover (--no-ndi).
+- **Editor, engine ON (CDP on the packaged app):** Show Host connected; engine runs by default and owns the wire; status
+  bar LIVE; delete → Ctrl+Z → Ctrl+Y round trip on the wire; *Unsaved changes* ↔ *Everything is saved*; **autosave**
+  8 s after an edit, holding the edited document; two panel windows open with the project; killing the engine: the
+  universe keeps changing (the app takes over at once), engine back in 4.3 s and owns the wire again.
+- **The engine's 3D window (`--packaged` rc.2):** engine-render, engine-shaded, engine-beams, engine-quad, engine-photo,
+  engine-transmission, engine-led-light, engine-projector-light, engine-gobo, engine-haze, engine-shadows (run alone);
+  engine-splats 48 checks PASS (its last case cut by my 900 s timeout, not a failure). Expected on a no-DLSS stable and
+  not bugs: engine-dlss (2 FAIL: "no DLSS line"), engine-pbr P2 (4 FAIL: the test forces DLAA; traced reflections need
+  DLSS). engine-hdri needs `--assets`, not run.
+- **Preferences ▸ Engine off** (`nativeEngineOff`): no engine process, the app drives all universes.
+- **Calibrator rc.2:** ships no engine, starts none, 0 page errors.
+
+## Not bugs (explained)
+
+- **Projector screen tests (test-native-projectors, test-shader-projector) FAIL while someone works at the box.** Their
+  reference capture is the APP's fullscreen projector window, and Windows keeps a window launched from a background
+  process behind the foreground app (VS Code here) — the "100% lit" check then counted VS Code's pixels. v0.38.0 does
+  exactly the same (window enumerated at 0,0 1920x1080, z-order 18, foreground stays VS Code). The engine's projector
+  window does come to the front. Re-run these with nobody at the screen.
+- **A still picture after ~30 s** in a probe project: its 30 s timeline, loop off, holds at its end (shader time is the
+  show clock). With loop on it never stops.
+- **Deleting a fixture moves others** (Strip 3 u2/1 → u0/181): auto-patch re-packs every UNLOCKED fixture on add/delete.
+  Same in v0.38.0 — design, not regression. See *For the owner*.
+
+## For the owner
+
+- **Auto-patch on delete.** A rig patched by hand but not *locked* is re-packed whenever a fixture is added or deleted —
+  on a real rig the moved strips go dark. The guide (04-patching-and-routing) presents auto-patch as a button only.
+  Decide: doc note, a confirmation, or auto-lock hand-patched fixtures.
+- **Upscaling still offers DLSS choices in stable**, where they all draw as Off (SMAA) — the app cannot tell an engine
+  built without DLSS (no plumbing). The guide's "without DLSS the window always works this way" covers it in words.
+- **NDI shows stay on the app path in stable** (no NDI SDK in CI) — already known; the release notes do not say it.
+- Log noise, harmless: `No handler registered for 'panel-window:out'` (headless), and in the Calibrator
+  `plugin:audio:getSpectrum` / `plugin:audio:available`.
+- Not covered here: macOS / Linux / non-RTX Windows (owner's machines), audible sound on a real interface,
+  projected-mapping V flip on a real calibrated projector (the screen tests above need an idle desktop).
