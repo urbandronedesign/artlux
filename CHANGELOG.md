@@ -17,7 +17,8 @@ windows; projectors using **projected** mapping (see below).
 
 **Preferences ▸ Engine ▸ Native output engine** turns the engine off on that machine, from the next start: ArtLux
 then draws the output itself, as v0.38.0 did. Measured before this release: the same show puts the same Art-Net
-bytes on the wire as v0.38.0, with the engine on and with it off.
+bytes on the wire as v0.38.0, with the engine on and with it off — apart from the two fixes below that change what
+some LEDs show on purpose (*RGB strips keep their white* and *LEDs follow a surface that fitted itself to its picture*).
 
 ### The native output engine is on by default on Windows
 
@@ -83,6 +84,15 @@ A HAP clip whose width or height is not a multiple of 4 (a 1080×1350 portrait, 
 When a picture or video loads onto a surface of another shape, the surface fits itself to the picture.
 The LEDs on it kept sampling the surface's **old** outline until something else moved, so they showed a
 different part of the picture than the preview. They now follow the fitted surface at once.
+
+### RGB strips keep their white
+
+⚠ **This changes what some rigs show.** On a 3-channel (RGB) LED fixture whose RGBW mode had never been set, ArtLux
+took the white part of every colour out for a white channel the strip does not have, so white and grey went **dark**
+and colours looked over-saturated — and the RGBW control is hidden on 3-channel fixtures, so there was no way to fix
+it. RGB fixtures now always send the full colour. If you compensated by hand (raised brightness, a whiter picture),
+take that back. 4-channel (RGBW) fixtures are unchanged.
+
 ## v0.38.0
 
 ### A different NDI stream on each layer
