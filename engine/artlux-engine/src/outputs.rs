@@ -592,7 +592,11 @@ impl ApplicationHandler<Cmd> for App {
         self.report_outputs(false);
         let settle = self.view.as_ref().and_then(|v| v.moved_at).into_iter().chain(self.outs.values().filter_map(|o| o.moved_at)).min().map(|t| t + PLACE_SETTLE)
             .into_iter().chain(backstop).min();
-        el.set_control_flow(if !self.closing.is_empty() { ControlFlow::WaitUntil(std::time::Instant::now() + Duration::from_millis(5)) }
+        // A closing 3D VIEW polls too, not only a closing output: its window is hidden at once but freed (with its
+        // surface) only by `reap`, once its render thread has finished — which is usually AFTER this first pass. With
+        // `Wait` here the hidden window then outlived its close until some unrelated event woke the loop (found
+        // testing v0.39.0-rc.2: still there 8 s after Close, test:engine-view-place "closed").
+        el.set_control_flow(if !self.closing.is_empty() || !self.view_closing.is_empty() { ControlFlow::WaitUntil(std::time::Instant::now() + Duration::from_millis(5)) }
             else if let Some(t) = settle { ControlFlow::WaitUntil(t) } else { ControlFlow::Wait });
     }
 }
