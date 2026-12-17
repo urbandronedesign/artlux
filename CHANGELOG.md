@@ -85,6 +85,19 @@ When a picture or video loads onto a surface of another shape, the surface fits 
 The LEDs on it kept sampling the surface's **old** outline until something else moved, so they showed a
 different part of the picture than the preview. They now follow the fitted surface at once.
 
+### An address you type stays where you put it
+
+Adding or deleting a fixture re-runs auto-patch, which moves every fixture that is not **locked** — so a strip whose
+universe you had typed in its **Patch** section could move on the next delete, and go dark on the rig. **Typing a
+universe or start address now locks that fixture**, and the Patch section shows a **Locked address** box: untick it
+to hand the fixture back to auto-patch. Projects from earlier versions keep their fixtures as they were — tick the
+box on any you patched by hand. See [Patching & routing](docs/user-guide/04-patching-and-routing.md).
+
+### One mistyped colour order no longer stops the output
+
+A fixture whose colour order was not one ArtLux knows (`rgb`, `RGBW`, a typo in a hand-edited or generated project)
+stopped **all** LED output, with the engine on or off. It is now read as RGB, as the engine always did.
+
 ### RGB strips keep their white
 
 ⚠ **This changes what some rigs show.** On a 3-channel (RGB) LED fixture whose RGBW mode had never been set, ArtLux

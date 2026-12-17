@@ -8881,6 +8881,24 @@ check(
 );
 
 check(
+  'an address typed by hand is LOCKED, so auto-patch on the next add / delete cannot move it',
+  'Found testing v0.39.0-rc.2 (2026-12-17; v0.38.0 the same): auto-patch re-packs every UNLOCKED fixture on each ' +
+  'add and delete, and the inspector\'s Patch panel set universe / startAddress without locking — so a strip patched ' +
+  'there moved on the next delete and went dark on the rig. Owner\'s decision: hand patches lock. The funnel ' +
+  '(App handleUpdateFixture) adds patchLocked when an edit sets universe or startAddress, and the Patch panel shows ' +
+  'the lock so it can be handed back.',
+  () => {
+    const problems = [];
+    const app = read('src/renderer/App.tsx');
+    if (!/const addressTyped = \('universe' in updates \|\| 'startAddress' in updates\) && !\('patchLocked' in updates\);/.test(app)
+      || !/\.\.\.\(addressTyped \? \{ patchLocked: true \} : \{\}\)/.test(app)) problems.push('handleUpdateFixture no longer locks a hand-typed address');
+    const insp = read('src/renderer/contexts/panels/inspector.tsx');
+    if (!/checked=\{!!f\.patchLocked\}/.test(insp)) problems.push('the Patch panel no longer shows the lock');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
   'an unknown colour order packs as RGB, as the engine does — never an exception on every frame',
   'Found testing v0.39.0-rc.2 (2026-12-17): COLOR_ORDER[f.colorOrder] missed on a value outside the enum ' +
   '("rgb", "RGBW", a typo in a hand-edited or generated project), `order[0]` threw each frame and the whole ' +

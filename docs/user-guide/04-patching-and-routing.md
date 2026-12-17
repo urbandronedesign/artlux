@@ -15,6 +15,12 @@ fixtures back‑to‑back — each consumes `LEDs × channels` — wrapping to t
 512‑channel boundary, per controller. Fixtures you've **locked** keep their manual addresses and are
 skipped.
 
+Auto‑patch also runs **by itself whenever you add or delete a fixture**, and moves every fixture that is not
+locked. So **typing a universe or start address locks that fixture**: in the fixture's **Patch** section the
+**Locked address** box is ticked, and adding or deleting other fixtures leaves it where you put it. Untick the box
+to hand the fixture back to auto‑patch; the next add, delete or Auto‑patch may then move it. (Projects saved
+before v0.39.0 keep their fixtures as they were — tick **Locked address** on any you patched by hand.)
+
 In the demo above: the 256‑LED matrix (RGB, 768 ch) fills universes **0–1**; the 60‑LED strip (180 ch)
 starts at universe **2**.
 

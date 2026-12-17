@@ -376,6 +376,18 @@ export const FixturePatchPanel: React.FC = () => {
         <span>Channels</span>
         <span className="num text-fg-2">{span}</span>
       </div>
+      {/* THE LOCK, SHOWN. Typing a universe or address above locks the fixture (App's handleUpdateFixture), so
+          auto-patch — which re-packs every unlocked fixture on each add / delete — leaves it where the operator put
+          it. Unticking hands it back to auto-patch (the next add, delete or Auto-patch may move it). */}
+      <label className="flex items-center justify-between text-mini text-fg-3 pt-1 cursor-pointer select-none"
+        title="Locked: auto-patch keeps this address when fixtures are added or deleted. Typing an address locks it; untick to let auto-patch place it again.">
+        <span>Locked address</span>
+        <input
+          type="checkbox" checked={!!f.patchLocked}
+          onChange={(e) => a.updateFixture(f.id, { patchLocked: e.target.checked })}
+          className="bg-surface-0 border-line-2 rounded text-accent focus:ring-0"
+        />
+      </label>
       {/* PAST WHAT THE DEVICE CAN SEND — a USB DMX widget drives ONE universe, so a fixture
           auto-patched beyond it has nowhere to go. Badged, because the alternative is a fixture
           that simply never lights and gives no reason why. */}

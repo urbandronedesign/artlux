@@ -1621,7 +1621,14 @@ const App: React.FC = () => {
     // rect is still exactly what creation derived — plain Add creates at the default count of 30
     // and the real count arrives here afterwards, so creation-time sizing alone would leave most
     // fixtures shaped for the wrong strip. Hand-resized geometry is never touched.
-    const mapped = fixtures.map(f => f.id === id ? retrackDerivedRect(f, pinLedCount({ ...f, ...updates })) : f);
+    // ⚠ AN ADDRESS TYPED BY HAND IS LOCKED. Auto-patch re-packs every UNLOCKED fixture whenever one is added or
+    // deleted, so a universe set in the inspector's Patch panel used to last only until the next add/delete: on a real
+    // rig the strip then went dark, its node still listening where the operator put it (found testing v0.39.0-rc.2;
+    // v0.38.0 did the same — owner's decision 2026-12-17: lock hand patches). Routing already required the lock before
+    // its address cells would edit. An edit that says patchLocked itself (unlocking) is left as it is. The lock does
+    // NOT trigger a re-pack of its own (`repatch` reads the operator's keys): typing an address moves nobody else.
+    const addressTyped = ('universe' in updates || 'startAddress' in updates) && !('patchLocked' in updates);
+    const mapped = fixtures.map(f => f.id === id ? retrackDerivedRect(f, pinLedCount({ ...f, ...updates, ...(addressTyped ? { patchLocked: true } : {}) })) : f);
     const repatch = REPATCH_KEYS.some(k => k in updates);
     const next = repatch ? autoPatch(mapped, controllers, patchPolicy, undefined, fixtureProfiles) : mapped;
     dropTakenOverLegs({ surfaces, fixtures, globalBrightness }, { surfaces, fixtures: next, globalBrightness });
