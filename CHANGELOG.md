@@ -1,9 +1,18 @@
 # Changelog
 
-## v0.39.0-rc.2 — pre-release, for testing
+## v0.39.0-rc.3 — pre-release, for testing
+
+*rc.3 over rc.2* (from testing rc.2 on an RTX machine — test rc.3, not rc.2):
+- **A typed address stays put.** Typing a universe or start address locks the fixture, so adding or deleting other
+  fixtures no longer moves it (see *An address you type stays where you put it* below).
+- **One mistyped colour order no longer stops all LED output**, with the engine on or off.
+- **Without DLSS** (this release has none) the 3D panel's Upscaling shows *SMAA (no DLSS in this build)* instead of
+  choices that all looked the same; the Rendering settings say when the engine is not running on this machine.
+- The engine's 3D window is fully closed when you close it, not just hidden.
+- The release notes now say that RGB strips keep their white — a change in what some rigs show (below).
 
 *rc.2 over rc.1:* the engine's shader compiler (DXC) now comes from Microsoft's official redistributable release, with
-its licence texts beside it — the same compiler version, so nothing should look different. Test rc.2, not rc.1.
+its licence texts beside it — the same compiler version, so nothing should look different.
 
 **A test build, not for shows.** It is published as a pre-release: installed ArtLux does not update to it and the
 Launcher does not offer it. Install it by hand on a machine you can test on. This is the first release with the
