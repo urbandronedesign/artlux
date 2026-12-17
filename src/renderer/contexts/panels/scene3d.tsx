@@ -736,8 +736,25 @@ export const SceneRenderingPanel: React.FC = () => {
     const path = await window.artlux?.pickEnvironment?.();
     if (path) putEnv({ ...(em ?? {}), path });
   };
+  // WITHOUT THE ENGINE THESE SETTINGS DRAW NOTHING HERE. The native engine runs on Windows only (macOS / Linux keep
+  // the browser engine — never the other way round), and an operator can switch it off in Preferences ▸ Engine. The
+  // controls stay — they are saved with the show, which may play on a Windows machine — but say so, instead of
+  // sliders that silently do nothing (found testing v0.39.0-rc.2 on the open list "engine-only 3D controls on macOS").
+  const [engineOn, setEngineOn] = useState<boolean | null>(null);
+  useEffect(() => {
+    let alive = true;
+    void window.artlux?.nativeEngineEnabled?.().then((v) => { if (alive) setEngineOn(!!v); }, () => { if (alive) setEngineOn(false); });
+    return () => { alive = false; };
+  }, []);
   return (
     <>
+      {engineOn === false && (
+        <div className="text-mini text-fg-3 pb-1">
+          These settings shape the native engine's 3D window — the Rendered look, photo mode and upscaling. The engine is
+          not running on this machine ({/win/i.test(navigator.platform) ? 'turned off in Preferences ▸ Engine' : 'it runs on Windows only'}),
+          so they change nothing here. They are saved with the show.
+        </div>
+      )}
       <RenderGroup title="Environment">
         <div className="flex items-center gap-1 text-mini" {...help('scene3d.render-environment')}>
           <span className="flex-1 min-w-0 truncate text-fg-2" title={em?.path ?? 'The built-in studio room'}>

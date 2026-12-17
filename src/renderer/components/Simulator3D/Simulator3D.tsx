@@ -775,7 +775,7 @@ const Simulator3D: React.FC<Props> = ({
         <OsnapControl />
         <ToolBtn active={engineView} title={engineAvailable
             ? `${engineView ? 'Close' : 'Open'} the 3D view in its own window — drawn by the native engine, so it can go on any screen at full speed; orbit / pan / zoom with the mouse in that window`
-            : 'The 3D view in its own window needs the native engine — start ArtLux with --native-engine'}
+            : `The 3D view in its own window needs the native engine — ${/win/i.test(navigator.platform) ? 'turn it on in Preferences ▸ Engine (from the next start)' : 'it runs on Windows only'}`}
           helpId="scene3d.engine-view" onClick={() => { if (engineAvailable) toggleEngineView(); }}><AppWindow size={14} /></ToolBtn>
         <ToolBtn active={measuring} title={`Measure${keyHint('scene3d.measure')} — click two points: distance, X / Y / Z and the angle from level. Snaps to corners, edges, surfaces and fixture ends; Esc clears`} helpId="scene3d.measure" onClick={() => setMeasuring((m) => !m)}><Ruler size={14} /></ToolBtn>
         <div className="w-px h-4 bg-line-1 mx-1" />
