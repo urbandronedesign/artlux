@@ -3,7 +3,7 @@ import { app, BrowserWindow } from 'electron';
 import { IPC, WINDOWED_DISPLAY } from '../../shared/protocol';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { existsSync, writeFileSync, mkdirSync, unlinkSync, openSync, readSync, closeSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import * as logger from './logger';
 import { getPrefs, setPrefs } from './persistence';
 import * as output from './transport/outputManager';
@@ -567,6 +567,14 @@ function view3dClosedByOperator(): void {
 
 export function engineEnabled(): boolean { return flag(); }
 export function engineStatus(): EngineStatus { return { ...status }; }
+
+/** Was this engine built WITH DLSS? The build ships NVIDIA's runtime (nvngx_dlss.dll) beside the engine only then
+ *  (scripts/build-engine.cjs), and NGX loads it from there — so its presence is the answer, and a STABLE build (no
+ *  DLSS until NVIDIA agrees) never has it. The 3D panel's Upscaling list asks, rather than offering DLSS modes that
+ *  would all draw as SMAA (found testing v0.39.0-rc.2). */
+export function engineHasDlss(): boolean {
+  return process.platform === 'win32' && engineEnabled() && existsSync(join(dirname(enginePath()), 'nvngx_dlss.dll'));
+}
 
 /** The engine binary: beside the app's resources when packaged, the cargo build output in dev. */
 export function enginePath(): string {

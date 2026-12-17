@@ -706,6 +706,23 @@ const RenderGroup: React.FC<{ title: string; children: React.ReactNode }> = ({ t
     {children}
   </div>
 );
+/** What the native engine on THIS machine can do, asked once per mount: is it running (Windows, not switched off in
+ *  Preferences ▸ Engine), and was it built with DLSS. DLSS IS A BUILD FEATURE: a stable build ships without it (until
+ *  NVIDIA agrees), and then every Upscaling choice draws as Off (SMAA) — main answers from the engine's own folder
+ *  (engineHasDlss), so the panel can say so instead of offering choices that all look the same (found testing
+ *  v0.39.0-rc.2; owner 2026-12-17). `null` = not answered yet. */
+function useEngineCaps(): { engineOn: boolean | null; dlss: boolean | null } {
+  const [engineOn, setEngineOn] = useState<boolean | null>(null);
+  const [dlss, setDlss] = useState<boolean | null>(null);
+  useEffect(() => {
+    let alive = true;
+    void window.artlux?.nativeEngineEnabled?.().then((v) => { if (alive) setEngineOn(!!v); }, () => { if (alive) setEngineOn(false); });
+    void (window.artlux?.nativeEngineDlss?.() ?? Promise.resolve(false)).then((v) => { if (alive) setDlss(!!v); }, () => { if (alive) setDlss(false); });
+    return () => { alive = false; };
+  }, []);
+  return { engineOn, dlss };
+}
+
 export const SceneRenderingPanel: React.FC = () => {
   const { scene3D } = useEditorPick('scene3D');
   const a = useEditorActions();
@@ -740,12 +757,7 @@ export const SceneRenderingPanel: React.FC = () => {
   // the browser engine — never the other way round), and an operator can switch it off in Preferences ▸ Engine. The
   // controls stay — they are saved with the show, which may play on a Windows machine — but say so, instead of
   // sliders that silently do nothing (found testing v0.39.0-rc.2 on the open list "engine-only 3D controls on macOS").
-  const [engineOn, setEngineOn] = useState<boolean | null>(null);
-  useEffect(() => {
-    let alive = true;
-    void window.artlux?.nativeEngineEnabled?.().then((v) => { if (alive) setEngineOn(!!v); }, () => { if (alive) setEngineOn(false); });
-    return () => { alive = false; };
-  }, []);
+  const { engineOn } = useEngineCaps();
   return (
     <>
       {engineOn === false && (
@@ -843,6 +855,7 @@ export const SceneRenderingPanel: React.FC = () => {
 };
 
 export const SceneLightingPanel: React.FC = () => {
+  const { dlss } = useEngineCaps();
   const { scene3D } = useEditorPick('scene3D');
   const a = useEditorActions();
   return (
@@ -867,6 +880,11 @@ export const SceneLightingPanel: React.FC = () => {
       <Tooltip id="scene3d.upscaling">
         <div className="flex items-center justify-between gap-2 text-mini" {...help('scene3d.upscaling')}>
           <span className="text-fg-2">Upscaling</span>
+          {dlss === false ? (
+            <span className="text-fg-3 text-right" title="This build of ArtLux has no NVIDIA DLSS: the engine window smooths edges with SMAA, and the traced light that needs DLSS is off. The project's Upscaling choice is kept for a machine that has it.">
+              SMAA (no DLSS in this build)
+            </span>
+          ) : (
           <select value={scene3D.upscaling ?? 'auto'}
             onChange={(e) => a.sceneConfig({ upscaling: e.target.value as NonNullable<typeof scene3D.upscaling> })}
             className="w-32 bg-surface-0 border border-line-1 rounded px-1.5 py-1 text-fg-1 text-micro focus:border-accent focus:outline-none">
@@ -878,6 +896,7 @@ export const SceneLightingPanel: React.FC = () => {
             <option value="ultra">Ultra performance</option>
             <option value="off">Off (SMAA)</option>
           </select>
+          )}
         </div>
       </Tooltip>
       {/* R2-2 — photo mode: once nothing moves, the engine window's path tracer refines the picture; anything moving

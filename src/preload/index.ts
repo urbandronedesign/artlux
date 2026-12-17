@@ -32,6 +32,7 @@ const api: ArtluxApi = {
         return () => { ipcRenderer.removeListener(IPC.PROJECTOR_COVERED, listener); };
     },
     nativeEngineEnabled: () => ipcRenderer.invoke(IPC.NATIVE_ENGINE_ENABLED) as Promise<boolean>,
+    nativeEngineDlss: () => ipcRenderer.invoke(IPC.NATIVE_ENGINE_DLSS) as Promise<boolean>,
     nativeEngineDisplays: () => ipcRenderer.invoke(IPC.NATIVE_ENGINE_DISPLAYS) as Promise<Record<string, [number, number]>>,
     nativeEngineDoc: (json: string, rev: number) => ipcRenderer.send(IPC.NATIVE_ENGINE_DOC, json, rev),
     nativeEngineTick: (json: string) => ipcRenderer.send(IPC.NATIVE_ENGINE_TICK, json),

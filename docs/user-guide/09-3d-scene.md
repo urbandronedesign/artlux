@@ -221,6 +221,9 @@ machine, not the project. If that screen is no longer connected, it opens at its
     beams in the haze need more samples, so a big rig in haze is slower on Off than on Auto. Without DLSS (another
     graphics card) the window always works this way.
 
+  **A build without DLSS** (the regular ArtLux release, for now) shows **SMAA (no DLSS in this build)** in place of
+  the list: the window always works as Off. The project keeps its Upscaling choice for a machine that has DLSS.
+
   As a guide, with a hundred wide heads in haze on a 4K window: Auto takes about half the time of DLAA, Balanced and
   Performance less again, and Off the longest of all.
 - **A venue model's textures shape the light.** Besides its colour, shine, metal and glow, a model's file can carry a

@@ -294,6 +294,7 @@ export const IPC = {
    * tick per frame; main relays both to the engine (src/main/engineHost.ts). Nothing is sent when it is off.
    */
   NATIVE_ENGINE_ENABLED: 'native-engine:enabled',
+  NATIVE_ENGINE_DLSS: 'native-engine:dlss',
   /** E2 — every display's size in CSS pixels, by Electron id (a raster for a projector is drawn at it). */
   NATIVE_ENGINE_DISPLAYS: 'native-engine:displays',
   NATIVE_ENGINE_DOC: 'native-engine:doc',
@@ -2073,6 +2074,8 @@ export interface ArtluxApi {
   onProjectorHeld?(cb: (held: { w: number; h: number; data: Uint8Array } | null) => void): () => void;
   /** E1f: is the native engine running behind `--native-engine`? (Resolves false when it is off.) */
   nativeEngineEnabled?(): Promise<boolean>;
+  /** True when the running engine was built WITH DLSS (its nvngx_dlss.dll beside it) — false in every stable build. */
+  nativeEngineDlss?(): Promise<boolean>;
   /** E2: every display's CSS size by Electron id — what an app projector window on it would measure. */
   nativeEngineDisplays?(): Promise<Record<string, [number, number]>>;
   /** E1f: the effective document for the native engine — its JSON (which carries `rev`) and that rev. */
