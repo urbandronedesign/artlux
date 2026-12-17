@@ -8881,6 +8881,22 @@ check(
 );
 
 check(
+  'an unknown colour order packs as RGB, as the engine does — never an exception on every frame',
+  'Found testing v0.39.0-rc.2 (2026-12-17): COLOR_ORDER[f.colorOrder] missed on a value outside the enum ' +
+  '("rgb", "RGBW", a typo in a hand-edited or generated project), `order[0]` threw each frame and the whole ' +
+  'output stopped on one fixture\'s spelling — while the native engine (pack.rs color_order) read the same ' +
+  'file as RGB. The lookup must fall back to COLOR_ORDER RGB, and pack.rs must keep its catch-all arm.',
+  () => {
+    const problems = [];
+    const pu = read('src/renderer/engine/packUniverses.ts');
+    if (!/const order = COLOR_ORDER\[[^\]]+\] \?\? COLOR_ORDER\[ColorOrder\.RGB\];/.test(pu)) problems.push('packUniverses.ts looks the colour order up with no RGB fallback');
+    const rs = read('engine/artlux-engine/src/pack.rs');
+    if (!/fn color_order\([\s\S]{0,400}?_ => \[0, 1, 2\],/.test(rs)) problems.push('pack.rs color_order lost its RGB catch-all');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
   'the LED layout has ONE TypeScript implementation (gpu/ledLayout.ts), the one the native engine is held to',
   'plans/native-engine.md E1b-2: the engine\'s layout (engine/artlux-engine/src/layout.rs) is proven BIT FOR ' +
   'BIT against ledLayout.ts, and its sampling shader byte for byte against WebGPUMapper on the same atlas, by ' +

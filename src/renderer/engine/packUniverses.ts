@@ -92,7 +92,12 @@ export function packUniverses(rawBytes: Uint8Array, currentFixtures: Fixture[], 
     let currentUniverse = f.universe;
     let currentChannel = f.startAddress - 1; // 0-based
 
-    const order = COLOR_ORDER[f.colorOrder ?? ColorOrder.RGB];
+    // ⚠ AN UNKNOWN ORDER FALLS BACK TO RGB, never to `undefined`. The type says ColorOrder, but a project file
+    // is JSON a person or a script may have written ("rgb", "RGBW", a typo): the lookup used to miss, `order[0]`
+    // threw on EVERY frame, and the whole output stopped on one fixture's spelling. The native engine's
+    // `color_order` (engine/artlux-engine/src/pack.rs) has always read anything else as RGB — this keeps the two
+    // paths byte-identical on the same file.
+    const order = COLOR_ORDER[f.colorOrder ?? ColorOrder.RGB] ?? COLOR_ORDER[ColorOrder.RGB];
     const o0 = order[0], o1 = order[1], o2 = order[2];
     const cpp = f.channelsPerPixel ?? 4;
     const lut = ctx.gammaLut;
