@@ -1,8 +1,14 @@
 # Changelog
 
-## v0.39.0-rc.3 — pre-release, for testing
+## v0.39.0-rc.4 — pre-release, for testing
 
-*rc.3 over rc.2* (from testing rc.2 on an RTX machine — test rc.3, not rc.2):
+*rc.4 over rc.3* (from a videos-only state-machine show run unattended — test rc.4, not rc.3):
+- **Fades between scenes no longer go black** with the engine off (macOS, Linux, or the engine switched off): a fade
+  that moved or resized a surface sent every LED black for its whole length — since at least v0.38.0.
+- **Entering a scene with large films no longer freezes the show** with the engine on: every output could hold for
+  1.5–4 s (and the engine restart). A film not ready at the cut now fills in on its own surface a moment later.
+
+*rc.3 over rc.2* (from testing rc.2 on an RTX machine):
 - **A typed address stays put.** Typing a universe or start address locks the fixture, so adding or deleting other
   fixtures no longer moves it (see *An address you type stays where you put it* below).
 - **One mistyped colour order no longer stops all LED output**, with the engine on or off.
