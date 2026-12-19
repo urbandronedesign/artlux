@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback, useSyncExternalStore } from 'react';
-import { Fixture, Surface, SurfaceContent, SourceType, AppSettings, FixtureGroup, Scene, Cue, CueBank, defaultCueBank, normalizeCueBanks, FixtureTemplate, Controller, Timeline, defaultTimeline, normalizeTimeline, StateMachine, SmState, defaultStateMachine, normalizeStateMachine, AudioMix, defaultAudioMix, normalizeAudioMix, timelineAudioClips, timelineAudioTracks, sceneAudioEntries, cueEntries, isAddressableEntry, type AudioClip, type VideoClipAudio, type VideoLayerAudio, type CueEntry, type CueTransition, type TimelineAudio, type AssetEntry, type AssetType, type BakeEntry, type PatchPolicy, readPatchPolicy, type FixtureProfile, type FixtureKind, type FixtureMount, type OutputProtocol, type NamedPose, normalizeNamedPoses, type NamedColor, normalizeNamedColors, type ColorValue, type Keyframe } from './types';
+import { Fixture, Surface, SurfaceContent, SourceType, AppSettings, FixtureGroup, Scene, Cue, CueBank, defaultCueBank, normalizeCueBanks, FixtureTemplate, Controller, Timeline, defaultTimeline, normalizeTimeline, timelineStart, timelineEnd, StateMachine, SmState, defaultStateMachine, normalizeStateMachine, AudioMix, defaultAudioMix, normalizeAudioMix, timelineAudioClips, timelineAudioTracks, sceneAudioEntries, cueEntries, isAddressableEntry, type AudioClip, type VideoClipAudio, type VideoLayerAudio, type CueEntry, type CueTransition, type TimelineAudio, type AssetEntry, type AssetType, type BakeEntry, type PatchPolicy, readPatchPolicy, type FixtureProfile, type FixtureKind, type FixtureMount, type OutputProtocol, type NamedPose, normalizeNamedPoses, type NamedColor, normalizeNamedColors, type ColorValue, type Keyframe } from './types';
 import { defaultScene3D, defaultProjectorOutput, defaultCornerPin, defaultSoftEdge, WINDOWED_DISPLAY, modelBindings } from '../../shared/protocol';
 import type { ProjectorCalibration } from '../../shared/protocol';
 import { loadCalibrationAuthoring, loadedCalibrationAuthoring, calibSession, resolveProjectedScene } from '@artlux/plugin-calibration/playback';
@@ -3903,10 +3903,17 @@ const App: React.FC = () => {
       if (entries.length) timelinePreloader.predict(entries);
       // E6j: the native engine pre-rolls the same scenes' films (nativeLink.setPreroll). A TIMED edge's rank IS its
       // delay in seconds (smLookahead: tier 0 + the delay, < 1000), and this runs as the state is entered — so that is
-      // when the cut comes; any other edge has no time (the engine opens the decoder only).
+      // when the cut comes. AN onTimelineEnd EDGE IS TIMED TOO when this state's own timeline does not loop: entering
+      // the state restarted it, so it ends its playable length from now. Left untimed, the engine only OPENED the next
+      // scene's films (at frame 0) and the cut then decoded from the key frame up to the clock's frame: 3.3 s for two
+      // 5360x1080 films (test:video-states, 2026-12-18). Any other edge has no time (the engine opens the decoder only).
+      const sm = stateMachineRef.current;
+      const curTl = (() => { const st = sm?.states.find(x => x.id === stateId); const sc = st?.sceneId ? scenesRef.current.find(x => x.id === st.sceneId) : undefined; return sc?.timeline ? normalizeTimeline(sc.timeline) : undefined; })();
+      const endInSec = curTl && !curTl.loop ? timelineEnd(curTl) - timelineStart(curTl) : null;
+      const atEnd = (toState: string) => endInSec != null && !!sm?.transitions.some(t => t && !t.fromAny && t.from === stateId && t.to === toState && t.trigger?.kind === 'onTimelineEnd');
       nativeLink.setPreroll(next.flatMap(e => (scenesRef.current.find(s => s.id === e.sceneId)?.surfaces ?? [])
         .filter(s => s.content?.type === SourceType.VIDEO && !!s.content.url)
-        .map(s => ({ path: s.content.url as string, inSec: e.score < 1000 ? e.score : null }))));
+        .map(s => ({ path: s.content.url as string, inSec: e.score < 1000 ? e.score : atEnd(e.stateId) ? endInSec : null }))));
   }), []);
   // Start the tracking-take replay loop once (main window only).
   useEffect(() => { trackingPlayback.start(); }, []);

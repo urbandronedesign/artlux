@@ -33,6 +33,13 @@ const LEAD_MIN: usize = 2;
 const LEAD_MAX: usize = 6;
 /// A frame asked for and not delivered in this long is an error (the decoder is stuck), not a frozen engine.
 const MISS_TIMEOUT: Duration = Duration::from_secs(5);
+/// THE LONGEST A CUT MAY HOLD EVERY OUTPUT for its film's exact frame. A pre-rolled cut lands in a few ms (measured
+/// ≤ 65 ms, 2026-12-18), so the cut stays frame-exact; past this the film turns PATIENT, like one opened at launch —
+/// its surface draws from the first frame the worker delivers and EVERY OTHER output carries on. Waiting the whole
+/// MISS_TIMEOUT used to freeze the whole show for as long as a deep seek took: test:video-states measured 1.5–3.7 s
+/// entering a scene with 5360x1080 films (frame 898 of 1053, decoded from its key frame), past the 3.5 s watchdog, so
+/// main killed and restarted the engine on 2 of 3 visits.
+const CUT_WAIT: Duration = Duration::from_millis(100);
 
 struct Moved(crate::mf::Mp4In);
 // SAFETY: as preroll.rs — the decoder's COM objects are in the multithreaded apartment (mf.rs opens with
@@ -51,6 +58,9 @@ struct St {
     /// A frame the render thread asked for and is waiting on: its clock (local µs).
     want: Option<i64>,
     err: Option<String>,
+    /// When a PATIENT film began waiting for its first frame (a cut past CUT_WAIT): a decoder that has still delivered
+    /// nothing MISS_TIMEOUT later is stuck, and says so, as a waited one does.
+    patient_since: Option<Instant>,
 }
 
 pub struct Mp4Worker {
@@ -158,10 +168,10 @@ impl Mp4Worker {
             s.pics.retain(|(k, _)| (*k + n - i) % n <= LEAD_MAX);
             cv.notify_all();
         }
-        if let Some((_, p)) = s.pics.iter().find(|(k, _)| *k == i) {
+        if let Some(pic) = s.pics.iter().find(|(k, _)| *k == i).map(|(_, p)| pic_clone(p)) {
             crate::prof::add("mp4.ready", Duration::ZERO);
-            if self.patient.swap(false, Ordering::SeqCst) { eprintln!("artlux-engine: mp4: first frame of {} ready ({i}/{n}) — drawn from here on", self.path); }
-            return Ok(Some(pic_clone(p)));
+            if self.patient.swap(false, Ordering::SeqCst) { s.patient_since = None; eprintln!("artlux-engine: mp4: first frame of {} ready ({i}/{n}) — drawn from here on", self.path); }
+            return Ok(Some(pic));
         }
         // PATIENT: ask for it (once — a decode already asked for is still running) and do not wait. Each ask lands
         // nearer the clock (the decoder is past the key frame after the first), so it catches up in a few ticks.
@@ -169,6 +179,7 @@ impl Mp4Worker {
             crate::prof::add("mp4.patient", Duration::ZERO);
             if s.want.is_none() { s.want = Some(local); s.err = None; cv.notify_all(); }
             if let Some(e) = s.err.take() { return Err(e); }
+            if let Some(t) = s.patient_since { if t.elapsed() > MISS_TIMEOUT { return Err(format!("{}: no frame at {local} µs in {} s", self.path, MISS_TIMEOUT.as_secs())); } }
             return Ok(None);
         }
         let at = Instant::now();
@@ -187,9 +198,17 @@ impl Mp4Worker {
             }
             if let Some(e) = s.err.take() { return Err(e); }
             if self.stop.load(Ordering::SeqCst) { return Err("the decoder stopped".into()); }
-            let left = MISS_TIMEOUT.saturating_sub(at.elapsed());
-            if left.is_zero() { return Err(format!("{}: no frame at {local} µs in {} s", self.path, MISS_TIMEOUT.as_secs())); }
-            s = cv.wait_timeout(s, left.min(Duration::from_millis(100))).unwrap_or_else(|e| e.into_inner()).0;
+            let left = CUT_WAIT.saturating_sub(at.elapsed());
+            if left.is_zero() {
+                // Not ready in CUT_WAIT: stop holding the show. The frame stays asked for (`want`), the worker keeps
+                // decoding toward it, and this surface is drawn from the first frame it delivers (the patient branch).
+                self.patient.store(true, Ordering::SeqCst);
+                s.patient_since = Some(at);
+                crate::prof::add("mp4.cutwait", at.elapsed());
+                eprintln!("artlux-engine: mp4: frame {i}/{n} of {} not ready in {} ms at the cut — the other outputs carry on, this surface draws from its first ready frame (shown before {was:?}, ready {held:?})", self.path, CUT_WAIT.as_millis());
+                return Ok(None);
+            }
+            s = cv.wait_timeout(s, left).unwrap_or_else(|e| e.into_inner()).0;
         }
     }
 }
