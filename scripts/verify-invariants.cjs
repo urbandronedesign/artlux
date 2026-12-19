@@ -8881,6 +8881,24 @@ check(
 );
 
 check(
+  'a geometry fade keeps the LED readback: WebGPUMapper.updateMapping reuses same-size buffers and never zeroes the output',
+  'Found by test:video-states (2026-12-18; v0.38.0 the same): updateMapping re-made every buffer and reset `latest` ' +
+  '(the bytes the wire gets) to zeros, and a fade that moves any surface calls it EVERY frame — so the async readback ' +
+  'never landed and every universe went black for the whole fade on the app path. The output, staging and `latest` ' +
+  'may only be re-made when the LED count changes.',
+  () => {
+    const src = read('src/renderer/gpu/WebGPUMapper.ts');
+    const i = src.indexOf('\n  updateMapping(fixtures: Fixture[]');
+    const body = i < 0 ? '' : src.slice(i, src.indexOf('\n  updateParams(', i));   // read() strips comments: end on the next method
+    const problems = [];
+    if (!/if \(!this\.outBuffer \|\| this\.outBuffer\.size !== outBytes[^)]*\) \{[\s\S]*?this\.latest = new Uint8Array\(outBytes\);\s*\}/.test(body)) problems.push('updateMapping re-makes the output / latest outside the size-changed branch');
+    if ((body.match(/this\.latest = /g) || []).length !== 1) problems.push('updateMapping assigns `latest` more than once');
+    if (/this\.ledBuffer\?\.destroy\(\)/.test(body)) problems.push('updateMapping destroys the LED buffer unconditionally again');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
   'an address typed by hand is LOCKED, so auto-patch on the next add / delete cannot move it',
   'Found testing v0.39.0-rc.2 (2026-12-17; v0.38.0 the same): auto-patch re-packs every UNLOCKED fixture on each ' +
   'add and delete, and the inspector\'s Patch panel set universe / startAddress without locking — so a strip patched ' +

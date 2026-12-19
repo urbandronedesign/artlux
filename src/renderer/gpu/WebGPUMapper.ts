@@ -355,34 +355,45 @@ export class WebGPUMapper implements IPixelMapper {
 
     const segData = buildSegParams(fixtures);
 
-    this.ledBuffer?.destroy();
-    this.ledBuffer = this.device.createBuffer({ size: led.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+    // ⚠ A GEOMETRY FADE CALLS THIS EVERY FRAME — so a buffer whose size has not changed is REUSED, never re-made.
+    // It used to destroy and re-create every buffer here, the readback staging included, and reset `latest` (the
+    // bytes the wire gets) to a fresh array of zeros. GPU readback is asynchronous (a frame or more), so while a scene
+    // or cue faded any surface's position or size, each frame destroyed the in-flight readbacks before they landed and
+    // zeroed the output: EVERY universe went BLACK for the whole fade, on the app's path (engine off, macOS, Linux) —
+    // since at least v0.38.0. Found by test:video-states (2026-12-18): a 2 s state transition = 2 s of black. A
+    // geometry move changes positions, not counts: the LED data is rewritten in place and the readback keeps flowing.
+    const fit = (buf: GPUBuffer | null, size: number, usage: number): GPUBuffer => {
+      if (buf && buf.size === size) return buf;
+      buf?.destroy();
+      return this.device.createBuffer({ size, usage });
+    };
+    this.ledBuffer = fit(this.ledBuffer, led.byteLength, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST);
     this.queue.writeBuffer(this.ledBuffer, 0, led);
 
-    this.metaBuffer?.destroy();
-    this.metaBuffer = this.device.createBuffer({ size: meta.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+    this.metaBuffer = fit(this.metaBuffer, meta.byteLength, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST);
     this.queue.writeBuffer(this.metaBuffer, 0, meta);
 
-    this.segParamsBuffer?.destroy();
-    this.segParamsBuffer = this.device.createBuffer({ size: Math.max(32, segData.byteLength), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+    this.segParamsBuffer = fit(this.segParamsBuffer, Math.max(32, segData.byteLength), GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST);
     this.queue.writeBuffer(this.segParamsBuffer, 0, segData);
 
-    this.heatBuffer?.destroy();
-    this.heatBuffer = this.device.createBuffer({ size: newTotal * 4, usage: GPUBufferUsage.STORAGE }); // zero-initialized
+    // Zero-initialised when new; kept (the fire effect's heat carries on) when the LED count is unchanged.
+    this.heatBuffer = fit(this.heatBuffer, newTotal * 4, GPUBufferUsage.STORAGE);
 
     const outBytes = newTotal * 4;
-    this.outBuffer?.destroy();
-    this.outBuffer = this.device.createBuffer({ size: outBytes, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST });
-    this.zeroBytes = new Uint8Array(outBytes); // cleared into outBuf each frame
+    if (!this.outBuffer || this.outBuffer.size !== outBytes || this.staging.length !== STAGING_COUNT) {
+      this.outBuffer?.destroy();
+      this.outBuffer = this.device.createBuffer({ size: outBytes, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST });
+      this.zeroBytes = new Uint8Array(outBytes); // cleared into outBuf each frame
 
-    for (const s of this.staging) s.destroy();
-    this.staging = []; this.stagingBusy = [];
-    for (let i = 0; i < STAGING_COUNT; i++) {
-      this.staging.push(this.device.createBuffer({ size: outBytes, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST }));
-      this.stagingBusy.push(false);
+      for (const s of this.staging) s.destroy();
+      this.staging = []; this.stagingBusy = [];
+      for (let i = 0; i < STAGING_COUNT; i++) {
+        this.staging.push(this.device.createBuffer({ size: outBytes, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST }));
+        this.stagingBusy.push(false);
+      }
+      this.stagingCursor = 0;
+      this.latest = new Uint8Array(outBytes);
     }
-    this.stagingCursor = 0;
-    this.latest = new Uint8Array(outBytes);
 
     // Size each surface's cell from its LED density, pack the cells, and resize the source texture +
     // scratch canvas to the packed atlas. One upload of this atlas still replaces the old
@@ -416,8 +427,7 @@ export class WebGPUMapper implements IPixelMapper {
     // UV rects for the shader, half-texel inset inside each rect's OWN pixels so linear filtering
     // can never reach the neighbouring surface packed beside it.
     const rectData = atlasRectData(this.atlasRectsPx, this.atlasW, this.atlasH);
-    this.atlasRectBuffer?.destroy();
-    this.atlasRectBuffer = this.device.createBuffer({ size: rectData.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+    this.atlasRectBuffer = fit(this.atlasRectBuffer, rectData.byteLength, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST);
     this.queue.writeBuffer(this.atlasRectBuffer, 0, rectData);
 
     this.mainBind = this.device.createBindGroup({
