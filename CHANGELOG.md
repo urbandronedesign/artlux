@@ -94,6 +94,21 @@ When a picture or video loads onto a surface of another shape, the surface fits 
 The LEDs on it kept sampling the surface's **old** outline until something else moved, so they showed a
 different part of the picture than the preview. They now follow the fitted surface at once.
 
+### Fades between scenes no longer go black
+
+With the engine off — always on macOS and Linux, and on Windows when you switch it off in Preferences ▸ Engine — a
+scene, cue or state-machine fade that moved or resized any surface sent **every LED black for the whole fade** (a 2 s
+transition was 2 s of black), instead of crossfading. This had been so since at least v0.38.0. Fades now crossfade as
+the [state machine](docs/user-guide/14-show-state-machine.md) describes.
+
+### Entering a scene with large films no longer freezes the show
+
+With the engine on, a scene change into big films (two 5360×1080 MP4s, say) could hold **every output** — LEDs and
+projectors — for 1.5–4 seconds while the engine found the films' first frames, long enough that the engine was
+restarted. Now a film that is not ready at the cut fills in a moment later on its own surface while everything else
+carries on, and a state that leaves when its timeline ends gets its next scene's films ready in time, as a timed one
+already did.
+
 ### An address you type stays where you put it
 
 Adding or deleting a fixture re-runs auto-patch, which moves every fixture that is not **locked** — so a strip whose

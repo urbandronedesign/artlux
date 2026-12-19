@@ -60,3 +60,19 @@ differs slightly from a clean `npm ci` build — the fixes are source-level, the
   `plugin:audio:getSpectrum` / `plugin:audio:available`.
 - Not covered here: macOS / Linux / non-RTX Windows (owner's machines), audible sound on a real interface,
   projected-mapping V flip on a real calibrated projector (the screen tests above need an idle desktop).
+
+## 2026-12-18 — video-only state show (scripts/test-video-states.cjs) on ArtLux Dev rc.3
+
+A show of six states / six scenes, videos only (HAP, HAP Q, HAP Alpha, H.264 1080p and 5360x1080, a timeline of video
+cuts, full-range HEVC 5.7K and a phone clip, one clip on four surfaces), cycled unattended for 5 min; everything logged
+(events.jsonl, wire-1s.csv, metrics, app.log, machine logs, summary.md). Options --fade0 / --prefit / --lock isolate
+what a fade does.
+
+| # | Finding | Fix | After |
+|---|---|---|---|
+| 6 | **Engine: every output frozen 1.5–3.7 s entering a scene with big MP4s**, and the engine restarted by the watchdog on 2 of 3 visits. A cut waited for its film's exact frame for up to MISS_TIMEOUT (5 s); an untimed `onTimelineEnd` edge left the next scene's films opened at frame 0, so the cut decoded 898 frames of a 5360x1080 film from its key frame. | `mp4worker.rs`: a cut waits at most CUT_WAIT (100 ms), then the film turns patient (its surface fills in from its first ready frame, everything else carries on); a patient film still errors after MISS_TIMEOUT. `App.tsx`: an onTimelineEnd edge out of a non-looping timeline is timed (its playable length), so preroll positions the films. | 5 min engine on: **0 stalls, 0 restarts**; scene 4's films pre-rolled at 35.96 s, no frame miss. Left: the full-range scene's surfaces black 1.2–1.5 s (HEVC 5.7K preroll ~6 s), first MP4 entry 0.38 s. |
+| 7 | **App path (engine off, v0.38.0 the same): every fade that moves any surface geometry sent EVERY universe black for the whole fade.** `WebGPUMapper.updateMapping` (called every frame while geometry animates) re-made the readback staging and reset `latest` to zeros, so no async readback ever landed. Isolated by --fade0 (no black), --prefit (still black: tiny geometry diffs), --lock (no black). | `updateMapping` reuses same-size buffers; output / staging / `latest` re-made only when the LED count changes. Guarded in verify:invariants. | 5 min engine off: no fade black; longest black 0.44 s on cuts into heavy films (films starting cold — pre-existing, open). |
+
+Regression on the fixed build (rc.3 + these): 36/36 — release-wire, takeover (NDI), hold, every wire/clock/parity test,
+video-frame-clock (cuts still frame-exact), bake, DLSS/RR/render/beams/PBR/reflect/bounce/quad/view-place/photo/
+shadows/transmission/LED-light/projector-light/motion. `npm run verify` and the engine's cargo tests pass.
