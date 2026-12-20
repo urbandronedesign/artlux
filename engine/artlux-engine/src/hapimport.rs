@@ -255,6 +255,11 @@ pub struct HapIn {
 /// O3-5: two readers per file — a wanted frame is never queued behind a read-ahead nobody wants (it used to WAIT for
 /// that read first: a 60 fps film on a 50 Hz tick, a dropped tick or a scrub cost up to two 4K reads in a row).
 const READERS: usize = 2;
+/// How many predicted frames are kept READY ahead of the one shown (2026-12-20). One was enough for a 4K film read from a
+/// warm cache, but a 5760x2880 HAP Q frame is 9.6 MB on disk and 16 MB unpacked: a read that ran long (a cold disk, two
+/// films at once) landed on the render thread — hap.read p99 ~10 ms on the truck scan, a 60 Hz tick past its 16.7 ms. Three
+/// frames are ~100 ms of cover at 30 fps, 48 MB for that film.
+const DEPTH: usize = 3;
 
 impl HapIn {
     pub fn open(path: &str) -> Result<HapIn, String> {
@@ -285,11 +290,15 @@ impl HapIn {
     /// Frame `i` (clamped to the last) as (format, blocks); then the frame after it is read ahead.
     pub fn frame(&mut self, i: usize) -> Result<(HapFormat, Vec<u8>), String> { let n = self.n; self.frame_ahead(i, (i.min(n - 1) + 1) % n) }
 
-    /// O3-5: frame `i`, then `next` read ahead (the caller's prediction — where its clock will be at the next tick).
-    /// A frame already back is taken at once; one in flight is waited for (others that land meanwhile are kept, not
-    /// waited out); one never asked is asked now. Only the predicted frame is kept beyond this call (memory: one 4K
-    /// frame), and at most READERS reads are in flight.
-    pub fn frame_ahead(&mut self, i: usize, next: usize) -> Result<(HapFormat, Vec<u8>), String> {
+    /// O3-5: frame `i`, then `next` read ahead (the caller's prediction — where its clock will be at the next tick) and
+    /// the DEPTH − 1 frames after it at the same step. A frame already back is taken at once; one in flight is waited for
+    /// (others that land meanwhile are kept, not waited out); one never asked is asked now. Only the predicted frames are
+    /// kept beyond this call (memory: DEPTH frames), and at most READERS reads are in flight.
+    pub fn frame_ahead(&mut self, i: usize, next: usize) -> Result<(HapFormat, Vec<u8>), String> { self.frame_ahead_in(i, next, None) }
+
+    /// `frame_ahead`, the frames read ahead following a loop region's wrap (`wrap` = (its last frame, its first)): the
+    /// region's start is read ahead, not the frames past its end that are never shown.
+    pub fn frame_ahead_in(&mut self, i: usize, next: usize, wrap: Option<(usize, usize)>) -> Result<(HapFormat, Vec<u8>), String> {
         let (i, next) = (i.min(self.n - 1), next.min(self.n - 1));
         let gone = || "the HAP reader stopped".to_string();
         while let Ok((k, r)) = self.rx.try_recv() { self.asked.retain(|&a| a != k); self.ready.push((k, r)); }
@@ -305,9 +314,21 @@ impl HapIn {
                 }
             }
         };
-        self.ready.retain(|(k, _)| *k == next);
-        if next != i && !self.asked.contains(&next) && self.ready.is_empty() && self.asked.len() < READERS {
-            if self.tx.send(next).is_ok() { self.asked.push(next); }
+        // The frames the clock will show next, at its own step (a 60 fps film on a 30 Hz tick skips one each tick: reading
+        // every frame would double the reads for frames never shown), nearest first; only they are kept.
+        let n = self.n;
+        let stride = if next > i { next - i } else { 1 };
+        let mut want: Vec<usize> = Vec::with_capacity(DEPTH);
+        let mut w = next;
+        for _ in 0..DEPTH {
+            if w != i { want.push(w); }
+            w = match wrap { Some((end, start)) if w == end => start % n, _ => (w + stride) % n };
+        }
+        self.ready.retain(|(k, _)| want.contains(k));
+        for &w in &want {
+            if self.asked.len() >= READERS { break; }
+            if self.asked.contains(&w) || self.ready.iter().any(|(k, _)| *k == w) { continue; }
+            if self.tx.send(w).is_ok() { self.asked.push(w); }
         }
         r
     }
@@ -358,7 +379,30 @@ mod reader_tests {
             let got = h.frame_ahead(i, next).expect("frame");
             assert!(got.0 == want[i].0 && got.1 == want[i].1, "frame {i} differs from the direct read (asked out of order)");
         }
-        assert!(h.ready.len() <= 1 && h.asked.len() <= super::READERS, "bounded: {} kept, {} in flight", h.ready.len(), h.asked.len());
+        assert!(h.ready.len() <= super::DEPTH && h.asked.len() <= super::READERS, "bounded: {} kept, {} in flight", h.ready.len(), h.asked.len());
+    }
+}
+
+#[cfg(test)]
+mod wrap_tests {
+    /// 2026-12-20: on a loop region's last frame the reader reads the region's FIRST frames ahead, not the frames past its
+    /// end that are never shown — and what it hands back is still exactly the direct read.
+    #[test]
+    fn the_read_ahead_follows_the_region_wrap() {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../testdata/hap-64x64-24f.mov");
+        let mut h = super::HapIn::open(path).expect("open");
+        let direct = |i: usize| super::read_frame(path, i).map(|(_, _, f, d, _)| (f, d)).expect("read");
+        let wrap = Some((10usize, 2usize));   // a region showing frames 2..=10
+        let got = h.frame_ahead_in(9, 10, wrap).expect("frame 9");
+        assert!(got.1 == direct(9).1);
+        let got = h.frame_ahead_in(10, 2, wrap).expect("frame 10");
+        assert!(got.1 == direct(10).1);
+        // Asked or ready now: the region's start (2, 3, …) — never 11 or 12.
+        let pending: Vec<usize> = h.asked.iter().copied().chain(h.ready.iter().map(|(k, _)| *k)).collect();
+        assert!(pending.contains(&2), "the region's first frame is read ahead: {pending:?}");
+        assert!(!pending.iter().any(|&k| k == 11 || k == 12), "frames past the region's end are not read: {pending:?}");
+        let got = h.frame_ahead_in(2, 3, wrap).expect("frame 2");
+        assert!(got.1 == direct(2).1, "the wrapped frame is the direct read");
     }
 }
 

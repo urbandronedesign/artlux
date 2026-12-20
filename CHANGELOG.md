@@ -14,6 +14,11 @@
 - **Films play at their own rate with the native engine.** *Preferences ▸ Engine ▸ Engine rate* now defaults to
   **60** when the native engine runs (30 without it, as before). At 30, 24 and 25 fps films juddered, a 29.97 fps one
   repeated a frame every half minute and 60 fps films lost every other frame. A rate you set yourself is kept.
+- **Heavy HAP films play smoothly with the engine.** With a 5.7K HAP Q film the editor no longer decodes the film a
+  second time beside the engine (it shows the engine's preview, as it does for MP4), a headless show machine no longer
+  either, and the engine keeps three frames ready instead of one, through a loop region's wrap. Measured on a
+  5760x2880 HAP Q show: the editor from 43 to 60 fps, its CPU from ~2.5 cores to a fifth of one, the wire at the film's
+  full rate with no hitch.
 - **One film that cannot be decoded no longer stops every output.** Before, the engine stopped drawing anything and was
   restarted 3 s later; now that one surface keeps its last picture and the film is reopened.
 

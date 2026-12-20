@@ -8952,7 +8952,7 @@ check(
     const rt = read('engine/artlux-engine/src/runtime.rs');
     const wk = read('engine/artlux-engine/src/mp4worker.rs');
     const problems = [];
-    if (!/w\["mp4wrap"\]\[key\]/.test(rt)) problems.push('evaluate_clock no longer sends the region\'s wrap (mp4wrap)');
+    if (!/w\[if table\.is_hap\(\) \{ "hapwrap" \} else \{ "mp4wrap" \}\]\[key\]/.test(rt)) problems.push('evaluate_clock no longer sends the region\'s wrap (mp4wrap)');
     if (!/rx\.set_wrap\(v\["mp4wrap"\]\[sid\]/.test(rt)) problems.push('the draw no longer passes the wrap to the film\'s worker');
     if (!/let next = succ\(base, n, wrap\);/.test(wk)) problems.push('the worker reads ahead in file order again (not succ)');
     if (!/s\.pics\.retain\(\|\(k, _\)\| ahead_of\(i, \*k, n, wrap, LEAD_MAX\)/.test(wk)) problems.push('picture() prunes frames in file order again — the region\'s start, read ahead, would be thrown away');
@@ -8992,6 +8992,30 @@ check(
     if (!/export const defaultEngineFps = \(\): number => \(enabled \? 60 : 30\);/.test(nl)) problems.push('nativeLink.defaultEngineFps is no longer 60 with the engine, 30 without');
     if (!/const cap = this\.inputs\.engineFps \?\? nativeLink\.defaultEngineFps\(\);/.test(fe)) problems.push('the frame loop no longer falls back to defaultEngineFps');
     if (/engineFps: settings\.engineFps \?\? 30/.test(app)) problems.push('App pins the engine rate to 30 again');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
+  'a heavy HAP film is never decoded twice: the app shows the engine\'s preview, headless too, and the engine reads ahead',
+  'Found 2026-12-20 on the truck scan as 5760x2880 HAP Q (2.3 Gbit/s): (1) a timeline layer took the engine\'s preview ' +
+  'only within ONE frame, but it arrives 2–5 frames behind, so the editor decoded the full frame itself 30–65 % of the ' +
+  'time — main 106 %, renderer 111 %, the editor at 43 fps, and its ticks (the engine\'s) lost with it; (2) a headless ' +
+  'app got no preview at all and decoded every frame — its loop stalled ~1 s and the wire froze; (3) the engine kept ' +
+  'ONE frame ready and read in file order, so a slow read or a loop region\'s wrap landed on the render thread.',
+  () => {
+    const hc = read('plugins/hap/src/hapCodec.ts');
+    const ep = read('src/main/enginePreview.ts');
+    const hi = read('engine/artlux-engine/src/hapimport.rs');
+    const rt = read('engine/artlux-engine/src/runtime.rs');
+    const problems = [];
+    if (!/Math\.abs\(pv\.idx - idx\) <= Math\.max\(1, Math\.round\(info\.fps \* PREVIEW_NEAR_S\)\)/.test(hc)) problems.push('hapCodec.layerFrame takes the preview only within one frame again');
+    if (!/pv && st\.preview && \(st\.far \?\? 0\) < PREVIEW_JUMP_FRAMES/.test(hc)) problems.push('hapCodec.layerFrame decodes a full frame at every jump (a loop wrap) again');
+    const ed = fnBody(ep, 'editor') ?? '';
+    if (/headless=1/.test(ed)) problems.push('enginePreview.editor() excludes the headless window again — a show machine decodes every film twice');
+    if (!/const DEPTH: usize = [3-9];/.test(hi)) problems.push('hapimport: fewer than 3 frames read ahead');
+    if (!/Some\(\(end, start\)\) if w == end => start % n/.test(hi)) problems.push('hapimport: the read-ahead no longer follows the loop region\'s wrap');
+    if (!/w\[if table\.is_hap\(\) \{ "hapwrap" \} else \{ "mp4wrap" \}\]\[key\]/.test(rt) || !/h\.frame_ahead_in\(idx, next, hapwrap\)/.test(rt)) problems.push('runtime.rs no longer passes the region\'s wrap to a HAP track\'s reader');
     return problems.length ? problems.join('; ') : null;
   },
 );
@@ -11883,7 +11907,8 @@ check(
     if (!/if \(mode\.y == 1u\) \{[\s\S]{0,400}let p = q\.rgb \* q\.a \+ vec3<u32>\(128u\);\s*let m = \(p \+ \(p >> vec3<u32>\(8u\)\)\) >> vec3<u32>\(8u\);/.test(co)) problems.push('the HAP pass no longer premultiplies with SkMulDiv255Round on the 8-bit texel (the picture would differ from Picture::canvas)');
     if (!/static PIPE: std::sync::Mutex<Vec<\(wgpu::Device, wgpu::RenderPipeline\)>>/.test(co) || (co.match(/create_render_pipeline\(&wgpu::RenderPipelineDescriptor \{\s*label: Some\("hap"\)/g) || []).length !== 1) problems.push('the HAP pipeline is no longer built once per device');
     const hi = raw('engine/artlux-engine/src/hapimport.rs');
-    if (!/pub struct HapIn \{/.test(hi) || !/if self\.tx\.send\(next\)\.is_ok\(\) \{ self\.asked\.push\(next\); \}/.test(hi)) problems.push('HapIn no longer reads the next frame ahead');
+    // 2026-12-20: the read-ahead keeps DEPTH frames (`want`, from `next` at the clock's step), not only `next`.
+    if (!/pub struct HapIn \{/.test(hi) || !/if self\.tx\.send\(w\)\.is_ok\(\) \{ self\.asked\.push\(w\); \}/.test(hi) || !/let mut w = next;/.test(hi)) problems.push('HapIn no longer reads the next frames ahead');
     if (!/\(\(\(\(clock_s \* self\.fps\)\.round\(\) as i64\) % n \+ n\) % n\) as usize/.test(hi)) problems.push('HapIn::index_at is no longer the app rule round(clock × fps) looped (hapPlayer.tick)');
     if (!/fn hap_picture_on_the_gpu_is_the_old_picture\(\)/.test(hi)) problems.push('the GPU-picture parity test is gone');
     const rt = raw('engine/artlux-engine/src/runtime.rs');
@@ -12013,7 +12038,7 @@ check(
     if (/crate::crop::Cropper::read\(/.test(out) || !/ndi_pending = Some\(crate::crop::Cropper::start_read\(/.test(out) || !/hold_pending = Some\(crate::crop::Cropper::start_read\(/.test(out)) problems.push('outputs.rs: the NDI capture or the hold reads back synchronously again (O3-3)');
     const hi = src('hapimport.rs');
     if (!/const READERS: usize = 2;/.test(hi) || !/if k == i \{ break r; \}/.test(hi) || !/fn frame_ahead_is_the_direct_read_in_any_order/.test(hi)) problems.push('hapimport.rs: the reader no longer has two workers matched by index, or its order test is gone (O3-5)');
-    if (!/h\.frame_ahead\(idx, next\)/.test(rt)) problems.push('runtime.rs: the HAP read-ahead no longer follows the clock (O3-5)');
+    if (!/h\.frame_ahead(_in)?\(idx, next(, hapwrap)?\)/.test(rt)) problems.push('runtime.rs: the HAP read-ahead no longer follows the clock (O3-5)');
     return problems.length ? problems.join('; ') : null;
   },
 );

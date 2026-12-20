@@ -1754,14 +1754,13 @@ impl Runtime {
                     // decoder read ahead in FILE order and the region's start was a seek WAITED for at every wrap — the
                     // owner's truck scan, a 0–14.2 s region on a 5760x2880 HEVC film: ~19 ms every 14 s, a dropped frame
                     // in every 60 fps view (2026-12-20).
-                    if !table.is_hap() {
-                        let wrap = self.transport.anchor.as_ref().filter(|an| an.lp && an.b > an.a).and_then(|an| {
-                            let end = an.b - 1e-4;
-                            let here = |p: f64| crate::eval::active_clip(&track.spans, p) == track.id.as_deref();
-                            (track.id.is_some() && here(an.a) && here(end)).then(|| serde_json::json!([table.frame(crate::eval::clip_time(c, end)), table.frame(crate::eval::clip_time(c, an.a))]))
-                        });
-                        if let Some(x) = wrap { w["mp4wrap"][key] = x; }
-                    }
+                    // A HAP track the same (`hapwrap`, frame indices): its reader reads ahead to the region's start.
+                    let wrap = self.transport.anchor.as_ref().filter(|an| an.lp && an.b > an.a).and_then(|an| {
+                        let end = an.b - 1e-4;
+                        let here = |p: f64| crate::eval::active_clip(&track.spans, p) == track.id.as_deref();
+                        (track.id.is_some() && here(an.a) && here(end)).then(|| serde_json::json!([table.frame(crate::eval::clip_time(c, end)), table.frame(crate::eval::clip_time(c, an.a))]))
+                    });
+                    if let Some(x) = wrap { w[if table.is_hap() { "hapwrap" } else { "mp4wrap" }][key] = x; }
                 }
                 n += 1;
             }
@@ -1883,13 +1882,20 @@ impl Runtime {
                             continue;
                         }
                         let (w, hh) = (h.w, h.h);
+                        let hapwrap = v["hapwrap"][sid].as_array().and_then(|a| Some((a.first()?.as_u64()? as usize, a.get(1)?.as_u64()? as usize)));
                         // O3-5: read ahead where the clock will be at the NEXT tick (a 60 fps film on a 30 Hz tick skips a
                         // frame each tick — reading i + 1 was always the wrong one), or the next frame, whichever is later.
                         let next = match v["hapc"][sid].as_f64() {
                             Some(us) => { let ahead = h.index_at(us / 1e6 + self.tick_dt.max(1.0 / h.fps.max(1.0))); if ahead == idx { (idx + 1) % h.n } else { ahead } }
-                            None => (idx + 1) % h.n,
+                            // A track: the next frame — or, on the loop region's last, the region's first (evaluate_clock
+                            // `hapwrap`), so the wrap's frame is read ahead too. Without it every wrap of the truck scan's
+                            // 0–14.2 s region as 5.7K HAP Q read its first frame on the render thread (hap.read ~12 ms).
+                            None => match hapwrap {
+                                Some((end, start)) if idx == end => start % h.n,
+                                _ => (idx + 1) % h.n,
+                            },
                         };
-                        let read = crate::prof::time("hap.read", || h.frame_ahead(idx, next));
+                        let read = crate::prof::time("hap.read", || h.frame_ahead_in(idx, next, hapwrap));
                         let pic = read.and_then(|(fmt, blocks)| crate::prof::time("hap.pic", || compose::hap_picture(&self.gpu, fmt, w, hh, &blocks)).map_err(|e| e.to_string()));
                         match pic {
                             Ok(pic) => {

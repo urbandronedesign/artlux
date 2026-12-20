@@ -59,12 +59,17 @@ function available(): boolean {
   return !OFF && process.platform === 'win32' && typeof sharedTexture?.importSharedTexture === 'function' && typeof sharedTexture?.sendSharedTexture === 'function';
 }
 
-/** The editor window (the main entry, not a projector, docs or splash page; not headless — it draws no Stage). */
+/**
+ * The editor window: the main entry, not a projector, docs or splash page — HEADLESS INCLUDED (2026-12-20). A headless
+ * run draws no Stage, but its timeline still asks each layer's codec for its frame at display rate, so without a preview
+ * the app decoded every film AGAIN, at full size, for nobody: the truck scan as 5760x2880 HAP Q cost ~2.5 cores, and the
+ * app's frame loop stalled ~1 s under it — the engine ticks on the app's ticks, so the wire froze with it. A 1024-px
+ * preview is a fraction of that, and a show machine runs headless.
+ */
 function editor(): BrowserWindow | null {
   for (const w of BrowserWindow.getAllWindows()) {
     if (w.isDestroyed() || w.webContents.isDestroyed()) continue;
-    const u = w.webContents.getURL();
-    if (/index\.html/.test(u) && !/headless=1/.test(u)) return w;
+    if (/index\.html/.test(w.webContents.getURL())) return w;
   }
   return null;
 }

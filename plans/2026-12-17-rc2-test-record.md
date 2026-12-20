@@ -105,3 +105,19 @@ they never load the app — run them on a packaged build.)
 ON THE RENDER THREAD (hap.read p99 ~10 ms, a tick p99 16–20 ms): 24/30 changes a second at rate 30, 28 at 60. And the
 editor drops to ~45 fps with it although it shows only the engine's 1024-px preview. Next: a HAP read-ahead worker, and
 a profile of the editor.
+
+**HAP Q, the same day — fixed.** It was not the engine's reading: the APP decoded the film a second time. (1) The editor's
+timeline layer took the engine's preview only within one frame; it arrives 2–5 frames late, so the editor decoded the
+full 5.7K frame itself 30–65 % of the time — main 106 %, renderer 111 %, the editor at 43 fps, and the engine (which ticks
+on the app's ticks) lost ticks with it. Now within a quarter second, and kept through a brief jump (a loop wrap).
+(2) A HEADLESS app got no preview at all and decoded every frame — its loop stalled ~1 s and the wire froze (the app's
+frame vs the engine's clock: 950 ms). Headless now gets previews too. (3) The engine kept ONE HAP frame ready and read in
+file order: now three, following the loop region's wrap (`hapwrap`). After, HAP Q at rate 60 in the editor: 60 fps flat,
+main 10 %, renderer 19 %; engine hap.read p99 0.01 ms (was 10), ≤ 1 ms at the wrap; test:video-smooth all OK.
+
+Regression on a packaged build (E:\zaki\rc2-test\dev-hapfix): hold, takeover, timeline video wire, preview, release-wire,
+video-states 300 s, video-smooth MP4 + HAP — all pass. test:video-frame-clock now runs with previews off (it compares the
+engine's frame with the app's DECODERS; a headless preview trails by design: 58 % the same with it, 99.9 % without).
+One MP4 editor-load run showed a single 183 ms editor frame (and a 224 ms wire gap); two repeats were clean (0 hitches) —
+not reproduced.
+
