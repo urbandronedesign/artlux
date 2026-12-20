@@ -55,6 +55,9 @@ works across surfaces: each surface can watch its own stream.
 3. The warped output is published as **“ArtLux — <surface name>”** at up to 1920×1080, ~30 fps. Confirm in
    **NDI Studio Monitor** / your receiver. NDI streams you *receive* are also used at up to 1920×1080 —
    a larger stream (4K) is scaled down to full HD; a smaller one is used as it is.
+4. On Windows (the native engine), a **windowed** output (no display, for a machine with one screen) sends
+   **exactly 1920×1080** whatever size its window is: the window is only your monitor of the stream, and shows it scaled to fit. The
+   picture fills the frame, so give the surface a 16:9 shape if the stream should not look stretched.
 
 > An output **rendering from a calibrated projector** used to publish black here. It now carries the
 > picture — but only once the output has a residual warp, because that is what puts the calibrated

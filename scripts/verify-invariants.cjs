@@ -9077,6 +9077,56 @@ check(
 );
 
 check(
+  'an HDR panorama is decoded off the editor\'s page thread, once per file',
+  'Found 2026-12-20 (vp-truck, a Virtual cam turned to Full with an 8K .hdr environment): the engine\'s two atlases each ' +
+  'decoded the panorama with three\'s HDRLoader ON THE PAGE — two 1.95 s freezes of requestAnimationFrame and of every ' +
+  'timer — and the engine\'s ticks come from that frame loop, so the output went down for seconds and a film missed its ' +
+  'cut. The decode is panoramaWorker.ts\'s, and the last file\'s pixels are shared by every texture made from it.',
+  () => {
+    const problems = [];
+    const ea = read('src/renderer/services/envAtlas.ts');
+    if (/HDRLoader|EXRLoader|loadAsync\(/.test(ea.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, ''))) problems.push('envAtlas.ts loads a panorama with three\'s loaders on the page again');
+    if (!/import PanoramaWorker from '\.\/panoramaWorker\?worker&inline';/.test(ea)) problems.push('envAtlas.ts no longer decodes through the inline panorama worker');
+    if (!/if \(lastPano\?\.path === path\) return lastPano\.p;/.test(ea)) problems.push('the engine\'s two atlases decode the same panorama twice');
+    const w = read('src/renderer/services/panoramaWorker.ts');
+    if (!/new EXRLoader\(\) : new HDRLoader\(\)/.test(w) || !/loader\.parse\(buf\)/.test(w)) problems.push('panoramaWorker.ts does not decode with three\'s own loaders');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
+  'a Virtual camera\'s picture has its RECORDING format\'s aspect, decided in one place',
+  'Decided 2026-12-20 (the owner: "crop to 16:9"). The picture was the sensor millimetres\' shape — 4:3 for the default ' +
+  'Super 35 sensor recording 1920x1080 — so its 1920x1080 NDI was stretched. shared/protocol vpPictureAspect is the one ' +
+  'rule; the engine\'s lens, the editor\'s projection and the 3D frustum must all read it, or they disagree about the shot.',
+  () => {
+    const problems = [];
+    if (!/export function vpPictureAspect\(c: Pick<TrackedCamera, 'sensor'>\): number \{\n  const \[rw, rh\] = c\.sensor\?\.resolution \?\? \[0, 0\];\n  if \(rw > 0 && rh > 0\) return rw \/ rh;/.test(read('shared/protocol.ts'))) problems.push('vpPictureAspect no longer takes the recording resolution first');
+    const vm = read('plugins/virtual-production/src/vpModel.ts'), vp = read('src/renderer/services/vpProjection.ts');
+    if (!/aspect: vpPictureAspect\(c\),/.test(vm)) problems.push('the engine\'s lens (vpModel.engineMessage) does not use vpPictureAspect');
+    if (!/const aspect = vpPictureAspect\(c\);/.test(vm)) problems.push('verticalFovDeg does not use vpPictureAspect');
+    if (!/export const vpAspect = \(c: TrackedCamera\): number => vpPictureAspect\(c\);/.test(vp)) problems.push('vpProjection.vpAspect does not use vpPictureAspect');
+    for (const [f, t] of [['vpModel.ts', vm], ['vpProjection.ts', vp]]) if (/widthMm \/ c\.sensor\.heightMm/.test(t)) problems.push(f + ' computes an aspect from the sensor millimetres again');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
+  'a host preview of an engine-drawn surface shows the engine\'s picture',
+  'Found 2026-12-20 (vp-truck): the Output Preview card of a Virtual camera output drew getDrawable — for a type only the ' +
+  'native engine draws, an info card — so the card looked black while NDI carried the truck. The SDK\'s previewDrawable ' +
+  'is the engine\'s picture; the VP types answer it from the Camera View\'s receiver, leased by being asked.',
+  () => {
+    const problems = [];
+    if (!/previewDrawable\?\(key: string, content: C\): CanvasImageSource \| null;/.test(read('packages/sdk/src/renderer.ts'))) problems.push('the SDK has no previewDrawable');
+    if (!/\?\.previewDrawable\?\.\(s\.id, s\.content\) \?\? getDrawable\(s\)/.test(read('src/renderer/contexts/panels/preview.tsx'))) problems.push('the Output Preview card no longer asks previewDrawable first');
+    const pr = read('plugins/virtual-production/src/plugin.renderer.ts');
+    if ((pr.match(/previewDrawable: \(key\) => previewPicture\(key\),/g) || []).length !== 3) problems.push('a VP content type (camera, feed, key) does not answer previewDrawable');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
   'the engine\'s MP4 decoder times its frames by what it fed, and runs on the file\'s stored times',
   'Found 2026-12-20 (test:video-states, a 5360x1080 H.264 pre-rolled to 20.04 s — exactly a key frame): Media ' +
   'Foundation\'s H.264 decoder stamped the first frame after a flush 0 (or 6.6 ms off), no frame matched the time asked ' +
@@ -9370,7 +9420,7 @@ check(
     const problems = [];
     const o = raw('engine/artlux-engine/src/outputs.rs');
     if (/\.with_window_level\(WindowLevel::AlwaysOnTop\)/.test(o)) problems.push('outputs.rs creates the window always-on-top again (its surface then cannot be configured)');
-    if (!/configured = Some\(size\);[\s\S]{0,800}window\.set_window_level\(WindowLevel::AlwaysOnTop\)/.test(o)) problems.push('outputs.rs no longer raises the window to topmost after configuring it');
+    if (!/configured = Some\(\(wsize, size\)\);[\s\S]{0,800}window\.set_window_level\(WindowLevel::AlwaysOnTop\)/.test(o)) problems.push('outputs.rs no longer raises the window to topmost after configuring it');
     const pa = read('src/renderer/projector/ProjectorApp.tsx');
     if (!/raf = requestAnimationFrame\(frame\);\s*\n\s*if \(coveredRef\.current\) return;/.test(pa)) problems.push('a covered projector window draws again (twice the GPU work for a hidden picture)');
     const eh = read('src/main/engineHost.ts');

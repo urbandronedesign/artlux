@@ -5,6 +5,7 @@
 
 import { nextNumberedName } from '@artlux/sdk';
 import type { TrackedCamera, VpProjectData } from '../../../shared/protocol';
+import { vpPictureAspect } from '../../../shared/protocol';
 import { normalizeStage, sdiOuts } from './vpStage';
 
 export const EMPTY_VP: VpProjectData = { cameras: [], lenses: [] };
@@ -149,11 +150,11 @@ export function engineMessage(vp: VpProjectData, frozen?: ReadonlyMap<string, { 
     filter: c.filter,
     nodal: c.nodal,
     stage: c.stage,
-    // VP3-1: the lens the engine projects a followed model through (`proj.follow`) — horizontal FOV, sensor aspect,
+    // VP3-1: the lens the engine projects a followed model through (`proj.follow`) — horizontal FOV, picture aspect,
     // and the clip range. Must match the renderer's placeholder (src/renderer/services/vpProjection.ts VP_NEAR/FAR),
     // so the engine's view and the editor's agree the moment the tracker speaks.
     fovDeg: c.fovDeg,
-    aspect: c.sensor.widthMm > 0 && c.sensor.heightMm > 0 ? c.sensor.widthMm / c.sensor.heightMm : 16 / 9,
+    aspect: vpPictureAspect(c),   // the RECORDING format's (shared/protocol — the one rule)
     near: 0.05,
     far: 250,
     // VP3-3: the inner frustum widened by this fraction on both tangents (vpProjection.vpViewProj applies the same).
@@ -169,9 +170,9 @@ export { quatFromPanTiltRoll, panTiltRollFromQuat } from './vpPlace';
 
 const D2R = Math.PI / 180;
 
-/** Vertical FOV from the horizontal one and the sensor's aspect (the frustum drawn in the 3D view). */
+/** Vertical FOV from the horizontal one and the picture's aspect (the frustum drawn in the 3D view). */
 export function verticalFovDeg(c: TrackedCamera): number {
-  const aspect = c.sensor.widthMm > 0 && c.sensor.heightMm > 0 ? c.sensor.widthMm / c.sensor.heightMm : 16 / 9;
+  const aspect = vpPictureAspect(c);
   const h = Math.max(1, Math.min(170, c.fovDeg)) * D2R;
   return (2 * Math.atan(Math.tan(h / 2) / aspect)) / D2R;
 }

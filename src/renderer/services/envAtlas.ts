@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import PanoramaWorker from './panoramaWorker?worker&inline';
+import type { Decoded } from './panoramaWorker';
 
 // P3 (plans/engine-p-pbr-hdri.md) — AN HDRI ENVIRONMENT, FOR BOTH RENDERERS.
 //
@@ -20,44 +22,61 @@ async function bytesOf(path: string): Promise<Uint8Array | null> {
   return (await window.artlux?.readFile?.(path)) as Uint8Array | null ?? null;
 }
 
-/** Halve a half-float or float RGBA equirect until it is no wider than MAX_W (2 × 2 box). */
-function shrink(tex: THREE.DataTexture): void {
-  let { width: w, height: h, data } = tex.image as { width: number; height: number; data: Uint16Array | Float32Array };
-  if (w <= MAX_W) return;
-  const half = data instanceof Uint16Array;
-  const get = (i: number) => (half ? THREE.DataUtils.fromHalfFloat((data as Uint16Array)[i]) : (data as Float32Array)[i]);
-  while (w > MAX_W) {
-    const nw = w >> 1, nh = Math.max(1, h >> 1);
-    const out = half ? new Uint16Array(nw * nh * 4) : new Float32Array(nw * nh * 4);
-    for (let y = 0; y < nh; y++) for (let x = 0; x < nw; x++) for (let c = 0; c < 4; c++) {
-      const a = ((2 * y) * w + 2 * x) * 4 + c, b = a + 4, r = Math.min(2 * y + 1, h - 1) * w * 4 + 2 * x * 4 + c;
-      const v = (get(a) + get(b) + get(r) + get(r + 4)) / 4;
-      out[(y * nw + x) * 4 + c] = half ? THREE.DataUtils.toHalfFloat(v) : v;
-    }
-    data = out; w = nw; h = nh;
+// The decode runs on a worker (panoramaWorker.ts): an 8K .hdr is ~2 s of JS, and on the page it froze the editor's
+// frames — and the engine's ticks, which come from them — so turning a Virtual cam to Full dropped the output for
+// seconds (2026-12-20). One worker, made on first need and kept; jobs answered by id.
+let worker: Worker | null = null;
+let jobId = 0;
+const jobs = new Map<number, (d: Decoded) => void>();
+function decode(bytes: Uint8Array, exr: boolean): Promise<Decoded> {
+  if (!worker) {
+    worker = new PanoramaWorker();
+    worker.onmessage = (e: MessageEvent<Decoded>) => { const r = jobs.get(e.data.id); jobs.delete(e.data.id); r?.(e.data); };
+    // A worker that dies answers nothing: fail what it holds, and make a new one next time.
+    worker.onerror = (e) => {
+      for (const [id, r] of jobs) r({ id, ok: false, error: e.message || 'the panorama worker failed' });
+      jobs.clear(); worker?.terminate(); worker = null;
+    };
   }
-  tex.image = { width: w, height: h, data } as never;
-  tex.needsUpdate = true;
+  const id = ++jobId;
+  return new Promise((resolve) => { jobs.set(id, resolve); worker!.postMessage({ id, bytes, exr, maxW: MAX_W }, [bytes.buffer]); });
 }
 
-/** The panorama at `path` as an equirectangular texture (see above), or null when it cannot be read. */
+/** The panorama's pixels as decoded, by path — the LAST one only (16 MB at 2048 × 1024 half-float), so the engine's two
+ *  atlases (envAtlasFile, envRestAtlas) and the editor's Rendered look decode a file once, not once each. */
+let lastPano: { path: string; p: Promise<Extract<Decoded, { ok: true }> | null> } | null = null;
+function pixels(path: string): Promise<Extract<Decoded, { ok: true }> | null> {
+  if (lastPano?.path === path) return lastPano.p;
+  const p = (async () => {
+    const bytes = await bytesOf(path);
+    if (!bytes) return null;
+    // The worker takes the bytes (transferred): a copy when they are a view of a larger buffer it must not take.
+    const own = bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength ? bytes : bytes.slice();
+    const d = await decode(own, /\.exr$/i.test(path));
+    if (!d.ok) { console.error('[envAtlas] the panorama did not load', path, (d as { error: string }).error); return null; }
+    return d;
+  })();
+  lastPano = { path, p };
+  void p.then((d) => { if (!d && lastPano?.p === p) lastPano = null; });
+  return p;
+}
+
+/** The panorama at `path` as an equirectangular texture (see above), or null when it cannot be read. Each call is a
+ *  texture of its own over its own copy of the pixels (liftSuns mutates its texture's). Set up as three's HDRLoader /
+ *  EXRLoader leave theirs (DataTextureLoader + their onLoad): linear, no mipmaps, HDR rows top-down, EXR bottom-up. */
 export async function loadPanorama(path: string): Promise<THREE.DataTexture | null> {
-  const bytes = await bytesOf(path);
-  if (!bytes) return null;
-  const exr = /\.exr$/i.test(path);
-  const url = URL.createObjectURL(new Blob([bytes as BlobPart]));
-  try {
-    const loader = exr
-      ? new (await import('three/examples/jsm/loaders/EXRLoader.js')).EXRLoader()
-      : new (await import('three/examples/jsm/loaders/HDRLoader.js')).HDRLoader();
-    const tex = await loader.loadAsync(url) as THREE.DataTexture;
-    shrink(tex);
-    tex.mapping = THREE.EquirectangularReflectionMapping;
-    return tex;
-  } catch (e) {
-    console.error('[envAtlas] the panorama did not load', path, e);
-    return null;
-  } finally { URL.revokeObjectURL(url); }
+  const d = await pixels(path);
+  if (!d) return null;
+  const data = d.data.slice();
+  const tex = new THREE.DataTexture(data, d.width, d.height, (d.format ?? THREE.RGBAFormat) as THREE.PixelFormat, d.type as THREE.TextureDataType);
+  tex.colorSpace = (d.colorSpace as THREE.ColorSpace | undefined) ?? THREE.LinearSRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.minFilter = tex.magFilter = THREE.LinearFilter;
+  tex.generateMipmaps = false;
+  tex.flipY = !/\.exr$/i.test(path);
+  tex.mapping = THREE.EquirectangularReflectionMapping;
+  tex.needsUpdate = true;
+  return tex;
 }
 
 // The engine's atlases: one promise per panorama path (a failed one is forgotten, so a fixed file is tried again).

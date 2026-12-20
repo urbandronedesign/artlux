@@ -1645,6 +1645,22 @@ export interface TrackedCamera {
   colour?: string;
 }
 
+/**
+ * THE VIRTUAL CAMERA'S PICTURE ASPECT — the RECORDING format's (`sensor.resolution`), not the sensor's millimetres
+ * (owner, 2026-12-20: "crop to 16:9"). A camera records its format as a crop of the sensor's full width (a 4:3 Pocket
+ * 4K sensor shooting 1920×1080 records the middle 16:9 band), and `fovDeg` is that full width's field of view — so the
+ * recording aspect with the same horizontal FOV IS that crop. Every Virtual camera was drawn at the sensor's 4:3
+ * before, so its 1920×1080 NDI was a stretched picture, and the inner frustum and the keyer's plate disagreed with the
+ * shot. The ONE place this is decided: the engine's lens (vpModel.engineMessage), the editor's projection
+ * (vpProjection.vpAspect) and the frustum drawn in 3D (vpModel.verticalFovDeg) all read it. A recording size that is
+ * not set falls back to the sensor's millimetres, then 16:9.
+ */
+export function vpPictureAspect(c: Pick<TrackedCamera, 'sensor'>): number {
+  const [rw, rh] = c.sensor?.resolution ?? [0, 0];
+  if (rw > 0 && rh > 0) return rw / rh;
+  return c.sensor && c.sensor.widthMm > 0 && c.sensor.heightMm > 0 ? c.sensor.widthMm / c.sensor.heightMm : 16 / 9;
+}
+
 /** OpenTrackIO's lens model, sampled on a zoom × focus grid (plan §4). Stored now; used from VP2. */
 export interface LensProfile {
   id: string;

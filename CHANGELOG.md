@@ -37,6 +37,18 @@
 - **A 60 fps NDI source no longer drops frames in bursts** (engine on). The source and the engine are two clocks; when
   they drifted into step, a tick found no new frame and the next found two, keeping one — 9–13 % of a 1080p60 stream
   never reached the wire. The engine now keeps two frames and shows the oldest it has not shown.
+- **A windowed output sent as NDI is exactly 1920×1080** (engine on). It used to send whatever size its window was
+  (1264×680 on a one-screen machine); the window now only monitors the stream, scaled to fit.
+- **An HDR environment no longer freezes the editor** when a 3D look first needs it (turning a Virtual cam to *Full*,
+  opening the Rendered look). An 8K `.hdr` was decoded twice on the editor's own thread — two ~2 s freezes, during
+  which the engine got no frames, so the LEDs and projectors dropped out and a film missed its cut. It is decoded once,
+  in the background.
+- **The Output Preview card shows a Virtual camera's picture** (and a Key's, and a camera feed's) instead of a black
+  card. These are drawn only by the engine; the card now shows the engine's picture.
+- **The 3D view comes back after the editor loses its GPU device** instead of staying white.
+- **A Virtual camera is drawn in its recording format.** Its picture was the sensor's shape (4:3 for the default
+  Super 35 sensor) even when the camera records 1920×1080, so its 16:9 NDI was stretched. It is now the 16:9 crop the
+  camera itself records — the LED wall's inner frustum and the 3D view's frustum follow the same shape.
 - **An MP4 no longer freezes after a jump that lands exactly on a key frame** (engine on). Windows' decoder can
   mislabel the first frame after a seek; the engine now tells each frame by what it fed the decoder. Seen on a
   5360x1080 film entering a scene: frozen for the whole scene.

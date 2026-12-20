@@ -124,9 +124,17 @@ export function glProp(onFallback: (reason: string) => void): GlProp {
     // cost most of a day on the projector depth pass — wire it up once, here.
     //
     // `backend.device` only exists after init, so this is deferred rather than read inline.
+    let destroyedByUs = false;
     const attach = () => {
       const dev = (renderer as unknown as { backend?: { device?: GPUDevice } }).backend?.device;
       if (!dev) { console.warn('[scene3d] could not reach the GPUDevice — WebGPU errors will stay silent'); return; }
+      // ⚠ "destroyed" IS NOT PROOF IT WAS OURS (2026-12-20). Every WebGPU device and WebGL context of the editor was
+      // lost at once with reason 'destroyed' (Chromium's GPU process itself stayed up — 2 of ~30 replays of turning a
+      // Virtual cam to Full over a 1 M-splat scan) — and this view, reading that as its own teardown, stayed WHITE for
+      // the rest of the session (LED sampling, which rebuilds on any loss, recovered in 0.4–2.5 s). So the view marks
+      // its own destroy here: only a destroy() through THIS object is a teardown; any other loss remounts the Canvas.
+      const realDestroy = dev.destroy.bind(dev);
+      dev.destroy = () => { destroyedByUs = true; realDestroy(); };
       dev.addEventListener('uncapturederror', (ev) => {
         console.error('[scene3d] WebGPU uncaptured error:', (ev as GPUUncapturedErrorEvent).error?.message ?? ev);
       });
@@ -135,8 +143,8 @@ export function glProp(onFallback: (reason: string) => void): GlProp {
         // A GPU-process crash leaves this viewport BLACK for good — measured 2026-10-24 — because a
         // renderer cannot move to a new device. Simulator3D remounts its <Canvas> on this event (once
         // the pane is visible), which builds a fresh renderer on a fresh device. Our own teardown
-        // (reason 'destroyed', an unmount) is not a loss.
-        if (i.reason !== 'destroyed') { try { window.dispatchEvent(new Event(SCENE3D_LOST_EVENT)); } catch { /* no window */ } }
+        // (reason 'destroyed' AND a destroy() through this device — see destroyedByUs) is not a loss.
+        if (i.reason !== 'destroyed' || !destroyedByUs) { try { window.dispatchEvent(new Event(SCENE3D_LOST_EVENT)); } catch { /* no window */ } }
       });
     };
     // SKIP FRAMES UNTIL THE BACKEND IS UP. Returning the renderer synchronously is the whole point

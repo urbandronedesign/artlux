@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { MonitorPlay, MonitorOff } from 'lucide-react';
 import { getDrawable } from '../../services/surfaceMedia';
+import { contentSourceRegistry } from '../../host/registries';
 import { timeline as timelineEngine } from '../../services/timeline';
 import { useEditorPick } from '../../state/EditorStore';
 import type { Surface } from '../../types';
@@ -166,7 +167,9 @@ export const OutputsPreviewPanel: React.FC = () => {
           <div key={o.surfaceId} className="border border-line-1 rounded-sm overflow-hidden bg-surface-2">
             <div className="aspect-video w-full">
               <PreviewCanvas
-                getSource={() => (s ? getDrawable(s) : null)}
+                // A type the engine draws and the app does not (a Virtual camera) previews the ENGINE's picture —
+                // its getDrawable is only an info card (SDK previewDrawable). Everything else: what the compositor has.
+                getSource={() => (s ? (contentSourceRegistry.get(s.content.type)?.previewDrawable?.(s.id, s.content) ?? getDrawable(s)) : null)}
                 placeholder={s ? 'No content' : 'Surface missing'}
               />
             </div>

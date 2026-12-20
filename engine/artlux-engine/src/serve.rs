@@ -180,12 +180,12 @@ pub fn run(policy: AdapterPolicy) -> ExitCode {
                         rt.last_doc = Some(m["doc"].take());
                         *tick = None;   // a tick for the old document is not this document's frame
                     }
-                    Some("output") => rt.output(&m),
-                    Some("scene3d") => rt.scene3d(&m),
-                    Some("raster") => rt.raster(&m),
+                    Some("output") => crate::prof::time("msg.output", || rt.output(&m)),
+                    Some("scene3d") => crate::prof::time("msg.scene3d", || rt.scene3d(&m)),
+                    Some("raster") => crate::prof::time("msg.raster", || rt.raster(&m)),
                     // VP-K K4: an AI person mask for a Key (the app's segmenter) — kept until the next one.
                     Some("keyMask") => rt.key_mask(&m),
-                    Some("view3d") => rt.view3d(&m),
+                    Some("view3d") => crate::prof::time("msg.view3d", || rt.view3d(&m)),
                     Some("view3dSave") => rt.view3d_save(&m),
                     // VP4 §5.4: measure a camera's tracking delay (autodelay.rs) — answered by one `vpDelay`, later.
                     Some("vpMeasureDelay") => rt.vp_measure_delay(&m),

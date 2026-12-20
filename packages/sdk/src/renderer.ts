@@ -100,6 +100,14 @@ export interface ContentSourceProvider<C = unknown, D = Drawable> {
    */
   getSize?(key: string, content: C): [number, number] | null;
   /**
+   * OPTIONAL (2026-12-20) — what an operator's PREVIEW of this key should show, when that is not `getDrawable`'s
+   * picture: a type the native engine draws and the app never does (a Virtual camera, a Key, a camera feed) hands the
+   * compositor an info card, and the Output Preview card showed that card — black at a glance — instead of the shot.
+   * Return the engine's latest picture (or null while none has come). Calling it is the ASK: a source may start
+   * fetching the picture on the first call and stop once calls stop, so call it only from a preview that is on screen.
+   */
+  previewDrawable?(key: string, content: C): CanvasImageSource | null;
+  /**
    * SDK v2 — what the NATIVE ENGINE draws for this key (`NativeSource` above). Return a kind the engine knows
    * or `{ kind: 'unsupported', why }`; absent means the engine cannot draw this type and the app keeps the
    * output, with that reason. The engine draws only what it was measured to draw exactly as the app does, so

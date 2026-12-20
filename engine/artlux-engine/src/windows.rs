@@ -341,6 +341,26 @@ fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
 }
 "#;
 
+/// The same flip, SCALED to the window (2026-12-20): for a raster drawn at a fixed size that is not the window's — a
+/// windowed output sending NDI draws at the NDI size (outputs.rs `fixed`), and its window is only a monitor of it.
+/// Nearest texel, bottom-up as FLIP_WGSL.
+pub(crate) const FLIP_SCALED_WGSL: &str = r#"
+@group(0) @binding(0) var raster: texture_2d<f32>;
+struct V { @builtin(position) p: vec4<f32>, @location(0) uv: vec2<f32> };
+@vertex
+fn vs(@builtin(vertex_index) i: u32) -> V {
+    let x = f32((i << 1u) & 2u) * 2.0 - 1.0;
+    let y = f32(i & 2u) * 2.0 - 1.0;
+    return V(vec4<f32>(x, y, 0.0, 1.0), vec2<f32>((x + 1.0) * 0.5, (1.0 - y) * 0.5));
+}
+@fragment
+fn fs(v: V) -> @location(0) vec4<f32> {
+    let d = vec2<f32>(textureDimensions(raster));
+    let t = vec2<i32>(min(v.uv * d, d - vec2<f32>(1.0)));
+    return textureLoad(raster, vec2<i32>(t.x, i32(d.y) - 1 - t.y), 0);
+}
+"#;
+
 /// One projector output's presenter: the raster drawn through projector.rs whenever the window's size
 /// changes (the content is a still here), then flipped onto the swapchain at EVERY vblank of its own
 /// display (FIFO blocks this thread and only this one).

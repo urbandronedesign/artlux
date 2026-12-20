@@ -151,7 +151,7 @@ settings you edit by hand).
 | Predict (ms) | the pose is extrapolated this far ahead, to hide render lag (0–200 ms) | 0 |
 | Filter | **None**, or **One-euro** (smooths jitter when still, follows fast moves); **Min cutoff** (Hz) lowers jitter, **Beta** reduces lag on fast moves | None (1 Hz, 0.007) |
 | Horizontal FOV ° | the lens's horizontal field of view — VP1 has no lens encoders, so the lens is fixed (1–170°) | 50° |
-| Sensor width / height (mm) | the sensor's size; its aspect shapes the frustum drawn in the 3D view | 24.89 × 18.66 (Super 35) |
+| Sensor width / height (mm) | the sensor's size. The Virtual camera's picture has the shape of the camera's **recording format** (its resolution — 1920 × 1080 is 16:9), cropped from the sensor's full width as the camera does: a 4:3 sensor shooting 1920 × 1080 gives a 16:9 picture, so a 1920 × 1080 NDI or SDI out of it is not stretched | 24.89 × 18.66 (Super 35) |
 | Overscan % | the projection from this camera is drawn this much wider than the lens sees, on both sides, so a fast pan does not show the edge before the render catches up (0–100 %; 10–20 % is the usual range) | 0 % |
 | Stage offset / rotation / scale | from the tracker's origin to the venue's (metres, degrees) | none |
 | Tracker → lens offset / rotation | from the tracker puck to the lens's entrance pupil (metres, degrees) | none |
@@ -693,7 +693,7 @@ machine the Mars sends to (with ArtLux closed, since only one program can listen
 - **Projected from a camera (VP3-1).** `SceneModel.uvProjFrom = 'vp:<cameraId>'` — the prefix is the type tag
   (`src/renderer/services/vpSource.ts`), so it never collides with a projector output's surfaceId; the calibration
   resolver and `projectImport` check it first (`verify:invariants`). `services/vpProjection.ts` turns it into a
-  matrix: a `THREE.PerspectiveCamera` (vertical FOV from the horizontal one and the sensor aspect, near 0.05, far 250)
+  matrix: a `THREE.PerspectiveCamera` (vertical FOV from the horizontal one and the picture aspect — the recording format's, `shared/protocol` `vpPictureAspect`, the one rule the engine's lens and the 3D frustum read too — near 0.05, far 250)
   at the pose, `projectionMatrix × matrixWorldInverse`. The editor (`Simulator3D`) and the projector windows
   (`App`) resolve it from `vpStore`'s last pose; `Simulator3D` subscribes to `vpStore` only while some model
   follows a camera. The engine paths (`engineView.engineProj`, shared by the editor's scene3d message and
