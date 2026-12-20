@@ -28,7 +28,10 @@ const sameNums = (a: readonly number[] | undefined, b: readonly number[]): boole
 
 export function resolveProjectedScene(scene: Scene3D, outputs: readonly CalibratedOutput[]): Scene3D {
   const models = scene.models;
-  if (!models?.length || !models.some((m) => m.uvProjFrom)) return scene;
+  // `vp:<cameraId>` is a TRACKED CAMERA, not an output's surfaceId (VP3-1, src/renderer/services/vpProjection.ts
+  // resolves it) — skipped by name here, so a camera id can never be looked up as a projector.
+  const fromOutput = (from: string | undefined): from is string => !!from && !from.startsWith('vp:');
+  if (!models?.length || !models.some((m) => fromOutput(m.uvProjFrom))) return scene;
 
   // One projector can drive many meshes; solve its matrix once per publish.
   const cache = new Map<string, { view: number[]; eye: [number, number, number] } | null>();
@@ -61,7 +64,7 @@ export function resolveProjectedScene(scene: Scene3D, outputs: readonly Calibrat
   // from a caller three files away. Correctness must not depend on the caller memoizing.
   let changed = false;
   const next = models.map((m) => {
-    if (!m.uvProjFrom) return m;
+    if (!fromOutput(m.uvProjFrom)) return m;
     const r = resolve(m.uvProjFrom);
     if (!r) return m;
     if (sameNums(m.uvProjView, r.view) && sameNums(m.uvProjEye, r.eye)) return m;

@@ -90,6 +90,17 @@ function useContentMaterial(model: SceneModel): { material: ProjectedBasicMateri
   const wantsSurface = !model.layerId && !!model.surfaceId;
   useStreamedSurfaceTexture(wantsSurface ? model.surfaceId : undefined, applyTex);
 
+  // VP3-3 — the OUTER source (SceneModel.uvProjUnder), mirroring ModelObject's: streamed like any referenced surface
+  // (modelBindings lists it), its camera already resolved into `view` on the `scene` message.
+  const underId = projected ? model.uvProjUnder?.surfaceId : undefined;
+  const underView = model.uvProjUnder?.from && model.uvProjUnder.view?.length === 16 ? model.uvProjUnder.view : undefined;
+  const underTexRef = useRef<THREE.Texture | null>(null);
+  const applyUnder = () => projMatRef.current!.setUnder(underId ? underTexRef.current : null,
+    underView ? new THREE.Matrix4().fromArray(underView) : null);
+  useStreamedSurfaceTexture(underId, (tex) => { underTexRef.current = tex; applyUnder(); });
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- applyUnder reads exactly these
+  useEffect(applyUnder, [underId, underView]);
+
   // The projecting camera arrives already resolved on the `scene` message (App runs
   // resolveProjectedScene — a projector window holds only its OWN calibration and could never resolve
   // another output's). So this is an effect, not a useFrame: it changes at operator rate.

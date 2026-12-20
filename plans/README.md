@@ -208,9 +208,12 @@ They are written down here so that "not a merge blocker" cannot quietly become "
   the badge appears, Preferences names the device it lost, and **Reconnect restores sound with no restart**.
   So the *detection* and the *manual recovery* both work, and an auto-recovery design can be built on them
   with confidence. **What is still missing is the "auto".**
-- `hooks/useHistory.ts:47` — every **automated** GO (FSM, scheduler, OSC) and every cue fire pushes an
-  **uncapped deep JSON copy of the entire project** onto the undo stack. Nobody pressed anything. Six hours
-  unattended is a leak, and [timeline-undo](timeline-undo.md) is the plan that already owns this edge.
+- ~~`hooks/useHistory.ts:47` — every **automated** GO (FSM, scheduler, OSC) and every cue fire pushes an
+  **uncapped deep JSON copy of the entire project** onto the undo stack.~~ ✅ **Resolved (found stale by the
+  2026-12-05 multi-machine-sync audit):** undo stacks now live in the Show Host and are **capped at 100**
+  (src/showhost/index.ts:52, :285, :294), and a `--broadcast`/`--headless` run (the unattended show) records **no
+  undo at all**: the `SHOW_ENGINE` gate, App.tsx:269 and :622. An editor left running an automated show is bounded
+  at 100 entries.
 - `components/timeline/audioPeaks.ts:86/91` — waveform peaks decode the **whole** audio file in the renderer
   with **no size cap**; and a transient decode failure becomes a **permanent session-lifetime blacklist**
   with nothing on screen to say so.

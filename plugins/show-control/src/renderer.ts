@@ -9,3 +9,6 @@ export { plugin } from './plugin.renderer';
 // and a relative import from another plugin would give it a second, permanently empty one.
 export { registerCommandHandler, hasCommandHandler } from './commandExt';
 export type { ShowCommand } from './types';
+// The tablet-section seam (UX6): a plugin's own tab on the tablet, described as data. Barrel-only (module state).
+export { registerTabletSection } from './tabletExt';
+export type { TabletSection, TabletSectionView, TabletControl, TabletResult, TabletLevel } from './tabletExt';

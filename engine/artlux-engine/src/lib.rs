@@ -87,6 +87,38 @@ pub mod motion;
 pub mod dlss;
 #[cfg(windows)]
 pub mod spout;
+// VP1: FreeD camera tracking, read off the wire here (plans/virtual-production.md §3 rule 1).
+pub mod trackin;
+// VP3-2: a surface whose picture is the virtual world seen from a tracked camera (calib3d offscreen).
+pub mod vpworld;
+pub mod vpgrade;
+pub mod vptake;
+#[cfg(windows)]
+pub mod vprec;
+// VP-K K1: 10-bit 4:2:2 (v210) → the picture on the GPU, edge-aware chroma (plans/vp-keyer.md).
+pub mod v210;
+// VP-K K2: the baseline green-screen keyer — local screen colour (push-pull), IBK matte, despill, edge (keyer.rs).
+pub mod keyer;
+// VP-K K3: learn the screen — the empty green screen in the screen meshes' own texture space, from the tracked camera.
+pub mod learn;
+// VP-K K4-2: the AI assist in the engine — ONNX Runtime + DirectML (loaded at run time) running MODNet on the plate.
+#[cfg(windows)]
+pub mod assist;
+// VP-K K1: the camera's picture as a live input — DeckLink, a recorded plate, a test pattern (plate.rs).
+pub mod plate;
+// VP-K K1 / VP5: a DeckLink SDI input, the SDK 12.0 COM interfaces declared by hand (no SDK at build time).
+#[cfg(windows)]
+pub mod sdi;
+#[cfg(windows)]
+pub mod sdiout;
+// VP: the lens model — (zoom, focus) grid → focal / principal point / Brown–Conrady, off-axis projection (§4.1).
+pub mod lens;
+// VP: SMPTE LTC timecode decoded off an audio input (§5.3).
+pub mod tc;
+// VP4 §5.3: the LTC input — a capture thread feeding tc.rs; `tc_at` stamps tracking samples.
+pub mod ltc;
+// VP4 §5.4: the tracking delay measured — tracker angular speed × camera-feed image motion, cross-correlated.
+pub mod autodelay;
 
 /// BUILT ONCE PER DEVICE, AND KEPT — plans/engine-optimisation-and-deferred-3d.md O1-1. A pipeline (with its sampler,
 /// its layout…) is a shader COMPILE on DX12 (naga → HLSL → the DX compiler), and several were made on the hot path:

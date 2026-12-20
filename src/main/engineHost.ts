@@ -576,6 +576,109 @@ export function engineHasDlss(): boolean {
   return process.platform === 'win32' && engineEnabled() && existsSync(join(dirname(enginePath()), 'nvngx_dlss.dll'));
 }
 
+// ── VP1: camera tracking (plans/virtual-production.md §3) ──────────────────────────────────────────
+// THE ENGINE BINDS THE FREED SOCKETS ITSELF (Rule 1: the pose never crosses IPC on the show path). Main only relays
+// the CONFIGURATION — the whole tracked-camera set, kept like the scene and re-sent to a restarted engine — and hands
+// the engine's throttled `vpPose` copy to the UI (plugins/virtual-production, through the main plugin context).
+let lastVp: string | null = null;
+const vpPoseSubs = new Set<(msg: unknown) => void>();
+let lastVpPoseAt = 0;
+/** The tracked cameras (`{"cameras":[…]}`) — kept, and sent while the engine is up. */
+export function noteVp(json: string): void {
+  if (!flag() || typeof json !== 'string' || !json.startsWith('{')) return;
+  lastVp = json;
+  if (status.state === 'up') write(`{"type":"vp",${json.slice(1)}`);
+}
+// VP4 §5.3: the LTC timecode input — kept and re-sent like the cameras (the engine opens the sound card itself), and the
+// engine's list of capture inputs fetched on request (answered on its own thread; one request in flight at a time).
+let lastLtc: string | null = null;
+let ltcDevicesWaiters: ((list: unknown[]) => void)[] = [];
+/** `{"device":"…","channel":n}` — kept, and sent while the engine is up. */
+export function noteLtc(json: string): void {
+  if (!flag() || typeof json !== 'string' || !json.startsWith('{')) return;
+  lastLtc = json;
+  if (status.state === 'up') write(`{"type":"ltc",${json.slice(1)}`);
+}
+/** The engine's sound-card inputs ([{name, channels}]); [] when the engine is not up or does not answer in 5 s. */
+export function ltcDevices(): Promise<unknown[]> {
+  if (!flag() || status.state !== 'up') return Promise.resolve([]);
+  return new Promise((resolve) => {
+    const first = ltcDevicesWaiters.length === 0;
+    let done = false;
+    const w = (list: unknown[]): void => { if (!done) { done = true; resolve(list); } };
+    ltcDevicesWaiters.push(w);
+    setTimeout(() => { ltcDevicesWaiters = ltcDevicesWaiters.filter((x) => x !== w); w([]); }, 5000);
+    if (first) write('{"type":"ltcDevices"}');
+  });
+}
+// VP-K K4: an AI person mask for a Key (the renderer's segmenter) — straight through while the engine is up; never kept
+// (a mask is worthless a moment later: the engine ignores one older than 0.4 s anyway).
+export function keyMask(json: string): void {
+  if (!flag() || status.state !== 'up' || typeof json !== 'string' || !json.startsWith('{')) return;
+  write(`{"type":"keyMask",${json.slice(1)}`);
+}
+// VP-K K1: the camera inputs a VP_SDI surface can open — DeckLinks (engine sdi.rs) and whether ffmpeg can play camera
+// files (plate.rs). Same shape as ltcDevices: one request in flight, every waiter gets the one answer.
+let plateDevicesWaiters: ((r: Record<string, unknown>) => void)[] = [];
+export function plateDevices(): Promise<Record<string, unknown>> {
+  if (!flag() || status.state !== 'up') return Promise.resolve({ decklink: [], ffmpeg: false, decklinkWhy: 'the native engine is not running' });
+  return new Promise((resolve) => {
+    const first = plateDevicesWaiters.length === 0;
+    let done = false;
+    const w = (r: Record<string, unknown>): void => { if (!done) { done = true; resolve(r); } };
+    plateDevicesWaiters.push(w);
+    setTimeout(() => { plateDevicesWaiters = plateDevicesWaiters.filter((x) => x !== w); w({ decklink: [], ffmpeg: false, decklinkWhy: 'the engine did not answer' }); }, 8000);
+    if (first) write('{"type":"plateDevices"}');
+  });
+}
+// VP4 §5.4: measure a camera's tracking delay (engine autodelay.rs) — the engine samples the camera-feed surface and the
+// tracker for `seconds`, then answers ONE `vpDelay` line. Waiters by camera id: a second request for the same camera
+// restarts the engine's measurement, so the first waiter gets the second answer (one answer, one camera).
+const vpDelayWaiters = new Map<string, ((r: Record<string, unknown>) => void)[]>();
+/** `{camera, surface, seconds}` → the engine's `vpDelay` ({ok, delayMs, confidence, peakCorr, why, frames, samples}). */
+export function measureVpDelay(req: { camera: string; surface: string; seconds?: number }): Promise<Record<string, unknown>> {
+  const camera = String(req?.camera ?? '');
+  if (!flag() || status.state !== 'up') return Promise.resolve({ ok: false, camera, why: flag() ? `the engine is ${status.state}` : nativeEngineWhy() });
+  const seconds = Math.min(30, Math.max(2, Number(req.seconds) || 8));
+  return new Promise((resolve) => {
+    let done = false;
+    const w = (r: Record<string, unknown>): void => { if (!done) { done = true; resolve(r); } };
+    vpDelayWaiters.set(camera, [...(vpDelayWaiters.get(camera) ?? []), w]);
+    // The engine answers seconds + its analysis (well under a second); a dead or restarted engine must not hang the UI.
+    setTimeout(() => { vpDelayWaiters.set(camera, (vpDelayWaiters.get(camera) ?? []).filter((x) => x !== w)); w({ ok: false, camera, why: 'the engine did not answer' }); }, (seconds + 15) * 1000);
+    write(JSON.stringify({ type: 'vpMeasureDelay', camera, surface: String(req.surface ?? ''), seconds }));
+  });
+}
+// UX6 — a VP TAKE (engine vptake.rs): one request at a time is all the UI makes (start, then stop), so the waiters are a
+// plain queue answered in order by the engine's `vpTake` lines (its stdin thread answers each message before the next).
+let vpTakeWaiters: ((r: Record<string, unknown>) => void)[] = [];
+export function vpTake(req: { op: 'start' | 'stop'; path?: string; cams?: string[]; meta?: unknown; record?: { surface: string } }): Promise<Record<string, unknown>> {
+  if (!flag() || status.state !== 'up') return Promise.resolve({ ok: false, op: req?.op, why: flag() ? `the engine is ${status.state}` : nativeEngineWhy() });
+  return new Promise((resolve) => {
+    let done = false;
+    const w = (r: Record<string, unknown>): void => { if (!done) { done = true; resolve(r); } };
+    vpTakeWaiters.push(w);
+    setTimeout(() => { vpTakeWaiters = vpTakeWaiters.filter((x) => x !== w); w({ ok: false, op: req.op, why: 'the engine did not answer' }); }, 10000);
+    write(JSON.stringify({ type: 'vpTake', op: req.op, path: req.path ?? '', cams: req.cams ?? [], meta: req.meta ?? null, ...(req.record ? { record: req.record } : {}) }));
+  });
+}
+/** Stop a measurement in flight (its waiters get `ok:false`, "cancelled"). */
+export function cancelVpDelay(camera: string): void {
+  if (flag() && status.state === 'up') write(JSON.stringify({ type: 'vpMeasureDelay', camera, cancel: true }));
+  const ws = vpDelayWaiters.get(camera) ?? []; vpDelayWaiters.delete(camera);
+  for (const w of ws) w({ ok: false, camera, why: 'cancelled' });
+}
+/** The engine's live poses, for the UI. Returns an unsubscribe. */
+export function onVpPose(cb: (msg: unknown) => void): () => void {
+  vpPoseSubs.add(cb);
+  return () => { vpPoseSubs.delete(cb); };
+}
+/** Can tracking run, and why not. Tracking IS the engine's: with it off there is no socket anywhere. */
+export function vpStatus(): { on: boolean; state: string; why: string } {
+  const on = flag();
+  return { on, state: on ? status.state : 'off', why: on ? (status.state === 'up' ? '' : `the engine is ${status.state}`) : nativeEngineWhy() };
+}
+
 /** The engine binary: beside the app's resources when packaged, the cargo build output in dev. */
 export function enginePath(): string {
   const exe = process.platform === 'win32' ? 'artlux-engine.exe' : 'artlux-engine';
@@ -646,6 +749,10 @@ function spawnEngine(): void {
         // E4a: the 3D view's scene, and the window if it was open.
         if (lastScene3d) write(`{"type":"scene3d",${lastScene3d.slice(1)}`);
         if (view3dOpen) write(view3dMessage(true, view3dOpen.camera));
+        // VP1: the tracked cameras (their FreeD sockets are bound by the engine, so a restart must rebind them).
+        if (lastVp) write(`{"type":"vp",${lastVp.slice(1)}`);
+        // VP4: and the LTC input (the engine opens the sound card itself).
+        if (lastLtc) write(`{"type":"ltc",${lastLtc.slice(1)}`);
         enginePreview.attach(write);
         refreshPreview();
         let lastTick = Date.now();
@@ -719,6 +826,32 @@ function spawnEngine(): void {
         const p = m.point && typeof m.point === 'object' && typeof m.point.model === 'string' && Array.isArray(m.point.world) && m.point.world.length === 3
           ? { model: m.point.model as string, world: m.point.world.map(Number) as [number, number, number], scan: !!m.point.scan } : null;
         for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send(IPC.NATIVE_ENGINE_VIEW3D_PICK, id, !!m.add, model, p);
+      } else if (m.type === 'vpPose') {
+        // VP1: the live camera poses — UI only. The engine sends ~30 Hz; held to that here too, so a chatty engine
+        // can never flood the renderer (the show path samples the pose inside the engine, never from this).
+        const now = Date.now();
+        if (now - lastVpPoseAt >= 30 && vpPoseSubs.size) {
+          lastVpPoseAt = now;
+          for (const cb of vpPoseSubs) { try { cb(m); } catch (e) { console.warn('[engine] vpPose subscriber threw', e); } }
+        }
+      } else if (m.type === 'vpDelay') {
+        // VP4 §5.4: a delay measurement's one answer — to every waiter for that camera.
+        const cam = String((m as { camera?: unknown }).camera ?? '');
+        const ws = vpDelayWaiters.get(cam) ?? []; vpDelayWaiters.delete(cam);
+        for (const w of ws) w(m as unknown as Record<string, unknown>);
+      } else if (m.type === 'vpTake') {
+        // UX6: a take's start / stop answer — to the oldest waiter (requests are answered in order).
+        const w = vpTakeWaiters.shift();
+        w?.(m as unknown as Record<string, unknown>);
+      } else if (m.type === 'plateDevices') {
+        // VP-K K1: the answer to plateDevices().
+        const ws = plateDevicesWaiters; plateDevicesWaiters = [];
+        for (const w of ws) w(m as unknown as Record<string, unknown>);
+      } else if (m.type === 'ltcDevices') {
+        // VP4: the answer to ltcDevices() — every waiter gets the one list.
+        const list = Array.isArray((m as { list?: unknown }).list) ? (m as { list: unknown[] }).list : [];
+        const ws = ltcDevicesWaiters; ltcDevicesWaiters = [];
+        for (const w of ws) w(list);
       } else if (m.type === 'pong') {
         lastPong = Date.now();
       } else if (m.type === 'sent') {

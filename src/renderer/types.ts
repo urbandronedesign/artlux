@@ -296,6 +296,46 @@ export interface SurfaceContent {
   syphonName?: string;
   syphonAppName?: string;
   ndiName?: string;    // NDI source name (empty = first discovered)
+  // VP_CAMERA (VP3-2, @artlux/plugin-virtual-production): the tracked camera (ProjectData.vp.cameras[].id) whose view
+  // of the VIRTUAL WORLD (SceneModel.vpWorld models) this surface shows — drawn by the native engine from its own
+  // tracker. Not carried across a project import (cameras are not imported; projectImport clears it).
+  vpCameraId?: string;
+  // VP3-4: HOW the engine draws that world. 'simple' (absent — VP3-2's look): the world's own materials, unlit, fast on
+  // any GPU (content.world). 'full': the engine's 3D-view renderer — the scene's lights, HDRI, splats, haze — over the
+  // world models only (content.world3d, nativeLink); RTX recommended. The engine falls back to 'simple' without it.
+  look?: 'simple' | 'full';
+  // UX6 (Shoot mode): that picture's exposure in STOPS (absent = 0) — the engine scales it in linear light (vpgrade.rs).
+  // A VP Stage writes it from its inner / outer exposure.
+  vpExposure?: number;
+  // VP_SDI (VP-K K1, @artlux/plugin-virtual-production): the CAMERA'S PICTURE, read by the native engine (plate.rs) —
+  // a DeckLink SDI input (`device`: its persistent ID, or display name; '' = the first), a recorded plate played as if
+  // live (`path`: a .v210plate, or any camera file ffmpeg reads; `loop`, default on), or the built-in test pattern.
+  // Absent = the test pattern. Only the engine can read a DeckLink: the browser path shows a card.
+  sdi?: { input: 'pattern' | 'file' | 'decklink'; path?: string; loop?: boolean; device?: string };
+  // VP_KEY (VP-K K2, @artlux/plugin-virtual-production): ANOTHER surface's picture (`plate`, the camera feed) keyed over a
+  // third's (`background`, the virtual world; absent = black) by the native engine (keyer.rs). `view` = what is drawn
+  // (absent = the composite; matte / plate / screen / despill to judge the key); `strength` 0..1 (absent 0.5); `local`
+  // (absent = on: each pixel against the screen colour around it); `screen` a picked screen colour (absent = automatic);
+  // `shrink` px (> 0 shrinks, < 0 grows), `soften` px, `spill` 0..1 (absent 1).
+  key?: { plate?: string; background?: string; view?: 'comp' | 'matte' | 'plate' | 'screen' | 'despill' | 'assist'; strength?: number; local?: boolean;
+    // VP-K K4: the AI assist — a person mask from the app's segmenter (vpAssist.ts) fills holes and clears the screen
+    // where it is sure; the colour key keeps the edges.
+    assist?: boolean;
+    screen?: [number, number, number]; shrink?: number; soften?: number; spill?: number;
+    // VP-K K3 — LEARN THE SCREEN: the tracked camera the plate comes from (ProjectData.vp.cameras[].id) and the scene
+    // models that ARE the green screen; `learn` = learning now (on while the camera walks the empty set); `clear` =
+    // a counter, bumped to forget what was learned. The engine is handed the screens' meshes and the file the learned
+    // screen is kept in by nativeLink (`screens`, `learnFile` — never saved in the project).
+    camera?: string; screenIds?: string[]; learn?: boolean; clear?: number; screens?: unknown; learnFile?: string;
+    // VP-K K5 — THE GARBAGE MATTE: off the green screen (those same models through the same tracked lens) the plate is
+    // never keyed (`keep`) or replaced by the world (`world`; a person the AI sees there is kept). Absent = off.
+    // `garbageGrow` px the footprint is grown by (< 0 shrinks; absent 8), `garbageSoft` px of blur on it (absent 4).
+    garbage?: 'keep' | 'world'; garbageGrow?: number; garbageSoft?: number;
+    // VP-K K6 — THE FINISHING: `wrap` 0..1 light wrap (the world's light on the actor's edge; absent 0), `wrapRadius` px
+    // (absent 12); `shadow` 0..1, the actor's shadow on the screen carried onto the world (absent 0; needs a learned screen).
+    wrap?: number; wrapRadius?: number; shadow?: number;
+    /** A stable id the engine's learn status echoes (the content editor knows its content, not its surface). */
+    uid?: string };
   // CAMERA — WHICH video input to open. Absent ⇒ the OS default device, which is what a camera surface
   // ALWAYS used before: `getUserMedia({ video: true })` and no way to say otherwise. On a machine with
   // one webcam that is invisible; on a machine that also has a VIRTUAL camera (NDI Webcam Input, OBS,

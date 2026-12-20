@@ -53,6 +53,53 @@ export interface MainPluginContext {
    * unsubscribe.
    */
   nativeEngine?: { onProjectorsOwned(cb: (owned: boolean, outputs: ReadonlySet<string>) => void): () => void };
+  /**
+   * VP1 — CAMERA TRACKING IS THE ENGINE'S (plans/virtual-production.md §3, Rule 1). Always present, engine on or off:
+   * `status()` says whether tracking can run and, if not, why (the engine is off on this platform, switched off in
+   * Preferences, missing, …). `configure(json)` hands the engine the whole tracked-camera set (`{"cameras":[…]}`),
+   * kept and re-sent to a restarted engine; a no-op with the engine off. `onPose(cb)` gets the engine's THROTTLED copy
+   * of the live poses (its `vpPose` line, ≤30 Hz) — UI only, never on the show path. Returns an unsubscribe.
+   */
+  vp?: {
+    status(): { on: boolean; state: string; why: string };
+    configure(json: string): void;
+    onPose(cb: (msg: unknown) => void): () => void;
+    /**
+     * VP4 §5.3 — the LTC timecode input: `configureLtc('{"device":"<input name, empty = off>","channel":n}')`, kept and
+     * re-sent to a restarted engine like the cameras; the live timecode comes back inside `onPose` (its `tc`).
+     * `ltcDevices()` lists the engine's sound-card inputs as `[{name, channels}]` ([] with the engine down).
+     */
+    configureLtc?(json: string): void;
+    ltcDevices?(): Promise<unknown[]>;
+    /**
+     * VP-K K1: the camera inputs a camera-feed surface can open — `{decklink:[{name, model, id, detect, reference}],
+     * decklinkWhy?, ffmpeg}` (DeckLink cards the engine finds; whether ffmpeg is there to play camera files).
+     */
+    plateDevices?(): Promise<Record<string, unknown>>;
+    /** VP-K K4: an AI person mask for a Key — `{surface, w, h, data: base64 of w·h bytes}` — sent to the engine as is. */
+    keyMask?(json: string): void;
+    /**
+     * VP4 §5.4 — measure a camera's tracking delay: the engine reads the surface showing that camera's feed and the
+     * tracker for `seconds` (the operator pans sharply meanwhile) and resolves with its `vpDelay` answer
+     * `{ok, delayMs, confidence, peakCorr, why, frames, samples}`. `cancelDelay(camera)` stops one in flight.
+     */
+    measureDelay?(req: { camera: string; surface: string; seconds?: number }): Promise<Record<string, unknown>>;
+    cancelDelay?(camera: string): void;
+    /**
+     * VP-UX §5.1 — the Camera View: the engine sends the editor a small preview (≤ 960 px, ≤ 20 Hz) of exactly these
+     * surfaces' pictures over the engine-preview relay (kind "surface"); [] stops it. Kept and re-sent to a restarted
+     * engine. Not gated on who owns the wire — it replaces nothing the app draws.
+     */
+    watchPictures?(surfaceIds: string[]): void;
+    /**
+     * VP-UX UX6 — record a take: the engine writes every tracking sample of `cams` (with its timecode) to `path`
+     * (`.vptake.jsonl`, engine vptake.rs has the format). `{op:'start', path, cams, meta}` resolves when the file is
+     * open; `{op:'stop'}` when it is flushed, with `{samples, secs, cams:{id:{samples, tcIn, tcOut}}}`. `ok:false` + `why`
+     * on any refusal (one take at a time; the engine down).
+     */
+    /** VP-K K7-2: `record.surface` = a key whose plate + matte the engine records beside the take file. */
+    take?(req: { op: 'start' | 'stop'; path?: string; cams?: string[]; meta?: unknown; record?: { surface: string } }): Promise<Record<string, unknown>>;
+  };
 }
 
 export interface MainPlugin {

@@ -861,6 +861,27 @@ export interface SceneVizRegistry<Scene = unknown> {
   all(): SceneVizContribution<Scene>[];
 }
 
+// ─── Status-bar item contribution ───────────────────────────────────────────────────────────
+// A small chip in the editor's STATUS BAR — one of the only two surfaces visible in EVERY context (Calibration and
+// Preferences included), so it is where a plugin answers "is my live thing working?" from anywhere (VP's tracking /
+// timecode / delay chip, plans/vp-ux.md §4). The bar renders `Component` in its right-hand cluster, before the
+// built-in chips, sorted by `order`. Rules the component must keep (the bar re-renders on its own telemetry ~1 Hz):
+//   · React.memo it, and re-render only when its SUMMARY changes (useSyncExternalStore on a cached object) — never
+//     per frame; anything that ticks (a clock) is written to a DOM ref.
+//   · Status is colour + glyph + words (DESIGN-SYSTEM §6); render null when there is nothing to say.
+//   · It sits inside the app's FeedbackProvider, so it may raise toasts (useToast) for once-per-event warnings.
+export interface StatusItemContribution {
+  id: string;
+  order?: number;
+  Component: ComponentType;
+}
+export interface StatusItemRegistry {
+  register(s: StatusItemContribution): void;
+  all(): StatusItemContribution[];
+  /** Fires when an item registers (activation can land after the bar's first render). */
+  subscribe(cb: () => void): () => void;
+}
+
 // ─── State-machine trigger contribution ─────────────────────────────────────────────────────
 // A condition the show graph can transition on, owned by a plugin: a person entering a LiDAR trigger
 // zone, a pose appearing on a camera, a DMX channel crossing a level. The host persists only the
@@ -979,6 +1000,14 @@ export interface SurfacesService<S = unknown> {
   /** Replace a surface's CONTENT (a test source over the show content, and back). Optional: a host that
    *  does not offer it leaves the plugin read-only, and the plugin says so rather than pretending. */
   setContent?(id: string, content: unknown): void;
+  /** UX3 (the VP Stage): create a surface, or replace the one with that id — whole objects, the host does not merge.
+   *  Optional, like setContent. The exception to "read + subscribe only", and a narrow one: a plugin may create and
+   *  remove only surfaces it records as its own (the VP Stage's `managed` ids — verify:invariants holds the VP plugin
+   *  to calling these from its Stage applier alone), so the operator's surfaces are never a plugin's to write. */
+  upsert?(surface: S): void;
+  /** UX3: delete surfaces by id (only ones the plugin created — see upsert). Their projector outputs go with them, as
+   *  when the operator deletes a surface. */
+  remove?(ids: string[]): void;
 }
 
 export interface Scene3DService<S = unknown> {
@@ -1354,6 +1383,19 @@ export interface RendererHostServices {
   boot: BootService;
   preload: PreloadService;
   bakes: BakeService;
+  /** Virtual production's document (ProjectData.vp). Optional — only the editor window holds the document. */
+  vp?: VpService;
+}
+
+/**
+ * THE VIRTUAL-PRODUCTION DOCUMENT (ProjectData.vp: tracked cameras + lens profiles). Opaque here — the shapes are
+ * `VpProjectData` in shared/protocol.ts — so the SDK stays decoupled from the project types. `set` replaces the
+ * whole record (it is small: a handful of cameras); `subscribe` fires after it changed, from any writer.
+ */
+export interface VpService {
+  get(): unknown;
+  set(next: unknown): void;
+  subscribe(cb: () => void): () => void;
 }
 
 /**
@@ -1393,6 +1435,7 @@ export interface RendererPluginContext<C = unknown, SurfaceT = unknown, Clip = u
   panels: PanelRegistry;
   contexts: ContextRegistry;
   sceneViz: SceneVizRegistry;
+  statusItems: StatusItemRegistry;
   smTriggers: SmTriggerRegistry;
   trackingSurfaces: TrackingSurfaceRegistry;
   projectorPanels: ProjectorPanelRegistry;
@@ -1578,7 +1621,8 @@ export function useDraggable(opts?: {
     handleProps: { onPointerDown, onDoubleClick },
   };
 }
-
+
+
 // ─── THE NATIVE ENGINE'S PREVIEW OF A FILM ─────────────────────────────────────────────────────────────────────
 // While the native engine draws the show it sends the editor each new frame of every HAP / MP4 film it draws, shrunk to
 // at most 1024 pixels on its longer side, as a GPU texture over the preload's shared-texture relay (engine preview.rs,

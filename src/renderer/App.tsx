@@ -1,8 +1,10 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback, useSyncExternalStore } from 'react';
 import { Fixture, Surface, SurfaceContent, SourceType, AppSettings, FixtureGroup, Scene, Cue, CueBank, defaultCueBank, normalizeCueBanks, FixtureTemplate, Controller, Timeline, defaultTimeline, normalizeTimeline, timelineStart, timelineEnd, StateMachine, SmState, defaultStateMachine, normalizeStateMachine, AudioMix, defaultAudioMix, normalizeAudioMix, timelineAudioClips, timelineAudioTracks, sceneAudioEntries, cueEntries, isAddressableEntry, type AudioClip, type VideoClipAudio, type VideoLayerAudio, type CueEntry, type CueTransition, type TimelineAudio, type AssetEntry, type AssetType, type BakeEntry, type PatchPolicy, readPatchPolicy, type FixtureProfile, type FixtureKind, type FixtureMount, type OutputProtocol, type NamedPose, normalizeNamedPoses, type NamedColor, normalizeNamedColors, type ColorValue, type Keyframe } from './types';
 import { defaultScene3D, defaultProjectorOutput, defaultCornerPin, defaultSoftEdge, WINDOWED_DISPLAY, modelBindings } from '../../shared/protocol';
-import type { ProjectorCalibration } from '../../shared/protocol';
+import type { ProjectorCalibration, VpProjectData } from '../../shared/protocol';
 import { loadCalibrationAuthoring, loadedCalibrationAuthoring, calibSession, resolveProjectedScene } from '@artlux/plugin-calibration/playback';
+import { vpStore, newVpDocument } from '@artlux/plugin-virtual-production/renderer';
+import { resolveVpProjectedScene, withoutVpWorld, vpHideInner } from './services/vpProjection';
 import type { AppInfo, UpdateEvent, Scene3D, SceneModel, ProjectorOutput, OutputSpan, DisplayInfo, SoftEdge, SrcRect } from '../../shared/protocol';
 import { spanTiles, tileName } from './services/outputSpan';
 import type { ProjectorToMain, MainToProjector } from './projector/bridge';
@@ -132,7 +134,8 @@ const generateId = () => Math.random().toString(36).substr(2, 9);
  * an operator can see and fix. Black is indistinguishable from a dead projector at 2am.
  */
 const rendersVenue = (out: ProjectorOutput | undefined, s3d: Scene3D | undefined): boolean =>
-  !!(out?.useCalibration && out.calibration?.poseRms != null && (s3d?.models ?? []).some(m => m.visible));
+  // VP3-2: a VIRTUAL WORLD model (vpWorld) is not venue geometry — a projector never draws it (venueLink.venueModels).
+  !!(out?.useCalibration && out.calibration?.poseRms != null && (s3d?.models ?? []).some(m => m.visible && !m.vpWorld));
 
 // ⚠ THE Scene3D FIELDS THAT ARE THE ROOM OR THE SENSOR, NEVER THE LOOK — one list, read by all three
 // sites that care: buildSceneSnapshot strips them, the unsaved-changes norm() ignores them, and
@@ -398,6 +401,9 @@ const App: React.FC = () => {
   // In-project wall-clock schedule (show-control plugin owns the entry shape; opaque here). Persisted
   // in ProjectData.schedule and exposed to the plugin read/write via the host `show` service below.
   const schedule = useDocSlice('schedule'); const setSchedule = sliceSetter('schedule'); // docStore slice (W1)
+  // Virtual production (ProjectData.vp): tracked cameras + lens profiles. plugins/virtual-production owns the
+  // behaviour and reads/writes it through the host `vp` service below; App only carries it to and from the file.
+  const vp = useDocSlice('vp'); const setVp = sliceSetter('vp');
   // Global audio bed (ProjectData.audio → AudioMix): tracks/clips/buses that ride the main transport
   // playhead, played by the native engine (plugins/audio). Survives scene swaps.
   const audioMix = useDocSlice('audioMix'); const setAudioMix = sliceSetter('audioMix'); // docStore slice (W1)
@@ -2665,6 +2671,9 @@ const App: React.FC = () => {
       timeline,
       stateMachine,
       schedule, // in-project wall-clock schedule (show-control plugin owns the shape)
+      // Virtual production — written only once the show has a tracked camera or a lens, so a project that never
+      // used VP saves byte-identically to before (and an older build has nothing to ignore).
+      ...(vp.cameras.length || vp.lenses.length ? { vp } : {}),
       audio: audioMix, // global audio bed (plugins/audio); AudioMix — normalizeAudioMix() on load
       assets,
       bakes,
@@ -2817,6 +2826,14 @@ const App: React.FC = () => {
       // In-project wall-clock schedule (show-control plugin). Opaque array at App scope; the plugin
       // owns/normalizes the entry shape. Flows through buildProjectData → the .artlux file.
       setSchedule(Array.isArray(data?.schedule) ? data.schedule : []);
+      // Virtual production (optional, additive): absent ⇒ no tracked cameras. The WHOLE record is kept — its other keys
+      // (VP4 `ltc`, UX3 `stages`) are the VP plugin's to normalise (vpModel.normalizeVp). This used to rebuild the record
+      // from cameras + lenses only, which silently dropped the LTC input on every reopen and, with UX3, every Stage.
+      setVp({
+        ...(data?.vp && typeof data.vp === 'object' ? data.vp : {}),
+        cameras: Array.isArray(data?.vp?.cameras) ? data.vp.cameras : [],
+        lenses: Array.isArray(data?.vp?.lenses) ? data.vp.lenses : [],
+      });
       // Global audio bed. normalizeAudioMix defaults a missing/old field → empty bed (back-compat).
       setAudioMix(normalizeAudioMix(data?.audio));
       // Bind the editor to the CURRENT scene on open (the initial-state scene, else the first) and swap
@@ -3310,6 +3327,8 @@ const App: React.FC = () => {
       // The wall-clock scheduler belongs to the show that is ending, too — it was living on in memory AND
       // being written into the new file, for a show whose scenes no longer exist.
       setSchedule([]);
+      // …and so do its tracked cameras: a new show must not listen on the last one's FreeD ports.
+      setVp({ cameras: [], lenses: [] });
       // ⚠ THE GLOBAL TIMELINE — THE BIGGEST SURVIVOR OF ALL, AND THE ONE THE USER ACTUALLY SAW.
       //
       // `setTimeline` appeared NOWHERE in this function. The outgoing show's ENTIRE global document — every
@@ -3409,7 +3428,7 @@ const App: React.FC = () => {
   // folder with a dialog) and by `--new-project=` (where the launcher picked it), so the definition
   // of "a new project" exists once. Splitting the dialog from the save is the whole point: the
   // launcher gets to choose WHERE, and never what a project IS.
-  const writeNewProjectTo = async (projectFile: string) => {
+  const writeNewProjectTo = async (projectFile: string, vpDoc?: VpProjectData) => {
       const st = makeNewProjectState();
       // Save from the fresh values directly — setState above hasn't applied to THIS closure yet, so
       // buildProjectData() still reads the OUTGOING show out of it, field by field.
@@ -3421,7 +3440,10 @@ const App: React.FC = () => {
       // 2.8c. resetToNewProject now returns the clean document itself: the code that resets a field and the
       // code that writes it out are the same code, so they cannot disagree again.
       const clean = resetToNewProject(st);
-      const data = { ...buildProjectData(), ...clean };
+      // UX1 New VP Project: the VP document rides the SAME write (and replaces the reset's empty one), so the new file
+      // opens with its tracked camera rather than one that exists only until the next save.
+      const data = { ...buildProjectData(), ...clean, ...(vpDoc ? { vp: vpDoc } : {}) };
+      if (vpDoc) setVp(vpDoc);
       const path = await window.artlux?.saveProject?.(data, projectFile);
       if (path) { setCurrentProjectPath(path); refreshRecents(); }
       return path;
@@ -3433,6 +3455,15 @@ const App: React.FC = () => {
       const res = await window.artlux?.newProjectFolder?.();
       if (!res) return; // user cancelled the folder dialog → keep the current project
       await writeNewProjectTo(res.projectFile);
+  };
+
+  // UX1 (plans/vp-ux.md §9): a new project with one tracked camera at the defaults, opened on the VP workbench.
+  const handleNewVpProject = async () => {
+      if (!contextRegistry.get('vp')) return;
+      const res = await window.artlux?.newProjectFolder?.();
+      if (!res) return;
+      await writeNewProjectTo(res.projectFile, newVpDocument());
+      goToContext('vp');
   };
 
   const handleOpenProjectFolder = async () => {
@@ -3740,6 +3771,7 @@ const App: React.FC = () => {
       if (action.startsWith('context:')) { goToContext(action.slice('context:'.length)); return; }
       switch (action) {
           case 'new': handleNewProject(); break;
+          case 'new-vp-project': void handleNewVpProject(); break;
           case 'new-project-folder': handleNewProject(); break; // legacy menu id → folder flow
           case 'open': handleOpenProject(); break;
           case 'open-project-folder': handleOpenProjectFolder(); break;
@@ -4059,6 +4091,7 @@ const App: React.FC = () => {
   const sceneSubs = useRef(new Set<() => void>());
   const settingsSubs = useRef(new Set<() => void>());
   const showSubs = useRef(new Set<() => void>()); // host `show` service: scenes/cueBanks/FSM/schedule changed
+  const vpSubs = useRef(new Set<() => void>()); // host `vp` service: ProjectData.vp changed
   const audioSubs = useRef(new Set<() => void>()); // host `audio` service: the global bed changed
   const projMsgSubs = useRef(new Set<(surfaceId: string, msg: unknown) => void>());
   const pluginHost = useMemo<RendererHostServices>(() => ({
@@ -4099,6 +4132,19 @@ const App: React.FC = () => {
       // A test source over the show content (and back) — the plugin keeps the show's copy in
       // calibRig.testBackup, so this is a plain replace.
       setContent: (id, content) => setSurfaces((prev) => prev.map((s) => s.id === id ? { ...s, content: content as Surface['content'] } : s)),
+      // UX3: the VP Stage's own surfaces (SDK SurfacesService.upsert/remove — only ids a plugin records as its own). No
+      // recordHistory: the Stage lives in ProjectData.vp, which undo does not snapshot, so an undo step holding half of
+      // a Stage would leave the two disagreeing (docs/VIRTUAL-PRODUCTION.md says Stage edits are not undoable).
+      upsert: (surface) => {
+        const s = surface as Surface;
+        setSurfaces((prev) => (prev.some((x) => x.id === s.id) ? prev.map((x) => (x.id === s.id ? s : x)) : [...prev, s]));
+      },
+      remove: (ids) => {
+        const gone = new Set(ids);
+        setSurfaces((prev) => prev.filter((s) => !gone.has(s.id)));
+        setProjectorOutputs((prev) => prev.filter((o) => !gone.has(o.surfaceId))); // as handleRemoveSurface: the reconciler closes its window
+        setSelectedSurfaceId((cur) => (cur && gone.has(cur) ? null : cur));
+      },
     },
     ui: { goToContext: (id: string) => goToContext(id), menuAction: (action: string) => dispatchMenuRef.current(action) },
     bakes: {
@@ -4137,6 +4183,13 @@ const App: React.FC = () => {
     // Read-mostly show model for the show-control plugin (tablet remote). Reads hit live refs; writes
     // go through App state (the source of truth). setFsmEnabled flips only the enabled flag so the
     // engine picks it up via the setStateMachine effect; setSchedule replaces the opaque entry array.
+    // Virtual production's document (ProjectData.vp). Read straight from the doc store (always current, no ref
+    // a render behind); writes go through the slice setter like every other document edit.
+    vp: {
+      get: () => docStore.getSlice('vp'),
+      set: (next) => setVp(next as VpProjectData),
+      subscribe: (cb) => { vpSubs.current.add(cb); return () => { vpSubs.current.delete(cb); }; },
+    },
     show: {
       getStateMachine: () => stateMachineRef.current,
       getScenes: () => scenesRef.current,
@@ -4250,6 +4303,7 @@ const App: React.FC = () => {
   useEffect(() => { sceneSubs.current.forEach(cb => cb()); }, [scene3D]);
   useEffect(() => { settingsSubs.current.forEach(cb => cb()); }, [settings]);
   useEffect(() => { showSubs.current.forEach(cb => cb()); }, [scenes, cueBanks, stateMachine, schedule]);
+  useEffect(() => { vpSubs.current.forEach(cb => cb()); }, [vp]);
   // The audio host fan-out fires on EITHER container changing: the bed (audioMix) or the BOUND timeline's
   // own audio (activeTimeline). A scene recall changes activeTimeline, so the driver re-reads the incoming
   // scene's audio and unloads the outgoing one's — which is exactly the restart-with-its-timeline
@@ -4799,6 +4853,8 @@ const App: React.FC = () => {
   }, [scene3D, projectorOutputs, calibratingOutputId]);
 
   // Push the current config (surface + corner-pin + transport) to one projector window.
+  // UX6: Shoot mode's live VP state (Hide inner) — its own signal, so this re-renders on a toggle, never on a pose.
+  const vpLiveRev = useSyncExternalStore(vpStore.subscribeLive, vpStore.getLiveRev);
   const pushProjectorStateRef = useRef<(surfaceId: string) => void>(() => {});
   pushProjectorStateRef.current = (surfaceId: string) => {
       const port = projectorPortsRef.current.get(surfaceId);
@@ -4882,7 +4938,11 @@ const App: React.FC = () => {
               // calibration, so a mesh projected from another output could never be resolved inside
               // it. Never written back into the document — the projector's pose is the source of
               // truth, and a baked copy would silently disagree after a re-solve.
-              port.postMessage({ t: 'scene', scene3D: resolveProjectedScene(scene3D, projectorOutputs) });
+              // VP3-1: a mesh projected from a TRACKED CAMERA is resolved here too, from the camera's pose at this
+              // push (services/vpProjection.ts). Tracking is the engine's, and an engine-owned output follows the
+              // tracker itself; this window path only needs a sane picture, not a live one.
+              // VP3-2: without the VIRTUAL WORLD's models (withoutVpWorld) — the window draws the physical venue only.
+              port.postMessage({ t: 'scene', scene3D: withoutVpWorld(resolveVpProjectedScene(resolveProjectedScene(vpHideInner(scene3D, vpStore.hiddenInnerSet()), projectorOutputs), docStore.getSlice('vp'), vpStore.pose)) });
               // `meshLook: 'shaded'` explicitly: the window keeps the last look it was given, and a
               // calibration wizard leaves it on 'edges' (its Points underlay / Verify look). Without
               // this, Apply & finish handed the show an output still drawing the wireframe instead of
@@ -4935,7 +4995,7 @@ const App: React.FC = () => {
   // Re-push config (incl. the edit toggle) whenever anything a projector renders changes.
   useEffect(() => {
       for (const surfaceId of projectorPortsRef.current.keys()) pushProjectorStateRef.current(surfaceId);
-  }, [surfaces, projectorOutputs, activeTimeline, isVideoPlaying, editingOutputIds, identifyOutputIds, alignAid, mutedOutputIds, displays, projectorFpsCap, projectorBrightness, scene3D, calibratingOutputId, nvAvailable]);
+  }, [surfaces, projectorOutputs, activeTimeline, isVideoPlaying, editingOutputIds, identifyOutputIds, alignAid, mutedOutputIds, displays, projectorFpsCap, projectorBrightness, scene3D, calibratingOutputId, nvAvailable, vpLiveRev]);
   // ── THE SHOW STARTS AT THE TOP ────────────────────────────────────────────────────────────────
   // The gate armed on its own, so a show is about to begin: put BOTH clocks back on their in-points
   // first. In the ordinary case this is a no-op — opening a project already restarted them (swap with
@@ -4983,8 +5043,13 @@ const App: React.FC = () => {
   // session owns. The engine draws those outputs itself where it can (nativeLink.calibFor, venueLink).
   useEffect(() => {
       const render = projectorOutputs.filter(o => o.enabled && rendersVenue(o, scene3D)).map(o => o.surfaceId);
-      nativeLink.setVenue(render.length ? resolveProjectedScene(scene3D, projectorOutputs) : null, render, calibratingOutputId);
-  }, [scene3D, projectorOutputs, calibratingOutputId]);
+      // UX6: Shoot mode's Hide inner (vpHideInner) — live state, applied here on the way to the engine, never saved.
+      nativeLink.setVenue(render.length ? resolveProjectedScene(vpHideInner(scene3D, vpStore.hiddenInnerSet()), projectorOutputs) : null, render, calibratingOutputId);
+  }, [scene3D, projectorOutputs, calibratingOutputId, vpLiveRev]);
+  // VP3-2: the VIRTUAL WORLD a Virtual camera surface shows — nativeLink keeps only the vpWorld models, by identity.
+  useEffect(() => { nativeLink.setVpWorld(scene3D ?? null); }, [scene3D]);
+  // VP-K K3: a Key's learned screen is kept beside the project (assets/vp-screens) — the engine is told where.
+  useEffect(() => { nativeLink.setProjectPath(currentProjectPath); }, [currentProjectPath]);
   useEffect(() => bootGate.subscribe((p) => nativeLink.setBooting(p.booting)), []);
   // The same push, driven by a slider in ANOTHER window (E5/W4, live/broker.ts). A client that vanishes
   // mid-drag leaves the projectors at the committed value, not at wherever its hand was.
@@ -5225,6 +5290,10 @@ const App: React.FC = () => {
           // the active workspace's layout (the two are kept in step), and applying here would undo the
           // Safe-Mode rule above that boots defaults rather than whatever the operator left open.
           workspaceStore.hydrate(prefs.workspaces);
+          // UX1: Preferences ▸ Appearance ▸ Start in Virtual Production. AFTER the workspace list (a switch would
+          // otherwise be banked into the wrong one) and through goToContext (layoutRev travels). Not in Safe Mode —
+          // that boots defaults on purpose — and a no-op where no VP workbench is registered.
+          if (prefs.startInVp === true && !SAFE_MODE && contextRegistry.get('vp')) goToContext('vp');
           if (Array.isArray(prefs.fixtureTemplates)) setTemplates(prefs.fixtureTemplates as FixtureTemplate[]);
           // Reopen the last project — UNLESS an explicit --project= was given, which owns the load in
           // its own effect above. Without this guard the two race and the document is whichever IPC

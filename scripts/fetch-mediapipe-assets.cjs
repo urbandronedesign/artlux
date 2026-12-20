@@ -26,6 +26,9 @@ const MODELS = [
   { name: 'pose_landmarker_lite.task', url: `${MODEL_BASE}/pose_landmarker_lite/float16/latest/pose_landmarker_lite.task` },
   { name: 'pose_landmarker_full.task', url: `${MODEL_BASE}/pose_landmarker_full/float16/latest/pose_landmarker_full.task` },
   { name: 'pose_landmarker_heavy.task', url: `${MODEL_BASE}/pose_landmarker_heavy/float16/latest/pose_landmarker_heavy.task` },
+  // VP-K K4 (plugins/virtual-production vpAssist.ts): the AI assist's person mask — MediaPipe's LANDSCAPE selfie segmenter
+  // (256 × 144 in, one confidence channel out; Apache-2.0). Small (~250 KB): its own size floor.
+  { name: 'selfie_segmenter_landscape.tflite', url: 'https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter_landscape/float16/latest/selfie_segmenter_landscape.tflite', minBytes: 100 * 1024 },
 ];
 // The smallest model (lite) is ~5 MB. This is a floor for "did we get a model or an error page", and it
 // is ALSO the skip threshold: this script used to pipe straight to the destination path and skip on
@@ -64,12 +67,12 @@ async function fetchModels() {
   mkdirp(MODEL_OUT);
   for (const m of MODELS) {
     const dst = path.join(MODEL_OUT, m.name);
-    if (fs.existsSync(dst) && fs.statSync(dst).size >= MODEL_MIN_BYTES) {
+    if (fs.existsSync(dst) && fs.statSync(dst).size >= (m.minBytes ?? MODEL_MIN_BYTES)) {
       console.log(`[mediapipe] model: ${m.name} already present — skipped (${(fs.statSync(dst).size / 1e6).toFixed(1)} MB)`);
       continue;
     }
     console.log(`[mediapipe] model: downloading ${m.name}…`);
-    const size = await download(m.url, dst, { label: 'mediapipe', minBytes: MODEL_MIN_BYTES });
+    const size = await download(m.url, dst, { label: 'mediapipe', minBytes: m.minBytes ?? MODEL_MIN_BYTES });
     console.log(`[mediapipe] model: ${m.name} done (${(size / 1e6).toFixed(1)} MB)`);
   }
 }

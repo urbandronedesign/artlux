@@ -18,6 +18,16 @@
 //!   {"type":"tick","rev":r,"t":showTime,"brightness":b,"hap":{surfaceId: frameIndex},
 //!    "lights":{fixtureId: [byte, …]}}   one frame; `doc.lights` lists the fixtures the host says are lights
 //! engine → main: {"type":"owns","rev":r,"owns":bool,"why":"…"} once per document.
+//!
+//! VP3-2: a surface whose `content` is {"type":"VP_CAMERA","vpCameraId":id,"world":{…}} (or whose source is
+//! {kind:"vpCamera", vpCameraId, world}) shows the virtual world seen from that tracked camera, drawn here every tick
+//! from the engine's own tracker (vpworld.rs has the contract: `world` is a calib3d venue in WORLD space — every `mv` =
+//! its `world`, `nm` of `world`, `lights.dir` a world direction, `proj` a placeholder). Optional `w`/`h` (on the source
+//! or the content) size the picture; absent, 1280 wide at the lens's aspect. Refused only for a missing / unreadable
+//! world or no tracker; a camera with no packet yet is drawn from its rest pose (stage ∘ nodal).
+//! VP3-3: the camera's `overscan` widens that render (trackin.rs `Lens::projection_gl`, the one lens function), and a
+//! `fixed` camera (a stage eye, no socket) renders from its rest pose for ever — the OUTER frustum's picture, which a
+//! projected source's `under` (view3d.rs / calib3d.rs `Src::under`) lays where the inner projection does not reach.
 
 use crate::compose::{self, Picture, TexCache};
 use crate::effects::{Params, Rng, SurfaceEffect};
@@ -34,7 +44,85 @@ use std::sync::Arc;
 struct CompSpec { w: u32, h: u32, single: bool, layers: Vec<(String, f32, String, Option<crate::eval::ClipTime>, crate::eval::Track)> }
 
 #[derive(PartialEq)]
-enum Source { Slice(String, [f64; 4]), Image(String), Effect(Params), Hap(String), Spout(String), Ndi(String), Mp4(String, i64), Camera(CamSpec), Shader(crate::shader::Spec), Raster, Blobs(u32, u32), Comp(CompSpec), None }
+enum Source { Key(KeySpec), Plate(crate::plate::Spec), Slice(String, [f64; 4]), Image(String), Effect(Params), Hap(String), Spout(String), Ndi(String), Mp4(String, i64), Camera(CamSpec), Shader(crate::shader::Spec), Raster, Blobs(u32, u32), Comp(CompSpec), VpCamera(VpSpec), None }
+
+/// VP-K K2: a surface whose picture is ANOTHER surface's picture KEYED (keyer.rs) over a third's — the camera feed over
+/// the virtual world: `plate` and `background` are surface ids ('' = none: black behind).
+#[derive(PartialEq, Clone, Debug)]
+struct KeySpec { plate: String, background: String, settings: crate::keyer::Settings, learn: LearnSpec }
+
+/// VP-K K4-2: one Key's in-engine AI assist (assist.rs).
+#[cfg(windows)]
+enum EngineAssist {
+    Running { worker: crate::assist::Assist, feeder: crate::assist::Feeder, fed: u64, mask: Option<(wgpu::Texture, u64, std::time::Instant)> },
+    Failed(String),
+}
+
+/// VP-K K3: LEARN THE SCREEN for a Key — the tracked camera the plate comes from, the green screen's meshes (a venue
+/// document of those models, as a VP_CAMERA's world: `content.key.screens`), learning on / off, a clear counter (bumped
+/// = forget), and the file the learned screen is kept in ('' = not kept).
+#[derive(PartialEq, Clone, Debug, Default)]
+struct LearnSpec { camera: String, screens: Value, on: bool, clear: u64, file: String, uid: String }
+
+/// VP-K K3: a Key's learned screen — the meshes' geometry cache (a calib3d renderer, used only for its buffers), the
+/// parsed document, the learner, and what it last did.
+struct LearnRt {
+    geo: crate::calib3d::Renderer,
+    view: Option<crate::calib3d::View>,
+    src: Value,
+    learner: Option<crate::learn::Learner>,
+    clear: u64,
+    last_gen: u64,
+    was_on: bool,
+    file: String,
+    tried_load: bool,
+    cov_at: std::time::Instant,
+    coverage: f32,
+    msg: String,
+}
+
+/// VP3-2: a surface whose picture IS the virtual world seen from a tracked camera (vpworld.rs) — the camera's id, the
+/// world (a calib3d venue in WORLD space, as sent: compared whole, so an unchanged world keeps its renderer and its
+/// loaded files across documents) and the picture's size (0 × 0: 1280 wide at the camera's lens aspect).
+/// VP3-4: `full` — the content's `look: 'full'`: the picture is the 3D view's full renderer (view3d.rs, offscreen) drawing
+/// `world3d` (the scene3d message's JSON, the virtual world's models + the scene's lights and look) from the camera;
+/// absent or 'simple', the VP3-2 path above, unchanged.
+/// UX6: `stops` — the content's `vpExposure`, Shoot mode's inner / outer exposure (vpgrade.rs); 0 = the picture as drawn.
+#[derive(PartialEq, Clone, Debug)]
+struct VpSpec { cam: String, world: Value, w: u32, h: u32, full: bool, world3d: Value, stops: f32 }
+
+/// VP3-4: one VP_CAMERA surface drawn with the FULL look — its offscreen presenter thread (view3d::present_to) and what
+/// the runtime feeds it each tick. The thread is stopped when this is dropped (never joined: a tick never waits on it).
+struct VpFull {
+    sink: Arc<crate::view3d::Offscreen>,
+    shared: Arc<std::sync::Mutex<crate::view3d::Shared>>,
+    stop: Arc<std::sync::atomic::AtomicBool>,
+    /// The world3d the scene was parsed from (a new document with the same world sends nothing), and its version.
+    src: Value,
+    ver: u64,
+    /// The surface pictures already handed to it, by generation (publish_view's rule), and the last frame taken back.
+    published: HashMap<String, u64>,
+    taken: u64,
+}
+impl VpFull {
+    fn new(gpu: &Arc<Gpu>, sid: &str, cam: &str, w: u32, h: u32) -> Option<VpFull> {
+        let sink = Arc::new(crate::view3d::Offscreen { cam: cam.to_string(), size: (w, h), tick: Default::default(), out: Default::default() });
+        let shared: Arc<std::sync::Mutex<crate::view3d::Shared>> = Default::default();
+        let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let (g, sk, sh, st) = (gpu.clone(), sink.clone(), shared.clone(), stop.clone());
+        std::thread::Builder::new().name(format!("present:vpfull:{sid}")).spawn(move || crate::view3d::present_to(g, crate::view3d::Target::Offscreen(sk), st, sh)).ok()?;
+        Some(VpFull { sink, shared, stop, src: Value::Null, ver: 0, published: HashMap::new(), taken: 0 })
+    }
+    fn fits(&self, cam: &str, w: u32, h: u32) -> bool { self.sink.cam == cam && self.sink.size == (w, h) }
+}
+impl Drop for VpFull { fn drop(&mut self) { self.stop.store(true, std::sync::atomic::Ordering::SeqCst); } }
+
+/// VP3-2/4: the picture's size — the content's, or 1280 wide at the camera's lens aspect.
+fn vp_size(vp: &VpSpec) -> (u32, u32) {
+    if vp.w >= 2 && vp.h >= 2 { return (vp.w, vp.h); }
+    let a = crate::trackin::global().and_then(|t| t.lens(&vp.cam)).map_or(16.0 / 9.0, |l| l.aspect).clamp(0.1, 10.0);
+    (1280, ((1280.0 / a).round() as u32).clamp(2, 4096))
+}
 
 /// Item 2d step 5: a camera surface as the host describes it — the app's track label (which camera), the
 /// colour space of the app's own VideoFrames (what the engine's picture is held to — cam::picture), and
@@ -88,6 +176,14 @@ pub struct Runtime {
     effects: HashMap<String, SurfaceEffect>,
     /// E2: one shader runner per SHADER surface (its program and its feedback history — shader.rs).
     shaders: HashMap<String, crate::shader::Runner>,
+    /// VP3-2: one world renderer per VP_CAMERA surface (vpworld.rs), kept while its camera and world hold.
+    vp_worlds: HashMap<String, crate::vpworld::VpWorld>,
+    /// VP3-4: one offscreen full-look presenter per VP_CAMERA surface asking for `look: 'full'`.
+    vp_full: HashMap<String, VpFull>,
+    /// UX6: each VP_CAMERA surface's newest UNGRADED picture and the stops it was last graded at (vpgrade.rs) — so an
+    /// exposure change regrades a still camera's picture without redrawing the world.
+    vp_raw: HashMap<String, (u32, u32, wgpu::Texture, f32)>,
+    vp_grade: crate::vpgrade::Grade,
     sources_summary: String,
     /// E2: a shader surface on an engine projector, drawn AGAIN at that output's size by its own runner
     /// (`<sid>@proj`, its own feedback history) — as the app's projector window runs its own copy.
@@ -122,6 +218,27 @@ pub struct Runtime {
     /// Item 2b: one NDI receiver (its own thread) per surface, and the last frame number drawn.
     #[cfg(feature = "ndi")]
     ndis: HashMap<String, (crate::ndi::NdiIn, u64)>,
+    /// VP-K K1: one live 10-bit input per VP_SDI surface (plate.rs — DeckLink, a recorded plate or the test pattern),
+    /// the last frame drawn, and the v210 decoder they share (v210.rs).
+    plates: HashMap<String, (crate::plate::PlateIn, u64)>,
+    /// VP-K K7-2: the timecode of each plate's newest decoded frame (a take records it with the frame).
+    plate_tc: HashMap<String, Option<String>>,
+    v210: Option<crate::v210::GpuV210>,
+    /// VP-K K2: one keyer per Key surface (its pyramids are sized to its plate), and what it last keyed (the plate's and
+    /// the background's generations + the settings) — a still plate over a still world is not keyed again.
+    keyers: HashMap<String, (crate::keyer::Keyer, String)>,
+    /// VP-K K7-3: each key's plate surface (an SDI out on "auto" follows the plate's format), and the SDI program outs.
+    key_plates: HashMap<String, String>,
+    #[cfg(windows)] sdi_outs: crate::sdiout::Outs,
+    /// VP-K K3: one learned screen per Key surface that names a camera and screens.
+    learns: HashMap<String, LearnRt>,
+    /// VP-K K4: the latest AI person mask per Key surface (the app's segmenter): its texture, when it arrived, and how
+    /// many arrived (for the rate in the status line).
+    key_masks: HashMap<String, (wgpu::Texture, std::time::Instant, u64)>,
+    /// VP-K K4-2: the in-engine assist per Key (ONNX Runtime + DirectML, assist.rs): the worker, its read-back feeder,
+    /// the last plate generation fed, the mask uploaded (texture, the plate generation it came from) — or why it cannot run.
+    #[cfg(windows)]
+    assists: HashMap<String, EngineAssist>,
     /// Item 2c-4: one MP4 decoder per surface (mf.rs — on the GPU where the decoder takes the device), and
     /// the GPU conversion they share (yuv.rs).
     #[cfg(windows)]
@@ -153,6 +270,11 @@ pub struct Runtime {
     /// The last document, to answer it AGAIN once a pending camera is resolved (`redo`).
     pub last_doc: Option<Value>,
     pub redo: bool,
+    /// VP1: the tracked cameras (trackin.rs) — owned by serve.rs and configured from its stdin thread, so tracking
+    /// reports whether or not this thread draws; the render samples `pose(id)` from here (VP3).
+    pub tracker: Option<Arc<crate::trackin::Tracker>>,
+    /// VP4 §5.4: a tracking-delay measurement in flight (autodelay.rs) — `vpMeasureDelay` starts it, the ticks feed it.
+    autodelay: Option<crate::autodelay::Session>,
     // ── E4a: the engine's 3D view (view3d.rs) ──
     /// What the view's presenter reads, and whether a view is open (set by the windows thread too: closing
     /// the window from its title bar clears it).
@@ -256,14 +378,71 @@ struct LaneRt { path: String, sid: String, leaf: AutoLeaf, keys: Vec<crate::eval
 impl Runtime {
     pub fn new(gpu: Arc<Gpu>) -> Self {
         Runtime { #[cfg(windows)] previews: Default::default(), gpu, out: None, hold: crate::hold::Hold::open(), #[cfg(windows)] shm_maps: HashMap::new(), broadcast: false, out_cfg: (44.0, true, false), doc: None, pictures: HashMap::new(), held: HashMap::new(), gens: HashMap::new(),
-            images: HashMap::new(), effects: HashMap::new(), shaders: HashMap::new(), sources_summary: String::new(), proj_pictures: HashMap::new(), rasters: HashMap::new(), blobs: None, compositor: None, comp_tex: HashMap::new(), rng: Rng::new(0x5eed), cache: TexCache::default(), gen: 0, path_gens: HashMap::new(), frames: 0,
+            images: HashMap::new(), effects: HashMap::new(), shaders: HashMap::new(), vp_worlds: HashMap::new(), vp_full: HashMap::new(), vp_raw: HashMap::new(), vp_grade: Default::default(), sources_summary: String::new(), proj_pictures: HashMap::new(), rasters: HashMap::new(), blobs: None, compositor: None, comp_tex: HashMap::new(), rng: Rng::new(0x5eed), cache: TexCache::default(), gen: 0, path_gens: HashMap::new(), frames: 0,
             outputs: None, projectors: Vec::new(), proj_published: HashMap::new(), proj_opts: HashMap::new(), calib_surfaces: Vec::new(), venue_published: HashMap::new(), calib_ver: 0, opts_ver: 0,
             #[cfg(windows)] spouts: HashMap::new(),
             #[cfg(feature = "ndi")] ndis: HashMap::new(),
+            plates: HashMap::new(), plate_tc: HashMap::new(), v210: None, keyers: HashMap::new(), key_plates: HashMap::new(), #[cfg(windows)] sdi_outs: Default::default(), learns: HashMap::new(), key_masks: HashMap::new(), #[cfg(windows)] assists: HashMap::new(),
             #[cfg(windows)] mp4s: HashMap::new(), #[cfg(windows)] prerolls: HashMap::new(), haps: HashMap::new(), hap_pics: HashMap::new(), launch_at: None, conv: None,
-            #[cfg(windows)] cams: HashMap::new(), resolved: HashMap::new(), pending_cams: HashMap::new(), last_doc: None, redo: false,
+            #[cfg(windows)] cams: HashMap::new(), resolved: HashMap::new(), pending_cams: HashMap::new(), last_doc: None, redo: false, tracker: None,
             view: None, view_scene_ver: 0, view_published: HashMap::new(), view_colors_gen: 0, view_last_summary: String::new(), clock_diffs: 0, transport: Default::default(), draw_at: None, draw_stats: (0, 0, 0), draw_max_step: 0, comp_draw: (0, 0), vids: HashMap::new(), frame_agree: (0, 0), clock_ticks: 0, comp_sub: HashMap::new(), next_drawn: 0, handovers: 0, clip_bad: Default::default(), src_paths: HashMap::new(), judge: Default::default(), clock_rev: 0, lanes: Vec::new(), auto_fx: HashMap::new(), auto_diffs: 0, auto_ticks: 0, show: Default::default(), light_diffs: 0, light_ticks: 0, rig: None, light_fix: HashMap::new(), byte_diffs: 0, byte_ticks: 0, light_solved: HashMap::new(), light_beams: HashMap::new(), cropper: None, slice_keys: HashMap::new(), led_key: 0, led_raw: Vec::new(), led_pending: None, led_plan: None, hap_checked: HashMap::new(), led_raw_rev: u64::MAX, tick_at: None, tick_dt: 1.0 / 60.0, comp_keys: HashMap::new(),
+            autodelay: None,
             #[cfg(windows)] bake: None }
+    }
+
+    /// VP4 §5.4: `{"type":"vpMeasureDelay","camera","surface","seconds"}` — start (or restart) a measurement; with
+    /// `"cancel":true`, drop the one in flight unanswered. Refused at once (one `vpDelay` with `why`) when there is no
+    /// tracker or the request names no camera / surface.
+    pub fn vp_measure_delay(&mut self, m: &Value) {
+        if m["cancel"].as_bool() == Some(true) { self.autodelay = None; return; }
+        let camera = m["camera"].as_str().unwrap_or_default().to_string();
+        let surface = m["surface"].as_str().unwrap_or_default().to_string();
+        use std::io::Write;
+        let refuse = |why: &str| {
+            let line = serde_json::json!({ "type": "vpDelay", "camera": camera, "surface": surface, "ok": false, "delayMs": null, "confidence": 0, "peakCorr": 0, "why": why, "frames": 0, "samples": 0 });
+            let mut o = std::io::stdout().lock();
+            let _ = writeln!(o, "{line}").and_then(|_| o.flush());
+        };
+        let Some(tr) = self.tracker.clone() else { return refuse("no camera tracking in this engine") };
+        if camera.is_empty() { return refuse("no camera chosen"); }
+        if surface.is_empty() { return refuse("no camera-feed surface chosen"); }
+        let s = crate::autodelay::Session::new(camera, surface, tr.now_s(), m["seconds"].as_f64().unwrap_or(8.0));
+        if let Some(ms) = s.test_feed_ms { eprintln!("artlux-engine: vp: TEST FEED — surface '{}' shows a noise texture following the tracker {ms} ms late", s.surface); }
+        self.autodelay = Some(s);
+    }
+
+    /// VP4 §5.4: one tick of a measurement — the tracker's new raw samples, and the feed surface's picture read back at
+    /// 160×90 when it is a NEW frame (its generation moved). Called right after the pictures are drawn; when the window
+    /// closes the session leaves for its own thread (autodelay.rs `finish`).
+    fn autodelay_step(&mut self) {
+        use std::io::Write;
+        let Some(tr) = self.tracker.clone() else { self.autodelay = None; return };
+        let Some(s) = self.autodelay.as_mut() else { return };
+        let now = tr.now_s();
+        let fresh = tr.raw_since(&s.camera, s.cursor);
+        if let Some(l) = fresh.last() { s.cursor = l.0; }
+        s.raw.extend(fresh);
+        if let Some(lag) = s.test_feed_ms {
+            // TEST HOOK (autodelay.rs header): the surface's picture IS the tracker's own motion, `lag` ms late.
+            let (w, h, rgba) = s.test_picture(now - lag * 0.001);
+            self.pictures.insert(s.surface.clone(), Picture::canvas(w, h, rgba));
+            self.gen += 1; self.gens.insert(s.surface.clone(), self.gen << 2 | 2);
+        }
+        let gen = self.gens.get(&s.surface).copied();
+        if let (Some(pic), Some(g)) = (self.pictures.get(&s.surface), gen) {
+            if s.last_gen != Some(g) {
+                s.last_gen = Some(g);
+                let sc = s.scaler.get_or_insert_with(|| crate::bakescale::Scaler::new(&self.gpu, crate::autodelay::W as u32, crate::autodelay::H as u32));
+                match crate::prof::time("autodelay", || sc.frame(&self.gpu, pic, g)) {
+                    Ok(rgba) => s.frames.push((now, crate::autodelay::luma(&rgba))),
+                    Err(e) => eprintln!("artlux-engine: vp: auto-delay read: {e}"),
+                }
+            }
+        }
+        if now >= s.until {
+            let s = self.autodelay.take().unwrap();
+            s.finish(|line| { let mut o = std::io::stdout().lock(); let _ = writeln!(o, "{line}").and_then(|_| o.flush()); });
+        }
     }
 
     /// E4a: the 3D view's shared state and its open flag (serve.rs makes them; the windows thread shares them).
@@ -341,6 +520,194 @@ impl Runtime {
     /// E6f — a SLICE: the rectangle `r` (0..1 of the source's shown picture) of surface `of`'s picture, at the app's size
     /// round(w·r.w) × round(h·r.h), sampled as the app's canvas does (crop.rs). Re-cut only when the source's picture,
     /// the rectangle or the size changed; no source picture = nothing (black, as the app shows).
+    /// A surface's picture as a texture of exactly its VISIBLE size (a decoded frame's coded padding cut off; a CPU
+    /// picture uploaded once per generation) — what the keyer reads.
+    fn visible_texture(&mut self, of: &str) -> Option<(wgpu::Texture, u64)> {
+        let p = self.pictures.get(of)?;
+        let gen = self.gens.get(of).copied().unwrap_or(0);
+        let [vx, vy, vw, vh] = p.crop.unwrap_or([0, 0, p.w, p.h]);
+        let src = match &p.tex {
+            Some(t) => t.clone(),
+            None => {
+                if self.comp_tex.get(of).map(|e| e.0) != Some(gen) {
+                    self.comp_tex.insert(of.to_string(), (gen, crate::projector::content_texture(&self.gpu, p.w, p.h, &p.rgba)));
+                }
+                self.comp_tex[of].1.clone()
+            }
+        };
+        if [vx, vy, vw, vh] == [0, 0, src.width(), src.height()] { return Some((src, gen)); }
+        if self.cropper.is_none() { self.cropper = Some(crate::crop::Cropper::new(&self.gpu)); }
+        Some((self.cropper.as_ref().unwrap().crop(&self.gpu, &src, [vx as f64, vy as f64, vw as f64, vh as f64], vw, vh), gen))
+    }
+
+    /// VP-K K4: `{"type":"keyMask","surface","w","h","data": base64 of w·h bytes}` — a person probability per texel (0–255),
+    /// from the app's segmenter, the plate's picture as it saw it. Kept as an R8 texture until the next one.
+    pub fn key_mask(&mut self, v: &Value) {
+        use base64::Engine as _;
+        let (Some(sid), Some(w), Some(h), Some(data)) = (v["surface"].as_str(), v["w"].as_u64(), v["h"].as_u64(), v["data"].as_str()) else { return };
+        let (w, h) = (w as u32, h as u32);
+        let Ok(px) = base64::engine::general_purpose::STANDARD.decode(data) else { return };
+        if w == 0 || h == 0 || w > 1024 || h > 1024 || px.len() != (w * h) as usize { return; }
+        let n = self.key_masks.get(sid).map_or(0, |m| m.2) + 1;
+        let t = self.gpu.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("key mask"), size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 }, mip_level_count: 1, sample_count: 1,
+            dimension: wgpu::TextureDimension::D2, format: wgpu::TextureFormat::R8Unorm, usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST, view_formats: &[],
+        });
+        self.gpu.queue.write_texture(t.as_image_copy(), &px, wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(w), rows_per_image: None }, wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 });
+        self.key_masks.insert(sid.to_string(), (t, std::time::Instant::now(), n));
+    }
+
+    /// VP-K K4: the Key's person mask this tick — (texture + a change key, the margin in mask texels) — and its status line.
+    /// The engine's own worker first (its lag is a frame or two: a 4.5-texel margin at 768 across, ~11 px of a 1920 picture); without ONNX Runtime or
+    /// the model here, the app's masks (`keyMask`, its lag is several frames: 6 texels at 256 across).
+    fn assist_mask(&mut self, sid: &str, plate: &wgpu::Texture, pg: u64) -> (Option<(wgpu::Texture, u64)>, f32) {
+        let fresh = |at: std::time::Instant| at.elapsed() < std::time::Duration::from_millis(400);
+        #[cfg(windows)]
+        {
+            if !self.assists.contains_key(sid) {
+                let st = match crate::assist::Assist::start(sid, self.gpu.clone()) {
+                    Ok(worker) => EngineAssist::Running { worker, feeder: crate::assist::Feeder::new(&self.gpu), fed: 0, mask: None },
+                    Err(e) => { eprintln!("artlux-engine: key {sid}: in-engine AI assist off — {e}"); EngineAssist::Failed(e) }
+                };
+                self.assists.insert(sid.to_string(), st);
+            }
+            let gpu = self.gpu.clone();
+            if self.cropper.is_none() { self.cropper = Some(crate::crop::Cropper::new(&gpu)); }
+            let cropper = self.cropper.as_ref().unwrap();
+            if let Some(EngineAssist::Running { worker, feeder, fed, mask }) = self.assists.get_mut(sid) {
+                if let Some(e) = worker.error() {
+                    crate::learn::set_assist(sid, Some(serde_json::json!({ "source": "engine", "err": e })));
+                } else {
+                    // A NEW plate frame: shrunk to the net's size, its read-back started and handed STRAIGHT to the worker
+                    // (which waits for the map — the render thread does not); a busy worker's frame is reclaimed later.
+                    if *fed != pg {
+                        *fed = pg;
+                        let small = cropper.crop(&gpu, plate, [0.0, 0.0, plate.width() as f64, plate.height() as f64], crate::assist::NET_W, crate::assist::NET_H);
+                        if let Some(j) = feeder.start(&gpu, &small, pg) { if let Err(j) = worker.offer(j) { feeder.give_back(j); } }
+                    }
+                    if let Some(m) = worker.latest() {
+                        if mask.as_ref().is_none_or(|x| x.1 != m.gen) {
+                            let t = gpu.device.create_texture(&wgpu::TextureDescriptor {
+                                label: Some("assist mask"), size: wgpu::Extent3d { width: crate::assist::NET_W, height: crate::assist::NET_H, depth_or_array_layers: 1 }, mip_level_count: 1, sample_count: 1,
+                                dimension: wgpu::TextureDimension::D2, format: wgpu::TextureFormat::R8Unorm, usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST, view_formats: &[],
+                            });
+                            gpu.queue.write_texture(t.as_image_copy(), &m.data, wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(crate::assist::NET_W), rows_per_image: None }, wgpu::Extent3d { width: crate::assist::NET_W, height: crate::assist::NET_H, depth_or_array_layers: 1 });
+                            *mask = Some((t, m.gen, m.at));
+                        }
+                        crate::learn::set_assist(sid, Some(serde_json::json!({ "source": "engine", "ageMs": (m.at.elapsed().as_secs_f64() * 1e3).round(), "masks": worker.runs(),
+                            "inferMs": (m.infer_ms * 10.0).round() / 10.0, "lagMs": (m.src_at.elapsed().as_secs_f64() * 1e3).round() })));
+                    } else {
+                        crate::learn::set_assist(sid, Some(serde_json::json!({ "source": "engine", "state": if worker.ready() { "running" } else { "loading" }, "masks": 0 })));
+                    }
+                    return (mask.as_ref().filter(|m| fresh(m.2)).map(|m| (m.0.clone(), m.1)), 4.5);
+                }
+            }
+        }
+        // The app's masks (vpAssist.ts → keyMask): the fallback.
+        let why = {
+            #[cfg(windows)]
+            { match self.assists.get(sid) { Some(EngineAssist::Failed(e)) => Some(e.clone()), Some(EngineAssist::Running { worker, .. }) => worker.error(), None => None } }
+            #[cfg(not(windows))]
+            { Some("the in-engine AI is Windows only".to_string()) }
+        };
+        let m = self.key_masks.get(sid);
+        crate::learn::set_assist(sid, Some(serde_json::json!({ "source": "app", "ageMs": m.map(|m| (m.1.elapsed().as_secs_f64() * 1e3).round()), "masks": m.map_or(0, |m| m.2), "engineWhy": why })));
+        (m.filter(|m| fresh(m.1)).map(|m| (m.0.clone(), m.2)), 6.0)
+    }
+
+    /// VP-K K3: learn the Key's screen from this plate frame (when learning) and render what is learned from the
+    /// camera's pose — (screen, variance, a change key: the pose and the frames learned). None: no camera / screens /
+    /// tracker, the meshes still loading, or nothing learned yet. Status line every second (learn.rs status).
+    /// …and K5: the screens' FOOTPRINT from the same pose (the variance target's α: 1 where a screen model covers the
+    /// pixel), returned whenever the camera and the screens are there — learned or not (`frames == 0` → no learned
+    /// screen, still a footprint).
+    fn learned_screen(&mut self, sid: &str, ls: &LearnSpec, plate: &wgpu::Texture, pg: u64) -> Option<(Option<(wgpu::Texture, wgpu::Texture)>, wgpu::Texture, String)> {
+        if ls.camera.is_empty() || !ls.screens.is_object() { if self.learns.remove(sid).is_some() { crate::learn::forget(sid); } return None; }
+        let gpu = self.gpu.clone();
+        let st = self.learns.entry(sid.to_string()).or_insert_with(|| LearnRt {
+            geo: crate::calib3d::Renderer::new(&gpu, &format!("learn:{sid}")), view: None, src: Value::Null, learner: None, clear: ls.clear, last_gen: 0,
+            was_on: false, file: String::new(), tried_load: false, cov_at: std::time::Instant::now(), coverage: 0.0, msg: String::new(),
+        });
+        if st.src != ls.screens {
+            st.view = crate::calib3d::View::parse(&ls.screens);
+            st.src = ls.screens.clone();
+            st.learner = None; st.tried_load = false;   // other screens: other texels
+            if st.view.is_none() { st.msg = "the screens could not be read".into(); }
+        }
+        if st.file != ls.file { st.file = ls.file.clone(); st.tried_load = false; }
+        let view = st.view.as_ref()?;
+        let Some(bufs) = st.geo.mesh_buffers(&gpu, view) else { crate::learn::set_status(sid, serde_json::json!({ "surface": sid, "uid": ls.uid, "state": "loading" })); return None };
+        if bufs.is_empty() { crate::learn::set_status(sid, serde_json::json!({ "surface": sid, "uid": ls.uid, "state": "error", "err": "no screen mesh" })); return None; }
+        let meshes: Vec<crate::learn::Mesh> = bufs.into_iter().enumerate().map(|(i, (vb, ib, n, world))| crate::learn::Mesh { vb, ib, n, world, layer: i as u32 }).collect();
+        let layers = meshes.len() as u32;
+        if st.learner.as_ref().is_none_or(|l| l.layers != layers) { st.learner = Some(crate::learn::Learner::new(&gpu, 512, layers)); st.tried_load = false; }
+        let learner = st.learner.as_mut().unwrap();
+        // A saved learned screen is read once (the project's assets/vp-screens), unless it was learned for other screens.
+        if !st.tried_load {
+            st.tried_load = true;
+            if !st.file.is_empty() && std::path::Path::new(&st.file).exists() {
+                match learner.load(&gpu, &st.file) { Ok(()) => eprintln!("artlux-engine: key {sid}: learned screen read from {}", st.file), Err(e) => { st.msg = e.clone(); eprintln!("artlux-engine: key {sid}: {e}"); } }
+            }
+        }
+        if ls.clear != st.clear { learner.clear(&gpu); st.clear = ls.clear; st.msg.clear(); }
+        let (v, p) = crate::trackin::global().and_then(|t| t.view_and_proj_plate(&ls.camera))?;
+        let vp = crate::trackin::mul4_pub(&p, &v);
+        let cam = crate::learn::Cam { vp: vp.map(|x| x as f32), view: v.map(|x| x as f32) };
+        if ls.on && pg != st.last_gen { learner.learn(&gpu, &meshes, &cam, plate); st.last_gen = pg; }
+        // Learning switched off: what was learned is kept in the project's file.
+        if st.was_on && !ls.on && !st.file.is_empty() {
+            match learner.save(&gpu, &st.file) { Ok(()) => eprintln!("artlux-engine: key {sid}: learned screen saved to {}", st.file), Err(e) => { st.msg = e.clone(); eprintln!("artlux-engine: key {sid}: {e}"); } }
+        }
+        st.was_on = ls.on;
+        let (scr, var) = learner.render(&gpu, &meshes, &cam, plate.width(), plate.height());
+        let key = format!("{:?}|{}", cam.vp.map(|x| x.to_bits()), learner.frames);
+        if learner.frames == 0 {
+            crate::learn::set_status(sid, serde_json::json!({ "surface": sid, "uid": ls.uid, "state": "empty", "learning": ls.on, "frames": 0, "msg": st.msg }));
+            return Some((None, var, key));
+        }
+        if st.cov_at.elapsed() >= std::time::Duration::from_secs(1) {
+            st.cov_at = std::time::Instant::now();
+            st.coverage = learner.coverage(&gpu, &scr, &var);
+        }
+        crate::learn::set_status(sid, serde_json::json!({ "surface": sid, "uid": ls.uid, "state": "ok", "learning": ls.on, "frames": learner.frames, "coverage": st.coverage, "msg": st.msg }));
+        Some((Some((scr, var.clone())), var, key))
+    }
+
+    /// VP-K K2: key `spec.plate`'s picture over `spec.background`'s (keyer.rs). Nothing to key yet (no plate picture):
+    /// nothing drawn. The same plate frame over the same world with the same settings is not keyed again.
+    fn keyed(&mut self, sid: &str, spec: &KeySpec) {
+        let Some((plate, pg)) = self.visible_texture(&spec.plate) else { self.pictures.remove(sid); return };
+        let bg = if spec.background.is_empty() { None } else { self.visible_texture(&spec.background) };
+        let (w, h) = (plate.width(), plate.height());
+        // K3: the learned screen, seen from the camera's pose for this frame (and learned from this frame, when learning).
+        let learned = self.learned_screen(sid, &spec.learn, &plate, pg);
+        // K4: the AI's person mask, while FRESH (a mask older than 0.4 s describes an actor who has moved — the key goes
+        // on without it rather than fill the wrong place). Its plate generation / arrival count is in the change key.
+        // K4-2: the ENGINE's own (ONNX Runtime + DirectML, every plate frame, no IPC) when it runs here; else the app's.
+        let (mask, margin) = if spec.settings.assist { self.assist_mask(sid, &plate, pg) } else { crate::learn::set_assist(sid, None); (None, 6.0) };
+        let sig = format!("{pg}|{:?}|{:?}|{}|{:?}", bg.as_ref().map(|b| b.1), spec, learned.as_ref().map_or(String::new(), |l| l.2.clone()), mask.as_ref().map(|m| m.1));
+        if self.keyers.get(sid).is_some_and(|(_, s)| *s == sig) && self.pictures.contains_key(sid) { return; }
+        let (k, s) = self.keyers.entry(sid.to_string()).or_insert_with(|| (crate::keyer::Keyer::new(&self.gpu), String::new()));
+        let lrn = learned.as_ref().and_then(|l| l.0.as_ref()).map(|l| crate::keyer::Learned { screen: &l.0, var: &l.1 });
+        // K5: the screens' footprint for the garbage matte (whether or not anything was learned).
+        k.footprint = learned.as_ref().map(|l| l.1.clone());
+        // The margin: 6 mask texels — at the segmenter's 256 px across a 1920 picture, ~45 px of actor movement between
+        // the frame the net saw and this one (its lag at ~20 Hz). Inside that band of the outline the colour key decides.
+        let ast = mask.as_ref().map(|m| crate::keyer::Assist { mask: &m.0, margin });
+        let tex = crate::prof::time("key", || k.key_full(&self.gpu, &plate, bg.as_ref().map(|b| &b.0), lrn, ast, &spec.settings));
+        // K7-2: a take of this key records its plate + matte (vprec.rs: a pack pass and two read-backs, never waited on).
+        #[cfg(windows)]
+        if crate::vprec::wants(sid) {
+            if let Some(m) = k.matte() {
+                let tc = self.plate_tc.get(&spec.plate).cloned().flatten();
+                crate::vprec::frame(&self.gpu, &plate, m, tc.as_deref(), crate::plate::fps_of(&spec.plate).unwrap_or(0.0));
+            }
+        }
+        *s = sig;
+        self.pictures.insert(sid.to_string(), Picture::gpu_frame(w, h, tex, [0, 0, w, h]));
+        self.gen += 1; self.gens.insert(sid.to_string(), self.gen << 2 | 2);
+    }
+
     fn slice(&mut self, sid: &str, of: &str, r: [f64; 4]) {
         let Some(p) = self.pictures.get(of) else { self.pictures.remove(sid); return };
         let gen = self.gens.get(of).copied().unwrap_or(0);
@@ -588,7 +955,12 @@ impl Runtime {
     #[cfg(windows)]
     fn publish_previews(&mut self, doc: &Doc) {
         let mut films: Vec<(String, &'static str, u64, &Picture)> = Vec::new();
-        for (sid, src) in &doc.sources {
+        // VP-UX §5.1: the surfaces a Camera View watches (a Virtual camera's picture), whoever owns the wire.
+        for sid in self.previews.watched() {
+            if let (Some(pic), Some(&g)) = (self.pictures.get(sid), self.gens.get(sid)) { films.push((sid.clone(), crate::preview::SURFACE, g, pic)); }
+        }
+        let films_on = self.previews.films_on();
+        for (sid, src) in doc.sources.iter().filter(|_| films_on) {
             let (p, kind) = match src { Source::Hap(p) => (p, "hap"), Source::Mp4(p, _) => (p, "mp4"), _ => continue };
             if films.iter().any(|f| &f.0 == p) { continue; }
             if let (Some(pic), Some(g)) = (self.pictures.get(sid), self.gens.get(sid)) { films.push((p.clone(), kind, g >> 2, pic)); }
@@ -688,7 +1060,36 @@ impl Runtime {
             let id = s["id"].as_str().unwrap_or_default().to_string();
             if let Some(o) = s["content"]["opacity"].as_f64() { opacity.insert(id.clone(), o as f32); }
             let src = &d["sources"][&id];
-            let source = match src["kind"].as_str().unwrap_or("none") {
+            // VP3-2: the CONTENT says it (`VP_CAMERA`), whatever kind the host's source table gives — the world is drawn
+            // here or nowhere (the browser path has no tracker), so the engine never defers it to an `unsupported`.
+            let c = &s["content"];
+            let vp = (c["type"] == "VP_CAMERA" || src["kind"] == "vpCamera").then(|| VpSpec {
+                cam: c["vpCameraId"].as_str().or(src["vpCameraId"].as_str()).unwrap_or_default().to_string(),
+                world: if c["world"].is_object() { c["world"].clone() } else { src["world"].clone() },
+                w: src["w"].as_u64().or(c["w"].as_u64()).unwrap_or(0).min(4096) as u32,
+                h: src["h"].as_u64().or(c["h"].as_u64()).unwrap_or(0).min(4096) as u32,
+                full: c["look"].as_str().or(src["look"].as_str()) == Some("full"),
+                world3d: if c["world3d"].is_object() { c["world3d"].clone() } else { src["world3d"].clone() },
+                stops: c["vpExposure"].as_f64().filter(|x| x.is_finite()).unwrap_or(0.0).clamp(-8.0, 8.0) as f32,
+            });
+            // VP-K K1: the camera's picture (a DeckLink, a recorded plate, the test pattern) — the CONTENT says it, as for
+            // VP_CAMERA: only the engine can read a DeckLink, so this surface is never the app's to draw.
+            let plate = (c["type"] == "VP_SDI").then(|| crate::plate::Spec::from_json(&c["sdi"]));
+            // VP-K K2: a Key — another surface keyed over a third, drawn here from their pictures.
+            let key = (c["type"] == "VP_KEY").then(|| KeySpec {
+                plate: c["key"]["plate"].as_str().unwrap_or_default().to_string(),
+                background: c["key"]["background"].as_str().unwrap_or_default().to_string(),
+                settings: crate::keyer::Settings::from_json(&c["key"]),
+                learn: LearnSpec {
+                    camera: c["key"]["camera"].as_str().unwrap_or_default().to_string(),
+                    screens: if c["key"]["screens"].is_object() { c["key"]["screens"].clone() } else { Value::Null },
+                    on: c["key"]["learn"].as_bool().unwrap_or(false),
+                    clear: c["key"]["clear"].as_u64().unwrap_or(0),
+                    file: c["key"]["learnFile"].as_str().unwrap_or_default().to_string(),
+                    uid: c["key"]["uid"].as_str().unwrap_or_default().to_string(),
+                },
+            });
+            let source = if let Some(k) = key { Source::Key(k) } else if let Some(p) = plate { Source::Plate(p) } else if let Some(vp) = vp { Source::VpCamera(vp) } else { match src["kind"].as_str().unwrap_or("none") {
                 "image" => Source::Image(src["path"].as_str().unwrap_or_default().to_string()),
                 "effect" => Source::Effect(Params::from_json(&s["content"])),
                 "hap" => Source::Hap(src["path"].as_str().unwrap_or_default().to_string()),
@@ -711,7 +1112,7 @@ impl Runtime {
                 "slice" => Source::Slice(src["of"].as_str().unwrap_or_default().to_string(), [src["rect"]["x"].as_f64().unwrap_or(0.0), src["rect"]["y"].as_f64().unwrap_or(0.0), src["rect"]["w"].as_f64().unwrap_or(1.0), src["rect"]["h"].as_f64().unwrap_or(1.0)]),
                 "none" => Source::None,
                 _ => Source::None,
-            };
+            } };
             sources.insert(id, source);
         }
         // E3a: a composite's tracks — hidden sources `layer:<id>`, sampled by no fixture, drawn only to be
@@ -775,6 +1176,13 @@ impl Runtime {
         self.spouts.retain(|k, _| matches!(doc.sources.get(k), Some(Source::Spout(_))));
         #[cfg(feature = "ndi")]
         self.ndis.retain(|k, _| matches!(doc.sources.get(k), Some(Source::Ndi(_))));
+        // VP-K K1: an input whose surface is gone, or now asks for another input, is closed (its thread stops).
+        self.plates.retain(|k, (p, _)| matches!(doc.sources.get(k), Some(Source::Plate(s)) if *s == p.spec));
+        self.keyers.retain(|k, _| { let keep = matches!(doc.sources.get(k), Some(Source::Key(_))); if !keep { crate::learn::set_assist(k, None); } keep });
+        self.key_masks.retain(|k, _| matches!(doc.sources.get(k), Some(Source::Key(s)) if s.settings.assist));
+        #[cfg(windows)]
+        self.assists.retain(|k, _| matches!(doc.sources.get(k), Some(Source::Key(s)) if s.settings.assist));
+        self.learns.retain(|k, _| { let keep = matches!(doc.sources.get(k), Some(Source::Key(s)) if !s.learn.camera.is_empty()); if !keep { crate::learn::forget(k); } keep });
         // E3k: THE DECODER THAT DECODED A NEXT CLIP AHEAD IS HANDED TO ITS TRACK. When the app crosses the cut its
         // document names that clip's file under the track (`layer:<id>`), and the `clip:<id>` key is gone; without
         // this the retain below would close the warm decoder and the track would open a cold one at the cut.
@@ -820,6 +1228,11 @@ impl Runtime {
         self.pending_cams.retain(|k, l| matches!(doc.sources.get(k), Some(Source::Camera(c)) if &c.label == l));
         // Keep the effects' state (Fire's heat) across documents for surfaces that are still effects.
         self.effects.retain(|k, _| matches!(doc.sources.get(k), Some(Source::Effect(_))));
+        // UX6: kept while its CAMERA holds — a new world is re-based in place at the tick (vpworld.rs `rebase`), so its
+        // loaded files survive a world switch.
+        self.vp_worlds.retain(|k, r| matches!(doc.sources.get(k), Some(Source::VpCamera(v)) if !v.full && r.camera() == v.cam));
+        self.vp_full.retain(|k, r| matches!(doc.sources.get(k), Some(Source::VpCamera(v)) if v.full && { let (w, h) = vp_size(v); r.fits(&v.cam, w, h) }));
+        self.vp_raw.retain(|k, _| matches!(doc.sources.get(k), Some(Source::VpCamera(_))));
         self.shaders.retain(|k, r| matches!(doc.sources.get(k.trim_end_matches("@proj")), Some(Source::Shader(s)) if r.fits(s)));
         self.proj_pictures.retain(|k, _| matches!(doc.sources.get(k), Some(Source::Shader(_) | Source::Raster)));
         self.rasters.retain(|k, _| matches!(doc.sources.get(k.trim_end_matches("@proj")), Some(Source::Raster)) || !doc.sources.contains_key(k.trim_end_matches("@proj")));
@@ -886,6 +1299,24 @@ impl Runtime {
         }
         for sid in &sampled {
             let src = &d["sources"][sid];
+            // VP3-2: a world the engine cannot read, or no tracker in this process, is the only refusal — a camera
+            // with no pose yet is drawn from its rest pose (vpworld.rs), never a reason to give the wire back.
+            // VP-K K1: a camera input is always the engine's (only it can read a DeckLink). An input that cannot run — no
+            // card, no signal, no file — draws black and says why in its status line; it never hands the show back.
+            if let Some(Source::Plate(_) | Source::Key(_)) = doc.sources.get(sid) { continue; }
+            if let Some(Source::VpCamera(vp)) = doc.sources.get(sid) {
+                if crate::trackin::global().is_none() { return Err(format!("surface '{}': virtual camera: no camera tracking in this engine", name_of(d, sid))); }
+                if vp.cam.is_empty() { return Err(format!("surface '{}': virtual camera: no camera chosen", name_of(d, sid))); }
+                // VP3-4: the full look draws `world3d` (view3d Scene::parse reads any object; files that fail to load
+                // just draw less, as in the 3D window).
+                if vp.full {
+                    if !vp.world3d.is_object() { return Err(format!("surface '{}': virtual camera: the full look was asked for with no world3d", name_of(d, sid))); }
+                    continue;
+                }
+                if !vp.world.is_object() { return Err(format!("surface '{}': virtual camera: no world sent", name_of(d, sid))); }
+                if crate::vpworld::VpWorld::parse(&vp.world).is_none() { return Err(format!("surface '{}': virtual camera: its world is not one the engine can draw", name_of(d, sid))); }
+                continue;
+            }
             match src["kind"].as_str() {
                 Some("image") | Some("effect") | Some("hap") | Some("spout") | Some("none") | Some("raster") | Some("blobs") | Some("slice") => {}
                 // E3a: every track of the composite must be a kind the engine draws; stills are loaded here.
@@ -1001,6 +1432,8 @@ impl Runtime {
         self.transport.tick(v);   // E3: the engine's own clock, before anything needs a document
         self.transport.publish(); // E3p: …and the audio thread holds the sound to it
         self.draw_at = self.draw_clock(v);
+        // VP4 §5.4: a measurement whose surface stopped being drawn (no document, a stale revision) still ends, answered.
+        if let (Some(s), Some(tr)) = (&self.autodelay, &self.tracker) { if tr.now_s() > s.until + 1.0 { self.autodelay_step(); } }
         let Some(mut doc) = self.doc.take() else { return Ok(()) };
         let eval_at = std::time::Instant::now();
         self.evaluate_lanes(&mut doc, v);
@@ -1176,7 +1609,8 @@ impl Runtime {
         let Some(rig) = self.rig.as_mut() else { return };
         let empty = serde_json::Map::new();
         let app = v["lights"].as_object().unwrap_or(&empty);
-        let view_open = self.view.as_ref().is_some_and(|(_, o)| o.load(std::sync::atomic::Ordering::Relaxed));
+        // VP3-4: a full-look VP world lights with the heads too — resolved as for an open 3D view.
+        let view_open = self.view.as_ref().is_some_and(|(_, o)| o.load(std::sync::atomic::Ordering::Relaxed)) || !self.vp_full.is_empty();
         // (The wire's rule is unchanged: nothing is solved when the app sent no light bytes. O4-6 below still gives the
         // 3D view every head.)
         if app.is_empty() && !view_open { return; }
@@ -1353,13 +1787,19 @@ impl Runtime {
         // The pictures are needed by the wire AND by the projectors, each owned on its own (E1f-3).
         // E4a: an open 3D view needs the pictures and the LED colours too, owned wire or not.
         let viewing = self.view_open();
-        if (!doc.owns && self.projectors.is_empty() && !viewing) || v["rev"].as_u64() != Some(doc.rev) {
-            // Nothing drawn: no film to preview — the editor decodes its own (preview.rs drops the rings).
-            #[cfg(windows)] if self.previews.on() { self.previews.publish(&self.gpu, &[]); }
+        // VP4 §5.4: a delay measurement needs its feed surface drawn, owned wire or not.
+        // VP-UX §5.1: a Camera View in the editor needs its Virtual camera surface drawn, owned wire or not.
+        #[cfg(windows)] let watching = self.previews.watching();
+        #[cfg(not(windows))] let watching = false;
+        if (!doc.owns && self.projectors.is_empty() && !viewing && self.autodelay.is_none() && !watching) || v["rev"].as_u64() != Some(doc.rev) {
+            // Nothing drawn: no film to preview — the editor decodes its own (preview.rs drops the rings). A watched
+            // surface keeps its ring over a document change (rev mismatch): it is redrawn next tick.
+            #[cfg(windows)] if self.previews.on() && !watching { self.previews.publish(&self.gpu, &[]); }
             return Ok(());
         }
         let brightness = v["brightness"].as_f64().unwrap_or(1.0) as f32;
         crate::prof::time("sources", || self.draw_sources(doc, v))?;
+        if self.autodelay.is_some() { self.autodelay_step(); }
         #[cfg(windows)] if self.previews.on() { crate::prof::time("preview", || self.publish_previews(doc)); }
         crate::prof::time("publish", || self.publish_projectors(doc, v));
         if !doc.owns && !viewing { return Ok(()); }
@@ -1464,6 +1904,30 @@ impl Runtime {
                     }
                     #[cfg(not(windows))]
                     { let _ = name; self.pictures.remove(sid); }
+                }
+                Source::Plate(spec) => {
+                    // VP-K K1: a live input — the NEWEST frame its thread has, decoded on the GPU when it is a new one
+                    // (v210.rs, edge-aware chroma). No frame yet (a DeckLink with no signal, a file still opening): black.
+                    if !self.plates.contains_key(sid) {
+                        self.plates.insert(sid.clone(), (crate::plate::PlateIn::open(sid, spec), 0));
+                        // Its status rides on the tracker's 30 Hz report — started here too, for a project with no camera.
+                        if let Some(t) = crate::trackin::global() { t.ensure_reporting(); }
+                    }
+                    let (rx, last) = self.plates.get_mut(sid).unwrap();
+                    if let Some(f) = rx.latest() {
+                        if f.seq != *last || !self.pictures.contains_key(sid) {
+                            *last = f.seq;
+                            let dec = self.v210.get_or_insert_with(|| crate::v210::GpuV210::new(&self.gpu));
+                            match dec.decode(&self.gpu, &f.data, f.w, f.h) {
+                                Ok(tex) => {
+                                    self.plate_tc.insert(sid.clone(), f.tc.clone());
+                                    self.pictures.insert(sid.clone(), Picture::gpu_frame(f.w, f.h, tex, [0, 0, f.w, f.h]));
+                                    self.gen += 1; self.gens.insert(sid.clone(), self.gen << 2 | 2);
+                                }
+                                Err(e) => eprintln!("artlux-engine: surface {sid}: {e}"),
+                            }
+                        }
+                    }
                 }
                 Source::Ndi(name) => {
                     #[cfg(feature = "ndi")]
@@ -1642,14 +2106,99 @@ impl Runtime {
                     self.pictures.insert(sid.clone(), Picture::gpu_frame(*w, *h, tex, [0, 0, *w, *h]));
                     self.gen += 1; self.gens.insert(sid.clone(), self.gen << 2 | 2);
                 }
+                // VP3-2: the world from the tracked camera, every tick (the camera moves at the tracker's rate, not the
+                // document's) — redrawn only when the pose, the size or a picture it shows changed (vpworld.rs key).
+                Source::VpCamera(vp) if vp.full => {
+                    // VP3-4: the FULL look — an offscreen view3d presenter on its own thread, fed here, asked for one frame
+                    // per tick; its newest FINISHED frame becomes the picture (a frame not ready by this tick: the last
+                    // picture stays — a tick never waits on the GPU or the presenter).
+                    let (w, h) = vp_size(vp);
+                    if !self.vp_full.contains_key(sid) {
+                        match VpFull::new(&self.gpu, sid, &vp.cam, w, h) {
+                            Some(r) => { self.vp_full.insert(sid.clone(), r); }
+                            None => { eprintln!("artlux-engine: VP world (full look): no presenter thread for surface {sid}"); self.pictures.remove(sid); continue; }
+                        }
+                    }
+                    let r = self.vp_full.get_mut(sid).unwrap();
+                    {
+                        let mut sh = r.shared.lock().unwrap();
+                        if r.src != vp.world3d {
+                            r.src = vp.world3d.clone();
+                            r.ver += 1;
+                            sh.scene = Some((r.ver, Arc::new(crate::view3d::Scene::parse(&vp.world3d).for_camera())));
+                        }
+                        // The pictures its screens wear (never its own: last tick's picture of another surface at worst).
+                        for (k, p) in &self.pictures {
+                            if k == sid { continue; }
+                            let Some(&g) = self.gens.get(k) else { continue };
+                            if r.published.get(k) != Some(&g) {
+                                sh.pictures.insert(k.clone(), (g, Arc::new(Picture { w: p.w, h: p.h, rgba: p.rgba.clone(), mips: p.mips, crop: p.crop, tex: p.tex.clone() })));
+                                r.published.insert(k.clone(), g);
+                            }
+                        }
+                        sh.pictures.retain(|k, _| self.pictures.contains_key(k) && k != sid);
+                        r.published.retain(|k, _| self.pictures.contains_key(k) && k != sid);
+                        // The lights in the world: this tick's resolved heads (check_bytes resolves them while one is open).
+                        if *sh.beams != self.light_beams { sh.beams = Arc::new(self.light_beams.clone()); sh.beams_gen += 1; }
+                    }
+                    r.sink.tick.fetch_add(1, std::sync::atomic::Ordering::Release);
+                    let done = r.sink.out.lock().unwrap().clone();
+                    let fresh = done.filter(|(g, _)| *g != r.taken).map(|(g, tex)| { r.taken = g; tex });
+                    self.vp_out(sid, w, h, fresh, vp.stops);
+                }
+                Source::VpCamera(vp) => {
+                    let kept = match self.vp_worlds.get_mut(sid) {
+                        Some(r) if r.fits(&vp.cam, &vp.world) => true,
+                        Some(r) if r.camera() == vp.cam => r.rebase(&vp.world),   // UX6: a world switch keeps the renderer
+                        _ => false,
+                    };
+                    if !kept {
+                        match crate::vpworld::VpWorld::new(&self.gpu, sid, &vp.cam, &vp.world) {
+                            Some(r) => { self.vp_worlds.insert(sid.clone(), r); }
+                            None => { self.pictures.remove(sid); continue; }   // the verdict refused it already (LEDs)
+                        }
+                    }
+                    let (w, h) = vp_size(vp);
+                    let r = self.vp_worlds.get_mut(sid).unwrap();
+                    // The pictures the world's meshes wear (never its own — last tick's picture of another surface at worst).
+                    let mut pics: HashMap<String, (u64, Arc<Picture>)> = HashMap::new();
+                    for k in r.surfaces() {
+                        if &k == sid { continue; }
+                        if let (Some(&g), Some(p)) = (self.gens.get(&k), self.pictures.get(&k)) {
+                            pics.insert(k, (g, Arc::new(Picture { w: p.w, h: p.h, rgba: p.rgba.clone(), mips: p.mips, crop: p.crop, tex: p.tex.clone() })));
+                        }
+                    }
+                    let has = self.pictures.get(sid).is_some_and(|p| p.w == w && p.h == h);
+                    let fresh = crate::prof::time("vpworld", || r.render(&self.gpu, &pics, w, h, has));
+                    self.vp_out(sid, w, h, fresh, vp.stops);
+                }
                 Source::Comp(_) => {}   // composited below, once its tracks are drawn
                 Source::Slice(..) => {}  // E6f: cut below, once every other picture is drawn
+                Source::Key(_) => {}     // VP-K K2: keyed below, from the pictures drawn above
                 Source::None => { self.pictures.remove(sid); }
             }
         }
         // E3a: the timeline composites, from the tracks' pictures drawn above (comp.rs).
         let comps: Vec<(String, CompSpec)> = doc.sources.iter().filter_map(|(k, s)| if let Source::Comp(c) = s { Some((k.clone(), c.clone())) } else { None }).collect();
         for (sid, spec) in comps { self.composite(&sid, &spec, v); }
+        // VP-K K2: the keys, from the pictures drawn above (the feed, the world) — before the slices, so a slice of a key works.
+        let keys: Vec<(String, KeySpec)> = doc.sources.iter().filter_map(|(k, s)| if let Source::Key(c) = s { Some((k.clone(), c.clone())) } else { None }).collect();
+        for (sid, spec) in keys { self.key_plates.insert(sid.clone(), spec.plate.clone()); self.keyed(&sid, &spec); }
+        // VP-K K7-3: the SDI program outs — each OPEN card gets this tick's new picture of its surface (sdiout.rs: a pack
+        // pass and a read-back, never waited for). Key & fill plays a key's premultiplied foreground + its matte.
+        #[cfg(windows)]
+        if crate::sdiout::on() {
+            let mut outs = std::mem::take(&mut self.sdi_outs);
+            let gpu = self.gpu.clone();
+            outs.tick(&gpu, &mut |s: &crate::sdiout::Spec| {
+                let plate = self.key_plates.get(&s.surface).cloned();
+                let (pw, ph, fps) = match plate.as_deref().and_then(|p| self.pictures.get(p).map(|pic| (pic.w, pic.h, crate::plate::fps_of(p).unwrap_or(0.0)))) { Some(x) => x, None => (1920, 1080, 0.0) };
+                let gen = self.gens.get(&s.surface).copied().unwrap_or(0);
+                let tex = if s.key_fill { self.keyers.get(&s.surface).and_then(|(k, _)| k.matte().cloned())? } else { self.visible_texture(&s.surface)?.0 };
+                Some(crate::sdiout::Source { tex, gen, w: pw, h: ph, fps })
+            });
+            self.sdi_outs = outs;
+        }
         // E6f: the slices, from the pictures drawn above (a slice of a composite included; slices do not nest).
         let slices: Vec<(String, String, [f64; 4])> = doc.sources.iter().filter_map(|(k, s)| if let Source::Slice(of, r) = s { Some((k.clone(), of.clone(), *r)) } else { None }).collect();
         for (sid, of, r) in slices { self.slice(&sid, &of, r); }
@@ -1664,6 +2213,22 @@ impl Runtime {
             }
         }
         Ok(())
+    }
+
+    /// UX6: publish a VP_CAMERA surface's picture through its exposure (vpgrade.rs). `fresh` = a newly drawn picture, or
+    /// None (nothing moved) — then only an exposure change since the last grade re-publishes, from the kept raw picture.
+    fn vp_out(&mut self, sid: &str, w: u32, h: u32, fresh: Option<wgpu::Texture>, stops: f32) {
+        let raw = match fresh {
+            Some(t) => t,
+            None => match self.vp_raw.get(sid) {
+                Some((rw, rh, t, at)) if *at != stops && *rw == w && *rh == h => t.clone(),
+                _ => return,
+            },
+        };
+        let tex = if stops.abs() < 1e-4 { raw.clone() } else { self.vp_grade.apply(&self.gpu, &raw, w, h, stops) };
+        self.vp_raw.insert(sid.to_string(), (w, h, raw, stops));
+        self.pictures.insert(sid.to_string(), Picture::gpu_frame(w, h, tex, [0, 0, w, h]));
+        self.gen += 1; self.gens.insert(sid.to_string(), self.gen << 2 | 2);
     }
 
     fn place_and_send(&mut self, doc: &mut Doc, v: &Value, brightness: f32, viewing: bool) -> Result<(), String> {
@@ -1782,7 +2347,7 @@ impl Runtime {
         match doc.sources.get(&sid) {
             None => return Err(format!("the engine's document has no surface {sid}")),
             Some(Source::None) => return Err("the engine does not draw this surface's content".into()),
-            Some(Source::Spout(_) | Source::Ndi(_) | Source::Camera(_) | Source::Blobs(..)) => return Err("a live source — it shows whatever arrives, and stepping a clock does not move it".into()),
+            Some(Source::Spout(_) | Source::Ndi(_) | Source::Camera(_) | Source::Blobs(..) | Source::VpCamera(_) | Source::Plate(_) | Source::Key(_)) => return Err("a live source — it shows whatever arrives, and stepping a clock does not move it".into()),
             _ => {}
         }
         let s = crate::encode::Settings {

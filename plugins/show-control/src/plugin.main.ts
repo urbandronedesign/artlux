@@ -63,6 +63,7 @@ export const plugin: MainPlugin = {
     // Live show data + status pushed up from the renderer → streamed to tablets.
     ipc.on('showctl:snapshot', (snap) => server.pushSnapshot(snap as ShowSnapshot));
     ipc.on('showctl:status', (st) => server.pushStatus(st as ShowStatus));
+    ipc.on('showctl:notice', (t) => server.pushNotice(String(t ?? '')));
     ipc.on('showctl:engine-metrics', (e) => { lastEngine = (e ?? null) as EngineMetrics | null; });
     ipc.on('showctl:render-metrics', (r) => { lastRender = (r ?? null) as RenderMetrics | null; });
     ipc.on('showctl:watchdog', (w) => { lastWatchdog = (w ?? []) as WatchdogEventLite[]; });

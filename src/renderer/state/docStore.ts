@@ -31,7 +31,7 @@ import {
   type StateMachine, type AudioMix, type PatchPolicy, type NamedPose, type NamedColor, type FixtureTemplate,
   type Controller, type AssetEntry, type BakeEntry,
 } from '../types';
-import { defaultScene3D, type Scene3D, type ProjectorOutput, type OutputSpan } from '../../../shared/protocol';
+import { defaultScene3D, type Scene3D, type ProjectorOutput, type OutputSpan, type VpProjectData } from '../../../shared/protocol';
 
 export interface DocSlices {
   // ── The undoable document — exactly App's DocSnapshot, so undo/redo snapshot these ten. ──
@@ -61,6 +61,8 @@ export interface DocSlices {
   projectorFpsCap: number;
   /** Master brightness of projected content, separate from the LED master. Saved with the project. */
   projectorBrightness: number;
+  /** Virtual production: tracked cameras + lens profiles (plugins/virtual-production). ProjectData.vp. */
+  vp: VpProjectData;
 }
 
 // The initial document — what App's useState initialisers held. Moved here verbatim: a fresh editor
@@ -98,6 +100,7 @@ const INITIAL: DocSlices = {
   bakes: [],
   projectorFpsCap: 0,
   projectorBrightness: 1,
+  vp: { cameras: [], lenses: [] },
 };
 
 // ─────────────────────────────── THE SESSION — shared, never saved ───────────────────────────────
@@ -157,7 +160,7 @@ export type UndoableDoc = Pick<DocSlices, (typeof UNDOABLE_SLICES)[number]>;
 export const PROJECT_FILE_SLICES = [
   'fixtures', 'surfaces', 'groups', 'scenes', 'timeline', 'cueBanks', 'stateMachine', 'audioMix', 'scene3D', 'globalBrightness',
   'patchPolicy', 'lightingPoses', 'colorPalette', 'schedule', 'controllers', 'assets', 'projectorOutputs', 'outputSpans', 'bakes',
-  'projectorFpsCap', 'projectorBrightness',
+  'projectorFpsCap', 'projectorBrightness', 'vp',
 ] as const satisfies readonly (keyof DocSlices)[];
 export const sessionStore = createDocStore<SessionSlices>(INITIAL_SESSION);
 

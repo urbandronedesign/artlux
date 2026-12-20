@@ -945,6 +945,10 @@ export interface SceneModel {
   // behaviour. Absent = the frozen bake captured from the viewer camera, which stays glued to the mesh.
   // Resolution happens on the way OUT (see projectedMapping.resolveProjectedScene); the derived values
   // are never written back into the document, because the projector's pose is the source of truth.
+  // VP3-1: `'vp:<cameraId>'` (the prefix is the type tag — an output's surfaceId never starts with it) projects from a
+  // TRACKED CAMERA (ProjectData.vp) instead: the editor resolves it from the camera's last known pose, and the native
+  // engine follows the tracker itself every frame (`proj.follow`). See src/renderer/services/vpProjection.ts. Any
+  // code that treats this field as a surface id must check the prefix first (verify:invariants).
   uvProjFrom?: string;
   uvProjEye?: [number, number, number]; // projector position in world space — for the back-face test
   uvProjSoft?: number;                // edge falloff of the projected footprint, in NDC (0 = hard)
@@ -979,6 +983,18 @@ export interface SceneModel {
   // Blender has meaningful coordinates (screens and projectors placed in metres) and, with live update,
   // recentring would MOVE everything each time geometry was added — knocking a calibrated projector off.
   origin?: 'centre' | 'file';
+  // VP3-2 (plans/virtual-production.md §6.1b): this model is part of the VIRTUAL WORLD, not the physical venue. It is
+  // shown in the editor's 3D view (that is where the world is laid out) and drawn ONLY by a Virtual camera (VP_CAMERA)
+  // surface — the world seen from a tracked camera. A projector never draws it, never occludes with it and never
+  // projects onto it (venueLink.venueModels; verify:invariants). Absent = the venue, as every model was before.
+  vpWorld?: boolean;
+  // VP3-3 (plans/virtual-production.md §6.1 step 1, the OUTER FRUSTUM): what a PROJECTED model shows where its
+  // projector/camera does NOT reach. The renderers blend `mix(under, inner, w)` with w the inner projection's own
+  // edge ramp (uvProjSoft) × facing × visibility — so with a feather the inner frustum fades into the outer instead
+  // of ending at a black edge. `surfaceId` is a Surface id; `from` = `'vp:<cameraId>'` projects it from a tracked
+  // or FIXED camera (the "stage eye"), absent = the mesh's authored UVs. Only read while uvMode is 'projected'.
+  // `view`/`eye` are DERIVED on the way out (vpProjection.resolveVpProjectedScene), never written back.
+  uvProjUnder?: { surfaceId: string; from?: string; view?: number[]; eye?: [number, number, number] };
 }
 
 /** One .blend to watch, and the .glb its export goes to. */
@@ -1012,6 +1028,8 @@ export const modelBindings = (m: SceneModel): ScreenBinding[] => {
   };
   add(m);
   for (const b of Object.values(m.screens ?? {})) add(b);
+  // VP3-3: a projected model's OUTER source (uvProjUnder) is shown too — every pump must stream it.
+  if (m.uvMode === 'projected' && m.uvProjUnder?.surfaceId) out.push({ surfaceId: m.uvProjUnder.surfaceId });
   return out;
 };
 
@@ -1584,6 +1602,151 @@ export interface FixtureProfileSummary {
   origin?: FixtureProfile['source']['origin'];
 }
 
+// ─── Virtual production: persisted types only (plans/virtual-production.md §3.1) ───────────────────────────────
+// Everything the project file holds about tracked cameras; no behaviour. The engine (engine/…/trackin.rs) binds
+// the FreeD sockets and turns raw packets into a Y-up pose in the 3D scene's own units; plugins/virtual-production
+// edits these records and sends them to it as the `vp` message.
+
+/** Which axis convention the tracker speaks (one table in the engine, plan §2.1). */
+export type VpAxes = 'mars' | 'freed-zup' | 'unreal' | 'custom';
+
+/** One tracked cinema camera (a VIVE Mars Rover, any FreeD/OpenTrackIO source). */
+export interface TrackedCamera {
+  id: string;
+  name: string;
+  source: { kind: 'freed'; port: number; cameraId?: number }
+        | { kind: 'opentrackio'; multicast?: string; port: number; sourceNumber?: number }
+        // VP3-3: NO tracker — a "stage eye" placed by its stage offset alone (the outer frustum's viewpoint). The engine
+        // gets `fixed: true` and no port; the camera is always "ok".
+        | { kind: 'fixed' };
+  /** VP3-3: the inner frustum is drawn this much WIDER than the lens sees (fraction: 0.15 = 15 %), on both tangents,
+   *  so a fast pan does not reveal the outer frustum before the render catches up (plan §5.2). Absent = 0. */
+  overscan?: number;
+  axes: VpAxes;
+  /** `axes: 'custom'` only: which raw axis feeds X/Y/Z (e.g. ["x","z","-y"]) and a sign per rotation axis. */
+  custom?: { pos: [string, string, string]; rot: [number, number, number] };
+  /** Tracking→video alignment: the pose is read this long in the past (plan §5.4). */
+  delayMs: number;
+  /** UX1 (plans/vp-ux.md §4): when the delay was last MEASURED and applied (Measure delay ▸ Apply), and the value then.
+   *  Absent = never measured — the VP status chip says so. Epoch ms. */
+  delayMeasured?: { at: number; ms: number };
+  /** Extrapolation to hide render lag (plan §5.4). */
+  predictMs: number;
+  filter: { kind: 'none' | 'one-euro'; minCutoff: number; beta: number };
+  /** Tracker → entrance pupil. */
+  nodal: { t: [number, number, number]; r: [number, number, number, number] };
+  /** Stage origin → project world. */
+  stage: { t: [number, number, number]; r: [number, number, number, number]; scale: number };
+  lensProfileId: string | null;
+  sensor: { widthMm: number; heightMm: number; resolution: [number, number] };
+  /** VP1 FIXED-LENS FALLBACK: the horizontal field of view used while no lens profile drives it (no encoders yet). */
+  fovDeg: number;
+  /** UI only. Neutral by default (colour is selection or status, DESIGN-SYSTEM.md). */
+  colour?: string;
+}
+
+/** OpenTrackIO's lens model, sampled on a zoom × focus grid (plan §4). Stored now; used from VP2. */
+export interface LensProfile {
+  id: string;
+  name: string;
+  encoders: { zoom: [number, number]; focus: [number, number] };
+  samples: Array<{
+    zoom: number; focus: number;
+    focalMm: number; cx: number; cy: number;
+    k: [number, number, number]; p: [number, number];
+    entrancePupilMm: number;
+    focusDistanceM: number;
+  }>;
+}
+
+/** ProjectData.vp — optional, additive. */
+/**
+ * UX6 — A RECORDED TAKE (Shoot mode's Record take): every tracking sample of the recorded cameras with its timecode, in
+ * `file` (`.vptake.jsonl`, engine vptake.rs has the format) and `csv` (for post, made at stop). Paths are relative to the
+ * project's folder when the take is inside it (`assets/takes/…` — it travels with a portable project), else absolute.
+ */
+export interface VpTake {
+  id: string;
+  name: string;
+  file: string;
+  csv?: string | null;
+  /** The OpenTrackIO file (SMPTE RIS-OSVP JSON Lines, Z up) written beside it; absent on a take recorded before it. */
+  otio?: string | null;
+  /** The Stage it was recorded for (its name at the time), and the cameras it holds. */
+  stage?: string;
+  cams: string[];
+  /** Unix ms at the start; length in seconds; samples over all cameras; first / last timecode (null without LTC). */
+  started: number;
+  secs: number;
+  samples: number;
+  tcIn?: string | null;
+  tcOut?: string | null;
+  /** VP-K K7: a green-screen Stage's KEY at the start of the take (its settings — view, strength, AI assist, off the
+   *  screen, finishing; not the meshes) — what the composite was, written beside the tracking. */
+  key?: Record<string, unknown>;
+  /** VP-K K7-2: the key's PLATE + MATTE recorded with the take (H.264 references beside the take file, stored relative
+   *  like `file`), the frame index (`index`: one line per frame — its time and timecodes), how many frames are in them
+   *  and how many the recorder dropped; or `why` it could not record them. Absent on a take that did not ask. */
+  media?: { plate?: string; matte?: string; index?: string; frames?: number; dropped?: number; why?: string };
+}
+
+export interface VpProjectData {
+  cameras: TrackedCamera[];
+  lenses: LensProfile[];
+  /** UX6: the takes recorded in this project (newest last). Absent when none — an untouched project saves as before. */
+  takes?: VpTake[];
+  /**
+   * VP4 §5.3 — the LTC TIMECODE INPUT: a sound-card input (its Windows name, as the engine lists it) and the channel
+   * (0-based) the LTC is wired to. Absent / empty device = no timecode. The engine reads it (ltc.rs); every tracking
+   * sample is then stamped with the timecode at its arrival.
+   */
+  ltc?: { device: string; channel: number };
+  /**
+   * UX3 (plans/vp-ux.md §3) — VP STAGES: the operator's INTENT ("Camera A looks at Wall 1, which shows World X"), which
+   * the VP plugin COMPILES into the primitives above and in the rest of the document (a Virtual camera surface, the
+   * screen models' projection fields, the vpWorld flags, a fixed stage eye). The primitives stay the truth: the engine
+   * never reads a Stage. Project scope, beside the cameras, so a scene recall never carries or reverts one. Absent on
+   * every project that never made a Stage.
+   */
+  stages?: VpStage[];
+}
+
+/** UX3: one shooting setup. The compiler (plugins/virtual-production/src/vpStage.ts) is the ONLY writer of what it implies. */
+export interface VpStage {
+  id: string;
+  name: string;
+  /** VP-K K7 — WHAT KIND of stage: `wall` (absent — LED / projection: the screens SHOW the world, projected from the
+   *  camera) or `greenscreen` (the screens are the physical GREEN: never projected; the Stage makes a Camera feed and a
+   *  Key — the feed keyed over the world from the camera, the screens as its green screen). */
+  kind?: 'wall' | 'greenscreen';
+  /** The tracked camera (TrackedCamera id) whose view the screens show — the inner frustum. '' = not chosen yet. */
+  camera: string;
+  /** The PHYSICAL screens (scene3D model ids — venue meshes): each is projected from the camera. */
+  screens: string[];
+  /** What the camera sees: these models are the virtual world (vpWorld), drawn in this Look. */
+  world: { models: string[]; look: 'simple' | 'full' };
+  /** VP-K K7-2: a green-screen Stage's takes record its key's plate + matte too (absent = yes; false = tracking only). */
+  recordMedia?: boolean;
+  /** VP-K K7-3 — SDI PROGRAM OUT (absent = none): the Stage's picture played out on a DeckLink — a green screen's KEY
+   *  (its composite, or with `keyFill` its foreground + matte on two SDIs for a vision mixer), a wall's camera view.
+   *  `device` = a DeckLink persistent ID or name ('' / absent = the first that can play out); `mode` = a display mode
+   *  ('1080p50', …; absent = 'auto': the plate's own format). */
+  programOut?: { device?: string; mode?: string; keyFill?: boolean };
+  /** UX6 — WORLD PRESETS (Shoot mode's world switcher): named sets of world models. Switching makes a preset's models
+   *  `world.models`; every model of a preset is kept marked as the virtual world, and those of the other presets are
+   *  hidden (`visible: false`), so a parked world never shows up in the physical venue. Absent = no presets. */
+  worlds?: { id: string; name: string; models: string[] }[];
+  /** The inner frustum: overscan (fraction, written to the camera) and the screens' edge feather (uvProjSoft, NDC).
+   *  UX6: `exposure` (stops, absent = 0) — written to the inner surface's content as `vpExposure`. */
+  inner: { overscan: number; feather: number; exposure?: number };
+  /** Outside the camera's view: the world from a fixed stage eye, an existing surface through the mesh UVs, or black.
+   *  UX6: `exposure` (stops) — only a stage eye's picture has one (the outer surface the Stage made). */
+  outer: { mode: 'stageEye' | 'surface' | 'none'; surfaceId?: string; exposure?: number };
+  /** What the Stage CREATED, so it can recreate a missing piece and offer to remove them with it. Nothing else is ever
+   *  created or deleted by a Stage. `eye` is the fixed camera it made for `outer.mode: 'stageEye'`. */
+  managed: { innerSurface?: string; outerSurface?: string; eye?: string; feedSurface?: string; keySurface?: string };
+}
+
 // Full project file (kept loose here so shared/ stays decoupled from renderer types).
 // Asset paths inside surfaces/scene3D/timeline are stored relative to the project
 // folder when collected (see main/projectFolder.ts), and resolved to absolute on load.
@@ -1624,6 +1787,11 @@ export interface ProjectData {
   // src/renderer/services/bakeStore.ts for the full argument. Absent on every project that has never
   // rendered, so there is nothing to migrate.
   bakes?: BakeEntry[];
+  // VIRTUAL PRODUCTION (plans/virtual-production.md §3.1): the tracked cinema cameras and their lens profiles.
+  // Additive and optional — absent on every project that never added a tracked camera, so there is nothing to
+  // migrate, and an older build opens such a file and ignores it. Behaviour lives in plugins/virtual-production;
+  // the FreeD sockets live in the native engine (Rule 1: the pose never crosses IPC on the show path).
+  vp?: VpProjectData;
   projectorOutputs?: ProjectorOutput[]; // per-surface fullscreen projector mappings
   outputSpans?: OutputSpan[]; // authoring metadata: how a source surface was cut into SLICE surfaces
   projectorFpsCap?: number; // performance mode: cap projector output fps (0 = uncapped/vsync)
@@ -1782,6 +1950,9 @@ export interface Prefs {
   /** Show the startup splash (credits + licence + the plugin/native boot console). Default: true.
       Editor mode only — headless/broadcast never open it regardless (see main/splashWindow.ts). */
   showSplash?: boolean;
+  /** UX1 (plans/vp-ux.md): open the editor on the Virtual Production workbench (Preferences ▸ Appearance). Per-MACHINE
+   *  (it is how this computer is used, not what the show is); absent = off. Applied once at boot via goToContext. */
+  startInVp?: boolean;
   /** E6e: the native output engine OFF on this machine (Preferences ▸ Engine ▸ Native output engine). Named for the
    *  polarity so ABSENCE means on — the default on Windows (main/engineHost.ts decide()); read at launch only. */
   nativeEngineOff?: boolean;

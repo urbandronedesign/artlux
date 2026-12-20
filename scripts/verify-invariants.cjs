@@ -637,6 +637,10 @@ check(
     const live = new Set();
     for (const m of core.matchAll(/contextRegistry\.register\(\{\s*\n?\s*id:\s*'([^']+)'/g)) live.add(m[1]);
     if (live.size < 5) return `only found ${live.size} registered contexts — the register() shape this check greps for has changed`;
+    // …and the ones a PLUGIN registers (VP's 'vp' — UX1's goToContext('vp') from App's Start-in-VP / New VP Project).
+    for (const f of walk('plugins')) {
+      for (const m of read(f).matchAll(/contexts\.register\(\{\s*id:\s*'([^']+)'/g)) live.add(m[1]);
+    }
 
     const problems = [];
     const want = (id, where) => { if (!live.has(id)) problems.push(`${where} → '${id}' is not a registered context`); };
@@ -4690,7 +4694,7 @@ check(
     if (!/uv = vec2<f32>\(ndc\.x \* 0\.5 \+ 0\.5, 0\.5 - ndc\.y \* 0\.5\)/.test(v))
       problems.push('view3d.rs changed its projected UV (its pictures are top-row-first; three\'s are not)');
     // The engine window's projection preview: what each mesh wears, and the frustums.
-    if (!/content: m \? engineContent\(c, m\)/.test(read(E)) || !/lines/.test(read(E)))
+    if (!/content: model \? engineContent\(root, model\)/.test(read(E)) || !/lines/.test(read(E)))
       problems.push('engineView.tsx no longer sends what each venue mesh wears / the projector frustums');
     if (!/Mode::Triangles \| Mode::TriangleStrip \| Mode::TriangleFan/.test(v))
       problems.push('view3d.rs no longer counts every primitive three makes a Mesh — content would land on the wrong meshes');
@@ -9585,7 +9589,8 @@ check(
     if (!read(L).includes('pub fn resolve(&self, dmx: &Value, o: &Over) -> Beam')) problems.push('lightpack.rs no longer resolves a light\'s state');
     if (!read(T).includes('sh.beams = Arc::new(self.light_beams.clone());')) problems.push('runtime.rs no longer publishes the resolved states to the 3D view');
     if (!/beams: \{ haze: r4\(beams\.haze\), cones: beams\.cones, rendered: beams\.rendered, selected: beams\.selected, lightGain: /.test(e)) problems.push('engineView no longer sends the beams\' look (and the rig\'s light gain)');
-    if (!/<EngineViewLink fixtures=\{fixtures\} beams=\{\{/.test(s)) problems.push('Simulator3D no longer hands the engine view the beams\' look');
+    // VP3-4: the look is built by ONE function (engineBeams(look)) for the engine view and the Full-look Virtual camera.
+    if (!/<EngineViewLink fixtures=\{fixtures\} beams=\{engineBeams\(renderedLook\)\} \/>/.test(s) || !/const engineBeams = \(look: boolean\): EngineBeams => \(\{/.test(s)) problems.push('Simulator3D no longer hands the engine view the beams\' look');
     return problems.length ? problems.join('; ') : null;
   },
 );
@@ -9769,7 +9774,7 @@ check(
     if (!/upscaling\?: 'off' \| 'auto' \| 'dlaa' \| 'quality' \| 'balanced' \| 'performance' \| 'ultra';/.test(read('shared/protocol.ts'))) problems.push('scene3D.upscaling is gone from the protocol');
     // R4-5: Auto is the default everywhere the absent value is read — the panel, the scene sent to the engine, the engine.
     if (!/if name == "auto" \{ return Some\(if out\.0 as u64 \* out\.1 as u64 > AUTO_DLAA_MAX_PX \{ Mode::Quality \} else \{ Mode::Dlaa \}\); \}/.test(D) || !/pub const AUTO_DLAA_MAX_PX: u64 = 2560 \* 1440;/.test(D)) problems.push('Auto no longer means DLAA to 1440p, Quality above');
-    if (!/upscaling: scene3D\.upscaling \?\? 'auto',/.test(read('src/renderer/components/Simulator3D/Simulator3D.tsx')) || !/<select value=\{scene3D\.upscaling \?\? 'auto'\}/.test(read('src/renderer/contexts/panels/scene3d.tsx')) || !/upscaling: "auto"\.into\(\)/.test(V)) problems.push('a project without an Upscaling is no longer Auto everywhere');
+    if (!/upscaling: scene3D\.upscaling \?\? 'auto',/.test(read('src/renderer/components/Simulator3D/engineView.tsx')) || !/<select value=\{scene3D\.upscaling \?\? 'auto'\}/.test(read('src/renderer/contexts/panels/scene3d.tsx')) || !/upscaling: "auto"\.into\(\)/.test(V)) problems.push('a project without an Upscaling is no longer Auto everywhere');
     return problems.length ? problems.join('; ') : null;
   },
 );
@@ -11177,7 +11182,7 @@ check(
       || !/let \(amb, hemi\) = if look\.env \{ \(0\.8f32, 0\.7f32\) \} else \{ \(0\.35, 0\.3\) \};/.test(V)) problems.push('Shaded\'s ambient / hemisphere intensities differ from Lighting.tsx');
     if (!/return \(vec3<f32>\(lights\.m\.y\) \+ hemi\) \* s\.base \* \(1\.0 - s\.metal\) \* 0\.31830988 \* g_occ \+ spots_in;/.test(V)) problems.push('Shaded is no longer three\'s ambient + hemisphere irradiance × diffuse / π');
     if (/let sky = mix\(0\.18, 0\.42/.test(V)) problems.push('the old studio light is back');
-    if (!/env: !!scene3D\.environment,/.test(SIM) || !/env: !!beams\.env,/.test(E)) problems.push('the editor no longer sends its Environment toggle');
+    if (!/env: !!scene3D\.environment,/.test(E) || !/\.\.\.sceneBeams\(scene3D, fixtureProfiles, look,/.test(SIM) || !/env: !!beams\.env,/.test(E)) problems.push('the editor no longer sends its Environment toggle');
     if (!/<color attach="background" args=\{\['#0d0d0d'\]\} \/>/.test(SIM) || !/let bg = 0\.0039546;/.test(V)) problems.push('the background differs (#0d0d0d is 0.0039546 linear)');
     if (!/let house_pl = &mesh_pl;/.test(V)) problems.push('the housings\' pipeline no longer shares the mesh layout — they read another object\'s uniform as their lights');
     if (!/pass\.set_pipeline\(house\);\s*pass\.set_bind_group\(1, &house_obj, &\[\]\);\s*pass\.set_bind_group\(2, &no_depth_bind, &\[\]\);/.test(V)) problems.push('the housings no longer bind their (unused) groups 1 and 2');
@@ -11201,7 +11206,7 @@ check(
     const V = read('engine/artlux-engine/src/view3d.rs'), S = read('src/renderer/services/view3d.ts');
     const E = read('src/renderer/components/Simulator3D/engineView.tsx'), SIM = read('src/renderer/components/Simulator3D/Simulator3D.tsx');
     const MV = read('src/renderer/components/Simulator3D/MultiView.tsx');
-    if (!/layout: beams\.quad \? 'quad' : 'single'/.test(E) || !/rendered: !!renderedLook,\s*quad,/.test(SIM)) problems.push('the editor no longer sends its layout to the engine window');
+    if (!/layout: beams\.quad \? 'quad' : 'single'/.test(E) || !/engineEnvMap\([^\n]*\),\s*quad,/.test(SIM) || !/beams=\{engineBeams\(renderedLook\)\}/.test(SIM)) problems.push('the editor no longer sends its layout to the engine window');
     if (!/let quad = v\["layout"\]\.as_str\(\) == Some\("quad"\);/.test(V)) problems.push('the engine no longer reads the layout');
     // The panes: the same views in the same corners.
     const tsPanes = [...S.matchAll(/\{ id: '(\w+)', view: '(\w+)', col: (\d), row: (\d) \}/g)].map((m) => `${m[2]}:${m[3]}${m[4]}`).join(' ');
@@ -11337,8 +11342,11 @@ check(
     for (const m of sdk.slice(a, b).matchAll(/kind: ((?:'[a-z0-9]+'(?: \| )?)+)/g)) for (const k of m[1].matchAll(/'([a-z0-9]+)'/g)) kinds.add(k[1]);
     kinds.delete('unsupported');
     const rt = read('engine/artlux-engine/src/runtime.rs');
-    const s0 = rt.indexOf('let source = match src["kind"].as_str().unwrap_or("none") {');
-    const s1 = rt.indexOf('\n            };', s0);
+    // VP3-2 put a content-typed source (VP_CAMERA) in front of the kind match — `… else { match src["kind"] … } };` —
+    // so the surface parser is found by that prefix (the old form kept as the fallback).
+    let s0 = rt.indexOf('Source::VpCamera(vp) } else { match src["kind"].as_str().unwrap_or("none") {');
+    let s1 = rt.indexOf('\n            } };', s0);
+    if (s0 < 0) { s0 = rt.indexOf('let source = match src["kind"].as_str().unwrap_or("none") {'); s1 = rt.indexOf('\n            };', s0); }
     if (s0 < 0 || s1 < 0) return 'the engine document parser moved (runtime.rs doc)';
     const eng = new Set([...rt.slice(s0, s1).matchAll(/^\s+"([a-z0-9]+)" =>/gm)].map((m) => m[1]));
     for (const k of kinds) if (!eng.has(k)) problems.push(`the SDK names '${k}' but the engine does not draw it`);
@@ -11554,7 +11562,8 @@ check(
     const ps = read('plugins/calibration/src/ProjectorScene.tsx');
     if (!/= distortionValues\(calibration\);/.test(ps) || !/const v = blendValues\(look\), m = v\.map;/.test(ps)) problems.push('ProjectorScene\'s effects no longer build their uniforms from renderLook (the engine is handed renderLook\'s values — they would drift)');
     const app = read('src/renderer/App.tsx');
-    if (!/const render = projectorOutputs\.filter\(o => o\.enabled && rendersVenue\(o, scene3D\)\)[\s\S]{0,200}nativeLink\.setVenue\(render\.length \? resolveProjectedScene\(scene3D, projectorOutputs\) : null, render, calibratingOutputId\)/.test(app)) problems.push('App no longer hands nativeLink the render-mode outputs through rendersVenue and the scene it sends the windows');
+    // (UX6: the scene may pass through Shoot mode's vpHideInner first — live state, the same scene the windows get.)
+    if (!/const render = projectorOutputs\.filter\(o => o\.enabled && rendersVenue\(o, scene3D\)\)[\s\S]{0,400}nativeLink\.setVenue\(render\.length \? resolveProjectedScene\((?:vpHideInner\(scene3D, vpStore\.hiddenInnerSet\(\)\)|scene3D), projectorOutputs\) : null, render, calibratingOutputId\)/.test(app)) problems.push('App no longer hands nativeLink the render-mode outputs through rendersVenue and the scene it sends the windows');
     const vl = read('src/renderer/engine/venueLink.ts');
     for (const [what, re] of [
       ['the editor\'s placement (recenterClone + applyModelTransform)', /const cloned = recenterClone\(f\.scene, m\.origin\);[\s\S]{0,120}applyModelTransform\(g, m\);/],
@@ -11588,7 +11597,12 @@ check(
       ['path C\'s dim AFTER the resolve', /let resolve = if dimmed \{ &self\.resolved\.as_ref\(\)\.unwrap\(\)\.2 \} else \{ target \};/],
       ['EffectComposer\'s 8× MSAA', /pub const POST_SAMPLES: u32 = 8;/],
       ['EffectComposer\'s half-float buffer', /const LINEAR: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;/],
-      ['the linear scene into it (no OETF in a render target)', /@fragment fn fs_lin[\s\S]{0,1200}return vec4<f32>\(s\.rgb \* vis, s\.a\);/],
+      // VP3-3: both stages share content() — the 8-bit one adds the OETF, the linear one none. content() returns
+      // mix(under · uw, inner, vis) with uw = upf.x × …: no under (upf.x 0) ⇒ s.rgb × vis, exactly as before.
+      ['the linear scene into it (no OETF in a render target)', /@fragment fn fs_lin\(i: VOut\) -> @location\(0\) vec4<f32> \{ return content\(i\); \}/],
+      ['the 8-bit stage = content() + three\'s OETF', /@fragment fn fs\(i: VOut\) -> @location\(0\) vec4<f32> \{\s*let c = content\(i\);\s*return vec4<f32>\(oetf\(c\.rgb\), c\.a\);/],
+      ['the content colour (VP3-3: mix(under · uw, inner, vis); no under ⇒ inner · vis)', /fn content\(i: VOut\) -> vec4<f32> \{[\s\S]{0,2000}let uw = obj\.upf\.x \* select\(1\.0, proj_ramp\(i\.upos, obj\.upe, obj\.upf\.z, i\), uprojd\);[\s\S]{0,200}return vec4<f32>\(mix\(us\.rgb \* uw, s\.rgb, vis\), s\.a\);/],
+      ['no under ⇒ upf.x 0 (the under block zeroed)', /None => u\.extend_from_slice\(&\[0\.0; 24\]\),/],
       ['postprocessing\'s fullscreen triangle and vUv', /o\.uv = p \* 0\.5 \+ 0\.5;\s*o\.pos = vec4<f32>\(p\.x, -p\.y, 1\.0, 1\.0\);/],
       ['DistortionEffect\'s radial term as written', /let radial = 1\.0 \+ u\.radial\.x \* r2 \+ u\.radial\.y \* r2 \* r2 \+ u\.radial\.z \* r2 \* r2 \* r2;/],
       ['projectorDepth\'s map size', /pub const DEPTH_SIZE: u32 = 1024;/],
@@ -11617,8 +11631,15 @@ check(
     if (!/<ambientLight intensity=\{VENUE_LIGHTS\.ambient\} \/>\s*<hemisphereLight intensity=\{VENUE_LIGHTS\.hemisphere\} groundColor=\{VENUE_LIGHTS\.ground\} \/>/.test(read('plugins/calibration/src/ProjectorScene.tsx'))) problems.push('ProjectorScene no longer lights the venue from renderLook\'s VENUE_LIGHTS (the engine lights own materials from them)');
     const pd = read('src/renderer/components/Simulator3D/projectorDepth.ts');
     if (!/export const DEPTH_FAR = 250;/.test(pd) || !/const DEPTH_SIZE = 1024;/.test(pd)) problems.push('projectorDepth.ts changed DEPTH_FAR or DEPTH_SIZE — calib3d.rs draws the same map and must change with it');
-    // The occlusion test lives in BOTH fragment stages (the 8-bit one and the post pass's linear one) — each must have it.
-    if ((raw('engine/artlux-engine/src/calib3d.rs').match(/let bias = obj\.po\.y \* \(1\.0 \+ 4\.0 \* \(1\.0 - abs\(ndl\)\)\);\s*if \(i\.ppos\.w > seen \+ bias\) \{ vis = 0\.0; \}/g) || []).length !== 2) problems.push('calib3d.rs no longer runs BODY_FRAG\'s occlusion test in both of its fragment stages');
+    // The occlusion test must reach BOTH fragment stages (the 8-bit one and the post pass's linear one). VP3-3: they share
+    // content(), which holds it once — and each stage must still call content() (checked in the list above).
+    {
+      const c3 = raw('engine/artlux-engine/src/calib3d.rs');
+      const body = /fn content\(i: VOut\) -> vec4<f32> \{[\s\S]*?\r?\n\}\r?\n/.exec(c3)?.[0] || '';
+      if (/oetf\(/.test(body)) problems.push('calib3d.rs content() applies the OETF — the linear stage would get it too');
+      if ((body.match(/let bias = obj\.po\.y \* \(1\.0 \+ 4\.0 \* \(1\.0 - abs\(ndl\)\)\);\s*if \(i\.ppos\.w > seen \+ bias\) \{ vis = 0\.0; \}/g) || []).length !== 1
+        || (c3.match(/return content\(i\);|let c = content\(i\);/g) || []).length !== 2) problems.push('calib3d.rs no longer runs BODY_FRAG\'s occlusion test in both of its fragment stages');
+    }
     // Step 6: a TIMELINE LAYER on the venue — a hidden LAYER / PROGRAM surface per bound layer, composited by the engine.
     if (/shows a timeline layer/.test(vl)) problems.push('venueLink refuses a timeline layer on the venue again (the engine composites it)');
     if (!/surface: m\.layerId \? venueLayerSurface\(m\.layerId\) : m\.surfaceId!/.test(vl) || !/s\.surface = venueLayerSurface\(s\.layer\);/.test(vl)) problems.push('venueLink no longer names a layer binding\'s hidden surface as the mesh\'s source');
@@ -12243,17 +12264,21 @@ check(
     const problems = [];
     const v = raw('engine/artlux-engine/src/view3d.rs');
     const obj = /struct Obj \{([^}]*)\};/.exec(v);
-    const bytes = /const OBJ_BYTES: u64 = (\d+)(?: \+ (\d+))?;/.exec(v);   // P1: '288 + 176' (the map block added)
+    const bytes = /const OBJ_BYTES: u64 = (\d+(?: \+ \d+)*);/.exec(v);   // P1: '288 + 176' (the map block added); VP3-3: '+ 96' (the under block)
     if (!obj || !bytes) problems.push('no WGSL Obj struct or no OBJ_BYTES');
     else {
       // P1: an array<vec4<f32>, N> is N vec4s.
       const arr = [...obj[1].matchAll(/array<vec4<f32>, (\d+)>/g)].reduce((s, m) => s + +m[1] * 16, 0);
       const flat = obj[1].replace(/array<vec4<f32>, \d+>/g, '');
       const size = (flat.match(/mat4x4<f32>/g) || []).length * 64 + (flat.match(/vec4<f32>/g) || []).length * 16 + arr;
-      const want = +bytes[1] + (+bytes[2] || 0);
+      const want = bytes[1].split('+').reduce((s, t) => s + +t, 0);
       if (size !== want) problems.push(`the WGSL Obj is ${size} bytes, OBJ_BYTES says ${want}`);
     }
     if (!/size: OBJ_BYTES, usage: wgpu::BufferUsages::UNIFORM/.test(v)) problems.push('the object uniform is no longer sized by OBJ_BYTES');
+    // VP3-3: every object uniform write zeroes the under block (upf.x 0 ⇒ uw 0), and the projected colour is
+    // mix(under · uw, inner, vis) — so a source with no under draws inner · vis, exactly as before.
+    if (!/v\.extend_from_slice\(ext\);\s*v\.extend_from_slice\(&\[0\.0; 24\]\);/.test(v)) problems.push('write_obj_p no longer zeroes the VP3-3 under block (a reused uniform would keep a stale under)');
+    if (!/let uw = obj\.upf\.x \* select\(1\.0, uramp, uprojd\);/.test(v) || !/base = vec4<f32>\(mix\(ucol \* uw, base\.rgb, vis\), base\.a\);/.test(v)) problems.push('the projected colour is no longer mix(under · uw, inner, vis) (no under ⇒ inner · vis)');
     if (!/pbr: \[pbr\.metallic_factor\(\), pbr\.roughness_factor\(\), em\[0\], em\[1\], em\[2\]\]/.test(v)) problems.push('load_glb no longer reads the metallic / roughness / emissive factors');
     if (!/o\.albedo = vec4<f32>\(m\.base, m\.metal\); o\.normal = vec4<f32>\(m\.n, m\.rough\); o\.emis = vec4<f32>\(m\.emis, \(1\.0 - m\.occ\) \* 0\.5\);/.test(v)) problems.push('the G-buffer no longer carries metalness / roughness / emission');
     // Look fixes 2026-11-29: MoverBodies' three parts, each its own MeshStandard (base 0.7 / 0.15, yoke 0.65 / 0.2, head 0.5 / 0.25).
@@ -12511,6 +12536,604 @@ check(
     if (!/official\.isPinned\(official\.DST\)\) dir = official\.DST;/.test(raw('scripts/build-engine.cjs'))) bad.push('build-engine no longer prefers the official DXC (build/dxc)');
     const nsis = raw('build/installer.nsh').replace(/\r\n/g, '\n');
     if (!/!if "\$\{PRODUCT_NAME\}" == "ArtLux Dev"[\s\S]*?!define ARTLUX_RULE "ArtLux"\s/.test(nsis)) bad.push('build/installer.nsh: stable rule names no longer compile to "ArtLux"');
+    return bad.length ? bad.join('; ') : null;
+  },
+);
+
+// ── Virtual production: the engine owns FreeD ─────────────────────────────────────────────────────
+check(
+  'no FreeD packet decode outside the native engine',
+  'VP Rule 1 (plans/virtual-production.md §3): the engine binds the tracker sockets and samples the pose at ' +
+  'render time. A FreeD parse in main or the renderer means the pose crossed IPC on the show path — two hops of ' +
+  'JSON between the packet and the frame that uses it, which is visible lag on an LED wall. The UI gets a ' +
+  'throttled copy of the engine’s pose (`vpPose`) and nothing else. (scripts/lib/freed.cjs is a test tool, not app code.)',
+  () => {
+    const bad = [];
+    // 0xD1 is the FreeD type-D1 message id (the first byte of every packet); a decoder must test for it.
+    const freedSig = /\b0x[dD]1\b|\b(?:parse|decode)Free[dD]\b|readInt24|readIntBE\(\s*\w+\s*,\s*3\s*\)/;
+    for (const dir of ['src', 'plugins', 'shared']) {
+      for (const f of walk(dir)) {
+        if (f.includes('/node_modules/')) continue;
+        if (freedSig.test(read(f))) bad.push(f);
+      }
+    }
+    return bad.length ? `FreeD decoding outside engine/: ${bad.join(', ')}` : null;
+  },
+);
+
+// ── VP: the project loader keeps the WHOLE vp record ────────────────────────────────────────────────
+check(
+  'opening a project keeps every key of ProjectData.vp (the LTC input, the Stages), not just cameras + lenses',
+  'Found 2026-12-05 building UX3: applyProjectData rebuilt `vp` as { cameras, lenses }, so the VP4 LTC input (`vp.ltc`) ' +
+  'was dropped on EVERY reopen since VP4 — the save wrote it, the load threw it away, and the timecode input read ' +
+  '"off" with nothing said — and a UX3 Stage vanished the same way (test:vp-world-e2e --stage found it: the headless ' +
+  'show opened with no Stage). The VP plugin normalises the record (vpModel.normalizeVp); the loader must hand it ' +
+  'over whole.',
+  () => {
+    const app = read('src/renderer/App.tsx');
+    const m = /setVp\(\{\s*\.\.\.\(data\?\.vp && typeof data\.vp === 'object' \? data\.vp : \{\}\)/.exec(app);
+    if (!m) return 'App.tsx applyProjectData does not spread data.vp into setVp — the loader drops vp.ltc / vp.stages';
+    const norm = read('plugins/virtual-production/src/vpModel.ts');
+    if (!/o\.ltc/.test(norm) || !/o\.stages/.test(norm) || !/o\.takes/.test(norm)) return 'vpModel.normalizeVp no longer reads ltc, stages and takes (UX6)';
+    return null;
+  },
+);
+
+// ── VP-UX UX3: a Stage writes surfaces through ONE applier, and only its own ───────────────────────
+check(
+  'a VP Stage writes surfaces only through its applier, the compiler stays pure, and creates/removes only its managed ids',
+  'UX3 (plans/vp-ux.md §3): a plugin may now CREATE and REMOVE surfaces (SDK SurfacesService.upsert/remove) — the one ' +
+  'exception to "surfaces are core and a plugin only reads them", granted for the Stage\'s own pieces. If any other ' +
+  'file called them, the operator\'s surfaces would be a plugin\'s to write, with no "Managed by" badge to say so. ' +
+  'The compiler (vpStage.ts) must stay pure — no host, no React — because its rules (idempotent, touches only what it ' +
+  'names, never reverts a hand edit) are proven by test:vp-stage on plain documents, and a host call would escape it. ' +
+  'And the compiler may only mint ids into `managed` and only remove ids it took from `managed`.',
+  () => {
+    const bad = [];
+    const callRe = /\.surfaces\.(?:upsert|remove)!?\s*\(/;
+    for (const dir of ['src', 'plugins']) {
+      for (const f of walk(dir)) {
+        if (f.includes('/node_modules/') || !/\.(ts|tsx)$/.test(f)) continue;
+        if (callRe.test(read(f)) && f !== 'plugins/virtual-production/src/vpStore.ts') bad.push(`${f} calls host.surfaces.upsert/remove (only the VP Stage applier, vpStore.applyPlan, may)`);
+      }
+    }
+    const store = read('plugins/virtual-production/src/vpStore.ts');
+    const calls = store.match(/\.surfaces\.(?:upsert|remove)!?\s*\(/g) ?? [];
+    const applier = /function applyPlan\([\s\S]*?\n}\n/.exec(store)?.[0] ?? '';
+    if (calls.length !== (applier.match(/\.surfaces\.(?:upsert|remove)!?\s*\(/g) ?? []).length) bad.push('vpStore.ts writes surfaces outside applyPlan');
+    const comp = read('plugins/virtual-production/src/vpStage.ts');
+    for (const m of comp.matchAll(/^import\s+(?!type\b)[^;]*from\s+'([^']+)'/gm)) bad.push(`vpStage.ts imports a value from ${m[1]} — the compiler must stay pure (type-only imports)`);
+    if (/\b(?:host|window|document|React)\b\s*[.?]/.test(comp.replace(/\/\/.*$/gm, ''))) bad.push('vpStage.ts reaches a host / window / document / React');
+    // Minted ids go into `managed` only; removals come only from `managed` ids.
+    for (const m of comp.matchAll(/removeSurfaces\.push\(([^)]*)\)/g)) if (!/managed\.(?:outerSurface|innerSurface|feedSurface|keySurface)|\bid\b/.test(m[1])) bad.push(`vpStage.ts removes a surface that is not a managed id: ${m[1]}`);
+    if (/removeSurfaces\.push\(id\)/.test(comp) && !/for \(const id of \[stage\.managed\.innerSurface, stage\.managed\.outerSurface, stage\.managed\.feedSurface, stage\.managed\.keySurface\]\)/.test(comp)) bad.push('vpStage.ts deleteStage removes ids that are not the Stage\'s managed surfaces');
+    if (!/"test:vp-stage"/.test(raw('package.json'))) bad.push('package.json lost test:vp-stage');
+    // K7: a green-screen Stage never projects onto its screens, owns only the four routing fields of its Key, and Shoot
+    // mode's key controls write only a Stage's MANAGED key — through applyPlan like every Stage write.
+    if (!/if \(isGreen\(stage\)\) \{[\s\S]{0,400}?continue;\s*\}/.test(comp)) bad.push('vpStage.ts no longer skips projecting onto a green screen');
+    if (!/const KEY_OWNED = \['plate', 'background', 'camera', 'screenIds'\] as const;/.test(comp)) bad.push('vpStage.ts no longer owns ONLY plate / background / camera / screenIds on a green Stage\'s Key');
+    if (!/export function patchKey[\s\S]{0,300}?stages\(\)\.some\(\(st\) => st\.managed\.keySurface === surfaceId\)[\s\S]{0,600}?applyPlan\(/.test(store)) bad.push('vpStore.patchKey no longer writes only a Stage-managed key, through applyPlan');
+    return bad.length ? bad.join('; ') : null;
+  },
+);
+
+// ── VP-UX §5.1: the Camera View blits on its own loop, never through React ─────────────────────────
+check(
+  'the VP Camera View draws at ≤ 20 Hz on its own loop, writes no React state per frame, and asks the engine only while shown',
+  'The Program Preview rule (docs/WORKSPACE.md "Live previews"): the editor repaints per frame during playback, and ' +
+  'a setState in a preview loop re-renders the panel (and its <select>s drop the operator\'s pick) 20 times a second. ' +
+  'The Camera View also ASKS the engine for its picture (`vp:watchPictures`): a view that stopped saying so on ' +
+  'unmount would keep the engine drawing a Virtual camera — and shipping it to the editor — for a panel nobody sees.',
+  () => {
+    const f = 'plugins/virtual-production/src/VpCameraView.tsx';
+    if (!exists(f)) return `${f} is missing`;
+    const src = read(f);
+    const bad = [];
+    const tick = fnBody(src, 'tick');
+    if (!tick) return 'VpCameraView.tsx: the `const tick = ` loop body was not found';
+    if (/\bset[A-Z]\w*\s*\(|\bpatch\s*\(|\bforceUpdate\b|\bdispatch\s*\(/.test(tick)) bad.push('the tick loop calls a React state setter (setX / patch / dispatch)');
+    if (!/1000\s*\/\s*VIEW_HZ/.test(tick) || !/const VIEW_HZ = (\d+);/.test(src) || +/const VIEW_HZ = (\d+);/.exec(src)[1] > 20) bad.push('the loop is not capped at VIEW_HZ ≤ 20');
+    if (!/drawImage\(/.test(tick)) bad.push('the picture is not blitted in the loop (a blit through React instead?)');
+    if (!/want\(\s*viewKey\s*,\s*null\s*\)/.test(src.slice(src.indexOf('return () =>', src.indexOf('const tick = '))))) bad.push('unmount does not withdraw the view\'s surface (want(viewKey, null))');
+    if (!/clientWidth\s*>\s*0/.test(tick)) bad.push('the loop no longer checks the view is laid out before asking the engine');
+    const main = read('plugins/virtual-production/src/plugin.main.ts');
+    if (!/ipc\.on\(\s*'vp:watchPictures'[\s\S]{0,160}watchPictures/.test(main)) bad.push("plugin.main.ts: 'vp:watchPictures' no longer reaches ctx.vp.watchPictures");
+    return bad.length ? bad.join('; ') : null;
+  },
+);
+
+// ── VP-UX UX1: the VP status chip is LIVE truth, and Health/chip never put a frame through React ─────────────
+check(
+  'the VP status chip reads the engine\'s live poses (not the camera list) on its own clock, and reaches the status bar',
+  'Live-show safety (DESIGN-SYSTEM §6, plans/vp-ux.md §2.3): "tracking" means packets ARRIVING. A chip built from the ' +
+  'configured cameras would read "tracking" with the tracker cable on the floor — the one moment it exists for. So the ' +
+  'summary is computed in vpStore.evaluate() from trackOf() (the engine\'s live poses + staleness), on a timer (a pulled ' +
+  'cable is exactly when NO packet arrives to trigger anything), and the chip only renders that summary. The status bar ' +
+  'renders plugin chips through the statusItems registry — drop that and the chip silently vanishes from every context.',
+  () => {
+    const problems = [];
+    const store = stripComments(read('plugins/virtual-production/src/vpStore.ts'));
+    const ev = fnBody(store, 'evaluate');
+    if (!ev) problems.push('vpStore.evaluate() is gone');
+    else if (!/trackOf\(c\.id\)/.test(ev)) problems.push('evaluate() no longer derives tracking from trackOf() (the live poses)');
+    const tr = fnBody(store, 'trackOf');
+    if (!tr || !/poses\.get\(/.test(tr) || !/isStale\(/.test(tr)) problems.push('trackOf() no longer reads the live pose and its staleness');
+    if (!/setInterval\(evaluate,\s*(\d+)\)/.test(store) || +/setInterval\(evaluate,\s*(\d+)\)/.exec(store)[1] > 250) problems.push('evaluate() is not on its own ≤ 250 ms clock (a pulled cable would never be noticed)');
+    const chip = stripComments(read('plugins/virtual-production/src/VpStatusChip.tsx'));
+    if (!/useSyncExternalStore\(vpStore\.subscribeStatus,\s*vpStore\.getStatus\)/.test(chip)) problems.push('the chip no longer renders vpStore.getStatus()');
+    if (/\.doc\(\)|\.cameras\b/.test(chip)) problems.push('the chip reads the camera DOCUMENT — configuration, not live tracking');
+    if (!/ctx\.statusItems\.register\(\{[^}]*VpStatusChip/.test(read('plugins/virtual-production/src/plugin.renderer.ts'))) problems.push('plugin.renderer.ts no longer registers the chip as a status item');
+    const bar = stripComments(read('src/renderer/components/StatusBar.tsx'));
+    if (!/statusItemRegistry\.all/.test(bar) || !/<PluginStatusItems\s*\/>/.test(bar)) problems.push('StatusBar no longer renders the plugin status items');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
+  'VP Health draws on its own ≤ 20 Hz loop while visible, and neither Health nor the chip sets React state per frame',
+  'The Program Preview rule (docs/WORKSPACE.md "Live previews", plans/vp-ux.md §2.6): the editor repaints per frame ' +
+  'during playback, and a setState in a telemetry loop re-renders the panel 20 times a second and drops the operator\'s ' +
+  '<select> picks. Health paints a canvas and writes its verdict into textContent from its own capped rAF, skipped while ' +
+  'the tab is hidden; the chip subscribes to a cached summary that changes only on an event.',
+  () => {
+    const problems = [];
+    const f = 'plugins/virtual-production/src/VpHealth.tsx';
+    if (!exists(f)) return `${f} is missing`;
+    const src = stripComments(read(f));
+    const tick = fnBody(src, 'tick');
+    if (!tick) return 'VpHealth.tsx: the `const tick = ` loop body was not found';
+    if (/\bset[A-Z]\w*\s*\(|\bforceUpdate\b|\bdispatch\s*\(|\bbump\s*\(/.test(tick)) problems.push('the Health loop calls a React state setter');
+    const hz = /const HEALTH_HZ = (\d+);/.exec(src);
+    if (!hz || +hz[1] > 20 || !/1000\s*\/\s*HEALTH_HZ/.test(tick)) problems.push('the Health loop is not capped at HEALTH_HZ ≤ 20');
+    if (!/document\.hidden/.test(tick) || !/clientWidth === 0/.test(tick)) problems.push('the Health loop no longer skips drawing while the tab is not visible');
+    if (!/cancelAnimationFrame\(raf\)/.test(src)) problems.push('the Health loop is not cancelled on unmount');
+    if (/\buseState\b/.test(src)) problems.push('VpHealth.tsx holds React state (the live numbers belong in the canvas / textContent)');
+    const chip = stripComments(read('plugins/virtual-production/src/VpStatusChip.tsx'));
+    if (/\buseState\b|requestAnimationFrame|setInterval/.test(chip)) problems.push('the VP chip keeps its own state or timer (it must only render the store\'s cached summary)');
+    // The calibration wizards draw the PHYSICAL venue: the virtual world must not reach their projector picture.
+    for (const w of ['CalibWizard', 'ManualWizard', 'AutoAlignWizard']) {
+      const ws = read(`plugins/calibration/src/${w}.tsx`);
+      if (/send\(\{ t: 'scene', scene3D \}\)/.test(ws)) problems.push(`${w} sends the projector the scene WITH the virtual world (use withoutVpWorld)`);
+    }
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+// ── VP3-1: a `vp:` projection source is a tracked camera, never a surface id ──────────────────────────
+check(
+  'a `vp:<cameraId>` uvProjFrom is never looked up as a projector surface, and the engine follows it',
+  'SceneModel.uvProjFrom holds EITHER a calibrated ProjectorOutput\'s surfaceId OR `vp:<cameraId>` (a tracked camera, ' +
+  'VP3-1). A reader that treats every value as a surface id silently drops the camera projection (calibration ' +
+  'resolver: "no solve" → stale bake) or remaps it through the wrong namespace (projectImport). And the engine ' +
+  'paths must carry `follow` with a pose-INDEPENDENT view: the editor\'s live copy in the scene3d JSON would rebuild ' +
+  'and resend the whole scene at tracker rate.',
+  () => {
+    const problems = [];
+    const cal = read('plugins/calibration/src/projectedScene.ts');
+    if (!/startsWith\('vp:'\)/.test(cal)) problems.push('calibration projectedScene.ts no longer skips `vp:` sources');
+    const imp = read('src/renderer/services/projectImport.ts');
+    if (!/isVpSource\(m\.uvProjFrom\)[\s\S]{0,600}else if \(m\.uvProjFrom\)/.test(imp)) problems.push('projectImport no longer checks isVpSource before mapping uvProjFrom as a surface id');
+    const ev = read('src/renderer/components/Simulator3D/engineView.tsx');
+    const ep = braceBody(ev, 'export function engineProj(');
+    if (!ep || !/vpEngineProj\(/.test(ep) || !/follow:/.test(ep)) problems.push('engineView.engineProj no longer sends `follow` from vpEngineProj (the pose-independent view)');
+    if (/proj:\s*usesProjectedUv\(/.test(ev)) problems.push('engineView builds proj inline again instead of through engineProj');
+    if (!/proj:\s*engineProj\(m\)/.test(read('src/renderer/engine/venueLink.ts'))) problems.push('venueLink.planeSrc no longer builds proj through engineProj');
+    const vpp = read('src/renderer/services/vpProjection.ts');
+    if (!/export function vpEngineProj[\s\S]{0,300}vpViewProj\(c\)/.test(vpp)) problems.push('vpEngineProj no longer builds its view WITHOUT a pose');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+// ── VP3-2: the virtual world never reaches a projector ────────────────────────────────────────────
+check(
+  'a `vpWorld` model never reaches a projector\'s venue (calibDoc, the projector window, rendersVenue)',
+  'SceneModel.vpWorld marks the VIRTUAL WORLD a Virtual camera surface renders from a tracked camera (VP3-2). It is ' +
+  'not in the room: a projector that drew it would paint a virtual set onto the real walls, occlude the venue with ' +
+  'geometry that is not there, and project content onto it. Nothing fails when that happens — the wall just shows ' +
+  'the wrong picture. So calibDoc takes its models ONLY through venueModels (which drops vpWorld), the projector ' +
+  'window is sent the scene through withoutVpWorld, and rendersVenue does not count a world model as venue geometry ' +
+  '(a scene of world models only would otherwise put a calibrated output in render mode drawing nothing: black). ' +
+  'The world itself is built separately, in world space (vpWorldDoc), for the VP_CAMERA surfaces only.',
+  () => {
+    const problems = [];
+    const vl = read('src/renderer/engine/venueLink.ts');
+    const vm = /export const venueModels = \(scene: Scene3D\): SceneModel\[\] => \(scene\.models \?\? \[\]\)\.filter\(\(m\) => m\.visible && !m\.vpWorld\);/;
+    if (!vm.test(vl)) problems.push('venueLink.venueModels no longer drops vpWorld models');
+    // The function's text up to its closing brace at column 0 (its return TYPE has braces of its own).
+    const fnText = (anchor) => { const i = vl.indexOf(anchor); if (i < 0) return null; const j = vl.indexOf('\n}\n', i); return vl.slice(i, j < 0 ? undefined : j); };
+    const cd = fnText('export function calibDoc(');
+    if (!cd) problems.push('venueLink.calibDoc is gone');
+    else {
+      if (!/for \(const m of venueModels\(scene\)\)/.test(cd)) problems.push('calibDoc no longer walks venueModels(scene) — a vpWorld model would reach the projector');
+      if (/scene\.models/.test(cd)) problems.push('calibDoc reads scene.models directly again (bypassing venueModels)');
+    }
+    const wd = fnText('export function vpWorldDoc(');
+    // UX6: worldModelsAll — the world models INCLUDING parked (hidden) presets, sent loaded-but-not-drawn; still only vpWorld.
+    if (!wd || !/for \(const m of worldModelsAll\(scene\)\)/.test(wd)) problems.push('vpWorldDoc no longer takes ONLY the world models');
+    if (!/export const worldModelsAll = \(scene: Scene3D\): SceneModel\[\] => \(scene\.models \?\? \[\]\)\.filter\(\(m\) => m\.vpWorld === true\);/.test(read('src/renderer/engine/venueLink.ts'))) problems.push('venueLink.worldModelsAll no longer takes only vpWorld models');
+    const app = read('src/renderer/App.tsx');
+    if (!/port\.postMessage\(\{ t: 'scene', scene3D: withoutVpWorld\(/.test(app)) problems.push('App sends the projector window the scene WITH the virtual world');
+    if (!/some\(m => m\.visible && !m\.vpWorld\)/.test(app)) problems.push('rendersVenue counts a vpWorld model as venue geometry');
+    if (!/surfaces: (withKeyScreens\()?withVpWorld\(surfaces[,)]/.test(read('src/renderer/engine/nativeLink.ts'))) problems.push('nativeLink no longer fills content.world on a VP_CAMERA surface');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+// ── VP3-4: a Full-look Virtual camera's world is built from the DOCUMENT, never from a mounted component ─────────
+check(
+  'a Full-look Virtual camera\'s world (content.world3d) is built from the document, with no component mounted',
+  'VP3-4 (plans/virtual-production.md §6.1b): the engine draws a Full-look Virtual camera with its real 3D renderer, ' +
+  'from the scene3d message narrowed to the world models. Its first version read the editor\'s live three.js scene ' +
+  'from a component inside the 3D canvas — so in --headless / --broadcast (how shows run), and before the 3D view was ' +
+  'ever opened, the surface silently fell back to the Simple look. Output never depends on a component being mounted ' +
+  '(CLAUDE.md). So venueLink.vpWorld3d builds it from the project (load + recenterClone + applyModelTransform, as the ' +
+  'components place things), through the SAME entry writers and sceneMessage as the 3D window\'s buildScene — one ' +
+  'serializer, two sources — and nativeLink asks it from the document path. Nothing React may feed it.',
+  () => {
+    const problems = [];
+    const vl = read('src/renderer/engine/venueLink.ts'), nl = read('src/renderer/engine/nativeLink.ts');
+    const ev = read('src/renderer/components/Simulator3D/engineView.tsx');
+    if (/from 'react'|@react-three|useThree|Simulator3D'/.test(vl)) problems.push('venueLink.ts imports React / r3f / Simulator3D');
+    if (/from 'react'|@react-three|useThree|Simulator3D'/.test(nl)) problems.push('nativeLink.ts imports React / r3f / Simulator3D');
+    const i = vl.indexOf('export function vpWorld3d(');
+    const fn = i < 0 ? '' : vl.slice(i, vl.indexOf('\n}\n', i));
+    if (!fn) problems.push('venueLink.vpWorld3d is gone');
+    else {
+      if (!/for \(const m of worldModels\(scene\)\)/.test(fn)) problems.push('vpWorld3d no longer takes ONLY the world models');
+      for (const w of ['splatEntry(', 'planeEntry(', 'glbEntry(', 'sceneMessage(', 'sceneBeams(']) if (!fn.includes(w)) problems.push(`vpWorld3d no longer writes through engineView's ${w.slice(0, -1)} (a second serializer?)`);
+      if (/JSON\.stringify/.test(fn)) problems.push('vpWorld3d serializes on its own — use sceneMessage');
+    }
+    const bs = ev.indexOf('export function buildScene('), bsText = bs < 0 ? '' : ev.slice(bs, ev.indexOf('\n}\n', bs));
+    for (const w of ['splatEntry(', 'planeEntry(', 'glbEntry(', 'sceneMessage(']) if (!bsText.includes(w)) problems.push(`buildScene no longer writes through ${w.slice(0, -1)} — the two paths would drift`);
+    if (!/world3d: vpWorld3dFor\(/.test(nl) || !/venueLink\.vpWorld3d\(/.test(nl)) problems.push('nativeLink no longer builds world3d from the document (venueLink.vpWorld3d)');
+    if (/setVpWorld3d|VpWorld3dLink/.test(nl + read('src/renderer/components/Simulator3D/Simulator3D.tsx') + ev)) problems.push('a component feeds world3d again (VpWorld3dLink / setVpWorld3d)');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+// ── AI farm (VP6-2): dispatch is preparation, never the show path ────────────────────────────────
+check(
+  'the AI farm stays out of the engine and the renderer, and never dispatches during a show',
+  'plans/virtual-production.md §9.0: the show PC computes nothing and NO job is dispatched while the transport ' +
+  'plays. All farm traffic lives in plugins/ai-farm main code (farm.ts) — an engine import there would put LAN ' +
+  'uploads beside the renderer, and a renderer import of farm.ts would put the network in the UI. The guard is ' +
+  'two calls: submitBatch refuses and pump holds while isShowActive(); delete either and generation silently ' +
+  'starts competing with a live show for the network and the disk. farm.ts is also compiled ALONE by ' +
+  'test:ai-farm, so it must not import electron.',
+  () => {
+    const dir = 'plugins/ai-farm/src';
+    if (!exists(dir)) return null;
+    const problems = [];
+    const importRx = /(?:from\s+|require\(\s*|import\(\s*)['"]([^'"]+)['"]/g;
+    for (const f of walk(dir)) {
+      const src = read(f);
+      const rendererSide = /plugin\.renderer\.ts$|\/ui\.ts$|\.tsx$|uiLink\.ts$|\/renderer\.ts$/.test(f);
+      for (const m of src.matchAll(importRx)) {
+        const spec = m[1];
+        if (/(^|\/)(engine|engineHost|frameEngine|nativeLink)(\/|$)|^@artlux\/engine|(^|\/)src\/renderer\//.test(spec)) problems.push(`${f} imports ${spec}`);
+        if (rendererSide && /^\.\/(farm|plugin\.main)$/.test(spec)) problems.push(`${f} (renderer side) imports ${spec}`);
+        if (f.endsWith('/farm.ts') && spec === 'electron') problems.push('farm.ts imports electron (it must stay pure Node)');
+      }
+    }
+    const farm = read(`${dir}/farm.ts`);
+    const submit = braceBody(farm, 'submitBatch(reqs');
+    const pump = braceBody(farm, 'private pump(');
+    if (!submit) problems.push('farm.ts: submitBatch not found');
+    else if (!/^\{\s*if\s*\(\s*this\.isShowActive\(\)\s*\)\s*return\s*\{\s*ok:\s*false/.test(submit)) problems.push('farm.ts: submitBatch must refuse FIRST when isShowActive()');
+    if (!pump) problems.push('farm.ts: pump not found');
+    else if (!/^\{\s*if\s*\(\s*this\.isShowActive\(\)\s*\)\s*return;/.test(pump)) problems.push('farm.ts: pump must return FIRST when isShowActive()');
+    const main = read(`${dir}/plugin.main.ts`);
+    if (!/ipc\.on\(\s*'aifarm:show-active'[\s\S]{0,120}setShowActive\(/.test(main)) problems.push("plugin.main.ts: the renderer's show-active push no longer reaches setShowActive");
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+// ── VP-UX UX4: the frustum border is the projection's own edge, drawn in place ───────────────────────
+check(
+  'the VP frustum border uses the projection\'s own matrix and rewrites fixed buffers in place',
+  'UX4 (plans/vp-ux.md §6): the border answers "where on the wall is the camera looking?", so it must come from THE ' +
+  'matrix the projection itself uses (vpProjection.vpViewProj — overscan, aspect, clip range) and from the pure plane ' +
+  'clipper test:vp-overlay holds to |ndc| = 1; a second copy of the lens maths would drift from the picture the first ' +
+  'time overscan or the clip range changed, and the line would lie. It moves at tracker rate, so its geometry is built ' +
+  'ONCE and rewritten in place with a draw range: replacing a drawn object\'s geometry per pose compiles a pipeline per ' +
+  'frame and freezes the WebGPU view (PolyLine.tsx, TrackingViz.tsx).',
+  () => {
+    const bad = [];
+    const viz = read('plugins/virtual-production/src/VpCameraViz.tsx');
+    const sb = /const ScreenBorders[\s\S]*?\n};\n/.exec(viz)?.[0] ?? '';
+    if (!sb) return 'VpCameraViz.tsx has no ScreenBorders';
+    if (!/from '@\/services\/vpProjection'/.test(viz) || !/vpViewProj\(cam,/.test(sb)) bad.push('ScreenBorders does not take its matrix from vpProjection.vpViewProj');
+    if (!/addScreenOverlay\(/.test(sb)) bad.push('ScreenBorders does not use vpOverlay.addScreenOverlay');
+    const useFrame = /useFrame\(\(\) => \{[\s\S]*?\n {2}\}\);/.exec(sb)?.[0] ?? '';
+    if (/new THREE\.(?:BufferGeometry|LineSegments|Mesh|BufferAttribute)\b|<PolyLine\b/.test(useFrame)) bad.push('ScreenBorders builds geometry inside its frame loop (rewrite the fixed buffers instead)');
+    if (!/setDrawRange\(/.test(useFrame) || !/needsUpdate = true/.test(useFrame)) bad.push('ScreenBorders no longer updates its buffers in place (setDrawRange + needsUpdate)');
+    if (!/frustumCulled = false/.test(sb)) bad.push('ScreenBorders objects are frustum-culled on their first frame\'s bounds');
+    const ov = read('plugins/virtual-production/src/vpOverlay.ts');
+    for (const m of ov.matchAll(/^import\s+(?!type\b)[^;]*from\s+'([^']+)'/gm)) bad.push(`vpOverlay.ts imports a value from ${m[1]} — it must stay pure (test:vp-overlay runs it under node)`);
+    const pkg = raw('package.json');
+    if (!/"test:vp-overlay"/.test(pkg) || !/"test:vp-overlay-e2e"/.test(pkg)) bad.push('package.json lost test:vp-overlay / test:vp-overlay-e2e');
+    return bad.length ? bad.join('; ') : null;
+  },
+);
+
+// ── VP-UX UX6: Shoot mode reaches every output, and locks the setup ───────────────────────────────────
+check(
+  'VP Shoot mode: Hide inner reaches every consumer of the resolved scene, Freeze reaches the engine, Shoot mode hides the setup, and the tablet shares its actions',
+  'UX6 (plans/vp-ux.md §5.3): Hide inner is LIVE state applied on the way out (vpProjection.vpHideInner), so it must be ' +
+  'applied at EVERY consumer of the resolved scene — the editor\'s 3D view, the engine\'s venue and a projector ' +
+  'window\'s scene. One forgotten site and the operator sees the inner hidden in the 3D view while the wall still shows ' +
+  'it (the WYSIWYG lie of a live control). Freeze reaches the engine only through engineMessage(doc, frozen). And Shoot ' +
+  'mode\'s promise is "no setup control is reachable": the browser and the inspector must switch before any setup UI ' +
+  'renders, and the placement handle must be gated on it.',
+  () => {
+    const bad = [];
+    const app = read('src/renderer/App.tsx');
+    if ((app.match(/vpHideInner\(scene3D, vpStore\.hiddenInnerSet\(\)\)/g) ?? []).length < 2) bad.push('App.tsx no longer applies vpHideInner to BOTH the engine venue (setVenue) and the projector window scene');
+    if (!/\[scene3D, projectorOutputs, calibratingOutputId, vpLiveRev\]/.test(app)) bad.push('App.tsx setVenue no longer re-runs on the live VP state (vpLiveRev)');
+    const sim = read('src/renderer/components/Simulator3D/Simulator3D.tsx');
+    if (!/vpHideInner\(scene3D, vpStore\.hiddenInnerSet\(\)\)/.test(sim)) bad.push('Simulator3D no longer applies vpHideInner');
+    const store = read('plugins/virtual-production/src/vpStore.ts');
+    if (!/engineMessage\(doc\(\), frozen\)/.test(store)) bad.push('vpStore no longer sends the frozen cameras to the engine');
+    const panels = read('plugins/virtual-production/src/VpPanels.tsx');
+    const list = /export const VpCameraList[\s\S]*?\n}\);\n/.exec(panels)?.[0] ?? '';
+    const insp = /export const VpCameraInspector[\s\S]*?\n}\);\n/.exec(panels)?.[0] ?? '';
+    const shootAt = list.indexOf('if (vpStore.isShoot()) return <VpShootPanel />');
+    if (shootAt < 0 || shootAt > list.indexOf('<Button')) bad.push('VpCameraList renders setup UI before it checks Shoot mode');
+    if (!/if \(vpStore\.isShoot\(\)\) return <VpShootLock \/>/.test(insp) || insp.indexOf('isShoot') > insp.indexOf('VpStageInspector id')) bad.push('VpCameraInspector renders setup UI in Shoot mode');
+    if (!/!vpStore\.isShoot\(\) && <PlacementHandle/.test(read('plugins/virtual-production/src/VpCameraViz.tsx'))) bad.push('the 3D placement handle is not gated on Shoot mode');
+    if (!/"test:vp-shoot-e2e"/.test(raw('package.json'))) bad.push('package.json lost test:vp-shoot-e2e');
+    // The DP's tablet (vpTablet.ts): show-control's section registry is module state — reached ONLY through its barrel
+    // (a relative import would make a second, empty registry: the tab would silently never appear) — and the tab's
+    // presses go through the SAME actions as the panel and OSC, never a copy of them.
+    const tab = read('plugins/virtual-production/src/vpTablet.ts');
+    if (!/from '@artlux\/plugin-show-control\/renderer'/.test(tab) || /plugins\/show-control|show-control\/src/.test(tab)) bad.push('vpTablet.ts must import show-control through its renderer barrel only');
+    if (!/from '\.\/vpShootActions'/.test(tab) || /vpStore\.(saveStage|setFrozen|setInnerHidden)\(/.test(tab)) bad.push('vpTablet.ts acts on its own instead of through vpShootActions (the panel and OSC would mean something else)');
+    if (!/registerTabletSection/.test(read('plugins/show-control/src/renderer.ts'))) bad.push('show-control\'s renderer barrel no longer exports registerTabletSection');
+    return bad.length ? bad.join('; ') : null;
+  },
+);
+
+// ── VP-UX UX6: a take is recorded at the packet, never from the report ──────────────────────────────
+check(
+  'a VP take records every tracking sample in the engine, at its arrival, through a writer thread',
+  'UX6 Record take: post needs EVERY sample the tracker sent at the moment it arrived, with the timecode of that moment. ' +
+  'The UI only ever sees a 30 Hz throttled copy of the pose — a take built from it (in the renderer, or from the engine\'s ' +
+  'report) would look fine and be missing half its samples, with timestamps from the wrong clock. So the FreeD reader ' +
+  'itself hands each sample to vptake.rs right after the LTC stamp, and one writer thread owns the file (a slow disk must ' +
+  'never stall a socket read). test:ltc proves the rate and the timecode; test:vp-shoot-e2e the file in the app.',
+  () => {
+    const bad = [];
+    const tr = read('engine/artlux-engine/src/trackin.rs');
+    const reader = /ingest\(&st, port, &buf\[\.\.n\], t\);[\s\S]{0,400}?\n\s*}/.exec(tr)?.[0] ?? '';
+    if (!/stamp_tc\(&st, port, t, tc\)[\s\S]*if crate::vptake::on\(\) \{ record_take\(&st, port, t\); \}/.test(reader)) bad.push('the FreeD reader no longer records the take right after the LTC stamp');
+    const report = /fn report\(&self\)[\s\S]*?\n {4}}\n/.exec(tr)?.[0] ?? '';
+    if (/vptake::sample\(/.test(report)) bad.push('the 30 Hz report writes take samples');
+    const vt = read('engine/artlux-engine/src/vptake.rs');
+    if (!/channel::<String>\(\)/.test(vt) || !/BufWriter/.test(vt) || !/for line in rx/.test(vt)) bad.push('vptake.rs no longer writes through its own writer thread');
+    for (const f of walk('plugins/virtual-production/src')) if (/\.tsx?$/.test(f) && /writeFileSync|appendFileSync|createWriteStream/.test(read(f)) && !/plugin\.main\.ts$/.test(f)) bad.push(`${f} writes files (only main may — the CSV at stop)`);
+    if (!/"test:vp-take"/.test(raw('package.json'))) bad.push('package.json lost test:vp-take');
+    return bad.length ? bad.join('; ') : null;
+  },
+);
+
+// ── VP-K K1: the DeckLink COM interfaces are declared by hand — their METHOD ORDER is the binary interface ──────────
+check(
+  'the DeckLink interfaces in sdi.rs keep the SDK 12.0 method order, and the camera input is read in the engine only',
+  'VP-K K1: there is no DeckLink SDK at build time — sdi.rs declares the COM interfaces itself, from the SDK 12.0 IDL. A COM ' +
+  'call is "the n-th function of the table": a method moved, dropped or inserted still COMPILES, then calls the wrong ' +
+  'function on the card — a crash or garbage, only on the machine that has one (the dev PC has none). So the order of ' +
+  'every interface is pinned here, method by method, as the IDL has it. And the picture is the engine\'s alone: only it can ' +
+  'open a DeckLink, so a Camera feed surface is never drawn by the app (its native answer is `none`, its card says so).',
+  () => {
+    const bad = [];
+    const sdi = read('engine/artlux-engine/src/sdi.rs');
+    const want = {
+      IDeckLinkIterator: ['Next'],
+      IDeckLink: ['GetModelName', 'GetDisplayName'],
+      IDeckLinkInput: ['DoesSupportVideoMode', 'GetDisplayMode', 'GetDisplayModeIterator', 'SetScreenPreviewCallback', 'EnableVideoInput', 'DisableVideoInput', 'GetAvailableVideoFrameCount', 'SetVideoInputFrameMemoryAllocator', 'EnableAudioInput', 'DisableAudioInput', 'GetAvailableAudioSampleFrameCount', 'StartStreams', 'StopStreams', 'PauseStreams', 'FlushStreams', 'SetCallback', 'GetHardwareReferenceClock'],
+      IDeckLinkInputCallback: ['VideoInputFormatChanged', 'VideoInputFrameArrived'],
+      IDeckLinkVideoFrame: ['GetWidth', 'GetHeight', 'GetRowBytes', 'GetPixelFormat', 'GetFlags', 'GetBytes', 'GetTimecode', 'GetAncillaryData'],
+      IDeckLinkVideoInputFrame: ['GetStreamTime', 'GetHardwareReferenceTimestamp'],
+      IDeckLinkTimecode: ['GetBCD', 'GetComponents', 'GetString', 'GetFlags', 'GetTimecodeUserBits'],
+      IDeckLinkDisplayMode: ['GetName', 'GetDisplayMode', 'GetWidth', 'GetHeight', 'GetFrameRate', 'GetFieldDominance', 'GetFlags'],
+      IDeckLinkProfileAttributes: ['GetFlag', 'GetInt', 'GetFloat', 'GetString'],
+      IDeckLinkStatus: ['GetFlag', 'GetInt', 'GetFloat', 'GetString', 'GetBytes'],
+      // K7-3: the output half.
+      IDeckLinkOutput: ['DoesSupportVideoMode', 'GetDisplayMode', 'GetDisplayModeIterator', 'SetScreenPreviewCallback', 'EnableVideoOutput', 'DisableVideoOutput', 'SetVideoOutputFrameMemoryAllocator', 'CreateVideoFrame', 'CreateAncillaryData', 'DisplayVideoFrameSync', 'ScheduleVideoFrame', 'SetScheduledFrameCompletionCallback', 'GetBufferedVideoFrameCount', 'EnableAudioOutput', 'DisableAudioOutput', 'WriteAudioSamplesSync', 'BeginAudioPreroll', 'EndAudioPreroll', 'ScheduleAudioSamples', 'GetBufferedAudioSampleFrameCount', 'FlushBufferedAudioSamples', 'SetAudioCallback', 'StartScheduledPlayback', 'StopScheduledPlayback', 'IsScheduledPlaybackRunning', 'GetScheduledStreamTime', 'GetReferenceStatus'],
+      IDeckLinkMutableVideoFrame: ['SetFlags'],
+      IDeckLinkKeyer: ['Enable', 'SetLevel', 'RampUp', 'RampDown', 'Disable'],
+    };
+    const iid = {
+      IDeckLinkIterator: '50FB36CD-3063-4B73-BDBB-958087F2D8BA', IDeckLink: 'C418FBDD-0587-48ED-8FE5-640F0A14AF91', IDeckLinkInput: 'C21CDB6E-F414-46E4-A636-80A566E0ED37',
+      IDeckLinkInputCallback: 'C6FCE4C9-C4E4-4047-82FB-5D238232A902', IDeckLinkVideoFrame: '3F716FE0-F023-4111-BE5D-EF4414C05B17', IDeckLinkVideoInputFrame: '05CFE374-537C-4094-9A57-680525118F44',
+      IDeckLinkTimecode: 'BC6CFBD3-8317-4325-AC1C-1216391E9340', IDeckLinkDisplayMode: '3EB2C1AB-0A3D-4523-A3AD-F40D7FB14E78', IDeckLinkProfileAttributes: '17D4BF8E-4911-473A-80A0-731CF6FF345B',
+      IDeckLinkStatus: '5F558200-4028-49BC-BEAC-DB3FA4A96E46',
+      IDeckLinkOutput: 'BE2D9020-461E-442F-84B7-E949CB953B9D', IDeckLinkMutableVideoFrame: '69E2639F-40DA-4E19-B6F2-20ACE815C390', IDeckLinkKeyer: '89AFCAF5-65F8-421E-98F7-96FE5F5BFBA3',
+    };
+    for (const [name, methods] of Object.entries(want)) {
+      const m = new RegExp(`#\\[interface\\("([0-9A-F-]+)"\\)\\]\\s*unsafe trait ${name}: (\\w+) \\{([\\s\\S]*?)\\n\\}`).exec(sdi);
+      if (!m) { bad.push(`${name} is no longer declared`); continue; }
+      if (m[1] !== iid[name]) bad.push(`${name}'s IID is ${m[1]}, the SDK 12.0 IDL says ${iid[name]}`);
+      const parent = name === 'IDeckLinkVideoInputFrame' || name === 'IDeckLinkMutableVideoFrame' ? 'IDeckLinkVideoFrame' : 'IUnknown';
+      if (m[2] !== parent) bad.push(`${name} inherits ${m[2]}, the IDL says ${parent}`);
+      const got = [...m[3].matchAll(/unsafe fn (\w+)\(/g)].map((x) => x[1]);
+      if (got.join() !== methods.join()) bad.push(`${name}'s methods are [${got.join(', ')}], the IDL's order is [${methods.join(', ')}]`);
+    }
+    if (!/GUID::from_u128\(0xBA6C6F44_6DA5_4DCE_94AA_EE2D1372A676\)/.test(sdi)) bad.push('the CDeckLinkIterator CLSID changed');
+    if (!/const FORMAT_10BIT_YUV: u32 = 0x7632_3130;/.test(sdi)) bad.push('bmdFormat10BitYUV is no longer v210');
+    if (!/const FORMAT_8BIT_BGRA: u32 = 0x4247_5241;/.test(sdi)) bad.push('bmdFormat8BitBGRA is no longer “BGRA”');
+    // K7-3: the program out packs only for a card that is OPEN, and never waits on the GPU on the render thread.
+    const so = read('engine/artlux-engine/src/sdiout.rs');
+    const tick = /pub fn tick\([\s\S]*?\n    }\n/.exec(so)?.[0] ?? '';
+    if (!/if !o\.feed\.ready\.load\(Ordering::Acquire\) \|\| src\.gen == o\.last_gen \{ continue; \}/.test(tick)) bad.push('sdiout tick no longer skips a card that is not open');
+    if (/\.poll\(|thread::sleep|\.recv\(/.test(tick)) bad.push('sdiout tick waits (poll / sleep / recv) — it runs on the render thread');
+    // The camera input is the engine's: no DeckLink anywhere in the app's code, and the feed's native answer is `none`.
+    for (const f of [...walk('src'), ...walk('plugins')]) if (/\.tsx?$/.test(f) && /IDeckLink|CDeckLinkIterator/.test(read(f))) bad.push(`${f} talks to the DeckLink (only the engine does)`);
+    const feed = read('plugins/virtual-production/src/vpCameraFeed.tsx');
+    if (!/export function nativeSource\([^)]*\): NativeSource \{ return \{ kind: 'none' \}; \}/.test(feed)) bad.push('the Camera feed is no longer left to the engine (nativeSource must answer none)');
+    if (!/c\["type"\] == "VP_SDI"/.test(read('engine/artlux-engine/src/runtime.rs'))) bad.push('the engine no longer reads a VP_SDI surface from its content');
+    if (!/"test:engine-vp-feed"/.test(raw('package.json'))) bad.push('package.json lost test:engine-vp-feed');
+    return bad.length ? bad.join('; ') : null;
+  },
+);
+
+// ── VP-K K2: the keyer's edge — two bugs seen on real footage, each a line in the composite ────────────────────────
+check(
+  'the keyer pulls a LINEAR colour difference and unmixes the edge with the RAW matte, in the engine',
+  'VP-K K2, found on real green-screen footage (2026-12-05): (1) a matte from g − max(r, b) is not linear in an edge ' +
+  'pixel\'s mix — as skin (red-led) blends into the screen the max switches from red to green, a half-and-half pixel ' +
+  'reads ~85 % solid, and a yellow-green line is left on every skin edge; the matte uses lin = g − ½(r + b) (IBK). ' +
+  '(2) unmixing with the CLIPPED matte (the strength\'s white clip makes edges more solid than they are) subtracts too ' +
+  'little screen — the same line; the edge is unmixed with the RAW α and only then given the clipped one. And the key ' +
+  'is the engine\'s: a VP_KEY surface is never drawn by the app (native answer none).',
+  () => {
+    const bad = [];
+    const k = read('engine/artlux-engine/src/keyer.rs');
+    if (!/fn lin\(c: vec3<f32>\) -> f32 \{ return c\.g - 0\.5 \* \(c\.r \+ c\.b\); \}/.test(k)) bad.push('lin() is no longer g − ½(r + b)');
+    const matte = /const MATTE: &str = r#"([\s\S]*?)"#;/.exec(k)?.[1] ?? '';
+    if (!/let db = lin\(b\);/.test(matte) || !/raw = 1\.0 - clamp\(lin\(c\) \/ db, 0\.0, 1\.0\)/.test(matte)) bad.push('the matte no longer pulls the LINEAR difference against the local screen colour');
+    if (!/let ar = clamp\(raw, 0\.0, 1\.0\);/.test(matte) || !/c - \(1\.0 - ar\) \* b/.test(matte) || /c - \(1\.0 - a\) \* b/.test(matte)) bad.push('the edge is no longer unmixed with the RAW α');
+    if (!/textureStore\(dst, vec2<u32>\(id\.xy\), vec4<f32>\(f \* a2, a2\)\)/.test(matte) || !/var a2 = a;/.test(matte)) bad.push('the key no longer stores the foreground premultiplied by the clipped α (K4: after the AI assist, a2)');
+    if (!/var fg = k\.rgb;/.test(k) || !/c = fg \+ b \* \(1\.0 - k\.a\);/.test(k)) bad.push('the composite is no longer premultiplied-over');
+    // K6: the finishing defaults OFF (a Key made before it composites exactly as it did), and the shadow is read only
+    // against the LEARNED screen — the local estimate learns a broad shadow as screen (measured: a 45 % shadow read as none).
+    if (!/wrap: 0\.0, wrap_radius: 12\.0, shadow: 0\.0/.test(k)) bad.push('the light wrap / shadow are no longer off by default');
+    if (!/smoothstep\(0\.06, 0\.03, hd\) \* step\(0\.01, lin\(b\)\) \* cov\)/.test(k)) bad.push('the shadow is no longer gated by the screen\'s hue and the LEARNED coverage');
+    const src = read('plugins/virtual-production/src/vpKeySource.tsx');
+    if (!/export function nativeSource\([^)]*\): NativeSource \{ return \{ kind: 'none' \}; \}/.test(src)) bad.push('the Key is no longer left to the engine (nativeSource must answer none)');
+    if (!/c\["type"\] == "VP_KEY"/.test(read('engine/artlux-engine/src/runtime.rs'))) bad.push('the engine no longer reads a VP_KEY surface from its content');
+    if (!/E\. VP-K K2, a KEY/.test(raw('scripts/test-engine-vp-feed.cjs'))) bad.push('test-engine-vp-feed lost its key section');
+    return bad.length ? bad.join('; ') : null;
+  },
+);
+
+// ── VP-K K3: learning the screen — three bugs that each silently learned nothing (or the wrong thing) ─────────────
+check(
+  'the learned screen measures visibility per pixel, through the real lens, and clears on any device',
+  'VP-K K3 (2026-12-05), each found by the synthetic studio test before it reached a set: (1) the visibility map ' +
+  'INTERPOLATED the distance across each triangle — distance is not linear over a plane, a 4 m wall read ~9 % long in ' +
+  'its middle, and the visibility test refused ~94 % of the screen (learned nothing, no error); the view-space POSITION ' +
+  'is interpolated and its length taken per pixel. (2) The camera picture is the LENS, not the render: learning through ' +
+  'the overscanned frustum would lay every pixel onto the wrong texel. (3) `clear_texture` needs a device feature not ' +
+  'every adapter grants — Forget reallocates (wgpu zeroes a new texture).',
+  () => {
+    const bad = [];
+    const l = read('engine/artlux-engine/src/learn.rs');
+    const dist = /const DIST: &str = r#"([\s\S]*?)"#;/.exec(l)?.[1] ?? '';
+    if (!/o\.v = \(cam\.view \* w\)\.xyz;/.test(dist) || !/length\(o\.v\)/.test(dist) || /o\.d = length\(/.test(dist)) bad.push('the distance map no longer takes the length per pixel from the interpolated view position');
+    if (/clear_texture/.test(l)) bad.push('learn.rs uses clear_texture (a device feature) — reallocate instead');
+    const rt = read('engine/artlux-engine/src/runtime.rs');
+    if (!/view_and_proj_plate\(&ls\.camera\)/.test(rt)) bad.push('the learned screen is no longer seen through the plate lens (view_and_proj_plate)');
+    if (!/let lens = Lens \{ overscan: 0\.0, \.\.c\.cfg\.lens \};/.test(read('engine/artlux-engine/src/trackin.rs'))) bad.push('view_and_proj_plate no longer drops the overscan');
+    for (const t of ['test:engine-vp-learn', 'test:vp-learn-e2e']) if (!new RegExp(`"${t}"`).test(raw('package.json'))) bad.push(`package.json lost ${t}`);
+    return bad.length ? bad.join('; ') : null;
+  },
+);
+
+// ── VP-K K4: the AI assist decides only where it is sure, and never late ─────────────────────────────────────────────
+check(
+  'the AI assist overrides the colour key only where its mask is sure, and a late mask is never used',
+  'VP-K K4: a real-time segmenter is coarse (256 × 144), soft and a few frames LATE — it cannot draw hair, and where an ' +
+  'actor moved since the frame it saw, it is wrong. So the keyer takes it only where it is SURE over a neighbourhood ' +
+  'as wide as its lag (the minimum around a pixel → the core, the matte cannot fall below it; the maximum → outside, ' +
+  'the matte goes to 0), the colour key keeps the band between, and a mask older than 0.4 s is not used at all — a ' +
+  'stale mask would fill the place the actor LEFT. The segmenter runs only in vpAssist.ts and is loaded lazily, like ' +
+  'the pose plugin (a machine where it cannot load keys without it). ' +
+  'K4-3 (measured, assist::tests::mask_quality): the mask REFITTED to the picture (a guided filter on the plate’s ' +
+  'luma) may fill more than the sure core — but never where the pixel has the SCREEN’s hue (a green costume rarely ' +
+  'does), and at the outline (the raw mask not sure all around) only where it is CLEARLY off that hue: unguarded, the ' +
+  'refined fill fogged a real outline (edge error 59.5 → 78‰); its clearing never reaches inside the body (mn < 0.5).',
+  () => {
+    const bad = [];
+    const matte = /const MATTE: &str = r#"([\s\S]*?)"#;/.exec(read('engine/artlux-engine/src/keyer.rs'))?.[1] ?? '';
+    if (!/mn = min\(mn, m\); mx = max\(mx, m\);/.test(matte)) bad.push('the mask is no longer judged over a neighbourhood (min / max)');
+    if (!/a2 = max\(a, fill\) \* \(1\.0 - out2\);/.test(matte) || !/var fill = core;/.test(matte) || !/var out2 = outside;/.test(matte)) bad.push('the matte is no longer core-filled / outside-cleared — and only that (plus the gated refinements)');
+    if (!/qf = qf \* smoothstep\(0\.015, 0\.045, d\)/.test(matte)) bad.push('the refined fill no longer stands down on the screen’s hue (bit 4)');
+    if (!/qf = qf \* max\(smoothstep\(0\.25, 0\.55, mn\), smoothstep\(0\.08, 0\.16, d\)\)/.test(matte)) bad.push('the refined fill is no longer held to a stricter hue gate at the outline (bit 8)');
+    if (!/out2 = max\(outside, smoothstep\(0\.12, 0\.04, q\) \* step\(mn, 0\.5\)\)/.test(matte)) bad.push('the refined clearing may now reach inside the body (mn < 0.5 gate gone)');
+    if (!/refine_bits: 1 \| 2 \| 4 \| 8 \| 16[,\s}]/.test(read('engine/artlux-engine/src/keyer.rs'))) bad.push('the default refinements are no longer all five (fill, outside(q), hue gate, outline gate, learned-screen hue — the measured set)');
+    // The green line around hair (2026-12-05): the outline's LOCAL hue gate is the LEARNED screen's only — against the
+    // local estimate it took a green costume's outline (measured edge 62 -> 226 per mille); and the outline keeps the
+    // plate's own colour only in the core, its green limited elsewhere as far as the colour key sees foreground.
+    if (!/\(p\.refine & 16u\) != 0u && p\.learned == 1u/.test(matte)) bad.push('the outline’s local hue gate (bit 16) is no longer limited to a LEARNED screen (the local estimate holds a green costume)');
+    if (!/let own = mix\(lim, ce, clamp\(core \/ max\(fill, 1e-3\), 0\.0, 1\.0\)\);/.test(matte) || !/smoothstep\(0\.08, 0\.30, ar\)/.test(matte)) bad.push('the AI-filled outline keeps its raw plate colour again (the green line around hair) or limits a green costume’s');
+    const rt = read('engine/artlux-engine/src/runtime.rs');
+    if (!/let fresh = \|at: std::time::Instant\| at\.elapsed\(\) < std::time::Duration::from_millis\(400\);/.test(rt) || !/filter\(\|m\| fresh\(m\.2\)\)/.test(rt) || !/filter\(\|m\| fresh\(m\.1\)\)/.test(rt)) bad.push('the engine no longer refuses a mask older than 0.4 s (its own and the app\'s)');
+    for (const f of walk('plugins')) if (/\.tsx?$/.test(f) && /ImageSegmenter/.test(read(f)) && !/vpAssist\.ts$/.test(f)) bad.push(`${f} runs the segmenter (only vpAssist.ts does)`);
+    const as = read('plugins/virtual-production/src/vpAssist.ts');
+    if (!/await import\('@mediapipe\/tasks-vision'\)/.test(as) || /^import[^\n]*@mediapipe\/tasks-vision/m.test(as)) bad.push('vpAssist.ts no longer loads tasks-vision lazily');
+    if (!/selfie_segmenter_landscape\.tflite/.test(raw('scripts/fetch-mediapipe-assets.cjs'))) bad.push('the segmenter model is no longer staged by fetch-mediapipe-assets');
+    return bad.length ? bad.join('; ') : null;
+  },
+);
+
+// ── VP-K K7-2: the plate + matte recording never makes the render thread wait
+check(
+  'a take\'s plate + matte are recorded beside the show, never on its clock',
+  'VP-K K7-2. Recording two 1080p pictures a frame is 16 MB of read-back and two encodes — on the render thread it would ' +
+  'stall the very frame the wall shows. So the render thread only records COMMANDS (a pack pass, two copies, two ' +
+  'map_async) into a ring, a worker thread waits for the maps and feeds the encoders, and a frame with no free slot is ' +
+  'DROPPED and counted rather than waited for. And main\'s take bridge must pass `record` through — it once rebuilt the ' +
+  'engine message from fixed fields and the plate was silently never recorded.',
+  () => {
+    const bad = [];
+    const r = read('engine/artlux-engine/src/vprec.rs');
+    const frame = /pub fn frame\([\s\S]*?\n}\n/.exec(r)?.[0] ?? '';
+    if (!frame) bad.push('vprec.rs has no frame()');
+    if (/\.poll\(/.test(frame) || /\.recv\(/.test(frame) || /thread::sleep/.test(frame)) bad.push('vprec::frame waits (poll / recv / sleep) — it runs on the render thread');
+    if (!/else \{ r\.dropped \+= 1; return \};/.test(frame)) bad.push('vprec::frame no longer drops a frame when every slot is busy');
+    if (!/\.poll\(wgpu::PollType::Wait/.test(/fn work\([\s\S]*$/.exec(r)?.[0] ?? '')) bad.push('the worker no longer waits for the maps itself');
+    if (!/\.\.\.\(req\.record \? \{ record: req\.record \} : \{\}\)/.test(read('src/main/engineHost.ts'))) bad.push('engineHost.vpTake no longer passes `record` to the engine');
+    return bad.length ? bad.join('; ') : null;
+  },
+);
+
+// ── VP-K K5: the garbage matte comes from the GEOMETRY, defaults off, and never needs anything learned
+check(
+  'the garbage matte is the screen models through the tracked lens, off by default, and works before anything is learned',
+  'VP-K K5. Off the green screen a colour key has nothing to compare with — a wall, a lamp, the ceiling read as ' +
+  'foreground. The screens\' models through the tracked lens (the same render as the learned screen, its variance ' +
+  'target\'s α) say where the screen is: off it the plate is kept as shot (keep) or replaced by the world (world, a ' +
+  'person the AI is sure of kept). The footprint must be returned even when NOTHING was learned (frames 0) — the ' +
+  'garbage matte needs only the camera and the models; and the setting defaults OFF, so a Key made before K5 keys ' +
+  'exactly as it did.',
+  () => {
+    const bad = [];
+    const k = read('engine/artlux-engine/src/keyer.rs');
+    if (!/garbage: Garbage::Off,/.test(k)) bad.push('the garbage matte is no longer off by default');
+    if (!/a2 = mix\(oa, a2, g\);/.test(k)) bad.push('the matte is no longer blended to the off-screen value by the footprint');
+    if (!/oa = select\(0\.0, smoothstep\(0\.3, 0\.7, person\), p\.assist == 1u\)/.test(k)) bad.push('world mode no longer keeps (only) a person the AI sees');
+    const rt = read('engine/artlux-engine/src/runtime.rs');
+    if (!/return Some\(\(None, var, key\)\);/.test(rt)) bad.push('the footprint is no longer returned when nothing was learned');
+    if (!/k\.footprint = learned\.as_ref\(\)\.map\(\|l\| l\.1\.clone\(\)\);/.test(rt)) bad.push('the keyer is no longer handed the footprint each frame');
+    return bad.length ? bad.join('; ') : null;
+  },
+);
+
+// ── VP-K K4-2: the in-engine AI — ONNX Runtime loaded at run time, pinned, shipped, and never on the render thread's clock
+check(
+  'the in-engine AI loads a PINNED ONNX Runtime at run time, ships it, and the render thread never waits for it',
+  'VP-K K4-2 (owner, 2026-12-05: ONNX Runtime + DirectML). ONNX Runtime is a large native binary: cargo must not fetch ' +
+  'one at build time (the `ort` crate\'s default `download-binaries`) — the engine LOADS the DLL that ' +
+  'scripts/fetch-onnxruntime.cjs pins by SHA-256 (Microsoft\'s NuGet packages, Authenticode-checked when pinned), the ' +
+  'version the crate targets (rc.12 → 1.24). The package ships it, DirectML and the model, with their licences. And the ' +
+  'AI runs BESIDE the frame: the render thread submits the read-back and goes on; the worker waits for the map.',
+  () => {
+    const bad = [];
+    const cargo = read('engine/artlux-engine/Cargo.toml');
+    const ortLine = /^ort = \{[^\n]*\}/m.exec(cargo)?.[0] ?? '';
+    if (!/default-features = false/.test(ortLine) || !/"load-dynamic"/.test(ortLine) || !/"directml"/.test(ortLine) || /download-binaries|copy-dylibs/.test(ortLine)) bad.push('the ort dependency must be default-features = false with load-dynamic + directml (no download-binaries)');
+    if (!/version = "=2\.0\.0-rc\.12"/.test(ortLine) || !/"api-24"/.test(ortLine)) bad.push('the ort crate is no longer pinned to rc.12 / API 24 (the DLL fetch-onnxruntime pins is 1.24)');
+    const f = raw('scripts/fetch-onnxruntime.cjs');
+    if (/sha256: ''/.test(f) || /: ''\s*[,}]/.test(/const FILES_SHA256 = \{[^}]*\}/.exec(f)?.[0] ?? '') || !/const ORT_VERSION = '1\.24\.4';/.test(f)) bad.push('fetch-onnxruntime no longer pins every file by SHA-256 (ORT 1.24.4)');
+    const pkg = raw('package.json');
+    for (const x of ['build/onnxruntime/onnxruntime.dll', 'build/onnxruntime/DirectML.dll', 'build/onnxruntime/models/modnet.onnx', 'build/onnxruntime/DIRECTML-LICENSE.txt']) if (!pkg.includes(`"from": "${x}"`)) bad.push(`the package no longer ships ${x}`);
+    if (!/npm run fetch:onnxruntime/.test(pkg)) bad.push('prepack:assets no longer fetches ONNX Runtime');
+    const a = read('engine/artlux-engine/src/assist.rs');
+    const feeder = /impl Feeder \{[\s\S]*?\n\}/.exec(a)?.[0] ?? '';
+    if (/PollType::Wait/.test(feeder)) bad.push('the Feeder (render thread) waits on the GPU — the worker must');
+    if (!/job\.mapped\.load/.test(a)) bad.push('the worker no longer waits for its own read-back');
+    if (!/NOTICE/.test('NOTICE') || !/ONNX Runtime 1\.24\.4/.test(raw('NOTICE')) || !/DirectML 1\.15\.4/.test(raw('NOTICE'))) bad.push('NOTICE lost ONNX Runtime / DirectML');
     return bad.length ? bad.join('; ') : null;
   },
 );

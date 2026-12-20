@@ -7,7 +7,7 @@ import { nextNumberedName } from '@artlux/sdk/renderer';
 import { panelRegistry } from '../../host/registries';
 import { PROGRAM_LAYER_ID } from '../../services/programLayer';
 import { modelScaleXYZ, RENDER_DEFAULTS, ENV_MAP_DEFAULTS, isMeshModel, isSplatModel } from '../../../../shared/protocol';
-import type { SceneModel, ScreenBinding, Scene3DRender, Scene3DEnvironmentMap, Scene3DBackdrop } from '../../../../shared/protocol';
+import type { SceneModel, ScreenBinding, TrackedCamera, Scene3DRender, Scene3DEnvironmentMap, Scene3DBackdrop } from '../../../../shared/protocol';
 import type { Surface, Timeline } from '../../types';
 import { useEditorPick, useEditorActions } from '../../state/EditorStore';
 import { Tooltip } from '../../components/ui/Tooltip';
@@ -23,6 +23,9 @@ import { isLight } from '../../services/fixtureKind';
 // editor only; in a panel window both are the editor's, over the live channel.
 import { captureViewProj } from '../../services/viewerView';
 import { DEFAULT_BIAS_M } from '../../services/projectedDefaults';
+import { isVpSource, vpSourceOf, VP_SOURCE_PREFIX } from '../../services/vpSource'; // three-free: this panel may detach
+import { useDocSlice } from '../../state/docStore';
+import { VpStageBadge } from '../../components/VpStageBadge';
 import { useModelScreens, useFocusedScreen, focusScreen } from '../../services/modelScreenNames';
 
 // The 3D venue workbench, as panels — Objects and Fixtures in the browser column, the selected
@@ -400,6 +403,42 @@ const ModelScreensSection: React.FC<{ model: SceneModel }> = ({ model: m }) => {
   );
 };
 
+/** VP3-3: the outer-frustum source of a projected model — a surface, and where it is projected from. */
+function UnderSourceRow({ model, surfaces, cameras, onChange }: {
+  model: SceneModel; surfaces: { id: string; name: string }[]; cameras: TrackedCamera[];
+  onChange: (u: SceneModel['uvProjUnder']) => void;
+}): React.ReactElement {
+  const u = model.uvProjUnder;
+  const fromId = isVpSource(u?.from) ? u!.from!.slice(VP_SOURCE_PREFIX.length) : null;
+  const sel = 'flex-1 min-w-0 bg-surface-0 border border-line-1 rounded px-1.5 py-1 text-fg-1 text-micro focus:border-accent focus:outline-none';
+  return (
+    <>
+      <div className="flex items-center gap-1.5 text-mini">
+        <span className="text-fg-2 shrink-0">Outside view</span>
+        <Tooltip id="scene3d.model-uv-under">
+          <select value={u?.surfaceId ?? ''} className={sel} {...help('scene3d.model-uv-under')}
+            // Only the persisted half (surfaceId, from): view/eye are derived on the way out, never saved.
+            onChange={(e) => onChange(e.target.value ? { surfaceId: e.target.value, ...(u?.from ? { from: u.from } : {}) } : undefined)}>
+            <option value="">— black (none) —</option>
+            {surfaces.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+          </select>
+        </Tooltip>
+      </div>
+      {u?.surfaceId && (
+        <div className="flex items-center gap-1.5 text-mini">
+          <span className="text-fg-2 shrink-0">Projected from</span>
+          <select value={fromId ?? ''} className={sel}
+            onChange={(e) => onChange({ surfaceId: u.surfaceId, ...(e.target.value ? { from: vpSourceOf(e.target.value) } : {}) })}>
+            <option value="">Mesh UVs</option>
+            {cameras.map((c) => <option key={c.id} value={c.id}>{c.name}{c.source.kind === 'fixed' ? ' (fixed)' : ''}</option>)}
+            {fromId !== null && !cameras.some((c) => c.id === fromId) && <option value={fromId}>(missing camera)</option>}
+          </select>
+        </div>
+      )}
+    </>
+  );
+}
+
 export const ModelTransformPanel: React.FC = () => {
   const { scene3D, selectedModelId, timeline, modelNaturalSizes, surfaces, projectorOutputs } = useEditorPick('scene3D', 'selectedModelId', 'timeline', 'modelNaturalSizes', 'surfaces', 'projectorOutputs');
   const a = useEditorActions();
@@ -410,11 +449,21 @@ export const ModelTransformPanel: React.FC = () => {
   const projectors = (projectorOutputs ?? [])
     .filter((o) => o.calibration?.poseRms != null)
     .map((o) => ({ surfaceId: o.surfaceId, name: surfaces.find((s) => s.id === o.surfaceId)?.name ?? o.surfaceId }));
+  // VP3-1: the project's tracked cameras (ProjectData.vp — a core type, read from the doc store; the VP plugin owns
+  // only their behaviour). Any camera can project: with no pose yet it projects from its stage origin.
+  const vpCameras = useDocSlice('vp').cameras;
   if (!m) return null;
   const [sx, sy, sz] = modelScaleXYZ(m);
+  const followId = isVpSource(m.uvProjFrom) ? m.uvProjFrom.slice(VP_SOURCE_PREFIX.length) : null;
   return (
     <>
       <div className="text-micro font-bold uppercase tracking-wider text-fg-3 truncate">{m.name}</div>
+      {/* UX3: a screen or world model a VP Stage lists says so. */}
+      <VpStageBadge kind="model" id={m.id} />
+      {/* VP3-2: the model belongs to the VIRTUAL WORLD (a Virtual camera surface renders it), not the physical venue. */}
+      <Toggle label="Virtual world (VP)" checked={m.vpWorld === true} helpId="scene3d.model-vp-world"
+        onChange={(v) => a.updateModel(m.id, { vpWorld: v || undefined })} />
+      {m.vpWorld && <div className="text-micro text-fg-3">Shown here and by Virtual camera surfaces only — projectors leave it out.</div>}
       {/* G1-3: a scanned venue's own tools — level, crop, scale, align (scanTools.tsx). */}
       {isSplatModel(m) && <ScanTools model={m} />}
       {/* Timeline-layer texture: planes display it; meshes get it UV-mapped onto their GLB. This reads
@@ -473,10 +522,14 @@ export const ModelTransformPanel: React.FC = () => {
           <span className="text-fg-2 shrink-0">UVs</span>
           <Tooltip id="scene3d.model-uvs">
             <select
-              value={m.uvProjFrom ? `p:${m.uvProjFrom}` : m.uvMode === 'projected' ? 'projected' : 'authored'}
+              value={followId !== null ? `c:${followId}` : m.uvProjFrom ? `p:${m.uvProjFrom}` : m.uvMode === 'projected' ? 'projected' : 'authored'}
               onChange={(e) => {
                 const v = e.target.value;
-                if (v.startsWith('p:')) {
+                if (v.startsWith('c:')) {
+                  // VP3-1: LIVE from a TRACKED CAMERA — stored as `vp:<cameraId>` (never a surface id). The editor
+                  // re-aims it from the camera's last pose; the native engine follows the tracker every frame.
+                  a.updateModel(m.id, { uvMode: 'projected', uvProjFrom: vpSourceOf(v.slice(2)) });
+                } else if (v.startsWith('p:')) {
                   // LIVE from a real projector: store only the SOURCE. The matrix is derived on every
                   // publish (resolveProjectedScene), so re-solving that projector or moving the mesh
                   // re-projects instead of leaving a stale bake behind.
@@ -504,6 +557,13 @@ export const ModelTransformPanel: React.FC = () => {
                   {projectors.map((p) => <option key={p.surfaceId} value={`p:${p.surfaceId}`}>{p.name}</option>)}
                 </optgroup>
               )}
+              {(vpCameras.length > 0 || followId !== null) && (
+                <optgroup label="Tracked camera">
+                  {vpCameras.map((c) => <option key={c.id} value={`c:${c.id}`}>{c.name}</option>)}
+                  {/* A camera deleted since: say so rather than show a select pointing at nothing. */}
+                  {followId !== null && !vpCameras.some((c) => c.id === followId) && <option value={`c:${followId}`}>(missing camera)</option>}
+                </optgroup>
+              )}
             </select>
           </Tooltip>
           <Tooltip id="scene3d.model-uv-bake">
@@ -526,7 +586,8 @@ export const ModelTransformPanel: React.FC = () => {
       {isMeshModel(m) && (m.layerId || m.surfaceId) && m.uvMode === 'projected' && (
         <>
         <div className="flex items-center gap-1.5 text-mini">
-          <span className="text-fg-2 shrink-0">Edge</span>
+          {/* VP3-3: from a tracked camera the same ramp is the inner/outer frustum cross-fade — named for that. */}
+          <span className="text-fg-2 shrink-0">{followId !== null ? 'Edge feather' : 'Edge'}</span>
           <Tooltip id="scene3d.model-uv-soft">
             <input
               type="number" min={0} max={0.5} step={0.02}
@@ -575,6 +636,12 @@ export const ModelTransformPanel: React.FC = () => {
           </Tooltip>
           <span className="text-fg-3 shrink-0">m</span>
         </div>
+        {/* VP3-3 — THE OUTER FRUSTUM (SceneModel.uvProjUnder): what the screen shows outside the camera's view, blended
+            across the edge feather. Shown for a tracked-camera projection, or wherever one is already set. */}
+        {(followId !== null || m.uvProjUnder) && (
+          <UnderSourceRow model={m} surfaces={surfaces} cameras={vpCameras}
+            onChange={(u) => a.updateModel(m.id, { uvProjUnder: u })} />
+        )}
         </>
       )}
       <VectorField label="Scale" unit="×" step={0.1} min={0.0001} commit={BLUR} axes={[

@@ -31,6 +31,14 @@
 //! The handle main holds is closed by the ENGINE (DuplicateHandle with DUPLICATE_CLOSE_SOURCE — Node cannot close a
 //! handle), and only after main's `previewForget`: closing on `previewGone` could close a handle main is still about to
 //! import from an earlier `preview`, and a reused handle value would import another object.
+//!
+//! WATCHED SURFACES (plans/vp-ux.md §5.1 — the VP Camera View): the same door for a SURFACE's picture the editor cannot
+//! draw itself (a Virtual camera surface: the engine renders it, the app never does). Unlike a film preview it REPLACES
+//! nothing in the app, so it is not gated on who owns the wire: main asks for exactly the surfaces a mounted Camera View
+//! shows, and nothing is sent once it unmounts.
+//!   main → engine   {"type":"previewWatch","pid":P,"max":M,"surfaces":["sid",…]}   ([] = none)
+//!   engine → main   previewSlots / preview / previewGone as above, with `"kind":"surface"` and `path` = the surface id;
+//!                   `idx` is the picture's generation. A watched picture is shrunk at most every WATCH_GAP_MS (20 Hz).
 use crate::compose::Picture;
 use crate::Gpu;
 use std::collections::HashMap;
@@ -53,6 +61,10 @@ const DXGI_SHARED_RESOURCE_READ: u32 = 0x8000_0000;
 const DXGI_SHARED_RESOURCE_WRITE: u32 = 0x0000_0001;
 /// No frame waiting in an intermediate.
 const NONE: u64 = u64::MAX;
+/// A watched surface's preview is shrunk at most this often (20 Hz — the Camera View blits at ≤ 20 Hz anyway).
+const WATCH_GAP_MS: u128 = 50;
+/// The codec name of a watched surface's ring.
+pub const SURFACE: &str = "surface";
 
 struct Ring {
     path: String,
@@ -77,6 +89,8 @@ struct Ring {
     /// Dropped: waiting for main's `previewForget` before its handle is closed.
     gone: bool,
     pid: u32,
+    /// When the last frame was drawn (a watched surface is throttled to WATCH_GAP_MS).
+    drawn_at: Option<std::time::Instant>,
 }
 impl Drop for Ring {
     fn drop(&mut self) { unsafe { let _ = CloseHandle(self.dest_local); } }
@@ -91,10 +105,14 @@ pub struct Previews {
     d3d11: Option<(ID3D11Device, ID3D11DeviceContext)>,
     /// Films a ring could not be made for (a shared texture refused) — not tried again until previews restart.
     failed: std::collections::HashSet<String>,
+    /// Watched surfaces (`previewWatch`): main's pid, the preview size, the surface ids.
+    watch_pid: Option<u32>,
+    watch_max: u32,
+    watch: Vec<String>,
 }
 
 impl Default for Previews {
-    fn default() -> Self { Previews { pid: None, max: 1024, rings: HashMap::new(), next_rid: 1, pipe: None, d3d11: None, failed: Default::default() } }
+    fn default() -> Self { Previews { pid: None, max: 1024, rings: HashMap::new(), next_rid: 1, pipe: None, d3d11: None, failed: Default::default(), watch_pid: None, watch_max: 960, watch: Vec::new() } }
 }
 
 fn say(line: serde_json::Value) {
@@ -120,7 +138,7 @@ fn close_remote(pid: u32, value: u64) {
 const BLIT_WGSL: &str = r#"
 @group(0) @binding(0) var src: texture_2d<f32>;
 @group(0) @binding(1) var smp: sampler;
-// crop: the visible rect in uv (x, y, w, h); k: taps a side, 1 / taps, 0, 0.
+// crop: the visible rect in uv (x, y, w, h); k: taps a side, 1 / taps, opaque (a watched surface: 1), 0.
 struct P { crop: vec4<f32>, k: vec4<f32> };
 @group(0) @binding(2) var<uniform> p: P;
 struct O { @builtin(position) pos: vec4<f32>, @location(0) uv: vec2<f32> };
@@ -144,6 +162,9 @@ struct O { @builtin(position) pos: vec4<f32>, @location(0) uv: vec2<f32> };
     }
   }
   let c = acc / f32(n * n);
+  // A watched SURFACE is shown as the screen shows it — over black, opaque. (A Virtual camera's render leaves alpha 0:
+  // divided back to straight alpha, the whole picture was transparent and the Camera View drew nothing.)
+  if (p.k.z > 0.5) { return vec4<f32>(c.rgb, 1.0); }
   return vec4<f32>(select(vec3<f32>(0.0), c.rgb / c.a, c.a > 0.0), c.a);
 }
 "#;
@@ -159,7 +180,18 @@ impl Previews {
                 self.max = m["max"].as_u64().unwrap_or(1024).clamp(64, 4096) as u32;
                 self.failed.clear();
             }
-            Some("previewOff") => { self.drop_all(); self.pid = None; }
+            // Films only: a watched surface is not the app's to decode, so the wire's owner does not gate it.
+            Some("previewOff") => { self.drop_films(); self.pid = None; }
+            Some("previewWatch") => {
+                self.watch_pid = m["pid"].as_u64().map(|p| p as u32);
+                self.watch_max = m["max"].as_u64().unwrap_or(960).clamp(64, 4096) as u32;
+                self.watch = m["surfaces"].as_array().into_iter().flatten().filter_map(|x| x.as_str().map(String::from)).collect();
+                if self.watch_pid.is_none() { self.watch.clear(); }
+                let drop: Vec<u64> = self.rings.iter().filter(|(_, r)| !r.gone && r.kind == SURFACE && !self.watch.contains(&r.path)).map(|(k, _)| *k).collect();
+                for rid in drop { self.gone(rid); }
+                let w = self.watch.clone();
+                self.failed.retain(|p| !w.contains(p));
+            }
             Some("previewForget") => {
                 if let Some(rid) = m["rid"].as_u64() {
                     if self.rings.get(&rid).is_some_and(|r| r.gone) {
@@ -171,8 +203,19 @@ impl Previews {
         }
     }
 
-    /// Previews asked for (main has said where to send them).
-    pub fn on(&self) -> bool { self.pid.is_some() }
+    /// Previews asked for (main has said where to send them) — films, watched surfaces, or both.
+    pub fn on(&self) -> bool { self.pid.is_some() || self.watching() }
+    /// Film previews asked for (the app has stopped needing its own decode).
+    pub fn films_on(&self) -> bool { self.pid.is_some() }
+    /// A Camera View is open on at least one surface: the engine must draw its sources even if it owns nothing.
+    pub fn watching(&self) -> bool { self.watch_pid.is_some() && !self.watch.is_empty() }
+    /// The surfaces watched (their pictures go to the editor, throttled).
+    pub fn watched(&self) -> &[String] { &self.watch }
+
+    fn drop_films(&mut self) {
+        let live: Vec<u64> = self.rings.iter().filter(|(_, r)| !r.gone && r.kind != SURFACE).map(|(k, _)| *k).collect();
+        for rid in live { self.gone(rid); }
+    }
 
     fn drop_all(&mut self) {
         let live: Vec<u64> = self.rings.iter().filter(|(_, r)| !r.gone).map(|(k, _)| *k).collect();
@@ -191,7 +234,7 @@ impl Previews {
     pub fn publish(&mut self, gpu: &Gpu, films: &[(String, &'static str, u64, &Picture)]) {
         // Finished draws flag themselves (on_submitted_work_done) from inside a poll.
         let _ = gpu.device.poll(wgpu::PollType::Poll);
-        let Some(pid) = self.pid else { return };
+        let Some(pid) = self.pid.or(self.watch_pid) else { return };
         let stale: Vec<u64> = self.rings.iter().filter(|(_, r)| !r.gone && !films.iter().any(|f| f.0 == r.path)).map(|(k, _)| *k).collect();
         for rid in stale { self.gone(rid); }
         // 1. Copy what the GPU finished (the newest per film) into its keyed-mutex texture, and announce it.
@@ -220,7 +263,8 @@ impl Previews {
             if self.failed.contains(path) { continue; }
             let [cx, cy, cw, ch] = pic.crop.unwrap_or([0, 0, pic.w, pic.h]);
             if cw == 0 || ch == 0 { continue; }
-            let s = (self.max as f32 / cw.max(ch) as f32).min(1.0);
+            let max = if *kind == SURFACE { self.watch_max } else { self.max };
+            let s = (max as f32 / cw.max(ch) as f32).min(1.0);
             let (w, h) = (((cw as f32 * s).round() as u32).max(1), ((ch as f32 * s).round() as u32).max(1));
             let rid = match self.rings.iter().find(|(_, r)| !r.gone && &r.path == path).map(|(k, r)| (*k, r.w == w && r.h == h && r.kind == *kind)) {
                 Some((rid, true)) => rid,
@@ -240,7 +284,7 @@ impl Previews {
                             say(serde_json::json!({ "type": "previewSlots", "rid": rid, "path": path, "kind": kind, "w": w, "h": h, "handles": [format!("{remote:#x}")] }));
                             eprintln!("artlux-engine: preview: {path} → the editor at {w}×{h} (from {cw}×{ch})");
                             self.rings.insert(rid, Ring { path: path.clone(), kind, w, h, mids, mids11, done: (0..MIDS).map(|_| Arc::new(AtomicU64::new(NONE))).collect(),
-                                pending: vec![NONE; MIDS], next: 0, dest, dest_local, remote, drawn: NONE, gone: false, pid });
+                                pending: vec![NONE; MIDS], next: 0, dest, dest_local, remote, drawn: NONE, gone: false, pid, drawn_at: None });
                             rid
                         }
                         Err(e) => {
@@ -253,6 +297,7 @@ impl Previews {
             };
             let r = self.rings.get_mut(&rid).expect("made above");
             if r.drawn == *idx { continue; }
+            if r.kind == SURFACE && r.drawn_at.is_some_and(|t| t.elapsed().as_millis() < WATCH_GAP_MS) { continue; }
             let Some(i) = (0..MIDS).map(|k| (r.next + k) % MIDS).find(|&i| r.pending[i] == NONE) else { continue };
             if self.pipe.is_none() {
                 let d = &gpu.device;
@@ -274,7 +319,7 @@ impl Previews {
             let (pipe, layout, samp) = self.pipe.as_ref().expect("made above");
             let (tw, th) = (tex.width() as f32, tex.height() as f32);
             let taps = ((cw as f32 / w as f32).max(ch as f32 / h as f32).ceil() as u32).clamp(1, 4);
-            let u: [f32; 8] = [cx as f32 / tw, cy as f32 / th, cw as f32 / tw, ch as f32 / th, taps as f32, 1.0 / taps as f32, 0.0, 0.0];
+            let u: [f32; 8] = [cx as f32 / tw, cy as f32 / th, cw as f32 / tw, ch as f32 / th, taps as f32, 1.0 / taps as f32, if *kind == SURFACE { 1.0 } else { 0.0 }, 0.0];
             let ub = wgpu::util::DeviceExt::create_buffer_init(&gpu.device, &wgpu::util::BufferInitDescriptor { label: Some("preview"),
                 contents: &u.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<u8>>(), usage: wgpu::BufferUsages::UNIFORM });
             let view = tex.create_view(&Default::default());
@@ -297,6 +342,7 @@ impl Previews {
             r.pending[i] = *idx;
             r.next = (i + 1) % MIDS;
             r.drawn = *idx;
+            r.drawn_at = Some(std::time::Instant::now());
             // Copied (step 1, a later tick) only once the GPU has FINISHED drawing it.
             let (flag, at) = (r.done[i].clone(), *idx);
             gpu.queue.on_submitted_work_done(move || flag.store(at, Ordering::Release));

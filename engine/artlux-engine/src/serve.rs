@@ -16,6 +16,38 @@
 //!   engine → main   {"type":"projOwns","rev":r,"owns":b,"why":"...","open":n,"owned":[id…],"kept":[id…]}   E1f-3:
 //!                   which outputs the engine's own windows now show (main covers those app windows) — E6i step 2:
 //!                   PER OUTPUT; `kept` the ones the app keeps, `why` their reasons, `owns` = at least one shown
+//!   main → engine   {"type":"vp","cameras":[{"id","port","cameraId","axes","custom","delayMs","predictMs","filter",
+//!                   "nodal","stage","fovDeg","aspect","near","far","overscan","fixed"}…]}   VP1: the tracked cameras — replaces the whole set
+//!                   (trackin.rs has the contract). Handled on the STDIN thread, not the render thread: tracking must
+//!                   report with nothing rendering. VP3-1: the lens — fovDeg HORIZONTAL (default 50), aspect = sensor
+//!                   w / h (16/9), near 0.05, far 250.
+//!                   VP3-1: a projected source's `proj` (scene3d model content → view3d.rs; a calibrated output's venue →
+//!                   calib3d.rs) may carry "follow":"<camera id>": the engine then REPLACES its view / eye every frame
+//!                   with that camera's (trackin.rs `view_proj_gl`), live or frozen at its last pose; the host's own
+//!                   view / eye stand until the first packet (and are what the browser path draws).
+//!                   VP3-2: a document surface whose content is {"type":"VP_CAMERA","vpCameraId":id,"world":{…}} shows
+//!                   the virtual world from that camera, rendered here per tick (runtime.rs header, vpworld.rs) — the
+//!                   world in world space, the camera's view / projection substituted by the engine.
+//!                   VP3-3: a camera's "overscan" (0…1) widens tan(half fov) on both axes by (1 + overscan) inside the
+//!                   one lens function — the VP world and the projection that carries it agree. "fixed":true (or no
+//!                   port / port 0) is a STAGE EYE: no socket, its rest pose (stage ∘ nodal) for ever; vpPose says
+//!                   ok:true, hz 0, "fixed":true. A projected content source may carry "under":{"surface",
+//!                   "proj"?: {…same shape, follow too}} beside surface / proj (view3d.rs AND calib3d.rs): it shows where
+//!                   the projection's weight w < 1 — col = mix(under · uw, inner, w), w = inside ? edgeRamp(ndc, soft) ·
+//!                   facing · visible : 0 (calib3d.rs `Src` has the formula the browser shares).
+//!   engine → main   {"type":"vpPose","cams":[{"id","ok","ageMs","hz","bad","pos","quat","zoom","focus","user","raw","fixed"?}…]}
+//!                   VP1: 30 Hz while any camera is configured — the UI's throttled copy; the render reads the ring itself
+//!   main → engine   {"type":"vpMeasureDelay","camera":id,"surface":sid,"seconds":8,"cancel"?:true}   VP4 §5.4: measure the
+//!                   camera's tracking delay against a surface showing its feed (autodelay.rs has the contract)
+//!   engine → main   {"type":"vpDelay","camera","surface","ok","delayMs","confidence","peakCorr","why","frames","samples"}
+//!   main → engine   {"type":"ltc","device":"<capture input name, empty = off>","channel":n}   VP4: the LTC timecode input
+//!   main → engine   {"type":"vpTake","op":"start","path":…,"cams":[ids],"meta":{…}} | {"type":"vpTake","op":"stop"}
+//!   engine → main   {"type":"vpTake","op":…,"ok":…,"why"|"path","samples","secs","cams":{id:{samples,tcIn,tcOut}}}  UX6
+//!                   (ltc.rs has the contract); every vpPose then carries "tc":{"locked","tc","fps","df",…} (null when
+//!                   off) and each camera its newest sample's "tc" while locked. Handled on the stdin thread, opened on
+//!                   the LTC thread.
+//!   main → engine   {"type":"ltcDevices"}  →  engine → main {"type":"ltcDevices","list":[{"name","channels"}…]}
+//!   main → engine   {"type":"plateDevices"} → engine → main {"type":"plateDevices","decklink":[{name,model,id,detect,reference}…],"ffmpeg":bool}
 //! stdin closing (main gone, crashed or quit) also ends it: the engine never outlives the app.
 //!
 //! Exit codes main acts on: 0 clean, 2 REFUSED (no usable hardware adapter — restarting would refuse
@@ -78,8 +110,13 @@ pub fn run(policy: AdapterPolicy) -> ExitCode {
     // E3m: sound — its own thread (a device open takes seconds; no frame may wait for it). audio.rs `serve`.
     let (atx, arx) = std::sync::mpsc::channel::<serde_json::Value>();
     let audio = std::thread::Builder::new().name("audio".into()).spawn(move || crate::audio::serve(arx)).expect("audio thread");
+    // VP1: camera tracking (trackin.rs) — its own reader threads and 30 Hz report; the render thread only samples it.
+    let tracker = std::sync::Arc::new(crate::trackin::Tracker::new());
+    // VP3-1: and process-wide — the 3D view's and the projector outputs' threads sample it for `proj.follow`.
+    crate::trackin::install(tracker.clone());
     let render = {
         let gpu = gpu.clone();
+        let tracker = tracker.clone();
         std::thread::Builder::new().name("render".into()).spawn(move || {
           // A PANICKING RENDER THREAD ENDS THE PROCESS (E6a, found by test:engine-bake: a wgpu validation error panics).
           // The stdin thread would otherwise go on answering pings, so main saw a live engine that would never draw
@@ -87,6 +124,7 @@ pub fn run(policy: AdapterPolicy) -> ExitCode {
           // restarts the engine — the watchdog rung every other failure already takes.
           let body = std::panic::AssertUnwindSafe(move || {
             let mut rt = crate::runtime::Runtime::new(gpu.clone());
+            rt.tracker = Some(tracker);
             // E1f-3: the projector outputs' windows thread. Its report (which outputs actually opened) is
             // the answer main waits for: {"type":"projOwns",...} for the document that asked.
             let proj_rev = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
@@ -145,11 +183,15 @@ pub fn run(policy: AdapterPolicy) -> ExitCode {
                     Some("output") => rt.output(&m),
                     Some("scene3d") => rt.scene3d(&m),
                     Some("raster") => rt.raster(&m),
+                    // VP-K K4: an AI person mask for a Key (the app's segmenter) — kept until the next one.
+                    Some("keyMask") => rt.key_mask(&m),
                     Some("view3d") => rt.view3d(&m),
                     Some("view3dSave") => rt.view3d_save(&m),
+                    // VP4 §5.4: measure a camera's tracking delay (autodelay.rs) — answered by one `vpDelay`, later.
+                    Some("vpMeasureDelay") => rt.vp_measure_delay(&m),
                     // The editor's previews of the films drawn here (preview.rs).
                     #[cfg(windows)]
-                    Some("previewOn" | "previewOff" | "previewFree" | "previewForget") => rt.previews.message(&m),
+                    Some("previewOn" | "previewOff" | "previewFree" | "previewForget" | "previewWatch") => rt.previews.message(&m),
                     // E6a: a bake drawn and encoded here (runtime.rs) -- every message answered, in order, never
                     // coalesced: the app waits on each frame before it steps its clock to the next.
                     Some(op @ ("bakeBegin" | "bakeFrame" | "bakeEnd" | "bakeCancel")) => {
@@ -211,6 +253,24 @@ pub fn run(policy: AdapterPolicy) -> ExitCode {
         if line.starts_with("{\"type\":") {
             match serde_json::from_str::<serde_json::Value>(&line) {
                 Ok(v) if v["type"] == "audio" => { let _ = atx.send(v); }
+                Ok(v) if v["type"] == "vp" => {
+                    tracker.configure(&v);
+                    // VP-K K7-3: the SDI program outs ride with the cameras (sdiout.rs); their status is in the VP report.
+                    #[cfg(windows)]
+                    { crate::sdiout::configure(&v); if crate::sdiout::on() { tracker.ensure_reporting(); } }
+                }
+                // VP4 §5.3: the LTC input (ltc.rs) — its own capture thread; vpPose carries the timecode, so the report
+                // thread must run even with no camera configured.
+                Ok(v) if v["type"] == "ltc" => { crate::ltc::configure(&v); tracker.ensure_reporting(); }
+                Ok(v) if v["type"] == "ltcDevices" => crate::ltc::list_devices_async(),
+                // VP-K K1: the camera inputs a VP_SDI surface can open (DeckLinks; ffmpeg for camera files).
+                Ok(v) if v["type"] == "plateDevices" => crate::plate::list_devices_async(),
+                // UX6: record a take (vptake.rs) — answered at once by one `vpTake` line (a stop after the file is flushed).
+                Ok(v) if v["type"] == "vpTake" => {
+                    let line = crate::vptake::message(&v);
+                    let mut o = std::io::stdout().lock();
+                    let _ = writeln!(o, "{line}").and_then(|_| o.flush());
+                }
                 Ok(v) => { let _ = tx.send(v); }
                 Err(e) => eprintln!("artlux-engine: bad message: {e}"),
             }

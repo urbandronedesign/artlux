@@ -152,7 +152,12 @@ const GUIDE_DIR = path.join(ROOT, ...manifest.guideDir.split('/'));
 // behaviour the source does not have), so they are CHECKED both ways instead of generated. This is the
 // check that found /scene/recall and /cue/fire handled in source and documented nowhere.
 {
-  const osc = read(path.join(ROOT, 'src', 'renderer', 'services', 'oscController.ts'));
+  // UX6: plugin control routes (oscController.addControlRoute) live in `plugins/*/src/*Osc.ts` and are held the same way.
+  const pluginOsc = fs.readdirSync(path.join(ROOT, 'plugins')).flatMap((p) => {
+    const dir = path.join(ROOT, 'plugins', p, 'src');
+    return fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => /Osc\.ts$/.test(f)).map((f) => read(path.join(dir, f))) : [];
+  });
+  const osc = [read(path.join(ROOT, 'src', 'renderer', 'services', 'oscController.ts')), ...pluginOsc].join('\n');
   const inSource = new Set([...osc.matchAll(/case '(\/[a-z/]+)'/g)].map((m) => m[1])
     .concat([...osc.matchAll(/rest === '(\/[a-z/]+)'/g)].map((m) => m[1])));
   const doc = read(path.join(ROOT, 'docs', 'OSC.md'));

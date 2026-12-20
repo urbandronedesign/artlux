@@ -5,7 +5,7 @@ import type { ArtNetDevice, UnattendedPrefs, WatchdogStatus } from '../../../sha
 import { Field, NumberField, Toggle, Select, Slider, Button, useConfirm } from './ui';
 import { Tooltip } from './ui/Tooltip';
 import { help } from '../services/helpBus';
-import { settingsSectionRegistry } from '../host/registries';
+import { settingsSectionRegistry, contextRegistry } from '../host/registries';
 import { isPanelWindow } from '../services/windowRole';
 import { liveClient } from '../live/client';
 import { ErrorBoundary } from './ErrorBoundary';
@@ -611,6 +611,7 @@ export const Preferences: React.FC<Props> = ({ settings, onChange }) => {
   const [localAddrs, setLocalAddrs] = useState<string[]>([]);
   const [uiScaleValue, setUiScaleValue] = useState(1); // main-window zoom factor; applied in main
   const [showSplash, setShowSplash] = useState(true);  // Prefs.showSplash; absent = on (main's default)
+  const [startInVp, setStartInVp] = useState(false);   // Prefs.startInVp; absent = off (UX1)
 
   useEffect(() => {
     window.artlux?.listLocalAddrs?.().then((a) => setLocalAddrs(a ?? [])).catch(() => setLocalAddrs([]));
@@ -620,6 +621,7 @@ export const Preferences: React.FC<Props> = ({ settings, onChange }) => {
       const s = typeof p?.uiScale === 'number' ? p.uiScale : await window.artlux?.detectUiScale?.();
       if (typeof s === 'number') setUiScaleValue(s);
       setShowSplash(p?.showSplash !== false); // main reads it the same way — only an explicit false is off
+      setStartInVp(p?.startInVp === true);
     })();
   }, []);
 
@@ -661,6 +663,16 @@ export const Preferences: React.FC<Props> = ({ settings, onChange }) => {
             setShowSplash(v);
             window.artlux?.setPrefs?.({ showSplash: v });
           }} title="Show the credits + plugin/native load report at launch" />
+          {/* UX1: open on the VP workbench (App's prefs restore applies it via goToContext). Only where the VP plugin
+              registered its workbench — a Calibrator build has none, and a toggle that does nothing is worse than none. */}
+          {contextRegistry.get('vp') && (
+            <EditorOnly>
+              <Toggle label="Start in Virtual Production" checked={startInVp} onChange={(v) => {
+                setStartInVp(v);
+                window.artlux?.setPrefs?.({ startInVp: v });
+              }} title="Open ArtLux on the Virtual Production workbench (tracked cameras, VP Health, Camera View)"/>
+            </EditorOnly>
+          )}
           {/* The way back to the fixed shell, without editing prefs by hand. Deliberately a PREFERENCE
               rather than a view option: the two paths are different renderers, so switching remounts the
               panels. Output is unaffected either way — the frame loop has not lived in the UI since

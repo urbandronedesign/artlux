@@ -48,18 +48,31 @@ pub const SAMPLES: u32 = 4;
 pub const POST_SAMPLES: u32 = 8;
 const LINEAR: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 const DEPTH_FMT: wgpu::TextureFormat = wgpu::TextureFormat::Depth24Plus;
-const OBJ_STRIDE: u64 = 256;
-/// The Obj uniform: mv, world, proj (64 each), pe, pf, po (16 each).
-const OBJ_SIZE: u64 = 256;   // the OWN uniform (E6i step 4); the content Obj is 240 and reads within it
+const OBJ_STRIDE: u64 = 512;
+/// The Obj uniform: mv, world, proj (64 each), pe, pf, po (16 each), and VP3-3's under block — uproj (64), upe, upf (16
+/// each): 336. The OWN uniform (E6i step 4) is 256 and reads within it. (The stride is the next multiple of 256, the
+/// dynamic-offset alignment.)
+const OBJ_SIZE: u64 = 336;
 /// projectorDepth.ts DEPTH_SIZE and DEPTH_FAR (metres — what the packed distance is normalised over).
 pub const DEPTH_SIZE: u32 = 1024;
 pub const DEPTH_FAR: f32 = 250.0;
 
 /// One content source: a surface, optionally PROJECTED from a projector (view-projection, eye, soft, cull).
+/// VP3-3 `under`: what shows where the projection does not reach — the OUTER frustum under a tracked camera's inner one.
+/// Its own `proj` is optional (absent: the mesh's authored UVs; present: projected too, and it may follow a camera —
+/// typically a fixed "stage eye"); an under's own `under` is ignored (one level). THE BLEND (three.js parity with
+/// projectedMapping.ts — the TS side does exactly this):
+///   w   = inside ? edgeRamp(ndc, soft) * facing * visible : 0
+///         edgeRamp = (1 − smoothstep(1 − e, 1, |ndc.x|)) · (1 − smoothstep(1 − e, 1, |ndc.y|)) · step(|ndc.z|, 1),
+///         e = max(soft, 1e-4); inside = clip.w > 0; facing = cull ? step(0, N·(eye − P)) : 1; visible = the depth test
+///   uw  = under projected ? edgeRamp_u · facing_u (its own soft / cull; no occlusion test) : 1
+///   col = mix(underTexel · uw, innerTexel, w)        (no under: underTexel · uw = 0 → innerTexel · w, as before)
 #[derive(Clone, Debug)]
-pub struct Src { pub surface: String, pub proj: Option<Proj> }
+pub struct Src { pub surface: String, pub proj: Option<Proj>, pub under: Option<Box<Src>> }
 #[derive(Clone, Debug)]
-pub struct Proj { pub view: [f32; 16], pub eye: [f32; 3], pub soft: f32, pub cull: bool, pub occlude: bool, pub bias: f32 }
+/// VP3-1: `follow` — a tracked camera's id: the engine replaces view / eye with that camera's every frame
+/// (`View::followed`, called by the presenter, outputs.rs); the host's own stand until its first packet.
+pub struct Proj { pub view: [f32; 16], pub eye: [f32; 3], pub soft: f32, pub cull: bool, pub occlude: bool, pub bias: f32, pub follow: Option<String> }
 
 /// One placed mesh: its model-view (three's modelViewMatrix) and world matrix (modelMatrix), as the host computed them —
 /// and, wearing its OWN material, that material and three's normalMatrix.
@@ -108,7 +121,9 @@ pub struct Lights { pub ambient: [f32; 3], pub sky: [f32; 3], pub ground: [f32; 
 pub enum Geo { Plane { w: f64, h: f64 }, Glb { path: String } }
 
 #[derive(Clone, Debug)]
-pub struct Model { pub id: String, pub geo: Geo, pub meshes: Vec<Xf>, pub src: Vec<Src>, pub mesh_src: Vec<i32> }
+/// UX6: `hidden` — a VP world preset's PARKED model: its file is loaded (so switching the world to it costs no parse),
+/// but it is never drawn. Absent in every other document.
+pub struct Model { pub id: String, pub geo: Geo, pub meshes: Vec<Xf>, pub src: Vec<Src>, pub mesh_src: Vec<i32>, pub hidden: bool }
 
 /// The blend look, as BlendEffect's uniforms (renderLook.blendValues): soft edge l r t b, gamma, gain, lift, and the
 /// solved rig blend's two 8-bit grids (w, h, alpha, black) — absent, BlendEffect binds white 1×1 and uHasBlend 0.
@@ -121,7 +136,9 @@ pub struct Post { pub dist: Option<[f32; 9]>, pub blend: Option<Blend> }
 
 /// A calibrated output's venue, from the document's `calib`.
 #[derive(Clone, Debug)]
-pub struct View { pub proj: [f32; 16], pub models: Vec<Model>, pub post: Option<Post>, pub warped: bool, pub lights: Option<Lights> }
+/// `post` is shared (Arc): VP3-1's `followed` copies the view every frame a tracked camera moves, and a rig blend's map is
+/// the size of the output — megabytes that must not be copied 60 times a second.
+pub struct View { pub proj: [f32; 16], pub models: Vec<Model>, pub post: Option<Arc<Post>>, pub warped: bool, pub lights: Option<Lights> }
 
 fn xf_of(x: &Value) -> Option<Xf> {
     let own = x.get("own").filter(|o| o.is_object()).and_then(|o| Some(Own {
@@ -194,6 +211,13 @@ fn m16(v: &Value) -> Option<[f32; 16]> {
 }
 
 fn src_of(v: &Value) -> Option<Src> {
+    let mut s = src_one(v)?;
+    // VP3-3: an under that does not parse is dropped (the inner still draws), never the whole venue.
+    s.under = src_one(&v["under"]).map(Box::new);
+    Some(s)
+}
+
+fn src_one(v: &Value) -> Option<Src> {
     let surface = v["surface"].as_str()?.to_string();
     let proj = v["proj"].as_object().and_then(|p| Some(Proj {
         view: m16(p.get("view")?)?,
@@ -202,8 +226,9 @@ fn src_of(v: &Value) -> Option<Src> {
         cull: p.get("cull").and_then(|x| x.as_bool()).unwrap_or(false),
         occlude: p.get("occlude").and_then(|x| x.as_bool()).unwrap_or(false),
         bias: p.get("bias").and_then(|x| x.as_f64()).unwrap_or(0.0) as f32,
+        follow: p.get("follow").and_then(|x| x.as_str()).filter(|x| !x.is_empty()).map(str::to_string),
     }));
-    Some(Src { surface, proj })
+    Some(Src { surface, proj, under: None })
 }
 
 impl View {
@@ -216,13 +241,14 @@ impl View {
                 "plane" => models.push(Model {
                     id, geo: Geo::Plane { w: m["w"].as_f64()?, h: m["h"].as_f64()? },
                     meshes: vec![Xf { mv: m16(&m["mv"])?, world: m16(&m["world"])?, own: None }],
-                    src: vec![src_of(&m["src"])?], mesh_src: vec![0],
+                    src: vec![src_of(&m["src"])?], mesh_src: vec![0], hidden: m["hidden"].as_bool().unwrap_or(false),
                 }),
                 "glb" => models.push(Model {
                     id, geo: Geo::Glb { path: m["path"].as_str()?.to_string() },
                     meshes: m["meshes"].as_array()?.iter().map(xf_of).collect::<Option<Vec<_>>>()?,
                     src: m["content"]["src"].as_array()?.iter().map(src_of).collect::<Option<Vec<_>>>()?,
                     mesh_src: m["content"]["mesh"].as_array()?.iter().map(|x| x.as_i64().unwrap_or(-1) as i32).collect(),
+                    hidden: m["hidden"].as_bool().unwrap_or(false),
                 }),
                 _ => return None,
             }
@@ -230,7 +256,38 @@ impl View {
         // `warped`: the output carries a residual warp — the venue is then the warp stage's SOURCE (outputs.rs, path B).
         let l = &v["lights"];
         let lights = (|| Some(Lights { ambient: fl::<3>(&l["ambient"])?, sky: fl::<3>(&l["sky"])?, ground: fl::<3>(&l["ground"])?, dir: fl::<3>(&l["dir"])? }))();
-        Some(View { proj, models, post: post_of(&v["post"]), warped: v["warped"].as_bool().unwrap_or(false), lights })
+        Some(View { proj, models, post: post_of(&v["post"]).map(Arc::new), warped: v["warped"].as_bool().unwrap_or(false), lights })
+    }
+    /// VP3-1 — THE VENUE AS A TRACKED CAMERA PROJECTS IT: None when no source follows a camera (the presenter draws
+    /// `self` untouched — the common case pays one walk of the sources). Otherwise a copy with every following source's
+    /// view / eye replaced, and a hash of what was substituted (the presenter's change key: a still camera hashes the
+    /// same, so a still venue is not redrawn). `last` is the presenter's own memory of each camera's last matrix: a
+    /// camera the tracker no longer has a pose for (a reconfigure cleared its history) keeps its last one rather than
+    /// snapping back to the host's placeholder; one never seen leaves the host's matrix in place.
+    pub fn followed(&self, last: &mut HashMap<String, ([f32; 16], [f32; 3])>, out_id: &str) -> Option<(View, u64)> {
+        let follows = |s: &Src| s.proj.as_ref().is_some_and(|p| p.follow.is_some());
+        if !self.models.iter().any(|m| m.src.iter().any(|s| follows(s) || s.under.as_deref().is_some_and(follows))) { return None; }
+        let tr = crate::trackin::global();
+        let mut v = self.clone();
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        for m in &mut v.models {
+            // VP3-3: an under's projection follows too (the outer frustum from a fixed stage eye, or a tracked camera).
+            for p in m.src.iter_mut().flat_map(|s| { let (a, u) = (s.proj.as_mut(), s.under.as_mut().and_then(|u| u.proj.as_mut())); a.into_iter().chain(u) }) {
+                let Some(id) = p.follow.clone() else { continue };
+                if let Some(now) = tr.and_then(|t| t.view_proj_gl(&id)) {
+                    if last.insert(id.clone(), now).is_none() {
+                        eprintln!("artlux-engine: projector output '{out_id}': projection follows tracked camera {id}");
+                    }
+                }
+                let Some(&(view, eye)) = last.get(&id) else { continue };
+                p.view = view;
+                p.eye = eye;
+                use std::hash::Hash;
+                (view.map(f32::to_bits), eye.map(f32::to_bits)).hash(&mut h);
+            }
+        }
+        use std::hash::Hasher;
+        Some((v, h.finish()))
     }
     /// The surfaces it shows (the presenters need their pictures).
     /// E6i step 4: the raster keys of the maps the app decodes for this venue (published to the presenter as is).
@@ -240,7 +297,8 @@ impl View {
         v.sort(); v.dedup(); v
     }
     pub fn surfaces(&self) -> Vec<String> {
-        let mut v: Vec<String> = self.models.iter().flat_map(|m| m.src.iter().map(|s| s.surface.clone())).collect();
+        // VP3-3: an under's picture is drawn too.
+        let mut v: Vec<String> = self.models.iter().flat_map(|m| m.src.iter().flat_map(|s| std::iter::once(s.surface.clone()).chain(s.under.as_ref().map(|u| u.surface.clone())))).collect();
         v.sort(); v.dedup(); v
     }
 }
@@ -250,10 +308,14 @@ struct Cam { p: mat4x4<f32> };
 @group(0) @binding(0) var<uniform> cam: Cam;
 // mv = three's modelViewMatrix, world = modelMatrix; proj = the PROJECTING camera's view-projection (GL clip);
 // pe = its eye + edge softness; pf.x = projected, pf.y = facing test; po = (has depth map, bias m, DEPTH_FAR, _).
-struct Obj { mv: mat4x4<f32>, world: mat4x4<f32>, proj: mat4x4<f32>, pe: vec4<f32>, pf: vec4<f32>, po: vec4<f32> };
+// VP3-3 — the UNDER source (Src::under): uproj / upe as proj / pe; upf = (has an under, it is projected, its facing
+// test, _). Its picture is utex (group 2 binding 2; the inner's own picture again when there is none — never read then).
+struct Obj { mv: mat4x4<f32>, world: mat4x4<f32>, proj: mat4x4<f32>, pe: vec4<f32>, pf: vec4<f32>, po: vec4<f32>,
+             uproj: mat4x4<f32>, upe: vec4<f32>, upf: vec4<f32> };
 @group(1) @binding(0) var<uniform> obj: Obj;
 @group(2) @binding(0) var tex: texture_2d<f32>;
 @group(2) @binding(1) var samp: sampler;
+@group(2) @binding(2) var utex: texture_2d<f32>;
 // The projector's depth map (NEAREST — four bytes are one number), or a white 1×1 (farDepthTexture).
 @group(3) @binding(0) var dtex: texture_2d<f32>;
 @group(3) @binding(1) var dsamp: sampler;
@@ -267,6 +329,7 @@ struct VOut {
   @location(1) ppos: vec4<f32>,
   @location(2) pworld: vec3<f32>,
   @location(3) pnrm: vec3<f32>,
+  @location(4) upos: vec4<f32>,
 };
 
 @vertex fn vs(@location(0) p: vec3<f32>, @location(1) n: vec3<f32>, @location(2) uv: vec2<f32>) -> VOut {
@@ -286,6 +349,7 @@ struct VOut {
   o.ppos = obj.proj * w;
   o.pworld = w.xyz;
   o.pnrm = mat3x3<f32>(obj.world[0].xyz, obj.world[1].xyz, obj.world[2].xyz) * n;
+  o.upos = obj.uproj * w;
   return o;
 }
 
@@ -294,23 +358,37 @@ fn oetf(v: vec3<f32>) -> vec3<f32> {
   return mix(pow(v, vec3<f32>(0.41666)) * 1.055 - vec3<f32>(0.055), v * 12.92, vec3<f32>(v <= vec3<f32>(0.0031308)));
 }
 
-@fragment fn fs(i: VOut) -> @location(0) vec4<f32> {
+// projectedMapping BODY_FRAG's lookup: NDC → UV, then uMapRepeat / uMapOffset (the bitmap flip).
+fn proj_uv(pp: vec4<f32>) -> vec2<f32> {
+  let ndc = pp.xyz / max(pp.w, 1e-6);
+  return vec2<f32>(ndc.x * 0.5 + 0.5, ndc.y * 0.5 + 0.5) * vec2<f32>(1.0, -1.0) + vec2<f32>(0.0, 1.0);
+}
+// BODY_FRAG's weight before occlusion: nothing behind the projector, the edge ramp (soft = pe.w), the depth range, and
+// the optional facing test.
+fn proj_ramp(pp: vec4<f32>, pe: vec4<f32>, cull: f32, i: VOut) -> f32 {
+  var vis = select(1.0, 0.0, pp.w <= 0.0);
+  let ndc = pp.xyz / max(pp.w, 1e-6);
+  let e = max(pe.w, 1e-4);
+  let ix = 1.0 - smoothstep(1.0 - e, 1.0, abs(ndc.x));
+  let iy = 1.0 - smoothstep(1.0 - e, 1.0, abs(ndc.y));
+  vis = vis * ix * iy * step(abs(ndc.z), 1.0);
+  let ndl = dot(normalize(i.pnrm), normalize(pe.xyz - i.pworld));
+  return vis * mix(1.0, step(0.0, ndl), cull);
+}
+
+// The content material, LINEAR (fs adds the OETF; fs_lin feeds the post pass's linear target, where three applies none).
+// VP3-3: col = mix(under · uw, inner, w) — Src::under's doc has the formula the TS side shares.
+fn content(i: VOut) -> vec4<f32> {
   var uv = i.uv;
   var vis = 1.0;
   if (obj.pf.x > 0.5) {
-    // projectedMapping BODY_FRAG (no occlusion — the host refuses it), line for line.
-    if (i.ppos.w <= 0.0) { vis = 0.0; }
-    let ndc = i.ppos.xyz / max(i.ppos.w, 1e-6);
-    uv = vec2<f32>(ndc.x * 0.5 + 0.5, ndc.y * 0.5 + 0.5);
-    uv = uv * vec2<f32>(1.0, -1.0) + vec2<f32>(0.0, 1.0);   // uMapRepeat / uMapOffset (the bitmap flip)
-    let e = max(obj.pe.w, 1e-4);
-    let ix = 1.0 - smoothstep(1.0 - e, 1.0, abs(ndc.x));
-    let iy = 1.0 - smoothstep(1.0 - e, 1.0, abs(ndc.y));
-    vis = vis * ix * iy * step(abs(ndc.z), 1.0);
-    let ndl = dot(normalize(i.pnrm), normalize(obj.pe.xyz - i.pworld));
-    vis = vis * mix(1.0, step(0.0, ndl), obj.pf.y);
+    // projectedMapping BODY_FRAG, line for line.
+    uv = proj_uv(i.ppos);
+    vis = proj_ramp(i.ppos, obj.pe, obj.pf.y, i);
     // BODY_FRAG's OCCLUSION: plain NDC→UV into the depth map, metres, the bias grown on grazing faces.
     if (obj.po.x > 0.5 && vis > 0.0) {
+      let ndc = i.ppos.xyz / max(i.ppos.w, 1e-6);
+      let ndl = dot(normalize(i.pnrm), normalize(obj.pe.xyz - i.pworld));
       let duv = ndc.xy * 0.5 + 0.5;
       let seen = artluxUnpackDepth(textureSampleLevel(dtex, dsamp, duv, 0.0)) * obj.po.z;
       let bias = obj.po.y * (1.0 + 4.0 * (1.0 - abs(ndl)));
@@ -318,37 +396,21 @@ fn oetf(v: vec3<f32>) -> vec3<f32> {
     }
   }
   let s = textureSample(tex, samp, uv);
+  // The under (sampled unconditionally — a sample under a varying branch breaks uniformity): authored UVs, or projected.
+  let uprojd = obj.upf.y > 0.5;
+  let us = textureSample(utex, samp, select(i.uv, proj_uv(i.upos), uprojd));
+  let uw = obj.upf.x * select(1.0, proj_ramp(i.upos, obj.upe, obj.upf.z, i), uprojd);
   // MeshBasicMaterial: diffuseColor = white × texel (opacity 1); outgoingLight = diffuseColor.rgb.
-  let c = s.rgb * vis;
-  return vec4<f32>(oetf(c), s.a);
+  return vec4<f32>(mix(us.rgb * uw, s.rgb, vis), s.a);
+}
+
+@fragment fn fs(i: VOut) -> @location(0) vec4<f32> {
+  let c = content(i);
+  return vec4<f32>(oetf(c.rgb), c.a);
 }
 
 // The same material into the post pass's LINEAR render target: three applies no OETF there.
-@fragment fn fs_lin(i: VOut) -> @location(0) vec4<f32> {
-  var uv = i.uv;
-  var vis = 1.0;
-  if (obj.pf.x > 0.5) {
-    if (i.ppos.w <= 0.0) { vis = 0.0; }
-    let ndc = i.ppos.xyz / max(i.ppos.w, 1e-6);
-    uv = vec2<f32>(ndc.x * 0.5 + 0.5, ndc.y * 0.5 + 0.5);
-    uv = uv * vec2<f32>(1.0, -1.0) + vec2<f32>(0.0, 1.0);
-    let e = max(obj.pe.w, 1e-4);
-    let ix = 1.0 - smoothstep(1.0 - e, 1.0, abs(ndc.x));
-    let iy = 1.0 - smoothstep(1.0 - e, 1.0, abs(ndc.y));
-    vis = vis * ix * iy * step(abs(ndc.z), 1.0);
-    let ndl = dot(normalize(i.pnrm), normalize(obj.pe.xyz - i.pworld));
-    vis = vis * mix(1.0, step(0.0, ndl), obj.pf.y);
-    // BODY_FRAG's OCCLUSION: plain NDC→UV into the depth map, metres, the bias grown on grazing faces.
-    if (obj.po.x > 0.5 && vis > 0.0) {
-      let duv = ndc.xy * 0.5 + 0.5;
-      let seen = artluxUnpackDepth(textureSampleLevel(dtex, dsamp, duv, 0.0)) * obj.po.z;
-      let bias = obj.po.y * (1.0 + 4.0 * (1.0 - abs(ndl)));
-      if (i.ppos.w > seen + bias) { vis = 0.0; }
-    }
-  }
-  let s = textureSample(tex, samp, uv);
-  return vec4<f32>(s.rgb * vis, s.a);
-}
+@fragment fn fs_lin(i: VOut) -> @location(0) vec4<f32> { return content(i); }
 "#;
 
 // A venue mesh's OWN MeshStandardMaterial, lit as the projector window lights it (ambient + hemisphere, no environment
@@ -721,6 +783,8 @@ impl Renderer {
         let tex_layout = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some("calib3d tex"), entries: &[
             wgpu::BindGroupLayoutEntry { binding: 0, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: true }, view_dimension: wgpu::TextureViewDimension::D2, multisampled: false }, count: None },
             wgpu::BindGroupLayoutEntry { binding: 1, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering), count: None },
+            // VP3-3: the under source's picture (the surface's own again in its single-picture group).
+            wgpu::BindGroupLayoutEntry { binding: 2, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: true }, view_dimension: wgpu::TextureViewDimension::D2, multisampled: false }, count: None },
         ] });
         let dmap_layout = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some("calib3d depth map"), entries: &[
             wgpu::BindGroupLayoutEntry { binding: 0, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: true }, view_dimension: wgpu::TextureViewDimension::D2, multisampled: false }, count: None },
@@ -999,6 +1063,7 @@ impl Renderer {
                 d.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: &self.tex_layout, entries: &[
                     wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&view) },
                     wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(&self.sampler) },
+                    wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(&view) },
                 ] })
             } };
             self.texs.insert(sid.to_string(), (gen, bind, t));
@@ -1010,6 +1075,35 @@ impl Renderer {
     /// `pictures`: surface id → its picture; `dim`: projectorBrightness × the surface's opacity.
     /// O2-3: a venue file still on its way in (drawn every pass until it lands, then only on a change).
     pub fn loading(&self) -> bool { self.glbs.values().any(|g| matches!(g, GlbState::Loading)) }
+
+    /// VP-K K3: every mesh of `view`'s models as GPU buffers for a pass OUTSIDE this renderer (learn.rs — the learned
+    /// green screen): (vertex buffer — 32 bytes: position, normal, UV —, index buffer, index count, world matrix), in
+    /// model then mesh order. None while a GLB is still loading (call again next tick); a failed one contributes none.
+    pub fn mesh_buffers(&mut self, gpu: &Gpu, view: &View) -> Option<Vec<(wgpu::Buffer, wgpu::Buffer, u32, [f32; 16])>> {
+        let mut out = Vec::new();
+        for m in &view.models {
+            match &m.geo {
+                Geo::Plane { w, h } => {
+                    let key = (w.to_bits(), h.to_bits());
+                    if !self.planes.contains_key(&key) { let (v, i) = plane_geometry(*w, *h); self.planes.insert(key, Self::mesh(gpu, &v, &i)); }
+                    let g = &self.planes[&key];
+                    for xf in &m.meshes { out.push((g.vb.clone(), g.ib.clone(), g.n, xf.world)); }
+                }
+                Geo::Glb { path } => {
+                    let p = path.clone();
+                    let _ = self.glb(gpu, &p);
+                    match self.glbs.get(&p) {
+                        Some(GlbState::Loading) => return None,
+                        Some(GlbState::Ready(slots)) => for (k, xf) in m.meshes.iter().enumerate() {
+                            if let Some(Some(g)) = slots.get(k) { out.push((g.vb.clone(), g.ib.clone(), g.n, xf.world)); }
+                        },
+                        _ => {}
+                    }
+                }
+            }
+        }
+        Some(out)
+    }
 
     pub fn draw(&mut self, gpu: &Gpu, view: &View, pictures: &HashMap<String, (u64, Arc<Picture>)>, target: &wgpu::TextureView, w: u32, h: u32, dim: f64) {
         let d = &gpu.device;
@@ -1045,12 +1139,12 @@ impl Renderer {
         }
         if dimmed { gpu.queue.write_buffer(&self.dim_buf, 0, &f32s(&[q, 0.0, 0.0, 0.0])); }
         // Every draw: (geometry, cull, obj uniform index, texture bind) — gathered first, as the pass borrows.
-        struct Draw { plane: Option<(u64, u64)>, glb: Option<(String, usize)>, front: bool, sid: String, world: [f32; 16], occl: Option<[u32; 16]>, own: Option<OwnDraw> }
+        struct Draw { plane: Option<(u64, u64)>, glb: Option<(String, usize)>, front: bool, sid: String, world: [f32; 16], occl: Option<[u32; 16]>, own: Option<OwnDraw>, usid: Option<String> }
         let mut draws: Vec<Draw> = Vec::new();
         let mut objs: Vec<u8> = Vec::new();
         // The venue files first: a textured own mesh needs its file's images to say which map it wears.
         for m in &view.models { if let Geo::Glb { path } = &m.geo { let _ = self.glb(gpu, path); } }
-        for m in &view.models {
+        for m in view.models.iter().filter(|m| !m.hidden) {   // UX6: a parked model is loaded above, never drawn
             for (k, xf) in m.meshes.iter().enumerate() {
                 // A mesh in its OWN material: the Own uniform in its slot (mv, normal matrix, material, the lights).
                 if let (Some(o), Geo::Glb { path }, Some(l)) = (&xf.own, &m.geo, &view.lights) {
@@ -1089,7 +1183,7 @@ impl Renderer {
                         let mut b = f32s(&u);
                         b.resize(OBJ_STRIDE as usize, 0);
                         objs.extend_from_slice(&b);
-                        draws.push(Draw { plane: None, glb: Some((path.clone(), k)), front: false, sid: String::new(), world: xf.world, occl: None,
+                        draws.push(Draw { plane: None, glb: Some((path.clone(), k)), front: false, sid: String::new(), world: xf.world, occl: None, usid: None,
                             own: Some(OwnDraw { side, blend: o.transparent, depth_write: o.depth_write, maps: keys.clone(), z: o.z }) });
                     }
                     continue;
@@ -1106,14 +1200,24 @@ impl Renderer {
                     }
                     None => { u.extend_from_slice(&[0.0; 16]); u.extend_from_slice(&[0.0; 12]); }
                 }
+                // VP3-3: the under block — uproj, upe (eye, soft), upf (has under, projected, facing test, _). An under whose
+                // picture has not arrived is NO under yet (black there, as an inner without its picture is not drawn).
+                match s.under.as_deref().filter(|us| pictures.contains_key(&us.surface)) {
+                    Some(us) => match &us.proj {
+                        Some(p) => { u.extend_from_slice(&p.view); u.extend_from_slice(&[p.eye[0], p.eye[1], p.eye[2], p.soft, 1.0, 1.0, if p.cull { 1.0 } else { 0.0 }, 0.0]); }
+                        None => { u.extend_from_slice(&[0.0; 16]); u.extend_from_slice(&[0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0]); }
+                    },
+                    None => u.extend_from_slice(&[0.0; 24]),
+                }
+                let usid = s.under.as_ref().map(|u| u.surface.clone()).filter(|us| pictures.contains_key(us));
                 let occl = s.proj.as_ref().filter(|p| p.occlude).map(|p| p.view.map(f32::to_bits));
                 let mut b = f32s(&u);
                 b.resize(OBJ_STRIDE as usize, 0);
                 objs.extend_from_slice(&b);
                 let front = s.proj.is_some();   // the projected material is FRONT-sided, the authored one double
                 match &m.geo {
-                    Geo::Plane { w, h } => draws.push(Draw { plane: Some((w.to_bits(), h.to_bits())), glb: None, front, sid: s.surface.clone(), world: xf.world, occl, own: None }),
-                    Geo::Glb { path } => draws.push(Draw { plane: None, glb: Some((path.clone(), k)), front, sid: s.surface.clone(), world: xf.world, occl, own: None }),
+                    Geo::Plane { w, h } => draws.push(Draw { plane: Some((w.to_bits(), h.to_bits())), glb: None, front, sid: s.surface.clone(), world: xf.world, occl, own: None, usid }),
+                    Geo::Glb { path } => draws.push(Draw { plane: None, glb: Some((path.clone(), k)), front, sid: s.surface.clone(), world: xf.world, occl, own: None, usid }),
                 }
             }
         }
@@ -1124,6 +1228,7 @@ impl Renderer {
             }
             if let Some((p, _)) = &dr.glb { let _ = self.glb(gpu, p); }
             if let Some((g, pic)) = pictures.get(&dr.sid) { let _ = self.texture(gpu, &dr.sid, *g, pic); }
+            if let Some(us) = &dr.usid { if let Some((g, pic)) = pictures.get(us) { let _ = self.texture(gpu, us, *g, pic); } }
             // OWN pipelines: three's side → the cull (FrontSide culls back faces, BackSide front ones, DoubleSide none);
             // a transparent one blends (NormalBlending, straight alpha) and writes depth as its material says.
             if let Some(od) = &dr.own {
@@ -1219,9 +1324,14 @@ impl Renderer {
         // pass is change-gated; a static venue's map is the same either way).
         let mut keys: Vec<[u32; 16]> = draws.iter().filter_map(|dr| dr.occl).collect();
         keys.sort(); keys.dedup();
-        self.dmaps.retain(|k, _| keys.contains(k));
+        // VP3-1: a map whose projector MOVED (a tracked camera's — a new key every frame it moves) hands its targets to
+        // the new key instead of 2 × 1024² textures made and dropped per frame; the new key draws it (dmap_key moves).
+        let mut spare: Vec<(wgpu::TextureView, wgpu::TextureView, wgpu::BindGroup)> = Vec::new();
+        let gone: Vec<[u32; 16]> = self.dmaps.keys().filter(|k| !keys.contains(k)).copied().collect();
+        for k in gone { if let Some(x) = self.dmaps.remove(&k) { spare.push(x); } }
         for k in &keys {
             if self.dmaps.contains_key(k) { continue; }
+            if let Some(x) = spare.pop() { self.dmaps.insert(*k, x); continue; }
             let mk = |format: wgpu::TextureFormat, usage: wgpu::TextureUsages| d.create_texture(&wgpu::TextureDescriptor {
                 label: Some("calib3d depth map"), size: wgpu::Extent3d { width: DEPTH_SIZE, height: DEPTH_SIZE, depth_or_array_layers: 1 }, mip_level_count: 1, sample_count: 1,
                 dimension: wgpu::TextureDimension::D2, format, usage, view_formats: &[] }).create_view(&Default::default());
@@ -1251,6 +1361,21 @@ impl Renderer {
                 self.depth_u = Some((need, buf, bind));
             }
             gpu.queue.write_buffer(&self.depth_u.as_ref().unwrap().1, 0, &du);
+        }
+        // VP3-3: a draw with an under binds BOTH pictures — a group per such draw, made here (two views: cheap, and only
+        // the under draws pay it). Without its pair (a texture that could not be made) the single group's binding 2 is
+        // the inner's own picture: shown where the inner is not — a visible fault, never black-on-black, and rare.
+        let mut pairs: HashMap<usize, wgpu::BindGroup> = HashMap::new();
+        for (i, dr) in draws.iter().enumerate() {
+            let Some(us) = &dr.usid else { continue };
+            let (Some(a), Some(b)) = (self.texs.get(&dr.sid), self.texs.get(us)) else { continue };
+            let srgb = |t: &wgpu::Texture| t.create_view(&wgpu::TextureViewDescriptor { format: Some(wgpu::TextureFormat::Rgba8UnormSrgb), ..Default::default() });
+            let (va, vb) = (srgb(&a.2), srgb(&b.2));
+            pairs.insert(i, d.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("calib3d under"), layout: &self.tex_layout, entries: &[
+                wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&va) },
+                wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(&self.sampler) },
+                wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(&vb) },
+            ] }));
         }
         let (_, _, _, msaa, depth, lin) = self.targets.as_ref().unwrap();
         let resolve = if dimmed { &self.resolved.as_ref().unwrap().2 } else { target };
@@ -1342,7 +1467,7 @@ impl Renderer {
                 let Some(mesh) = mesh else { continue };
                 pass.set_pipeline(match (posted, dr.front) { (false, true) => &self.pipe_front, (false, false) => &self.pipe_double, (true, true) => &self.lin_front, (true, false) => &self.lin_double });
                 pass.set_bind_group(1, obj_bind, &[(i as u64 * OBJ_STRIDE) as u32]);
-                pass.set_bind_group(2, tb, &[]);
+                pass.set_bind_group(2, pairs.get(&i).unwrap_or(tb), &[]);
                 pass.set_bind_group(3, dr.occl.as_ref().map_or(&self.far_bind, |k| &self.dmaps[k].2), &[]);
                 pass.set_vertex_buffer(0, mesh.vb.slice(..));
                 pass.set_index_buffer(mesh.ib.slice(..), wgpu::IndexFormat::Uint32);
@@ -1397,6 +1522,25 @@ mod tests {
         assert!(!p.models[1].src[0].proj.as_ref().unwrap().occlude);
         assert!(p.post.is_none());
     }
+    /// VP3-3: an under — its picture is fetched, its projection follows, a broken one is dropped (the inner stays).
+    #[test]
+    fn parses_an_under() {
+        let id = serde_json::json!([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
+        let pj = serde_json::json!({ "view": id, "eye": [0, 0, 2], "soft": 0.1, "follow": "cam1" });
+        let v = serde_json::json!({ "proj": id, "models": [
+            { "id": "p", "kind": "plane", "w": 2.0, "h": 1.0, "mv": id, "world": id,
+              "src": { "surface": "inner", "proj": pj, "under": { "surface": "outer", "proj": { "view": id, "eye": [0, 0, 5], "follow": "eye" } } } },
+            { "id": "q", "kind": "plane", "w": 2.0, "h": 1.0, "mv": id, "world": id, "src": { "surface": "a", "under": { "surface": "b" } } },
+            { "id": "r", "kind": "plane", "w": 2.0, "h": 1.0, "mv": id, "world": id, "src": { "surface": "c", "under": { "nope": 1 } } },
+        ] });
+        let p = View::parse(&v).unwrap();
+        assert_eq!(p.surfaces(), ["a", "b", "c", "inner", "outer"].map(String::from).to_vec());
+        let u = p.models[0].src[0].under.as_ref().unwrap();
+        assert_eq!(u.proj.as_ref().unwrap().follow.as_deref(), Some("eye"));
+        assert!(p.models[1].src[0].under.as_ref().unwrap().proj.is_none());
+        assert!(p.models[2].src[0].under.is_none());
+    }
+
     #[test]
     fn parses_the_post_pass() {
         let id: Vec<f64> = vec![1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1.];
@@ -1405,10 +1549,10 @@ mod tests {
             "blend": { "soft": [0.1, 0, 0, 0.05], "gamma": 2.2, "gain": [1, 0.9, 0.8], "lift": [0, 0, 0.01], "map": { "w": 2, "h": 1, "alpha": [255, 128], "black": [0, 255] } } } });
         let p = View::parse(&v).unwrap().post.unwrap();
         assert_eq!(p.dist.unwrap()[6], 0.01f32);
-        let b = p.blend.unwrap();
+        let b = p.blend.as_ref().unwrap();
         assert_eq!(b.map.as_ref().unwrap().2, vec![255u8, 128]);
         // A grid of the wrong size is no grid (BlendEffect would read past it).
         let bad = serde_json::json!({ "proj": id, "models": [], "post": { "dist": null, "blend": { "soft": [0, 0, 0, 0], "gamma": 2.2, "gain": [1, 1, 1], "lift": [0, 0, 0], "map": { "w": 3, "h": 1, "alpha": [1], "black": [1] } } } });
-        assert!(View::parse(&bad).unwrap().post.unwrap().blend.unwrap().map.is_none());
+        assert!(View::parse(&bad).unwrap().post.unwrap().blend.as_ref().unwrap().map.is_none());
     }
 }

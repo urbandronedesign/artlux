@@ -9,7 +9,8 @@
 
 import type { RendererPlugin, RendererPluginContext, RendererHostServices } from '@artlux/sdk/renderer';
 import { setHost } from './showControlHost';
-import { dispatch } from './dispatch';
+import { dispatch, setNoticeSink } from './dispatch';
+import { tabletViews, subscribeTablet } from './tabletExt';
 import { ShowControlSettings } from './ShowControlSettings';
 import { ShowControlPanel } from './ShowControlPanel';
 import { ShowControlDeck } from './ShowControlDeck';
@@ -45,6 +46,7 @@ function buildSnapshot(host: RendererHostServices): ShowSnapshot {
     },
     schedule,
     projectName: '',
+    ...(() => { const ext = tabletViews(); return ext.length ? { ext } : {}; })(),
   };
 }
 
@@ -107,6 +109,10 @@ export const plugin: RendererPlugin = {
       ctx.ipc.send('showctl:snapshot', snap);
     };
     unsubs.push(host.show.subscribe(() => pushSnapshot()));
+    // Plugins' tablet tabs (tabletExt.ts): re-offered whenever a section says it may have changed — change-only, above.
+    unsubs.push(subscribeTablet(() => pushSnapshot()));
+    setNoticeSink((text) => ctx.ipc.send('showctl:notice', text));
+    unsubs.push(() => setNoticeSink(null));
     // A tablet just connected and main replayed whatever it last cached. Re-send unconditionally so a
     // stale or absent cache cannot outlive the connection that exposes it.
     unsubs.push(ctx.ipc.on('showctl:request-snapshot', () => pushSnapshot(true)));

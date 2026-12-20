@@ -54,6 +54,8 @@ export const ModelObject: React.FC<Props> = ({ model, url, selected, mode, onSel
   const size = useThree((s) => s.size); // css pixels — the snap gate is a SCREEN distance
   // Tagged with the model id so the view's "zoom to selected" can find it in the scene (FrameController).
   const group = useMemo(() => { const g = new THREE.Group(); g.userData.modelId = model.id; return g; }, [model.id]);
+  // VP3-2: a VIRTUAL WORLD model — the engine's 3D view keeps it out of projector depth and projection (engineView).
+  group.userData.vpWorld = model.vpWorld === true;
   const controls = useRef<any>(null);
   // G1-3c: how a world point (a click in the ENGINE's window) becomes this model's coordinates (align to venue).
   useEffect(() => { pointPick.toLocalOf(model.id, (w) => { group.updateMatrixWorld(true); const v = group.worldToLocal(new THREE.Vector3(...w)); return [v.x, v.y, v.z]; }); return () => pointPick.toLocalOf(model.id, null); }, [group, model.id]);
@@ -160,6 +162,19 @@ export const ModelObject: React.FC<Props> = ({ model, url, selected, mode, onSel
     // Keyed on the projection FIELDS, not the model object — moving the mesh must not rebuild
     // uniforms, and this must not depend on the caller keeping model identity stable.
   }, [projected, model.uvProjView, model.uvProjEye, model.uvProjSoft, model.uvProjCull]);
+
+  // VP3-3 — THE OUTER SOURCE (SceneModel.uvProjUnder): what the projected material shows where its projection does
+  // not reach, blended by the projection's own feather (projectedMapping BODY_FRAG). Its texture through the same hook
+  // as the inner one; its camera (`from = 'vp:<id>'`) already resolved into `view` by resolveVpProjectedScene — none
+  // (authored UVs, or a camera that no longer exists) is what engineView.engineUnder sends the engine too.
+  const underId = projected ? model.uvProjUnder?.surfaceId : undefined;
+  const underView = model.uvProjUnder?.from && model.uvProjUnder.view?.length === 16 ? model.uvProjUnder.view : undefined;
+  const underTexRef = useRef<THREE.Texture | null>(null);
+  const applyUnder = () => projMatRef.current!.setUnder(underId ? underTexRef.current : null,
+    underView ? new THREE.Matrix4().fromArray(underView) : null);
+  useSurfaceTexture(underId, (tex) => { underTexRef.current = tex; applyUnder(); });
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- applyUnder reads exactly these
+  useEffect(applyUnder, [underId, underView]);
 
   // OCCLUSION — this mesh both CASTS into the projector's depth map and READS it. Casting is
   // unconditional (a mesh with no content of its own still stands in front of one that has some, and

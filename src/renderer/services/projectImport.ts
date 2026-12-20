@@ -59,6 +59,7 @@ import {
   normalizeTimeline, normalizeStateMachine, normalizeCueBanks, normalizeNamedPoses,
 } from '../types';
 import { withPathOwner, pathOwner } from './paramPath';
+import { isVpSource } from './vpSource'; // three-free (this module runs under plain node)
 // ⚠ THE NEUTRAL SDK ENTRY, NOT '@artlux/sdk/renderer'. Both re-export these two, but `/renderer`
 // imports React at runtime, and this module has to stay loadable by a plain `tsc` + `node` harness
 // with no bundler, no DOM and no React (scripts/tsconfig.test.json states that constraint for the
@@ -767,12 +768,23 @@ function remapSurface(s: Surface, maps: Maps, layers: Map<string, string> | null
     const s = maps.surface.get(content.sliceOf);
     if (s) content.sliceOf = s; else delete content.sliceOf;
   }
+  // VP3-2: `vpCameraId` names a TRACKED CAMERA (ProjectData.vp), which is not imported (see the lensProfileId note in
+  // remapScene3D) — the id would point at a camera this project does not have. CLEARED, with a warning; the surface
+  // stays a Virtual camera surface, so re-picking its camera here is one choice. (A model's `vpWorld` is a plain flag
+  // and carries as it is.)
+  if (content.vpCameraId) {
+    delete content.vpCameraId;
+    warn({ kind: 'cleared', message: `${where}: surface "${s.name}" showed the virtual world from a tracked camera, which is not imported — re-pick its camera here.` });
+  }
   // `panelId` (shared/protocol SavedPanelWindow) is not in a project at all: it is a registered PANEL id in
   // the machine's prefs (where a panel window stood, main/panelWindows.ts). Nothing to carry or remap.
   // `shaderId` names a BUILT-IN shader, not an object in the document — the same category as
   // `effectId` / `paletteId`, which are indices into EFFECT_NAMES / PALETTE_NAMES. Build-coupled,
   // not project-coupled, so all three carry across unchanged. (`shaderSource` / `shaderGraph` are
   // the operator's own GLSL, inline in the content, and travel with it by value.)
+  // `lensProfileId` (TrackedCamera, ProjectData.vp) is not carried by an import at all: tracked cameras are
+  // the stage's hardware, not part of a show copied between projects, so nothing here reads ProjectData.vp
+  // and the reference never leaves its own project's `vp.lenses`.
   // A browser deviceId is salted per machine and per origin — it identifies nothing on the
   // destination, so carrying it would bind the surface to a camera that cannot exist.
   if (content.cameraDeviceId) delete content.cameraDeviceId;
@@ -822,9 +834,30 @@ function remapScene3D(s3: Scene3D, maps: Maps, layers: Map<string, string> | nul
       const s = maps.surface.get(m.surfaceId);
       if (s) next.surfaceId = s; else delete next.surfaceId;
     }
-    if (m.uvProjFrom) {
+    if (isVpSource(m.uvProjFrom)) {
+      // VP3-1: `vp:<cameraId>` is a TRACKED CAMERA, not a surface — never looked up in the surface map. Tracked cameras
+      // are the stage's hardware and are not imported (see the lensProfileId note above), so the id would point at a
+      // camera this project does not have: CLEARED, like any other reference with no counterpart. The model keeps
+      // its last bake (`uvProjView`) if it has one, else falls back to its mesh UVs.
+      delete next.uvProjFrom;
+      warn({ kind: 'cleared', message: `${where}: model "${m.name}" was projected from a tracked camera, which is not imported — re-pick its camera here.` });
+    } else if (m.uvProjFrom) {
       const s = maps.surface.get(m.uvProjFrom);
       if (s) next.uvProjFrom = s; else delete next.uvProjFrom;
+    }
+    // VP3-3: the OUTER source is a Surface id too (mapped, or cleared with the rest), and its `vp:` camera is cleared
+    // exactly as uvProjFrom's is above — the surface then shows through the mesh UVs until a camera is re-picked.
+    if (m.uvProjUnder) {
+      const s = maps.surface.get(m.uvProjUnder.surfaceId);
+      if (!s) {
+        delete next.uvProjUnder;
+        warn({ kind: 'cleared', message: `${where}: model "${m.name}" showed a surface outside the camera's view that was not imported.` });
+      } else {
+        next.uvProjUnder = { surfaceId: s };
+        if (isVpSource(m.uvProjUnder.from)) {
+          warn({ kind: 'cleared', message: `${where}: model "${m.name}" projected its outside-the-view surface from a tracked camera, which is not imported — re-pick its camera here.` });
+        } else if (m.uvProjUnder.from) next.uvProjUnder.from = m.uvProjUnder.from;
+      }
     }
     // Named screens bind the same two namespaces as the model itself, by the same rules. A screen
     // left with nothing to show is dropped: it then shows the model's content, which is what an

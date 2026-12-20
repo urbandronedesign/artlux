@@ -57,6 +57,8 @@ function buildMenus(recents: string[], workspaceItems: Item[]): Menu[] {
       label: 'File',
       items: [
         { label: 'New Project…', accel: 'Ctrl+N', action: 'new' },
+        // UX1: one tracked camera, opened on the Virtual Production workbench.
+        { label: 'New VP Project…', action: 'new-vp-project' },
         { label: 'Open…', accel: 'Ctrl+O', action: 'open' },
         { label: 'Open Project Folder…', accel: 'Ctrl+Shift+O', action: 'open-project-folder' },
         { label: 'Open Recent', submenu: recentItems },
@@ -136,6 +138,8 @@ function buildMenus(recents: string[], workspaceItems: Item[]): Menu[] {
         { label: 'Augmenta Monitor', action: 'augmenta-monitor' },
         { label: 'Show Control', action: 'show-control' },
         { label: 'Audio Bed', action: 'audio-bed' },
+        // UX1: the VP Health dock tab (plugin-registered; the action reaches it through dispatchMenu → openDockPanel).
+        { label: 'VP Health', action: 'vp-health' },
         { sep: true },
         { label: 'Reset Zoom', accel: 'Ctrl+0', cmd: 'zoom-reset' },
         { label: 'Zoom In', accel: 'Ctrl++', cmd: 'zoom-in' },

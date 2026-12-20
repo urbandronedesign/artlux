@@ -47,6 +47,12 @@
       "@artlux/plugin-ndi/main": [
         "./plugins/ndi/src/main.ts"
       ],
+      "@artlux/plugin-virtual-production/main": [
+        "./plugins/virtual-production/src/main.ts"
+      ],
+      "@artlux/plugin-virtual-production/renderer": [
+        "./plugins/virtual-production/src/renderer.ts"
+      ],
       "@artlux/plugin-ndi/renderer": [
         "./plugins/ndi/src/renderer.ts"
       ],
@@ -118,6 +124,15 @@
       ],
       "@artlux/plugin-shader/ui": [
         "./plugins/shader/src/ui.ts"
+      ],
+      "@artlux/plugin-ai-farm/main": [
+        "./plugins/ai-farm/src/main.ts"
+      ],
+      "@artlux/plugin-ai-farm/renderer": [
+        "./plugins/ai-farm/src/renderer.ts"
+      ],
+      "@artlux/plugin-ai-farm/ui": [
+        "./plugins/ai-farm/src/ui.ts"
       ],
       "@artlux/plugin-show-control/main": [
         "./plugins/show-control/src/main.ts"

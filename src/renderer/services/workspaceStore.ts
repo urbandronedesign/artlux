@@ -57,6 +57,26 @@ export interface WorkspacesState {
       but `layoutState`, exactly as they did before this file existed. */
   activeId?: string;
   items: SavedWorkspace[];
+  /** UX1: the built-in workspaces already offered on this install (BUILTIN keys). Seeded ONCE, so deleting one sticks. */
+  seeded?: string[];
+}
+
+/**
+ * UX1 (plans/vp-ux.md decision row 2): workspaces ArtLux SHIPS. Each is the SHIPPED arrangement — no slices, no trees,
+ * so every workbench compiles from its live manifest exactly as "Reset to Shipped Arrangement" does — opening on one
+ * workbench. The Virtual Production one opens the VP workbench, whose declared layout is split view (3D + Camera View)
+ * with the dock on VP Health. Only seeded where that workbench is registered (a Calibrator build has none).
+ */
+const BUILTIN: { key: string; name: string; context: string }[] = [
+  { key: 'vp', name: 'Virtual Production', context: 'vp' },
+];
+function builtinWorkspace(b: { key: string; name: string; context: string }): SavedWorkspace {
+  const live = captureLive();
+  const now = Date.now();
+  return {
+    id: `ws_builtin_${b.key}`, name: b.name, createdAt: now, updatedAt: now,
+    layout: { ...live, contexts: {}, dockTrees: {}, activeContext: b.context },
+  };
 }
 
 /** The `.artws` file. Always an ARRAY: setting up a second operator PC is the request behind sharing. */
@@ -182,7 +202,17 @@ export const workspaceStore = {
     const s = saved as Partial<WorkspacesState> | undefined;
     const items = Array.isArray(s?.items) ? (s!.items as SavedWorkspace[]).filter(isWorkspace) : [];
     const activeId = items.some((w) => w.id === s?.activeId) ? s!.activeId : undefined;
-    state = { v: 1, activeId, items };
+    const seeded = Array.isArray(s?.seeded) ? s!.seeded!.filter((k): k is string => typeof k === 'string') : [];
+    // UX1: offer each built-in workspace once (its name made unique against the operator's own).
+    let seededNow = false;
+    for (const b of BUILTIN) {
+      if (seeded.includes(b.key) || !contextRegistry.get(b.context)) continue;
+      const taken = new Set(items.map((w) => w.name));
+      const w = builtinWorkspace(b);
+      if (taken.has(w.name)) w.name = `${w.name} (built-in)`;
+      items.push(w); seeded.push(b.key); seededNow = true;
+    }
+    state = { v: 1, activeId, items, seeded };
     unsubLayout?.();
     // Any layout edit while a workspace is live belongs to that workspace. The debounce is the layout
     // store's own idiom: this fires on every pointer tick of a splitter drag.
@@ -195,6 +225,7 @@ export const workspaceStore = {
       persistSoon();
     });
     notify();
+    if (seededNow) persistNow();
   },
 
   /** Capture the live shell under a new name and make it the active workspace. */

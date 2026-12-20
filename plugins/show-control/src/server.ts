@@ -274,6 +274,8 @@ export function disconnectRevoked(): void {
 }
 
 export function pushSnapshot(s: ShowSnapshot): void { lastSnapshot = s; emit({ t: 'snapshot', snapshot: s }); }
+/** A refusal from the app, to every tablet (types.ts ServerEvent 'notice'). */
+export function pushNotice(text: string): void { emit({ t: 'notice', text }); }
 export function pushStatus(s: ShowStatus): void { lastStatus = s; emit({ t: 'status', status: s }); }
 export function pushMetrics(m: MetricsSnapshot): void { lastMetrics = m; emit({ t: 'metrics', metrics: m }); }
 export function pushPlaylistStatus(status: PlaylistStatus): void { emit({ t: 'playlist', playlist: getPlaylist(), status }); }

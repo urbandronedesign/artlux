@@ -102,6 +102,14 @@ export const CLIENT_HTML = `<!doctype html>
   .pair input { text-align:center; font-size:28px; letter-spacing:10px; margin:18px 0; }
   .err { color:var(--bad); font-size:13px; min-height:18px; }
   .hint { color:var(--fg3); font-size:12px; margin-top:6px; }
+  /* A plugin's own tab (tabletExt.ts) — the generic vocabulary: status, choices, toggles, sliders, buttons. */
+  .ext-grp { margin-bottom:14px; display:flex; flex-direction:column; gap:10px; }
+  .ext-grp .st { font-weight:600; } .st.ok { color:var(--ok); } .st.warn { color:var(--warn); } .st.bad { color:var(--bad); } .st.off { color:var(--fg2); }
+  .ext-grp .row .btn { flex:1; min-height:56px; }
+  .btn.tog.on { border-color:var(--warn); color:var(--warn); }
+  .btn:disabled, button.tile:disabled { opacity:.4; }
+  input[type=range] { padding:0; height:40px; accent-color:var(--accent); }
+  .ext-grp label b { color:var(--fg); font-variant-numeric:tabular-nums; }
 </style>
 </head>
 <body>
@@ -250,6 +258,7 @@ export const CLIENT_HTML = `<!doctype html>
       else if(m.t==='projects'){ scan=m.scan||scan; }
       else if(m.t==='devices'){ devices=m.devices||[]; }
       else if(m.t==='locked'){ locked=m.locked; }
+      else if(m.t==='notice'){ say(esc(m.text||'Not done')); }
       renderIfDynamic(m.t);
       paintHeader();
     };
@@ -292,8 +301,14 @@ export const CLIENT_HTML = `<!doctype html>
   //
   // Three rules now: an open editor is never repainted; a tab repaints only when its OWN data
   // changed; and nothing repaints while a field has focus.
+  var lastTabs='';
   function renderIfDynamic(t){
     if(editor||ask||stopping) return;
+    // THE TAB LIST ITSELF can change with a snapshot (a plugin's tab arriving or leaving — tabletExt). Every tab draws
+    // the nav, and each repaints only on its own data below, so without this a tab that appears while Projects is open
+    // would not show until something else repainted. Through renderIfChanged like everything else (its signature carries
+    // the tab list), so the focus rule and the changed-compare still hold.
+    if(t==='snapshot'&&JSON.stringify(tabs())!==lastTabs){ renderIfChanged(); return; }
     if(tab==='metrics'){ if(t==='metrics') renderMetrics(); return; }
     if(t==='metrics') return;
     // Control and States go through the same changed-compare as the rest. They used to repaint on
@@ -303,6 +318,8 @@ export const CLIENT_HTML = `<!doctype html>
     if(tab==='control'||tab==='states'){ if(t==='snapshot'||t==='status'||t==='locked') renderIfChanged(); return; }
     if(tab==='projects'){ if(t==='playlist'||t==='projects'||t==='locked') renderIfChanged(); return; }
     if(tab==='schedule'){ if(t==='snapshot'||t==='locked') renderIfChanged(); return; }
+    // A plugin's tab: its view travels in the snapshot (change-only), so that is the one event to watch.
+    if(isExt(tab)){ if(t==='snapshot'||t==='locked') renderIfChanged(); return; }
   }
   var lastPaint='';
   function renderIfChanged(){
@@ -322,7 +339,10 @@ export const CLIENT_HTML = `<!doctype html>
       (snapshot&&snapshot.fsm)||null,status?status.currentStateId:null,locked]);
     else if(tab==='projects') sig=JSON.stringify([
       playlist,plStatus.currentPath,plStatus.nextPath,plStatus.nextAt,scan.root,(scan.projects||[]).length,locked]);
+    else if(isExt(tab)) sig=JSON.stringify([tab,extOf(tab.slice(4)),locked]);
     else sig=JSON.stringify([(snapshot&&snapshot.schedule)||[],locked]);
+    lastTabs=JSON.stringify(tabs());
+    sig=lastTabs+sig;
     if(sig===lastPaint) return;
     lastPaint=sig;
     render();
@@ -335,6 +355,13 @@ export const CLIENT_HTML = `<!doctype html>
     var l=document.querySelector('header .lock'); if(l){ l.className='lock '+(locked?'show':''); }
   }
   var TABS=[['control','Control'],['states','States'],['schedule','Schedule'],['projects','Projects'],['metrics','Metrics']];
+  // PLUGINS' TABS (tabletExt.ts — e.g. Virtual production's Shoot controls). Each arrives in the snapshot as
+  // { id, title, groups:[{ title, controls:[…] }] } and is drawn by renderExt with no knowledge of the plugin.
+  // Placed after Control: a section is something an operator drives live, not an admin page.
+  function extList(){ return (snapshot&&snapshot.ext)||[]; }
+  function extOf(id){ var x=extList(); for(var i=0;i<x.length;i++){ if(x[i].id===id) return x[i]; } return null; }
+  function isExt(t){ return !!t&&t.indexOf('ext:')===0; }
+  function tabs(){ var x=extList(), out=[TABS[0]]; for(var i=0;i<x.length;i++) out.push(['ext:'+x[i].id,x[i].title]); return out.concat(TABS.slice(1)); }
   // KEEP THE SCROLL. This function replaces <main> outright, so every repaint used to send the page
   // back to the top — and on the Control tab, which repainted on the 2 Hz status stream, that made
   // anything below the fold literally unreachable: you scrolled, and half a second later you were
@@ -344,7 +371,8 @@ export const CLIENT_HTML = `<!doctype html>
   function shell(inner){
     var prev=document.getElementById('main');
     if(prev&&shellTab===tab) shellScroll=prev.scrollTop; else shellScroll=0;
-    var nav=''; for(var i=0;i<TABS.length;i++){ nav+='<button data-act="tab" data-tab="'+TABS[i][0]+'" class="'+(tab===TABS[i][0]?'active':'')+'">'+TABS[i][1]+'</button>'; }
+    var TT=tabs();
+    var nav=''; for(var i=0;i<TT.length;i++){ nav+='<button data-act="tab" data-tab="'+esc(TT[i][0])+'" class="'+(tab===TT[i][0]?'active':'')+'">'+esc(TT[i][1])+'</button>'; }
     app.innerHTML=''+
       // The dot alone was the ONLY sign a tablet had stopped receiving anything, and a red dot is easy
       // to read as decoration. Words, while it is off.
@@ -834,6 +862,71 @@ export const CLIENT_HTML = `<!doctype html>
   }
   function readDays(id){ var el=document.getElementById(id); if(!el) return []; var out=[]; var b=el.querySelectorAll('button'); for(var i=0;i<b.length;i++){ if(b[i].classList.contains('on')) out.push(parseInt(b[i].getAttribute('data-day'),10)); } return out; }
 
+  // ---- a plugin's tab ----
+  var GLYPH={ok:'&#10003;',warn:'!',bad:'&#10005;',off:'&ndash;'};
+  function extAttrs(sec,c){ return ' data-sec="'+esc(sec)+'" data-ctl="'+esc(c.id)+'"'; }
+  function fmtVal(c,v){ var n=Number(v)||0, d=c.step<1?(c.step<0.1?2:1):0; return (c.min<0&&n>0?'+':'')+n.toFixed(d)+(c.unit?(' '+esc(c.unit)):''); }
+  function renderExt(id){
+    var s=extOf(id);
+    if(!s){ tab='control'; renderControl(); return; }   // the section left (its plugin has nothing to show now)
+    var h='', g, c, i, j, k, row;
+    for(i=0;i<s.groups.length;i++){ g=s.groups[i];
+      if(g.title) h+='<h3>'+esc(g.title)+'</h3>';
+      h+='<div class="ext-grp">';
+      row='';
+      for(j=0;j<g.controls.length;j++){ c=g.controls[j];
+        // Consecutive toggles share a row: big, side by side, under the thumbs.
+        if(c.kind!=='toggle'&&row){ h+='<div class="row">'+row+'</div>'; row=''; }
+        if(c.kind==='status') h+='<div class="st '+esc(c.level)+'">'+(GLYPH[c.level]||'')+' '+esc(c.text)+'</div>';
+        else if(c.kind==='choices'){
+          if(c.label) h+='<label>'+esc(c.label)+'</label>';
+          if(!c.items.length){ h+='<div class="muted">'+esc(c.empty||'Nothing to choose.')+'</div>'; continue; }
+          h+='<div class="grid">';
+          for(k=0;k<c.items.length;k++){ var it=c.items[k];
+            h+='<button class="tile '+(it.active?'active':'')+'" data-act="ext"'+extAttrs(s.id,c)+' data-v="'+esc(it.value)+'" data-kind="s"'+(locked?' disabled':'')+'>'+
+               '<span>'+(it.active?'&#9679; ':'')+esc(it.label)+'</span></button>'; }
+          h+='</div>';
+        }
+        else if(c.kind==='toggle'){
+          row+='<button class="btn tog '+(c.on?'on':'')+'" data-act="ext"'+extAttrs(s.id,c)+' data-v="'+(c.on?'0':'1')+'" data-kind="b"'+((c.disabled||locked)?' disabled':'')+
+               ' title="'+esc(c.disabled||'')+'">'+(c.on?('&#9650; '+esc(c.onLabel||c.label)):esc(c.label))+'</button>';
+        }
+        else if(c.kind==='slider'){
+          h+='<div><label>'+esc(c.label)+' <b id="rv-'+esc(s.id)+'-'+esc(c.id)+'">'+fmtVal(c,c.value)+'</b></label>'+
+             '<input type="range" data-act="ext-range"'+extAttrs(s.id,c)+' min="'+c.min+'" max="'+c.max+'" step="'+c.step+'" value="'+c.value+'"'+((c.disabled||locked)?' disabled':'')+' />'+
+             (c.disabled?'<div class="muted">'+esc(c.disabled)+'</div>':'')+'</div>';
+        }
+        else if(c.kind==='button'){
+          h+='<button class="btn" data-act="ext"'+extAttrs(s.id,c)+' data-kind="n"'+((c.disabled||locked)?' disabled':'')+'>'+esc(c.label)+'</button>';
+          if(c.disabled) h+='<div class="muted">'+esc(c.disabled)+'</div>';
+        }
+      }
+      if(row) h+='<div class="row">'+row+'</div>';
+      // A disabled toggle says why underneath (the title attribute is invisible on a touch screen).
+      for(j=0;j<g.controls.length;j++){ c=g.controls[j]; if(c.kind==='toggle'&&c.disabled) h+='<div class="muted">'+esc(c.label)+': '+esc(c.disabled)+'</div>'; }
+      h+='</div>';
+    }
+    shell(h);
+  }
+  function extCmd(t){
+    var kind=t.getAttribute('data-kind'), v=t.getAttribute('data-v');
+    var value= kind==='b' ? v==='1' : kind==='n' ? undefined : v;
+    cmd({kind:'ext',section:t.getAttribute('data-sec'),control:t.getAttribute('data-ctl'),value:value});
+  }
+  // A slider sends WHILE it is dragged (throttled — the wall follows the finger) and once more on release.
+  var rangeAt=0;
+  function rangeCmd(t,final){
+    var now=Date.now();
+    var rv=document.getElementById('rv-'+t.getAttribute('data-sec')+'-'+t.getAttribute('data-ctl'));
+    var s=extOf(t.getAttribute('data-sec')), c=null, i;
+    if(s){ for(i=0;i<s.groups.length&&!c;i++){ c=s.groups[i].controls.filter(function(x){ return x.id===t.getAttribute('data-ctl'); })[0]||null; } }
+    if(rv&&c) rv.innerHTML=fmtVal(c,t.value);
+    if(!final&&now-rangeAt<120) return;
+    rangeAt=now;
+    cmd({kind:'ext',section:t.getAttribute('data-sec'),control:t.getAttribute('data-ctl'),value:Number(t.value)});
+    if(final) t.blur();   // let the next snapshot repaint it (nothing repaints while a field has focus)
+  }
+
   // ---- render dispatch ----
   function render(){
     if(!token){ pairView(); return; }
@@ -845,6 +938,8 @@ export const CLIENT_HTML = `<!doctype html>
     else if(tab==='schedule') renderSchedule();
     else if(tab==='projects') renderProjects();
     else if(tab==='metrics') renderMetrics();
+    else if(isExt(tab)) renderExt(tab.slice(4));
+    else { tab='control'; renderControl(); }
     paintHeader();
   }
 
@@ -859,6 +954,7 @@ export const CLIENT_HTML = `<!doctype html>
     var a=t.getAttribute('data-act');
     if(a==='pair') doPair();
     else if(a==='tab'){ tab=t.getAttribute('data-tab'); render(); }
+    else if(a==='ext') extCmd(t);
     else if(a==='tp') cmd({kind:'transport',action:t.getAttribute('data-a')});
     else if(a==='scene') cmd({kind:'recallScene',ref:t.getAttribute('data-ref')});
     else if(a==='cue') cmd({kind:'fireCue',ref:t.getAttribute('data-ref')});
@@ -890,9 +986,12 @@ export const CLIENT_HTML = `<!doctype html>
     else if(a==='ask-yes'){ var q=ask; ask=null; render(); try{ q.run(); }catch(e){ console.error(e); } }
   });
 
+  // A plugin tab's sliders (renderExt).
+  document.addEventListener('change', function(ev){ var t=ev.target; if(t&&t.getAttribute&&t.getAttribute('data-act')==='ext-range') rangeCmd(t,true); });
   // The project filter repaints ONLY the list it filters, so the caret stays where it is.
   document.addEventListener('input', function(ev){
     var t=ev.target;
+    if(t&&t.getAttribute&&t.getAttribute('data-act')==='ext-range'){ rangeCmd(t,false); return; }
     if(!t||t.id!=='pl-filter') return;
     projFilter=t.value||'';
     var box=document.getElementById('pl-projects');

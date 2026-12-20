@@ -121,8 +121,9 @@ let originMs = 0;
 // SAME `playing` flag, and there is still exactly one rAF, one `playing`, one <video> pool. What is new
 // is a second derived TIME VALUE, not a second transport.
 //
-// WHY IT NEEDS ITS OWN ANCHOR: originMs is re-anchored by SEVEN sites (mainSeek, the underrun branch,
-// the loop wrap, the end-stop park, the paused hold, setPlaying(true), the mirror snap/slew). A single
+// WHY IT NEEDS ITS OWN ANCHOR: originMs is re-anchored at several sites (mainSeek, the underrun branch,
+// the loop wrap, the end-stop park, the paused hold, setPlaying(true), the mirror snap/slew — and since the
+// engine, start() and a renderClock epoch change; `grep "originMs ="` is the count, not this list). A single
 // anchor cannot carry two times that are REQUIRED to diverge — and divergence is the whole point: a
 // scene recall mainSeeks the playhead to the scene's in-point, and the bed must not hear it.
 //
