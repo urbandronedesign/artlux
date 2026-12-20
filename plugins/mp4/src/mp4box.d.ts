@@ -8,6 +8,8 @@ declare module 'mp4box' {
     video: { width: number; height: number };
     movie_duration: number;
     movie_timescale: number;
+    /** The track's edit list (elst entries); media_time in the track's timescale, −1 for an empty edit. */
+    edits?: { segment_duration: number; media_time: number; media_rate_integer?: number }[];
   }
   export interface MP4Info {
     videoTracks: MP4VideoTrack[];

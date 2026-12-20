@@ -1785,7 +1785,8 @@ impl Runtime {
                 crate::hapimport::mov::parse(&path).ok().map(|m| crate::eval::VidTable::Hap { fps: m.fps, frames: m.frames.len() })
             } else {
                 crate::mp4demux::open(&path).ok().map(|(tr, _)| {
-                    let mut ts: Vec<i64> = tr.samples.iter().map(|s| tr.ts_us(s)).collect();
+                    // The APP's times (the edit list's shift off — mp4demux module note): this table picks frames as the app does.
+                    let mut ts: Vec<i64> = tr.samples.iter().map(|s| tr.app_ts_us(s)).collect();
                     ts.sort_unstable();
                     crate::eval::VidTable::Mp4 { ts, dur_us: dur as f64 }
                 })
@@ -1988,11 +1989,12 @@ impl Runtime {
                         // shown per loop, 23.6 new pictures a second for a 24 fps film). Asked for the previous loop's
                         // time instead; the first loop has none (the app shows its first frame, as frame_at does).
                         if let Some((_, rx)) = self.mp4s.get(sid).filter(|(q, _)| q == _path) {
-                            if *dur_us > 0 && abs >= *dur_us && local < rx.first_ts() { local += *dur_us; }
+                            if *dur_us > 0 && abs >= *dur_us && local < rx.first_ts() - rx.shift_us() { local += *dur_us; }
                         }
                         let find_at = std::time::Instant::now();
                         // O3-4: the frame on screen, from the file's timetable — the decoder is the worker's.
-                        let shown = self.mp4s.get(sid).filter(|(q, _)| q == _path).map(|(_, rx)| rx.shown(local));
+                        // `local` is the APP's time; the worker runs on the file's stored times — the edit list's shift added.
+                        let shown = self.mp4s.get(sid).filter(|(q, _)| q == _path).map(|(_, rx)| rx.shown(local + rx.shift_us()) - rx.shift_us());
                         // A SLOW FIND names itself: the film, the time asked, how long — the scene-switch stall's evidence.
                         let took = find_at.elapsed();
                         if took > std::time::Duration::from_millis(50) { eprintln!("artlux-engine: mp4: '{sid}' took {:.0} ms to reach {} µs of {} (abs {abs}, loop {})", took.as_secs_f64() * 1e3, local, _path, if *dur_us > 0 { abs.div_euclid(*dur_us) } else { 0 }); }
@@ -2029,9 +2031,10 @@ impl Runtime {
                             if let Some((_, rx)) = self.mp4s.get(sid) {
                                 // The loop region's wrap (evaluate_clock), folded into the file as the clock's time is.
                                 let fold = |x: i64| if *dur_us > 0 { x - x.div_euclid(*dur_us) * dur_us } else { x };
-                                rx.set_wrap(v["mp4wrap"][sid].as_array().and_then(|a| Some((fold(a.first()?.as_i64()?), fold(a.get(1)?.as_i64()?)))));
+                                let sh = rx.shift_us();
+                                rx.set_wrap(v["mp4wrap"][sid].as_array().and_then(|a| Some((fold(a.first()?.as_i64()?) + sh, fold(a.get(1)?.as_i64()?) + sh))));
                                 // O3-4: the worker's picture of that frame — ready, or asked for and waited on.
-                                match crate::prof::time("mp4", || rx.picture(local)) {
+                                match crate::prof::time("mp4", || rx.picture(local + rx.shift_us())) {
                                     Ok(Some(pic)) => { self.pictures.insert(sid.clone(), pic); self.gens.insert(sid.clone(), key); }
                                     Ok(None) => {}   // a launch film still decoding to the clock: nothing there yet (black)
                                     Err(e) if ahead => { eprintln!("artlux-engine: clock: {sid} not drawn ahead: {e}"); self.clip_bad.insert(sid.clone()); }

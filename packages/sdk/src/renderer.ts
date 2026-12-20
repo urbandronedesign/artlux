@@ -373,7 +373,12 @@ export interface VideoCodecContribution {
   clockUs?(): number | undefined;
 
   // Timeline layer frame at a clip-local time (playhead-driven). `layerKey` scopes the GPU canvas.
-  layerFrame(layerKey: string, path: string, clipTimeSec: number): CanvasImageSource | null;
+  // `loopSec` (OPTIONAL, 2026-12-20): the same instant on a clock that RUNS ON across the timeline's loop, given when the
+  // clip fills the loop and plays its whole file — clip time + laps × the file's length. A codec that can read ahead
+  // across its file's end decodes at it, so the loop's wrap is played through instead of scrubbed back to (mp4: a
+  // backward jump reset the decoder at every wrap — frame 117 held 133 ms, then 1, read off the wire by frame number).
+  // A codec without such a mode ignores it; `clipTimeSec` stays the clip-local time every other use compares.
+  layerFrame(layerKey: string, path: string, clipTimeSec: number, loopSec?: number): CanvasImageSource | null;
   releaseLayer(layerKey: string): void;
 
   // OPTIONAL. `surfaceGeneration`'s twin for the LAYER path, and it needs its own method because a

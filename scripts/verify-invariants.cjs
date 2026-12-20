@@ -4420,7 +4420,8 @@ check(
     const hc = exists('plugins/hap/src/hapCodec.ts') ? read('plugins/hap/src/hapCodec.ts') : '';
     const md = exists('plugins/mp4/src/mp4Decoder.ts') ? read('plugins/mp4/src/mp4Decoder.ts') : '';
     const dm = exists('engine/artlux-engine/src/mp4demux.rs') ? read('engine/artlux-engine/src/mp4demux.rs') : '';
-    if (!/layerFrame: \(layerKey, path, clipTimeSec\) => \{[\s\S]{0,200}Math\.max\(0, Math\.min\(Math\.round\(clipTimeSec \* info\.fps\), info\.frameCount - 1\)\)/.test(hc) || !/let i = \(t \* fps \+ 0\.5\)\.floor\(\);/.test(ev)) problems.push("the HAP layer frame rule changed — re-port it to eval.rs VidTable");
+    // 2026-12-20: the rule is the frame AT OR BEFORE t (hapFrame.ts hapFrameAt), on both sides — it rounded until then.
+    if (!/layerFrame: \(layerKey, path, clipTimeSec\) => \{[\s\S]{0,200}Math\.max\(0, Math\.min\(hapFrameAt\(clipTimeSec, info\.fps\), info\.frameCount - 1\)\)/.test(hc) || !/let i = \(t \* fps \+ 1e-6\)\.floor\(\);/.test(ev)) problems.push("the HAP layer frame rule changed — re-port it to eval.rs VidTable");
     const epsApp = (md.match(/const PRESENT_EPS_US = ([\d_]+);/) ?? [])[1]?.replace(/_/g, '');
     const epsEng = (ev.match(/pub const PRESENT_EPS_US: f64 = ([\d.]+);/) ?? [])[1];
     if (!epsApp || !epsEng || Number(epsApp) !== Number(epsEng)) problems.push(`the MP4 present tolerance differs (app ${epsApp}, engine ${epsEng})`);
@@ -9021,6 +9022,58 @@ check(
 );
 
 check(
+  'a looping film plays its wrap frame-exactly: the MP4 edit list applied on both sides, HAP at-or-before, whole-clip loops read ahead',
+  'Found 2026-12-20 by test:video-loop (each film\'s frame number read off the wire): (1) neither MP4 reader applied the ' +
+  'edit list, so B-frame H.264 (most cameras and exports) drew every frame two late — its first frame held ~100 ms at ' +
+  'every loop, its last two never shown; (2) every HAP path ROUNDED t × fps, every frame half a frame early — the frame ' +
+  'past a loop region flashed, frame 0 was skipped at a timeline wrap; (3) with the engine off, a timeline wrap was a ' +
+  'scrub to the app\'s MP4 decoder (reset + re-seek). Both sides of (1) and (2) must change together or the engine and ' +
+  'the app disagree (test:video-frame-clock).',
+  () => {
+    const md = read('engine/artlux-engine/src/mp4demux.rs');
+    const dec = read('plugins/mp4/src/mp4Decoder.ts');
+    const hf = read('plugins/hap/src/hapFrame.ts');
+    const ev = read('engine/artlux-engine/src/eval.rs');
+    const hi = read('engine/artlux-engine/src/hapimport.rs');
+    const tl = read('src/renderer/services/timeline.ts');
+    const problems = [];
+    if (!/parse_track\(mdia, edit_shift\(trak\)\)/.test(md) || !/pub fn app_ts_us\(&self, s: &Sample\) -> i64 \{ \(\(\(s\.cts - self\.shift\)/.test(md)) problems.push('mp4demux.rs no longer applies the edit list (app_ts_us)');
+    if ((dec.match(/ts: \(\(s\.cts - shift\) \/ s\.timescale\) \* 1e6/g) || []).length !== 2) problems.push('mp4Decoder no longer applies the edit list on both of its load paths');
+    if (!/Math\.floor\(t \* fps \+ FRAME_EPS\)/.test(hf)) problems.push('hapFrame.ts: a HAP frame is no longer the one at or before t');
+    for (const f of ['hapCodec.ts', 'hapPlayer.ts', 'hapDecode.ts']) if (/Math\.round\((clipTimeSec|timeSec|clock|atSec) \* info\.fps\)/.test(read('plugins/hap/src/' + f))) problems.push(`${f} rounds a HAP frame again`);
+    if (!/let i = \(t \* fps \+ 1e-6\)\.floor\(\);/.test(ev)) problems.push('eval.rs VidTable::frame rounds a HAP frame again');
+    if (!/\(clock_s \* self\.fps \+ 1e-6\)\.floor\(\)/.test(hi)) problems.push('hapimport.rs index_at rounds again');
+    if (!/codec\.layerFrame\(layerId, clip\.path, clipTime, whole \?/.test(tl)) problems.push('timeline.ts no longer hands a whole-clip loop its running clock (loopSec)');
+    if (!/loopSec != null \? cur\.dec\.frame\(loopSec, true\)/.test(dec)) problems.push('mp4Decoder.layerFrame no longer plays a loopSec in its absolute (seamless) mode');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
+  'the engine\'s MP4 decoder times its frames by what it fed, and runs on the file\'s stored times',
+  'Found 2026-12-20 (test:video-states, a 5360x1080 H.264 pre-rolled to 20.04 s — exactly a key frame): Media ' +
+  'Foundation\'s H.264 decoder stamped the first frame after a flush 0 (or 6.6 ms off), no frame matched the time asked ' +
+  'and the film froze for a whole scene — in the engine before too, exposed when the edit list moved the pre-roll onto ' +
+  'a key frame. Frames come out in presentation order, so an unknown stamp is the earliest fed time not given back. ' +
+  'And the decoder, its worker and the pre-roll stay on STORED times: the edit list\'s shift is added only where an app ' +
+  'time asks (fed shifted, negative times, the decoder misbehaved the same way).',
+  () => {
+    const mf = read('engine/artlux-engine/src/mf.rs');
+    const md = read('engine/artlux-engine/src/mp4demux.rs');
+    const rt = read('engine/artlux-engine/src/runtime.rs');
+    const pr = read('engine/artlux-engine/src/preroll.rs');
+    const problems = [];
+    if (!/Ok\(\(\)\) => \{ self\.next \+= 1; self\.fed\.insert\(ts\); Ok\(true\) \}/.test(mf) || !/or_else\(\|\| self\.fed\.first\(\)\.copied\(\)\)/.test(mf)) problems.push('mf.rs no longer times a frame by the samples it fed');
+    if (!/self\.fed\.clear\(\);/.test(mf)) problems.push('mf.rs no longer forgets the fed times at a seek');
+    if (/cts: dts\[k\]\.0 \+ ctts\[k\] - shift/.test(md)) problems.push('mp4demux.rs shifts the STORED sample times again (the decoder must run on them)');
+    if (!/tr\.app_ts_us\(s\)/.test(rt)) problems.push('runtime.rs frame table no longer uses the app\'s (shifted) times');
+    if (!/rx\.picture\(local \+ rx\.shift_us\(\)\)/.test(rt)) problems.push('runtime.rs asks the worker with an app time without the shift');
+    if (!/local_of\(at, dur, first\) \+ sh/.test(pr)) problems.push('preroll.rs positions with an app time without the shift');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
   'the docking-off shell gives a 3D context the whole width when split view is off',
   'Found testing v0.39.0-rc.4 (2026-12-19; rc.2 the same): the fallback shell set leftViewport to the context\'s own ' +
   'viewport even when that viewport is the 3D scene, which the shell pins to the RIGHT pane. The id is truthy, so ' +
@@ -11535,7 +11588,8 @@ check(
       if (!/surfaceClockUs: \(path\) => \(surfaces\.has\(path\) \? Math\.round\(clock \* 1e6\) : undefined\)/.test(mc) || !/const v = verdicts\.get\(path\);\s*if \(v\) return v;/.test(mc)) problems.push('the MP4 codec no longer hands the engine its surface clock, or judges the colour space by decoding a frame every tick (the app decodes the film again for the engine)');
       if (!/return contentSource\.getSurfaceClockUs\(s\.id, s\.content\) \?\? contentSource\.getDrawableGeneration\(s\.id, s\.content\);/.test(read('src/renderer/services/surfaceMedia.ts'))) problems.push('nativeLink sends the engine the frame the app decoded instead of the surface clock');
       if (!/let key = \(\(\(abs - local \+ shown\.unwrap_or\(local\)\)\.max\(0\) as u64\) << 2\) \| 1;/.test(rt)) problems.push('the engine re-makes an MP4 picture whenever the clock moves, not when its frame changes');
-      if (!/if \*dur_us > 0 && abs >= \*dur_us && local < rx\.first_ts\(\) \{ local \+= \*dur_us; \}/.test(rt)) problems.push('the engine holds the first frame where the app shows the previous loop\'s tail (a file whose first frame is shown late — tos_night: 2 of 127 frames lost a loop)');
+      // 2026-12-20: `local` is the app's time, first_ts the file's stored one — the edit list's shift between them.
+      if (!/if \*dur_us > 0 && abs >= \*dur_us && local < rx\.first_ts\(\) - rx\.shift_us\(\) \{ local \+= \*dur_us; \}/.test(rt)) problems.push('the engine holds the first frame where the app shows the previous loop\'s tail (a file whose first frame is shown late — tos_night: 2 of 127 frames lost a loop)');
     }
     if (!/enginePlace\.set\(surfaceId, physical\)/.test(pj) || !/const placed = enginePlace\.get\(surfaceId\)/.test(pj)) problems.push('the document is rebuilt from the hidden window\'s bounds instead of the engine\'s reported place');
     const eh = read('src/main/engineHost.ts');
@@ -11909,7 +11963,7 @@ check(
     const hi = raw('engine/artlux-engine/src/hapimport.rs');
     // 2026-12-20: the read-ahead keeps DEPTH frames (`want`, from `next` at the clock's step), not only `next`.
     if (!/pub struct HapIn \{/.test(hi) || !/if self\.tx\.send\(w\)\.is_ok\(\) \{ self\.asked\.push\(w\); \}/.test(hi) || !/let mut w = next;/.test(hi)) problems.push('HapIn no longer reads the next frames ahead');
-    if (!/\(\(\(\(clock_s \* self\.fps\)\.round\(\) as i64\) % n \+ n\) % n\) as usize/.test(hi)) problems.push('HapIn::index_at is no longer the app rule round(clock × fps) looped (hapPlayer.tick)');
+    if (!/\(\(\(\(clock_s \* self\.fps \+ 1e-6\)\.floor\(\) as i64\) % n \+ n\) % n\) as usize/.test(hi)) problems.push('HapIn::index_at is no longer the app rule floor(clock × fps) looped (hapPlayer.tick, hapFrame.ts)');
     if (!/fn hap_picture_on_the_gpu_is_the_old_picture\(\)/.test(hi)) problems.push('the GPU-picture parity test is gone');
     const rt = raw('engine/artlux-engine/src/runtime.rs');
     const hb = rt.slice(rt.indexOf('                Source::Hap(p) => {'), rt.indexOf('                Source::Spout(name) => {'));
@@ -12167,7 +12221,7 @@ check(
     if (!/mp4s: HashMap<String, \(String, crate::mp4worker::Mp4Worker\)>/.test(rt)) problems.push('runtime.rs no longer keeps its films as decoder threads (mp4worker::Mp4Worker)');
     if ((rt.match(/crate::mp4worker::Mp4Worker::start\(self\.gpu\.clone\(\), rx,/g) || []).length < 3) problems.push('a place the runtime opens an MP4 no longer hands the decoder to its thread');
     if (/rx\.frame_at\(local\)/.test(rt) || /rx\.picture\(&self\.gpu, conv, local\)/.test(rt)) problems.push('runtime.rs decodes an MP4 on the render thread again');
-    if (!/rx\.shown\(local\)/.test(rt) || !/rx\.picture\(local\)/.test(rt)) problems.push('runtime.rs no longer takes the frame on screen from the worker');
+    if (!/rx\.shown\(local \+ rx\.shift_us\(\)\)/.test(rt) || !/rx\.picture\(local \+ rx\.shift_us\(\)\)/.test(rt)) problems.push('runtime.rs no longer takes the frame on screen from the worker');
     if (!/let n = pts\.partition_point\(\|&t\| t <= local \+ EPS_US\);/.test(w) || !/fn index_at_is_frame_ats_rule\(/.test(w)) problems.push('mp4worker.rs index_at is no longer frame_at\'s rule (the frame at t within 2 µs, else the last before), or lost its test');
     if (!/let Some\(now\) = now else \{/.test(w)) problems.push('the worker reads ahead before the render thread first asks — a pre-rolled decoder would be sent back to frame 0');
     if (!/static P: crate::PerDevice<Space, wgpu::ComputePipeline>/.test(yuv)) problems.push('yuv.rs compiles the NV12 conversion per converter again (a stall at every cut)');

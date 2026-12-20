@@ -87,6 +87,8 @@ pub struct Mp4Worker {
     pub path: String,
     pub software_why: Option<String>,
     first: i64,
+    /// The edit list's shift (µs): the runtime adds it to the app's time before asking (mf::Mp4In::shift_us).
+    shift: i64,
     colour: crate::mf::Colour,
     pts: Arc<Vec<i64>>,
     sh: Arc<(Mutex<St>, Condvar)>,
@@ -112,7 +114,7 @@ pub fn index_at(pts: &[i64], local: i64) -> usize {
 impl Mp4Worker {
     pub fn start(gpu: Arc<crate::Gpu>, rx: crate::mf::Mp4In, sid: &str, patient: bool) -> Mp4Worker {
         let pts = Arc::new(rx.frame_times());
-        let (first, colour, software_why, path) = (rx.first_ts(), rx.colour(), rx.software_why.clone(), rx.path.clone());
+        let (first, shift, colour, software_why, path) = (rx.first_ts(), rx.shift_us(), rx.colour(), rx.software_why.clone(), rx.path.clone());
         let sh: Arc<(Mutex<St>, Condvar)> = Arc::new((Mutex::new(St::default()), Condvar::new()));
         let stop = Arc::new(AtomicBool::new(false));
         let n = pts.len();
@@ -167,10 +169,11 @@ impl Mp4Worker {
                 let _ = cv.wait_timeout_while(s, Duration::from_millis(100), |s| s.want.is_none() && s.now == Some(now) && s.wrap == wrap && !st2.load(Ordering::SeqCst));
             }
         });
-        Mp4Worker { path, software_why, first, colour, pts, sh, stop, patient: AtomicBool::new(patient) }
+        Mp4Worker { path, software_why, first, shift, colour, pts, sh, stop, patient: AtomicBool::new(patient) }
     }
 
     pub fn first_ts(&self) -> i64 { self.first }
+    pub fn shift_us(&self) -> i64 { self.shift }
     pub fn colour(&self) -> crate::mf::Colour { self.colour.clone() }
     /// The presentation time of the frame on screen at `local` — what the runtime keys the picture's generation on.
     pub fn shown(&self, local: i64) -> i64 { self.pts.get(index_at(&self.pts, local)).copied().unwrap_or(local) }

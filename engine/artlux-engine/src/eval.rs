@@ -207,7 +207,9 @@ pub fn active_clip(spans: &[(String, f64, f64)], t: f64) -> Option<&str> {
 /// E3j: what the engine needs of a video file to choose a timeline track's frame, as the app's codecs do.
 #[derive(Clone, Debug, PartialEq)]
 pub enum VidTable {
-    /// hapCodec.layerFrame: `clamp(Math.round(t · fps), 0, frames − 1)` — the frame index.
+    /// hapCodec.layerFrame: `clamp(floor(t · fps + 1e-6), 0, frames − 1)` — the frame index (hapFrame.ts: the frame at or
+    /// before t; it ROUNDED until 2026-12-20, every HAP frame half a frame early — the frame past a loop region's end
+    /// flashed at each wrap, test:video-loop).
     Hap { fps: f64, frames: usize },
     /// mp4Decoder FileDecoder.frame(t, loop = false): the presentation timestamps (µs, truncated as an
     /// EncodedVideoChunk's, ascending) and the file's duration; the frame shown is the LAST at or before the
@@ -224,7 +226,7 @@ impl VidTable {
     pub fn frame(&self, t: f64) -> i64 {
         match self {
             VidTable::Hap { fps, frames } => {
-                let i = (t * fps + 0.5).floor();   // Math.round
+                let i = (t * fps + 1e-6).floor();   // hapFrameAt
                 i.min(*frames as f64 - 1.0).max(0.0) as i64
             }
             VidTable::Mp4 { ts, dur_us } => {
@@ -300,7 +302,10 @@ mod track_tests {
     fn video_frames_as_the_codecs_choose_them() {
         let h = VidTable::Hap { fps: 30.0, frames: 90 };
         assert_eq!(h.frame(0.0), 0);
-        assert_eq!(h.frame(1.0 / 60.0), 1);      // half a frame rounds up, as Math.round
+        assert_eq!(h.frame(1.0 / 60.0), 0);      // half a frame in: still frame 0 — the frame AT OR BEFORE t (hapFrameAt),
+                                                 // not rounded (it was: every frame half a frame early, test:video-loop)
+        assert_eq!(h.frame(1.0), 30);            // exactly on a frame boundary (1.0 × 30 = 29.999…): that frame
+        assert_eq!(h.frame(2.99), 89);           // a loop region ending at 3 s shows 89 to its end, never 90
         assert_eq!(h.frame(10.0), 89);          // clamped to the last
         let m = VidTable::Mp4 { ts: vec![0, 33366, 66733, 100100], dur_us: 133466.0 };
         assert_eq!(m.frame(0.0333), 33366);    // within PRESENT_EPS of the next frame

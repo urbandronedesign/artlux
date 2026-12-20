@@ -95,7 +95,7 @@ function launch(extraEnv = {}) {
   const env = { ...process.env, ARTLUX_ENGINE_TEST_STALL_FILE: STALL_FILE, ...extraEnv }; delete env.ELECTRON_RUN_AS_NODE;
   const args = [`--user-data-dir=${PROFILE}`, '--headless', `--project=${project}`, '--native-engine'];
   const child = PACKAGED
-    ? spawn(PACKAGED, args, { env, stdio: ['ignore', 'pipe', 'pipe'] })
+    ? spawn(PACKAGED, [...require('./lib/test-app.cjs').appArgs(PACKAGED), ...args], { env, stdio: ['ignore', 'pipe', 'pipe'] })
     : spawn('npm.cmd', ['run', 'dev', '--', '--', ...args], { cwd: ROOT, env, stdio: ['ignore', 'pipe', 'pipe'], shell: true });
   child.lines = [];
   const take = (d) => { for (const l of String(d).split(/\n/)) if (l.trim()) child.lines.push({ at: Date.now(), l: l.trim() }); };

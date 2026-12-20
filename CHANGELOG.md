@@ -22,6 +22,16 @@
   either, and the engine keeps three frames ready instead of one, through a loop region's wrap. Measured on a
   5760x2880 HAP Q show: the editor from 43 to 60 fps, its CPU from ~2.5 cores to a fifth of one, the wire at the film's
   full rate with no hitch.
+- **Looping films are seamless,** checked frame by frame (each test film carries its frame number, read back off the
+  wire): the last frame is followed by the first with nothing skipped, repeated or held — on the timeline, a loop
+  region and a film looping on a surface; H.264 at 24, 25, 29.97 and 30 fps, HAP Q, and a 5.7K HEVC and HAP Q show.
+  Three faults went: most H.264 files (any with B-frames — cameras, phones, editors' exports) were drawn two frames
+  late, so each loop froze on its first frame for ~0.1 s and never showed its last two; every HAP film was half a frame
+  early, so the frame after a loop region flashed at each wrap; and with the engine off, a timeline loop re-seeked its
+  film at every wrap.
+- **An MP4 no longer freezes after a jump that lands exactly on a key frame** (engine on). Windows' decoder can
+  mislabel the first frame after a seek; the engine now tells each frame by what it fed the decoder. Seen on a
+  5360x1080 film entering a scene: frozen for the whole scene.
 - **One film that cannot be decoded no longer stops every output.** Before, the engine stopped drawing anything and was
   restarted 3 s later; now that one surface keeps its last picture and the film is reopened.
 

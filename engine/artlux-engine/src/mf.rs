@@ -94,6 +94,13 @@ pub struct Mp4In {
     /// END_OF_STREAM + DRAIN sent; `drained` once the decoder has given its last frame.
     draining: bool,
     drained: bool,
+    /// The presentation times (µs) of the samples fed since the last seek and not yet given back as frames. Media
+    /// Foundation's H.264 decoder does not always stamp the first frame after a flush with its input's time: it came out
+    /// +6 633 µs off, or — the seek landing EXACTLY ON A KEY FRAME — stamped 0, and then no frame matched the time asked
+    /// and the film froze for a whole scene (2026-12-20, a 5360x1080 H.264 pre-rolled to 20.04 s, test:video-states; the
+    /// engine before had it too). Frames come out in presentation order, so a stamp that is none of the fed times is the
+    /// EARLIEST fed time not given back yet (`pull_one`). (Marking the first sample a discontinuity made it stamp 0 always.)
+    fed: std::collections::BTreeSet<i64>,
     /// Hardware decode: the D3D11 device the decoder runs on, and the shared NV12 slot frames are copied into.
     hw: Option<Hw>,
     /// Why this decoder runs in software (None = hardware, or software asked for).
@@ -228,7 +235,7 @@ impl Mp4In {
             mft.SetInputType(0, &t, 0).map_err(|e| format!("{path}: the decoder refuses this stream: {e}"))?;
             let first = track.samples.iter().map(|s| track.ts_us(s)).min().unwrap_or(0);
             let mut me = Mp4In { track, first, file, mft, out_type: None, coded: (0, 0), visible: [0; 4], stride: 0, provides_samples: false, out_size: 0,
-                next: 0, queue: VecDeque::new(), last: None, draining: false, drained: false, hw, software_why, path: path.to_string() };
+                next: 0, queue: VecDeque::new(), last: None, draining: false, drained: false, fed: Default::default(), hw, software_why, path: path.to_string() };
             me.set_output()?;
             let _ = me.mft.ProcessMessage(MFT_MESSAGE_NOTIFY_BEGIN_STREAMING, 0);
             let _ = me.mft.ProcessMessage(MFT_MESSAGE_NOTIFY_START_OF_STREAM, 0);
@@ -266,6 +273,8 @@ impl Mp4In {
     /// The track's first presentation time (µs) — above 0 in a file whose first frame is shown late (a B-frame
     /// composition offset with no edit list).
     pub fn first_ts(&self) -> i64 { self.first }
+    /// The edit list's shift (µs, mp4demux Track::shift_us): add it to an APP time to ask for that frame.
+    pub fn shift_us(&self) -> i64 { self.track.shift_us() }
 
     /// O3-4: every frame's presentation time (µs), sorted — the timetable mp4worker.rs answers "the frame at t" from,
     /// without the decoder.
@@ -326,7 +335,7 @@ impl Mp4In {
             sample.SetSampleTime(ts * 10).map_err(|e| e.to_string())?;
             sample.SetSampleDuration(dur * 10).map_err(|e| e.to_string())?;
             match self.mft.ProcessInput(0, &sample, 0) {
-                Ok(()) => { self.next += 1; Ok(true) }
+                Ok(()) => { self.next += 1; self.fed.insert(ts); Ok(true) }
                 // It wants its output taken first — but pull_one just found none: it is stuck.
                 Err(e) if e.code() == MF_E_NOTACCEPTING => Err(format!("{}: the decoder takes no input and gives no output", self.path)),
                 Err(e) => Err(format!("{}: decode: {e}", self.path)),
@@ -352,7 +361,12 @@ impl Mp4In {
                     Ok(()) => {
                         let Some(sample) = sample else { continue };
                         let ts100 = sample.GetSampleTime().map_err(|e| e.to_string())?;
-                        let f = self.copy(&sample, ts100 / 10)?;
+                        // The frame's time: its stamp when that is a time fed, else the earliest fed time not given back
+                        // (`fed`); every earlier one is passed (a frame the decoder dropped is not coming).
+                        let stamp = ts100 / 10;
+                        let at = self.fed.range(stamp - EPS_US..=stamp + EPS_US).next().copied().or_else(|| self.fed.first().copied()).unwrap_or(stamp);
+                        self.fed = self.fed.split_off(&(at + 1));
+                        let f = self.copy(&sample, at)?;
                         if std::env::var_os("ARTLUX_MF_TRACE").is_some() { eprintln!("mf: frame ts {}", f.ts_us); }
                         self.queue.push_back(f);
                         return Ok(true);
@@ -476,6 +490,7 @@ impl Mp4In {
         self.last = None;
         self.draining = false;
         self.drained = false;
+        self.fed.clear();
         Ok(())
     }
 

@@ -3,6 +3,7 @@ import * as hapDecode from './hapDecode';
 import * as hapGL from './hapGL';
 import * as hapPlayer from './hapPlayer';
 import * as enginePreview from './enginePreview';
+import { hapFrameAt } from './hapFrame';
 
 // The HAP VideoCodec: wraps the surface player (own clock) + the low-level decode ring / GPU
 // BC-decompress for the timeline layer + thumbnail paths. Logic moved verbatim from the former
@@ -59,7 +60,7 @@ export const hapCodec: VideoCodecContribution = {
   layerFrame: (layerKey, path, clipTimeSec) => {
     const info = hapDecode.getInfo(path);
     if (!info) return null;
-    const idx = Math.max(0, Math.min(Math.round(clipTimeSec * info.fps), info.frameCount - 1));
+    const idx = Math.max(0, Math.min(hapFrameAt(clipTimeSec, info.fps), info.frameCount - 1));
     let st = layerState.get(layerKey);
     if (!st) { st = { index: -1, canvas: null }; layerState.set(layerKey, st); }
     // The engine's preview of this file (enginePreview.ts), when it is near the frame this layer wants — then nothing is
@@ -114,7 +115,7 @@ export const hapCodec: VideoCodecContribution = {
   thumbnail: async (path, timeSec) => {
     const info = hapDecode.getInfo(path) ?? (await hapDecode.ensureOpen(path));
     if (!info) return null;
-    const idx = Math.max(0, Math.min(Math.round(timeSec * info.fps), info.frameCount - 1));
+    const idx = Math.max(0, Math.min(hapFrameAt(timeSec, info.fps), info.frameCount - 1));
     const frame = await hapDecode.decodeFrameRaw(path, idx);
     return frame ? hapGL.uploadFrame('hap-thumb', frame) : null;
   },
@@ -135,7 +136,7 @@ export const hapCodec: VideoCodecContribution = {
   frameExact: async (layerKey, path, timeSec) => {
     const info = hapDecode.getInfo(path) ?? (await hapDecode.ensureOpen(path));
     if (!info || !(info.fps > 0)) return null;
-    const idx = Math.round(timeSec * info.fps);
+    const idx = hapFrameAt(timeSec, info.fps);
     if (idx < 0 || idx >= info.frameCount) return null; // exact or nothing
     const frame = await hapDecode.decodeFrameRaw(path, idx);
     return frame ? hapGL.uploadFrame(layerKey, frame) : null;

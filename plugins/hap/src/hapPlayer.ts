@@ -1,6 +1,7 @@
 import * as hapDecode from './hapDecode';
 import * as hapGL from './hapGL';
 import * as enginePreview from './enginePreview';
+import { hapFrameAt } from './hapFrame';
 
 // Surface-side HAP playback (for VIDEO surfaces whose file is HAP). Each active source loops
 // off a shared play clock; every frame we pull the current frame index from the native decoder
@@ -33,7 +34,7 @@ function tick(now: number): void {
       if (pv.gen !== s.pgen) { s.canvas = pv.canvas; s.index = pv.idx; s.pgen = pv.gen; }
       continue;
     }
-    const idx = ((Math.round(clock * info.fps) % info.frameCount) + info.frameCount) % info.frameCount;
+    const idx = ((hapFrameAt(clock, info.fps) % info.frameCount) + info.frameCount) % info.frameCount;
     const got = hapDecode.getFrame(path, idx); // decode-ahead ring hides decode/IPC latency
     if (got && (got.index !== s.index || s.pgen >= 0)) { s.canvas = hapGL.uploadFrame(path, got.frame); s.index = got.index; s.pgen = -1; } // GPU decompress
   }

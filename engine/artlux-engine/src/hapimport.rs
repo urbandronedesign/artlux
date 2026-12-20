@@ -333,10 +333,10 @@ impl HapIn {
         r
     }
 
-    /// The frame the app's surface player shows at `clock_s` (hapPlayer.tick: round(clock × fps), looped).
+    /// The frame the app's surface player shows at `clock_s` (hapPlayer.tick: floor(clock × fps + 1e-6), looped — hapFrame.ts).
     pub fn index_at(&self, clock_s: f64) -> usize {
         let n = self.n as i64;
-        ((((clock_s * self.fps).round() as i64) % n + n) % n) as usize
+        ((((clock_s * self.fps + 1e-6).floor() as i64) % n + n) % n) as usize   // hapFrameAt (hapFrame.ts): at or before, not rounded
     }
 }
 

@@ -71,8 +71,11 @@ impl Preroll {
                 Ok(rx) => rx,
                 Err(e) => { eprintln!("artlux-engine: preroll: {p}: {e}"); se.store(true, Ordering::SeqCst); return; }
             };
-            let first = rx.first_ts();
-            if let Some(at) = at { let _ = rx.frame_at(local_of(at, dur, first)); }
+            // The clock is the APP's time; the decoder runs on the file's stored times — the edit list's shift between them
+            // (mp4demux module note). `first` in the app's time, for local_of's gap rule.
+            let sh = rx.shift_us();
+            let first = rx.first_ts() - sh;
+            if let Some(at) = at { let _ = rx.frame_at(local_of(at, dur, first) + sh); }
             eprintln!("artlux-engine: preroll: {p} ready in {:.0} ms{}", t0.elapsed().as_secs_f64() * 1e3,
                 at.map_or(String::from(" (no predicted time: opened only)"), |a| format!(" at {} µs of the file (clock {a})", local_of(a, dur, first))));
             *sl.lock().unwrap_or_else(|e| e.into_inner()) = Some(Moved(rx));
@@ -86,7 +89,7 @@ impl Preroll {
                 if clk > at + GIVE_UP_US { eprintln!("artlux-engine: preroll: {p} not adopted 15 s after its predicted cut — dropped"); *sl.lock().unwrap_or_else(|e| e.into_inner()) = None; return; }
                 let mut g = sl.lock().unwrap_or_else(|e| e.into_inner());
                 let Some(Moved(rx)) = g.as_mut() else { return };   // adopted
-                let _ = rx.frame_at(local_of(clk, dur, first));
+                let _ = rx.frame_at(local_of(clk, dur, first) + sh);
             }
         });
         Preroll { path, at, slot, stop, settled }

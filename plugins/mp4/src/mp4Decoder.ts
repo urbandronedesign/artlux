@@ -275,6 +275,23 @@ function releaseStore(st: SampleStore): void {
 // read here at all (they come per GOP, on demand). Falls back to the whole-file parse only for a file the
 // index cannot describe: a fragmented one (its samples are in moofs), or one whose moov the ranged read
 // could not find.
+/**
+ * THE EDIT LIST'S SHIFT, in the track's own ticks: the media_time of its first non-empty edit (0 without one). A
+ * sample's presentation time is `cts − shift`.
+ *
+ * ⚠ IT WAS IGNORED, here and in the engine (mp4demux.rs, which must agree to the tick), until 2026-12-20. B-frame H.264
+ * — most cameras, phones and editors' exports — stores its first frame a frame or two late (cts 2 frames on an ffmpeg
+ * x264 file) and carries an edit list that moves it back to 0. Without it every frame was drawn that late: a clip's
+ * first frame held ~3 frames at its start and at EVERY LOOP, and its last two frames never shown — read off the wire by
+ * frame number (test:video-loop: 117 → 0, frame 0 held 100 ms, at each wrap of a 4 s loop). A <video> element applies
+ * it, so the two paths also disagreed. An empty edit (a start delay, media_time −1) is not applied: rare, and a delay
+ * is not what a looping clip wants.
+ */
+function editShift(track: MP4VideoTrack): number {
+  const e = track.edits?.find((x) => x.media_time >= 0);
+  return e ? e.media_time : 0;
+}
+
 async function loadStore(path: string): Promise<SampleStore | null> {
   if (typeof VideoDecoder === 'undefined') return null; // WebCodecs unavailable
   const url = resolveMediaUrl(path);
@@ -283,11 +300,12 @@ async function loadStore(path: string): Promise<SampleStore | null> {
   if (ix === 'missing') return null; // refused / missing — the whole-file read would fail the same way
   if (ix && !ix.mp4.isFragmented) {
     const table = ix.file.getTrackSamplesInfo(ix.track.id) ?? [];
+    const shift = editShift(ix.track);
     const samples: Enc[] = [];
     const keyframes: number[] = [];
     for (const s of table) {
       if (s.is_sync) keyframes.push(samples.length);
-      samples.push({ ts: (s.cts / s.timescale) * 1e6, dur: (s.duration / s.timescale) * 1e6, key: s.is_sync, off: s.offset, size: s.size });
+      samples.push({ ts: ((s.cts - shift) / s.timescale) * 1e6, dur: (s.duration / s.timescale) * 1e6, key: s.is_sync, off: s.offset, size: s.size });
     }
     if (samples.length) {
       const cfg = trackConfig(ix.file, ix.track);
@@ -340,12 +358,13 @@ async function loadWholeStore(path: string, url: string): Promise<SampleStore | 
       const cfg = trackConfig(file, track);
       const samples: Enc[] = [];
       const keyframes: number[] = [];
+      const shift = editShift(track);
       let bytes = 0;
       // Collect every encoded sample (compressed), then decode on demand.
       file.onSamples = (_id: number, _u: unknown, got: MP4Sample[]) => {
         for (const s of got) {
           const idx = samples.length;
-          samples.push({ ts: (s.cts / s.timescale) * 1e6, dur: (s.duration / s.timescale) * 1e6, key: s.is_sync, off: 0, size: s.data?.byteLength ?? 0, data: s.data });
+          samples.push({ ts: ((s.cts - shift) / s.timescale) * 1e6, dur: (s.duration / s.timescale) * 1e6, key: s.is_sync, off: 0, size: s.data?.byteLength ?? 0, data: s.data });
           bytes += s.data?.byteLength ?? 0;
           if (s.is_sync) keyframes.push(idx);
         }
@@ -1217,9 +1236,12 @@ export function prewarm(path: string): void {
 
 // Timeline layer: a dedicated, non-looping (seekable) decoder per layerId. Lazily opened; returns null
 // until ready. `clipTimeSec` is clip-local (already includes in-point) — a scrub seeks frame-exactly.
-export function layerFrame(layerId: string, path: string, clipTimeSec: number): VideoFrame | null {
+export function layerFrame(layerId: string, path: string, clipTimeSec: number, loopSec?: number): VideoFrame | null {
   const cur = layerDecoders.get(layerId);
-  if (cur && cur.path === path) { cur.readAt = performance.now(); return cur.dec.frame(clipTimeSec, false); }
+  // `loopSec`: a whole-file clip on a looping timeline (the SDK's layerFrame) — played in the decoder's ABSOLUTE time,
+  // which folds itself into the file and reads ahead across its end, as a looping surface does (the seamless loop at
+  // the top of this file). Without it the wrap was a backward jump: the decoder reset and re-seeked at every lap.
+  if (cur && cur.path === path) { cur.readAt = performance.now(); return loopSec != null ? cur.dec.frame(loopSec, true) : cur.dec.frame(clipTimeSec, false); }
   ensureLayerOpen(layerId, path);
   return null; // opening
 }
