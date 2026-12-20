@@ -28,7 +28,8 @@
   Three faults went: most H.264 files (any with B-frames — cameras, phones, editors' exports) were drawn two frames
   late, so each loop froze on its first frame for ~0.1 s and never showed its last two; every HAP film was half a frame
   early, so the frame after a loop region flashed at each wrap; and with the engine off, a timeline loop re-seeked its
-  film at every wrap.
+  film at every wrap, and a loop region inside a longer MP4 clip flashed a frame from past its end and skipped its
+  first frame at each wrap (a second decoder now waits at the region's start and takes over).
 - **An MP4 no longer freezes after a jump that lands exactly on a key frame** (engine on). Windows' decoder can
   mislabel the first frame after a seek; the engine now tells each frame by what it fed the decoder. Seen on a
   5360x1080 film entering a scene: frozen for the whole scene.

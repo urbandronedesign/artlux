@@ -9045,6 +9045,12 @@ check(
     if (!/\(clock_s \* self\.fps \+ 1e-6\)\.floor\(\)/.test(hi)) problems.push('hapimport.rs index_at rounds again');
     if (!/codec\.layerFrame\(layerId, clip\.path, clipTime, whole \?/.test(tl)) problems.push('timeline.ts no longer hands a whole-clip loop its running clock (loopSec)');
     if (!/loopSec != null \? cur\.dec\.frame\(loopSec, true\)/.test(dec)) problems.push('mp4Decoder.layerFrame no longer plays a loopSec in its absolute (seamless) mode');
+    // A loop REGION inside a clip (engine off): the timeline names where it wraps to, and the mp4 layer keeps a second
+    // decoder ready there that takes over at the wrap (one decoder re-seeked: 89, a held frame, then 31). And a re-seek
+    // holds the frame ON SCREEN, not the newest decoded one (it flashed frame 96 from past the region's end every lap).
+    if (!/inside \? a - clip\.start \+ clip\.inPoint : undefined/.test(tl)) problems.push('timeline.ts no longer hands a loop region inside a clip its wrap target (wrapToSec)');
+    if (!/const sb = standbyFor\(layerId, path, wrapToSec\);/.test(dec) || !/sb\.dec\.canPresentAt\(clipTimeSec\)/.test(dec)) problems.push('mp4Decoder.layerFrame no longer swaps to the loop region\'s standby decoder at the wrap');
+    if (!/this\.buffer\.find\(\(f\) => f\.timestamp === this\.lastFrameTs\)/.test(dec)) problems.push('mp4Decoder.seekSegment no longer holds the frame on screen through a re-seek');
     return problems.length ? problems.join('; ') : null;
   },
 );

@@ -522,7 +522,12 @@ function syncCodecLayer(layerId: string, lv: LayerVid, clip: VideoClip, t: numbe
   if (!whole) lv.laps = 0;
   else if (playing && lv.lastClipTime != null && clipTime < lv.lastClipTime - clip.duration / 2) lv.laps = (lv.laps ?? 0) + 1;
   lv.lastClipTime = clipTime;
-  lv.codec.canvas = codec.layerFrame(layerId, clip.path, clipTime, whole ? clipTime + (lv.laps ?? 0) * clip.duration : undefined);
+  // A LOOP REGION INSIDE THE CLIP (not the whole clip): the clip time its wrap jumps back to, so the codec can have the
+  // region's first frame decoded before the wrap instead of seeking to it after (see the SDK's layerFrame `wrapToSec`).
+  const end = clip.start + clip.duration;
+  const inside = data.loop && !whole && a >= clip.start - 1e-3 && a < end && b > a && b <= end + 1e-3;
+  lv.codec.canvas = codec.layerFrame(layerId, clip.path, clipTime, whole ? clipTime + (lv.laps ?? 0) * clip.duration : undefined,
+    inside ? a - clip.start + clip.inPoint : undefined);
   // MEASUREMENT: null = this layer has no picture this frame. Only while PLAYING — a paused or
   // scrubbing transport legitimately asks for frames nobody has decoded, which would drown the signal.
   if (!lv.codec.canvas && playing) gapNote('gap', layerId, clip, t);

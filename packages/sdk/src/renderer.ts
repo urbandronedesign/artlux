@@ -378,7 +378,10 @@ export interface VideoCodecContribution {
   // across its file's end decodes at it, so the loop's wrap is played through instead of scrubbed back to (mp4: a
   // backward jump reset the decoder at every wrap — frame 117 held 133 ms, then 1, read off the wire by frame number).
   // A codec without such a mode ignores it; `clipTimeSec` stays the clip-local time every other use compares.
-  layerFrame(layerKey: string, path: string, clipTimeSec: number, loopSec?: number): CanvasImageSource | null;
+  // `wrapToSec` (OPTIONAL, 2026-12-20): the clip time a loop REGION inside this clip wraps back to, given when the
+  // timeline loops over a region that starts and ends within the clip. A codec that must reset to jump back (mp4) keeps
+  // a second decoder ready there, so the wrap shows the region's first frame on time. Others ignore it.
+  layerFrame(layerKey: string, path: string, clipTimeSec: number, loopSec?: number, wrapToSec?: number): CanvasImageSource | null;
   releaseLayer(layerKey: string): void;
 
   // OPTIONAL. `surfaceGeneration`'s twin for the LAYER path, and it needs its own method because a
