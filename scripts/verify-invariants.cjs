@@ -9077,7 +9077,7 @@ check(
 );
 
 check(
-  'an HDR panorama is decoded off the editor\'s page thread, once per file',
+  'an HDR panorama is read, decoded and lifted off the editor\'s page thread, once per file',
   'Found 2026-12-20 (vp-truck, a Virtual cam turned to Full with an 8K .hdr environment): the engine\'s two atlases each ' +
   'decoded the panorama with three\'s HDRLoader ON THE PAGE — two 1.95 s freezes of requestAnimationFrame and of every ' +
   'timer — and the engine\'s ticks come from that frame loop, so the output went down for seconds and a film missed its ' +
@@ -9090,6 +9090,33 @@ check(
     if (!/if \(lastPano\?\.path === path\) return lastPano\.p;/.test(ea)) problems.push('the engine\'s two atlases decode the same panorama twice');
     const w = read('src/renderer/services/panoramaWorker.ts');
     if (!/new EXRLoader\(\) : new HDRLoader\(\)/.test(w) || !/loader\.parse\(buf\)/.test(w)) problems.push('panoramaWorker.ts does not decode with three\'s own loaders');
+    // And the file's bytes never cross the page (the worker fetches main's streaming scheme; IPC only as a fallback),
+    // nor does the lift run there — the two ~110 / ~70 ms gaps left after the decode moved (2026-12-20 trace).
+    if (!/url: mediaUrl\(path\)/.test(ea) || !/const r = await fetch\(url\);/.test(w)) problems.push('the panorama\'s bytes cross the page again (the worker no longer fetches the file)');
+    if (!/kind: 'lift'/.test(ea) || !/liftSunsPixels\(\{ width: job\.width/.test(w) || /liftSunsPixels/.test(ea)) problems.push('liftSuns runs on the page again');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
+  'the render thread never opens a film or builds a Virtual camera\'s renderer',
+  'Measured 2026-12-21 (ARTLUX_ENGINE_STATS "long tick" lines, the vp-truck replay): adding a Virtual cam built its ' +
+  'Simple-look renderer on the render thread (vpworld.new 79-83 ms) and a film\'s first use opened Media Foundation ' +
+  'there (open.mp4 58-63 ms) — every LED and projector missed ~5 frames — and adopting a pre-roll that had not settled ' +
+  'could hold every output up to 2 s. draw_sources asks film_ready (a pre-roll once settled, else a thread of its own) ' +
+  'and builds VpWorld on a thread; the surface keeps its picture until they answer.',
+  () => {
+    const problems = [];
+    const r = read('engine/artlux-engine/src/runtime.rs');
+    const ds = /fn draw_sources\([\s\S]*?\n    fn /.exec(r)?.[0] ?? '';
+    if (!ds) return 'draw_sources not found';
+    if (/Mp4In::open_with/.test(ds)) problems.push('draw_sources opens an MP4 on the render thread again');
+    if (/adopt_preroll\(/.test(ds)) problems.push('draw_sources waits for a pre-roll on the render thread again (adopt_preroll)');
+    if (!/let Some\(\(opened, adopted\)\) = self\.film_ready\(sid, _path, ahead\) else \{ continue \};/.test(ds)) problems.push('draw_sources no longer asks film_ready for a decoder');
+    const vpNew = ds.match(/VpWorld::new\(/g) || [];
+    if (vpNew.length !== 1 || !/\.spawn\(move \|\| \{\n\s*let _ = tx\.send\(crate::vpworld::VpWorld::new\(/.test(ds)) problems.push('VpWorld::new is called on the render thread (it must be built on a thread of its own)');
+    const fr = /fn film_ready\([\s\S]*?\n    }\n/.exec(r)?.[0] ?? '';
+    if (!/pr\.take\(std::time::Duration::ZERO\)/.test(fr) || !/rx\.try_recv\(\)/.test(fr)) problems.push('film_ready blocks (it must take a settled pre-roll at once and poll its opener)');
     return problems.length ? problems.join('; ') : null;
   },
 );
@@ -10086,7 +10113,7 @@ check(
 
 check(
   'P5: the HDRI’s bright part is lit as lights with traced shadows — lifted out of the light’s atlas, never lit twice',
-  'Owner 2026-12-01: "an HDRI’s sun casts traced shadows" (plans/engine-p-pbr-hdri.md). envAtlas.ts liftSuns finds the ' +
+  'Owner 2026-12-01: "an HDRI’s sun casts traced shadows" (plans/engine-p-pbr-hdri.md). panoramaLift.ts liftSunsPixels finds the ' +
   'panorama’s bright patches (the sun, softboxes: over SUN_RATIO × its average), dims them to that threshold in a SECOND ' +
   'atlas and hands what it took to the engine as lights (direction, cone, Σ (L − T) dω): the image and the lights add up ' +
   'to the panorama. The engine lights with that rest atlas (env_map) only where it casts the lights with rays — the ' +
@@ -10097,7 +10124,7 @@ check(
   () => {
     const problems = [];
     const V = read('engine/artlux-engine/src/view3d.rs');
-    const E = read('src/renderer/services/envAtlas.ts');
+    const E = read('src/renderer/services/panoramaLift.ts');   // liftSuns' body (pure; the panorama worker runs it)
     const fnb = (name) => new RegExp(`fn ${name}\\([\\s\\S]*?\\n}\\n`).exec(V)?.[0] ?? '';
     if (!/const keep = T \/ lum\[i\];/.test(E) || !/e\[ch\] \+= v \* \(1 - keep\) \* dw\[r\]; set\(k \+ ch, v \* keep\);/.test(E))
       problems.push('liftSuns no longer takes from the image exactly what it gives the lights');
@@ -12214,7 +12241,10 @@ check(
     const src = (f) => read('engine/artlux-engine/src/' + f);
     const rt = src('runtime.rs'), pr = src('preroll.rs'), dm = src('mp4demux.rs');
     if (!/let verdict = self\.verdict\(d, &mut doc\);\s*#\[cfg\(windows\)\]\s*self\.prerolls_for\(&d\["preroll"\]\);/.test(rt)) problems.push('runtime.rs no longer prunes the pre-rolls AFTER the verdict — the film being adopted at the cut would be dropped first');
-    if ((rt.match(/self\.adopt_preroll\(/g) || []).length < 2) problems.push('runtime.rs no longer adopts a pre-rolled decoder at both places a surface\'s MP4 decoder is opened');
+    // The document path adopts (adopt_preroll); the tick path through film_ready — at once when settled, never waited for
+    // on the render thread (2026-12-21).
+    const frb = /fn film_ready\([\s\S]*?\n    }\n/.exec(rt)?.[0] ?? '';
+    if ((rt.match(/self\.adopt_preroll\(/g) || []).length < 1 || !/self\.prerolls\.remove\(&k\)/.test(frb) || !/return Some\(\(Ok\(rx\), true\)\);/.test(frb)) problems.push('runtime.rs no longer adopts a pre-rolled decoder at both places a surface\'s MP4 decoder is opened');
     if (!/crate::preroll::CLOCK\.store\(c, /.test(rt) || !/v\["clk"\]\["mp4"\]/.test(rt)) problems.push('runtime.rs no longer takes the MP4 surface clock from the tick — a pre-roll cannot follow it');
     if (!/pub fn movie_duration_us\(/.test(dm) || !/crate::mp4demux::movie_duration_us\(&p\)/.test(pr)) problems.push('preroll.rs no longer folds the clock with the MOVIE duration (mvhd, the app\'s number)');
     if (!/Mp4In::open_with\(&p, Some\(&gpu\)\)/.test(pr) || !/unsafe impl Send for Moved \{\}/.test(pr)) problems.push('preroll.rs no longer opens the decoder on its worker');
@@ -12342,7 +12372,11 @@ check(
     if (!/fn launching\(&self\) -> bool \{ self\.launch_at\.is_none_or\(\|t\| t\.elapsed\(\) < LAUNCH\) \}/.test(rt)) problems.push('runtime.rs no longer bounds the launch window by LAUNCH');
     if (!/const LAUNCH: std::time::Duration = std::time::Duration::from_secs\([1-9]\);/.test(rt)) problems.push('LAUNCH is not a few seconds');
     if (!/Some\(rx\) => \(rx, false\),/.test(rt)) problems.push('an adopted pre-roll (document path) is no longer waited on');
-    if (!/let patient = !ahead && adopted\.is_none\(\) && self\.launching\(\);/.test(rt)) problems.push('the tick path no longer excludes clips ahead and adopted pre-rolls from patience');
+    // 2026-12-21 (owner: "open films off the render thread"): a film opened ON DEMAND is patient at any time — its open no
+    // longer blocks, so waiting for its first frame would only hold every other output for a cut that is late anyway —
+    // and it says so in the log after launch (never silent). Pre-rolls and clips drawn ahead stay frame-exact.
+    if (!/let patient = !ahead && !adopted;/.test(rt)) problems.push('the tick path no longer excludes clips ahead and adopted pre-rolls from patience');
+    if (!/if patient && !self\.launching\(\) \{ eprintln!\("artlux-engine: mp4: '\{sid\}' \{_path\} opened on demand mid-show/.test(rt)) problems.push('a film opened on demand mid-show is patient SILENTLY (it must say so)');
     const starts = rt.match(/Mp4Worker::start\([^;]*\)/g) || [];
     if (starts.length !== 3 || starts.some((s) => /, true\)/.test(s))) problems.push(`expected 3 Mp4Worker::start sites, none hard-patient (found ${starts.length})`);
     if (!/Ok\(None\) => \{\}/.test(rt)) problems.push('the tick no longer leaves a patient film\'s surface empty');

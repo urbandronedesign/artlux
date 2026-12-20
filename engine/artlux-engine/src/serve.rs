@@ -164,7 +164,7 @@ pub fn run(policy: AdapterPolicy) -> ExitCode {
             while let Ok(first) = rx.recv() {
                 let mut tick: Option<serde_json::Value> = None;
                 let handle = |rt: &mut crate::runtime::Runtime, mut m: serde_json::Value, tick: &mut Option<serde_json::Value>, dropped: &mut u64| match m["type"].as_str() {
-                    Some("tick") => { if tick.is_some() { *dropped += 1; } *tick = Some(m) }
+                    Some("tick") => { if tick.is_some() { *dropped += 1; crate::prof::add("tick.coalesced", Duration::ZERO); } *tick = Some(m) }
                     Some("doc") => {
                         let (rev, owns, why) = crate::prof::time("doc", || rt.doc(&m["doc"]));
                         let line = format!(r#"{{"type":"owns","rev":{rev},"owns":{owns},"why":{}}}"#, json_str(&why));
@@ -221,7 +221,10 @@ pub fn run(policy: AdapterPolicy) -> ExitCode {
                         loop { std::thread::sleep(Duration::from_secs(3600)); }
                     }
                     let before = rt.frames;
+                    crate::prof::tick_begin();
+                    let tick_at = std::time::Instant::now();
                     let ticked = crate::prof::time("tick", || rt.tick(&t));
+                    if let Some(l) = crate::prof::tick_end(tick_at.elapsed(), 40.0) { eprintln!("artlux-engine: stats long tick {l}"); }
                     crate::prof::report("render");
                     match ticked {
                         // "I PUT A FRAME ON THE WIRE" — from the RENDER thread, per frame. Main mutes the app
@@ -246,6 +249,7 @@ pub fn run(policy: AdapterPolicy) -> ExitCode {
           }
         }).expect("render thread")
     };
+    let mut last_tick_in: Option<std::time::Instant> = None;
     for line in std::io::stdin().lock().lines() {
         let Ok(line) = line else { break };
         // The quit MESSAGE, not the word: a document can carry "quit" anywhere (a surface called so).
@@ -271,7 +275,17 @@ pub fn run(policy: AdapterPolicy) -> ExitCode {
                     let mut o = std::io::stdout().lock();
                     let _ = writeln!(o, "{line}").and_then(|_| o.flush());
                 }
-                Ok(v) => { let _ = tx.send(v); }
+                Ok(v) => {
+                    // The HOST's tick rhythm, as it arrives (stats): a gap here is the app not sending, not the engine
+                    // being slow — the render thread's `tick.coalesced` is the other half.
+                    if crate::prof::on() && v["type"] == "tick" {
+                        let now = std::time::Instant::now();
+                        if let Some(t) = last_tick_in { crate::prof::add("tick.in", now - t); }
+                        last_tick_in = Some(now);
+                        crate::prof::report("stdin");
+                    }
+                    let _ = tx.send(v);
+                }
                 Err(e) => eprintln!("artlux-engine: bad message: {e}"),
             }
             continue;

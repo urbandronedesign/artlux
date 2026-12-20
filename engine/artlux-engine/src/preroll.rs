@@ -38,9 +38,10 @@ pub fn local_of(abs: i64, dur: i64, first: i64) -> i64 {
 }
 
 #[cfg(windows)]
-struct Moved(crate::mf::Mp4In);
+pub(crate) struct Moved(pub(crate) crate::mf::Mp4In);
 // SAFETY: see the module note — the decoder's COM objects are in the multithreaded apartment, and the value is moved
-// whole from the worker to the render thread under a lock, never used by both.
+// whole from the worker to the render thread under a lock, never used by both. (runtime.rs film_ready moves one the same
+// way, through a channel, from the thread that opened it.)
 #[cfg(windows)]
 unsafe impl Send for Moved {}
 
@@ -97,6 +98,9 @@ impl Preroll {
 
     /// The decoder, opened and positioned — waiting up to `wait` for a worker still opening it. None: it failed, or
     /// did not finish in time (the caller opens as before).
+    /// The worker has finished opening (and positioning) — `take` returns at once now.
+    pub fn settled(&self) -> bool { self.settled.load(Ordering::SeqCst) }
+
     pub fn take(&self, wait: Duration) -> Option<crate::mf::Mp4In> {
         let until = std::time::Instant::now() + wait;
         while !self.settled.load(Ordering::SeqCst) {

@@ -46,6 +46,11 @@
 - **The Output Preview card shows a Virtual camera's picture** (and a Key's, and a camera feed's) instead of a black
   card. These are drawn only by the engine; the card now shows the engine's picture.
 - **The 3D view comes back after the editor loses its GPU device** instead of staying white.
+- **No output hitch when a Virtual cam is added or a film first plays** (engine on). Building a Virtual cam's
+  renderer (~80 ms) and opening a film (~60 ms) ran on the engine's render thread, so every LED and projector missed
+  about five frames; both now happen in the background and the surface appears when ready. A scene's pre-rolled film
+  that is not ready at its cut is no longer waited for with every output held (up to 2 s): that one surface keeps its
+  picture and the rest carry on.
 - **A Virtual camera is drawn in its recording format.** Its picture was the sensor's shape (4:3 for the default
   Super 35 sensor) even when the camera records 1920×1080, so its 16:9 NDI was stretched. It is now the 16:9 crop the
   camera itself records — the LED wall's inner frustum and the 3D view's frustum follow the same shape.

@@ -178,6 +178,10 @@ pub struct Runtime {
     shaders: HashMap<String, crate::shader::Runner>,
     /// VP3-2: one world renderer per VP_CAMERA surface (vpworld.rs), kept while its camera and world hold.
     vp_worlds: HashMap<String, crate::vpworld::VpWorld>,
+    /// 2026-12-21: Virtual cameras' Simple-look renderers being BUILT off the render thread (its pipelines: 80–90 ms, an
+    /// 80 ms tick every LED and projector missed when a Virtual cam was added), by surface: the camera and world it is for,
+    /// and the builder's answer (None in it: the world was refused — kept, so it is not built again every tick).
+    vp_building: HashMap<String, (String, Value, Option<std::sync::mpsc::Receiver<Option<crate::vpworld::VpWorld>>>)>,
     /// VP3-4: one offscreen full-look presenter per VP_CAMERA surface asking for `look: 'full'`.
     vp_full: HashMap<String, VpFull>,
     /// UX6: each VP_CAMERA surface's newest UNGRADED picture and the stops it was last graded at (vpgrade.rs) — so an
@@ -247,6 +251,13 @@ pub struct Runtime {
     /// E6j: films of the scene the show is about to enter, opened and positioned ahead (preroll.rs), by `preroll::key`.
     #[cfg(windows)]
     prerolls: HashMap<String, crate::preroll::Preroll>,
+    /// 2026-12-21: films being OPENED off the render thread (Media Foundation's open is ~60 ms — measured as an 80 ms
+    /// tick that every LED and projector missed), by surface: the path and the opener's answer. See `film_ready`.
+    #[cfg(windows)]
+    mp4_opening: HashMap<String, (String, std::sync::mpsc::Receiver<Result<crate::preroll::Moved, String>>)>,
+    /// …and since when a surface has waited for a pre-roll that has not settled (it is never waited for on this thread).
+    #[cfg(windows)]
+    preroll_wait: HashMap<String, std::time::Instant>,
     /// H4K: one HAP reader per source key (hapimport::HapIn — parsed once, open, reading ahead).
     haps: HashMap<String, crate::hapimport::HapIn>,
     /// O5-3: the last HAP picture made from each FILE, by `preroll::key(path)` — (frame index, picture). Two surfaces
@@ -378,12 +389,12 @@ struct LaneRt { path: String, sid: String, leaf: AutoLeaf, keys: Vec<crate::eval
 impl Runtime {
     pub fn new(gpu: Arc<Gpu>) -> Self {
         Runtime { #[cfg(windows)] previews: Default::default(), gpu, out: None, hold: crate::hold::Hold::open(), #[cfg(windows)] shm_maps: HashMap::new(), broadcast: false, out_cfg: (44.0, true, false), doc: None, pictures: HashMap::new(), held: HashMap::new(), gens: HashMap::new(),
-            images: HashMap::new(), effects: HashMap::new(), shaders: HashMap::new(), vp_worlds: HashMap::new(), vp_full: HashMap::new(), vp_raw: HashMap::new(), vp_grade: Default::default(), sources_summary: String::new(), proj_pictures: HashMap::new(), rasters: HashMap::new(), blobs: None, compositor: None, comp_tex: HashMap::new(), rng: Rng::new(0x5eed), cache: TexCache::default(), gen: 0, path_gens: HashMap::new(), frames: 0,
+            images: HashMap::new(), effects: HashMap::new(), shaders: HashMap::new(), vp_worlds: HashMap::new(), vp_building: HashMap::new(), vp_full: HashMap::new(), vp_raw: HashMap::new(), vp_grade: Default::default(), sources_summary: String::new(), proj_pictures: HashMap::new(), rasters: HashMap::new(), blobs: None, compositor: None, comp_tex: HashMap::new(), rng: Rng::new(0x5eed), cache: TexCache::default(), gen: 0, path_gens: HashMap::new(), frames: 0,
             outputs: None, projectors: Vec::new(), proj_published: HashMap::new(), proj_opts: HashMap::new(), calib_surfaces: Vec::new(), venue_published: HashMap::new(), calib_ver: 0, opts_ver: 0,
             #[cfg(windows)] spouts: HashMap::new(),
             #[cfg(feature = "ndi")] ndis: HashMap::new(),
             plates: HashMap::new(), plate_tc: HashMap::new(), v210: None, keyers: HashMap::new(), key_plates: HashMap::new(), #[cfg(windows)] sdi_outs: Default::default(), learns: HashMap::new(), key_masks: HashMap::new(), #[cfg(windows)] assists: HashMap::new(),
-            #[cfg(windows)] mp4s: HashMap::new(), #[cfg(windows)] prerolls: HashMap::new(), haps: HashMap::new(), hap_pics: HashMap::new(), launch_at: None, conv: None,
+            #[cfg(windows)] mp4s: HashMap::new(), #[cfg(windows)] prerolls: HashMap::new(), #[cfg(windows)] mp4_opening: HashMap::new(), #[cfg(windows)] preroll_wait: HashMap::new(), haps: HashMap::new(), hap_pics: HashMap::new(), launch_at: None, conv: None,
             #[cfg(windows)] cams: HashMap::new(), resolved: HashMap::new(), pending_cams: HashMap::new(), last_doc: None, redo: false, tracker: None,
             view: None, view_scene_ver: 0, view_published: HashMap::new(), view_colors_gen: 0, view_last_summary: String::new(), clock_diffs: 0, transport: Default::default(), draw_at: None, draw_stats: (0, 0, 0), draw_max_step: 0, comp_draw: (0, 0), vids: HashMap::new(), frame_agree: (0, 0), clock_ticks: 0, comp_sub: HashMap::new(), next_drawn: 0, handovers: 0, clip_bad: Default::default(), src_paths: HashMap::new(), judge: Default::default(), clock_rev: 0, lanes: Vec::new(), auto_fx: HashMap::new(), auto_diffs: 0, auto_ticks: 0, show: Default::default(), light_diffs: 0, light_ticks: 0, rig: None, light_fix: HashMap::new(), byte_diffs: 0, byte_ticks: 0, light_solved: HashMap::new(), light_beams: HashMap::new(), cropper: None, slice_keys: HashMap::new(), led_key: 0, led_raw: Vec::new(), led_pending: None, led_plan: None, hap_checked: HashMap::new(), led_raw_rev: u64::MAX, tick_at: None, tick_dt: 1.0 / 60.0, comp_keys: HashMap::new(),
             autodelay: None,
@@ -1193,6 +1204,14 @@ impl Runtime {
                 _ => None,
             }).collect();
             for (k, p) in wanted {
+                // A next clip still OPENING at its cut goes to the surface too (film_ready), not opened a second time.
+                if !self.mp4s.iter().any(|(f, (q, _))| f.starts_with("clip:") && *q == p && !doc.sources.contains_key(f.as_str())) {
+                    if let Some(f) = self.mp4_opening.iter().find(|(f, (q, _))| f.starts_with("clip:") && *q == p && !doc.sources.contains_key(f.as_str())).map(|(f, _)| f.clone()) {
+                        let o = self.mp4_opening.remove(&f).unwrap();
+                        self.mp4_opening.insert(k.clone(), o);
+                        continue;
+                    }
+                }
                 let from = self.mp4s.iter().find(|(f, (q, _))| f.starts_with("clip:") && *q == p && !doc.sources.contains_key(*f)).map(|(f, _)| f.clone());
                 if let Some(from) = from {
                     let e = self.mp4s.remove(&from).unwrap();
@@ -1224,6 +1243,9 @@ impl Runtime {
         #[cfg(windows)]
         self.mp4s.retain(|k, (p, _)| matches!(doc.sources.get(k), Some(Source::Mp4(q, _)) if q == p));
         #[cfg(windows)]
+        { self.mp4_opening.retain(|k, (p, _)| matches!(doc.sources.get(k), Some(Source::Mp4(q, _)) if q == p));
+          self.preroll_wait.retain(|k, _| matches!(doc.sources.get(k), Some(Source::Mp4(..)))); }
+        #[cfg(windows)]
         self.cams.retain(|k, (l, _, _)| matches!(doc.sources.get(k), Some(Source::Camera(c)) if &c.label == l));
         self.pending_cams.retain(|k, l| matches!(doc.sources.get(k), Some(Source::Camera(c)) if &c.label == l));
         // Keep the effects' state (Fire's heat) across documents for surfaces that are still effects.
@@ -1231,6 +1253,7 @@ impl Runtime {
         // UX6: kept while its CAMERA holds — a new world is re-based in place at the tick (vpworld.rs `rebase`), so its
         // loaded files survive a world switch.
         self.vp_worlds.retain(|k, r| matches!(doc.sources.get(k), Some(Source::VpCamera(v)) if !v.full && r.camera() == v.cam));
+        self.vp_building.retain(|k, (c, w, _)| matches!(doc.sources.get(k), Some(Source::VpCamera(v)) if !v.full && &v.cam == c && &v.world == w));
         self.vp_full.retain(|k, r| matches!(doc.sources.get(k), Some(Source::VpCamera(v)) if v.full && { let (w, h) = vp_size(v); r.fits(&v.cam, w, h) }));
         self.vp_raw.retain(|k, _| matches!(doc.sources.get(k), Some(Source::VpCamera(_))));
         self.shaders.retain(|k, r| matches!(doc.sources.get(k.trim_end_matches("@proj")), Some(Source::Shader(s)) if r.fits(s)));
@@ -1273,6 +1296,47 @@ impl Runtime {
         let rx = pr.take(std::time::Duration::from_secs(2));
         eprintln!("artlux-engine: preroll: '{sid}' {} {path}{}", if rx.is_some() { "adopted" } else { "could not adopt" }, if rx.is_some() { format!(" (waited {:.1} ms)", at.elapsed().as_secs_f64() * 1e3) } else { String::new() });
         rx
+    }
+
+    /// 2026-12-21: a decoder for `path` on surface `sid`, WITHOUT BLOCKING the render thread — the settled pre-roll of
+    /// this film (adopted: `true`), else the answer of a thread opening it (started on the first call). None: not yet —
+    /// ask again next tick. A pre-roll that has not settled is waited for across ticks (2 s, adopt_preroll's limit) and
+    /// then dropped for an open of its own. (Measured: Media Foundation's open, ~60 ms, was the longest tick of a show's
+    /// start; adopt_preroll's wait could hold every output for up to 2 s.)
+    #[cfg(windows)]
+    fn film_ready(&mut self, sid: &str, path: &str, ahead: bool) -> Option<(Result<crate::mf::Mp4In, String>, bool)> {
+        if !ahead {
+            let k = crate::preroll::key(path);
+            if let Some(settled) = self.prerolls.get(&k).map(|p| p.settled()) {
+                let since = *self.preroll_wait.entry(sid.to_string()).or_insert_with(std::time::Instant::now);
+                if !settled && since.elapsed() < std::time::Duration::from_secs(2) { return None; }
+                let pr = self.prerolls.remove(&k).unwrap();
+                self.preroll_wait.remove(sid);
+                let rx = if settled { pr.take(std::time::Duration::ZERO) } else { None };
+                eprintln!("artlux-engine: preroll: '{sid}' {} {path}{}", if rx.is_some() { "adopted" } else { "could not adopt" }, if rx.is_some() { format!(" (waited {:.1} ms)", since.elapsed().as_secs_f64() * 1e3) } else { String::new() });
+                if let Some(rx) = rx { return Some((Ok(rx), true)); }
+            }
+        }
+        if let Some((p, rx)) = self.mp4_opening.get(sid) {
+            if p == path {
+                return match rx.try_recv() {
+                    Ok(r) => { self.mp4_opening.remove(sid); Some((r.map(|m| m.0), false)) }
+                    Err(std::sync::mpsc::TryRecvError::Empty) => None,
+                    Err(std::sync::mpsc::TryRecvError::Disconnected) => { self.mp4_opening.remove(sid); Some((Err("its opener stopped".into()), false)) }
+                };
+            }
+        }
+        let (tx, rx) = std::sync::mpsc::channel();
+        let (gpu, p) = (self.gpu.clone(), path.to_string());
+        let spawned = std::thread::Builder::new().name(format!("mp4open:{sid}")).spawn(move || {
+            let at = std::time::Instant::now();
+            let r = crate::mf::Mp4In::open_with(&p, Some(&gpu)).map(crate::preroll::Moved);
+            if at.elapsed() > std::time::Duration::from_millis(250) { eprintln!("artlux-engine: mp4: opening {p} took {:.0} ms (off the render thread)", at.elapsed().as_secs_f64() * 1e3); }
+            let _ = tx.send(r);
+        });
+        if spawned.is_err() { return Some((crate::prof::time("open.mp4", || crate::mf::Mp4In::open_with(path, Some(&self.gpu))), false)); }
+        self.mp4_opening.insert(sid.to_string(), (path.to_string(), rx));
+        None
     }
 
     /// O4-3: `read_frame(p, 0)`'s verdict, decided once per file version (size + mtime) — the same error text.
@@ -1824,6 +1888,13 @@ impl Runtime {
     fn draw_sources(&mut self, doc: &mut Doc, v: &Value) -> Result<(), String> {
         let t = v["t"].as_f64().unwrap_or(0.0);
         for (sid, src) in &doc.sources {
+            // Each source's share of `sources`, by kind (stats).
+            let _span = crate::prof::span(match src {
+                Source::Key(_) => "src.key", Source::Plate(_) => "src.plate", Source::Slice(..) => "src.slice", Source::Image(_) => "src.image",
+                Source::Effect(_) => "src.effect", Source::Hap(_) => "src.hap", Source::Spout(_) => "src.spout", Source::Ndi(_) => "src.ndi",
+                Source::Mp4(..) => "src.mp4", Source::Camera(_) => "src.camera", Source::Shader(_) => "src.shader", Source::Raster => "src.raster",
+                Source::Blobs(..) => "src.blobs", Source::Comp(_) => "src.comp", Source::VpCamera(_) => "src.vp", Source::None => "src.none",
+            });
             match src {
                 Source::Image(p) => {
                     // A still: one generation PER FILE, stable across documents (a timeline animating an
@@ -2008,10 +2079,18 @@ impl Runtime {
                             let ahead = sid.starts_with("clip:");
                             if ahead && self.clip_bad.contains(sid) { continue; }
                             if self.mp4s.get(sid).is_none_or(|(q, _)| q != _path) {
-                                let adopted = if ahead { None } else { self.adopt_preroll(_path, sid) };
+                                // NEVER OPENED ON THIS THREAD (2026-12-21): film_ready answers once a pre-roll has settled or a
+                                // thread of its own has opened the file; until then this surface keeps what it shows (a film
+                                // replaced by another: the outgoing picture, `held`) and every other output carries on.
+                                let Some((opened, adopted)) = self.film_ready(sid, _path, ahead) else { continue };
                                 // A next clip is drawn AHEAD of its cut, and a pre-roll is positioned: both waited on, as before.
-                                let patient = !ahead && adopted.is_none() && self.launching();
-                                match adopted.map(Ok).unwrap_or_else(|| crate::prof::time("open.mp4", || crate::mf::Mp4In::open_with(_path, Some(&self.gpu)))) {
+                                // A film opened on demand is PATIENT — drawn from its first ready frame, the render thread never
+                                // waiting for its first decode (up to CUT_WAIT) as it did when the open itself blocked.
+                                let patient = !ahead && !adopted;
+                                // Never silent (the launch-wait invariant): a film opened on demand AFTER launch is a cut that
+                                // was not pre-rolled — this one surface catches up while the others carry on.
+                                if patient && !self.launching() { eprintln!("artlux-engine: mp4: '{sid}' {_path} opened on demand mid-show (no pre-roll) — this surface shows it from its first ready frame; the other outputs did not wait"); }
+                                match opened {
                                     Ok(rx) => {
                                         // E3k: a next clip's colour space is judged HERE — the app has decoded no frame
                                         // of it yet. The engine draws BT.709 limited range (unspecified counts as it).
@@ -2145,18 +2224,18 @@ impl Runtime {
                     // picture stays — a tick never waits on the GPU or the presenter).
                     let (w, h) = vp_size(vp);
                     if !self.vp_full.contains_key(sid) {
-                        match VpFull::new(&self.gpu, sid, &vp.cam, w, h) {
+                        match crate::prof::time("vpfull.new", || VpFull::new(&self.gpu, sid, &vp.cam, w, h)) {
                             Some(r) => { self.vp_full.insert(sid.clone(), r); }
                             None => { eprintln!("artlux-engine: VP world (full look): no presenter thread for surface {sid}"); self.pictures.remove(sid); continue; }
                         }
                     }
                     let r = self.vp_full.get_mut(sid).unwrap();
                     {
-                        let mut sh = r.shared.lock().unwrap();
+                        let mut sh = crate::prof::time("vpfull.lock", || r.shared.lock().unwrap());
                         if r.src != vp.world3d {
                             r.src = vp.world3d.clone();
                             r.ver += 1;
-                            sh.scene = Some((r.ver, Arc::new(crate::view3d::Scene::parse(&vp.world3d).for_camera())));
+                            sh.scene = Some((r.ver, Arc::new(crate::prof::time("vpfull.parse", || crate::view3d::Scene::parse(&vp.world3d).for_camera()))));
                         }
                         // The pictures its screens wear (never its own: last tick's picture of another surface at worst).
                         for (k, p) in &self.pictures {
@@ -2173,9 +2252,9 @@ impl Runtime {
                         if *sh.beams != self.light_beams { sh.beams = Arc::new(self.light_beams.clone()); sh.beams_gen += 1; }
                     }
                     r.sink.tick.fetch_add(1, std::sync::atomic::Ordering::Release);
-                    let done = r.sink.out.lock().unwrap().clone();
+                    let done = crate::prof::time("vpfull.out", || r.sink.out.lock().unwrap().clone());
                     let fresh = done.filter(|(g, _)| *g != r.taken).map(|(g, tex)| { r.taken = g; tex });
-                    self.vp_out(sid, w, h, fresh, vp.stops);
+                    crate::prof::time("vp.out", || self.vp_out(sid, w, h, fresh, vp.stops));
                 }
                 Source::VpCamera(vp) => {
                     let kept = match self.vp_worlds.get_mut(sid) {
@@ -2184,9 +2263,30 @@ impl Runtime {
                         _ => false,
                     };
                     if !kept {
-                        match crate::vpworld::VpWorld::new(&self.gpu, sid, &vp.cam, &vp.world) {
-                            Some(r) => { self.vp_worlds.insert(sid.clone(), r); }
-                            None => { self.pictures.remove(sid); continue; }   // the verdict refused it already (LEDs)
+                        // BUILT OFF THIS THREAD (2026-12-21): until the renderer is ready the surface keeps what it shows
+                        // (nothing, for a new one) and every other output carries on.
+                        let same = |c: &String, w: &Value| c == &vp.cam && w == &vp.world;
+                        match self.vp_building.get_mut(sid) {
+                            Some((c, w, Some(rx))) if same(c, w) => match rx.try_recv() {
+                                Ok(Some(r)) => { self.vp_building.remove(sid); self.vp_worlds.insert(sid.clone(), r); }
+                                Ok(None) | Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                                    // The world was refused (the verdict reported why, for the LEDs) — remembered, not rebuilt.
+                                    self.vp_building.insert(sid.clone(), (vp.cam.clone(), vp.world.clone(), None));
+                                    self.pictures.remove(sid); continue;
+                                }
+                                Err(std::sync::mpsc::TryRecvError::Empty) => continue,
+                            },
+                            Some((c, w, None)) if same(c, w) => { self.pictures.remove(sid); continue; }
+                            _ => {
+                                let (tx, rx) = std::sync::mpsc::channel();
+                                let (gpu, s2, cam, world) = (self.gpu.clone(), sid.clone(), vp.cam.clone(), vp.world.clone());
+                                let spawned = std::thread::Builder::new().name(format!("vpworld:{sid}")).spawn(move || {
+                                    let _ = tx.send(crate::vpworld::VpWorld::new(&gpu, &s2, &cam, &world));
+                                });
+                                if spawned.is_err() { self.pictures.remove(sid); continue; }
+                                self.vp_building.insert(sid.clone(), (vp.cam.clone(), vp.world.clone(), Some(rx)));
+                                continue;
+                            }
                         }
                     }
                     let (w, h) = vp_size(vp);
@@ -2201,7 +2301,7 @@ impl Runtime {
                     }
                     let has = self.pictures.get(sid).is_some_and(|p| p.w == w && p.h == h);
                     let fresh = crate::prof::time("vpworld", || r.render(&self.gpu, &pics, w, h, has));
-                    self.vp_out(sid, w, h, fresh, vp.stops);
+                    crate::prof::time("vp.out", || self.vp_out(sid, w, h, fresh, vp.stops));
                 }
                 Source::Comp(_) => {}   // composited below, once its tracks are drawn
                 Source::Slice(..) => {}  // E6f: cut below, once every other picture is drawn
@@ -2211,10 +2311,10 @@ impl Runtime {
         }
         // E3a: the timeline composites, from the tracks' pictures drawn above (comp.rs).
         let comps: Vec<(String, CompSpec)> = doc.sources.iter().filter_map(|(k, s)| if let Source::Comp(c) = s { Some((k.clone(), c.clone())) } else { None }).collect();
-        for (sid, spec) in comps { self.composite(&sid, &spec, v); }
+        for (sid, spec) in comps { crate::prof::time("comp", || self.composite(&sid, &spec, v)); }
         // VP-K K2: the keys, from the pictures drawn above (the feed, the world) — before the slices, so a slice of a key works.
         let keys: Vec<(String, KeySpec)> = doc.sources.iter().filter_map(|(k, s)| if let Source::Key(c) = s { Some((k.clone(), c.clone())) } else { None }).collect();
-        for (sid, spec) in keys { self.key_plates.insert(sid.clone(), spec.plate.clone()); self.keyed(&sid, &spec); }
+        for (sid, spec) in keys { self.key_plates.insert(sid.clone(), spec.plate.clone()); crate::prof::time("keyed", || self.keyed(&sid, &spec)); }
         // VP-K K7-3: the SDI program outs — each OPEN card gets this tick's new picture of its surface (sdiout.rs: a pack
         // pass and a read-back, never waited for). Key & fill plays a key's premultiplied foreground + its matte.
         #[cfg(windows)]
@@ -2232,7 +2332,7 @@ impl Runtime {
         }
         // E6f: the slices, from the pictures drawn above (a slice of a composite included; slices do not nest).
         let slices: Vec<(String, String, [f64; 4])> = doc.sources.iter().filter_map(|(k, s)| if let Source::Slice(of, r) = s { Some((k.clone(), of.clone(), *r)) } else { None }).collect();
-        for (sid, of, r) in slices { self.slice(&sid, &of, r); }
+        for (sid, of, r) in slices { crate::prof::time("sliced", || self.slice(&sid, &of, r)); }
         // Twin cameras waiting for the app's picture: resolve with the fingerprint this tick carries, then the
         // document is answered AGAIN (serve.rs) — the engine may own it now.
         #[cfg(windows)]
