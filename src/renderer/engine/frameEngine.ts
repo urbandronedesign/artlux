@@ -78,8 +78,10 @@ export interface FrameInputs {
   /** Whether packed frames are actually sent to the transport. The operator's output switch. */
   outputEnabled: boolean;
   artNetPort: number;
-  /** Engine tick rate (AppSettings.engineFps). Caps engine work and mp4 SURFACE asks — not HAP asks (see the constructor). */
-  engineFps: number;
+  /** Engine tick rate (AppSettings.engineFps). Caps engine work and mp4 SURFACE asks — not HAP asks (see the constructor).
+   *  Unset: nativeLink.defaultEngineFps() — 60 with the native engine, 30 without, decided per tick because whether the
+   *  engine is on is learned after this loop starts. */
+  engineFps?: number;
   /**
    * Whether the 512² composite is actually on screen. Broadcast/headless run with no visible preview,
    * where compositing is dead work on the WebGPU path (fixtures sample per-surface, not the composite).
@@ -138,7 +140,7 @@ const CMY_FROM_RGB: Partial<Record<ChannelRole, ChannelRole>> = { cyan: 'red', m
 const DEFAULT_INPUTS: FrameInputs = {
   surfaces: [], fixtures: [], controllers: [], fixtureProfiles: EMPTY_PROFILES,
   gamma: 1, brightness: 1, targetIp: '', broadcast: false, protocol: 'artnet',
-  engineRunning: false, videoPlaying: false, outputEnabled: false, artNetPort: 6454, engineFps: 30,
+  engineRunning: false, videoPlaying: false, outputEnabled: false, artNetPort: 6454,
   showPreview: true,
 };
 
@@ -265,7 +267,7 @@ class FrameEngine {
       // is the engine standing down for another renderer, and the rAF keeps rescheduling above, so
       // output resumes the instant the bake ends without anything restarting the loop.
       if (renderClock.isOffline()) return;
-      const cap = this.inputs.engineFps;
+      const cap = this.inputs.engineFps ?? nativeLink.defaultEngineFps();
       if (cap > 0 && now - lastTick < 1000 / cap - 0.5) return;
       lastTick = now;
       this.tick();

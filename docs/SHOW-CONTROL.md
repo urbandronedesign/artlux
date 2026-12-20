@@ -97,7 +97,7 @@ unreadable on a list that mixes daily, weekly and one-off entries.
    **renderer** (fps, frame p99, work p99, long/dropped frames), and system (CPU/RSS/heap/event-loop
    lag) — live with sparklines and green/amber/red health, no Grafana required.
    > **Render FPS is not judged against 60.** It shows whatever *Preferences ▸ Engine ▸ Engine rate* is
-   > set to (30 by default), so a healthy show routinely reads 30 — that is not a fault and is not
+   > set to (60 by default with the native engine, 30 without), so a healthy show routinely reads that rate — that is not a fault and is not
    > coloured as one. What *is* coloured: **Frame p99** past two of the show's own frame periods, and
    > **Long frames**, which counts frames well past the median. Both are relative to the rate you chose,
    > so they mean the same thing at 25, 30 or 60. **Output FPS is separate** — it is the Art-Net wire

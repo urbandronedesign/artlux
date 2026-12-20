@@ -468,6 +468,16 @@ const BlenderSection: React.FC = () => {
 // first stable release with the engine — a venue updating from a release without it needs a way back that is not a
 // command line. Off, the app draws the output itself as v0.38.0 did. While ON, the app still draws only as an
 // emergency (the engine missing, refused or given up — the machine log says which).
+/** Preferences ▸ Engine ▸ Engine rate. Unset, the rate in effect is the frame loop's default — 60 with the native engine,
+ *  30 without (nativeLink.defaultEngineFps, which a panel window may not import: it is engine code) — so the field
+ *  asks main whether the engine runs, as NativeEngineSwitch does, and shows that. */
+const EngineRateField: React.FC<{ value: number | undefined; onChange: (v: number) => void }> = ({ value, onChange }) => {
+  const [engineOn, setEngineOn] = useState(false);
+  useEffect(() => { void window.artlux?.nativeEngineEnabled?.().then((v) => setEngineOn(!!v)).catch(() => setEngineOn(false)); }, []);
+  return <NumberField label="Engine rate (fps)" labelWidth={LBL} value={value ?? (engineOn ? 60 : 30)} step={1} min={1} max={120}
+    onChange={(v) => onChange(Math.max(1, Math.min(120, Math.round(v))))} />;
+};
+
 const NativeEngineSwitch: React.FC = () => {
   const windows = /Windows/i.test(navigator.userAgent);
   const [off, setOff] = useState<boolean | null>(null);
@@ -768,8 +778,7 @@ export const Preferences: React.FC<Props> = ({ settings, onChange }) => {
               faster than the decoder can serve returns the nearest frame instead of the exact one, and
               a burst of those is the stutter. Not the Art-Net wire rate (that is FPS above, paced with
               keep-alive). Lower this if the preview stutters on heavy video; raise it on a fast rig. */}
-          <NumberField label="Engine rate (fps)" labelWidth={LBL} value={settings.engineFps ?? 30} step={1} min={1} max={120}
-            onChange={(v) => onChange({ engineFps: Math.max(1, Math.min(120, Math.round(v))) })} />
+          <EngineRateField value={settings.engineFps} onChange={(v) => onChange({ engineFps: v })} />
           <NativeEngineSwitch />
         </>
     ) },

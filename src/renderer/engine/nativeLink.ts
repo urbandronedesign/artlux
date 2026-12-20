@@ -101,6 +101,19 @@ let enabled = false;
 export const isEnabled = (): boolean => enabled;
 
 /**
+ * THE ENGINE RATE WHEN THE OPERATOR SET NONE (AppSettings.engineFps unset): 60 with the native engine, 30 without.
+ *
+ * With the engine on, each app tick is ONE ENGINE TICK, and the engine picks a film's frame only on a tick — so at 30
+ * a 29.97 fps film showed a frame twice every ~33 s, a 25 fps one every sixth frame and a 24 fps one every fourth (a
+ * constant judder), and a 60 fps film lost every other frame (found 2026-12-20 on the owner's truck scan). Measured
+ * there, the editor in the 3D workbench with a 1M-splat scan and an 8K HDRI: at 60 it held 60 fps exactly as at 30
+ * with a 5.7K HEVC film, and was no worse with a 5.7K HAP Q one (46 fps against 45); the engine's own tick got
+ * cheaper (p99 5 ms against 8 ms). Without the engine the 30 stands: it is the app's own compositing and sampling, and
+ * the measurement behind it (AppSettings.engineFps) was the app's.
+ */
+export const defaultEngineFps = (): number => (enabled ? 60 : 30);
+
+/**
  * E3d — THE AUTOMATION LANES THE ENGINE EVALUATES ITSELF: a surface's opacity, and an effect's speed and
  * intensity — the leaves the engine reads straight off the surface (compose.rs, effects.rs). The others stay
  * the app's: text leaves shape a raster the app draws, fixture and global leaves reach the engine already

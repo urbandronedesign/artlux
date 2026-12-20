@@ -5,6 +5,17 @@
 - **A scene change no longer flashes black.** A surface whose film changes keeps showing the outgoing film until the
   new one has a picture (see *Scene changes keep the picture* below).
 - **Docking off: the 3D workbench fills the window** again, instead of sitting in the right half beside an empty one.
+- **Large films no longer freeze on a jump** (engine on). Opening a project mid-film, a seek, a cut into a clip that
+  starts late in its file or entering a scene made the engine decode the film from its first frame up to the time
+  wanted: with a 5.7K film, up to 8 seconds of a frozen picture. It now starts from the nearest key frame (under a
+  second).
+- **A loop region plays through its wrap without a dropped frame** (engine on): the region's first frame is ready
+  before the playhead gets there, as a film's own start already was.
+- **Films play at their own rate with the native engine.** *Preferences ▸ Engine ▸ Engine rate* now defaults to
+  **60** when the native engine runs (30 without it, as before). At 30, 24 and 25 fps films juddered, a 29.97 fps one
+  repeated a frame every half minute and 60 fps films lost every other frame. A rate you set yourself is kept.
+- **One film that cannot be decoded no longer stops every output.** Before, the engine stopped drawing anything and was
+  restarted 3 s later; now that one surface keeps its last picture and the film is reopened.
 
 ### Scene changes keep the picture
 

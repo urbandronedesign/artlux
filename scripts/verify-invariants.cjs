@@ -8927,6 +8927,76 @@ check(
 );
 
 check(
+  'a film decoder sitting on a key frame seeks forward instead of decoding up to the time asked',
+  'Found 2026-12-20 on the owner\'s truck scan (5760x2880 HEVC, 76 Mbit/s): mf.rs frame_at looked for a key frame ahead ' +
+  'starting AT the next sample to feed, found that sample itself whenever it was a key frame, and rejected it for not ' +
+  'being past it — so a FRESH decoder (and every decoder just after a seek) never seeked forward. Asked for 76.4 s it ' +
+  'decoded 2293 frames, 8.3 s, where a seek decodes one GOP (0.7 s): seconds of a frozen film at every launch mid-film, ' +
+  'cut, scene entry and scrub, and past the 5 s limit every frame failed until main restarted the engine.',
+  () => {
+    const mf = read('engine/artlux-engine/src/mf.rs');
+    const problems = [];
+    if (!/let ahead = key_ahead\(/.test(mf)) problems.push('frame_at no longer asks key_ahead whether to seek');
+    if (!/fn key_ahead\([^)]*\)[^{]*\{\s*\(next \+ 1\.\.s\.len\(\)\)\.find\(\|&k\| s\[k\]\.key\)/.test(mf)) problems.push('key_ahead no longer looks STRICTLY after the next sample (next + 1..) for the key frame');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
+  'a film\'s decoder reads ahead across the loop region\'s wrap, not only the file\'s end',
+  'Found 2026-12-20 (the owner\'s truck scan, a 0–14.2 s loop region on a 5.7K film): the worker kept the next frames ' +
+  'ready in FILE order, so the region\'s start was never ready and every wrap waited ~19 ms for a seek — a dropped frame ' +
+  'in every 60 fps view, every 14 s. evaluate_clock sends the wrap (mp4wrap), the draw passes it to the worker ' +
+  '(set_wrap), and the worker\'s read-ahead and the shown frame\'s pruning both walk succ(), which follows the wrap.',
+  () => {
+    const rt = read('engine/artlux-engine/src/runtime.rs');
+    const wk = read('engine/artlux-engine/src/mp4worker.rs');
+    const problems = [];
+    if (!/w\["mp4wrap"\]\[key\]/.test(rt)) problems.push('evaluate_clock no longer sends the region\'s wrap (mp4wrap)');
+    if (!/rx\.set_wrap\(v\["mp4wrap"\]\[sid\]/.test(rt)) problems.push('the draw no longer passes the wrap to the film\'s worker');
+    if (!/let next = succ\(base, n, wrap\);/.test(wk)) problems.push('the worker reads ahead in file order again (not succ)');
+    if (!/s\.pics\.retain\(\|\(k, _\)\| ahead_of\(i, \*k, n, wrap, LEAD_MAX\)/.test(wk)) problems.push('picture() prunes frames in file order again — the region\'s start, read ahead, would be thrown away');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
+  'one film\'s decoder failing never fails the engine\'s whole frame, and a working decoder is not called stuck',
+  'Found 2026-12-20 (the owner\'s truck scan): stepping the paused playhead round a 5.7K film\'s end, the patient worker\'s ' +
+  '5 s limit counted from its FIRST miss and ran out while it was still delivering frames the clock had left; the error ' +
+  'was returned as the frame\'s, so every frame failed, every output and the wire went dark, and main killed and ' +
+  'restarted the engine 3 s later. Now the limit is 5 s with NOTHING delivered, and a failed film is reopened with its ' +
+  'last picture held.',
+  () => {
+    const rt = read('engine/artlux-engine/src/runtime.rs');
+    const wk = read('engine/artlux-engine/src/mp4worker.rs');
+    const problems = [];
+    if (!/delivered_at/.test(wk) || !/let quiet = s\.delivered_at/.test(wk)) problems.push('mp4worker: the patient limit no longer counts from the last delivery');
+    if (/Err\(e\) => return Err\(format!\("surface \{sid\}: \{e\}"\)\),/.test(rt)) problems.push('runtime.rs fails the whole frame on one film\'s decoder error again');
+    if (!/reopening it, its last picture held"\); self\.mp4s\.remove\(sid\);/.test(rt)) problems.push('runtime.rs no longer reopens a failed film');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
+  'with the native engine the engine rate defaults to 60, so a film is not sampled below its own rate',
+  'Found 2026-12-20 (the owner\'s truck scan): with the engine on, each app tick is one engine tick and a film\'s frame ' +
+  'is only picked on a tick. The 30 default showed a 29.97 fps film\'s frame twice every ~33 s, judders 25 and 24 fps ' +
+  'films constantly and halves a 60 fps one. Measured on that scene, 60 cost the editor nothing. Unset means ' +
+  'nativeLink.defaultEngineFps(), decided per tick (the engine state arrives after the loop starts).',
+  () => {
+    const nl = read('src/renderer/engine/nativeLink.ts');
+    const fe = read('src/renderer/engine/frameEngine.ts');
+    const app = read('src/renderer/App.tsx');
+    const problems = [];
+    if (!/export const defaultEngineFps = \(\): number => \(enabled \? 60 : 30\);/.test(nl)) problems.push('nativeLink.defaultEngineFps is no longer 60 with the engine, 30 without');
+    if (!/const cap = this\.inputs\.engineFps \?\? nativeLink\.defaultEngineFps\(\);/.test(fe)) problems.push('the frame loop no longer falls back to defaultEngineFps');
+    if (/engineFps: settings\.engineFps \?\? 30/.test(app)) problems.push('App pins the engine rate to 30 again');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
   'the docking-off shell gives a 3D context the whole width when split view is off',
   'Found testing v0.39.0-rc.4 (2026-12-19; rc.2 the same): the fallback shell set leftViewport to the context\'s own ' +
   'viewport even when that viewport is the 3D scene, which the shell pins to the RIGHT pane. The id is truthy, so ' +

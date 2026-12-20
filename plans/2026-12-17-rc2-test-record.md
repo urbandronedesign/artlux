@@ -81,3 +81,27 @@ shadows/transmission/LED-light/projector-light/motion. `npm run verify` and the 
 
 After findings 8–9 (2026-12-19, rc.4 + these, E:\zaki\rc2-test\dev-fix2): the same 35 tests (the "36" above counted
 the suite's DONE line) all pass, `npm run verify` passes (422 invariants) and the engine's cargo tests pass (101).
+
+## 2026-12-20 — the owner's truck scan: video freezes (merged feat/vp + feat/e0-engine, ArtLux Dev)
+
+The owner saw the video freeze on the truck-scan project (one 5760x2880 HEVC film, 76 Mbit/s, 29.97 fps, on a Layer
+surface and two 3D screens; a 1M-splat scan and an 8K HDRI). Their machine log held all of it. Replayed by the new
+`scripts/test-video-smooth.cjs` (loop region, play across the file's end, the owner's own paused steps) and measured in
+the editor by `scripts/test-editor-load.cjs`.
+
+| # | Finding | Fix | After |
+|---|---|---|---|
+| 10 | **A fresh MP4 decoder, or one just after a seek, never seeked forward** — `mf.rs frame_at` found the key frame it sat on and rejected it as "not ahead", so it decoded from there up to the time asked: 76.4 s of the truck film = 2293 frames, 8.3 s. Every launch mid-film, seek, late-starting cut and scene entry with a long film. | `key_ahead`: the key frame strictly AFTER the next sample. Unit-tested, guarded. | 13 frames, 0.7 s. |
+| 11 | **A loop region's wrap waited for its first frame** (~19 ms every 14 s on the 5.7K film) — the worker read ahead in file order only. | `evaluate_clock` sends the wrap (`mp4wrap`); the worker's read-ahead and pruning walk `succ()`. Guarded. | No waits at the wrap. |
+| 12 | **Stepping the paused playhead round the film's end restarted the engine** — the patient 5 s limit counted from the first miss while the decoder still delivered, and a film's error failed the whole frame (every output dark until the watchdog). | The limit is 5 s with nothing delivered; a failed film is reopened, its last picture held. Guarded. | Every step reaches the wire; no failure, no restart. |
+| 13 | **The engine picked film frames 30 times a second** (Engine rate default 30 = one engine tick per app tick): a 29.97 fps film repeats a frame every ~33 s, 24/25 fps judder, 60 fps halves. | Default **60 with the native engine** (30 without); a set rate wins. Guarded; guide + SHOW-CONTROL updated. | Editor 60 fps at 30 and at 60 with the MP4 (no cost); engine tick p99 5 ms at 60. |
+
+Regression on a packaged build with 10–12: engine-hold, native-takeover, timeline-video-wire, video-frame-clock,
+engine-preview, release-wire, video-states 300 s — all pass. (A first attempt ran them on the repo's bare electron.exe:
+test-engine-hold and test-native-takeover launch `--packaged` without scripts/lib/test-app.cjs, so with a bare Electron
+they never load the app — run them on a packaged build.)
+
+**Open — HAP Q at 5.7K** (the same film as HAP Q, 22.5 GB, 2.3 Gbit/s): the engine reads + un-Snappies each 9.6 MB frame
+ON THE RENDER THREAD (hap.read p99 ~10 ms, a tick p99 16–20 ms): 24/30 changes a second at rate 30, 28 at 60. And the
+editor drops to ~45 fps with it although it shows only the engine's 1024-px preview. Next: a HAP read-ahead worker, and
+a profile of the editor.

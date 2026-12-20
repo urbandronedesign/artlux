@@ -484,8 +484,7 @@ impl Mp4In {
     pub fn frame_at(&mut self, ts_us: i64) -> Result<&Frame, String> {
         let behind = self.last.as_ref().is_some_and(|f| f.ts_us > ts_us + EPS_US);
         // A GOP or more ahead: restarting at its key frame beats decoding everything up to it.
-        let s = &self.track.samples;
-        let ahead = (self.next..s.len()).find(|&k| s[k].key).is_some_and(|k| k > self.next && self.track.ts_us(&s[k]) <= ts_us + EPS_US);
+        let ahead = key_ahead(&self.track.samples, |x| self.track.ts_us(x), self.next, ts_us);
         if behind || ahead { self.seek(ts_us)?; }
         loop {
             if self.last.as_ref().is_some_and(|f| (f.ts_us - ts_us).abs() <= EPS_US) { break; }
@@ -496,5 +495,43 @@ impl Mp4In {
             }
         }
         self.last.as_ref().ok_or_else(|| format!("{}: no frame at {ts_us} µs", self.path))
+    }
+}
+
+/// Is there a key frame AFTER the next sample to feed (`next`, decode order) at or before `ts_us`? Then the decoder
+/// seeks to the last such key frame instead of decoding everything up to `ts_us`.
+///
+/// ⚠ "After" is strict, and it was not (found 2026-12-20, the owner's truck-scan freeze): the search started AT `next`,
+/// found `next` itself whenever it was a key frame, and then rejected it for not being past `next` — so a decoder sitting
+/// ON a key frame never seeked forward. That is every fresh decoder (`next` = 0) and every decoder just after a seek
+/// (`next` = the key frame it seeked to): asked for 76.4 s of a 5760x2880 HEVC film, a fresh one decoded all 2293 frames
+/// before it, 8.3 s, where a seek decodes at most a GOP (31 frames, 0.8 s). In the app that froze the film for seconds
+/// at every launch mid-film, cut, scene entry and scrub, and past MISS_TIMEOUT failed every frame until main restarted
+/// the engine.
+pub(crate) fn key_ahead(s: &[crate::mp4demux::Sample], ts: impl Fn(&crate::mp4demux::Sample) -> i64, next: usize, ts_us: i64) -> bool {
+    (next + 1..s.len()).find(|&k| s[k].key).is_some_and(|k| ts(&s[k]) <= ts_us + EPS_US)
+}
+
+#[cfg(test)]
+mod key_ahead_tests {
+    use crate::mp4demux::Sample;
+    // A key frame every 30 samples, 33 333 µs apart (presentation = decode order: no B-frames).
+    fn film(n: usize) -> Vec<Sample> { (0..n).map(|k| Sample { offset: 0, size: 0, cts: k as i64 * 33_333, dur: 33_333, key: k % 30 == 0 }).collect() }
+    fn ts(s: &Sample) -> i64 { s.cts }
+
+    #[test]
+    fn a_decoder_on_a_key_frame_seeks_forward() {
+        let s = film(2400);
+        assert!(super::key_ahead(&s, ts, 0, 76_448_900), "a FRESH decoder (next = 0, a key frame) asked for 76 s must seek, not decode 2293 frames");
+        assert!(super::key_ahead(&s, ts, 2280, 77_400_000), "just after a seek (next = key 2280), a jump past key 2310 seeks again");
+    }
+
+    #[test]
+    fn within_the_gop_it_decodes_on() {
+        let s = film(2400);
+        assert!(!super::key_ahead(&s, ts, 0, 29 * 33_333), "frame 29 is in key 0's GOP: decoded on");
+        assert!(!super::key_ahead(&s, ts, 2310, 2320 * 33_333), "on key 2310, frame 2320 is in its GOP");
+        assert!(super::key_ahead(&s, ts, 5, 30 * 33_333), "mid-GOP, the next key frame exactly: seek");
+        assert!(!super::key_ahead(&s, ts, 2395, 99_000_000), "no key frame after the last GOP: decoded on");
     }
 }

@@ -1749,6 +1749,19 @@ impl Runtime {
                         }
                     }
                     w[if table.is_hap() { "hap" } else { "mp4" }][key] = ours.into();
+                    // THE LOOP REGION'S WRAP, for the film's decoder to read ahead across (mp4worker `wrap`): the frame
+                    // shown last before the region's end and the frame at its start, both in this clip. Without it the
+                    // decoder read ahead in FILE order and the region's start was a seek WAITED for at every wrap — the
+                    // owner's truck scan, a 0–14.2 s region on a 5760x2880 HEVC film: ~19 ms every 14 s, a dropped frame
+                    // in every 60 fps view (2026-12-20).
+                    if !table.is_hap() {
+                        let wrap = self.transport.anchor.as_ref().filter(|an| an.lp && an.b > an.a).and_then(|an| {
+                            let end = an.b - 1e-4;
+                            let here = |p: f64| crate::eval::active_clip(&track.spans, p) == track.id.as_deref();
+                            (track.id.is_some() && here(an.a) && here(end)).then(|| serde_json::json!([table.frame(crate::eval::clip_time(c, end)), table.frame(crate::eval::clip_time(c, an.a))]))
+                        });
+                        if let Some(x) = wrap { w["mp4wrap"][key] = x; }
+                    }
                 }
                 n += 1;
             }
@@ -2008,12 +2021,18 @@ impl Runtime {
                                 }
                             }
                             if let Some((_, rx)) = self.mp4s.get(sid) {
+                                // The loop region's wrap (evaluate_clock), folded into the file as the clock's time is.
+                                let fold = |x: i64| if *dur_us > 0 { x - x.div_euclid(*dur_us) * dur_us } else { x };
+                                rx.set_wrap(v["mp4wrap"][sid].as_array().and_then(|a| Some((fold(a.first()?.as_i64()?), fold(a.get(1)?.as_i64()?)))));
                                 // O3-4: the worker's picture of that frame — ready, or asked for and waited on.
                                 match crate::prof::time("mp4", || rx.picture(local)) {
                                     Ok(Some(pic)) => { self.pictures.insert(sid.clone(), pic); self.gens.insert(sid.clone(), key); }
                                     Ok(None) => {}   // a launch film still decoding to the clock: nothing there yet (black)
                                     Err(e) if ahead => { eprintln!("artlux-engine: clock: {sid} not drawn ahead: {e}"); self.clip_bad.insert(sid.clone()); }
-                                    Err(e) => return Err(format!("surface {sid}: {e}")),
+                                    // ONE FILM'S DECODER FAILED: that film is reopened next tick and its last picture stays.
+                                    // Failing the frame, as before, failed EVERY frame — every output and the whole wire
+                                    // dark until main's watchdog restarted the engine 3 s later (2026-12-20).
+                                    Err(e) => { eprintln!("artlux-engine: mp4: surface {sid}: {e} — reopening it, its last picture held"); self.mp4s.remove(sid); }
                                 }
                             }
                         }

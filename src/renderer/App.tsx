@@ -729,8 +729,9 @@ const App: React.FC = () => {
       protocol: settings.protocol,
       outputEnabled: settings.outputEnabled,
       artNetPort: settings.artNetPort,
-      // Engine tick rate — engine work and mp4 surface asks, not HAP asks. See AppSettings.engineFps.
-      engineFps: settings.engineFps ?? 30,
+      // Engine tick rate — engine work and mp4 surface asks, not HAP asks. See AppSettings.engineFps. Unset: the
+      // frame loop's own default (nativeLink.defaultEngineFps — 60 with the native engine, 30 without).
+      engineFps: settings.engineFps,
       engineRunning: true,
       videoPlaying: isVideoPlaying,
       // Broadcast/headless have no visible composite, and compositing is dead work there on the

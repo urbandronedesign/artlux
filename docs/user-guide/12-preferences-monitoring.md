@@ -37,7 +37,12 @@ topic you last looked at.
 
 - **FPS** — output frame rate (what goes on the wire).
 - **Engine rate (fps)** — how often a new frame is *made*: composited, sampled for your fixtures and
-  published. Default **30**.
+  published. Default **60 with the native engine** (Windows), **30 without it**. A value you type replaces
+  the default on this computer.
+
+  **With the native engine, keep it at 60 or above.** A film's frame is only picked on an engine tick, so
+  below the film's own rate frames are shown twice: at 30, a 25 fps or 24 fps film judders all the time, and
+  a 60 fps film loses every other frame. Measured on a heavy 3D scene, 60 cost the editor nothing over 30.
 
   **Higher is not always smoother.** Lowering it measurably smoothed heavy video: on a 1080p60 HAP show
   looping every 14 seconds, running uncapped missed **19%** of frames — bunched into the moment after
