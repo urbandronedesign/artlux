@@ -1,7 +1,10 @@
 # Changelog
 
-## Unreleased — after rc.4
+## v0.39.0-rc.5 — pre-release, for testing
 
+*rc.5 over rc.4* (from testing rc.4 on an RTX machine and a 5.7K-film show — test rc.5, not rc.4):
+- **Virtual production arrives on this line:** tracked cinema cameras (VIVE Mars / FreeD), the inner frustum, the
+  keyer and its AI assist, shoot mode — see [Virtual production](docs/VIRTUAL-PRODUCTION.md).
 - **A scene change no longer flashes black.** A surface whose film changes keeps showing the outgoing film until the
   new one has a picture (see *Scene changes keep the picture* below).
 - **Docking off: the 3D workbench fills the window** again, instead of sitting in the right half beside an empty one.
@@ -22,18 +25,7 @@
 - **One film that cannot be decoded no longer stops every output.** Before, the engine stopped drawing anything and was
   restarted 3 s later; now that one surface keeps its last picture and the film is reopened.
 
-### Scene changes keep the picture
-
-When a scene, cue or state-machine transition put a different film on a surface, that surface — and every LED it
-feeds — went **black** for the moment the new film took to open: about 0.3–0.45 s for a 1080p film, up to 1.5 s for
-a 5.7K one with the engine on, on every entry and not just the first. The outgoing film now keeps playing until the
-new one has its first frame, so the cut reads as part of the fade. A film that shows nothing after 5 seconds (a
-missing or broken file) still leaves its surface dark, so a fault stays visible. See
-[Waiting for the destination's picture](docs/STATE-MACHINE.md#waiting-for-the-destinations-picture--waitforcontent).
-
-## v0.39.0-rc.4 — pre-release, for testing
-
-*rc.4 over rc.3* (from a videos-only state-machine show run unattended — test rc.4, not rc.3):
+*rc.4 over rc.3* (from a videos-only state-machine show run unattended):
 - **Fades between scenes no longer go black** with the engine off (macOS, Linux, or the engine switched off): a fade
   that moved or resized a surface sent every LED black for its whole length — since at least v0.38.0.
 - **Entering a scene with large films no longer freezes the show** with the engine on: every output could hold for
@@ -58,6 +50,16 @@ native output engine; v0.38.0 stays the current release until this one has been 
 **Worth testing in particular:** a show you know, on Windows, with the engine on and then off (Preferences ▸ Engine);
 the same show on macOS and Linux; sound; undo/redo, *unsaved changes* and autosave; panels opened in their own
 windows; projectors using **projected** mapping (see below).
+
+
+### Scene changes keep the picture
+
+When a scene, cue or state-machine transition put a different film on a surface, that surface — and every LED it
+feeds — went **black** for the moment the new film took to open: about 0.3–0.45 s for a 1080p film, up to 1.5 s for
+a 5.7K one with the engine on, on every entry and not just the first. The outgoing film now keeps playing until the
+new one has its first frame, so the cut reads as part of the fade. A film that shows nothing after 5 seconds (a
+missing or broken file) still leaves its surface dark, so a fault stays visible. See
+[Waiting for the destination's picture](docs/STATE-MACHINE.md#waiting-for-the-destinations-picture--waitforcontent).
 
 ### Your way back: the engine can be turned off
 
