@@ -1,6 +1,6 @@
 import type { ContentSourceProvider } from '@artlux/sdk/renderer';
 import type { SurfaceContent } from '@/types';
-import { startNdi, stopNdi, getNdiCanvas } from './ndiReceiver';
+import { startNdi, stopNdi, getNdiCanvas, getNdiSize } from './ndiReceiver';
 
 // The NDI content source: ONE RECEIVER PER STREAM, refcounted by consumer key (a surface, or a timeline
 // clip on a layer). A stream runs while ANY consumer wants it and stops the instant none do. Consumers
@@ -29,6 +29,7 @@ export const ndiContentSource: ContentSourceProvider<SurfaceContent> = {
     if (consumers.delete(key)) reconcile();
   },
   getDrawable(_key, content) { return getNdiCanvas(content.ndiName ?? ''); },
+  getSize(_key, content) { return getNdiSize(content.ndiName ?? ''); },
   // No getAspect → matches the host's prior behavior (NDI surfaces reported null aspect). getNdiAspect
   // exists in ndiReceiver if we ever want to wire it.
   // Its editor fragment is the UI half's (ui.ts), activated by the host in every window.

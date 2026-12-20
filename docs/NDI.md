@@ -52,9 +52,9 @@ works across surfaces: each surface can watch its own stream.
 ### 3. Send a projector output as NDI
 1. Open **Outputs**, enable a surface on a display (so its projector window is live).
 2. Open the row's **gear** → tick **Send as NDI**.
-3. The warped output is published as **“ArtLux — <surface name>”** at ≤720p, ~30 fps. Confirm in
-   **NDI Studio Monitor** / your receiver. In **Broadcast mode** (`--broadcast`) the cap lifts to
-   ≤1080p for full-HD show output (the editor keeps ≤720p for lighter preview).
+3. The warped output is published as **“ArtLux — <surface name>”** at up to 1920×1080, ~30 fps. Confirm in
+   **NDI Studio Monitor** / your receiver. NDI streams you *receive* are also used at up to 1920×1080 —
+   a larger stream (4K) is scaled down to full HD; a smaller one is used as it is.
 
 > An output **rendering from a calibrated projector** used to publish black here. It now carries the
 > picture — but only once the output has a residual warp, because that is what puts the calibrated
@@ -97,7 +97,7 @@ machines still compile the crate.)
     const ndi=require('./native/ndi/ndi.node');
     console.log(ndi.runtimeAvailable(), ndi.listSources());"
   ```
-  Expect `true ["… (Test Pattern)"]`; `recvFrame()` returns a 720p RGBA frame. `sendCreate`+`sendFrame`
+  Expect `true ["… (Test Pattern)"]`; `recvFrame()` returns an RGBA frame of at most 1920×1080. `sendCreate`+`sendFrame`
   publishes a source visible in **Studio Monitor**. (Validated against NDI 6 Tools.)
 
 ---
@@ -107,8 +107,8 @@ machines still compile the crate.)
 - **Native addon** `native/ndi/` (napi-rs, mirrors `spout-receiver`): `runtimeAvailable`,
   `cpuSupported`, `listSources`, `recvConnect/recvDisconnect/recvFrame`,
   `sendCreate/sendFrame/sendDestroy`, `setRecvCap`. Real impl via **grafton-ndi** behind the `ndi`
-  cargo feature; stubs otherwise. `recvFrame` downscales to a runtime cap (≤1280×720 default,
-  raised to ≤1920×1080 via `setRecvCap` in Broadcast mode).
+  cargo feature; stubs otherwise. `recvFrame` downscales to a runtime cap (≤1920×1080 default since
+  2026-12-20 — it was ≤1280×720 outside Broadcast; main also sets it via `setRecvCap` at start, for an older addon).
 - **Main** `plugins/ndi/src/ndiManager.ts` (`@artlux/plugin-ndi/main`): loads `ndi.node` (graceful if absent),
   one receiver **per stream** (keyed by the stream name; `recvOpen/recvClose/recvFrameOf`), one 60 Hz
   poll that drains every receiver without blocking, multi-instance send. Connects go through one
@@ -121,7 +121,7 @@ machines still compile the crate.)
   different streams each get a receiver (`SourceType.NDI`, `SurfaceContent.ndiName`). NDI is therefore
   not in the timeline's live-source conflict badge (Spout/Syphon still are).
 - **Send (renderer)**: per-output `ProjectorOutput.ndiSend`; the projector window's
-  `ProjectorGL.captureRGBA()` reads back the warped result (≤720p, or ≤1080p in Broadcast; Y-flipped) → `sendNdiFrame` IPC →
+  `ProjectorGL.captureRGBA()` reads back the warped result (≤1920×1080 in every mode; Y-flipped) → `sendNdiFrame` IPC →
   `ndiManager`. App reconciles senders (named `ArtLux — <surface>`); `before-quit` tears them down.
 
 ### Known weakness — a receive that gets no frames is silent

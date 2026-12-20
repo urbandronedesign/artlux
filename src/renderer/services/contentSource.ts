@@ -964,6 +964,13 @@ export function getDrawableGeneration(key: string, content: SurfaceContent): num
   return gen(e);
 }
 
+// The size a plugin source's getDrawable would hand over, without drawing it (SDK getSize) — null when the source
+// does not say (then ask getDrawable).
+export function getSize(key: string, content: SurfaceContent): [number, number] | null {
+  const p = contentSourceRegistry.get(content.type);
+  return p?.getSize ? p.getSize(key, content) : null;
+}
+
 // Natural aspect ratio (w/h) of `key`'s content once loaded, or null if unknown / not applicable.
 export function getAspect(key: string, content: SurfaceContent): number | null {
   switch (content.type) {

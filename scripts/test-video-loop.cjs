@@ -56,6 +56,7 @@ const FILMS = {
   'h264-25': () => make('h264-25.mp4', (f) => [...synth('25', 4), '-c:v', 'libx264', '-preset', 'fast', '-crf', '16', '-g', '25', f]),
   'h264-2997': () => make('h264-2997.mp4', (f) => [...synth('30000/1001', 4), '-c:v', 'libx264', '-preset', 'fast', '-crf', '16', '-g', '30', f]),
   'h264-30': () => make('h264-30.mp4', (f) => [...synth('30', 4), '-c:v', 'libx264', '-preset', 'fast', '-crf', '16', '-g', '30', f]),
+  'h264-60': () => make('h264-60.mp4', (f) => [...synth('60', 4), '-c:v', 'libx264', '-preset', 'fast', '-crf', '16', '-g', '60', f]),
   'h264-30-6s': () => make('h264-30-6s.mp4', (f) => [...synth('30', 6), '-c:v', 'libx264', '-preset', 'fast', '-crf', '16', '-g', '30', f]),
   'hapq-30': () => make('hapq-30.mov', (f) => [...synth('30', 4).slice(0, -1), '[0][1]overlay=0:0:shortest=1,format=rgba', '-c:v', 'hap', '-format', 'hap_q', '-chunks', '8', f]),
   'truck-hevc': () => TRUCK && make('truck-hevc-8s.mp4', (f) => ['-ss', '20', '-t', '8', '-i', TRUCK, '-f', 'lavfi', '-i', code(5760, 2880).replace('RATE', '30000/1001').replace('SECS', '8'),
@@ -85,6 +86,7 @@ const CASES = [
   { id: 'off-timeline-h264-30', film: 'h264-30', mode: 'timeline', off: true },
   { id: 'off-timeline-hapq-30', film: 'hapq-30', mode: 'timeline', off: true },
   { id: 'off-surface-h264-30', film: 'h264-30', mode: 'surface', off: true },
+  { id: 'surface-h264-60', film: 'h264-60', mode: 'surface' },
   { id: 'off-region-h264-30', film: 'h264-30-6s', mode: 'region', region: [1, 3], off: true },
 ];
 
@@ -124,7 +126,7 @@ async function run(c) {
   const info = probe(film);
   const dir = path.join(OUT, c.id); fs.mkdirSync(dir, { recursive: true });
   const PROFILE = path.join(dir, 'profile'); fs.rmSync(PROFILE, { recursive: true, force: true }); fs.mkdirSync(PROFILE, { recursive: true });
-  fs.writeFileSync(path.join(PROFILE, 'artlux-prefs.json'), JSON.stringify({ ...(c.off ? { nativeEngineOff: true } : {}), appSettings: { outputEnabled: true, artNetIp: '127.0.0.1', artNetPort: PORT, broadcast: false, protocol: 'artnet', fps: WIRE_HZ } }));
+  fs.writeFileSync(path.join(PROFILE, 'artlux-prefs.json'), JSON.stringify({ ...(c.off ? { nativeEngineOff: true } : {}), appSettings: { outputEnabled: true, artNetIp: '127.0.0.1', artNetPort: PORT, broadcast: false, protocol: 'artnet', fps: WIRE_HZ, ...(c.offFps ? { engineFps: c.offFps } : {}) } }));
   const proj = project(dir, c, film, info);
   const T0 = Date.now(); const now = () => Date.now() - T0;
   const pk = [];   // { t, i } — i null when unreadable

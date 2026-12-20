@@ -1960,10 +1960,13 @@ impl Runtime {
                         let (rx, last) = self.ndis.get_mut(sid).unwrap();
                         // O1-6: the sequence first — an unchanged frame is not scaled (or premultiplied) again.
                         let stale = self.gens.get(sid).is_none() || !self.pictures.contains_key(sid);
-                        if rx.seq().is_some_and(|s| s != *last) || stale {
+                        // A frame waiting (the receiver's queue — ndi.rs QUEUE: one per tick, oldest first).
+                        if rx.pending() || stale {
                             if let Some((w, h, rgba, seq)) = rx.frame(size) {
                                 *last = seq;
-                                self.pictures.insert(sid.clone(), Picture::canvas(w, h, rgba));
+                                // OPAQUE (downscale_rgba sets alpha 255), so premultiplying is the identity — and it was a pass over
+                                // every pixel on this thread, per frame (2 M at full HD). Same bytes, drawn the same way.
+                                self.pictures.insert(sid.clone(), Picture::opaque(w, h, rgba));
                                 self.gen += 1; self.gens.insert(sid.clone(), self.gen << 2 | 2);
                             }
                         }

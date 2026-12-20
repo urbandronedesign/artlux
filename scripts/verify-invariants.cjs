@@ -9056,6 +9056,27 @@ check(
 );
 
 check(
+  'NDI is received and sent at up to full HD in every mode',
+  'Decided 2026-12-20 (the owner: NDI at a minimum of 1920x1080). Every NDI source was mapped at 1280x720 outside ' +
+  'broadcast — the addon\'s receive cap, the engine\'s copy of it, and the send capture — so a 1080p stream played ' +
+  'smoothly and gave the LEDs and projectors 720p detail. test:live-video measures 1080p and 4K sources off the wire.',
+  () => {
+    const problems = [];
+    if (!/static CAP: Mutex<\(u32, u32\)> = Mutex::new\(\(1920, 1080\)\);/.test(read('native/ndi/src/lib.rs'))) problems.push('native/ndi receive cap is not 1920x1080');
+    if (!/fit\(sw, sh, 1920, 1080\)/.test(read('engine/artlux-engine/src/ndi.rs'))) problems.push('the engine\'s NDI receive falls back below 1920x1080');
+    const mi = read('src/main/index.ts');
+    if (!/\n    ndi\.setRecvCap\(1920, 1080\);/.test(mi) || /if \(BROADCAST\) \{ ndi\.setRecvCap/.test(mi)) problems.push('main no longer sets the 1080p NDI receive cap in every mode');
+    if (!/export const NDI_MAX_W = 1920, NDI_MAX_H = 1080;/.test(read('src/renderer/projector/ndiCap.ts'))) problems.push('the NDI send cap is below 1920x1080 outside broadcast');
+    // And a 60 fps source at that size reaches the wire whole only through the engine's FRAME QUEUE: with the latest
+    // frame alone, the source's clock and the tick's drifting through each other dropped 9–13 % (ndi.rs QUEUE).
+    const nr = read('engine/artlux-engine/src/ndi.rs');
+    if (!/const QUEUE: usize = 2;/.test(nr) || !/q\.push_back\(\(ow, oh, rgba, seq\)\); while q\.len\(\) > QUEUE \{ q\.pop_front\(\); \}/.test(nr) || !/while let Some\(f\) = q\.pop_front\(\)/.test(nr)) problems.push('the engine no longer shows NDI frames oldest-first through its queue');
+    if (!/if rx\.pending\(\) \|\| stale \{/.test(read('engine/artlux-engine/src/runtime.rs'))) problems.push('the render thread no longer takes a queued NDI frame each tick');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
   'the engine\'s MP4 decoder times its frames by what it fed, and runs on the file\'s stored times',
   'Found 2026-12-20 (test:video-states, a 5360x1080 H.264 pre-rolled to 20.04 s — exactly a key frame): Media ' +
   'Foundation\'s H.264 decoder stamped the first frame after a flush 0 (or 6.6 ms off), no frame matched the time asked ' +
@@ -11615,8 +11636,8 @@ check(
   'crate with the same sender options and frame format, under the SAME name; and the app\'s sender of that name stands ' +
   'down while it does (plugins/ndi via the SDK\'s nativeEngine.onProjectorsOwned) and comes back when it stops. NDI ' +
   'refuses a second sender of a name, and the engine\'s starts BEFORE main hears it owns the outputs — so it retries ' +
-  '(the first start was refused every time). test:native-projectors --ndi (also --editor: the 720p downscale, and ' +
-  '--windowed): the received frames identical, one source.',
+  '(the first start was refused every time). test:native-projectors --ndi (also --editor and ' +
+  '--windowed; the cap is 1080p in both modes since 2026-12-20): the received frames identical, one source.',
   () => {
     const problems = [];
     const nl = read('src/renderer/engine/nativeLink.ts');

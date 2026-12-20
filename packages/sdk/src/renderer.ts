@@ -94,6 +94,12 @@ export interface ContentSourceProvider<C = unknown, D = Drawable> {
   getDrawableGeneration?(key: string, content: C): number | undefined;
   getAspect?(key: string, content: C): number | null;
   /**
+   * OPTIONAL (2026-12-20) — the pixel size `getDrawable` would hand over, WITHOUT drawing it. The native engine link
+   * asks every tick (it scales its own copy of a live source to exactly the app's size); through getDrawable that
+   * painted a full frame per tick only to read two numbers — 8 MB at full HD, 60 times a second, for NDI.
+   */
+  getSize?(key: string, content: C): [number, number] | null;
+  /**
    * SDK v2 — what the NATIVE ENGINE draws for this key (`NativeSource` above). Return a kind the engine knows
    * or `{ kind: 'unsupported', why }`; absent means the engine cannot draw this type and the app keeps the
    * output, with that reason. The engine draws only what it was measured to draw exactly as the app does, so

@@ -30,6 +30,13 @@
   early, so the frame after a loop region flashed at each wrap; and with the engine off, a timeline loop re-seeked its
   film at every wrap, and a loop region inside a longer MP4 clip flashed a frame from past its end and skipped its
   first frame at each wrap (a second decoder now waits at the region's start and takes over).
+- **NDI is full HD everywhere.** Streams you receive are used at up to 1920×1080 in every mode (it was 1280×720
+  outside Broadcast, so a 1080p source was mapped at 720p), and a projector output sent as NDI goes up to 1920×1080
+  in the editor too. A 4K stream is scaled to full HD. Checked frame by frame off the wire: 1080p at 60 and 30 fps and
+  4K at 30 fps all arrive whole with the engine on — Spout too, at 1080p and 4K 60.
+- **A 60 fps NDI source no longer drops frames in bursts** (engine on). The source and the engine are two clocks; when
+  they drifted into step, a tick found no new frame and the next found two, keeping one — 9–13 % of a 1080p60 stream
+  never reached the wire. The engine now keeps two frames and shows the oldest it has not shown.
 - **An MP4 no longer freezes after a jump that lands exactly on a key frame** (engine on). Windows' decoder can
   mislabel the first frame after a seek; the engine now tells each frame by what it fed the decoder. Seen on a
   5360x1080 film entering a scene: frozen for the whole scene.

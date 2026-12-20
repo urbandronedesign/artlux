@@ -591,6 +591,10 @@ function link(inputs: LinkInputs, surfaces: Surface[], fixtures: Fixture[], brig
   const ndi: Record<string, [number, number]> = {};
   for (const s of surfaces) {
     if (sources[s.id].kind !== 'ndi') continue;
+    // The size WITHOUT painting (SDK getSize): getDrawable drew the whole frame into the app's canvas every tick only
+    // for these two numbers — at full HD that kept the app's NDI copy running at the full rate under the engine.
+    const z = contentSource.getSize(s.id, s.content);
+    if (z) { ndi[s.id] = z; continue; }
     const c = surfaceMedia.getDrawable(s) as { width?: number; height?: number } | null;
     if (c && c.width && c.height) ndi[s.id] = [c.width, c.height];
   }

@@ -77,6 +77,9 @@ pub struct Picture { pub w: u32, pub h: u32, pub rgba: std::sync::Arc<Vec<u8>>, 
 impl Picture {
     pub fn still(w: u32, h: u32, mut rgba: Vec<u8>) -> Self { premultiply(&mut rgba); Picture { w, h, rgba: rgba.into(), mips: true, crop: None, tex: None } }
     pub fn canvas(w: u32, h: u32, mut rgba: Vec<u8>) -> Self { premultiply(&mut rgba); Picture { w, h, rgba: rgba.into(), mips: false, crop: None, tex: None } }
+    /// An OPAQUE canvas picture (every alpha 255 — an NDI frame): `canvas` without its premultiply, which is the identity
+    /// on opaque pixels and a full pass per frame.
+    pub fn opaque(w: u32, h: u32, rgba: Vec<u8>) -> Self { Picture { w, h, rgba: rgba.into(), mips: false, crop: None, tex: None } }
     /// A VideoFrame (Spout's shared texture, imported by Electron). MEASURED like the others — see E1d-3.
     pub fn video_frame(w: u32, h: u32, mut rgba: Vec<u8>) -> Self { premultiply(&mut rgba); Picture { w, h, rgba: rgba.into(), mips: false, crop: None, tex: None } }
     /// A decoded MP4 frame: the coded picture (opaque — no premultiply to do), drawn from its visible rect.
