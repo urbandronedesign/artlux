@@ -234,7 +234,14 @@ export const WorkspaceShell: React.FC<Props> = ({ viewports, selection, drawers 
   // IS the 3D scene, which the shell pins to the right pane: there the left pane would be an empty half
   // with split view on, so such a context names a `companion` to put there instead (the 2D stage, for
   // the venue workbench). Without this, `splitView` inside a 3D context is a dead state.
-  const leftViewport = activeIsScene3d && layout.splitView ? context.companion : activeViewport;
+  //
+  // With split view OFF a 3D context has NOTHING on the left: the scene is already the right pane. This
+  // must be `undefined`, not the context's own viewport — the 3D id is truthy, so `leftFrac` below read
+  // it as "something is on the left", kept splitRatio of the width for it, and the 3D view sat in the
+  // right half beside an empty one (docking off, every release up to 0.39.0-rc.4).
+  const leftViewport = activeIsScene3d
+    ? (layout.splitView ? context.companion : undefined)
+    : activeViewport;
   const leftFrac = !showRightPane ? 1 : (activeIsScene3d && !leftViewport ? 0 : layout.splitRatio);
 
   const dockPanelId = layout.contexts[context.id]?.dockPanel ?? dockPanels[0]?.id ?? '';

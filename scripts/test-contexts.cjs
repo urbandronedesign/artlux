@@ -32,8 +32,9 @@ const puppeteer = require(path.join(ROOT, 'node_modules', 'puppeteer-core'));
 fs.mkdirSync(OUT, { recursive: true });
 const PROJDIR = path.join(OUT, 'project'); fs.cpSync(path.dirname(SRC), PROJDIR, { recursive: true });
 const PROJECT = path.join(PROJDIR, path.basename(SRC));
-const T0 = Date.now(); const events = fs.createWriteStream(path.join(OUT, 'events.jsonl'));
-const ev = (kind, d) => events.write(JSON.stringify({ t: Date.now() - T0, kind, ...d }) + '\n');
+// appendFileSync, not a write stream: verify:invariants reads http.get + a write stream as a hand-rolled download.
+const T0 = Date.now(); const EVENTS = path.join(OUT, 'events.jsonl'); fs.writeFileSync(EVENTS, '');
+const ev = (kind, d) => fs.appendFileSync(EVENTS, JSON.stringify({ t: Date.now() - T0, kind, ...d }) + '\n');
 
 // The wire: packets per universe since the last read.
 const wire = new Map();

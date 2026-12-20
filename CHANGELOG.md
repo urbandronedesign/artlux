@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased — after rc.4
+
+- **A scene change no longer flashes black.** A surface whose film changes keeps showing the outgoing film until the
+  new one has a picture (see *Scene changes keep the picture* below).
+- **Docking off: the 3D workbench fills the window** again, instead of sitting in the right half beside an empty one.
+
+### Scene changes keep the picture
+
+When a scene, cue or state-machine transition put a different film on a surface, that surface — and every LED it
+feeds — went **black** for the moment the new film took to open: about 0.3–0.45 s for a 1080p film, up to 1.5 s for
+a 5.7K one with the engine on, on every entry and not just the first. The outgoing film now keeps playing until the
+new one has its first frame, so the cut reads as part of the fade. A film that shows nothing after 5 seconds (a
+missing or broken file) still leaves its surface dark, so a fault stays visible. See
+[Waiting for the destination's picture](docs/STATE-MACHINE.md#waiting-for-the-destinations-picture--waitforcontent).
+
 ## v0.39.0-rc.4 — pre-release, for testing
 
 *rc.4 over rc.3* (from a videos-only state-machine show run unattended — test rc.4, not rc.3):

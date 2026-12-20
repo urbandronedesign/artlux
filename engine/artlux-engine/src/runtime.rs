@@ -42,6 +42,12 @@ enum Source { Slice(String, [f64; 4]), Image(String), Effect(Params), Hap(String
 #[derive(PartialEq, Clone, Debug)]
 struct CamSpec { label: String, app: crate::yuv::Space, twins: bool }
 
+/// A film: what `held` keeps on screen across a change of file (a film for a film).
+fn is_film(s: Option<&Source>) -> bool { matches!(s, Some(Source::Mp4(..) | Source::Hap(_))) }
+/// How long an outgoing film's picture may stand in for an incoming one that has not delivered: the same 5 s a film
+/// gets before it is called broken (mp4worker MISS_TIMEOUT), and the app's contentSource HOLD_MAX_MS.
+const HOLD_MAX: std::time::Duration = std::time::Duration::from_secs(5);
+
 struct Doc {
     rev: u64,
     lfix: Vec<layout::Fixture>,
@@ -74,6 +80,9 @@ pub struct Runtime {
     out_cfg: (f64, bool, bool),
     doc: Option<Doc>,
     pictures: HashMap<String, Picture>,
+    /// A surface whose film was replaced by another film, still showing the OUTGOING picture until the incoming film
+    /// delivers its first (a new generation retires it), at most HOLD_MAX. See the document-change note in `load`.
+    held: HashMap<String, std::time::Instant>,
     gens: HashMap<String, u64>,
     images: HashMap<String, Arc<Picture>>,
     effects: HashMap<String, SurfaceEffect>,
@@ -246,7 +255,7 @@ struct LaneRt { path: String, sid: String, leaf: AutoLeaf, keys: Vec<crate::eval
 
 impl Runtime {
     pub fn new(gpu: Arc<Gpu>) -> Self {
-        Runtime { #[cfg(windows)] previews: Default::default(), gpu, out: None, hold: crate::hold::Hold::open(), #[cfg(windows)] shm_maps: HashMap::new(), broadcast: false, out_cfg: (44.0, true, false), doc: None, pictures: HashMap::new(), gens: HashMap::new(),
+        Runtime { #[cfg(windows)] previews: Default::default(), gpu, out: None, hold: crate::hold::Hold::open(), #[cfg(windows)] shm_maps: HashMap::new(), broadcast: false, out_cfg: (44.0, true, false), doc: None, pictures: HashMap::new(), held: HashMap::new(), gens: HashMap::new(),
             images: HashMap::new(), effects: HashMap::new(), shaders: HashMap::new(), sources_summary: String::new(), proj_pictures: HashMap::new(), rasters: HashMap::new(), blobs: None, compositor: None, comp_tex: HashMap::new(), rng: Rng::new(0x5eed), cache: TexCache::default(), gen: 0, path_gens: HashMap::new(), frames: 0,
             outputs: None, projectors: Vec::new(), proj_published: HashMap::new(), proj_opts: HashMap::new(), calib_surfaces: Vec::new(), venue_published: HashMap::new(), calib_ver: 0, opts_ver: 0,
             #[cfg(windows)] spouts: HashMap::new(),
@@ -744,12 +753,21 @@ impl Runtime {
         self.light_fix = d["fixtures"].as_array().into_iter().flatten().filter(|f| f["id"].as_str().is_some_and(|id| light_ids.contains(&id))).map(|f| (f["id"].as_str().unwrap_or_default().to_string(), f.clone())).collect();
         // A surface whose SOURCE changed (another file, another kind) starts from nothing: its picture and
         // generation belong to the old source.
+        //
+        // EXCEPT A FILM REPLACED BY A FILM: it keeps the outgoing picture until the incoming film delivers one
+        // (`held`). A scene recall swaps every surface's file at the START of its fade, and the new film takes
+        // 0.1–1.5 s to give a frame — every universe it fed went BLACK for that long, on every entry
+        // (test:video-states, 2026-12-18). Only the GENERATION goes: it is a frame number the new file can
+        // share, and dropping it is what makes the next tick ask the new film for its picture. The app holds
+        // the same way (contentSource `held`), so the two still agree on the wire.
         if let Some(old) = &self.doc {
             for (k, src) in &doc.sources {
                 // A shader whose SIZE alone changed (a surface being dragged) keeps its picture and history.
                 let same_shader = matches!((old.sources.get(k), src), (Some(Source::Shader(a)), Source::Shader(b)) if a.source == b.source && a.inputs == b.inputs && a.last_frame == b.last_frame);
                 if old.sources.get(k) != Some(src) && !same_shader && !matches!((old.sources.get(k), src), (Some(Source::Effect(_)), Source::Effect(_))) {
-                    self.pictures.remove(k); self.gens.remove(k);
+                    if is_film(old.sources.get(k)) && is_film(Some(src)) && self.pictures.contains_key(k) { self.held.insert(k.clone(), std::time::Instant::now()); }
+                    else { self.pictures.remove(k); self.held.remove(k); }
+                    self.gens.remove(k);
                 }
             }
         }
@@ -787,7 +805,8 @@ impl Runtime {
             let handed = self.mp4s.get(k).is_some_and(|(q, _)| q == p);   // a decoder handed over at the cut brought its frame
             #[cfg(not(windows))]
             let handed = false;
-            if self.src_paths.get(k).is_some_and(|q| q != p) && !handed { self.gens.remove(k); self.pictures.remove(k); }
+            // (A film replaced by a film keeps its picture — `held`, above — and loses only the generation.)
+            if self.src_paths.get(k).is_some_and(|q| q != p) && !handed { self.gens.remove(k); if !self.held.contains_key(k) { self.pictures.remove(k); } }
             self.src_paths.insert(k.clone(), p.clone());
         }
         self.src_paths.retain(|k, _| doc.sources.contains_key(k));
@@ -807,6 +826,7 @@ impl Runtime {
         let ids: Vec<String> = doc.sources.keys().cloned().collect();
         self.cache.retain(&|k| ids.iter().any(|i| i == k));
         self.pictures.retain(|k, _| ids.iter().any(|i| i == k));
+        self.held.retain(|k, _| self.pictures.contains_key(k));
         let verdict = self.verdict(d, &mut doc);
         #[cfg(windows)]
         self.prerolls_for(&d["preroll"]);   // AFTER the verdict: it adopts first (the switching document names the NEXT films)
@@ -1656,6 +1676,16 @@ impl Runtime {
             if let Some(b) = self.light_solved.get(&id) { doc.pfix[i].light_channels = b.clone(); continue; }
             doc.pfix[i].light_channels = v["lights"][&id].as_array()
                 .map(|a| a.iter().map(|x| x.as_u64().unwrap_or(0).min(255) as u8).collect()).unwrap_or_default();
+        }
+        // A held picture is retired by the incoming film's first frame (it set a generation), or by HOLD_MAX — after which
+        // the surface shows what it really has: nothing, as before holding existed.
+        {
+            let (gens, pictures) = (&self.gens, &mut self.pictures);
+            self.held.retain(|k, at| {
+                if gens.contains_key(k) { return false; }
+                if at.elapsed() > HOLD_MAX { pictures.remove(k); return false; }
+                true
+            });
         }
         // O2-1 — NOTHING CHANGED, NOTHING SAMPLED. The canonical buffer is a pure function of the document (fixtures,
         // surfaces), the brightness and each surface's picture (by generation) and opacity; a still show re-drew the

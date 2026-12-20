@@ -8899,6 +8899,46 @@ check(
 );
 
 check(
+  'a film replaced by a film stays on screen until its successor has a frame (app and engine)',
+  'Found by test:video-states (2026-12-18/19, every release before): a scene recall commits the incoming look at the ' +
+  'START of its fade, and a surface whose film changed dropped the outgoing decoder (app: contentSource dropMedia; ' +
+  'engine: runtime.rs removed the picture) — every universe it fed went black for the 0.1–1.5 s the new film took to ' +
+  'decode, on every entry. The outgoing film is HELD until the incoming one draws (capped at 5 s, the engine\'s ' +
+  'MISS_TIMEOUT), and both sides must do it or the two disagree on the wire.',
+  () => {
+    const problems = [];
+    const cs = read('src/renderer/services/contentSource.ts');
+    const rm = fnBody(cs, 'reconcileMedia') ?? '';
+    if (!/held\.set\(key,/.test(rm)) problems.push('contentSource.reconcileMedia no longer holds the outgoing film');
+    if (/if \(e\?\.type === 'VIDEO'\) e\.el\.pause\(\);/.test(rm)) problems.push('contentSource.reconcileMedia pauses the outgoing film again');
+    const gd = fnBody(cs, 'getDrawable') ?? '';
+    if (!/return heldDrawable\(key\)/.test(gd)) problems.push('contentSource.getDrawable no longer draws the held film while the new one decodes');
+    if (!/const HOLD_MAX_MS = \d+/.test(cs)) problems.push('contentSource: the hold has no cap (HOLD_MAX_MS)');
+    if (!/dropHeld\(key\)/.test(fnBody(cs, 'dropMedia') ?? '')) problems.push('contentSource.dropMedia leaks the held film');
+    const rt = read('engine/artlux-engine/src/runtime.rs');
+    if (!/is_film\(old\.sources\.get\(k\)\) && is_film\(Some\(src\)\)[^\n]*self\.held\.insert/.test(rt)) problems.push('runtime.rs drops the picture of a film replaced by a film again');
+    if (!/at\.elapsed\(\) > HOLD_MAX/.test(rt)) problems.push('runtime.rs: the held picture has no cap (HOLD_MAX)');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
+  'the docking-off shell gives a 3D context the whole width when split view is off',
+  'Found testing v0.39.0-rc.4 (2026-12-19; rc.2 the same): the fallback shell set leftViewport to the context\'s own ' +
+  'viewport even when that viewport is the 3D scene, which the shell pins to the RIGHT pane. The id is truthy, so ' +
+  'leftFrac kept splitRatio of the width for the left pane and the 3D view sat in the right half beside an empty one. ' +
+  'A 3D context with split view off has nothing on the left.',
+  () => {
+    const src = read('src/renderer/components/shell/WorkspaceShell.tsx');
+    const m = /const leftViewport = ([^;]+);/.exec(src);
+    if (!m) return 'WorkspaceShell no longer declares leftViewport';
+    const expr = m[1].replace(/\s+/g, ' ');
+    return /activeIsScene3d \? \(layout\.splitView \? context\.companion : undefined\) : activeViewport/.test(expr)
+      ? null : `leftViewport can be the 3D scene itself again: ${expr}`;
+  },
+);
+
+check(
   'an address typed by hand is LOCKED, so auto-patch on the next add / delete cannot move it',
   'Found testing v0.39.0-rc.2 (2026-12-17; v0.38.0 the same): auto-patch re-packs every UNLOCKED fixture on each ' +
   'add and delete, and the inspector\'s Patch panel set universe / startAddress without locking — so a strip patched ' +

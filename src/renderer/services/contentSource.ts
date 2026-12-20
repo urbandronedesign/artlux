@@ -31,6 +31,41 @@ type Entry =
   | { type: 'CODEC'; codecId: string; path: string }; // a plugin VideoCodec (e.g. HAP) decodes this file
 
 const media = new Map<string, Entry>();          // VIDEO / IMAGE / CODEC, keyed by consumer key
+
+// ── A FILM THAT IS REPLACED STAYS ON SCREEN UNTIL ITS SUCCESSOR HAS A FRAME ─────────────────────
+//
+// A scene recall commits the incoming look at once and FADES the numbers; a surface whose film changes
+// had its old decoder paused and dropped on the spot, and the new one has nothing to draw for the time it
+// takes to open (0.3–0.45 s for a 1080p–5.7K MP4 here). Every universe that surface feeds went BLACK
+// right at the start of the fade, on every entry — 330–440 ms per cut, measured by test:video-states
+// (2026-12-18), engine off; the engine did the same (runtime.rs drops the picture on a file change).
+//
+// So the outgoing entry is HELD here, still playing, and getDrawable hands it out while the incoming one
+// has no frame; the first real frame retires it. That is what a media server does at a cut: never black
+// for a decode, the old picture runs on a few frames longer. Only VIDEO → VIDEO (a film for a film) holds:
+// anything else has nothing worth holding or is ready at once.
+//
+// ⚠ CAPPED. A successor that never decodes (a missing or broken file) must not leave the previous film
+// playing forever as if nothing were wrong — after HOLD_MAX_MS the surface shows what it really has
+// (nothing), the same 5 s the engine waits before calling a film broken (mp4worker MISS_TIMEOUT).
+const HOLD_MAX_MS = 5000;
+const held = new Map<string, { entry: Entry; since: number }>();
+function dropHeld(key: string): void {
+  const h = held.get(key);
+  if (!h) return;
+  held.delete(key);
+  if (h.entry.type === 'VIDEO') h.entry.el.pause();
+  if (h.entry.type === 'CODEC') releaseCodec(h.entry.codecId, h.entry.path, key);
+}
+// The held entry's picture, or null when there is none or its time is up.
+function heldDrawable(key: string): Drawable | null {
+  const h = held.get(key);
+  if (!h) return null;
+  if (performance.now() - h.since > HOLD_MAX_MS) { dropHeld(key); return null; }
+  const e = h.entry;
+  if (e.type === 'CODEC') return videoCodecRegistry.get(e.codecId)?.surfaceFrame(e.path) ?? null;
+  return e.type === 'VIDEO' && e.el.readyState >= 2 ? e.el : null;
+}
 const effects = new Map<string, SurfaceEffect>(); // EFFECT, keyed by consumer key
 
 // Shared live receivers, refcounted by consumer key. (Spout + NDI moved to their plugins — same
@@ -377,6 +412,7 @@ export function getCameraInfo(deviceId: string): CameraInfo {
 setCameraAccess({ list: listCameras, info: getCameraInfo, retry: retryCamera, preview: previewCameraControl });
 
 function dropMedia(key: string): void {
+  dropHeld(key);
   const e = media.get(key);
   if (!e) return;
   if (e.type === 'VIDEO') e.el.pause();
@@ -391,8 +427,10 @@ function reconcileMedia(key: string, content: SurfaceContent): void {
     const e = media.get(key);
     const curUrl = e ? (e.type === 'CODEC' ? e.path : e.type === 'VIDEO' ? e.url : null) : null;
     if (curUrl === content.url) return;
-    if (e?.type === 'VIDEO') e.el.pause();
-    if (e?.type === 'CODEC') releaseCodec(e.codecId, e.path, key); // retyped away — drop this key's claim
+    // A film replaced by a film is HELD — still playing, its codec claim kept — until the new one has a
+    // frame (see `held` above). Anything older still held is retired first: one held film per key.
+    dropHeld(key);
+    if (e?.type === 'VIDEO' || e?.type === 'CODEC') held.set(key, { entry: e, since: performance.now() });
     const url = content.url;
     const codec = videoCodecRegistry.forPath(url); // a plugin decoder claims this file (e.g. HAP .mov)
     if (codec) {
@@ -546,6 +584,8 @@ export const isPlaying = (): boolean => playing;
 export function setPlaying(p: boolean): void {
   playing = p;
   for (const e of media.values()) if (e.type === 'VIDEO') { if (p) e.el.play().catch(() => {}); else e.el.pause(); }
+  // A held outgoing film obeys the transport too: a pause mid-cut must freeze it, not leave it running.
+  for (const { entry: e } of held.values()) if (e.type === 'VIDEO') { if (p) e.el.play().catch(() => {}); else e.el.pause(); }
   for (const cam of cams.values()) if (cam.el) { if (p) cam.el.play().catch(() => {}); else cam.el.pause(); }
   for (const c of videoCodecRegistry.all()) c.setPlaying(p);
 }
@@ -585,8 +625,11 @@ export function getDrawable(key: string, content: SurfaceContent, timeSec: numbe
         const exact = exactFrames.get(key);
         if (exact) return exact;
       }
-      if (e.type === 'CODEC') return videoCodecRegistry.get(e.codecId)?.surfaceFrame(e.path) ?? null;
-      return e.type === 'VIDEO' && e.el.readyState >= 2 ? e.el : null;
+      const d = e.type === 'CODEC' ? videoCodecRegistry.get(e.codecId)?.surfaceFrame(e.path) ?? null
+        : e.type === 'VIDEO' && e.el.readyState >= 2 ? e.el : null;
+      // The incoming film's first frame retires the outgoing one; until then the outgoing one is drawn.
+      if (d) { if (held.has(key)) dropHeld(key); return d; }
+      return heldDrawable(key);
     }
     case SourceType.IMAGE: {
       const e = media.get(key);
@@ -910,10 +953,15 @@ export function getDrawableGeneration(key: string, content: SurfaceContent): num
   }
   const e = media.get(key);
   if (!e) return undefined;
-  if (e.type === 'CODEC') return videoCodecRegistry.get(e.codecId)?.surfaceGeneration?.(e.path);
-  // A <video> element advances continuously; currentTime is its natural frame identity. Paused or
-  // stalled playback repeats the same value, which is exactly what we want to detect.
-  return e.type === 'VIDEO' && e.el.readyState >= 2 ? e.el.currentTime : undefined;
+  const gen = (x: Entry): number | undefined => x.type === 'CODEC' ? videoCodecRegistry.get(x.codecId)?.surfaceGeneration?.(x.path)
+    // A <video> element advances continuously; currentTime is its natural frame identity. Paused or
+    // stalled playback repeats the same value, which is exactly what we want to detect.
+    : x.type === 'VIDEO' && x.el.readyState >= 2 ? x.el.currentTime : undefined;
+  // While the outgoing film is HELD (see `held`) its frames are the ones drawn, so they are the ones
+  // numbered — NEGATED, so the incoming film's first frame can never repeat a held number and be skipped.
+  const h = held.get(key);
+  if (h && gen(e) === undefined) { const g = gen(h.entry); return g === undefined ? undefined : -1 - g; }
+  return gen(e);
 }
 
 // Natural aspect ratio (w/h) of `key`'s content once loaded, or null if unknown / not applicable.
