@@ -7142,7 +7142,12 @@ check(
   () => {
     const F = 'src/renderer/components/Simulator3D/surfaceTextureCache.ts';
     const s = stripComments(read(F));
-    if (!/\(w\s*!==\s*e\.w\s*\|\|\s*h\s*!==\s*e\.h\)\)\s*\{[\s\S]{0,400}drawImage\([\s\S]{0,60}e\.w,\s*e\.h\)/.test(s)) return F + ': a source at another size is no longer rescaled into the texture\'s born size';
+    if (!/\(w\s*===\s*e\.w\s*&&\s*h\s*===\s*e\.h\)\)\s*return d;[\s\S]{0,400}drawImage\([\s\S]{0,60}e\.w,\s*e\.h\)/.test(s)) return F + ': a source at another size is no longer rescaled into the texture\'s born size (atFirstSize)';
+    if (!/e\.tex\.image\s*=\s*atFirstSize\(e,\s*d\)/.test(s)) return F + ': the surface texture no longer goes through atFirstSize';
+    // 2026-12-21: a TIMELINE LAYER's texture too — an MP4 layer swaps between the engine's 1024 px film preview and
+    // its own decoder's frame, and on WebGPU (the Rendered look) the other size flashed a magnified corner.
+    const L = 'src/renderer/components/Simulator3D/useLayerTexture.ts';
+    if (!/t\.image\s*=\s*atFirstSize\(size\.current,\s*d\)/.test(stripComments(read(L)))) return L + ': a layer\'s texture takes a drawable of another size as is — a flash of its top-left corner on WebGPU';
     if (/e\.tex\s*=\s*newCanvasTexture\(\)[\s\S]{0,40}\}\s*\n?\s*e\.w\s*=/.test(s)) return F + ': a size change swaps the texture object again — that froze the screen on WebGPU';
     return null;
   },

@@ -3,6 +3,7 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { timeline as engine, PROGRAM_LAYER_ID } from '../../services/timeline';
 import { matchBitmapOrientation } from './bitmapFlip';
+import { atFirstSize, type FirstSize } from './surfaceTextureCache';
 
 // Keeps a THREE.Texture bound to a timeline layer's live frame — a streamed ImageBitmap in the Scene
 // window (decoded once in main), or a <video> on the legacy path. `layerId === PROGRAM_LAYER_ID`
@@ -17,6 +18,8 @@ export function useLayerTexture(
   const texRef = useRef<THREE.Texture | null>(null);
   const curVid = useRef<HTMLVideoElement | null>(null);
   const lastGen = useRef<number | undefined>(undefined);
+  // The texture's first size (surfaceTextureCache atFirstSize): reset with the texture.
+  const size = useRef<FirstSize>({ w: 0, h: 0 });
   const cbRef = useRef(onTexture);
   cbRef.current = onTexture;
   const uid = useId();
@@ -73,8 +76,13 @@ export function useLayerTexture(
         t.magFilter = THREE.LinearFilter;
         t.generateMipmaps = false;
         texRef.current = t;
+        size.current = { w: 0, h: 0 };
       }
-      t.image = d as unknown as HTMLImageElement;
+      // AT THE TEXTURE'S FIRST SIZE. An MP4 layer hands back the engine's film preview (1024 px) while its time is
+      // near the layer's, else a frame of its own decoder — another size. On WebGPU (the Rendered look) that frame
+      // landed in the 1024 px storage as its top-left corner: a one-frame flash of magnified sky every few seconds
+      // on the video screens (owner, 2026-12-21). Shaded (WebGL) re-specifies the texture and never showed it.
+      t.image = atFirstSize(size.current, d) as HTMLImageElement;
       matchBitmapOrientation(t); // a mirror window is fed ImageBitmaps, which ignore flipY
       t.needsUpdate = true;
       // Handed over ORIENTED — a projected material copies repeat/offset only when handed a texture (see

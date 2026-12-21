@@ -7,6 +7,8 @@
   keyer and its AI assist, shoot mode — see [Virtual production](docs/VIRTUAL-PRODUCTION.md).
 - **A virtual camera films a screen that plays a timeline track** (Full look). A screen marked *Virtual world (VP)*
   and showing a track was filmed black, and when it filled the frame it hid the HDRI backdrop as well.
+- **No more flashes on video screens in the 3D view's Rendered look.** Every few seconds a screen playing a timeline
+  film showed a magnified corner of its picture for one frame.
 - **A scene change no longer flashes black.** A surface whose film changes keeps showing the outgoing film until the
   new one has a picture (see *Scene changes keep the picture* below).
 - **Docking off: the 3D workbench fills the window** again, instead of sitting in the right half beside an empty one.
