@@ -191,7 +191,9 @@ export async function preview(file: string): Promise<Uint8Array | null> {
  *  fixed cut is a single upload. Made from the root down, the coarsest node first: a node is replaced by its children
  *  while they fit the budget, so the whole venue is always there and its detail is spread evenly (the biggest merged
  *  voxels refined first). A scan under the budget comes back as its leaves — the capture itself. */
-export async function editorCut(file: string, budget: number): Promise<SplatEditorCut | null> {
+// The cut's PLAN — which splats (ranges of the gpu section, and for a hosted cache which nodes) and their SH layout —
+// shared by editorCut (the bytes, through IPC) and editorPlan (the ranges, read by the editor's splat worker itself).
+async function planCut(file: string, budget: number) {
   // G9-1: or a hosted cache (a URL) — its nodes through the disk cache the engine shares (splatNet.ts).
   const url = net.isUrl(file);
   if (!url && (typeof file !== 'string' || !file.startsWith(dir()))) return null;   // only our own caches are read
@@ -239,6 +241,24 @@ export async function editorCut(file: string, budget: number): Promise<SplatEdit
   const shd = (Number(h.shDim) || 0) * 3;
   const ssec = h.sections?.sh;
   const withSh = deg > 0 && shd > 0 && Array.isArray(ssec) && ssec[1] >= (ranges.reduce((a, r) => Math.max(a, r[0] + r[1]), 0)) * shd;
+  return { h, nh, sec, ssec, ranges, chosen, nodes, n, deg, shd, withSh, B };
+}
+
+/** 2026-12-21: the editor's cut as a PLAN — the byte ranges of a LOCAL cache file (absolute offsets) for the editor's
+ *  splat worker to read itself through artlux-media (~100 MB at 1 M splats no longer crossing the page through IPC).
+ *  null for a hosted cache (editorCut serves those) or when there is nothing to cut. */
+export async function editorPlan(file: string, budget: number): Promise<{ file: string; gpuAt: number; shAt: number | null; shd: number; shDegree: number; ranges: Array<[number, number]>; n: number; albedoK: number } | null> {
+  if (net.isUrl(file)) return null;
+  const p = await planCut(file, budget);
+  if (!p || p.nh) return null;
+  const { h, sec, ssec, ranges, n, deg, shd, withSh } = p;
+  return { file, gpuAt: h.bodyAt + sec[0], shAt: withSh ? h.bodyAt + ssec[0] : null, shd: withSh ? shd : 0, shDegree: withSh ? deg : 0, ranges, n, albedoK: Number(h.albedoK) || 1 };
+}
+
+export async function editorCut(file: string, budget: number): Promise<SplatEditorCut | null> {
+  const p = await planCut(file, budget);
+  if (!p) return null;
+  const { h, nh, sec, ssec, ranges, chosen, nodes, n, deg, shd, withSh, B } = p;
   const result = (out: Buffer, sh: Buffer | null): SplatEditorCut => ({ gpu: new Uint8Array(out.buffer, out.byteOffset, out.byteLength), sh: sh ? new Uint8Array(sh.buffer, sh.byteOffset, sh.byteLength) : null, shDegree: sh ? deg : 0, shBytes: sh ? shd : 0, albedoK: Number(h.albedoK) || 1 });
   if (nh) {
     // A URL: node by node (the engine's own node files), six at a time.

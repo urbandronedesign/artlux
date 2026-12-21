@@ -45,6 +45,7 @@ pub mod labels;
 pub mod gizmo;
 pub mod grid;
 pub mod prof;
+pub mod coast;
 pub mod preroll;
 pub mod scenegpu;
 pub mod post;

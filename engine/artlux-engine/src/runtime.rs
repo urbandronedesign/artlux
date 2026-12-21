@@ -1271,6 +1271,10 @@ impl Runtime {
     }
 
     /// Within the launch window (`launch_at`): a film opened now is not waited for until its first frame is ready.
+    /// coast.rs: may the render thread draw ticks of its own while the app's pause? Not during a bake (it owns the clock),
+    /// not before a document.
+    pub fn can_coast(&self) -> bool { self.bake.is_none() && self.doc.is_some() }
+
     fn launching(&self) -> bool { self.launch_at.is_none_or(|t| t.elapsed() < LAUNCH) }
 
     /// E6j: the document's `preroll` list — a worker per film not open or pre-rolled yet; a pre-roll no longer listed is

@@ -240,6 +240,7 @@ const api: ArtluxApi = {
     prepareSplat: (path: string) => ipcRenderer.invoke(IPC.SPLAT_PREPARE, path),
     splatPreview: (cache: string) => ipcRenderer.invoke(IPC.SPLAT_PREVIEW, cache),
     splatEditorCut: (cache: string, budget: number) => ipcRenderer.invoke(IPC.SPLAT_EDITOR_CUT, cache, budget),
+    splatEditorPlan: (cache: string, budget: number) => ipcRenderer.invoke(IPC.SPLAT_EDITOR_PLAN, cache, budget),
     saveSplatForStreaming: (path: string, name: string) => ipcRenderer.invoke(IPC.SPLAT_SAVE_STREAM, path, name),
     onSplatReady: (cb: (path: string) => void) => {
         const listener = (_e: unknown, path: string) => cb(path);

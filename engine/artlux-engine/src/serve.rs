@@ -161,7 +161,26 @@ pub fn run(policy: AdapterPolicy) -> ExitCode {
             // `sent` as a running total: main turns it into a rate, so a wire running below the host's frame
             // rate says whether the engine was too slow (drops) or was simply not asked (no drops).
             let mut dropped: u64 = 0;
-            while let Ok(first) = rx.recv() {
+            // coast.rs: the last two REAL ticks (when they came), the app's tick interval measured from them, and the
+            // current coasting episode (since the last real tick: frames drawn on the engine's own).
+            let mut real: Option<(std::time::Instant, serde_json::Value)> = None;
+            let mut real_prev: Option<(std::time::Instant, serde_json::Value)> = None;
+            let mut real_dt = 1.0f64 / 60.0;
+            let mut coasting: u64 = 0;
+            loop {
+                // A message — or, once the app has gone quiet for two of its intervals (then one between ticks of our
+                // own), None: draw a tick ourselves (coast.rs). Never past COAST_MAX, never in a bake.
+                let first: Option<serde_json::Value> = match &real {
+                    Some((at, _)) if rt.can_coast() && at.elapsed() < crate::coast::COAST_MAX => {
+                        let wait = if coasting > 0 { std::time::Duration::from_secs_f64(real_dt.clamp(0.004, 0.05)) } else { crate::coast::wait_for(real_dt) };
+                        match rx.recv_timeout(wait) {
+                            Ok(m) => Some(m),
+                            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => None,
+                            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
+                        }
+                    }
+                    _ => match rx.recv() { Ok(m) => Some(m), Err(_) => break },
+                };
                 let mut tick: Option<serde_json::Value> = None;
                 let handle = |rt: &mut crate::runtime::Runtime, mut m: serde_json::Value, tick: &mut Option<serde_json::Value>, dropped: &mut u64| match m["type"].as_str() {
                     Some("tick") => { if tick.is_some() { *dropped += 1; crate::prof::add("tick.coalesced", Duration::ZERO); } *tick = Some(m) }
@@ -206,8 +225,30 @@ pub fn run(policy: AdapterPolicy) -> ExitCode {
                     }
                     _ => {}
                 };
-                handle(&mut rt, first, &mut tick, &mut dropped);
-                while let Ok(m) = rx.try_recv() { handle(&mut rt, m, &mut tick, &mut dropped); }
+                let coast_tick = first.is_none();
+                if let Some(first) = first {
+                    handle(&mut rt, first, &mut tick, &mut dropped);
+                    while let Ok(m) = rx.try_recv() { handle(&mut rt, m, &mut tick, &mut dropped); }
+                } else if let Some((at, last)) = &real {
+                    tick = Some(crate::coast::tick(real_prev.as_ref().map(|(a, v)| (*a, v)), (*at, last), std::time::Instant::now()));
+                    coasting += 1;
+                    crate::prof::add("tick.coast", Duration::ZERO);
+                }
+                // A REAL tick: remembered for coasting, its interval measured; an episode of coasting ends, said once.
+                if !coast_tick {
+                    if let Some(t) = &tick {
+                        let now = std::time::Instant::now();
+                        if let Some((at, _)) = &real {
+                            let gap = now.duration_since(*at).as_secs_f64();
+                            if coasting > 0 {
+                                eprintln!("artlux-engine: the app's ticks paused {:.0} ms — {coasting} frame(s) drawn on the engine's own clock meanwhile", gap * 1e3);
+                                coasting = 0;
+                            } else if gap < 0.2 { real_dt = real_dt * 0.9 + gap * 0.1; }
+                        }
+                        real_prev = real.take();
+                        real = Some((now, t.clone()));
+                    }
+                }
                 // Item 2d step 5: a twin camera was resolved by picture during the last tick — answer the SAME
                 // document again (main takes a later answer for the current revision), as if it had just come.
                 if rt.redo {

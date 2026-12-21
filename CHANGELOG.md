@@ -46,6 +46,12 @@
 - **The Output Preview card shows a Virtual camera's picture** (and a Key's, and a camera feed's) instead of a black
   card. These are drawn only by the engine; the card now shows the engine's picture.
 - **The 3D view comes back after the editor loses its GPU device** instead of staying white.
+- **The LEDs and projectors keep running while the editor is busy** (engine on). The engine used to draw only when the
+  editor sent it a frame, so anything that paused the editor — the first visit to a 3D view with a large scan, a shader
+  compile — paused the show too. It now keeps drawing on its own clock through such pauses (films, timeline, lanes and
+  lights move on; live values hold). Measured on a 1 M-splat scan: a 385 ms editor pause covered by 18 frames.
+- **Opening a 3D view with a large scan is smoother.** The scan's preview and its splats are prepared in the background
+  instead of on the editor's own thread (~250 ms less frozen on the first 3D visit with a 1 M-splat scan).
 - **No output hitch when a Virtual cam is added or a film first plays** (engine on). Building a Virtual cam's
   renderer (~80 ms) and opening a film (~60 ms) ran on the engine's render thread, so every LED and projector missed
   about five frames; both now happen in the background and the surface appears when ready. A scene's pre-rolled film

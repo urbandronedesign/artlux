@@ -147,6 +147,7 @@ export const IPC = {
   /** G1-2: a cache's point preview (x y z f32 + RGBA8 each) for the editor's 3D view. */
   SPLAT_PREVIEW: 'splat:preview',
   SPLAT_EDITOR_CUT: 'splat:editor-cut',
+  SPLAT_EDITOR_PLAN: 'splat:editor-plan',
   SPLAT_SAVE_STREAM: 'splat:save-stream',
   SPLAT_READY: 'splat:ready',
   /** Renderer → main (invoke): export a native .blend to .glb with Blender (main/blendImport.ts). */
@@ -2474,6 +2475,8 @@ export interface ArtluxApi {
   splatPreview?(cache: string): Promise<Uint8Array | null>;
   /** G7: the editor's splats — a fixed cut of at most `budget` splats, in the engine's 48-byte GPU form, with their SH. */
   splatEditorCut?(cache: string, budget: number): Promise<SplatEditorCut | null>;
+  /** 2026-12-21: the same cut as byte RANGES of a local cache file — read by the editor's splat worker itself (null: use splatEditorCut). */
+  splatEditorPlan?(cache: string, budget: number): Promise<{ file: string; gpuAt: number; shAt: number | null; shd: number; shDegree: number; ranges: Array<[number, number]>; n: number; albedoK: number } | null>;
   /** G9-1: the scan's prepared cache saved where the operator chooses (to host for streaming) — the path, or null. */
   saveSplatForStreaming?(path: string, name: string): Promise<string | null>;
   /** G9-2: a scan's better cache is ready (a hosted Streamed SOG's finest level, after its coarse first look) — prepare it again. */

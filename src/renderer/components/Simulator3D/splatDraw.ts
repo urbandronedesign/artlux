@@ -25,7 +25,7 @@
 // solids stay in the group, hidden, and answer the ray (the three-click floor and the align tools were tuned on them).
 import * as THREE from 'three';
 import type { nodes } from './renderer3d';
-import type { SplatEditorCut } from '../../../../shared/protocol';
+import type { SplatArrays } from './splatPrep';
 
 type Mods = NonNullable<ReturnType<typeof nodes>>;
 type Crop = { on?: boolean; min: number[]; max: number[] } | null | undefined;
@@ -44,7 +44,6 @@ export interface SplatDraw {
 }
 
 /** The engine's GPU form (splat.rs `pack`): centre f32×3, opacity f32, covariance f32×6, RGBA8 (sRGB), a normal. */
-const BYTES = 48;
 
 // THE SORT, IN A WORKER (a Blob URL: one file, no bundler worker plumbing, the same in dev and packaged). It keeps the
 // centres; each request carries the model-view matrix's depth row and gets the order back (transferred, no copy).
@@ -78,33 +77,11 @@ onmessage = (e) => {
   postMessage({ order, id: d.id }, [order.buffer]);
 };`;
 
-export function makeSplatDraw(mods: Mods, cut: SplatEditorCut): SplatDraw {
-  const gpu = cut.gpu;
-  const n = Math.floor(gpu.byteLength / BYTES);
-  const dv = new DataView(gpu.buffer, gpu.byteOffset, gpu.byteLength);
-  const data = new Float32Array(Math.max(1, n) * 16);
-  const centres = new Float32Array(Math.max(1, n) * 3);
-  for (let i = 0; i < n; i++) {
-    const o = i * BYTES, d = i * 16;
-    for (let k = 0; k < 10; k++) data[d + k] = dv.getFloat32(o + k * 4, true);   // centre, opacity, covariance
-    // The colour as stored — DISPLAY values: the SH is added to it there (as the engine and the trainer do), then made linear.
-    data[d + 12] = gpu[o + 40] / 255; data[d + 13] = gpu[o + 41] / 255; data[d + 14] = gpu[o + 42] / 255;
-    // G7-2b: its NORMAL (the cache's octahedral word — splat.rs oct_normal), for the Relit look: C.z, C.w, D.w.
-    const w = dv.getUint32(o + 44, true);
-    const ex = (w & 0xffff) / 65535 * 2 - 1, ey = (w >>> 16) / 65535 * 2 - 1;
-    let nx = ex, ny = ey; const nz = 1 - Math.abs(ex) - Math.abs(ey);
-    if (nz < 0) { const t = -nz; nx += nx >= 0 ? -t : t; ny += ny >= 0 ? -t : t; }
-    const nl = Math.hypot(nx, ny, nz) || 1;
-    data[d + 10] = nx / nl; data[d + 11] = ny / nl; data[d + 15] = nz / nl;
-    centres[i * 3] = data[d]; centres[i * 3 + 1] = data[d + 1]; centres[i * 3 + 2] = data[d + 2];
-  }
+/** The splats drawn from arrays splatWorker.ts prepared (splatPrep.ts splatArrays) — the page only wraps them. */
+export function makeSplatDraw(mods: Mods, a: SplatArrays): SplatDraw {
+  const { n, data, centres, shWords, words, deg } = a;
   const order = new Uint32Array(Math.max(1, n));
   for (let i = 0; i < n; i++) order[i] = i;
-  // G7-2: the SH, a splat's bytes padded to whole words (the engine's layout: u8 (x · 128) + 128, [coefficient][rgb]).
-  const deg = cut.sh && cut.shBytes ? cut.shDegree : 0;
-  const words = deg ? Math.ceil(cut.shBytes / 4) : 1;
-  const shWords = new Uint32Array(Math.max(1, n) * words);
-  if (deg && cut.sh) { const b = new Uint8Array(shWords.buffer); for (let i = 0; i < n; i++) b.set(cut.sh.subarray(i * cut.shBytes, (i + 1) * cut.shBytes), i * words * 4); }
 
   const W = mods.webgpu as any;
   const T = mods.tsl as any;

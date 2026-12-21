@@ -206,6 +206,7 @@ export function registerIpc(getWindow: () => BrowserWindow | null): void {
     ipcMain.handle(IPC.SPLAT_PREPARE, (_e, path: string) => splatCache.prepare(path));
     ipcMain.handle(IPC.SPLAT_PREVIEW, (_e, cache: string) => splatCache.preview(cache));
     ipcMain.handle(IPC.SPLAT_EDITOR_CUT, (_e, cache: string, budget: number) => splatCache.editorCut(cache, budget));
+    ipcMain.handle(IPC.SPLAT_EDITOR_PLAN, (_e, cache: string, budget: number) => splatCache.editorPlan(cache, budget));
     // G9-2: a scan's better cache (a hosted Streamed SOG's finest level) is ready — every window prepares it again.
     splatCache.setSplatReady((path) => { for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send(IPC.SPLAT_READY, path); });
     // G9-1: "Save for streaming" — the scan's prepared cache (made on this machine) copied where the operator chooses, to

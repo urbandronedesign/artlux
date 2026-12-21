@@ -9099,6 +9099,30 @@ check(
 );
 
 check(
+  'the engine keeps drawing while the editor pauses (coasting), and a scan is prepared off the editor\'s page',
+  'Owner 2026-12-21 ("do 3 and 1"). The engine is ticked by the editor\'s frame loop, so every editor pause stalled the ' +
+  'LEDs and projectors with it — measured: the first visit to a 3D view with a 1 M-splat scan held the editor ~0.6 s ' +
+  '(three\'s materials, the scan\'s arrays and its ~100 MB through IPC, Chromium compiling shaders and uploading ' +
+  'buffers). coast.rs: with no tick for two intervals the render thread draws the last real tick with its times ' +
+  'advanced at their own rates (never in a bake, never past COAST_MAX). And the scan\'s arrays are built by ' +
+  'splatWorker.ts, which reads a local cache\'s cut itself (splatEditorPlan + artlux-media), so the page only wraps them.',
+  () => {
+    const problems = [];
+    const sv = read('engine/artlux-engine/src/serve.rs'), co = read('engine/artlux-engine/src/coast.rs'), rt = read('engine/artlux-engine/src/runtime.rs');
+    if (!/Some\(\(at, _\)\) if rt\.can_coast\(\) && at\.elapsed\(\) < crate::coast::COAST_MAX => \{/.test(sv) || !/rx\.recv_timeout\(wait\)/.test(sv)) problems.push('serve.rs no longer coasts when the app\'s ticks pause');
+    if (!/crate::coast::tick\(real_prev\.as_ref\(\)/.test(sv)) problems.push('a coasting tick is no longer made from the last real ticks (coast::tick)');
+    if (!/pub fn can_coast\(&self\) -> bool \{ self\.bake\.is_none\(\) && self\.doc\.is_some\(\) \}/.test(rt)) problems.push('coasting is allowed during a bake (the bake owns the clock)');
+    if (!/o\.remove\("tp"\);/.test(co)) problems.push('a coasting tick re-anchors the transport (tp is the real ticks\' alone)');
+    if (!/if r\.abs\(\) > 4\.0 \* unit \{ 0\.0 \}/.test(co)) problems.push('a jump between two ticks (a seek) is extrapolated as a rate');
+    const so = read('src/renderer/components/Simulator3D/SplatObject.tsx');
+    if (/makeSplatDraw\(mods, g\)/.test(so) || !/runSplat\(\{ kind: 'cut', plan:/.test(so)) problems.push('SplatObject prepares the scan on the page again (it must be splatWorker.ts\'s)');
+    if (/function previewMesh\(/.test(so)) problems.push('the picking preview is built on the page again');
+    if (!/const r = await fetch\(plan\.url, \{ headers: \{ Range:/.test(read('src/renderer/components/Simulator3D/splatWorker.ts'))) problems.push('the splat worker no longer reads the cut itself');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
   'the render thread never opens a film or builds a Virtual camera\'s renderer',
   'Measured 2026-12-21 (ARTLUX_ENGINE_STATS "long tick" lines, the vp-truck replay): adding a Virtual cam built its ' +
   'Simple-look renderer on the render thread (vpworld.new 79-83 ms) and a film\'s first use opened Media Foundation ' +
@@ -11065,7 +11089,8 @@ check(
     // G7-2: the view-dependent colour — the SH toward the eye in the scan's OWN coordinates, updated every frame (not only
     // when a sort is asked: the worker is busy most frames of an orbit), added in DISPLAY space before the linear step.
     if (!/const dd = normalize\(centre\.sub\(uEye\)\)/.test(D) || !/uEye\.value\.setFromMatrixPosition\(camera\.matrixWorld\)\.applyMatrix4\(inv\.copy\(mesh\.matrixWorld\)\.invert\(\)\);\s*if \(busy \|\| n < 2\) return;/.test(D)) problems.push('the editor’s SH is not evaluated toward the eye in the scan’s own coordinates every frame');
-    if (!/data\[d \+ 12\] = gpu\[o \+ 40\] \/ 255;/.test(D) || !/const cd = clamp\(col, vec3\(0\), vec3\(1\)\);/.test(D)) problems.push('the SH is no longer added to the DISPLAY colour, clamped, before the linear step (the engine’s order)');
+    if (!/data\[d \+ 12\] = gpu\[o \+ 40\] \/ 255;/.test(read('src/renderer/components/Simulator3D/splatPrep.ts')) ||   // the arrays are splatWorker's (2026-12-21)
+        !/const cd = clamp\(col, vec3\(0\), vec3\(1\)\);/.test(D)) problems.push('the SH is no longer added to the DISPLAY colour, clamped, before the linear step (the engine’s order)');
     // G7-2b: Relit in the editor's Rendered look — the corners back in the scan's own coordinates (positionNode) so three's
     // lit material lights each pixel where it lies; the engine's terms: albedo = lin(base) × exposure ÷ albedo_k (≤ 1), the
     // capture × house as emission, the fill through AO at (1 − house) × the project's Room fill.
