@@ -9,6 +9,8 @@
   and showing a track was filmed black, and when it filled the frame it hid the HDRI backdrop as well.
 - **No more flashes on video screens in the 3D view's Rendered look.** Every few seconds a screen playing a timeline
   film showed a magnified corner of its picture for one frame.
+- **No stutter on a playing film when the editor pauses** (engine on). While the editor paused (switching the 3D view to
+  Rendered, for one), the engine could run a film up to twice too fast, then step it back and hold it for a moment.
 - **A scene change no longer flashes black.** A surface whose film changes keeps showing the outgoing film until the
   new one has a picture (see *Scene changes keep the picture* below).
 - **Docking off: the 3D workbench fills the window** again, instead of sitting in the right half beside an empty one.

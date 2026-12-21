@@ -9119,6 +9119,9 @@ check(
     if (!/pub fn can_coast\(&self\) -> bool \{ self\.bake\.is_none\(\) && self\.doc\.is_some\(\) \}/.test(rt)) problems.push('coasting is allowed during a bake (the bake owns the clock)');
     if (!/o\.remove\("tp"\);/.test(co)) problems.push('a coasting tick re-anchors the transport (tp is the real ticks\' alone)');
     if (!/if r\.abs\(\) > 4\.0 \* unit \{ 0\.0 \}/.test(co)) problems.push('a jump between two ticks (a seek) is extrapolated as a rate');
+    // 2026-12-21: the rate over ARRIVAL times read bunched ticks as 2x — a film coasted ahead, then stepped back through
+    // a decoder seek (a 100 ms freeze switching on the Rendered look). It is measured over the app's frame clock, fm.
+    if (!/let dt = match \(pv\.and_then\(\|p\| p\["fm"\]\.as_f64\(\)\), lv\["fm"\]\.as_f64\(\)\)/.test(co)) problems.push('coast.rs measures a time\'s rate over the ticks\' arrival again, not the app\'s frame clock (fm) — bunched ticks coast at 2x');
     const so = read('src/renderer/components/Simulator3D/SplatObject.tsx');
     if (/makeSplatDraw\(mods, g\)/.test(so) || !/runSplat\(\{ kind: 'cut', plan:/.test(so)) problems.push('SplatObject prepares the scan on the page again (it must be splatWorker.ts\'s)');
     if (/function previewMesh\(/.test(so)) problems.push('the picking preview is built on the page again');

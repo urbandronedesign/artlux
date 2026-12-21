@@ -241,7 +241,11 @@ pub fn run(policy: AdapterPolicy) -> ExitCode {
                         if let Some((at, _)) = &real {
                             let gap = now.duration_since(*at).as_secs_f64();
                             if coasting > 0 {
-                                eprintln!("artlux-engine: the app's ticks paused {:.0} ms — {coasting} frame(s) drawn on the engine's own clock meanwhile", gap * 1e3);
+                                // How right the coasting was: its playhead for NOW against the app's (+ = coasted ahead,
+                                // which the app's tick then steps back). Within a frame or so is right (coast.rs rate).
+                                let pred = crate::coast::tick(real_prev.as_ref().map(|(a, v)| (*a, v)), (*at, &real.as_ref().unwrap().1), now);
+                                let off = match (pred["ph"].as_f64(), t["ph"].as_f64()) { (Some(c), Some(a)) => format!(", the coasted playhead {:+.0} ms from the app's", (c - a) * 1e3), _ => String::new() };
+                                eprintln!("artlux-engine: the app's ticks paused {:.0} ms — {coasting} frame(s) drawn on the engine's own clock meanwhile{off}", gap * 1e3);
                                 coasting = 0;
                             } else if gap < 0.2 { real_dt = real_dt * 0.9 + gap * 0.1; }
                         }

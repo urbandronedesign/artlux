@@ -46,8 +46,16 @@ fn advanced(last: &Value, prev: Option<&Value>, dt: f64, el: f64, unit: f64) -> 
 pub fn tick(prev: Option<(Instant, &Value)>, last: (Instant, &Value), now: Instant) -> Value {
     let (last_at, lv) = last;
     let el = now.saturating_duration_since(last_at).as_secs_f64();
-    let dt = prev.map_or(0.0, |(at, _)| last_at.saturating_duration_since(at).as_secs_f64());
     let pv = prev.map(|(_, v)| v);
+    // THE RATE'S TIME BASE: the app's OWN frame clock (`fm`, the time it drew each frame), not when the ticks ARRIVED.
+    // Ticks cross main and stdin and arrive bunched — two frames 16 ms apart landed 8 ms apart — so a value's move
+    // over the arrival gap read as twice its speed: a 200 ms pause coasted a film 400 ms ahead, and the app's next tick
+    // stepped it back ~10 frames through a decoder seek (a 100 ms freeze; owner, switching on the Rendered look,
+    // 2026-12-21). Over `fm` a playing film is exactly 1x, however the ticks travelled. Arrival only when a tick has none.
+    let dt = match (pv.and_then(|p| p["fm"].as_f64()), lv["fm"].as_f64()) {
+        (Some(a), Some(b)) if b - a > 0.1 => (b - a) / 1000.0,
+        _ => prev.map_or(0.0, |(at, _)| last_at.saturating_duration_since(at).as_secs_f64()),
+    };
     let mut out = lv.clone();
     let Some(o) = out.as_object_mut() else { return out };
     for (k, unit) in TOP {
@@ -87,6 +95,19 @@ mod tests {
         assert!(v.get("tp").is_none());
         assert_eq!(v["lights"], last["lights"], "what cannot be predicted holds");
         assert_eq!(v["coast"], json!(true));
+    }
+
+    #[test]
+    fn the_rate_is_over_the_apps_frame_clock_not_the_arrival() {
+        // Two frames drawn 16.7 ms apart (fm) that ARRIVED 8 ms apart: the playhead moved 16.7 ms — 1x, not 2x.
+        let t0 = Instant::now();
+        let prev = json!({"fm": 1000.0, "ph": 5.0, "times": {"c": 2.0}});
+        let last = json!({"fm": 1016.7, "ph": 5.0167, "times": {"c": 2.0167}});
+        let at1 = t0 + Duration::from_millis(8);
+        let v = tick(Some((t0, &prev)), (at1, &last), at1 + Duration::from_millis(200));
+        assert!((v["ph"].as_f64().unwrap() - 5.2167).abs() < 1e-3, "ph {}", v["ph"]);
+        assert!((v["times"]["c"].as_f64().unwrap() - 2.2167).abs() < 1e-3);
+        assert!((v["fm"].as_f64().unwrap() - 1216.7).abs() < 1e-3);
     }
 
     #[test]
