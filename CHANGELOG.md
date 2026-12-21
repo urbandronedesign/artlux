@@ -1,10 +1,8 @@
 # Changelog
 
-## v0.39.0-rc.5 — pre-release, for testing
+## v0.39.0-rc.6 — pre-release, for testing
 
-*rc.5 over rc.4* (from testing rc.4 on an RTX machine and a 5.7K-film show — test rc.5, not rc.4):
-- **Virtual production arrives on this line:** tracked cinema cameras (VIVE Mars / FreeD), the inner frustum, the
-  keyer and its AI assist, shoot mode — see [Virtual production](docs/VIRTUAL-PRODUCTION.md).
+*rc.6 over rc.5* (from testing rc.5 — test rc.6, not rc.5):
 - **A virtual camera films a screen that plays a timeline track** (Full look). A screen marked *Virtual world (VP)*
   and showing a track was filmed black, and when it filled the frame it hid the HDRI backdrop as well.
 - **No more flashes on video screens in the 3D view's Rendered look.** Every few seconds a screen playing a timeline
@@ -17,23 +15,6 @@
 - **A GPU fault now names itself in the machine log** (engine on). A rare fault froze the whole screen for ~10 s while
   switching the 3D view to VP; nothing recorded what had faulted. The engine now writes one `GPU LOST:` line with the
   reason and the GPU work in flight — see [Logging](docs/LOGGING.md#a-frozen-screen-gpu-lost).
-- **A scene change no longer flashes black.** A surface whose film changes keeps showing the outgoing film until the
-  new one has a picture (see *Scene changes keep the picture* below).
-- **Docking off: the 3D workbench fills the window** again, instead of sitting in the right half beside an empty one.
-- **Large films no longer freeze on a jump** (engine on). Opening a project mid-film, a seek, a cut into a clip that
-  starts late in its file or entering a scene made the engine decode the film from its first frame up to the time
-  wanted: with a 5.7K film, up to 8 seconds of a frozen picture. It now starts from the nearest key frame (under a
-  second).
-- **A loop region plays through its wrap without a dropped frame** (engine on): the region's first frame is ready
-  before the playhead gets there, as a film's own start already was.
-- **Films play at their own rate with the native engine.** *Preferences ▸ Engine ▸ Engine rate* now defaults to
-  **60** when the native engine runs (30 without it, as before). At 30, 24 and 25 fps films juddered, a 29.97 fps one
-  repeated a frame every half minute and 60 fps films lost every other frame. A rate you set yourself is kept.
-- **Heavy HAP films play smoothly with the engine.** With a 5.7K HAP Q film the editor no longer decodes the film a
-  second time beside the engine (it shows the engine's preview, as it does for MP4), a headless show machine no longer
-  either, and the engine keeps three frames ready instead of one, through a loop region's wrap. Measured on a
-  5760x2880 HAP Q show: the editor from 43 to 60 fps, its CPU from ~2.5 cores to a fifth of one, the wire at the film's
-  full rate with no hitch.
 - **Looping films are seamless,** checked frame by frame (each test film carries its frame number, read back off the
   wire): the last frame is followed by the first with nothing skipped, repeated or held — on the timeline, a loop
   region and a film looping on a surface; H.264 at 24, 25, 29.97 and 30 fps, HAP Q, and a 5.7K HEVC and HAP Q show.
@@ -75,6 +56,27 @@
 - **An MP4 no longer freezes after a jump that lands exactly on a key frame** (engine on). Windows' decoder can
   mislabel the first frame after a seek; the engine now tells each frame by what it fed the decoder. Seen on a
   5360x1080 film entering a scene: frozen for the whole scene.
+
+*rc.5 over rc.4* (from testing rc.4 on an RTX machine and a 5.7K-film show — test rc.5, not rc.4):
+- **Virtual production arrives on this line:** tracked cinema cameras (VIVE Mars / FreeD), the inner frustum, the
+  keyer and its AI assist, shoot mode — see [Virtual production](docs/VIRTUAL-PRODUCTION.md).
+- **A scene change no longer flashes black.** A surface whose film changes keeps showing the outgoing film until the
+  new one has a picture (see *Scene changes keep the picture* below).
+- **Docking off: the 3D workbench fills the window** again, instead of sitting in the right half beside an empty one.
+- **Large films no longer freeze on a jump** (engine on). Opening a project mid-film, a seek, a cut into a clip that
+  starts late in its file or entering a scene made the engine decode the film from its first frame up to the time
+  wanted: with a 5.7K film, up to 8 seconds of a frozen picture. It now starts from the nearest key frame (under a
+  second).
+- **A loop region plays through its wrap without a dropped frame** (engine on): the region's first frame is ready
+  before the playhead gets there, as a film's own start already was.
+- **Films play at their own rate with the native engine.** *Preferences ▸ Engine ▸ Engine rate* now defaults to
+  **60** when the native engine runs (30 without it, as before). At 30, 24 and 25 fps films juddered, a 29.97 fps one
+  repeated a frame every half minute and 60 fps films lost every other frame. A rate you set yourself is kept.
+- **Heavy HAP films play smoothly with the engine.** With a 5.7K HAP Q film the editor no longer decodes the film a
+  second time beside the engine (it shows the engine's preview, as it does for MP4), a headless show machine no longer
+  either, and the engine keeps three frames ready instead of one, through a loop region's wrap. Measured on a
+  5760x2880 HAP Q show: the editor from 43 to 60 fps, its CPU from ~2.5 cores to a fifth of one, the wire at the film's
+  full rate with no hitch.
 - **One film that cannot be decoded no longer stops every output.** Before, the engine stopped drawing anything and was
   restarted 3 s later; now that one surface keeps its last picture and the film is reopened.
 
