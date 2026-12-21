@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import type { AppInfo, BootReport } from '../../../../shared/protocol';
 import {
-  APP_TAGLINE, APP_EXPLAINER, AUTHORS_LINE, CREDIT_LABEL, LICENSE_HEADLINE, LICENSE_DEPS,
+  APP_TAGLINE, APP_EXPLAINER, AUTHORS_LINE, CREDIT_LABEL, LICENSE_HEADLINE, LICENSE_DEPS, LICENSE_DLSS,
 } from '../../../../shared/credits';
 import { AppWordmark } from '../brand/AppMark';
 import { BootConsole } from './BootConsole';
@@ -86,6 +86,7 @@ export const SplashScreen: React.FC = () => {
         <div className="text-right text-xs text-fg-2 leading-relaxed max-w-[54ch]">
           <div>{LICENSE_HEADLINE}</div>
           <div className="mt-0.5">{LICENSE_DEPS}</div>
+          {LICENSE_DLSS && <div className="mt-0.5">{LICENSE_DLSS}</div>}
         </div>
       </div>
 

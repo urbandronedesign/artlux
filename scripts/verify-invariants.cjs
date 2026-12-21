@@ -12807,11 +12807,14 @@ check(
   'be distributed publicly until NVIDIA agrees — so the dev line has no feed, CI uploads and publishes ' +
   'nothing from it. Since 2026-12-04 (owner) the STABLE products carry NO DLSS at all: their config names no nvngx DLL, ' +
   'their engine is built without the dlss feature (CI and package-app), and package-app refuses a stable package that ' +
-  'has either — only a local ArtLux Dev adds the runtime (the dev check in CI leaves it out: ARTLUX_NO_DLSS).',
+  'has either — only a local ArtLux Dev adds the runtime. Since 2026-12-21 (owner) an RC build carries it too: ' +
+  'ARTLUX_RELEASE_DLSS, set by CI on a v*-rc.N tag (Windows), refused by package-app for any non-rc version; ' +
+  'NVIDIA\'s public DLSS SDK pinned by SHA-256 (fetch-dlss.cjs), its licence beside the DLLs, the splash + About ' +
+  'credit (shared/credits.ts LICENSE_DLSS) exactly when a package carries it. A FINAL release still has none.',
   () => {
     const { execFileSync } = require('node:child_process');
     const pkg = JSON.parse(raw('package.json')).build;
-    const env = { ...process.env }; delete env.ARTLUX_NO_DLSS;
+    const env = { ...process.env }; delete env.ARTLUX_NO_DLSS; delete env.ARTLUX_RELEASE_DLSS;
     const cfg = (...a) => JSON.parse(execFileSync(process.execPath, ['scripts/package-app.cjs', ...a, '--config-only', '--stdout'], { cwd: ROOT, encoding: 'utf8', env }));
     const bad = [];
     const show = cfg('show'), cal = cfg('calibrator'), dev = cfg('show', '--channel=dev');
@@ -12833,13 +12836,25 @@ check(
     if (!/- name: Upload artifacts\n\s+if: github\.ref != 'refs\/heads\/feat\/e0-engine' && !inputs\.rehearse_stable\n/.test(ci)) bad.push('build.yml: a dev-line run (and the stable rehearsal) must not upload its installers as artifacts');
     // The stable rehearsal (owner 2026-12-04): a manual run packages Show + Calibrator from the dev tree, never the dev app.
     if (!/- name: Package ArtLux Show\n\s+if: github\.ref != 'refs\/heads\/feat\/e0-engine' \|\| inputs\.rehearse_stable\n/.test(ci) || !/- name: Package ArtLux Dev \(build check\)\n\s+if: github\.ref == 'refs\/heads\/feat\/e0-engine' && !inputs\.rehearse_stable\n/.test(ci)) bad.push('build.yml: the stable rehearsal no longer packages the stable products (and only them)');
-    if (!/ARTLUX_NO_DLSS: \$\{\{ github\.ref == 'refs\/heads\/feat\/e0-engine' && !inputs\.rehearse_stable && '1' \|\| '' \}\}/.test(ci)) bad.push('build.yml: ARTLUX_NO_DLSS must be set for the dev line only');
+    // DLSS in CI (owner 2026-12-21): an rc tag's Windows Show only (ARTLUX_RELEASE_DLSS), plus the dev line's check.
+    if (!/ARTLUX_RELEASE_DLSS: \$\{\{ matrix\.os == 'windows-latest' && startsWith\(github\.ref, 'refs\/tags\/v'\) && contains\(github\.ref, '-rc\.'\) && '1' \|\| '' \}\}/.test(ci)) bad.push('build.yml: ARTLUX_RELEASE_DLSS must be set for a Windows rc tag only');
+    if (!/- name: Package ArtLux Calibrator\n[\s\S]*?ARTLUX_RELEASE_DLSS: ''/.test(ci)) bad.push('build.yml: the Calibrator must be packaged with ARTLUX_RELEASE_DLSS unset (it carries no engine)');
+    { const pa0 = raw('scripts/package-app.cjs'); if (!pa0.includes("const RELEASE_DLSS = process.env.ARTLUX_RELEASE_DLSS === '1';") || !pa0.includes("if (RELEASE_DLSS && (CHANNEL !== 'stable' || app !== 'show' || !/-rc\\.\\d+$/.test(VERSION)))")) bad.push('package-app no longer refuses DLSS for a final (non-rc) version or the Calibrator'); }
+    {
+      const fdl = raw('scripts/fetch-dlss.cjs');
+      if ((fdl.match(/'[0-9a-f]{64}'/g) ?? []).length !== 4 || !/raw\.githubusercontent\.com\/NVIDIA\/DLSS\/\$\{VERSION\}/.test(fdl)) bad.push('fetch-dlss.cjs no longer pins NVIDIA\'s public DLSS SDK (4 SHA-256)');
+      const cr = raw('shared/credits.ts');
+      if (!/export const LICENSE_DLSS: string \| null = typeof __ARTLUX_DLSS__ !== 'undefined' && __ARTLUX_DLSS__/.test(cr)) bad.push('shared/credits.ts: the DLSS credit must follow the build (__ARTLUX_DLSS__)');
+      for (const f of ['src/renderer/components/About.tsx', 'src/renderer/components/splash/SplashScreen.tsx']) if (!/\{LICENSE_DLSS && <div[^>]*>\{LICENSE_DLSS\}<\/div>\}/.test(raw(f))) bad.push(`${f} no longer shows the DLSS credit (NVIDIA's licence asks for it on the splash and in the About box)`);
+      if (!/ARTLUX_DLSS: WITH_DLSS \? '1' : '0'/.test(raw('scripts/package-app.cjs'))) bad.push('package-app no longer tells the build whether the package carries DLSS (the credit)');
+      if (!/NVIDIA-DLSS-LICENSE\.txt/.test(raw('scripts/package-app.cjs'))) bad.push('package-app no longer ships NVIDIA\'s licence beside the DLSS DLLs');
+    }
     const hasDlss = (c) => (c.win?.extraResources ?? []).some((r) => /nvngx/i.test(typeof r === 'string' ? r : r.from));
     if (hasDlss(show) || hasDlss(cal)) bad.push('a STABLE product config names the NVIDIA DLSS runtime (owner 2026-12-04: no DLSS in a public release)');
     if (!hasDlss(dev)) bad.push('ArtLux Dev (local) no longer ships the DLSS runtime');
-    if (!/- name: Build the native render engine \(Windows\)\n\s+if: runner\.os == 'Windows'\n\s+run: npm run build:engine\n\s+env:\n\s+ARTLUX_ENGINE_DLSS: '0'\n/.test(ci)) bad.push('build.yml: CI must build the engine WITHOUT DLSS (ARTLUX_ENGINE_DLSS 0)');
+    if (!/- name: Build the native render engine \(Windows\)\n\s+if: runner\.os == 'Windows'\n\s+run: npm run build:engine\n\s+env:\n\s+ARTLUX_ENGINE_DLSS: \$\{\{ env\.ARTLUX_WITH_DLSS == '1' && '1' \|\| '0' \}\}\n/.test(ci)) bad.push('build.yml: CI must build the engine with DLSS only where ARTLUX_WITH_DLSS says (an rc tag, the dev line)');
     const pa = raw('scripts/package-app.cjs');
-    if (!/run\('node scripts\/build-engine\.cjs', CHANNEL === 'dev' \? \{\} : \{ ARTLUX_ENGINE_DLSS: '0' \}\)/.test(pa)) bad.push('package-app: a stable package must build its engine WITHOUT DLSS');
+    if (!/run\('node scripts\/build-engine\.cjs', WITH_DLSS \? \{\} : \{ ARTLUX_ENGINE_DLSS: '0' \}\)/.test(pa)) bad.push('package-app: a stable (non-rc) package must build its engine WITHOUT DLSS');
     if (!/includes\('NVSDK_NGX'\)/.test(pa) || !/\/\^nvngx\/i\.test\(f\)/.test(pa)) bad.push('package-app no longer checks the stable PACKAGE for DLSS (an nvngx DLL, an engine linking NGX)');
     // DXC from Microsoft's redistributable release (2026-12-04), never a build machine's SDK copy: fetched (pinned +
     // hashed) before CI builds the engine, before a local stable build, and the stable PACKAGE refused without it.

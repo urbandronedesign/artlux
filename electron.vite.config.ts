@@ -71,7 +71,10 @@ const ARTLUX_CHANNEL = process.env.ARTLUX_CHANNEL ?? 'stable';
 if (!['stable', 'dev'].includes(ARTLUX_CHANNEL)) {
   throw new Error(`ARTLUX_CHANNEL must be stable or dev — got "${ARTLUX_CHANNEL}"`);
 }
-const define = { __ARTLUX_APP__: JSON.stringify(ARTLUX_APP), __ARTLUX_CHANNEL__: JSON.stringify(ARTLUX_CHANNEL) };
+// DOES THIS PACKAGE CARRY NVIDIA DLSS (shared/credits.ts LICENSE_DLSS): `ARTLUX_DLSS=1` from package-app.cjs when it
+// adds the DLSS runtime (ArtLux Dev, an rc build) — the splash + About credit it exactly then, as its licence asks.
+const ARTLUX_DLSS = process.env.ARTLUX_DLSS === '1';
+const define = { __ARTLUX_APP__: JSON.stringify(ARTLUX_APP), __ARTLUX_CHANNEL__: JSON.stringify(ARTLUX_CHANNEL), __ARTLUX_DLSS__: JSON.stringify(ARTLUX_DLSS) };
 
 export default defineConfig({
   main: {

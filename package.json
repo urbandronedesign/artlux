@@ -30,6 +30,7 @@
     "fetch:redist": "node scripts/fetch-redist.cjs",
     "fetch:opencv": "node scripts/fetch-opencv-dll.cjs",
     "fetch:dxc": "node scripts/fetch-dxc.cjs",
+    "fetch:dlss": "node scripts/fetch-dlss.cjs",
     "fetch:onnxruntime": "node scripts/fetch-onnxruntime.cjs",
     "prepack:assets": "npm run fetch:redist && npm run fetch:opencv && npm run fetch:dxc && npm run fetch:onnxruntime && npm run assets:mediapipe",
     "build:engine": "node scripts/build-engine.cjs",

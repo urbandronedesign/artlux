@@ -11,6 +11,9 @@
   film showed a magnified corner of its picture for one frame.
 - **No stutter on a playing film when the editor pauses** (engine on). While the editor paused (switching the 3D view to
   Rendered, for one), the engine could run a film up to twice too fast, then step it back and hold it for a moment.
+- **The Windows rc builds now carry NVIDIA DLSS and NDI in the native engine.** DLSS upscaling and Ray
+  Reconstruction in the engine's 3D window, as ArtLux Dev has them, and NDI shows drawn by the engine instead of
+  being left to the app. DLSS is in rc builds only, credited on the splash and in About; a final release has none.
 - **A GPU fault now names itself in the machine log** (engine on). A rare fault froze the whole screen for ~10 s while
   switching the 3D view to VP; nothing recorded what had faulted. The engine now writes one `GPU LOST:` line with the
   reason and the GPU work in flight — see [Logging](docs/LOGGING.md#a-frozen-screen-gpu-lost).

@@ -124,11 +124,26 @@ if (CHANNEL === 'dev') {
 // into the exe is the SDK too), and a check after packaging proves both. Only ArtLux Dev adds the runtime, and CI's dev
 // build check leaves it out (ARTLUX_NO_DLSS=1: CI has no NGX SDK) — the same rule scripts/verify-package-resources.cjs
 // applies, so electron-builder never skips a missing glob silently.
+//
+// RC BUILDS CARRY IT TOO (owner 2026-12-21): `ARTLUX_RELEASE_DLSS=1` (CI sets it on a pre-release tag, vX.Y.Z-rc.N)
+// adds DLSS to the stable Show package — NVIDIA's public DLSS SDK, pinned (scripts/fetch-dlss.cjs), its licence text
+// beside the DLLs and the credit on the splash + About (shared/credits.ts LICENSE_DLSS). Refused for a version that is
+// not a pre-release: a FINAL release still ships without DLSS until the owner decides otherwise, and the Calibrator
+// carries no engine at all.
+const VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
+const RELEASE_DLSS = process.env.ARTLUX_RELEASE_DLSS === '1';
+if (RELEASE_DLSS && (CHANNEL !== 'stable' || app !== 'show' || !/-rc\.\d+$/.test(VERSION))) {
+  console.error(`[package] REFUSED — ARTLUX_RELEASE_DLSS is for a stable Show rc build only (this is ${app}, ${CHANNEL}, version ${VERSION}): a final release ships without DLSS`);
+  process.exit(2);
+}
+// Windows only: the engine (and so DLSS) ships nowhere else — a Mac or Linux package never credits it either.
+const WITH_DLSS = process.platform === 'win32' && ((CHANNEL === 'dev' && process.env.ARTLUX_NO_DLSS !== '1') || RELEASE_DLSS);
 const DLSS_RESOURCES = [
   { from: 'engine/target/release/nvngx_dlss.dll', to: 'engine/nvngx_dlss.dll' },
   { from: 'engine/target/release/nvngx_dlssd.dll', to: 'engine/nvngx_dlssd.dll' },
+  { from: 'engine/target/release/NVIDIA-DLSS-LICENSE.txt', to: 'engine/NVIDIA-DLSS-LICENSE.txt' },
 ];
-if (CHANNEL === 'dev' && process.env.ARTLUX_NO_DLSS !== '1') config.win = { ...config.win, extraResources: [...config.win.extraResources, ...DLSS_RESOURCES] };
+if (WITH_DLSS) config.win = { ...config.win, extraResources: [...config.win.extraResources, ...DLSS_RESOURCES] };
 
 const OUT = CHANNEL === 'dev' ? 'dev' : app;
 const cfgFile = path.join(ROOT, 'release', `builder-${OUT}.json`);
@@ -166,11 +181,13 @@ if (process.platform === 'win32' && !CI && !flags.includes('--no-engine') && app
   // engine WITHOUT NDI / DLSS — say so before it happens, not after a show is lit with SMAA.
   if (CHANNEL === 'dev' && !process.env.NGX_SDK_DIR) console.warn('[package] NGX_SDK_DIR is not set — the engine is rebuilt WITHOUT DLSS (set it, or --no-engine to keep the built one)');
   if (!process.env.NDI_SDK_DIR && process.env.ARTLUX_ENGINE_NDI !== '1') console.warn('[package] NDI_SDK_DIR is not set — the engine is rebuilt WITHOUT NDI');
+  if (RELEASE_DLSS) run('node scripts/fetch-dlss.cjs');   // the rc's DLSS from NVIDIA's public SDK (pinned)
   run('node scripts/fetch-dxc.cjs');   // the engine's DXC from Microsoft's redistributable release (pinned) — before the build copies it
-  run('node scripts/build-engine.cjs', CHANNEL === 'dev' ? {} : { ARTLUX_ENGINE_DLSS: '0' });
+  run('node scripts/build-engine.cjs', WITH_DLSS ? {} : { ARTLUX_ENGINE_DLSS: '0' });
 }
-run('npx electron-vite build', { ARTLUX_APP: app, ARTLUX_CHANNEL: CHANNEL });
-if (!DIR_ONLY) run('npm run verify:resources', { ARTLUX_CHANNEL: CHANNEL });
+// ARTLUX_DLSS: the splash + About credit NVIDIA DLSS exactly when this package carries it (shared/credits.ts).
+run('npx electron-vite build', { ARTLUX_APP: app, ARTLUX_CHANNEL: CHANNEL, ARTLUX_DLSS: WITH_DLSS ? '1' : '0' });
+if (!DIR_ONLY) run('npm run verify:resources', { ARTLUX_CHANNEL: CHANNEL, ARTLUX_WITH_DLSS: WITH_DLSS ? '1' : '0' });
 run('node scripts/verify-plugins.cjs', { ARTLUX_APP: app });
 
 // Through the CLI with a CONFIG FILE, not the programmatic API with an object: handed an object,
@@ -185,14 +202,28 @@ run(`npx electron-builder --config "${cfgFile}" ${DIR_ONLY ? '--dir' : ''} --pub
 // runner that somehow had the SDK, would ship whatever engine/target held). A stable product must carry no NVIDIA
 // DLSS: no nvngx DLL in its engine folder, and no NGX library linked into the engine exe (its NVSDK_NGX_* imports are
 // the marker — absent from an engine built without the `dlss` feature). The Calibrator carries no engine at all.
+// An rc package carrying DLSS (ARTLUX_RELEASE_DLSS) is checked the other way: NVIDIA's DLLs AS PINNED, their licence
+// beside them, an engine that links NGX — and the rest (DXC) as for any stable package.
 if (CHANNEL === 'stable') {
   const unpacked = fs.readdirSync(path.join(ROOT, 'release', OUT)).filter((d) => /-unpacked$/.test(d)).map((d) => path.join(ROOT, 'release', OUT, d, 'resources', 'engine'));
   const problems = [];
   for (const dir of unpacked.filter((d) => fs.existsSync(d))) {
     if (app === 'calibrator') { problems.push(`${path.relative(ROOT, dir)} exists — the Calibrator ships no engine`); continue; }
-    for (const f of fs.readdirSync(dir)) if (/^nvngx/i.test(f)) problems.push(`${path.relative(ROOT, dir)}\\${f} — NVIDIA's DLSS runtime in a stable package`);
     const exe = path.join(dir, 'artlux-engine.exe');
-    if (fs.existsSync(exe) && fs.readFileSync(exe).includes('NVSDK_NGX')) problems.push(`${path.relative(ROOT, exe)} links NVIDIA's NGX (built with the dlss feature)`);
+    if (!RELEASE_DLSS) {
+      for (const f of fs.readdirSync(dir)) if (/^nvngx/i.test(f)) problems.push(`${path.relative(ROOT, dir)}\\${f} — NVIDIA's DLSS runtime in a stable package`);
+      if (fs.existsSync(exe) && fs.readFileSync(exe).includes('NVSDK_NGX')) problems.push(`${path.relative(ROOT, exe)} links NVIDIA's NGX (built with the dlss feature)`);
+    } else {
+      const { FILES } = require('./fetch-dlss.cjs');
+      const crypto = require('node:crypto');
+      for (const [, to, h] of FILES.filter(([, to]) => to.endsWith('.dll'))) {
+        const p = path.join(dir, path.basename(to));
+        if (!fs.existsSync(p)) problems.push(`${path.relative(ROOT, p)} missing — an rc package carries DLSS`);
+        else if (crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex') !== h) problems.push(`${path.relative(ROOT, p)} is not NVIDIA's public DLSS SDK release (npm run fetch:dlss)`);
+      }
+      if (!fs.existsSync(path.join(dir, 'NVIDIA-DLSS-LICENSE.txt'))) problems.push('NVIDIA-DLSS-LICENSE.txt missing beside the DLSS DLLs (the RTX SDKs licence ships with them)');
+      if (!fs.existsSync(exe) || !fs.readFileSync(exe).includes('NVSDK_NGX')) problems.push(`${path.relative(ROOT, exe)} does not link NGX — built without the dlss feature`);
+    }
     // DXC must be Microsoft's redistributable release, byte for byte (scripts/fetch-dxc.cjs), not a build machine's SDK copy.
     const { DLL_SHA256 } = require('./fetch-dxc.cjs');
     const crypto = require('node:crypto');
@@ -203,6 +234,6 @@ if (CHANNEL === 'stable') {
     }
   }
   if (problems.length) { console.error(`[package] REFUSED — ${problems.join('; ')}`); process.exit(1); }
-  console.log(`[package] ${app}: no DLSS in the stable package${app === 'calibrator' ? ', and no engine' : ''} ✓`);
+  console.log(`[package] ${app}: ${RELEASE_DLSS ? 'DLSS as pinned, with its licence, in the rc package' : 'no DLSS in the stable package'}${app === 'calibrator' ? ', and no engine' : ''} ✓`);
 }
 console.log(`[package] ${app}: done → release/${OUT}`);

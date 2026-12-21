@@ -53,6 +53,8 @@ native/syphon-receiver/Syphon.framework/
 # that cannot install the NDI Runtime — exactly how NDI ended up dead on a fresh machine).
 build/ndi/
 build/dxc/
+# NVIDIA's DLSS SDK (scripts/fetch-dlss.cjs) — fetched, pinned; never committed (NVIDIA's licence, 100 MB).
+build/ngx-sdk/
 # VP-K K4-2: ONNX Runtime (DirectML) + DirectML + the MODNet model — fetched by `npm run fetch:onnxruntime`, never committed.
 build/onnxruntime/
 build/vcredist/

@@ -14,8 +14,12 @@ name: Build
 #           Unchanged by the dev line below — same jobs, same names, same /releases/latest.
 #   dev     every push to feat/e0-engine (or a manual run on it) → package "ArtLux Dev" on all three OSes
 #           AS A BUILD CHECK ONLY: nothing is uploaded and nothing is published. Dev installers are built
-#           locally (they carry DLSS, which may not be distributed publicly until NVIDIA has agreed), so CI
-#           builds without DLSS (ARTLUX_NO_DLSS) and only proves the branch still packages everywhere.
+#           locally; CI only proves the branch still packages everywhere — on Windows WITH DLSS and NDI, as
+#           the local Dev and the rc builds have them.
+#   DLSS + NDI (owner 2026-12-21): an rc tag (v*-rc.N) builds the Windows engine with NVIDIA DLSS (NVIDIA's public
+#           DLSS SDK, pinned: scripts/fetch-dlss.cjs; its licence ships beside the DLLs and the splash + About
+#           credit it) and every Windows engine with NDI (the NDI 6 SDK, installed here, signature-checked). A
+#           FINAL tag (vX.Y.Z) still ships without DLSS — scripts/package-app.cjs refuses DLSS for a non-rc version.
 #   The branch name is written out in each `if:` below (expressions there cannot read env); keep them in
 #   step with each other and with docs/BRANCHES.md if the dev line ever moves to another branch.
 
@@ -56,9 +60,11 @@ jobs:
         os: [windows-latest, macos-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
     env:
-      # Dev line only: DLSS is not built in CI, so its two DLLs are not required (scripts/
-      # verify-package-resources.cjs, scripts/package-app.cjs). Empty — i.e. unset — for a stable tag.
-      ARTLUX_NO_DLSS: ${{ github.ref == 'refs/heads/feat/e0-engine' && !inputs.rehearse_stable && '1' || '' }}
+      # DLSS in the Windows engine: an rc tag's Show (ARTLUX_RELEASE_DLSS — package-app refuses it for a final version)
+      # and the dev line's build check. ARTLUX_WITH_DLSS makes verify:resources require NVIDIA's DLLs + licence.
+      # Empty — i.e. unset — for a final tag, the stable rehearsal, macOS and Linux.
+      ARTLUX_RELEASE_DLSS: ${{ matrix.os == 'windows-latest' && startsWith(github.ref, 'refs/tags/v') && contains(github.ref, '-rc.') && '1' || '' }}
+      ARTLUX_WITH_DLSS: ${{ matrix.os == 'windows-latest' && ((startsWith(github.ref, 'refs/tags/v') && contains(github.ref, '-rc.')) || (github.ref == 'refs/heads/feat/e0-engine' && !inputs.rehearse_stable)) && '1' || '' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -147,14 +153,40 @@ jobs:
         if: runner.os == 'Windows'
         run: npm run fetch:onnxruntime
 
-      # NEVER with DLSS, on either line: a stable release is public and DLSS may not be distributed until NVIDIA
-      # agrees (owner 2026-12-04); a dev run is a build check. CI has no NGX SDK anyway — this says it on purpose,
-      # and scripts/package-app.cjs refuses a stable package whose engine links NGX.
+      # NVIDIA DLSS for an rc build and the dev line's check (owner 2026-12-21): NVIDIA's public DLSS SDK release,
+      # pinned + SHA-256-checked, staged as build/ngx-sdk (the NGX library, the two DLLs, NVIDIA's licence) — the
+      # same bytes a local ArtLux Dev ships. Never for a final tag: package-app refuses DLSS for a non-rc version.
+      - name: Fetch NVIDIA DLSS SDK (Windows, rc + dev line)
+        if: runner.os == 'Windows' && env.ARTLUX_WITH_DLSS == '1'
+        run: npm run fetch:dlss
+
+      # NDI in the ENGINE (Windows): until now CI built it without the SDK, so every published engine refused NDI shows
+      # and left them to the app ("this engine build has no NDI"). The NDI 6 SDK from NDI's own server, its Authenticode
+      # signature checked to be Vizrt's (as the macOS job checks the Apple SDK's), installed silently (Inno Setup). The
+      # engine delay-loads the NDI runtime, which the installer already bundles (build/ndi/NDI-Runtime.exe).
+      - name: Install the NDI SDK (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $f = Join-Path $env:RUNNER_TEMP 'ndi6sdk.exe'
+          Invoke-WebRequest 'https://downloads.ndi.tv/SDK/NDI_SDK/NDI%206%20SDK.exe' -OutFile $f -UseBasicParsing
+          $s = Get-AuthenticodeSignature $f
+          if ($s.Status -ne 'Valid') { Write-Error "NDI SDK installer signature: $($s.Status)"; exit 1 }
+          if ($s.SignerCertificate.Subject -notmatch 'Vizrt|NDI|NewTek') { Write-Error "NDI SDK installer not signed by NDI's publisher: $($s.SignerCertificate.Subject)"; exit 1 }
+          Start-Process $f -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-' -Wait
+          $d = 'C:\Program Files\NDI\NDI 6 SDK'
+          if (-not (Test-Path "$d\Lib\x64\Processing.NDI.Lib.x64.lib")) { Write-Error "NDI SDK not found at $d after install"; exit 1 }
+          "NDI_SDK_DIR=$d" >> $env:GITHUB_ENV
+          "NDI SDK at $d (signed by $($s.SignerCertificate.Subject))"
+
+      # DLSS only where ARTLUX_WITH_DLSS says (an rc tag, the dev line's check) — a final tag builds without it, and
+      # scripts/package-app.cjs refuses a final stable package whose engine links NGX. NDI always (the SDK step above).
       - name: Build the native render engine (Windows)
         if: runner.os == 'Windows'
         run: npm run build:engine
         env:
-          ARTLUX_ENGINE_DLSS: '0'
+          ARTLUX_ENGINE_DLSS: ${{ env.ARTLUX_WITH_DLSS == '1' && '1' || '0' }}
+          ARTLUX_ENGINE_NDI: '1'
 
       # NDI ON macOS — built here, because nothing else ever built it: until v0.35.0 the only ndi.node was
       # the Windows prebuilt, packaged for Windows only, so NDI was silently "unavailable" on every Mac.
@@ -242,6 +274,8 @@ jobs:
         if: github.ref != 'refs/heads/feat/e0-engine' || inputs.rehearse_stable
         run: node scripts/package-app.cjs calibrator --ci
         env:
+          # The Calibrator carries no engine, so no DLSS (package-app refuses ARTLUX_RELEASE_DLSS for it).
+          ARTLUX_RELEASE_DLSS: ''
           # No Developer ID in CI -- do not let electron-builder hunt the keychain for one. macOS
           # artifacts are still AD-HOC signed (package.json `mac.identity: "-"`), which is not a
           # nicety: an arm64 Mach-O must carry a valid signature to execute at all. They are not

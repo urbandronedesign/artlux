@@ -64,10 +64,11 @@ const declarations = [
   ...normalise(PKG.build?.[PLATFORM]?.extraResources).map((e) => ({ ...e, scope: PLATFORM })),
   ...normalise(PKG.build?.extraFiles).map((e) => ({ ...e, scope: 'all', kind: 'extraFiles' })),
   ...normalise(PKG.build?.[PLATFORM]?.extraFiles).map((e) => ({ ...e, scope: PLATFORM, kind: 'extraFiles' })),
-  // ArtLux Dev only: NVIDIA's DLSS runtime, which scripts/package-app.cjs adds to the DEV config (stable's — package.json
-  // `build` — names none: DLSS is not distributed publicly until NVIDIA agrees). package-app passes ARTLUX_CHANNEL.
-  ...(process.env.ARTLUX_CHANNEL === 'dev' && PLATFORM === 'win'
-    ? ['nvngx_dlss.dll', 'nvngx_dlssd.dll'].map((f) => ({ from: `engine/target/release/${f}`, to: `engine/${f}`, scope: 'win (dev)' }))
+  // NVIDIA's DLSS runtime + its licence, which scripts/package-app.cjs adds to ArtLux Dev's config and, since 2026-12-21
+  // (owner), to an rc build's (ARTLUX_RELEASE_DLSS) — stable's own config (package.json `build`) names none: a final
+  // release ships without DLSS. package-app passes ARTLUX_CHANNEL, and ARTLUX_WITH_DLSS when the package carries it.
+  ...((process.env.ARTLUX_CHANNEL === 'dev' || process.env.ARTLUX_WITH_DLSS === '1') && PLATFORM === 'win'
+    ? ['nvngx_dlss.dll', 'nvngx_dlssd.dll', 'NVIDIA-DLSS-LICENSE.txt'].map((f) => ({ from: `engine/target/release/${f}`, to: `engine/${f}`, scope: process.env.ARTLUX_CHANNEL === 'dev' ? 'win (dev)' : 'win (rc, DLSS)' }))
     : []),
 ];
 
@@ -84,7 +85,7 @@ let checked = 0;
 // not distributed, and DLSS may not be distributed publicly until NVIDIA has agreed. Only those two files
 // become optional, and only when asked — every other declaration stays a hard gate.
 const NO_DLSS = process.env.ARTLUX_NO_DLSS === '1';
-const isDlss = (from) => /(^|\/)nvngx_dlssd?\.dll$/i.test(from);
+const isDlss = (from) => /(^|\/)(nvngx_dlssd?\.dll|NVIDIA-DLSS-LICENSE\.txt)$/i.test(from);
 
 for (const { from, to, scope } of declarations) {
   const abs = path.join(ROOT, from);
