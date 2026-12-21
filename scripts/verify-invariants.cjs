@@ -9131,6 +9131,27 @@ check(
 );
 
 check(
+  'a GPU fault names itself in the machine log (DRED on before the engine\'s device exists, a lost device reported at once)',
+  '2026-12-21, rc.5: 3D -> VP with Rendered on froze the owner\'s screen ~10 s — nvlddmkm "MMU Fault" then a TDR. ' +
+  '~480 context switches and ~2,000 preview-ring cycles did not reproduce it, and the engine had NO device-lost handling: ' +
+  'nothing said what faulted. dred.rs turns on D3D12 DRED (breadcrumbs + page-fault allocations, no measurable cost: ' +
+  '4K splat bench 12.9 ms either way) BEFORE wgpu-hal makes the device (it does so while enumerating adapters), and writes ' +
+  'one "GPU LOST:" report — from a watcher AND synchronously from wgpu\'s device-lost callback (a lost device took the ' +
+  'engine down within the second, before the watcher looked: measured with ARTLUX_ENGINE_DRED_TEST).',
+  () => {
+    const problems = [];
+    const lib = read('engine/artlux-engine/src/lib.rs'), d = read('engine/artlux-engine/src/dred.rs');
+    const en = lib.indexOf('crate::dred::enable()'), inst = lib.indexOf('let instance = new_instance_with(backends, display);');
+    if (en < 0 || inst < 0 || en > inst) problems.push('DRED is no longer enabled before the instance enumerates adapters (wgpu-hal makes the D3D12 device there)');
+    if (!/crate::dred::watch\(h\.raw_device\(\)\.clone\(\)\)/.test(lib)) problems.push('the engine\'s device is no longer watched for removal');
+    if (!/set_device_lost_callback\(move \|reason, msg\|[\s\S]{0,200}l\.now\(\)/.test(lib)) problems.push('wgpu\'s device-lost callback no longer writes the fault report at once');
+    if (!/SetPageFaultEnablement\(D3D12_DRED_ENABLEMENT_FORCED_ON\)/.test(d) || !/SetAutoBreadcrumbsEnablement\(D3D12_DRED_ENABLEMENT_FORCED_ON\)/.test(d)) problems.push('DRED no longer records breadcrumbs and page faults');
+    if (!/pHeadRecentFreedAllocationNode/.test(d)) problems.push('the report no longer names recently FREED allocations at the fault (a use-after-free)');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
   'the render thread never opens a film or builds a Virtual camera\'s renderer',
   'Measured 2026-12-21 (ARTLUX_ENGINE_STATS "long tick" lines, the vp-truck replay): adding a Virtual cam built its ' +
   'Simple-look renderer on the render thread (vpworld.new 79-83 ms) and a film\'s first use opened Media Foundation ' +

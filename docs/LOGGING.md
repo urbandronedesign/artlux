@@ -108,6 +108,24 @@ both show up here as one line — and both are common causes of "it worked last 
 `timedOut: true` means the wait ran out and the show started anyway, with those items still missing.
 Pair it with `media.ready` to see which file was slowest.
 
+### A frozen screen: `GPU LOST`
+
+When the whole screen freezes for several seconds and then comes back, the graphics driver has reset the
+GPU after a fault. Windows records that in its own System log (source `nvlddmkm`, events 13 and 153 on
+NVIDIA). ArtLux's log says what the native engine was doing at that moment, in one line:
+
+```json
+{"cat":"engine","msg":"artlux-engine: GPU LOST: removed, reason 0x887A0006 DXGI_ERROR_DEVICE_HUNG …; IN FLIGHT: list \"…\" — op 12/40 Dispatch in \"…\"; PAGE FAULT at GPU VA 0x…; RECENTLY FREED allocation(s) there: \"…\" (resource)"}
+```
+
+- The **reason** says whose fault it was. `DEVICE_HUNG` means the engine's own GPU work faulted.
+  `DEVICE_RESET` means another program's work reset the GPU, and the engine only lost its device with it.
+- **IN FLIGHT**, **PAGE FAULT** and **RECENTLY FREED** name the work and the memory involved. They are what a
+  developer needs to fix it: send the log (see below).
+
+The engine restarts on its own a moment later. No line at all after a freeze means the engine's device came
+through it untouched.
+
 ## Settings
 
 ⚠ **There is no Preferences panel for this yet.** Settings live in the machine's preferences file, and

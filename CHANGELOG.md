@@ -11,6 +11,9 @@
   film showed a magnified corner of its picture for one frame.
 - **No stutter on a playing film when the editor pauses** (engine on). While the editor paused (switching the 3D view to
   Rendered, for one), the engine could run a film up to twice too fast, then step it back and hold it for a moment.
+- **A GPU fault now names itself in the machine log** (engine on). A rare fault froze the whole screen for ~10 s while
+  switching the 3D view to VP; nothing recorded what had faulted. The engine now writes one `GPU LOST:` line with the
+  reason and the GPU work in flight — see [Logging](docs/LOGGING.md#a-frozen-screen-gpu-lost).
 - **A scene change no longer flashes black.** A surface whose film changes keeps showing the outgoing film until the
   new one has a picture (see *Scene changes keep the picture* below).
 - **Docking off: the 3D workbench fills the window** again, instead of sitting in the right half beside an empty one.
