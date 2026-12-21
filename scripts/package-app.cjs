@@ -136,8 +136,10 @@ if (RELEASE_DLSS && (CHANNEL !== 'stable' || app !== 'show' || !/-rc\.\d+$/.test
   console.error(`[package] REFUSED — ARTLUX_RELEASE_DLSS is for a stable Show rc build only (this is ${app}, ${CHANNEL}, version ${VERSION}): a final release ships without DLSS`);
   process.exit(2);
 }
-// Windows only: the engine (and so DLSS) ships nowhere else — a Mac or Linux package never credits it either.
-const WITH_DLSS = process.platform === 'win32' && ((CHANNEL === 'dev' && process.env.ARTLUX_NO_DLSS !== '1') || RELEASE_DLSS);
+// The CONFIG adds it to `win` whatever OS reads it (verify-invariants reads the config on any OS); what THIS package
+// carries — and so credits — is Windows only: the engine (and DLSS with it) ships nowhere else.
+const WITH_DLSS = (CHANNEL === 'dev' && process.env.ARTLUX_NO_DLSS !== '1') || RELEASE_DLSS;
+const SHIPS_DLSS = process.platform === 'win32' && WITH_DLSS;
 const DLSS_RESOURCES = [
   { from: 'engine/target/release/nvngx_dlss.dll', to: 'engine/nvngx_dlss.dll' },
   { from: 'engine/target/release/nvngx_dlssd.dll', to: 'engine/nvngx_dlssd.dll' },
@@ -186,8 +188,8 @@ if (process.platform === 'win32' && !CI && !flags.includes('--no-engine') && app
   run('node scripts/build-engine.cjs', WITH_DLSS ? {} : { ARTLUX_ENGINE_DLSS: '0' });
 }
 // ARTLUX_DLSS: the splash + About credit NVIDIA DLSS exactly when this package carries it (shared/credits.ts).
-run('npx electron-vite build', { ARTLUX_APP: app, ARTLUX_CHANNEL: CHANNEL, ARTLUX_DLSS: WITH_DLSS ? '1' : '0' });
-if (!DIR_ONLY) run('npm run verify:resources', { ARTLUX_CHANNEL: CHANNEL, ARTLUX_WITH_DLSS: WITH_DLSS ? '1' : '0' });
+run('npx electron-vite build', { ARTLUX_APP: app, ARTLUX_CHANNEL: CHANNEL, ARTLUX_DLSS: SHIPS_DLSS ? '1' : '0' });
+if (!DIR_ONLY) run('npm run verify:resources', { ARTLUX_CHANNEL: CHANNEL, ARTLUX_WITH_DLSS: SHIPS_DLSS ? '1' : '0' });
 run('node scripts/verify-plugins.cjs', { ARTLUX_APP: app });
 
 // Through the CLI with a CONFIG FILE, not the programmatic API with an object: handed an object,

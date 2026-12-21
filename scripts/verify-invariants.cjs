@@ -12846,7 +12846,7 @@ check(
       const cr = raw('shared/credits.ts');
       if (!/export const LICENSE_DLSS: string \| null = typeof __ARTLUX_DLSS__ !== 'undefined' && __ARTLUX_DLSS__/.test(cr)) bad.push('shared/credits.ts: the DLSS credit must follow the build (__ARTLUX_DLSS__)');
       for (const f of ['src/renderer/components/About.tsx', 'src/renderer/components/splash/SplashScreen.tsx']) if (!/\{LICENSE_DLSS && <div[^>]*>\{LICENSE_DLSS\}<\/div>\}/.test(raw(f))) bad.push(`${f} no longer shows the DLSS credit (NVIDIA's licence asks for it on the splash and in the About box)`);
-      if (!/ARTLUX_DLSS: WITH_DLSS \? '1' : '0'/.test(raw('scripts/package-app.cjs'))) bad.push('package-app no longer tells the build whether the package carries DLSS (the credit)');
+      if (!/ARTLUX_DLSS: SHIPS_DLSS \? '1' : '0'/.test(raw('scripts/package-app.cjs'))) bad.push('package-app no longer tells the build whether the package carries DLSS (the credit)');
       if (!/NVIDIA-DLSS-LICENSE\.txt/.test(raw('scripts/package-app.cjs'))) bad.push('package-app no longer ships NVIDIA\'s licence beside the DLSS DLLs');
     }
     const hasDlss = (c) => (c.win?.extraResources ?? []).some((r) => /nvngx/i.test(typeof r === 'string' ? r : r.from));

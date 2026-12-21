@@ -173,9 +173,14 @@ jobs:
           $s = Get-AuthenticodeSignature $f
           if ($s.Status -ne 'Valid') { Write-Error "NDI SDK installer signature: $($s.Status)"; exit 1 }
           if ($s.SignerCertificate.Subject -notmatch 'Vizrt|NDI|NewTek') { Write-Error "NDI SDK installer not signed by NDI's publisher: $($s.SignerCertificate.Subject)"; exit 1 }
-          Start-Process $f -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-' -Wait
+          # NOT `Start-Process -Wait`: in pwsh 7 it waits for every process the installer starts, and the first run hung
+          # 30 min on this step (2026-12-21). Wait for the installer process ALONE, at most 10 min, then look for the files.
+          $log = Join-Path $env:RUNNER_TEMP 'ndi6sdk-install.log'
+          $p = Start-Process $f -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-',"/LOG=$log" -PassThru
+          if (-not $p.WaitForExit(600000)) { Write-Error 'the NDI SDK installer did not finish in 10 min'; Get-Content $log -Tail 40 -ErrorAction SilentlyContinue; exit 1 }
+          "NDI SDK installer exit code $($p.ExitCode)"
           $d = 'C:\Program Files\NDI\NDI 6 SDK'
-          if (-not (Test-Path "$d\Lib\x64\Processing.NDI.Lib.x64.lib")) { Write-Error "NDI SDK not found at $d after install"; exit 1 }
+          if (-not (Test-Path "$d\Lib\x64\Processing.NDI.Lib.x64.lib")) { Write-Error "NDI SDK not found at $d after install"; Get-Content $log -Tail 40 -ErrorAction SilentlyContinue; exit 1 }
           "NDI_SDK_DIR=$d" >> $env:GITHUB_ENV
           "NDI SDK at $d (signed by $($s.SignerCertificate.Subject))"
 
