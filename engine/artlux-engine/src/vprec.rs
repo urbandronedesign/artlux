@@ -199,6 +199,10 @@ fn work(gpu: Arc<crate::Gpu>, rx: Receiver<Job>, slots: Vec<(wgpu::Buffer, wgpu:
     Ok((written, encoder))
 }
 
+/// Tests: does the recorder have a free slot (or none started yet)? — a software adapter's test waits on it.
+#[cfg(test)]
+fn slot_free() -> bool { REC.lock().unwrap().as_ref().is_none_or(|r| r.slots.iter().any(|s| s.free.load(Ordering::Acquire))) }
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -211,6 +215,10 @@ mod tests {
     fn a_take_records_the_plate_and_the_matte_and_they_read_back() {
         let Ok(g) = crate::Gpu::open(crate::AdapterPolicy { allow_software: true, force_software: false }) else { return };
         let gpu = Arc::new(g);
+        // CI's hosted runner has no GPU: WARP + the software H.264 encoder take longer than 15 ms a frame, and the
+        // recorder drops a frame rather than wait (by design). There the test waits for a free slot before each frame —
+        // it still proves 30 frames recorded and read back; the pace claim (none dropped at 15 ms) is hardware's.
+        let software = crate::is_software(&gpu.info);
         let (w, h) = (320u32, 180u32);
         let px: Vec<u8> = (0..w * h).flat_map(|i| if i % w < w / 2 { [26u8, 158, 51, 255] } else { [115, 115, 120, 255] }).collect();
         use wgpu::util::DeviceExt;
@@ -223,6 +231,10 @@ mod tests {
         arm("sK", &take);
         assert!(wants("sK") && !wants("other"));
         for i in 0..30u64 {
+            if software {
+                let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
+                while !slot_free() && std::time::Instant::now() < until { let _ = gpu.device.poll(wgpu::PollType::Poll); std::thread::sleep(std::time::Duration::from_millis(5)); }
+            }
             let _ = k.key(&gpu, &plate, None, &crate::keyer::Settings::default());
             frame(&gpu, &plate, k.matte().unwrap(), Some(&crate::plate::tc_at(36000 * 25, i, (25, 1))), 25.0);
             std::thread::sleep(std::time::Duration::from_millis(15));
