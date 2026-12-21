@@ -5,6 +5,8 @@
 *rc.5 over rc.4* (from testing rc.4 on an RTX machine and a 5.7K-film show — test rc.5, not rc.4):
 - **Virtual production arrives on this line:** tracked cinema cameras (VIVE Mars / FreeD), the inner frustum, the
   keyer and its AI assist, shoot mode — see [Virtual production](docs/VIRTUAL-PRODUCTION.md).
+- **A virtual camera films a screen that plays a timeline track** (Full look). A screen marked *Virtual world (VP)*
+  and showing a track was filmed black, and when it filled the frame it hid the HDRI backdrop as well.
 - **A scene change no longer flashes black.** A surface whose film changes keeps showing the outgoing film until the
   new one has a picture (see *Scene changes keep the picture* below).
 - **Docking off: the 3D workbench fills the window** again, instead of sitting in the right half beside an empty one.

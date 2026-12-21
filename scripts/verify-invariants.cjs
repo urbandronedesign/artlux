@@ -13067,6 +13067,9 @@ check(
       if (!/for \(const m of worldModels\(scene\)\)/.test(fn)) problems.push('vpWorld3d no longer takes ONLY the world models');
       for (const w of ['splatEntry(', 'planeEntry(', 'glbEntry(', 'sceneMessage(', 'sceneBeams(']) if (!fn.includes(w)) problems.push(`vpWorld3d no longer writes through engineView's ${w.slice(0, -1)} (a second serializer?)`);
       if (/JSON\.stringify/.test(fn)) problems.push('vpWorld3d serializes on its own — use sceneMessage');
+      // 2026-12-21: a world screen bound to a timeline layer was passed with NO surface — the engine drew it black in the
+      // camera's picture (and a full-frame screen hid the HDRI). It names the layer's hidden surface, as the Simple look does.
+      if (!/planeEntry\(m\.id, m\.layerId \? venueLayerSurface\(m\.layerId\)/.test(fn) || !/s\.surface === null && s\.layer\) s\.surface = venueLayerSurface\(s\.layer\)/.test(fn)) problems.push('vpWorld3d no longer names a layer-bound screen / mesh\'s hidden surface (venueLayerSurface) — it films black');
     }
     const bs = ev.indexOf('export function buildScene('), bsText = bs < 0 ? '' : ev.slice(bs, ev.indexOf('\n}\n', bs));
     for (const w of ['splatEntry(', 'planeEntry(', 'glbEntry(', 'sceneMessage(']) if (!bsText.includes(w)) problems.push(`buildScene no longer writes through ${w.slice(0, -1)} — the two paths would drift`);
