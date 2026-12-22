@@ -11750,6 +11750,8 @@ check(
     if (!/- name: Build the native render engine \(Windows\)\s*\n\s*if: runner\.os == 'Windows'\s*\n\s*run: npm run build:engine/.test(bw)) problems.push('build.yml builds the engine on a runner other than Windows (or not at all)');
     const ew = raw('.github/workflows/engine.yml');
     if (!/^\s*os: \[windows-latest\]\s*$/m.test(ew)) problems.push('engine.yml runs the engine on a runner other than Windows');
+    // The software renderer (WARP) crashes when several devices work at once in one process — 17 red runs before this.
+    if (!/run: cargo test .*-p artlux-engine .*--test-threads=1\b/.test(ew)) problems.push('engine.yml runs the engine\'s GPU tests side by side (no --test-threads=1): WARP crashes at random (0xc0000005)');
     const b = JSON.parse(raw('package.json')).build;
     const has = (l) => (l || []).some((r) => /artlux-engine/.test(typeof r === 'string' ? r : r.from || ''));
     if (!has(b.win && b.win.extraResources)) problems.push('the engine is not in build.win.extraResources (the Windows package would ship without it)');

@@ -68,5 +68,10 @@ jobs:
       - name: Self-test against the goldens (software allowed)
         run: engine/target/release/artlux-engine --selftest --allow-software
 
+      # ONE TEST AT A TIME. Each GPU test opens its own device, and on this runner that device is WARP, which crashes
+      # (0xc0000005 inside d3d10warp.dll, on its own worker thread) when several devices work at once in one process:
+      # 17 red runs from 2026-12-05 to 12-22. Reproduced on the RTX PC with WARP forced: four keyer tests at once
+      # crashed 32 of 200 runs, one device at a time 0 of 50; on the RTX card itself 0 of 30. The D3D12 checker finds no
+      # error in the engine's own calls. Costs ~15 s. (plans/2026-12-22-rc8-session-record.md; verify:invariants)
       - name: cargo test
-        run: cargo test --release --locked --manifest-path engine/Cargo.toml -p artlux-engine -- --nocapture
+        run: cargo test --release --locked --manifest-path engine/Cargo.toml -p artlux-engine -- --nocapture --test-threads=1
