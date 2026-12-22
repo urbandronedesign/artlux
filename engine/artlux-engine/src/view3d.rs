@@ -699,6 +699,20 @@ fn ray_tri(o: [f32; 3], d: [f32; 3], a: [f32; 3], b: [f32; 3], c: [f32; 3]) -> O
 fn plane_corners(m: &[f32; 16], w: f32, h: f32) -> [[f32; 3]; 4] {
     [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]].map(|[x, y]| xform(m, [x * w, y * h, 0.0]))
 }
+/// A screen's four corners as DRAWN from `eye` — a talent card (KC4) stands on its feet and faces the eye (card_matrix;
+/// its w × h are the editor's cropped card, so the picture's own aspect is w / h back through the crop), every other
+/// screen its centred quad. Picks, the selection outline and "fit" use this, so they follow the card.
+fn plane_quad(m: &Model, eye: [f32; 3]) -> [[f32; 3]; 4] {
+    match &m.kind {
+        ModelKind::Plane { w, h, cutout: true, card: Some(c), .. } => {
+            let [l, r, t, b] = c.crop;
+            let aspect = (w / h.max(1e-4)) * (1.0 - t - b).max(0.05) / (1.0 - l - r).max(0.05);
+            plane_corners(&card_matrix(&m.matrix, c, aspect, eye).0, 1.0, 1.0)
+        }
+        ModelKind::Plane { w, h, .. } => plane_corners(&m.matrix, *w, *h),
+        ModelKind::Glb(_) => [[0.0; 3]; 4],
+    }
+}
 
 /// What the click landed on: a FIXTURE wherever its body is in the ray (the editor's pick priority — a screen is
 /// big and nearly always in front of the LEDs mounted on it, so a model YIELDS to any fixture under the cursor:
@@ -709,8 +723,8 @@ pub fn pick_any(sc: &Scene, meshes: &HashMap<String, Arc<Vec<PickPrim>>>, o: [f3
     let mut found: Option<(f32, String)> = None;
     for m in &sc.models {
         match &m.kind {
-            ModelKind::Plane { w, h, .. } => {
-                let c = plane_corners(&m.matrix, *w, *h);
+            ModelKind::Plane { .. } => {
+                let c = plane_quad(m, o);
                 for t in [ray_tri(o, d, c[0], c[1], c[2]), ray_tri(o, d, c[0], c[2], c[3])].into_iter().flatten() { consider(t, &m.id, &mut found); }
             }
             ModelKind::Glb(path) => if let Some(prims) = meshes.get(path) {
@@ -739,8 +753,8 @@ pub fn pick_point(sc: &Scene, meshes: &HashMap<String, Arc<Vec<PickPrim>>>, spla
     let mut consider = |t: f32, id: &str, scan: bool| { if best.as_ref().is_none_or(|b| t < b.0) { best = Some((t, id.to_string(), scan)); } };
     for m in &sc.models {
         match &m.kind {
-            ModelKind::Plane { w, h, .. } => {
-                let c = plane_corners(&m.matrix, *w, *h);
+            ModelKind::Plane { .. } => {
+                let c = plane_quad(m, o);
                 for t in [ray_tri(o, d, c[0], c[1], c[2]), ray_tri(o, d, c[0], c[2], c[3])].into_iter().flatten() { consider(t, &m.id, false); }
             }
             ModelKind::Glb(path) => if let Some(prims) = meshes.get(path) {
@@ -826,12 +840,12 @@ pub fn pick_handle(sc: &Scene, o: [f32; 3], d: [f32; 3]) -> Option<String> {
 }
 
 /// A model's world bounds (min, max) — its outline when selected.
-pub fn model_bounds(m: &Model, meshes: &HashMap<String, Arc<Vec<PickPrim>>>) -> Option<([f32; 3], [f32; 3])> {
+pub fn model_bounds(m: &Model, meshes: &HashMap<String, Arc<Vec<PickPrim>>>, eye: [f32; 3]) -> Option<([f32; 3], [f32; 3])> {
     let mut lo = [f32::INFINITY; 3];
     let mut hi = [f32::NEG_INFINITY; 3];
     let mut add_pt = |p: [f32; 3]| for i in 0..3 { lo[i] = lo[i].min(p[i]); hi[i] = hi[i].max(p[i]); };
     match &m.kind {
-        ModelKind::Plane { w, h, .. } => for c in plane_corners(&m.matrix, *w, *h) { add_pt(c); },
+        ModelKind::Plane { .. } => for c in plane_quad(m, eye) { add_pt(c); },
         ModelKind::Glb(path) => {
             for p in meshes.get(path)?.iter() {
                 let world = mul(&m.matrix, &p.local);
@@ -5483,7 +5497,7 @@ pub fn present_to(gpu: Arc<Gpu>, target: Target, stop: Arc<AtomicBool>, shared: 
             if let Some(sc) = &scene {
                 let meshes = shared.lock().unwrap().meshes.clone();
                 let (mut lo, mut hi) = ([f32::MAX; 3], [f32::MIN; 3]);
-                for m in &sc.models { if let Some((a, b)) = model_bounds(m, &meshes) { for i in 0..3 { lo[i] = lo[i].min(a[i]); hi[i] = hi[i].max(b[i]); } } }
+                for m in &sc.models { if let Some((a, b)) = model_bounds(m, &meshes, cam.eye()) { for i in 0..3 { lo[i] = lo[i].min(a[i]); hi[i] = hi[i].max(b[i]); } } }
                 if lo[0] <= hi[0] {
                     let key = format!("{lo:?}{hi:?}");
                     if key != frame_settle.0 { frame_settle = (key, std::time::Instant::now()); }
@@ -5542,7 +5556,7 @@ pub fn present_to(gpu: Arc<Gpu>, target: Target, stop: Arc<AtomicBool>, shared: 
                 let m0 = s.models.iter().find(|m| &m.id == id)?;
                 let meshes = shared.lock().unwrap().meshes.clone();
                 let moved = drag.as_ref().filter(|d| d.ids.contains(id)).map(|d| Model { id: m0.id.clone(), kind: match &m0.kind { ModelKind::Glb(p) => ModelKind::Glb(p.clone()), ModelKind::Plane { surface, w, h, cutout, card } => ModelKind::Plane { surface: surface.clone(), w: *w, h: *h, cutout: *cutout, card: *card } }, matrix: mul(&d.matrix(), &m0.matrix), content: None });
-                let (lo, hi) = model_bounds(moved.as_ref().unwrap_or(m0), &meshes)?;
+                let (lo, hi) = model_bounds(moved.as_ref().unwrap_or(m0), &meshes, eye)?;
                 let c = |i: u32| [if i & 1 == 0 { lo[0] } else { hi[0] }, if i & 2 == 0 { lo[1] } else { hi[1] }, if i & 4 == 0 { lo[2] } else { hi[2] }];
                 let mut v: Vec<f32> = Vec::new();
                 for (a, b) in [(0, 1), (2, 3), (4, 5), (6, 7), (0, 2), (1, 3), (4, 6), (5, 7), (0, 4), (1, 5), (2, 6), (3, 7)] {
@@ -7443,7 +7457,7 @@ mod model_pick_tests {
         assert_eq!(pick_any(&sc, &meshes, eye, toward([0.3, 1.7, 0.0]), px), Some(Picked::Model("scr".into())));
         // Past its edge: nothing.
         assert_eq!(pick_any(&sc, &meshes, eye, toward([2.5, 1.7, 0.0]), px), None);
-        let (lo, hi) = model_bounds(&sc.models[0], &meshes).unwrap();
+        let (lo, hi) = model_bounds(&sc.models[0], &meshes, [0.0, 0.0, 10.0]).unwrap();
         assert_eq!((lo, hi), ([-2.0, 0.0, 0.0], [2.0, 2.0, 0.0]));
     }
 }
