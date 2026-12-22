@@ -4179,6 +4179,8 @@ pub fn fov_of(proj_gl: &[f32; 16]) -> f32 { (2.0 * (1.0 / proj_gl[5].abs().max(1
 
 /// One open 3D view: draw `shared` into `window` until `stop`. Never returns early on a missing file or
 /// a refused texture — the view just shows less (logged once).
+/// ARTLUX_VIEW3D_CRASH_TEST fired (once per engine).
+static CRASHED: AtomicBool = AtomicBool::new(false);
 pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'static>, stop: Arc<AtomicBool>, shared: Arc<Mutex<Shared>>) {
     present_to(gpu, Target::Window { window, surface }, stop, shared)
 }
@@ -5107,8 +5109,12 @@ pub fn present_to(gpu: Arc<Gpu>, target: Target, stop: Arc<AtomicBool>, shared: 
     // for a deferred one — at 4K the MSAA pair alone is ~400 MB, and a view that stays in one look pays for one set.
     let mut targets: Option<(wgpu::TextureView, wgpu::TextureView)> = None;   // (msaa colour, depth)
     let mut defer: Option<Defer> = None;
+    let mut configure_fails = 0u32;
+    // Test hook (test:engine-view-resize): the view's thread dies once, this many seconds in — outputs.rs reopens it.
+    let crash_at = if off.is_none() && !CRASHED.load(Ordering::SeqCst) { std::env::var("ARTLUX_VIEW3D_CRASH_TEST").ok().and_then(|v| v.parse::<f64>().ok()).map(|s| std::time::Instant::now() + Duration::from_secs_f64(s)) } else { None };
 
     while !stop.load(Ordering::SeqCst) {
+        if crash_at.is_some_and(|t| std::time::Instant::now() >= t) { CRASHED.store(true, Ordering::SeqCst); panic!("the 3D view's crash test"); }
         // VP3-4: offscreen, one frame per runtime tick at most (nothing paces it like a vsync'd present would).
         if let Some(o) = &off {
             let t = o.tick.load(Ordering::Acquire);
@@ -5118,12 +5124,20 @@ pub fn present_to(gpu: Arc<Gpu>, target: Target, stop: Arc<AtomicBool>, shared: 
         let size = match (&window, &off) { (Some(w), _) => w.inner_size(), (_, Some(o)) => PhysicalSize::new(o.size.0.max(1), o.size.1.max(1)), _ => unreachable!() };
         if size.width == 0 || size.height == 0 { std::thread::sleep(Duration::from_millis(50)); continue; }
         if configured != Some(size) {
-            if let (Some(surface), Some(caps)) = (&surface, &caps) { surface.configure(d, &wgpu::SurfaceConfiguration {
+            // Tried again on the next pass when the device was not idle — never a panic (windows.rs `configure`): the window
+            // went white on opening, or froze on a resize / maximise, for good.
+            if let (Some(surface), Some(caps)) = (&surface, &caps) { if let Err(e) = crate::windows::configure(d, surface, &wgpu::SurfaceConfiguration {
                 // R2-2: COPY_SRC where the surface offers it — Save still copies the frame out before it is presented.
                 usage: wgpu::TextureUsages::RENDER_ATTACHMENT | (caps.usages & wgpu::TextureUsages::COPY_SRC), format: surf_format, width: size.width, height: size.height,
                 present_mode: wgpu::PresentMode::Fifo, desired_maximum_frame_latency: 2, alpha_mode: caps.alpha_modes[0],
                 view_formats: vec![], color_space: wgpu::SurfaceColorSpace::Auto,
-            }); }
+            }) {
+                configure_fails += 1;
+                if configure_fails % 250 == 0 { eprintln!("artlux-engine: 3D view: swapchain {}x{} not configured yet ({configure_fails}×) — retrying: {e}", size.width, size.height); }
+                std::thread::sleep(Duration::from_millis(4));
+                continue;
+            } }
+            if configure_fails > 0 { eprintln!("artlux-engine: 3D view: swapchain {}x{} configured after {configure_fails} retr{}", size.width, size.height, if configure_fails == 1 { "y" } else { "ies" }); configure_fails = 0; }
             depth_gen += 1;
             targets = None;
             defer = None;

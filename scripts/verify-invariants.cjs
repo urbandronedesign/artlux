@@ -6549,6 +6549,27 @@ check(
 );
 
 check(
+  'the engine 3D window survives a swapchain that could not be sized, and a dead render thread',
+  'wgpu needs the whole device idle for an instant to configure a surface; another engine thread submitting just then is ' +
+  'an error, and an uncaptured one panics the presenter: the detached 3D view went white on opening and froze on a ' +
+  'maximise (2026-12-22, three times in one session; the outputs had the fix since 2026-11-26). Every surface.configure ' +
+  'goes through an error scope and is retried; a 3D view whose thread died is opened again (revive_view), closed after ' +
+  'the third death in a minute with main told. test:engine-view-resize (the old build: blank, 2 panics; now 50 retries).',
+  () => {
+    const dir = 'engine/artlux-engine/src/';
+    for (const f of ['view3d.rs', 'windows.rs', 'outputs.rs']) {
+      const s = read(dir + f);
+      const bare = [...s.matchAll(/surface\.configure\(d,/g)].filter((m) => !/push_error_scope\(wgpu::ErrorFilter::Validation\);\s*$/.test(s.slice(0, m.index)));
+      if (bare.length) return `${f} configures a surface outside an error scope — a failure kills that window`;
+    }
+    if (!/crate::windows::configure\(d, surface,[\s\S]{0,1400}continue;/.test(read(dir + 'view3d.rs'))) return 'the 3D view no longer retries a swapchain that could not be sized';
+    const o = read(dir + 'outputs.rs');
+    if (!/fn revive_view\(/.test(o) || !/self\.revive_view\(el\);/.test(o)) return 'a 3D view whose render thread died is no longer opened again';
+    return null;
+  },
+);
+
+check(
   'a dark glint of the green screen is not a dark bit of screen (black shoes and cloth stay whole)',
   'keyer.rs finds the screen by how green a pixel is for its own brightness, so a badly lit corner still counts — and so ' +
   'did the screen mirrored in black leather or cloth: it seeded the local screen estimate with a dark green, and the ' +

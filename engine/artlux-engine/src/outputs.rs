@@ -173,6 +173,8 @@ struct App {
     view_event: Box<dyn Fn(String) + Send>,
     /// Presenters of closed views, reaped like the outputs'.
     view_closing: Vec<View>,
+    /// The 3D view reopened after its render thread died: how many times in a row, and when last (`revive_view`).
+    view_deaths: (u32, std::time::Instant),
 }
 
 impl App {
@@ -325,6 +327,28 @@ impl App {
             eprintln!("artlux-engine: output '{id}' windowed, {}x{} at ({}, {})", r.2, r.3, r.0, r.1);
             (self.view_event)(format!(r#"{{"type":"outputPlace","id":{},"x":{},"y":{},"w":{},"h":{}}}"#, serde_json::to_string(id).unwrap_or_default(), r.0, r.1, r.2, r.3));
         }
+    }
+
+    /// The 3D view whose render thread DIED (a panic, whatever its cause) is a window that stays white or frozen while the
+    /// editor has handed its own 3D view over to it. Opened again, where it was; a third death within a minute and it is
+    /// closed instead, main told, so the editor draws again.
+    fn revive_view(&mut self, el: &ActiveEventLoop) {
+        let Some(v) = self.view.as_mut() else { return };
+        if v.stop.load(Ordering::SeqCst) || !v.thread.as_ref().is_some_and(|t| t.is_finished()) { return; }
+        let place = Self::place_now(v);
+        // Dead with the shared state locked: usable again (every field is replaced whole, or redrawn from).
+        if self.view_shared.is_poisoned() { self.view_shared.clear_poison(); }
+        let n = if self.view_deaths.1.elapsed() > Duration::from_secs(60) { 1 } else { self.view_deaths.0 + 1 };
+        self.view_deaths = (n, std::time::Instant::now());
+        self.close_view();
+        if n >= 3 {
+            eprintln!("artlux-engine: 3D view: its render thread died {n} times in a minute — closed (the reason is above)");
+            (self.view_event)(r#"{"type":"view3d","open":false}"#.to_string());
+            return;
+        }
+        eprintln!("artlux-engine: 3D view: its render thread died — opening it again ({n})");
+        if place.is_some() { self.view_shared.lock().unwrap().place = place; }
+        self.open_view(el);
     }
 
     // Never join from the window thread (windows.rs close()): hide, stop, reap later.
@@ -588,10 +612,13 @@ impl ApplicationHandler<Cmd> for App {
             else { Some(v.opened_at + VIEW_SHOW_BACKSTOP) }
         });
         self.reap();
+        self.revive_view(el);
         self.report_place(false);
         self.report_outputs(false);
         let settle = self.view.as_ref().and_then(|v| v.moved_at).into_iter().chain(self.outs.values().filter_map(|o| o.moved_at)).min().map(|t| t + PLACE_SETTLE)
-            .into_iter().chain(backstop).min();
+            .into_iter().chain(backstop)
+            // While the 3D view is open, a look twice a second at whether its thread still lives (revive_view).
+            .chain(self.view.as_ref().map(|_| std::time::Instant::now() + Duration::from_millis(500))).min();
         // A closing 3D VIEW polls too, not only a closing output: its window is hidden at once but freed (with its
         // surface) only by `reap`, once its render thread has finished — which is usually AFTER this first pass. With
         // `Wait` here the hidden window then outlived its close until some unrelated event woke the loop (found
@@ -631,7 +658,7 @@ pub fn prepare(policy: crate::AdapterPolicy) -> Result<Pending, Option<crate::En
         let _ = tx.send(Ok((el.create_proxy(), gpu.clone())));
         let Ok((shared, report, view_shared, view_open, view_event)) = go_rx.recv() else { return };
         let mut app = App { gpu, shared, outs: HashMap::new(), closing: Vec::new(), report,
-            view: None, view_shared, view_open, view_event, view_closing: Vec::new() };
+            view: None, view_shared, view_open, view_event, view_closing: Vec::new(), view_deaths: (0, std::time::Instant::now()) };
         let _ = el.run_app(&mut app);
     }).map_err(|_| None)?;
     let (proxy, gpu) = rx.recv().map_err(|_| None)??;

@@ -6,6 +6,8 @@
   screen showing it can be **Cut out**: the person then stands behind what is in front of the screen and in front of
   what is behind it, in the editor's 3D view, the engine's 3D window and a Virtual camera — see
   [Virtual production](docs/VIRTUAL-PRODUCTION.md#a-keyed-person-in-the-3d-scene).
+- **The detached 3D view no longer goes white or freezes** when it opens, or when you resize or maximise it while the show
+  is busy. Should its drawing stop for any other reason, it is opened again by itself, where it was.
 - **Black shoes and dark clothes stay whole in a green-screen key.** Glossy leather and black cloth mirror a little of
   the green; the key took that for a badly lit piece of screen and cut holes in them, with the default settings. On
   full-body clips a black dress went from 2,975 cut-away pixels to 8, a pair of shoes from 609 to 27.
