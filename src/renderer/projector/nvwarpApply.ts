@@ -20,22 +20,16 @@ import { squareToQuad, applyH, type Mat3 } from './homography';
 type P = [number, number];
 
 // ── Hardware tunables ───────────────────────────────────────────────────────────────────────────
-// These encode NVAPI conventions that can only be confirmed on a real Quadro/RTX-pro display. Each is
-// isolated here so a first-run fix is a one-line change (the doc flags struct/convention spellings as
-// pending on-hardware validation).
-// ⚠ TWO OF THESE DISAGREE WITH THE ONLY PUBLIC WORKING REFERENCE (errollw/Warp-and-Blend-Quadros,
-// which native/nvwarp/src/shim.cpp is modelled on). Check both FIRST on the Quadro — if the hardware
-// path appears to do nothing at all, it is almost certainly one of them, not the maths:
+// These encode NVAPI conventions that can only be confirmed on a real Quadro/RTX-pro display.
+// Seen on an RTX 6000 Ada, driver 621.14 (2026-12-22): vertices are in PIXELS (toScanoutPixels), and the
+// 3456-vertex TRIANGLES list is accepted. ⚠ ONE STILL DISAGREES WITH THE ONLY PUBLIC WORKING REFERENCE
+// (errollw/Warp-and-Blend-Quadros, which native/nvwarp/src/shim.cpp is modelled on):
 //
-//  · WARP_TESS 24 emits a TRIANGLES list of 3456 vertices; the reference uses a 4-vertex
-//    TRIANGLESTRIP with real R/Q. NvAPI_GPU_SetScanoutWarping returns maxNumVertices — and
-//    shim.cpp currently reads it into a local and throws it away. If the driver's cap is under
-//    3456 the call simply fails and every hwWarp output silently renders unwarped. Log that value.
 //  · INTENSITY_W 64 assumes the driver upsamples a low-res blend map to the panel. The reference
 //    passes the map at NATIVE display resolution (1920x1080) and nothing in it suggests upsampling
-//    is supported. If the blend does not appear, try a full-resolution map before anything else.
+//    is supported. The driver accepts the map; nobody has yet looked at the ramp. If the blend looks wrong, try a full-resolution map before anything else.
 //
-// A third difference is a real gap rather than a tunable: the reference reads
+// Another difference is a real gap rather than a tunable: the reference reads
 // NvAPI_Mosaic_GetCurrentTopo() to pick the texture-coordinate source and requires zero overlap in
 // Mosaic. We never consult Mosaic and use each display's own scanout rect — right for independent
 // displays, wrong under a Mosaic topology, which is exactly how big multi-projector walls are built.
@@ -65,9 +59,9 @@ export function isIdentityWarp(out: ProjectorOutput): boolean {
   return eq(c.tl, d.tl) && eq(c.tr, d.tr) && eq(c.br, d.br) && eq(c.bl, d.bl);
 }
 
-// Build the NVAPI warp vertex buffer: a WARP_TESS×WARP_TESS triangle LIST, 6 floats/vert
-// [X, Y, U, V, R, Q]. X,Y = warped destination in normalized display space; U,V = content texcoord;
-// R = 1, Q = 1 (dense grid → no per-vertex perspective divide). Triangle decomposition + winding match
+// Build the warp grid: a WARP_TESS×WARP_TESS triangle LIST, 6 floats/vert [X, Y, U, V, R, Q], NORMALIZED —
+// toScanoutPixels turns it into what NVAPI reads. X,Y = warped destination in display space 0..1; U,V =
+// content texcoord 0..1; R = 0, Q = 1 (dense grid → no per-vertex perspective divide). Triangle decomposition + winding match
 // ProjectorGL.buildGeometry's Bézier branch exactly.
 export function buildWarpVerts(out: ProjectorOutput, n = WARP_TESS): number[] {
   const dest = destFn(out);
@@ -83,7 +77,7 @@ export function buildWarpVerts(out: ProjectorOutput, n = WARP_TESS): number[] {
   const push = (i: number, j: number) => {
     const p = node[j * (n + 1) + i];
     const u = i / n, v = j / n;
-    verts.push(p[0], p[1], u, NV_FLIP_V ? 1 - v : v, 1, 1);
+    verts.push(p[0], p[1], u, NV_FLIP_V ? 1 - v : v, 0, 1);
   };
   for (let j = 0; j < n; j++) {
     for (let i = 0; i < n; i++) {
@@ -104,6 +98,18 @@ export function warpSrcRect(display: DisplayInfo): [number, number, number, numb
     Math.round(display.bounds.width * sf),
     Math.round(display.bounds.height * sf),
   ];
+}
+
+// NVAPI reads PIXELS: X,Y on the display itself, U,V in desktop coordinates (so a second display's texcoords
+// start at its own left/top). Sent as 0..1, the whole picture lands in about one pixel: the projector goes
+// BLACK while the driver answers NVAPI_OK, and no screen capture shows it (they read before the scanout).
+export function toScanoutPixels(verts: number[], [left, top, w, h]: [number, number, number, number]): number[] {
+  const px = verts.slice();
+  for (let i = 0; i < px.length; i += 6) {
+    px[i] *= w; px[i + 1] *= h;
+    px[i + 2] = left + px[i + 2] * w; px[i + 3] = top + px[i + 3] * h;
+  }
+  return px;
 }
 
 // CPU replica of softEdgeFeather() in ./blendGlsl.ts. It cannot literally share that source (this
@@ -226,9 +232,10 @@ export function outputToNvwarp(
   display: DisplayInfo,
   blendMap: BlendMap | null = null,
 ): NvwarpPayload {
+  const src = warpSrcRect(display);
   return {
-    verts: buildWarpVerts(out),
-    src: warpSrcRect(display),
+    verts: toScanoutPixels(buildWarpVerts(out), src),
+    src,
     intensity: buildIntensity(out, blendMap),
   };
 }

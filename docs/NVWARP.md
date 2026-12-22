@@ -81,6 +81,14 @@ will regenerate the stub. Re-build on the Quadro (or keep this committed binary)
 > projector attached: the warped geometry landing correctly and multi-display `displayId↔Electron`
 > mapping (only one display was connected during this session).
 
+> **Vertex units (2026-12-22, RTX 6000 Ada, driver 621.14, one monitor, no projector).** `XYUVRQ` is in
+> **pixels**: X,Y on the display, U,V in the desktop, with R=0 and Q=1. `nvwarpApply.ts` used to send 0..1,
+> which squeezes the picture into the first pixel: the output went **black** while NVAPI still returned
+> `NVAPI_OK`, so a status code proves nothing about the picture. The same mesh in pixels showed the desktop,
+> tilted as asked. `toScanoutPixels` does the conversion and `npm run test:nvwarp` guards it. Not confirmed by
+> eye yet: the intensity (blend) map, a projector, and two outputs at once. A screenshot or remote desktop
+> cannot show any of it, because the scanout is after the desktop.
+
 ## API surface
 
 Native (`native/nvwarp/src/lib.rs`): `available()`, `listDisplays()` (NVAPI displayId + source-desktop

@@ -56,6 +56,7 @@
     "test:docktree": "tsc scripts/test-docktree.ts --outDir .tmp-docktree --target es2022 --module commonjs --moduleResolution node --skipLibCheck && node .tmp-docktree/scripts/test-docktree.js",
     "test:logic": "tsc -p scripts/tsconfig.test.json",
     "test:blend": "npm run test:logic && node .tmp-tests/scripts/test-blend.js",
+    "test:nvwarp": "node scripts/test-nvwarp.cjs",
     "test:frame-exact": "node scripts/test-frame-exact.cjs",
     "test:matte-gl": "node scripts/test-matte-gl.cjs",
     "test:hap-exact": "node scripts/test-hap-exact.cjs",
