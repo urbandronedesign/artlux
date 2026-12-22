@@ -25,6 +25,7 @@ import { storeCalibration, getCalibration, sendToProjector } from './calibHost';
 import { reproject } from './cvCamera';
 import { hasPickingPose } from './pickingPose';
 import { emit, IDLE, getState as sessionState } from './calibSession';
+import { hasDepth } from './pickDepth';
 
 let latestCrosshair: [number, number] | null = null;
 let markerlessPick: ((world: [number, number, number], source?: string) => void) | null = null;
@@ -241,17 +242,6 @@ export function pick(world: [number, number, number], source?: string): void {
   if (picks.length >= 4) void solvePose(sid, picks);
 }
 
-// Do the picks have enough DEPTH to constrain a free principal point? Thickness ÷ largest extent of
-// their bounding box: a set lying on one wall is ~0 and any cx/cy the solver reports there is fitted
-// noise, while points taken around a real 3D object clear this easily. A crude test on purpose —
-// it only decides whether to OFFER the free-cx/cy candidate, and the fit comparison still judges it.
-function nonCoplanar(picks: NonNullable<ProjectorCalibration['posePicks']>): boolean {
-  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
-  for (const p of picks) for (let a = 0; a < 3; a++) { lo[a] = Math.min(lo[a], p.world[a]); hi[a] = Math.max(hi[a], p.world[a]); }
-  const ext = [hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]].sort((a, b) => b - a);
-  return ext[0] > 1e-6 && ext[2] / ext[0] >= 0.08;
-}
-
 // Hand-placed picks carry click error; from 6 points RANSAC can afford to vote one outlier down
 // (at 4–5 every point is load-bearing, so it degenerates to the iterative solve). Fall back to the
 // plain solve if RANSAC finds no consensus — a bad pose the operator can SEE beats a silent no-op.
@@ -294,8 +284,9 @@ export async function solvePose(surfaceId: string, picks: NonNullable<ProjectorC
     const fixed = await bestPose(obj, img, cal.intrinsics, dist, n);
     let best: { k: number[]; rms: number; pose: NonNullable<Awaited<ReturnType<typeof bestPose>>> } | null = null;
     // Free-cx/cy first ONLY when the spread can support it; ties go to the held solve below.
-    for (const freePP of nonCoplanar(picks) ? [true, false] : [false]) {
-      const guided = await calibNative.calibCalibrateGuided(obj, img, [n], w, h, cal.intrinsics, !freePP, true, nonCoplanar(picks));
+    const depth = hasDepth(picks.map((p) => p.world));
+    for (const freePP of depth ? [true, false] : [false]) {
+      const guided = await calibNative.calibCalibrateGuided(obj, img, [n], w, h, cal.intrinsics, !freePP, true, depth);
       if (!guided) continue;
       const tr = guided.k[0] / w;
       if (tr < 0.2 || tr > 6) continue;

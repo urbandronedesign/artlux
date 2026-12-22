@@ -8,6 +8,7 @@
 import { validateSolve, opticalCentre, rotationDeltaDeg, type Verdict } from '../plugins/calibration/src/validateSolve';
 // driftSCORE, not driftCheck: the latter drives the projector and camera, so it is not runnable here.
 import { matchProbes, aggregate, findBlobs, pickProbes, groupProbes } from '../plugins/calibration/src/driftScore';
+import { depthRatio, hasDepth } from '../plugins/calibration/src/pickDepth';
 import { defaultAutoRecalConfig, type ProjectorCalibration } from '../shared/protocol';
 import type { MarkerlessResult } from '../plugins/calibration/src/markerlessController';
 import type { DriftScore } from '../plugins/calibration/src/driftScore';
@@ -197,6 +198,23 @@ console.log('\n[probe selection]');
   const groups = groupProbes(p.proj, [1920, 1080]);
   const total = groups.reduce((s, g) => s + g.length, 0);
   ok(total === n, `every probe appears in exactly one time-multiplexed group (${groups.length} groups)`);
+}
+
+console.log('\n[pick depth: may the lens be re-estimated from these points?]');
+{
+  // Six picks over a 3.4 x 1.9 m wall, pushed `d` metres in and out of it, then turned in the venue.
+  const wall = (deg: number, tilt: number, d: number): [number, number, number][] => {
+    const a = deg * Math.PI / 180, b = tilt * Math.PI / 180;
+    return [[-1.7, -0.9, 0], [1.6, -0.8, 1], [1.7, 0.9, 0], [-1.5, 0.95, 1], [0.1, 0.2, 0], [0.6, -0.3, 1]].map(([x, y, k]) => {
+      const z = k * d, x1 = Math.cos(a) * x + Math.sin(a) * z, z1 = -Math.sin(a) * x + Math.cos(a) * z;
+      return [x1, Math.cos(b) * y - Math.sin(b) * z1, Math.sin(b) * y + Math.cos(b) * z1];
+    });
+  };
+  const turns = [[0, 0], [30, 0], [45, 0], [90, 0], [30, 25]];
+  ok(turns.every(([a, b]) => depthRatio(wall(a, b, 0)) < 1e-6), 'a flat wall has no depth, whichever way it faces');
+  ok(turns.every(([a, b]) => !hasDepth(wall(a, b, 0.02))), '...nor with 2 cm of relief');
+  ok(turns.every(([a, b]) => hasDepth(wall(a, b, 1.5))), '1.5 m of real depth counts, whichever way it faces');
+  ok(!hasDepth([[0, 0, 0], [1, 1, 1], [2, 2, 2], [3, 3, 3]]) && !hasDepth([[1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1]]), 'points on one line, or all in one place, have none');
 }
 
 console.log(failed ? `\n${failed} FAILURE(S)\n` : '\nall recalibration checks passed\n');

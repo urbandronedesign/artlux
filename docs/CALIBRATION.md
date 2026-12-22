@@ -120,7 +120,7 @@ too small/complex for a board.
    them do), adopting a candidate only when it is a plausible throw ratio AND fits the picks at
    least as well — a flat point spread falls back to the entered lens rather than exploding. So a
    rough throw ratio is genuinely fine. Two candidates are tried: principal point **held**, and —
-   when the picks are measurably non-coplanar (bounding-box thickness ≥ 8% of its longest extent) —
+   when the picks are measurably non-coplanar (thickness across their best-fit plane ≥ 8% of their longest extent, whichever way the wall faces) —
    principal point **free**, which is what recovers **lens shift without being told it**. The free
    solve is rejected outright if cx/cy leaves the raster's neighbourhood, and otherwise wins only on
    fit. (mapamok frees the principal point unconditionally; that works because it is always pointed
