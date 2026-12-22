@@ -86,9 +86,11 @@ will regenerate the stub. Re-build on the Quadro (or keep this committed binary)
 > which squeezes the picture into the first pixel: the output went **black** while NVAPI still returned
 > `NVAPI_OK`, so a status code proves nothing about the picture. The same mesh in pixels showed the desktop,
 > tilted as asked. `toScanoutPixels` does the conversion and `npm run test:nvwarp` guards it. The app's own
-> payload was then watched on the monitor: a corner-pin tilts the picture, and an edge ramp fades to black **but in
-> visible steps**. The 64x36 intensity map gives 30 px cells on a 1920 px output, so the driver does not seem to
-> smooth it (open). Not tried yet: the *Hardware warp/blend* switch on a real output, a projector, two outputs. A screenshot or remote desktop
+> payload was then watched on the monitor: a corner-pin tilts the picture, and an edge ramp fades to black. The
+> driver does not smooth the intensity map: at 64x36 (30 px cells on a 1920 px output) the ramp showed **visible
+> steps**. Of 64x36, 480x270 and 1920x1080, the last looked best. So the 64-wide map now follows a drag, and
+> `fineIntensity` sends the display's own resolution (longest side at most 1920) 400 ms after the last change to
+> that output. Each call takes the driver about a second, whatever the size. Not tried yet: the *Hardware warp/blend* switch on a real output, a projector, two outputs. A screenshot or remote desktop
 > cannot show any of it, because the scanout is after the desktop.
 
 ## API surface

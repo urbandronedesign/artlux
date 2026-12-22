@@ -86,12 +86,12 @@ export function setWarp(electronId: number, verts: number[], src: number[]): boo
   try { return native.setWarping(id, verts, src); } catch (e) { console.warn('[nvwarp] setWarping failed:', (e as Error)?.message ?? e); return false; }
 }
 
-export function setIntensity(electronId: number, w: number, h: number, rgb: number[]): boolean {
+export function setIntensity(electronId: number, w: number, h: number, rgb: Float32Array): boolean {
   if (pretend) return true;
   if (!native) return false;
   const id = nvIdForElectron(electronId);
   if (id == null) return false;
-  try { return native.setIntensity(id, w, h, rgb); } catch (e) { console.warn('[nvwarp] setIntensity failed:', (e as Error)?.message ?? e); return false; }
+  try { return native.setIntensity(id, w, h, Array.from(rgb)); } catch (e) { console.warn('[nvwarp] setIntensity failed:', (e as Error)?.message ?? e); return false; }
 }
 
 export function clearDisplay(electronId: number): boolean {

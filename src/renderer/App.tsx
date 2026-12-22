@@ -9,7 +9,7 @@ import type { AppInfo, UpdateEvent, Scene3D, SceneModel, ProjectorOutput, Output
 import { spanTiles, tileName } from './services/outputSpan';
 import type { ProjectorToMain, MainToProjector } from './projector/bridge';
 import { makeBezierWarp } from './projector/warp';
-import { outputToNvwarp, toBlendMap } from './projector/nvwarpApply';
+import { fineIntensity, outputToNvwarp, toBlendMap } from './projector/nvwarpApply';
 import { OutputsPanel } from './components/OutputsPanel';
 import { litAidHue, type AidPattern } from './projector/AlignAids';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -577,6 +577,7 @@ const App: React.FC = () => {
   const ndiSendersRef = useRef<Set<string>>(new Set());                  // surfaceIds with a live NDI sender
   const [nvAvailable, setNvAvailable] = useState(false);                 // NVAPI scanout warp/blend present (Quadro/RTX-pro)
   const nvAppliedRef = useRef<Map<string, number>>(new Map());           // surfaceId -> displayId with a live NVAPI warp/blend
+  const nvSentRef = useRef(new Map<string, { out: ProjectorOutput; displays: DisplayInfo[]; timer: number }>()); // ...what it was made from, and its pending fine blend map
   const surfacesRef = useRef<Surface[]>(surfaces);                        // live mirror for the frame pump
   surfacesRef.current = surfaces;
   // The automation engine samples curves inside the frame loop and lays them over committed state
@@ -5135,10 +5136,23 @@ const App: React.FC = () => {
               // The scanout owns this output's blend (hwOwnsGeometry is true here), so it — and only
               // it — gets the solved rig map. The GPU path is handed `blend: null` for the same
               // output in pushProjectorState.
+              desired.set(o.surfaceId, display.id);
+              // Nothing about THIS output changed: leave it. Re-sending would put the quick map's steps back on a
+              // finished blend each time another output is edited.
+              const sent = nvSentRef.current.get(o.surfaceId);
+              if (sent && sent.out === o && sent.displays === displays && nvAppliedRef.current.get(o.surfaceId) === display.id) continue;
+              if (sent) window.clearTimeout(sent.timer);
               const payload = outputToNvwarp(o, display, toBlendMap(o.blend));
               window.artlux?.nvwarpSetWarp?.(display.id, payload.verts, payload.src);
               window.artlux?.nvwarpSetIntensity?.(display.id, payload.intensity.w, payload.intensity.h, payload.intensity.rgb);
-              desired.set(o.surfaceId, display.id);
+              // The full-resolution blend, once the output has been left alone — unless it was cleared meanwhile (the
+              // panic key, hwWarp off): a late map must never bring a cleared blend back.
+              const timer = window.setTimeout(() => {
+                  if (nvAppliedRef.current.get(o.surfaceId) !== display.id) return;
+                  const fine = fineIntensity(o, display, toBlendMap(o.blend), payload.intensity);
+                  if (fine) window.artlux?.nvwarpSetIntensity?.(display.id, fine.w, fine.h, fine.rgb);
+              }, 400);
+              nvSentRef.current.set(o.surfaceId, { out: o, displays, timer });
           }
       }
       for (const [surfaceId, displayId] of [...nvAppliedRef.current]) {
