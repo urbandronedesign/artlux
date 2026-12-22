@@ -993,6 +993,12 @@ export interface SceneModel {
   // Over ▸ Transparent): see-through where the picture is, a soft edge where it is partly, solid elsewhere. Absent = the
   // screen is opaque, as every screen was before.
   cutout?: boolean;
+  // KC4: a cut-out screen is a TALENT CARD — it stands on its FEET (the model's position is the bottom centre), its
+  // height is the model's scale (m), its width follows its picture's aspect (after the crop), and it turns to face the
+  // camera about the vertical (each view its own camera) unless `cardFixed`. `cardCrop` = [left, right, top, bottom],
+  // the fractions of the picture cut away (absent = none) — crop the plate to the person and the scale is their height.
+  cardFixed?: boolean;
+  cardCrop?: [number, number, number, number];
   // VP3-3 (plans/virtual-production.md §6.1 step 1, the OUTER FRUSTUM): what a PROJECTED model shows where its
   // projector/camera does NOT reach. The renderers blend `mix(under, inner, w)` with w the inner projection's own
   // edge ramp (uvProjSoft) × facing × visibility — so with a feather the inner frustum fades into the outer instead

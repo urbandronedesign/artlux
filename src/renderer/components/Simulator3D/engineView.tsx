@@ -175,9 +175,16 @@ export function splatEntry(id: string, cache: string, matrix: THREE.Matrix4, cro
 }
 /** A flat screen: the surface it shows (a timeline-layer binding names its hidden `venuelayer:` surface — null draws
  *  dark) and its quad. */
-export function planeEntry(id: string, surfaceId: string | null, w: number, h: number, matrix: THREE.Matrix4, world: WorldFlag, cutout = false) {
-  // KC3: `cutout` only when on — a screen without it serializes byte-for-byte as before.
-  return { id, kind: 'plane', surfaceId, w, h, matrix: matrix.elements.map(r4), ...world, ...(cutout ? { cutout: true } : {}) };
+/** KC4: a talent card's settings as the engine takes them (view3d.rs Card). */
+export interface EngineCard { crop: number[]; face: boolean }
+export function planeEntry(id: string, surfaceId: string | null, w: number, h: number, matrix: THREE.Matrix4, world: WorldFlag, cutout = false, card: EngineCard | null = null) {
+  // KC3: `cutout` only when on — a screen without it serializes byte-for-byte as before. KC4: a cut-out screen is a
+  // talent card: `matrix` is then its FEET (the model's own transform), and the engine sizes and turns it (card_matrix).
+  return { id, kind: 'plane', surfaceId, w, h, matrix: matrix.elements.map(r4), ...world, ...(cutout ? { cutout: true } : {}), ...(cutout && card ? { card: { crop: card.crop.map(r4), face: card.face } } : {}) };
+}
+/** KC4: a model's talent card, or null (a cut-out plane is one). */
+export function cardOf(m: SceneModel): EngineCard | null {
+  return m.kind === 'plane' && m.cutout ? { crop: m.cardCrop ?? [0, 0, 0, 0], face: m.cardFixed !== true } : null;
 }
 /** A venue file: its recentred root's world matrix and what each of its meshes wears (engineContent). */
 export function glbEntry(id: string, path: string, root: THREE.Object3D, model: SceneModel | undefined, world: WorldFlag) {
@@ -216,7 +223,9 @@ export function buildScene(scene: THREE.Scene, fixtures: Fixture[], beams: Engin
       // window is open — setEngineViewOpen), as vpWorld3d and a calibrated venue do. It was sent as null and the engine
       // window drew the screen BLACK (the owner saw it on the truck scan, v0.39.0-rc.6).
       const sid = plane.layerId ? venueLayerSurface(plane.layerId) : plane.surfaceId;
-      models.push(planeEntry(o.userData.modelId, sid, g.parameters?.width ?? 16 / 9, g.parameters?.height ?? 1, mesh.matrixWorld, world, o.userData.engineCutout === true));
+      const card = (o.userData.engineCard as EngineCard | null | undefined) ?? null;
+      // KC4: a card sends its feet (the group's matrix); a plain screen its quad's own.
+      models.push(planeEntry(o.userData.modelId, sid, g.parameters?.width ?? 16 / 9, g.parameters?.height ?? 1, card ? o.matrixWorld : mesh.matrixWorld, world, o.userData.engineCutout === true, card));
       return;
     }
     o.traverse((c) => {

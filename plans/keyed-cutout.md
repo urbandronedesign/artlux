@@ -4,6 +4,14 @@ Status: **DECIDED** (owner, 2026-12-22): build **KC1–KC5**; the card **faces t
 and demo with the **Mixkit clips**. Shaded (Q4) not answered → the cutout shows in the editor's Shaded look too (the
 operator's working view). KC6 (projector / LED) and KC7 (tracking) later. Branch: feat/e0-engine (native engine).
 
+Progress: KC1–KC3 7d4b578b. KC4 + KC5 built (2026-12-22): the card on its feet, picture aspect, crop, facing each view's
+camera (view3d.rs card_matrix, PlaneObject); Stand here (pointPick). Ray-traced: its live matte in the alpha-mask atlas's
+last CARD_MASKS layers (CARD_MASK_WGSL), its record a PICTURE with ext.z = the matte, ext.w = the crop (rt_alpha_ok,
+card_uv) — the person's shadow, AO and reflections; its light lights nothing. Measured: test:engine-card-shadow (floor
+under transparent squares 226.4 = no card, solid 116.0 = opaque card) and test:engine-card-reflect (solid squares'
+reflection green 62.9 = opaque 63.0, transparent 0.0 = no card). Deviation: the engine's edge is a 0.5 cutoff smoothed by
+the upscaler (no blended edge pass yet).
+
 The ask (owner, 2026-12-22): put a green-screen video in the truck scene, key it, and place it **between the screen and
 the truck** — a person standing in the world, behind the truck and in front of the screen. Today ArtLux cannot: the Key
 (VP-K, `keyer.rs`) outputs an opaque composite, and a 3D screen (`PlaneObject` / `view3d.rs` `ModelKind::Plane`) draws

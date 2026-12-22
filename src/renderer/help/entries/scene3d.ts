@@ -254,6 +254,43 @@ export const scene3dHelp: HelpEntry[] = [
     keywords: ['cutout', 'cut out', 'transparent', 'alpha', 'key', 'green screen', 'billboard', 'talent', 'person'],
   },
   {
+    id: 'scene3d.card-height',
+    title: 'Talent card height',
+    short: 'How tall the cut-out card is, in metres — the person\'s height once the picture is cropped to them.',
+    body: 'A cut-out screen stands on its feet at the model\'s position. Its height is set here, and its width follows its '
+      + 'picture. Crop the picture to the person (Crop top / bottom), then set their real height.',
+    group: '3D Scene',
+    keywords: ['talent', 'card', 'height', 'cutout', 'person', 'scale'],
+  },
+  {
+    id: 'scene3d.card-face',
+    title: 'Face the camera',
+    short: 'The card turns to face whoever looks at it, staying upright.',
+    body: 'A flat card seen from the side thins to a line. Facing the camera, it turns about the vertical through its feet '
+      + 'toward each view\'s own camera — the 3D view, the engine\'s window, a Virtual camera — so it always reads as a '
+      + 'person. Off, it keeps the model\'s own rotation.',
+    group: '3D Scene',
+    keywords: ['talent', 'card', 'billboard', 'face', 'camera', 'cutout'],
+  },
+  {
+    id: 'scene3d.card-crop',
+    title: 'Crop',
+    short: 'Cut the picture down to the person.',
+    body: 'Percentages of the picture cut away on each side. Crop the bottom to the person\'s feet so they stand on the '
+      + 'floor, and the sides so the card is no wider than they are.',
+    group: '3D Scene',
+    keywords: ['talent', 'card', 'crop', 'cutout', 'feet'],
+  },
+  {
+    id: 'scene3d.card-stand',
+    title: 'Stand here',
+    short: 'Click the floor in the 3D view: the person\'s feet go there.',
+    body: 'Click a point on the scanned or modelled floor where the person should stand; the card\'s feet move to it. '
+      + 'Press again to cancel.',
+    group: '3D Scene',
+    keywords: ['talent', 'card', 'floor', 'place', 'stand', 'feet'],
+  },
+  {
     id: 'scene3d.model-uv-cull',
     title: 'Cull back faces',
     short: 'Do not project onto faces turned away from the projector.',

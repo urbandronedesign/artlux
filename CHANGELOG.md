@@ -6,6 +6,10 @@
   screen showing it can be **Cut out**: the person then stands behind what is in front of the screen and in front of
   what is behind it, in the editor's 3D view, the engine's 3D window and a Virtual camera — see
   [Virtual production](docs/VIRTUAL-PRODUCTION.md#a-keyed-person-in-the-3d-scene).
+- **The keyed person is a talent card**: it stands on its feet, its height in metres, cropped to the person, turned to
+  face each camera (or fixed), and **Stand here…** puts its feet where you click on the floor. With the ray-traced
+  lighting it casts the person's own shadow and shows in reflections (`test:engine-card-shadow`,
+  `test:engine-card-reflect`).
 
 ## v0.39.0-rc.7 — pre-release, for testing
 

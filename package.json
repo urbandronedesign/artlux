@@ -143,6 +143,8 @@
     "test:engine-photo": "node scripts/test-engine-photo.cjs",
     "test:engine-render": "node scripts/test-engine-render.cjs",
     "test:engine-leaves": "node scripts/test-engine-leaves.cjs",
+    "test:engine-card-shadow": "node scripts/test-engine-card-shadow.cjs",
+    "test:engine-card-reflect": "node scripts/test-engine-card-reflect.cjs",
     "test:engine-reflect-haze": "node scripts/test-engine-reflect-haze.cjs",
     "test:engine-pbr": "node scripts/test-engine-pbr.cjs",
     "test:engine-hdri": "node scripts/test-engine-hdri.cjs",

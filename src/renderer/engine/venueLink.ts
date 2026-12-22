@@ -4,7 +4,7 @@ import { modelBindings, isSplatModel, type Scene3D, type SceneModel, type Projec
 import type { Fixture } from '../types';
 import { recenterClone, applyModelTransform } from '../components/Simulator3D/venuePlacement';
 import { venueLayerSurface } from './venueLayerId';
-import { engineContent, engineProj, engineUnder, splatEntry, planeEntry, glbEntry, worldFlag, splatLookOf, splatCropOf, sceneMessage, sceneBeams, engineEnvMap } from '../components/Simulator3D/engineView';
+import { cardOf, engineContent, engineProj, engineUnder, splatEntry, planeEntry, glbEntry, worldFlag, splatLookOf, splatCropOf, sceneMessage, sceneBeams, engineEnvMap } from '../components/Simulator3D/engineView';
 import { envAtlasFile, envRestAtlas, type EnvSun } from '../services/envAtlas';
 import { cameraPose, glProjectionMatrix, PROJECTOR_NEAR, PROJECTOR_FAR, VENUE_LIGHTS } from '@artlux/plugin-calibration/playback';
 
@@ -454,7 +454,9 @@ export function vpWorld3d(scene: Scene3D, fixtures: Fixture[], profiles: Readonl
       // A screen bound to a TIMELINE LAYER shows that layer's hidden surface (venueLayerSurface — nativeLink composites
       // it whenever a Virtual camera surface exists), as the Simple look's modelEntry does. It was passed as null here,
       // and the engine drew the screen BLACK in the camera's picture — a full-frame screen then hid the HDRI too.
-      models.push(planeEntry(m.id, m.layerId ? venueLayerSurface(m.layerId) : (m.surfaceId ?? null), 16 / 9, 1, g.matrixWorld, world, m.cutout === true));
+      // KC4: a talent card — its group is its feet (applyModelTransform, as the editor's PlaneObject), the engine sizes and
+      // turns it to the tracked camera (view3d.rs card_matrix).
+      models.push(planeEntry(m.id, m.layerId ? venueLayerSurface(m.layerId) : (m.surfaceId ?? null), 16 / 9, 1, g.matrixWorld, world, m.cutout === true, cardOf(m)));
     } else {
       if (!m.path) continue;
       const f = load(m.path);

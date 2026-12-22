@@ -487,7 +487,21 @@ A key can stand **in** the scene — behind a truck, in front of a screen — in
 3. In the **3D** view, add a **Screen**, show the Key on it, and switch on **Cut out**.
 
 The screen then shows only the person; the scene is seen around them, and what is in front of the screen hides them.
-A cut-out screen is flat, like a cardboard figure: seen from far to the side it thins.
+
+A cut-out screen is a **talent card**: it stands on its **feet** at the model's position. Under **Cut out**:
+
+- **Height** — how tall the card is, in metres. Crop the picture to the person first, then set their real height.
+- **Crop left / right / top / bottom** — cut the picture down to the person: the bottom to their feet, so they stand
+  on the floor; the sides so the card is no wider than they are.
+- **Face the camera** (on) — the card turns, upright, toward whoever looks at it: the 3D view, the engine's window and
+  each Virtual camera its own. Off, it keeps the model's rotation.
+- **Stand here…** — then click the floor in the 3D view (the scan, or a model): the person's feet go there.
+
+In the **Rendered** look with the ray-traced lighting on (*Rendering ▸ Shadows*, *Reflections*), the person **casts
+their own shadow** — the shape of the person, not of the card — darkens the floor at their feet, and **shows in
+reflections** (a glossy floor, a window). Their picture lights nothing: a person is not a light.
+
+It is still flat, like a cardboard figure: two cameras far apart both see it face on, and its shadow is one flat shape.
 
 ## Outside the camera's view: outer frustum, feather, overscan
 

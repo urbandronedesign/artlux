@@ -6549,6 +6549,29 @@ check(
 );
 
 check(
+  'a talent card stands on its feet, faces each camera, and the rays see its person — not its rectangle (KC4 / KC5)',
+  'plans/keyed-cutout.md. A cut-out screen is a TALENT CARD: the engine sizes and turns it per view (view3d.rs card_matrix: ' +
+  'feet at the model, height its scale, width its picture aspect after the crop, yaw to the eye) and the editor does the ' +
+  'same (PlaneObject), so the editor sends the card its FEET (the group matrix), not its quad. In the rays its live matte ' +
+  'is a layer of the alpha-mask atlas (the last CARD_MASKS) and its record a PICTURE with ext.z the matte, ext.w the crop: ' +
+  'rt_alpha_ok tests ext.z like a leaf mask, card_uv crops the picture, the bounce skips it (a person is not a light). ' +
+  'Without the matte the rays saw a rectangle: a card-shaped shadow and a rectangle in every reflection. ' +
+  'test:engine-card-shadow / test:engine-card-reflect measure both.',
+  () => {
+    const V = read('engine/artlux-engine/src/view3d.rs'), R = read('engine/artlux-engine/src/rt.rs');
+    const E = read('src/renderer/components/Simulator3D/engineView.tsx');
+    if (!/pub fn card_matrix\(/.test(V) || !/card_matrix\(&mm, c, aspect, eye\)/.test(V)) return 'the engine no longer sizes / turns a card per view (card_matrix)';
+    if (!/card \? o\.matrixWorld : mesh\.matrixWorld/.test(E)) return 'the editor no longer sends a card its feet (the group matrix)';
+    if (!/if \(rec\.ext\.z != 0u\) \{ code = rec\.ext\.z; \}/.test(V)) return 'rt_alpha_ok no longer tests a card\'s matte (ext.z)';
+    if (!/fn card_uv\(rec: RtInst, uv: vec2<f32>\)/.test(V) || (V.match(/card_uv\(rec, hit_uv\(/g) ?? []).length < 2) return 'a card\'s picture is no longer sampled through its crop in the rays';
+    if (!/if \(rec\.ext\.z != 0u\) \{ return vec3<f32>\(0\.0\); \}/.test(V)) return 'a card lights the room in the bounce (a person is not a light)';
+    if (!/crate::rt::mask_code\(layer, CUTOUT_AT\), crate::rt::card_crop\(cxf\)/.test(V) || !/pub fn card_crop\(/.test(R)) return 'the card\'s ray record no longer carries its matte and crop';
+    if (!/mask_slots\.len\(\) as u32 >= MASK_LAYERS - CARD_MASKS/.test(V)) return 'file masks may take the cards\' atlas layers';
+    return null;
+  },
+);
+
+check(
   'the renderer log client survives having no window',
   'Several pure services (openTrace, dockTree, lookahead\u2026) are imported by tsc-checked scripts that ' +
   'run under plain node \u2014 DEVELOPMENT.md \u2192 Testing. services/log.ts is imported by openTrace, so a ' +
@@ -10272,7 +10295,7 @@ check(
     if (!/if \(tc != 0u\) \{ tint = tint \* unpack4x8unorm\(tc\)\.rgb; \}\s*else if \(rt_alpha_ok/.test(sr)) problems.push('a glass crossing no longer tints the light (or stops it as a caster)');
     if (!/return select\(tint, vec3<f32>\(0\.0\), h\.kind != RAY_QUERY_INTERSECTION_NONE\);/.test(sr)) problems.push('a caster no longer stops the light whatever glass it crossed');
     if (!/fn spot_ray\(o: vec3<f32>, l: vec3<f32>, keep: f32\) -> vec3<f32>/.test(V) || !/fn sun_vis\(p: vec3<f32>, n: vec3<f32>, l: vec3<f32>\) -> vec3<f32>/.test(V) || !/fn spot_shadow\(k: u32, w: vec3<f32>, n: vec3<f32>\) -> vec3<f32>/.test(V)) problems.push('a shadow is a scalar again (the tint is lost)');
-    if (!/pub const TINTS: u8 = 4;/.test(R) || !/NO_DUPLICATE_ANY_HIT_INVOCATION/.test(R) || !/for v in \[\*mat, \*tint, 0, 0\]/.test(R)) problems.push('rt.rs lost TINTS, the once-only crossing, or the record’s tint');
+    if (!/pub const TINTS: u8 = 4;/.test(R) || !/NO_DUPLICATE_ANY_HIT_INVOCATION/.test(R) || !/for v in \[\*mat, \*tint, (0, 0|ext\[0\], ext\[1\])\]/.test(R)) problems.push('rt.rs lost TINTS, the once-only crossing, or the record’s tint');
     if (!/crate::rt::SEEN \| crate::rt::TINTS/.test(V) || !/r\.tint\(glass_tint\(p, &world\)\);/.test(V) || !/let masked = src\.is_none\(\) && \(p\.mask\.is_some\(\) \|\| trans\);/.test(V)) problems.push('real glass no longer enters the ray scene as tinting, non-opaque geometry');
     return problems.length ? problems.join('; ') : null;
   },
@@ -10975,7 +10998,7 @@ check(
     if (!/let leaves: Vec<u32> = \(0\.\.nodes\.len\(\) as u32\)\.filter\(\|&i\| nodes\[i as usize\]\.children\.is_empty\(\)\)\.collect\(\);/.test(S) || !/\.filter\(\|\(_, c\)\| fl\(c, 3\) >= 0\.5\)/.test(S)) problems.push('the stand-in is no longer the capture’s own solid splats');
     if (!/let h = if k == 0 \{ 1\.0 \} else \{ std::f32::consts::SQRT_2 \} \* r \* var\[k\]\.max\(0\.0\)\.sqrt\(\);/.test(S)) problems.push('the octahedra no longer enclose their ellipse (shadows leak) or now thicken the thin axis (self-shadowing)');
     // (G6: rays see it too — with its surface in the pools; the CASTS-only record remains for one past the pools.)
-    if (!/self\.list\.push\(\(blas, \*world, CASTS, \[NO_POOL, NO_POOL, DARK, 0\], \[0\.0; 4\], 0, 0\)\);/.test(R)) problems.push('a stand-in with no surface in the pools is no longer a caster only (rays would hit an untextured proxy)');
+    if (!/self\.list\.push\(\(blas, \*world, CASTS, \[NO_POOL, NO_POOL, DARK, 0\], \[0\.0; 4\], 0, 0(, \[0, 0\])?\)\);/.test(R)) problems.push('a stand-in with no surface in the pools is no longer a caster only (rays would hit an untextured proxy)');
     if (!/r\.proxy\(d, &format!\("@scan:\{\}", m\.path\), vb, ib, \*n, &mm, lk\);/.test(V)) problems.push('the stand-ins are no longer placed by their scan’s matrix each frame');
     if (!/let w = select\(h\.xyz \/ h\.w, h\.xyz \/ h\.w \+ nrm \* SCAN_LIFT, scan\);/.test(V) || !/g_scan_push = select\(0\.0, SCAN_PUSH, scan\);/.test(V) || !/normalize\(sp\.pos\.xyz - w\) \* g_scan_push/.test(V)) problems.push('a scan pixel is no longer lit clear of its own stand-ins (it would shadow itself)');
     if (!/if \(lights\.q\.w > 0\.5 && !scan\) \{ ao = rt_ao\(/.test(V)) problems.push('traced AO darkens a scan again (its own stand-ins; the capture holds its occlusion)');
@@ -11153,7 +11176,7 @@ check(
     const R = read('engine/artlux-engine/src/rt.rs');
     const V = read('engine/artlux-engine/src/view3d.rs');
     if (!/nm\[0\], nm\[1\], nm\[2\], rgb, 0\.0\]/.test(S) || !/f32::from_bits\(0x3F00_0000 \| c\[0\] as u32/.test(S)) problems.push('a stand-in vertex no longer carries its splat’s normal and packed colour (rays would see a grey, faceted scan)');
-    if (!/self\.list\.push\(\(blas, \*world, CASTS \| SEEN, \[vo, io, LIT, 0\], \[look\[0\], look\[1\], look\[2\], pack_rm\(look\[3\], 0\.0\)\], SCAN_REC, 0\)\);/.test(R)) problems.push('a scan’s stand-in is no longer seen by rays as a SCAN_REC record with its look');
+    if (!/self\.list\.push\(\(blas, \*world, CASTS \| SEEN, \[vo, io, LIT, 0\], \[look\[0\], look\[1\], look\[2\], pack_rm\(look\[3\], 0\.0\)\], SCAN_REC, 0(, \[0, 0\])?\)\);/.test(R)) problems.push('a scan’s stand-in is no longer seen by rays as a SCAN_REC record with its look');
     if (!/pub const SCAN_REC: u32 = u32::MAX - 1;/.test(R) || !/const SCAN_REC: u32 = 0xfffffffeu;/.test(V)) problems.push('SCAN_REC differs between rt.rs and the shader');
     if (!/if \(rec\.ext\.x == SCAN_REC\) \{\s*let c = scan_col\(rt_vtx\[i0 \* 8u \+ 6u\]\);/.test(V)) problems.push('hit_mat no longer shades a scan hit from its vertex’s colour');
     if (!/fn mat_row\(rec: RtInst\) -> bool \{ return rec\.ext\.x != 0u && rec\.ext\.x < SCAN_REC; \}/.test(V) || /rec\.ext\.x != 0u && rec\.ext\.x != GROUND_REC/.test(V)) problems.push('a sentinel record (the floor, a scan) can be read as a material row again (rt_mat out of bounds)');
