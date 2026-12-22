@@ -22,7 +22,8 @@ const appData = process.platform === 'win32' ? (process.env.APPDATA || path.join
   : (process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'));
 const userData = path.join(appData, 'ArtLux Dev');
 
-const cli = require.resolve('electron-vite/bin/electron-vite.js', { paths: [path.join(__dirname, '..')] });
+// Through its package.json: electron-vite's `exports` hide bin/, so resolving the CLI file itself throws.
+const cli = path.join(path.dirname(require.resolve('electron-vite/package.json', { paths: [path.join(__dirname, '..')] })), 'bin', 'electron-vite.js');
 const args = [cli, 'dev', '--', `--user-data-dir=${userData}`, ...process.argv.slice(2)];
 console.log(`[dev:isolated] ArtLux Dev profile: ${userData}`);
 
