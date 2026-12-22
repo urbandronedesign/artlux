@@ -38,8 +38,8 @@ export const calibDecodeDense = (captures: ArrayBuffer, captureCount: number, ca
 export const calibSolvePnpRansac = (objectPts: number[], imagePts: number[], k: number[], dist: number[], reprojErr: number) =>
   inv<PnpResult>('calib:solve-pnp-ransac', objectPts, imagePts, k, dist, reprojErr);
 
-export const calibCalibrateGuided = (objectPoints: number[], imagePoints: number[], pointCounts: number[], projW: number, projH: number, initK: number[], fixPrincipalPoint: boolean, fixAspect: boolean) =>
-  inv<ProjectorIntrinsicsResult>('calib:calibrate-guided', objectPoints, imagePoints, pointCounts, projW, projH, initK, fixPrincipalPoint, fixAspect);
+export const calibCalibrateGuided = (objectPoints: number[], imagePoints: number[], pointCounts: number[], projW: number, projH: number, initK: number[], fixPrincipalPoint: boolean, fixAspect: boolean, fixDistortion = false) =>
+  inv<ProjectorIntrinsicsResult>('calib:calibrate-guided', objectPoints, imagePoints, pointCounts, projW, projH, initK, fixPrincipalPoint, fixAspect, fixDistortion);
 
 export const calibSelfCalibrate = (camX: number[], camY: number[], projX: number[], projY: number[], camW: number, camH: number, projW: number, projH: number) =>
   inv<CameraSelfCal>('calib:self-calibrate', camX, camY, projX, projY, camW, camH, projW, projH);

@@ -256,8 +256,16 @@ function nonCoplanar(picks: NonNullable<ProjectorCalibration['posePicks']>): boo
 // (at 4–5 every point is load-bearing, so it degenerates to the iterative solve). Fall back to the
 // plain solve if RANSAC finds no consensus — a bad pose the operator can SEE beats a silent no-op.
 async function bestPose(obj: number[], img: number[], k: number[], dist: number[], n: number) {
-  return (n >= 6 ? await calibNative.calibSolvePnpRansac(obj, img, k, dist, 3.0) : null)
-    ?? await calibNative.calibSolvePnp(obj, img, k, dist);
+  const voted = n >= 6 ? await calibNative.calibSolvePnpRansac(obj, img, k, dist, 3.0) : null;
+  // The engine reports "no consensus" as an RMS of exactly 0 over no points, with a meaningless pose. A flat
+  // wall does that most of the time, so it must not pass for a perfect fit.
+  return voted && voted.rms > 0 ? voted : await calibNative.calibSolvePnp(obj, img, k, dist);
+}
+
+// Tell the wizard whether this projector's points solved (SolveFailedNote).
+function noteSolve(surfaceId: string, ok: boolean): void {
+  const failed = sessionState().solveFailed;
+  if (ok ? failed === surfaceId : failed !== surfaceId) emit({ solveFailed: ok ? null : surfaceId });
 }
 
 export async function solvePose(surfaceId: string, picks: NonNullable<ProjectorCalibration['posePicks']>, poseOnly = false): Promise<void> {
@@ -287,13 +295,15 @@ export async function solvePose(surfaceId: string, picks: NonNullable<ProjectorC
     let best: { k: number[]; rms: number; pose: NonNullable<Awaited<ReturnType<typeof bestPose>>> } | null = null;
     // Free-cx/cy first ONLY when the spread can support it; ties go to the held solve below.
     for (const freePP of nonCoplanar(picks) ? [true, false] : [false]) {
-      const guided = await calibNative.calibCalibrateGuided(obj, img, [n], w, h, cal.intrinsics, !freePP, true);
+      const guided = await calibNative.calibCalibrateGuided(obj, img, [n], w, h, cal.intrinsics, !freePP, true, nonCoplanar(picks));
       if (!guided) continue;
       const tr = guided.k[0] / w;
       if (tr < 0.2 || tr > 6) continue;
       // A principal point outside the raster is not a lens, it is the solver running away.
       if (freePP && (guided.k[2] < -w || guided.k[2] > 2 * w || guided.k[5] < -h || guided.k[5] > 2 * h)) continue;
-      // Single-view distortion estimates are noise — keep the focal, drop the distortion.
+      // Single-view distortion estimates are noise — keep the focal, drop the distortion. With real depth in the
+      // picks the solve above holds it at zero, which lets it run from 6 points (free, it needs 8 or 9). Flat
+      // picks do not get that: 6 or 7 of them cannot tell the focal from the distance, so the entered lens stands.
       const pose = await bestPose(obj, img, guided.k, [0, 0, 0, 0, 0], n);
       if (!pose) continue;
       if (!best || pose.rms < best.rms) best = { k: guided.k, rms: pose.rms, pose };
@@ -303,12 +313,14 @@ export async function solvePose(surfaceId: string, picks: NonNullable<ProjectorC
         intrinsics: best.k, distortion: [0, 0, 0, 0, 0], intrinsicsRms: best.rms, intrinsicsSource: 'refined',
         rotation: best.pose.rotation, translation: best.pose.translation, poseRms: best.pose.rms, poseSeeded: undefined,
       });
+      noteSolve(surfaceId, true);
       return;
     }
-    if (fixed) { storeCalibration(surfaceId, { rotation: fixed.rotation, translation: fixed.translation, poseRms: fixed.rms, poseSeeded: undefined }); return; }
+    if (fixed) { storeCalibration(surfaceId, { rotation: fixed.rotation, translation: fixed.translation, poseRms: fixed.rms, poseSeeded: undefined }); noteSolve(surfaceId, true); return; }
   }
 
   const res = await bestPose(obj, img, cal.intrinsics, dist, n);
+  noteSolve(surfaceId, !!res);
   if (!res) return;
   storeCalibration(surfaceId, { rotation: res.rotation, translation: res.translation, poseRms: res.rms, poseSeeded: undefined });
 }

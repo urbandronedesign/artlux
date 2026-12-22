@@ -25,8 +25,8 @@ export const plugin: MainPlugin = {
     ipc.handle('calib:decode-dense', (captures, count, camW, camH, projW, projH, white, black, stride) =>
       calib.decodeDense(buf(captures), count as number, camW as number, camH as number, projW as number, projH as number, buf(white), buf(black), stride as number));
     ipc.handle('calib:solve-pnp-ransac', (obj, img, k, dist, reproj) => calib.solvePnpRansac(obj as number[], img as number[], k as number[], dist as number[], reproj as number));
-    ipc.handle('calib:calibrate-guided', (obj, img, counts, projW, projH, initK, fixPP, fixAspect) =>
-      calib.calibrateGuided(obj as number[], img as number[], counts as number[], projW as number, projH as number, initK as number[], fixPP as boolean, fixAspect as boolean));
+    ipc.handle('calib:calibrate-guided', (obj, img, counts, projW, projH, initK, fixPP, fixAspect, fixDist) =>
+      calib.calibrateGuided(obj as number[], img as number[], counts as number[], projW as number, projH as number, initK as number[], fixPP as boolean, fixAspect as boolean, fixDist === true));
     ipc.handle('calib:self-calibrate', (camX, camY, projX, projY, camW, camH, projW, projH) =>
       calib.selfCalibrate(camX as number[], camY as number[], projX as number[], projY as number[], camW as number, camH as number, projW as number, projH as number));
     ipc.handle('calib:camera-open', (index, width, height, fps, fourcc) => calib.cameraOpen(index as number, width as number, height as number, fps as number, fourcc as string));

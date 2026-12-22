@@ -116,7 +116,8 @@ too small/complex for a board.
    centered on the lens axis; +100% vertical = image entirely above it — the common fixed-lens case),
    then **Apply lens**. With **Auto-solve lens from the points** on (default), these are only a
    seed: from 6 points every solve re-estimates the focal (single-view `calibrateCamera` seeded with
-   the current K), adopting a candidate only when it is a plausible throw ratio AND fits the picks at
+   the current K; distortion held at zero when the picks have real depth, which is what lets 6 or 7 of
+   them do), adopting a candidate only when it is a plausible throw ratio AND fits the picks at
    least as well — a flat point spread falls back to the entered lens rather than exploding. So a
    rough throw ratio is genuinely fine. Two candidates are tried: principal point **held**, and —
    when the picks are measurably non-coplanar (bounding-box thickness ≥ 8% of its longest extent) —
@@ -145,7 +146,9 @@ too small/complex for a board.
    to drag onto the real feature (mapamok's gesture — past the first four points every pick is a
    nudge, and the offset you are correcting is that point's residual). Falls back to the crosshair
    when the prediction lands off-raster or behind the lens. ≥4
-   pairs solve the pose (RANSAC from 6, so one bad click gets voted down); spread them across the
+   pairs solve the pose, on a flat or a curved venue (RANSAC from 6, so one bad click gets voted down;
+   when it finds no consensus, as on most flat walls, every point is used instead). Points that give no
+   position say so beside the RMS. Spread them across the
    raster **and across depth**. Every placed pick is drawn **numbered on the projection itself**, on
    the right-pane raster map and on the 3D markers — one numbering across all three views. Once
    solved each point lists its **own reprojection error** — and the projection draws a red dashed

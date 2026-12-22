@@ -45,8 +45,8 @@ interface CalibNative {
   decodeDenseMap(captures: Buffer, captureCount: number, camW: number, camH: number, projW: number, projH: number, white: Buffer, black: Buffer, stride: number): DenseMap;
   /** RANSAC solvePnP (robust pose). */
   solvePnpRansac(objectPts: number[], imagePts: number[], k: number[], dist: number[], reprojErr: number): PnpResult;
-  /** Guided projector resection (intrinsic guess + degeneracy flags). */
-  calibrateProjectorGuided(objectPoints: number[], imagePoints: number[], pointCounts: number[], projW: number, projH: number, initK: number[], fixPrincipalPoint: boolean, fixAspect: boolean): ProjectorIntrinsicsResult;
+  /** Guided projector resection (intrinsic guess + degeneracy flags). `fixDistortion` holds it at zero: 6 points are then enough. */
+  calibrateProjectorGuided(objectPoints: number[], imagePoints: number[], pointCounts: number[], projW: number, projH: number, initK: number[], fixPrincipalPoint: boolean, fixAspect: boolean, fixDistortion?: boolean): ProjectorIntrinsicsResult;
   /** Board-free camera intrinsics from dense camera↔projector correspondences (focal-from-F). */
   selfCalibrateStereo(camX: number[], camY: number[], projX: number[], projY: number[], camW: number, camH: number, projW: number, projH: number): CameraSelfCal;
   /** Open a camera by index via OpenCV's DirectShow backend (for cameras getUserMedia can't drive). */
@@ -203,12 +203,12 @@ export function solvePnpRansac(objectPts: number[], imagePts: number[], k: numbe
 
 export function calibrateGuided(
   objectPoints: number[], imagePoints: number[], pointCounts: number[],
-  projW: number, projH: number, initK: number[], fixPrincipalPoint: boolean, fixAspect: boolean,
+  projW: number, projH: number, initK: number[], fixPrincipalPoint: boolean, fixAspect: boolean, fixDistortion = false,
 ): ProjectorIntrinsicsResult | null {
   const n = native();
   if (!n) return null;
   try {
-    return n.calibrateProjectorGuided(objectPoints, imagePoints, pointCounts, projW, projH, initK, fixPrincipalPoint, fixAspect);
+    return n.calibrateProjectorGuided(objectPoints, imagePoints, pointCounts, projW, projH, initK, fixPrincipalPoint, fixAspect, fixDistortion);
   } catch (e) {
     console.warn('[calib] calibrateProjectorGuided failed:', (e as Error)?.message ?? e);
     return null;

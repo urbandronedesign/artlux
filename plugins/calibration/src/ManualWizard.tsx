@@ -5,6 +5,7 @@ import { withoutVpWorld } from '@/services/vpSource'; // VP3-2 / UX1 §8: the ca
 import type { ProjectorCalibration, ProjectorOutput, Scene3D } from '../../../shared/protocol';
 import * as calibHost from './calibHost';
 import { WizardRoot, WizardColumn, WizardView } from './wizardLayout';
+import { SolveFailedNote } from './SolveFailedNote';
 import * as calibWorkspace from './calibWorkspace';
 import * as ctl from './calibController';
 import * as calibNative from './calibNative';
@@ -417,6 +418,7 @@ export const ManualWizard: React.FC<Props> = (props) => {
             <div className="border-t border-line-1 pt-2 space-y-1">
               <div className="text-fg-2">Points: <span className="num text-fg-1">{picks.length}</span> <span className="text-fg-3">/ ≥4</span></div>
               <div className="text-fg-2">Pose RMS: {cal?.poseRms != null ? <QualityBadge value={cal.poseRms} band={poseBand(cal.poseRms)} /> : <span className="text-fg-3">—</span>} <span className="text-fg-3">— how well the pose fits, <b>not</b> whether the lens is right</span></div>
+              <SolveFailedNote surfaceId={surfaceId} count={picks.length} />
               {/* THE MISSING HALF OF THE RMS. A focal error hides inside the distance when every pick
                   sits at one depth, so a flat pick set can read 0.22 px while the projector is solved
                   0.6 m from where it is. Saying only "the lens is unverified" would over-warn a flat

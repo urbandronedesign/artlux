@@ -6,6 +6,7 @@ import type { ProjectorCalibration, ProjectorOutput, Scene3D } from '../../../sh
 import * as cam from './calibCapture';
 import * as calibHost from './calibHost';
 import { WizardRoot, WizardColumn, WizardView } from './wizardLayout';
+import { SolveFailedNote } from './SolveFailedNote';
 import * as calibWorkspace from './calibWorkspace';
 import * as ctl from './calibController';
 import { defaultBoardConfig, type BoardConfig } from './calibController';
@@ -447,6 +448,7 @@ export const CalibWizard: React.FC<Props> = (props) => {
             <div className="border-t border-line-1 pt-2 space-y-1">
               <div className="text-fg-2">Points: <span className="num text-fg-1">{poseCount}</span> <span className="text-fg-3">/ ≥4</span></div>
               <div className="text-fg-2">Pose RMS: {cal?.poseRms != null ? <QualityBadge value={cal.poseRms} band={poseBand(cal.poseRms)} /> : <span className="text-fg-3">—</span>}</div>
+              <SolveFailedNote surfaceId={surfaceId} count={poseCount} />
             </div>
             <button onClick={() => onClearPoses(surfaceId)} disabled={poseCount === 0}
               className="px-3 py-1.5 rounded bg-surface-2 border border-line-1 text-fg-1 hover:bg-surface-3 disabled:opacity-40">Clear points</button>
