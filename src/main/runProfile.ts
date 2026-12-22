@@ -135,6 +135,15 @@ export function rendererDevUrl(): string | undefined {
 }
 
 /**
+ * Is this page the MAIN entry (the editor, headless included) — not a projector, panel, docs or splash page?
+ * A built renderer is loaded as …/index.html, but the dev server serves the same page as a bare `/`: matching the file
+ * name alone found no editor under `npm run dev`, and every engine picture for it was dropped in silence (2026-12-22).
+ */
+export function isMainEntryUrl(url: string): boolean {
+  try { return /\/(index\.html)?$/.test(new URL(url).pathname); } catch { return false; }
+}
+
+/**
  * The base argv for ANY intentional relaunch (broadcast, calibration profile, watchdog self-heal,
  * playlist switch). Callers append their own flags.
  *

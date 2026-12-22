@@ -21,6 +21,7 @@
 import { BrowserWindow, sharedTexture } from 'electron';
 import { ENGINE_PREVIEW_CHANNEL } from '../../shared/protocol';
 import * as logger from './logger';
+import { isMainEntryUrl } from './runProfile';
 
 /** The preview's longer side, in pixels — the Stage shows a film at a fraction of a 4K monitor. */
 export const PREVIEW_MAX = 1024;
@@ -69,7 +70,7 @@ function available(): boolean {
 function editor(): BrowserWindow | null {
   for (const w of BrowserWindow.getAllWindows()) {
     if (w.isDestroyed() || w.webContents.isDestroyed()) continue;
-    if (/index\.html/.test(w.webContents.getURL())) return w;
+    if (isMainEntryUrl(w.webContents.getURL())) return w;
   }
   return null;
 }
