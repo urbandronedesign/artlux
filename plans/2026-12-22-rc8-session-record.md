@@ -99,7 +99,8 @@ so it was listening). **Shows are not concerned**: the engine refuses the softwa
 
 **Fix.** `engine.yml` runs the tests with `--test-threads=1` (about 15 s more), held by `verify:invariants`. The fault in
 WARP itself is Microsoft's and was not narrowed further. Without a graphics card, run `cargo test` the same way.
-**feat/vp's `engine.yml` does not have it**: that branch can still go red this way until it takes the change.
+On feat/e0-engine it is `8407304e` (Engine run green: 168 tests in 25 s), on feat/vp `31e7271b`. **feat/vp's run then no longer
+crashed but is still red**: 154 passed, 1 failed, the take recorder's pace test, whose fix (`7f349287`) feat/vp lacked; it was brought over next.
 
 The other 14 red runs of those 100 were ordinary test failures, not this: `scenegpu … one_parse_for_every_consumer` (to
 12-04) and the take recorder's pace on a slow runner (fixed in `7f349287`).
