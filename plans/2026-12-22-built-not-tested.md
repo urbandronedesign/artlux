@@ -35,6 +35,7 @@ and KC7 (a card following a tracked person), a blended edge pass for cards, mult
 
 | Feature | Never tried |
 |---|---|
+| **The 3D window reopening after a crash, in the installed rc.8** | passed in a test build only; the resize half passed in rc.8 itself — [record](2026-12-22-rc8-session-record.md) |
 | **Camera trigger zones** (on main, unreleased) | a real visitor's hand on a real pad moving the show; the 3D view with the LiDAR overlay + a floor calibration, not looked at since `e32b342` — [record](2026-11-09-camera-trigger-zones-session-record.md) |
 | **Show-control tablet** | a locked phone coming back (the visibility fix); Safari — [show-control-lan-sync-and-electron.md](show-control-lan-sync-and-electron.md) |
 | **NDI + Syphon on macOS** (v0.35.1) | a 10-minute leak watch, a server resize, several servers, projector output (§9B 4, 6, 7, 8) — [record](2026-11-03-mac-ndi-syphon-session-record.md) |

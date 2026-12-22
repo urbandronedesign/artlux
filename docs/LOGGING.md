@@ -126,6 +126,17 @@ NVIDIA). ArtLux's log says what the native engine was doing at that moment, in o
 The engine restarts on its own a moment later. No line at all after a freeze means the engine's device came
 through it untouched.
 
+### A 3D window that went white or froze
+
+Up to v0.39.0-rc.7, the 3D view's own window could go white as it opened, or keep one picture for good after you
+resized or maximised it while the show was busy. There, close it and open it again; if it is still white, restart
+ArtLux. From v0.39.0-rc.8 it recovers by itself, and the log says so:
+
+- `3D view: swapchain 1280x760 configured after 1 retry` — **normal** on a busy show. Nothing was lost.
+- `3D view: swapchain … not configured yet (250×) — retrying` — the graphics card has stayed busy for about a second.
+- `3D view: its render thread died — opening it again (1)` — a real fault. The window came back, but send the log: the
+  lines just above say why.
+
 ## Settings
 
 ⚠ **There is no Preferences panel for this yet.** Settings live in the machine's preferences file, and

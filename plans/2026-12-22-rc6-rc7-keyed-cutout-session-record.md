@@ -5,6 +5,8 @@ For the owner and for the next session: what was released, what testing found an
 Branch: **feat/e0-engine** (worktree `E:\zaki\artlux-dev`). feat/vp (`E:\zaki\artlux`) untouched. Every commit
 below is pushed.
 
+> **Continued in [2026-12-22-rc8-session-record.md](2026-12-22-rc8-session-record.md)**: rc.8 replaces rc.7, and is the one installed.
+
 ## Commits
 
 | Commit | What |

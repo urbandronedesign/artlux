@@ -356,6 +356,8 @@ machine, not the project. If that screen is no longer connected, it opens at its
   itself. Everything you do in the editor still reaches the engine window. **Draw here too** brings the
   editor's view back alongside it — for content the engine does not draw yet, or to place calibration
   points in the editor's view — until the engine window closes; **Close the window** closes it.
+- **Resize or maximise it at any time**, while the show plays too. If its drawing ever stops, the window opens again by
+  itself, where it was; if that happens three times within a minute, it closes and the editor's own 3D view takes over.
 - Close it with its own close button or the same header button.
 
 Content the engine
