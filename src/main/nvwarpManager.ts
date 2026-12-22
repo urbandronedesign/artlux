@@ -2,6 +2,7 @@ import { createRequire } from 'node:module';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { screen } from 'electron';
+import { physicalBounds } from './displayRect';
 
 // Loads the native NVAPI warp/blend addon (native/nvwarp/nvwarp.node) in the main process and applies
 // a per-display scanout warp mesh + intensity/blend map on Quadro/RTX-pro GPUs. Like the calib/NDI
@@ -60,7 +61,7 @@ export function isAvailable(): boolean { return hw; }
 export function isLoaded(): boolean { return !!native; }
 
 // Resolve an Electron display.id → NVAPI displayId by nearest desktop-rect origin. NVAPI source rects
-// are physical px; Electron bounds are DIP, so we scale by the display's scaleFactor. Best-effort —
+// are physical px; Electron bounds are DIP, so they go through physicalBounds. Best-effort —
 // validate on the real multi-display layout.
 function nvIdForElectron(electronId: number): number | null {
   if (!native) return null;
@@ -69,7 +70,7 @@ function nvIdForElectron(electronId: number): number | null {
   if (!nv.length) return null;
   const el = screen.getAllDisplays().find((d) => d.id === electronId);
   if (!el) return null;
-  const px = el.bounds.x * el.scaleFactor, py = el.bounds.y * el.scaleFactor;
+  const { x: px, y: py } = physicalBounds(el);
   let best: NvDisplayRaw | null = null, bestD = Infinity;
   for (const c of nv) {
     const d = Math.abs(c.x - px) + Math.abs(c.y - py);
@@ -86,12 +87,12 @@ export function setWarp(electronId: number, verts: number[], src: number[]): boo
   try { return native.setWarping(id, verts, src); } catch (e) { console.warn('[nvwarp] setWarping failed:', (e as Error)?.message ?? e); return false; }
 }
 
-export function setIntensity(electronId: number, w: number, h: number, rgb: number[]): boolean {
+export function setIntensity(electronId: number, w: number, h: number, rgb: Float32Array): boolean {
   if (pretend) return true;
   if (!native) return false;
   const id = nvIdForElectron(electronId);
   if (id == null) return false;
-  try { return native.setIntensity(id, w, h, rgb); } catch (e) { console.warn('[nvwarp] setIntensity failed:', (e as Error)?.message ?? e); return false; }
+  try { return native.setIntensity(id, w, h, Array.from(rgb)); } catch (e) { console.warn('[nvwarp] setIntensity failed:', (e as Error)?.message ?? e); return false; }
 }
 
 export function clearDisplay(electronId: number): boolean {

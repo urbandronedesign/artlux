@@ -139,7 +139,7 @@ const api: ArtluxApi = {
     nvwarpAvailable: () => ipcRenderer.invoke(IPC.NVWARP_AVAILABLE),
     nvwarpSetWarp: (electronDisplayId: number, verts: number[], src: number[]) =>
         ipcRenderer.invoke(IPC.NVWARP_SET_WARP, electronDisplayId, verts, src),
-    nvwarpSetIntensity: (electronDisplayId: number, w: number, h: number, rgb: number[]) =>
+    nvwarpSetIntensity: (electronDisplayId: number, w: number, h: number, rgb: Float32Array) =>
         ipcRenderer.invoke(IPC.NVWARP_SET_INTENSITY, electronDisplayId, w, h, rgb),
     nvwarpClear: (electronDisplayId: number) => ipcRenderer.send(IPC.NVWARP_CLEAR, electronDisplayId),
     // MPCDI interchange

@@ -442,7 +442,20 @@ pub fn solve_pnp(object_pts: Vec<f64>, image_pts: Vec<f64>, k: Vec<f64>, dist: V
         let dm = Mat::from_slice::<f64>(&dist)?.try_clone()?;
         let mut rvec = Mat::default();
         let mut tvec = Mat::default();
-        calib3d::solve_pnp(&obj, &img, &km, &dm, &mut rvec, &mut tvec, false, calib3d::SOLVEPNP_ITERATIVE)?;
+        // ITERATIVE starts from a DLT, which needs 6 points unless they are coplanar: 4 or 5 picks on a curved
+        // or 3D venue made it throw. SQPNP takes any 3+ points, and LM then gives the same least-squares fit
+        // over EVERY point (RANSAC would solve these too, but may drop a bad pick and hide it from the RMS).
+        let iterative = calib3d::solve_pnp(&obj, &img, &km, &dm, &mut rvec, &mut tvec, false, calib3d::SOLVEPNP_ITERATIVE);
+        if n < 6 && !matches!(iterative, Ok(true)) {
+            rvec = Mat::default();
+            tvec = Mat::default();
+            if !calib3d::solve_pnp(&obj, &img, &km, &dm, &mut rvec, &mut tvec, false, calib3d::SOLVEPNP_SQPNP)? {
+                return Err(opencv::Error::new(opencv::core::StsNoConv, "no pose fits these points".to_string()));
+            }
+            calib3d::solve_pnp_refine_lm_def(&obj, &img, &km, &dm, &mut rvec, &mut tvec)?;
+        } else {
+            iterative?;
+        }
         // Rodrigues → rotation matrix.
         let mut rmat = Mat::default();
         calib3d::rodrigues(&rvec, &mut rmat, &mut Mat::default())?;
@@ -519,10 +532,13 @@ pub fn solve_pnp_ransac(
 // resection against the venue, freeing all of K+distortion is ill-conditioned (planar regions);
 // seed K (init_k 3×3, or a throw-ratio default fx=fy=proj_w, principal point centred) and optionally
 // fix the principal point / aspect so the geometry only has to refine what it can constrain.
+// `fix_distortion` (default false) holds the distortion at zero, for callers that would discard it: its 8
+// unknowns made OpenCV refuse fewer than 8 points (9 with the principal point free); without them 6 are enough.
 #[napi]
 pub fn calibrate_projector_guided(
     object_points: Vec<f64>, image_points: Vec<f64>, point_counts: Vec<u32>,
     proj_w: u32, proj_h: u32, init_k: Vec<f64>, fix_principal_point: bool, fix_aspect: bool,
+    fix_distortion: Option<bool>,
 ) -> napi::Result<ProjectorIntrinsicsResult> {
     let res = (|| -> opencv::Result<ProjectorIntrinsicsResult> {
         let mut obj_all: Vector<Vector<Point3f>> = Vector::new();
@@ -555,7 +571,12 @@ pub fn calibrate_projector_guided(
         let crit = TermCriteria::new(
             TermCriteria_Type::COUNT as i32 + TermCriteria_Type::EPS as i32, 100, 1e-6,
         )?;
-        let mut flags = calib3d::CALIB_USE_INTRINSIC_GUESS | calib3d::CALIB_RATIONAL_MODEL;
+        let mut flags = calib3d::CALIB_USE_INTRINSIC_GUESS;
+        flags |= if fix_distortion.unwrap_or(false) {
+            calib3d::CALIB_ZERO_TANGENT_DIST | calib3d::CALIB_FIX_K1 | calib3d::CALIB_FIX_K2 | calib3d::CALIB_FIX_K3
+        } else {
+            calib3d::CALIB_RATIONAL_MODEL
+        };
         if fix_principal_point { flags |= calib3d::CALIB_FIX_PRINCIPAL_POINT; }
         if fix_aspect { flags |= calib3d::CALIB_FIX_ASPECT_RATIO; }
         let rms = calib3d::calibrate_camera(

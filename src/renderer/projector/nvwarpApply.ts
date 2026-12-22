@@ -20,29 +20,25 @@ import { squareToQuad, applyH, type Mat3 } from './homography';
 type P = [number, number];
 
 // ── Hardware tunables ───────────────────────────────────────────────────────────────────────────
-// These encode NVAPI conventions that can only be confirmed on a real Quadro/RTX-pro display. Each is
-// isolated here so a first-run fix is a one-line change (the doc flags struct/convention spellings as
-// pending on-hardware validation).
-// ⚠ TWO OF THESE DISAGREE WITH THE ONLY PUBLIC WORKING REFERENCE (errollw/Warp-and-Blend-Quadros,
-// which native/nvwarp/src/shim.cpp is modelled on). Check both FIRST on the Quadro — if the hardware
-// path appears to do nothing at all, it is almost certainly one of them, not the maths:
+// These encode NVAPI conventions that can only be confirmed on a real Quadro/RTX-pro display.
+// Seen on an RTX 6000 Ada, driver 621.14 (2026-12-22): vertices are in PIXELS (toScanoutPixels), and the
+// 3456-vertex TRIANGLES list is accepted.
 //
-//  · WARP_TESS 24 emits a TRIANGLES list of 3456 vertices; the reference uses a 4-vertex
-//    TRIANGLESTRIP with real R/Q. NvAPI_GPU_SetScanoutWarping returns maxNumVertices — and
-//    shim.cpp currently reads it into a local and throws it away. If the driver's cap is under
-//    3456 the call simply fails and every hwWarp output silently renders unwarped. Log that value.
-//  · INTENSITY_W 64 assumes the driver upsamples a low-res blend map to the panel. The reference
-//    passes the map at NATIVE display resolution (1920x1080) and nothing in it suggests upsampling
-//    is supported. If the blend does not appear, try a full-resolution map before anything else.
+//  · THE DRIVER DOES NOT SMOOTH THE INTENSITY MAP. At 64x36 an edge ramp showed visible steps on a 1920x1080
+//    monitor (one cell = 30 px); the map at display resolution looked best of the three sizes compared. The only
+//    public working reference (errollw/Warp-and-Blend-Quadros, which native/nvwarp/src/shim.cpp is modelled on)
+//    sends display resolution too. That is millions of numbers, so the 64-wide map follows a drag and
+//    fineIntensity replaces it once the output is left alone (App's reconcile).
 //
-// A third difference is a real gap rather than a tunable: the reference reads
+// Another difference is a real gap rather than a tunable: the reference reads
 // NvAPI_Mosaic_GetCurrentTopo() to pick the texture-coordinate source and requires zero overlap in
 // Mosaic. We never consult Mosaic and use each display's own scanout rect — right for independent
 // displays, wrong under a Mosaic topology, which is exactly how big multi-projector walls are built.
 const WARP_TESS = 24;        // grid subdivisions per axis (matches GLSL RENDER_TESS in ProjectorApp)
 const NV_FLIP_Y = false;     // flip destination Y? false = top-left origin (matches display space 0..1)
 const NV_FLIP_V = false;     // flip texcoord V? false = top-left (matches GLSL content uv)
-const INTENSITY_W = 64;      // intensity/blend map width in cells (assumes NVAPI upsamples — see above)
+const INTENSITY_W = 64;      // width in cells of the quick intensity map, sent on every change (see above)
+const FINE_MAX = 1920;       // longest side of the settled one: a 4K output gets 2 px cells, not 100 MB of floats
 
 // Normalized [0,1] display-space destination point for a content texcoord (u,v) — the warped position
 // the GLSL renderer would place that texel at. Bézier warp supersedes the corner-pin when present.
@@ -65,9 +61,9 @@ export function isIdentityWarp(out: ProjectorOutput): boolean {
   return eq(c.tl, d.tl) && eq(c.tr, d.tr) && eq(c.br, d.br) && eq(c.bl, d.bl);
 }
 
-// Build the NVAPI warp vertex buffer: a WARP_TESS×WARP_TESS triangle LIST, 6 floats/vert
-// [X, Y, U, V, R, Q]. X,Y = warped destination in normalized display space; U,V = content texcoord;
-// R = 1, Q = 1 (dense grid → no per-vertex perspective divide). Triangle decomposition + winding match
+// Build the warp grid: a WARP_TESS×WARP_TESS triangle LIST, 6 floats/vert [X, Y, U, V, R, Q], NORMALIZED —
+// toScanoutPixels turns it into what NVAPI reads. X,Y = warped destination in display space 0..1; U,V =
+// content texcoord 0..1; R = 0, Q = 1 (dense grid → no per-vertex perspective divide). Triangle decomposition + winding match
 // ProjectorGL.buildGeometry's Bézier branch exactly.
 export function buildWarpVerts(out: ProjectorOutput, n = WARP_TESS): number[] {
   const dest = destFn(out);
@@ -83,7 +79,7 @@ export function buildWarpVerts(out: ProjectorOutput, n = WARP_TESS): number[] {
   const push = (i: number, j: number) => {
     const p = node[j * (n + 1) + i];
     const u = i / n, v = j / n;
-    verts.push(p[0], p[1], u, NV_FLIP_V ? 1 - v : v, 1, 1);
+    verts.push(p[0], p[1], u, NV_FLIP_V ? 1 - v : v, 0, 1);
   };
   for (let j = 0; j < n; j++) {
     for (let i = 0; i < n; i++) {
@@ -95,15 +91,22 @@ export function buildWarpVerts(out: ProjectorOutput, n = WARP_TESS): number[] {
   return verts;
 }
 
-// The source desktop rect (physical px) the warp texcoords index into: this display's own scanout rect.
-export function warpSrcRect(display: DisplayInfo): [number, number, number, number] {
-  const sf = display.scaleFactor || 1;
-  return [
-    Math.round(display.bounds.x * sf),
-    Math.round(display.bounds.y * sf),
-    Math.round(display.bounds.width * sf),
-    Math.round(display.bounds.height * sf),
-  ];
+// The source desktop rect (physical px) the warp texcoords index into: this display's own scanout rect. Main resolves
+// it (displayRect.ts): bounds × scaleFactor points at a neighbour's pixels when two displays are scaled differently.
+export function warpSrcRect({ physical: p }: DisplayInfo): [number, number, number, number] {
+  return [p.x, p.y, p.width, p.height];
+}
+
+// NVAPI reads PIXELS: X,Y on the display itself, U,V in desktop coordinates (so a second display's texcoords
+// start at its own left/top). Sent as 0..1, the whole picture lands in about one pixel: the projector goes
+// BLACK while the driver answers NVAPI_OK, and no screen capture shows it (they read before the scanout).
+export function toScanoutPixels(verts: number[], [left, top, w, h]: [number, number, number, number]): number[] {
+  const px = verts.slice();
+  for (let i = 0; i < px.length; i += 6) {
+    px[i] *= w; px[i + 1] *= h;
+    px[i + 2] = left + px[i + 2] * w; px[i + 3] = top + px[i + 3] * h;
+  }
+  return px;
 }
 
 // CPU replica of softEdgeFeather() in ./blendGlsl.ts. It cannot literally share that source (this
@@ -161,12 +164,12 @@ export function buildIntensity(
   blendMap: BlendMap | null,
   w = INTENSITY_W,
   h = Math.max(1, Math.round(INTENSITY_W * 9 / 16)),
-): { w: number; h: number; rgb: number[] } {
+): IntensityMap {
   const se = out.softEdge ?? { left: 0, right: 0, top: 0, bottom: 0, gamma: 2.2 };
   const g = Math.max(0.1, se.gamma ?? 2.2);
   const gain = out.colorGain ?? [1, 1, 1];     // per-channel white-point/brightness match
   const lift = out.blackLift ?? [0, 0, 0];      // per-channel additive black floor (overlap match)
-  const rgb = new Array(w * h * 3);
+  const rgb = new Float32Array(w * h * 3);
   for (let y = 0; y < h; y++) {
     const v = h > 1 ? y / (h - 1) : 0;
     for (let x = 0; x < w; x++) {
@@ -196,6 +199,17 @@ export function buildIntensity(
   return { w, h, rgb };
 }
 
+// The settled intensity map, at the display's own resolution — or null when `quick` is one flat value, which no
+// resolution improves (a mask can be smaller than a quick cell, so it always gets one).
+export function fineIntensity(
+  out: ProjectorOutput, display: DisplayInfo, blendMap: BlendMap | null, quick: IntensityMap,
+): IntensityMap | null {
+  if (!out.projMask?.polys?.length && quick.rgb.every((v, i) => v === quick.rgb[i % 3])) return null;
+  const [, , w, h] = warpSrcRect(display);
+  const k = Math.min(1, FINE_MAX / Math.max(w, h));
+  return buildIntensity(out, blendMap, Math.round(w * k), Math.round(h * k));
+}
+
 // The persisted blend (plain numbers, so the .artlux stays JSON) as the in-memory map the sampler
 // wants. Null in → null out, which is the "no rig blend solved" case and leaves buildIntensity on the
 // analytic soft edge alone.
@@ -212,10 +226,12 @@ export function toBlendMap(blend: ProjectorBlend | null | undefined): BlendMap |
   };
 }
 
+export interface IntensityMap { w: number; h: number; rgb: Float32Array }
+
 export interface NvwarpPayload {
   verts: number[];
   src: [number, number, number, number];
-  intensity: { w: number; h: number; rgb: number[] };
+  intensity: IntensityMap;
 }
 
 // Full NVAPI payload for an output on a given display. Always returns a complete (warp, intensity) pair
@@ -226,9 +242,10 @@ export function outputToNvwarp(
   display: DisplayInfo,
   blendMap: BlendMap | null = null,
 ): NvwarpPayload {
+  const src = warpSrcRect(display);
   return {
-    verts: buildWarpVerts(out),
-    src: warpSrcRect(display),
+    verts: toScanoutPixels(buildWarpVerts(out), src),
+    src,
     intensity: buildIntensity(out, blendMap),
   };
 }

@@ -689,6 +689,7 @@ export interface DisplayInfo {
   label: string;        // human-readable (built-in / resolution / index)
   bounds: { x: number; y: number; width: number; height: number };
   scaleFactor: number;  // DPI scale (size the projector buffer by this for native res)
+  physical: { x: number; y: number; width: number; height: number }; // in desktop PIXELS; not bounds × scaleFactor when displays are scaled differently
   primary: boolean;
   internal: boolean;
 }
@@ -2367,7 +2368,7 @@ export interface ArtluxApi {
   /** Push a scanout warp mesh (verts = numVerts*6 XYUVRQ; src = [x,y,w,h]) to an Electron display. */
   nvwarpSetWarp(electronDisplayId: number, verts: number[], src: number[]): Promise<boolean>;
   /** Push a scanout intensity/blend map (w*h*3 RGB, 0..1) to an Electron display. */
-  nvwarpSetIntensity(electronDisplayId: number, w: number, h: number, rgb: number[]): Promise<boolean>;
+  nvwarpSetIntensity(electronDisplayId: number, w: number, h: number, rgb: Float32Array): Promise<boolean>;
   /** Clear scanout warp + intensity from an Electron display. */
   nvwarpClear(electronDisplayId: number): void;
   /** Export projector warp+blend regions as an .mpcdi file (save dialog) → path, or null if cancelled.

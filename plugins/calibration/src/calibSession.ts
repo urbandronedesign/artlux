@@ -27,8 +27,10 @@ export interface CalibWorkspaceState {
   /** Manual flow: re-estimate the lens (focal) from the picks on every solve, so the operator can
    *  calibrate without knowing the throw ratio at all. Off = the entered lens is locked. */
   lensAuto: boolean;
+  /** Surface id whose points last failed to solve (SolveFailedNote says so), or null. */
+  solveFailed: string | null;
 }
-export const IDLE: CalibWorkspaceState = { target: null, flow: 'board', pickMode: false, picks: [], selectedPick: null, editWorld: null, editPixel: null, lensAuto: true };
+export const IDLE: CalibWorkspaceState = { target: null, flow: 'board', pickMode: false, picks: [], selectedPick: null, editWorld: null, editPixel: null, lensAuto: true, solveFailed: null };
 let state: CalibWorkspaceState = IDLE;
 const subs = new Set<() => void>();
 export function emit(patch: Partial<CalibWorkspaceState>): void {
