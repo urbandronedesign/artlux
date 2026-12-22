@@ -94,7 +94,10 @@ export const RenderedMode: React.FC<{ quality: 'high' | 'low'; glow?: number; en
       const pano = envPath ? await loadPanorama(envPath) : null;
       const { RoomEnvironment } = pano ? { RoomEnvironment: null } : await import('three/examples/jsm/environments/RoomEnvironment.js');
       if (disposed) { pano?.dispose(); return; }
-      const pm = new (nodes()!.webgpu.PMREMGenerator)(gl as never);
+      // Named first, never `new (nodes()!.…)(…)`: Babel (the dev server) drops those parentheses because of the `!`, and
+      // `new nodes()` then CALLS the class. Under `npm run dev` the Rendered look had no environment light at all.
+      const { PMREMGenerator } = nodes()!.webgpu;
+      const pm = new PMREMGenerator(gl as never);
       tex = pano ? pm.fromEquirectangular(pano as never).texture : pm.fromScene(new RoomEnvironment!(), 0.04).texture;
       pm.dispose();
       pano?.dispose();
