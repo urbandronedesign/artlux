@@ -90,8 +90,11 @@ will regenerate the stub. Re-build on the Quadro (or keep this committed binary)
 > driver does not smooth the intensity map: at 64x36 (30 px cells on a 1920 px output) the ramp showed **visible
 > steps**. Of 64x36, 480x270 and 1920x1080, the last looked best. So the 64-wide map now follows a drag, and
 > `fineIntensity` sends the display's own resolution (longest side at most 1920) 400 ms after the last change to
-> that output. Each call takes the driver about a second, whatever the size. Not tried yet: the *Hardware warp/blend* switch on a real output, a projector, two outputs. A screenshot or remote desktop
-> cannot show any of it, because the scanout is after the desktop.
+> that output. Each call takes the driver about a second, whatever the size.
+> The *Hardware warp/blend* switch was then used on a live output on that monitor: on, it showed the same shape as
+> the GLSL path with a smooth fade; off, NVAPI reported no warp and no blend. Not tried yet: a projector, two
+> outputs, a 4K output, Mosaic. A screenshot or remote desktop cannot show any of it, because the scanout is
+> after the desktop.
 
 ## API surface
 
