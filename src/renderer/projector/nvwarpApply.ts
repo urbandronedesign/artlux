@@ -27,7 +27,8 @@ type P = [number, number];
 //
 //  · INTENSITY_W 64 assumes the driver upsamples a low-res blend map to the panel. The reference
 //    passes the map at NATIVE display resolution (1920x1080) and nothing in it suggests upsampling
-//    is supported. The driver accepts the map; nobody has yet looked at the ramp. If the blend looks wrong, try a full-resolution map before anything else.
+//    is supported. The driver accepts the map, but a 50 % edge ramp showed VISIBLE STEPS on a 1920x1080
+//    monitor (2026-12-22), where one cell is 30 px wide. Not fixed: try a full-resolution map first.
 //
 // Another difference is a real gap rather than a tunable: the reference reads
 // NvAPI_Mosaic_GetCurrentTopo() to pick the texture-coordinate source and requires zero overlap in

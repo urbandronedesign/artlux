@@ -85,8 +85,10 @@ will regenerate the stub. Re-build on the Quadro (or keep this committed binary)
 > **pixels**: X,Y on the display, U,V in the desktop, with R=0 and Q=1. `nvwarpApply.ts` used to send 0..1,
 > which squeezes the picture into the first pixel: the output went **black** while NVAPI still returned
 > `NVAPI_OK`, so a status code proves nothing about the picture. The same mesh in pixels showed the desktop,
-> tilted as asked. `toScanoutPixels` does the conversion and `npm run test:nvwarp` guards it. Not confirmed by
-> eye yet: the intensity (blend) map, a projector, and two outputs at once. A screenshot or remote desktop
+> tilted as asked. `toScanoutPixels` does the conversion and `npm run test:nvwarp` guards it. The app's own
+> payload was then watched on the monitor: a corner-pin tilts the picture, and an edge ramp fades to black **but in
+> visible steps**. The 64x36 intensity map gives 30 px cells on a 1920 px output, so the driver does not seem to
+> smooth it (open). Not tried yet: the *Hardware warp/blend* switch on a real output, a projector, two outputs. A screenshot or remote desktop
 > cannot show any of it, because the scanout is after the desktop.
 
 ## API surface
