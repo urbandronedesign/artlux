@@ -13121,6 +13121,11 @@ check(
     }
     const bs = ev.indexOf('export function buildScene('), bsText = bs < 0 ? '' : ev.slice(bs, ev.indexOf('\n}\n', bs));
     for (const w of ['splatEntry(', 'planeEntry(', 'glbEntry(', 'sceneMessage(']) if (!bsText.includes(w)) problems.push(`buildScene no longer writes through ${w.slice(0, -1)} — the two paths would drift`);
+    // 2026-12-22: the ENGINE 3D WINDOW drew a screen playing a timeline track black (truck scan, v0.39.0-rc.6): buildScene
+    // sent a layer binding with no surface, and nothing composited the layer for the window. It names the hidden surface
+    // and nativeLink composites the scene's layers while the window is open (Simulator3D → setEngineViewOpen).
+    if (!/const sid = plane\.layerId \? venueLayerSurface\(plane\.layerId\) : plane\.surfaceId;/.test(bsText) || !/s\.surface === null && s\.layer\) s\.surface = venueLayerSurface\(s\.layer\)/.test(bsText)) problems.push('buildScene no longer names a layer-bound screen / mesh\'s hidden surface — the engine window draws it black');
+    if (!/engineViewOpen && vpScene \? venueLink\.venueLayers\(vpScene\)/.test(nl) || !/nativeLink\.setEngineViewOpen\(engineView\)/.test(raw('src/renderer/components/Simulator3D/Simulator3D.tsx'))) problems.push('nativeLink no longer composites the layers the open engine 3D window shows');
     if (!/world3d: vpWorld3dFor\(/.test(nl) || !/venueLink\.vpWorld3d\(/.test(nl)) problems.push('nativeLink no longer builds world3d from the document (venueLink.vpWorld3d)');
     if (/setVpWorld3d|VpWorld3dLink/.test(nl + read('src/renderer/components/Simulator3D/Simulator3D.tsx') + ev)) problems.push('a component feeds world3d again (VpWorld3dLink / setVpWorld3d)');
     return problems.length ? problems.join('; ') : null;

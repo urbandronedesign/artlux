@@ -51,6 +51,7 @@ import { BackdropGizmo } from './BackdropGizmo';
 import { useBackdropGizmo } from '../../services/backdropGizmo';
 import { envAtlasFile, envRestAtlas, type EnvSun } from '../../services/envAtlas';
 import { MeasureTool } from './MeasureTool';
+import * as nativeLink from '../../engine/nativeLink';
 import { EngineViewLink, sceneBeams, engineEnvMap, type EngineBeams, EngineCameraBridge, currentEditorCamera, applyEngineGizmo, applyEngineModelGizmo } from './engineView';
 import { getOsnap, setOsnap, subscribeOsnap, toggleOsnapKind, OSNAP_KINDS, OSNAP_LABEL, OSNAP_HINT } from '../../services/snap3d';
 import { MultiView, multiViewEvents } from './MultiView';
@@ -466,6 +467,9 @@ const Simulator3D: React.FC<Props> = ({
       p.onSelectModel?.(null);
     }
   }), []);
+  // The engine composites a timeline layer's hidden surface only for a view that shows it — its 3D window's screens
+  // bound to a layer among them (engineView.buildScene names that surface; without it they drew black).
+  useEffect(() => { nativeLink.setEngineViewOpen(engineView); return () => nativeLink.setEngineViewOpen(false); }, [engineView]);
   const toggleEngineView = useCallback(() => {
     setEngineView((on) => {
       const next = !on;

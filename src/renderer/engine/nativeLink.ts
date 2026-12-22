@@ -177,6 +177,9 @@ let projectPathNow: string | null = null;
 export function setProjectPath(p: string | null): void { projectPathNow = p; }
 /** VP-K K3: the whole scene, for a Key's green-screen meshes (any model, not only the world's). */
 let vpScene: Scene3D | null = null;
+/** The engine's own 3D window is open (Simulator3D): its timeline-layer screens need their hidden surfaces composited. */
+let engineViewOpen = false;
+export function setEngineViewOpen(open: boolean): void { engineViewOpen = open; }
 export function setVpWorld(scene: Scene3D | null): void {
   vpScene = scene;
   // VP3-4: the scene's look (all but its models), kept by identity while no top-level setting changed.
@@ -470,6 +473,8 @@ function withVenueLayers(base: Surface[]): Surface[] {
     ...(venueRender.size && venueScene ? venueLink.venueLayers(venueScene) : []),
     // VP3-2: a timeline layer the virtual world shows is composited the same way, for a Virtual camera surface.
     ...(vpWorld && base.some((s) => s.content.type === 'VP_CAMERA') ? venueLink.venueLayers(vpWorld) : []),
+    // And every layer a screen of the scene shows while the ENGINE 3D WINDOW is open (engineView.buildScene names them).
+    ...(engineViewOpen && vpScene ? venueLink.venueLayers(vpScene) : []),
   ])].sort();
   if (!ids.length) return base;
   const key = ids.join('\n');

@@ -17,6 +17,7 @@ import { findScreens } from './modelScreens';
 import { usesProjectedUv, DEFAULT_BIAS_M } from './projectedMapping';
 import { vpEngineProj, vpUnderOf, vpViewProj } from '../../services/vpProjection';
 import { docStore } from '../../state/docStore';
+import { venueLayerSurface } from '../../engine/venueLayerId';
 
 // E4a — THE ENGINE'S 3D VIEW, editor half (engine half: engine/artlux-engine/src/view3d.rs; plans/
 // native-engine.md E4, plans/3d-workbench.md Phase 4).
@@ -172,7 +173,8 @@ export const worldFlag = (on: boolean): WorldFlag => (on ? { vpWorld: true } : {
 export function splatEntry(id: string, cache: string, matrix: THREE.Matrix4, crop: unknown, look: unknown, world: WorldFlag) {
   return { id, kind: 'splat', path: cache, matrix: matrix.elements.map(r4), ...(crop ? { crop } : {}), ...((look as object | undefined) ?? {}), ...world };
 }
-/** A flat screen: the surface it shows (null: a timeline-layer binding, dark in the engine) and its quad. */
+/** A flat screen: the surface it shows (a timeline-layer binding names its hidden `venuelayer:` surface — null draws
+ *  dark) and its quad. */
 export function planeEntry(id: string, surfaceId: string | null, w: number, h: number, matrix: THREE.Matrix4, world: WorldFlag) {
   return { id, kind: 'plane', surfaceId, w, h, matrix: matrix.elements.map(r4), ...world };
 }
@@ -204,17 +206,24 @@ export function buildScene(scene: THREE.Scene, fixtures: Fixture[], beams: Engin
       models.push(splatEntry(o.userData.modelId, o.userData.engineSplat, o.matrixWorld, o.userData.engineSplatCrop, o.userData.engineSplatLook, world));
       return;
     }
-    const plane = o.userData.enginePlane as { surfaceId: string | null } | undefined;
+    const plane = o.userData.enginePlane as { surfaceId: string | null; layerId?: string | null } | undefined;
     if (plane) {
       const mesh = o.children.find((c) => (c as THREE.Mesh).isMesh) as THREE.Mesh | undefined;
       if (!mesh) return;
       const g = mesh.geometry as THREE.PlaneGeometry;
-      models.push(planeEntry(o.userData.modelId, plane.surfaceId, g.parameters?.width ?? 16 / 9, g.parameters?.height ?? 1, mesh.matrixWorld, world));
+      // A screen bound to a TIMELINE LAYER shows that layer's hidden surface (nativeLink composites it while the engine
+      // window is open — setEngineViewOpen), as vpWorld3d and a calibrated venue do. It was sent as null and the engine
+      // window drew the screen BLACK (the owner saw it on the truck scan, v0.39.0-rc.6).
+      const sid = plane.layerId ? venueLayerSurface(plane.layerId) : plane.surfaceId;
+      models.push(planeEntry(o.userData.modelId, sid, g.parameters?.width ?? 16 / 9, g.parameters?.height ?? 1, mesh.matrixWorld, world));
       return;
     }
     o.traverse((c) => {
       if (typeof c.userData?.enginePath === 'string' && c.userData.enginePath) {
-        models.push(glbEntry(o.userData.modelId, c.userData.enginePath, c, c.userData.engineModel as SceneModel | undefined, world));
+        // The same for a venue file's meshes bound to a layer (engineContent leaves their surface null, `layer` set).
+        const e = glbEntry(o.userData.modelId, c.userData.enginePath, c, c.userData.engineModel as SceneModel | undefined, world);
+        for (const s of e.content?.src ?? []) if (s.surface === null && s.layer) s.surface = venueLayerSurface(s.layer);
+        models.push(e);
       }
     });
   });
