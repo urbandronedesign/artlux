@@ -397,6 +397,8 @@ not keep a green or yellow line, and green spill on the actor is removed.
   shrink 1–2 px.
 - **Soften** — blurs the matte's edge, in pixels.
 - **Spill** — how much green is removed from the actor (100 % by default).
+  Black shoes, leather and dark cloth that mirror the screen stay whole. A very shiny, light object (chrome, glass) still
+  shows the screen in it: use **AI assist**, or turn it away from the green.
 - **Local screen colour** (on) — off compares every pixel with one colour for the whole frame, the classic key. Use it
   only to compare: on a badly lit screen the corners turn to fog.
 

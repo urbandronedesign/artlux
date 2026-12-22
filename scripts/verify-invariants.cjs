@@ -6549,6 +6549,22 @@ check(
 );
 
 check(
+  'a dark glint of the green screen is not a dark bit of screen (black shoes and cloth stay whole)',
+  'keyer.rs finds the screen by how green a pixel is for its own brightness, so a badly lit corner still counts — and so ' +
+  'did the screen mirrored in black leather or cloth: it seeded the local screen estimate with a dark green, and the ' +
+  'shoe around it was keyed away with the default settings (2026-12-22, a full-body clip on the truck scene). REJECT ' +
+  'drops a seed abruptly darker than a first, coarse estimate; FILL makes a half-transparent spot enclosed by solid ' +
+  'foreground solid. cargo test keyer::tests::a_glossy_black_shoe_is_not_a_dark_bit_of_screen (even and badly lit).',
+  () => {
+    const K = read('engine/artlux-engine/src/keyer.rs');
+    if (!/fill_to\(&mut enc, coarse\);\s*run\(&mut enc, &self\.reject,[\s\S]{0,400}fill_to\(&mut enc, 0\);/.test(K)) return 'the local estimate is built without rejecting the glints (REJECT)';
+    if (!/run\(&mut enc, &self\.fill,[\s\S]{0,300}copy_texture_to_texture\(z\.tmp/.test(K)) return 'an enclosed glint is no longer made solid (FILL)';
+    if (!/fn a_glossy_black_shoe_is_not_a_dark_bit_of_screen\(\)/.test(K)) return 'the glossy-shoe test is gone';
+    return null;
+  },
+);
+
+check(
   'a talent card stands on its feet, faces each camera, and the rays see its person — not its rectangle (KC4 / KC5)',
   'plans/keyed-cutout.md. A cut-out screen is a TALENT CARD: the engine sizes and turns it per view (view3d.rs card_matrix: ' +
   'feet at the model, height its scale, width its picture aspect after the crop, yaw to the eye) and the editor does the ' +

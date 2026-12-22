@@ -12,7 +12,9 @@
 //!      measure, though half as bright. Eroded 3×3, so a mixed edge pixel never seeds the screen estimate.
 //!   3. THE LOCAL SCREEN COLOUR everywhere: a PUSH–PULL fill of those pixels' colours (a mip pyramid of colour × weight,
 //!      then filled back up from the coarsest level) — the screen's own colour where it is visible, and behind the actor
-//!      the colour of the screen around them. A few hundred microseconds; no hand-made clean plate.
+//!      the colour of the screen around them. A few hundred microseconds; no hand-made clean plate. Done twice: a first,
+//!      coarse estimate throws out the GLINTS — the screen mirrored in something dark (a glossy shoe, black cloth) is as
+//!      purely green as a dark corner, but ABRUPTLY darker than the screen around it (REJECT) — then the estimate itself.
 //!   4. THE MATTE: the colour difference against that local colour, IBK-style: α = 1 − l / l_screen with l = g − ½(r + b)
 //!      (LINEAR in an edge pixel's mix, so the edge's α is the mix — g − max(r, b) is not, and leaves a line), then the operator's
 //!      one STRENGTH control (black + white clip together: harder keys cut noise in the screen and fill thin foreground).
@@ -20,6 +22,7 @@
 //!      (step 3), so its share is SUBTRACTED — the green rim of an edge goes, instead of being greyed. Green left on the
 //!      foreground itself (bounce) is removed and replaced by grey of the same luminance — K5 replaces it with the
 //!      world's light instead (light wrap).
+//!      A half-transparent spot enclosed by solid foreground is such a glint, not a hole: made solid (FILL).
 //!   6. EDGE: shrink / grow (a min / max filter of the matte) and soften (a blur), each separable.
 //!   7. OUT: the composite (the keyed plate over the background, premultiplied) or one of the judging views — the matte,
 //!      the plate, the screen estimate (a screen that is dark or patchy is SEEN), the despilled foreground.
@@ -221,6 +224,74 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
     }
     let c = textureLoad(plate, vec2<u32>(id.xy), 0).rgb;
     textureStore(push0, vec2<u32>(id.xy), vec4<f32>(c * w, w));
+}
+"#;
+
+/// GLINTS, 1 — the confidence again, against the FIRST estimate of the screen around (`refc`: the pull at a level whose
+/// texel is ~1/16 of the frame's height). Studio light falls off gradually; a pixel as purely green as the screen but
+/// ABRUPTLY darker than the screen around it is the screen mirrored in something dark (a glossy shoe, a car), not a badly
+/// lit bit of it. Such a pixel no longer seeds the estimate. In encoded values (the plate's gamma): a cast shadow of half
+/// the light is ~0.73 of its surroundings — kept as screen; a glint in black leather 0.1–0.6.
+const REJECT: &str = r#"
+@group(0) @binding(0) var<uniform> p: P;
+@group(0) @binding(1) var plate: texture_2d<f32>;
+@group(0) @binding(2) var<storage, read_write> st: Stats;
+@group(0) @binding(3) var push0: texture_storage_2d<rgba16float, write>;
+@group(0) @binding(4) var refc: texture_2d<f32>;
+@group(0) @binding(5) var smp: sampler;
+fn conf(c: vec3<f32>, rel: f32, g0: f32) -> f32 {
+    let r = dom(c) / max(c.g, 1e-3);
+    return smoothstep(0.55, 0.85, r / max(rel, 1e-3)) * step(0.03, c.g) * smoothstep(0.58, 0.68, c.g / max(g0, 1e-3));
+}
+@compute @workgroup_size(8, 8, 1)
+fn main(@builtin(global_invocation_id) id: vec3<u32>) {
+    if (id.x >= p.w || id.y >= p.h) { return; }
+    let s0 = screen0();
+    let rel = dom(s0) / max(s0.g, 1e-3);
+    let g0 = textureSampleLevel(refc, smp, (vec2<f32>(id.xy) + 0.5) / vec2<f32>(f32(p.w), f32(p.h)), 0.0).g;
+    var w = 1.0;
+    for (var dy = -1; dy <= 1; dy = dy + 1) {
+        for (var dx = -1; dx <= 1; dx = dx + 1) {
+            let q = clamp(vec2<i32>(id.xy) + vec2<i32>(dx, dy), vec2<i32>(0), vec2<i32>(i32(p.w) - 1, i32(p.h) - 1));
+            w = min(w, conf(textureLoad(plate, q, 0).rgb, rel, g0));
+        }
+    }
+    let c = textureLoad(plate, vec2<u32>(id.xy), 0).rgb;
+    textureStore(push0, vec2<u32>(id.xy), vec4<f32>(c * w, w));
+}
+"#;
+
+/// GLINTS, 2 — a half-transparent spot ENCLOSED by solid foreground is a reflection ON it, not a hole in it: made solid.
+/// Enclosed = in each of 8 directions solid matte (α ≥ 0.9) comes within ~1/54 of the frame's height, before any clear
+/// pixel (α < 0.2) — so an outline, a gap between fingers or strands of hair, motion blur and a shadow on the floor (each
+/// open to the screen on some side) are left as keyed. The colour stays the unmixed one: the glint's green is already out.
+const FILL: &str = r#"
+@group(0) @binding(0) var<uniform> p: P;
+@group(0) @binding(1) var src: texture_2d<f32>;
+@group(0) @binding(2) var dst: texture_storage_2d<rgba16float, write>;
+@compute @workgroup_size(8, 8, 1)
+fn main(@builtin(global_invocation_id) id: vec3<u32>) {
+    if (id.x >= p.w || id.y >= p.h) { return; }
+    var k = textureLoad(src, vec2<u32>(id.xy), 0);
+    if (k.a >= 0.2 && k.a < 0.995) {
+        let far = max(8, i32(p.h) / 54);
+        var shut = true;
+        for (var n = 0; n < 8 && shut; n = n + 1) {
+            let a = f32(n) * 0.7853982;
+            let v = vec2<f32>(cos(a), sin(a));
+            var hit = false;
+            for (var r = 1; r <= far; r = r + 1) {
+                let q = vec2<i32>(id.xy) + vec2<i32>(round(v * f32(r)));
+                if (q.x < 0 || q.y < 0 || q.x >= i32(p.w) || q.y >= i32(p.h)) { break; }
+                let m = textureLoad(src, q, 0).a;
+                if (m < 0.2) { break; }
+                if (m >= 0.9) { hit = true; break; }
+            }
+            shut = hit;
+        }
+        if (shut) { k = vec4<f32>(k.rgb / k.a, 1.0); }
+    }
+    textureStore(dst, vec2<u32>(id.xy), k);
 }
 "#;
 
@@ -603,7 +674,7 @@ pub struct Keyer {
     gf_prep: wgpu::ComputePipeline, box4: wgpu::ComputePipeline, gf_ab: wgpu::ComputePipeline,
     /// K4-3: the guided filter's radius (in MASK texels — the mask's own blur) and ε (how strictly it follows the plate's
     /// edges: smaller = closer). Measured by assist::tests::mask_quality.
-    pub gf_texels: f32, pub gf_eps: f32, conf: wgpu::ComputePipeline, down: wgpu::ComputePipeline,
+    pub gf_texels: f32, pub gf_eps: f32, conf: wgpu::ComputePipeline, reject: wgpu::ComputePipeline, fill: wgpu::ComputePipeline, down: wgpu::ComputePipeline,
     top: wgpu::ComputePipeline, up: wgpu::ComputePipeline, matte: wgpu::ComputePipeline, morph: wgpu::ComputePipeline, out: wgpu::ComputePipeline,
     uni: wgpu::Buffer, stats: wgpu::Buffer, smp: wgpu::Sampler, black: wgpu::Texture, sized: Option<Sized>,
     /// K5: the green screen's footprint in the plate this frame (its models through the tracked lens; α 1 = screen),
@@ -632,6 +703,8 @@ impl Keyer {
         let stat1 = pipeline(d, "key stat1", format!("{COMMON}{STAT1}"));
         let stat2 = pipeline(d, "key stat2", format!("{COMMON}{STAT2}"));
         let conf = pipeline(d, "key conf", format!("{COMMON}{CONF}{SCREEN}"));
+        let reject = pipeline(d, "key reject", format!("{COMMON}{REJECT}{SCREEN}"));
+        let fill = pipeline(d, "key fill", format!("{COMMON}{FILL}"));
         let down = pipeline(d, "key down", DOWN.to_string());
         let top = pipeline(d, "key top", format!("{COMMON}{TOP}{SCREEN}"));
         let up = pipeline(d, "key up", UP.to_string());
@@ -648,7 +721,7 @@ impl Keyer {
         let smp = d.create_sampler(&wgpu::SamplerDescriptor { mag_filter: wgpu::FilterMode::Linear, min_filter: wgpu::FilterMode::Linear, address_mode_u: wgpu::AddressMode::ClampToEdge, address_mode_v: wgpu::AddressMode::ClampToEdge, ..Default::default() });
         let black = tex(d, "key black", 1, 1, 1, wgpu::TextureFormat::Rgba8Unorm);
         gpu.queue.write_texture(black.as_image_copy(), &[0, 0, 0, 255], wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(4), rows_per_image: None }, wgpu::Extent3d { width: 1, height: 1, depth_or_array_layers: 1 });
-        Keyer { stat1, stat2, stat3, zero16, learned: false, assist: false, amargin: 2.0, refine: 0, gf_prep, box4, gf_ab, gf_texels: GF_TEXELS, gf_eps: GF_EPS, conf, down, top, up, matte, morph, out, uni, stats, smp, black, sized: None, footprint: None, garbage: 0 }
+        Keyer { stat1, stat2, stat3, zero16, learned: false, assist: false, amargin: 2.0, refine: 0, gf_prep, box4, gf_ab, gf_texels: GF_TEXELS, gf_eps: GF_EPS, conf, reject, fill, down, top, up, matte, morph, out, uni, stats, smp, black, sized: None, footprint: None, garbage: 0 }
     }
 
     /// VP-K K7-2: the last key's matte (premultiplied RGBA16F, α = the matte), plate-sized — what a take records.
@@ -778,20 +851,30 @@ impl Keyer {
             let p0 = mip(&z.push, 0);
             run(&mut enc, &self.conf, &bind(&self.conf, &[u.clone(), wgpu::BindingResource::TextureView(&pv), stb.clone(), wgpu::BindingResource::TextureView(&p0)]), groups);
             let dims = |l: u32| ((w >> l).max(1), (h >> l).max(1));
-            for l in 1..z.levels {
-                let (a, b) = (mip(&z.push, l - 1), mip(&z.push, l));
-                let (lw, lh) = dims(l);
-                run(&mut enc, &self.down, &bind(&self.down, &[wgpu::BindingResource::TextureView(&a), wgpu::BindingResource::TextureView(&b)]), (lw.div_ceil(8), lh.div_ceil(8)));
-            }
             let last = z.levels - 1;
-            let (lw, lh) = dims(last);
-            let (pf, pt) = (mip(&z.push, last), mip(&z.pull, last));
-            run(&mut enc, &self.top, &bind(&self.top, &[u.clone(), wgpu::BindingResource::TextureView(&pf), stb.clone(), wgpu::BindingResource::TextureView(&pt)]), (lw.div_ceil(8), lh.div_ceil(8)));
-            for l in (0..last).rev() {
-                let (fine, coarse, dst) = (mip(&z.push, l), mip(&z.pull, l + 1), mip(&z.pull, l));
-                let (lw, lh) = dims(l);
-                run(&mut enc, &self.up, &bind(&self.up, &[wgpu::BindingResource::TextureView(&fine), wgpu::BindingResource::TextureView(&coarse), wgpu::BindingResource::Sampler(&self.smp), wgpu::BindingResource::TextureView(&dst)]), (lw.div_ceil(8), lh.div_ceil(8)));
-            }
+            // The pyramid from push level 0: down to the coarsest, then pulled back up to `to`.
+            let fill_to = |enc: &mut wgpu::CommandEncoder, to: u32| {
+                for l in 1..z.levels {
+                    let (a, b) = (mip(&z.push, l - 1), mip(&z.push, l));
+                    let (lw, lh) = dims(l);
+                    run(enc, &self.down, &bind(&self.down, &[wgpu::BindingResource::TextureView(&a), wgpu::BindingResource::TextureView(&b)]), (lw.div_ceil(8), lh.div_ceil(8)));
+                }
+                let (lw, lh) = dims(last);
+                let (pf, pt) = (mip(&z.push, last), mip(&z.pull, last));
+                run(enc, &self.top, &bind(&self.top, &[u.clone(), wgpu::BindingResource::TextureView(&pf), stb.clone(), wgpu::BindingResource::TextureView(&pt)]), (lw.div_ceil(8), lh.div_ceil(8)));
+                for l in (to..last).rev() {
+                    let (fine, coarse, dst) = (mip(&z.push, l), mip(&z.pull, l + 1), mip(&z.pull, l));
+                    let (lw, lh) = dims(l);
+                    run(enc, &self.up, &bind(&self.up, &[wgpu::BindingResource::TextureView(&fine), wgpu::BindingResource::TextureView(&coarse), wgpu::BindingResource::Sampler(&self.smp), wgpu::BindingResource::TextureView(&dst)]), (lw.div_ceil(8), lh.div_ceil(8)));
+                }
+            };
+            // The first estimate, coarse only (texels of ~1/16 of the height); then the GLINTS out of the seeds (REJECT),
+            // and the estimate itself.
+            let coarse = (h / 16).max(1).ilog2().min(last);
+            fill_to(&mut enc, coarse);
+            run(&mut enc, &self.reject, &bind(&self.reject, &[u.clone(), wgpu::BindingResource::TextureView(&pv), stb.clone(), wgpu::BindingResource::TextureView(&p0),
+                wgpu::BindingResource::TextureView(&mip(&z.pull, coarse)), wgpu::BindingResource::Sampler(&self.smp)]), groups);
+            fill_to(&mut enc, 0);
         }
         // 3b (K3). the drift match, from the learned screen.
         let (lv, vv) = match &learned { Some(l) => (l.screen.create_view(&Default::default()), l.var.create_view(&Default::default())), None => (self.zero16.create_view(&Default::default()), self.zero16.create_view(&Default::default())) };
@@ -804,6 +887,12 @@ impl Keyer {
         run(&mut enc, &self.matte, &bind(&self.matte, &[u.clone(), wgpu::BindingResource::TextureView(&pv), stb.clone(), wgpu::BindingResource::TextureView(&pull0), wgpu::BindingResource::TextureView(&kv),
             wgpu::BindingResource::TextureView(&lv), wgpu::BindingResource::TextureView(&vv), wgpu::BindingResource::TextureView(&sv),
             wgpu::BindingResource::TextureView(&amv), wgpu::BindingResource::Sampler(&self.smp), wgpu::BindingResource::TextureView(&g2v), wgpu::BindingResource::TextureView(&gmv)]), groups);
+        // 5b. the glints enclosed by solid foreground, made solid (FILL) — through `tmp`, back into `key`.
+        {
+            let tv = z.tmp.create_view(&Default::default());
+            run(&mut enc, &self.fill, &bind(&self.fill, &[u.clone(), wgpu::BindingResource::TextureView(&kv), wgpu::BindingResource::TextureView(&tv)]), groups);
+            enc.copy_texture_to_texture(z.tmp.as_image_copy(), z.key.as_image_copy(), wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 });
+        }
         gpu.queue.submit([enc.finish()]);
         // 6. the edge: each step its own submit (the morph's radius / mode ride in the uniform block).
         let tv = z.tmp.create_view(&Default::default());
@@ -926,6 +1015,57 @@ mod tests {
         assert!(same_colour <= 1, "the colours differ from the composite over black");
     }
 
+    /// GLINTS: a glossy black SHOE (leather, a car) mirrors the screen — dark green patches whose green is as pure as the
+    /// screen's. Taken for a badly lit bit of screen they seeded the local estimate, and the shoe round them, compared with
+    /// that dark green, was keyed away (a full-body clip, 2026-12-22: the shoes gone with the default settings). On an EVEN
+    /// and on a BADLY LIT screen (2.5 stops down in the corners): the shoe stays, the screen stays clear, and a cast SHADOW
+    /// (a hard-edged one, half the light) is still screen.
+    #[test]
+    fn a_glossy_black_shoe_is_not_a_dark_bit_of_screen() {
+        let Some(gpu) = gpu() else { eprintln!("no GPU: skipped"); return };
+        let (w, h) = (960u32, 540u32);
+        for (name, stops) in [("even", 0.0f32), ("badly lit", 2.5)] {
+            // Encoded (gamma 2.2) values, as a camera's picture: 0 screen, 1 shoe, 2 shadow, 3 an edge (not judged).
+            let (mut px, mut what) = (vec![255u8; (w * h * 4) as usize], vec![0u8; (w * h) as usize]);
+            for y in 0..h { for x in 0..w {
+                let i = (y * w + x) as usize;
+                let (u, v) = (x as f32 / w as f32 - 0.5, y as f32 / h as f32 - 0.5);
+                let light = 2f32.powf(-stops * (u * u + v * v) / 0.5);
+                let scr = [0.07f32, 0.29, 0.05];   // linear: the clip's (74, 146, 60)
+                // Two shoes near the bottom (an ellipse of 46 × 26 px each), under a leg; the shadow beside them.
+                let d = |cx: f32, cy: f32, rx: f32, ry: f32| ((x as f32 - cx) / rx).powi(2) + ((y as f32 - cy) / ry).powi(2);
+                let e = d(430.0, 470.0, 46.0, 26.0).min(d(530.0, 470.0, 46.0, 26.0));
+                let leg = y > 120 && y < 455 && ((x as f32 - 430.0).abs() < 22.0 || (x as f32 - 530.0).abs() < 22.0);
+                let mut c = scr.map(|k| k * light);
+                if d(700.0, 480.0, 90.0, 22.0) < 1.0 { c = c.map(|k| k * 0.5); what[i] = 2; }
+                if d(700.0, 480.0, 90.0, 22.0) > 0.8 && d(700.0, 480.0, 90.0, 22.0) < 1.2 { what[i] = 3; }
+                if e < 1.0 || leg {
+                    // Black leather: 0.4 % diffuse, and it mirrors up to 14 % of the screen in two broad glints.
+                    let g = [(415.0, 474.0), (446.0, 462.0), (515.0, 474.0), (546.0, 462.0)].iter().map(|&(gx, gy)| (-d(gx, gy, 11.0, 8.0)).exp()).fold(0f32, f32::max);
+                    c = [0, 1, 2].map(|k| (0.004 + if leg { 0.0 } else { 0.14 * g * scr[k] }) * light);
+                    what[i] = 1;
+                }
+                if (e - 1.0).abs() < 0.12 { what[i] = 3; }
+                let s = (x.wrapping_mul(73856093) ^ y.wrapping_mul(19349663)).wrapping_mul(1103515245).wrapping_add(12345);
+                let n = (((s >> 16) & 0xff) as f32 / 255.0 - 0.5) * 0.012;
+                for k in 0..3 { px[i * 4 + k] = ((c[k].powf(1.0 / 2.2) + n).clamp(0.0, 1.0) * 255.0).round() as u8; }
+            } }
+            let plate = upload(&gpu, w, h, &px);
+            let mut k = Keyer::new(&gpu);
+            let m = matte(&gpu, &mut k, &plate, &Settings::default());
+            let of = |t: u8| (0..m.len()).filter(|&i| what[i] == t).map(|i| m[i]).collect::<Vec<f32>>();
+            let (shoe, screen, shadow) = (of(1), of(0), of(2));
+            let lost = shoe.iter().filter(|a| **a < 0.5).count() as f32 / shoe.len() as f32;
+            let low = shoe.iter().copied().fold(1f32, f32::min);
+            let fog = screen.iter().filter(|a| **a > 0.02).count() as f32 / screen.len() as f32;
+            let grey = shadow.iter().filter(|a| **a > 0.05).count() as f32 / shadow.len() as f32;
+            eprintln!("{name}: shoe lost {:.2} % (lowest α {low:.2}), screen fog {:.3} %, shadow kept {:.2} %", lost * 100.0, fog * 100.0, grey * 100.0);
+            assert!(lost < 0.001, "{name}: the shoe is keyed away ({:.2} % of it)", lost * 100.0);
+            assert!(fog < 0.005, "{name}: the screen is not clear ({:.3} %)", fog * 100.0);
+            assert!(grey < 0.02, "{name}: a cast shadow is no longer screen ({:.2} % of it)", grey * 100.0);
+        }
+    }
+
     #[test]
     fn the_local_screen_beats_one_colour() {
         let Some(gpu) = gpu() else { eprintln!("no GPU: skipped"); return };
@@ -985,6 +1125,8 @@ mod tests {
         }).collect();
         let bg = upload(&gpu, w, h, &bgpx);
         let mut k = Keyer::new(&gpu);
+        // ARTLUX_KEY_SET='{"strength":0.2}': the Key's own settings (content.key's names), to compare them on one frame.
+        let base = Settings::from_json(&std::env::var("ARTLUX_KEY_SET").ok().and_then(|j| serde_json::from_str(&j).ok()).unwrap_or(serde_json::Value::Null));
         // ARTLUX_KEY_ZOOM="x,y,size": every picture also saved as a 4× crop of that square (edges are judged up close).
         let zoom: Option<[u32; 3]> = std::env::var("ARTLUX_KEY_ZOOM").ok().and_then(|z| { let v: Vec<u32> = z.split(',').filter_map(|x| x.trim().parse().ok()).collect(); (v.len() == 3).then(|| [v[0], v[1], v[2]]) });
         let save = |name: &str, px: &[u8]| {
@@ -1005,7 +1147,7 @@ mod tests {
             save(&format!("{tag}-plate.png"), px);
             for (mode, local) in [("one", false), ("local", true)] {
                 for (vname, view) in [("matte", View::Matte), ("comp", View::Comp)] {
-                    let out = k.key(&gpu, &plate, Some(&bg), &Settings { view, local, ..Default::default() });
+                    let out = k.key(&gpu, &plate, Some(&bg), &Settings { view, local, ..base.clone() });
                     save(&format!("{tag}-{mode}-{vname}.png"), &crate::read_texture_rgba(&gpu, &out, w, h));
                 }
             }
