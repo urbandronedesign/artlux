@@ -6541,6 +6541,9 @@ check(
     const src = read(f);
     if (!/if\s*\(inside\)\s*return/.test(src)) return 'no `if (inside) return` guard';
     if (!/inside\s*=\s*true/.test(src) || !/inside\s*=\s*false/.test(src)) return 'the guard is never set/cleared';
+    // 2026-12-22: the 600-character cut ate the engine's timing lines mid-list (a Full-look profile lost every GPU pass
+    // after the splats). They are bounded by construction and keep up to STATS_CAP.
+    if (!/const cap = STATS_LINE\.test\(rest\) \? STATS_CAP : MSG_CAP;/.test(src) || !/const STATS_LINE = \/\^artlux-engine: stats \//.test(src)) return 'the engine\'s stats lines are cut at the ordinary message cap again';
     return null;
   },
 );
