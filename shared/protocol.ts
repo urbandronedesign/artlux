@@ -689,6 +689,7 @@ export interface DisplayInfo {
   label: string;        // human-readable (built-in / resolution / index)
   bounds: { x: number; y: number; width: number; height: number };
   scaleFactor: number;  // DPI scale (size the projector buffer by this for native res)
+  physical: { x: number; y: number; width: number; height: number }; // in desktop PIXELS; not bounds × scaleFactor when displays are scaled differently
   primary: boolean;
   internal: boolean;
 }

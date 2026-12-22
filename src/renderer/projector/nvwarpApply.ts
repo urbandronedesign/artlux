@@ -91,15 +91,10 @@ export function buildWarpVerts(out: ProjectorOutput, n = WARP_TESS): number[] {
   return verts;
 }
 
-// The source desktop rect (physical px) the warp texcoords index into: this display's own scanout rect.
-export function warpSrcRect(display: DisplayInfo): [number, number, number, number] {
-  const sf = display.scaleFactor || 1;
-  return [
-    Math.round(display.bounds.x * sf),
-    Math.round(display.bounds.y * sf),
-    Math.round(display.bounds.width * sf),
-    Math.round(display.bounds.height * sf),
-  ];
+// The source desktop rect (physical px) the warp texcoords index into: this display's own scanout rect. Main resolves
+// it (displayRect.ts): bounds × scaleFactor points at a neighbour's pixels when two displays are scaled differently.
+export function warpSrcRect({ physical: p }: DisplayInfo): [number, number, number, number] {
+  return [p.x, p.y, p.width, p.height];
 }
 
 // NVAPI reads PIXELS: X,Y on the display itself, U,V in desktop coordinates (so a second display's texcoords
