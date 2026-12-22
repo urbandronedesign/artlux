@@ -1,12 +1,11 @@
 # Changelog
 
-## Unreleased — after rc.6
+## v0.39.0-rc.7 — pre-release, for testing
 
+*rc.7 over rc.6* (from testing rc.6 on the truck scan — test rc.7, not rc.6):
 - **The engine's 3D window shows a screen playing a timeline track** (engine on). A 3D screen bound to a timeline
   layer was drawn black in the 3D view's own window; it now plays the track, as the editor's 3D view and a Virtual
   camera do.
-
-## v0.39.0-rc.6 — pre-release, for testing
 
 *rc.6 over rc.5* (from testing rc.5 — test rc.6, not rc.5):
 - **A virtual camera films a screen that plays a timeline track** (Full look). A screen marked *Virtual world (VP)*
