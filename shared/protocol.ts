@@ -147,6 +147,7 @@ export const IPC = {
   /** G1-2: a cache's point preview (x y z f32 + RGBA8 each) for the editor's 3D view. */
   SPLAT_PREVIEW: 'splat:preview',
   SPLAT_EDITOR_CUT: 'splat:editor-cut',
+  SPLAT_EDITOR_PLAN: 'splat:editor-plan',
   SPLAT_SAVE_STREAM: 'splat:save-stream',
   SPLAT_READY: 'splat:ready',
   /** Renderer → main (invoke): export a native .blend to .glb with Blender (main/blendImport.ts). */
@@ -294,6 +295,7 @@ export const IPC = {
    * tick per frame; main relays both to the engine (src/main/engineHost.ts). Nothing is sent when it is off.
    */
   NATIVE_ENGINE_ENABLED: 'native-engine:enabled',
+  NATIVE_ENGINE_DLSS: 'native-engine:dlss',
   /** E2 — every display's size in CSS pixels, by Electron id (a raster for a projector is drawn at it). */
   NATIVE_ENGINE_DISPLAYS: 'native-engine:displays',
   NATIVE_ENGINE_DOC: 'native-engine:doc',
@@ -687,6 +689,7 @@ export interface DisplayInfo {
   label: string;        // human-readable (built-in / resolution / index)
   bounds: { x: number; y: number; width: number; height: number };
   scaleFactor: number;  // DPI scale (size the projector buffer by this for native res)
+  physical: { x: number; y: number; width: number; height: number }; // in desktop PIXELS; not bounds × scaleFactor when displays are scaled differently
   primary: boolean;
   internal: boolean;
 }
@@ -987,6 +990,16 @@ export interface SceneModel {
   // surface — the world seen from a tracked camera. A projector never draws it, never occludes with it and never
   // projects onto it (venueLink.venueModels; verify:invariants). Absent = the venue, as every model was before.
   vpWorld?: boolean;
+  // KC2 (plans/keyed-cutout.md): a SCREEN (plane) that is CUT OUT — it uses its picture's transparency (a Key set to
+  // Over ▸ Transparent): see-through where the picture is, a soft edge where it is partly, solid elsewhere. Absent = the
+  // screen is opaque, as every screen was before.
+  cutout?: boolean;
+  // KC4: a cut-out screen is a TALENT CARD — it stands on its FEET (the model's position is the bottom centre), its
+  // height is the model's scale (m), its width follows its picture's aspect (after the crop), and it turns to face the
+  // camera about the vertical (each view its own camera) unless `cardFixed`. `cardCrop` = [left, right, top, bottom],
+  // the fractions of the picture cut away (absent = none) — crop the plate to the person and the scale is their height.
+  cardFixed?: boolean;
+  cardCrop?: [number, number, number, number];
   // VP3-3 (plans/virtual-production.md §6.1 step 1, the OUTER FRUSTUM): what a PROJECTED model shows where its
   // projector/camera does NOT reach. The renderers blend `mix(under, inner, w)` with w the inner projection's own
   // edge ramp (uvProjSoft) × facing × visibility — so with a feather the inner frustum fades into the outer instead
@@ -1644,6 +1657,22 @@ export interface TrackedCamera {
   colour?: string;
 }
 
+/**
+ * THE VIRTUAL CAMERA'S PICTURE ASPECT — the RECORDING format's (`sensor.resolution`), not the sensor's millimetres
+ * (owner, 2026-12-20: "crop to 16:9"). A camera records its format as a crop of the sensor's full width (a 4:3 Pocket
+ * 4K sensor shooting 1920×1080 records the middle 16:9 band), and `fovDeg` is that full width's field of view — so the
+ * recording aspect with the same horizontal FOV IS that crop. Every Virtual camera was drawn at the sensor's 4:3
+ * before, so its 1920×1080 NDI was a stretched picture, and the inner frustum and the keyer's plate disagreed with the
+ * shot. The ONE place this is decided: the engine's lens (vpModel.engineMessage), the editor's projection
+ * (vpProjection.vpAspect) and the frustum drawn in 3D (vpModel.verticalFovDeg) all read it. A recording size that is
+ * not set falls back to the sensor's millimetres, then 16:9.
+ */
+export function vpPictureAspect(c: Pick<TrackedCamera, 'sensor'>): number {
+  const [rw, rh] = c.sensor?.resolution ?? [0, 0];
+  if (rw > 0 && rh > 0) return rw / rh;
+  return c.sensor && c.sensor.widthMm > 0 && c.sensor.heightMm > 0 ? c.sensor.widthMm / c.sensor.heightMm : 16 / 9;
+}
+
 /** OpenTrackIO's lens model, sampled on a zoom × focus grid (plan §4). Stored now; used from VP2. */
 export interface LensProfile {
   id: string;
@@ -2244,6 +2273,8 @@ export interface ArtluxApi {
   onProjectorHeld?(cb: (held: { w: number; h: number; data: Uint8Array } | null) => void): () => void;
   /** E1f: is the native engine running behind `--native-engine`? (Resolves false when it is off.) */
   nativeEngineEnabled?(): Promise<boolean>;
+  /** True when the running engine was built WITH DLSS (its nvngx_dlss.dll beside it) — false in every stable build. */
+  nativeEngineDlss?(): Promise<boolean>;
   /** E2: every display's CSS size by Electron id — what an app projector window on it would measure. */
   nativeEngineDisplays?(): Promise<Record<string, [number, number]>>;
   /** E1f: the effective document for the native engine — its JSON (which carries `rev`) and that rev. */
@@ -2337,7 +2368,7 @@ export interface ArtluxApi {
   /** Push a scanout warp mesh (verts = numVerts*6 XYUVRQ; src = [x,y,w,h]) to an Electron display. */
   nvwarpSetWarp(electronDisplayId: number, verts: number[], src: number[]): Promise<boolean>;
   /** Push a scanout intensity/blend map (w*h*3 RGB, 0..1) to an Electron display. */
-  nvwarpSetIntensity(electronDisplayId: number, w: number, h: number, rgb: number[]): Promise<boolean>;
+  nvwarpSetIntensity(electronDisplayId: number, w: number, h: number, rgb: Float32Array): Promise<boolean>;
   /** Clear scanout warp + intensity from an Electron display. */
   nvwarpClear(electronDisplayId: number): void;
   /** Export projector warp+blend regions as an .mpcdi file (save dialog) → path, or null if cancelled.
@@ -2455,6 +2486,8 @@ export interface ArtluxApi {
   splatPreview?(cache: string): Promise<Uint8Array | null>;
   /** G7: the editor's splats — a fixed cut of at most `budget` splats, in the engine's 48-byte GPU form, with their SH. */
   splatEditorCut?(cache: string, budget: number): Promise<SplatEditorCut | null>;
+  /** 2026-12-21: the same cut as byte RANGES of a local cache file — read by the editor's splat worker itself (null: use splatEditorCut). */
+  splatEditorPlan?(cache: string, budget: number): Promise<{ file: string; gpuAt: number; shAt: number | null; shd: number; shDegree: number; ranges: Array<[number, number]>; n: number; albedoK: number } | null>;
   /** G9-1: the scan's prepared cache saved where the operator chooses (to host for streaming) — the path, or null. */
   saveSplatForStreaming?(path: string, name: string): Promise<string | null>;
   /** G9-2: a scan's better cache is ready (a hosted Streamed SOG's finest level, after its coarse first look) — prepare it again. */

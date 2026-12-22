@@ -73,7 +73,9 @@ let polling = true;
     await new Promise((res) => execFile('powershell', ['-NoProfile', '-Command',
       "Get-NetUDPEndpoint -ErrorAction SilentlyContinue | ForEach-Object { $p = Get-Process -Id $_.OwningProcess -ErrorAction SilentlyContinue; if ($p) { \"$($_.LocalPort) $($p.ProcessName) $($p.Id)\" } }"],
       { encoding: 'utf8', windowsHide: true }, (err, out) => {
-        if (!err) for (const l of out.split(/\r?\n/)) { const m = /^(\d+) (\S+) (\d+)$/.exec(l.trim()); if (m) { portOwner.set(Number(m[1]), m[2]); if (/artlux-engine/i.test(m[2])) enginePids.add(Number(m[3])); } }
+        // (.+), not (\S+): ArtLux Dev's process name has a SPACE ("ArtLux Dev"), and (\S+) left every one of its ports
+        // unowned — main's held frames then read as "nothing" (found 2026-12-17 on the installed ArtLux Dev rc.3).
+        if (!err) for (const l of out.split(/\r?\n/)) { const m = /^(\d+) (.+) (\d+)$/.exec(l.trim()); if (m) { portOwner.set(Number(m[1]), m[2]); if (/artlux-engine/i.test(m[2])) enginePids.add(Number(m[3])); } }
         res();
       }));
     await sleep(250);
@@ -93,7 +95,7 @@ function launch(extraEnv = {}) {
   const env = { ...process.env, ARTLUX_ENGINE_TEST_STALL_FILE: STALL_FILE, ...extraEnv }; delete env.ELECTRON_RUN_AS_NODE;
   const args = [`--user-data-dir=${PROFILE}`, '--headless', `--project=${project}`, '--native-engine'];
   const child = PACKAGED
-    ? spawn(PACKAGED, args, { env, stdio: ['ignore', 'pipe', 'pipe'] })
+    ? spawn(PACKAGED, [...require('./lib/test-app.cjs').appArgs(PACKAGED), ...args], { env, stdio: ['ignore', 'pipe', 'pipe'] })
     : spawn('npm.cmd', ['run', 'dev', '--', '--', ...args], { cwd: ROOT, env, stdio: ['ignore', 'pipe', 'pipe'], shell: true });
   child.lines = [];
   const take = (d) => { for (const l of String(d).split(/\n/)) if (l.trim()) child.lines.push({ at: Date.now(), l: l.trim() }); };

@@ -81,6 +81,21 @@ will regenerate the stub. Re-build on the Quadro (or keep this committed binary)
 > projector attached: the warped geometry landing correctly and multi-display `displayId↔Electron`
 > mapping (only one display was connected during this session).
 
+> **Vertex units (2026-12-22, RTX 6000 Ada, driver 621.14, one monitor, no projector).** `XYUVRQ` is in
+> **pixels**: X,Y on the display, U,V in the desktop, with R=0 and Q=1. `nvwarpApply.ts` used to send 0..1,
+> which squeezes the picture into the first pixel: the output went **black** while NVAPI still returned
+> `NVAPI_OK`, so a status code proves nothing about the picture. The same mesh in pixels showed the desktop,
+> tilted as asked. `toScanoutPixels` does the conversion and `npm run test:nvwarp` guards it. The app's own
+> payload was then watched on the monitor: a corner-pin tilts the picture, and an edge ramp fades to black. The
+> driver does not smooth the intensity map: at 64x36 (30 px cells on a 1920 px output) the ramp showed **visible
+> steps**. Of 64x36, 480x270 and 1920x1080, the last looked best. So the 64-wide map now follows a drag, and
+> `fineIntensity` sends the display's own resolution (longest side at most 1920) 400 ms after the last change to
+> that output. Each call takes the driver about a second, whatever the size.
+> The *Hardware warp/blend* switch was then used on a live output on that monitor: on, it showed the same shape as
+> the GLSL path with a smooth fade; off, NVAPI reported no warp and no blend. Not tried yet: a projector, two
+> outputs, a 4K output, Mosaic. A screenshot or remote desktop cannot show any of it, because the scanout is
+> after the desktop.
+
 ## API surface
 
 Native (`native/nvwarp/src/lib.rs`): `available()`, `listDisplays()` (NVAPI displayId + source-desktop

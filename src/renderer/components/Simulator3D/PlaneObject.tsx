@@ -1,7 +1,7 @@
-import React, { useEffect, useMemo, useRef } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { TransformControls } from '@react-three/drei';
 import * as THREE from 'three';
-import { useThree, type ThreeEvent } from '@react-three/fiber';
+import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import { ledUnderPointer } from './pickPriority';
 import { snapToVertex, updateSnapHover, setSnapHover } from './vertexSnap';
 import { SceneModel, modelScaleXYZ } from '../../../../shared/protocol';
@@ -37,8 +37,11 @@ export const PlaneObject: React.FC<Props> = ({ model, selected, mode, onSelect, 
   group.userData.vpWorld = model.vpWorld === true;
   // E4a: what the engine's 3D view shows on this screen — the surface's picture (a timeline-layer binding
   // is the editor's own; the engine shows such a screen dark). Simulator3D/engineView.ts.
-  useEffect(() => { group.userData.enginePlane = { surfaceId: model.layerId ? null : (model.surfaceId ?? null) }; }, [group, model.layerId, model.surfaceId]);
+  useEffect(() => { group.userData.enginePlane = { surfaceId: model.layerId ? null : (model.surfaceId ?? null), layerId: model.layerId ?? null }; }, [group, model.layerId, model.surfaceId]);
   const matRef = useRef<THREE.MeshBasicMaterial>(null);
+  const meshRef = useRef<THREE.Mesh>(null);
+  // KC4: the picture's aspect (w / h) as last uploaded — a talent card is that wide (after its crop).
+  const [aspect, setAspect] = useState(16 / 9);
   const controls = useRef<any>(null);
 
   // Bind the live frame to the plane's material — from a timeline layer or a whole surface (shared
@@ -49,10 +52,54 @@ export const PlaneObject: React.FC<Props> = ({ model, selected, mode, onSelect, 
     // NEVER null — see blankMap.ts. A material whose map was null when three's WebGPU observer first
     // snapshotted it stops monitoring `map` forever, and the plane freezes on its first frame.
     mat.map = tex ?? blankMap();
+    const img = tex?.image as { width?: number; height?: number } | undefined;
+    if (img?.width && img.height) { const a = img.width / img.height; setAspect((p) => (Math.abs(p - a) > 1e-3 ? a : p)); }
     mat.color.set(tex ? '#ffffff' : '#161616');
     mat.needsUpdate = true;
   };
   useLayerTexture(model.layerId, applyTex);
+  // KC2 — CUT OUT: the picture's alpha is the screen's (a Key ▸ Over ▸ Transparent: the person alone). The core is drawn
+  // with depth (alphaTest), so it hides what is behind it and what is in front hides it; the soft edge blends. A change
+  // of `transparent` is a new program — three only notices on needsUpdate.
+  const cut = model.cutout === true;
+  useEffect(() => {
+    const mat = matRef.current;
+    if (!mat) return;
+    mat.transparent = cut; mat.alphaTest = cut ? 0.02 : 0; mat.depthWrite = true;
+    mat.needsUpdate = true;
+  }, [cut, model.visible]);
+  group.userData.engineCutout = cut;
+  // KC4 — A TALENT CARD (a cut-out screen): it stands on its FEET (the group's origin is the bottom centre), the model's
+  // scale is its height, its width is the picture's aspect after the crop, and it turns about the vertical to face this
+  // view's camera unless `cardFixed`. The engine draws the same card from its own camera (view3d.rs card_matrix) — the
+  // group's matrix and these two settings are what it is sent (engineView.buildScene).
+  const card = cut;
+  const face = card && model.cardFixed !== true;
+  const crop = model.cardCrop ?? [0, 0, 0, 0];
+  group.userData.engineCard = card ? { crop, face } : null;
+  const cardGeo = useMemo(() => {
+    if (!card) return null;
+    const [l, r, t, b] = crop;
+    const cw = Math.max(0.05, 1 - l - r), ch = Math.max(0.05, 1 - t - b);
+    const g = new THREE.PlaneGeometry(aspect * cw / ch, 1);
+    // The plane's uv: (0, 1) top-left … (1, 0) bottom-right — the crop keeps [l, 1 − r] × [b, 1 − t].
+    const uv = g.getAttribute('uv') as THREE.BufferAttribute;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, l + uv.getX(i) * cw, b + uv.getY(i) * ch);
+    uv.needsUpdate = true;
+    g.translate(0, 0.5, 0);   // the feet at the origin
+    return g;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [card, aspect, crop[0], crop[1], crop[2], crop[3]]);
+  useEffect(() => () => cardGeo?.dispose(), [cardGeo]);
+  const tmpP = useMemo(() => new THREE.Vector3(), []);
+  useFrame(({ camera }) => {
+    const mesh = meshRef.current;
+    if (!mesh) return;
+    if (!face) { if (mesh.rotation.y !== 0) mesh.rotation.y = 0; return; }
+    // Facing: the group carries no rotation (below), so the mesh's yaw is the world's — toward the camera, level.
+    group.getWorldPosition(tmpP);
+    mesh.rotation.y = Math.atan2(camera.position.x - tmpP.x, camera.position.z - tmpP.z);
+  });
   useSurfaceTexture(model.layerId ? undefined : model.surfaceId, applyTex);
 
   // A screen CASTS into the projector depth map even though it never reads one (a plane has no
@@ -65,10 +112,13 @@ export const PlaneObject: React.FC<Props> = ({ model, selected, mode, onSelect, 
 
   useEffect(() => {
     group.position.set(model.position.x, model.position.y, model.position.z);
-    group.rotation.set(model.rotation.x * DEG, model.rotation.y * DEG, model.rotation.z * DEG);
     const [sx, sy, sz] = modelScaleXYZ(model);
-    group.scale.set(sx, sy, sz);
-  }, [group, model.position, model.rotation, model.scale, model.scaleXYZ]);
+    // KC4: a facing card keeps no rotation of its own (it turns to the camera), and is scaled by its HEIGHT alone.
+    if (face) group.rotation.set(0, 0, 0);
+    else group.rotation.set(model.rotation.x * DEG, model.rotation.y * DEG, model.rotation.z * DEG);
+    if (card) group.scale.setScalar(sy);
+    else group.scale.set(sx, sy, sz);
+  }, [group, model.position, model.rotation, model.scale, model.scaleXYZ, card, face]);
 
   // Latch history on the first real drag movement (objectChange), not on the gizmo grab (mouseDown),
   // so a click on a handle that never drags no longer pushes a junk undo entry, and skip the commit
@@ -130,8 +180,8 @@ export const PlaneObject: React.FC<Props> = ({ model, selected, mode, onSelect, 
         onPointerMove={calibPickMode ? ((e: ThreeEvent<PointerEvent>) => { e.stopPropagation(); updateSnapHover(e as unknown as ThreeEvent<MouseEvent>, size.width, size.height); }) : undefined}
         onPointerOut={calibPickMode ? (() => setSnapHover(null)) : undefined}
       >
-        <mesh>
-          <planeGeometry args={[16 / 9, 1]} />
+        <mesh ref={meshRef} geometry={cardGeo ?? undefined}>
+          {!cardGeo && <planeGeometry args={[16 / 9, 1]} />}
           {/* `map` is set HERE, at construction, not only in applyTex — blankMap.ts explains why a
               material that is born mapless can never be given a live texture on WebGPU. */}
           <meshBasicMaterial ref={matRef} map={blankMap()} side={THREE.DoubleSide} toneMapped={false} color="#161616" />

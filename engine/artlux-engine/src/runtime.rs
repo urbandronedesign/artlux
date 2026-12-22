@@ -130,6 +130,12 @@ fn vp_size(vp: &VpSpec) -> (u32, u32) {
 #[derive(PartialEq, Clone, Debug)]
 struct CamSpec { label: String, app: crate::yuv::Space, twins: bool }
 
+/// A film: what `held` keeps on screen across a change of file (a film for a film).
+fn is_film(s: Option<&Source>) -> bool { matches!(s, Some(Source::Mp4(..) | Source::Hap(_))) }
+/// How long an outgoing film's picture may stand in for an incoming one that has not delivered: the same 5 s a film
+/// gets before it is called broken (mp4worker MISS_TIMEOUT), and the app's contentSource HOLD_MAX_MS.
+const HOLD_MAX: std::time::Duration = std::time::Duration::from_secs(5);
+
 struct Doc {
     rev: u64,
     lfix: Vec<layout::Fixture>,
@@ -162,6 +168,9 @@ pub struct Runtime {
     out_cfg: (f64, bool, bool),
     doc: Option<Doc>,
     pictures: HashMap<String, Picture>,
+    /// A surface whose film was replaced by another film, still showing the OUTGOING picture until the incoming film
+    /// delivers its first (a new generation retires it), at most HOLD_MAX. See the document-change note in `load`.
+    held: HashMap<String, std::time::Instant>,
     gens: HashMap<String, u64>,
     images: HashMap<String, Arc<Picture>>,
     effects: HashMap<String, SurfaceEffect>,
@@ -169,6 +178,10 @@ pub struct Runtime {
     shaders: HashMap<String, crate::shader::Runner>,
     /// VP3-2: one world renderer per VP_CAMERA surface (vpworld.rs), kept while its camera and world hold.
     vp_worlds: HashMap<String, crate::vpworld::VpWorld>,
+    /// 2026-12-21: Virtual cameras' Simple-look renderers being BUILT off the render thread (its pipelines: 80–90 ms, an
+    /// 80 ms tick every LED and projector missed when a Virtual cam was added), by surface: the camera and world it is for,
+    /// and the builder's answer (None in it: the world was refused — kept, so it is not built again every tick).
+    vp_building: HashMap<String, (String, Value, Option<std::sync::mpsc::Receiver<Option<crate::vpworld::VpWorld>>>)>,
     /// VP3-4: one offscreen full-look presenter per VP_CAMERA surface asking for `look: 'full'`.
     vp_full: HashMap<String, VpFull>,
     /// UX6: each VP_CAMERA surface's newest UNGRADED picture and the stops it was last graded at (vpgrade.rs) — so an
@@ -238,6 +251,13 @@ pub struct Runtime {
     /// E6j: films of the scene the show is about to enter, opened and positioned ahead (preroll.rs), by `preroll::key`.
     #[cfg(windows)]
     prerolls: HashMap<String, crate::preroll::Preroll>,
+    /// 2026-12-21: films being OPENED off the render thread (Media Foundation's open is ~60 ms — measured as an 80 ms
+    /// tick that every LED and projector missed), by surface: the path and the opener's answer. See `film_ready`.
+    #[cfg(windows)]
+    mp4_opening: HashMap<String, (String, std::sync::mpsc::Receiver<Result<crate::preroll::Moved, String>>)>,
+    /// …and since when a surface has waited for a pre-roll that has not settled (it is never waited for on this thread).
+    #[cfg(windows)]
+    preroll_wait: HashMap<String, std::time::Instant>,
     /// H4K: one HAP reader per source key (hapimport::HapIn — parsed once, open, reading ahead).
     haps: HashMap<String, crate::hapimport::HapIn>,
     /// O5-3: the last HAP picture made from each FILE, by `preroll::key(path)` — (frame index, picture). Two surfaces
@@ -368,13 +388,13 @@ struct LaneRt { path: String, sid: String, leaf: AutoLeaf, keys: Vec<crate::eval
 
 impl Runtime {
     pub fn new(gpu: Arc<Gpu>) -> Self {
-        Runtime { #[cfg(windows)] previews: Default::default(), gpu, out: None, hold: crate::hold::Hold::open(), #[cfg(windows)] shm_maps: HashMap::new(), broadcast: false, out_cfg: (44.0, true, false), doc: None, pictures: HashMap::new(), gens: HashMap::new(),
-            images: HashMap::new(), effects: HashMap::new(), shaders: HashMap::new(), vp_worlds: HashMap::new(), vp_full: HashMap::new(), vp_raw: HashMap::new(), vp_grade: Default::default(), sources_summary: String::new(), proj_pictures: HashMap::new(), rasters: HashMap::new(), blobs: None, compositor: None, comp_tex: HashMap::new(), rng: Rng::new(0x5eed), cache: TexCache::default(), gen: 0, path_gens: HashMap::new(), frames: 0,
+        Runtime { #[cfg(windows)] previews: Default::default(), gpu, out: None, hold: crate::hold::Hold::open(), #[cfg(windows)] shm_maps: HashMap::new(), broadcast: false, out_cfg: (44.0, true, false), doc: None, pictures: HashMap::new(), held: HashMap::new(), gens: HashMap::new(),
+            images: HashMap::new(), effects: HashMap::new(), shaders: HashMap::new(), vp_worlds: HashMap::new(), vp_building: HashMap::new(), vp_full: HashMap::new(), vp_raw: HashMap::new(), vp_grade: Default::default(), sources_summary: String::new(), proj_pictures: HashMap::new(), rasters: HashMap::new(), blobs: None, compositor: None, comp_tex: HashMap::new(), rng: Rng::new(0x5eed), cache: TexCache::default(), gen: 0, path_gens: HashMap::new(), frames: 0,
             outputs: None, projectors: Vec::new(), proj_published: HashMap::new(), proj_opts: HashMap::new(), calib_surfaces: Vec::new(), venue_published: HashMap::new(), calib_ver: 0, opts_ver: 0,
             #[cfg(windows)] spouts: HashMap::new(),
             #[cfg(feature = "ndi")] ndis: HashMap::new(),
             plates: HashMap::new(), plate_tc: HashMap::new(), v210: None, keyers: HashMap::new(), key_plates: HashMap::new(), #[cfg(windows)] sdi_outs: Default::default(), learns: HashMap::new(), key_masks: HashMap::new(), #[cfg(windows)] assists: HashMap::new(),
-            #[cfg(windows)] mp4s: HashMap::new(), #[cfg(windows)] prerolls: HashMap::new(), haps: HashMap::new(), hap_pics: HashMap::new(), launch_at: None, conv: None,
+            #[cfg(windows)] mp4s: HashMap::new(), #[cfg(windows)] prerolls: HashMap::new(), #[cfg(windows)] mp4_opening: HashMap::new(), #[cfg(windows)] preroll_wait: HashMap::new(), haps: HashMap::new(), hap_pics: HashMap::new(), launch_at: None, conv: None,
             #[cfg(windows)] cams: HashMap::new(), resolved: HashMap::new(), pending_cams: HashMap::new(), last_doc: None, redo: false, tracker: None,
             view: None, view_scene_ver: 0, view_published: HashMap::new(), view_colors_gen: 0, view_last_summary: String::new(), clock_diffs: 0, transport: Default::default(), draw_at: None, draw_stats: (0, 0, 0), draw_max_step: 0, comp_draw: (0, 0), vids: HashMap::new(), frame_agree: (0, 0), clock_ticks: 0, comp_sub: HashMap::new(), next_drawn: 0, handovers: 0, clip_bad: Default::default(), src_paths: HashMap::new(), judge: Default::default(), clock_rev: 0, lanes: Vec::new(), auto_fx: HashMap::new(), auto_diffs: 0, auto_ticks: 0, show: Default::default(), light_diffs: 0, light_ticks: 0, rig: None, light_fix: HashMap::new(), byte_diffs: 0, byte_ticks: 0, light_solved: HashMap::new(), light_beams: HashMap::new(), cropper: None, slice_keys: HashMap::new(), led_key: 0, led_raw: Vec::new(), led_pending: None, led_plan: None, hap_checked: HashMap::new(), led_raw_rev: u64::MAX, tick_at: None, tick_dt: 1.0 / 60.0, comp_keys: HashMap::new(),
             autodelay: None,
@@ -945,6 +965,8 @@ impl Runtime {
     /// per file, at the frame drawn (the `gens` key >> 2: a HAP frame's index, an MP4 frame's absolute time in µs).
     #[cfg(windows)]
     fn publish_previews(&mut self, doc: &Doc) {
+        // KC1: a transparent Key's preview keeps its alpha (the editor cuts it out in 3D).
+        self.previews.set_alpha(doc.sources.iter().filter_map(|(k, s)| match s { Source::Key(c) if c.settings.transparent => Some(k.clone()), _ => None }).collect());
         let mut films: Vec<(String, &'static str, u64, &Picture)> = Vec::new();
         // VP-UX §5.1: the surfaces a Camera View watches (a Virtual camera's picture), whoever owns the wire.
         for sid in self.previews.watched() {
@@ -1145,12 +1167,21 @@ impl Runtime {
         self.light_fix = d["fixtures"].as_array().into_iter().flatten().filter(|f| f["id"].as_str().is_some_and(|id| light_ids.contains(&id))).map(|f| (f["id"].as_str().unwrap_or_default().to_string(), f.clone())).collect();
         // A surface whose SOURCE changed (another file, another kind) starts from nothing: its picture and
         // generation belong to the old source.
+        //
+        // EXCEPT A FILM REPLACED BY A FILM: it keeps the outgoing picture until the incoming film delivers one
+        // (`held`). A scene recall swaps every surface's file at the START of its fade, and the new film takes
+        // 0.1–1.5 s to give a frame — every universe it fed went BLACK for that long, on every entry
+        // (test:video-states, 2026-12-18). Only the GENERATION goes: it is a frame number the new file can
+        // share, and dropping it is what makes the next tick ask the new film for its picture. The app holds
+        // the same way (contentSource `held`), so the two still agree on the wire.
         if let Some(old) = &self.doc {
             for (k, src) in &doc.sources {
                 // A shader whose SIZE alone changed (a surface being dragged) keeps its picture and history.
                 let same_shader = matches!((old.sources.get(k), src), (Some(Source::Shader(a)), Source::Shader(b)) if a.source == b.source && a.inputs == b.inputs && a.last_frame == b.last_frame);
                 if old.sources.get(k) != Some(src) && !same_shader && !matches!((old.sources.get(k), src), (Some(Source::Effect(_)), Source::Effect(_))) {
-                    self.pictures.remove(k); self.gens.remove(k);
+                    if is_film(old.sources.get(k)) && is_film(Some(src)) && self.pictures.contains_key(k) { self.held.insert(k.clone(), std::time::Instant::now()); }
+                    else { self.pictures.remove(k); self.held.remove(k); }
+                    self.gens.remove(k);
                 }
             }
         }
@@ -1175,6 +1206,14 @@ impl Runtime {
                 _ => None,
             }).collect();
             for (k, p) in wanted {
+                // A next clip still OPENING at its cut goes to the surface too (film_ready), not opened a second time.
+                if !self.mp4s.iter().any(|(f, (q, _))| f.starts_with("clip:") && *q == p && !doc.sources.contains_key(f.as_str())) {
+                    if let Some(f) = self.mp4_opening.iter().find(|(f, (q, _))| f.starts_with("clip:") && *q == p && !doc.sources.contains_key(f.as_str())).map(|(f, _)| f.clone()) {
+                        let o = self.mp4_opening.remove(&f).unwrap();
+                        self.mp4_opening.insert(k.clone(), o);
+                        continue;
+                    }
+                }
                 let from = self.mp4s.iter().find(|(f, (q, _))| f.starts_with("clip:") && *q == p && !doc.sources.contains_key(*f)).map(|(f, _)| f.clone());
                 if let Some(from) = from {
                     let e = self.mp4s.remove(&from).unwrap();
@@ -1195,7 +1234,8 @@ impl Runtime {
             let handed = self.mp4s.get(k).is_some_and(|(q, _)| q == p);   // a decoder handed over at the cut brought its frame
             #[cfg(not(windows))]
             let handed = false;
-            if self.src_paths.get(k).is_some_and(|q| q != p) && !handed { self.gens.remove(k); self.pictures.remove(k); }
+            // (A film replaced by a film keeps its picture — `held`, above — and loses only the generation.)
+            if self.src_paths.get(k).is_some_and(|q| q != p) && !handed { self.gens.remove(k); if !self.held.contains_key(k) { self.pictures.remove(k); } }
             self.src_paths.insert(k.clone(), p.clone());
         }
         self.src_paths.retain(|k, _| doc.sources.contains_key(k));
@@ -1205,6 +1245,9 @@ impl Runtime {
         #[cfg(windows)]
         self.mp4s.retain(|k, (p, _)| matches!(doc.sources.get(k), Some(Source::Mp4(q, _)) if q == p));
         #[cfg(windows)]
+        { self.mp4_opening.retain(|k, (p, _)| matches!(doc.sources.get(k), Some(Source::Mp4(q, _)) if q == p));
+          self.preroll_wait.retain(|k, _| matches!(doc.sources.get(k), Some(Source::Mp4(..)))); }
+        #[cfg(windows)]
         self.cams.retain(|k, (l, _, _)| matches!(doc.sources.get(k), Some(Source::Camera(c)) if &c.label == l));
         self.pending_cams.retain(|k, l| matches!(doc.sources.get(k), Some(Source::Camera(c)) if &c.label == l));
         // Keep the effects' state (Fire's heat) across documents for surfaces that are still effects.
@@ -1212,6 +1255,7 @@ impl Runtime {
         // UX6: kept while its CAMERA holds — a new world is re-based in place at the tick (vpworld.rs `rebase`), so its
         // loaded files survive a world switch.
         self.vp_worlds.retain(|k, r| matches!(doc.sources.get(k), Some(Source::VpCamera(v)) if !v.full && r.camera() == v.cam));
+        self.vp_building.retain(|k, (c, w, _)| matches!(doc.sources.get(k), Some(Source::VpCamera(v)) if !v.full && &v.cam == c && &v.world == w));
         self.vp_full.retain(|k, r| matches!(doc.sources.get(k), Some(Source::VpCamera(v)) if v.full && { let (w, h) = vp_size(v); r.fits(&v.cam, w, h) }));
         self.vp_raw.retain(|k, _| matches!(doc.sources.get(k), Some(Source::VpCamera(_))));
         self.shaders.retain(|k, r| matches!(doc.sources.get(k.trim_end_matches("@proj")), Some(Source::Shader(s)) if r.fits(s)));
@@ -1220,6 +1264,7 @@ impl Runtime {
         let ids: Vec<String> = doc.sources.keys().cloned().collect();
         self.cache.retain(&|k| ids.iter().any(|i| i == k));
         self.pictures.retain(|k, _| ids.iter().any(|i| i == k));
+        self.held.retain(|k, _| self.pictures.contains_key(k));
         let verdict = self.verdict(d, &mut doc);
         #[cfg(windows)]
         self.prerolls_for(&d["preroll"]);   // AFTER the verdict: it adopts first (the switching document names the NEXT films)
@@ -1228,6 +1273,10 @@ impl Runtime {
     }
 
     /// Within the launch window (`launch_at`): a film opened now is not waited for until its first frame is ready.
+    /// coast.rs: may the render thread draw ticks of its own while the app's pause? Not during a bake (it owns the clock),
+    /// not before a document.
+    pub fn can_coast(&self) -> bool { self.bake.is_none() && self.doc.is_some() }
+
     fn launching(&self) -> bool { self.launch_at.is_none_or(|t| t.elapsed() < LAUNCH) }
 
     /// E6j: the document's `preroll` list — a worker per film not open or pre-rolled yet; a pre-roll no longer listed is
@@ -1253,6 +1302,47 @@ impl Runtime {
         let rx = pr.take(std::time::Duration::from_secs(2));
         eprintln!("artlux-engine: preroll: '{sid}' {} {path}{}", if rx.is_some() { "adopted" } else { "could not adopt" }, if rx.is_some() { format!(" (waited {:.1} ms)", at.elapsed().as_secs_f64() * 1e3) } else { String::new() });
         rx
+    }
+
+    /// 2026-12-21: a decoder for `path` on surface `sid`, WITHOUT BLOCKING the render thread — the settled pre-roll of
+    /// this film (adopted: `true`), else the answer of a thread opening it (started on the first call). None: not yet —
+    /// ask again next tick. A pre-roll that has not settled is waited for across ticks (2 s, adopt_preroll's limit) and
+    /// then dropped for an open of its own. (Measured: Media Foundation's open, ~60 ms, was the longest tick of a show's
+    /// start; adopt_preroll's wait could hold every output for up to 2 s.)
+    #[cfg(windows)]
+    fn film_ready(&mut self, sid: &str, path: &str, ahead: bool) -> Option<(Result<crate::mf::Mp4In, String>, bool)> {
+        if !ahead {
+            let k = crate::preroll::key(path);
+            if let Some(settled) = self.prerolls.get(&k).map(|p| p.settled()) {
+                let since = *self.preroll_wait.entry(sid.to_string()).or_insert_with(std::time::Instant::now);
+                if !settled && since.elapsed() < std::time::Duration::from_secs(2) { return None; }
+                let pr = self.prerolls.remove(&k).unwrap();
+                self.preroll_wait.remove(sid);
+                let rx = if settled { pr.take(std::time::Duration::ZERO) } else { None };
+                eprintln!("artlux-engine: preroll: '{sid}' {} {path}{}", if rx.is_some() { "adopted" } else { "could not adopt" }, if rx.is_some() { format!(" (waited {:.1} ms)", since.elapsed().as_secs_f64() * 1e3) } else { String::new() });
+                if let Some(rx) = rx { return Some((Ok(rx), true)); }
+            }
+        }
+        if let Some((p, rx)) = self.mp4_opening.get(sid) {
+            if p == path {
+                return match rx.try_recv() {
+                    Ok(r) => { self.mp4_opening.remove(sid); Some((r.map(|m| m.0), false)) }
+                    Err(std::sync::mpsc::TryRecvError::Empty) => None,
+                    Err(std::sync::mpsc::TryRecvError::Disconnected) => { self.mp4_opening.remove(sid); Some((Err("its opener stopped".into()), false)) }
+                };
+            }
+        }
+        let (tx, rx) = std::sync::mpsc::channel();
+        let (gpu, p) = (self.gpu.clone(), path.to_string());
+        let spawned = std::thread::Builder::new().name(format!("mp4open:{sid}")).spawn(move || {
+            let at = std::time::Instant::now();
+            let r = crate::mf::Mp4In::open_with(&p, Some(&gpu)).map(crate::preroll::Moved);
+            if at.elapsed() > std::time::Duration::from_millis(250) { eprintln!("artlux-engine: mp4: opening {p} took {:.0} ms (off the render thread)", at.elapsed().as_secs_f64() * 1e3); }
+            let _ = tx.send(r);
+        });
+        if spawned.is_err() { return Some((crate::prof::time("open.mp4", || crate::mf::Mp4In::open_with(path, Some(&self.gpu))), false)); }
+        self.mp4_opening.insert(sid.to_string(), (path.to_string(), rx));
+        None
     }
 
     /// O4-3: `read_frame(p, 0)`'s verdict, decided once per file version (size + mtime) — the same error text.
@@ -1729,6 +1819,18 @@ impl Runtime {
                         }
                     }
                     w[if table.is_hap() { "hap" } else { "mp4" }][key] = ours.into();
+                    // THE LOOP REGION'S WRAP, for the film's decoder to read ahead across (mp4worker `wrap`): the frame
+                    // shown last before the region's end and the frame at its start, both in this clip. Without it the
+                    // decoder read ahead in FILE order and the region's start was a seek WAITED for at every wrap — the
+                    // owner's truck scan, a 0–14.2 s region on a 5760x2880 HEVC film: ~19 ms every 14 s, a dropped frame
+                    // in every 60 fps view (2026-12-20).
+                    // A HAP track the same (`hapwrap`, frame indices): its reader reads ahead to the region's start.
+                    let wrap = self.transport.anchor.as_ref().filter(|an| an.lp && an.b > an.a).and_then(|an| {
+                        let end = an.b - 1e-4;
+                        let here = |p: f64| crate::eval::active_clip(&track.spans, p) == track.id.as_deref();
+                        (track.id.is_some() && here(an.a) && here(end)).then(|| serde_json::json!([table.frame(crate::eval::clip_time(c, end)), table.frame(crate::eval::clip_time(c, an.a))]))
+                    });
+                    if let Some(x) = wrap { w[if table.is_hap() { "hapwrap" } else { "mp4wrap" }][key] = x; }
                 }
                 n += 1;
             }
@@ -1753,7 +1855,8 @@ impl Runtime {
                 crate::hapimport::mov::parse(&path).ok().map(|m| crate::eval::VidTable::Hap { fps: m.fps, frames: m.frames.len() })
             } else {
                 crate::mp4demux::open(&path).ok().map(|(tr, _)| {
-                    let mut ts: Vec<i64> = tr.samples.iter().map(|s| tr.ts_us(s)).collect();
+                    // The APP's times (the edit list's shift off — mp4demux module note): this table picks frames as the app does.
+                    let mut ts: Vec<i64> = tr.samples.iter().map(|s| tr.app_ts_us(s)).collect();
                     ts.sort_unstable();
                     crate::eval::VidTable::Mp4 { ts, dur_us: dur as f64 }
                 })
@@ -1791,6 +1894,13 @@ impl Runtime {
     fn draw_sources(&mut self, doc: &mut Doc, v: &Value) -> Result<(), String> {
         let t = v["t"].as_f64().unwrap_or(0.0);
         for (sid, src) in &doc.sources {
+            // Each source's share of `sources`, by kind (stats).
+            let _span = crate::prof::span(match src {
+                Source::Key(_) => "src.key", Source::Plate(_) => "src.plate", Source::Slice(..) => "src.slice", Source::Image(_) => "src.image",
+                Source::Effect(_) => "src.effect", Source::Hap(_) => "src.hap", Source::Spout(_) => "src.spout", Source::Ndi(_) => "src.ndi",
+                Source::Mp4(..) => "src.mp4", Source::Camera(_) => "src.camera", Source::Shader(_) => "src.shader", Source::Raster => "src.raster",
+                Source::Blobs(..) => "src.blobs", Source::Comp(_) => "src.comp", Source::VpCamera(_) => "src.vp", Source::None => "src.none",
+            });
             match src {
                 Source::Image(p) => {
                     // A still: one generation PER FILE, stable across documents (a timeline animating an
@@ -1850,13 +1960,20 @@ impl Runtime {
                             continue;
                         }
                         let (w, hh) = (h.w, h.h);
+                        let hapwrap = v["hapwrap"][sid].as_array().and_then(|a| Some((a.first()?.as_u64()? as usize, a.get(1)?.as_u64()? as usize)));
                         // O3-5: read ahead where the clock will be at the NEXT tick (a 60 fps film on a 30 Hz tick skips a
                         // frame each tick — reading i + 1 was always the wrong one), or the next frame, whichever is later.
                         let next = match v["hapc"][sid].as_f64() {
                             Some(us) => { let ahead = h.index_at(us / 1e6 + self.tick_dt.max(1.0 / h.fps.max(1.0))); if ahead == idx { (idx + 1) % h.n } else { ahead } }
-                            None => (idx + 1) % h.n,
+                            // A track: the next frame — or, on the loop region's last, the region's first (evaluate_clock
+                            // `hapwrap`), so the wrap's frame is read ahead too. Without it every wrap of the truck scan's
+                            // 0–14.2 s region as 5.7K HAP Q read its first frame on the render thread (hap.read ~12 ms).
+                            None => match hapwrap {
+                                Some((end, start)) if idx == end => start % h.n,
+                                _ => (idx + 1) % h.n,
+                            },
                         };
-                        let read = crate::prof::time("hap.read", || h.frame_ahead(idx, next));
+                        let read = crate::prof::time("hap.read", || h.frame_ahead_in(idx, next, hapwrap));
                         let pic = read.and_then(|(fmt, blocks)| crate::prof::time("hap.pic", || compose::hap_picture(&self.gpu, fmt, w, hh, &blocks)).map_err(|e| e.to_string()));
                         match pic {
                             Ok(pic) => {
@@ -1920,10 +2037,13 @@ impl Runtime {
                         let (rx, last) = self.ndis.get_mut(sid).unwrap();
                         // O1-6: the sequence first — an unchanged frame is not scaled (or premultiplied) again.
                         let stale = self.gens.get(sid).is_none() || !self.pictures.contains_key(sid);
-                        if rx.seq().is_some_and(|s| s != *last) || stale {
+                        // A frame waiting (the receiver's queue — ndi.rs QUEUE: one per tick, oldest first).
+                        if rx.pending() || stale {
                             if let Some((w, h, rgba, seq)) = rx.frame(size) {
                                 *last = seq;
-                                self.pictures.insert(sid.clone(), Picture::canvas(w, h, rgba));
+                                // OPAQUE (downscale_rgba sets alpha 255), so premultiplying is the identity — and it was a pass over
+                                // every pixel on this thread, per frame (2 M at full HD). Same bytes, drawn the same way.
+                                self.pictures.insert(sid.clone(), Picture::opaque(w, h, rgba));
                                 self.gen += 1; self.gens.insert(sid.clone(), self.gen << 2 | 2);
                             }
                         }
@@ -1949,11 +2069,12 @@ impl Runtime {
                         // shown per loop, 23.6 new pictures a second for a 24 fps film). Asked for the previous loop's
                         // time instead; the first loop has none (the app shows its first frame, as frame_at does).
                         if let Some((_, rx)) = self.mp4s.get(sid).filter(|(q, _)| q == _path) {
-                            if *dur_us > 0 && abs >= *dur_us && local < rx.first_ts() { local += *dur_us; }
+                            if *dur_us > 0 && abs >= *dur_us && local < rx.first_ts() - rx.shift_us() { local += *dur_us; }
                         }
                         let find_at = std::time::Instant::now();
                         // O3-4: the frame on screen, from the file's timetable — the decoder is the worker's.
-                        let shown = self.mp4s.get(sid).filter(|(q, _)| q == _path).map(|(_, rx)| rx.shown(local));
+                        // `local` is the APP's time; the worker runs on the file's stored times — the edit list's shift added.
+                        let shown = self.mp4s.get(sid).filter(|(q, _)| q == _path).map(|(_, rx)| rx.shown(local + rx.shift_us()) - rx.shift_us());
                         // A SLOW FIND names itself: the film, the time asked, how long — the scene-switch stall's evidence.
                         let took = find_at.elapsed();
                         if took > std::time::Duration::from_millis(50) { eprintln!("artlux-engine: mp4: '{sid}' took {:.0} ms to reach {} µs of {} (abs {abs}, loop {})", took.as_secs_f64() * 1e3, local, _path, if *dur_us > 0 { abs.div_euclid(*dur_us) } else { 0 }); }
@@ -1964,10 +2085,18 @@ impl Runtime {
                             let ahead = sid.starts_with("clip:");
                             if ahead && self.clip_bad.contains(sid) { continue; }
                             if self.mp4s.get(sid).is_none_or(|(q, _)| q != _path) {
-                                let adopted = if ahead { None } else { self.adopt_preroll(_path, sid) };
+                                // NEVER OPENED ON THIS THREAD (2026-12-21): film_ready answers once a pre-roll has settled or a
+                                // thread of its own has opened the file; until then this surface keeps what it shows (a film
+                                // replaced by another: the outgoing picture, `held`) and every other output carries on.
+                                let Some((opened, adopted)) = self.film_ready(sid, _path, ahead) else { continue };
                                 // A next clip is drawn AHEAD of its cut, and a pre-roll is positioned: both waited on, as before.
-                                let patient = !ahead && adopted.is_none() && self.launching();
-                                match adopted.map(Ok).unwrap_or_else(|| crate::prof::time("open.mp4", || crate::mf::Mp4In::open_with(_path, Some(&self.gpu)))) {
+                                // A film opened on demand is PATIENT — drawn from its first ready frame, the render thread never
+                                // waiting for its first decode (up to CUT_WAIT) as it did when the open itself blocked.
+                                let patient = !ahead && !adopted;
+                                // Never silent (the launch-wait invariant): a film opened on demand AFTER launch is a cut that
+                                // was not pre-rolled — this one surface catches up while the others carry on.
+                                if patient && !self.launching() { eprintln!("artlux-engine: mp4: '{sid}' {_path} opened on demand mid-show (no pre-roll) — this surface shows it from its first ready frame; the other outputs did not wait"); }
+                                match opened {
                                     Ok(rx) => {
                                         // E3k: a next clip's colour space is judged HERE — the app has decoded no frame
                                         // of it yet. The engine draws BT.709 limited range (unspecified counts as it).
@@ -1988,12 +2117,19 @@ impl Runtime {
                                 }
                             }
                             if let Some((_, rx)) = self.mp4s.get(sid) {
+                                // The loop region's wrap (evaluate_clock), folded into the file as the clock's time is.
+                                let fold = |x: i64| if *dur_us > 0 { x - x.div_euclid(*dur_us) * dur_us } else { x };
+                                let sh = rx.shift_us();
+                                rx.set_wrap(v["mp4wrap"][sid].as_array().and_then(|a| Some((fold(a.first()?.as_i64()?) + sh, fold(a.get(1)?.as_i64()?) + sh))));
                                 // O3-4: the worker's picture of that frame — ready, or asked for and waited on.
-                                match crate::prof::time("mp4", || rx.picture(local)) {
+                                match crate::prof::time("mp4", || rx.picture(local + rx.shift_us())) {
                                     Ok(Some(pic)) => { self.pictures.insert(sid.clone(), pic); self.gens.insert(sid.clone(), key); }
                                     Ok(None) => {}   // a launch film still decoding to the clock: nothing there yet (black)
                                     Err(e) if ahead => { eprintln!("artlux-engine: clock: {sid} not drawn ahead: {e}"); self.clip_bad.insert(sid.clone()); }
-                                    Err(e) => return Err(format!("surface {sid}: {e}")),
+                                    // ONE FILM'S DECODER FAILED: that film is reopened next tick and its last picture stays.
+                                    // Failing the frame, as before, failed EVERY frame — every output and the whole wire
+                                    // dark until main's watchdog restarted the engine 3 s later (2026-12-20).
+                                    Err(e) => { eprintln!("artlux-engine: mp4: surface {sid}: {e} — reopening it, its last picture held"); self.mp4s.remove(sid); }
                                 }
                             }
                         }
@@ -2094,18 +2230,18 @@ impl Runtime {
                     // picture stays — a tick never waits on the GPU or the presenter).
                     let (w, h) = vp_size(vp);
                     if !self.vp_full.contains_key(sid) {
-                        match VpFull::new(&self.gpu, sid, &vp.cam, w, h) {
+                        match crate::prof::time("vpfull.new", || VpFull::new(&self.gpu, sid, &vp.cam, w, h)) {
                             Some(r) => { self.vp_full.insert(sid.clone(), r); }
                             None => { eprintln!("artlux-engine: VP world (full look): no presenter thread for surface {sid}"); self.pictures.remove(sid); continue; }
                         }
                     }
                     let r = self.vp_full.get_mut(sid).unwrap();
                     {
-                        let mut sh = r.shared.lock().unwrap();
+                        let mut sh = crate::prof::time("vpfull.lock", || r.shared.lock().unwrap());
                         if r.src != vp.world3d {
                             r.src = vp.world3d.clone();
                             r.ver += 1;
-                            sh.scene = Some((r.ver, Arc::new(crate::view3d::Scene::parse(&vp.world3d).for_camera())));
+                            sh.scene = Some((r.ver, Arc::new(crate::prof::time("vpfull.parse", || crate::view3d::Scene::parse(&vp.world3d).for_camera()))));
                         }
                         // The pictures its screens wear (never its own: last tick's picture of another surface at worst).
                         for (k, p) in &self.pictures {
@@ -2122,9 +2258,9 @@ impl Runtime {
                         if *sh.beams != self.light_beams { sh.beams = Arc::new(self.light_beams.clone()); sh.beams_gen += 1; }
                     }
                     r.sink.tick.fetch_add(1, std::sync::atomic::Ordering::Release);
-                    let done = r.sink.out.lock().unwrap().clone();
+                    let done = crate::prof::time("vpfull.out", || r.sink.out.lock().unwrap().clone());
                     let fresh = done.filter(|(g, _)| *g != r.taken).map(|(g, tex)| { r.taken = g; tex });
-                    self.vp_out(sid, w, h, fresh, vp.stops);
+                    crate::prof::time("vp.out", || self.vp_out(sid, w, h, fresh, vp.stops));
                 }
                 Source::VpCamera(vp) => {
                     let kept = match self.vp_worlds.get_mut(sid) {
@@ -2133,9 +2269,30 @@ impl Runtime {
                         _ => false,
                     };
                     if !kept {
-                        match crate::vpworld::VpWorld::new(&self.gpu, sid, &vp.cam, &vp.world) {
-                            Some(r) => { self.vp_worlds.insert(sid.clone(), r); }
-                            None => { self.pictures.remove(sid); continue; }   // the verdict refused it already (LEDs)
+                        // BUILT OFF THIS THREAD (2026-12-21): until the renderer is ready the surface keeps what it shows
+                        // (nothing, for a new one) and every other output carries on.
+                        let same = |c: &String, w: &Value| c == &vp.cam && w == &vp.world;
+                        match self.vp_building.get_mut(sid) {
+                            Some((c, w, Some(rx))) if same(c, w) => match rx.try_recv() {
+                                Ok(Some(r)) => { self.vp_building.remove(sid); self.vp_worlds.insert(sid.clone(), r); }
+                                Ok(None) | Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                                    // The world was refused (the verdict reported why, for the LEDs) — remembered, not rebuilt.
+                                    self.vp_building.insert(sid.clone(), (vp.cam.clone(), vp.world.clone(), None));
+                                    self.pictures.remove(sid); continue;
+                                }
+                                Err(std::sync::mpsc::TryRecvError::Empty) => continue,
+                            },
+                            Some((c, w, None)) if same(c, w) => { self.pictures.remove(sid); continue; }
+                            _ => {
+                                let (tx, rx) = std::sync::mpsc::channel();
+                                let (gpu, s2, cam, world) = (self.gpu.clone(), sid.clone(), vp.cam.clone(), vp.world.clone());
+                                let spawned = std::thread::Builder::new().name(format!("vpworld:{sid}")).spawn(move || {
+                                    let _ = tx.send(crate::vpworld::VpWorld::new(&gpu, &s2, &cam, &world));
+                                });
+                                if spawned.is_err() { self.pictures.remove(sid); continue; }
+                                self.vp_building.insert(sid.clone(), (vp.cam.clone(), vp.world.clone(), Some(rx)));
+                                continue;
+                            }
                         }
                     }
                     let (w, h) = vp_size(vp);
@@ -2150,7 +2307,7 @@ impl Runtime {
                     }
                     let has = self.pictures.get(sid).is_some_and(|p| p.w == w && p.h == h);
                     let fresh = crate::prof::time("vpworld", || r.render(&self.gpu, &pics, w, h, has));
-                    self.vp_out(sid, w, h, fresh, vp.stops);
+                    crate::prof::time("vp.out", || self.vp_out(sid, w, h, fresh, vp.stops));
                 }
                 Source::Comp(_) => {}   // composited below, once its tracks are drawn
                 Source::Slice(..) => {}  // E6f: cut below, once every other picture is drawn
@@ -2160,10 +2317,10 @@ impl Runtime {
         }
         // E3a: the timeline composites, from the tracks' pictures drawn above (comp.rs).
         let comps: Vec<(String, CompSpec)> = doc.sources.iter().filter_map(|(k, s)| if let Source::Comp(c) = s { Some((k.clone(), c.clone())) } else { None }).collect();
-        for (sid, spec) in comps { self.composite(&sid, &spec, v); }
+        for (sid, spec) in comps { crate::prof::time("comp", || self.composite(&sid, &spec, v)); }
         // VP-K K2: the keys, from the pictures drawn above (the feed, the world) — before the slices, so a slice of a key works.
         let keys: Vec<(String, KeySpec)> = doc.sources.iter().filter_map(|(k, s)| if let Source::Key(c) = s { Some((k.clone(), c.clone())) } else { None }).collect();
-        for (sid, spec) in keys { self.key_plates.insert(sid.clone(), spec.plate.clone()); self.keyed(&sid, &spec); }
+        for (sid, spec) in keys { self.key_plates.insert(sid.clone(), spec.plate.clone()); crate::prof::time("keyed", || self.keyed(&sid, &spec)); }
         // VP-K K7-3: the SDI program outs — each OPEN card gets this tick's new picture of its surface (sdiout.rs: a pack
         // pass and a read-back, never waited for). Key & fill plays a key's premultiplied foreground + its matte.
         #[cfg(windows)]
@@ -2181,7 +2338,7 @@ impl Runtime {
         }
         // E6f: the slices, from the pictures drawn above (a slice of a composite included; slices do not nest).
         let slices: Vec<(String, String, [f64; 4])> = doc.sources.iter().filter_map(|(k, s)| if let Source::Slice(of, r) = s { Some((k.clone(), of.clone(), *r)) } else { None }).collect();
-        for (sid, of, r) in slices { self.slice(&sid, &of, r); }
+        for (sid, of, r) in slices { crate::prof::time("sliced", || self.slice(&sid, &of, r)); }
         // Twin cameras waiting for the app's picture: resolve with the fingerprint this tick carries, then the
         // document is answered AGAIN (serve.rs) — the engine may own it now.
         #[cfg(windows)]
@@ -2221,6 +2378,16 @@ impl Runtime {
             if let Some(b) = self.light_solved.get(&id) { doc.pfix[i].light_channels = b.clone(); continue; }
             doc.pfix[i].light_channels = v["lights"][&id].as_array()
                 .map(|a| a.iter().map(|x| x.as_u64().unwrap_or(0).min(255) as u8).collect()).unwrap_or_default();
+        }
+        // A held picture is retired by the incoming film's first frame (it set a generation), or by HOLD_MAX — after which
+        // the surface shows what it really has: nothing, as before holding existed.
+        {
+            let (gens, pictures) = (&self.gens, &mut self.pictures);
+            self.held.retain(|k, at| {
+                if gens.contains_key(k) { return false; }
+                if at.elapsed() > HOLD_MAX { pictures.remove(k); return false; }
+                true
+            });
         }
         // O2-1 — NOTHING CHANGED, NOTHING SAMPLED. The canonical buffer is a pure function of the document (fixtures,
         // surfaces), the brightness and each surface's picture (by generation) and opacity; a still show re-drew the

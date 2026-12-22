@@ -1,4 +1,5 @@
 import type { HapInfo, HapFrame } from './types';
+import { hapFrameAt } from './hapFrame';
 
 // Renderer-side helper around the native HAP decoder (main process). Caches per-file stream
 // info from a one-time probe, and runs a small per-file prefetch pipeline so playback paints
@@ -219,7 +220,7 @@ export function preRoll(path: string, atSec: number, aheadSec: number, consumer:
   const info = infos.get(path);
   if (info === null) return true;            // probed and it is not HAP — nothing here to wait for
   if (!info || info.frameCount <= 0) { void ensureOpen(path); return false; } // not probed yet
-  const start = Math.max(0, Math.min(Math.round(atSec * info.fps), info.frameCount - 1));
+  const start = Math.max(0, Math.min(hapFrameAt(atSec, info.fps), info.frameCount - 1));
   const want = Math.max(1, Math.min(Math.ceil(aheadSec * info.fps), info.frameCount));
   // Its OWN claim, distinct from the same layer's playback claim — see prerollKey.
   fill(path, start, prerollKey(consumer));    // issue the decodes (bounded by MAX_INFLIGHT)

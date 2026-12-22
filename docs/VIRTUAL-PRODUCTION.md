@@ -151,7 +151,7 @@ settings you edit by hand).
 | Predict (ms) | the pose is extrapolated this far ahead, to hide render lag (0–200 ms) | 0 |
 | Filter | **None**, or **One-euro** (smooths jitter when still, follows fast moves); **Min cutoff** (Hz) lowers jitter, **Beta** reduces lag on fast moves | None (1 Hz, 0.007) |
 | Horizontal FOV ° | the lens's horizontal field of view — VP1 has no lens encoders, so the lens is fixed (1–170°) | 50° |
-| Sensor width / height (mm) | the sensor's size; its aspect shapes the frustum drawn in the 3D view | 24.89 × 18.66 (Super 35) |
+| Sensor width / height (mm) | the sensor's size. The Virtual camera's picture has the shape of the camera's **recording format** (its resolution — 1920 × 1080 is 16:9), cropped from the sensor's full width as the camera does: a 4:3 sensor shooting 1920 × 1080 gives a 16:9 picture, so a 1920 × 1080 NDI or SDI out of it is not stretched | 24.89 × 18.66 (Super 35) |
 | Overscan % | the projection from this camera is drawn this much wider than the lens sees, on both sides, so a fast pan does not show the edge before the render catches up (0–100 %; 10–20 % is the usual range) | 0 % |
 | Stage offset / rotation / scale | from the tracker's origin to the venue's (metres, degrees) | none |
 | Tracker → lens offset / rotation | from the tracker puck to the lens's entrance pupil (metres, degrees) | none |
@@ -369,7 +369,10 @@ on without it, and the card is tried again every few seconds.
 **By hand:** add a surface, set its content to **Key**, then pick:
 
 - **Plate** — the camera's picture: a **Camera feed** surface (listed first).
-- **Over** — what replaces the screen: a **Virtual camera** surface (listed first), any other surface, or black.
+- **Over** — what replaces the screen: a **Virtual camera** surface (listed first), any other surface, black, or
+  **Transparent** — nothing: the keyed person alone, transparent around them, to stand in the 3D scene on a screen set
+  to **Cut out** (see *A keyed person in the 3D scene* below). Transparent has no finishing (light wrap and shadow need
+  a world behind).
 
 The key needs no colour picking. It finds the screen colour itself, then compares every pixel with the screen colour
 **around it** — so a screen that is badly lit (dark corners, a falloff away from the lights, the actor's shadow) keys
@@ -394,6 +397,8 @@ not keep a green or yellow line, and green spill on the actor is removed.
   shrink 1–2 px.
 - **Soften** — blurs the matte's edge, in pixels.
 - **Spill** — how much green is removed from the actor (100 % by default).
+  Black shoes, leather and dark cloth that mirror the screen stay whole. A very shiny, light object (chrome, glass) still
+  shows the screen in it: use **AI assist**, or turn it away from the green.
 - **Local screen colour** (on) — off compares every pixel with one colour for the whole frame, the classic key. Use it
   only to compare: on a badly lit screen the corners turn to fog.
 
@@ -425,6 +430,20 @@ but on a talent with dark hair against a bright screen, learn the screen first.
 **Learn again** (press **Forget**, then **Learn the screen**) when you move a light, the screen, or the screen's model in
 the 3D scene. A project that was never saved keeps what it learned for this run only.
 
+### The green screen's model
+
+*Learn the screen* and *Off the screen* need a model of the **green surfaces only** — not the room. A normal key needs
+none.
+
+- **A flat screen**, or a wall and floor that meet at a hard corner: one plane each (**Add Screen**), at the real size.
+- **A curved cyc**: a simple mesh. A `.blend` file keeps its own origin; a GLB is re-centred when it is loaded, so place
+  it by hand.
+- **Real scale, in metres**, placed where the real screen is, in the same space as the camera tracking. This matters more
+  than detail: a few centimetres off, and the outline and the learned colours slide when the camera moves.
+- **Separate objects** for wall, curve and floor: each stores its learned colours on its own, in more detail.
+- **UVs inside 0–1, not overlapping.** Two areas that share UVs mix their colours; outside 0–1 nothing is learned.
+- **Include the floor only if it is green.** A scan (splat) cannot be the green screen.
+
 ### Off the screen: the garbage matte
 
 Around the green screen the camera sees the studio — a wall, the ceiling, a lamp, the floor beyond the cyc. A colour key
@@ -436,6 +455,12 @@ what happens **Off the screen**:
 - **Plate** — never keyed: the camera's picture as shot, for a shot that only replaces what is on the screen.
 - **World** — the virtual world instead (set extension): the studio disappears. With **AI assist** on, a person who
   steps past the screen's edge — an arm, the top of a head — is kept; without it, everything there is the world.
+
+**Example: a sky instead of the studio's ceiling.** Load an HDRI sky as the 3D scene's environment, with its backdrop on.
+Set the **Virtual cam** surface's **Look** to **Full** (Simple does not draw the sky) and pick it as the Key's **Over**. Choose
+**World** here and turn on **AI assist**. Tilt up: the sky continues above the green. The ceiling needs no model — whatever
+is not on the green screen's model is the world. A hand or a head just past the edge is kept by the AI; do not stage an
+actor entirely against the ceiling, where there is no green to key.
 
 **Screen edge** grows (+) or shrinks (−) the screen's outline, to absorb small tracking and lens errors: in **Matte**
 view, raise it until no grey line remains along the screen's border. **Edge softness** blurs that border. The outline
@@ -474,6 +499,31 @@ smaller AI instead, a few frames behind the camera: the line says *in the app (f
 only overrides well inside the person and well away from them, by a margin as wide as its delay, and a result older
 than 0.4 s is not used at all — the key goes on without it. For what is off the screen (the ceiling, the floor beyond the cyc), see
 *Off the screen* above.
+
+### A keyed person in the 3D scene
+
+A key can stand **in** the scene — behind a truck, in front of a screen — instead of over the whole picture:
+
+1. Add a surface for the green-screen video (a clip, or a **Camera feed**).
+2. Add a **Key** surface: **Plate** that surface, **Over** → **Transparent**. Set the key as above (look at **Matte**).
+3. In the **3D** view, add a **Screen**, show the Key on it, and switch on **Cut out**.
+
+The screen then shows only the person; the scene is seen around them, and what is in front of the screen hides them.
+
+A cut-out screen is a **talent card**: it stands on its **feet** at the model's position. Under **Cut out**:
+
+- **Height** — how tall the card is, in metres. Crop the picture to the person first, then set their real height.
+- **Crop left / right / top / bottom** — cut the picture down to the person: the bottom to their feet, so they stand
+  on the floor; the sides so the card is no wider than they are.
+- **Face the camera** (on) — the card turns, upright, toward whoever looks at it: the 3D view, the engine's window and
+  each Virtual camera its own. Off, it keeps the model's rotation.
+- **Stand here…** — then click the floor in the 3D view (the scan, or a model): the person's feet go there.
+
+In the **Rendered** look with the ray-traced lighting on (*Rendering ▸ Shadows*, *Reflections*), the person **casts
+their own shadow** — the shape of the person, not of the card — darkens the floor at their feet, and **shows in
+reflections** (a glossy floor, a window). Their picture lights nothing: a person is not a light.
+
+It is still flat, like a cardboard figure: two cameras far apart both see it face on, and its shadow is one flat shape.
 
 ## Outside the camera's view: outer frustum, feather, overscan
 
@@ -693,7 +743,7 @@ machine the Mars sends to (with ArtLux closed, since only one program can listen
 - **Projected from a camera (VP3-1).** `SceneModel.uvProjFrom = 'vp:<cameraId>'` — the prefix is the type tag
   (`src/renderer/services/vpSource.ts`), so it never collides with a projector output's surfaceId; the calibration
   resolver and `projectImport` check it first (`verify:invariants`). `services/vpProjection.ts` turns it into a
-  matrix: a `THREE.PerspectiveCamera` (vertical FOV from the horizontal one and the sensor aspect, near 0.05, far 250)
+  matrix: a `THREE.PerspectiveCamera` (vertical FOV from the horizontal one and the picture aspect — the recording format's, `shared/protocol` `vpPictureAspect`, the one rule the engine's lens and the 3D frustum read too — near 0.05, far 250)
   at the pose, `projectionMatrix × matrixWorldInverse`. The editor (`Simulator3D`) and the projector windows
   (`App`) resolve it from `vpStore`'s last pose; `Simulator3D` subscribes to `vpStore` only while some model
   follows a camera. The engine paths (`engineView.engineProj`, shared by the editor's scene3d message and

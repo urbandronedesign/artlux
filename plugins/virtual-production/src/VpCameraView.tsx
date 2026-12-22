@@ -66,6 +66,26 @@ export function want(view: string, surfaceId: string | null): void {
   syncWatch();
 }
 
+// ── A host PREVIEW of an engine-drawn surface (SDK previewDrawable — the Output Preview card) ─────────
+// Asked by being called: each call renews a lease on the surface's picture (a `want` of its own), and a lease not
+// renewed for LEASE_MS is dropped, so a card that unmounts or scrolls away stops the engine sending without telling
+// anyone. The same receiver as the Camera View's: one picture per surface, however many look at it.
+const LEASE_MS = 1500;
+const leases = new Map<string, number>();
+let leaseSweep: ReturnType<typeof setInterval> | null = null;
+/** The engine's latest picture of `surfaceId` for a host preview, or null (none yet, or a window without the link). */
+export function previewPicture(surfaceId: string): CanvasImageSource | null {
+  if (!ipcRef) return null;   // a projector window: no link to the engine's pictures
+  leases.set(surfaceId, performance.now());
+  want(`preview:${surfaceId}`, surfaceId);
+  leaseSweep ??= setInterval(() => {
+    const now = performance.now();
+    for (const [id, at] of leases) if (now - at > LEASE_MS) { leases.delete(id); want(`preview:${id}`, null); }
+    if (!leases.size && leaseSweep) { clearInterval(leaseSweep); leaseSweep = null; }
+  }, 500);
+  return receiver().fresh(surfaceId)?.canvas ?? null;
+}
+
 /** What the view can show for this camera, read on render (≤ 4 Hz): the Virtual camera surfaces showing the world
  *  from it first (the default — unchanged), then every KEY (VP-K K2: the composite) and CAMERA FEED surface (VP-K K1: the real camera's picture —
  *  `feed: true`, so the overlays that only mean something for a render, the overscan band, are left off). */

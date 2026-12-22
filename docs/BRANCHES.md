@@ -110,9 +110,26 @@ the engine's NDI and DLSS follow `NDI_SDK_DIR` / `NGX_SDK_DIR` there, and packag
 
 **What CI does with the dev line** (`.github/workflows/build.yml`): every push to `feat/e0-engine` (docs
 and plans excepted) packages ArtLux Dev on Windows, macOS and Linux **as a build check**. Nothing is
-uploaded or published. It builds without DLSS (`ARTLUX_NO_DLSS=1`: the two NVIDIA DLLs become optional in
-that run only), and a newer push cancels the check it supersedes. A tag build is never cancelled. The
-stable release path is unchanged.
+uploaded or published. On Windows it builds the engine **with DLSS and NDI**, as a local ArtLux Dev has them, and
+a newer push cancels the check it supersedes. A tag build is never cancelled.
+
+**DLSS and NDI in the published builds** (owner, 2026-12-21). CI now builds the Windows engine with:
+
+- **NDI, on every Windows build.** CI installs the NDI 6 SDK from NDI's own server and refuses an installer that is
+  not signed by Vizrt. Before this, every published engine refused NDI shows and left them to the app.
+- **DLSS, on an rc tag only** (`v*-rc.N`, which sets `ARTLUX_RELEASE_DLSS`). The files come from NVIDIA's public
+  DLSS SDK release (`npm run fetch:dlss`), pinned and hash-checked. They are the same bytes a local ArtLux Dev ships.
+  An rc package must carry NVIDIA's licence beside the DLLs (`resources/engine/NVIDIA-DLSS-LICENSE.txt`), and its
+  splash and About box credit NVIDIA DLSS, as that licence asks. `package-app.cjs` checks all three.
+- **No DLSS in a final release** (`vX.Y.Z`). `package-app.cjs` refuses `ARTLUX_RELEASE_DLSS` for a version that is
+  not an rc, and refuses a final package whose engine links NGX. The Calibrator never has it: it carries no engine.
+
+What the licence asks of these builds is written out at the top of `scripts/fetch-dlss.cjs`. NVIDIA must be told
+before a **commercial** release; ArtLux's own licence forbids commercial use, so none is made.
+
+Locally, `npm run fetch:dlss` stages the same SDK in `build/ngx-sdk`, and `build-engine.cjs` uses it when
+`NGX_SDK_DIR` is not set. `ARTLUX_RELEASE_DLSS=1 node scripts/package-app.cjs show --dir` builds an rc package the
+way CI does.
 
 **ArtLux Dev is its own app** (`scripts/package-app.cjs --channel=dev`), so it installs **beside** the
 stable ArtLux instead of over it:
@@ -134,7 +151,8 @@ stable ArtLux instead of over it:
 
 On the dev branch, `npm run verify:invariants` guards all of this. Stable's identity must equal
 `package.json build`; dev must differ in every name and publish nothing; the release job must stay
-tag-only; a dev-line run must not upload or publish; `ARTLUX_NO_DLSS` must be set for the dev line only.
+tag-only; a dev-line run must not upload or publish; DLSS reaches a published build only on a Windows rc tag, pinned,
+with its licence and its credit.
 
 ---
 

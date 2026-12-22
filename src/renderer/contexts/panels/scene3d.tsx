@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useSyncExternalStore } from 'react';
+import { pointPick } from '../../services/pointPick';
 import { Plus, Trash2, Eye, EyeOff, Box, Lightbulb, MonitorPlay, Radar, Pencil, Camera, Move, Sparkles, Link2 } from 'lucide-react';
 import { useBackdropGizmo, setBackdropGizmo } from '../../services/backdropGizmo';
 import { applyPose, capturePose, viewLabel } from '../../services/view3d';
@@ -439,6 +440,53 @@ function UnderSourceRow({ model, surfaces, cameras, onChange }: {
   );
 }
 
+/** KC4 — a cut-out screen is a TALENT CARD: its height (the model's scale), facing the camera, the crop of its picture
+ *  to the person, and "Stand here" — one click on the floor (a scan or a mesh) puts its feet there. */
+const TalentCardSection: React.FC<{ m: SceneModel }> = ({ m }) => {
+  const a = useEditorActions();
+  const { scene3D } = useEditorPick('scene3D');
+  const ask = useSyncExternalStore(pointPick.subscribe, pointPick.current);
+  const picking = ask?.prompt === STAND_PROMPT;
+  const [, sy] = modelScaleXYZ(m);
+  const crop = m.cardCrop ?? [0, 0, 0, 0];
+  const setCrop = (i: number, v: number) => {
+    const c = [...crop] as [number, number, number, number];
+    c[i] = Math.max(0, Math.min(0.45, v));
+    a.updateModel(m.id, { cardCrop: c.some((x) => x > 0) ? c : undefined });
+  };
+  const stand = () => {
+    if (picking) { pointPick.stop(); return; }
+    // The floor is what the venue is: a scan when there is one (the truck's street), else a mesh.
+    const want = (scene3D.models ?? []).some((x) => isSplatModel(x) && x.visible) ? 'splat' : 'mesh';
+    pointPick.start({ want, prompt: STAND_PROMPT, onPick: (p) => a.updateModel(m.id, { position: { x: p.world[0], y: p.world[1], z: p.world[2] } }) });
+  };
+  const pct = (v: number) => Math.round(v * 100);
+  return (
+    <div className="space-y-1 pl-2 border-l border-line-1">
+      <div className="text-micro text-fg-3">A talent card: it stands on its feet at the model's position.</div>
+      <div className="flex items-center gap-1.5 text-mini">
+        <span className="text-fg-2 w-16 shrink-0" {...help('scene3d.card-height')}>Height</span>
+        <NumInput value={Number(sy.toFixed(3))} step={0.01} min={0.1} max={20}
+          onChange={(v) => a.updateModel(m.id, { scale: v, scaleXYZ: undefined })} />
+        <span className="text-fg-3">m</span>
+      </div>
+      <Toggle label="Face the camera" checked={m.cardFixed !== true} helpId="scene3d.card-face"
+        onChange={(v) => a.updateModel(m.id, { cardFixed: v ? undefined : true })} />
+      <div className="grid grid-cols-2 gap-x-2 gap-y-1 text-mini" {...help('scene3d.card-crop')}>
+        {(['Crop left', 'Crop right', 'Crop top', 'Crop bottom'] as const).map((lab, i) => (
+          <label key={lab} className="flex items-center gap-1">
+            <span className="text-fg-2 w-16 shrink-0">{lab}</span>
+            <NumInput value={pct(crop[i])} step={1} min={0} max={45} onChange={(v) => setCrop(i, v / 100)} />
+            <span className="text-fg-3">%</span>
+          </label>
+        ))}
+      </div>
+      <Button size="sm" onClick={stand} {...help('scene3d.card-stand')}>{picking ? 'Cancel — click the floor in the 3D view' : 'Stand here…'}</Button>
+    </div>
+  );
+};
+const STAND_PROMPT = 'Click the floor where the person stands';
+
 export const ModelTransformPanel: React.FC = () => {
   const { scene3D, selectedModelId, timeline, modelNaturalSizes, surfaces, projectorOutputs } = useEditorPick('scene3D', 'selectedModelId', 'timeline', 'modelNaturalSizes', 'surfaces', 'projectorOutputs');
   const a = useEditorActions();
@@ -464,6 +512,10 @@ export const ModelTransformPanel: React.FC = () => {
       <Toggle label="Virtual world (VP)" checked={m.vpWorld === true} helpId="scene3d.model-vp-world"
         onChange={(v) => a.updateModel(m.id, { vpWorld: v || undefined })} />
       {m.vpWorld && <div className="text-micro text-fg-3">Shown here and by Virtual camera surfaces only — projectors leave it out.</div>}
+      {/* KC2: a screen that uses its picture's transparency — a keyed person (Key ▸ Over ▸ Transparent) standing in the scene. */}
+      {m.kind === 'plane' && <Toggle label="Cut out" checked={m.cutout === true} helpId="scene3d.model-cutout"
+        onChange={(v) => a.updateModel(m.id, { cutout: v || undefined })} />}
+      {m.kind === 'plane' && m.cutout && <TalentCardSection m={m} />}
       {/* G1-3: a scanned venue's own tools — level, crop, scale, align (scanTools.tsx). */}
       {isSplatModel(m) && <ScanTools model={m} />}
       {/* Timeline-layer texture: planes display it; meshes get it UV-mapped onto their GLB. This reads
@@ -773,6 +825,23 @@ const RenderGroup: React.FC<{ title: string; children: React.ReactNode }> = ({ t
     {children}
   </div>
 );
+/** What the native engine on THIS machine can do, asked once per mount: is it running (Windows, not switched off in
+ *  Preferences ▸ Engine), and was it built with DLSS. DLSS IS A BUILD FEATURE: a stable build ships without it (until
+ *  NVIDIA agrees), and then every Upscaling choice draws as Off (SMAA) — main answers from the engine's own folder
+ *  (engineHasDlss), so the panel can say so instead of offering choices that all look the same (found testing
+ *  v0.39.0-rc.2; owner 2026-12-17). `null` = not answered yet. */
+function useEngineCaps(): { engineOn: boolean | null; dlss: boolean | null } {
+  const [engineOn, setEngineOn] = useState<boolean | null>(null);
+  const [dlss, setDlss] = useState<boolean | null>(null);
+  useEffect(() => {
+    let alive = true;
+    void window.artlux?.nativeEngineEnabled?.().then((v) => { if (alive) setEngineOn(!!v); }, () => { if (alive) setEngineOn(false); });
+    void (window.artlux?.nativeEngineDlss?.() ?? Promise.resolve(false)).then((v) => { if (alive) setDlss(!!v); }, () => { if (alive) setDlss(false); });
+    return () => { alive = false; };
+  }, []);
+  return { engineOn, dlss };
+}
+
 export const SceneRenderingPanel: React.FC = () => {
   const { scene3D } = useEditorPick('scene3D');
   const a = useEditorActions();
@@ -803,8 +872,20 @@ export const SceneRenderingPanel: React.FC = () => {
     const path = await window.artlux?.pickEnvironment?.();
     if (path) putEnv({ ...(em ?? {}), path });
   };
+  // WITHOUT THE ENGINE THESE SETTINGS DRAW NOTHING HERE. The native engine runs on Windows only (macOS / Linux keep
+  // the browser engine — never the other way round), and an operator can switch it off in Preferences ▸ Engine. The
+  // controls stay — they are saved with the show, which may play on a Windows machine — but say so, instead of
+  // sliders that silently do nothing (found testing v0.39.0-rc.2 on the open list "engine-only 3D controls on macOS").
+  const { engineOn } = useEngineCaps();
   return (
     <>
+      {engineOn === false && (
+        <div className="text-mini text-fg-3 pb-1">
+          These settings shape the native engine's 3D window — the Rendered look, photo mode and upscaling. The engine is
+          not running on this machine ({/win/i.test(navigator.platform) ? 'turned off in Preferences ▸ Engine' : 'it runs on Windows only'}),
+          so they change nothing here. They are saved with the show.
+        </div>
+      )}
       <RenderGroup title="Environment">
         <div className="flex items-center gap-1 text-mini" {...help('scene3d.render-environment')}>
           <span className="flex-1 min-w-0 truncate text-fg-2" title={em?.path ?? 'The built-in studio room'}>
@@ -893,6 +974,7 @@ export const SceneRenderingPanel: React.FC = () => {
 };
 
 export const SceneLightingPanel: React.FC = () => {
+  const { dlss } = useEngineCaps();
   const { scene3D } = useEditorPick('scene3D');
   const a = useEditorActions();
   return (
@@ -917,6 +999,11 @@ export const SceneLightingPanel: React.FC = () => {
       <Tooltip id="scene3d.upscaling">
         <div className="flex items-center justify-between gap-2 text-mini" {...help('scene3d.upscaling')}>
           <span className="text-fg-2">Upscaling</span>
+          {dlss === false ? (
+            <span className="text-fg-3 text-right" title="This build of ArtLux has no NVIDIA DLSS: the engine window smooths edges with SMAA, and the traced light that needs DLSS is off. The project's Upscaling choice is kept for a machine that has it.">
+              SMAA (no DLSS in this build)
+            </span>
+          ) : (
           <select value={scene3D.upscaling ?? 'auto'}
             onChange={(e) => a.sceneConfig({ upscaling: e.target.value as NonNullable<typeof scene3D.upscaling> })}
             className="w-32 bg-surface-0 border border-line-1 rounded px-1.5 py-1 text-fg-1 text-micro focus:border-accent focus:outline-none">
@@ -928,6 +1015,7 @@ export const SceneLightingPanel: React.FC = () => {
             <option value="ultra">Ultra performance</option>
             <option value="off">Off (SMAA)</option>
           </select>
+          )}
         </div>
       </Tooltip>
       {/* R2-2 — photo mode: once nothing moves, the engine window's path tracer refines the picture; anything moving

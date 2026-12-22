@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { getDrawable, getDrawableGeneration, getSurface } from '../../services/surfaceMedia';
+import { contentSourceRegistry } from '../../host/registries';
 import { matchBitmapOrientation } from './bitmapFlip';
 
 // ONE GPU TEXTURE PER SURFACE, NOT PER MESH.
@@ -66,7 +67,10 @@ function newCanvasTexture(): THREE.Texture {
  */
 export function acquireSurfaceTexture(surfaceId: string, consumer: string): THREE.Texture | null {
   const s = getSurface(surfaceId);
-  const d = s ? getDrawable(s) : null;
+  // KC2: a surface only the ENGINE draws (a Key, a Virtual camera, a camera feed) shows the engine's picture, as the
+  // Output Preview card does (SDK previewDrawable) — its getDrawable is an info card. Asked per frame = its lease kept.
+  const pd = s ? contentSourceRegistry.get(s.content.type)?.previewDrawable?.(s.id, s.content) ?? null : null;
+  const d = pd ?? (s ? getDrawable(s) : null);
   if (!d) { releaseSurfaceTexture(surfaceId, consumer); return null; }
 
   let e = entries.get(surfaceId);
@@ -102,7 +106,8 @@ export function acquireSurfaceTexture(surfaceId: string, consumer: string): THRE
   // SKIP REPEATS. A canvas-backed source hands back the same canvas every frame and only repaints when
   // its decoder advances, but `needsUpdate` re-uploads regardless — so a 25 fps clip paid a full
   // upload at display rate. undefined means the source cannot say, so assume it changed.
-  const gen = getDrawableGeneration(s!);
+  // An engine picture says no generation here: uploaded each frame (≤ 960 px, ≤ 20 new a second).
+  const gen = pd ? undefined : getDrawableGeneration(s!);
   if (gen !== undefined && gen === e.lastGen) return e.tex;
   e.lastGen = gen;
 
@@ -121,22 +126,33 @@ export function acquireSurfaceTexture(surfaceId: string, consumer: string): THRE
   // born with, and a source of any other size is drawn into a staging canvas of exactly that size
   // first. It costs one 2D draw per upload, only for a surface whose size changed, and caps that 3D
   // preview at the first size (≥ 640 px wide for a stack), which is plenty for a mesh in a viewport.
-  const w = (d as { width?: number }).width ?? 0, h = (d as { height?: number }).height ?? 0;
-  if (!e.w) { e.w = w; e.h = h; }
-  let img: unknown = d;
-  if (w && h && (w !== e.w || h !== e.h)) {
-    if (!e.staging) {
-      e.staging = document.createElement('canvas');
-      e.staging.width = e.w; e.staging.height = e.h;
-    }
-    const ctx = e.staging.getContext('2d');
-    if (ctx) { ctx.clearRect(0, 0, e.w, e.h); ctx.drawImage(d as CanvasImageSource, 0, 0, e.w, e.h); img = e.staging; }
-  }
-
-  e.tex.image = img as HTMLImageElement;
+  e.tex.image = atFirstSize(e, d) as HTMLImageElement;
   matchBitmapOrientation(e.tex);   // bitmapFlip.ts stays the one owner of the flip rule
   e.tex.needsUpdate = true;
   return e.tex;
+}
+
+/** A texture's first size and the canvas a source of any other size is drawn into (see atFirstSize). */
+export interface FirstSize { w: number; h: number; staging?: HTMLCanvasElement }
+/**
+ * `d` as it may reach a texture whose storage was sized by its FIRST upload: itself at that size, else drawn into a
+ * staging canvas of that size (the WebGPU backend copies a bigger image into the old storage — a zoomed-in corner —
+ * and reallocating froze the screen; see getSurfaceTexture). Shared by every 3D texture fed from a live drawable:
+ * a timeline layer's swaps between the engine's film preview and its own decoder's frame, two sizes (2026-12-21).
+ */
+export function atFirstSize(e: FirstSize, d: unknown): unknown {
+  const w = (d as { width?: number }).width ?? 0, h = (d as { height?: number }).height ?? 0;
+  if (!e.w) { e.w = w; e.h = h; }
+  if (!w || !h || (w === e.w && h === e.h)) return d;
+  if (!e.staging) {
+    e.staging = document.createElement('canvas');
+    e.staging.width = e.w; e.staging.height = e.h;
+  }
+  const ctx = e.staging.getContext('2d');
+  if (!ctx) return d;
+  ctx.clearRect(0, 0, e.w, e.h);
+  ctx.drawImage(d as CanvasImageSource, 0, 0, e.w, e.h);
+  return e.staging;
 }
 
 /** Give back a borrowed texture. Disposes only when the last consumer lets go. */

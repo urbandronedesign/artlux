@@ -270,6 +270,16 @@ impl ApplicationHandler for App {
 
 /// One window's presenter. Configures its swapchain to the window's size, then draws + presents
 /// forever; FIFO blocks this thread — and only this thread — until this display's next vblank.
+/// Configure a window's swapchain, its failure RETURNED — an uncaptured wgpu error panics the presenter's thread, and its
+/// window then stays white or frozen for good. It does fail in normal use: wgpu wants the whole device idle for an
+/// instant, and any other thread submitting just then makes it "Failed to wait for GPU to come idle". Try again on the
+/// next pass (outputs.rs does the same since 2026-11-26; the 3D view since 2026-12-22: the owner's froze on a maximise).
+pub(crate) fn configure(d: &wgpu::Device, surface: &wgpu::Surface<'static>, cfg: &wgpu::SurfaceConfiguration) -> Result<(), String> {
+    let scope = d.push_error_scope(wgpu::ErrorFilter::Validation);
+    surface.configure(d, cfg);
+    match pollster::block_on(scope.pop()) { Some(e) => Err(e.to_string().lines().last().unwrap_or("").trim().to_string()), None => Ok(()) }
+}
+
 fn present_loop(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'static>, stop: Arc<AtomicBool>, label: String) {
     let d = &gpu.device;
     let caps = surface.get_capabilities(&gpu.adapter);
@@ -287,7 +297,7 @@ fn present_loop(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stat
             continue;
         }
         if configured != Some(size) {
-            surface.configure(d, &wgpu::SurfaceConfiguration {
+            if configure(d, &surface, &wgpu::SurfaceConfiguration {
                 usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
                 format,
                 width: size.width,
@@ -297,7 +307,7 @@ fn present_loop(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'stat
                 alpha_mode: caps.alpha_modes[0],
                 view_formats: vec![],
                 color_space: wgpu::SurfaceColorSpace::Auto,   // SDR; HDR outputs are a later question
-            });
+            }).is_err() { std::thread::sleep(Duration::from_millis(4)); continue; }
             configured = Some(size);
         }
         let tex = match surface.get_current_texture() {
@@ -341,6 +351,26 @@ fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
 }
 "#;
 
+/// The same flip, SCALED to the window (2026-12-20): for a raster drawn at a fixed size that is not the window's — a
+/// windowed output sending NDI draws at the NDI size (outputs.rs `fixed`), and its window is only a monitor of it.
+/// Nearest texel, bottom-up as FLIP_WGSL.
+pub(crate) const FLIP_SCALED_WGSL: &str = r#"
+@group(0) @binding(0) var raster: texture_2d<f32>;
+struct V { @builtin(position) p: vec4<f32>, @location(0) uv: vec2<f32> };
+@vertex
+fn vs(@builtin(vertex_index) i: u32) -> V {
+    let x = f32((i << 1u) & 2u) * 2.0 - 1.0;
+    let y = f32(i & 2u) * 2.0 - 1.0;
+    return V(vec4<f32>(x, y, 0.0, 1.0), vec2<f32>((x + 1.0) * 0.5, (1.0 - y) * 0.5));
+}
+@fragment
+fn fs(v: V) -> @location(0) vec4<f32> {
+    let d = vec2<f32>(textureDimensions(raster));
+    let t = vec2<i32>(min(v.uv * d, d - vec2<f32>(1.0)));
+    return textureLoad(raster, vec2<i32>(t.x, i32(d.y) - 1 - t.y), 0);
+}
+"#;
+
 /// One projector output's presenter: the raster drawn through projector.rs whenever the window's size
 /// changes (the content is a still here), then flipped onto the swapchain at EVERY vblank of its own
 /// display (FIFO blocks this thread and only this one).
@@ -365,11 +395,11 @@ fn projector_loop(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'st
         let size = window.inner_size();
         if size.width == 0 || size.height == 0 { std::thread::sleep(Duration::from_millis(50)); continue; }
         if configured != Some(size) {
-            surface.configure(d, &wgpu::SurfaceConfiguration {
+            if configure(d, &surface, &wgpu::SurfaceConfiguration {
                 usage: wgpu::TextureUsages::RENDER_ATTACHMENT, format, width: size.width, height: size.height,
                 present_mode: wgpu::PresentMode::Fifo, desired_maximum_frame_latency: 2, alpha_mode: caps.alpha_modes[0],
                 view_formats: vec![], color_space: wgpu::SurfaceColorSpace::Auto,
-            });
+            }).is_err() { std::thread::sleep(Duration::from_millis(4)); continue; }
             let raster = d.create_texture(&wgpu::TextureDescriptor {
                 label: Some("projector raster"), size: wgpu::Extent3d { width: size.width, height: size.height, depth_or_array_layers: 1 },
                 mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format: wgpu::TextureFormat::Rgba8Unorm,

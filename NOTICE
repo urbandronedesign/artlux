@@ -283,9 +283,18 @@ the two kinds of use, because they carry very different obligations:
   (`webpki-roots`, the Mozilla CA list) — permissive, each crate's licence text is in
   its published source. One is MPL-2.0: `serialport` (USB-DMX, also in
   `output-engine.node`), used unmodified; MPL-2.0 is file-level, its source is at
-  https://github.com/serialport/serialport-rs. A stable build of the engine contains NO
-  NVIDIA software: DLSS (the NGX SDK and its `nvngx_*.dll`) is built only into local
-  development builds, which are not distributed (docs/BRANCHES.md).
+  https://github.com/serialport/serialport-rs.
+
+  NVIDIA DLSS (Windows rc builds and local development builds only). The engine of a
+  pre-release (vX.Y.Z-rc.N) Windows build links NVIDIA's NGX library and ships
+  NVIDIA's DLSS runtime (resources/engine/nvngx_dlss.dll, nvngx_dlssd.dll), from
+  NVIDIA's DLSS SDK v310.9.16 (https://github.com/NVIDIA/DLSS), unmodified. They are
+  NVIDIA Corporation's software, licensed under the NVIDIA RTX SDKs licence, whose text
+  ships beside them as resources/engine/NVIDIA-DLSS-LICENSE.txt. ArtLux's licence does
+  NOT extend to them: your use of them is governed by NVIDIA's terms, which among other
+  things forbid reverse engineering them or distributing them on their own. NVIDIA and
+  DLSS are trademarks of NVIDIA Corporation. A final (vX.Y.Z) release contains no NVIDIA
+  software (docs/BRANCHES.md).
 
     React Flow renders a "React Flow" badge on its canvas by default and its authors ASK
     that you hold a React Flow Pro subscription if you hide it. ArtLux hides it and holds

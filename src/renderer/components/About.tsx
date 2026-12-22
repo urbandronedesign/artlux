@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { X, Github, BookOpen, RefreshCw, Download, RotateCcw, ExternalLink, Check } from 'lucide-react';
 import type { AppInfo, UpdateEvent } from '../../../shared/protocol';
 import {
-  APP_EXPLAINER, AUTHORS_LINE, CREDIT_LABEL, LICENSE_HEADLINE, LICENSE_DEPS, COPYRIGHT,
+  APP_EXPLAINER, AUTHORS_LINE, CREDIT_LABEL, LICENSE_HEADLINE, LICENSE_DEPS, LICENSE_DLSS, COPYRIGHT,
 } from '../../../shared/credits';
 import { Button } from './ui';
 import { AppIconMark, AppWordmark } from './brand/AppMark';
@@ -108,6 +108,7 @@ export const About: React.FC<Props> = ({ open, onClose, info }) => {
             <div className="mt-0.5 font-medium text-fg-1">{AUTHORS_LINE}</div>
             <div className="mt-2">{LICENSE_HEADLINE}</div>
             <div className="mt-0.5">{LICENSE_DEPS}</div>
+            {LICENSE_DLSS && <div className="mt-0.5">{LICENSE_DLSS}</div>}
             <div className="mt-2 text-fg-3">
               {COPYRIGHT} · Electron · React · WebGPU · Rust (napi-rs) · Spout2 — BSD/MIT components
             </div>

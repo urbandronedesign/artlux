@@ -101,6 +101,19 @@ let enabled = false;
 export const isEnabled = (): boolean => enabled;
 
 /**
+ * THE ENGINE RATE WHEN THE OPERATOR SET NONE (AppSettings.engineFps unset): 60 with the native engine, 30 without.
+ *
+ * With the engine on, each app tick is ONE ENGINE TICK, and the engine picks a film's frame only on a tick — so at 30
+ * a 29.97 fps film showed a frame twice every ~33 s, a 25 fps one every sixth frame and a 24 fps one every fourth (a
+ * constant judder), and a 60 fps film lost every other frame (found 2026-12-20 on the owner's truck scan). Measured
+ * there, the editor in the 3D workbench with a 1M-splat scan and an 8K HDRI: at 60 it held 60 fps exactly as at 30
+ * with a 5.7K HEVC film, and was no worse with a 5.7K HAP Q one (46 fps against 45); the engine's own tick got
+ * cheaper (p99 5 ms against 8 ms). Without the engine the 30 stands: it is the app's own compositing and sampling, and
+ * the measurement behind it (AppSettings.engineFps) was the app's.
+ */
+export const defaultEngineFps = (): number => (enabled ? 60 : 30);
+
+/**
  * E3d — THE AUTOMATION LANES THE ENGINE EVALUATES ITSELF: a surface's opacity, and an effect's speed and
  * intensity — the leaves the engine reads straight off the surface (compose.rs, effects.rs). The others stay
  * the app's: text leaves shape a raster the app draws, fixture and global leaves reach the engine already
@@ -164,6 +177,9 @@ let projectPathNow: string | null = null;
 export function setProjectPath(p: string | null): void { projectPathNow = p; }
 /** VP-K K3: the whole scene, for a Key's green-screen meshes (any model, not only the world's). */
 let vpScene: Scene3D | null = null;
+/** The engine's own 3D window is open (Simulator3D): its timeline-layer screens need their hidden surfaces composited. */
+let engineViewOpen = false;
+export function setEngineViewOpen(open: boolean): void { engineViewOpen = open; }
 export function setVpWorld(scene: Scene3D | null): void {
   vpScene = scene;
   // VP3-4: the scene's look (all but its models), kept by identity while no top-level setting changed.
@@ -457,6 +473,8 @@ function withVenueLayers(base: Surface[]): Surface[] {
     ...(venueRender.size && venueScene ? venueLink.venueLayers(venueScene) : []),
     // VP3-2: a timeline layer the virtual world shows is composited the same way, for a Virtual camera surface.
     ...(vpWorld && base.some((s) => s.content.type === 'VP_CAMERA') ? venueLink.venueLayers(vpWorld) : []),
+    // And every layer a screen of the scene shows while the ENGINE 3D WINDOW is open (engineView.buildScene names them).
+    ...(engineViewOpen && vpScene ? venueLink.venueLayers(vpScene) : []),
   ])].sort();
   if (!ids.length) return base;
   const key = ids.join('\n');
@@ -578,6 +596,10 @@ function link(inputs: LinkInputs, surfaces: Surface[], fixtures: Fixture[], brig
   const ndi: Record<string, [number, number]> = {};
   for (const s of surfaces) {
     if (sources[s.id].kind !== 'ndi') continue;
+    // The size WITHOUT painting (SDK getSize): getDrawable drew the whole frame into the app's canvas every tick only
+    // for these two numbers — at full HD that kept the app's NDI copy running at the full rate under the engine.
+    const z = contentSource.getSize(s.id, s.content);
+    if (z) { ndi[s.id] = z; continue; }
     const c = surfaceMedia.getDrawable(s) as { width?: number; height?: number } | null;
     if (c && c.width && c.height) ndi[s.id] = [c.width, c.height];
   }

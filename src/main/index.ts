@@ -452,13 +452,14 @@ app.whenReady().then(() => {
     // chrome render dark instead of following the system light theme.
     nativeTheme.themeSource = 'dark';
     grantMediaPermissions();
-    // Broadcast (show) mode lifts the NDI receive downscale cap to 1080p for full-HD projector
-    // output; the editor keeps the lighter 720p default for preview.
+    // NDI is received at up to FULL HD in every mode (2026-12-20, the owner: a minimum of 1920x1080 — the editor
+    // used to keep 720p for a lighter preview, so every NDI source was mapped at 720p outside broadcast). Set here
+    // and not only as the addon's default, so an older prebuilt addon (macOS) gets it too.
     //
     // Spout has no cap to lift. It delivers the sender's texture on the GPU at whatever size the
     // sender publishes — nothing is resampled, so there is no resolution knob and no mode in which
     // the picture is preview-grade.
-    if (BROADCAST) { ndi.setRecvCap(1920, 1080); }
+    ndi.setRecvCap(1920, 1080);
     // The startup splash. Registered in every mode (it opens nothing by itself) but OPENED only in the
     // editor: in broadcast — the watchdog's relaunch mode — an always-on-top window would flash over
     // live fullscreen projector output, unattended, on every self-heal. Opened BEFORE registerIpc so it

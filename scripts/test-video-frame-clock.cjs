@@ -71,7 +71,11 @@ async function run(skew) {
   await new Promise((r) => sock.bind(PORT, '127.0.0.1', r));
   const logf = path.join(WORK, `run-engine${skew ? '-ahead' : ''}.log`);
   const log = fs.openSync(logf, 'w');
-  const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE;
+  // PREVIEWS OFF: this test holds the ENGINE's frame choice against the app's own DECODERS. Since 2026-12-20 a headless
+  // app shows the engine's preview instead of decoding (main enginePreview.ts editor()), and a preview arrives 2–5 frames
+  // late — so with it on the app's "frame shown" trails the engine by design (58 % the same, where the decoders agree on
+  // 99.9 %). The decoders are what this compares.
+  const env = { ...process.env, ARTLUX_ENGINE_PREVIEW: '0' }; delete env.ELECTRON_RUN_AS_NODE;
   if (skew) env.ARTLUX_TRANSPORT_SKEW_MS = String(skew);
   const child = spawn(EXE, [...require('./lib/test-app.cjs').appArgs(EXE), `--user-data-dir=${PROFILE}`, '--headless', `--project=${project}`, '--native-engine'], { env, stdio: ['ignore', log, log] });
   try {

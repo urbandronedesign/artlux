@@ -177,6 +177,14 @@ log — the same fail-open promise the cold-start gate makes.
 week does not fill the console. If an operator reports a flash on one particular cut, that line names
 it; if the log is silent, the warm window is doing its job.
 
+**A film on a surface never cuts to black while the next one loads.** When the scene you go to puts a
+different film on a surface, the film that was there keeps playing until the new one has its first
+picture, and only then gives way — usually a fraction of a second, so it reads as part of the fade. If
+the new film has still shown nothing after **5 seconds** (a missing or broken file), the surface goes
+dark, so a fault shows instead of an old film playing on as if nothing were wrong. This is true with the
+engine on or off, with or without `waitForContent` — which judges a scene's *timeline*, not the films set
+directly on its surfaces.
+
 ## The state that ends and waits — **hold at end** + `requireEnd`
 
 A state normally ends by being *left*. An interactive show needs the other shape: **play the look to a

@@ -32,6 +32,7 @@ const api: ArtluxApi = {
         return () => { ipcRenderer.removeListener(IPC.PROJECTOR_COVERED, listener); };
     },
     nativeEngineEnabled: () => ipcRenderer.invoke(IPC.NATIVE_ENGINE_ENABLED) as Promise<boolean>,
+    nativeEngineDlss: () => ipcRenderer.invoke(IPC.NATIVE_ENGINE_DLSS) as Promise<boolean>,
     nativeEngineDisplays: () => ipcRenderer.invoke(IPC.NATIVE_ENGINE_DISPLAYS) as Promise<Record<string, [number, number]>>,
     nativeEngineDoc: (json: string, rev: number) => ipcRenderer.send(IPC.NATIVE_ENGINE_DOC, json, rev),
     nativeEngineTick: (json: string) => ipcRenderer.send(IPC.NATIVE_ENGINE_TICK, json),
@@ -138,7 +139,7 @@ const api: ArtluxApi = {
     nvwarpAvailable: () => ipcRenderer.invoke(IPC.NVWARP_AVAILABLE),
     nvwarpSetWarp: (electronDisplayId: number, verts: number[], src: number[]) =>
         ipcRenderer.invoke(IPC.NVWARP_SET_WARP, electronDisplayId, verts, src),
-    nvwarpSetIntensity: (electronDisplayId: number, w: number, h: number, rgb: number[]) =>
+    nvwarpSetIntensity: (electronDisplayId: number, w: number, h: number, rgb: Float32Array) =>
         ipcRenderer.invoke(IPC.NVWARP_SET_INTENSITY, electronDisplayId, w, h, rgb),
     nvwarpClear: (electronDisplayId: number) => ipcRenderer.send(IPC.NVWARP_CLEAR, electronDisplayId),
     // MPCDI interchange
@@ -239,6 +240,7 @@ const api: ArtluxApi = {
     prepareSplat: (path: string) => ipcRenderer.invoke(IPC.SPLAT_PREPARE, path),
     splatPreview: (cache: string) => ipcRenderer.invoke(IPC.SPLAT_PREVIEW, cache),
     splatEditorCut: (cache: string, budget: number) => ipcRenderer.invoke(IPC.SPLAT_EDITOR_CUT, cache, budget),
+    splatEditorPlan: (cache: string, budget: number) => ipcRenderer.invoke(IPC.SPLAT_EDITOR_PLAN, cache, budget),
     saveSplatForStreaming: (path: string, name: string) => ipcRenderer.invoke(IPC.SPLAT_SAVE_STREAM, path, name),
     onSplatReady: (cb: (path: string) => void) => {
         const listener = (_e: unknown, path: string) => cb(path);

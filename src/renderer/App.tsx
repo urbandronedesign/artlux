@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback, useSyncExternalStore } from 'react';
-import { Fixture, Surface, SurfaceContent, SourceType, AppSettings, FixtureGroup, Scene, Cue, CueBank, defaultCueBank, normalizeCueBanks, FixtureTemplate, Controller, Timeline, defaultTimeline, normalizeTimeline, StateMachine, SmState, defaultStateMachine, normalizeStateMachine, AudioMix, defaultAudioMix, normalizeAudioMix, timelineAudioClips, timelineAudioTracks, sceneAudioEntries, cueEntries, isAddressableEntry, type AudioClip, type VideoClipAudio, type VideoLayerAudio, type CueEntry, type CueTransition, type TimelineAudio, type AssetEntry, type AssetType, type BakeEntry, type PatchPolicy, readPatchPolicy, type FixtureProfile, type FixtureKind, type FixtureMount, type OutputProtocol, type NamedPose, normalizeNamedPoses, type NamedColor, normalizeNamedColors, type ColorValue, type Keyframe } from './types';
+import { Fixture, Surface, SurfaceContent, SourceType, AppSettings, FixtureGroup, Scene, Cue, CueBank, defaultCueBank, normalizeCueBanks, FixtureTemplate, Controller, Timeline, defaultTimeline, normalizeTimeline, timelineStart, timelineEnd, StateMachine, SmState, defaultStateMachine, normalizeStateMachine, AudioMix, defaultAudioMix, normalizeAudioMix, timelineAudioClips, timelineAudioTracks, sceneAudioEntries, cueEntries, isAddressableEntry, type AudioClip, type VideoClipAudio, type VideoLayerAudio, type CueEntry, type CueTransition, type TimelineAudio, type AssetEntry, type AssetType, type BakeEntry, type PatchPolicy, readPatchPolicy, type FixtureProfile, type FixtureKind, type FixtureMount, type OutputProtocol, type NamedPose, normalizeNamedPoses, type NamedColor, normalizeNamedColors, type ColorValue, type Keyframe } from './types';
 import { defaultScene3D, defaultProjectorOutput, defaultCornerPin, defaultSoftEdge, WINDOWED_DISPLAY, modelBindings } from '../../shared/protocol';
 import type { ProjectorCalibration, VpProjectData } from '../../shared/protocol';
 import { loadCalibrationAuthoring, loadedCalibrationAuthoring, calibSession, resolveProjectedScene } from '@artlux/plugin-calibration/playback';
@@ -9,7 +9,7 @@ import type { AppInfo, UpdateEvent, Scene3D, SceneModel, ProjectorOutput, Output
 import { spanTiles, tileName } from './services/outputSpan';
 import type { ProjectorToMain, MainToProjector } from './projector/bridge';
 import { makeBezierWarp } from './projector/warp';
-import { outputToNvwarp, toBlendMap } from './projector/nvwarpApply';
+import { fineIntensity, outputToNvwarp, toBlendMap } from './projector/nvwarpApply';
 import { OutputsPanel } from './components/OutputsPanel';
 import { litAidHue, type AidPattern } from './projector/AlignAids';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -577,6 +577,7 @@ const App: React.FC = () => {
   const ndiSendersRef = useRef<Set<string>>(new Set());                  // surfaceIds with a live NDI sender
   const [nvAvailable, setNvAvailable] = useState(false);                 // NVAPI scanout warp/blend present (Quadro/RTX-pro)
   const nvAppliedRef = useRef<Map<string, number>>(new Map());           // surfaceId -> displayId with a live NVAPI warp/blend
+  const nvSentRef = useRef(new Map<string, { out: ProjectorOutput; displays: DisplayInfo[]; timer: number }>()); // ...what it was made from, and its pending fine blend map
   const surfacesRef = useRef<Surface[]>(surfaces);                        // live mirror for the frame pump
   surfacesRef.current = surfaces;
   // The automation engine samples curves inside the frame loop and lays them over committed state
@@ -729,8 +730,9 @@ const App: React.FC = () => {
       protocol: settings.protocol,
       outputEnabled: settings.outputEnabled,
       artNetPort: settings.artNetPort,
-      // Engine tick rate — engine work and mp4 surface asks, not HAP asks. See AppSettings.engineFps.
-      engineFps: settings.engineFps ?? 30,
+      // Engine tick rate — engine work and mp4 surface asks, not HAP asks. See AppSettings.engineFps. Unset: the
+      // frame loop's own default (nativeLink.defaultEngineFps — 60 with the native engine, 30 without).
+      engineFps: settings.engineFps,
       engineRunning: true,
       videoPlaying: isVideoPlaying,
       // Broadcast/headless have no visible composite, and compositing is dead work there on the
@@ -1627,7 +1629,14 @@ const App: React.FC = () => {
     // rect is still exactly what creation derived — plain Add creates at the default count of 30
     // and the real count arrives here afterwards, so creation-time sizing alone would leave most
     // fixtures shaped for the wrong strip. Hand-resized geometry is never touched.
-    const mapped = fixtures.map(f => f.id === id ? retrackDerivedRect(f, pinLedCount({ ...f, ...updates })) : f);
+    // ⚠ AN ADDRESS TYPED BY HAND IS LOCKED. Auto-patch re-packs every UNLOCKED fixture whenever one is added or
+    // deleted, so a universe set in the inspector's Patch panel used to last only until the next add/delete: on a real
+    // rig the strip then went dark, its node still listening where the operator put it (found testing v0.39.0-rc.2;
+    // v0.38.0 did the same — owner's decision 2026-12-17: lock hand patches). Routing already required the lock before
+    // its address cells would edit. An edit that says patchLocked itself (unlocking) is left as it is. The lock does
+    // NOT trigger a re-pack of its own (`repatch` reads the operator's keys): typing an address moves nobody else.
+    const addressTyped = ('universe' in updates || 'startAddress' in updates) && !('patchLocked' in updates);
+    const mapped = fixtures.map(f => f.id === id ? retrackDerivedRect(f, pinLedCount({ ...f, ...updates, ...(addressTyped ? { patchLocked: true } : {}) })) : f);
     const repatch = REPATCH_KEYS.some(k => k in updates);
     const next = repatch ? autoPatch(mapped, controllers, patchPolicy, undefined, fixtureProfiles) : mapped;
     dropTakenOverLegs({ surfaces, fixtures, globalBrightness }, { surfaces, fixtures: next, globalBrightness });
@@ -3928,10 +3937,17 @@ const App: React.FC = () => {
       if (entries.length) timelinePreloader.predict(entries);
       // E6j: the native engine pre-rolls the same scenes' films (nativeLink.setPreroll). A TIMED edge's rank IS its
       // delay in seconds (smLookahead: tier 0 + the delay, < 1000), and this runs as the state is entered — so that is
-      // when the cut comes; any other edge has no time (the engine opens the decoder only).
+      // when the cut comes. AN onTimelineEnd EDGE IS TIMED TOO when this state's own timeline does not loop: entering
+      // the state restarted it, so it ends its playable length from now. Left untimed, the engine only OPENED the next
+      // scene's films (at frame 0) and the cut then decoded from the key frame up to the clock's frame: 3.3 s for two
+      // 5360x1080 films (test:video-states, 2026-12-18). Any other edge has no time (the engine opens the decoder only).
+      const sm = stateMachineRef.current;
+      const curTl = (() => { const st = sm?.states.find(x => x.id === stateId); const sc = st?.sceneId ? scenesRef.current.find(x => x.id === st.sceneId) : undefined; return sc?.timeline ? normalizeTimeline(sc.timeline) : undefined; })();
+      const endInSec = curTl && !curTl.loop ? timelineEnd(curTl) - timelineStart(curTl) : null;
+      const atEnd = (toState: string) => endInSec != null && !!sm?.transitions.some(t => t && !t.fromAny && t.from === stateId && t.to === toState && t.trigger?.kind === 'onTimelineEnd');
       nativeLink.setPreroll(next.flatMap(e => (scenesRef.current.find(s => s.id === e.sceneId)?.surfaces ?? [])
         .filter(s => s.content?.type === SourceType.VIDEO && !!s.content.url)
-        .map(s => ({ path: s.content.url as string, inSec: e.score < 1000 ? e.score : null }))));
+        .map(s => ({ path: s.content.url as string, inSec: e.score < 1000 ? e.score : atEnd(e.stateId) ? endInSec : null }))));
   }), []);
   // Start the tracking-take replay loop once (main window only).
   useEffect(() => { trackingPlayback.start(); }, []);
@@ -5120,10 +5136,23 @@ const App: React.FC = () => {
               // The scanout owns this output's blend (hwOwnsGeometry is true here), so it — and only
               // it — gets the solved rig map. The GPU path is handed `blend: null` for the same
               // output in pushProjectorState.
+              desired.set(o.surfaceId, display.id);
+              // Nothing about THIS output changed: leave it. Re-sending would put the quick map's steps back on a
+              // finished blend each time another output is edited.
+              const sent = nvSentRef.current.get(o.surfaceId);
+              if (sent && sent.out === o && sent.displays === displays && nvAppliedRef.current.get(o.surfaceId) === display.id) continue;
+              if (sent) window.clearTimeout(sent.timer);
               const payload = outputToNvwarp(o, display, toBlendMap(o.blend));
               window.artlux?.nvwarpSetWarp?.(display.id, payload.verts, payload.src);
               window.artlux?.nvwarpSetIntensity?.(display.id, payload.intensity.w, payload.intensity.h, payload.intensity.rgb);
-              desired.set(o.surfaceId, display.id);
+              // The full-resolution blend, once the output has been left alone — unless it was cleared meanwhile (the
+              // panic key, hwWarp off): a late map must never bring a cleared blend back.
+              const timer = window.setTimeout(() => {
+                  if (nvAppliedRef.current.get(o.surfaceId) !== display.id) return;
+                  const fine = fineIntensity(o, display, toBlendMap(o.blend), payload.intensity);
+                  if (fine) window.artlux?.nvwarpSetIntensity?.(display.id, fine.w, fine.h, fine.rgb);
+              }, 400);
+              nvSentRef.current.set(o.surfaceId, { out: o, displays, timer });
           }
       }
       for (const [surfaceId, displayId] of [...nvAppliedRef.current]) {

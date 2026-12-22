@@ -275,6 +275,23 @@ function releaseStore(st: SampleStore): void {
 // read here at all (they come per GOP, on demand). Falls back to the whole-file parse only for a file the
 // index cannot describe: a fragmented one (its samples are in moofs), or one whose moov the ranged read
 // could not find.
+/**
+ * THE EDIT LIST'S SHIFT, in the track's own ticks: the media_time of its first non-empty edit (0 without one). A
+ * sample's presentation time is `cts − shift`.
+ *
+ * ⚠ IT WAS IGNORED, here and in the engine (mp4demux.rs, which must agree to the tick), until 2026-12-20. B-frame H.264
+ * — most cameras, phones and editors' exports — stores its first frame a frame or two late (cts 2 frames on an ffmpeg
+ * x264 file) and carries an edit list that moves it back to 0. Without it every frame was drawn that late: a clip's
+ * first frame held ~3 frames at its start and at EVERY LOOP, and its last two frames never shown — read off the wire by
+ * frame number (test:video-loop: 117 → 0, frame 0 held 100 ms, at each wrap of a 4 s loop). A <video> element applies
+ * it, so the two paths also disagreed. An empty edit (a start delay, media_time −1) is not applied: rare, and a delay
+ * is not what a looping clip wants.
+ */
+function editShift(track: MP4VideoTrack): number {
+  const e = track.edits?.find((x) => x.media_time >= 0);
+  return e ? e.media_time : 0;
+}
+
 async function loadStore(path: string): Promise<SampleStore | null> {
   if (typeof VideoDecoder === 'undefined') return null; // WebCodecs unavailable
   const url = resolveMediaUrl(path);
@@ -283,11 +300,12 @@ async function loadStore(path: string): Promise<SampleStore | null> {
   if (ix === 'missing') return null; // refused / missing — the whole-file read would fail the same way
   if (ix && !ix.mp4.isFragmented) {
     const table = ix.file.getTrackSamplesInfo(ix.track.id) ?? [];
+    const shift = editShift(ix.track);
     const samples: Enc[] = [];
     const keyframes: number[] = [];
     for (const s of table) {
       if (s.is_sync) keyframes.push(samples.length);
-      samples.push({ ts: (s.cts / s.timescale) * 1e6, dur: (s.duration / s.timescale) * 1e6, key: s.is_sync, off: s.offset, size: s.size });
+      samples.push({ ts: ((s.cts - shift) / s.timescale) * 1e6, dur: (s.duration / s.timescale) * 1e6, key: s.is_sync, off: s.offset, size: s.size });
     }
     if (samples.length) {
       const cfg = trackConfig(ix.file, ix.track);
@@ -340,12 +358,13 @@ async function loadWholeStore(path: string, url: string): Promise<SampleStore | 
       const cfg = trackConfig(file, track);
       const samples: Enc[] = [];
       const keyframes: number[] = [];
+      const shift = editShift(track);
       let bytes = 0;
       // Collect every encoded sample (compressed), then decode on demand.
       file.onSamples = (_id: number, _u: unknown, got: MP4Sample[]) => {
         for (const s of got) {
           const idx = samples.length;
-          samples.push({ ts: (s.cts / s.timescale) * 1e6, dur: (s.duration / s.timescale) * 1e6, key: s.is_sync, off: 0, size: s.data?.byteLength ?? 0, data: s.data });
+          samples.push({ ts: ((s.cts - shift) / s.timescale) * 1e6, dur: (s.duration / s.timescale) * 1e6, key: s.is_sync, off: 0, size: s.data?.byteLength ?? 0, data: s.data });
           bytes += s.data?.byteLength ?? 0;
           if (s.is_sync) keyframes.push(idx);
         }
@@ -809,8 +828,11 @@ class FileDecoder {
       return;
     }
     if (this.buffer.length > 1) {
-      const hold = this.buffer[this.buffer.length - 1]; // highest ts (sorted asc) = most recent
-      for (let i = 0; i < this.buffer.length - 1; i++) this.buffer[i].close();
+      // ⚠ THE FRAME ON SCREEN, NOT THE NEWEST DECODED (2026-12-20, test:video-loop, engine off). The newest is a frame
+      // decoded AHEAD and never shown: a loop region's wrap (frame 89 back to 30) held frame 96 through the refill — a
+      // flash of picture from past the region's end, every lap. The one last handed out is what the wall already shows.
+      const hold = this.buffer.find((f) => f.timestamp === this.lastFrameTs) ?? this.buffer[this.buffer.length - 1];
+      for (const f of this.buffer) if (f !== hold) f.close();
       this.buffer = [hold];
     }
     this.segAbs = absKf;
@@ -918,6 +940,15 @@ class FileDecoder {
     this.evict();
   }
 
+  // The clip-local time the last frame() asked for (seconds) — a layer's backward jump is a fall below it.
+  wantSec(): number { return this.wantUs / 1e6; }
+  // "Can this decoder show `timeSec` NOW, without a seek?" — a decoded frame at or just before it (within two
+  // frames' worth). What the loop-region standby must have before it takes over at a wrap (see layerFrame).
+  canPresentAt(timeSec: number): boolean {
+    const t = timeSec * 1e6;
+    return this.buffer.some((f) => f.timestamp <= t + PRESENT_EPS_US && t - f.timestamp < 100_000);
+  }
+
   // Return the decoded frame for `timeSec`. `loop` (surfaces): timeSec is the monotonic wall clock and the
   // decoder loops seamlessly. `!loop` (timeline layer / thumbnail): timeSec is clip-local, clamped, seekable.
   frame(timeSec: number, loop = true): VideoFrame | null {
@@ -989,6 +1020,7 @@ function selfPump(): void {
   pumpRaf = 0;
   for (const d of decoders.values()) d.topUp();
   for (const { dec } of layerDecoders.values()) dec.topUp();
+  for (const { dec } of layerStandby.values()) dec.topUp();
   if (decoders.size || layerDecoders.size) pumpRaf = requestAnimationFrame(selfPump);
 }
 function ensurePump(): void { if (!pumpRaf && (decoders.size || layerDecoders.size)) pumpRaf = requestAnimationFrame(selfPump); }
@@ -998,6 +1030,39 @@ const results = new Map<string, boolean>(); // probed: true = decodable MP4, fal
 // what tells preRoll a decoder is SERVING a picture and must not be taken over — see preRoll.
 const layerDecoders = new Map<string, { dec: FileDecoder; path: string; readAt: number }>();
 const layerOpening = new Map<string, Promise<Info | null>>();
+// THE LOOP REGION'S SECOND DECODER (2026-12-20, test:video-loop with the engine off). A loop region inside a longer clip
+// wraps by jumping BACK (frame 89 to 30), and one decoder can only meet that by resetting and decoding again from the
+// key frame before 30 — on the wire: 89, a held frame, then 31 with 30 never shown. So a layer whose timeline loops
+// over a region gets a standby decoder waiting at the region's start, already decoded a few frames in; at the wrap it
+// takes over, and the decoder it replaces becomes the standby for the next lap. Same store (refcounted), two playheads.
+// `at` = the clip time it is primed at (NaN = re-prime on the next call). The engine does this by reading ahead
+// across the wrap (mp4worker `set_wrap`); a WebCodecs decoder cannot be fed a second sequence without a reset.
+const layerStandby = new Map<string, { dec: FileDecoder; path: string; at: number }>();
+const standbyOpening = new Set<string>();
+function dropStandby(layerId: string): void {
+  const sb = layerStandby.get(layerId);
+  if (sb) { sb.dec.close(); layerStandby.delete(layerId); }
+}
+// The ready standby for `layerId` primed at `wrapToSec`, or null while it opens or first decodes.
+function standbyFor(layerId: string, path: string, wrapToSec: number): { dec: FileDecoder; path: string; at: number } | null {
+  let sb = layerStandby.get(layerId);
+  if (sb && sb.path !== path) { dropStandby(layerId); sb = undefined; }
+  if (!sb) {
+    if (!standbyOpening.has(layerId)) {
+      standbyOpening.add(layerId);
+      const nd = new FileDecoder();
+      void nd.open(path).then((info) => {
+        standbyOpening.delete(layerId);
+        const cur = layerDecoders.get(layerId);
+        if (info && cur && cur.path === path && !layerStandby.has(layerId)) { layerStandby.set(layerId, { dec: nd, path, at: NaN }); ensurePump(); }
+        else nd.close();
+      });
+    }
+    return null;
+  }
+  if (Math.abs(sb.at - wrapToSec) > 1e-4 || Number.isNaN(sb.at)) { sb.dec.frame(wrapToSec, false); sb.at = wrapToSec; }
+  return sb;
+}
 
 const thumbDecoders = new Map<string, FileDecoder>();
 const thumbOpening = new Map<string, Promise<Info | null>>();
@@ -1157,6 +1222,7 @@ export function residentBytes(path: string): number {
   add(decoders.get(path));
   add(thumbDecoders.get(path));
   for (const { dec, path: p } of layerDecoders.values()) if (p === path) add(dec);
+  for (const { dec, path: p } of layerStandby.values()) if (p === path) add(dec); // a loop region's second playhead
   return n;
 }
 export function frame(path: string, timeSec: number): VideoFrame | null { return decoders.get(path)?.frame(timeSec, true) ?? null; }
@@ -1217,9 +1283,24 @@ export function prewarm(path: string): void {
 
 // Timeline layer: a dedicated, non-looping (seekable) decoder per layerId. Lazily opened; returns null
 // until ready. `clipTimeSec` is clip-local (already includes in-point) — a scrub seeks frame-exactly.
-export function layerFrame(layerId: string, path: string, clipTimeSec: number): VideoFrame | null {
+export function layerFrame(layerId: string, path: string, clipTimeSec: number, loopSec?: number, wrapToSec?: number): VideoFrame | null {
   const cur = layerDecoders.get(layerId);
-  if (cur && cur.path === path) { cur.readAt = performance.now(); return cur.dec.frame(clipTimeSec, false); }
+  if (cur && cur.path === path && loopSec == null && wrapToSec != null) {
+    cur.readAt = performance.now();
+    const sb = standbyFor(layerId, path, wrapToSec);
+    // The wrap: the clip time fell back, and the standby already holds the picture there — swap, no reset.
+    if (sb && clipTimeSec < cur.dec.wantSec() - 1e-3 && sb.dec.canPresentAt(clipTimeSec)) {
+      layerDecoders.set(layerId, { dec: sb.dec, path, readAt: performance.now() });
+      layerStandby.set(layerId, { dec: cur.dec, path, at: NaN }); // re-primed at the region start on the next call
+      return sb.dec.frame(clipTimeSec, false);
+    }
+    return cur.dec.frame(clipTimeSec, false);
+  }
+  if (wrapToSec == null) dropStandby(layerId);
+  // `loopSec`: a whole-file clip on a looping timeline (the SDK's layerFrame) — played in the decoder's ABSOLUTE time,
+  // which folds itself into the file and reads ahead across its end, as a looping surface does (the seamless loop at
+  // the top of this file). Without it the wrap was a backward jump: the decoder reset and re-seeked at every lap.
+  if (cur && cur.path === path) { cur.readAt = performance.now(); return loopSec != null ? cur.dec.frame(loopSec, true) : cur.dec.frame(clipTimeSec, false); }
   ensureLayerOpen(layerId, path);
   return null; // opening
 }
@@ -1241,6 +1322,7 @@ export function ensureLayerOpen(layerId: string, path: string): void {
   const cur = layerDecoders.get(layerId);
   if (cur && cur.path === path) return;
   if (cur) { cur.dec.close(); layerDecoders.delete(layerId); } // clip on this layer changed file
+  dropStandby(layerId);
   if (layerOpening.has(layerId)) return;
   const nd = new FileDecoder();
   const p = nd.open(path).then((info) => { if (info) { layerDecoders.set(layerId, { dec: nd, path, readAt: 0 }); ensurePump(); } else nd.close(); layerOpening.delete(layerId); return info; });
@@ -1313,6 +1395,7 @@ export function releaseLayer(layerId: string): void {
   const cur = layerDecoders.get(layerId);
   if (cur) cur.dec.close();
   layerDecoders.delete(layerId);
+  dropStandby(layerId);
 }
 
 /**
@@ -1420,6 +1503,7 @@ function allDecoders(): { pool: 'surface' | 'layer' | 'thumb'; key: string; path
   const out: { pool: 'surface' | 'layer' | 'thumb'; key: string; path: string; dec: FileDecoder }[] = [];
   for (const [path, dec] of decoders) out.push({ pool: 'surface', key: path, path, dec });
   for (const [key, { dec, path }] of layerDecoders) out.push({ pool: 'layer', key, path, dec });
+  for (const [key, { dec, path }] of layerStandby) out.push({ pool: 'layer', key: `${key}#wrap`, path, dec });
   for (const [path, dec] of thumbDecoders) out.push({ pool: 'thumb', key: path, path, dec });
   return out;
 }

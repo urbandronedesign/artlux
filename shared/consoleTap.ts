@@ -69,6 +69,11 @@ function categorize(msg: string): { cat: string; rest: string } {
 // ── Argument formatting ───────────────────────────────────────────────────────────────────────
 
 const MSG_CAP = 600;   // characters of assembled message kept
+// The native engine's timing lines (`artlux-engine: stats …`, ARTLUX_ENGINE_STATS=1) are bounded BY CONSTRUCTION — a
+// fixed set of stages, one line per kind every 5 s, and only while measuring — and the 600 cut them mid-list: a
+// profile of the Virtual camera's Full look lost every GPU pass after the splats (2026-12-22). They keep up to this.
+const STATS_CAP = 4000;
+const STATS_LINE = /^artlux-engine: stats /;
 const OBJ_CAP = 160;   // characters of any one summarized object
 
 /**
@@ -194,8 +199,9 @@ export function installConsoleTap(emit: TapEmit, should?: (lv: TapLevel, cat: st
         if (!gate.ok) return;
 
         let msg = rest;
-        for (let i = 1; i < args.length && msg.length < MSG_CAP; i++) msg += ' ' + fmt(args[i]);
-        if (msg.length > MSG_CAP) msg = msg.slice(0, MSG_CAP) + '…';
+        const cap = STATS_LINE.test(rest) ? STATS_CAP : MSG_CAP;
+        for (let i = 1; i < args.length && msg.length < cap; i++) msg += ' ' + fmt(args[i]);
+        if (msg.length > cap) msg = msg.slice(0, cap) + '…';
         msg = redact(msg);
         const err = args.find((a) => a instanceof Error) as Error | undefined;
         const extra: Record<string, unknown> = { msg };

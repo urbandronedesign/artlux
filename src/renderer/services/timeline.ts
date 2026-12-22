@@ -32,6 +32,9 @@ import * as renderClock from '../engine/renderClock';
 type CodecState = { path: string; canvas: CanvasImageSource | null; codecId: string };
 type LayerVid = {
   el: HTMLVideoElement; clipId: string | null; srcPath: string | null;
+  // A WHOLE-FILE CLIP ON A LOOPING TIMELINE (syncCodecLayer): the laps played and the last clip time, for the codec's
+  // running loop clock (the SDK's layerFrame `loopSec`).
+  laps?: number; lastClipTime?: number;
   mode: 'video' | 'codec' | 'content' | null; codec: CodecState | null;
   // THE LAST GOOD FRAME. A seeking <video> reports readyState < 2 and is not drawable — and the
   // compositor clears then repaints from live drawables, so an undrawable element means BLACK, not a
@@ -502,13 +505,29 @@ function syncCodecLayer(layerId: string, lv: LayerVid, clip: VideoClip, t: numbe
     lv.codec = { path: clip.path, canvas: null, codecId: codec.id };
   }
   // MEASUREMENT: this layer just changed clip — the boundary any gap would follow.
-  if (lv.clipId !== clip.id) gapNote('switch', layerId, clip, t);
+  if (lv.clipId !== clip.id) { gapNote('switch', layerId, clip, t); lv.laps = 0; lv.lastClipTime = undefined; }
   lv.clipId = clip.id;
   lv.mode = 'codec';
   // The codec samples the exact frame for this clip-local playhead time and paints its per-layer
   // canvas (GPU decompress); it tracks the decoded index internally so it only re-uploads on advance.
   const clipTime = t - clip.start + clip.inPoint;
-  lv.codec.canvas = codec.layerFrame(layerId, clip.path, clipTime);
+  // THE LOOP PLAYED THROUGH, NOT SCRUBBED BACK TO (2026-12-20, test:video-loop with the engine off). When this clip IS
+  // the timeline's loop — the loop is on, its region is exactly the clip, and the clip plays its whole file — the codec
+  // is also handed the time on a clock that runs on across the wrap (clip time + laps × length), and plays the wrap as
+  // the file's own loop: read ahead, no reset. A lap is a fall of more than half the clip while playing — a wrap; a
+  // shorter jump back is a scrub, and the running clock goes back with it (the codec resets, as for any scrub).
+  const a = timelineStart(data), b = timelineEnd(data);
+  const whole = data.loop && Math.abs(a - clip.start) < 1e-3 && Math.abs(b - (clip.start + clip.duration)) < 1e-3
+    && Math.abs(clip.inPoint) < 1e-3 && clip.sourceDuration != null && Math.abs(clip.sourceDuration - clip.duration) < 0.02;
+  if (!whole) lv.laps = 0;
+  else if (playing && lv.lastClipTime != null && clipTime < lv.lastClipTime - clip.duration / 2) lv.laps = (lv.laps ?? 0) + 1;
+  lv.lastClipTime = clipTime;
+  // A LOOP REGION INSIDE THE CLIP (not the whole clip): the clip time its wrap jumps back to, so the codec can have the
+  // region's first frame decoded before the wrap instead of seeking to it after (see the SDK's layerFrame `wrapToSec`).
+  const end = clip.start + clip.duration;
+  const inside = data.loop && !whole && a >= clip.start - 1e-3 && a < end && b > a && b <= end + 1e-3;
+  lv.codec.canvas = codec.layerFrame(layerId, clip.path, clipTime, whole ? clipTime + (lv.laps ?? 0) * clip.duration : undefined,
+    inside ? a - clip.start + clip.inPoint : undefined);
   // MEASUREMENT: null = this layer has no picture this frame. Only while PLAYING — a paused or
   // scrubbing transport legitimately asks for frames nobody has decoded, which would drown the signal.
   if (!lv.codec.canvas && playing) gapNote('gap', layerId, clip, t);

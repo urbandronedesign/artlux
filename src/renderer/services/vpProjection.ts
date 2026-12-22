@@ -23,6 +23,7 @@
 
 import * as THREE from 'three';
 import type { Scene3D, SceneModel, TrackedCamera, VpProjectData } from '../../../shared/protocol';
+import { vpPictureAspect } from '../../../shared/protocol';
 
 import { vpFollowOf, isVpSource, VP_SOURCE_PREFIX } from './vpSource';
 export { VP_SOURCE_PREFIX, isVpSource, vpSourceOf, vpFollowOf, withoutVpWorld } from './vpSource';
@@ -32,9 +33,8 @@ export const VP_NEAR = 0.05, VP_FAR = 250;
 
 export interface VpPoseLike { pos: [number, number, number]; quat: [number, number, number, number] }
 
-/** Sensor aspect (w/h); 16/9 for a sensor with no size. */
-export const vpAspect = (c: TrackedCamera): number =>
-  c.sensor.widthMm > 0 && c.sensor.heightMm > 0 ? c.sensor.widthMm / c.sensor.heightMm : 16 / 9;
+/** The picture's aspect (w/h) — the RECORDING format's, shared/protocol vpPictureAspect (the one rule). */
+export const vpAspect = (c: TrackedCamera): number => vpPictureAspect(c);
 
 const cam = new THREE.PerspectiveCamera();
 /**

@@ -33,13 +33,15 @@ const cards = new Map<string, { canvas: HTMLCanvasElement; sig: string; gen: num
 function token(name: string, fallback: string): string {
   try { return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback; } catch { return fallback; }
 }
+/** KC1: the Over list's value for a TRANSPARENT key (no world behind) — never a surface id. */
+const TRANSPARENT = '__transparent__';
 const nameOf = (id: string | undefined): string | null => (id ? vpStore.surfaceList().find((s) => s.id === id)?.name ?? null : null);
 
 /** The browser path's picture: a card naming what is keyed over what. */
 export function getDrawable(key: string, content: SurfaceContent): HTMLCanvasElement | null {
   if (typeof document === 'undefined') return null;
   const k = content.key;
-  const title = `Key — ${nameOf(k?.plate) ?? 'no plate'} over ${nameOf(k?.background) ?? 'black'}`;
+  const title = `Key — ${nameOf(k?.plate) ?? 'no plate'} over ${k?.transparent ? 'nothing (transparent)' : nameOf(k?.background) ?? 'black'}`;
   const line = 'Keyed by the native engine (not running here)';
   const sig = `${title}|${line}`;
   let c = cards.get(key);
@@ -204,8 +206,10 @@ export const VpKeyEditor = memo(function VpKeyEditor({ content, onChange }: { co
         </Select>
       </Field>
       <Field label="Over">
-        <Select value={k.background ?? ''} onChange={(e) => set({ background: e.target.value || undefined })}>
+        <Select value={k.transparent ? TRANSPARENT : k.background ?? ''}
+          onChange={(e) => set(e.target.value === TRANSPARENT ? { transparent: true, background: undefined } : { transparent: undefined, background: e.target.value || undefined })}>
           <option value="">Black</option>
+          <option value={TRANSPARENT} title="Nothing behind: the keyed person alone, transparent around them — for a 3D screen set to Cut out">Transparent (a cutout)</option>
           {backs.map((s) => <option key={s.id} value={s.id}>{s.name}{s.type === 'VP_CAMERA' ? ' (Virtual camera)' : ''}</option>)}
           {missing(k.background) && <option value={k.background}>(missing surface)</option>}
         </Select>
@@ -221,7 +225,8 @@ export const VpKeyEditor = memo(function VpKeyEditor({ content, onChange }: { co
       <Slider label="Spill" value={k.spill ?? 1} min={0} max={1} step={0.05} format={(v) => `${Math.round(v * 100)} %`} onChange={(v) => set({ spill: v })} />
       <AssistSection k={k} set={set} />
       <LearnSection k={k} set={set} />
-      <FinishSection k={k} set={set} />
+      {/* The finishing blends the world into the actor's edge — with nothing behind (Transparent) there is none. */}
+      {!k.transparent && <FinishSection k={k} set={set} />}
       <div className="text-micro text-fg-3">
         Keys the camera's green screen by the native engine. Look at <span className="text-fg-1">Matte</span> while you set Strength: no grey in the
         screen, no holes in the actor. <span className="text-fg-1">Screen</span> shows the screen colour it compares with — the dark areas there are where more light helps.

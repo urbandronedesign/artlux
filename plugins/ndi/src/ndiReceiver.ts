@@ -43,6 +43,12 @@ export function stopNdi(name: string): void {
   if (streams.size === 0) { unsub?.(); unsub = null; }
 }
 
+// The size getNdiCanvas would hand over, without painting it (the native engine link's question every tick).
+export function getNdiSize(name: string): [number, number] | null {
+  const l = streams.get(name)?.latest;
+  return l && l.width > 0 && l.height > 0 ? [l.width, l.height] : null;
+}
+
 // Discovery ('ndi:list' / 'ndi:available') moved to ndiDiscovery.ts: it holds no stream, and the
 // editor fragment that uses it must be importable without this receiver (the plugin's UI half, E5/W5).
 

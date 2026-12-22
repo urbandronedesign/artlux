@@ -6,6 +6,7 @@ import { profileQuery, rendererDevUrl } from './runProfile';
 import { quitRequested } from './quitState';
 import { APP_ICON } from './appIcon';
 import { postToPage } from './postToPage';
+import { physicalBounds } from './displayRect';
 
 // Per-Surface fullscreen projector outputs. Each enabled output gets its own frameless,
 // fullscreen BrowserWindow positioned on a chosen physical display; the surface's content
@@ -35,6 +36,7 @@ function describe(d: Display, primaryId: number): DisplayInfo {
     label: `${base}${d.id === primaryId ? ' — primary' : ''}`,
     bounds: { x: d.bounds.x, y: d.bounds.y, width: d.bounds.width, height: d.bounds.height },
     scaleFactor: d.scaleFactor,
+    physical: physicalBounds(d),
     primary: d.id === primaryId,
     internal: d.internal,
   };

@@ -1,9 +1,122 @@
 # Changelog
 
-## v0.39.0-rc.2 — pre-release, for testing
+## v0.39.0-rc.8 — pre-release, for testing
+
+*rc.8 over rc.7* (test rc.8, not rc.7):
+- **A keyed person can stand in the 3D scene.** A Key's *Over* can be **Transparent** — the keyed person alone — and a 3D
+  screen showing it can be **Cut out**: the person then stands behind what is in front of the screen and in front of
+  what is behind it, in the editor's 3D view, the engine's 3D window and a Virtual camera — see
+  [Virtual production](docs/VIRTUAL-PRODUCTION.md#a-keyed-person-in-the-3d-scene).
+- **The detached 3D view no longer goes white or freezes** when it opens, or when you resize or maximise it while the show
+  is busy. Should its drawing stop for any other reason, it is opened again by itself, where it was.
+- **Black shoes and dark clothes stay whole in a green-screen key.** Glossy leather and black cloth mirror a little of
+  the green; the key took that for a badly lit piece of screen and cut holes in them, with the default settings. On
+  full-body clips a black dress went from 2,975 cut-away pixels to 8, a pair of shoes from 609 to 27.
+- **The keyed person is a talent card**: it stands on its feet, its height in metres, cropped to the person, turned to
+  face each camera (or fixed), and **Stand here…** puts its feet where you click on the floor. With the ray-traced
+  lighting it casts the person's own shadow and shows in reflections (`test:engine-card-shadow`,
+  `test:engine-card-reflect`).
+
+*rc.7 over rc.6* (from testing rc.6 on the truck scan — test rc.7, not rc.6):
+- **The engine's 3D window shows a screen playing a timeline track** (engine on). A 3D screen bound to a timeline
+  layer was drawn black in the 3D view's own window; it now plays the track, as the editor's 3D view and a Virtual
+  camera do.
+
+*rc.6 over rc.5* (from testing rc.5 — test rc.6, not rc.5):
+- **A virtual camera films a screen that plays a timeline track** (Full look). A screen marked *Virtual world (VP)*
+  and showing a track was filmed black, and when it filled the frame it hid the HDRI backdrop as well.
+- **No more flashes on video screens in the 3D view's Rendered look.** Every few seconds a screen playing a timeline
+  film showed a magnified corner of its picture for one frame.
+- **No stutter on a playing film when the editor pauses** (engine on). While the editor paused (switching the 3D view to
+  Rendered, for one), the engine could run a film up to twice too fast, then step it back and hold it for a moment.
+- **The Windows rc builds now carry NVIDIA DLSS and NDI in the native engine.** DLSS upscaling and Ray
+  Reconstruction in the engine's 3D window, as ArtLux Dev has them, and NDI shows drawn by the engine instead of
+  being left to the app. DLSS is in rc builds only, credited on the splash and in About; a final release has none.
+- **A GPU fault now names itself in the machine log** (engine on). A rare fault froze the whole screen for ~10 s while
+  switching the 3D view to VP; nothing recorded what had faulted. The engine now writes one `GPU LOST:` line with the
+  reason and the GPU work in flight — see [Logging](docs/LOGGING.md#a-frozen-screen-gpu-lost).
+- **Looping films are seamless,** checked frame by frame (each test film carries its frame number, read back off the
+  wire): the last frame is followed by the first with nothing skipped, repeated or held — on the timeline, a loop
+  region and a film looping on a surface; H.264 at 24, 25, 29.97 and 30 fps, HAP Q, and a 5.7K HEVC and HAP Q show.
+  Three faults went: most H.264 files (any with B-frames — cameras, phones, editors' exports) were drawn two frames
+  late, so each loop froze on its first frame for ~0.1 s and never showed its last two; every HAP film was half a frame
+  early, so the frame after a loop region flashed at each wrap; and with the engine off, a timeline loop re-seeked its
+  film at every wrap, and a loop region inside a longer MP4 clip flashed a frame from past its end and skipped its
+  first frame at each wrap (a second decoder now waits at the region's start and takes over).
+- **NDI is full HD everywhere.** Streams you receive are used at up to 1920×1080 in every mode (it was 1280×720
+  outside Broadcast, so a 1080p source was mapped at 720p), and a projector output sent as NDI goes up to 1920×1080
+  in the editor too. A 4K stream is scaled to full HD. Checked frame by frame off the wire: 1080p at 60 and 30 fps and
+  4K at 30 fps all arrive whole with the engine on — Spout too, at 1080p and 4K 60.
+- **A 60 fps NDI source no longer drops frames in bursts** (engine on). The source and the engine are two clocks; when
+  they drifted into step, a tick found no new frame and the next found two, keeping one — 9–13 % of a 1080p60 stream
+  never reached the wire. The engine now keeps two frames and shows the oldest it has not shown.
+- **A windowed output sent as NDI is exactly 1920×1080** (engine on). It used to send whatever size its window was
+  (1264×680 on a one-screen machine); the window now only monitors the stream, scaled to fit.
+- **An HDR environment no longer freezes the editor** when a 3D look first needs it (turning a Virtual cam to *Full*,
+  opening the Rendered look). An 8K `.hdr` was decoded twice on the editor's own thread — two ~2 s freezes, during
+  which the engine got no frames, so the LEDs and projectors dropped out and a film missed its cut. It is decoded once,
+  in the background.
+- **The Output Preview card shows a Virtual camera's picture** (and a Key's, and a camera feed's) instead of a black
+  card. These are drawn only by the engine; the card now shows the engine's picture.
+- **The 3D view comes back after the editor loses its GPU device** instead of staying white.
+- **The LEDs and projectors keep running while the editor is busy** (engine on). The engine used to draw only when the
+  editor sent it a frame, so anything that paused the editor — the first visit to a 3D view with a large scan, a shader
+  compile — paused the show too. It now keeps drawing on its own clock through such pauses (films, timeline, lanes and
+  lights move on; live values hold). Measured on a 1 M-splat scan: a 385 ms editor pause covered by 18 frames.
+- **Opening a 3D view with a large scan is smoother.** The scan's preview and its splats are prepared in the background
+  instead of on the editor's own thread (~250 ms less frozen on the first 3D visit with a 1 M-splat scan).
+- **No output hitch when a Virtual cam is added or a film first plays** (engine on). Building a Virtual cam's
+  renderer (~80 ms) and opening a film (~60 ms) ran on the engine's render thread, so every LED and projector missed
+  about five frames; both now happen in the background and the surface appears when ready. A scene's pre-rolled film
+  that is not ready at its cut is no longer waited for with every output held (up to 2 s): that one surface keeps its
+  picture and the rest carry on.
+- **A Virtual camera is drawn in its recording format.** Its picture was the sensor's shape (4:3 for the default
+  Super 35 sensor) even when the camera records 1920×1080, so its 16:9 NDI was stretched. It is now the 16:9 crop the
+  camera itself records — the LED wall's inner frustum and the 3D view's frustum follow the same shape.
+- **An MP4 no longer freezes after a jump that lands exactly on a key frame** (engine on). Windows' decoder can
+  mislabel the first frame after a seek; the engine now tells each frame by what it fed the decoder. Seen on a
+  5360x1080 film entering a scene: frozen for the whole scene.
+
+*rc.5 over rc.4* (from testing rc.4 on an RTX machine and a 5.7K-film show — test rc.5, not rc.4):
+- **Virtual production arrives on this line:** tracked cinema cameras (VIVE Mars / FreeD), the inner frustum, the
+  keyer and its AI assist, shoot mode — see [Virtual production](docs/VIRTUAL-PRODUCTION.md).
+- **A scene change no longer flashes black.** A surface whose film changes keeps showing the outgoing film until the
+  new one has a picture (see *Scene changes keep the picture* below).
+- **Docking off: the 3D workbench fills the window** again, instead of sitting in the right half beside an empty one.
+- **Large films no longer freeze on a jump** (engine on). Opening a project mid-film, a seek, a cut into a clip that
+  starts late in its file or entering a scene made the engine decode the film from its first frame up to the time
+  wanted: with a 5.7K film, up to 8 seconds of a frozen picture. It now starts from the nearest key frame (under a
+  second).
+- **A loop region plays through its wrap without a dropped frame** (engine on): the region's first frame is ready
+  before the playhead gets there, as a film's own start already was.
+- **Films play at their own rate with the native engine.** *Preferences ▸ Engine ▸ Engine rate* now defaults to
+  **60** when the native engine runs (30 without it, as before). At 30, 24 and 25 fps films juddered, a 29.97 fps one
+  repeated a frame every half minute and 60 fps films lost every other frame. A rate you set yourself is kept.
+- **Heavy HAP films play smoothly with the engine.** With a 5.7K HAP Q film the editor no longer decodes the film a
+  second time beside the engine (it shows the engine's preview, as it does for MP4), a headless show machine no longer
+  either, and the engine keeps three frames ready instead of one, through a loop region's wrap. Measured on a
+  5760x2880 HAP Q show: the editor from 43 to 60 fps, its CPU from ~2.5 cores to a fifth of one, the wire at the film's
+  full rate with no hitch.
+- **One film that cannot be decoded no longer stops every output.** Before, the engine stopped drawing anything and was
+  restarted 3 s later; now that one surface keeps its last picture and the film is reopened.
+
+*rc.4 over rc.3* (from a videos-only state-machine show run unattended):
+- **Fades between scenes no longer go black** with the engine off (macOS, Linux, or the engine switched off): a fade
+  that moved or resized a surface sent every LED black for its whole length — since at least v0.38.0.
+- **Entering a scene with large films no longer freezes the show** with the engine on: every output could hold for
+  1.5–4 s (and the engine restart). A film not ready at the cut now fills in on its own surface a moment later.
+
+*rc.3 over rc.2* (from testing rc.2 on an RTX machine):
+- **A typed address stays put.** Typing a universe or start address locks the fixture, so adding or deleting other
+  fixtures no longer moves it (see *An address you type stays where you put it* below).
+- **One mistyped colour order no longer stops all LED output**, with the engine on or off.
+- **Without DLSS** (this release has none) the 3D panel's Upscaling shows *SMAA (no DLSS in this build)* instead of
+  choices that all looked the same; the Rendering settings say when the engine is not running on this machine.
+- The engine's 3D window is fully closed when you close it, not just hidden.
+- The release notes now say that RGB strips keep their white — a change in what some rigs show (below).
 
 *rc.2 over rc.1:* the engine's shader compiler (DXC) now comes from Microsoft's official redistributable release, with
-its licence texts beside it — the same compiler version, so nothing should look different. Test rc.2, not rc.1.
+its licence texts beside it — the same compiler version, so nothing should look different.
 
 **A test build, not for shows.** It is published as a pre-release: installed ArtLux does not update to it and the
 Launcher does not offer it. Install it by hand on a machine you can test on. This is the first release with the
@@ -13,11 +126,22 @@ native output engine; v0.38.0 stays the current release until this one has been 
 the same show on macOS and Linux; sound; undo/redo, *unsaved changes* and autosave; panels opened in their own
 windows; projectors using **projected** mapping (see below).
 
+
+### Scene changes keep the picture
+
+When a scene, cue or state-machine transition put a different film on a surface, that surface — and every LED it
+feeds — went **black** for the moment the new film took to open: about 0.3–0.45 s for a 1080p film, up to 1.5 s for
+a 5.7K one with the engine on, on every entry and not just the first. The outgoing film now keeps playing until the
+new one has its first frame, so the cut reads as part of the fade. A film that shows nothing after 5 seconds (a
+missing or broken file) still leaves its surface dark, so a fault stays visible. See
+[Waiting for the destination's picture](docs/STATE-MACHINE.md#waiting-for-the-destinations-picture--waitforcontent).
+
 ### Your way back: the engine can be turned off
 
 **Preferences ▸ Engine ▸ Native output engine** turns the engine off on that machine, from the next start: ArtLux
 then draws the output itself, as v0.38.0 did. Measured before this release: the same show puts the same Art-Net
-bytes on the wire as v0.38.0, with the engine on and with it off.
+bytes on the wire as v0.38.0, with the engine on and with it off — apart from the two fixes below that change what
+some LEDs show on purpose (*RGB strips keep their white* and *LEDs follow a surface that fitted itself to its picture*).
 
 ### The native output engine is on by default on Windows
 
@@ -83,6 +207,43 @@ A HAP clip whose width or height is not a multiple of 4 (a 1080×1350 portrait, 
 When a picture or video loads onto a surface of another shape, the surface fits itself to the picture.
 The LEDs on it kept sampling the surface's **old** outline until something else moved, so they showed a
 different part of the picture than the preview. They now follow the fitted surface at once.
+
+### Fades between scenes no longer go black
+
+With the engine off — always on macOS and Linux, and on Windows when you switch it off in Preferences ▸ Engine — a
+scene, cue or state-machine fade that moved or resized any surface sent **every LED black for the whole fade** (a 2 s
+transition was 2 s of black), instead of crossfading. This had been so since at least v0.38.0. Fades now crossfade as
+the [state machine](docs/user-guide/14-show-state-machine.md) describes.
+
+### Entering a scene with large films no longer freezes the show
+
+With the engine on, a scene change into big films (two 5360×1080 MP4s, say) could hold **every output** — LEDs and
+projectors — for 1.5–4 seconds while the engine found the films' first frames, long enough that the engine was
+restarted. Now a film that is not ready at the cut fills in a moment later on its own surface while everything else
+carries on, and a state that leaves when its timeline ends gets its next scene's films ready in time, as a timed one
+already did.
+
+### An address you type stays where you put it
+
+Adding or deleting a fixture re-runs auto-patch, which moves every fixture that is not **locked** — so a strip whose
+universe you had typed in its **Patch** section could move on the next delete, and go dark on the rig. **Typing a
+universe or start address now locks that fixture**, and the Patch section shows a **Locked address** box: untick it
+to hand the fixture back to auto-patch. Projects from earlier versions keep their fixtures as they were — tick the
+box on any you patched by hand. See [Patching & routing](docs/user-guide/04-patching-and-routing.md).
+
+### One mistyped colour order no longer stops the output
+
+A fixture whose colour order was not one ArtLux knows (`rgb`, `RGBW`, a typo in a hand-edited or generated project)
+stopped **all** LED output, with the engine on or off. It is now read as RGB, as the engine always did.
+
+### RGB strips keep their white
+
+⚠ **This changes what some rigs show.** On a 3-channel (RGB) LED fixture whose RGBW mode had never been set, ArtLux
+took the white part of every colour out for a white channel the strip does not have, so white and grey went **dark**
+and colours looked over-saturated — and the RGBW control is hidden on 3-channel fixtures, so there was no way to fix
+it. RGB fixtures now always send the full colour. If you compensated by hand (raised brightness, a whiter picture),
+take that back. 4-channel (RGBW) fixtures are unchanged.
+
 ## v0.38.0
 
 ### A different NDI stream on each layer

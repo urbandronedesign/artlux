@@ -109,8 +109,9 @@ const CALIB_BLEND = CALIBRATED && process.argv.includes('--calib-blend');
 const CALIB_GLB = CALIBRATED && process.argv.includes('--glb') ? path.join(ROOT, 'examples', 'multi-projector', 'assets', 'models', 'panorama-venue.glb') : null;
 const PRETEND = HWWARP && !process.argv.includes('--no-nvapi');
 env0.ARTLUX_NVWARP_PRETEND = PRETEND ? '1' : '0';   // ALWAYS set — see the header (never the real scanout)
-// --editor: launch WITHOUT --broadcast (the editor's window opens too). With --ndi that is the editor's 720p NDI cap,
-// so a 1080p output is SCALED DOWN for the send — the path broadcast (1080p cap) never takes.
+// --editor: launch WITHOUT --broadcast (the editor's window opens too). The NDI cap is 1080p in both modes since
+// 2026-12-20 (it was 720p in the editor, which scaled a 1080p output down for the send); test:live-video's 4K cases
+// are what take the downscale now.
 const EDITOR = process.argv.includes('--editor');
 const MP4 = mk > 0 ? path.resolve(process.argv[mk + 1] && !process.argv[mk + 1].startsWith('--') ? process.argv[mk + 1] : path.join(ROOT, 'engine', 'testdata', 'still-avc-1280x720.mp4')) : null;
 
@@ -465,7 +466,7 @@ function launch(native) {
   const args = [`--user-data-dir=${PROFILE}`, ...(EDITOR ? [] : ['--broadcast']), `--project=${project}`, ...(native ? ['--native-engine'] : ['--no-native-engine'])];
   const env = native && HOLD ? { ...env0, ARTLUX_ENGINE_TEST_RESTART_MS: '9000' } : env0;
   const child = PACKAGED
-    ? spawn(PACKAGED, args, { env, stdio: ['ignore', 'pipe', 'pipe'] })
+    ? spawn(PACKAGED, [...require('./lib/test-app.cjs').appArgs(PACKAGED), ...args], { env, stdio: ['ignore', 'pipe', 'pipe'] })
     : spawn('npm.cmd', ['run', 'dev', '--', '--', ...args], { cwd: ROOT, env, stdio: ['ignore', 'pipe', 'pipe'], shell: true });
   child.lines = [];
   const take = (d) => { for (const l of String(d).split(/\r?\n/)) if (l.trim()) child.lines.push({ at: Date.now(), l: l.trim() }); };

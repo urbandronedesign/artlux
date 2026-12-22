@@ -3,6 +3,7 @@ import * as hapDecode from './hapDecode';
 import * as hapGL from './hapGL';
 import * as hapPlayer from './hapPlayer';
 import * as enginePreview from './enginePreview';
+import { hapFrameAt } from './hapFrame';
 
 // The HAP VideoCodec: wraps the surface player (own clock) + the low-level decode ring / GPU
 // BC-decompress for the timeline layer + thumbnail paths. Logic moved verbatim from the former
@@ -10,7 +11,30 @@ import * as enginePreview from './enginePreview';
 
 // Per-layer GL state (keyed by the layer's GL key) — mirrors the old syncHapLayer `lv.hap` index
 // tracking so a frame is re-uploaded to the GPU only when the decoded index actually advances.
-const layerState = new Map<string, { index: number; canvas: hapGL.DecodeCanvas | null; preview?: boolean }>();
+// WHAT THE EDITOR'S TIMELINE LAYERS DID WITH A HAP FILM, logged every 5 s when the engine previewed it and the editor
+// decoded anyway: a 5.7K HAP Q layer decoded here costs ~2.5 cores (main reads + un-Snappies, the renderer uploads), so a
+// preview that keeps missing is the editor's stutter (found 2026-12-20, the truck scan as HAP Q). `missed` counts the
+// frames the preview was not within one of, with how far off it was (preview − wanted).
+const tally = new Map<string, { preview: number; missed: number; none: number; off: Map<number, number>; at: number }>();
+function previewTally(path: string, what: 'preview' | 'missed' | 'none', off: number): void {
+  let t = tally.get(path);
+  const now = performance.now();
+  if (!t) { t = { preview: 0, missed: 0, none: 0, off: new Map(), at: now }; tally.set(path, t); }
+  t[what]++;
+  if (what === 'missed') t.off.set(off, (t.off.get(off) ?? 0) + 1);
+  if (now - t.at < 5000) return;
+  if (t.missed > 0 && t.preview + t.missed > 0) {
+    const offs = [...t.off].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([o, n]) => `${o > 0 ? '+' : ''}${o}×${n}`).join(' ');
+    console.log(`[hap] ${path.split(/[\\/]/).pop()}: the timeline took the engine's preview ${t.preview}×, decoded itself ${t.missed}× (preview off by ${offs}), no preview ${t.none}×`);
+  }
+  tally.set(path, { preview: 0, missed: 0, none: 0, off: new Map(), at: now });
+}
+
+/** How far the engine's preview may be from a layer's frame and still be shown instead of a decode (see layerFrame). */
+const PREVIEW_NEAR_S = 0.25;
+/** How many calls in a row the preview may be far (a jump it has not caught up with) before this layer decodes itself. */
+const PREVIEW_JUMP_FRAMES = 12;
+const layerState = new Map<string, { index: number; canvas: hapGL.DecodeCanvas | null; preview?: boolean; far?: number }>();
 
 export const hapCodec: VideoCodecContribution = {
   id: 'hap',
@@ -36,17 +60,33 @@ export const hapCodec: VideoCodecContribution = {
   layerFrame: (layerKey, path, clipTimeSec) => {
     const info = hapDecode.getInfo(path);
     if (!info) return null;
-    const idx = Math.max(0, Math.min(Math.round(clipTimeSec * info.fps), info.frameCount - 1));
+    const idx = Math.max(0, Math.min(hapFrameAt(clipTimeSec, info.fps), info.frameCount - 1));
     let st = layerState.get(layerKey);
     if (!st) { st = { index: -1, canvas: null }; layerState.set(layerKey, st); }
-    // The engine's preview of this file (enginePreview.ts), when it is the frame this layer wants (± one: the engine picks
-    // a clip's frame from the playhead itself) — then nothing is decoded here. Two layers on one file at different
-    // times: the one the preview does not match decodes its own, as before.
+    // The engine's preview of this file (enginePreview.ts), when it is near the frame this layer wants — then nothing is
+    // decoded here. Two layers on one file at different times: the one the preview does not match decodes its own.
+    // ⚠ "NEAR" IS A QUARTER SECOND, NOT ONE FRAME. The preview rides engine → main → editor and arrives 2–5 frames behind
+    // the playhead; at ± 1 the editor rejected it 30–65 % of the time on the truck scan as 5.7K HAP Q and decoded the full
+    // frame itself — ~2.5 cores (main read + un-Snappy, renderer upload), the editor at 43 fps, and its ticks (which ARE
+    // the engine's) lost with it, so the wire stuttered too; the decode also delayed the previews through main, so it fed
+    // itself (2026-12-20). What the editor shows is a picture of the engine's output, so a frame late there is harmless.
     const pv = enginePreview.fresh(path);
-    if (pv && Math.abs(pv.idx - idx) <= 1) {
+    if (pv && Math.abs(pv.idx - idx) <= Math.max(1, Math.round(info.fps * PREVIEW_NEAR_S))) {
       if (!st.preview || st.index !== pv.idx) { st.index = pv.idx; st.preview = true; }
+      st.far = 0;
+      previewTally(path, 'preview', 0);
       return pv.canvas;
     }
+    // A JUMP the preview has not caught up with yet — a loop region's wrap, a seek — is a few frames far, then near
+    // again: keep showing the preview through it rather than decode one full frame here (at the truck scan's 0–14.2 s
+    // region, 2 full 5.7K decodes at every wrap). Far for longer, it is another layer of this file at another time:
+    // decode.
+    if (pv && st.preview && (st.far ?? 0) < PREVIEW_JUMP_FRAMES) {
+      st.far = (st.far ?? 0) + 1;
+      previewTally(path, 'preview', 0);
+      return pv.canvas;
+    }
+    previewTally(path, pv ? 'missed' : 'none', pv ? pv.idx - idx : 0);
     // `layerKey` as the ring CONSUMER: a layer's playhead is not the surface player's clock, and the
     // ring retains the union of its consumers' windows rather than only the last caller's.
     const got = hapDecode.getFrame(path, idx, layerKey);
@@ -75,7 +115,7 @@ export const hapCodec: VideoCodecContribution = {
   thumbnail: async (path, timeSec) => {
     const info = hapDecode.getInfo(path) ?? (await hapDecode.ensureOpen(path));
     if (!info) return null;
-    const idx = Math.max(0, Math.min(Math.round(timeSec * info.fps), info.frameCount - 1));
+    const idx = Math.max(0, Math.min(hapFrameAt(timeSec, info.fps), info.frameCount - 1));
     const frame = await hapDecode.decodeFrameRaw(path, idx);
     return frame ? hapGL.uploadFrame('hap-thumb', frame) : null;
   },
@@ -96,7 +136,7 @@ export const hapCodec: VideoCodecContribution = {
   frameExact: async (layerKey, path, timeSec) => {
     const info = hapDecode.getInfo(path) ?? (await hapDecode.ensureOpen(path));
     if (!info || !(info.fps > 0)) return null;
-    const idx = Math.round(timeSec * info.fps);
+    const idx = hapFrameAt(timeSec, info.fps);
     if (idx < 0 || idx >= info.frameCount) return null; // exact or nothing
     const frame = await hapDecode.decodeFrameRaw(path, idx);
     return frame ? hapGL.uploadFrame(layerKey, frame) : null;

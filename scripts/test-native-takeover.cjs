@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // E1f-1 THE NATIVE ENGINE TAKES THE WIRE — in the REAL app (Windows).
 //
-//   node scripts/test-native-takeover.cjs [--packaged <ArtLux.exe>]
+//   node scripts/test-native-takeover.cjs [--packaged <ArtLux.exe>] [--no-ndi]   (--no-ndi for an engine built without the NDI SDK: every stable build)
 //
 // Drives ArtLux headless on its own project, Art-Net to loopback, and watches the wire — WHO sends each
 // packet (its UDP source port → the owning process, Get-NetUDPEndpoint), and WHAT it carries:
@@ -74,7 +74,11 @@ const spoutPic = writePng('spout-48x27.png', 48, 27, (x, y) => [(x * 37 + y * 11
 // its NDI plugin, the engine through ndi.rs.
 const NDI_NAME = 'ArtLux takeover NDI';
 const NDI_W = 64, NDI_H = 36;
-{
+// --no-ndi: for an engine built WITHOUT the NDI SDK — every STABLE build, since CI has no SDK. One NDI surface keeps
+// the whole LED wire with the app ("this engine build has no NDI"), so on such a build sections B-D would measure
+// the app's fallback, not the takeover (found testing v0.39.0-rc.2, 2026-12-17: 6 FAILs that were the fallback).
+const NO_NDI = process.argv.includes('--no-ndi');
+if (!NO_NDI) {
   const pj = JSON.parse(fs.readFileSync(project, 'utf8'));
   pj.surfaces.push({ id: 'sNdi', name: 'NDI', x: 0.52, y: 0.52, width: 0.46, height: 0.26, rotation: 0, zIndex: 3, content: { type: 'NDI', ndiName: '', opacity: 1 } });
   pj.fixtures.push({ id: 'fNdi', name: 'NDI strip', surfaceId: 'sNdi', x: 0.53, y: 0.6, width: 0.44, height: 0.01, rotation: 0, ledCount: 150, universe: 5, startAddress: 1, colorOrder: 'RGB', channelsPerPixel: 3 });
@@ -171,7 +175,7 @@ function launch(native) {
   const env = { ...process.env, ARTLUX_ENGINE_DOC_DUMP: path.join(WORK, 'doc.json') }; delete env.ELECTRON_RUN_AS_NODE;
   const args = [`--user-data-dir=${PROFILE}`, '--headless', `--project=${project}`, ...(native ? ['--native-engine'] : ['--no-native-engine'])];
   const child = PACKAGED
-    ? spawn(PACKAGED, args, { env, stdio: ['ignore', 'pipe', 'pipe'] })
+    ? spawn(PACKAGED, [...require('./lib/test-app.cjs').appArgs(PACKAGED), ...args], { env, stdio: ['ignore', 'pipe', 'pipe'] })
     : spawn('npm.cmd', ['run', 'dev', '--', '--', ...args], { cwd: ROOT, env, stdio: ['ignore', 'pipe', 'pipe'], shell: true });
   child.log = '';
   child.lines = [];
@@ -209,8 +213,8 @@ setInterval(() => a.sendFrame('t', w, h, px), 33);`);
   const BS = String.fromCharCode(92);
   const ndiDirs = [process.env.NDI_RUNTIME_DIR_V6, process.env.NDI_RUNTIME_DIR_V5, ['C:', 'Program Files', 'NDI', 'NDI 6 Runtime', 'v6'].join(BS),
     process.env.NDI_SDK_DIR ? path.join(process.env.NDI_SDK_DIR, 'Bin', 'x64') : null].filter((d) => d && fs.existsSync(d));
-  const ndiSender = spawn(process.execPath, [ndiScript], { stdio: ['ignore', 'ignore', 'pipe'], env: { ...process.env, PATH: [...ndiDirs, process.env.PATH].join(';') } });
-  let ndiErr = ''; ndiSender.stderr.on('data', (d) => { ndiErr += d; });
+  const ndiSender = NO_NDI ? { kill() {}, on() {} } : spawn(process.execPath, [ndiScript], { stdio: ['ignore', 'ignore', 'pipe'], env: { ...process.env, PATH: [...ndiDirs, process.env.PATH].join(';') } });
+  let ndiErr = ''; ndiSender.stderr?.on('data', (d) => { ndiErr += d; });
   ndiSender.on('exit', (c) => { if (c) console.log(`NDI SENDER DIED (${c}): ${ndiErr.trim().slice(0, 300)}`); });
   const sender = spawn(SENDER_EXE, ['--spout-send', SPOUT_NAME, '--image', spoutPic, '--seconds', '600'], { stdio: 'ignore' });
   try {
@@ -227,7 +231,7 @@ setInterval(() => a.sendFrame('t', w, h, px), 33);`);
     await settle();
     const A = packets.splice(0);
     const ref = { 0: lastOf(A, 0), 1: lastOf(A, 1), 2: lastOf(A, 2), 3: lastOf(A, 3), 4: lastOf(A, 4), 5: lastOf(A, 5), 8: lastOf(A, 8), 9: lastOf(A, 9) };
-    ok(ref[5] && ref[5].some((b) => b > 0), `A. the NDI surface is on it (universe 5 lit: ${!!ref[5]?.some((b) => b > 0)})`);
+    if (!NO_NDI) ok(ref[5] && ref[5].some((b) => b > 0), `A. the NDI surface is on it (universe 5 lit: ${!!ref[5]?.some((b) => b > 0)})`);
     const appMp4 = [...new Map(A.filter((p) => p.u === 6).map((p) => [p.data.toString('hex'), p.data])).values()];
     ok(appMp4.length >= 4 && appMp4.some((d) => d.some((b) => b > 0)), `A. the MP4 surface is on it and MOVES (universe 6: ${appMp4.length} distinct payloads)`);
     const appCam = CAMERA ? A.filter((p) => p.u === 7).map((p) => p.data) : [];
@@ -262,7 +266,7 @@ setInterval(() => a.sendFrame('t', w, h, px), 33);`);
     const sendersB = new Set(after.map(who));
     for (const u of [0, 1]) { const t = after.filter((p) => p.u === u).slice(-60); console.log(`     run B universe ${u}: ${new Set(t.map((p) => p.data.toString('hex'))).size} distinct payloads in the engine's last ${t.length} packets`); }
     ok(after.length > 50 && sendersB.size === 1 && sendersB.has('engine'), `B. after the handover only the engine sends (${after.length} packets: ${[...sendersB].join(', ')})`);
-    for (const u of [0, 1, 2, 3, 4, 5, 8]) {
+    for (const u of [0, 1, 2, 3, 4, ...(NO_NDI ? [] : [5]), 8]) {
       const got = lastOf(after, u);
       if (got) fs.writeFileSync(path.join(WORK, `engine-u${u}.bin`), got);
       if (ref[u]) fs.writeFileSync(path.join(WORK, `app-u${u}.bin`), ref[u]);

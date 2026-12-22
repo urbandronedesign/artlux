@@ -45,6 +45,7 @@ pub mod labels;
 pub mod gizmo;
 pub mod grid;
 pub mod prof;
+pub mod coast;
 pub mod preroll;
 pub mod scenegpu;
 pub mod post;
@@ -71,6 +72,8 @@ pub mod hold;
 pub mod share;
 #[cfg(windows)]
 pub mod preview;
+#[cfg(windows)]
+pub mod dred;
 pub mod rt;
 // G0 (plans/engine-g-gaussian-splats.md): Gaussian splats — reader, GPU projection + radix sort + draw, the bench.
 pub mod splat;
@@ -335,6 +338,9 @@ impl Gpu {
     /// The same, for an engine that will present to windows of this display.
     pub fn open_with(policy: AdapterPolicy, display: Option<Display>) -> Result<Gpu, EngineError> {
         let backends = native_backends();
+        // DRED (dred.rs): on before ANY D3D12 device exists — wgpu-hal makes the device while enumerating adapters.
+        #[cfg(windows)]
+        let dred = backends.contains(wgpu::Backends::DX12) && crate::dred::enable();
         let instance = new_instance_with(backends, display);
         let mut adapters = pollster::block_on(instance.enumerate_adapters(backends));
         if adapters.is_empty() {
@@ -402,7 +408,20 @@ impl Gpu {
             let (_, dxc) = dx12_compiler();
             eprintln!("artlux-engine: shaders compiled by {} — hardware ray queries {}", dxc.as_ref().map_or("FXC (no dxcompiler.dll beside the engine)".to_string(), |p| format!("DXC ({})", p.display())),
                 if !rt.is_empty() { "ON" } else if !rt_wanted() { "off (ARTLUX_VIEW3D_RT=0)" } else { "not offered" });
+            // The GPU fault report (dred.rs): a removed device is written to the log once, with what was in flight.
+            #[cfg(windows)]
+            eprintln!("artlux-engine: GPU fault report (DRED) {}", if dred { "on" } else if crate::dred::wanted() { "unavailable" } else { "off (ARTLUX_ENGINE_DRED=0)" });
         }
+        // The fault report's watcher (dred.rs), and wgpu's own word that the device is gone (a removal it noticed on a
+        // submit or a wait) — which writes the report AT ONCE: a lost device can take the engine down before the
+        // watcher's next look. Logged, never silent.
+        #[cfg(windows)]
+        let lost = if info.backend == wgpu::Backend::Dx12 { unsafe { device.as_hal::<wgpu::hal::api::Dx12>() }.map(|h| crate::dred::watch(h.raw_device().clone())) } else { None };
+        device.set_device_lost_callback(move |reason, msg| {
+            eprintln!("artlux-engine: GPU LOST (wgpu): {reason:?} — {msg}");
+            #[cfg(windows)]
+            if let Some(l) = &lost { l.now(); }
+        });
         Ok(Gpu { instance, adapter: pick, device, queue, info })
     }
 

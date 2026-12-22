@@ -23,5 +23,6 @@
     "outDir": "../.tmp-tests",
     "types": ["node"]
   },
-  "include": ["test-blend.ts", "test-recal.ts", "test-lookahead.ts", "test-mediagrid.ts"]
+  // appIdentity declares the build's __ARTLUX_APP__ global, which layoutStore (reached through protocol) reads.
+  "include": ["../shared/appIdentity.ts", "test-blend.ts", "test-recal.ts", "test-lookahead.ts", "test-mediagrid.ts"]
 }

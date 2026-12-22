@@ -3,7 +3,8 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { modelBindings, isSplatModel, type Scene3D, type SceneModel, type ProjectorCalibration, type FixtureProfile } from '../../../shared/protocol';
 import type { Fixture } from '../types';
 import { recenterClone, applyModelTransform } from '../components/Simulator3D/venuePlacement';
-import { engineContent, engineProj, engineUnder, splatEntry, planeEntry, glbEntry, worldFlag, splatLookOf, splatCropOf, sceneMessage, sceneBeams, engineEnvMap } from '../components/Simulator3D/engineView';
+import { venueLayerSurface } from './venueLayerId';
+import { cardOf, engineContent, engineProj, engineUnder, splatEntry, planeEntry, glbEntry, worldFlag, splatLookOf, splatCropOf, sceneMessage, sceneBeams, engineEnvMap } from '../components/Simulator3D/engineView';
 import { envAtlasFile, envRestAtlas, type EnvSun } from '../services/envAtlas';
 import { cameraPose, glProjectionMatrix, PROJECTOR_NEAR, PROJECTOR_FAR, VENUE_LIGHTS } from '@artlux/plugin-calibration/playback';
 
@@ -81,7 +82,7 @@ const els = (m: THREE.Matrix4) => Array.from(m.elements);
  * engine is handed one hidden surface per bound layer, `venuelayer:<id>` (nativeLink adds them), which it composites
  * as any timeline surface; the mesh names it as its source.
  */
-export const venueLayerSurface = (layerId: string) => `venuelayer:${layerId}`;
+export { venueLayerSurface };
 
 /** Every timeline layer a visible model of the scene shows — its own binding and its named screens' (modelBindings,
  *  layerId winning — App's layerFrame pump walks the same). */
@@ -450,7 +451,12 @@ export function vpWorld3d(scene: Scene3D, fixtures: Fixture[], profiles: Readonl
     } else if (m.kind === 'plane') {
       applyModelTransform(g, m);
       g.updateMatrixWorld(true);   // the quad is the group's only child, unmoved: its world matrix is the group's
-      models.push(planeEntry(m.id, m.layerId ? null : (m.surfaceId ?? null), 16 / 9, 1, g.matrixWorld, world));
+      // A screen bound to a TIMELINE LAYER shows that layer's hidden surface (venueLayerSurface — nativeLink composites
+      // it whenever a Virtual camera surface exists), as the Simple look's modelEntry does. It was passed as null here,
+      // and the engine drew the screen BLACK in the camera's picture — a full-frame screen then hid the HDRI too.
+      // KC4: a talent card — its group is its feet (applyModelTransform, as the editor's PlaneObject), the engine sizes and
+      // turns it to the tracked camera (view3d.rs card_matrix).
+      models.push(planeEntry(m.id, m.layerId ? venueLayerSurface(m.layerId) : (m.surfaceId ?? null), 16 / 9, 1, g.matrixWorld, world, m.cutout === true, cardOf(m)));
     } else {
       if (!m.path) continue;
       const f = load(m.path);
@@ -459,7 +465,10 @@ export function vpWorld3d(scene: Scene3D, fixtures: Fixture[], profiles: Readonl
       g.add(cloned);
       applyModelTransform(g, m);
       g.updateMatrixWorld(true);
-      models.push(glbEntry(m.id, m.path, cloned, m, world));
+      // The same for a venue file's meshes bound to a layer (engineContent leaves their surface null, `layer` set).
+      const e = glbEntry(m.id, m.path, cloned, m, world) as { content: { src: { surface: string | null; layer?: string }[] } | null };
+      for (const s of e.content?.src ?? []) if (s.surface === null && s.layer) s.surface = venueLayerSurface(s.layer);
+      models.push(e);
     }
   }
   const env = scene.environmentMap?.path ? envOf(scene.environmentMap.path) : { atlas: null, rest: null };

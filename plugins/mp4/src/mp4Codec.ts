@@ -103,11 +103,11 @@ export const mp4Codec: VideoCodecContribution = {
   // seeks frame-exactly without disturbing the playing surface's decoder, and layers scrub independently.
   // The engine's preview of the file stands in when it is the frame this layer wants (its time within ~2 frames of the
   // clip time — the engine picks a clip's frame from the playhead itself); else the layer decodes, as before.
-  layerFrame: (layerKey, path, clipTimeSec) => {
+  layerFrame: (layerKey, path, clipTimeSec, loopSec, wrapToSec) => {
     const pv = enginePreview.fresh(path);
     if (pv && Math.abs(pv.idx / 1e6 - clipTimeSec) <= 0.08) { layerPreview.set(layerKey, pv.idx); return pv.canvas; }
     layerPreview.delete(layerKey);
-    return dec.layerFrame(layerKey, path, clipTimeSec);
+    return dec.layerFrame(layerKey, path, clipTimeSec, loopSec, wrapToSec);
   },
   releaseLayer: (layerKey) => { layerPreview.delete(layerKey); dec.releaseLayer(layerKey); },
   layerGeneration: (layerKey) => layerPreview.get(layerKey) ?? dec.layerGeneration(layerKey),

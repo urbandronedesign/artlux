@@ -43,6 +43,20 @@ export const LICENSE_HEADLINE = 'Educational and non-commercial use only — no 
 // "ASIO is a trademark and software of Steinberg Media Technologies GmbH."
 export const LICENSE_DEPS = 'Audio engine built with JUCE 8 (Starter licence) · libspatialaudio LGPL-2.1+ · ASIO Driver Technology by Steinberg Media Technologies GmbH · see NOTICE';
 
+declare global {
+  /** Written by electron.vite.config.ts: true when the package carries NVIDIA DLSS (ARTLUX_DLSS=1 from package-app). */
+  const __ARTLUX_DLSS__: boolean;
+}
+/**
+ * NVIDIA DLSS, credited where it ships. The NVIDIA RTX SDKs licence (shipped as resources/engine/NVIDIA-DLSS-LICENSE.txt)
+ * asks an application built with the DLSS SDK to attribute it on its splash screen and in its About box. Text only:
+ * NVIDIA's logos need NVIDIA's prior approval, so none is used. Null when this build does not carry DLSS (a final
+ * release, macOS, Linux, the Calibrator) — crediting DLSS there would claim something the build does not contain.
+ */
+export const LICENSE_DLSS: string | null = typeof __ARTLUX_DLSS__ !== 'undefined' && __ARTLUX_DLSS__
+  ? 'NVIDIA® DLSS — used under the NVIDIA RTX SDKs licence (NVIDIA-DLSS-LICENSE.txt). NVIDIA and DLSS are trademarks of NVIDIA Corporation.'
+  : null;
+
 /** Copyright line. The authors hold it — not the account the repository happens to live under. */
 export const COPYRIGHT = `© ${AUTHORS.join(' and ')}`;
 

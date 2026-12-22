@@ -33,19 +33,28 @@ const UV = `vec4 shaderColor(vec2 uv) {
   return vec4(uv.x, uv.y, 0.5 + 0.5 * sin(uv.x * 9.0 + uv.y * 4.0), 1.0);
 }`;
 const project = path.join(WORK, 'release-wire.artlux');
-const fx = (o) => ({ x: 0.05, width: 0.9, height: 0.01, rotation: 0, startAddress: 1, colorOrder: 'RGB', channelsPerPixel: 3, ...o });
+// rgbwMode is set EXPLICITLY on every 3-channel fixture compared byte for byte. Left unset, v0.38.0 subtracted the
+// neutral part of each colour into a W channel a 3-channel strip does not have (white went dark on the wire); the
+// v0.39 line keeps full RGB there (3a00febf). That one INTENDED difference has its own fixture, f6, checked below —
+// the first version of this test left the mode unset everywhere and so measured the fix, not the packing.
+const fx = (o) => ({ x: 0.05, width: 0.9, height: 0.01, rotation: 0, startAddress: 1, colorOrder: 'RGB', channelsPerPixel: 3, rgbwMode: 'NONE', ...o });
+const CHANGED_U = 6;
 fs.writeFileSync(project, JSON.stringify({
   version: '1.2', timestamp: '2026-01-01T00:00:00.000Z',
   surfaces: [
-    { id: 'sI', name: 'Image', x: 0.02, y: 0.02, width: 0.96, height: 0.46, rotation: 0, zIndex: 0, content: { type: 'IMAGE', url: IMG, opacity: 1 } },
+    // Already the picture's shape (1920x1078; the canvas is square, so w/h IS the pixel ratio): a surface of another
+    // shape auto-fits on load, and v0.38.0's LEDs kept sampling the PRE-fit outline (fixed on the v0.39 line,
+    // 3c33624b, in the CHANGELOG) — a mismatched rect would measure that fix, not the packing.
+    { id: 'sI', name: 'Image', x: 0.02, y: 0.02, width: 0.8, height: 0.4492, rotation: 0, zIndex: 0, content: { type: 'IMAGE', url: IMG, opacity: 1 } },
     { id: 'sU', name: 'UV', x: 0.02, y: 0.52, width: 0.96, height: 0.46, rotation: 0, zIndex: 1, content: { type: 'SHADER', shaderSource: UV, opacity: 1 } },
   ],
   fixtures: [
-    fx({ id: 'f1', name: 'image strip RGB', surfaceId: 'sI', y: 0.1, ledCount: 150, universe: 0 }),
-    fx({ id: 'f2', name: 'image strip GRB @ 301', surfaceId: 'sI', y: 0.3, ledCount: 60, universe: 1, startAddress: 301, colorOrder: 'GRB' }),
+    fx({ id: 'f1', name: 'image strip RGB', surfaceId: 'sI', width: 0.75, y: 0.1, ledCount: 150, universe: 0 }),
+    fx({ id: 'f2', name: 'image strip GRB @ 301', surfaceId: 'sI', width: 0.75, y: 0.3, ledCount: 60, universe: 1, startAddress: 301, colorOrder: 'GRB' }),
     fx({ id: 'f3', name: 'image matrix serpentine', surfaceId: 'sI', x: 0.3, y: 0.15, width: 0.4, height: 0.25, ledCount: 160, universe: 2, shape: 'MATRIX', matrixWidth: 16, matrixHeight: 10, serpentine: true }),
     fx({ id: 'f4', name: 'uv strip RGBW (BGR, W subtracted)', surfaceId: 'sU', y: 0.6, ledCount: 100, universe: 3, channelsPerPixel: 4, colorOrder: 'BGR', rgbwMode: 'SUBTRACT' }),
     fx({ id: 'f5', name: 'uv strip spilling 4→5', surfaceId: 'sU', y: 0.8, ledCount: 200, universe: 4, reverse: true }),
+    fx({ id: 'f6', name: 'uv strip RGB, mode never set (the v0.39 fix)', surfaceId: 'sU', y: 0.7, ledCount: 100, universe: CHANGED_U, rgbwMode: undefined }),
   ],
   controllers: [], groups: [], scenes: [], cueBanks: [],
 }, null, 2));
@@ -81,11 +90,25 @@ async function run(label, exe, extra) {
   const [O] = runs;
   let failed = 0;
   const unis = [...new Set(runs.flatMap((r) => [...r.last.keys()]))].sort((a, b) => a - b);
-  console.log(`universes seen: ${unis.join(', ')}  (expected 0-5)`);
-  for (const want of [0, 1, 2, 3, 4, 5]) if (!O.last.has(want)) { console.log(`FAIL: the released app sent no universe ${want} — the rig is wrong, not the build`); failed++; }
+  console.log(`universes seen: ${unis.join(', ')}  (expected 0-6)`);
+  for (const want of [0, 1, 2, 3, 4, 5, CHANGED_U]) if (!O.last.has(want)) { console.log(`FAIL: the released app sent no universe ${want} — the rig is wrong, not the build`); failed++; }
   for (const R of runs.slice(1)) {
     for (const u of unis) {
       const a = O.last.get(u), b = R.last.get(u);
+      if (u === CHANGED_U && a && b) {
+        // The release took min(r,g,b) out of every pixel; this tree must send the full colour, and removing the
+        // minimum from it must give back what the release sent (±1 for the LUT). Anything else is a new difference.
+        let bad = 0, kept = 0;
+        for (let i = 0; i + 2 < Math.min(a.length, b.length, 300); i += 3) {
+          const m = Math.min(b[i], b[i + 1], b[i + 2]);
+          if (m > 0) kept++;
+          for (let c = 0; c < 3; c++) if (Math.abs(b[i + c] - m - a[i + c]) > 1) bad++;
+        }
+        const ok = !bad && kept > 0;
+        if (!ok) failed++;
+        console.log(`${ok ? '     ' : 'FAIL '}${R.label.padEnd(6)} universe ${u}: RGB strip with no RGBW mode keeps its white (${kept} of 100 pixels carry white the release dropped${bad ? `, ${bad} channels NOT explained by that` : ''})${ok ? '  INTENDED CHANGE' : ''}`);
+        continue;
+      }
       if (!a || !b) { console.log(`FAIL ${R.label} universe ${u}: missing (old ${!!a}, ${R.label} ${!!b})`); failed++; continue; }
       let max = 0, diff = 0; const n = Math.max(a.length, b.length);
       for (let i = 0; i < n; i++) { const d = Math.abs((a[i] ?? 0) - (b[i] ?? 0)); if (d > max) max = d; if (d) diff++; }

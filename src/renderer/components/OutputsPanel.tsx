@@ -492,7 +492,7 @@ export const OutputsPanel: React.FC<Props> = ({
                     <label className="flex items-center gap-1.5 cursor-pointer text-fg-2">
                       <Radio size={12} className="text-fg-3" />
                       <input type="checkbox" checked={!!o?.ndiSend} onChange={(e) => onToggleNdiSend(s.id, e.target.checked)} className="bg-surface-0 border-line-2 rounded text-accent focus:ring-0" />
-                      Send as NDI <span className="text-fg-3 italic">(publishes “ArtLux — {s.name}” ≤720p, ≤1080p in Broadcast)</span>
+                      Send as NDI <span className="text-fg-3 italic">(publishes “ArtLux — {s.name}” at up to 1920×1080)</span>
                     </label>
 
                     {/* Hardware (NVAPI) scanout warp + blend — Quadro/RTX-pro only, real displays only */}

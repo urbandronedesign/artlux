@@ -167,7 +167,15 @@ M new pictures/s` every 5 s (the engine's side of ProjectorApp's `__artluxProjSt
 `STUCK output '<id>' … in step <k>` for a presenter whose loop has not come round for 2 s. The same switch times each
 thread's STAGES (`engine/artlux-engine/src/prof.rs`): every 5 s, `stats render: tick … · sources … · leds … · leds.wait …
 · pack … · send …`, `stats output '<id>': draw … · present …` and `stats view3d: frame …`, each as calls, p50, p99 and
-max in ms (`…wait` stages are time spent waiting for the GPU). On an adapter with timestamp queries (the RTX
+max in ms (`…wait` stages are time spent waiting for the GPU). Three more answer "WHOSE hitch was it" (2026-12-21): `stats stdin: tick.in …` is the
+interval the HOST's ticks arrive at (a gap there is the app not sending — the editor's frame loop — not the engine),
+`tick.coalesced` in the render line counts ticks replaced before they were drawn (the engine too slow), and `stats long
+tick <ms>: <stage> <ms> · …` prints any single tick over 40 ms WHOLE, with that tick's own stages (a window's maxima can
+come from different ticks). `sources` is split by kind (`src.mp4`, `src.vp`, `comp`, …). **Coasting** (`engine/artlux-engine/src/coast.rs`,
+2026-12-21): when the app's ticks stop for two intervals (≥ 34 ms) the render thread draws the last real tick itself,
+its times advanced at their own rates, for up to 5 s and never during a bake — every episode is one log line,
+`the app's ticks paused N ms — M frame(s) drawn on the engine's own clock`, and `tick.coast` counts them. An editor
+pause (a first 3D view, a shader compile) therefore no longer reaches the wire; test it by watching that line. On an adapter with timestamp queries (the RTX
 box; not WARP) the 3D view's line also carries the GPU's OWN time per pass — `gpu.shadow`, `gpu.gbuffer`,
 `gpu.light`, `gpu.forward` (or `gpu.scene` on the forward path), `gpu.ao`, `gpu.post`, `gpu.smaa`, `gpu.frame`
 (`engine/artlux-engine/src/gputime.rs`); without the switch nothing is requested from the device. `node scripts/engine-stats.cjs <log>`

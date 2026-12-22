@@ -173,6 +173,8 @@ struct App {
     view_event: Box<dyn Fn(String) + Send>,
     /// Presenters of closed views, reaped like the outputs'.
     view_closing: Vec<View>,
+    /// The 3D view reopened after its render thread died: how many times in a row, and when last (`revive_view`).
+    view_deaths: (u32, std::time::Instant),
 }
 
 impl App {
@@ -325,6 +327,28 @@ impl App {
             eprintln!("artlux-engine: output '{id}' windowed, {}x{} at ({}, {})", r.2, r.3, r.0, r.1);
             (self.view_event)(format!(r#"{{"type":"outputPlace","id":{},"x":{},"y":{},"w":{},"h":{}}}"#, serde_json::to_string(id).unwrap_or_default(), r.0, r.1, r.2, r.3));
         }
+    }
+
+    /// The 3D view whose render thread DIED (a panic, whatever its cause) is a window that stays white or frozen while the
+    /// editor has handed its own 3D view over to it. Opened again, where it was; a third death within a minute and it is
+    /// closed instead, main told, so the editor draws again.
+    fn revive_view(&mut self, el: &ActiveEventLoop) {
+        let Some(v) = self.view.as_mut() else { return };
+        if v.stop.load(Ordering::SeqCst) || !v.thread.as_ref().is_some_and(|t| t.is_finished()) { return; }
+        let place = Self::place_now(v);
+        // Dead with the shared state locked: usable again (every field is replaced whole, or redrawn from).
+        if self.view_shared.is_poisoned() { self.view_shared.clear_poison(); }
+        let n = if self.view_deaths.1.elapsed() > Duration::from_secs(60) { 1 } else { self.view_deaths.0 + 1 };
+        self.view_deaths = (n, std::time::Instant::now());
+        self.close_view();
+        if n >= 3 {
+            eprintln!("artlux-engine: 3D view: its render thread died {n} times in a minute — closed (the reason is above)");
+            (self.view_event)(r#"{"type":"view3d","open":false}"#.to_string());
+            return;
+        }
+        eprintln!("artlux-engine: 3D view: its render thread died — opening it again ({n})");
+        if place.is_some() { self.view_shared.lock().unwrap().place = place; }
+        self.open_view(el);
     }
 
     // Never join from the window thread (windows.rs close()): hide, stop, reap later.
@@ -588,11 +612,18 @@ impl ApplicationHandler<Cmd> for App {
             else { Some(v.opened_at + VIEW_SHOW_BACKSTOP) }
         });
         self.reap();
+        self.revive_view(el);
         self.report_place(false);
         self.report_outputs(false);
         let settle = self.view.as_ref().and_then(|v| v.moved_at).into_iter().chain(self.outs.values().filter_map(|o| o.moved_at)).min().map(|t| t + PLACE_SETTLE)
-            .into_iter().chain(backstop).min();
-        el.set_control_flow(if !self.closing.is_empty() { ControlFlow::WaitUntil(std::time::Instant::now() + Duration::from_millis(5)) }
+            .into_iter().chain(backstop)
+            // While the 3D view is open, a look twice a second at whether its thread still lives (revive_view).
+            .chain(self.view.as_ref().map(|_| std::time::Instant::now() + Duration::from_millis(500))).min();
+        // A closing 3D VIEW polls too, not only a closing output: its window is hidden at once but freed (with its
+        // surface) only by `reap`, once its render thread has finished — which is usually AFTER this first pass. With
+        // `Wait` here the hidden window then outlived its close until some unrelated event woke the loop (found
+        // testing v0.39.0-rc.2: still there 8 s after Close, test:engine-view-place "closed").
+        el.set_control_flow(if !self.closing.is_empty() || !self.view_closing.is_empty() { ControlFlow::WaitUntil(std::time::Instant::now() + Duration::from_millis(5)) }
             else if let Some(t) = settle { ControlFlow::WaitUntil(t) } else { ControlFlow::Wait });
     }
 }
@@ -627,7 +658,7 @@ pub fn prepare(policy: crate::AdapterPolicy) -> Result<Pending, Option<crate::En
         let _ = tx.send(Ok((el.create_proxy(), gpu.clone())));
         let Ok((shared, report, view_shared, view_open, view_event)) = go_rx.recv() else { return };
         let mut app = App { gpu, shared, outs: HashMap::new(), closing: Vec::new(), report,
-            view: None, view_shared, view_open, view_event, view_closing: Vec::new() };
+            view: None, view_shared, view_open, view_event, view_closing: Vec::new(), view_deaths: (0, std::time::Instant::now()) };
         let _ = el.run_app(&mut app);
     }).map_err(|_| None)?;
     let (proxy, gpu) = rx.recv().map_err(|_| None)??;
@@ -691,14 +722,22 @@ fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'static>, 
     let caps = surface.get_capabilities(&gpu.adapter);
     // NON-sRGB, like the app's canvas (E1e-2): the shader's output is the signal, stored as is.
     let format = caps.formats.iter().copied().find(|f| !f.is_srgb()).unwrap_or(caps.formats[0]);
-    let module = d.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("flip"), source: wgpu::ShaderSource::Wgsl(crate::windows::FLIP_WGSL.into()) });
+    // ⚠ A WINDOWED OUTPUT THAT SENDS NDI DRAWS AT THE NDI SIZE, NOT THE WINDOW'S (2026-12-20, the owner: "send NDI in
+    // 1920x1080"). The NDI frame is a capture of this output's raster, never upscaled (ndi_fit) — and the raster was the
+    // window's size, so a windowed output on a one-screen machine sent whatever its window happened to be (1264x680,
+    // measured). The window is an operator's monitor of the output; the NDI stream is the deliverable. So such an output
+    // draws at the NDI cap (1920x1080), and its window shows that picture scaled (FLIP_SCALED_WGSL). Fullscreen outputs
+    // draw at their display's size as before, and a windowed output without NDI at its window's.
+    let fixed: Option<PhysicalSize<u32>> = match (&spec.window, &spec.ndi) { (Some(_), Some(n)) => Some(PhysicalSize::new(n.max.0, n.max.1)), _ => None };
+    let flip_src = if fixed.is_some() { crate::windows::FLIP_SCALED_WGSL } else { crate::windows::FLIP_WGSL };
+    let module = d.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("flip"), source: wgpu::ShaderSource::Wgsl(flip_src.into()) });
     let pipe = d.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
         label: Some("flip"), layout: None,
         vertex: wgpu::VertexState { module: &module, entry_point: Some("vs"), buffers: &[], compilation_options: Default::default() },
         fragment: Some(wgpu::FragmentState { module: &module, entry_point: Some("fs"), targets: &[Some(format.into())], compilation_options: Default::default() }),
         primitive: Default::default(), depth_stencil: None, multisample: Default::default(), multiview_mask: None, cache: None,
     });
-    let mut configured: Option<PhysicalSize<u32>> = None;
+    let mut configured: Option<(PhysicalSize<u32>, PhysicalSize<u32>)> = None;   // (window, raster)
     let mut configure_fails = 0u32;
     let mut raster: Option<(wgpu::Texture, wgpu::BindGroup)> = None;
     let mut content: Option<(u64, wgpu::Texture)> = None;
@@ -782,10 +821,12 @@ fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'static>, 
             eprintln!("artlux-engine: stats output '{}': {:.1} presents/s, {:.1} new pictures/s", spec.id, st_presents as f64 / s, st_new as f64 / s);
             st_at = std::time::Instant::now(); st_presents = 0; st_new = 0;
         }
-        let size = window.inner_size();
-        if size.width == 0 || size.height == 0 { std::thread::sleep(Duration::from_millis(50)); continue; }
+        let wsize = window.inner_size();
+        if wsize.width == 0 || wsize.height == 0 { std::thread::sleep(Duration::from_millis(50)); continue; }
+        // The RASTER's size — what is drawn, captured for NDI and held: the window's, or the NDI size (`fixed`).
+        let size = fixed.unwrap_or(wsize);
         step(2);
-        if configured != Some(size) {
+        if configured != Some((wsize, size)) {
             // ⚠ A RECONFIGURE CAN FAIL UNDER LOAD, AND MUST NOT KILL THE OUTPUT. wgpu waits for the WHOLE device to go idle
             // before resizing a swapchain, with a timeout; with four windowed outputs, four video decoders and the render
             // thread all submitting, it timed out ("Failed to wait for GPU to come idle before reconfiguring the Surface")
@@ -794,7 +835,7 @@ fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'static>, 
             // frozen in every run). Captured now, and simply tried again on the next pass.
             let scope = d.push_error_scope(wgpu::ErrorFilter::Validation);
             surface.configure(d, &wgpu::SurfaceConfiguration {
-                usage: wgpu::TextureUsages::RENDER_ATTACHMENT, format, width: size.width, height: size.height,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT, format, width: wsize.width, height: wsize.height,
                 // O3-6 / D5: how many frames may queue ahead of the display. 1 (owner decision D5, 2026-11-27): a frame
                 // less latency on every projector than wgpu's default 2, measured first with no missed frame at either
                 // load (four MP4 windows; the 4K heavy hour). ARTLUX_ENGINE_FRAME_LATENCY=2|3 brings the queue back.
@@ -804,12 +845,12 @@ fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'static>, 
             if let Some(e) = pollster::block_on(scope.pop()) {
                 configure_fails += 1;
                 if configure_fails == 1 || configure_fails % 100 == 0 {
-                    eprintln!("artlux-engine: output '{}': swapchain {}x{} not configured yet ({configure_fails}×) — retrying: {}", spec.id, size.width, size.height, e.to_string().lines().last().unwrap_or("").trim());
+                    eprintln!("artlux-engine: output '{}': swapchain {}x{} not configured yet ({configure_fails}×) — retrying: {}", spec.id, wsize.width, wsize.height, e.to_string().lines().last().unwrap_or("").trim());
                 }
                 std::thread::sleep(Duration::from_millis(50));
                 continue;
             }
-            if configure_fails > 0 { eprintln!("artlux-engine: output '{}': swapchain {}x{} configured after {configure_fails} retr{}", spec.id, size.width, size.height, if configure_fails == 1 { "y" } else { "ies" }); configure_fails = 0; }
+            if configure_fails > 0 { eprintln!("artlux-engine: output '{}': swapchain {}x{} configured after {configure_fails} retr{}", spec.id, wsize.width, wsize.height, if configure_fails == 1 { "y" } else { "ies" }); configure_fails = 0; }
             let tex = d.create_texture(&wgpu::TextureDescriptor {
                 label: Some("projector raster"), size: wgpu::Extent3d { width: size.width, height: size.height, depth_or_array_layers: 1 },
                 mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format: wgpu::TextureFormat::Rgba8Unorm,
@@ -818,7 +859,7 @@ fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'static>, 
             let bind = d.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: &pipe.get_bind_group_layout(0),
                 entries: &[wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&view) }] });
             raster = Some((tex, bind));
-            configured = Some(size);
+            configured = Some((wsize, size));
             drawn = None;
             calib_drawn = None;   // O2-3: a new raster is empty — the venue is drawn into it again
             dirty = true;
@@ -1014,7 +1055,7 @@ fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'static>, 
             pass.set_pipeline(&pipe); pass.set_bind_group(0, raster.as_ref().map(|r| &r.1), &[]); pass.draw(0..3, 0..1);
             // E6f: the windowed output's badge, OVER the flipped output (the app's DOM order).
             if let (Some(bp), Some((_, bind, bx, by)), Some((_, b))) = (&badge_pipe, &badge_tex, &badge) {
-                let (bw, bh) = (b.w.min(size.width.saturating_sub(*bx)), b.h.min(size.height.saturating_sub(*by)));
+                let (bw, bh) = (b.w.min(wsize.width.saturating_sub(*bx)), b.h.min(wsize.height.saturating_sub(*by)));
                 if bw > 0 && bh > 0 {
                     pass.set_pipeline(bp); pass.set_bind_group(0, bind, &[]);
                     pass.set_viewport(*bx as f32, *by as f32, bw as f32, bh as f32, 0.0, 1.0);

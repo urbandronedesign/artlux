@@ -20,7 +20,7 @@ import VpCameraViz from './VpCameraViz';
 import { VpHealthPanel } from './VpHealth';
 import { VpTakesPanel } from './VpTakes';
 import { VpStatusChip } from './VpStatusChip';
-import { registerCameraView } from './VpCameraView';
+import { registerCameraView, previewPicture } from './VpCameraView';
 import * as vpCameraSource from './vpCameraSource';
 import { VP_CAMERA } from './vpCameraSource';
 import * as vpCameraFeed from './vpCameraFeed';
@@ -52,6 +52,8 @@ export const plugin: RendererPlugin = {
       getDrawableGeneration: (key) => vpCameraSource.getDrawableGeneration(key),
       release: (key) => vpCameraSource.release(key),
       nativeSource: (key, content) => vpCameraSource.nativeSource(key, content as SurfaceContent),
+      // The Output Preview card shows the ENGINE's picture (getDrawable is only the info card) — VpCameraView.previewPicture.
+      previewDrawable: (key) => previewPicture(key),
       // TRANSITIONAL editor (on the runtime provider, as plugins without a UI half do): it reads vpStore, the runtime's.
       editor: vpCameraSource.VpCameraContentEditor as never,
     });
@@ -64,6 +66,8 @@ export const plugin: RendererPlugin = {
       getDrawableGeneration: (key) => vpCameraFeed.getDrawableGeneration(key),
       release: (key) => vpCameraFeed.release(key),
       nativeSource: (key, content) => vpCameraFeed.nativeSource(key, content as SurfaceContent),
+      // The Output Preview card shows the ENGINE's picture (getDrawable is only the info card) — VpCameraView.previewPicture.
+      previewDrawable: (key) => previewPicture(key),
       editor: vpCameraFeed.VpCameraFeedEditor as never,
     });
 
@@ -74,6 +78,8 @@ export const plugin: RendererPlugin = {
       getDrawableGeneration: (key) => vpKeySource.getDrawableGeneration(key),
       release: (key) => vpKeySource.release(key),
       nativeSource: (key, content) => vpKeySource.nativeSource(key, content as SurfaceContent),
+      // The Output Preview card shows the ENGINE's picture (getDrawable is only the info card) — VpCameraView.previewPicture.
+      previewDrawable: (key) => previewPicture(key),
       editor: vpKeySource.VpKeyEditor as never,
     });
 

@@ -13,7 +13,7 @@
 //! runtime refuses an NDI show so the app keeps it.
 
 use grafton_ndi::{Finder, FinderOptions, Receiver, ReceiverBandwidth, ReceiverColorFormat, ReceiverOptions, NDI};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 /// Is the NDI runtime here? It is DELAY-LOADED (build.rs): loaded now, BY FULL PATH, from the same places the
 /// app's NDI plugin puts on its PATH (plugins/ndi ndiManager) — so the delay-load finds the module already in
@@ -48,19 +48,37 @@ pub fn runtime() -> Result<(), String> {
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-/// The latest frame of one source: (width, height, RGBA).
-type Latest = Arc<Mutex<Option<(u32, u32, Vec<u8>, u64)>>>;
+/// The frames received and not yet shown, oldest first, ALREADY at the size the render thread asked for:
+/// (width, height, RGBA, seq). At most QUEUE.
+type Latest = Arc<Mutex<std::collections::VecDeque<(u32, u32, Vec<u8>, u64)>>>;
 
-pub struct NdiIn { latest: Latest, stop: Arc<AtomicBool>, pub name: String }
+// ⚠ A QUEUE, NOT "THE LATEST" (2026-12-20, test:live-video). A source and the engine's tick are two clocks at the same
+// rate; when a frame lands within a few ms of a tick, its own jitter decides which tick takes it — one tick finds none
+// (a repeat), the next finds two and kept only the newer (a skip). Measured on a 1080p60 NDI source: the frames came
+// every 16.7 ms (p99 19.5), the engine ticked every 16.7 ms (tick p99 3 ms), and still 13 % of them never reached the
+// wire, in bursts while the two clocks drifted through each other. Each tick now shows the OLDEST frame it has not
+// shown — a frame synchroniser's one frame of slack (≈16 ms more latency) — and the queue keeps at most QUEUE, so a
+// source faster than the tick still loses its oldest frames rather than lagging behind.
+const QUEUE: usize = 2;
+
+// THE SCALING RUNS ON THE RECEIVER THREAD (2026-12-20). It ran in `frame()`, on the RENDER thread, under the lock the
+// receiver also takes — after the receiver had already copied the whole NDI buffer out: cheap at the old 720p cap, a few
+// ms a frame at full HD (the cap since 2026-12-20). Now the receiver scales straight out of NDI's own buffer (one pass,
+// no copy first) to the size the render thread last asked for (`want`), and the render thread TAKES the result — no
+// copy, no scaling, a lock held for a pointer swap. (The dropped frames at full HD were the clocks, not this — QUEUE.)
+// ARTLUX_ENGINE_STATS=1 reports this thread as `stats ndi`: capture, the gap between frames, and the scaling.
+pub struct NdiIn { latest: Latest, want: Arc<Mutex<Option<(u32, u32)>>>, seq: Arc<AtomicU64>, stop: Arc<AtomicBool>, pub name: String }
 
 impl Drop for NdiIn { fn drop(&mut self) { self.stop.store(true, Ordering::SeqCst); } }
 
 impl NdiIn {
     /// Start receiving `name` ('' = the first source found, as the app does).
     pub fn new(name: &str) -> Self {
-        let latest: Latest = Arc::new(Mutex::new(None));
+        let latest: Latest = Arc::new(Mutex::new(std::collections::VecDeque::new()));
+        let want: Arc<Mutex<Option<(u32, u32)>>> = Arc::new(Mutex::new(None));
+        let seqs = Arc::new(AtomicU64::new(0));
         let stop = Arc::new(AtomicBool::new(false));
-        let (l, st, n) = (latest.clone(), stop.clone(), name.to_string());
+        let (l, wn, sq, st, n) = (latest.clone(), want.clone(), seqs.clone(), stop.clone(), name.to_string());
         let _ = std::thread::Builder::new().name(format!("ndi:{name}")).spawn(move || {
             if runtime().is_err() { return; }   // never touch a delay-loaded DLL that is not there
             let mut seq = 0u64;
@@ -73,30 +91,51 @@ impl NdiIn {
                 let Some(source) = source else { continue };
                 let opts = ReceiverOptions::builder(source).color(ReceiverColorFormat::RGBX_RGBA).bandwidth(ReceiverBandwidth::Highest).build();
                 let Ok(rx) = Receiver::new(&ndi, &opts) else { std::thread::sleep(Duration::from_secs(1)); continue };
+                let mut last_at: Option<std::time::Instant> = None;
                 while !st.load(Ordering::SeqCst) {
                     // native/ndi recv_frame's capture, as is; a miss just tries again.
+                    let t0 = std::time::Instant::now();
                     let Ok(video) = rx.video().capture(Duration::from_millis(5)) else { continue };
+                    // ARTLUX_ENGINE_STATS: how long a capture took, the gap between frames, and the scaling below.
+                    if crate::prof::on() {
+                        crate::prof::add("ndi.capture", t0.elapsed());
+                        let now = std::time::Instant::now();
+                        if let Some(l) = last_at { crate::prof::add("ndi.gap", now - l); }
+                        last_at = Some(now);
+                    }
                     let (sw, sh) = (video.width() as u32, video.height() as u32);
                     if sw == 0 || sh == 0 { continue; }
                     seq += 1;
-                    *l.lock().unwrap() = Some((sw, sh, video.data().to_vec(), seq));
+                    // The app's canvas size when the host has sent it, else the app's own cap — as `frame` used to.
+                    let (ow, oh) = (*wn.lock().unwrap()).unwrap_or_else(|| fit(sw, sh, 1920, 1080));
+                    let rgba = crate::prof::time("ndi.scale", || downscale_rgba(video.data(), sw, sh, ow, oh));
+                    crate::prof::report("ndi");
+                    { let mut q = l.lock().unwrap(); q.push_back((ow, oh, rgba, seq)); while q.len() > QUEUE { q.pop_front(); } }
+                    sq.store(seq, Ordering::Release);
                 }
             }
         });
-        NdiIn { latest, stop, name: name.to_string() }
+        NdiIn { latest, want, seq: seqs, stop, name: name.to_string() }
     }
 
     /// The latest frame's sequence number (None before the first) — asked BEFORE `frame`, so an unchanged frame is
     /// never scaled again (O1-6: it was downscaled on every tick, under the receiver's lock, then thrown away).
-    pub fn seq(&self) -> Option<u64> { self.latest.lock().unwrap().as_ref().map(|f| f.3) }
+    pub fn seq(&self) -> Option<u64> { match self.seq.load(Ordering::Acquire) { 0 => None, s => Some(s) } }
+
+    /// Is a frame waiting that this tick has not shown? (The render thread asks before `frame`.)
+    pub fn pending(&self) -> bool { !self.latest.lock().unwrap().is_empty() }
 
     /// The latest frame scaled to `size` (the app's NDI canvas) — RGBA, opaque — and its sequence number,
     /// or None before the first frame.
+    /// The OLDEST frame not yet shown, taken, not copied (see QUEUE); the caller keeps its picture when there is none.
+    /// Frames scaled for a size the caller no longer wants are dropped; the next one comes at the new size.
     pub fn frame(&self, size: Option<(u32, u32)>) -> Option<(u32, u32, Vec<u8>, u64)> {
-        let g = self.latest.lock().unwrap();
-        let (sw, sh, data, seq) = g.as_ref()?;
-        let (ow, oh) = size.unwrap_or_else(|| fit(*sw, *sh, 1280, 720));
-        Some((ow, oh, downscale_rgba(data, *sw, *sh, ow, oh), *seq))
+        if let Some(z) = size { *self.want.lock().unwrap() = Some(z); }
+        let mut q = self.latest.lock().unwrap();
+        while let Some(f) = q.pop_front() {
+            if size.is_none_or(|z| z == (f.0, f.1)) { return Some(f); }
+        }
+        None
     }
 }
 
@@ -113,12 +152,25 @@ fn fit(sw: u32, sh: u32, max_w: u32, max_h: u32) -> (u32, u32) {
 
 fn downscale_rgba(src: &[u8], sw: u32, sh: u32, ow: u32, oh: u32) -> Vec<u8> {
     let mut out = vec![0u8; (ow * oh * 4) as usize];
+    // Same picture as the per-pixel form it replaced (2026-12-20), without its two 64-bit divisions per pixel:
+    // the source column of each output column once, a straight copy when nothing is scaled. At full HD the
+    // per-pixel form was most of a 60 fps frame's budget, on the thread that also receives.
+    if ow == sw && oh == sh && src.len() >= out.len() {
+        let n = out.len();
+        out.copy_from_slice(&src[..n]);
+        for px in out.chunks_exact_mut(4) {
+            px[3] = 255;
+        }
+        return out;
+    }
+    let cols: Vec<usize> = (0..ow).map(|x| (x as u64 * sw as u64 / ow as u64) as usize * 4).collect();
     for y in 0..oh {
-        let sy = (y as u64 * sh as u64 / oh as u64) as u32;
-        for x in 0..ow {
-            let sx = (x as u64 * sw as u64 / ow as u64) as u32;
-            let si = ((sy * sw + sx) * 4) as usize;
-            let di = ((y * ow + x) * 4) as usize;
+        let sy = (y as u64 * sh as u64 / oh as u64) as usize;
+        let row = sy * sw as usize * 4;
+        let drow = y as usize * ow as usize * 4;
+        for (x, &sx) in cols.iter().enumerate() {
+            let si = row + sx;
+            let di = drow + x * 4;
             if si + 3 < src.len() {
                 out[di..di + 4].copy_from_slice(&src[si..si + 4]);
                 out[di + 3] = 255;
@@ -174,4 +226,34 @@ impl NdiSend {
     }
     /// Hand over a frame (top row first, RGBA). Dropped if the previous one has not been sent yet.
     pub fn send(&self, w: u32, h: u32, px: Vec<u8>) { let _ = self.tx.try_send((w, h, px)); }
+}
+
+#[cfg(test)]
+mod downscale_tests {
+    // The per-pixel form downscale_rgba replaced (2026-12-20): the fast one must give the same bytes, every size.
+    fn reference(src: &[u8], sw: u32, sh: u32, ow: u32, oh: u32) -> Vec<u8> {
+        let mut out = vec![0u8; (ow * oh * 4) as usize];
+        for y in 0..oh {
+            let sy = (y as u64 * sh as u64 / oh as u64) as u32;
+            for x in 0..ow {
+                let sx = (x as u64 * sw as u64 / ow as u64) as u32;
+                let si = ((sy * sw + sx) * 4) as usize;
+                let di = ((y * ow + x) * 4) as usize;
+                if si + 3 < src.len() { out[di..di + 4].copy_from_slice(&src[si..si + 4]); out[di + 3] = 255; }
+            }
+        }
+        out
+    }
+    #[test]
+    fn same_bytes_as_the_per_pixel_form() {
+        for &(sw, sh) in &[(1920u32, 1080u32), (3840, 2160), (1281, 719), (64, 36)] {
+            let src: Vec<u8> = (0..sw * sh * 4).map(|i| (i.wrapping_mul(2654435761) >> 13) as u8).collect();
+            for &(ow, oh) in &[(sw, sh), super::fit(sw, sh, 1920, 1080), super::fit(sw, sh, 1280, 720), (17, 9)] {
+                assert_eq!(super::downscale_rgba(&src, sw, sh, ow, oh), reference(&src, sw, sh, ow, oh), "{sw}x{sh} -> {ow}x{oh}");
+            }
+            // A short buffer (a torn frame): the bounds check, both ways.
+            let short = &src[..src.len() / 2];
+            assert_eq!(super::downscale_rgba(short, sw, sh, sw, sh), reference(short, sw, sh, sw, sh));
+        }
+    }
 }

@@ -119,7 +119,9 @@ Both keep the direction you are looking from; only the distance (or the zoom, in
 
 ### The 3D view on its own screen
 
-**With the native engine** (always on on Windows — *Preferences ▸ Engine* says so), the **window** button in the 3D header
+**With the native engine** (on by default on Windows; *Preferences ▸ Engine* says whether it runs, and turns it off from
+the next start — macOS and Linux have no engine, so there the button is greyed out and the **Rendering** settings say
+they change nothing on that machine, though they are still saved with the show), the **window** button in the 3D header
 opens the 3D view in **a window of its own**, drawn by the engine rather than by the editor. It is an
 ordinary window: drag it to any screen, resize it, maximise it — moving it costs the editor nothing.
 **It comes back where you left it**: the next time it opens — later in the session, or after ArtLux is
@@ -218,6 +220,9 @@ machine, not the project. If that screen is no longer connected, it opens at its
   - **Off** — plain edge smoothing, and none of the traced light below. It is **not** the fast choice: without DLSS the
     beams in the haze need more samples, so a big rig in haze is slower on Off than on Auto. Without DLSS (another
     graphics card) the window always works this way.
+
+  **A build without DLSS** (the regular ArtLux release, for now) shows **SMAA (no DLSS in this build)** in place of
+  the list: the window always works as Off. The project keeps its Upscaling choice for a machine that has DLSS.
 
   As a guide, with a hundred wide heads in haze on a 4K window: Auto takes about half the time of DLAA, Balanced and
   Performance less again, and Off the longest of all.
@@ -351,6 +356,8 @@ machine, not the project. If that screen is no longer connected, it opens at its
   itself. Everything you do in the editor still reaches the engine window. **Draw here too** brings the
   editor's view back alongside it — for content the engine does not draw yet, or to place calibration
   points in the editor's view — until the engine window closes; **Close the window** closes it.
+- **Resize or maximise it at any time**, while the show plays too. If its drawing ever stops, the window opens again by
+  itself, where it was; if that happens three times within a minute, it closes and the editor's own 3D view takes over.
 - Close it with its own close button or the same header button.
 
 Content the engine

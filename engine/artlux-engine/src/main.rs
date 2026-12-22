@@ -23,7 +23,7 @@
 //!   artlux-engine --windows [--fullscreen] [--seconds N]   a window on every display (E0b)
 //!   artlux-engine --share <pid> [--seconds N]              shared textures for Electron main (E0c, Windows)
 //!   artlux-engine --hap <file.mov> [--frame N]             a HAP frame as a BC texture vs the CPU decode (E0d)
-//!   artlux-engine --spout-send <name> [--image f] / --spout-receive <name>   a real Spout sender (test card or a picture), and the engine receiving it (E0d, E1d-3)
+//!   artlux-engine --spout-send <name> [--image f | --strip WxH@fps] / --spout-receive <name>   a real Spout sender (test card or a picture), and the engine receiving it (E0d, E1d-3)
 
 use artlux_engine::*;
 use std::process::ExitCode;
@@ -643,9 +643,15 @@ fn main() -> ExitCode {
     if let Some(name) = args.iter().position(|a| a == "--spout-send").and_then(|i| args.get(i + 1)) {
         let secs = args.iter().position(|a| a == "--seconds").and_then(|i| args.get(i + 1)).and_then(|s| s.parse::<f64>().ok());
         let image = args.iter().position(|a| a == "--image").and_then(|i| args.get(i + 1));
-        let sent = match image {
-            Some(f) => artlux_engine::spout::send_image(name, f, secs.map(std::time::Duration::from_secs_f64)),
-            None => artlux_engine::spout::send(name, secs.map(std::time::Duration::from_secs_f64)),
+        // --strip WxH@fps: the frame-number strip (test:live-video).
+        let strip = args.iter().position(|a| a == "--strip").and_then(|i| args.get(i + 1)).and_then(|s| {
+            let (wh, fps) = s.split_once('@')?; let (w, h) = wh.split_once('x')?;
+            Some((w.parse::<u32>().ok()?, h.parse::<u32>().ok()?, fps.parse::<f64>().ok()?))
+        });
+        let sent = match (strip, image) {
+            (Some((w, h, fps)), _) => artlux_engine::spout::send_strip(name, w, h, fps, secs.map(std::time::Duration::from_secs_f64)),
+            (None, Some(f)) => artlux_engine::spout::send_image(name, f, secs.map(std::time::Duration::from_secs_f64)),
+            (None, None) => artlux_engine::spout::send(name, secs.map(std::time::Duration::from_secs_f64)),
         };
         return match sent {
             Ok(()) => ExitCode::SUCCESS,

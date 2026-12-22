@@ -4420,7 +4420,8 @@ check(
     const hc = exists('plugins/hap/src/hapCodec.ts') ? read('plugins/hap/src/hapCodec.ts') : '';
     const md = exists('plugins/mp4/src/mp4Decoder.ts') ? read('plugins/mp4/src/mp4Decoder.ts') : '';
     const dm = exists('engine/artlux-engine/src/mp4demux.rs') ? read('engine/artlux-engine/src/mp4demux.rs') : '';
-    if (!/layerFrame: \(layerKey, path, clipTimeSec\) => \{[\s\S]{0,200}Math\.max\(0, Math\.min\(Math\.round\(clipTimeSec \* info\.fps\), info\.frameCount - 1\)\)/.test(hc) || !/let i = \(t \* fps \+ 0\.5\)\.floor\(\);/.test(ev)) problems.push("the HAP layer frame rule changed — re-port it to eval.rs VidTable");
+    // 2026-12-20: the rule is the frame AT OR BEFORE t (hapFrame.ts hapFrameAt), on both sides — it rounded until then.
+    if (!/layerFrame: \(layerKey, path, clipTimeSec\) => \{[\s\S]{0,200}Math\.max\(0, Math\.min\(hapFrameAt\(clipTimeSec, info\.fps\), info\.frameCount - 1\)\)/.test(hc) || !/let i = \(t \* fps \+ 1e-6\)\.floor\(\);/.test(ev)) problems.push("the HAP layer frame rule changed — re-port it to eval.rs VidTable");
     const epsApp = (md.match(/const PRESENT_EPS_US = ([\d_]+);/) ?? [])[1]?.replace(/_/g, '');
     const epsEng = (ev.match(/pub const PRESENT_EPS_US: f64 = ([\d.]+);/) ?? [])[1];
     if (!epsApp || !epsEng || Number(epsApp) !== Number(epsEng)) problems.push(`the MP4 present tolerance differs (app ${epsApp}, engine ${epsEng})`);
@@ -6540,6 +6541,69 @@ check(
     const src = read(f);
     if (!/if\s*\(inside\)\s*return/.test(src)) return 'no `if (inside) return` guard';
     if (!/inside\s*=\s*true/.test(src) || !/inside\s*=\s*false/.test(src)) return 'the guard is never set/cleared';
+    // 2026-12-22: the 600-character cut ate the engine's timing lines mid-list (a Full-look profile lost every GPU pass
+    // after the splats). They are bounded by construction and keep up to STATS_CAP.
+    if (!/const cap = STATS_LINE\.test\(rest\) \? STATS_CAP : MSG_CAP;/.test(src) || !/const STATS_LINE = \/\^artlux-engine: stats \//.test(src)) return 'the engine\'s stats lines are cut at the ordinary message cap again';
+    return null;
+  },
+);
+
+check(
+  'the engine 3D window survives a swapchain that could not be sized, and a dead render thread',
+  'wgpu needs the whole device idle for an instant to configure a surface; another engine thread submitting just then is ' +
+  'an error, and an uncaptured one panics the presenter: the detached 3D view went white on opening and froze on a ' +
+  'maximise (2026-12-22, three times in one session; the outputs had the fix since 2026-11-26). Every surface.configure ' +
+  'goes through an error scope and is retried; a 3D view whose thread died is opened again (revive_view), closed after ' +
+  'the third death in a minute with main told. test:engine-view-resize (the old build: blank, 2 panics; now 50 retries).',
+  () => {
+    const dir = 'engine/artlux-engine/src/';
+    for (const f of ['view3d.rs', 'windows.rs', 'outputs.rs']) {
+      const s = read(dir + f);
+      const bare = [...s.matchAll(/surface\.configure\(d,/g)].filter((m) => !/push_error_scope\(wgpu::ErrorFilter::Validation\);\s*$/.test(s.slice(0, m.index)));
+      if (bare.length) return `${f} configures a surface outside an error scope — a failure kills that window`;
+    }
+    if (!/crate::windows::configure\(d, surface,[\s\S]{0,1400}continue;/.test(read(dir + 'view3d.rs'))) return 'the 3D view no longer retries a swapchain that could not be sized';
+    const o = read(dir + 'outputs.rs');
+    if (!/fn revive_view\(/.test(o) || !/self\.revive_view\(el\);/.test(o)) return 'a 3D view whose render thread died is no longer opened again';
+    return null;
+  },
+);
+
+check(
+  'a dark glint of the green screen is not a dark bit of screen (black shoes and cloth stay whole)',
+  'keyer.rs finds the screen by how green a pixel is for its own brightness, so a badly lit corner still counts — and so ' +
+  'did the screen mirrored in black leather or cloth: it seeded the local screen estimate with a dark green, and the ' +
+  'shoe around it was keyed away with the default settings (2026-12-22, a full-body clip on the truck scene). REJECT ' +
+  'drops a seed abruptly darker than a first, coarse estimate; FILL makes a half-transparent spot enclosed by solid ' +
+  'foreground solid. cargo test keyer::tests::a_glossy_black_shoe_is_not_a_dark_bit_of_screen (even and badly lit).',
+  () => {
+    const K = read('engine/artlux-engine/src/keyer.rs');
+    if (!/fill_to\(&mut enc, coarse\);\s*run\(&mut enc, &self\.reject,[\s\S]{0,400}fill_to\(&mut enc, 0\);/.test(K)) return 'the local estimate is built without rejecting the glints (REJECT)';
+    if (!/run\(&mut enc, &self\.fill,[\s\S]{0,300}copy_texture_to_texture\(z\.tmp/.test(K)) return 'an enclosed glint is no longer made solid (FILL)';
+    if (!/fn a_glossy_black_shoe_is_not_a_dark_bit_of_screen\(\)/.test(K)) return 'the glossy-shoe test is gone';
+    return null;
+  },
+);
+
+check(
+  'a talent card stands on its feet, faces each camera, and the rays see its person — not its rectangle (KC4 / KC5)',
+  'plans/keyed-cutout.md. A cut-out screen is a TALENT CARD: the engine sizes and turns it per view (view3d.rs card_matrix: ' +
+  'feet at the model, height its scale, width its picture aspect after the crop, yaw to the eye) and the editor does the ' +
+  'same (PlaneObject), so the editor sends the card its FEET (the group matrix), not its quad. In the rays its live matte ' +
+  'is a layer of the alpha-mask atlas (the last CARD_MASKS) and its record a PICTURE with ext.z the matte, ext.w the crop: ' +
+  'rt_alpha_ok tests ext.z like a leaf mask, card_uv crops the picture, the bounce skips it (a person is not a light). ' +
+  'Without the matte the rays saw a rectangle: a card-shaped shadow and a rectangle in every reflection. ' +
+  'test:engine-card-shadow / test:engine-card-reflect measure both.',
+  () => {
+    const V = read('engine/artlux-engine/src/view3d.rs'), R = read('engine/artlux-engine/src/rt.rs');
+    const E = read('src/renderer/components/Simulator3D/engineView.tsx');
+    if (!/pub fn card_matrix\(/.test(V) || !/card_matrix\(&mm, c, aspect, eye\)/.test(V)) return 'the engine no longer sizes / turns a card per view (card_matrix)';
+    if (!/card \? o\.matrixWorld : mesh\.matrixWorld/.test(E)) return 'the editor no longer sends a card its feet (the group matrix)';
+    if (!/if \(rec\.ext\.z != 0u\) \{ code = rec\.ext\.z; \}/.test(V)) return 'rt_alpha_ok no longer tests a card\'s matte (ext.z)';
+    if (!/fn card_uv\(rec: RtInst, uv: vec2<f32>\)/.test(V) || (V.match(/card_uv\(rec, hit_uv\(/g) ?? []).length < 2) return 'a card\'s picture is no longer sampled through its crop in the rays';
+    if (!/if \(rec\.ext\.z != 0u\) \{ return vec3<f32>\(0\.0\); \}/.test(V)) return 'a card lights the room in the bounce (a person is not a light)';
+    if (!/crate::rt::mask_code\(layer, CUTOUT_AT\), crate::rt::card_crop\(cxf\)/.test(V) || !/pub fn card_crop\(/.test(R)) return 'the card\'s ray record no longer carries its matte and crop';
+    if (!/mask_slots\.len\(\) as u32 >= MASK_LAYERS - CARD_MASKS/.test(V)) return 'file masks may take the cards\' atlas layers';
     return null;
   },
 );
@@ -7141,7 +7205,12 @@ check(
   () => {
     const F = 'src/renderer/components/Simulator3D/surfaceTextureCache.ts';
     const s = stripComments(read(F));
-    if (!/\(w\s*!==\s*e\.w\s*\|\|\s*h\s*!==\s*e\.h\)\)\s*\{[\s\S]{0,400}drawImage\([\s\S]{0,60}e\.w,\s*e\.h\)/.test(s)) return F + ': a source at another size is no longer rescaled into the texture\'s born size';
+    if (!/\(w\s*===\s*e\.w\s*&&\s*h\s*===\s*e\.h\)\)\s*return d;[\s\S]{0,400}drawImage\([\s\S]{0,60}e\.w,\s*e\.h\)/.test(s)) return F + ': a source at another size is no longer rescaled into the texture\'s born size (atFirstSize)';
+    if (!/e\.tex\.image\s*=\s*atFirstSize\(e,\s*d\)/.test(s)) return F + ': the surface texture no longer goes through atFirstSize';
+    // 2026-12-21: a TIMELINE LAYER's texture too — an MP4 layer swaps between the engine's 1024 px film preview and
+    // its own decoder's frame, and on WebGPU (the Rendered look) the other size flashed a magnified corner.
+    const L = 'src/renderer/components/Simulator3D/useLayerTexture.ts';
+    if (!/t\.image\s*=\s*atFirstSize\(size\.current,\s*d\)/.test(stripComments(read(L)))) return L + ': a layer\'s texture takes a drawable of another size as is — a flash of its top-left corner on WebGPU';
     if (/e\.tex\s*=\s*newCanvasTexture\(\)[\s\S]{0,40}\}\s*\n?\s*e\.w\s*=/.test(s)) return F + ': a size change swaps the texture object again — that froze the screen on WebGPU';
     return null;
   },
@@ -8885,6 +8954,396 @@ check(
 );
 
 check(
+  'a geometry fade keeps the LED readback: WebGPUMapper.updateMapping reuses same-size buffers and never zeroes the output',
+  'Found by test:video-states (2026-12-18; v0.38.0 the same): updateMapping re-made every buffer and reset `latest` ' +
+  '(the bytes the wire gets) to zeros, and a fade that moves any surface calls it EVERY frame — so the async readback ' +
+  'never landed and every universe went black for the whole fade on the app path. The output, staging and `latest` ' +
+  'may only be re-made when the LED count changes.',
+  () => {
+    const src = read('src/renderer/gpu/WebGPUMapper.ts');
+    const i = src.indexOf('\n  updateMapping(fixtures: Fixture[]');
+    const body = i < 0 ? '' : src.slice(i, src.indexOf('\n  updateParams(', i));   // read() strips comments: end on the next method
+    const problems = [];
+    if (!/if \(!this\.outBuffer \|\| this\.outBuffer\.size !== outBytes[^)]*\) \{[\s\S]*?this\.latest = new Uint8Array\(outBytes\);\s*\}/.test(body)) problems.push('updateMapping re-makes the output / latest outside the size-changed branch');
+    if ((body.match(/this\.latest = /g) || []).length !== 1) problems.push('updateMapping assigns `latest` more than once');
+    if (/this\.ledBuffer\?\.destroy\(\)/.test(body)) problems.push('updateMapping destroys the LED buffer unconditionally again');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
+  'a film replaced by a film stays on screen until its successor has a frame (app and engine)',
+  'Found by test:video-states (2026-12-18/19, every release before): a scene recall commits the incoming look at the ' +
+  'START of its fade, and a surface whose film changed dropped the outgoing decoder (app: contentSource dropMedia; ' +
+  'engine: runtime.rs removed the picture) — every universe it fed went black for the 0.1–1.5 s the new film took to ' +
+  'decode, on every entry. The outgoing film is HELD until the incoming one draws (capped at 5 s, the engine\'s ' +
+  'MISS_TIMEOUT), and both sides must do it or the two disagree on the wire.',
+  () => {
+    const problems = [];
+    const cs = read('src/renderer/services/contentSource.ts');
+    const rm = fnBody(cs, 'reconcileMedia') ?? '';
+    if (!/held\.set\(key,/.test(rm)) problems.push('contentSource.reconcileMedia no longer holds the outgoing film');
+    if (/if \(e\?\.type === 'VIDEO'\) e\.el\.pause\(\);/.test(rm)) problems.push('contentSource.reconcileMedia pauses the outgoing film again');
+    const gd = fnBody(cs, 'getDrawable') ?? '';
+    if (!/return heldDrawable\(key\)/.test(gd)) problems.push('contentSource.getDrawable no longer draws the held film while the new one decodes');
+    if (!/const HOLD_MAX_MS = \d+/.test(cs)) problems.push('contentSource: the hold has no cap (HOLD_MAX_MS)');
+    if (!/dropHeld\(key\)/.test(fnBody(cs, 'dropMedia') ?? '')) problems.push('contentSource.dropMedia leaks the held film');
+    const rt = read('engine/artlux-engine/src/runtime.rs');
+    if (!/is_film\(old\.sources\.get\(k\)\) && is_film\(Some\(src\)\)[^\n]*self\.held\.insert/.test(rt)) problems.push('runtime.rs drops the picture of a film replaced by a film again');
+    if (!/at\.elapsed\(\) > HOLD_MAX/.test(rt)) problems.push('runtime.rs: the held picture has no cap (HOLD_MAX)');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
+  'a film decoder sitting on a key frame seeks forward instead of decoding up to the time asked',
+  'Found 2026-12-20 on the owner\'s truck scan (5760x2880 HEVC, 76 Mbit/s): mf.rs frame_at looked for a key frame ahead ' +
+  'starting AT the next sample to feed, found that sample itself whenever it was a key frame, and rejected it for not ' +
+  'being past it — so a FRESH decoder (and every decoder just after a seek) never seeked forward. Asked for 76.4 s it ' +
+  'decoded 2293 frames, 8.3 s, where a seek decodes one GOP (0.7 s): seconds of a frozen film at every launch mid-film, ' +
+  'cut, scene entry and scrub, and past the 5 s limit every frame failed until main restarted the engine.',
+  () => {
+    const mf = read('engine/artlux-engine/src/mf.rs');
+    const problems = [];
+    if (!/let ahead = key_ahead\(/.test(mf)) problems.push('frame_at no longer asks key_ahead whether to seek');
+    if (!/fn key_ahead\([^)]*\)[^{]*\{\s*\(next \+ 1\.\.s\.len\(\)\)\.find\(\|&k\| s\[k\]\.key\)/.test(mf)) problems.push('key_ahead no longer looks STRICTLY after the next sample (next + 1..) for the key frame');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
+  'a film\'s decoder reads ahead across the loop region\'s wrap, not only the file\'s end',
+  'Found 2026-12-20 (the owner\'s truck scan, a 0–14.2 s loop region on a 5.7K film): the worker kept the next frames ' +
+  'ready in FILE order, so the region\'s start was never ready and every wrap waited ~19 ms for a seek — a dropped frame ' +
+  'in every 60 fps view, every 14 s. evaluate_clock sends the wrap (mp4wrap), the draw passes it to the worker ' +
+  '(set_wrap), and the worker\'s read-ahead and the shown frame\'s pruning both walk succ(), which follows the wrap.',
+  () => {
+    const rt = read('engine/artlux-engine/src/runtime.rs');
+    const wk = read('engine/artlux-engine/src/mp4worker.rs');
+    const problems = [];
+    if (!/w\[if table\.is_hap\(\) \{ "hapwrap" \} else \{ "mp4wrap" \}\]\[key\]/.test(rt)) problems.push('evaluate_clock no longer sends the region\'s wrap (mp4wrap)');
+    if (!/rx\.set_wrap\(v\["mp4wrap"\]\[sid\]/.test(rt)) problems.push('the draw no longer passes the wrap to the film\'s worker');
+    if (!/let next = succ\(base, n, wrap\);/.test(wk)) problems.push('the worker reads ahead in file order again (not succ)');
+    if (!/s\.pics\.retain\(\|\(k, _\)\| ahead_of\(i, \*k, n, wrap, LEAD_MAX\)/.test(wk)) problems.push('picture() prunes frames in file order again — the region\'s start, read ahead, would be thrown away');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
+  'one film\'s decoder failing never fails the engine\'s whole frame, and a working decoder is not called stuck',
+  'Found 2026-12-20 (the owner\'s truck scan): stepping the paused playhead round a 5.7K film\'s end, the patient worker\'s ' +
+  '5 s limit counted from its FIRST miss and ran out while it was still delivering frames the clock had left; the error ' +
+  'was returned as the frame\'s, so every frame failed, every output and the wire went dark, and main killed and ' +
+  'restarted the engine 3 s later. Now the limit is 5 s with NOTHING delivered, and a failed film is reopened with its ' +
+  'last picture held.',
+  () => {
+    const rt = read('engine/artlux-engine/src/runtime.rs');
+    const wk = read('engine/artlux-engine/src/mp4worker.rs');
+    const problems = [];
+    if (!/delivered_at/.test(wk) || !/let quiet = s\.delivered_at/.test(wk)) problems.push('mp4worker: the patient limit no longer counts from the last delivery');
+    if (/Err\(e\) => return Err\(format!\("surface \{sid\}: \{e\}"\)\),/.test(rt)) problems.push('runtime.rs fails the whole frame on one film\'s decoder error again');
+    if (!/reopening it, its last picture held"\); self\.mp4s\.remove\(sid\);/.test(rt)) problems.push('runtime.rs no longer reopens a failed film');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
+  'with the native engine the engine rate defaults to 60, so a film is not sampled below its own rate',
+  'Found 2026-12-20 (the owner\'s truck scan): with the engine on, each app tick is one engine tick and a film\'s frame ' +
+  'is only picked on a tick. The 30 default showed a 29.97 fps film\'s frame twice every ~33 s, judders 25 and 24 fps ' +
+  'films constantly and halves a 60 fps one. Measured on that scene, 60 cost the editor nothing. Unset means ' +
+  'nativeLink.defaultEngineFps(), decided per tick (the engine state arrives after the loop starts).',
+  () => {
+    const nl = read('src/renderer/engine/nativeLink.ts');
+    const fe = read('src/renderer/engine/frameEngine.ts');
+    const app = read('src/renderer/App.tsx');
+    const problems = [];
+    if (!/export const defaultEngineFps = \(\): number => \(enabled \? 60 : 30\);/.test(nl)) problems.push('nativeLink.defaultEngineFps is no longer 60 with the engine, 30 without');
+    if (!/const cap = this\.inputs\.engineFps \?\? nativeLink\.defaultEngineFps\(\);/.test(fe)) problems.push('the frame loop no longer falls back to defaultEngineFps');
+    if (/engineFps: settings\.engineFps \?\? 30/.test(app)) problems.push('App pins the engine rate to 30 again');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
+  'a heavy HAP film is never decoded twice: the app shows the engine\'s preview, headless too, and the engine reads ahead',
+  'Found 2026-12-20 on the truck scan as 5760x2880 HAP Q (2.3 Gbit/s): (1) a timeline layer took the engine\'s preview ' +
+  'only within ONE frame, but it arrives 2–5 frames behind, so the editor decoded the full frame itself 30–65 % of the ' +
+  'time — main 106 %, renderer 111 %, the editor at 43 fps, and its ticks (the engine\'s) lost with it; (2) a headless ' +
+  'app got no preview at all and decoded every frame — its loop stalled ~1 s and the wire froze; (3) the engine kept ' +
+  'ONE frame ready and read in file order, so a slow read or a loop region\'s wrap landed on the render thread.',
+  () => {
+    const hc = read('plugins/hap/src/hapCodec.ts');
+    const ep = read('src/main/enginePreview.ts');
+    const hi = read('engine/artlux-engine/src/hapimport.rs');
+    const rt = read('engine/artlux-engine/src/runtime.rs');
+    const problems = [];
+    if (!/Math\.abs\(pv\.idx - idx\) <= Math\.max\(1, Math\.round\(info\.fps \* PREVIEW_NEAR_S\)\)/.test(hc)) problems.push('hapCodec.layerFrame takes the preview only within one frame again');
+    if (!/pv && st\.preview && \(st\.far \?\? 0\) < PREVIEW_JUMP_FRAMES/.test(hc)) problems.push('hapCodec.layerFrame decodes a full frame at every jump (a loop wrap) again');
+    const ed = fnBody(ep, 'editor') ?? '';
+    if (/headless=1/.test(ed)) problems.push('enginePreview.editor() excludes the headless window again — a show machine decodes every film twice');
+    if (!/const DEPTH: usize = [3-9];/.test(hi)) problems.push('hapimport: fewer than 3 frames read ahead');
+    if (!/Some\(\(end, start\)\) if w == end => start % n/.test(hi)) problems.push('hapimport: the read-ahead no longer follows the loop region\'s wrap');
+    if (!/w\[if table\.is_hap\(\) \{ "hapwrap" \} else \{ "mp4wrap" \}\]\[key\]/.test(rt) || !/h\.frame_ahead_in\(idx, next, hapwrap\)/.test(rt)) problems.push('runtime.rs no longer passes the region\'s wrap to a HAP track\'s reader');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
+  'a looping film plays its wrap frame-exactly: the MP4 edit list applied on both sides, HAP at-or-before, whole-clip loops read ahead',
+  'Found 2026-12-20 by test:video-loop (each film\'s frame number read off the wire): (1) neither MP4 reader applied the ' +
+  'edit list, so B-frame H.264 (most cameras and exports) drew every frame two late — its first frame held ~100 ms at ' +
+  'every loop, its last two never shown; (2) every HAP path ROUNDED t × fps, every frame half a frame early — the frame ' +
+  'past a loop region flashed, frame 0 was skipped at a timeline wrap; (3) with the engine off, a timeline wrap was a ' +
+  'scrub to the app\'s MP4 decoder (reset + re-seek). Both sides of (1) and (2) must change together or the engine and ' +
+  'the app disagree (test:video-frame-clock).',
+  () => {
+    const md = read('engine/artlux-engine/src/mp4demux.rs');
+    const dec = read('plugins/mp4/src/mp4Decoder.ts');
+    const hf = read('plugins/hap/src/hapFrame.ts');
+    const ev = read('engine/artlux-engine/src/eval.rs');
+    const hi = read('engine/artlux-engine/src/hapimport.rs');
+    const tl = read('src/renderer/services/timeline.ts');
+    const problems = [];
+    if (!/parse_track\(mdia, edit_shift\(trak\)\)/.test(md) || !/pub fn app_ts_us\(&self, s: &Sample\) -> i64 \{ \(\(\(s\.cts - self\.shift\)/.test(md)) problems.push('mp4demux.rs no longer applies the edit list (app_ts_us)');
+    if ((dec.match(/ts: \(\(s\.cts - shift\) \/ s\.timescale\) \* 1e6/g) || []).length !== 2) problems.push('mp4Decoder no longer applies the edit list on both of its load paths');
+    if (!/Math\.floor\(t \* fps \+ FRAME_EPS\)/.test(hf)) problems.push('hapFrame.ts: a HAP frame is no longer the one at or before t');
+    for (const f of ['hapCodec.ts', 'hapPlayer.ts', 'hapDecode.ts']) if (/Math\.round\((clipTimeSec|timeSec|clock|atSec) \* info\.fps\)/.test(read('plugins/hap/src/' + f))) problems.push(`${f} rounds a HAP frame again`);
+    if (!/let i = \(t \* fps \+ 1e-6\)\.floor\(\);/.test(ev)) problems.push('eval.rs VidTable::frame rounds a HAP frame again');
+    if (!/\(clock_s \* self\.fps \+ 1e-6\)\.floor\(\)/.test(hi)) problems.push('hapimport.rs index_at rounds again');
+    if (!/codec\.layerFrame\(layerId, clip\.path, clipTime, whole \?/.test(tl)) problems.push('timeline.ts no longer hands a whole-clip loop its running clock (loopSec)');
+    if (!/loopSec != null \? cur\.dec\.frame\(loopSec, true\)/.test(dec)) problems.push('mp4Decoder.layerFrame no longer plays a loopSec in its absolute (seamless) mode');
+    // A loop REGION inside a clip (engine off): the timeline names where it wraps to, and the mp4 layer keeps a second
+    // decoder ready there that takes over at the wrap (one decoder re-seeked: 89, a held frame, then 31). And a re-seek
+    // holds the frame ON SCREEN, not the newest decoded one (it flashed frame 96 from past the region's end every lap).
+    if (!/inside \? a - clip\.start \+ clip\.inPoint : undefined/.test(tl)) problems.push('timeline.ts no longer hands a loop region inside a clip its wrap target (wrapToSec)');
+    if (!/const sb = standbyFor\(layerId, path, wrapToSec\);/.test(dec) || !/sb\.dec\.canPresentAt\(clipTimeSec\)/.test(dec)) problems.push('mp4Decoder.layerFrame no longer swaps to the loop region\'s standby decoder at the wrap');
+    if (!/this\.buffer\.find\(\(f\) => f\.timestamp === this\.lastFrameTs\)/.test(dec)) problems.push('mp4Decoder.seekSegment no longer holds the frame on screen through a re-seek');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
+  'NDI is received and sent at up to full HD in every mode',
+  'Decided 2026-12-20 (the owner: NDI at a minimum of 1920x1080). Every NDI source was mapped at 1280x720 outside ' +
+  'broadcast — the addon\'s receive cap, the engine\'s copy of it, and the send capture — so a 1080p stream played ' +
+  'smoothly and gave the LEDs and projectors 720p detail. test:live-video measures 1080p and 4K sources off the wire.',
+  () => {
+    const problems = [];
+    if (!/static CAP: Mutex<\(u32, u32\)> = Mutex::new\(\(1920, 1080\)\);/.test(read('native/ndi/src/lib.rs'))) problems.push('native/ndi receive cap is not 1920x1080');
+    if (!/fit\(sw, sh, 1920, 1080\)/.test(read('engine/artlux-engine/src/ndi.rs'))) problems.push('the engine\'s NDI receive falls back below 1920x1080');
+    const mi = read('src/main/index.ts');
+    if (!/\n    ndi\.setRecvCap\(1920, 1080\);/.test(mi) || /if \(BROADCAST\) \{ ndi\.setRecvCap/.test(mi)) problems.push('main no longer sets the 1080p NDI receive cap in every mode');
+    if (!/export const NDI_MAX_W = 1920, NDI_MAX_H = 1080;/.test(read('src/renderer/projector/ndiCap.ts'))) problems.push('the NDI send cap is below 1920x1080 outside broadcast');
+    // And a 60 fps source at that size reaches the wire whole only through the engine's FRAME QUEUE: with the latest
+    // frame alone, the source's clock and the tick's drifting through each other dropped 9–13 % (ndi.rs QUEUE).
+    const nr = read('engine/artlux-engine/src/ndi.rs');
+    if (!/const QUEUE: usize = 2;/.test(nr) || !/q\.push_back\(\(ow, oh, rgba, seq\)\); while q\.len\(\) > QUEUE \{ q\.pop_front\(\); \}/.test(nr) || !/while let Some\(f\) = q\.pop_front\(\)/.test(nr)) problems.push('the engine no longer shows NDI frames oldest-first through its queue');
+    if (!/if rx\.pending\(\) \|\| stale \{/.test(read('engine/artlux-engine/src/runtime.rs'))) problems.push('the render thread no longer takes a queued NDI frame each tick');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
+  'an HDR panorama is read, decoded and lifted off the editor\'s page thread, once per file',
+  'Found 2026-12-20 (vp-truck, a Virtual cam turned to Full with an 8K .hdr environment): the engine\'s two atlases each ' +
+  'decoded the panorama with three\'s HDRLoader ON THE PAGE — two 1.95 s freezes of requestAnimationFrame and of every ' +
+  'timer — and the engine\'s ticks come from that frame loop, so the output went down for seconds and a film missed its ' +
+  'cut. The decode is panoramaWorker.ts\'s, and the last file\'s pixels are shared by every texture made from it.',
+  () => {
+    const problems = [];
+    const ea = read('src/renderer/services/envAtlas.ts');
+    if (/HDRLoader|EXRLoader|loadAsync\(/.test(ea.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, ''))) problems.push('envAtlas.ts loads a panorama with three\'s loaders on the page again');
+    if (!/import PanoramaWorker from '\.\/panoramaWorker\?worker&inline';/.test(ea)) problems.push('envAtlas.ts no longer decodes through the inline panorama worker');
+    if (!/if \(lastPano\?\.path === path\) return lastPano\.p;/.test(ea)) problems.push('the engine\'s two atlases decode the same panorama twice');
+    const w = read('src/renderer/services/panoramaWorker.ts');
+    if (!/new EXRLoader\(\) : new HDRLoader\(\)/.test(w) || !/loader\.parse\(buf\)/.test(w)) problems.push('panoramaWorker.ts does not decode with three\'s own loaders');
+    // And the file's bytes never cross the page (the worker fetches main's streaming scheme; IPC only as a fallback),
+    // nor does the lift run there — the two ~110 / ~70 ms gaps left after the decode moved (2026-12-20 trace).
+    if (!/url: mediaUrl\(path\)/.test(ea) || !/const r = await fetch\(url\);/.test(w)) problems.push('the panorama\'s bytes cross the page again (the worker no longer fetches the file)');
+    if (!/kind: 'lift'/.test(ea) || !/liftSunsPixels\(\{ width: job\.width/.test(w) || /liftSunsPixels/.test(ea)) problems.push('liftSuns runs on the page again');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
+  'the engine keeps drawing while the editor pauses (coasting), and a scan is prepared off the editor\'s page',
+  'Owner 2026-12-21 ("do 3 and 1"). The engine is ticked by the editor\'s frame loop, so every editor pause stalled the ' +
+  'LEDs and projectors with it — measured: the first visit to a 3D view with a 1 M-splat scan held the editor ~0.6 s ' +
+  '(three\'s materials, the scan\'s arrays and its ~100 MB through IPC, Chromium compiling shaders and uploading ' +
+  'buffers). coast.rs: with no tick for two intervals the render thread draws the last real tick with its times ' +
+  'advanced at their own rates (never in a bake, never past COAST_MAX). And the scan\'s arrays are built by ' +
+  'splatWorker.ts, which reads a local cache\'s cut itself (splatEditorPlan + artlux-media), so the page only wraps them.',
+  () => {
+    const problems = [];
+    const sv = read('engine/artlux-engine/src/serve.rs'), co = read('engine/artlux-engine/src/coast.rs'), rt = read('engine/artlux-engine/src/runtime.rs');
+    if (!/Some\(\(at, _\)\) if rt\.can_coast\(\) && at\.elapsed\(\) < crate::coast::COAST_MAX => \{/.test(sv) || !/rx\.recv_timeout\(wait\)/.test(sv)) problems.push('serve.rs no longer coasts when the app\'s ticks pause');
+    if (!/crate::coast::tick\(real_prev\.as_ref\(\)/.test(sv)) problems.push('a coasting tick is no longer made from the last real ticks (coast::tick)');
+    if (!/pub fn can_coast\(&self\) -> bool \{ self\.bake\.is_none\(\) && self\.doc\.is_some\(\) \}/.test(rt)) problems.push('coasting is allowed during a bake (the bake owns the clock)');
+    if (!/o\.remove\("tp"\);/.test(co)) problems.push('a coasting tick re-anchors the transport (tp is the real ticks\' alone)');
+    if (!/if r\.abs\(\) > 4\.0 \* unit \{ 0\.0 \}/.test(co)) problems.push('a jump between two ticks (a seek) is extrapolated as a rate');
+    // 2026-12-21: the rate over ARRIVAL times read bunched ticks as 2x — a film coasted ahead, then stepped back through
+    // a decoder seek (a 100 ms freeze switching on the Rendered look). It is measured over the app's frame clock, fm.
+    if (!/let dt = match \(pv\.and_then\(\|p\| p\["fm"\]\.as_f64\(\)\), lv\["fm"\]\.as_f64\(\)\)/.test(co)) problems.push('coast.rs measures a time\'s rate over the ticks\' arrival again, not the app\'s frame clock (fm) — bunched ticks coast at 2x');
+    const so = read('src/renderer/components/Simulator3D/SplatObject.tsx');
+    if (/makeSplatDraw\(mods, g\)/.test(so) || !/runSplat\(\{ kind: 'cut', plan:/.test(so)) problems.push('SplatObject prepares the scan on the page again (it must be splatWorker.ts\'s)');
+    if (/function previewMesh\(/.test(so)) problems.push('the picking preview is built on the page again');
+    if (!/const r = await fetch\(plan\.url, \{ headers: \{ Range:/.test(read('src/renderer/components/Simulator3D/splatWorker.ts'))) problems.push('the splat worker no longer reads the cut itself');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
+  'a GPU fault names itself in the machine log (DRED on before the engine\'s device exists, a lost device reported at once)',
+  '2026-12-21, rc.5: 3D -> VP with Rendered on froze the owner\'s screen ~10 s — nvlddmkm "MMU Fault" then a TDR. ' +
+  '~480 context switches and ~2,000 preview-ring cycles did not reproduce it, and the engine had NO device-lost handling: ' +
+  'nothing said what faulted. dred.rs turns on D3D12 DRED (breadcrumbs + page-fault allocations, no measurable cost: ' +
+  '4K splat bench 12.9 ms either way) BEFORE wgpu-hal makes the device (it does so while enumerating adapters), and writes ' +
+  'one "GPU LOST:" report — from a watcher AND synchronously from wgpu\'s device-lost callback (a lost device took the ' +
+  'engine down within the second, before the watcher looked: measured with ARTLUX_ENGINE_DRED_TEST).',
+  () => {
+    const problems = [];
+    const lib = read('engine/artlux-engine/src/lib.rs'), d = read('engine/artlux-engine/src/dred.rs');
+    const en = lib.indexOf('crate::dred::enable()'), inst = lib.indexOf('let instance = new_instance_with(backends, display);');
+    if (en < 0 || inst < 0 || en > inst) problems.push('DRED is no longer enabled before the instance enumerates adapters (wgpu-hal makes the D3D12 device there)');
+    if (!/crate::dred::watch\(h\.raw_device\(\)\.clone\(\)\)/.test(lib)) problems.push('the engine\'s device is no longer watched for removal');
+    if (!/set_device_lost_callback\(move \|reason, msg\|[\s\S]{0,200}l\.now\(\)/.test(lib)) problems.push('wgpu\'s device-lost callback no longer writes the fault report at once');
+    if (!/SetPageFaultEnablement\(D3D12_DRED_ENABLEMENT_FORCED_ON\)/.test(d) || !/SetAutoBreadcrumbsEnablement\(D3D12_DRED_ENABLEMENT_FORCED_ON\)/.test(d)) problems.push('DRED no longer records breadcrumbs and page faults');
+    if (!/pHeadRecentFreedAllocationNode/.test(d)) problems.push('the report no longer names recently FREED allocations at the fault (a use-after-free)');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
+  'the render thread never opens a film or builds a Virtual camera\'s renderer',
+  'Measured 2026-12-21 (ARTLUX_ENGINE_STATS "long tick" lines, the vp-truck replay): adding a Virtual cam built its ' +
+  'Simple-look renderer on the render thread (vpworld.new 79-83 ms) and a film\'s first use opened Media Foundation ' +
+  'there (open.mp4 58-63 ms) — every LED and projector missed ~5 frames — and adopting a pre-roll that had not settled ' +
+  'could hold every output up to 2 s. draw_sources asks film_ready (a pre-roll once settled, else a thread of its own) ' +
+  'and builds VpWorld on a thread; the surface keeps its picture until they answer.',
+  () => {
+    const problems = [];
+    const r = read('engine/artlux-engine/src/runtime.rs');
+    const ds = /fn draw_sources\([\s\S]*?\n    fn /.exec(r)?.[0] ?? '';
+    if (!ds) return 'draw_sources not found';
+    if (/Mp4In::open_with/.test(ds)) problems.push('draw_sources opens an MP4 on the render thread again');
+    if (/adopt_preroll\(/.test(ds)) problems.push('draw_sources waits for a pre-roll on the render thread again (adopt_preroll)');
+    if (!/let Some\(\(opened, adopted\)\) = self\.film_ready\(sid, _path, ahead\) else \{ continue \};/.test(ds)) problems.push('draw_sources no longer asks film_ready for a decoder');
+    const vpNew = ds.match(/VpWorld::new\(/g) || [];
+    if (vpNew.length !== 1 || !/\.spawn\(move \|\| \{\n\s*let _ = tx\.send\(crate::vpworld::VpWorld::new\(/.test(ds)) problems.push('VpWorld::new is called on the render thread (it must be built on a thread of its own)');
+    const fr = /fn film_ready\([\s\S]*?\n    }\n/.exec(r)?.[0] ?? '';
+    if (!/pr\.take\(std::time::Duration::ZERO\)/.test(fr) || !/rx\.try_recv\(\)/.test(fr)) problems.push('film_ready blocks (it must take a settled pre-roll at once and poll its opener)');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
+  'a Virtual camera\'s picture has its RECORDING format\'s aspect, decided in one place',
+  'Decided 2026-12-20 (the owner: "crop to 16:9"). The picture was the sensor millimetres\' shape — 4:3 for the default ' +
+  'Super 35 sensor recording 1920x1080 — so its 1920x1080 NDI was stretched. shared/protocol vpPictureAspect is the one ' +
+  'rule; the engine\'s lens, the editor\'s projection and the 3D frustum must all read it, or they disagree about the shot.',
+  () => {
+    const problems = [];
+    if (!/export function vpPictureAspect\(c: Pick<TrackedCamera, 'sensor'>\): number \{\n  const \[rw, rh\] = c\.sensor\?\.resolution \?\? \[0, 0\];\n  if \(rw > 0 && rh > 0\) return rw \/ rh;/.test(read('shared/protocol.ts'))) problems.push('vpPictureAspect no longer takes the recording resolution first');
+    const vm = read('plugins/virtual-production/src/vpModel.ts'), vp = read('src/renderer/services/vpProjection.ts');
+    if (!/aspect: vpPictureAspect\(c\),/.test(vm)) problems.push('the engine\'s lens (vpModel.engineMessage) does not use vpPictureAspect');
+    if (!/const aspect = vpPictureAspect\(c\);/.test(vm)) problems.push('verticalFovDeg does not use vpPictureAspect');
+    if (!/export const vpAspect = \(c: TrackedCamera\): number => vpPictureAspect\(c\);/.test(vp)) problems.push('vpProjection.vpAspect does not use vpPictureAspect');
+    for (const [f, t] of [['vpModel.ts', vm], ['vpProjection.ts', vp]]) if (/widthMm \/ c\.sensor\.heightMm/.test(t)) problems.push(f + ' computes an aspect from the sensor millimetres again');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
+  'a host preview of an engine-drawn surface shows the engine\'s picture',
+  'Found 2026-12-20 (vp-truck): the Output Preview card of a Virtual camera output drew getDrawable — for a type only the ' +
+  'native engine draws, an info card — so the card looked black while NDI carried the truck. The SDK\'s previewDrawable ' +
+  'is the engine\'s picture; the VP types answer it from the Camera View\'s receiver, leased by being asked.',
+  () => {
+    const problems = [];
+    if (!/previewDrawable\?\(key: string, content: C\): CanvasImageSource \| null;/.test(read('packages/sdk/src/renderer.ts'))) problems.push('the SDK has no previewDrawable');
+    if (!/\?\.previewDrawable\?\.\(s\.id, s\.content\) \?\? getDrawable\(s\)/.test(read('src/renderer/contexts/panels/preview.tsx'))) problems.push('the Output Preview card no longer asks previewDrawable first');
+    const pr = read('plugins/virtual-production/src/plugin.renderer.ts');
+    if ((pr.match(/previewDrawable: \(key\) => previewPicture\(key\),/g) || []).length !== 3) problems.push('a VP content type (camera, feed, key) does not answer previewDrawable');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
+  'the engine\'s MP4 decoder times its frames by what it fed, and runs on the file\'s stored times',
+  'Found 2026-12-20 (test:video-states, a 5360x1080 H.264 pre-rolled to 20.04 s — exactly a key frame): Media ' +
+  'Foundation\'s H.264 decoder stamped the first frame after a flush 0 (or 6.6 ms off), no frame matched the time asked ' +
+  'and the film froze for a whole scene — in the engine before too, exposed when the edit list moved the pre-roll onto ' +
+  'a key frame. Frames come out in presentation order, so an unknown stamp is the earliest fed time not given back. ' +
+  'And the decoder, its worker and the pre-roll stay on STORED times: the edit list\'s shift is added only where an app ' +
+  'time asks (fed shifted, negative times, the decoder misbehaved the same way).',
+  () => {
+    const mf = read('engine/artlux-engine/src/mf.rs');
+    const md = read('engine/artlux-engine/src/mp4demux.rs');
+    const rt = read('engine/artlux-engine/src/runtime.rs');
+    const pr = read('engine/artlux-engine/src/preroll.rs');
+    const problems = [];
+    if (!/Ok\(\(\)\) => \{ self\.next \+= 1; self\.fed\.insert\(ts\); Ok\(true\) \}/.test(mf) || !/or_else\(\|\| self\.fed\.first\(\)\.copied\(\)\)/.test(mf)) problems.push('mf.rs no longer times a frame by the samples it fed');
+    if (!/self\.fed\.clear\(\);/.test(mf)) problems.push('mf.rs no longer forgets the fed times at a seek');
+    if (/cts: dts\[k\]\.0 \+ ctts\[k\] - shift/.test(md)) problems.push('mp4demux.rs shifts the STORED sample times again (the decoder must run on them)');
+    if (!/tr\.app_ts_us\(s\)/.test(rt)) problems.push('runtime.rs frame table no longer uses the app\'s (shifted) times');
+    if (!/rx\.picture\(local \+ rx\.shift_us\(\)\)/.test(rt)) problems.push('runtime.rs asks the worker with an app time without the shift');
+    if (!/local_of\(at, dur, first\) \+ sh/.test(pr)) problems.push('preroll.rs positions with an app time without the shift');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
+  'the docking-off shell gives a 3D context the whole width when split view is off',
+  'Found testing v0.39.0-rc.4 (2026-12-19; rc.2 the same): the fallback shell set leftViewport to the context\'s own ' +
+  'viewport even when that viewport is the 3D scene, which the shell pins to the RIGHT pane. The id is truthy, so ' +
+  'leftFrac kept splitRatio of the width for the left pane and the 3D view sat in the right half beside an empty one. ' +
+  'A 3D context with split view off has nothing on the left.',
+  () => {
+    const src = read('src/renderer/components/shell/WorkspaceShell.tsx');
+    const m = /const leftViewport = ([^;]+);/.exec(src);
+    if (!m) return 'WorkspaceShell no longer declares leftViewport';
+    const expr = m[1].replace(/\s+/g, ' ');
+    return /activeIsScene3d \? \(layout\.splitView \? context\.companion : undefined\) : activeViewport/.test(expr)
+      ? null : `leftViewport can be the 3D scene itself again: ${expr}`;
+  },
+);
+
+check(
+  'an address typed by hand is LOCKED, so auto-patch on the next add / delete cannot move it',
+  'Found testing v0.39.0-rc.2 (2026-12-17; v0.38.0 the same): auto-patch re-packs every UNLOCKED fixture on each ' +
+  'add and delete, and the inspector\'s Patch panel set universe / startAddress without locking — so a strip patched ' +
+  'there moved on the next delete and went dark on the rig. Owner\'s decision: hand patches lock. The funnel ' +
+  '(App handleUpdateFixture) adds patchLocked when an edit sets universe or startAddress, and the Patch panel shows ' +
+  'the lock so it can be handed back.',
+  () => {
+    const problems = [];
+    const app = read('src/renderer/App.tsx');
+    if (!/const addressTyped = \('universe' in updates \|\| 'startAddress' in updates\) && !\('patchLocked' in updates\);/.test(app)
+      || !/\.\.\.\(addressTyped \? \{ patchLocked: true \} : \{\}\)/.test(app)) problems.push('handleUpdateFixture no longer locks a hand-typed address');
+    const insp = read('src/renderer/contexts/panels/inspector.tsx');
+    if (!/checked=\{!!f\.patchLocked\}/.test(insp)) problems.push('the Patch panel no longer shows the lock');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
+  'an unknown colour order packs as RGB, as the engine does — never an exception on every frame',
+  'Found testing v0.39.0-rc.2 (2026-12-17): COLOR_ORDER[f.colorOrder] missed on a value outside the enum ' +
+  '("rgb", "RGBW", a typo in a hand-edited or generated project), `order[0]` threw each frame and the whole ' +
+  'output stopped on one fixture\'s spelling — while the native engine (pack.rs color_order) read the same ' +
+  'file as RGB. The lookup must fall back to COLOR_ORDER RGB, and pack.rs must keep its catch-all arm.',
+  () => {
+    const problems = [];
+    const pu = read('src/renderer/engine/packUniverses.ts');
+    if (!/const order = COLOR_ORDER\[[^\]]+\] \?\? COLOR_ORDER\[ColorOrder\.RGB\];/.test(pu)) problems.push('packUniverses.ts looks the colour order up with no RGB fallback');
+    const rs = read('engine/artlux-engine/src/pack.rs');
+    if (!/fn color_order\([\s\S]{0,400}?_ => \[0, 1, 2\],/.test(rs)) problems.push('pack.rs color_order lost its RGB catch-all');
+    return problems.length ? problems.join('; ') : null;
+  },
+);
+
+check(
   'the LED layout has ONE TypeScript implementation (gpu/ledLayout.ts), the one the native engine is held to',
   'plans/native-engine.md E1b-2: the engine\'s layout (engine/artlux-engine/src/layout.rs) is proven BIT FOR ' +
   'BIT against ledLayout.ts, and its sampling shader byte for byte against WebGPUMapper on the same atlas, by ' +
@@ -9104,7 +9563,7 @@ check(
     const problems = [];
     const o = raw('engine/artlux-engine/src/outputs.rs');
     if (/\.with_window_level\(WindowLevel::AlwaysOnTop\)/.test(o)) problems.push('outputs.rs creates the window always-on-top again (its surface then cannot be configured)');
-    if (!/configured = Some\(size\);[\s\S]{0,800}window\.set_window_level\(WindowLevel::AlwaysOnTop\)/.test(o)) problems.push('outputs.rs no longer raises the window to topmost after configuring it');
+    if (!/configured = Some\(\(wsize, size\)\);[\s\S]{0,800}window\.set_window_level\(WindowLevel::AlwaysOnTop\)/.test(o)) problems.push('outputs.rs no longer raises the window to topmost after configuring it');
     const pa = read('src/renderer/projector/ProjectorApp.tsx');
     if (!/raf = requestAnimationFrame\(frame\);\s*\n\s*if \(coveredRef\.current\) return;/.test(pa)) problems.push('a covered projector window draws again (twice the GPU work for a hidden picture)');
     const eh = read('src/main/engineHost.ts');
@@ -9770,7 +10229,7 @@ check(
 
 check(
   'P5: the HDRI’s bright part is lit as lights with traced shadows — lifted out of the light’s atlas, never lit twice',
-  'Owner 2026-12-01: "an HDRI’s sun casts traced shadows" (plans/engine-p-pbr-hdri.md). envAtlas.ts liftSuns finds the ' +
+  'Owner 2026-12-01: "an HDRI’s sun casts traced shadows" (plans/engine-p-pbr-hdri.md). panoramaLift.ts liftSunsPixels finds the ' +
   'panorama’s bright patches (the sun, softboxes: over SUN_RATIO × its average), dims them to that threshold in a SECOND ' +
   'atlas and hands what it took to the engine as lights (direction, cone, Σ (L − T) dω): the image and the lights add up ' +
   'to the panorama. The engine lights with that rest atlas (env_map) only where it casts the lights with rays — the ' +
@@ -9781,7 +10240,7 @@ check(
   () => {
     const problems = [];
     const V = read('engine/artlux-engine/src/view3d.rs');
-    const E = read('src/renderer/services/envAtlas.ts');
+    const E = read('src/renderer/services/panoramaLift.ts');   // liftSuns' body (pure; the panorama worker runs it)
     const fnb = (name) => new RegExp(`fn ${name}\\([\\s\\S]*?\\n}\\n`).exec(V)?.[0] ?? '';
     if (!/const keep = T \/ lum\[i\];/.test(E) || !/e\[ch\] \+= v \* \(1 - keep\) \* dw\[r\]; set\(k \+ ch, v \* keep\);/.test(E))
       problems.push('liftSuns no longer takes from the image exactly what it gives the lights');
@@ -9873,7 +10332,7 @@ check(
     if (!/if \(tc != 0u\) \{ tint = tint \* unpack4x8unorm\(tc\)\.rgb; \}\s*else if \(rt_alpha_ok/.test(sr)) problems.push('a glass crossing no longer tints the light (or stops it as a caster)');
     if (!/return select\(tint, vec3<f32>\(0\.0\), h\.kind != RAY_QUERY_INTERSECTION_NONE\);/.test(sr)) problems.push('a caster no longer stops the light whatever glass it crossed');
     if (!/fn spot_ray\(o: vec3<f32>, l: vec3<f32>, keep: f32\) -> vec3<f32>/.test(V) || !/fn sun_vis\(p: vec3<f32>, n: vec3<f32>, l: vec3<f32>\) -> vec3<f32>/.test(V) || !/fn spot_shadow\(k: u32, w: vec3<f32>, n: vec3<f32>\) -> vec3<f32>/.test(V)) problems.push('a shadow is a scalar again (the tint is lost)');
-    if (!/pub const TINTS: u8 = 4;/.test(R) || !/NO_DUPLICATE_ANY_HIT_INVOCATION/.test(R) || !/for v in \[\*mat, \*tint, 0, 0\]/.test(R)) problems.push('rt.rs lost TINTS, the once-only crossing, or the record’s tint');
+    if (!/pub const TINTS: u8 = 4;/.test(R) || !/NO_DUPLICATE_ANY_HIT_INVOCATION/.test(R) || !/for v in \[\*mat, \*tint, (0, 0|ext\[0\], ext\[1\])\]/.test(R)) problems.push('rt.rs lost TINTS, the once-only crossing, or the record’s tint');
     if (!/crate::rt::SEEN \| crate::rt::TINTS/.test(V) || !/r\.tint\(glass_tint\(p, &world\)\);/.test(V) || !/let masked = src\.is_none\(\) && \(p\.mask\.is_some\(\) \|\| trans\);/.test(V)) problems.push('real glass no longer enters the ray scene as tinting, non-opaque geometry');
     return problems.length ? problems.join('; ') : null;
   },
@@ -10576,7 +11035,7 @@ check(
     if (!/let leaves: Vec<u32> = \(0\.\.nodes\.len\(\) as u32\)\.filter\(\|&i\| nodes\[i as usize\]\.children\.is_empty\(\)\)\.collect\(\);/.test(S) || !/\.filter\(\|\(_, c\)\| fl\(c, 3\) >= 0\.5\)/.test(S)) problems.push('the stand-in is no longer the capture’s own solid splats');
     if (!/let h = if k == 0 \{ 1\.0 \} else \{ std::f32::consts::SQRT_2 \} \* r \* var\[k\]\.max\(0\.0\)\.sqrt\(\);/.test(S)) problems.push('the octahedra no longer enclose their ellipse (shadows leak) or now thicken the thin axis (self-shadowing)');
     // (G6: rays see it too — with its surface in the pools; the CASTS-only record remains for one past the pools.)
-    if (!/self\.list\.push\(\(blas, \*world, CASTS, \[NO_POOL, NO_POOL, DARK, 0\], \[0\.0; 4\], 0, 0\)\);/.test(R)) problems.push('a stand-in with no surface in the pools is no longer a caster only (rays would hit an untextured proxy)');
+    if (!/self\.list\.push\(\(blas, \*world, CASTS, \[NO_POOL, NO_POOL, DARK, 0\], \[0\.0; 4\], 0, 0(, \[0, 0\])?\)\);/.test(R)) problems.push('a stand-in with no surface in the pools is no longer a caster only (rays would hit an untextured proxy)');
     if (!/r\.proxy\(d, &format!\("@scan:\{\}", m\.path\), vb, ib, \*n, &mm, lk\);/.test(V)) problems.push('the stand-ins are no longer placed by their scan’s matrix each frame');
     if (!/let w = select\(h\.xyz \/ h\.w, h\.xyz \/ h\.w \+ nrm \* SCAN_LIFT, scan\);/.test(V) || !/g_scan_push = select\(0\.0, SCAN_PUSH, scan\);/.test(V) || !/normalize\(sp\.pos\.xyz - w\) \* g_scan_push/.test(V)) problems.push('a scan pixel is no longer lit clear of its own stand-ins (it would shadow itself)');
     if (!/if \(lights\.q\.w > 0\.5 && !scan\) \{ ao = rt_ao\(/.test(V)) problems.push('traced AO darkens a scan again (its own stand-ins; the capture holds its occlusion)');
@@ -10722,7 +11181,8 @@ check(
     // G7-2: the view-dependent colour — the SH toward the eye in the scan's OWN coordinates, updated every frame (not only
     // when a sort is asked: the worker is busy most frames of an orbit), added in DISPLAY space before the linear step.
     if (!/const dd = normalize\(centre\.sub\(uEye\)\)/.test(D) || !/uEye\.value\.setFromMatrixPosition\(camera\.matrixWorld\)\.applyMatrix4\(inv\.copy\(mesh\.matrixWorld\)\.invert\(\)\);\s*if \(busy \|\| n < 2\) return;/.test(D)) problems.push('the editor’s SH is not evaluated toward the eye in the scan’s own coordinates every frame');
-    if (!/data\[d \+ 12\] = gpu\[o \+ 40\] \/ 255;/.test(D) || !/const cd = clamp\(col, vec3\(0\), vec3\(1\)\);/.test(D)) problems.push('the SH is no longer added to the DISPLAY colour, clamped, before the linear step (the engine’s order)');
+    if (!/data\[d \+ 12\] = gpu\[o \+ 40\] \/ 255;/.test(read('src/renderer/components/Simulator3D/splatPrep.ts')) ||   // the arrays are splatWorker's (2026-12-21)
+        !/const cd = clamp\(col, vec3\(0\), vec3\(1\)\);/.test(D)) problems.push('the SH is no longer added to the DISPLAY colour, clamped, before the linear step (the engine’s order)');
     // G7-2b: Relit in the editor's Rendered look — the corners back in the scan's own coordinates (positionNode) so three's
     // lit material lights each pixel where it lies; the engine's terms: albedo = lin(base) × exposure ÷ albedo_k (≤ 1), the
     // capture × house as emission, the fill through AO at (1 − house) × the project's Room fill.
@@ -10753,7 +11213,7 @@ check(
     const R = read('engine/artlux-engine/src/rt.rs');
     const V = read('engine/artlux-engine/src/view3d.rs');
     if (!/nm\[0\], nm\[1\], nm\[2\], rgb, 0\.0\]/.test(S) || !/f32::from_bits\(0x3F00_0000 \| c\[0\] as u32/.test(S)) problems.push('a stand-in vertex no longer carries its splat’s normal and packed colour (rays would see a grey, faceted scan)');
-    if (!/self\.list\.push\(\(blas, \*world, CASTS \| SEEN, \[vo, io, LIT, 0\], \[look\[0\], look\[1\], look\[2\], pack_rm\(look\[3\], 0\.0\)\], SCAN_REC, 0\)\);/.test(R)) problems.push('a scan’s stand-in is no longer seen by rays as a SCAN_REC record with its look');
+    if (!/self\.list\.push\(\(blas, \*world, CASTS \| SEEN, \[vo, io, LIT, 0\], \[look\[0\], look\[1\], look\[2\], pack_rm\(look\[3\], 0\.0\)\], SCAN_REC, 0(, \[0, 0\])?\)\);/.test(R)) problems.push('a scan’s stand-in is no longer seen by rays as a SCAN_REC record with its look');
     if (!/pub const SCAN_REC: u32 = u32::MAX - 1;/.test(R) || !/const SCAN_REC: u32 = 0xfffffffeu;/.test(V)) problems.push('SCAN_REC differs between rt.rs and the shader');
     if (!/if \(rec\.ext\.x == SCAN_REC\) \{\s*let c = scan_col\(rt_vtx\[i0 \* 8u \+ 6u\]\);/.test(V)) problems.push('hit_mat no longer shades a scan hit from its vertex’s colour');
     if (!/fn mat_row\(rec: RtInst\) -> bool \{ return rec\.ext\.x != 0u && rec\.ext\.x < SCAN_REC; \}/.test(V) || /rec\.ext\.x != 0u && rec\.ext\.x != GROUND_REC/.test(V)) problems.push('a sentinel record (the floor, a scan) can be read as a material row again (rt_mat out of bounds)');
@@ -10827,7 +11287,7 @@ check(
     // Every solid mesh casts — a screen and projected content too (the owner: "the beams go through the screens"); glass alone not.
     if (!/let casts = p\.alpha\.0 != 2 && !trans;/.test(V)) problems.push('a screen or projected content no longer stops the light (rays)');
     if (!/r\.geom\(d, "@quad", 0, &quad\.0, &quad\.1, 6, &sm, crate::rt::CASTS \| crate::rt::SEEN, if nee \{ crate::rt::SCREEN \} else \{ crate::rt::PICTURE \}, tint, layer(, 0\.0)?(, false)?(, 0)?\);/.test(V)) problems.push('a flat screen no longer stops the light (rays)');
-    if (/if p\.unlit \|\| inst\.key\.0 >= 0 \|\| inst\.blend \{ continue; \}/.test(V) || !/if inst\.blend \|\| inst\.trans \{ continue; \}/.test(V) || !/if let \(ModelKind::Plane \{ \.\. \}, Some\(pg\)\) = \(&m\.kind, planes\.get\(&m\.id\)\)/.test(V)) problems.push('the atlas no longer draws screens and projected content as casters');
+    if (/if p\.unlit \|\| inst\.key\.0 >= 0 \|\| inst\.blend \{ continue; \}/.test(V) || !/if inst\.blend \|\| inst\.trans \{ continue; \}/.test(V) || !/if let \(ModelKind::Plane \{ (cutout, )?\.\. \}, Some\(pg\)\) = \(&m\.kind, planes\.get\(&m\.id\)\)/.test(V)) problems.push('the atlas no longer draws screens and projected content as casters');
     if (!/\(look\.rendered, shadows_on, n > 0, rays_shadow, scene\.as_ref\(\)\)/.test(V)) problems.push('the atlas is drawn while rays shadow');
     // An alpha-MASKED caster keeps the atlas (a shadow ray has no any-hit alpha test yet — test:engine-faces).
     // R1-3b: an alpha-masked caster no longer sends the scene back to the atlas — the rays cut its holes (rt_alpha_ok).
@@ -11349,7 +11809,8 @@ check(
       if (!/surfaceClockUs: \(path\) => \(surfaces\.has\(path\) \? Math\.round\(clock \* 1e6\) : undefined\)/.test(mc) || !/const v = verdicts\.get\(path\);\s*if \(v\) return v;/.test(mc)) problems.push('the MP4 codec no longer hands the engine its surface clock, or judges the colour space by decoding a frame every tick (the app decodes the film again for the engine)');
       if (!/return contentSource\.getSurfaceClockUs\(s\.id, s\.content\) \?\? contentSource\.getDrawableGeneration\(s\.id, s\.content\);/.test(read('src/renderer/services/surfaceMedia.ts'))) problems.push('nativeLink sends the engine the frame the app decoded instead of the surface clock');
       if (!/let key = \(\(\(abs - local \+ shown\.unwrap_or\(local\)\)\.max\(0\) as u64\) << 2\) \| 1;/.test(rt)) problems.push('the engine re-makes an MP4 picture whenever the clock moves, not when its frame changes');
-      if (!/if \*dur_us > 0 && abs >= \*dur_us && local < rx\.first_ts\(\) \{ local \+= \*dur_us; \}/.test(rt)) problems.push('the engine holds the first frame where the app shows the previous loop\'s tail (a file whose first frame is shown late — tos_night: 2 of 127 frames lost a loop)');
+      // 2026-12-20: `local` is the app's time, first_ts the file's stored one — the edit list's shift between them.
+      if (!/if \*dur_us > 0 && abs >= \*dur_us && local < rx\.first_ts\(\) - rx\.shift_us\(\) \{ local \+= \*dur_us; \}/.test(rt)) problems.push('the engine holds the first frame where the app shows the previous loop\'s tail (a file whose first frame is shown late — tos_night: 2 of 127 frames lost a loop)');
     }
     if (!/enginePlace\.set\(surfaceId, physical\)/.test(pj) || !/const placed = enginePlace\.get\(surfaceId\)/.test(pj)) problems.push('the document is rebuilt from the hidden window\'s bounds instead of the engine\'s reported place');
     const eh = read('src/main/engineHost.ts');
@@ -11369,8 +11830,8 @@ check(
   'crate with the same sender options and frame format, under the SAME name; and the app\'s sender of that name stands ' +
   'down while it does (plugins/ndi via the SDK\'s nativeEngine.onProjectorsOwned) and comes back when it stops. NDI ' +
   'refuses a second sender of a name, and the engine\'s starts BEFORE main hears it owns the outputs — so it retries ' +
-  '(the first start was refused every time). test:native-projectors --ndi (also --editor: the 720p downscale, and ' +
-  '--windowed): the received frames identical, one source.',
+  '(the first start was refused every time). test:native-projectors --ndi (also --editor and ' +
+  '--windowed; the cap is 1080p in both modes since 2026-12-20): the received frames identical, one source.',
   () => {
     const problems = [];
     const nl = read('src/renderer/engine/nativeLink.ts');
@@ -11721,8 +12182,9 @@ check(
     if (!/if \(mode\.y == 1u\) \{[\s\S]{0,400}let p = q\.rgb \* q\.a \+ vec3<u32>\(128u\);\s*let m = \(p \+ \(p >> vec3<u32>\(8u\)\)\) >> vec3<u32>\(8u\);/.test(co)) problems.push('the HAP pass no longer premultiplies with SkMulDiv255Round on the 8-bit texel (the picture would differ from Picture::canvas)');
     if (!/static PIPE: std::sync::Mutex<Vec<\(wgpu::Device, wgpu::RenderPipeline\)>>/.test(co) || (co.match(/create_render_pipeline\(&wgpu::RenderPipelineDescriptor \{\s*label: Some\("hap"\)/g) || []).length !== 1) problems.push('the HAP pipeline is no longer built once per device');
     const hi = raw('engine/artlux-engine/src/hapimport.rs');
-    if (!/pub struct HapIn \{/.test(hi) || !/if self\.tx\.send\(next\)\.is_ok\(\) \{ self\.asked\.push\(next\); \}/.test(hi)) problems.push('HapIn no longer reads the next frame ahead');
-    if (!/\(\(\(\(clock_s \* self\.fps\)\.round\(\) as i64\) % n \+ n\) % n\) as usize/.test(hi)) problems.push('HapIn::index_at is no longer the app rule round(clock × fps) looped (hapPlayer.tick)');
+    // 2026-12-20: the read-ahead keeps DEPTH frames (`want`, from `next` at the clock's step), not only `next`.
+    if (!/pub struct HapIn \{/.test(hi) || !/if self\.tx\.send\(w\)\.is_ok\(\) \{ self\.asked\.push\(w\); \}/.test(hi) || !/let mut w = next;/.test(hi)) problems.push('HapIn no longer reads the next frames ahead');
+    if (!/\(\(\(\(clock_s \* self\.fps \+ 1e-6\)\.floor\(\) as i64\) % n \+ n\) % n\) as usize/.test(hi)) problems.push('HapIn::index_at is no longer the app rule floor(clock × fps) looped (hapPlayer.tick, hapFrame.ts)');
     if (!/fn hap_picture_on_the_gpu_is_the_old_picture\(\)/.test(hi)) problems.push('the GPU-picture parity test is gone');
     const rt = raw('engine/artlux-engine/src/runtime.rs');
     const hb = rt.slice(rt.indexOf('                Source::Hap(p) => {'), rt.indexOf('                Source::Spout(name) => {'));
@@ -11853,7 +12315,7 @@ check(
     if (/crate::crop::Cropper::read\(/.test(out) || !/ndi_pending = Some\(crate::crop::Cropper::start_read\(/.test(out) || !/hold_pending = Some\(crate::crop::Cropper::start_read\(/.test(out)) problems.push('outputs.rs: the NDI capture or the hold reads back synchronously again (O3-3)');
     const hi = src('hapimport.rs');
     if (!/const READERS: usize = 2;/.test(hi) || !/if k == i \{ break r; \}/.test(hi) || !/fn frame_ahead_is_the_direct_read_in_any_order/.test(hi)) problems.push('hapimport.rs: the reader no longer has two workers matched by index, or its order test is gone (O3-5)');
-    if (!/h\.frame_ahead\(idx, next\)/.test(rt)) problems.push('runtime.rs: the HAP read-ahead no longer follows the clock (O3-5)');
+    if (!/h\.frame_ahead(_in)?\(idx, next(, hapwrap)?\)/.test(rt)) problems.push('runtime.rs: the HAP read-ahead no longer follows the clock (O3-5)');
     return problems.length ? problems.join('; ') : null;
   },
 );
@@ -11898,7 +12360,10 @@ check(
     const src = (f) => read('engine/artlux-engine/src/' + f);
     const rt = src('runtime.rs'), pr = src('preroll.rs'), dm = src('mp4demux.rs');
     if (!/let verdict = self\.verdict\(d, &mut doc\);\s*#\[cfg\(windows\)\]\s*self\.prerolls_for\(&d\["preroll"\]\);/.test(rt)) problems.push('runtime.rs no longer prunes the pre-rolls AFTER the verdict — the film being adopted at the cut would be dropped first');
-    if ((rt.match(/self\.adopt_preroll\(/g) || []).length < 2) problems.push('runtime.rs no longer adopts a pre-rolled decoder at both places a surface\'s MP4 decoder is opened');
+    // The document path adopts (adopt_preroll); the tick path through film_ready — at once when settled, never waited for
+    // on the render thread (2026-12-21).
+    const frb = /fn film_ready\([\s\S]*?\n    }\n/.exec(rt)?.[0] ?? '';
+    if ((rt.match(/self\.adopt_preroll\(/g) || []).length < 1 || !/self\.prerolls\.remove\(&k\)/.test(frb) || !/return Some\(\(Ok\(rx\), true\)\);/.test(frb)) problems.push('runtime.rs no longer adopts a pre-rolled decoder at both places a surface\'s MP4 decoder is opened');
     if (!/crate::preroll::CLOCK\.store\(c, /.test(rt) || !/v\["clk"\]\["mp4"\]/.test(rt)) problems.push('runtime.rs no longer takes the MP4 surface clock from the tick — a pre-roll cannot follow it');
     if (!/pub fn movie_duration_us\(/.test(dm) || !/crate::mp4demux::movie_duration_us\(&p\)/.test(pr)) problems.push('preroll.rs no longer folds the clock with the MOVIE duration (mvhd, the app\'s number)');
     if (!/Mp4In::open_with\(&p, Some\(&gpu\)\)/.test(pr) || !/unsafe impl Send for Moved \{\}/.test(pr)) problems.push('preroll.rs no longer opens the decoder on its worker');
@@ -11982,7 +12447,7 @@ check(
     if (!/mp4s: HashMap<String, \(String, crate::mp4worker::Mp4Worker\)>/.test(rt)) problems.push('runtime.rs no longer keeps its films as decoder threads (mp4worker::Mp4Worker)');
     if ((rt.match(/crate::mp4worker::Mp4Worker::start\(self\.gpu\.clone\(\), rx,/g) || []).length < 3) problems.push('a place the runtime opens an MP4 no longer hands the decoder to its thread');
     if (/rx\.frame_at\(local\)/.test(rt) || /rx\.picture\(&self\.gpu, conv, local\)/.test(rt)) problems.push('runtime.rs decodes an MP4 on the render thread again');
-    if (!/rx\.shown\(local\)/.test(rt) || !/rx\.picture\(local\)/.test(rt)) problems.push('runtime.rs no longer takes the frame on screen from the worker');
+    if (!/rx\.shown\(local \+ rx\.shift_us\(\)\)/.test(rt) || !/rx\.picture\(local \+ rx\.shift_us\(\)\)/.test(rt)) problems.push('runtime.rs no longer takes the frame on screen from the worker');
     if (!/let n = pts\.partition_point\(\|&t\| t <= local \+ EPS_US\);/.test(w) || !/fn index_at_is_frame_ats_rule\(/.test(w)) problems.push('mp4worker.rs index_at is no longer frame_at\'s rule (the frame at t within 2 µs, else the last before), or lost its test');
     if (!/let Some\(now\) = now else \{/.test(w)) problems.push('the worker reads ahead before the render thread first asks — a pre-rolled decoder would be sent back to frame 0');
     if (!/static P: crate::PerDevice<Space, wgpu::ComputePipeline>/.test(yuv)) problems.push('yuv.rs compiles the NV12 conversion per converter again (a stall at every cut)');
@@ -12026,7 +12491,11 @@ check(
     if (!/fn launching\(&self\) -> bool \{ self\.launch_at\.is_none_or\(\|t\| t\.elapsed\(\) < LAUNCH\) \}/.test(rt)) problems.push('runtime.rs no longer bounds the launch window by LAUNCH');
     if (!/const LAUNCH: std::time::Duration = std::time::Duration::from_secs\([1-9]\);/.test(rt)) problems.push('LAUNCH is not a few seconds');
     if (!/Some\(rx\) => \(rx, false\),/.test(rt)) problems.push('an adopted pre-roll (document path) is no longer waited on');
-    if (!/let patient = !ahead && adopted\.is_none\(\) && self\.launching\(\);/.test(rt)) problems.push('the tick path no longer excludes clips ahead and adopted pre-rolls from patience');
+    // 2026-12-21 (owner: "open films off the render thread"): a film opened ON DEMAND is patient at any time — its open no
+    // longer blocks, so waiting for its first frame would only hold every other output for a cut that is late anyway —
+    // and it says so in the log after launch (never silent). Pre-rolls and clips drawn ahead stay frame-exact.
+    if (!/let patient = !ahead && !adopted;/.test(rt)) problems.push('the tick path no longer excludes clips ahead and adopted pre-rolls from patience');
+    if (!/if patient && !self\.launching\(\) \{ eprintln!\("artlux-engine: mp4: '\{sid\}' \{_path\} opened on demand mid-show/.test(rt)) problems.push('a film opened on demand mid-show is patient SILENTLY (it must say so)');
     const starts = rt.match(/Mp4Worker::start\([^;]*\)/g) || [];
     if (starts.length !== 3 || starts.some((s) => /, true\)/.test(s))) problems.push(`expected 3 Mp4Worker::start sites, none hard-patient (found ${starts.length})`);
     if (!/Ok\(None\) => \{\}/.test(rt)) problems.push('the tick no longer leaves a patient film\'s surface empty');
@@ -12403,17 +12872,24 @@ check(
   'be distributed publicly until NVIDIA agrees — so the dev line has no feed, CI uploads and publishes ' +
   'nothing from it. Since 2026-12-04 (owner) the STABLE products carry NO DLSS at all: their config names no nvngx DLL, ' +
   'their engine is built without the dlss feature (CI and package-app), and package-app refuses a stable package that ' +
-  'has either — only a local ArtLux Dev adds the runtime (the dev check in CI leaves it out: ARTLUX_NO_DLSS).',
+  'has either — only a local ArtLux Dev adds the runtime. Since 2026-12-21 (owner) an RC build carries it too: ' +
+  'ARTLUX_RELEASE_DLSS, set by CI on a v*-rc.N tag (Windows), refused by package-app for any non-rc version; ' +
+  'NVIDIA\'s public DLSS SDK pinned by SHA-256 (fetch-dlss.cjs), its licence beside the DLLs, the splash + About ' +
+  'credit (shared/credits.ts LICENSE_DLSS) exactly when a package carries it. A FINAL release still has none.',
   () => {
     const { execFileSync } = require('node:child_process');
     const pkg = JSON.parse(raw('package.json')).build;
-    const env = { ...process.env }; delete env.ARTLUX_NO_DLSS;
+    const env = { ...process.env }; delete env.ARTLUX_NO_DLSS; delete env.ARTLUX_RELEASE_DLSS;
     const cfg = (...a) => JSON.parse(execFileSync(process.execPath, ['scripts/package-app.cjs', ...a, '--config-only', '--stdout'], { cwd: ROOT, encoding: 'utf8', env }));
     const bad = [];
     const show = cfg('show'), cal = cfg('calibrator'), dev = cfg('show', '--channel=dev');
     if (show.appId !== pkg.appId || show.productName !== pkg.productName || JSON.stringify(show.publish) !== JSON.stringify(pkg.publish))
       bad.push(`stable show identity changed (appId ${show.appId}, productName ${show.productName}, publish ${JSON.stringify(show.publish)})`);
     if (cal.appId !== 'com.urbandronedesign.artlux.calibrator' || cal.publish?.channel !== 'calibrator') bad.push('calibrator identity changed');
+    // The Calibrator carries no engine folder at all — package-app refuses one AFTER a full build, so catch it here,
+    // from the config: v0.39.0-rc.6's Calibrator was refused for ONNX Runtime + MODNet nobody had dropped.
+    { const eng = [...(cal.extraResources ?? []), ...(cal.win?.extraResources ?? []), ...(cal.mac?.extraResources ?? [])].filter((r) => typeof r === 'object' && String(r.to ?? '').startsWith('engine/'));
+      if (eng.length) bad.push(`the Calibrator config ships engine/ resources (${eng.map((r) => r.from).join(', ')}) — it carries no engine`); }
     for (const k of ['appId', 'productName', 'artifactName']) {
       if (dev[k] === show[k] || dev[k] === cal[k]) bad.push(`dev ${k} equals a stable product's (${dev[k]})`);
     }
@@ -12429,13 +12905,25 @@ check(
     if (!/- name: Upload artifacts\n\s+if: github\.ref != 'refs\/heads\/feat\/e0-engine' && !inputs\.rehearse_stable\n/.test(ci)) bad.push('build.yml: a dev-line run (and the stable rehearsal) must not upload its installers as artifacts');
     // The stable rehearsal (owner 2026-12-04): a manual run packages Show + Calibrator from the dev tree, never the dev app.
     if (!/- name: Package ArtLux Show\n\s+if: github\.ref != 'refs\/heads\/feat\/e0-engine' \|\| inputs\.rehearse_stable\n/.test(ci) || !/- name: Package ArtLux Dev \(build check\)\n\s+if: github\.ref == 'refs\/heads\/feat\/e0-engine' && !inputs\.rehearse_stable\n/.test(ci)) bad.push('build.yml: the stable rehearsal no longer packages the stable products (and only them)');
-    if (!/ARTLUX_NO_DLSS: \$\{\{ github\.ref == 'refs\/heads\/feat\/e0-engine' && !inputs\.rehearse_stable && '1' \|\| '' \}\}/.test(ci)) bad.push('build.yml: ARTLUX_NO_DLSS must be set for the dev line only');
+    // DLSS in CI (owner 2026-12-21): an rc tag's Windows Show only (ARTLUX_RELEASE_DLSS), plus the dev line's check.
+    if (!/ARTLUX_RELEASE_DLSS: \$\{\{ matrix\.os == 'windows-latest' && startsWith\(github\.ref, 'refs\/tags\/v'\) && contains\(github\.ref, '-rc\.'\) && '1' \|\| '' \}\}/.test(ci)) bad.push('build.yml: ARTLUX_RELEASE_DLSS must be set for a Windows rc tag only');
+    if (!/- name: Package ArtLux Calibrator\n[\s\S]*?ARTLUX_RELEASE_DLSS: ''/.test(ci)) bad.push('build.yml: the Calibrator must be packaged with ARTLUX_RELEASE_DLSS unset (it carries no engine)');
+    { const pa0 = raw('scripts/package-app.cjs'); if (!pa0.includes("const RELEASE_DLSS = process.env.ARTLUX_RELEASE_DLSS === '1';") || !pa0.includes("if (RELEASE_DLSS && (CHANNEL !== 'stable' || app !== 'show' || !/-rc\\.\\d+$/.test(VERSION)))")) bad.push('package-app no longer refuses DLSS for a final (non-rc) version or the Calibrator'); }
+    {
+      const fdl = raw('scripts/fetch-dlss.cjs');
+      if ((fdl.match(/'[0-9a-f]{64}'/g) ?? []).length !== 4 || !/raw\.githubusercontent\.com\/NVIDIA\/DLSS\/\$\{VERSION\}/.test(fdl)) bad.push('fetch-dlss.cjs no longer pins NVIDIA\'s public DLSS SDK (4 SHA-256)');
+      const cr = raw('shared/credits.ts');
+      if (!/export const LICENSE_DLSS: string \| null = typeof __ARTLUX_DLSS__ !== 'undefined' && __ARTLUX_DLSS__/.test(cr)) bad.push('shared/credits.ts: the DLSS credit must follow the build (__ARTLUX_DLSS__)');
+      for (const f of ['src/renderer/components/About.tsx', 'src/renderer/components/splash/SplashScreen.tsx']) if (!/\{LICENSE_DLSS && <div[^>]*>\{LICENSE_DLSS\}<\/div>\}/.test(raw(f))) bad.push(`${f} no longer shows the DLSS credit (NVIDIA's licence asks for it on the splash and in the About box)`);
+      if (!/ARTLUX_DLSS: SHIPS_DLSS \? '1' : '0'/.test(raw('scripts/package-app.cjs'))) bad.push('package-app no longer tells the build whether the package carries DLSS (the credit)');
+      if (!/NVIDIA-DLSS-LICENSE\.txt/.test(raw('scripts/package-app.cjs'))) bad.push('package-app no longer ships NVIDIA\'s licence beside the DLSS DLLs');
+    }
     const hasDlss = (c) => (c.win?.extraResources ?? []).some((r) => /nvngx/i.test(typeof r === 'string' ? r : r.from));
     if (hasDlss(show) || hasDlss(cal)) bad.push('a STABLE product config names the NVIDIA DLSS runtime (owner 2026-12-04: no DLSS in a public release)');
     if (!hasDlss(dev)) bad.push('ArtLux Dev (local) no longer ships the DLSS runtime');
-    if (!/- name: Build the native render engine \(Windows\)\n\s+if: runner\.os == 'Windows'\n\s+run: npm run build:engine\n\s+env:\n\s+ARTLUX_ENGINE_DLSS: '0'\n/.test(ci)) bad.push('build.yml: CI must build the engine WITHOUT DLSS (ARTLUX_ENGINE_DLSS 0)');
+    if (!/- name: Build the native render engine \(Windows\)\n\s+if: runner\.os == 'Windows'\n\s+run: npm run build:engine\n\s+env:\n\s+ARTLUX_ENGINE_DLSS: \$\{\{ env\.ARTLUX_WITH_DLSS == '1' && '1' \|\| '0' \}\}\n/.test(ci)) bad.push('build.yml: CI must build the engine with DLSS only where ARTLUX_WITH_DLSS says (an rc tag, the dev line)');
     const pa = raw('scripts/package-app.cjs');
-    if (!/run\('node scripts\/build-engine\.cjs', CHANNEL === 'dev' \? \{\} : \{ ARTLUX_ENGINE_DLSS: '0' \}\)/.test(pa)) bad.push('package-app: a stable package must build its engine WITHOUT DLSS');
+    if (!/run\('node scripts\/build-engine\.cjs', WITH_DLSS \? \{\} : \{ ARTLUX_ENGINE_DLSS: '0' \}\)/.test(pa)) bad.push('package-app: a stable (non-rc) package must build its engine WITHOUT DLSS');
     if (!/includes\('NVSDK_NGX'\)/.test(pa) || !/\/\^nvngx\/i\.test\(f\)/.test(pa)) bad.push('package-app no longer checks the stable PACKAGE for DLSS (an nvngx DLL, an engine linking NGX)');
     // DXC from Microsoft's redistributable release (2026-12-04), never a build machine's SDK copy: fetched (pinned +
     // hashed) before CI builds the engine, before a local stable build, and the stable PACKAGE refused without it.
@@ -12692,9 +13180,17 @@ check(
       if (!/for \(const m of worldModels\(scene\)\)/.test(fn)) problems.push('vpWorld3d no longer takes ONLY the world models');
       for (const w of ['splatEntry(', 'planeEntry(', 'glbEntry(', 'sceneMessage(', 'sceneBeams(']) if (!fn.includes(w)) problems.push(`vpWorld3d no longer writes through engineView's ${w.slice(0, -1)} (a second serializer?)`);
       if (/JSON\.stringify/.test(fn)) problems.push('vpWorld3d serializes on its own — use sceneMessage');
+      // 2026-12-21: a world screen bound to a timeline layer was passed with NO surface — the engine drew it black in the
+      // camera's picture (and a full-frame screen hid the HDRI). It names the layer's hidden surface, as the Simple look does.
+      if (!/planeEntry\(m\.id, m\.layerId \? venueLayerSurface\(m\.layerId\)/.test(fn) || !/s\.surface === null && s\.layer\) s\.surface = venueLayerSurface\(s\.layer\)/.test(fn)) problems.push('vpWorld3d no longer names a layer-bound screen / mesh\'s hidden surface (venueLayerSurface) — it films black');
     }
     const bs = ev.indexOf('export function buildScene('), bsText = bs < 0 ? '' : ev.slice(bs, ev.indexOf('\n}\n', bs));
     for (const w of ['splatEntry(', 'planeEntry(', 'glbEntry(', 'sceneMessage(']) if (!bsText.includes(w)) problems.push(`buildScene no longer writes through ${w.slice(0, -1)} — the two paths would drift`);
+    // 2026-12-22: the ENGINE 3D WINDOW drew a screen playing a timeline track black (truck scan, v0.39.0-rc.6): buildScene
+    // sent a layer binding with no surface, and nothing composited the layer for the window. It names the hidden surface
+    // and nativeLink composites the scene's layers while the window is open (Simulator3D → setEngineViewOpen).
+    if (!/const sid = plane\.layerId \? venueLayerSurface\(plane\.layerId\) : plane\.surfaceId;/.test(bsText) || !/s\.surface === null && s\.layer\) s\.surface = venueLayerSurface\(s\.layer\)/.test(bsText)) problems.push('buildScene no longer names a layer-bound screen / mesh\'s hidden surface — the engine window draws it black');
+    if (!/engineViewOpen && vpScene \? venueLink\.venueLayers\(vpScene\)/.test(nl) || !/nativeLink\.setEngineViewOpen\(engineView\)/.test(raw('src/renderer/components/Simulator3D/Simulator3D.tsx'))) problems.push('nativeLink no longer composites the layers the open engine 3D window shows');
     if (!/world3d: vpWorld3dFor\(/.test(nl) || !/venueLink\.vpWorld3d\(/.test(nl)) problems.push('nativeLink no longer builds world3d from the document (venueLink.vpWorld3d)');
     if (/setVpWorld3d|VpWorld3dLink/.test(nl + read('src/renderer/components/Simulator3D/Simulator3D.tsx') + ev)) problems.push('a component feeds world3d again (VpWorld3dLink / setVpWorld3d)');
     return problems.length ? problems.join('; ') : null;

@@ -94,6 +94,13 @@ pub struct Mp4In {
     /// END_OF_STREAM + DRAIN sent; `drained` once the decoder has given its last frame.
     draining: bool,
     drained: bool,
+    /// The presentation times (µs) of the samples fed since the last seek and not yet given back as frames. Media
+    /// Foundation's H.264 decoder does not always stamp the first frame after a flush with its input's time: it came out
+    /// +6 633 µs off, or — the seek landing EXACTLY ON A KEY FRAME — stamped 0, and then no frame matched the time asked
+    /// and the film froze for a whole scene (2026-12-20, a 5360x1080 H.264 pre-rolled to 20.04 s, test:video-states; the
+    /// engine before had it too). Frames come out in presentation order, so a stamp that is none of the fed times is the
+    /// EARLIEST fed time not given back yet (`pull_one`). (Marking the first sample a discontinuity made it stamp 0 always.)
+    fed: std::collections::BTreeSet<i64>,
     /// Hardware decode: the D3D11 device the decoder runs on, and the shared NV12 slot frames are copied into.
     hw: Option<Hw>,
     /// Why this decoder runs in software (None = hardware, or software asked for).
@@ -228,7 +235,7 @@ impl Mp4In {
             mft.SetInputType(0, &t, 0).map_err(|e| format!("{path}: the decoder refuses this stream: {e}"))?;
             let first = track.samples.iter().map(|s| track.ts_us(s)).min().unwrap_or(0);
             let mut me = Mp4In { track, first, file, mft, out_type: None, coded: (0, 0), visible: [0; 4], stride: 0, provides_samples: false, out_size: 0,
-                next: 0, queue: VecDeque::new(), last: None, draining: false, drained: false, hw, software_why, path: path.to_string() };
+                next: 0, queue: VecDeque::new(), last: None, draining: false, drained: false, fed: Default::default(), hw, software_why, path: path.to_string() };
             me.set_output()?;
             let _ = me.mft.ProcessMessage(MFT_MESSAGE_NOTIFY_BEGIN_STREAMING, 0);
             let _ = me.mft.ProcessMessage(MFT_MESSAGE_NOTIFY_START_OF_STREAM, 0);
@@ -266,6 +273,8 @@ impl Mp4In {
     /// The track's first presentation time (µs) — above 0 in a file whose first frame is shown late (a B-frame
     /// composition offset with no edit list).
     pub fn first_ts(&self) -> i64 { self.first }
+    /// The edit list's shift (µs, mp4demux Track::shift_us): add it to an APP time to ask for that frame.
+    pub fn shift_us(&self) -> i64 { self.track.shift_us() }
 
     /// O3-4: every frame's presentation time (µs), sorted — the timetable mp4worker.rs answers "the frame at t" from,
     /// without the decoder.
@@ -326,7 +335,7 @@ impl Mp4In {
             sample.SetSampleTime(ts * 10).map_err(|e| e.to_string())?;
             sample.SetSampleDuration(dur * 10).map_err(|e| e.to_string())?;
             match self.mft.ProcessInput(0, &sample, 0) {
-                Ok(()) => { self.next += 1; Ok(true) }
+                Ok(()) => { self.next += 1; self.fed.insert(ts); Ok(true) }
                 // It wants its output taken first — but pull_one just found none: it is stuck.
                 Err(e) if e.code() == MF_E_NOTACCEPTING => Err(format!("{}: the decoder takes no input and gives no output", self.path)),
                 Err(e) => Err(format!("{}: decode: {e}", self.path)),
@@ -352,7 +361,12 @@ impl Mp4In {
                     Ok(()) => {
                         let Some(sample) = sample else { continue };
                         let ts100 = sample.GetSampleTime().map_err(|e| e.to_string())?;
-                        let f = self.copy(&sample, ts100 / 10)?;
+                        // The frame's time: its stamp when that is a time fed, else the earliest fed time not given back
+                        // (`fed`); every earlier one is passed (a frame the decoder dropped is not coming).
+                        let stamp = ts100 / 10;
+                        let at = self.fed.range(stamp - EPS_US..=stamp + EPS_US).next().copied().or_else(|| self.fed.first().copied()).unwrap_or(stamp);
+                        self.fed = self.fed.split_off(&(at + 1));
+                        let f = self.copy(&sample, at)?;
                         if std::env::var_os("ARTLUX_MF_TRACE").is_some() { eprintln!("mf: frame ts {}", f.ts_us); }
                         self.queue.push_back(f);
                         return Ok(true);
@@ -476,6 +490,7 @@ impl Mp4In {
         self.last = None;
         self.draining = false;
         self.drained = false;
+        self.fed.clear();
         Ok(())
     }
 
@@ -484,8 +499,7 @@ impl Mp4In {
     pub fn frame_at(&mut self, ts_us: i64) -> Result<&Frame, String> {
         let behind = self.last.as_ref().is_some_and(|f| f.ts_us > ts_us + EPS_US);
         // A GOP or more ahead: restarting at its key frame beats decoding everything up to it.
-        let s = &self.track.samples;
-        let ahead = (self.next..s.len()).find(|&k| s[k].key).is_some_and(|k| k > self.next && self.track.ts_us(&s[k]) <= ts_us + EPS_US);
+        let ahead = key_ahead(&self.track.samples, |x| self.track.ts_us(x), self.next, ts_us);
         if behind || ahead { self.seek(ts_us)?; }
         loop {
             if self.last.as_ref().is_some_and(|f| (f.ts_us - ts_us).abs() <= EPS_US) { break; }
@@ -496,5 +510,43 @@ impl Mp4In {
             }
         }
         self.last.as_ref().ok_or_else(|| format!("{}: no frame at {ts_us} µs", self.path))
+    }
+}
+
+/// Is there a key frame AFTER the next sample to feed (`next`, decode order) at or before `ts_us`? Then the decoder
+/// seeks to the last such key frame instead of decoding everything up to `ts_us`.
+///
+/// ⚠ "After" is strict, and it was not (found 2026-12-20, the owner's truck-scan freeze): the search started AT `next`,
+/// found `next` itself whenever it was a key frame, and then rejected it for not being past `next` — so a decoder sitting
+/// ON a key frame never seeked forward. That is every fresh decoder (`next` = 0) and every decoder just after a seek
+/// (`next` = the key frame it seeked to): asked for 76.4 s of a 5760x2880 HEVC film, a fresh one decoded all 2293 frames
+/// before it, 8.3 s, where a seek decodes at most a GOP (31 frames, 0.8 s). In the app that froze the film for seconds
+/// at every launch mid-film, cut, scene entry and scrub, and past MISS_TIMEOUT failed every frame until main restarted
+/// the engine.
+pub(crate) fn key_ahead(s: &[crate::mp4demux::Sample], ts: impl Fn(&crate::mp4demux::Sample) -> i64, next: usize, ts_us: i64) -> bool {
+    (next + 1..s.len()).find(|&k| s[k].key).is_some_and(|k| ts(&s[k]) <= ts_us + EPS_US)
+}
+
+#[cfg(test)]
+mod key_ahead_tests {
+    use crate::mp4demux::Sample;
+    // A key frame every 30 samples, 33 333 µs apart (presentation = decode order: no B-frames).
+    fn film(n: usize) -> Vec<Sample> { (0..n).map(|k| Sample { offset: 0, size: 0, cts: k as i64 * 33_333, dur: 33_333, key: k % 30 == 0 }).collect() }
+    fn ts(s: &Sample) -> i64 { s.cts }
+
+    #[test]
+    fn a_decoder_on_a_key_frame_seeks_forward() {
+        let s = film(2400);
+        assert!(super::key_ahead(&s, ts, 0, 76_448_900), "a FRESH decoder (next = 0, a key frame) asked for 76 s must seek, not decode 2293 frames");
+        assert!(super::key_ahead(&s, ts, 2280, 77_400_000), "just after a seek (next = key 2280), a jump past key 2310 seeks again");
+    }
+
+    #[test]
+    fn within_the_gop_it_decodes_on() {
+        let s = film(2400);
+        assert!(!super::key_ahead(&s, ts, 0, 29 * 33_333), "frame 29 is in key 0's GOP: decoded on");
+        assert!(!super::key_ahead(&s, ts, 2310, 2320 * 33_333), "on key 2310, frame 2320 is in its GOP");
+        assert!(super::key_ahead(&s, ts, 5, 30 * 33_333), "mid-GOP, the next key frame exactly: seek");
+        assert!(!super::key_ahead(&s, ts, 2395, 99_000_000), "no key frame after the last GOP: decoded on");
     }
 }

@@ -17,13 +17,17 @@ const ndi = forced === '1' || (forced !== '0' && sdk);
 // NGX SDK (NGX_SDK_DIR: the folder holding include/ and lib/Windows_x86_64/, e.g. Streamline's external/ngx-sdk) and
 // ships nvngx_dlss.dll beside the engine (ARTLUX_DLSS_DLL_DIR, else found next to the SDK). No SDK → no DLSS, the 3D
 // view keeps SMAA. Forced off with ARTLUX_ENGINE_DLSS=0.
-const ngx = process.env.NGX_SDK_DIR && fs.existsSync(path.join(process.env.NGX_SDK_DIR, 'lib', 'Windows_x86_64', 'nvsdk_ngx_d.lib')) ? process.env.NGX_SDK_DIR : null;
+// Without NGX_SDK_DIR: build/ngx-sdk when `npm run fetch:dlss` staged it (NVIDIA's public DLSS SDK, pinned — what CI's rc
+// builds use, owner 2026-12-21).
+const ngxRoot = (d) => d && fs.existsSync(path.join(d, 'lib', 'Windows_x86_64', 'nvsdk_ngx_d.lib')) ? d : null;
+const ngx = ngxRoot(process.env.NGX_SDK_DIR) ?? ngxRoot(path.join(ROOT, 'build', 'ngx-sdk'));
 const dlss = process.platform === 'win32' && process.env.ARTLUX_ENGINE_DLSS !== '0' && !!ngx;
 const features = [...(ndi ? ['ndi'] : []), ...(dlss ? ['dlss'] : [])];
 const args = ['build', '--release', '--manifest-path', path.join(ROOT, 'engine', 'Cargo.toml'), '-p', 'artlux-engine', ...(features.length ? ['--features', features.join(',')] : [])];
 console.log(`[build-engine] NDI ${ndi ? 'ON' : 'off'}${ndi ? '' : sdk === false && !forced ? ' (no NDI_SDK_DIR — the engine will leave NDI shows to the app)' : ''}`);
-console.log(`[build-engine] DLSS ${dlss ? 'ON' : 'off'}${dlss ? '' : ' (no NGX_SDK_DIR — the 3D view keeps SMAA)'}`);
-const r = spawnSync('cargo', args, { stdio: 'inherit', cwd: ROOT, shell: process.platform === 'win32' });
+console.log(`[build-engine] DLSS ${dlss ? `ON (NGX SDK ${ngx})` : 'off'}${dlss ? '' : ' (no NGX_SDK_DIR, no build/ngx-sdk — the 3D view keeps SMAA)'}`);
+// build.rs links the NGX library from NGX_SDK_DIR — the root resolved above (the fetched build/ngx-sdk when unset).
+const r = spawnSync('cargo', args, { stdio: 'inherit', cwd: ROOT, shell: process.platform === 'win32', env: { ...process.env, ...(dlss ? { NGX_SDK_DIR: ngx } : {}) } });
 if (r.status !== 0) process.exit(r.status ?? 1);
 
 // R1-1 (plans/engine-r-pathtracing-dlss.md): DXC beside the engine — its DX12 shaders compiled by DXC, what hardware ray
@@ -74,5 +78,9 @@ if (dlss) {
   // R4-1: Ray Reconstruction's model — beside it, from the same folder (without it: DLSS without the denoiser, logged).
   if (dir && fs.existsSync(path.join(dir, 'nvngx_dlssd.dll'))) { fs.copyFileSync(path.join(dir, 'nvngx_dlssd.dll'), path.join(out, 'nvngx_dlssd.dll')); console.log(`[build-engine] nvngx_dlssd.dll from ${dir}`); }
   else if (dir) console.log('[build-engine] no nvngx_dlssd.dll beside nvngx_dlss.dll — DLSS without Ray Reconstruction');
+  // NVIDIA's licence travels with its DLLs (the RTX SDKs licence §2c) — NVIDIA-DLSS-LICENSE.txt in resources/engine/.
+  const lic = [path.join(ngx, 'license.txt'), dir && path.join(dir, 'nvngx_dlss.license.txt')].filter(Boolean).find((f) => fs.existsSync(f));
+  if (lic) { fs.copyFileSync(lic, path.join(out, 'NVIDIA-DLSS-LICENSE.txt')); console.log(`[build-engine] NVIDIA-DLSS-LICENSE.txt from ${lic}`); }
+  else console.log('[build-engine] no NVIDIA licence text found beside the NGX SDK — a package carrying DLSS will be refused');
 }
 process.exit(0);

@@ -105,6 +105,7 @@ Read down the left column until a line matches what is actually in front of you.
 
 | What you see | Where the answer is |
 |---|---|
+| The 3D view's own window is white, or keeps the same picture after you resize or maximise it | [LOGGING.md ▸ A 3D window that went white or froze](LOGGING.md#a-3d-window-that-went-white-or-froze) — fixed in v0.39.0-rc.8; on an older version, close it and open it again, then restart ArtLux if it is still white |
 | A white or blank screen, with the app still up | [WATCHDOG.md ▸ the white screen](WATCHDOG.md#the-white-screen--why-it-needed-its-own-detector) |
 | After a long run with a Spout input, the 3D view went white and videos stopped | [SPOUT.md ▸ After a long run](SPOUT.md#after-a-long-run-the-3d-view-went-white-and-videos-stopped) — fixed in v0.33.4 |
 | "The editor stopped and was reloaded", or every output stuck on *Waiting for the main window…* | [WATCHDOG.md ▸ When the editor's own process stops](WATCHDOG.md#when-the-editors-own-process-stops) |

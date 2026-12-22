@@ -127,6 +127,11 @@ function loadNative(): NativeAudio | null {
     join(process.resourcesPath ?? '', 'audio-engine.node'),                        // packaged (extraResources)
     join(process.cwd(), 'native/audio-engine/build/Release/audio_engine.node'),    // dev (electron-vite)
     join(process.cwd(), 'native/audio-engine/audio_engine.node'),                  // copied build
+    // From the app's own bundle (out/main/index.js → the repo root), as every other addon loader has: the two above
+    // read the CURRENT folder, so `electron <repo>` started from anywhere else (the test scripts) opened with
+    // "No audio engine" beside a built addon (2026-12-20).
+    join(__dirname, '../../native/audio-engine/build/Release/audio_engine.node'),
+    join(__dirname, '../../native/audio-engine/audio_engine.node'),
   ];
   for (const p of candidates) {
     try {

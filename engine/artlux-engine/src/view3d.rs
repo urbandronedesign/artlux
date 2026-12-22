@@ -35,7 +35,9 @@ pub enum ModelKind {
     /// A glTF / GLB file, drawn with its own node hierarchy under `matrix` (the editor's recentred root).
     Glb(String),
     /// A screen: a w × h quad in its local XY plane, facing +Z, showing `surface`'s picture.
-    Plane { surface: Option<String>, w: f32, h: f32 },
+    /// KC3: `cutout` — the screen uses its picture's alpha (a transparent Key: premultiplied), cut at CUTOUT_AT.
+    /// KC4: a cut-out screen is a TALENT CARD (`card`): see `card_matrix`.
+    Plane { surface: Option<String>, w: f32, h: f32, cutout: bool, card: Option<Card> },
 }
 pub struct Model { pub id: String, pub kind: ModelKind, pub matrix: [f32; 16], pub content: Option<Content> }
 /// G1-2 (plans/engine-g-gaussian-splats.md): a Gaussian-splat model — its `.alsplat` cache (main builds it from the
@@ -275,6 +277,11 @@ impl Scene {
                 "plane" => ModelKind::Plane {
                     surface: m["surfaceId"].as_str().map(str::to_string),
                     w: m["w"].as_f64().unwrap_or(16.0 / 9.0) as f32, h: m["h"].as_f64().unwrap_or(1.0) as f32,
+                    cutout: m["cutout"].as_bool().unwrap_or(false),
+                    card: m["card"].as_object().map(|c| Card {
+                        crop: std::array::from_fn(|i| c.get("crop").and_then(|a| a.get(i)).and_then(|x| x.as_f64()).unwrap_or(0.0).clamp(0.0, 0.45) as f32),
+                        face: c.get("face").and_then(|x| x.as_bool()).unwrap_or(true),
+                    }),
                 },
                 _ => return None,
             };
@@ -692,6 +699,20 @@ fn ray_tri(o: [f32; 3], d: [f32; 3], a: [f32; 3], b: [f32; 3], c: [f32; 3]) -> O
 fn plane_corners(m: &[f32; 16], w: f32, h: f32) -> [[f32; 3]; 4] {
     [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]].map(|[x, y]| xform(m, [x * w, y * h, 0.0]))
 }
+/// A screen's four corners as DRAWN from `eye` — a talent card (KC4) stands on its feet and faces the eye (card_matrix;
+/// its w × h are the editor's cropped card, so the picture's own aspect is w / h back through the crop), every other
+/// screen its centred quad. Picks, the selection outline and "fit" use this, so they follow the card.
+fn plane_quad(m: &Model, eye: [f32; 3]) -> [[f32; 3]; 4] {
+    match &m.kind {
+        ModelKind::Plane { w, h, cutout: true, card: Some(c), .. } => {
+            let [l, r, t, b] = c.crop;
+            let aspect = (w / h.max(1e-4)) * (1.0 - t - b).max(0.05) / (1.0 - l - r).max(0.05);
+            plane_corners(&card_matrix(&m.matrix, c, aspect, eye).0, 1.0, 1.0)
+        }
+        ModelKind::Plane { w, h, .. } => plane_corners(&m.matrix, *w, *h),
+        ModelKind::Glb(_) => [[0.0; 3]; 4],
+    }
+}
 
 /// What the click landed on: a FIXTURE wherever its body is in the ray (the editor's pick priority — a screen is
 /// big and nearly always in front of the LEDs mounted on it, so a model YIELDS to any fixture under the cursor:
@@ -702,8 +723,8 @@ pub fn pick_any(sc: &Scene, meshes: &HashMap<String, Arc<Vec<PickPrim>>>, o: [f3
     let mut found: Option<(f32, String)> = None;
     for m in &sc.models {
         match &m.kind {
-            ModelKind::Plane { w, h, .. } => {
-                let c = plane_corners(&m.matrix, *w, *h);
+            ModelKind::Plane { .. } => {
+                let c = plane_quad(m, o);
                 for t in [ray_tri(o, d, c[0], c[1], c[2]), ray_tri(o, d, c[0], c[2], c[3])].into_iter().flatten() { consider(t, &m.id, &mut found); }
             }
             ModelKind::Glb(path) => if let Some(prims) = meshes.get(path) {
@@ -732,8 +753,8 @@ pub fn pick_point(sc: &Scene, meshes: &HashMap<String, Arc<Vec<PickPrim>>>, spla
     let mut consider = |t: f32, id: &str, scan: bool| { if best.as_ref().is_none_or(|b| t < b.0) { best = Some((t, id.to_string(), scan)); } };
     for m in &sc.models {
         match &m.kind {
-            ModelKind::Plane { w, h, .. } => {
-                let c = plane_corners(&m.matrix, *w, *h);
+            ModelKind::Plane { .. } => {
+                let c = plane_quad(m, o);
                 for t in [ray_tri(o, d, c[0], c[1], c[2]), ray_tri(o, d, c[0], c[2], c[3])].into_iter().flatten() { consider(t, &m.id, false); }
             }
             ModelKind::Glb(path) => if let Some(prims) = meshes.get(path) {
@@ -819,12 +840,12 @@ pub fn pick_handle(sc: &Scene, o: [f32; 3], d: [f32; 3]) -> Option<String> {
 }
 
 /// A model's world bounds (min, max) — its outline when selected.
-pub fn model_bounds(m: &Model, meshes: &HashMap<String, Arc<Vec<PickPrim>>>) -> Option<([f32; 3], [f32; 3])> {
+pub fn model_bounds(m: &Model, meshes: &HashMap<String, Arc<Vec<PickPrim>>>, eye: [f32; 3]) -> Option<([f32; 3], [f32; 3])> {
     let mut lo = [f32::INFINITY; 3];
     let mut hi = [f32::NEG_INFINITY; 3];
     let mut add_pt = |p: [f32; 3]| for i in 0..3 { lo[i] = lo[i].min(p[i]); hi[i] = hi[i].max(p[i]); };
     match &m.kind {
-        ModelKind::Plane { w, h, .. } => for c in plane_corners(&m.matrix, *w, *h) { add_pt(c); },
+        ModelKind::Plane { .. } => for c in plane_quad(m, eye) { add_pt(c); },
         ModelKind::Glb(path) => {
             for p in meshes.get(path)?.iter() {
                 let world = mul(&m.matrix, &p.local);
@@ -1943,6 +1964,8 @@ fn material(i: VOut, front: bool) -> Mat {
   }
   if (obj.flags.x > 0.5) {
     var t = textureSample(tex, samp, uv);
+    // KC3: flags.z 2 = a PREMULTIPLIED picture (a cut-out screen's transparent Key) — divided back to straight first.
+    if (obj.flags.z > 1.5) { t = vec4<f32>(t.rgb / max(t.a, 1e-4), t.a); }
     if (obj.flags.z > 0.5) { t = vec4<f32>(to_linear(t.rgb), t.a); }
     base = base * t;
   }
@@ -2270,7 +2293,7 @@ struct SMOut { @builtin(position) pos: vec4<f32>, @location(0) uv: vec2<f32> };
   return o;
 }
 @fragment fn fs_shadow_mask(i: SMOut) {
-  let t = textureSample(tex, samp, i.uv);
+  let t = textureSample(tex, samp, map_uv(0u, i.uv));
   let a = obj.color.a * select(1.0, t.a, obj.flags.x > 0.5);
   if (a < obj.pbr.z) { discard; }
 }
@@ -2406,7 +2429,7 @@ fn pt_path(w0: vec3<f32>, s0: Surf, tm0: vec4<f32>, c: u32, cnt: u32, px: vec2<f
       if (rec.off.w > 0u) {
         var uv = vec2<f32>(0.5);
         var lod = f32(textureNumLevels(emit_tex) - 1u);
-        if (kind != 2u && rec.off.x != 0xffffffffu) { uv = hit_uv(rec, h.prim, h.b); lod = 0.0; }
+        if (kind != 2u && rec.off.x != 0xffffffffu) { uv = card_uv(rec, hit_uv(rec, h.prim, h.b)); lod = 0.0; }
         e = e * textureSampleLevel(emit_tex, emit_samp, uv, i32(rec.off.w - 1u), lod).rgb;
       }
       l = l + thr * e;
@@ -2826,7 +2849,7 @@ fn seen_at(o: vec3<f32>, d: vec3<f32>, t: f32, ci: u32, prim: u32, bary: vec2<f3
     let top = f32(textureNumLevels(emit_tex) - 1u);
     var uv = vec2<f32>(0.5);
     var lod = top;
-    if (rec.off.z != 2u && rec.off.x != 0xffffffffu) { uv = hit_uv(rec, prim, bary); lod = min(rough * 6.0, top); }
+    if (rec.off.z != 2u && rec.off.x != 0xffffffffu) { uv = card_uv(rec, hit_uv(rec, prim, bary)); lod = min(rough * 6.0, top); }
     return haze_over(rec.alb.rgb * textureSampleLevel(emit_tex, emit_samp, uv, i32(rec.off.w - 1u), lod).rgb, o, d, t);
   }
   // P2: the hit's own maps (hit_mat) — its occlusion map dims the room light there (env_light's g_occ, restored after).
@@ -2942,6 +2965,7 @@ fn rt_bounce(w: vec3<f32>, n: vec3<f32>, dist: f32) -> vec3<f32> {
   let rec = rt_inst[h.instance_custom_data];
   if (rec.off.z == 3u || rec.off.z == 4u) { return vec3<f32>(0.0); }   // DARK; a SCREEN (rt_screens counts its light)
   if (rec.off.z != 0u && lights.fl.x < 0.5) { return vec3<f32>(0.0); }   // the screens do not light the room (Rendering)
+  if (rec.ext.z != 0u) { return vec3<f32>(0.0); }   // KC5: a talent card is a person, not a light — it only stops the bounce
   if (rec.off.z != 0u) {
     // A PICTURE: its own light at the hit.
     if (rec.off.w == 0u) { return rec.alb.rgb; }
@@ -3078,11 +3102,21 @@ fn rt_vuv(i: u32) -> vec2<f32> { return vec2<f32>(rt_vtx[i * 8u + 6u], rt_vtx[i 
 // query proceeds through its candidates with this (`while rayQueryProceed … confirm`): an opaque scene has none.
 fn rt_alpha_ok(inst: u32, prim: u32, b: vec2<f32>) -> bool {
   let rec = rt_inst[inst];
-  let mw = rec.off.w & 0xffffu;
-  if ((rec.off.z != 0u && rec.off.z != 3u) || mw == 0u || rec.off.x == 0xffffffffu) { return true; }
+  // KC5: a TALENT CARD (a picture record) carries its live matte in ext.z — tested like a leaf's mask; else a lit / dark
+  // record's own mask in off.w.
+  var code = rec.off.w;
+  if (rec.ext.z != 0u) { code = rec.ext.z; } else if (rec.off.z != 0u && rec.off.z != 3u) { return true; }
+  let mw = code & 0xffffu;
+  if (mw == 0u || rec.off.x == 0xffffffffu) { return true; }
   let t3 = rec.off.y + prim * 3u;
   let uv = rt_vuv(rec.off.x + rt_idx[t3]) * (1.0 - b.x - b.y) + rt_vuv(rec.off.x + rt_idx[t3 + 1u]) * b.x + rt_vuv(rec.off.x + rt_idx[t3 + 2u]) * b.y;
-  return textureSampleLevel(mask_tex, mask_samp, uv, i32(mw - 1u), 0.0).r >= f32(rec.off.w >> 16u) / 255.0;
+  return textureSampleLevel(mask_tex, mask_samp, uv, i32(mw - 1u), 0.0).r >= f32(code >> 16u) / 255.0;
+}
+// KC5: a talent card's picture is sampled through its crop (ext.w, rt.rs card_crop); every other record as it is.
+fn card_uv(rec: RtInst, uv: vec2<f32>) -> vec2<f32> {
+  if (rec.ext.w == 0u) { return uv; }
+  let c = unpack4x8unorm(rec.ext.w);
+  return vec2<f32>(c.x + uv.x * c.y, c.z + uv.y * c.w);
 }
 // Q4 (plans/engine-q-quality.md) — RAY-TRACED AMBIENT OCCLUSION: cosine-distributed rays of RT_AO_R metres from the
 // surface against the scene's casters (no halo past an edge; what is off screen still occludes), each hit weighed by
@@ -3235,6 +3269,27 @@ fn save_frame(gpu: &Gpu, tex: &wgpu::Texture, format: wgpu::TextureFormat, id: u
 /// R1-3b: the alpha-mask atlas — layers (masked file images at once) and their size.
 const MASK_LAYERS: u32 = 64;
 const MASK_SIZE: u32 = 512;
+/// KC5: the atlas's LAST layers are the talent cards' live mattes (a cut-out screen's picture alpha, cropped, rewritten
+/// when its picture changes) — files fill from the first. A card past these casts no ray shadow.
+const CARD_MASKS: u32 = 8;
+/// KC5: a card's matte into its mask layer — the picture's alpha through the card's crop (uv' = (cw·u + l, ch·v + t)).
+const CARD_MASK_WGSL: &str = r#"
+@group(0) @binding(0) var src: texture_2d<f32>;
+@group(0) @binding(1) var smp: sampler;
+@group(0) @binding(2) var<uniform> xf: vec4<f32>;
+struct O { @builtin(position) pos: vec4<f32>, @location(0) uv: vec2<f32> };
+@vertex fn vs(@builtin(vertex_index) i: u32) -> O {
+  let x = f32((i << 1u) & 2u);
+  let y = f32(i & 2u);
+  var o: O;
+  o.pos = vec4<f32>(x * 2.0 - 1.0, 1.0 - y * 2.0, 0.0, 1.0);
+  o.uv = vec2<f32>(x, y);
+  return o;
+}
+@fragment fn fs(i: O) -> @location(0) vec4<f32> {
+  return vec4<f32>(textureSampleLevel(src, smp, vec2<f32>(xf.z + i.uv.x * xf.x, xf.w + i.uv.y * xf.y), 0.0).a, 0.0, 0.0, 1.0);
+}
+"#;
 /// R1-3b: an RGBA8 image's ALPHA, box-filtered to MASK_SIZE² (each texel the mean of what it covers) — what a ray tests.
 fn mask_alpha(w: u32, h: u32, px: &[u8]) -> Vec<u8> {
     let (w, h) = (w.max(1) as usize, h.max(1) as usize);
@@ -3932,6 +3987,40 @@ const _: () = assert!(EXT_FLOATS * 4 == 272, "OBJ_BYTES and obj_ext disagree");
 /// values are never read).
 const MAT_FLOOR: [f32; 6] = [0.0, 0.8, 0.0, 0.0, 0.0, 0.0];
 const MAT_NONE: [f32; 6] = [0.0, 1.0, 0.0, 0.0, 0.0, 0.0];
+/// KC4: a TALENT CARD — a cut-out screen that stands on its feet: `crop` [left, right, top, bottom] of its picture cut
+/// away, `face` = turn about the vertical to face the camera drawing it (else the model's own orientation).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Card { pub crop: [f32; 4], pub face: bool }
+
+/// KC4: a talent card's quad matrix (the unit quad, centred, +z its front) — its FEET at the model's position, its height
+/// the model's vertical scale, its width that × the picture's aspect after the crop (`aspect` = picture w / h), turned
+/// to `eye` about the world's vertical when it faces the camera. And the crop as the base map's uv transform (uv' =
+/// (a·u + c, e·v + f): the quad's uv runs 0..1 left→right, top→bottom).
+pub fn card_matrix(m: &[f32; 16], c: &Card, aspect: f32, eye: [f32; 3]) -> ([f32; 16], [f32; 6]) {
+    let col = |i: usize| [m[i * 4], m[i * 4 + 1], m[i * 4 + 2]];
+    let len3 = |v: [f32; 3]| (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
+    let [l, r, t, b] = c.crop;
+    let (cw, ch) = ((1.0 - l - r).max(0.05), (1.0 - t - b).max(0.05));
+    let hgt = len3(col(1)).max(1e-4);
+    let wid = hgt * aspect.max(0.05) * cw / ch;
+    let p = col(3);
+    let (right, up, fwd) = if c.face {
+        let (dx, dz) = (eye[0] - p[0], eye[2] - p[2]);
+        let n = (dx * dx + dz * dz).sqrt();
+        let f = if n > 1e-5 { [dx / n, 0.0, dz / n] } else { [0.0, 0.0, 1.0] };
+        ([f[2], 0.0, -f[0]], [0.0, 1.0, 0.0], f)
+    } else {
+        let nz = |v: [f32; 3]| { let k = len3(v).max(1e-6); [v[0] / k, v[1] / k, v[2] / k] };
+        (nz(col(0)), nz(col(1)), nz(col(2)))
+    };
+    let mid = [p[0] + up[0] * hgt * 0.5, p[1] + up[1] * hgt * 0.5, p[2] + up[2] * hgt * 0.5];
+    ([right[0] * wid, right[1] * wid, right[2] * wid, 0.0, up[0] * hgt, up[1] * hgt, up[2] * hgt, 0.0, fwd[0], fwd[1], fwd[2], 0.0, mid[0], mid[1], mid[2], 1.0],
+     [cw, 0.0, l, 0.0, ch, t])
+}
+
+/// KC3: where a cut-out screen's matte is cut — half covered and up is the person (the soft edge is the upscaler's / the
+/// SMAA's to smooth; a blended edge pass is the refinement).
+const CUTOUT_AT: f32 = 0.5;
 /// D3b-1: the faces a pipeline variant draws — wgpu bakes culling into the pipeline, so each mesh pipeline comes in
 /// three, indexed by these.
 const CULL_NONE: usize = 0;
@@ -4090,6 +4179,8 @@ pub fn fov_of(proj_gl: &[f32; 16]) -> f32 { (2.0 * (1.0 / proj_gl[5].abs().max(1
 
 /// One open 3D view: draw `shared` into `window` until `stop`. Never returns early on a missing file or
 /// a refused texture — the view just shows less (logged once).
+/// ARTLUX_VIEW3D_CRASH_TEST fired (once per engine).
+static CRASHED: AtomicBool = AtomicBool::new(false);
 pub fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'static>, stop: Arc<AtomicBool>, shared: Arc<Mutex<Shared>>) {
     present_to(gpu, Target::Window { window, surface }, stop, shared)
 }
@@ -4199,7 +4290,17 @@ pub fn present_to(gpu: Arc<Gpu>, target: Target, stop: Arc<AtomicBool>, shared: 
     ]).into_iter().flatten()).collect::<Vec<_>>() });
     // R1-3b: the alpha masks — each masked material's texture alpha, a layer each (repeat-addressed: tiled leaves).
     let mask_tex = d.create_texture(&wgpu::TextureDescriptor { label: Some("alpha masks"), size: wgpu::Extent3d { width: MASK_SIZE, height: MASK_SIZE, depth_or_array_layers: MASK_LAYERS },
-        mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format: wgpu::TextureFormat::R8Unorm, usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST, view_formats: &[] });
+        mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format: wgpu::TextureFormat::R8Unorm, usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::RENDER_ATTACHMENT, view_formats: &[] });
+    // KC5: the cards' matte pass and their layers (model id → layer, and what was last written: picture gen + crop).
+    let card_mask_pipe = {
+        let m = d.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("card mask"), source: wgpu::ShaderSource::Wgsl(CARD_MASK_WGSL.into()) });
+        d.create_render_pipeline(&wgpu::RenderPipelineDescriptor { label: Some("card mask"), layout: None,
+            vertex: wgpu::VertexState { module: &m, entry_point: Some("vs"), buffers: &[], compilation_options: Default::default() },
+            fragment: Some(wgpu::FragmentState { module: &m, entry_point: Some("fs"), targets: &[Some(wgpu::TextureFormat::R8Unorm.into())], compilation_options: Default::default() }),
+            primitive: Default::default(), depth_stencil: None, multisample: Default::default(), multiview_mask: None, cache: None })
+    };
+    let card_mask_samp = d.create_sampler(&wgpu::SamplerDescriptor { mag_filter: wgpu::FilterMode::Linear, min_filter: wgpu::FilterMode::Linear, ..Default::default() });
+    let mut card_masks: HashMap<String, (u32, u64, [f32; 6])> = HashMap::new();
     let mask_all = mask_tex.create_view(&wgpu::TextureViewDescriptor { dimension: Some(wgpu::TextureViewDimension::D2Array), ..Default::default() });
     let mask_samp = d.create_sampler(&wgpu::SamplerDescriptor { mag_filter: wgpu::FilterMode::Linear, min_filter: wgpu::FilterMode::Linear,
         address_mode_u: wgpu::AddressMode::Repeat, address_mode_v: wgpu::AddressMode::Repeat, ..Default::default() });
@@ -5008,8 +5109,12 @@ pub fn present_to(gpu: Arc<Gpu>, target: Target, stop: Arc<AtomicBool>, shared: 
     // for a deferred one — at 4K the MSAA pair alone is ~400 MB, and a view that stays in one look pays for one set.
     let mut targets: Option<(wgpu::TextureView, wgpu::TextureView)> = None;   // (msaa colour, depth)
     let mut defer: Option<Defer> = None;
+    let mut configure_fails = 0u32;
+    // Test hook (test:engine-view-resize): the view's thread dies once, this many seconds in — outputs.rs reopens it.
+    let crash_at = if off.is_none() && !CRASHED.load(Ordering::SeqCst) { std::env::var("ARTLUX_VIEW3D_CRASH_TEST").ok().and_then(|v| v.parse::<f64>().ok()).map(|s| std::time::Instant::now() + Duration::from_secs_f64(s)) } else { None };
 
     while !stop.load(Ordering::SeqCst) {
+        if crash_at.is_some_and(|t| std::time::Instant::now() >= t) { CRASHED.store(true, Ordering::SeqCst); panic!("the 3D view's crash test"); }
         // VP3-4: offscreen, one frame per runtime tick at most (nothing paces it like a vsync'd present would).
         if let Some(o) = &off {
             let t = o.tick.load(Ordering::Acquire);
@@ -5019,12 +5124,20 @@ pub fn present_to(gpu: Arc<Gpu>, target: Target, stop: Arc<AtomicBool>, shared: 
         let size = match (&window, &off) { (Some(w), _) => w.inner_size(), (_, Some(o)) => PhysicalSize::new(o.size.0.max(1), o.size.1.max(1)), _ => unreachable!() };
         if size.width == 0 || size.height == 0 { std::thread::sleep(Duration::from_millis(50)); continue; }
         if configured != Some(size) {
-            if let (Some(surface), Some(caps)) = (&surface, &caps) { surface.configure(d, &wgpu::SurfaceConfiguration {
+            // Tried again on the next pass when the device was not idle — never a panic (windows.rs `configure`): the window
+            // went white on opening, or froze on a resize / maximise, for good.
+            if let (Some(surface), Some(caps)) = (&surface, &caps) { if let Err(e) = crate::windows::configure(d, surface, &wgpu::SurfaceConfiguration {
                 // R2-2: COPY_SRC where the surface offers it — Save still copies the frame out before it is presented.
                 usage: wgpu::TextureUsages::RENDER_ATTACHMENT | (caps.usages & wgpu::TextureUsages::COPY_SRC), format: surf_format, width: size.width, height: size.height,
                 present_mode: wgpu::PresentMode::Fifo, desired_maximum_frame_latency: 2, alpha_mode: caps.alpha_modes[0],
                 view_formats: vec![], color_space: wgpu::SurfaceColorSpace::Auto,
-            }); }
+            }) {
+                configure_fails += 1;
+                if configure_fails % 250 == 0 { eprintln!("artlux-engine: 3D view: swapchain {}x{} not configured yet ({configure_fails}×) — retrying: {e}", size.width, size.height); }
+                std::thread::sleep(Duration::from_millis(4));
+                continue;
+            } }
+            if configure_fails > 0 { eprintln!("artlux-engine: 3D view: swapchain {}x{} configured after {configure_fails} retr{}", size.width, size.height, if configure_fails == 1 { "y" } else { "ies" }); configure_fails = 0; }
             depth_gen += 1;
             targets = None;
             defer = None;
@@ -5237,7 +5350,7 @@ pub fn present_to(gpu: Arc<Gpu>, target: Target, stop: Arc<AtomicBool>, shared: 
                             let layer = match mask_slots.get(&key) {
                                 Some(&l) => l,
                                 None => {
-                                    if mask_slots.len() as u32 >= MASK_LAYERS { eprintln!("artlux-engine: 3D view: the alpha-mask atlas is full ({MASK_LAYERS}) — {path} image {k} casts solid"); return None; }
+                                    if mask_slots.len() as u32 >= MASK_LAYERS - CARD_MASKS { eprintln!("artlux-engine: 3D view: the alpha-mask atlas is full ({}) — {path} image {k} casts solid", MASK_LAYERS - CARD_MASKS); return None; }
                                     let l = mask_slots.len() as u32;
                                     let (w, h, px) = &cpu.images[k];
                                     gpu.queue.write_texture(wgpu::TexelCopyTextureInfo { texture: &mask_tex, mip_level: 0, origin: wgpu::Origin3d { x: 0, y: 0, z: l }, aspect: wgpu::TextureAspect::All },
@@ -5398,7 +5511,7 @@ pub fn present_to(gpu: Arc<Gpu>, target: Target, stop: Arc<AtomicBool>, shared: 
             if let Some(sc) = &scene {
                 let meshes = shared.lock().unwrap().meshes.clone();
                 let (mut lo, mut hi) = ([f32::MAX; 3], [f32::MIN; 3]);
-                for m in &sc.models { if let Some((a, b)) = model_bounds(m, &meshes) { for i in 0..3 { lo[i] = lo[i].min(a[i]); hi[i] = hi[i].max(b[i]); } } }
+                for m in &sc.models { if let Some((a, b)) = model_bounds(m, &meshes, cam.eye()) { for i in 0..3 { lo[i] = lo[i].min(a[i]); hi[i] = hi[i].max(b[i]); } } }
                 if lo[0] <= hi[0] {
                     let key = format!("{lo:?}{hi:?}");
                     if key != frame_settle.0 { frame_settle = (key, std::time::Instant::now()); }
@@ -5456,8 +5569,8 @@ pub fn present_to(gpu: Arc<Gpu>, target: Target, stop: Arc<AtomicBool>, shared: 
                 let id = s.selected_model.as_ref()?;
                 let m0 = s.models.iter().find(|m| &m.id == id)?;
                 let meshes = shared.lock().unwrap().meshes.clone();
-                let moved = drag.as_ref().filter(|d| d.ids.contains(id)).map(|d| Model { id: m0.id.clone(), kind: match &m0.kind { ModelKind::Glb(p) => ModelKind::Glb(p.clone()), ModelKind::Plane { surface, w, h } => ModelKind::Plane { surface: surface.clone(), w: *w, h: *h } }, matrix: mul(&d.matrix(), &m0.matrix), content: None });
-                let (lo, hi) = model_bounds(moved.as_ref().unwrap_or(m0), &meshes)?;
+                let moved = drag.as_ref().filter(|d| d.ids.contains(id)).map(|d| Model { id: m0.id.clone(), kind: match &m0.kind { ModelKind::Glb(p) => ModelKind::Glb(p.clone()), ModelKind::Plane { surface, w, h, cutout, card } => ModelKind::Plane { surface: surface.clone(), w: *w, h: *h, cutout: *cutout, card: *card } }, matrix: mul(&d.matrix(), &m0.matrix), content: None });
+                let (lo, hi) = model_bounds(moved.as_ref().unwrap_or(m0), &meshes, eye)?;
                 let c = |i: u32| [if i & 1 == 0 { lo[0] } else { hi[0] }, if i & 2 == 0 { lo[1] } else { hi[1] }, if i & 4 == 0 { lo[2] } else { hi[2] }];
                 let mut v: Vec<f32> = Vec::new();
                 for (a, b) in [(0, 1), (2, 3), (4, 5), (6, 7), (0, 2), (1, 3), (4, 6), (5, 7), (0, 4), (1, 5), (2, 6), (3, 7)] {
@@ -5948,7 +6061,7 @@ pub fn present_to(gpu: Arc<Gpu>, target: Target, stop: Arc<AtomicBool>, shared: 
                             }
                         }
                     },
-                    ModelKind::Plane { surface, w, h } => {
+                    ModelKind::Plane { surface, w, h, cutout, card } => {
                         let gen = surface.as_deref().and_then(|sid| ensure_pic(&gpu, &mut plane_tex, &pics, sid));
                         let entry = planes.entry(m.id.clone()).or_insert_with(|| { let ub = obj_ub(); let bind = obj_bind(&ub, &white_view); PlaneGpu { ub, bind, pic_gen: u64::MAX } });
                         let g0 = gen.unwrap_or(0);
@@ -5957,12 +6070,58 @@ pub fn present_to(gpu: Arc<Gpu>, target: Target, stop: Arc<AtomicBool>, shared: 
                             let view = match (gen, surface) { (Some(_), Some(sid)) => plane_tex[sid].1.create_view(&Default::default()), _ => white.create_view(&Default::default()) };
                             entry.bind = obj_bind(&entry.ub, &view);
                         }
-                        let sm = mul(&mm, &[*w, 0., 0., 0., 0., *h, 0., 0., 0., 0., 1., 0., 0., 0., 0., 1.]);
+                        // KC4: a talent card — on its feet, its picture's aspect, cropped, facing this view's camera.
+                        let card_at = card.as_ref().filter(|_| *cutout).map(|c| {
+                            let aspect = surface.as_deref().and_then(|sid| pics.get(sid)).map_or(*w / h.max(1e-4), |(_, p)| { let [_, _, cw, ch] = p.crop.unwrap_or([0, 0, p.w, p.h]); cw as f32 / (ch as f32).max(1.0) });
+                            card_matrix(&mm, c, aspect, eye)
+                        });
+                        let sm = match &card_at { Some((cm, _)) => *cm, None => mul(&mm, &[*w, 0., 0., 0., 0., *h, 0., 0., 0., 0., 1., 0., 0., 0., 0., 1.]) };
                         // A flat screen: a solid panel — it stops the light (and the beams in the haze) behind it.
                         // R4-3b: and it EMITS its picture into the room (its atlas layer; no picture: the dark stand-in) —
                         // sampled directly as an area light (the emitter list) while there is room in it, else found by the
                         // bounce rays alone.
-                        if let Some(r) = rtsc.as_mut() {
+                        // KC5: a talent card in the rays — a CASTER of the person's shape: its BLAS not opaque, its record DARK
+                        // with its matte's mask layer, so every ray (the shadows, the AO, the bounce's shadow) tests the matte
+                        // as it does a leaf's (rt_alpha_ok). Not SEEN: a reflection would show it black (KC5 later: its picture).
+                        if let (Some(r), Some((_, cxf)), Some(sid), Some(g)) = (rtsc.as_mut().filter(|_| *cutout), card_at.as_ref(), surface.as_deref(), gen) {
+                            let next = CARD_MASKS.min(MASK_LAYERS) - card_masks.len().min(CARD_MASKS as usize) as u32;
+                            let slot = match card_masks.get(&m.id) { Some(s) => Some(s.0), None if next > 0 => { let l = MASK_LAYERS - next; card_masks.insert(m.id.clone(), (l, u64::MAX, [0.0; 6])); Some(l) }, None => None };
+                            if let (Some(layer), Some((_, tex))) = (slot, plane_tex.get(sid)) {
+                                let e = card_masks.get_mut(&m.id).expect("inserted above");
+                                if e.1 != g || e.2 != *cxf {
+                                    e.1 = g; e.2 = *cxf;
+                                    let ub = wgpu::util::DeviceExt::create_buffer_init(d, &wgpu::util::BufferInitDescriptor { label: Some("card mask"),
+                                        contents: &[cxf[0], cxf[4], cxf[2], cxf[5]].iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<u8>>(), usage: wgpu::BufferUsages::UNIFORM });
+                                    let src = tex.create_view(&Default::default());
+                                    let bind = d.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: &card_mask_pipe.get_bind_group_layout(0), entries: &[
+                                        wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&src) },
+                                        wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(&card_mask_samp) },
+                                        wgpu::BindGroupEntry { binding: 2, resource: ub.as_entire_binding() },
+                                    ] });
+                                    let dst = mask_tex.create_view(&wgpu::TextureViewDescriptor { dimension: Some(wgpu::TextureViewDimension::D2), base_array_layer: layer, array_layer_count: Some(1), ..Default::default() });
+                                    let mut enc = d.create_command_encoder(&Default::default());
+                                    {
+                                        let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor { label: Some("card mask"),
+                                            color_attachments: &[Some(wgpu::RenderPassColorAttachment { view: &dst, depth_slice: None, resolve_target: None,
+                                                ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::BLACK), store: wgpu::StoreOp::Store } })],
+                                            ..Default::default() });
+                                        pass.set_pipeline(&card_mask_pipe);
+                                        pass.set_bind_group(0, &bind, &[]);
+                                        pass.draw(0..3, 0..1);
+                                    }
+                                    gpu.queue.submit([enc.finish()]);
+                                }
+                                // SEEN too: a reflection (a glossy floor, glass) shows the person — its picture from the emission
+                                // atlas, through the crop, cut by the same matte. Its own light lights nothing (seen_bounce).
+                                let el = emit_assign(&mut emit_slot, sid, g, light_frame, &mut emit_blit);
+                                if el > 0 {
+                                    r.geom_ext(d, "@cardquad", 0, &quad.0, &quad.1, 6, &sm, crate::rt::CASTS | crate::rt::SEEN, crate::rt::PICTURE, [1.0; 3], el, 0.0, true, 0, [crate::rt::mask_code(layer, CUTOUT_AT), crate::rt::card_crop(cxf)]);
+                                } else {
+                                    r.geom(d, "@cardquad", 0, &quad.0, &quad.1, 6, &sm, crate::rt::CASTS, crate::rt::DARK, [0.0; 3], crate::rt::mask_code(layer, CUTOUT_AT), 0.0, true, 0);
+                                }
+                            }
+                        }
+                        if let Some(r) = rtsc.as_mut().filter(|_| !*cutout) {
                             let layer = match (gen, surface.as_deref()) { (Some(g), Some(sid)) => emit_assign(&mut emit_slot, sid, g, light_frame, &mut emit_blit), _ => 0 };
                             let tint = if gen.is_some() { [1.0; 3] } else { [0.008; 3] };
                             let nee = screen_nee_on() && emitters.len() < EMITTERS_MAX * EMITTER_FLOATS;
@@ -5976,7 +6135,11 @@ pub fn present_to(gpu: Arc<Gpu>, target: Target, stop: Arc<AtomicBool>, shared: 
                         // Unlit, like the editor's MeshBasicMaterial: content shows at the colour it is sent.
                         let has = gen.is_some();
                         // No picture: the editor's #161616, in LINEAR (the target is sRGB — 0.086 came out mid-grey).
-                        write_obj(&entry.ub, &sm, if has { [1.0; 4] } else { [0.008, 0.008, 0.008, 1.0] }, [has as u32 as f32, 1.0, 1.0, 0.0], MAT_NONE, &ext_plain);
+                        // KC3: a CUT-OUT screen — its picture is premultiplied (a transparent Key): flags.z 2 divides it back
+                        // before the cutoff (mat[5]), so the kept edge keeps its colour instead of darkening to black.
+                        let (fz, mat) = if *cutout && has { (2.0, [0.0, 1.0, 0.0, 0.0, 0.0, CUTOUT_AT]) } else { (1.0, MAT_NONE) };
+                        let ext_card = card_at.map(|(_, xf)| { let mut x = [XF_ID; 7]; x[0] = xf; obj_ext([1.0, 1.0, 0.0, 0.0], TM_NONE, [1.0, 1.0, 1.0, 0.0], &x) });
+                        write_obj(&entry.ub, &sm, if has { [1.0; 4] } else { [0.008, 0.008, 0.008, 1.0] }, [has as u32 as f32, 1.0, fz, 0.0], mat, ext_card.as_ref().unwrap_or(&ext_plain));
                     }
                 }
             }
@@ -6212,8 +6375,9 @@ pub fn present_to(gpu: Arc<Gpu>, target: Target, stop: Arc<AtomicBool>, shared: 
                     }
                     // The flat screens: solid panels, double-sided casters (the same rule as the rays').
                     for m in &sc.models {
-                        if let (ModelKind::Plane { .. }, Some(pg)) = (&m.kind, planes.get(&m.id)) {
-                            pass.set_pipeline(&shadow_pipes[CULL_NONE]);
+                        if let (ModelKind::Plane { cutout, .. }, Some(pg)) = (&m.kind, planes.get(&m.id)) {
+                            // KC3: a cut-out screen casts its person's shape (the MASK caster tests the picture's alpha).
+                            pass.set_pipeline(if *cutout { &shadow_mask_pipes[CULL_NONE] } else { &shadow_pipes[CULL_NONE] });
                             pass.set_bind_group(1, &pg.bind, &[]);
                             pass.set_vertex_buffer(0, quad.0.slice(..));
                             pass.set_index_buffer(quad.1.slice(..), wgpu::IndexFormat::Uint32);
@@ -7245,6 +7409,30 @@ mod pick_tests {
 #[cfg(test)]
 mod place_tests {
     use super::*;
+
+    /// KC4: a talent card stands on its feet at the model's position, is the model's scale tall and its picture's
+    /// cropped aspect wide, faces the eye about the vertical (never tilting), and crops through the base map's transform.
+    #[test]
+    fn a_talent_card_stands_on_its_feet_and_faces_the_camera() {
+        // The model: at (2, 0.5, -1), scale 1.8, turned 30° (ignored when it faces the camera).
+        let (sn, cs) = (30f32.to_radians().sin(), 30f32.to_radians().cos());
+        let m = [cs * 1.8, 0., -sn * 1.8, 0., 0., 1.8, 0., 0., sn * 1.8, 0., cs * 1.8, 0., 2.0, 0.5, -1.0, 1.0];
+        let c = Card { crop: [0.25, 0.25, 0.0, 0.1], face: true };
+        let eye = [2.0, 5.0, 4.0];   // in front (+z) and above: the card must not tilt up to it
+        let (q, xf) = card_matrix(&m, &c, 16.0 / 9.0, eye);
+        let at = |u: f32, v: f32| [q[0] * u + q[4] * v + q[12], q[1] * u + q[5] * v + q[13], q[2] * u + q[6] * v + q[14]];
+        let feet = at(0.0, -0.5);
+        assert!((feet[0] - 2.0).abs() < 1e-5 && (feet[1] - 0.5).abs() < 1e-5 && (feet[2] + 1.0).abs() < 1e-5, "feet {feet:?}");
+        let top = at(0.0, 0.5);
+        assert!((top[1] - 2.3).abs() < 1e-4 && (top[0] - 2.0).abs() < 1e-5, "height / upright {top:?}");
+        let width = (q[0] * q[0] + q[1] * q[1] + q[2] * q[2]).sqrt();
+        assert!((width - 1.8 * (16.0 / 9.0) * 0.5 / 0.9).abs() < 1e-4, "width {width}");
+        assert!(q[8].abs() < 1e-5 && (q[10] - 1.0).abs() < 1e-5 && q[9] == 0.0, "faces +z toward the eye, level: {:?}", &q[8..11]);
+        assert_eq!(xf, [0.5, 0.0, 0.25, 0.0, 0.9, 0.0]);
+        // Fixed: the model's own orientation (the 30° turn) is kept.
+        let (q2, _) = card_matrix(&m, &Card { face: false, ..c }, 16.0 / 9.0, eye);
+        assert!((q2[8] - sn).abs() < 1e-5 && (q2[10] - cs).abs() < 1e-5, "fixed keeps the turn: {:?}", &q2[8..11]);
+    }
     #[test]
     fn a_saved_place_is_used_only_while_its_screen_exists() {
         let two = [(0, 0, 2560, 1440), (2560, 0, 1920, 1080)];
@@ -7267,7 +7455,7 @@ mod model_pick_tests {
     #[test]
     fn a_fixture_on_a_screen_wins_and_the_screen_alone_is_picked() {
         // A 4 × 2 m screen facing +Z at z = 0, an LED strip mounted 2 cm in front of it.
-        let screen = Model { id: "scr".into(), kind: ModelKind::Plane { surface: None, w: 4.0, h: 2.0 }, matrix: [1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1., 0., 0., 1., 0., 1.], content: None };
+        let screen = Model { id: "scr".into(), kind: ModelKind::Plane { surface: None, w: 4.0, h: 2.0, cutout: false, card: None }, matrix: [1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1., 0., 0., 1., 0., 1.], content: None };
         let sc = Scene { splats: Vec::new(), handles: Vec::new(),
             models: vec![screen],
             leds: vec![LedFix { id: "strip".into(), pos: (0..10).flat_map(|i| [i as f32 * 0.2 - 1.0, 1.0, 0.02]).collect() }],
@@ -7283,7 +7471,7 @@ mod model_pick_tests {
         assert_eq!(pick_any(&sc, &meshes, eye, toward([0.3, 1.7, 0.0]), px), Some(Picked::Model("scr".into())));
         // Past its edge: nothing.
         assert_eq!(pick_any(&sc, &meshes, eye, toward([2.5, 1.7, 0.0]), px), None);
-        let (lo, hi) = model_bounds(&sc.models[0], &meshes).unwrap();
+        let (lo, hi) = model_bounds(&sc.models[0], &meshes, [0.0, 0.0, 10.0]).unwrap();
         assert_eq!((lo, hi), ([-2.0, 0.0, 0.0], [2.0, 2.0, 0.0]));
     }
 }

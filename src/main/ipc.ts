@@ -3,7 +3,7 @@ import { copyFile, readFile, stat } from 'node:fs/promises';
 import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { IPC, type OutputConfig, type InputConfig, type ProjectData, type RigData, type Prefs, type OscConfig, type OscOutPacket, type AssetType, type WindowCommand, type RendererFault, type LogRecord, type BlendWatchEntry } from '../../shared/protocol';
 import * as output from './transport/outputManager';
-import { noteOutputConfig, noteDoc, noteTick, engineBake, noteScene3d, noteView3d, saveView3d, engineEnabled, noteBakedMap, noteRaster, engineWireStats, projectorsCovered } from './engineHost';
+import { noteOutputConfig, noteDoc, noteTick, engineBake, noteScene3d, noteView3d, saveView3d, engineEnabled, engineHasDlss, noteBakedMap, noteRaster, engineWireStats, projectorsCovered } from './engineHost';
 import * as input from './transport/input';
 import * as discovery from './transport/discovery';
 import * as osc from './transport/oscManager';
@@ -51,6 +51,7 @@ export function registerIpc(getWindow: () => BrowserWindow | null): void {
 
     // E1f: the native engine's live link — relayed as-is (engineHost.ts); a no-op when the engine is off.
     ipcMain.handle(IPC.NATIVE_ENGINE_ENABLED, () => engineEnabled());
+    ipcMain.handle(IPC.NATIVE_ENGINE_DLSS, () => engineHasDlss());
     ipcMain.handle(IPC.NATIVE_ENGINE_PROJECTORS_COVERED, () => projectorsCovered());
     ipcMain.handle(IPC.NATIVE_ENGINE_DISPLAYS, () => Object.fromEntries(screen.getAllDisplays().map((d) => [String(d.id), [d.bounds.width, d.bounds.height]])));
     ipcMain.on(IPC.NATIVE_ENGINE_DOC, (_e, json: string, rev: number) => { if (typeof json === 'string') noteDoc(json, Number(rev)); });
@@ -205,6 +206,7 @@ export function registerIpc(getWindow: () => BrowserWindow | null): void {
     ipcMain.handle(IPC.SPLAT_PREPARE, (_e, path: string) => splatCache.prepare(path));
     ipcMain.handle(IPC.SPLAT_PREVIEW, (_e, cache: string) => splatCache.preview(cache));
     ipcMain.handle(IPC.SPLAT_EDITOR_CUT, (_e, cache: string, budget: number) => splatCache.editorCut(cache, budget));
+    ipcMain.handle(IPC.SPLAT_EDITOR_PLAN, (_e, cache: string, budget: number) => splatCache.editorPlan(cache, budget));
     // G9-2: a scan's better cache (a hosted Streamed SOG's finest level) is ready — every window prepares it again.
     splatCache.setSplatReady((path) => { for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send(IPC.SPLAT_READY, path); });
     // G9-1: "Save for streaming" — the scan's prepared cache (made on this machine) copied where the operator chooses, to
@@ -439,7 +441,7 @@ export function registerIpc(getWindow: () => BrowserWindow | null): void {
     ipcMain.handle(IPC.NVWARP_AVAILABLE, () => nvwarp.isAvailable());
     ipcMain.handle(IPC.NVWARP_SET_WARP, (_e, electronDisplayId: number, verts: number[], src: number[]) =>
         nvwarp.setWarp(electronDisplayId, verts, src));
-    ipcMain.handle(IPC.NVWARP_SET_INTENSITY, (_e, electronDisplayId: number, w: number, h: number, rgb: number[]) =>
+    ipcMain.handle(IPC.NVWARP_SET_INTENSITY, (_e, electronDisplayId: number, w: number, h: number, rgb: Float32Array) =>
         nvwarp.setIntensity(electronDisplayId, w, h, rgb));
     ipcMain.on(IPC.NVWARP_CLEAR, (_e, electronDisplayId: number) => nvwarp.clearDisplay(electronDisplayId));
 

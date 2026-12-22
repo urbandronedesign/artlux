@@ -28,61 +28,48 @@ import { holdOrbit, swallowNextClick } from './GizmoOrbitGuard';
 import { dragHandles } from '../../services/dragHandles';
 import { useFrame, useThree } from '@react-three/fiber';
 import { makeSplatDraw, type SplatDraw } from './splatDraw';
+import SplatWorker from './splatWorker?worker&inline';
+import type { CutJob, PreviewJob, Answer as SplatAnswer } from './splatWorker';
+import type { PreviewArrays } from './splatPrep';
+import { mediaUrl } from '../../../../shared/mediaUrl';
 import { nodes, isWebGPURenderer } from './renderer3d';
 
 const DEG = Math.PI / 180;
 
-/** The preview (x y z f32 + RGBA8 a point) as one InstancedMesh of small octahedra in the points' colours. Their size:
- *  the spacing of points spread over the scan's surfaces — √(area / count), the area that of its ROBUST bounds (2nd–98th
- *  percentile on each axis: a scan's floaters and sky would otherwise make the box, and every point, huge). */
 type Crop = NonNullable<NonNullable<SceneModel['splat']>['crop']>;
-/** The preview's positions (its own coordinates) — what the panel's tools compute from (pointPick.splatPreviews). */
-function previewPositions(b: Uint8Array): Float32Array {
-  const n = Math.floor(b.byteLength / 16);
-  const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
-  const out = new Float32Array(n * 3);
-  for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) out[i * 3 + k] = dv.getFloat32(i * 16 + k * 4, true);
-  return out;
+
+// 2026-12-21: the scan's arrays are built on a worker (splatWorker.ts, splatPrep.ts) — on the page the 1 M-splat truck
+// scan's first appearance held the editor ~250 ms (its preview, its cut's ~100 MB through IPC, the draw arrays), and the
+// engine's ticks with it. One worker, made on first need and kept; jobs answered by id.
+let splatWorker: Worker | null = null;
+let splatJob = 0;
+const splatJobs = new Map<number, (a: SplatAnswer) => void>();
+function runSplat(job: Omit<CutJob, 'id'> | Omit<PreviewJob, 'id'>, transfer: Transferable[] = []): Promise<SplatAnswer> {
+  if (!splatWorker) {
+    splatWorker = new SplatWorker();
+    splatWorker.onmessage = (e: MessageEvent<SplatAnswer>) => { const r = splatJobs.get(e.data.id); splatJobs.delete(e.data.id); r?.(e.data); };
+    // A worker that dies answers nothing: fail what it holds, and make a new one next time.
+    splatWorker.onerror = (e) => {
+      for (const [id, r] of splatJobs) r({ id, ok: false, error: e.message || 'the splat worker failed' });
+      splatJobs.clear(); splatWorker?.terminate(); splatWorker = null;
+    };
+  }
+  const id = ++splatJob;
+  return new Promise((resolve) => { splatJobs.set(id, resolve); splatWorker!.postMessage({ ...job, id }, transfer); });
 }
 
-function previewMesh(b: Uint8Array, crop?: Crop): THREE.InstancedMesh {
-  const n = Math.floor(b.byteLength / 16);
-  const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
-  const px = (i: number, k: number) => dv.getFloat32(i * 16 + k * 4, true);
-  const pct = (k: number, q: number) => {
-    const v: number[] = [];
-    for (let i = 0; i < n; i += Math.max(1, Math.floor(n / 20000))) v.push(px(i, k));
-    v.sort((a, c) => a - c);
-    return v[Math.min(v.length - 1, Math.floor(q * (v.length - 1)))] ?? 0;
-  };
-  const ext = [0, 1, 2].map((k) => Math.max(1e-3, pct(k, 0.98) - pct(k, 0.02)));
-  const area = 2 * (ext[0] * ext[1] + ext[1] * ext[2] + ext[2] * ext[0]);
-  const r = Math.min(Math.max(0.6 * Math.sqrt(area / Math.max(1, n)), 0.002), 0.25);
+/** The picking preview as one InstancedMesh of small octahedra (splatPrep.ts previewArrays — sizes, colours, bounds), the
+ *  arrays the worker made wrapped as they are: no per-instance loop on the page (three's own constructor and bounds
+ *  walked every instance). */
+function meshFrom(p: PreviewArrays): THREE.InstancedMesh {
   const geo = new THREE.OctahedronGeometry(1, 0);
   const mat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-  const mesh = new THREE.InstancedMesh(geo, mat, Math.max(1, n));
-  const m = mesh.instanceMatrix.array as Float32Array;
-  const colors = new Float32Array(Math.max(1, n) * 3);
-  const c = new THREE.Color();
-  // G1-3: the crop as the engine applies it (the capture's own coordinates) — a point outside is not shown.
-  const inside = (i: number) => !crop?.on || [0, 1, 2].every((k) => px(i, k) >= crop.min[k] && px(i, k) <= crop.max[k]);
-  let j = 0;
-  for (let i = 0; i < n; i++) {
-    if (!inside(i)) continue;
-    const o = j * 16;
-    m[o] = r; m[o + 1] = 0; m[o + 2] = 0; m[o + 3] = 0; m[o + 4] = 0; m[o + 5] = r; m[o + 6] = 0; m[o + 7] = 0;
-    m[o + 8] = 0; m[o + 9] = 0; m[o + 10] = r; m[o + 11] = 0; m[o + 12] = px(i, 0); m[o + 13] = px(i, 1); m[o + 14] = px(i, 2); m[o + 15] = 1;
-    // The preview's colours are display (sRGB) values; three works in linear.
-    const bo = i * 16;
-    c.setRGB(b[bo + 12] / 255, b[bo + 13] / 255, b[bo + 14] / 255, THREE.SRGBColorSpace);
-    colors[j * 3] = c.r; colors[j * 3 + 1] = c.g; colors[j * 3 + 2] = c.b;
-    j++;
-  }
-  mesh.count = j;
-  mesh.instanceColor = new THREE.InstancedBufferAttribute(colors, 3);
-  mesh.instanceMatrix.needsUpdate = true;
-  mesh.computeBoundingSphere();
-  mesh.computeBoundingBox();
+  const mesh = new THREE.InstancedMesh(geo, mat, 1);
+  mesh.instanceMatrix = new THREE.InstancedBufferAttribute(p.matrices, 16);
+  mesh.instanceColor = new THREE.InstancedBufferAttribute(p.colors, 3);
+  mesh.count = p.count;
+  mesh.boundingBox = new THREE.Box3(new THREE.Vector3(...p.min), new THREE.Vector3(...p.max));
+  mesh.boundingSphere = mesh.boundingBox.getBoundingSphere(new THREE.Sphere());
   mesh.name = 'splat preview';
   return mesh;
 }
@@ -132,14 +119,30 @@ export const SplatObject: React.FC<Props> = ({ model, rendered = false, roomFill
       group.userData.engineSplat = r.cache;
       const b = await window.artlux?.splatPreview?.(r.cache);
       if (!alive || !b) return;
-      splatPreviews.set(model.id, previewPositions(b));
+      // The panel's tools' positions — made on the worker (a copy goes: `bytes` stays here for the crop's rebuilds).
+      const pos = await runSplat({ kind: 'preview', bytes: b, positions: true, mesh: false });
+      if (!alive) return;
+      if (pos.ok && pos.positions) splatPreviews.set(model.id, pos.positions);
       setBytes(b);
-      // G7: then the splats themselves — the cache's fixed cut (≤ EDITOR_SPLAT_BUDGET), drawn by splatDraw.ts.
+      // G7: then the splats themselves — the cache's fixed cut (≤ EDITOR_SPLAT_BUDGET), drawn by splatDraw.ts. The worker
+      // READS a local cache's cut itself (splatEditorPlan: its byte ranges); a hosted scan, or a read that fails, comes
+      // through IPC as before — prepared on the worker either way.
       const mods = webgpu ? nodes() : null;
       if (!mods) return;
-      const g = await window.artlux?.splatEditorCut?.(r.cache, EDITOR_SPLAT_BUDGET);
-      if (!alive || !g?.gpu?.byteLength) return;
-      try { made = makeSplatDraw(mods, g); albedoK.current = g.albedoK || 1; setDraw(made); console.info(`[splats] ${model.name}: ${made.count} splats in the editor's view${g.shDegree ? `, SH ${g.shDegree}` : ''}`); }
+      const plan = await window.artlux?.splatEditorPlan?.(r.cache, EDITOR_SPLAT_BUDGET);
+      if (!alive) return;
+      let ans: SplatAnswer | null = plan && plan.n > 0 ? await runSplat({ kind: 'cut', plan: { ...plan, url: mediaUrl(plan.file) } }) : null;
+      if (!alive) return;
+      if (!ans?.ok) {
+        if (ans) console.warn(`[splats] ${model.name}: the cut could not be read by the worker (${(ans as { error: string }).error}) — through IPC`);
+        const g = await window.artlux?.splatEditorCut?.(r.cache, EDITOR_SPLAT_BUDGET);
+        if (!alive || !g?.gpu?.byteLength) return;
+        ans = await runSplat({ kind: 'cut', gpu: g.gpu, sh: g.sh, shDegree: g.shDegree, shBytes: g.shBytes, albedoK: g.albedoK }, [g.gpu.buffer, ...(g.sh ? [g.sh.buffer] : [])]);
+        if (!alive) return;
+      }
+      const cut = ans.ok ? ans.cut : undefined;
+      if (!cut || !cut.n) { if (!ans.ok) console.warn(`[splats] ${model.name}: ${(ans as { error: string }).error}`); return; }
+      try { made = makeSplatDraw(mods, cut); albedoK.current = cut.albedoK || 1; setDraw(made); console.info(`[splats] ${model.name}: ${made.count} splats in the editor's view${cut.deg ? `, SH ${cut.deg}` : ''}`); }
       catch (e) { console.warn(`[splats] ${model.name}: the editor's splat renderer failed — the point preview stays`, e); }
     })();
     let made: SplatDraw | null = null;
@@ -155,15 +158,20 @@ export const SplatObject: React.FC<Props> = ({ model, rendered = false, roomFill
     return () => { group.remove(draw.mesh); if (w.__artluxSplats) delete w.__artluxSplats[model.id]; };
   }, [group, draw, model.id]);
   useFrame(({ camera }) => draw?.update(camera));
-  // The preview mesh — rebuilt when the crop changes (≤ 300 000 points: a few ms); while a handle is dragged at most
+  // The preview mesh — rebuilt when the crop changes (≤ 300 000 points, on the worker); while a handle is dragged at most
   // every 120 ms (the box and the engine follow the handle at the live rate meanwhile).
   const cropKey = crop ? JSON.stringify(crop) : '';
   const lastBuild = useRef(0);
   useEffect(() => {
     if (!bytes) return;
+    let live = true;
     const wait = liveCrop ? Math.max(0, 120 - (performance.now() - lastBuild.current)) : 0;
-    const t = setTimeout(() => { lastBuild.current = performance.now(); setPoints(previewMesh(bytes, crop)); }, wait);
-    return () => clearTimeout(t);
+    // Built on the worker (a later crop's answer replaces an earlier one; a superseded build is dropped).
+    const t = setTimeout(() => {
+      lastBuild.current = performance.now();
+      void runSplat({ kind: 'preview', bytes, crop }).then((a) => { if (live && a.ok && a.preview) setPoints(meshFrom(a.preview)); });
+    }, wait);
+    return () => { live = false; clearTimeout(t); };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bytes, cropKey]);
   // G4-1: and its look (relit / captured, house, exposure) — engineView.tsx sends them with it.

@@ -54,6 +54,12 @@ pub const SCREEN: u32 = 4;
 pub const SCAN_REC: u32 = u32::MAX - 1;
 /// R1-3b: a LIT record's alpha mask in its 4th offset — the mask atlas layer + 1 (low 16 bits, 0 = none) and the cutoff
 /// × 255 (high bits): the shader keeps a candidate hit where the mask's alpha reaches the cutoff.
+/// KC5: a talent card's crop for its record's ext.w — (left, kept width, top, kept height) as four bytes (the shader's
+/// unpack4x8unorm): a hit's uv u, v → (l + u·cw, t + v·ch) on its picture. 0 never occurs (a kept width is ≥ 0.05).
+pub fn card_crop(xf: &[f32; 6]) -> u32 {
+    let b = |x: f32| (x.clamp(0.0, 1.0) * 255.0).round() as u32;
+    b(xf[2]) | b(xf[0]) << 8 | b(xf[5]) << 16 | b(xf[4]) << 24
+}
 pub fn mask_code(layer: u32, cutoff: f32) -> u32 { (layer + 1) & 0xffff | (((cutoff.clamp(0.0, 1.0) * 255.0).round() as u32) << 16) }
 /// R2-3: a material's roughness and metalness packed into one float of the record (alb.w) — 1 + metal·255·256 +
 /// rough·255, exact in f32; 0 means none given (the shader's default: rough 1, metal 0).
@@ -70,7 +76,8 @@ pub struct RtScene {
     prims: HashMap<(String, usize), (wgpu::Blas, u32, u32)>,
     pending: Vec<Pending>,
     /// This frame's placements: a BLAS, its world matrix (column-major, the 3D view's), its mask and (R4-3) its record.
-    list: Vec<(wgpu::Blas, [f32; 16], u8, [u32; 4], [f32; 4], u32, u32)>,
+    /// KC5: the last pair is ext.z / ext.w — a talent card's matte (mask_code of its layer) and its crop (card_crop).
+    list: Vec<(wgpu::Blas, [f32; 16], u8, [u32; 4], [f32; 4], u32, u32, [u32; 2])>,
     /// How many TLAS slots the last build filled (the rest are cleared).
     used: usize,
     /// R4-3: the pools (vertices: 8 floats each; indices: u32), their capacity and fill in bytes, the device's binding limit.
@@ -161,6 +168,12 @@ impl RtScene {
     /// non-opaque (a geometry is masked or not once and for all: the key is the file's primitive).
     /// P2: `mat` — a LIT placement's material (its maps sampled at the hit), view3d's table index + 1; 0 for none.
     pub fn geom(&mut self, d: &wgpu::Device, file: &str, index: usize, vb: &wgpu::Buffer, ib: &wgpu::Buffer, n_idx: u32, world: &[f32; 16], mask: u8, kind: u32, albedo: [f32; 3], layer: u32, rm: f32, masked: bool, mat: u32) {
+        self.geom_ext(d, file, index, vb, ib, n_idx, world, mask, kind, albedo, layer, rm, masked, mat, [0, 0]);
+    }
+    /// KC5: `geom` with the record's ext.z / ext.w — a TALENT CARD: a PICTURE record (its picture in the emission atlas,
+    /// `layer`) whose hits keep only where its live matte (`ext[0]`, a mask_code into the alpha-mask atlas) is solid, the
+    /// picture sampled through its crop (`ext[1]`, card_crop).
+    pub fn geom_ext(&mut self, d: &wgpu::Device, file: &str, index: usize, vb: &wgpu::Buffer, ib: &wgpu::Buffer, n_idx: u32, world: &[f32; 16], mask: u8, kind: u32, albedo: [f32; 3], layer: u32, rm: f32, masked: bool, mat: u32, ext: [u32; 2]) {
         if n_idx < 3 { return; }
         let key = (file.to_string(), index);
         let (blas, vo, io) = match self.prims.get(&key) {
@@ -182,7 +195,7 @@ impl RtScene {
                 (b, vo, io)
             }
         };
-        self.list.push((blas, *world, mask, [vo, io, kind, layer], [albedo[0], albedo[1], albedo[2], rm], mat, 0));
+        self.list.push((blas, *world, mask, [vo, io, kind, layer], [albedo[0], albedo[1], albedo[2], rm], mat, 0, ext));
     }
 
     /// G5-1: a SHADOW STAND-IN (a scan's: splat.rs shadow_proxy) placed at `world`, its BLAS made and built the first time
@@ -212,8 +225,8 @@ impl RtScene {
                 (b, vo, io)
             }
         };
-        if vo == NO_POOL || !crate::splat::rays_on() { self.list.push((blas, *world, CASTS, [NO_POOL, NO_POOL, DARK, 0], [0.0; 4], 0, 0)); return; }
-        self.list.push((blas, *world, CASTS | SEEN, [vo, io, LIT, 0], [look[0], look[1], look[2], pack_rm(look[3], 0.0)], SCAN_REC, 0));
+        if vo == NO_POOL || !crate::splat::rays_on() { self.list.push((blas, *world, CASTS, [NO_POOL, NO_POOL, DARK, 0], [0.0; 4], 0, 0, [0, 0])); return; }
+        self.list.push((blas, *world, CASTS | SEEN, [vo, io, LIT, 0], [look[0], look[1], look[2], pack_rm(look[3], 0.0)], SCAN_REC, 0, [0, 0]));
     }
 
     /// T3: the last placement's shadow tint per crossing (rgba8, alpha 255 — never 0, which means "not glass").
@@ -228,11 +241,11 @@ impl RtScene {
         for c in self.copies.drain(..) { enc.copy_buffer_to_buffer(&c.src, c.src_at, &c.dst, c.dst_at, c.size); }
         let n = self.list.len().min(MAX_INSTANCES as usize);
         let mut rec: Vec<u8> = Vec::with_capacity(n * INST_BYTES as usize);
-        for (i, (blas, m, mask, off, alb, mat, tint)) in self.list.iter().take(n).enumerate() {
+        for (i, (blas, m, mask, off, alb, mat, tint, ext)) in self.list.iter().take(n).enumerate() {
             self.tlas[i] = Some(wgpu::TlasInstance::new(blas, affine(m), i as u32 & 0xFF_FFFF, *mask));
             for v in off { rec.extend_from_slice(&v.to_le_bytes()); }
             for v in alb { rec.extend_from_slice(&v.to_le_bytes()); }
-            for v in [*mat, *tint, 0, 0] { rec.extend_from_slice(&v.to_le_bytes()); }
+            for v in [*mat, *tint, ext[0], ext[1]] { rec.extend_from_slice(&v.to_le_bytes()); }
         }
         if !rec.is_empty() { queue.write_buffer(&self.inst_buf, 0, &rec); }
         for i in n..self.used { self.tlas[i] = None; }

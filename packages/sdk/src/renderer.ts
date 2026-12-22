@@ -94,6 +94,20 @@ export interface ContentSourceProvider<C = unknown, D = Drawable> {
   getDrawableGeneration?(key: string, content: C): number | undefined;
   getAspect?(key: string, content: C): number | null;
   /**
+   * OPTIONAL (2026-12-20) — the pixel size `getDrawable` would hand over, WITHOUT drawing it. The native engine link
+   * asks every tick (it scales its own copy of a live source to exactly the app's size); through getDrawable that
+   * painted a full frame per tick only to read two numbers — 8 MB at full HD, 60 times a second, for NDI.
+   */
+  getSize?(key: string, content: C): [number, number] | null;
+  /**
+   * OPTIONAL (2026-12-20) — what an operator's PREVIEW of this key should show, when that is not `getDrawable`'s
+   * picture: a type the native engine draws and the app never does (a Virtual camera, a Key, a camera feed) hands the
+   * compositor an info card, and the Output Preview card showed that card — black at a glance — instead of the shot.
+   * Return the engine's latest picture (or null while none has come). Calling it is the ASK: a source may start
+   * fetching the picture on the first call and stop once calls stop, so call it only from a preview that is on screen.
+   */
+  previewDrawable?(key: string, content: C): CanvasImageSource | null;
+  /**
    * SDK v2 — what the NATIVE ENGINE draws for this key (`NativeSource` above). Return a kind the engine knows
    * or `{ kind: 'unsupported', why }`; absent means the engine cannot draw this type and the app keeps the
    * output, with that reason. The engine draws only what it was measured to draw exactly as the app does, so
@@ -373,7 +387,15 @@ export interface VideoCodecContribution {
   clockUs?(): number | undefined;
 
   // Timeline layer frame at a clip-local time (playhead-driven). `layerKey` scopes the GPU canvas.
-  layerFrame(layerKey: string, path: string, clipTimeSec: number): CanvasImageSource | null;
+  // `loopSec` (OPTIONAL, 2026-12-20): the same instant on a clock that RUNS ON across the timeline's loop, given when the
+  // clip fills the loop and plays its whole file — clip time + laps × the file's length. A codec that can read ahead
+  // across its file's end decodes at it, so the loop's wrap is played through instead of scrubbed back to (mp4: a
+  // backward jump reset the decoder at every wrap — frame 117 held 133 ms, then 1, read off the wire by frame number).
+  // A codec without such a mode ignores it; `clipTimeSec` stays the clip-local time every other use compares.
+  // `wrapToSec` (OPTIONAL, 2026-12-20): the clip time a loop REGION inside this clip wraps back to, given when the
+  // timeline loops over a region that starts and ends within the clip. A codec that must reset to jump back (mp4) keeps
+  // a second decoder ready there, so the wrap shows the region's first frame on time. Others ignore it.
+  layerFrame(layerKey: string, path: string, clipTimeSec: number, loopSec?: number, wrapToSec?: number): CanvasImageSource | null;
   releaseLayer(layerKey: string): void;
 
   // OPTIONAL. `surfaceGeneration`'s twin for the LAYER path, and it needs its own method because a

@@ -223,6 +223,50 @@ pub fn send_image(name: &str, file: &str, run_for: Option<Duration>) -> Result<(
     Ok(())
 }
 
+/// A Spout sender publishing a FRAME-NUMBER STRIP at any size and rate (test:live-video, 2026-12-20): the same code
+/// test:video-loop burns into its films — across the top 12 % of the picture, 16 blocks: block 0 white, block 15 black,
+/// blocks 1–14 the frame number's bits 13..0 (white = 1) — over a gradient. A row of LEDs through the strip reads which
+/// SENT frame is on the wire. Paced to a deadline per frame (not a sleep after each send, which drifts), and each send is
+/// logged `f <n> <unix ms>` on stdout so the test can measure latency.
+pub fn send_strip(name: &str, w: u32, h: u32, fps: f64, run_for: Option<Duration>) -> Result<(), String> {
+    use std::io::Write;
+    let mut tx = Sender::new(name).map_err(|e| format!("Spout sender: {e}"))?;
+    tx.set_format(87); // DXGI_FORMAT_B8G8R8A8_UNORM
+    let (wu, hu) = (w as usize, h as usize);
+    let mut px = vec![0u8; wu * hu * 4];
+    for y in 0..hu {
+        for x in 0..wu {
+            let i = (y * wu + x) * 4;
+            px[i] = 128; px[i + 1] = (y * 255 / hu) as u8; px[i + 2] = (x * 255 / wu) as u8; px[i + 3] = 255; // BGRA
+        }
+    }
+    let sh = (((h as f64) * 0.12 / 2.0).round() as usize * 2).max(2);
+    let period = Duration::from_secs_f64(1.0 / fps.max(1.0));
+    let (t0, end) = (Instant::now(), run_for.map(|d| Instant::now() + d));
+    let mut out = std::io::stdout().lock();
+    eprintln!("spout strip sender '{name}': {w}x{h} BGRA8 at {fps} fps");
+    let mut n = 0u64;
+    while end.map_or(true, |e| Instant::now() < e) {
+        let due = t0 + period.mul_f64(n as f64);
+        let now = Instant::now();
+        if due > now { std::thread::sleep(due - now); }
+        let code = n % (1 << 14);
+        let row: Vec<u8> = (0..wu).flat_map(|x| {
+            let k = x * 16 / wu;
+            let v = if k == 0 { 255 } else if k == 15 { 0 } else if (code >> (14 - k)) & 1 == 1 { 255 } else { 0 };
+            [v, v, v, 255]
+        }).collect();
+        for y in 0..sh { px[y * wu * 4..(y + 1) * wu * 4].copy_from_slice(&row); }
+        tx.send_image(&px, w, h).map_err(|e| format!("SendImage: {e}"))?;
+        let ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
+        let _ = writeln!(out, "f {code} {ms}");
+        n += 1;
+    }
+    let _ = out.flush();
+    eprintln!("spout strip sender: {n} frames sent");
+    Ok(())
+}
+
 /// One frame of sender `name` as a picture (the parity test's one-shot read): a SpoutIn, waited on until the
 /// sender has published, read once. Returns the path taken.
 pub fn grab(gpu: &Gpu, name: &str) -> Result<(crate::compose::Picture, &'static str), String> {

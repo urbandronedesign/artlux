@@ -37,8 +37,9 @@ mod imp {
     use std::time::Duration;
 
     // Cap received frames so the napi Buffer + IPC stay light (NDI is often 1080p+).
-    // Runtime-settable so broadcast mode can lift it to 1080p; defaults to 720p for the editor.
-    static CAP: Mutex<(u32, u32)> = Mutex::new((1280, 720));
+    // Full HD everywhere since 2026-12-20 (the owner: NDI at a minimum of 1920x1080; it was 720p outside broadcast).
+    // Still runtime-settable: main sets it at start, which also lifts an older prebuilt addon (macOS) to 1080p.
+    static CAP: Mutex<(u32, u32)> = Mutex::new((1920, 1080));
 
     // napi calls + the poll run on the single JS thread, so the NDI handles never cross
     // threads (same justification as spout-receiver's `unsafe impl Send`).
@@ -238,12 +239,25 @@ mod imp {
     // Nearest-neighbour downscale of a tightly-packed RGBA image (stride = sw*4) to ow×oh.
     fn downscale_rgba(src: &[u8], sw: u32, sh: u32, ow: u32, oh: u32) -> Vec<u8> {
         let mut out = vec![0u8; (ow * oh * 4) as usize];
+        // Same picture as the per-pixel form it replaced (2026-12-20), without its two 64-bit divisions per pixel:
+        // the source column of each output column once, a straight copy when nothing is scaled. At full HD the
+        // per-pixel form was most of a 60 fps frame's budget, on the thread that also receives.
+        if ow == sw && oh == sh && src.len() >= out.len() {
+            let n = out.len();
+            out.copy_from_slice(&src[..n]);
+            for px in out.chunks_exact_mut(4) {
+                px[3] = 255;
+            }
+            return out;
+        }
+        let cols: Vec<usize> = (0..ow).map(|x| (x as u64 * sw as u64 / ow as u64) as usize * 4).collect();
         for y in 0..oh {
-            let sy = (y as u64 * sh as u64 / oh as u64) as u32;
-            for x in 0..ow {
-                let sx = (x as u64 * sw as u64 / ow as u64) as u32;
-                let si = ((sy * sw + sx) * 4) as usize;
-                let di = ((y * ow + x) * 4) as usize;
+            let sy = (y as u64 * sh as u64 / oh as u64) as usize;
+            let row = sy * sw as usize * 4;
+            let drow = y as usize * ow as usize * 4;
+            for (x, &sx) in cols.iter().enumerate() {
+                let si = row + sx;
+                let di = drow + x * 4;
                 if si + 3 < src.len() {
                     out[di..di + 4].copy_from_slice(&src[si..si + 4]);
                     out[di + 3] = 255;

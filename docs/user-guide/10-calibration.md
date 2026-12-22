@@ -102,7 +102,9 @@ lens and then anchor the projector by clicking matched point pairs. Four steps:
      appears where the solve *predicts* that vertex sits on the projection — then drag it onto the
      real feature. Past the first four points you're nudging, not hunting.
    - Repeat with at least **4** pairs — more is better — spread across the image **and across depth**
-     (not all on one flat face). The pose solves automatically from 4 pairs on.
+     (not all on one flat face). The pose solves automatically from 4 pairs on. If the
+     points don't give a position, a warning says so: check that each one is on the right feature, or
+     add more.
    - **Why "across depth" is not just advice — and why the RMS won't tell you.** The Pose RMS says how
      well the pose *fits*; it does **not** say whether the lens is right. When every point sits at the
      same distance, a wrong throw ratio and a wrong distance are almost the same error — the solver

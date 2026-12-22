@@ -51,6 +51,7 @@ import { BackdropGizmo } from './BackdropGizmo';
 import { useBackdropGizmo } from '../../services/backdropGizmo';
 import { envAtlasFile, envRestAtlas, type EnvSun } from '../../services/envAtlas';
 import { MeasureTool } from './MeasureTool';
+import * as nativeLink from '../../engine/nativeLink';
 import { EngineViewLink, sceneBeams, engineEnvMap, type EngineBeams, EngineCameraBridge, currentEditorCamera, applyEngineGizmo, applyEngineModelGizmo } from './engineView';
 import { getOsnap, setOsnap, subscribeOsnap, toggleOsnapKind, OSNAP_KINDS, OSNAP_LABEL, OSNAP_HINT } from '../../services/snap3d';
 import { MultiView, multiViewEvents } from './MultiView';
@@ -466,6 +467,9 @@ const Simulator3D: React.FC<Props> = ({
       p.onSelectModel?.(null);
     }
   }), []);
+  // The engine composites a timeline layer's hidden surface only for a view that shows it — its 3D window's screens
+  // bound to a layer among them (engineView.buildScene names that surface; without it they drew black).
+  useEffect(() => { nativeLink.setEngineViewOpen(engineView); return () => nativeLink.setEngineViewOpen(false); }, [engineView]);
   const toggleEngineView = useCallback(() => {
     setEngineView((on) => {
       const next = !on;
@@ -803,7 +807,7 @@ const Simulator3D: React.FC<Props> = ({
         <OsnapControl />
         <ToolBtn active={engineView} title={engineAvailable
             ? `${engineView ? 'Close' : 'Open'} the 3D view in its own window — drawn by the native engine, so it can go on any screen at full speed; orbit / pan / zoom with the mouse in that window`
-            : 'The 3D view in its own window needs the native engine — start ArtLux with --native-engine'}
+            : `The 3D view in its own window needs the native engine — ${/win/i.test(navigator.platform) ? 'turn it on in Preferences ▸ Engine (from the next start)' : 'it runs on Windows only'}`}
           helpId="scene3d.engine-view" onClick={() => { if (engineAvailable) toggleEngineView(); }}><AppWindow size={14} /></ToolBtn>
         <ToolBtn active={measuring} title={`Measure${keyHint('scene3d.measure')} — click two points: distance, X / Y / Z and the angle from level. Snaps to corners, edges, surfaces and fixture ends; Esc clears`} helpId="scene3d.measure" onClick={() => setMeasuring((m) => !m)}><Ruler size={14} /></ToolBtn>
         <div className="w-px h-4 bg-line-1 mx-1" />
