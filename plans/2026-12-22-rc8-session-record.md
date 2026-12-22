@@ -76,11 +76,39 @@ once while `verify` ran beside it (a 1.5 s deadline on a busy PC) and passed twi
   with `SetWindowPos`; capture the engine window with `PrintWindow` flag 2, which works without bringing it to the front.
   Two captures 1.5 s apart must differ (a film plays): a frozen window gives the same picture twice.
 
+## The Engine CI's random crash — found
+
+**What it was.** The Engine workflow's `cargo test` died now and then with an access violation (`0xc0000005`, exit 139):
+17 of the last 100 runs, 2026-12-05 to 12-22, `91809355` and `2728943c` (the 3D view fix) among them. rc.8's own tag passed. (This
+page first said the commits after `91809355` had passed; `2728943c` had not.)
+
+**Cause.** Windows' **software renderer** (WARP, `d3d10warp.dll`) crashes on its own worker thread, reading memory that is
+gone, when several devices work at once in one process. The hosted runner has no graphics card, so every GPU test there
+opens a WARP device, four at a time. Reproduced on the RTX box with WARP forced, four keyer tests per run:
+
+| | crashed |
+|---|---|
+| four tests at once | 32 of 200 |
+| the same, devices never freed | 6 of 50 |
+| the same, one device at a time | **0 of 50** |
+| each of the four alone | 0 of 160 |
+| four at once on the RTX card | 0 of 30 |
+
+The D3D12 debug layer with GPU-based validation reports **no error** in 8 keyer tests (a deliberate bad call is reported,
+so it was listening). **Shows are not concerned**: the engine refuses the software renderer and opens one device.
+
+**Fix.** `engine.yml` runs the tests with `--test-threads=1` (about 15 s more), held by `verify:invariants`. The fault in
+WARP itself is Microsoft's and was not narrowed further. Without a graphics card, run `cargo test` the same way.
+**feat/vp's `engine.yml` does not have it**: that branch can still go red this way until it takes the change.
+
+The other 14 red runs of those 100 were ordinary test failures, not this: `scenegpu … one_parse_for_every_consumer` (to
+12-04) and the take recorder's pace on a slow runner (fixed in `7f349287`).
+
+**To reproduce**: `Gpu::open` with `force_software`, `--test-threads=4`, filters `keyer::tests::a_glossy keyer::tests::light_wrap
+keyer::tests::shrink keyer::tests::the_ai`, 30+ runs. A vectored exception handler printing module + offset named the DLL.
+
 ## Open
 
-- **An intermittent crash in the Engine CI's unit tests.** The run on `91809355` ended in an access violation
-  (`0xc0000005`, exit 139) on the Windows runner, as several tests were creating a graphics device at once on the software
-  adapter. The next commits and rc.8's tag passed. Cause **not found**; if it returns, start there.
 - The keyer on the owner's own camera, and the set extension in the running app: see
   [2026-12-22-built-not-tested.md](2026-12-22-built-not-tested.md).
 - `truck-fullbody.artlux` (`E:\zaki\rc2-test\vp-truck\`, not in git) is the current demo: a full-length man in front of the
