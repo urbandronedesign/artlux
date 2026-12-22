@@ -428,6 +428,20 @@ but on a talent with dark hair against a bright screen, learn the screen first.
 **Learn again** (press **Forget**, then **Learn the screen**) when you move a light, the screen, or the screen's model in
 the 3D scene. A project that was never saved keeps what it learned for this run only.
 
+### The green screen's model
+
+*Learn the screen* and *Off the screen* need a model of the **green surfaces only** — not the room. A normal key needs
+none.
+
+- **A flat screen**, or a wall and floor that meet at a hard corner: one plane each (**Add Screen**), at the real size.
+- **A curved cyc**: a simple mesh. A `.blend` file keeps its own origin; a GLB is re-centred when it is loaded, so place
+  it by hand.
+- **Real scale, in metres**, placed where the real screen is, in the same space as the camera tracking. This matters more
+  than detail: a few centimetres off, and the outline and the learned colours slide when the camera moves.
+- **Separate objects** for wall, curve and floor: each stores its learned colours on its own, in more detail.
+- **UVs inside 0–1, not overlapping.** Two areas that share UVs mix their colours; outside 0–1 nothing is learned.
+- **Include the floor only if it is green.** A scan (splat) cannot be the green screen.
+
 ### Off the screen: the garbage matte
 
 Around the green screen the camera sees the studio — a wall, the ceiling, a lamp, the floor beyond the cyc. A colour key
@@ -439,6 +453,12 @@ what happens **Off the screen**:
 - **Plate** — never keyed: the camera's picture as shot, for a shot that only replaces what is on the screen.
 - **World** — the virtual world instead (set extension): the studio disappears. With **AI assist** on, a person who
   steps past the screen's edge — an arm, the top of a head — is kept; without it, everything there is the world.
+
+**Example: a sky instead of the studio's ceiling.** Load an HDRI sky as the 3D scene's environment, with its backdrop on.
+Set the **Virtual cam** surface's **Look** to **Full** (Simple does not draw the sky) and pick it as the Key's **Over**. Choose
+**World** here and turn on **AI assist**. Tilt up: the sky continues above the green. The ceiling needs no model — whatever
+is not on the green screen's model is the world. A hand or a head just past the edge is kept by the AI; do not stage an
+actor entirely against the ceiling, where there is no green to key.
 
 **Screen edge** grows (+) or shrinks (−) the screen's outline, to absorb small tracking and lens errors: in **Matte**
 view, raise it until no grey line remains along the screen's border. **Edge softness** blurs that border. The outline

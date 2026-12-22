@@ -27,6 +27,7 @@ and KC7 (a card following a tracked person), a blended edge pass for cards, mult
 | **DeckLink SDI input** — the camera's picture + timecode in the engine (K1) | engine `sdi.rs`, plates, pattern | "not tested on a card yet" | DeckLink, Pocket 4K → HDMI-to-SDI | runbook §5.1 step 0 |
 | **SDI program out** — key / key & fill / camera view to a monitor or mixer (K7-3) | built | "has never driven a card" | DeckLink SDI out + reference | runbook B13 |
 | **The keyer on the owner's footage** — learn the screen, AI assist, finishing, the green-screen Stage | built, measured on Mixkit stock clips | the owner's screen, light and camera | the studio | runbook B6b, C1, C3 |
+| **Set extension** — Key ▸ Off the screen ▸ World: a sky above the green screen (VP-K K5) | built, automated test with simulated tracking | clicked through in the app, seen with a sky and a person, a real camera | tracked camera, the owner's screen mesh | [vp-set-extension.md](vp-set-extension.md) |
 | **Projection mapping on the RTX rig** — any surface on any mesh, planes as venue geometry, Program on a calibrated mesh, occlusion | built | each ⚠ unverified on hardware | projectors | [projection-mapping-verification.md](projection-mapping-verification.md) |
 | **Multi-projector blend, 3+ projectors**; unattended re-alignment (`autoApply`, ships OFF) | built, N-ary | beyond synthetic | 3 projectors | [multi-projector-blend.md](multi-projector-blend.md), [docs/AUTO-ALIGN.md](../docs/AUTO-ALIGN.md) |
 
