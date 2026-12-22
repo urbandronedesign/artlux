@@ -63,7 +63,14 @@ const DROP = {
     'scripts/install-watchdog-task.ps1', 'scripts/uninstall-watchdog-task.ps1', 'scripts/watchdog-check.ps1',
   ],
 }[app];
-const keep = (list) => (list ?? []).filter((r) => !DROP.includes(typeof r === 'string' ? r : r.from));
+// The Calibrator also drops EVERY resource bound for engine/, named above or not: the VP merge added ONNX Runtime +
+// MODNet there and nobody added them to this list — invisible while CI had no ONNX files (electron-builder skips a
+// missing `from`), and a refused v0.39.0-rc.6 Calibrator the day CI fetched them.
+const keep = (list) => (list ?? []).filter((r) => {
+  const from = typeof r === 'string' ? r : r.from;
+  if (DROP.includes(from)) return false;
+  return !(app === 'calibrator' && typeof r === 'object' && String(r.to ?? '').startsWith('engine/'));
+});
 
 const config = {
   ...base,

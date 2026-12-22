@@ -12821,6 +12821,10 @@ check(
     if (show.appId !== pkg.appId || show.productName !== pkg.productName || JSON.stringify(show.publish) !== JSON.stringify(pkg.publish))
       bad.push(`stable show identity changed (appId ${show.appId}, productName ${show.productName}, publish ${JSON.stringify(show.publish)})`);
     if (cal.appId !== 'com.urbandronedesign.artlux.calibrator' || cal.publish?.channel !== 'calibrator') bad.push('calibrator identity changed');
+    // The Calibrator carries no engine folder at all — package-app refuses one AFTER a full build, so catch it here,
+    // from the config: v0.39.0-rc.6's Calibrator was refused for ONNX Runtime + MODNet nobody had dropped.
+    { const eng = [...(cal.extraResources ?? []), ...(cal.win?.extraResources ?? []), ...(cal.mac?.extraResources ?? [])].filter((r) => typeof r === 'object' && String(r.to ?? '').startsWith('engine/'));
+      if (eng.length) bad.push(`the Calibrator config ships engine/ resources (${eng.map((r) => r.from).join(', ')}) — it carries no engine`); }
     for (const k of ['appId', 'productName', 'artifactName']) {
       if (dev[k] === show[k] || dev[k] === cal[k]) bad.push(`dev ${k} equals a stable product's (${dev[k]})`);
     }
