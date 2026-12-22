@@ -1,7 +1,8 @@
 # Changelog
 
-## Unreleased — after rc.7
+## v0.39.0-rc.8 — pre-release, for testing
 
+*rc.8 over rc.7* (test rc.8, not rc.7):
 - **A keyed person can stand in the 3D scene.** A Key's *Over* can be **Transparent** — the keyed person alone — and a 3D
   screen showing it can be **Cut out**: the person then stands behind what is in front of the screen and in front of
   what is behind it, in the editor's 3D view, the engine's 3D window and a Virtual camera — see
@@ -15,8 +16,6 @@
   face each camera (or fixed), and **Stand here…** puts its feet where you click on the floor. With the ray-traced
   lighting it casts the person's own shadow and shows in reflections (`test:engine-card-shadow`,
   `test:engine-card-reflect`).
-
-## v0.39.0-rc.7 — pre-release, for testing
 
 *rc.7 over rc.6* (from testing rc.6 on the truck scan — test rc.7, not rc.6):
 - **The engine's 3D window shows a screen playing a timeline track** (engine on). A 3D screen bound to a timeline
