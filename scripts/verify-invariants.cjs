@@ -6023,6 +6023,17 @@ check(
 );
 
 check(
+  'main finds the editor window through isMainEntryUrl()',
+  'The built editor is …/index.html; the dev server serves the same page as a bare `/`. enginePreview matched ' +
+  '/index\\.html/ on the window URL, so under `npm run dev` it found no editor and dropped every engine picture: a Key ' +
+  'showed its info card and the Camera View "Waiting for the engine\'s picture…", with nothing in the log.',
+  () => {
+    const bad = walk('src/main').filter((f) => f !== 'src/main/runProfile.ts' && /index\\?\.html[^\n]*getURL\(\)|getURL\(\)[^\n]*index\\?\.html/.test(read(f)));
+    return bad.length ? `matches index.html on a window URL instead of isMainEntryUrl(): ${bad.join(', ')}` : null;
+  },
+);
+
+check(
   'every relaunch site builds argv with relaunchArgs()',
   'Four sites relaunch the app (broadcast, calibration profile, watchdog self-heal, playlist ' +
   'switch) and each used to hand-roll `app.isPackaged ? [] : [app.getAppPath()]`, every one ' +
