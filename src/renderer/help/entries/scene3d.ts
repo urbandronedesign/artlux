@@ -243,6 +243,17 @@ export const scene3dHelp: HelpEntry[] = [
     keywords: ['virtual production', 'vp', 'world', 'inner frustum', 'virtual set'],
   },
   {
+    id: 'scene3d.model-cutout',
+    title: 'Cut out',
+    short: 'The screen shows only what its picture covers — a keyed person standing in the scene.',
+    body: 'Uses the transparency of the picture on this screen: where it is transparent you see the scene behind, '
+      + 'and its edge stays soft. Show a Key whose Over is Transparent on it and the keyed person stands in the 3D '
+      + 'scene — behind what is in front of the screen, in front of what is behind it. A screen whose picture has no '
+      + 'transparency looks the same with or without it.',
+    group: '3D Scene',
+    keywords: ['cutout', 'cut out', 'transparent', 'alpha', 'key', 'green screen', 'billboard', 'talent', 'person'],
+  },
+  {
     id: 'scene3d.model-uv-cull',
     title: 'Cull back faces',
     short: 'Do not project onto faces turned away from the projector.',

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { getDrawable, getDrawableGeneration, getSurface } from '../../services/surfaceMedia';
+import { contentSourceRegistry } from '../../host/registries';
 import { matchBitmapOrientation } from './bitmapFlip';
 
 // ONE GPU TEXTURE PER SURFACE, NOT PER MESH.
@@ -66,7 +67,10 @@ function newCanvasTexture(): THREE.Texture {
  */
 export function acquireSurfaceTexture(surfaceId: string, consumer: string): THREE.Texture | null {
   const s = getSurface(surfaceId);
-  const d = s ? getDrawable(s) : null;
+  // KC2: a surface only the ENGINE draws (a Key, a Virtual camera, a camera feed) shows the engine's picture, as the
+  // Output Preview card does (SDK previewDrawable) — its getDrawable is an info card. Asked per frame = its lease kept.
+  const pd = s ? contentSourceRegistry.get(s.content.type)?.previewDrawable?.(s.id, s.content) ?? null : null;
+  const d = pd ?? (s ? getDrawable(s) : null);
   if (!d) { releaseSurfaceTexture(surfaceId, consumer); return null; }
 
   let e = entries.get(surfaceId);
@@ -102,7 +106,8 @@ export function acquireSurfaceTexture(surfaceId: string, consumer: string): THRE
   // SKIP REPEATS. A canvas-backed source hands back the same canvas every frame and only repaints when
   // its decoder advances, but `needsUpdate` re-uploads regardless — so a 25 fps clip paid a full
   // upload at display rate. undefined means the source cannot say, so assume it changed.
-  const gen = getDrawableGeneration(s!);
+  // An engine picture says no generation here: uploaded each frame (≤ 960 px, ≤ 20 new a second).
+  const gen = pd ? undefined : getDrawableGeneration(s!);
   if (gen !== undefined && gen === e.lastGen) return e.tex;
   e.lastGen = gen;
 

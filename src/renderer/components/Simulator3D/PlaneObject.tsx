@@ -53,6 +53,17 @@ export const PlaneObject: React.FC<Props> = ({ model, selected, mode, onSelect, 
     mat.needsUpdate = true;
   };
   useLayerTexture(model.layerId, applyTex);
+  // KC2 — CUT OUT: the picture's alpha is the screen's (a Key ▸ Over ▸ Transparent: the person alone). The core is drawn
+  // with depth (alphaTest), so it hides what is behind it and what is in front hides it; the soft edge blends. A change
+  // of `transparent` is a new program — three only notices on needsUpdate.
+  const cut = model.cutout === true;
+  useEffect(() => {
+    const mat = matRef.current;
+    if (!mat) return;
+    mat.transparent = cut; mat.alphaTest = cut ? 0.02 : 0; mat.depthWrite = true;
+    mat.needsUpdate = true;
+  }, [cut, model.visible]);
+  group.userData.engineCutout = cut;
   useSurfaceTexture(model.layerId ? undefined : model.surfaceId, applyTex);
 
   // A screen CASTS into the projector depth map even though it never reads one (a plane has no

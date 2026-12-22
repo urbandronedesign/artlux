@@ -965,6 +965,8 @@ impl Runtime {
     /// per file, at the frame drawn (the `gens` key >> 2: a HAP frame's index, an MP4 frame's absolute time in µs).
     #[cfg(windows)]
     fn publish_previews(&mut self, doc: &Doc) {
+        // KC1: a transparent Key's preview keeps its alpha (the editor cuts it out in 3D).
+        self.previews.set_alpha(doc.sources.iter().filter_map(|(k, s)| match s { Source::Key(c) if c.settings.transparent => Some(k.clone()), _ => None }).collect());
         let mut films: Vec<(String, &'static str, u64, &Picture)> = Vec::new();
         // VP-UX §5.1: the surfaces a Camera View watches (a Virtual camera's picture), whoever owns the wire.
         for sid in self.previews.watched() {

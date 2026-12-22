@@ -35,7 +35,8 @@ pub enum ModelKind {
     /// A glTF / GLB file, drawn with its own node hierarchy under `matrix` (the editor's recentred root).
     Glb(String),
     /// A screen: a w × h quad in its local XY plane, facing +Z, showing `surface`'s picture.
-    Plane { surface: Option<String>, w: f32, h: f32 },
+    /// KC3: `cutout` — the screen uses its picture's alpha (a transparent Key: premultiplied), cut at CUTOUT_AT.
+    Plane { surface: Option<String>, w: f32, h: f32, cutout: bool },
 }
 pub struct Model { pub id: String, pub kind: ModelKind, pub matrix: [f32; 16], pub content: Option<Content> }
 /// G1-2 (plans/engine-g-gaussian-splats.md): a Gaussian-splat model — its `.alsplat` cache (main builds it from the
@@ -275,6 +276,7 @@ impl Scene {
                 "plane" => ModelKind::Plane {
                     surface: m["surfaceId"].as_str().map(str::to_string),
                     w: m["w"].as_f64().unwrap_or(16.0 / 9.0) as f32, h: m["h"].as_f64().unwrap_or(1.0) as f32,
+                    cutout: m["cutout"].as_bool().unwrap_or(false),
                 },
                 _ => return None,
             };
@@ -1943,6 +1945,8 @@ fn material(i: VOut, front: bool) -> Mat {
   }
   if (obj.flags.x > 0.5) {
     var t = textureSample(tex, samp, uv);
+    // KC3: flags.z 2 = a PREMULTIPLIED picture (a cut-out screen's transparent Key) — divided back to straight first.
+    if (obj.flags.z > 1.5) { t = vec4<f32>(t.rgb / max(t.a, 1e-4), t.a); }
     if (obj.flags.z > 0.5) { t = vec4<f32>(to_linear(t.rgb), t.a); }
     base = base * t;
   }
@@ -3932,6 +3936,9 @@ const _: () = assert!(EXT_FLOATS * 4 == 272, "OBJ_BYTES and obj_ext disagree");
 /// values are never read).
 const MAT_FLOOR: [f32; 6] = [0.0, 0.8, 0.0, 0.0, 0.0, 0.0];
 const MAT_NONE: [f32; 6] = [0.0, 1.0, 0.0, 0.0, 0.0, 0.0];
+/// KC3: where a cut-out screen's matte is cut — half covered and up is the person (the soft edge is the upscaler's / the
+/// SMAA's to smooth; a blended edge pass is the refinement).
+const CUTOUT_AT: f32 = 0.5;
 /// D3b-1: the faces a pipeline variant draws — wgpu bakes culling into the pipeline, so each mesh pipeline comes in
 /// three, indexed by these.
 const CULL_NONE: usize = 0;
@@ -5456,7 +5463,7 @@ pub fn present_to(gpu: Arc<Gpu>, target: Target, stop: Arc<AtomicBool>, shared: 
                 let id = s.selected_model.as_ref()?;
                 let m0 = s.models.iter().find(|m| &m.id == id)?;
                 let meshes = shared.lock().unwrap().meshes.clone();
-                let moved = drag.as_ref().filter(|d| d.ids.contains(id)).map(|d| Model { id: m0.id.clone(), kind: match &m0.kind { ModelKind::Glb(p) => ModelKind::Glb(p.clone()), ModelKind::Plane { surface, w, h } => ModelKind::Plane { surface: surface.clone(), w: *w, h: *h } }, matrix: mul(&d.matrix(), &m0.matrix), content: None });
+                let moved = drag.as_ref().filter(|d| d.ids.contains(id)).map(|d| Model { id: m0.id.clone(), kind: match &m0.kind { ModelKind::Glb(p) => ModelKind::Glb(p.clone()), ModelKind::Plane { surface, w, h, cutout } => ModelKind::Plane { surface: surface.clone(), w: *w, h: *h, cutout: *cutout } }, matrix: mul(&d.matrix(), &m0.matrix), content: None });
                 let (lo, hi) = model_bounds(moved.as_ref().unwrap_or(m0), &meshes)?;
                 let c = |i: u32| [if i & 1 == 0 { lo[0] } else { hi[0] }, if i & 2 == 0 { lo[1] } else { hi[1] }, if i & 4 == 0 { lo[2] } else { hi[2] }];
                 let mut v: Vec<f32> = Vec::new();
@@ -5948,7 +5955,7 @@ pub fn present_to(gpu: Arc<Gpu>, target: Target, stop: Arc<AtomicBool>, shared: 
                             }
                         }
                     },
-                    ModelKind::Plane { surface, w, h } => {
+                    ModelKind::Plane { surface, w, h, cutout } => {
                         let gen = surface.as_deref().and_then(|sid| ensure_pic(&gpu, &mut plane_tex, &pics, sid));
                         let entry = planes.entry(m.id.clone()).or_insert_with(|| { let ub = obj_ub(); let bind = obj_bind(&ub, &white_view); PlaneGpu { ub, bind, pic_gen: u64::MAX } });
                         let g0 = gen.unwrap_or(0);
@@ -5962,7 +5969,7 @@ pub fn present_to(gpu: Arc<Gpu>, target: Target, stop: Arc<AtomicBool>, shared: 
                         // R4-3b: and it EMITS its picture into the room (its atlas layer; no picture: the dark stand-in) —
                         // sampled directly as an area light (the emitter list) while there is room in it, else found by the
                         // bounce rays alone.
-                        if let Some(r) = rtsc.as_mut() {
+                        if let Some(r) = rtsc.as_mut().filter(|_| !*cutout) {
                             let layer = match (gen, surface.as_deref()) { (Some(g), Some(sid)) => emit_assign(&mut emit_slot, sid, g, light_frame, &mut emit_blit), _ => 0 };
                             let tint = if gen.is_some() { [1.0; 3] } else { [0.008; 3] };
                             let nee = screen_nee_on() && emitters.len() < EMITTERS_MAX * EMITTER_FLOATS;
@@ -5976,7 +5983,10 @@ pub fn present_to(gpu: Arc<Gpu>, target: Target, stop: Arc<AtomicBool>, shared: 
                         // Unlit, like the editor's MeshBasicMaterial: content shows at the colour it is sent.
                         let has = gen.is_some();
                         // No picture: the editor's #161616, in LINEAR (the target is sRGB — 0.086 came out mid-grey).
-                        write_obj(&entry.ub, &sm, if has { [1.0; 4] } else { [0.008, 0.008, 0.008, 1.0] }, [has as u32 as f32, 1.0, 1.0, 0.0], MAT_NONE, &ext_plain);
+                        // KC3: a CUT-OUT screen — its picture is premultiplied (a transparent Key): flags.z 2 divides it back
+                        // before the cutoff (mat[5]), so the kept edge keeps its colour instead of darkening to black.
+                        let (fz, mat) = if *cutout && has { (2.0, [0.0, 1.0, 0.0, 0.0, 0.0, CUTOUT_AT]) } else { (1.0, MAT_NONE) };
+                        write_obj(&entry.ub, &sm, if has { [1.0; 4] } else { [0.008, 0.008, 0.008, 1.0] }, [has as u32 as f32, 1.0, fz, 0.0], mat, &ext_plain);
                     }
                 }
             }
@@ -6212,8 +6222,9 @@ pub fn present_to(gpu: Arc<Gpu>, target: Target, stop: Arc<AtomicBool>, shared: 
                     }
                     // The flat screens: solid panels, double-sided casters (the same rule as the rays').
                     for m in &sc.models {
-                        if let (ModelKind::Plane { .. }, Some(pg)) = (&m.kind, planes.get(&m.id)) {
-                            pass.set_pipeline(&shadow_pipes[CULL_NONE]);
+                        if let (ModelKind::Plane { cutout, .. }, Some(pg)) = (&m.kind, planes.get(&m.id)) {
+                            // KC3: a cut-out screen casts its person's shape (the MASK caster tests the picture's alpha).
+                            pass.set_pipeline(if *cutout { &shadow_mask_pipes[CULL_NONE] } else { &shadow_pipes[CULL_NONE] });
                             pass.set_bind_group(1, &pg.bind, &[]);
                             pass.set_vertex_buffer(0, quad.0.slice(..));
                             pass.set_index_buffer(quad.1.slice(..), wgpu::IndexFormat::Uint32);
@@ -7267,7 +7278,7 @@ mod model_pick_tests {
     #[test]
     fn a_fixture_on_a_screen_wins_and_the_screen_alone_is_picked() {
         // A 4 × 2 m screen facing +Z at z = 0, an LED strip mounted 2 cm in front of it.
-        let screen = Model { id: "scr".into(), kind: ModelKind::Plane { surface: None, w: 4.0, h: 2.0 }, matrix: [1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1., 0., 0., 1., 0., 1.], content: None };
+        let screen = Model { id: "scr".into(), kind: ModelKind::Plane { surface: None, w: 4.0, h: 2.0, cutout: false }, matrix: [1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1., 0., 0., 1., 0., 1.], content: None };
         let sc = Scene { splats: Vec::new(), handles: Vec::new(),
             models: vec![screen],
             leds: vec![LedFix { id: "strip".into(), pos: (0..10).flat_map(|i| [i as f32 * 0.2 - 1.0, 1.0, 0.02]).collect() }],

@@ -334,6 +334,9 @@ export interface SurfaceContent {
     // VP-K K6 — THE FINISHING: `wrap` 0..1 light wrap (the world's light on the actor's edge; absent 0), `wrapRadius` px
     // (absent 12); `shadow` 0..1, the actor's shadow on the screen carried onto the world (absent 0; needs a learned screen).
     wrap?: number; wrapRadius?: number; shadow?: number;
+    // KC1 (plans/keyed-cutout.md) — TRANSPARENT: no world behind (`background` ignored); the engine's picture is the keyed
+    // foreground, premultiplied, alpha = the matte — for a 3D screen set to Cut out. The finishing (wrap, shadow) is off.
+    transparent?: boolean;
     /** A stable id the engine's learn status echoes (the content editor knows its content, not its surface). */
     uid?: string };
   // CAMERA — WHICH video input to open. Absent ⇒ the OS default device, which is what a camera surface

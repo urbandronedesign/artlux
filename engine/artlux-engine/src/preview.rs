@@ -109,10 +109,13 @@ pub struct Previews {
     watch_pid: Option<u32>,
     watch_max: u32,
     watch: Vec<String>,
+    /// KC1: watched surfaces whose picture is TRANSPARENT (a Key with no world behind, premultiplied): their preview keeps
+    /// its alpha (straight, as a film's), so the editor's 3D view can cut it out; every other watched surface is opaque.
+    alpha: std::collections::HashSet<String>,
 }
 
 impl Default for Previews {
-    fn default() -> Self { Previews { pid: None, max: 1024, rings: HashMap::new(), next_rid: 1, pipe: None, d3d11: None, failed: Default::default(), watch_pid: None, watch_max: 960, watch: Vec::new() } }
+    fn default() -> Self { Previews { pid: None, max: 1024, rings: HashMap::new(), next_rid: 1, pipe: None, d3d11: None, failed: Default::default(), watch_pid: None, watch_max: 960, watch: Vec::new(), alpha: Default::default() } }
 }
 
 fn say(line: serde_json::Value) {
@@ -163,7 +166,8 @@ struct O { @builtin(position) pos: vec4<f32>, @location(0) uv: vec2<f32> };
   }
   let c = acc / f32(n * n);
   // A watched SURFACE is shown as the screen shows it — over black, opaque. (A Virtual camera's render leaves alpha 0:
-  // divided back to straight alpha, the whole picture was transparent and the Camera View drew nothing.)
+  // divided back to straight alpha, the whole picture was transparent and the Camera View drew nothing.) KC1: a
+  // transparent Key keeps its alpha (k.z 0), divided back to straight like a film's.
   if (p.k.z > 0.5) { return vec4<f32>(c.rgb, 1.0); }
   return vec4<f32>(select(vec3<f32>(0.0), c.rgb / c.a, c.a > 0.0), c.a);
 }
@@ -209,6 +213,8 @@ impl Previews {
     pub fn films_on(&self) -> bool { self.pid.is_some() }
     /// A Camera View is open on at least one surface: the engine must draw its sources even if it owns nothing.
     pub fn watching(&self) -> bool { self.watch_pid.is_some() && !self.watch.is_empty() }
+    /// KC1: the surfaces whose picture carries alpha this tick (runtime: the transparent Keys).
+    pub fn set_alpha(&mut self, ids: std::collections::HashSet<String>) { self.alpha = ids; }
     /// The surfaces watched (their pictures go to the editor, throttled).
     pub fn watched(&self) -> &[String] { &self.watch }
 
@@ -319,7 +325,7 @@ impl Previews {
             let (pipe, layout, samp) = self.pipe.as_ref().expect("made above");
             let (tw, th) = (tex.width() as f32, tex.height() as f32);
             let taps = ((cw as f32 / w as f32).max(ch as f32 / h as f32).ceil() as u32).clamp(1, 4);
-            let u: [f32; 8] = [cx as f32 / tw, cy as f32 / th, cw as f32 / tw, ch as f32 / th, taps as f32, 1.0 / taps as f32, if *kind == SURFACE { 1.0 } else { 0.0 }, 0.0];
+            let u: [f32; 8] = [cx as f32 / tw, cy as f32 / th, cw as f32 / tw, ch as f32 / th, taps as f32, 1.0 / taps as f32, if *kind == SURFACE && !self.alpha.contains(path) { 1.0 } else { 0.0 }, 0.0];
             let ub = wgpu::util::DeviceExt::create_buffer_init(&gpu.device, &wgpu::util::BufferInitDescriptor { label: Some("preview"),
                 contents: &u.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<u8>>(), usage: wgpu::BufferUsages::UNIFORM });
             let view = tex.create_view(&Default::default());

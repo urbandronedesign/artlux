@@ -454,7 +454,7 @@ export function vpWorld3d(scene: Scene3D, fixtures: Fixture[], profiles: Readonl
       // A screen bound to a TIMELINE LAYER shows that layer's hidden surface (venueLayerSurface — nativeLink composites
       // it whenever a Virtual camera surface exists), as the Simple look's modelEntry does. It was passed as null here,
       // and the engine drew the screen BLACK in the camera's picture — a full-frame screen then hid the HDRI too.
-      models.push(planeEntry(m.id, m.layerId ? venueLayerSurface(m.layerId) : (m.surfaceId ?? null), 16 / 9, 1, g.matrixWorld, world));
+      models.push(planeEntry(m.id, m.layerId ? venueLayerSurface(m.layerId) : (m.surfaceId ?? null), 16 / 9, 1, g.matrixWorld, world, m.cutout === true));
     } else {
       if (!m.path) continue;
       const f = load(m.path);

@@ -175,8 +175,9 @@ export function splatEntry(id: string, cache: string, matrix: THREE.Matrix4, cro
 }
 /** A flat screen: the surface it shows (a timeline-layer binding names its hidden `venuelayer:` surface — null draws
  *  dark) and its quad. */
-export function planeEntry(id: string, surfaceId: string | null, w: number, h: number, matrix: THREE.Matrix4, world: WorldFlag) {
-  return { id, kind: 'plane', surfaceId, w, h, matrix: matrix.elements.map(r4), ...world };
+export function planeEntry(id: string, surfaceId: string | null, w: number, h: number, matrix: THREE.Matrix4, world: WorldFlag, cutout = false) {
+  // KC3: `cutout` only when on — a screen without it serializes byte-for-byte as before.
+  return { id, kind: 'plane', surfaceId, w, h, matrix: matrix.elements.map(r4), ...world, ...(cutout ? { cutout: true } : {}) };
 }
 /** A venue file: its recentred root's world matrix and what each of its meshes wears (engineContent). */
 export function glbEntry(id: string, path: string, root: THREE.Object3D, model: SceneModel | undefined, world: WorldFlag) {
@@ -215,7 +216,7 @@ export function buildScene(scene: THREE.Scene, fixtures: Fixture[], beams: Engin
       // window is open — setEngineViewOpen), as vpWorld3d and a calibrated venue do. It was sent as null and the engine
       // window drew the screen BLACK (the owner saw it on the truck scan, v0.39.0-rc.6).
       const sid = plane.layerId ? venueLayerSurface(plane.layerId) : plane.surfaceId;
-      models.push(planeEntry(o.userData.modelId, sid, g.parameters?.width ?? 16 / 9, g.parameters?.height ?? 1, mesh.matrixWorld, world));
+      models.push(planeEntry(o.userData.modelId, sid, g.parameters?.width ?? 16 / 9, g.parameters?.height ?? 1, mesh.matrixWorld, world, o.userData.engineCutout === true));
       return;
     }
     o.traverse((c) => {

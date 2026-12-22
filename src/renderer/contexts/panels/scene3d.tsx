@@ -464,6 +464,9 @@ export const ModelTransformPanel: React.FC = () => {
       <Toggle label="Virtual world (VP)" checked={m.vpWorld === true} helpId="scene3d.model-vp-world"
         onChange={(v) => a.updateModel(m.id, { vpWorld: v || undefined })} />
       {m.vpWorld && <div className="text-micro text-fg-3">Shown here and by Virtual camera surfaces only — projectors leave it out.</div>}
+      {/* KC2: a screen that uses its picture's transparency — a keyed person (Key ▸ Over ▸ Transparent) standing in the scene. */}
+      {m.kind === 'plane' && <Toggle label="Cut out" checked={m.cutout === true} helpId="scene3d.model-cutout"
+        onChange={(v) => a.updateModel(m.id, { cutout: v || undefined })} />}
       {/* G1-3: a scanned venue's own tools — level, crop, scale, align (scanTools.tsx). */}
       {isSplatModel(m) && <ScanTools model={m} />}
       {/* Timeline-layer texture: planes display it; meshes get it UV-mapped onto their GLB. This reads

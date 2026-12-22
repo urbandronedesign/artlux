@@ -989,6 +989,10 @@ export interface SceneModel {
   // surface — the world seen from a tracked camera. A projector never draws it, never occludes with it and never
   // projects onto it (venueLink.venueModels; verify:invariants). Absent = the venue, as every model was before.
   vpWorld?: boolean;
+  // KC2 (plans/keyed-cutout.md): a SCREEN (plane) that is CUT OUT — it uses its picture's transparency (a Key set to
+  // Over ▸ Transparent): see-through where the picture is, a soft edge where it is partly, solid elsewhere. Absent = the
+  // screen is opaque, as every screen was before.
+  cutout?: boolean;
   // VP3-3 (plans/virtual-production.md §6.1 step 1, the OUTER FRUSTUM): what a PROJECTED model shows where its
   // projector/camera does NOT reach. The renderers blend `mix(under, inner, w)` with w the inner projection's own
   // edge ramp (uvProjSoft) × facing × visibility — so with a feather the inner frustum fades into the outer instead

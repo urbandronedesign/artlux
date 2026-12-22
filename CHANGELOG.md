@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased — after rc.7
+
+- **A keyed person can stand in the 3D scene.** A Key's *Over* can be **Transparent** — the keyed person alone — and a 3D
+  screen showing it can be **Cut out**: the person then stands behind what is in front of the screen and in front of
+  what is behind it, in the editor's 3D view, the engine's 3D window and a Virtual camera — see
+  [Virtual production](docs/VIRTUAL-PRODUCTION.md#a-keyed-person-in-the-3d-scene).
+
 ## v0.39.0-rc.7 — pre-release, for testing
 
 *rc.7 over rc.6* (from testing rc.6 on the truck scan — test rc.7, not rc.6):

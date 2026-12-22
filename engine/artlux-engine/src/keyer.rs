@@ -75,6 +75,10 @@ pub struct Settings {
     /// world. 0 = removed with the screen (the default), 1 = as deep as on the floor. Needs a LEARNED screen (K3): only
     /// the empty screen, measured, says what is shadow; where nothing was learned there is none.
     pub shadow: f32,
+    /// KC1 (plans/keyed-cutout.md) — TRANSPARENT: no world behind; the composite is the keyed foreground, PREMULTIPLIED,
+    /// with alpha = the matte — a picture a 3D screen set to *Cut out* stands in the scene. The finishing (wrap, shadow)
+    /// needs a world behind and is off. The judging views are unchanged (opaque).
+    pub transparent: bool,
 }
 
 /// K5 — outside the green screen (see `Settings::garbage`).
@@ -82,7 +86,7 @@ pub struct Settings {
 pub enum Garbage { Off, Keep, World }
 
 impl Default for Settings {
-    fn default() -> Self { Settings { view: View::Comp, strength: 0.5, local: true, screen: None, shrink: 0.0, soften: 0.0, spill: 1.0, assist: false, refine: true, refine_bits: 1 | 2 | 4 | 8 | 16, garbage: Garbage::Off, garbage_grow: 8.0, garbage_soft: 4.0, wrap: 0.0, wrap_radius: 12.0, shadow: 0.0 } }
+    fn default() -> Self { Settings { view: View::Comp, strength: 0.5, local: true, screen: None, shrink: 0.0, soften: 0.0, spill: 1.0, assist: false, refine: true, refine_bits: 1 | 2 | 4 | 8 | 16, garbage: Garbage::Off, garbage_grow: 8.0, garbage_soft: 4.0, wrap: 0.0, wrap_radius: 12.0, shadow: 0.0, transparent: false } }
 }
 
 impl Settings {
@@ -106,6 +110,7 @@ impl Settings {
             wrap: f("wrap", d.wrap, 0.0, 1.0),
             wrap_radius: f("wrapRadius", d.wrap_radius, 1.0, 64.0),
             shadow: f("shadow", d.shadow, 0.0, 1.0),
+            transparent: k["transparent"].as_bool().unwrap_or(false),
         }
     }
 }
@@ -120,6 +125,7 @@ struct P {
     strength: f32, spill: f32, radius: f32, mode: u32,   // radius / mode: the morph pass's (0 min, 1 max, 2 blur; dir in bit 4)
     learned: u32, assist: u32, amargin: f32, refine: u32,   // K3: a learned screen is bound; K4: a person mask, its margin (mask texels), its edge refined (guided filter)
     garbage: u32, wrap: f32, wrap_r: f32, shadow: f32,      // K5: 0 off, 1 keep outside the screen, 2 the world outside (a person the AI sees kept); K6: light wrap (amount, px), shadow kept
+    transparent: u32, _t0: u32, _t1: u32, _t2: u32,          // KC1: the composite is the premultiplied foreground, alpha = the matte
 };
 // K3: n2 / l* / k* = the DRIFT match's sums — the live picture and the learned screen over pixels that are both screen.
 struct Stats { maxd: atomic<u32>, cnt: atomic<u32>, sr: atomic<u32>, sg: atomic<u32>, sb: atomic<u32>,
@@ -528,6 +534,7 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
     if (id.x >= p.w || id.y >= p.h) { return; }
     let k = textureLoad(key, vec2<u32>(id.xy), 0);
     var c = vec3<f32>(0.0);
+    var a = 1.0;
     switch (p.view) {
         case 1u: { c = vec3<f32>(k.a); }                                         // matte
         case 2u: { c = textureLoad(plate, vec2<u32>(id.xy), 0).rgb; }           // plate
@@ -535,6 +542,10 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
         case 4u: { c = k.rgb; }                                                 // the foreground (unmixed, despilled) over black
         case 5u: { c = vec3<f32>(textureSampleLevel(amask, smp, (vec2<f32>(id.xy) + 0.5) / vec2<f32>(f32(p.w), f32(p.h)), 0.0).r); }   // K4: the AI's person mask
         default: {                                                              // the composite
+            if (p.transparent != 0u) {                                          // KC1: no world — the foreground, premultiplied, α = the matte
+                c = k.rgb; a = k.a;
+                break;
+            }
             let res = vec2<f32>(f32(p.w), f32(p.h));
             let uv = (vec2<f32>(id.xy) + 0.5) / res;
             var b = textureSampleLevel(bg, smp, uv, 0.0).rgb;
@@ -564,7 +575,9 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
             c = fg + b * (1.0 - k.a);                                          // premultiplied foreground over the world
         }
     }
-    textureStore(dst, vec2<u32>(id.xy), vec4<f32>(clamp(c, vec3<f32>(0.0), vec3<f32>(1.0)), 1.0));
+    // Premultiplied: the colour never exceeds α (an 8-bit rounding, or a despilled edge brighter than its coverage).
+    let ac = clamp(a, 0.0, 1.0);
+    textureStore(dst, vec2<u32>(id.xy), vec4<f32>(min(clamp(c, vec3<f32>(0.0), vec3<f32>(1.0)), vec3<f32>(ac)), ac));
 }
 "#;
 
@@ -630,7 +643,7 @@ impl Keyer {
         let gf_prep = pipeline(d, "key gf prep", format!("{COMMON}{GF_PREP}"));
         let box4 = pipeline(d, "key box4", format!("{COMMON}{BOX4}"));
         let gf_ab = pipeline(d, "key gf ab", format!("{COMMON}{GF_AB}"));
-        let uni = d.create_buffer(&wgpu::BufferDescriptor { label: Some("key params"), size: 80, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
+        let uni = d.create_buffer(&wgpu::BufferDescriptor { label: Some("key params"), size: 96, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
         let stats = d.create_buffer(&wgpu::BufferDescriptor { label: Some("key stats"), size: 64, usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::COPY_SRC, mapped_at_creation: false });
         let smp = d.create_sampler(&wgpu::SamplerDescriptor { mag_filter: wgpu::FilterMode::Linear, min_filter: wgpu::FilterMode::Linear, address_mode_u: wgpu::AddressMode::ClampToEdge, address_mode_v: wgpu::AddressMode::ClampToEdge, ..Default::default() });
         let black = tex(d, "key black", 1, 1, 1, wgpu::TextureFormat::Rgba8Unorm);
@@ -642,8 +655,8 @@ impl Keyer {
     pub fn matte(&self) -> Option<&wgpu::Texture> { self.sized.as_ref().map(|z| &z.key) }
 
     fn params(&self, gpu: &crate::Gpu, w: u32, h: u32, s: &Settings, radius: f32, mode: u32) {
-        let mut b = [0u8; 80];
-        let put = |b: &mut [u8; 80], at: usize, v: [u8; 4]| b[at..at + 4].copy_from_slice(&v);
+        let mut b = [0u8; 96];
+        let put = |b: &mut [u8; 96], at: usize, v: [u8; 4]| b[at..at + 4].copy_from_slice(&v);
         put(&mut b, 0, w.to_le_bytes()); put(&mut b, 4, h.to_le_bytes());
         put(&mut b, 8, (match s.view { View::Comp => 0u32, View::Matte => 1, View::Plate => 2, View::Screen => 3, View::Despill => 4, View::Assist => 5 }).to_le_bytes());
         put(&mut b, 12, (s.local as u32).to_le_bytes());
@@ -658,6 +671,7 @@ impl Keyer {
         put(&mut b, 60, self.refine.to_le_bytes());
         put(&mut b, 64, self.garbage.to_le_bytes());
         put(&mut b, 68, s.wrap.to_le_bytes()); put(&mut b, 72, s.wrap_radius.to_le_bytes()); put(&mut b, 76, s.shadow.to_le_bytes());
+        put(&mut b, 80, (s.transparent as u32).to_le_bytes());
         gpu.queue.write_buffer(&self.uni, 0, &b);
     }
 
@@ -881,6 +895,35 @@ mod tests {
     fn matte(gpu: &crate::Gpu, k: &mut Keyer, plate: &wgpu::Texture, s: &Settings) -> Vec<f32> {
         let out = k.key(gpu, plate, None, &Settings { view: View::Matte, ..s.clone() });
         crate::read_texture_rgba(gpu, &out, plate.width(), plate.height()).chunks_exact(4).map(|p| p[0] as f32 / 255.0).collect()
+    }
+
+    /// KC1: TRANSPARENT — the composite with no world is the foreground PREMULTIPLIED, its alpha the very matte the Matte
+    /// view shows: the screen clear (α 0), the actor solid (α 1), no colour brighter than its coverage (a green or bright
+    /// fringe on a cutout's edge), and the same picture as before with transparent off (α 1 everywhere).
+    #[test]
+    fn transparent_is_the_premultiplied_foreground_with_the_matte() {
+        let Some(gpu) = gpu() else { eprintln!("no GPU: skipped"); return };
+        let (w, h) = (480u32, 270u32);
+        let (rgba, truth) = badly_lit(w, h);
+        let plate = upload(&gpu, w, h, &rgba);
+        let mut k = Keyer::new(&gpu);
+        let m = matte(&gpu, &mut k, &plate, &Settings::default());
+        let t = crate::read_texture_rgba(&gpu, &k.key(&gpu, &plate, None, &Settings { transparent: true, ..Default::default() }), w, h);
+        let o = crate::read_texture_rgba(&gpu, &k.key(&gpu, &plate, None, &Settings::default()), w, h);
+        let n = (w * h) as usize;
+        let alpha_vs_matte = (0..n).map(|i| (t[i * 4 + 3] as f32 / 255.0 - m[i]).abs()).fold(0f32, f32::max);
+        let over = (0..n).filter(|&i| (0..3).any(|c| t[i * 4 + c] > t[i * 4 + 3])).count();
+        let screen_clear = (0..n).filter(|&i| truth[i] == 0.0).filter(|&i| t[i * 4 + 3] <= 5).count() as f32 / truth.iter().filter(|a| **a == 0.0).count() as f32;
+        let actor_solid = (0..n).filter(|&i| truth[i] == 1.0).filter(|&i| t[i * 4 + 3] >= 250).count() as f32 / truth.iter().filter(|a| **a == 1.0).count() as f32;
+        let opaque_before = (0..n).all(|i| o[i * 4 + 3] == 255);
+        let same_colour = (0..n).map(|i| (0..3).map(|c| (t[i * 4 + c] as i32 - o[i * 4 + c] as i32).abs()).max().unwrap()).max().unwrap();
+        eprintln!("transparent: max |α − matte| {alpha_vs_matte:.4}, colour > α {over} px, screen clear {:.1} %, actor solid {:.1} %, max colour Δ vs over-black {same_colour}", screen_clear * 100.0, actor_solid * 100.0);
+        assert!(alpha_vs_matte <= 1.5 / 255.0, "alpha is not the matte");
+        assert_eq!(over, 0, "a colour brighter than its coverage (not premultiplied)");
+        assert!(screen_clear > 0.97 && actor_solid > 0.97, "the cutout is not clean");
+        assert!(opaque_before, "transparent off must stay opaque");
+        // Over black, premultiplied foreground + 0 — the same colours (8-bit rounding of the clamp aside).
+        assert!(same_colour <= 1, "the colours differ from the composite over black");
     }
 
     #[test]

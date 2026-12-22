@@ -369,7 +369,10 @@ on without it, and the card is tried again every few seconds.
 **By hand:** add a surface, set its content to **Key**, then pick:
 
 - **Plate** — the camera's picture: a **Camera feed** surface (listed first).
-- **Over** — what replaces the screen: a **Virtual camera** surface (listed first), any other surface, or black.
+- **Over** — what replaces the screen: a **Virtual camera** surface (listed first), any other surface, black, or
+  **Transparent** — nothing: the keyed person alone, transparent around them, to stand in the 3D scene on a screen set
+  to **Cut out** (see *A keyed person in the 3D scene* below). Transparent has no finishing (light wrap and shadow need
+  a world behind).
 
 The key needs no colour picking. It finds the screen colour itself, then compares every pixel with the screen colour
 **around it** — so a screen that is badly lit (dark corners, a falloff away from the lights, the actor's shadow) keys
@@ -474,6 +477,17 @@ smaller AI instead, a few frames behind the camera: the line says *in the app (f
 only overrides well inside the person and well away from them, by a margin as wide as its delay, and a result older
 than 0.4 s is not used at all — the key goes on without it. For what is off the screen (the ceiling, the floor beyond the cyc), see
 *Off the screen* above.
+
+### A keyed person in the 3D scene
+
+A key can stand **in** the scene — behind a truck, in front of a screen — instead of over the whole picture:
+
+1. Add a surface for the green-screen video (a clip, or a **Camera feed**).
+2. Add a **Key** surface: **Plate** that surface, **Over** → **Transparent**. Set the key as above (look at **Matte**).
+3. In the **3D** view, add a **Screen**, show the Key on it, and switch on **Cut out**.
+
+The screen then shows only the person; the scene is seen around them, and what is in front of the screen hides them.
+A cut-out screen is flat, like a cardboard figure: seen from far to the side it thins.
 
 ## Outside the camera's view: outer frustum, feather, overscan
 
