@@ -33,7 +33,7 @@ Four tabs:
 
 | Tab | What it is for |
 |---|---|
-| **Install** | see every ArtLux on this machine, and install or upgrade in one click |
+| **Install** | a card for each app: its version, whether a newer one is out, and **Install**, **Update** or **Open** |
 | **Projects** | everything on the machine ArtLux can open, with **Create** for a new one — and which mode they open in |
 | **Examples** | the example sets ArtLux ships, copied somewhere you can actually save |
 | **Health** | the preflight — can this machine run a show? |

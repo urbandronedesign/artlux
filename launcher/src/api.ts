@@ -177,6 +177,9 @@ export const resolveLatest = () => invoke<ReleaseInfo>('resolve_latest');
 export const resolveLatestCalibrator = () => invoke<ReleaseInfo>('resolve_latest_calibrator');
 export const calibratorRunning = () => invoke<boolean>('calibrator_running');
 
+/** Start an app on its own, with no project. Names the PRODUCT: Rust finds the exe itself. */
+export const openApp = (product: InstallInfo['product']) => invoke<void>('open_app', { product });
+
 /** The name an operator knows an install by. */
 export const productName = (i: InstallInfo): string =>
   i.product === 'calibrator' ? 'ArtLux Calibrator' : i.split ? 'ArtLux Show' : 'ArtLux (before the split)';

@@ -6,16 +6,19 @@
 // every build, so the launcher cannot drift into being a different-looking product.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { AppCard } from './AppCard';
 import { Credits, Wordmark, APP_TAGLINE } from './brand';
+import showIcon from '../../build/icon.svg';
+import calibratorIcon from '../../build/icon-calibrator.svg';
 import { Projects } from './Projects';
 import { Examples } from './Examples';
 import { Health } from './Health';
 import {
   artluxRunning, calibratorRunning, cancelDownload, downloadInstaller, getLaunchMode, isNewer, launcherLatest,
-  launcherVersion, mb, onProgress, productName, resolveLatest, resolveLatestCalibrator, runInstaller,
+  launcherVersion, onProgress, openApp, productName, resolveLatest, resolveLatestCalibrator, runInstaller,
   scanInstalls, setLaunchMode,
   uninstallInstall, updateLauncher,
-  type InstallScan, type LaunchMode, type Progress, type ReleaseInfo,
+  type InstallInfo, type InstallScan, type LaunchMode, type Progress, type ReleaseInfo,
 } from './api';
 import './styles.css';
 
@@ -38,6 +41,9 @@ export default function App() {
   const [calNote, setCalNote] = useState('');
   const [calRunning, setCalRunning] = useState(false);
   const [phase, setPhase] = useState<Phase>('idle');
+  // Which card the download or the installer belongs to. One runs at a time, for either app.
+  const [target, setTarget] = useState<InstallInfo['product'] | null>(null);
+  const [checkNote, setCheckNote] = useState('');
   const [progress, setProgress] = useState<Progress | null>(null);
   const [error, setError] = useState('');
   const [outcome, setOutcome] = useState('');
@@ -57,6 +63,14 @@ export default function App() {
     setRunning(await artluxRunning());
     setCalRunning(await calibratorRunning());
   }, []);
+
+  // Coming back to this window is how an operator returns from closing an app, so ask again then:
+  // otherwise "Close it to update" would outlive the thing it asks for.
+  useEffect(() => {
+    const again = () => { refresh(); };
+    window.addEventListener('focus', again);
+    return () => window.removeEventListener('focus', again);
+  }, [refresh]);
 
   // Write-through: the state changes immediately so the control never lags a click, and the config
   // is updated behind it. A failed write is not worth a banner — the worst case is the mode is not
@@ -83,13 +97,23 @@ export default function App() {
     return () => { unlisten.current?.(); };
   }, [refresh]);
 
-  const check = async () => {
-    setError(''); setOutcome(''); setPhase('checking');
-    try { setLatest(await resolveLatest()); }
-    catch (e) { setError(String(e)); }
-    try { setLatestCal(await resolveLatestCalibrator()); setCalNote(''); }
-    catch (e) { setLatestCal(null); setCalNote(String(e)); }
-    finally { setPhase('idle'); }
+  // Runs when the window opens, so a card can say "Update available" without being asked. A failure
+  // here is a NOTE, not the red panel: a venue PC is often offline, and nothing is broken then.
+  const check = useCallback(async () => {
+    setCheckNote(''); setCalNote(''); setPhase('checking');
+    const [show, cal] = await Promise.allSettled([resolveLatest(), resolveLatestCalibrator()]);
+    if (show.status === 'fulfilled') setLatest(show.value); else setCheckNote(String(show.reason));
+    if (cal.status === 'fulfilled') setLatestCal(cal.value); else setCalNote(String(cal.reason));
+    // Only if nothing else took over while this was in flight.
+    setPhase((p) => (p === 'checking' ? 'idle' : p));
+  }, []);
+  useEffect(() => { check(); }, [check]);
+
+  const open = async (product: InstallInfo['product']) => {
+    setError(''); setOutcome('');
+    try { await openApp(product); } catch (e) { setError(String(e)); }
+    // The process needs a moment to exist before "Running now" is true.
+    setTimeout(refresh, 2500);
   };
 
   const removeOld = async (quietUninstall: string) => {
@@ -103,8 +127,9 @@ export default function App() {
   };
 
   // One flow for either app: run_installer infers which from the file name and checks THAT app.
-  const installNow = async (rel: ReleaseInfo | null) => {
+  const installNow = async (product: InstallInfo['product'], rel: ReleaseInfo | null) => {
     if (!rel) return;
+    setTarget(product);
     setError(''); setOutcome(''); setProgress(null); setPhase('downloading');
     try {
       const path = await downloadInstaller(rel);
@@ -119,6 +144,7 @@ export default function App() {
       if (!msg.includes('cancelled')) setError(msg);
     } finally {
       setPhase('idle');
+      setTarget(null);
       refresh();
     }
   };
@@ -128,7 +154,10 @@ export default function App() {
   const shows = scan?.installs.filter((i) => i.product === 'show') ?? [];
   const primary = shows.find((i) => !i.per_user) ?? shows[0] ?? null;
   const calibrator = scan?.installs.find((i) => i.product === 'calibrator') ?? null;
-  const busy = phase !== 'idle';
+  // A check in flight does not lock the cards: opening an app needs nothing from the network.
+  const busy = phase === 'downloading' || phase === 'installing' || removing;
+  const activity = (p: InstallInfo['product']) =>
+    target === p && (phase === 'downloading' || phase === 'installing') ? phase : 'idle';
 
   // "Is the published version newer?" is answered by Rust's semver, never here. A second comparison
   // in TypeScript is a second source of truth, and the naive one is wrong in a way that only shows
@@ -183,27 +212,36 @@ export default function App() {
           {tab === 'health' && <Health install={primary} />}
 
           {tab === 'install' && <>
-            <section className="panel">
-              <div className="panel-title" style={{ marginBottom: 10 }}>On this machine</div>
-              {!scan && <div className="text-mini fg-2">Looking…</div>}
-              {scan && scan.installs.length === 0 && (
-                <>
-                  <div className="text-xs" style={{ marginBottom: 2 }}>ArtLux is not installed.</div>
-                  {/* An empty state names the next action (§6). */}
-                  <div className="caption">Check for the latest version below, then install it.</div>
-                </>
-              )}
-              {scan?.installs.map((i) => (
-                <div key={i.dir} className="row" style={{ marginBottom: 4 }}>
-                  <span className="text-md fw-semi">{productName(i)}</span>
-                  <span className="text-md">{i.version || 'unknown version'}</span>
-                  <span className="mono text-mini fg-2 truncate">{i.dir}</span>
-                  <span className="caption">{i.per_user ? 'per-user' : 'per-machine'} · found via {i.found_by}</span>
-                </div>
-              ))}
+            <div className="row">
+              <span className="panel-title grow">Apps</span>
+              <button className="btn btn-sm" onClick={() => { refresh(); check(); }} disabled={busy || phase === 'checking'}>
+                {phase === 'checking' ? 'Checking…' : 'Check for updates'}
+              </button>
+            </div>
+
+            <div className="app-grid">
+              <AppCard
+                name={primary ? productName(primary) : 'ArtLux Show'}
+                tagline="Builds and runs the show. Every show machine needs it."
+                icon={showIcon}
+                install={primary} latest={latest} updatable={updatable} running={running}
+                activity={activity('show')} progress={progress} locked={busy || !scan}
+                checking={phase === 'checking'} note={checkNote}
+                onOpen={() => open('show')} onInstall={() => installNow('show', latest)} onCancel={cancelDownload}
+              />
+              <AppCard
+                name="ArtLux Calibrator"
+                tagline="Aligns the projectors. For the machine you calibrate with."
+                icon={calibratorIcon}
+                install={calibrator} latest={latestCal} updatable={calUpdatable} running={calRunning}
+                activity={activity('calibrator')} progress={progress} locked={busy || !scan}
+                checking={phase === 'checking'} note={calNote}
+                onOpen={() => open('calibrator')} onInstall={() => installNow('calibrator', latestCal)} onCancel={cancelDownload}
+              />
+            </div>
 
               {scan?.duplicate && (
-                <div className="panel panel-warn panel-tight stack-1" style={{ marginTop: 12, boxShadow: 'none' }}>
+                <div className="panel panel-warn panel-tight stack-1" style={{ boxShadow: 'none' }}>
                   {/* Status is colour AND a glyph AND words — never colour alone (§6). */}
                   <div className="text-mini fw-semi" style={{ color: 'var(--warn)' }}>⚠ Two installs are present</div>
                   <div className="text-mini fg-2">
@@ -220,92 +258,6 @@ export default function App() {
                   ))}
                 </div>
               )}
-
-              {running && <div className="caption" style={{ marginTop: 8 }}>{primary?.split ? 'ArtLux Show' : 'ArtLux'} is running right now — close it before installing it.</div>}
-              {calRunning && <div className="caption" style={{ marginTop: 4 }}>ArtLux Calibrator is running right now — close it before installing it.</div>}
-            </section>
-
-            <section className="panel">
-              <div className="panel-title" style={{ marginBottom: 10 }}>Latest release</div>
-              {!latest && (
-                <button className="btn" onClick={check} disabled={busy}>
-                  {phase === 'checking' ? 'Checking…' : 'Check for the latest version'}
-                </button>
-              )}
-              {latest && (
-                <>
-                  <div className="row" style={{ marginBottom: 4 }}>
-                    <span className="text-md fw-semi">{latest.version}</span>
-                    <span className="mono text-mini fg-2">{latest.file}</span>
-                    <span className="caption">{mb(latest.size)}</span>
-                  </div>
-                  <div className="caption" style={{ marginBottom: 12 }}>
-                    {primary
-                      ? updatable
-                        ? `Newer than the ${primary.version} you have installed.`
-                        : `You already have ${primary.version || 'an install'}. Reinstalling is safe.`
-                      : 'Not installed yet.'}
-                  </div>
-                  <div className="row">
-                    <button className="btn btn-primary" onClick={() => installNow(latest)} disabled={busy || running}>
-                      {primary ? (updatable ? 'Update' : 'Reinstall') : latestCal ? 'Install ArtLux Show' : 'Install ArtLux'}
-                    </button>
-                    {phase === 'downloading' && <button className="btn" onClick={cancelDownload}>Cancel</button>}
-                    <span className="grow" />
-                    <span className="caption">Windows will ask for administrator permission.</span>
-                  </div>
-                </>
-              )}
-            </section>
-
-            {/* ArtLux Calibrator — the suite's second app, with its own installer and update. Shown
-                once a check has run (a release or a "not published" note) or when it is installed. */}
-            {(latestCal || calNote || calibrator) && (
-              <section className="panel">
-                <div className="panel-title" style={{ marginBottom: 10 }}>ArtLux Calibrator</div>
-                {latestCal ? (
-                  <>
-                    <div className="row" style={{ marginBottom: 4 }}>
-                      <span className="text-md fw-semi">{latestCal.version}</span>
-                      <span className="mono text-mini fg-2">{latestCal.file}</span>
-                      <span className="caption">{mb(latestCal.size)}</span>
-                    </div>
-                    <div className="caption" style={{ marginBottom: 12 }}>
-                      {calibrator
-                        ? calUpdatable
-                          ? `Newer than the ${calibrator.version} you have installed.`
-                          : `You already have ${calibrator.version || 'an install'}. Reinstalling is safe.`
-                        : 'Aligns the projectors of a venue. Install it where you calibrate — and on a show machine that recalibrates on a schedule.'}
-                    </div>
-                    <div className="row">
-                      <button className="btn btn-primary" onClick={() => installNow(latestCal)} disabled={busy || calRunning}>
-                        {calibrator ? (calUpdatable ? 'Update' : 'Reinstall') : 'Install ArtLux Calibrator'}
-                      </button>
-                      <span className="grow" />
-                      <span className="caption">Windows will ask for administrator permission.</span>
-                    </div>
-                  </>
-                ) : (
-                  <div className="caption">{calNote || 'Check for the latest version above to see its release.'}</div>
-                )}
-              </section>
-            )}
-
-            {(phase === 'downloading' || phase === 'installing' || progress) && (
-              <section className="panel">
-                <div className="panel-title" style={{ marginBottom: 10 }}>{phase === 'installing' ? 'Installing' : 'Downloading'}</div>
-                <div className="bar" style={{ marginBottom: 8 }}>
-                  <i style={{ width: progress && progress.total ? `${Math.min(100, (progress.received / progress.total) * 100)}%` : '0%' }} />
-                </div>
-                <div className="caption">
-                  {phase === 'installing'
-                    ? 'Running the installer. It also installs the NDI and Visual C++ runtimes and adds the firewall rules.'
-                    : progress
-                      ? `${mb(progress.received)} of ${mb(progress.total)} — verified against the checksum GitHub published before anything is run.`
-                      : 'Starting…'}
-                </div>
-              </section>
-            )}
 
             {outcome && !error && (
               <section className="panel panel-ok panel-tight">

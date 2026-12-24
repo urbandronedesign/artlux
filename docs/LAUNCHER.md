@@ -69,9 +69,15 @@ automatically on older builds.
 
 ### Install
 
-![The Install tab, with a release resolved](images/launcher/01-install.png)
+![The Install tab: one card for ArtLux Show, one for ArtLux Calibrator](images/launcher/01-install.png)
 
-Shows every ArtLux on the machine and what is published, then does the whole install in one click.
+One card per app, **ArtLux Show** and **ArtLux Calibrator**. Each says which version is on the machine and
+whether a newer one is published, and offers what can be done about it: **Install**, **Update to** the new
+version, or **Open**. The Launcher looks for updates when it starts; *Check for updates* looks again. With no
+network the cards still open the apps, and say why they could not check.
+
+*Details* on a card shows where the app is installed and how it was found, and holds *Reinstall*. A test build
+newer than the public release says so, and is never offered the older one.
 
 - **Detection names its source.** "found via product key InstallLocation" is a registry fact; a path
   fallback is labelled as a guess, because those are different things and only one of them is
@@ -92,14 +98,11 @@ Shows every ArtLux on the machine and what is published, then does the whole ins
 Declining the administrator prompt gets its own message, because a declined UAC installs *nothing*
 while looking like an ordinary failure.
 
-**Two apps: ArtLux Show and ArtLux Calibrator.** From the release that split ArtLux in two, each
-install is listed by name — **ArtLux Show**, **ArtLux Calibrator**, or **ArtLux (before the split)**
-for an older one — and *Check for the latest version* resolves both. ArtLux Calibrator then gets its
-own card with its own Install / Update button. It is the app that aligns the projectors, so install it
-on the machine you calibrate with, and on a show machine that recalibrates on a schedule. Each
-installer is checked the same way and refused while *that* app is running; the other one can stay
-open. Before the first release that ships both, the card says the Calibrator is not published yet.
-That is a note, not an error.
+**Which app goes where.** ArtLux Calibrator is the app that aligns the projectors, so install it on the machine
+you calibrate with, and on a show machine that recalibrates on a schedule. Each installer is refused while
+*that* app is running; the other one can stay open. An ArtLux from before the split shows as **ArtLux (before
+the split)**, and updating turns it into ArtLux Show. If a release has no Calibrator, its card says it is not
+published yet. That is a note, not an error.
 
 ### Projects
 

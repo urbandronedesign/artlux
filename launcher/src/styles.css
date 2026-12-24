@@ -159,6 +159,19 @@ button {
 .panel-warn   { border-color: var(--warn); }
 .panel-danger { border-color: var(--danger); }
 
+/* One card per app (AppCard.tsx). Two abreast at the window's default width, stacked when it is
+ * narrow; the foot is pushed down so both cards' buttons sit on one line whatever is above them. */
+.app-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 12px; }
+.app-card { display: flex; flex-direction: column; gap: 14px; }
+.app-card-head { display: flex; gap: 14px; }
+/* The Show tile is black on a near-black card, so it takes a hairline to keep its edge. */
+.app-card-icon { width: 64px; height: 64px; flex: none; border-radius: 14px; box-shadow: 0 0 0 1px var(--line-2); }
+.app-card-details { padding: 10px 12px; background: var(--surface-0); border-radius: var(--r-md); }
+.app-card-foot { margin-top: auto; }
+.app-card-action { flex: 1; padding: 7px 12px; }
+/* Holds its line when empty, so a card does not change height as a check finishes. */
+.app-card-hint { min-height: 15px; margin-top: 8px; }
+
 /* Scannable rows use line-2 — NEVER line-1, and never alpha-reduced: a divider a user scans at
  * ~1.15:1 has effectively vanished. */
 .list-row {

@@ -302,6 +302,25 @@ fn open_project(exe: String, project: String, mode: runner::LaunchMode, version:
     runner::open_project(&exe, &project, mode, &version)
 }
 
+/// Start an app of the suite with no project: the card's Open button.
+///
+/// Takes the PRODUCT, not a path, so the web layer still cannot name something to execute. The
+/// per-machine install wins when both kinds are present, as the card shows it. If the app is already
+/// up, its single-instance lock brings that window forward and this second process exits.
+#[tauri::command]
+fn open_app(product: String) -> Result<(), String> {
+    let installs = install::scan().installs;
+    let of_product = || installs.iter().filter(|i| i.product == product);
+    let found = of_product()
+        .find(|i| !i.per_user)
+        .or_else(|| of_product().next())
+        .ok_or("That app is not installed any more. Check for updates to refresh this list.")?;
+    std::process::Command::new(&found.exe)
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| format!("Could not start {}: {e}", found.exe))
+}
+
 /// The remembered launch mode. Absent in the config = Normal, which is what every existing config
 /// file means.
 #[tauri::command]
@@ -455,6 +474,7 @@ fn main() {
             cancel_scan,
             recent_projects,
             open_project,
+            open_app,
             get_launch_mode,
             set_launch_mode,
             create_project,
