@@ -98,6 +98,7 @@ After seeing the canvas made of large pictures: *"i prefer the nodes, the visual
 - **Split view** (owner): two halves, each with its own place on the canvas. For example the project on one side and the inside of a block on the other.
 - **Inspector** (owner), on the right: everything about the selected node, wire, state or arrow. A setting can follow a channel from there.
 - **Channels are a context of their own** (owner: *"a context for the public channels"*), beside *Canvas*. Each channel shows its name, its value to move by hand, its last seconds, and who uses it; a click goes there. Renaming changes it everywhere. It can also fill one half of the split. See [channels.md](channels.md).
+- **Channels can be docked inside the canvas** (owner: *"we should be able to dock the context channels inside the context canvas"*). The panel stays while you enter blocks. It starts at the bottom, and can go to the left or the right *(proposed)*. **Drag a channel** onto an input, a setting or an arrow: it is connected *(proposed)*. On a wired input it replaces the wire; on an arrow it becomes a condition.
 - **Pictures are not in the nodes.** One small view of the room stays in a corner and can be closed; pointing at a wire shows its value or its picture.
 - **What stays from below:** one canvas, content outside the blocks, routing, channels, reset. Where this page says *as pictures*, read *as nodes*.
 
