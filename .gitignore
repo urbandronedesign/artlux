@@ -125,3 +125,6 @@ scripts/hap-exact/bundle.js
 
 # The native engine (plans/native-engine.md, E0+): its cargo build output.
 engine/target
+
+# ArtLux Interactive: the app and its plan are neutral. Scenarios of particular pieces stay on the author's PC.
+plans/artlux-interactive/scenarios/

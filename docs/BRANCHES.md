@@ -16,6 +16,10 @@ PC without them stepping on each other, and where each one's builds come from.
 **Feature branches off dev.** A large piece of dev-line work can live on its own branch cut from `dev`, and that
 branch merges back into `dev`, never straight into `main`.
 
+| Feature branch | For | Folder |
+|---|---|---|
+| `feat/interactive` | **ArtLux Interactive**, a new app ([plan](../plans/artlux-interactive.md)). Cut from `dev` on 2026-12-24. Only this app's work goes there; everything else stays on `dev`. | `artlux-interactive`, beside `artlux-dev` |
+
 ---
 
 ## One dev branch, `dev` (since 2026-12-24)
