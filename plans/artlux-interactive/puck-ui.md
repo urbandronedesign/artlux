@@ -3,13 +3,16 @@
 > **Status:** PLAN, 2026-12-24, with the owner's choices of the same day (§13); part of [ArtLux Interactive](../artlux-interactive.md). Nothing is built.
 > **Drawings:** [schematics.html](schematics.html#panel), from "Anatomy of a panel" on.
 
-## 1. The idea in five lines
+> **State:** [states.md](states.md) has the last word on what is stored, what is computed, and in which order. This page keeps to panels.
+
+## 1. The idea in six lines
 
 1. The UI around a puck is a **panel**. A panel is made of **pages**, and a page holds any number of **elements**: buttons, dials, text, pictures, or your own web code.
 2. **Elements remember nothing.** What must be remembered lives in named **variables**: `page`, `district`, `language`…
 3. A tap runs a **rule**: *when* this happens, *if* this is true, *do* these things.
 4. The screen is always **redrawn from the variables**. A button is lit *because* `choice = A`, not because someone lit it.
 5. The story (the [blocks](timeline.md)) stays the boss. Panels **ask** for an exit; they never move the story themselves.
+6. **The page is worked out, not ordered:** a short list of conditions, the story first. Steps in an order live in a [*States* node](states.md#7-the-node-states), one per puck.
 
 You are free in how a panel looks and what it does. The state is strict: one place, always visible, always explainable.
 
@@ -28,8 +31,8 @@ Each fact has **one owner and one lifetime**. Most bugs in touch interfaces come
 | Layer | Examples | Owner | Lives until |
 |---|---|---|---|
 | **Touch** | finger pressed, dial moving | the table window | the finger lifts |
-| **Puck** | current page, language, choice | the app, one set **per puck** | set **per panel**: at lift · N seconds after lift · idle reset |
-| **Table** | shared values, steps done, score | the app, **shared** by all pucks | idle reset, or start of the piece |
+| **Puck** | current page, language, choice | the app, one set **per puck** | set **per panel**: at lift · N seconds after lift · a new visit |
+| **Table** | shared values, steps done, score | the app, **shared** by all pucks | a new visit |
 | **Story** | current block, time in the film | the block timeline | an exit is taken |
 
 Three rules between layers:
@@ -58,6 +61,8 @@ forgotten when their panel says so; each table variable has its own reset moment
 
 ## 5. Rules: when, if, do
 
+**Most buttons need no separate rule:** the button itself says what a tap does: *ask* a word, *set, switch or add to* a variable, *send* an event to the 3D scene, *play* a sound ([states-build.md §3](states-build.md)).
+
 One vocabulary for everything: buttons, pucks, zones and timers.
 
 | When | If (optional) | Do (one or several, in order) |
@@ -66,7 +71,7 @@ One vocabulary for everything: buttons, pucks, zones and timers.
 | puck placed, lifted | the story is in block… | set · toggle · add to a variable |
 | dial passes a notch | the other puck is on the table | ask the story for an exit |
 | puck enters a zone | | send an event to the three.js scene |
-| a variable changes | | play a sound · OSC |
+| **a condition becomes true** | | play a sound · OSC · **put what the event carries into a variable** ("part 7 was tapped" → `part` = 7) |
 | N seconds without touch | | reset the puck · reset the table |
 | a block starts, a block ends (or *my film* does) | | |
 | the three.js scene sends an event | | |
@@ -74,8 +79,8 @@ One vocabulary for everything: buttons, pucks, zones and timers.
 **How one event is handled**, always in this order:
 
 1. The event enters a queue. Events are handled **one at a time**, in order, from both pucks.
-2. Its rules read the state **as it was before** the event.
-3. All changes are applied together, giving the new state.
+2. Every rule that matches runs, from top to bottom, and reads the state **as it was before** the event.
+3. Their changes are applied, then the story and the *States* take their arrows from the new state ([exact order](states.md#5-the-three-ways-something-changes)).
 4. The panels are redrawn from the new state; requests go to the story.
 5. The Events log records what happened, or **why nothing did**.
 
@@ -99,7 +104,7 @@ The app works out *Unavailable* by itself from the exits. Nobody has to author i
 
 - **Rings and slots.** Elements sit at an angle and a distance from the puck, in real millimetres. Free placement is possible too.
 - **A clear band around the puck**, about 2 cm. Fingers holding the puck touch the glass there and would press buttons by accident.
-- **Orientation**, per panel: stays as placed · turns with the puck · faces the nearest table edge.
+- **Orientation**, per panel: stays as placed · turns with the puck · faces the nearest side where visitors stand (the default).
 - **Near an edge**, the panel slides or folds to the free side. **Near the other puck**, it uses a compact form.
 - **Everything is attached to a puck.** Controls follow it and close with it; none is fixed on the table (owner, 2026-12-24).
 - **A value shared by both pucks** appears on both, and both controls move together.
@@ -142,7 +147,7 @@ Texts have **one column per language**, and `{title}` picks the right one. A fil
 A puck opens the same panel wherever the story is (owner, 2026-12-24). The panel can still **react** to the story, with the tools it already has:
 
 - an element can be visible only in some blocks;
-- a rule can choose the first page: *when placed, if the story is in Question, go to page Question*;
+- a page can be shown *during* a block: *page Question is shown during Question*. It works even for a puck placed late;
 - buttons the current block cannot take dim by themselves.
 
 So there is one place to look to know what a puck does: its panel.
@@ -178,18 +183,18 @@ So there is one place to look to know what a puck does: its panel.
 
 To show how rules work. Two pucks, each a subject.
 
-Table variables: `time`, `steps`. Puck variables: `page`, `language`, `option`, `choice`. One panel, two rows of content.
+Table variables: `time`, `steps`. Puck variables: `language`, `option`, `choice`. The page is worked out. One panel, two rows of content.
 
 | The visitor | Rule | Variables after | The story and the scene |
 |---|---|---|---|
-| puts puck 1 down | placed → page *Explore* | page = explore | *Home* → *Explore*; something opens around the puck |
+| puts puck 1 down | placed → ask for block *Explore* | page *Explore* is shown | *Home* → *Explore*; something opens around the puck |
 | turns it a little | link: angle → `time` | `time` changes | the scene follows; so does the dial of puck 2, because `time` is shared |
 | taps **Option A** | `option` = on; add 1 to `steps` | the button is lit, step 1 | the scene changes |
 | rests a forearm on the glass | none | puck **lost**, then back | the panel dims, then returns; no event |
 | taps an object of the scene | event `objectTapped` → add 2 to `steps` | step 2 | a sound |
-| taps **Film** | ask for block Film, with this row | page = film | *Film A* starts on the other screen |
+| taps **Film** | ask for block Film, with this row | page *My film* is shown, because the film is mine | *Film A* starts on the other screen |
 | the film ends | end of the film → add 3 to `steps` | step 3: **Question** appears | back to *Explore* |
-| taps **Question** | ask for block *Question* | page = question | the answers appear around each puck |
+| taps **Question** | ask for block *Question* | page *Question* is shown on every puck | the answers appear around each puck |
 
 ## 12. Where it comes in the steps
 

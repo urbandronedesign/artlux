@@ -58,18 +58,22 @@ A block is left through an **exit**. An exit says when, where to, and how.
 
 | | Choices |
 |---|---|
-| **When** | end of the film · a tap, puck or zone · a variable · a web scene says it has finished · N seconds without touch · the operator |
+| **When** | **asked for** by a rule (a tap, a puck, a zone) · end of the film · a condition becomes true, at once or after N seconds · N seconds in the block · a web scene says it has finished · the operator |
 | **If** (optional) | a condition on the variables |
-| **Where** | a block · back to the previous one. It can **carry a row** of the content table: "*Film*, with puck 2". |
-| **How** | cut · fade over N s · **wait for the end of the loop**, so the film does not jump |
+| **Where** | a block · back to the last live block other than *home*. It can **carry a row** of the content table: "*Film*, with puck 2". |
+| **How** | cut · fade over N s · **wait for the end of the loop**, so the film does not jump (30 s at most; the first request is kept) |
 
 - If two exits are ready at once, **the first in the list wins**. One exit at a time.
 - A film block has a default exit, "end of the film → next block". A plain sequence needs no work.
 - A film block chooses whether a visitor may leave it early. By default, **no**.
-- **Every live block must have a time limit**, except the one marked **home** (the attract loop). The check refuses a story that can be stuck.
+- **Every live block must have a way out that needs no hand**, except the one marked **home** (the attract loop). The idle exit of the whole story counts. The check refuses a story that can be stuck.
 - After a tap, the default is to **fade at once** (owner, 2026-12-24).
 
-The blocks and their exits **are** the story, so Interactive has no separate state machine. ArtLux Show needs one because its timelines cannot branch.
+- **Exits from everywhere** are written once for the whole story: nobody has touched the table for N seconds → *home*; the operator → any block.
+- The idle timer restarts with each block and stops during film blocks: watching a film is not leaving.
+
+The blocks and their exits **are** a state machine, the only one for the whole room. ArtLux Show has a separate one because its timelines cannot branch.
+One puck or one object can have its own small machine, in the node *States*. The rules between them are in **[states.md](states.md)**.
 
 ### 3.4 Ready before it is seen
 
@@ -154,7 +158,9 @@ A simple three.js scene runs on a second display, as the table will. The films p
 | The core runs outside Show's interface | the trial does not load Show's `App` |
 | Three.js and the engine share the graphics card well | frame times of both, with a 4K film on the projector and a real 3D scene on the other display |
 
-If the last point fails, the first job becomes separating the core, and the size of the whole plan changes. That is why it comes first.
+**Known since 2026-12-24:** the core loads Show's timeline, state machine and cues through `surfaceMedia.ts`. So A1 begins by cutting this link, with ArtLux Show unchanged.
+
+If the core cannot run outside Show's interface, the first job becomes separating the core, and the size of the whole plan changes. That is why it comes first.
 
 ## 9. Answers to the earlier questions
 
@@ -162,3 +168,77 @@ If the last point fails, the first job becomes separating the core, and the size
 2. A tap **fades at once** by default (decided). Waiting for the end of the loop is a choice per exit.
 3. A puck **can scrub a film**, through a small player. Not in the first version.
 4. A live layer can be **over or under** the films, chosen per layer.
+
+## 10. The node *Timeline*: a movement drawn in time, inside a patch
+
+Asked for by the owner, 2026-12-24. Details proposed, nothing tried. ***States* says where we are; *Timeline* says how it moves.**
+
+```
+ States ┄ Open: entered ┄▶ play ┌ Timeline "Opening", 4 s ┐
+   ▲                            │ size    ◆──────╱◆───────◆│──▶ Copies on points: sizes
+   │                            │ colour  ■▒▒▒▒▒▒▒▒▒▒▒▒▒▒■ │──▶ Room light: colour
+   │                            │ events     ◆        ◆    │┄▶ Sound: play
+   └┄┄┄┄┄┄┄┄┄┄ finished ┄┄┄┄┄┄┄┄└──────────────────────────┘
+```
+
+| | |
+|---|---|
+| **Data tracks** | **values** (a curve), **colours**, **events** (marks). Each track is one output. |
+| **Content tracks** (owner, 2026-12-24) | **clips**, one after the other or with a crossfade: films, pictures, texts from the content table, sounds, 3D objects. Each track gives one output: a picture, a text, a thing or a sound. |
+| | As many tracks as you want, all on the same ruler. |
+| **What moves its head** | **Only time.** An event or a state starts it: once, in a loop, or there and back. **A puck never moves the head** (owner, 2026-12-24: *"the pucks will not drive timelines, they are triggering events and states"*). In the editor, the author moves it with the mouse. |
+| **Inputs** | play, stop, back to the start; speed |
+| **Outputs** | one per track; position 0–1; seconds; *finished* |
+| **Settings** | belongs to the table or to each puck; runs always or during chosen blocks; asked to play again while it plays: start again *(default)* or ignore; at the end: hold *(default)* or return softly |
+
+**Double-click opens it** in the drawer at the bottom: ruler, tracks, keys and curves, with the gestures of ArtLux Show. The closed node shows a small drawing of its tracks and its head.
+
+### Which one to use
+
+| You want | Use |
+|---|---|
+| One film, alone | the node ***Film*** |
+| A film with its texts and lights, or several films, pictures or sounds in an order | ***Timeline*** with content tracks, inside the block |
+| One simple movement, 0 to 1 | ***Animate*** |
+| Several things that move together, or a curve drawn by hand | ***Timeline*** |
+| An order that depends on the visitor | ***States***, which can start a *Timeline* in each state |
+
+### Rules
+
+- **The app keeps only when it started, or where it stopped.** The rest is calculated from the table's clock. So after a crash of the 3D scene it is at the right place, and a slow picture never makes it late.
+- **A mark is an event, fired once**, in order, even if several fall between two pictures. After a restart, marks already passed do not fire again. When the author moves the head in the editor, no mark fires.
+- **It never changes a variable and never moves the story.** A mark goes to a *States*, a *Sound*, or *Send an event*.
+- **A clip names an input of the block, not a file.** The files are [outside the block](parts.md) (owner, 2026-12-24).
+- **Films and sounds are allowed in its tracks** (owner, 2026-12-24: *"inside each block I can have a node timeline to sequence data or content"*). An earlier draft refused them. The rules proposed for them:
+  - **The engine plays the film and the sound**; the timeline says which one, from when, and where. So they stay exact, and go on if the 3D scene stops.
+  - Films and sounds are in time, as in ArtLux Show. When the author moves the head in the editor, a film shows still pictures and sounds are silent.
+  - **The next clip is prepared** before its turn. Several timelines with films can play together, but the computer has a limit: *Check* counts the films at the busiest moment. *(limit to measure in A1)*
+  - **A content track goes to an output of the block**, which the canvas [routes to a screen](parts.md). **An output of the room takes one content track.** To use two, crossfade them in one timeline.
+- When its machine or its block stops, its outputs hold until the end of the fade, then sleep, like those of [*States*](states.md).
+
+### Several timelines at the same time (owner, 2026-12-24)
+
+As with [*States*](states.md), **many timelines play together**, each with its own head, its own length and its own speed.
+
+| Playing now | Example |
+|---|---|
+| the tracks of the film block | the film, its texts, the lamps of the room |
+| one *Timeline* per puck | the ring of puck 1 opens while the one of puck 2 closes |
+| the ones of the current block | an object that unfolds |
+| the ones that always run | a slow breath on a strip, in a loop |
+
+- **They do not wait for each other** and do not share a head. To start two together, send them the same event.
+- **They cannot drift:** all are calculated from the same table clock.
+- **Two timelines never fight in silence.** An input takes one wire. To combine two, put *Switch* or *Math* between them. For a lamp or a strip of the room, the usual order decides: a hand, the block's line, what runs behind, its rest ([room.md §4.3](room.md)); the live view names the one that wins.
+- **The live view shows them all**, beside the *States*: name, owner, position, time left.
+- Playing a curve is cheap. The number has no fixed limit; the cost is in what they move. *(to measure in S3)*
+
+### What we can reuse
+
+Read in the code, not tried. The calculation of curves in ArtLux Show ([automation.ts](../../src/renderer/services/automation.ts)) imports nothing but types, so it can serve as it is, with its 30 named curves, *hold*, *linear* and hand-drawn ones.
+The curve editor ([CurveEditor.tsx](../../src/renderer/components/timeline/CurveEditor.tsx)) uses a few services of Show, which must first be separated.
+
+### When
+
+- **S3, first version:** value, colour and event tracks, then content tracks. A value track has its own range and unit (0–1, mm, degrees), so it can aim a head.
+- **Not planned:** a head that follows a puck, a value or another film. Things that must stay together are in the same timeline.

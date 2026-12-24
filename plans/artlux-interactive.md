@@ -2,7 +2,12 @@
 
 > **Status:** PLAN, 2026-12-24, on `dev`. **It is a new app** (owner, 2026-12-24; this replaces the first idea of a plugin inside ArtLux Show). Nothing is built.
 > **Drawings:** [artlux-interactive/schematics.html](artlux-interactive/schematics.html) (open it in a browser; it works offline).
-> **Details:** the timeline in [timeline.md](artlux-interactive/timeline.md), the UI around the pucks in [puck-ui.md](artlux-interactive/puck-ui.md).
+> **Where we are, and what is open: [status.md](artlux-interactive/status.md).**
+> **Newest: a piece is made of three independent parts, blocks, puck UI and logic ([parts.md](artlux-interactive/parts.md)).** It wins over the older pages. Values are shared by [channels](artlux-interactive/channels.md).
+> **Details:** the timeline in [timeline.md](artlux-interactive/timeline.md), the UI around the pucks in [puck-ui.md](artlux-interactive/puck-ui.md),
+> what a scene receives and sends in [scene-contract.md](artlux-interactive/scene-contract.md), the files in [project-and-venue.md](artlux-interactive/project-and-venue.md),
+> and how a piece gets made (nodes, templates, skills) in [tools-and-templates.md](artlux-interactive/tools-and-templates.md), Claude's tools in [mcp.md](artlux-interactive/mcp.md),
+> with [the list of nodes](artlux-interactive/nodes.md) and [the standard they follow](artlux-interactive/node-standard.md).
 > **Neutral on purpose** (owner, 2026-12-24): the app is made for any subject. The scenarios of particular pieces stay on the author's PC, in `artlux-interactive/scenarios/`, which git ignores.
 > **Starting point:** the proof of concept [b2renger/Puck-table-POC](https://github.com/b2renger/Puck-table-POC) (MIT), read at `5d02ae7`.
 
@@ -19,9 +24,10 @@ A visitor stands at a touchscreen table. They can:
 - **ArtLux Interactive is the third app of the suite**, beside Show and Calibrator, with its own installer, icon, project and interface.
 - **It has its own timeline**, made of blocks. *Film blocks* have a length. *Live blocks* last until the visitor acts. *Live layers* run across blocks,
   so a web scene is never restarted.
-- **The blocks are the story.** There is no separate state machine: a tap, a puck or a time limit takes an *exit* to another block.
+- **The blocks are the story**, and the story is one state machine for the whole room: an *exit* leads to another block. Hands ask for an exit; time and conditions take it.
+  A puck, or one thing of the scene, can have its own small machine: the node *States*. Everything about state is in **[states.md](artlux-interactive/states.md)**.
 - **It is built on ArtLux's core**: the native engine, the video decoders, the outputs, the sound, the design system. It does not redo them.
-- **It plays the whole piece alone**: table, projectors, lights and sound. Show stays the place where a venue is mapped, patched and calibrated,
+- **It plays the whole piece alone**: table, projectors, lights and sound. Video can be mapped and warped here as in Show, which stays the place for large light rigs. Calibration with a camera is done in ArtLux Calibrator,
   and Interactive **uses that venue** (§5.2).
 - **The table shows a live three.js scene.** Pucks, buttons and sliders act on it (§4.6). Films play on another screen.
 - The table reports **10 touch points**, so the design is **two pucks and four fingers** at a time (§4.2).
@@ -35,7 +41,7 @@ A visitor stands at a touchscreen table. They can:
 | 10 control styles (menu, dial, lens, timer…) | Written; good models for ours | POC `js/apps/` |
 | Several apps from one source tree | **Exists**: Show and Calibrator | `scripts/package-app.cjs`, `shared/appIdentity.ts` |
 | A picture, light and sound engine that runs as its own process | **Exists**, driven by messages | `engine/`, `src/main/engineHost.ts` |
-| A frame loop usable outside Show's interface | **Likely.** It takes all its data from one structure and does not import Show's `App`. To prove in step A1. | `src/renderer/engine/frameEngine.ts` |
+| A frame loop usable outside Show's interface | **Harder than it looks.** It does not load Show's `App`, but through other files it loads about 90 of Show's, among them the **timeline, the state machine and the cues** (read in the code, 2026-12-24). To prove in step A1. | `src/renderer/engine/frameEngine.ts` |
 | Reading part of another project | **Exists** (Import from Project) | [PROJECT-IMPORT.md](../docs/PROJECT-IMPORT.md) |
 | Touch input | **None.** No window handles touch, and the engine's output windows ignore it. | `engine/…/outputs.rs`, `windows.rs` |
 | Web page as content | **None** | `src/renderer/types.ts` `SourceType` |
@@ -65,7 +71,7 @@ The picture, light and sound side is there. What is new: the story of blocks, th
 This distinction organises everything else.
 
 - **An event happens once.** "Puck 3 was put down", "Start was tapped". It runs rules: change a variable, take an exit, play a sound, send OSC.
-- **A value keeps changing.** "The puck is at 140°". It moves a parameter through a link, and never goes through the rules.
+- **A value keeps changing.** "The puck is at 140°". It moves a parameter through a link, and never goes through the rules. Only the moment when a condition on it *becomes true* ("past 90°") is an event.
 
 | Event | Use |
 |---|---|
@@ -142,6 +148,9 @@ When the puck is lifted, the link either **holds** the value or **returns** over
 **Links work both ways.** If a film moves the lights while a dial controls them, the dial on the table turns with them. So when a hand arrives,
 it continues from the value it sees and nothing jumps.
 
+**When a link is not enough**, it opens as a small node *patch*: smooth, combine two pucks, add a slow wave
+([tools-and-templates.md](artlux-interactive/tools-and-templates.md)). The same canvas builds the 3D scene, and authors can write their own nodes. Blocks and rules keep the story.
+
 ### 4.5 Films and live content in one story
 
 Its own design: [timeline.md](artlux-interactive/timeline.md). In short:
@@ -162,7 +171,7 @@ scene declares.
 
 ```
   PUCKS     placed, moved, turned, lifted ──┐
-  BUTTONS   tapped ─────────────────────────┤──▶  THREE.JS SCENE  ──▶ events: "animal tapped", "found"
+  BUTTONS   tapped ─────────────────────────┤──▶  THREE.JS SCENE  ──▶ events: "object tapped", "done"
   SLIDERS   value ──────────────────────────┤     (full table)    ──▶ values: what a slider should now show
   FINGERS   touches outside the panels ─────┤
   STORY     block, time in the film ────────┘
@@ -196,6 +205,8 @@ scene.json     name "My scene"
                pucks:       yes, position and angle
 ```
 
+**The full contract** between the app and a scene (messages, units, false pucks, speed, failures, how to work without the app) is in [scene-contract.md](artlux-interactive/scene-contract.md).
+
 **One rule:** what the *story* depends on must be a variable, not something hidden in the scene. The scene is free with everything else.
 
 **Films inside the scene** use what a web page can play (MP4 in practice, not HAP). Their sound comes from the page. The scene keeps them in step if
@@ -218,7 +229,8 @@ needed, using the film time it receives.
 | Taken from ArtLux | New in Interactive | Left out |
 |---|---|---|
 | native engine and output windows | block timeline and live clocks | state machine, scenes and cues |
-| video, sound, Art-Net / sACN | table window, pucks, simulator | mapping, LED patch and calibration tools |
+| video, sound, Art-Net / sACN | table window, pucks, simulator | LED patch of large rigs, calibration with a camera |
+| **video mapping and warp**: corners, curves, overlap, masks | | |
 | film tracks, for film blocks | variables, rules, exits, links | LiDAR, virtual production, tablet remote |
 | design system, crash recovery, logs | panel editor, web scenes | |
 
@@ -233,7 +245,7 @@ needed, using the film time it receives.
 | Against | Must read Show's venue exactly as Show does | Live content reaches the walls late or not at all, and two timelines must agree: the problem we are leaving |
 
 **The venue** is the part of a Show project that describes the place: surfaces, projectors, calibration, lights and their addresses. Interactive
-reads it and never changes it. To move a corner of the mapping, *Open venue in ArtLux Show*, fix it, come back.
+reads it. **It can also map and warp the video itself, as Show does** (owner, 2026-12-24): see [project-and-venue.md §3](artlux-interactive/project-and-venue.md). It works on its own copy and never changes the Show project.
 
 As with Show and Calibrator, **one app at a time drives the projectors and lights**. Both share the same lock, so two apps cannot fight over a screen.
 
@@ -247,6 +259,8 @@ A folder, like Show's, with its own file type (working name `.artluxi`):
 - the panels and their content tables;
 - `assets/`: films, sounds, web scenes;
 - **a copy of the venue**, with a link to the Show project it came from. The copy means the piece opens on any PC; "the venue has changed: update?" keeps it current.
+
+Which setting goes where, and what is checked before opening: [project-and-venue.md](artlux-interactive/project-and-venue.md).
 
 Films already cut in Show can be **copied into a film block**. The two projects are then independent.
 
@@ -274,20 +288,23 @@ These are the test of the design: if one is awkward to author, the design is wro
 3. **The object explorer.** One screen, no projector. A 3D object turns with the puck, fingers tap its parts, and each part plays a
    sound. *Exercises: a web scene on the table, real touches, sound.*
 
-**Number 2 is the best first show:** it needs steps A1 to A5, and touches everything except web scenes in the room.
+**Number 2 is the best first show:** it needs every step up to A5, and touches everything except web scenes in the room.
 
 **All three fit in two pucks**, each with its buttons and sliders around it, at one touch point per finger.
 
 ## 7. The interface
 
-Four places, instead of Show's nine:
+Five places *(proposed)*, instead of Show's nine. The screens are explained in **[ui.md](artlux-interactive/ui.md)**, with a [mockup you can use](artlux-interactive/ui.html).
 
 | | What you do there |
 |---|---|
-| **Story** | the blocks, their exits and the live layers; open a block to edit its films, lights and sound |
-| **Table** | the table from above, true to scale, live or simulated with the mouse; zones |
-| **Panels** | the UI around the pucks: pages, elements, rules, content table |
-| **Venue** | which Show project, which screens, the touch display, millimetres per pixel, the sides where visitors stand |
+| **Story** | the blocks and their exits; open a block for its films, lights, sound and *States* |
+| **Pucks** | the UI around the pucks: pages, buttons, rules |
+| **Patch** | the nodes: how the 3D scene looks and moves |
+| **Content** | texts and files, in every language |
+| **Venue** | the table, the screens, strips and lamps, video mapping |
+
+**The table is always visible** beside them, live or simulated with the mouse.
 
 Always visible: **where we are in the story**, the variables, and the **Events** log ("12:04:31 puck 1 placed → block Explore"), which is how you debug on site.
 
@@ -295,18 +312,40 @@ Always visible: **where we are in the story**, the variables, and the **Events**
 
 ## 8. Steps
 
+**Order changed on 2026-12-24** (owner), after a review of the whole plan: too much was designed and nothing tried. Now each part starts from something tested. The long lists
+([73 nodes, of which 28 for version 1](artlux-interactive/nodes.md), [full standard](artlux-interactive/node-standard.md)) are a reference, not a list of work.
+
+### First: three tests that can change everything
+
+| Step | What you get | Go on if | Otherwise | Size |
+|---|---|---|---|---|
+| **P0 Paper test** | The piece on real-size paper, on a table, with real pucks and 5 visitors. No code. | visitors understand the main idea without help | change the idea: it costs a sheet of paper | S |
+| **A0 Table limits** | A short check of the 10-point limit with the POC | §9: two pucks survive four fingers and a forearm | another table, or one puck | S |
+| **A1 Trial: the core and two clocks** | **a.** Can the core run without Show? Today it pulls in Show's timeline, state machine and cues (§10). **b.** A rough test: film, live moment, film, with one shader through all three; beside it a three.js scene full screen on the table's display. | a story plays outside Show; no black, no restart; the film stays exact; the table stays smooth | choose again how to build the app (§5.1) before anything else | **L** |
+| | **c.** For the room: colours and a sharp pixel reach a strip; one 4K projector lights three objects; the mapping handles are visible on the wall ([room.md §8](artlux-interactive/room.md), R1, R2, R7, R8). | the three work | several objects or live strips move later | |
+
+### Then: the scene and the nodes grow together
+
 | Step | What you get | Proof before the next step | Size |
 |---|---|---|---|
-| **A0 Table limits** | A short check of the 10-point limit with the POC | §9 | S |
-| **A1 Trial: two clocks** | A rough test, not an app: film, then a live moment, then film, with one shader running through all three, on the film screen. Beside it, a simple three.js scene full screen on the table's display. | No black and no restart at the changes; the film stays exact; **the three.js scene stays smooth while the engine plays**; the core runs **outside Show's interface**. If not, we rethink before building. | M |
-| **A2 The app** | It installs, opens a venue from Show, and plays a story of blocks. Keys replace the visitor. | A story plays on projectors and lights for an hour; the same venue looks the same as in Show | L |
-| **A3 The table** | Touches, pucks, simulator, variables, rules, Events log, one plain button on each puck | A tap and a puck each take an exit; nothing fires twice with a puck left down | M |
-| **A4 The three.js scene** | Scene folder, contract, pucks and fingers into the scene, a few buttons and sliders around each puck, linked to it | Piece 3; the table stays at display rate while the engine plays | M |
+| **S1 One real window** | One puck, one window, in plain three.js, written as small modules, on the real table. With the first [test page](artlux-interactive/scene-contract.md). | 5 visitors again; its speed beside a 4K film | M |
+| **S2 The first nodes** | Those modules become **10 to 15 nodes**, wired in a text file. The 8 first rules of the [standard](artlux-interactive/node-standard.md). | the same window, made of nodes, with the same picture and speed | M |
+| **S3 The canvas** | The node editor, your own nodes, then **2 or 3 students** for a day | a student makes something they did not plan with us. Only then does the list grow. | L |
+
+### And: the app
+
+It starts after A1. With few hands, S1 comes before A2.
+
+| Step | What you get | Proof before the next step | Size |
+|---|---|---|---|
+| **A2 The app** | It installs, opens a venue from Show or a simple room, and plays a story of blocks on every [room output](artlux-interactive/room.md). Video mapping, with several objects for one projector. Keys replace the visitor. | A story plays on projectors and lights for an hour; the same venue looks the same as in Show | L |
+| **A3 The table** | Touches, pucks, simulator, the [state system](artlux-interactive/states.md) (tested by a script first), Events log, one plain button on each puck | A tap and a puck each take an exit; nothing fires twice with a puck left down | M |
+| **A4 The three.js scene** | Scene folder, [contract](artlux-interactive/scene-contract.md) (the test page exists since S1), nodes from S3, pucks and fingers into the scene, a few buttons and sliders around each puck, linked to it | Piece 3; the table stays at display rate while the engine plays | M |
 | **A5 Panels** | Templates first, then the editor, the content table and links | **The story table**: scene made in three.js, everything around it without code | L |
 | **A6 Web scenes in the room** | On projectors and LEDs, first at 30 fps, then shared on the GPU | Piece 1; 60 fps after the GPU trial | L |
 | **A7 Exhibition** | Play mode, recovery after a crash, idle return, Launcher card, first release | 24 h run; kill the table page and it returns by itself | M |
 
-A0 and A1 do not depend on each other. Each step ships its usage docs and an example, per the documentation rule.
+P0, A0 and A1 do not depend on each other. Each step ships its usage docs and an example, per the documentation rule.
 
 **Later, not planned:** several tables, a table on a second PC, touch on a mapped projection, macOS, a live link with a running Show.
 
@@ -328,8 +367,9 @@ The answer to 1 and 2 sets one rule in A3: how long a puck that loses its feet i
 
 | Risk | Answer |
 |---|---|
-| **The core is harder to separate from Show than it looks** | A1 tests exactly this, before any interface is built |
+| **The core is harder to separate from Show than it looks** | **It is: the core loads Show's timeline through `surfaceMedia.ts`.** A1 begins with this cut, before any interface is built. If it costs too much, compare again with a small player that talks to the native engine directly. |
 | **Interactive and Show draw the same venue differently** | Same engine and same reading code in both; compare the two pictures automatically in A2 |
+| **One projector, several objects** is new for the core: today one projector shows one picture | Tried in A1, because it changes the venue file; built in A2 ([room.md §6](artlux-interactive/room.md)) |
 | **A third app to maintain** | Same repository, version and release; the shared core is fixed once |
 | **The 10 points run out** (a forearm, a third puck, two visitors) and a puck drops | Keep a lost puck for a short time before "lifted" fires; show when the table is full; measure in A0. A table with more points removes the limit, with no change to the design. |
 | **A heavy scene** (water, large shadows, many objects) on a full 4K table while films play | Each scene brings quality levels and the app shows its frame time; the budget is measured in A1 |
@@ -337,7 +377,8 @@ The answer to 1 and 2 sets one rule in A3: how long a puck that loses its feet i
 | Tapping the table takes keyboard focus from the main window | Try a window that never takes focus, in A3 |
 | Windows gestures steal touches | Venue settings plus a check in the preflight; the POC already counts stolen touches |
 | Windows sends touches to the wrong display | Setup screen: "touch the cross" confirms the display |
-| Collect Assets handles files, not folders | Web scenes need it extended, in A4 |
+| Collect Assets copies whole folders only for 3D scans | Extend the same mechanism to web scenes, in A4 |
+| **A frozen scene freezes the panels too** | Run the scene apart from them in the same window; proven or dropped in A4 ([contract §10](artlux-interactive/scene-contract.md)) |
 
 ## 11. Decisions (owner, 2026-12-24)
 
@@ -358,10 +399,12 @@ The answer to 1 and 2 sets one rule in A3: how long a puck that loses its feet i
 | Changing block after a tap | **Fade at once** by default; can be changed per exit |
 | First piece | **The story table** (§6, number 2), with two pucks. Its scenario is a separate, local file. |
 | Scope | **Neutral**: no subject in the app, in its plan or in its examples. Scenarios stay out of git. |
+| Nodes | **Our own node system**, no other software in the chain, and authors can **build their own nodes** ([tools-and-templates.md](artlux-interactive/tools-and-templates.md)) |
 | Branch | `feat/interactive`, cut from `dev`, in its own folder |
 | UI around the pucks | Built by **artists, without code**; memory after lifting **set per panel**; a puck **always opens the same panel** ([puck-ui.md §13](artlux-interactive/puck-ui.md)) |
 
 **Still open:**
 
 1. The table's exact model and size.
-2. The go for A0 (the table check) and A1 (the trial, the first code).
+2. The result of P0, the paper test. Then the go for A0 (the table check) and A1 (the trial, the first code).
+3. How much a patch may remember by itself ([tools-and-templates.md §13](artlux-interactive/tools-and-templates.md)).

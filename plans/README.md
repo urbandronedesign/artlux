@@ -103,7 +103,7 @@ either a *canonical programme doc still being read* (engine-decoupling, dockable
 ## Active plans
 
 > **[ArtLux Interactive — a new app for touch tables, pucks and live content](artlux-interactive.md)** — ⏳ **PLAN,
-> 2026-12-24, main choices made by the owner (a third app of the suite with its own block timeline; two pucks, table first; made for any subject); nothing built.** Schematics: [artlux-interactive/schematics.html](artlux-interactive/schematics.html).
+> 2026-12-24, main choices made by the owner (a third app of the suite with its own block timeline; two pucks, table first; made for any subject); nothing built.** Start with [status.md](artlux-interactive/status.md). Schematics: [artlux-interactive/schematics.html](artlux-interactive/schematics.html).
 
 > **[Relicensing — can ArtLux grant commercial rights?](licensing-relicensing.md)** — ⏳ **OPEN, decision
 > deferred to later in 2026** (owner, 2026-08-07). Not a build plan and carries no §1–§10 template. Answers
