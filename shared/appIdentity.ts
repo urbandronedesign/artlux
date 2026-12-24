@@ -32,7 +32,7 @@ export const ARTLUX_APP: ArtluxApp = typeof __ARTLUX_APP__ !== 'undefined' ? __A
 
 // WHICH LINE THIS BUILD COMES FROM — orthogonal to the app above (docs/BRANCHES.md).
 //   stable  `main`, released from `v*` tags. Every build before channels existed, and the default.
-//   dev     the development line (feat/e0-engine), built locally — never published.
+//   dev     the development line (the `dev` branch), built locally — never published.
 //           A SEPARATE INSTALLED APP, "ArtLux Dev": its own appId, install folder, userData (so its own
 //           prefs and single-instance lock) and no update feed — scripts/package-app.cjs --channel=dev.
 //           It installs BESIDE stable and never updates into it, or it into stable.

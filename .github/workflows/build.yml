@@ -12,7 +12,7 @@ name: Build
 # TWO LINES, ONE WORKFLOW (docs/BRANCHES.md):
 #   stable  a `v*` tag (from main) → ArtLux Show + ArtLux Calibrator → the `release` job publishes them.
 #           Unchanged by the dev line below — same jobs, same names, same /releases/latest.
-#   dev     every push to feat/e0-engine (or a manual run on it) → package "ArtLux Dev" on all three OSes
+#   dev     every push to dev (or a manual run on it) → package "ArtLux Dev" on all three OSes
 #           AS A BUILD CHECK ONLY: nothing is uploaded and nothing is published. Dev installers are built
 #           locally; CI only proves the branch still packages everywhere — on Windows WITH DLSS and NDI, as
 #           the local Dev and the rc builds have them.
@@ -38,7 +38,7 @@ on:
     tags:
       - 'v*'
     branches:
-      - 'feat/e0-engine'
+      - 'dev'
     # Branch pushes only (path filters are not evaluated for tags): a docs or plans commit on the dev
     # line does not rebuild three OSes.
     paths-ignore:
@@ -64,7 +64,7 @@ jobs:
       # and the dev line's build check. ARTLUX_WITH_DLSS makes verify:resources require NVIDIA's DLLs + licence.
       # Empty — i.e. unset — for a final tag, the stable rehearsal, macOS and Linux.
       ARTLUX_RELEASE_DLSS: ${{ matrix.os == 'windows-latest' && startsWith(github.ref, 'refs/tags/v') && contains(github.ref, '-rc.') && '1' || '' }}
-      ARTLUX_WITH_DLSS: ${{ matrix.os == 'windows-latest' && ((startsWith(github.ref, 'refs/tags/v') && contains(github.ref, '-rc.')) || (github.ref == 'refs/heads/feat/e0-engine' && !inputs.rehearse_stable)) && '1' || '' }}
+      ARTLUX_WITH_DLSS: ${{ matrix.os == 'windows-latest' && ((startsWith(github.ref, 'refs/tags/v') && contains(github.ref, '-rc.')) || (github.ref == 'refs/heads/dev' && !inputs.rehearse_stable)) && '1' || '' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -269,14 +269,14 @@ jobs:
       # unchanged; the Calibrator publishes ArtLux-Calibrator-<v>-<arch> and calibrator.yml.
       # --ci: the steps above already staged the redistributables, OpenCV and the audio engine.
       - name: Package ArtLux Show
-        if: github.ref != 'refs/heads/feat/e0-engine' || inputs.rehearse_stable
+        if: github.ref != 'refs/heads/dev' || inputs.rehearse_stable
         run: node scripts/package-app.cjs show --ci
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Package ArtLux Calibrator
-        if: github.ref != 'refs/heads/feat/e0-engine' || inputs.rehearse_stable
+        if: github.ref != 'refs/heads/dev' || inputs.rehearse_stable
         run: node scripts/package-app.cjs calibrator --ci
         env:
           # The Calibrator carries no engine, so no DLSS (package-app refuses ARTLUX_RELEASE_DLSS for it).
@@ -291,7 +291,7 @@ jobs:
       # The dev line: package ArtLux Dev (its own appId/folder/profile, installable beside the stable
       # ArtLux) into release/dev — to prove it still builds on this OS. Not uploaded, not published.
       - name: Package ArtLux Dev (build check)
-        if: github.ref == 'refs/heads/feat/e0-engine' && !inputs.rehearse_stable
+        if: github.ref == 'refs/heads/dev' && !inputs.rehearse_stable
         run: node scripts/package-app.cjs show --ci --channel=dev
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
@@ -310,7 +310,7 @@ jobs:
       # Stable only. A dev-line run is a build check: its installers are NOT uploaded — run artifacts of
       # a public repo are downloadable by any signed-in GitHub user, and dev builds are not distributed.
       - name: Upload artifacts
-        if: github.ref != 'refs/heads/feat/e0-engine' && !inputs.rehearse_stable
+        if: github.ref != 'refs/heads/dev' && !inputs.rehearse_stable
         uses: actions/upload-artifact@v4
         with:
           name: artlux-${{ matrix.os }}

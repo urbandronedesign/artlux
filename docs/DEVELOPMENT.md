@@ -345,7 +345,7 @@ segmenter and says why. A manual check: `cargo test --release -p artlux-engine -
 
 ### Building the engine WITH NDI on another machine (e.g. the RTX test PC)
 
-**Why this exists.** The CI dev build (`gh workflow run build.yml --ref feat/e0-engine`) ships an engine
+**Why this exists.** The CI dev build (`gh workflow run build.yml --ref dev`) ships an engine
 **without NDI**: `scripts/build-engine.cjs` turns the cargo `ndi` feature on only when `NDI_SDK_DIR` points at
 an installed NDI 6 SDK, and no CI runner has one. Such an engine refuses an NDI show and the app keeps the wire
 (`this engine build has no NDI (built without the NDI SDK)` in the log). To test the engine on NDI, build the
@@ -375,7 +375,7 @@ Check: `echo %NDI_SDK_DIR%` prints the SDK folder (normally `C:\Program Files\ND
 ```bat
 git clone https://github.com/urbandronedesign/artlux.git   &:: or, in an existing clone:
 git fetch origin
-git checkout feat/e0-engine
+git checkout dev
 git pull
 ```
 
@@ -961,7 +961,7 @@ open source.
   build — use `artlux_output_*` rather than a `dgram` listener when checking output here.
 
 ## Release process
-This is the **stable** line (`main`). The dev line (`feat/e0-engine`) is never released: it is built
+This is the **stable** line (`main`). The dev line (`dev`) is never released: it is built
 locally as a separate app, ArtLux Dev, and CI only checks it builds — see [BRANCHES.md](BRANCHES.md).
 
 A `v*` tag drives `.github/workflows/build.yml` (matrix: windows/macos/ubuntu) → per-OS installers +

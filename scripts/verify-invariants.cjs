@@ -12913,9 +12913,9 @@ check(
     const ci = raw('.github/workflows/build.yml').replace(/\r\n/g, '\n');
     if (!/\n  release:\n[\s\S]*?\n    if: startsWith\(github\.ref, 'refs\/tags\/v'\)\n/.test(ci)) bad.push('build.yml: the stable release job is no longer tag-only');
     if (/dev-latest|gh release (create|upload)/.test(ci)) bad.push('build.yml: the dev line must not publish a release');
-    if (!/- name: Upload artifacts\n\s+if: github\.ref != 'refs\/heads\/feat\/e0-engine' && !inputs\.rehearse_stable\n/.test(ci)) bad.push('build.yml: a dev-line run (and the stable rehearsal) must not upload its installers as artifacts');
+    if (!/- name: Upload artifacts\n\s+if: github\.ref != 'refs\/heads\/dev' && !inputs\.rehearse_stable\n/.test(ci)) bad.push('build.yml: a dev-line run (and the stable rehearsal) must not upload its installers as artifacts');
     // The stable rehearsal (owner 2026-12-04): a manual run packages Show + Calibrator from the dev tree, never the dev app.
-    if (!/- name: Package ArtLux Show\n\s+if: github\.ref != 'refs\/heads\/feat\/e0-engine' \|\| inputs\.rehearse_stable\n/.test(ci) || !/- name: Package ArtLux Dev \(build check\)\n\s+if: github\.ref == 'refs\/heads\/feat\/e0-engine' && !inputs\.rehearse_stable\n/.test(ci)) bad.push('build.yml: the stable rehearsal no longer packages the stable products (and only them)');
+    if (!/- name: Package ArtLux Show\n\s+if: github\.ref != 'refs\/heads\/dev' \|\| inputs\.rehearse_stable\n/.test(ci) || !/- name: Package ArtLux Dev \(build check\)\n\s+if: github\.ref == 'refs\/heads\/dev' && !inputs\.rehearse_stable\n/.test(ci)) bad.push('build.yml: the stable rehearsal no longer packages the stable products (and only them)');
     // DLSS in CI (owner 2026-12-21): an rc tag's Windows Show only (ARTLUX_RELEASE_DLSS), plus the dev line's check.
     if (!/ARTLUX_RELEASE_DLSS: \$\{\{ matrix\.os == 'windows-latest' && startsWith\(github\.ref, 'refs\/tags\/v'\) && contains\(github\.ref, '-rc\.'\) && '1' \|\| '' \}\}/.test(ci)) bad.push('build.yml: ARTLUX_RELEASE_DLSS must be set for a Windows rc tag only');
     if (!/- name: Package ArtLux Calibrator\n[\s\S]*?ARTLUX_RELEASE_DLSS: ''/.test(ci)) bad.push('build.yml: the Calibrator must be packaged with ARTLUX_RELEASE_DLSS unset (it carries no engine)');

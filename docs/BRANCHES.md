@@ -5,7 +5,7 @@ PC without them stepping on each other, and where each one's builds come from.
 
 | | **Stable** | **Dev** |
 |---|---|---|
-| Branch | `main` | `feat/e0-engine` |
+| Branch | `main` | `dev` |
 | What it is | The released app: browser render engine | The native Rust render engine (`engine/`), plus everything on `main` once merged in |
 | Platforms | Windows, macOS, Linux | Windows runs the native engine. macOS and Linux build and run, but on the browser engine, the same as stable (decided 2026-11-26) |
 | Installed as | **ArtLux** (+ ArtLux Calibrator) | **ArtLux Dev**, a separate app beside it |
@@ -13,73 +13,35 @@ PC without them stepping on each other, and where each one's builds come from.
 | Updates | in-app, from `/releases/latest` | none: rebuild from the branch |
 | Use it for | shows | trying the engine. Not for shows |
 
-**Feature branches off dev.** Big dev-line work can live on its own branch cut from `feat/e0-engine`, and that
-branch merges back into `feat/e0-engine`, never straight into `main`. Today that is **`feat/vp`** (virtual production,
-[plans/virtual-production.md](../plans/virtual-production.md)).
+**Feature branches off dev.** A large piece of dev-line work can live on its own branch cut from `dev`, and that
+branch merges back into `dev`, never straight into `main`.
 
 ---
 
-## Next: one dev branch, `dev` (decided 2026-12-24)
+## One dev branch, `dev` (since 2026-12-24)
 
-**The strategy.** The dev line moves to a single branch named **`dev`**, and all dev work happens there —
-from every PC. `feat/e0-engine` and `feat/vp` are **frozen**: they stay on GitHub, untouched, as history,
-and nothing is deleted. Release candidates (`v0.39.0-rc.N`) are cut from `dev` and tested from there.
-`main` stays the stable line, exactly as today.
+**The strategy.** The dev line is a single branch named **`dev`**, and all dev work happens there, from every
+PC. `feat/e0-engine` and `feat/vp` are **frozen**: they stay on GitHub, untouched, as history. Never commit to
+them again. Release candidates (`v0.39.0-rc.N`) are cut from `dev` and tested from there. `main` stays the
+stable line.
 
-**Why.** On 2026-12-24 `feat/e0-engine` and `feat/vp` already held **identical files** (the same tree,
-`e265ecce`) after merges both ways, but git still showed them 6 ahead / 3 behind, because three
-`fix(dev)` commits had been made on each branch separately and two CI/test commits existed only in
-`feat/vp`'s history. Two branches carrying one line of work is exactly how that happens. One branch
-ends it.
+**Why.** On 2026-12-24 the two branches held **identical files**, but git still showed them 6 ahead / 3 behind:
+three `fix(dev)` commits had been made on each branch separately, and two CI/test commits existed only in
+`feat/vp`'s history. Two branches carrying one line of work is exactly how that happens. `dev` starts from a
+merge of both.
 
-**The runbook.** Run once, on one PC; then the other PCs follow with step 6.
+**Moving a PC that still has the old branches.** Commit or stash first. In the folder that had
+`feat/e0-engine`, switch in place, so `node_modules`, the compiled addons and `engine/target` carry over, then
+rebuild what changed (table below):
 
-1. **Pull first** — both branches are pushed from more than one PC:
-   ```bash
-   git fetch origin
-   git switch feat/e0-engine && git pull --ff-only
-   ```
-2. **Reconcile the histories.** The files are identical, so this merge changes no file; it only joins the
-   two histories, so `feat/e0-engine` contains every `feat/vp` commit:
-   ```bash
-   git merge origin/feat/vp -m "merge feat/vp into feat/e0-engine: one history before dev"
-   git diff HEAD origin/feat/vp --stat      # must print nothing
-   ```
-3. **Create `dev`** from the merged branch:
-   ```bash
-   git switch -c dev
-   ```
-4. **Repoint everything that names `feat/e0-engine`**, in the first commit on `dev` — otherwise a push to
-   `dev` runs **no build check at all** (GitHub only builds the branches `build.yml` lists):
-   - `.github/workflows/build.yml`: the `push: branches:` list, the comment at the top, the
-     `ARTLUX_WITH_DLSS` expression, and every `if:` that compares `github.ref` with
-     `'refs/heads/feat/e0-engine'` (the Package ArtLux Show / Calibrator / Dev steps and Upload artifacts);
-   - `scripts/verify-invariants.cjs`: the two-lines guard matches those `if:` lines literally (its
-     patterns spell the name `feat\/e0-engine`) — change them in the same commit, or verify fails;
-   - `docs/BRANCHES.md` (this page), `docs/DEVELOPMENT.md`, `CLAUDE.md`, and the comment in
-     `shared/appIdentity.ts`.
+```bash
+git fetch origin
+git switch dev
+```
 
-   Find any you missed with `git grep -n "e0-engine" -- . ':!plans' ':!CHANGELOG.md'`, then `npm run verify`.
-5. **Push `dev`**, then confirm the build check ran on it:
-   ```bash
-   git push -u origin dev
-   gh run list --branch dev --limit 1
-   ```
-6. **Every PC and every folder** moves to `dev`. In an existing dev folder (a worktree), switch it in place —
-   `node_modules`, the compiled addons and `engine/target` carry over:
-   ```bash
-   git fetch origin
-   git switch dev                          # in the folder that had feat/e0-engine
-   ```
-   A folder that held `feat/vp` is no longer needed: `git worktree remove ../artlux-vp` (the branch stays
-   on GitHub; that only removes the local folder and its build files).
-7. **From then on:** commit and push to `dev`; cut release candidates from it
-   (`git tag v0.39.0-rc.N` on `dev`, then push the tag); merge `main` into `dev` to bring stable fixes in.
-   Never commit to `feat/e0-engine` or `feat/vp` again. A large piece of work may still get its own branch
-   cut from `dev`, and it merges back into `dev` — never straight into `main`.
-
-When it is done, update the table at the top of this page (Dev → `dev`) and remove this section's
-runbook, keeping the strategy paragraph.
+A separate folder that held `feat/vp` is no longer needed: `git worktree remove ../artlux-vp` removes that
+folder and its build files; the branch stays on GitHub. If `feat/vp` is in the **main** folder, that one cannot
+be removed: switch it to `main` and rebuild its native pieces.
 
 ---
 
@@ -91,7 +53,7 @@ and `engine/target`:
 
 ```
 C:\Users\Prêt\Desktop\artlux       main            (stable)
-C:\Users\Prêt\Desktop\artlux-dev   feat/e0-engine  (dev)
+C:\Users\Prêt\Desktop\artlux-dev   dev  (dev)
 ```
 
 **Why not switch branches in one folder.** The compiled parts are not in git, and switching branches does
@@ -103,7 +65,7 @@ as an untracked folder. Two folders make that impossible.
 
 ```bash
 git fetch origin
-git worktree add ../artlux-dev feat/e0-engine     # from the main folder
+git worktree add ../artlux-dev dev     # from the main folder
 cd ../artlux-dev
 npm install
 npm run build:native
@@ -172,7 +134,7 @@ changed), so the package never carries an engine older than its app. Run it in t
 the engine's NDI and DLSS follow `NDI_SDK_DIR` / `NGX_SDK_DIR` there, and packaging warns when either is missing
 (it would rebuild the engine without them). `--no-engine` skips the build when you know the engine is current.
 
-**What CI does with the dev line** (`.github/workflows/build.yml`): every push to `feat/e0-engine` (docs
+**What CI does with the dev line** (`.github/workflows/build.yml`): every push to `dev` (docs
 and plans excepted) packages ArtLux Dev on Windows, macOS and Linux **as a build check**. Nothing is
 uploaded or published. On Windows it builds the engine **with DLSS and NDI**, as a local ArtLux Dev has them, and
 a newer push cancels the check it supersedes. A tag build is never cancelled.
@@ -232,8 +194,8 @@ Decided 2026-12-04 for the first stable release that carries the native engine:
 - **Preferences ▸ Engine ▸ Native output engine** turns the engine off on a machine (next start): a venue's way
   back to the app's own output.
 
-**The stable rehearsal.** Actions ▸ Build ▸ *Run workflow* on `feat/e0-engine` with **rehearse_stable** ticked
-(or `gh workflow run build.yml --ref feat/e0-engine -f rehearse_stable=true`) packages ArtLux Show and ArtLux
+**The stable rehearsal.** Actions ▸ Build ▸ *Run workflow* on `dev` with **rehearse_stable** ticked
+(or `gh workflow run build.yml --ref dev -f rehearse_stable=true`) packages ArtLux Show and ArtLux
 Calibrator **exactly as a `v*` tag would**, on all three OSes, from the dev tree — and uploads and publishes
 nothing. It is how a release cut after the merge is proven to build before anything is merged.
 
@@ -253,7 +215,7 @@ cd ../artlux-dev
 git pull                        # dev is also pushed from other machines (the RTX PC)
 git merge origin/main
 npm run verify                  # then rebuild whatever the merge changed (table above)
-git push origin feat/e0-engine  # this push runs the three-OS build check
+git push origin dev  # this push runs the three-OS build check
 ```
 
 Where the two sides touch the same code (check these by hand after a merge):
