@@ -338,6 +338,19 @@ fn set_launch_mode(mode: runner::LaunchMode) -> Result<runner::LaunchMode, Strin
     Ok(mode)
 }
 
+/// Does the Install tab offer release candidates too? See `releases::allow_prerelease`.
+#[tauri::command]
+fn get_test_builds() -> bool {
+    projects::load_config().test_builds.unwrap_or(false)
+}
+
+#[tauri::command]
+fn set_test_builds(on: bool) -> Result<(), String> {
+    let mut cfg = projects::load_config();
+    cfg.test_builds = Some(on);
+    projects::save_config(&cfg)
+}
+
 // ---------------------------------------------------------------------------------------------
 // Examples
 // ---------------------------------------------------------------------------------------------
@@ -477,6 +490,8 @@ fn main() {
             open_app,
             get_launch_mode,
             set_launch_mode,
+            get_test_builds,
+            set_test_builds,
             create_project,
             list_examples,
             get_workspace,

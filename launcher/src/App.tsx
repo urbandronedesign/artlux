@@ -14,9 +14,9 @@ import { Projects } from './Projects';
 import { Examples } from './Examples';
 import { Health } from './Health';
 import {
-  artluxRunning, calibratorRunning, cancelDownload, downloadInstaller, getLaunchMode, isNewer, launcherLatest,
+  artluxRunning, calibratorRunning, cancelDownload, downloadInstaller, getLaunchMode, getTestBuilds, isNewer, launcherLatest,
   launcherVersion, onProgress, openApp, productName, resolveLatest, resolveLatestCalibrator, runInstaller,
-  scanInstalls, setLaunchMode,
+  scanInstalls, setLaunchMode, setTestBuilds,
   uninstallInstall, updateLauncher,
   type InstallInfo, type InstallScan, type LaunchMode, type Progress, type ReleaseInfo,
 } from './api';
@@ -44,6 +44,9 @@ export default function App() {
   // Which card the download or the installer belongs to. One runs at a time, for either app.
   const [target, setTarget] = useState<InstallInfo['product'] | null>(null);
   const [checkNote, setCheckNote] = useState('');
+  const [testBuilds, setTest] = useState(false);
+  // Only the newest check may answer: changing the channel mid-check must not be overwritten by it.
+  const checkId = useRef(0);
   const [progress, setProgress] = useState<Progress | null>(null);
   const [error, setError] = useState('');
   const [outcome, setOutcome] = useState('');
@@ -100,14 +103,27 @@ export default function App() {
   // Runs when the window opens, so a card can say "Update available" without being asked. A failure
   // here is a NOTE, not the red panel: a venue PC is often offline, and nothing is broken then.
   const check = useCallback(async () => {
+    const id = ++checkId.current;
     setCheckNote(''); setCalNote(''); setPhase('checking');
     const [show, cal] = await Promise.allSettled([resolveLatest(), resolveLatestCalibrator()]);
+    if (id !== checkId.current) return;
     if (show.status === 'fulfilled') setLatest(show.value); else setCheckNote(String(show.reason));
     if (cal.status === 'fulfilled') setLatestCal(cal.value); else setCalNote(String(cal.reason));
     // Only if nothing else took over while this was in flight.
     setPhase((p) => (p === 'checking' ? 'idle' : p));
   }, []);
-  useEffect(() => { check(); }, [check]);
+  useEffect(() => { getTestBuilds().then(setTest).catch(() => {}); check(); }, [check]);
+
+  const chooseTestBuilds = async (on: boolean) => {
+    if (on === testBuilds) return;
+    setError('');
+    // Saved BEFORE the check, because Rust reads the choice from the config when it resolves.
+    try { await setTestBuilds(on); } catch (e) { setError(String(e)); return; }
+    setTest(on);
+    // The old channel's answer must not stay clickable while the new one is on its way.
+    setLatest(null); setLatestCal(null);
+    check();
+  };
 
   const open = async (product: InstallInfo['product']) => {
     setError(''); setOutcome('');
@@ -214,10 +230,24 @@ export default function App() {
           {tab === 'install' && <>
             <div className="row">
               <span className="panel-title grow">Apps</span>
+              <span className="seg" role="radiogroup" aria-label="Which versions to offer">
+                {[false, true].map((on) => (
+                  <button
+                    key={String(on)} type="button" role="radio" className="seg-item"
+                    aria-checked={testBuilds === on} disabled={busy} onClick={() => chooseTestBuilds(on)}
+                  >
+                    {on ? 'Test builds' : 'Releases'}
+                  </button>
+                ))}
+              </span>
               <button className="btn btn-sm" onClick={() => { refresh(); check(); }} disabled={busy || phase === 'checking'}>
                 {phase === 'checking' ? 'Checking…' : 'Check for updates'}
               </button>
             </div>
+
+            {testBuilds && (
+              <div className="caption">⚠ Also offering release candidates (rc): the next version, for testing. Not for a running show.</div>
+            )}
 
             <div className="app-grid">
               <AppCard

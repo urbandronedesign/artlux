@@ -83,6 +83,7 @@ export interface LauncherConfig {
   library_roots?: string[] | null;
   workspace_dir?: string | null;
   launch_mode?: LaunchMode | null;
+  test_builds?: boolean | null;
 }
 
 export interface OpenOutcome {
@@ -176,6 +177,10 @@ export const resolveLatest = () => invoke<ReleaseInfo>('resolve_latest');
 /** ArtLux Calibrator's newest release (calibrator.yml) — rejects with "not published" before the suite's first release. */
 export const resolveLatestCalibrator = () => invoke<ReleaseInfo>('resolve_latest_calibrator');
 export const calibratorRunning = () => invoke<boolean>('calibrator_running');
+
+/** Offer release candidates too. Off unless somebody at this machine turned it on. */
+export const getTestBuilds = () => invoke<boolean>('get_test_builds');
+export const setTestBuilds = (on: boolean) => invoke<void>('set_test_builds', { on });
 
 /** Start an app on its own, with no project. Names the PRODUCT: Rust finds the exe itself. */
 export const openApp = (product: InstallInfo['product']) => invoke<void>('open_app', { product });

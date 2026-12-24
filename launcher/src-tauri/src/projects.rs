@@ -97,6 +97,10 @@ pub struct Config {
     /// exactly what it did before this field existed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub launch_mode: Option<crate::runner::LaunchMode>,
+    /// Offer release candidates as well as finished releases (Install tab). Absent = NO, so a venue
+    /// machine is never offered a test build unless somebody there asked for them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub test_builds: Option<bool>,
 }
 
 pub fn config_path() -> PathBuf {

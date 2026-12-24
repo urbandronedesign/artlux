@@ -51,6 +51,9 @@ The choice is remembered. With an ArtLux from before the split, the same control
 choice applies only to an app that is *starting* — if one is already running, the project opens in it,
 and the launcher tells you so.
 
+To try the next version early, choose **Test builds** on the Install tab: it then also offers release
+candidates. Keep show machines on **Releases**.
+
 Three things the Install tab does that are worth knowing:
 
 - **It verifies the download before running it.** ArtLux is not code‑signed, so the checksum is the

@@ -194,14 +194,32 @@ pub async fn list_tags() -> Result<Vec<String>, String> {
     Ok(tags)
 }
 
-/// TESTING A PRE-RELEASE. A hyphenated tag (`v0.35.0-rc.1`) is published as a pre-release, and the
-/// resolver below skips pre-releases — which is what keeps a test build off every venue. But it also
-/// means the Launcher itself could never be tested against an RC before the real release, and the
-/// suite's first one is exactly when it most needs to be. `ARTLUX_LAUNCHER_PRERELEASE=1` in the
-/// environment lets app pre-releases through, for this process only. Launcher releases are not
-/// affected (they are pre-releases by design and matched by their own prefix).
+/// TEST BUILDS. A hyphenated tag (`v0.39.0-rc.9`) is published as a pre-release, and by default the
+/// resolver skips those: that is what keeps a test build off every venue. The operator can ask for
+/// them on the Install tab (remembered in the launcher's config), and `ARTLUX_LAUNCHER_PRERELEASE=1`
+/// asks for them for one process only. Launcher releases are not affected: they are pre-releases by
+/// design and matched by their own prefix.
 fn allow_prerelease() -> bool {
     std::env::var("ARTLUX_LAUNCHER_PRERELEASE").map(|v| v == "1").unwrap_or(false)
+        || crate::projects::load_config().test_builds.unwrap_or(false)
+}
+
+/// The HIGHEST VERSION among these tags, not the first. GitHub lists by date, and two lines publish
+/// here: a 0.38.1 fix cut after 0.39.0-rc.9 sits above it in the list, and is not the newer app.
+fn highest_app_version(releases: Vec<GhRelease>) -> Option<GhRelease> {
+    releases
+        .into_iter()
+        .filter(|r| !r.draft && is_app_tag(&r.tag_name))
+        .filter_map(|r| semver::Version::parse(&r.tag_name[1..]).ok().map(|v| (v, r)))
+        .max_by(|a, b| a.0.cmp(&b.0))
+        .map(|(_, r)| r)
+}
+
+/// The newest app release, test builds included. The first page is enough: it holds the newest
+/// releases by date, and an rc older than all of them is not one anybody should be offered.
+async fn newest_with_test_builds(http: &reqwest::Client) -> Result<GhRelease, String> {
+    highest_app_version(fetch_page(http, 1).await?)
+        .ok_or_else(|| "no published ArtLux release was found in this repository".to_string())
 }
 
 /// The newest release of ArtLux SHOW (or, before the suite, of the one ArtLux) — `latest.yml`.
@@ -223,8 +241,11 @@ pub fn meta_file(product: &str) -> &'static str {
 pub async fn resolve_latest_product(product: &str) -> Result<ReleaseInfo, String> {
     let meta = meta_file(product);
     let http = client()?;
-    let pre = allow_prerelease();
-    let rel = newest_release(&http, |r| (pre || !r.prerelease) && is_app_tag(&r.tag_name), "ArtLux release").await?;
+    let rel = if allow_prerelease() {
+        newest_with_test_builds(&http).await?
+    } else {
+        newest_release(&http, |r| !r.prerelease && is_app_tag(&r.tag_name), "ArtLux release").await?
+    };
 
     // The metadata is fetched from the TAG, not from /latest/download: resolving the tag once and
     // pinning it means the metadata and the installer cannot come from two different releases if a
@@ -368,6 +389,18 @@ mod tests {
         assert_eq!(meta_file("calibrator"), "calibrator.yml");
         // Anything unknown is Show's, the file every existing install already reads.
         assert_eq!(meta_file(""), "latest.yml");
+    }
+
+    #[test]
+    fn test_builds_are_ranked_by_version_not_by_date() {
+        let r = |tag: &str, draft: bool| GhRelease { tag_name: tag.into(), html_url: String::new(), draft, prerelease: tag.contains('-') };
+        let pick = |tags: &[(&str, bool)]| highest_app_version(tags.iter().map(|(t, d)| r(t, *d)).collect()).map(|r| r.tag_name);
+        // A stable fix published after the rc does not hide it; rc.10 is newer than rc.9.
+        assert_eq!(pick(&[("v0.38.1", false), ("v0.39.0-rc.9", false)]).as_deref(), Some("v0.39.0-rc.9"));
+        assert_eq!(pick(&[("v0.39.0-rc.9", false), ("v0.39.0-rc.10", false)]).as_deref(), Some("v0.39.0-rc.10"));
+        // The finished release wins over its own rcs, and drafts and the launcher never count.
+        assert_eq!(pick(&[("v0.39.0-rc.10", false), ("v0.39.0", false)]).as_deref(), Some("v0.39.0"));
+        assert_eq!(pick(&[("v0.40.0", true), ("launcher-v9.0.0", false), ("v0.38.0", false)]).as_deref(), Some("v0.38.0"));
     }
 
     #[test]

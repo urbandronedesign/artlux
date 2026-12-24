@@ -79,6 +79,11 @@ network the cards still open the apps, and say why they could not check.
 *Details* on a card shows where the app is installed and how it was found, and holds *Reinstall*. A test build
 newer than the public release says so, and is never offered the older one.
 
+**Releases or Test builds.** *Releases* offers finished versions only, and is what every machine starts with.
+*Test builds* also offers release candidates (`0.39.0-rc.9`): the next version, for testing, not for a running
+show. The choice is remembered on that machine, and applies to both apps. Going back to *Releases* does not
+remove a test build; the machine keeps it until a newer release is out.
+
 - **Detection names its source.** "found via product key InstallLocation" is a registry fact; a path
   fallback is labelled as a guess, because those are different things and only one of them is
   trustworthy.
@@ -444,8 +449,8 @@ cargo run --example selftest -- --open      # + open a project, cold and with Ar
 resolves by *path guess*, which is how the registry gotcha would silently come back.
 
 **Testing against an app pre-release.** A `v*` tag with a hyphen (`v0.35.0-rc.1`) publishes as a
-pre-release, which the Launcher skips — that is what keeps a test build off venue machines. To point a
-Launcher at one, start it with `ARTLUX_LAUNCHER_PRERELEASE=1` in its environment: app pre-releases are
+pre-release, which the Launcher skips unless *Test builds* is chosen on the Install tab — that is what keeps
+a test build off venue machines. To ask for them for one run only, start it with `ARTLUX_LAUNCHER_PRERELEASE=1` in its environment: app pre-releases are
 then resolved like real ones, for that process only. Nothing else reads the variable.
 
 > ⚠ **The self-test is a cargo EXAMPLE, never a `[[bin]]`.** As a second binary in the crate it became
