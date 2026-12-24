@@ -9,7 +9,7 @@ name: Syphon (macOS gate)
 # Objective-C-from-Rust with no compiler in the loop is a guaranteed pile of wrong selector
 # signatures and wrong framework linkage, none of it visible until someone opens a Mac.
 #
-# So this workflow is the compiler. It runs on every push to the `syphon` branch and turns "blind"
+# So this workflow is the compiler. It runs on every push to `dev` that touches Syphon and turns "blind"
 # into "compiled, linked and loopback-tested blind" in a few minutes.
 #
 # What it CAN prove without hardware:
@@ -27,7 +27,7 @@ name: Syphon (macOS gate)
 
 on:
   push:
-    branches: [syphon]
+    branches: [dev]
     paths:
       - 'native/syphon-receiver/**'
       - 'plugins/syphon/**'

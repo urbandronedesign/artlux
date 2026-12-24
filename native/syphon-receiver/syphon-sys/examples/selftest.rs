@@ -1,5 +1,5 @@
 //! Loopback selftest: a Syphon **server and client in one process**, no GPU, no display, no second
-//! application. Run by `.github/workflows/syphon.yml` on every push to the `syphon` branch.
+//! application. Run by `.github/workflows/syphon.yml` on every push to `dev` that touches Syphon.
 //!
 //! WHY THIS EXISTS. The Syphon plugin is being written on a Windows machine with no Mac available
 //! (plans/syphon-plugin.md §4.8). A compile-only CI gate proves the Objective-C builds and links; it
