@@ -99,14 +99,31 @@ so it was listening). **Shows are not concerned**: the engine refuses the softwa
 
 **Fix.** `engine.yml` runs the tests with `--test-threads=1` (about 15 s more), held by `verify:invariants`. The fault in
 WARP itself is Microsoft's and was not narrowed further. Without a graphics card, run `cargo test` the same way.
-On feat/e0-engine it is `8407304e` (Engine run green: 168 tests in 25 s), on feat/vp `31e7271b`. **feat/vp's run then no longer
-crashed but is still red**: 154 passed, 1 failed, the take recorder's pace test, whose fix (`7f349287`) feat/vp lacked; it was brought over next.
+
+**Both branches are green** (2026-12-22):
+
+| Branch | Commit | Engine run |
+|---|---|---|
+| feat/e0-engine | `8407304e` one test at a time | passed: 168 tests, 25 s |
+| feat/vp | `31e7271b` the same fix | no crash, but red: 154 passed, 1 failed (the take recorder's pace) |
+| feat/vp | `7820a58d` the recorder's test, from `7f349287` | passed: 155 tests, 17 s |
+
+**The recorder's test** pushed a frame every 15 ms and wanted all 30 on disk. The recorder drops a frame rather than
+wait, by design, and the runner's software renderer + H.264 encoder are slower than that: 12 of 30 recorded. On a
+software adapter the test now waits for a free slot before each frame. Only the test changed; that none is dropped at
+15 ms is still checked on a real card, and only there.
 
 The other 14 red runs of those 100 were ordinary test failures, not this: `scenegpu … one_parse_for_every_consumer` (to
 12-04) and the take recorder's pace on a slow runner (fixed in `7f349287`).
 
 **To reproduce**: `Gpu::open` with `force_software`, `--test-threads=4`, filters `keyer::tests::a_glossy keyer::tests::light_wrap
 keyer::tests::shrink keyer::tests::the_ai`, 30+ runs. A vectored exception handler printing module + offset named the DLL.
+
+## Cleared from the PC
+
+`E:\zaki\rc2-test` was emptied of finished tests (owner's OK, 29.3 GB): old profiles, app copies, raw results, installers.
+The `dev-fix2` and `dev-hapfix` builds the [rc.2 record](2026-12-17-rc2-test-record.md) names are gone; its conclusions stand.
+Kept: `vp-truck` (the demo projects), `fullbody-profile`, `media` (the truck film in HAP Q, 21 GB) and `loop-media`.
 
 ## Open
 

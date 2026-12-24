@@ -1149,3 +1149,17 @@ by the `Install JUCE Linux dependencies` step (ALSA for `juce_audio_devices` + X
 `npm ci` at the root does **not** install `native/audio-engine`'s deps (it is not an npm workspace) —
 `scripts/build-audio.cjs` installs them itself. Pinned actions currently emit Node-20 deprecation
 warnings (non-blocking; bump majors when convenient).
+
+### The Engine check (`.github/workflows/engine.yml`) — a runner with no graphics card
+Windows only. Every GPU test there runs on WARP, Windows' software renderer, which sets two rules:
+
+- **One test at a time.** WARP crashes at random (`0xc0000005`, exit 139, no failed test named) when several devices work
+  at once in one process, and each GPU test opens its own. The workflow passes `--test-threads=1` (`verify:invariants`
+  holds it). **On a PC without a graphics card, do the same**:
+  `cargo test --release -p artlux-engine -- --nocapture --test-threads=1`. On a real card the tests can run side by side.
+- **No test may count on speed there.** A test that needs a pace must ask `crate::is_software(&gpu.info)` and wait instead,
+  as `vprec.rs` does; keep the pace claim for hardware.
+
+**Red with a test named** is an ordinary failure: read it. **Red with an access violation and no test named** was the WARP
+crash; if it comes back, look first for a new step or test that has several devices open. How it was found:
+[plans/2026-12-22-rc8-session-record.md](../plans/2026-12-22-rc8-session-record.md).
