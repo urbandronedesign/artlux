@@ -19,6 +19,70 @@ branch merges back into `feat/e0-engine`, never straight into `main`. Today that
 
 ---
 
+## Next: one dev branch, `dev` (decided 2026-12-24)
+
+**The strategy.** The dev line moves to a single branch named **`dev`**, and all dev work happens there —
+from every PC. `feat/e0-engine` and `feat/vp` are **frozen**: they stay on GitHub, untouched, as history,
+and nothing is deleted. Release candidates (`v0.39.0-rc.N`) are cut from `dev` and tested from there.
+`main` stays the stable line, exactly as today.
+
+**Why.** On 2026-12-24 `feat/e0-engine` and `feat/vp` already held **identical files** (the same tree,
+`e265ecce`) after merges both ways, but git still showed them 6 ahead / 3 behind, because three
+`fix(dev)` commits had been made on each branch separately and two CI/test commits existed only in
+`feat/vp`'s history. Two branches carrying one line of work is exactly how that happens. One branch
+ends it.
+
+**The runbook.** Run once, on one PC; then the other PCs follow with step 6.
+
+1. **Pull first** — both branches are pushed from more than one PC:
+   ```bash
+   git fetch origin
+   git switch feat/e0-engine && git pull --ff-only
+   ```
+2. **Reconcile the histories.** The files are identical, so this merge changes no file; it only joins the
+   two histories, so `feat/e0-engine` contains every `feat/vp` commit:
+   ```bash
+   git merge origin/feat/vp -m "merge feat/vp into feat/e0-engine: one history before dev"
+   git diff HEAD origin/feat/vp --stat      # must print nothing
+   ```
+3. **Create `dev`** from the merged branch:
+   ```bash
+   git switch -c dev
+   ```
+4. **Repoint everything that names `feat/e0-engine`**, in the first commit on `dev` — otherwise a push to
+   `dev` runs **no build check at all** (GitHub only builds the branches `build.yml` lists):
+   - `.github/workflows/build.yml`: the `push: branches:` list, the comment at the top, the
+     `ARTLUX_WITH_DLSS` expression, and every `if:` that compares `github.ref` with
+     `'refs/heads/feat/e0-engine'` (the Package ArtLux Show / Calibrator / Dev steps and Upload artifacts);
+   - `scripts/verify-invariants.cjs`: the two-lines guard matches those `if:` lines literally (its
+     patterns spell the name `feat\/e0-engine`) — change them in the same commit, or verify fails;
+   - `docs/BRANCHES.md` (this page), `docs/DEVELOPMENT.md`, `CLAUDE.md`, and the comment in
+     `shared/appIdentity.ts`.
+
+   Find any you missed with `git grep -n "e0-engine" -- . ':!plans' ':!CHANGELOG.md'`, then `npm run verify`.
+5. **Push `dev`**, then confirm the build check ran on it:
+   ```bash
+   git push -u origin dev
+   gh run list --branch dev --limit 1
+   ```
+6. **Every PC and every folder** moves to `dev`. In an existing dev folder (a worktree), switch it in place —
+   `node_modules`, the compiled addons and `engine/target` carry over:
+   ```bash
+   git fetch origin
+   git switch dev                          # in the folder that had feat/e0-engine
+   ```
+   A folder that held `feat/vp` is no longer needed: `git worktree remove ../artlux-vp` (the branch stays
+   on GitHub; that only removes the local folder and its build files).
+7. **From then on:** commit and push to `dev`; cut release candidates from it
+   (`git tag v0.39.0-rc.N` on `dev`, then push the tag); merge `main` into `dev` to bring stable fixes in.
+   Never commit to `feat/e0-engine` or `feat/vp` again. A large piece of work may still get its own branch
+   cut from `dev`, and it merges back into `dev` — never straight into `main`.
+
+When it is done, update the table at the top of this page (Dev → `dev`) and remove this section's
+runbook, keeping the strategy paragraph.
+
+---
+
 ## Working on both from one PC — one folder per line
 
 Each line gets its **own folder**, a git *worktree*. Both folders share one repository, so commits and
