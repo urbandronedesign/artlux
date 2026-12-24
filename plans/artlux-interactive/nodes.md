@@ -4,6 +4,8 @@
 > **The node system itself** (canvas, wires, making your own) is in [tools-and-templates.md](tools-and-templates.md). **The rules every node follows** are in [node-standard.md](node-standard.md).
 > **For** a student in an art, design or digital-creation school, not a programmer, with one day to two weeks; and for everyone after them.
 
+> **Names, as in vvvv (owner, 2026-12-24):** *"can you name my nodes like in vvvv"*. The name written `like this` in the tables is the name on the canvas. The plain words before it are for this plan, and they stay as words to search: *smooth* finds `Damper`. Rules in [node-standard.md](node-standard.md), rule 4. The choice of each name is proposed.
+
 ## 1. The result
 
 | | Nodes | |
@@ -27,104 +29,104 @@ S, M, L is the work to make it well, help patch included.
 
 | Node | What it does | In | Out | Level | Projects | Made as | Size |
 |---|---|---|---|---|---|---|---|
-| **Puck** | Tells where a puck is and how it is turned. Setting: this one, the other one, a number, or all of them. | none | point, angle, turns, speed, which side its visitor faces, "is here" switch, state (placed, active, lost, lifted, false), events placed and lifted | 1 | T, 1, 2, 3, 4, 5, 6, 7, 8 | code | S |
-| **Fingers** | Gives the fingers that touch the scene, not the panels. | none | list of points, how many, event tap, points held (with an offset, so the hand does not hide them), recent touches with their age | 1 | T, 1, 4, 6, 7 | code | S |
-| **The table** | Gives the size of the table, so a patch fits any table. | none | centre, width, height, corners | 2 | 1, 2, 6, 7 | code | S |
-| **Channel** (was *Variable*) | Reads or changes a shared value, such as a year or a language, from anywhere. See [channels.md](channels.md). | path (setting), value to write | value or list, event "changed" | 2 | T, 1, 2, 4, 5, 7, 8 | code | S |
-| **Story** | Tells which block is playing and where the film is. | none | block name and kind, fade length, film name, the puck that asked for it, film time, film length, events "block entered" and "new visit", "during this block" 0-1 | 2 | T, 5, 8 | code | S |
-| **Sound level** | Tells how loud the piece's sound is now, whole or by bass, middle, treble. | smoothing | level, bass, middle, treble, event beat | 2 | 3, 6 | code | M |
-| **Data table** | Reads a spreadsheet file (CSV) from the project and gives its columns. | file (setting) | one list per column, how many rows | 2 | T, 2, 7 | code | M |
-| **Folder of pictures** | Loads all the pictures of a folder, reduced to a safe size. | folder (setting), size | list of pictures, list of names, list of proportions | 2 | 7 | code | M |
-| **Words** | Cuts a text into words, letters or lines. | text | list of texts, how many | 2 | 1 | code | S |
+| **Puck** `Puck [Table]` | Tells where a puck is and how it is turned. Setting: this one, the other one, a number, or all of them. | none | point, angle, turns, speed, which side its visitor faces, "is here" switch, state (placed, active, lost, lifted, false), events placed and lifted | 1 | T, 1, 2, 3, 4, 5, 6, 7, 8 | code | S |
+| **Fingers** `Touches [Table]` | Gives the fingers that touch the scene, not the panels. | none | list of points, how many, event tap, points held (with an offset, so the hand does not hide them), recent touches with their age | 1 | T, 1, 4, 6, 7 | code | S |
+| **The table** `TableInfo [Table]` | Gives the size of the table, so a patch fits any table. | none | centre, width, height, corners | 2 | 1, 2, 6, 7 | code | S |
+| **Channel** `Channel [Channels]` (was *Variable*) | Reads or changes a shared value, such as a year or a language, from anywhere. See [channels.md](channels.md). | path (setting), value to write | value or list, event "changed" | 2 | T, 1, 2, 4, 5, 7, 8 | code | S |
+| **Story** `BlockInfo [Logic]` | Tells which block is playing and where the film is. | none | block name and kind, fade length, film name, the puck that asked for it, film time, film length, events "block entered" and "new visit", "during this block" 0-1 | 2 | T, 5, 8 | code | S |
+| **Sound level** `SoundLevel [Audio]` | Tells how loud the piece's sound is now, whole or by bass, middle, treble. | smoothing | level, bass, middle, treble, event beat | 2 | 3, 6 | code | M |
+| **Data table** `CSVReader [Content]` | Reads a spreadsheet file (CSV) from the project and gives its columns. | file (setting) | one list per column, how many rows | 2 | T, 2, 7 | code | M |
+| **Folder of pictures** `ImageFolder [Content]` | Loads all the pictures of a folder, reduced to a safe size. | folder (setting), size | list of pictures, list of names, list of proportions | 2 | 7 | code | M |
+| **Words** `SplitText [Text]` | Cuts a text into words, letters or lines. | text | list of texts, how many | 2 | 1 | code | S |
 
 ### Values (17)
 
 | Node | What it does | In | Out | Level | Projects | Made as | Size |
 |---|---|---|---|---|---|---|---|
-| **Value** | Holds a number, colour, point, switch or text that you set by hand and can wire to several places. | none | value | 2 | 2, 6 | code | S |
-| **Smooth** | Makes a value follow slowly instead of jumping. Setting: soft or springy. Angles take the short way round. | value or list, time | value or list | 1 | T, 1, 2, 4, 6, 7, 8 | code | S |
-| **Scale** | Turns one range into another, for example 0-360 into 0-1. Settings: stop at the ends, loop, or bend with a curve. | value, from, to (low and high can be wired) | value or list | 1 | 1, 2, 3, 4, 8 | code | S |
-| **Slow wave** | Goes up and down by itself for ever, like breathing. Settings: seconds to slow down and start again; go round instead (an angle). | seconds per wave, delay (one value or a list), run switch | value 0-1 | 1 | T, 3, 6 | code | S |
-| **Wander** | Drifts in an irregular, natural way (noise). Can give each point its own drift. | speed, size, list of points (optional) | value, point or list | 2 | 1, 6 | code | S |
-| **Math** | Adds, subtracts, multiplies, divides, rounds, takes the smaller or the larger. One choice, or a short formula of your own. | a, b | result | 2 | T, 3, 5, 6 | code | S |
-| **Mix** | Goes from A to B: numbers, colours, points, or whole lists, so one arrangement becomes another. | a, b, amount 0-1 | same kind as a | 2 | 1, 6, 7 | code | S |
-| **Distance** | Measures between two points. | point a, point b | distance in mm, angle, point in the middle | 2 | 3, 5, 6 | code | S |
-| **Point** | Makes a point from two or three numbers, or takes one apart. | x, y, z or a point | point, x, y, z | 2 | 2, 5, 6 | code | S |
-| **Colour from value** | Picks a colour in a palette from a number 0-1. The palette can loop. | value or list, palette | colour or list | 1 | 1, 2, 3, 5, 6 | code | S |
-| **Switch** | Lets one of several inputs through, chosen by a number or a name. Also sits on the lines to the screens, where it can send one picture to one of several screens: [parts.md §2](parts.md). | which, inputs | the chosen one | 2 | T, 4, 7, 8 | code | S |
-| **Both, either, not** | Combines on/off switches. | switch a, switch b | switch | 2 | 5, 8 | code | S |
-| **Write a sentence** | Puts values inside a text: "{year}: {count} trees". | text with gaps, values or lists | text or list | 2 | 2, 7 | code | S |
-| **Animate** | Plays a movement of a chosen length when something happens: go, go and come back, or repeat. | event play, switch on, seconds | value 0-1, event "finished" | 2 | T, 3, 4, 5, 7, 8 | code | S |
-| **Timeline** | Puts data and content in time on one ruler: curves, colours, marks, and clips of films, pictures, texts, sounds, objects. An event or a state starts it; a puck never moves it. See [timeline.md §10](timeline.md). | events play, stop, back to the start; speed | one per track, position 0-1, seconds, event "finished" | 2 | owner | code + editor | L |
-| **Look up in a table** | Reads the value of a table at one key, such as a year, and blends between two rows. | table, key | one value per column, the rows that match | 2 | T | code | M |
-| **Appear with a puck** | Opens when a puck is placed, closes when it leaves, dims when it is lost, shrinks when another puck comes close, and vanishes at once if it was a false puck. | puck, all pucks, seconds | open 0-1, size, light 0-1, second movement 0-1, "still visible" switch | 2 | T, 2, 7 | code | L |
+| **Value** `IOBox` | Holds a number, colour, point, switch or text that you set by hand and can wire to several places. | none | value | 2 | 2, 6 | code | S |
+| **Smooth** `Damper [Animation]` | Makes a value follow slowly instead of jumping. Setting: soft or springy. Angles take the short way round. | value or list, time | value or list | 1 | T, 1, 2, 4, 6, 7, 8 | code | S |
+| **Scale** `Map (Range) [Math]` | Turns one range into another, for example 0-360 into 0-1. Settings: stop at the ends, loop, or bend with a curve. | value, from, to (low and high can be wired) | value or list | 1 | 1, 2, 3, 4, 8 | code | S |
+| **Slow wave** `LFO [Animation]` | Goes up and down by itself for ever, like breathing. Settings: seconds to slow down and start again; go round instead (an angle). | seconds per wave, delay (one value or a list), run switch | value 0-1 | 1 | T, 3, 6 | code | S |
+| **Wander** `Noise [Animation]` | Drifts in an irregular, natural way (noise). Can give each point its own drift. | speed, size, list of points (optional) | value, point or list | 2 | 1, 6 | code | S |
+| **Math** `+ - * / [Math]` | Adds, subtracts, multiplies, divides, rounds, takes the smaller or the larger. One choice, or a short formula of your own. | a, b | result | 2 | T, 3, 5, 6 | code | S |
+| **Mix** `Lerp [Math]` | Goes from A to B: numbers, colours, points, or whole lists, so one arrangement becomes another. | a, b, amount 0-1 | same kind as a | 2 | 1, 6, 7 | code | S |
+| **Distance** `Distance [Math]` | Measures between two points. | point a, point b | distance in mm, angle, point in the middle | 2 | 3, 5, 6 | code | S |
+| **Point** `Vector (Join) [Math]` | Makes a point from two or three numbers, or takes one apart. | x, y, z or a point | point, x, y, z | 2 | 2, 5, 6 | code | S |
+| **Colour from value** `ValueToColour [Colour]` | Picks a colour in a palette from a number 0-1. The palette can loop. | value or list, palette | colour or list | 1 | 1, 2, 3, 5, 6 | code | S |
+| **Switch** `Switch [Control]` | Lets one of several inputs through, chosen by a number or a name. Also sits on the lines to the screens, where it can send one picture to one of several screens: [parts.md §2](parts.md). | which, inputs | the chosen one | 2 | T, 4, 7, 8 | code | S |
+| **Both, either, not** `AND OR NOT [Logic]` | Combines on/off switches. | switch a, switch b | switch | 2 | 5, 8 | code | S |
+| **Write a sentence** `FormatText [Text]` | Puts values inside a text: "{year}: {count} trees". | text with gaps, values or lists | text or list | 2 | 2, 7 | code | S |
+| **Animate** `Animator [Animation]` | Plays a movement of a chosen length when something happens: go, go and come back, or repeat. | event play, switch on, seconds | value 0-1, event "finished" | 2 | T, 3, 4, 5, 7, 8 | code | S |
+| **Timeline** `Timeline [Animation]` | Puts data and content in time on one ruler: curves, colours, marks, and clips of films, pictures, texts, sounds, objects. An event or a state starts it; a puck never moves it. See [timeline.md §10](timeline.md). | events play, stop, back to the start; speed | one per track, position 0-1, seconds, event "finished" | 2 | owner | code + editor | L |
+| **Look up in a table** `TableLookup [Collections]` | Reads the value of a table at one key, such as a year, and blends between two rows. | table, key | one value per column, the rows that match | 2 | T | code | M |
+| **Appear with a puck** `PuckFade [Table]` | Opens when a puck is placed, closes when it leaves, dims when it is lost, shrinks when another puck comes close, and vanishes at once if it was a false puck. | puck, all pucks, seconds | open 0-1, size, light 0-1, second movement 0-1, "still visible" switch | 2 | T, 2, 7 | code | L |
 
 ### States and events (7)
 
 | Node | What it does | In | Out | Level | Projects | Made as | Size |
 |---|---|---|---|---|---|---|---|
-| **States** | A small machine: a few named states, one active, with arrows between them. One per puck, or one for the table. Its state is held by the app. See [states.md](states.md#7-the-node-states). | the events named on its arrows, conditions, restart | name of the state, 0-1 for each state (with a fade), seconds in it, events entered and left | 2 | owner | code + small editor | L |
-| **Threshold** | Tells when a value goes above or below a limit, without flickering at the limit. | value, limit, margin | switch "above", events "goes above" and "goes below" | 2 | 5, 6, 8 | code | S |
-| **Notches** | Cuts a turning or sliding value into steps. | value, how many | number of the step, event "changed" | 2 | 3, 7, 8 | code | S |
-| **Held** | Fires when a switch has stayed on for N seconds. | switch, seconds | event, progress 0-1 | 2 | 5, 6, 7 | code | S |
-| **Metronome** | Ticks regularly, at a speed in beats per minute. | speed, on/off | event tick, number of the tick, position in the beat | 2 | 3, 5 | code | S |
-| **Zone** | Tells when a point enters or leaves a shape. Points and shapes may be lists, and may move. | points, shapes (circle, box), size | switch, events "enters" and "leaves" (carry the item number) | 2 | 1, 3, 5 | code | M |
-| **Touch a thing** | Tells when a finger taps a thing, or stays on it for N seconds, and which one. | thing, or points with a radius; fingers and their radius; seconds | events "tapped" and "stayed" (carry name, number, point), progress 0-1, last one touched, switch "under a finger" | 2 | T, 4, 7, 8 | code | M |
+| **States** `Automata [Logic]` | A small machine: a few named states, one active, with arrows between them. One per puck, or one for the table. Its state is held by the app. See [states.md](states.md#7-the-node-states). | the events named on its arrows, conditions, restart | name of the state, 0-1 for each state (with a fade), seconds in it, events entered and left | 2 | owner | code + small editor | L |
+| **Threshold** `Threshold [Logic]` | Tells when a value goes above or below a limit, without flickering at the limit. | value, limit, margin | switch "above", events "goes above" and "goes below" | 2 | 5, 6, 8 | code | S |
+| **Notches** `Quantizer [Math]` | Cuts a turning or sliding value into steps. | value, how many | number of the step, event "changed" | 2 | 3, 7, 8 | code | S |
+| **Held** `HoldTimer [Logic]` | Fires when a switch has stayed on for N seconds. | switch, seconds | event, progress 0-1 | 2 | 5, 6, 7 | code | S |
+| **Metronome** `Metronome [Animation]` | Ticks regularly, at a speed in beats per minute. | speed, on/off | event tick, number of the tick, position in the beat | 2 | 3, 5 | code | S |
+| **Zone** `HitZone [Table]` | Tells when a point enters or leaves a shape. Points and shapes may be lists, and may move. | points, shapes (circle, box), size | switch, events "enters" and "leaves" (carry the item number) | 2 | 1, 3, 5 | code | M |
+| **Touch a thing** `TouchPicker [Table]` | Tells when a finger taps a thing, or stays on it for N seconds, and which one. | thing, or points with a radius; fingers and their radius; seconds | events "tapped" and "stayed" (carry name, number, point), progress 0-1, last one touched, switch "under a finger" | 2 | T, 4, 7, 8 | code | M |
 
 ### Lists: many at once (12)
 
 | Node | What it does | In | Out | Level | Projects | Made as | Size |
 |---|---|---|---|---|---|---|---|
-| **Pattern of points** | Places points in a grid, a line, a circle or a spiral. By default, over the whole table. | how many, size, centre, turn | list of points, list 0-1 along the pattern | 1 | 1, 3, 7 | code | S |
-| **Scatter** | Places points by chance but well spread, always the same for the same seed. By default, over the whole table. | how many, area, space between, seed (setting) | list of points, list of chance numbers | 2 | 1, 7 | code | S |
-| **Chance** | Gives a number by chance, or a list, and a new one at each event. | event, from, to, how many, seed (setting) | value or list | 2 | 3, 5 | code | S |
-| **Points from a shape** | Places points on a picture (its dark parts), a text or a 3D model. | picture, text or model, how many | list of points, list of colours | 3 | 6, 7 | code | M |
-| **How near** | Gives each point a number: 1 beside a puck or finger, 0 far away. | points, pucks or fingers (takes several wires), radius | list 0-1 | 1 | 1, 6, 7 | code | S |
-| **Push or pull** | Moves points away from the pucks and fingers, or towards them. | points, pucks or fingers, radius, force | list of points | 2 | 1, 6, 7 | code | S |
-| **Nearest** | Finds which point of a list is closest to a puck or finger. | points, one point, furthest distance | item number, distance, event "another one" | 2 | 2, 7 | code | S |
-| **Pick** | Takes one item of a list by its number, or puts a list in another order. | list, number or list of numbers | item or list; "chosen" 0-1 for each item of the list | 2 | 2, 7 | code | S |
-| **Sort and keep** | Puts rows in order and says which ones to keep, such as "this year only". | column to sort, column to filter, from, to | new place of each row, kept 0-1, how many kept | 2 | 2, 7 | code | M |
-| **Drag** | Lets fingers move the points one by one. Kept after a restart. | points, fingers, grab size | list of points, which are held, event "dropped" | 2 | 1, 7 | code | M |
-| **Things that come and go** | Manages items that are born, live and disappear, up to a limit. Kept after a restart. | event "born", its place if the event carries none, event "remove" (carries a number), life in seconds, limit | list of points, list of ages 0-1, list of numbers, event "died" | 3 | 5 | code | M |
-| **One frame later** | Gives the value of the previous frame. The only way to make a loop. Kept after a restart. | anything but an event | the same, one frame old | 3 | 5 | code | S |
+| **Pattern of points** `PointPattern [Collections]` | Places points in a grid, a line, a circle or a spiral. By default, over the whole table. | how many, size, centre, turn | list of points, list 0-1 along the pattern | 1 | 1, 3, 7 | code | S |
+| **Scatter** `PointScatter [Collections]` | Places points by chance but well spread, always the same for the same seed. By default, over the whole table. | how many, area, space between, seed (setting) | list of points, list of chance numbers | 2 | 1, 7 | code | S |
+| **Chance** `Random [Collections]` | Gives a number by chance, or a list, and a new one at each event. | event, from, to, how many, seed (setting) | value or list | 2 | 3, 5 | code | S |
+| **Points from a shape** `ShapeToPoints [Collections]` | Places points on a picture (its dark parts), a text or a 3D model. | picture, text or model, how many | list of points, list of colours | 3 | 6, 7 | code | M |
+| **How near** `Proximity [Collections]` | Gives each point a number: 1 beside a puck or finger, 0 far away. | points, pucks or fingers (takes several wires), radius | list 0-1 | 1 | 1, 6, 7 | code | S |
+| **Push or pull** `Attractor [Collections]` | Moves points away from the pucks and fingers, or towards them. | points, pucks or fingers, radius, force | list of points | 2 | 1, 6, 7 | code | S |
+| **Nearest** `Nearest [Collections]` | Finds which point of a list is closest to a puck or finger. | points, one point, furthest distance | item number, distance, event "another one" | 2 | 2, 7 | code | S |
+| **Pick** `GetItem [Collections]` | Takes one item of a list by its number, or puts a list in another order. | list, number or list of numbers | item or list; "chosen" 0-1 for each item of the list | 2 | 2, 7 | code | S |
+| **Sort and keep** `SortFilter [Collections]` | Puts rows in order and says which ones to keep, such as "this year only". | column to sort, column to filter, from, to | new place of each row, kept 0-1, how many kept | 2 | 2, 7 | code | M |
+| **Drag** `PointDragger [Table]` | Lets fingers move the points one by one. Kept after a restart. | points, fingers, grab size | list of points, which are held, event "dropped" | 2 | 1, 7 | code | M |
+| **Things that come and go** `ItemPool [Collections]` | Manages items that are born, live and disappear, up to a limit. Kept after a restart. | event "born", its place if the event carries none, event "remove" (carries a number), life in seconds, limit | list of points, list of ages 0-1, list of numbers, event "died" | 3 | 5 | code | M |
+| **One frame later** `FrameDelay [Control]` | Gives the value of the previous frame. The only way to make a loop. Kept after a restart. | anything but an event | the same, one frame old | 3 | 5 | code | S |
 
 ### Things: what is seen (22)
 
 | Node | What it does | In | Out | Level | Projects | Made as | Size |
 |---|---|---|---|---|---|---|---|
-| **Shape** | A simple form: disc, ring, square, ball, box, tube. | size, thickness, soft edge | thing | 1 | T, 2, 3, 5 | code | S |
-| **Picture** | Shows a picture from the project, in its right proportions. | file (setting) or picture, size | thing, picture | 1 | 2, 5 | code | S |
-| **Film in the scene** | Plays an MP4 inside the scene. Can also be moved by hand, backwards and forwards. | file (setting), play switch, position | thing, picture, event "ended" | 2 | 4, 8 | code | M |
-| **Text** | Writes words in the scene, facing the visitor. Takes one text or a list. | text or list, or a name of the content table (read in the puck's language); point or list, distance from it, size, font, direction | thing | 1 | T, 1, 2, 4, 5, 7 | code | M |
-| **Model** | Loads a 3D object (GLB), sized in mm, with its own animation if it has one. | file (setting), size, position in the animation | thing, names of its parts | 1 | T, 4, 8 | code | M |
-| **Copies on points** | Draws a thing at each point, with its own size, angle, colour or picture. Not wired, it keeps the thing's own size. Setting: the axis they turn around. | thing or several named things, points or a list of copies, sizes in mm, angles, colours, pictures, material | thing | 1 | T, 2, 3, 5, 7 | code | L |
-| **Particles** | A cloud of thousands of small dots that flow, computed by the graphics card. | where they start, pull points, wind, life, how many | thing | 2 | 3, 6 | code + shader | L |
-| **Lines** | Draws lines between points: one after another, each to its closest, or from A to B. | points a, points b, thickness, colours, part drawn 0-1, moving pulses | thing | 2 | T, 2, 3, 5, 8 | code | M |
-| **Place** | Puts one or several things together, then moves, turns and sizes them. | things, point, angle, size, visible switch | thing | 1 | 4, 8 | code | S |
-| **Material** | Changes what a thing is made of: matt, metal, glass, glowing, wire, or a picture. | thing, look, colour, picture or shader, or a ready material | thing | 2 | 4, 6, 8 | code | M |
-| **Shader** | A picture computed for each pixel. (Materials: later.) Double-click to enter ArtLux's Shader Nodes. | its own knobs, a picture (to add) | picture | 2 | 6 | existing editor + new host | L |
-| **Parts of a model** | Finds parts of a model by name, to hide, colour or move them. | model, names, visible, colour | chosen parts, the rest | 2 | 4, 8 | code | M |
-| **Pull apart** | Moves the parts of a model away from its centre, together or one after another. | model, amount 0-1, direction | model | 2 | 4, 8 | code | M |
-| **Cut** | Cuts a thing with a moving plane and fills the cut with a colour. | thing, point, angle, colour | thing | 3 | 8 | code + shader | L |
-| **Label on a thing** | A text tied by a line to a point of a thing. Labels avoid covering each other. | thing or part, text, side | thing | 2 | 4, 8 | code | M |
-| **Window around a puck** | Shows another scene inside a circle that follows the puck, like a lens. | inside, outside, point, radius, open 0-1, light 0-1. Settings: soft edge, rim, how far the surroundings sink | thing | 2 | T, 2, 7, 8 | group (*View*, *Draw to a picture*, *Shape* with a soft edge): open it to change what is inside | L |
-| **Paint on a picture** | Draws things onto a picture that keeps them and fades slowly: trails, ink, traces. Empty again after a restart. | things, fade time, drift, event "wipe" | picture | 2 | 1, 3, 6 | code + shader | M |
-| **View** | Chooses how you look: flat from above in mm, from above with depth, or around an object. | kind, height, angle, look at | view | 2 | T, 4, 8 | code | M |
-| **Scene light** | Lights the scene with a ready-made mood: studio, sun, soft, night. Shadows are a setting. | mood, direction, strength, colour | light | 2 | T, 4, 8 | code | M |
-| **Finish** | Last touch on the whole picture: glow, grain, dark edges, colour. | amounts | look | 2 | 3, 6, 8 | code + shader | M |
-| **Burst** | A puff, a ring or a spray that follows a 0-1 value, so it can also go backwards. | progress 0-1, point, radius, colour, seed (setting) | thing | 2 | T, 5 | code + shader | M |
-| **Draw to a picture** | Draws a part of the scene into a picture, to keep it still, change it or show it elsewhere. | view, things, light, "keep still" switch | picture, with its depth | 3 | T | code | L |
+| **Shape** `Shape [Scene]` | A simple form: disc, ring, square, ball, box, tube. | size, thickness, soft edge | thing | 1 | T, 2, 3, 5 | code | S |
+| **Picture** `Image [Scene]` | Shows a picture from the project, in its right proportions. | file (setting) or picture, size | thing, picture | 1 | 2, 5 | code | S |
+| **Film in the scene** `VideoPlayer [Scene]` | Plays an MP4 inside the scene. Can also be moved by hand, backwards and forwards. | file (setting), play switch, position | thing, picture, event "ended" | 2 | 4, 8 | code | M |
+| **Text** `Text [Scene]` | Writes words in the scene, facing the visitor. Takes one text or a list. | text or list, or a name of the content table (read in the puck's language); point or list, distance from it, size, font, direction | thing | 1 | T, 1, 2, 4, 5, 7 | code | M |
+| **Model** `Model [Scene]` | Loads a 3D object (GLB), sized in mm, with its own animation if it has one. | file (setting), size, position in the animation | thing, names of its parts | 1 | T, 4, 8 | code | M |
+| **Copies on points** `Instancer [Scene]` | Draws a thing at each point, with its own size, angle, colour or picture. Not wired, it keeps the thing's own size. Setting: the axis they turn around. | thing or several named things, points or a list of copies, sizes in mm, angles, colours, pictures, material | thing | 1 | T, 2, 3, 5, 7 | code | L |
+| **Particles** `ParticleSystem [Scene]` | A cloud of thousands of small dots that flow, computed by the graphics card. | where they start, pull points, wind, life, how many | thing | 2 | 3, 6 | code + shader | L |
+| **Lines** `Lines [Scene]` | Draws lines between points: one after another, each to its closest, or from A to B. | points a, points b, thickness, colours, part drawn 0-1, moving pulses | thing | 2 | T, 2, 3, 5, 8 | code | M |
+| **Place** `Transform [Scene]` | Puts one or several things together, then moves, turns and sizes them. | things, point, angle, size, visible switch | thing | 1 | 4, 8 | code | S |
+| **Material** `Material [Scene]` | Changes what a thing is made of: matt, metal, glass, glowing, wire, or a picture. | thing, look, colour, picture or shader, or a ready material | thing | 2 | 4, 6, 8 | code | M |
+| **Shader** `Shader [Graphics]` | A picture computed for each pixel. (Materials: later.) Double-click to enter ArtLux's Shader Nodes. | its own knobs, a picture (to add) | picture | 2 | 6 | existing editor + new host | L |
+| **Parts of a model** `ModelParts [Scene]` | Finds parts of a model by name, to hide, colour or move them. | model, names, visible, colour | chosen parts, the rest | 2 | 4, 8 | code | M |
+| **Pull apart** `Exploder [Scene]` | Moves the parts of a model away from its centre, together or one after another. | model, amount 0-1, direction | model | 2 | 4, 8 | code | M |
+| **Cut** `Clipper [Scene]` | Cuts a thing with a moving plane and fills the cut with a colour. | thing, point, angle, colour | thing | 3 | 8 | code + shader | L |
+| **Label on a thing** `Label [Scene]` | A text tied by a line to a point of a thing. Labels avoid covering each other. | thing or part, text, side | thing | 2 | 4, 8 | code | M |
+| **Window around a puck** `PuckLens [Scene]` | Shows another scene inside a circle that follows the puck, like a lens. | inside, outside, point, radius, open 0-1, light 0-1. Settings: soft edge, rim, how far the surroundings sink | thing | 2 | T, 2, 7, 8 | group (*View*, *Draw to a picture*, *Shape* with a soft edge): open it to change what is inside | L |
+| **Paint on a picture** `Painter [Graphics]` | Draws things onto a picture that keeps them and fades slowly: trails, ink, traces. Empty again after a restart. | things, fade time, drift, event "wipe" | picture | 2 | 1, 3, 6 | code + shader | M |
+| **View** `Camera [Scene]` | Chooses how you look: flat from above in mm, from above with depth, or around an object. | kind, height, angle, look at | view | 2 | T, 4, 8 | code | M |
+| **Scene light** `SceneLight [Scene]` | Lights the scene with a ready-made mood: studio, sun, soft, night. Shadows are a setting. | mood, direction, strength, colour | light | 2 | T, 4, 8 | code | M |
+| **Finish** `PostFX [Graphics]` | Last touch on the whole picture: glow, grain, dark edges, colour. | amounts | look | 2 | 3, 6, 8 | code + shader | M |
+| **Burst** `Burst [Scene]` | A puff, a ring or a spray that follows a 0-1 value, so it can also go backwards. | progress 0-1, point, radius, colour, seed (setting) | thing | 2 | T, 5 | code + shader | M |
+| **Draw to a picture** `RenderTarget [Graphics]` | Draws a part of the scene into a picture, to keep it still, change it or show it elsewhere. | view, things, light, "keep still" switch | picture, with its depth | 3 | T | code | L |
 
 ### Out: what goes out (6)
 
 | Node | What it does | In | Out | Level | Projects | Made as | Size |
 |---|---|---|---|---|---|---|---|
-| **Scene out** | Shows the result on the table. With nothing else wired it adds a view and a light by itself, and centres a thing that nobody placed. | things, background, background light 0-1, view, light, finish | the picture | 1 | T, 1, 2, 3, 4, 5, 6, 7, 8 | code | M |
-| **Room light** | Lights a lamp, a group, **an LED strip** or a moving head of the venue: one colour, a list along it, or a spot that moves. Search words: strip, LED, lamp. See [room.md §4.4](room.md). | which output, how it fills (settings); brightness, colour or list, place and width of the spot, turn and tilt of a head | the room | 1 | 1, 2, 3, 4, 5, 6, 7, 8 | code | M |
-| **Sound** | Plays a sound file of the project, once or in a loop. | file (setting), event play, switch on, volume, pitch, left-right | the room, event "ended" | 1 | 1, 3, 4, 5, 8 | code | M |
-| **Note** | Makes a musical note without a file. A setting keeps it inside a scale, so nothing sounds wrong. | event, height 0-1, scale, kind of sound, length | the room | 2 | 3, 6 | code | M |
-| **Send an event** | Tells the rules that something happened. A rule then changes a variable or asks for an exit. | event, name, number or text | the rules | 2 | T, 1, 4, 5, 7, 8 | code | S |
-| **Send a value** | Publishes a live value under a name, for a panel or a scene on another screen. | value, name | the rest of the piece | 2 | 2, 3, 6 | code | M |
+| **Scene out** `SceneOut [Room]` | Shows the result on the table. With nothing else wired it adds a view and a light by itself, and centres a thing that nobody placed. | things, background, background light 0-1, view, light, finish | the picture | 1 | T, 1, 2, 3, 4, 5, 6, 7, 8 | code | M |
+| **Room light** `RoomLight [Room]` | Lights a lamp, a group, **an LED strip** or a moving head of the venue: one colour, a list along it, or a spot that moves. Search words: strip, LED, lamp. See [room.md §4.4](room.md). | which output, how it fills (settings); brightness, colour or list, place and width of the spot, turn and tilt of a head | the room | 1 | 1, 2, 3, 4, 5, 6, 7, 8 | code | M |
+| **Sound** `SoundPlayer [Audio]` | Plays a sound file of the project, once or in a loop. | file (setting), event play, switch on, volume, pitch, left-right | the room, event "ended" | 1 | 1, 3, 4, 5, 8 | code | M |
+| **Note** `NotePlayer [Audio]` | Makes a musical note without a file. A setting keeps it inside a scale, so nothing sounds wrong. | event, height 0-1, scale, kind of sound, length | the room | 2 | 3, 6 | code | M |
+| **Send an event** `EventSender [Logic]` | Tells the rules that something happened. A rule then changes a variable or asks for an exit. | event, name, number or text | the rules | 2 | T, 1, 4, 5, 7, 8 | code | S |
+| **Send a value** `ValueSender [Channels]` | Publishes a live value under a name, for a panel or a scene on another screen. | value, name | the rest of the piece | 2 | 2, 3, 6 | code | M |
 
 **Rule used to keep a node:** at least two projects use it, or one project is impossible without it and a student could hardly write it. 8 nodes are kept by the second half of the rule: *Look up in a table*, *Draw to a picture*, *Folder of pictures*, *Words*, *Things that come and go*, *One frame later*, *Shader*, *Cut*.
 
@@ -187,19 +189,19 @@ They are ordinary libraries, made with the same rules as one you would make. The
 
 | Node | What it does | In | Out | Level | Size |
 |---|---|---|---|---|---|
-| **Places on a map** | Puts places at their real position, from latitude and longitude. | names, latitudes, longitudes, corner, metres per mm | list of points | 2 | S |
-| **Ground from heights** | A landscape in relief from a height file, with its textures. Can change into a second one. | heights, how many times higher, textures, change 0-1, night lights 0-1 | thing | 3 | L |
-| **Water** | Puts a picture under water: waves, ripples, colour by depth, dancing light, foam. Three quality levels. | picture with its depth, eye depth, ripples, calm points, foam, lamps | picture | 3 | L |
-| **Flat shadow** | A sharp shadow on a flat surface, light enough for hundreds of copies. | things, light, level | thing | 3 | M |
+| **Places on a map** `GeoToPoints [Map]` | Puts places at their real position, from latitude and longitude. | names, latitudes, longitudes, corner, metres per mm | list of points | 2 | S |
+| **Ground from heights** `Terrain [Map]` | A landscape in relief from a height file, with its textures. Can change into a second one. | heights, how many times higher, textures, change 0-1, night lights 0-1 | thing | 3 | L |
+| **Water** `Water [Map]` | Puts a picture under water: waves, ripples, colour by depth, dancing light, foam. Three quality levels. | picture with its depth, eye depth, ripples, calm points, foam, lamps | picture | 3 | L |
+| **Flat shadow** `FlatShadow [Scene]` | A sharp shadow on a flat surface, light enough for hundreds of copies. | things, light, level | thing | 3 | M |
 
 ### Populations
 
 | Node | What it does | In | Out | Level | Size |
 |---|---|---|---|---|---|
-| **Population** | Fills a surface with kinds that come and go with time, from a table. The same moment always gives the same picture. | tables, time, place, presence | list of copies, share covered, number of kinds | 2 | L |
-| **Moving group** | An exact number of members that cross or stay: birds, boats, people. | table, how many, seed (setting) | list of copies, count | 2 | M |
-| **Painted or bare** | Goes from textured to an unpainted model: known or supposed, built or planned. | texture, edge line, amount per copy | material | 2 | M |
-| **Links between items** | Threads with slow pulses between kinds: who supplies whom, who trades with whom. | copies, table of links, amount | thing | 2 | M |
+| **Population** `Population [Populations]` | Fills a surface with kinds that come and go with time, from a table. The same moment always gives the same picture. | tables, time, place, presence | list of copies, share covered, number of kinds | 2 | L |
+| **Moving group** `Flock [Populations]` | An exact number of members that cross or stay: birds, boats, people. | table, how many, seed (setting) | list of copies, count | 2 | M |
+| **Painted or bare** `PaintMask [Populations]` | Goes from textured to an unpainted model: known or supposed, built or planned. | texture, edge line, amount per copy | material | 2 | M |
+| **Links between items** `ItemLinks [Populations]` | Threads with slow pulses between kinds: who supplies whom, who trades with whom. | copies, table of links, amount | thing | 2 | M |
 
 Their ids start with `artlux.map/` and `artlux.population/`; the core's with `artlux.core/`.
 
