@@ -1,8 +1,21 @@
 # Changelog
 
-## v0.39.0-rc.8 — pre-release, for testing
+## v0.39.0-rc.9 — pre-release, for testing
 
-*rc.8 over rc.7* (test rc.8, not rc.7):
+*rc.9 over rc.8* (test rc.9, not rc.8):
+- **NVIDIA hardware warp shows the picture again.** A hardware-warped output was black while the driver reported
+  success: the mesh was sent in the wrong units. Seen fixed on an RTX 6000 Ada.
+- **A hardware blend no longer shows steps.** The blend is sent at the display's own resolution (longest side up to
+  1920) once you stop editing it.
+- **Hardware warp reads the right part of the desktop when displays are scaled differently** (a 100 % projector beside
+  a 4K screen at 150 %, for one). Covered by a test; not yet seen on hardware.
+- **Manual calibration solves from 4 points on any venue, and says so when it cannot.** 4 or 5 points that were not on
+  one plane never solved, without a word, and a flat venue could return a meaningless pose with an error of 0. With
+  real depth in the points, 6 are now enough to estimate the lens (it was 8).
+- **A flat wall that stands at an angle no longer counts as having depth** in Manual calibration, which could replace a
+  right lens with a wrong one.
+
+*rc.8 over rc.7* (from testing rc.7):
 - **A keyed person can stand in the 3D scene.** A Key's *Over* can be **Transparent** — the keyed person alone — and a 3D
   screen showing it can be **Cut out**: the person then stands behind what is in front of the screen and in front of
   what is behind it, in the editor's 3D view, the engine's 3D window and a Virtual camera — see
