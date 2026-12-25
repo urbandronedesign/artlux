@@ -64,6 +64,8 @@ export function nearestSide(at: Point, table: Table, sides: readonly Side[] = SI
 export const pageAngle = (faces: Faces, pose: Pick<PuckPose, 'angle' | 'turned'>, side: Side): number => (faces === 'Turns with the puck' ? pose.angle : faces === 'As placed' ? pose.angle - pose.turned : TOWARDS[side]);
 export const facesOf = (v: Value | undefined): Faces => (v === 'As placed' || v === 'Turns with the puck' ? v : 'Nearest side');
 export const pageNode = (graph: Graph): Id | undefined => Object.keys(graph.nodes).sort(cmp).find(id => graph.nodes[id]!.use === PAGE);
+/** A dial that the puck turns must stay readable while it is turned: then the page never turns with the puck. */
+export const facesOn = (graph: Graph): Faces => { const f = facesOf(graph.nodes[pageNode(graph) ?? '']?.set?.Faces); return f === 'Turns with the puck' && Object.values(graph.nodes).some(n => n.use === 'artlux/dial@1' && n.set?.['Turned By'] === 'The puck') ? 'As placed' : f; };
 export const pageColour = (graph: Graph): Colour => { const id = pageNode(graph); return tint(id === undefined ? undefined : graph.nodes[id]!.set?.Colour); };
 /** *Line*, *Solid*…: how everything on the page is drawn. */
 export const pageStyle = (graph: Graph): string => { const id = pageNode(graph), s = id === undefined ? undefined : graph.nodes[id]!.set?.Style; return typeof s === 'string' && s ? s : 'Line'; };

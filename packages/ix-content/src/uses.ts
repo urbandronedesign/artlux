@@ -1,5 +1,5 @@
 // Where the files of the piece are used, and what changes when one gets another name. Pure: the page, the app and Claude ask the same functions.
-import type { Arrow, Cond, ContentItem, ContentKind, ContentUse, Edit, GraphNode, GraphPath, Id, LiveItem, Machine, PcFace, Project, Value } from '@artlux/ix-contracts';
+import type { Arrow, Cond, ContentItem, ContentKind, ContentUse, Edit, GraphNode, GraphPath, Id, LiveItem, Machine, PcFace, Project, SavedScreen, Value } from '@artlux/ix-contracts';
 import { isFontPin, libraryPins, TIMELINE } from '@artlux/ix-contracts';
 import { graphAt, graphs, machines, pinsOfNode, tracksOf } from '@artlux/ix-project';
 import type { GraphRef } from '@artlux/ix-project';
@@ -17,7 +17,7 @@ export function readDrag(text: string): Thing[] | null {
   return Array.isArray(l) && l.length > 0 && l.every(good) ? l : null;
 }
 /** A use the contract has no place for yet: the first value of a channel, or what a state writes or an arrow compares. Then `node` is '' for a channel, and for an output that a calibration file bends. */
-export interface Use extends ContentUse { channel?: Id; output?: Id; state?: Id; arrow?: Id }
+export interface Use extends ContentUse { channel?: Id; output?: Id; /** A saved mapping. */ mapping?: Id; state?: Id; arrow?: Id }
 
 /** For Windows `Sea.mp4` and `sea.mp4` are one file, so a document that writes it otherwise still plays, and must follow a new name too. */
 export const sameFile = (file: string): string => file.toLowerCase();
@@ -80,8 +80,10 @@ export function renameContent(project: Project, from: string, to: string): Proje
   const parts = (r: Project['blocks']) => each(r, p => { const g = graph(p.graph); return g === p.graph ? p : { ...p, graph: g }; });
   const root = graph(project.root), blocks = parts(project.blocks), pucks = parts(project.pucks);
   const channels = each(project.channels, c => { const start = renameValue(c.start, from, to); return start === c.start ? c : { ...c, start }; });
-  const outputs = each(project.room.outputs, o => { if (o.kind !== 'screen' || typeof o.calibrated !== 'object') return o; const file = renameValue(o.calibrated.file, from, to); return file === o.calibrated.file ? o : { ...o, calibrated: { ...o.calibrated, file } }; }), room = outputs === project.room.outputs ? project.room : { ...project.room, outputs };
-  return room === project.room && root === project.root && blocks === project.blocks && pucks === project.pucks && channels === project.channels ? project : { ...project, root, blocks, pucks, channels, room };
+  const lines = <T extends Pick<SavedScreen, 'calibrated'>>(o: T): T => { if (typeof o.calibrated !== 'object') return o; const file = renameValue(o.calibrated.file, from, to); return file === o.calibrated.file ? o : { ...o, calibrated: { ...o.calibrated, file } }; };
+  const mappings = project.mappings && each(project.mappings, m => { const screens = each(m.screens, lines); return screens === m.screens ? m : { ...m, screens }; });
+  const outputs = each(project.room.outputs, o => (o.kind === 'screen' ? lines(o) : o)), room = outputs === project.room.outputs ? project.room : { ...project.room, outputs };
+  return room === project.room && root === project.root && blocks === project.blocks && pucks === project.pucks && channels === project.channels && mappings === project.mappings ? project : { ...project, root, blocks, pucks, channels, room, ...mappings && { mappings } };
 }
 
 // ── where ───────────────────────────────────────────────────────────
@@ -131,6 +133,7 @@ export function usesOf(p: Project): Use[] {
   const all = graphs(p), clips = clipsFrom(p, all), uses: Use[] = [];
   for (const id of Object.keys(p.channels).sort()) for (const file of p.channels[id]!.kind === 'content' ? texts(p.channels[id]!.start) : []) uses.push({ file, graph: 'root', node: '', channel: id });
   for (const id of Object.keys(p.room.outputs).sort()) { const o = p.room.outputs[id]!; if (o.kind === 'screen' && typeof o.calibrated === 'object') uses.push({ file: o.calibrated.file, graph: 'root', node: '', output: id }); }
+  for (const id of Object.keys(p.mappings ?? {}).sort()) for (const file of new Set(Object.values(p.mappings![id]!.screens).flatMap(s => (typeof s.calibrated === 'object' ? [s.calibrated.file] : [])))) uses.push({ file, graph: 'root', node: '', mapping: id });
   for (const { path, graph } of all) for (const id of Object.keys(graph.nodes).sort()) {
     const n = graph.nodes[id]!, pins = pinsOfNode(p, path, id, libraryPins);
     /** On a pin for content every text is a file; on one that nobody knows, only what looks like one. */
@@ -153,7 +156,7 @@ export function usesByFile(uses: readonly Use[]): Map<string, Use[]> { const m =
 /** Files that are named and not there, each once, as the document writes them. Not those of a code, which only the author can change, nor a calibration file, which is no content: their nodes and screens say it themselves. */
 export function missing(uses: readonly Use[], items: readonly Pick<ContentItem, 'file'>[]): string[] {
   const there = new Set(items.map(i => sameFile(i.file))), out = new Map<string, string>();
-  for (const u of uses) { if (u.code || u.output) continue; const k = sameFile(u.file); if (!there.has(k) && !out.has(k)) out.set(k, u.file); }
+  for (const u of uses) { if (u.code || u.output || u.mapping) continue; const k = sameFile(u.file); if (!there.has(k) && !out.has(k)) out.set(k, u.file); }
   return [...out.values()];
 }
 

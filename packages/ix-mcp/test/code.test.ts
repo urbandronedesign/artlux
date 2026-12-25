@@ -107,7 +107,7 @@ test('names, bare values and "node.Pin" are taken when they can mean one thing o
 });
 test('find explains each edit, and the short list names them all', async () => {
   for (const k of DOS) { assert.match(SHORT, new RegExp(`\\b${k}\\b`), k); const t = manual(k)!; assert.match(t, new RegExp(`Example: \\{"do":"${k}"`)); assert.ok(t.length < 4500, `${k} ${t.length}`); assert.ok((t.match(new RegExp(`\\b${k}\\b`, 'g')) ?? []).length > 1, k); }
-  assert.ok(SHORT.length < 2600, String(SHORT.length)); assert.equal(manual('film'), null);
+  assert.ok(SHORT.length < 3250, String(SHORT.length)); assert.equal(manual('film'), null);
   // The rules for code are those of the skill, word for word, and small enough for a small model.
   const d = new Desk(autumn()), t = await d.ok('find', { words: 'ThreeJS' }); assert.match(t, /^artlux\/three@1/); assert.match(t, /## The rules[^]*Never `Math\.random\(\)`[^]*## Look once more/); assert.doesNotMatch(t, /What to answer/); assert.ok(t.length < 9000, String(t.length)); assert.ok(LIBRARY[THREE_CODE]);
   const more = [.../"(ThreeJS [^"]+)"/g[Symbol.matchAll](t.slice(t.indexOf('More, with find')))].map(m => m[1]!); assert.ok(more.length > 2); for (const words of more) { const x = await d.ok('find', { words }); assert.ok(x.includes(`# ${words.slice(8)}`), words); assert.ok(x.length < 4500); }
@@ -126,5 +126,5 @@ test('the skills are those of ix-code, and their example runs through write_code
 });
 test('all that a model is given before it begins stays small', () => {
   const { list } = new Desk(autumn(), { apply: undefined, undo: undefined, propose: () => ({ ok: true, id: '1' }), visit: () => null, tryCode: page().tryCode } as never).tools;
-  const size = JSON.stringify(list.map(({ name, description, inputSchema }) => ({ name, description, inputSchema }))).length; assert.ok(list.length === 8 && size < 15_000, String(size));
+  const size = JSON.stringify(list.map(({ name, description, inputSchema }) => ({ name, description, inputSchema }))).length; assert.ok(list.length === 8 && size < 19_500, String(size));
 });

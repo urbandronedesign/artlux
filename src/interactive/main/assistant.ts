@@ -10,10 +10,11 @@ import { dirname, join } from 'node:path';
 import { libraryPins } from '@artlux/ix-contracts';
 import type { Project } from '@artlux/ix-contracts';
 import { apart, createTools } from '@artlux/ix-mcp';
-import type { Host, Tools, TryCode } from '@artlux/ix-mcp';
+import type { Host, See, ShowDesk, ShowProposal, Tools, TryCode } from '@artlux/ix-mcp';
+import type { ShowAnswer, ShowAsk } from '@artlux/ix-show';
 import { plain } from '@artlux/ix-mcp/border';
 import { applyEdits, checkProject } from '@artlux/ix-project';
-import type { AssistantAct, AssistantAnswers, AssistantAsk, AssistantCopy, AssistantNow, AssistantSaid, Decided } from '../preload/assistant.ts';
+import type { AssistantAct, AssistantAnswers, AssistantAsk, AssistantCopy, AssistantNow, AssistantSaid, Decided, ShowCard } from '../preload/assistant.ts';
 import { hasFile, listAssets, why, writeSafe } from './files.ts';
 import { HOST, openDoor, PATH } from './door.ts';
 import type { Caller, Client, Door } from './door.ts';
@@ -28,10 +29,23 @@ export interface AssistantOptions {
   copy: (text: string) => void;
   /** A closed page where code is tried (code-node.md §3). Absent: `try_code` is not offered. */
   tryCode?: TryCode;
+  /** A closed page that plays the whole piece and takes pictures. Absent: `see` is not offered. */
+  see?: See;
+  /** The show that is open. It is read, and only a click of the person asks for anything. */
+  show?: () => { read: ShowDesk['read']; ask: (a: Extract<ShowAsk, { do: 'edit' }>) => Promise<ShowAnswer> } | null;
   ask: (q: AssistantAsk) => void;
   tell: (now: AssistantNow) => void;
   /** How long the window may take for an answer, and how long nobody has to ask until it no longer says *connected*. */
   patience?: number; quiet?: number;
+}
+/** The chat of the app itself (main/chat.ts): the same tools and the same way to the author, without the door. */
+export interface Inside {
+  id: string; name: string; /** Of this talk: a proposal grows within one only. */ talk: string;
+  /** Looks at a proposal before the author sees it. Not null: why it does not fit, for the model. */
+  gate: (was: Project, is: Project, missing: readonly string[], signal?: AbortSignal) => Promise<string | null>;
+  /** It stands in the window now, under this name. */ sent: (name: string, why: string) => void;
+  is: (name: string, d: Decided) => void;
+  /** A schedule waits, or could not be taken just now. */ show: (c: ShowCard) => void;
 }
 const NAME = 'artlux-interactive', WINDOWS = process.platform === 'win32';
 /** The same on every PC, so that an address that was written down once stays right. */
@@ -65,14 +79,17 @@ export function createAssistant(o: AssistantOptions) {
     const old = join(folderOf, 'claude.json');
     if (existsSync(old)) { kept.claude ??= 1024; rmSync(old, { force: true }); }
   } catch (e) { console.error('[assistant]', e); }
-  let now: AssistantNow = { state: 'off', who: null, port: kept.port, open: kept.open, trouble: null, taken: false }, door: Door | null = null, heardAt = 0, silence: ReturnType<typeof setTimeout> | undefined;
+  let now: AssistantNow = { state: 'off', who: null, port: kept.port, open: kept.open, trouble: null, taken: false, show: null }, door: Door | null = null, heardAt = 0, silence: ReturnType<typeof setTimeout> | undefined;
   const set = (c: Partial<AssistantNow>) => { const next = { ...now, ...c }; if (JSON.stringify(next) !== JSON.stringify(now)) { now = next; o.tell(now); } };
   /** Written before it is used: a key that is shown once and forgotten would send the author around all programs again. */
   const keep = async (c: Partial<Kept>) => { const next = { ...kept, ...c }; await writeSafe(o.file, JSON.stringify(next)); await chmod(o.file, 0o600).catch(() => {}); kept = next; set({ port: kept.port, open: kept.open }); };
   const newKey = () => randomBytes(32).toString('base64url');
 
+  /** Set while the chat of the app asks. */
+  const within = new AsyncLocalStorage<{ who: Inside; signal: AbortSignal | undefined }>();
+
   // ── the window ──
-  const open = new Map<number, { done: (answer: unknown) => void; fail: (e: Error) => void }>();
+  const open = new Map<number, { done: (answer: unknown) => void; fail: (e: Error) => void; /** The chat asks: it does not end with the door. */ inside: boolean }>();
   const lateOnes = new Map<number, (a: unknown) => void>();
   let asked = 0;
   /** `heard`: also an answer that comes when nobody waits for it any more. */
@@ -81,13 +98,14 @@ export function createAssistant(o: AssistantOptions) {
     return new Promise<AssistantAnswers[K]>((done, fail) => {
       const late = setTimeout(() => open.get(id)?.fail(new Error('the window of the app does not answer')), patience), end = () => { clearTimeout(late); open.delete(id); };
       if (q.ask === 'propose') lateOnes.set(id, a => heard(a as AssistantAnswers[K]));
-      open.set(id, { done: a => { end(); heard(a as AssistantAnswers[K]); done(a as AssistantAnswers[K]); }, fail: e => { end(); fail(e); } });
+      open.set(id, { done: a => { end(); heard(a as AssistantAnswers[K]); done(a as AssistantAnswers[K]); }, fail: e => { end(); fail(e); }, inside: within.getStore() !== undefined });
       o.ask({ id, ...q } as AssistantAsk);
     });
   }
 
   /** Who has sent the request that is being answered. The tools work for one project, whoever asks. */
   const caller = new AsyncLocalStorage<Caller>();
+  const insiders = new Map<string, Inside>();   // by the name of their proposal
 
   // ── the tools: one set for each project that is opened, because they remember what they have proposed ──
   interface Desk { session: number | null; tools: Tools; /** The newest proposal, for whoever comes after another piece was opened. */ last: { name: string; why: string; who: Caller } | null }
@@ -95,6 +113,36 @@ export function createAssistant(o: AssistantOptions) {
   let seen: Seen | null = null, names = 0;
   const numbers = new WeakMap<Project, number>(), decisions = new Map<string, Decided | 'waiting' | 'unknown'>(), senders = new Map<string, Caller>(), sentAt = new Map<string, number>();
   const pends = (name: string) => { const is = decisions.get(name); return is === 'waiting' || is === 'unknown'; };
+  // ── the schedule of the show: it belongs to no piece, so the window that holds the piece is not asked ──
+  let plan: { card: ShowCard; by: string | null; chat: Inside | null; /** The show it was made for. */ was: string; file: ShowProposal['file']; busy: boolean; /** Its talk ended while the show was asked. */ dropped?: true } | null = null;
+  const showPlan = () => { if (plan?.chat) plan.chat.show(plan.card); set({ show: plan && !plan.chat ? plan.card : null }); };
+  const planned = (d: Decided) => { const p = plan!; plan = null; decisions.set(p.card.name, d); p.chat?.is(p.card.name, d); showPlan(); };
+  async function proposeShow(p: ShowProposal): Promise<{ ok: true; id: string } | { ok: false; reason: string }> {
+    const chat = within.getStore(), who = caller.getStore() ?? null, s = await o.show?.()?.read();
+    if (chat?.signal?.aborted) return { ok: false, reason: 'the person stopped it' };
+    if (!s) return { ok: false, reason: 'no show is open' };
+    if (plan && (plan.by !== (who?.id ?? null) || plan.busy)) return { ok: false, reason: 'the person has another schedule before them, and has not decided yet' };
+    if (plan) planned({ unanswered: 'a newer one took its place' });
+    const name = `s${++names}`;
+    decisions.set(name, 'waiting');
+    plan = { card: { name, why: plain(p.why, 160), days: [...p.leftOut.map(t => `Look: not in it: ${plain(t, 300)}`), ...p.days.map(d => plain(d, 400))], who: who?.name ?? null, trouble: null }, by: who?.id ?? null, chat: chat?.who ?? null, was: JSON.stringify(s.file), file: p.file, busy: false };
+    showPlan();
+    return { ok: true, id: name };
+  }
+  /** The click of the person. */
+  async function decideShow(name: string, take: boolean): Promise<void> {
+    const p = plan;
+    if (!p || p.card.name !== name || p.busy) return;
+    if (!take) return planned({ refused: '' });
+    p.busy = true;
+    try {
+      const show = o.show?.(), s = await show?.read();
+      if (!show || !s) return planned({ unanswered: 'the show was closed' });
+      if (JSON.stringify(s.file) !== p.was) return planned({ unanswered: 'somebody has changed the show since' });
+      const r = await show.ask({ do: 'edit', rev: s.now.rev, file: p.file });
+      if (r.ok) planned('accepted'); else if (p.dropped) planned({ unanswered: 'its talk has ended' }); else { p.card = { ...p.card, trouble: r.reason }; showPlan(); }
+    } catch (e) { if (p.dropped) return planned({ unanswered: 'its talk has ended' }); p.card = { ...p.card, trouble: why(e) }; showPlan(); } finally { p.busy = false; }
+  }
   /** What is open now. The project itself comes along only when it has changed. */
   async function look(): Promise<Seen | null> {
     const open = [...decisions].filter(([, is]) => is === 'unknown').map(([name]) => name);
@@ -124,15 +172,19 @@ export function createAssistant(o: AssistantOptions) {
         const r = applyEdits(on, edits, libraryPins), named = new Set<string>(), missing: string[] = [];
         if (r.ok) checkProject(r.project, libraryPins, f => { named.add(f); return true; });
         for (const f of named) if (!(await host.has!(f))) missing.push(f);
+        const chat = within.getStore();
+        // What does not work goes back to the model. The piece is tried on a copy, beside the app.
+        if (chat && r.ok) { const bad = await chat.who.gate(on, r.project, missing, chat.signal); if (bad !== null) return { ok: false, reason: `the app has tried it: ${bad}` }; if (chat.signal?.aborted) return { ok: false, reason: 'the person stopped it' }; insiders.set(name, chat.who); }
         decisions.set(name, 'unknown'); senders.set(name, who); sentAt.set(name, Date.now());
         const no = (a: AssistantAnswers['propose']) => (a ? (a.ok ? null : a) : { ok: false as const, reason: 'another piece is open now' });
         try {
-          const a = await ask<'propose'>({ ask: 'propose', session, on: n, name, why: reason, who: who?.name ?? null, by: who?.id ?? null, edits, missing }, a => { const x = no(a); if (x) decisions.set(name, { unanswered: `it did not reach the author: ${x.reason}` }); else { if (decisions.get(name) === 'unknown') decisions.set(name, 'waiting'); me.last = { name, why: reason, who }; } });
+          const a = await ask<'propose'>({ ask: 'propose', session, on: n, name, why: reason, who: who?.name ?? null, by: who?.id ?? null, edits, missing }, a => { const x = no(a); if (x) decisions.set(name, { unanswered: `it did not reach the author: ${x.reason}` }); else { if (decisions.get(name) === 'unknown') decisions.set(name, 'waiting'); me.last = { name, why: reason, who }; chat?.who.sent(name, reason); } });
           return no(a) ?? { ok: true, id: name };
         } catch (e) { return { ok: false, reason: why(e), id: name }; }
       },
       decided: id => decisions.get(id) ?? 'unknown',
       who: () => caller.getStore() ?? null,
+      adds: () => within.getStore()?.who.talk ?? false,
       async visit() { const a = await ask<'now'>({ ask: 'now', session }); values = a?.values ?? null; return a?.visit ?? null; },
       /** Of the same image as the visit: that is always asked first. */
       values: () => values,
@@ -140,7 +192,8 @@ export function createAssistant(o: AssistantOptions) {
       async content() { const f = folder(); try { return f === null ? { items: [] } : await listContent(f, later); } catch (e) { throw new Error(why(e)); } },
       async assets() { const f = folder(); try { return f === null ? { files: [], more: false } : await listAssets(f); } catch (e) { throw new Error(why(e)); } },
       async has(file) { const f = folder(); return f !== null && hasFile(f, file); },
-      ...(o.tryCode && { tryCode: o.tryCode }),
+      ...(o.tryCode && { tryCode: o.tryCode }), ...(o.see && { see: o.see }),
+      ...(o.show && { show: { read: async () => await o.show!()?.read() ?? null, propose: proposeShow } }),
       notices() { const l = news; news = []; return l; },
     };
     const me: Desk = { session, tools: createTools(host, { simulate: apart(o.worker) }), last: null };
@@ -201,7 +254,7 @@ export function createAssistant(o: AssistantOptions) {
     if (door) { door.close(); try { rmSync(keyFile(door.port), { force: true }); } catch (e) { console.error('[assistant]', e); } }
     door = null; greeted.clear();
     clearTimeout(silence); silence = undefined;
-    for (const x of [...open.values()]) x.fail(new Error('the assistant was switched off in the app'));
+    for (const x of [...open.values()]) if (over || !x.inside) x.fail(new Error('the assistant was switched off in the app'));
     set({ state: 'off', who: null, trouble: null, taken: false });
   }
   /** What a program needs to be told. */
@@ -225,7 +278,8 @@ export function createAssistant(o: AssistantOptions) {
           if (a === 'on') await on(); else if (a === 'off') off();
           else if (a === 'new-key') { const was = !!door; await keep({ key: newKey() }); off(); if (was) await on(); }
           else if (typeof a === 'object' && a !== null) {
-            if ('copy' in a) o.copy(await text(a.copy));
+            if ('show' in a) await decideShow(String(a.show), a.take === true);
+            else if ('copy' in a) o.copy(await text(a.copy));
             else if ('open' in a) await keep({ open: a.open === true });
             // One that could not begin tries again at once with the other port.
             else if (isPort(a.port) && a.port !== kept.port) { const was = !!door || now.taken; off(); await keep({ port: a.port }); if (was) await on(); }
@@ -238,11 +292,19 @@ export function createAssistant(o: AssistantOptions) {
       return next;
     },
     heard(m: AssistantSaid): void {
-      if ('is' in m) { decisions.set(m.name, m.is); return; }
+      if ('is' in m) { decisions.set(m.name, m.is); insiders.get(m.name)?.is(m.name, m.is); insiders.delete(m.name); return; }
       const w = open.get(m.id), late = lateOnes.get(m.id);
       lateOnes.delete(m.id);
       if ('fault' in m) w?.fail(new Error(m.fault)); else if (w) w.done(m.answer); else late?.(m.answer);
     },
+    /** From the chat. */ decideShow,
+    /** A talk of the chat has ended: what waits of it is taken away. */
+    drop(talk: string): void {
+      for (const [name, w] of [...insiders]) if (w.talk === talk && pends(name)) { decisions.set(name, { unanswered: 'its talk has ended' }); void ask<'drop'>({ ask: 'drop', session: null, name }).catch(() => { /* The window is gone, and the proposal with it. */ }); }
+      if (plan?.chat?.talk === talk) { if (plan.busy) plan.dropped = true; else planned({ unanswered: 'its talk has ended' }); }
+    },
+    /** The tools for the chat of the app. */
+    async inside(who: Inside): Promise<Tools> { const { list } = await within.run({ who, signal: undefined }, tools); return { list, call: (name, args, signal) => within.run({ who, signal }, async () => (await toolsFor({ id: who.id, name: who.name })).call(name, args, signal)) }; },
     /** The app ends: at once, whoever is connected. */
     stop(): void { over = true; off(); },
   };

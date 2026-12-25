@@ -17,11 +17,12 @@ import type { History } from '@artlux/ix-project';
 import { changeProject, playFrame, startPlay, TEST_TABLE, testFeet } from '@artlux/ix-play';
 import type { Play } from '@artlux/ix-play';
 import { createFeed, createSim } from '@artlux/ix-puck';
-import { Canvas, createLive, isShown } from '../src/index.ts';
+import { Canvas, createLive, isShown, ShowAlone } from '../src/index.ts';
 import type { Mark, OutputsSide, ScreenPlace } from '../src/index.ts';
 import { filesOf, helpOf, wall } from './help.ts';
 import { demoLibrary } from './library.ts';
 import { CODER, drawing, looksOf } from './looks.ts';
+import { useShow } from './show.ts';
 import { contentOfFiles, FEEDS, films, withReel } from './reel.ts';
 
 /** `?nodes=300`: many nodes that all move, to measure. */
@@ -145,7 +146,7 @@ const BLOCKS = params.has('blocks') ? demoLibrary(params) : undefined, CONTENT =
 function App() {
   const [h, setH] = useState<History>(() => createHistory(first)), now = useRef(h), [run, setRun] = useState<readonly Problem[]>([]), [fault, setFault] = useState<readonly Problem[]>([]);
   now.current = h;
-  const outputs = useOutputs(h.now);
+  const outputs = useOutputs(h.now), show = useShow(params);
   const put = (next: History) => { now.current = next; setH(next); };
   useEffect(() => { sim.play = changeProject(sim.play, h.now); }, [h.now]);
   useEffect(() => { let seen = running; const f = () => { if (running !== seen) setRun(seen = running); }; watchers.add(f); return () => { watchers.delete(f); }; }, []);
@@ -153,11 +154,12 @@ function App() {
   /** Somebody else changes the project meanwhile. */
   const edit = (edits: Edit[]) => { const r = applyEdits(now.current.now, edits, libraryPins); if (r.ok) put(did(now.current, r.project)); return r.ok || r.reason; };
   Object.assign(window, { demo: { project: h.now, history: h, sim, table, problems, edit, looks: LOOKS, /** As if a code had failed while it runs. */ fault: setFault } });
-  return <Canvas project={h.now} live={live} problems={problems} side={many ? null : <Room />} {...(!params.has('plain') && { outputs })} puck={PUCK} {...(BLOCKS && { blocks: BLOCKS })} {...(LOOKS && { looks: LOOKS })} {...(LOOKS && { coder: CODER })} {...(FILES && { files: FILES })} {...(params.has('line') && { feeds: FEEDS })} {...(CONTENT && { content: CONTENT })} {...(!params.has('plain') && { help: HELP_SIDE })} {...(params.has('damaged') && { view: DAMAGED })} {...(params.has('look') && { readOnly: true, marks: MARKS })} {...(params.get('empty') !== 'plain' && { starts: STARTS })}
+  return <Canvas project={h.now} live={live} problems={problems} side={many ? null : <Room />} {...(!params.has('plain') && { outputs })} puck={PUCK} {...(BLOCKS && { blocks: BLOCKS })} {...(LOOKS && { looks: LOOKS })} {...(LOOKS && { coder: CODER })} {...(FILES && { files: FILES })} {...(params.has('line') && { feeds: FEEDS })} {...(CONTENT && { content: CONTENT })} {...(show && { show })} {...(!params.has('plain') && { help: HELP_SIDE })} {...(params.has('damaged') && { view: DAMAGED })} {...(params.has('look') && { readOnly: true, marks: MARKS })} {...(params.get('empty') !== 'plain' && { starts: STARTS })}
     history={{ canUndo: h.past.length > 0, canRedo: h.future.length > 0, undo: () => put(undo(now.current)), redo: () => put(redo(now.current)) }}
     onTry={p => { sim.play = changeProject(sim.play, p ?? now.current.now); }}
     onHand={hand => { sim.hands.push({ ...hand, t: performance.now() - sim.from } as Hand); }}
     onEdit={(edits, merge) => { const r = applyEdits(now.current.now, edits, libraryPins); if (!r.ok) return { reason: r.reason }; put(did(now.current, r.project, merge)); }} />;
 }
-createRoot(document.getElementById('root')!).render(<App />);
+const Alone = () => <ShowAlone show={useShow(params)!} />;
+createRoot(document.getElementById('root')!).render(params.get('show') === 'alone' ? <Alone /> : <App />);
 requestAnimationFrame(image);

@@ -50,6 +50,9 @@ a project-level state machine, scenes/cues, OSC control, and a 3D simulator.
 | **ArtLux Interactive: every node — inputs, outputs, start values, what goes into what (generated)** | [docs/INTERACTIVE-NODES.md](docs/INTERACTIVE-NODES.md) |
 | **ArtLux Interactive: make your own node — blocks, three.js code, shaders** | [docs/INTERACTIVE-YOUR-NODES.md](docs/INTERACTIVE-YOUR-NODES.md) |
 | **ArtLux Interactive: slices — one picture cut into parts, on one or several projectors** | [docs/INTERACTIVE-SLICES.md](docs/INTERACTIVE-SLICES.md) |
+| **ArtLux Interactive: the chat — say what you want, look at the proposal, accept it** | [docs/INTERACTIVE-CHAT.md](docs/INTERACTIVE-CHAT.md) |
+| **ArtLux Interactive: a schedule from a list — what to write, what it asks, what it cannot say** | [docs/INTERACTIVE-SCHEDULE.md](docs/INTERACTIVE-SCHEDULE.md) |
+| **ArtLux Interactive: a show of several projects, also from a phone or in the browser of this PC** | [docs/INTERACTIVE-SHOW.md](docs/INTERACTIVE-SHOW.md) |
 | **Example projects + written tutorials (state machine)** | [examples/README.md](examples/README.md) |
 | Projector calibration (structured light + pose) | [docs/CALIBRATION.md](docs/CALIBRATION.md), [docs/AUTO-ALIGN.md](docs/AUTO-ALIGN.md), [docs/CALIB-OPTIMIZATIONS.md](docs/CALIB-OPTIMIZATIONS.md) |
 | NVIDIA hardware warp/blend | [docs/NVWARP.md](docs/NVWARP.md) |

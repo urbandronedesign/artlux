@@ -103,6 +103,9 @@ export function createScenes(o: { now(): Ms; send(m: object): boolean; pid?: num
       if (wrong) return { there: false, why: `does not reach the engine: ${wrong}.` };
       return { there: false, why: !alive() && beat > -Infinity ? 'has stopped: its page gives no sign of life.' : now - x.asked >= FIRST ? 'has not come yet.' : '' };
     },
+    /** What a screen wants to show and the engine has not got yet. */
+    get missing(): string[] { return [...all].filter(([, x]) => x.scene.shown && !x.on).map(([key]) => key); },
+    /** Also between two projects: the same name is another picture then. */
     end() { for (const [key, x] of all) away(key, x); letGo(); all.clear(); sheet = null; told = ''; },
   };
 }

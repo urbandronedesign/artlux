@@ -59,7 +59,8 @@ for (const c of [HTMLCanvasElement, OffscreenCanvas] as unknown as { prototype: 
 // ── What stands in the page ──
 // In a window of its own, a scene would close the table with it.
 // It would close at once, and Electron asks nobody.
-if (parent === window) Object.defineProperty(window, 'close', { value: () => { said.add('calls window.close(), which does nothing here.'); } });
+// The closed test plays in a frame (try-page), and says it too: later the same code stands in a window.
+if (parent === window || location.search === '?scene') Object.defineProperty(window, 'close', { value: () => { said.add('calls window.close(), which does nothing here.'); } });
 /** Elements whose children are ours alone. */
 const kept = new Set<Element>();
 /** How our own things look: those that show the picture. */

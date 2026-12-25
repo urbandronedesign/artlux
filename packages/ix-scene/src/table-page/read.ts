@@ -5,7 +5,7 @@ import { codeKey, codeText, inputsOf, pinsOf } from '../code.ts';
 import type { LayerIn } from '../life.ts';
 
 export const refsIn = (v: Value | undefined): Ref[] => (Array.isArray(v) ? v as unknown[] : [v]).filter(isRef);
-const TABLE = 'artlux/table@1', LAYER = 'artlux/layer@1', FILE = 'artlux/scene-file@1', KEPT = new Set([TABLE, LAYER, FILE]);
+const TABLE = 'artlux/table@1', LAYER = 'artlux/layer@1', BUTTON = 'artlux/button@1', FILE = 'artlux/scene-file@1', KEPT = new Set([TABLE, LAYER, FILE, BUTTON]);
 const own = <T>(o: Record<string, T> | undefined, k: string): T | undefined => (o && Object.hasOwn(o, k) ? o[k] : undefined);
 const byId = ([a]: [string, unknown], [b]: [string, unknown]) => (a < b ? -1 : a > b ? 1 : 0);
 /** The graph of a run, by its `part`: `root`, `block:<id>` or `puck:<id>`. */
@@ -20,7 +20,7 @@ const slimmed = new WeakMap<Graph, Graph>();
 /** Without places, machines, and most of the wires: moving a node on the canvas changes nothing here. A graph that was not edited is the same object as before, so in a drag only one is looked at. */
 function slimGraph(g: Graph): Graph {
   let s = slimmed.get(g);
-  if (!s) slimmed.set(g, s = { wires: g.wires.filter(w => { const n = own(g.nodes, w.from[0]); return !!n && here(n) && says(n, w.from[1]); }), nodes: Object.fromEntries(Object.entries(g.nodes).filter(([, n]) => here(n)).map(([id, n]) => [id, { use: n.use, at: [0, 0] as [number, number], ...(n.set && { set: n.set }), ...(n.use === LAYER && n.in && { in: n.in }) }])) });
+  if (!s) slimmed.set(g, s = { wires: g.wires.filter(w => { const n = own(g.nodes, w.from[0]); return !!n && here(n) && says(n, w.from[1]); }), nodes: Object.fromEntries(Object.entries(g.nodes).filter(([, n]) => here(n)).map(([id, n]) => [id, { use: n.use, at: [0, 0] as [number, number], ...(n.set && { set: n.set }), ...(n.use === LAYER && n.in && { in: n.in }), ...(n.use === BUTTON && n.name && { name: n.name }) }])) });
   return s;
 }
 /** The puck UIs stay whole: where a node stands on the canvas orders the page. */
@@ -37,10 +37,10 @@ export function wantedByTable(p: Project, visit: Visit, values: FrameResult['val
   }
   return { values: out, keys };
 }
-/** Of the values of an image: the node *Table*, every *Layer*, and all of the puck UIs. */
+/** Of the values of an image: the node *Table*, every *Layer* and *Button*, and all of the puck UIs. */
 export function lean(p: Project, visit: Visit, values: FrameResult['values']): FrameResult['values'] {
   const out: FrameResult['values'] = {};
-  for (const r of Object.values(visit.runs)) { const g = graphOf(p, r.part), all = r.part.startsWith('puck:'); for (const [id, n] of Object.entries(g?.nodes ?? {})) if (all || n.use === TABLE || n.use === LAYER || n.use === THREE_CODE) { const k = `${r.id}/${id}`, v = own(values, k); if (v) out[k] = v; } }
+  for (const r of Object.values(visit.runs)) { const g = graphOf(p, r.part), all = r.part.startsWith('puck:'); for (const [id, n] of Object.entries(g?.nodes ?? {})) if (all || n.use === TABLE || n.use === LAYER || n.use === BUTTON || n.use === THREE_CODE) { const k = `${r.id}/${id}`, v = own(values, k); if (v) out[k] = v; } }
   return out;
 }
 

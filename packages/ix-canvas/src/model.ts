@@ -8,7 +8,7 @@ export { graphAt, nodeName, splitUse };
 /** Where a pane is. `trail`: the nodes entered one after the other, so *StonesEvening* and *Stones* are two places with one graph. */
 export type Place = { at: 'graph'; trail: Id[]; machine?: { node: Id; inside: Id[] } } | { at: Page } | ({ at: 'look' } & Viewer);
 /** What is beside the canvas, as in the rail. `dock`: it can also lie next to the nodes, and then its key takes it there. */
-export const PAGES = [{ at: 'puck', name: 'Controls', key: 'p', dock: false }, { at: 'logic', name: 'Logic', key: 'l', dock: false }, { at: 'channels', name: 'Channels', key: 'c', dock: true }, { at: 'content', name: 'Content', key: 'a', dock: true }, { at: 'table', name: 'Table', key: 'e', dock: true }, { at: 'outputs', name: 'Outputs', key: 'o', dock: true }, { at: 'timeline', name: 'Timeline', key: 'm', dock: true }, { at: 'code', name: 'Code', key: 'k', dock: true }] as const;
+export const PAGES = [{ at: 'puck', name: 'Controls', key: 'p', dock: false }, { at: 'logic', name: 'Logic', key: 'l', dock: false }, { at: 'channels', name: 'Channels', key: 'c', dock: true }, { at: 'content', name: 'Content', key: 'a', dock: true }, { at: 'table', name: 'Table', key: 'e', dock: true }, { at: 'outputs', name: 'Outputs', key: 'o', dock: true }, { at: 'mapping', name: 'Mapping', key: 'g', dock: true }, { at: 'timeline', name: 'Timeline', key: 'm', dock: true }, { at: 'show', name: 'Show', key: 'w', dock: true }, { at: 'code', name: 'Code', key: 'k', dock: true }] as const;
 export type Page = (typeof PAGES)[number]['at'];
 export type Docked = Extract<(typeof PAGES)[number], { dock: true }>['at'];
 export const ROOT: Place = { at: 'graph', trail: [] };

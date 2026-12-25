@@ -28,7 +28,7 @@ export const cornerOf = (m: Mapping, i: number) => m.warp ? BEZIER_CORNERS.index
 export const pointName = (m: Mapping, i: number) => NAMES[cornerOf(m, i)] ?? `Point ${i % 4 + 1}, ${Math.floor(i / 4) + 1}`;
 export function movePoint(m: Mapping, i: number, to: Spot): Mapping {
   if (!to.every(Number.isFinite)) return m;
-  // One that lies outside, from a file or another program, comes in step by step under the hand; it never jumps, and never goes further out.
+  // One that lies outside, from a file or another program, comes in under the hand, and never goes further out.
   const was = points(m)[i] ?? [0, 0], within = (v: number, now: number) => clamp(v, Math.min(0, now), Math.max(1, now)), p: Spot = [within(to[0], was[0]), within(to[1], was[1])];
   return m.warp ? { ...m, warp: { points: m.warp.points.map((q, k) => k === i ? p : q) } } : { ...m, cornerPin: { ...m.cornerPin, [PIN[i]!]: p } };
 }

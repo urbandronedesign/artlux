@@ -31,8 +31,9 @@ const J = JSON.stringify;
 const PROJECT = {
   'project.json': J({ format: 1, name: 'Test', root: { nodes: {
     water: { use: 'artlux/layer@1', at: [0, 0], in: { Scene: { value: 'assets/scenes/water' } } }, stones: { use: 'artlux/layer@1', at: [0, 200], set: { Pins: '{"inputs":[],"outputs":[],"events":["Tapped"]}' }, in: { Scene: { value: 'assets/scenes/stones' } } },
-    ui: { use: 'puck:ui', at: [0, 400] }, table: { use: 'artlux/table@1', at: [400, 0], set: { Output: 'table' } } },
+    ui: { use: 'puck:ui', at: [0, 400] }, ask1: { use: 'block:ask', at: [0, 500] }, ask2: { use: 'block:ask', at: [0, 600] }, table: { use: 'artlux/table@1', at: [400, 0], set: { Output: 'table' } } },
     wires: [{ from: ['water', '3D Scene'], to: ['table', 'Background'] }, { from: ['stones', '3D Scene'], to: ['table', '3D Scene'] }, { from: ['ui', 'Puck UI'], to: ['table', 'Puck UI'] }] } }),
+  'blocks/ask.json': J({ format: 1, id: 'ask', name: 'Ask', inputs: [], outputs: [], graph: { nodes: { yes: { name: 'Yes', use: 'artlux/button@1', at: [0, 0], set: { Place: { x: 1300, y: 700 } } }, no: { name: 'No', use: 'artlux/button@1', at: [0, 90], in: { Show: { value: false } } } }, wires: [] } }),
   'pucks/ui.json': J({ format: 1, id: 'ui', name: 'PuckUI', inputs: [], outputs: [{ name: 'Puck UI', kind: 'picture' }], graph: { nodes: {
     go: { name: 'Go', use: 'artlux/button@1', at: [0, 0], set: { 'On Page': 'Home', Place: { x: 0, y: 84 }, Size: 24 } }, page: { use: 'artlux/puck-page@1', at: [200, 0], in: { Page: { value: 'Home' } } }, out: { use: 'out', at: [400, 0] } }, wires: [{ from: ['page', 'Puck UI'], to: ['out', 'Puck UI'] }] } }),
   'channels.json': J({ format: 1, channels: {} }), 'room.json': J({ format: 1, outputs: { table: { name: 'Table', kind: 'table', heightMm: 934, widthMm: 1660 } } }),
@@ -59,6 +60,14 @@ async function main() {
     r = await run(app => ({ taken: app.taken, hands: app.hands }));
     ok('a finger: a button of the page, nobody in the band of the puck, nobody on the water, a stone of the scene', () => { const on = id => r.taken.find(x => x.id % 1000 === id || x.id === id)?.on; assert.equal(r.taken[0].on, 'page'); assert.equal(r.taken[0].node, 'go'); assert.equal(r.taken[1].on, 'band', J(r.taken.slice(0, 4))); assert.equal(r.taken[2].on, 'nobody', J(on(903))); assert.equal(stone?.node, 'stones'); });
     ok('what was touched comes back as hands, with run, node and pin', () => { assert.ok(r.hands.some(h => h.kind === 'press' && h.node === 'go' && h.pin === 'Pressed'), J(r.hands)); assert.ok(r.hands.some(h => h.kind === 'press' && h.node === 'stones' && h.pin === 'Tapped'), J(r.hands)); });
+
+    // A button in a block, and the block stands there twice.
+    const yes = await t.frame().evaluate(() => [...document.querySelectorAll('[data-node=yes]')].map(e => { const b = e.getBoundingClientRect(); return { run: Number(e.closest('[data-run]').dataset.run), x: (b.left + b.width / 2) / innerWidth * 1660, y: (b.top + b.height / 2) / innerHeight * 934 }; }));
+    await run(app => { app.hands.length = 0; app.taken.length = 0; }); for (const [i, b] of yes.entries()) await tap(960 + i, b.x, b.y);
+    r = await run(app => ({ hands: app.hands, taken: app.taken })); const hidden = await t.frame().evaluate(() => document.querySelectorAll('[data-node=no]').length);
+    ok('a block with a button is used twice: two buttons beside each other on the table, and each finger presses the one of its own copy', () => { assert.equal(yes.length, 2, J(yes)); assert.equal(hidden, 0); assert.ok(Math.abs(yes[0].x - 1300) < 2 && Math.abs(yes[0].y - 700) < 2 && yes[1].x > yes[0].x + 20, J(yes)); assert.deepEqual(r.hands.filter(h => h.kind === 'press').map(h => [h.run, h.node, h.pin]), yes.map(b => [b.run, 'yes', 'Pressed'])); assert.deepEqual(r.taken.map(x => x.on), ['page', 'page']); });
+    await run((app, b) => { app.pucks = [[1, b.x - 45, b.y, 0]]; app.hands.length = 0; app.taken.length = 0; }, yes[0]); await wait(400); await tap(970, yes[0].x, yes[0].y); r = await run(app => ({ taken: app.taken, hands: app.hands })); await run(app => { app.pucks = [[1, 1300, 300, 0]]; }); await wait(300);
+    ok('a hand that holds a puck beside the button of a block presses nothing', () => { assert.deepEqual(r.taken.map(x => x.on), ['band']); assert.deepEqual(r.hands.filter(h => h.kind === 'press'), []); });
 
     // The author drags a node: an edit in each image.
     r = await run(async app => { app.reads = []; app.gaps = []; app.project_ms = []; const read = app.reads; for (let k = 0; k < 90; k++) { app.edit(p => { p.root.nodes.stones.at = [k, 200]; }); await new Promise(requestAnimationFrame); } const m = app.project_ms.sort((a, b) => a - b), g = app.gaps.sort((a, b) => a - b); return { reads: read.length, median: m[m.length >> 1], worst: m.at(-1), gap: g[g.length >> 1], far: g.at(-1) }; });

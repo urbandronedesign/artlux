@@ -6,6 +6,7 @@ import { flat, onProjector } from './mapping.ts';
 import type { Screen, Size, Spot } from './mapping.ts';
 import { freeName, piecesOf, shift, write } from './pieces.ts';
 import type { Change, Lay } from './pieces.ts';
+import { areaOf, boxOf, boxTimes, cutLoops, inBox, insideOf, loopsOf, ofBox, piecesOfLoops, shapeOf } from './forms.ts';
 
 /** x, y, width, height, 0 to 1. */
 export type Part = [number, number, number, number];
@@ -28,8 +29,8 @@ const corners = ([x, y, w, h]: Part): Spot[] => [[x, y], [x + w, y], [x + w, y +
 const pin = ([tl, tr, br, bl]: Spot[]): Mapping['cornerPin'] => ({ tl: tl!, tr: tr!, br: br!, bl: bl! });
 const spots = ({ tl, tr, br, bl }: Mapping['cornerPin']): Spot[] => [tl, tr, br, bl];
 
-/** Of four points of a cubic curve, the four of its stretch from a to b (de Casteljau): the same curve, to the last digit. */
-function stretch(p: Spot[], a: number, b: number): Spot[] {
+/** Of four points of a cubic curve, the four of its stretch from a to b (de Casteljau): the same curve, to the last digit, also beyond its ends. */
+export function stretch(p: Spot[], a: number, b: number): Spot[] {
   const mix = (p: Spot, q: Spot, t: number): Spot => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
   const at = (r: number, s: number, t: number) => { const l = [r, s, t].reduce((l, k) => l.slice(1).map((q, i) => mix(l[i]!, q, k)), p); return l[0]!; };
   return [at(a, a, a), at(a, a, b), at(a, b, b), at(b, b, b)];
@@ -42,7 +43,6 @@ export function bendOf(m: Bend, r: Part): Bend {
   const n = m.warp.points, rows = [0, 1, 2, 3].map(j => stretch(n.slice(j * 4, j * 4 + 4), x, x + w)), columns = [0, 1, 2, 3].map(i => stretch(rows.map(l => l[i]!), y, y + h)), points = [0, 1, 2, 3].flatMap(j => columns.map(c => c[j]!));
   return { cornerPin: pin([points[0]!, points[3]!, points[15]!, points[12]!]), warp: { points } };
 }
-const areaOf = (s: Spot[]) => Math.abs(s.reduce((a, [x, y], k) => { const [u, v] = s[(k + 1) % s.length]!; return a + x * v - u * y; }, 0)) / 2;
 /** What of a shape lies inside a rectangle, in places of that rectangle. */
 function clip(s: Spot[], [x, y, w, h]: Part): Spot[] {
   let out: Spot[] = s.map(([a, b]) => [(a - x) / w, (b - y) / h]);
@@ -61,16 +61,17 @@ export function cutFrom(p: Piece, r: Part, name: string): Piece {
   // A fade that is wider than the slice cannot go on in the next one: it ends with this one.
   const fade = (on: boolean, how: number, side: number) => (on ? Math.min(1, how / side) : 0);
   const soft = e && { left: fade(x < HAIR, e.left, w), right: fade(x + w > 1 - HAIR, e.right, w), top: fade(y < HAIR, e.top, h), bottom: fade(y + h > 1 - HAIR, e.bottom, h), gamma: e.gamma };
-  const polys = projMask?.polys.map(s => clip(s, r)).filter(s => s.length > 2) ?? [];
+  const polys = projMask?.polys.map(s => clip(s, r)).filter(s => s.length > 2 && !((boxTimes(s) ?? 1) % 2 === 0)) ?? [];
   // Only inside its shapes there was light, and none of them reaches here: this one stays dark.
   const dark = hidden || (!!projMask?.keep && projMask.polys.some(s => s.length > 2) && !polys.length);
-  const all = projMask?.keep && polys.some(s => areaOf(s) > 1 - 1e-9);
+  const all = projMask?.keep && polys.some(s => boxTimes(s) !== null);
   return { ...rest, name, input: inputOf(p), part: within(partOf(p), r), ...dark && { hidden: true as const }, ...bendOf(p, r), ...soft && { softEdge: soft }, ...polys.length && !all && { projMask: { ...projMask, polys } } } as Piece;
 }
 
 // ── which slices belong together ──
 export const readsOf = (lay: Lay, input: string): Piece[] => piecesOf(lay).filter(p => inputOf(p) === input);
 export const isSlice = (p: Piece) => !takesAll(p) || inputOf(p) !== p.name;
+export const lieOf = (r: Part): Mapping['cornerPin'] => pin(corners(r));
 const lie = (r: Part): Mapping['cornerPin'] => pin(corners(r));
 const near = (a: Spot[], b: Spot[]) => a.every((p, i) => Math.hypot(p[0] - b[i]![0], p[1] - b[i]![1]) < 1e-6);
 /** It still lies where its part lies in the picture: nobody has placed it yet. */
@@ -82,9 +83,10 @@ export function putSlice(lay: Lay, slice: Piece, instead?: string, open?: boolea
   const all = piecesOf(lay), at = all.some(p => p.name === slice.name) ? slice.name : instead;
   return write(lay, all.some(p => p.name === at) ? all.map(p => (p.name === at ? slice : p)) : [...all, slice], undefined, open);
 }
+export const sliceName = (lay: Lay, input: string, gone?: string[]): string => nameFor(lay, input, gone);
 const nameFor = (lay: Lay, input: string, gone: string[] = []) => freeName(lay, input === PICTURE ? 'Slice ' : `${input.slice(0, 34)}${/\d$/.test(input) ? '.' : ' '}`, 1, gone);
 /** The one that is cut when one draws in this picture: it takes everything, so nothing smaller was meant. */
-export const wholeOf = (lay: Lay, input: string, sel?: string): Piece | undefined => { const w = readsOf(lay, input).filter(takesAll); return w.find(p => p.name === sel) ?? w.at(-1); };
+export const wholeOf = (lay: Lay, input: string, sel?: string): Piece | undefined => { const w = readsOf(lay, input).filter(p => takesAll(p) && !shapeOf(p)); return w.find(p => p.name === sel) ?? w.at(-1); };
 /** A new slice of a picture. In the place of the one that takes everything, seen through its bend; null when there is no room for one more. `beside`: that one stays. */
 export function newSlice(lay: Lay, input: string, part: Part, sel?: string, beside = false): { slice: Piece; instead?: string } | null {
   const from = wholeOf(lay, input, sel), stays = !from || beside; if (stays && piecesOf(lay).length >= MAX_PIECES) return null;
@@ -117,16 +119,30 @@ export function gridParts({ columns, rows, overlap }: Grid, size: Size): Part[] 
 }
 /** How many there would be on the projector. */
 export const afterSplit = (lay: Lay, { columns, rows }: Grid) => piecesOf(lay).length - 1 + columns * rows;
-/** `size`: the pixels of the whole picture. Null: more than one projector can take. The first one is taken then. */
-export function split(lay: Lay, name: string, grid: Grid, size: Size): (Change & { name: string }) | null {
-  const all = piecesOf(lay), p = all.find(x => x.name === name); if (!p || afterSplit(lay, grid) > MAX_PIECES || grid.columns * grid.rows < 2) return null;
-  const [, , w, h] = partOf(p), input = inputOf(p), made: Piece[] = [], rest = { ...lay, pieces: all.filter(x => x !== p) };
-  for (const r of gridParts(grid, { width: w * size.width, height: h * size.height })) made.push(cutFrom(p, r, nameFor(rest, input, [input, ...made.map(m => m.name)])));
+export function split(lay: Lay, name: string, grid: Grid, size: Size): (Change & { name: string }) | null { const r = trySplit(lay, name, grid, size); return typeof r === 'string' ? null : r; }
+/** A form in places of the picture, cut out of what `p` takes: the box around it, a mask where it is no box. */
+export function formFrom(p: Piece, form: Spot[], name: string): Piece {
+  const [x, y, w, h] = partOf(p), b = fit(boxOf(form)), local = inBox(form, b), { projMask: _, ...one } = cutFrom({ ...p, projMask: undefined }, [(b[0] - x) / w, (b[1] - y) / h, b[2] / w, b[3] / h], name);
+  return boxTimes(local) === 1 ? one : { ...one, projMask: { polys: [local], keep: true } };
+}
+/** `size`: the pixels of the whole picture. The first one is taken then. Text: why not. */
+export function trySplit(lay: Lay, name: string, grid: Grid, size: Size): (Change & { name: string }) | string {
+  const all = piecesOf(lay), p = all.find(x => x.name === name), most = `${MAX_PIECES} slices at most`; if (!p || grid.columns * grid.rows < 2) return 'Choose a slice, and two parts or more'; if (afterSplit(lay, grid) > MAX_PIECES) return most;
+  const [, , w, h] = partOf(p), input = inputOf(p), made: Piece[] = [], rest = { ...lay, pieces: all.filter(x => x !== p) }, own = shapeOf(p), called = () => nameFor(rest, input, [input, ...made.map(m => m.name)]);
+  for (const r of gridParts(grid, { width: w * size.width, height: h * size.height })) {
+    if (!own) { made.push(cutFrom(p, r, called())); continue; }
+    // Of a shape only what lies in it: the box shrinks around what is left, an empty one is none, and what falls apart is several.
+    const [x, y, c, d] = within(partOf(p), r); let loops = loopsOf(ofBox(own, partOf(p)));
+    if (r[0] > HAIR) loops = cutLoops(loops, [x, 0], [x, 1], 1); if (r[0] + r[2] < 1 - HAIR) loops = cutLoops(loops, [x + c, 0], [x + c, 1], -1); if (r[1] > HAIR) loops = cutLoops(loops, [0, y], [1, y], -1); if (r[1] + r[3] < 1 - HAIR) loops = cutLoops(loops, [0, y + d], [1, y + d], 1);
+    const forms = piecesOfLoops(loops, size); if (typeof forms === 'string') return forms;
+    for (const f of forms) made.push(formFrom(p, f, called()));
+  }
+  if (!made.length) return 'Nothing is left of it'; if (all.length - 1 + made.length > MAX_PIECES) return most;
   // The one of the first row lies in front in the list; where they overlap all show the same.
   return { ...write(lay, all.flatMap(x => (x === p ? [...made].reverse() : [x]))), name: made[0]!.name };
 }
 
-// ── turn and flip: the shape stays on the wall, the picture turns in it ──
+// ── turn and flip: the four corners stay on the wall, the picture turns in them. An outline of its own is a part of the picture, so it turns along ──
 const remap = (m: Mapping, from: (i: number, j: number, n: number) => [number, number]): Mapping => {
   const { tl, tr, br, bl } = m.cornerPin, two = [tl, tr, bl, br], c = [0, 1, 2, 3].map(k => { const [i, j] = from(k % 2, k >> 1, 1); return two[j * 2 + i]!; });
   return { ...m, cornerPin: { tl: c[0]!, tr: c[1]!, bl: c[2]!, br: c[3]! }, ...m.warp && { warp: { points: Array.from({ length: 16 }, (_, k) => { const [i, j] = from(k % 4, k >> 2, 3); return m.warp!.points[j * 4 + i]!; }) } } };
@@ -176,7 +192,7 @@ export function drawn(a: Spot, b: Spot, size: Size, others: readonly Part[] = []
   const [x, w] = side(0), [y, h] = side(1); return { part: fit([x, y, w, h]), lines };
 }
 /** The slices of this picture under a place, the smallest first. */
-export const slicesAt = (lay: Lay, input: string, [x, y]: Spot): Piece[] => readsOf(lay, input).filter(p => { const [a, b, w, h] = partOf(p); return !takesAll(p) && x >= a && y >= b && x <= a + w && y <= b + h; }).sort((p, q) => partOf(p)[2] * partOf(p)[3] - partOf(q)[2] * partOf(q)[3]);
+export const slicesAt = (lay: Lay, input: string, [x, y]: Spot): Piece[] => readsOf(lay, input).filter(p => { const [a, b, w, h] = partOf(p); const s = shapeOf(p); return s ? insideOf(ofBox(s, partOf(p)), [x, y]) : !takesAll(p) && x >= a && y >= b && x <= a + w && y <= b + h; }).sort((p, q) => partOf(p)[2] * partOf(p)[3] - partOf(q)[2] * partOf(q)[3]);
 
 // ── one picture over several projectors ──
 export interface Beam { id: Id; output: Screen; /** The pixels that are really lit. */ raster: Size }

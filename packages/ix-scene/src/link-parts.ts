@@ -67,10 +67,12 @@ export function goodPress(project: Project, visit: Visit, h: { run?: unknown; no
   const n = nodeOf(project, visit, h.run, h.node);
   return !!n && saysOf(n)?.events.includes(h.pin as string) === true && (h.data === undefined || plain(h.data, left));
 }
-/** Something on the page of a puck that a finger presses. */
+/** Something on the page of a puck that a finger presses, or a button of a block that lies on the table. */
 export function goodButton(project: Project, visit: Visit, h: { run?: unknown; node?: unknown; pin?: unknown; data?: unknown }, left: Budget = budget()): boolean {
-  if (!visit.runs[h.run as number]?.part.startsWith('puck:')) return false;
-  const n = nodeOf(project, visit, h.run, h.node), pins = n && libraryPins(n.use, n.set ?? {});
+  const n = nodeOf(project, visit, h.run, h.node);
+  // A block inside a puck UI has nothing that lies on the table.
+  if (!visit.runs[h.run as number]?.part.startsWith('puck:')) for (let r = n?.use === 'artlux/button@1' ? visit.runs[h.run as number] : undefined, k = 0; ; k++) { if (!r || r.part.startsWith('puck:') || k > 100) return false; if (r.part === 'root' || r.parent === null) break; r = visit.runs[r.parent]; }
+  const pins = n && libraryPins(n.use, n.set ?? {});
   return !!pins && LIBRARY[n.use]?.category === 'Interface' && pins.out.some(p => p.name === h.pin && p.kind === 'event') && (h.data === undefined || plain(h.data, left));
 }
 /** Does this node have this output, and is the value one of it? The page runs code of the project and could say anything. What does not fit is left out. */

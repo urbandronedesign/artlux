@@ -71,7 +71,10 @@
   "app": {
     "INTERACTIVE-NODES.md": "interactive",
     "INTERACTIVE-YOUR-NODES.md": "interactive",
-    "INTERACTIVE-SLICES.md": "interactive"
+    "INTERACTIVE-SLICES.md": "interactive",
+    "INTERACTIVE-CHAT.md": "interactive",
+    "INTERACTIVE-SHOW.md": "interactive",
+    "INTERACTIVE-SCHEDULE.md": "interactive"
   },
   "reference": {
     "FEATURES.md": "usage",
@@ -120,6 +123,9 @@
     "INTERACTIVE-NODES.md": "usage",
     "INTERACTIVE-YOUR-NODES.md": "usage",
     "INTERACTIVE-SLICES.md": "usage",
+    "INTERACTIVE-CHAT.md": "usage",
+    "INTERACTIVE-SHOW.md": "usage",
+    "INTERACTIVE-SCHEDULE.md": "usage",
     "ARCHITECTURE.md": "code",
     "CALIB-OPTIMIZATIONS.md": "code",
     "DESIGN-SYSTEM.md": "code",

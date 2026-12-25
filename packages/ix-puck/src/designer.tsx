@@ -7,7 +7,7 @@ import { addGroup, addPage, addPuckUI, automatic, CLIP, copy, leadingTo, locks, 
 import type { Guide } from './design.ts';
 import { Disc, Sign } from './disc.tsx';
 import { Hierarchy } from './hierarchy.tsx';
-import { angleOf, arrange, BAND_MM, doubts, facesOf, isRing, KINDS, nearestSide, pageAngle, pageColour, pageNode, pageStyle, polar, PUCK_MM, reach, thingsOf, turned } from './layout.ts';
+import { angleOf, arrange, BAND_MM, doubts, facesOn, isRing, KINDS, nearestSide, pageAngle, pageColour, pageNode, pageStyle, polar, PUCK_MM, reach, thingsOf, turned } from './layout.ts';
 import type { Table, Thing } from './layout.ts';
 import { Page } from './page.tsx';
 import type { Url } from './page.tsx';
@@ -80,7 +80,7 @@ export const PuckDesigner = memo(function PuckDesigner(props: PuckDesignerProps)
   /** Where visitors stand: a page never faces a side with nobody there. */
   const sides = useSyncExternalStore(sim?.subscribe ?? never, () => sim?.sides);
   /** As on the table: it faces the nearest side, and makes room there. */
-  const turnedAt = (at: Point) => pageAngle(facesOf(part?.graph.nodes[pageNode(part.graph) ?? '']?.set?.Faces), { angle: 0, turned: 0 }, nearestSide(at, table, sides));
+  const turnedAt = (at: Point) => pageAngle(part ? facesOn(part.graph) : 'Nearest side', { angle: 0, turned: 0 }, nearestSide(at, table, sides));
   // The same function as on the real table. This puck was there first.
   const [spot, other] = useMemo(() => { if (!stand) return [null, null]; const l = [stand.at, ...(stand.other ? [stand.other] : [])].map(at => ({ bare, at, angle: turnedAt(at) })), r = together(l, table); return [{ ...r[0]!, angle: l[0]!.angle }, r[1] ? { ...r[1], angle: l[1]!.angle } : null]; }, [stand, bare, table.w, table.h, sides]), things = useMemo(() => laid(bare), [bare]);
   const chosen = part && selection?.path === pathOf(part.id) ? selection.ids : NONE, picked = things.filter(t => chosen.includes(t.node));

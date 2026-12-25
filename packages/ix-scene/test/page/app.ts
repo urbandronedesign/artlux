@@ -33,7 +33,7 @@ addEventListener('message', e => {
 });
 function open(files: Record<string, string>, points: 'app' | 'glass' = 'app') {
   const read = (f: string) => JSON.parse(files[f]!);
-  app.now = { ...read('project.json'), blocks: {}, pucks: { ui: read('pucks/ui.json') }, channels: read('channels.json').channels, room: read('room.json') } as Project;
+  app.now = { ...read('project.json'), blocks: 'blocks/ask.json' in files ? { ask: read('blocks/ask.json') } : {}, pucks: { ui: read('pucks/ui.json') }, channels: read('channels.json').channels, room: read('room.json') } as Project;
   app.glass = points === 'glass'; since = performance.now(); down.clear();
   app.link.start({ points, strict: true, ending: app.saved });
   if (!frame.isConnected) load();
@@ -51,8 +51,8 @@ const step = () => {
   requestAnimationFrame(step);
   if (!app.now || !app.run) return;
   const layer = (node: string) => ({ kind: 'scene', run: 0, node }), scene = (n: string) => ({ Scene: `assets/scenes/${n}`, Transform: null, '3D Scene': layer(n) }), pages = app.pucks.map(([n]) => ({ kind: 'page', run: n, page: 'Home' }));
-  const values = { '0/water': scene('water'), '0/stones': scene('stones'), '0/table': { Background: layer('water'), '3D Scene': layer('stones'), 'Puck UI': pages }, ...Object.fromEntries(pages.flatMap(p => [[`${p.run}/go`, { Lit: false, Text: '', Show: true }], [`${p.run}/page`, { Page: 'Home', 'Puck UI': p }]])) };
-  const visit = { format: 1, now: performance.now(), visit: 1, nextRun: 3, machines: {}, channels: {}, runs: { 0: { id: 0, part: 'root', node: null, parent: null, since }, ...Object.fromEntries(app.pucks.map(([n]) => [n, { id: n, part: 'puck:ui', node: 'ui', parent: 0, puck: n, since }])) }, pucks: Object.fromEntries(app.pucks.map(([n]) => [n, { here: true, run: n, channels: {} }])) };
+  const values = { '0/water': scene('water'), '0/stones': scene('stones'), '0/table': { Background: layer('water'), '3D Scene': layer('stones'), 'Puck UI': pages }, ...Object.fromEntries((app.now.blocks.ask ? [11, 12] : []).flatMap(r => [[`${r}/yes`, { Show: true }], [`${r}/no`, { Show: false }]])), ...Object.fromEntries(pages.flatMap(p => [[`${p.run}/go`, { Lit: false, Text: '', Show: true }], [`${p.run}/page`, { Page: 'Home', 'Puck UI': p }]])) };
+  const visit = { format: 1, now: performance.now(), visit: 1, nextRun: 3, machines: {}, channels: {}, runs: { 0: { id: 0, part: 'root', node: null, parent: null, since }, ...(app.now.blocks.ask && { 11: { id: 11, part: 'block:ask', node: 'ask1', parent: 0, since }, 12: { id: 12, part: 'block:ask', node: 'ask2', parent: 0, since } }), ...Object.fromEntries(app.pucks.map(([n]) => [n, { id: n, part: 'puck:ui', node: 'ui', parent: 0, puck: n, since }])) }, pucks: Object.fromEntries(app.pucks.map(([n]) => [n, { here: true, run: n, channels: {} }])) };
   const out = { values, visit, room: { t: performance.now() }, pucks: app.pucks.map(([puck, x, y, a]) => ({ puck, at: { x, y }, angle: a ?? 0, turned: 0, state: 'here' })), touches: app.glass ? [] : touches(app.fingers) } as unknown as PlayOut;
   app.played++;
   const t = performance.now(); app.link.project(app.now, app.table, ['bottom']); app.link.image(out); app.project_ms.push(performance.now() - t);

@@ -316,6 +316,7 @@ export function checkProject(project: Project, pins: PinsOf, has?: (path: string
   for (const id of sorted(project.room.outputs)) if (!isId(id)) say('error', `The output "${project.room.outputs[id]!.name}" has a bad id "${id}"`, { output: id });
   checkStrips(project.room.outputs, say);
   checkMappings(project.room.outputs, say);
+  for (const id of sorted(project.mappingsUnread ?? {})) say('warning', `A saved mapping cannot be read, and stays as it is. ${project.mappingsUnread![id]!.why}`);
 
   const onOutput = new Map<string, string>();
   const refs = new Map<string, string[]>();

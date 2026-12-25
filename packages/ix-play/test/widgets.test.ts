@@ -62,3 +62,22 @@ test('a finger: a switch, a field, a slider; each only what its channel can hold
 test('saved and opened again in the middle of a turn: the same card, and the turn begins again', () => {
   const s = new Seat(piece('carousel', ITEMS, CH('text', 'One'))); s.sweep(-50); assert.equal(s.says.Chosen, 'Two'); s.restore(); s.wait(300); assert.equal(s.says.Chosen, 'Two'); s.sweep(-33); assert.equal(s.says.Chosen, 'Three');
 });
+const near = (a: unknown, b: number, say = '') => assert.ok(typeof a === 'number' && Math.abs(a - b) < 0.6, `${say} ${String(a)}, not ${b}`), HOUR = CH('number', 6, { min: 0, max: 24 });
+test('Dial: without the choice only a finger changes it, as in every project from before', () => {
+  const s = new Seat(piece('dial', {}, HOUR)); s.sweep(200); assert.equal(s.pick, 6); assert.equal(s.says.Value, 6); s.do({ to: 9 }); assert.equal(s.pick, 9);
+});
+test('Dial turned by the puck: one turn is its whole way, it goes on past 360 degrees, and at a limit the way back starts at once', () => {
+  for (const fps of [30, 60, 144]) {
+    const s = new Seat(piece('dial', { 'Turned By': 'The puck' }, HOUR)), dt = 1000 / fps; assert.equal(s.pick, 6, 'put down: nothing changes');
+    s.sweep(90, dt); near(s.pick, 12, `${fps}:`); near(s.says.Value, 12); s.sweep(-150, dt); near(s.pick, 2, 'below 0 degrees'); s.sweep(-200, dt); near(s.pick, 0); s.sweep(45, dt); near(s.pick, 3, 'back at once');
+    s.sweep(345, dt); near(s.pick, 24); s.sweep(-90, dt); near(s.pick, 18); s.do({ to: 3 }); near(s.pick, 3, 'a finger too'); s.sweep(30, dt); near(s.pick, 5);
+  }
+});
+test('Dial, on purpose: away for less than a second, the turn counts, because the table also loses a puck for a moment while somebody turns it; away for longer it goes on from where it was', () => {
+  for (const [ms, right] of [[100, 12], [900, 12], [1100, 6], [3000, 6]] as const) { const s = new Seat(piece('dial', { 'Turned By': 'The puck' }, HOUR)); s.touch = []; s.wait(ms); s.turnTo(90).wait(600); near(s.pick, right, `${ms} ms:`); }
+});
+test('Dial turned by the puck: a puck that is put down turned after a while jumps nowhere; what another writes stays; its own Min and Max hold; hidden it does nothing', () => {
+  const s = new Seat(piece('dial', { 'Turned By': 'The puck', Min: 10, Max: 20 }, HOUR)); s.hands.push({ t: s.t, kind: 'set', channel: 'pick', value: 15 }); s.wait(100); s.touch = []; s.wait(1500); s.turnTo(170).wait(600); assert.equal(s.pick, 15, 'put down again');
+  s.sweep(72); near(s.pick, 17); s.hands.push({ t: s.t, kind: 'set', channel: 'pick', value: 12 }); s.wait(100); assert.equal(s.pick, 12); s.sweep(36); near(s.pick, 13); s.sweep(500); near(s.pick, 20);
+  const h = new Seat(piece('dial', { 'Turned By': 'The puck' }, HOUR, { in: { Show: { value: false } } })); h.sweep(90); assert.equal(h.pick, 6);
+});

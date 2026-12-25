@@ -1,5 +1,6 @@
 // What the tools need from whoever embeds them. Everything they can do goes through here: no file, no lamp, no window.
-import type { TryCode } from './code.ts';
+import type { See, TryCode } from './code.ts';
+import type { ShowDesk } from './schedule.ts';
 import type { ContentItem, Edit, PlayOut, Project, Visit } from '@artlux/ix-contracts';
 
 /** `changed`: the project was no longer the one the edits were tried on. The tools read again, and try once more if only places moved. */
@@ -20,6 +21,8 @@ export interface Host {
   propose?(edits: Edit[], why: string, on: Project): Soon<Done | No>;
   /** What became of a proposal. Absent: nobody can say, and the tools say that too. */
   decided?(id: string): Soon<'waiting' | 'accepted' | { refused: string } | /** Gone without a word of the author, and why. */ { unanswered: string } | /** Sent, and the app has not said yet that it is there. */ 'unknown'>;
+  /** True for the chat of the app: what is sent is added to the proposal that waits, and all tools show the piece with that proposal in it. A model that builds in steps loses its first step otherwise. A word instead of true is the name of the talk: nothing is added to the proposal of another one. */
+  adds?(): boolean | string;
   /** Which program is calling now, when several can. `id`: the same as long as it is the same one; `name`: what it calls itself. Null: it cannot be told. Absent: there is only one. */
   who?(): { id: string; name: string | null } | null;
   /** Takes back this step. Refused unless it is the newest of ALL steps, whoever made them: the tools cannot know what came after it. */
@@ -35,6 +38,10 @@ export interface Host {
   has?(file: string): Soon<boolean>;
   /** Code of a ThreeJS or a Shader, tried in a closed page beside the piece. Absent: nothing here can, and the tool `try_code` is not offered. */
   tryCode?: TryCode;
+  /** A visit played in a closed page that draws, with pictures of the screens and the table. Absent: the tool `see` is not offered. */
+  see?: See;
   /** What the author must hear before anything else, such as a change that was cut off and has been finished. Asked with each look at the whole piece; each one is given once. */
   notices?(): Soon<string[]>;
+  /** The schedule of the show: read, and proposed. Absent: the tools `show` and `propose_show` are not offered. */
+  show?: ShowDesk;
 }

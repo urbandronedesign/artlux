@@ -17,7 +17,7 @@ export interface Side {
   tell: (m: AssistantSaid) => void;
 }
 export interface Proposal { session: number; name: string; why: string; /** What the program calls itself. */ who: string | null; /** Its `id` in main. */ by: string | null; edits: Edit[]; missing: string[]; /** Another one stood here, and nobody had answered it. */ instead: boolean }
-export interface Look { project: Project; marks: Mark[]; problems: Problem[]; /** Everything it does, in a few words, such as "4 new, 1 changed, 2 wires cut". */ what: string; /** Errors that are not there now. */ errors: Problem[] }
+export interface Look { project: Project; marks: Mark[]; problems: Problem[]; /** Everything it does, in a few words, such as "4 new, 1 changed, 2 wires cut". */ what: string; /** The parts of it that must not hide: code, what is cut, the room. */ first: string[]; /** Errors that are not there now. */ errors: Problem[] }
 
 const same = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b);
 /** What is new or other in `is`. A place on the canvas alone is no change, unless it changes an order that counts. `gone` cannot be drawn, so it is counted; a wire that goes can, between two nodes that stay. */
@@ -97,6 +97,7 @@ export function createDesk(side: Side, rest = 1000) {
   const end = (is: Decided) => { if (waiting) side.tell({ name: waiting.name, is }); waiting = null; showing = false; };
 
   function answer(q: AssistantAsk): AssistantAnswers[keyof AssistantAnswers] {
+    if (q.ask === 'drop') { if (waiting?.name === q.name) { end({ unanswered: 'its talk has ended' }); changed(); } return null; }
     const d = side.doc();
     if (!d) return null;
     if (q.ask === 'project') { const n = numberOf(d.project); return { session: d.session, path: d.path, n, waiting: of(d.session)?.name ?? null, ...((q.session !== d.session || q.have !== n) && { project: d.project }) }; }
@@ -111,6 +112,8 @@ export function createDesk(side: Side, rest = 1000) {
     const instead = waiting?.session === d.session;
     end({ unanswered: 'your newer proposal took its place' });
     waiting = { session: d.session, name: q.name, why: plain(q.why), who: q.who === null ? null : plain(q.who, 40), by: q.by, edits: q.edits, missing: q.missing, instead }; note = null;
+    // Who chats looks at the piece while they read: they see it there at once.
+    showing = q.by === 'chat';
     since = performance.now(); setTimeout(changed, rest + 20);
     changed();
     return { ok: true };
@@ -124,7 +127,8 @@ export function createDesk(side: Side, rest = 1000) {
     let l: Look | { reason: string };
     if (!r.ok) l = { reason: r.reason }; else if (no) l = { reason: no }; else {
       const { marks, fresh, changed, gone, wired, cut, turned } = difference(p, r.project), there = (f: string) => !of.missing.includes(f), had = new Set(checkProject(p, libraryPins, there).map(x => JSON.stringify(x))), problems = checkProject(r.project, libraryPins, there);
-      l = { project: r.project, marks, problems, what: [...codeLine(p, r.project), ...plugLine(p, r.project), fresh && `${fresh} new`, changed && `${changed} changed`, gone && `${gone} gone`, wired && `${wires(wired)} new`, cut && `${wires(cut)} cut`, ...turned, ...roomLine(p, r.project)].filter(Boolean).join(', ') || 'only places on the canvas', errors: problems.filter(x => x.level === 'error' && !had.has(JSON.stringify(x))) };
+      const code = [...codeLine(p, r.project), ...plugLine(p, r.project)], room = roomLine(p, r.project);
+      l = { project: r.project, marks, problems, first: [...code, ...room], what: [...code, fresh && `${fresh} new`, changed && `${changed} changed`, gone && `${gone} gone`, wired && `${wires(wired)} new`, cut && `${wires(cut)} cut`, ...turned, ...room].filter(Boolean).join(', ') || 'only places on the canvas', errors: problems.filter(x => x.level === 'error' && !had.has(JSON.stringify(x))) };
     }
     last = { p, of, look: l };
     return l;
@@ -151,6 +155,8 @@ export function createDesk(side: Side, rest = 1000) {
     refuse(name: string) { if (waiting?.name !== name || asleep()) return; end({ refused: '' }); note = null; changed(); },
     /** Read, or switched off: a proposal nobody can hear about any more goes too. */
     clear() { end({ unanswered: 'the assistant was switched off in the app' }); note = null; changed(); },
+    /** The door is closed. What the chat of the app proposes does not come through it, and stays. */
+    closed() { if (waiting && waiting.by !== 'chat') end({ unanswered: 'the assistant was switched off in the app' }); changed(); },
   };
 }
 export type Desk = ReturnType<typeof createDesk>;

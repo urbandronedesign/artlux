@@ -2,7 +2,7 @@
 import { inputOf, isRef, LIBRARY } from '@artlux/ix-contracts';
 import type { Cond, CondLine, Layer, Machine, Picture, PlayOut, Project, PuckId, RoomFrame, Run, Transform, Value, Visit } from '@artlux/ix-contracts';
 import { isTrue } from '@artlux/ix-logic';
-import { shownPage, touchable } from '@artlux/ix-play';
+import { blockButtons, shownPage, touchable } from '@artlux/ix-play';
 import { graphAt, nodeName } from '@artlux/ix-project';
 import { arrowText, find } from './say.ts';
 import { id, line, pin, quote, some, value } from './text.ts';
@@ -57,8 +57,8 @@ export function channels(p: Project, v: Visit, all: boolean): string[] {
   return out;
 }
 
-/** Buttons of a block are touched in the 3D scene, on no page. Not those of a block inside a puck UI: nothing shows them. */
-export const inScene = (v: Visit, r: Run): boolean => puckOf(v, r) === undefined;
+/** A Button of a block that plays lies flat on the table, on no page. */
+export const onTable = (p: Project, v: Visit, values: PlayOut['values'], r: Run, node: string): boolean => blockButtons(p, v, values).some(b => b.run === r.id && b.node === node);
 /** The page each puck shows, and what a hand can touch: the rule is the one of the app (ix-play). */
 export function pucks(p: Project, v: Visit, values: PlayOut['values'] | null): string[] {
   const all = values ? touchable(p, v, values) : [], touch = (part: string, nodes: string[][]) => some(nodes.map(([n, item]) => (item === undefined ? `${line(part, 80)}/${id(n!)}` : quote(`${part}/${n}/${item}`, 200))), 16);
@@ -67,9 +67,9 @@ export function pucks(p: Project, v: Visit, values: PlayOut['values'] | null): s
     if (!r) return `puck ${k}: on the table, no puck UI`;
     return `puck ${k}: ${line(r.part, 80)}${page !== null ? ` shows page ${quote(page, 40)}, to touch: ${touch(r.part, all.filter(x => x.run === r.id).flatMap(x => (x.items ? (x.front !== undefined ? [x.front] : x.items).map(i => [x.node, i]) : [[x.node]])))}` : values ? ' shows no page (no PuckPage): nothing to touch' : ''}`;
   });
-  // A block has its own buttons, in the 3D scene, for as long as it runs.
-  const parts = [...new Set(Object.values(v.runs).flatMap(r => (inScene(v, r) ? [r.part] : [])))].sort().map(part => ({ part, buttons: Object.entries(graphAt(p, part)?.nodes ?? {}).flatMap(([k, n]) => (n.use === 'artlux/button@1' ? [k] : [])).sort() }));
-  return [...list, ...parts.filter(x => x.buttons.length).map(x => `${line(x.part, 80)} runs, to touch in the 3D scene: ${touch(x.part, x.buttons.map(b => [b]))}`)];
+  // A block has its own buttons, flat on the table, for as long as it runs.
+  const flat = values ? blockButtons(p, v, values) : [], parts = [...new Set(flat.map(b => v.runs[b.run]!.part))].sort().map(part => ({ part, buttons: [...new Set(flat.filter(b => v.runs[b.run]!.part === part).map(b => b.node))].sort() }));
+  return [...list, ...parts.filter(x => x.buttons.length).map(x => `${line(x.part, 80)} runs, to touch on the table: ${touch(x.part, x.buttons.map(b => [b]))}`)];
 }
 
 const rgb = (b: number[], i: number, order: string) => ['r', 'g', 'b'].map(c => b[i * 3 + order.indexOf(c)] ?? 0).join(' ');

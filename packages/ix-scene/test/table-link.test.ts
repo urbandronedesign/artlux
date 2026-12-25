@@ -22,6 +22,8 @@ test('who gets a finger: page, band, scene; who has it keeps it', () => {
   assert.deepEqual(g.sort([f('down', 1, 5), f('down', 2, 100), f('down', 3, 300)], pucks, told), [f('down', 3, 300)]);
   assert.deepEqual(g.sort([f('move', 1, 300), f('move', 2, 300), f('move', 3, 5), f('up', 1), f('up', 2), f('up', 3)], pucks, told), [f('move', 3, 5), f('up', 3)]);
   assert.deepEqual([who, got], [['1page', '2band', '3scene'], ['1move', '1up']]);
+  // What lies on the table hears that a puck is held there, and lets it pass.
+  const held: boolean[] = [], h = createFingers({ down: (_, near) => { held.push(near); return !near; }, rest: () => {} }), owns: string[] = []; h.sort([f('down', 1, 100), f('down', 2, 145), f('down', 3, 300)], pucks, (_, o) => { owns.push(o); }); assert.deepEqual([held, owns], [[true, true, false], ['band', 'band', 'page']]);
 });
 test('what goes to the page: moving a node changes nothing; its values are those it reads', () => {
   const a = slim(project(0)), b = slim(project(99)); assert.deepEqual(a, b); assert.equal(sameParts(a, b), a); assert.deepEqual(scenesOf(a), ['assets/s']);
@@ -120,6 +122,15 @@ test('from the page only what a hand can do: a button, and a dial that lies on t
     await c.say({ kind: 'hands' }); await c.say({ kind: 'newVisit' }); await c.say({ kind: 'drawn', n: 1e9, ready: true, ending: [], waiting: [] }); assert.equal(c.link.ready, false); assert.equal(c.said.length, 1);
     // The dial has gone.
     c.pass(3000); await c.say({ kind: 'hands', hands: [turn('hour')] }); assert.equal(c.hands.length, 4);
+  } finally { c.end(); }
+});
+test('a button of a block that plays is pressed too, one inside a puck UI is not; the page is told of it with its words', async x => {
+  const ask = { graph: { wires: [], nodes: { b: { use: 'artlux/button@1', name: 'Yes', at: [5, 5] }, l: { use: 'artlux/radial-menu@1', at: [0, 0], set: { Items: 'One' } } } } }, base = project(), p = { ...base, blocks: { ...base.blocks, ask }, pucks: { ui: { graph: { wires: [], nodes: {} } } } } as unknown as Project;
+  const v = { ...visit, runs: { ...visit.runs, 7: { id: 7, part: 'block:ask', parent: 0, since: 0 }, 8: { id: 8, part: 'puck:ui', parent: 0, since: 0, puck: 1 }, 9: { id: 9, part: 'block:ask', parent: 8, since: 0 } } } as unknown as Visit, press = (run: number, node = 'b', pin = 'Pressed') => ({ kind: 'press', run, node, pin });
+  assert.equal(slim(p).blocks.ask!.graph.nodes.b!.name, 'Yes'); assert.deepEqual(lean(p, v, { '7/b': { Show: true } })['7/b'], { Show: true });
+  const c = clocked(x.mock as never, p, v, values as never); try {
+    c.link.start({ points: 'app', strict: false }); c.image(); await c.page();
+    await c.say({ kind: 'hands', hands: [press(7), press(9), press(12), press(7, 'l', 'One'), press(7, 'b', 'Other')] }); assert.deepEqual(c.hands.map(h => (h as { run: number }).run), [7]);
   } finally { c.end(); }
 });
 test('a scene that never ends is set aside alone after two stops, the rest of the 3D stays; saved, it runs again', async x => {

@@ -11,15 +11,17 @@ const startPuck = () => puckUI('menu', 'PuckUI', { go: node('button', { 'On Page
 const aside = { 'Translate X': ASIDE.x, 'Translate Y': ASIDE.y };
 
 /** Three slices of one picture on a projector, a third each. */
-const third = (name: string, i: number, more: Pick<Piece, 'cornerPin' | 'warp'>): Piece => ({ name, input: 'Picture', part: [i / 3, 0, 1 / 3, 1], ...more });
+const third = (name: string, i: number, more: Pick<Piece, 'cornerPin' | 'warp' | 'projMask'>): Piece => ({ name, input: 'Picture', part: [i / 3, 0, 1 / 3, 1], ...more });
+/** A window as round as its third. */
+const ROUND = Array.from({ length: 64 }, (_, i): [number, number] => [0.5 + 0.5 * Math.cos(i / 32 * Math.PI), 0.5 + 0.5 * Math.sin(i / 32 * Math.PI)]);
 /** A sail: 4 × 4 points from x 0.64 to 0.88, its two long edges bent to the right. */
 const SAIL = Array.from({ length: 16 }, (_, k): [number, number] => { const row = Math.floor(k / 4), bend = row % 3 ? 0.09 : 0; return [0.64 + (k % 4) * 0.08 + bend, 0.08 + row * 0.28]; });
 /** More about a node than one patch can say: `screen:slices` is reached from the help of Screen. */
 export const MORE_HELP: Record<string, HelpPatch> = {
-  'screen:slices': patch({ use: of('screen'), title: 'Slices: one picture in three parts', show: 'outputs', tryThis: 'On the Wall press Map. In Cut, pull an edge of a slice. In Shape, pull one of its corners.',
-    notes: ['The film goes to the Wall with one wire. There it is cut into three slices.', 'Flat is as it was. Slanted has other corners. Bent has a curve. So one projector lights three things.'],
+  'screen:slices': patch({ use: of('screen'), title: 'Slices: one picture in three parts', show: 'mapping', tryThis: 'Shape: pull a corner of the chosen slice. Cut: pull an edge of it. Or press Polygon, and click around something.',
+    notes: ['The film goes to the Wall with one wire. There it is cut into three slices.', 'Round is an ellipse. Slanted has other corners. Bent has a curve. So one projector lights three things.'],
     columns: [{ film: film('waves') }, { play: node('timeline', { Length: FILM_MS, Loop: true }) }, { wall: screen() }], wires: 'film.Film > play.Film 1; play.Picture > wall.Picture',
-    cut: { wall: [third('Flat', 0, { cornerPin: { tl: [0.04, 0.1], tr: [0.3, 0.1], br: [0.3, 0.9], bl: [0.04, 0.9] } }), third('Slanted', 1, { cornerPin: { tl: [0.36, 0.2], tr: [0.6, 0.04], br: [0.6, 0.96], bl: [0.36, 0.8] } }), third('Bent', 2, { cornerPin: { tl: SAIL[0]!, tr: SAIL[3]!, br: SAIL[15]!, bl: SAIL[12]! }, warp: { points: SAIL } })] } }),
+    cut: { wall: [third('Round', 0, { cornerPin: { tl: [0.04, 0.1], tr: [0.3, 0.1], br: [0.3, 0.9], bl: [0.04, 0.9] }, projMask: { polys: [ROUND], keep: true } }), third('Slanted', 1, { cornerPin: { tl: [0.36, 0.2], tr: [0.6, 0.04], br: [0.6, 0.96], bl: [0.36, 0.8] } }), third('Bent', 2, { cornerPin: { tl: SAIL[0]!, tr: SAIL[3]!, br: SAIL[15]!, bl: SAIL[12]! }, warp: { points: SAIL } })] } }),
 };
 
 export const NODE_HELP: HelpPatch[] = [
@@ -43,6 +45,9 @@ export const NODE_HELP: HelpPatch[] = [
   patch({ use: of('framedelay'), title: 'FrameDelay: the value from before', show: 'outputs', tryThis: 'The number grows and grows. Change B of the + to 0.02: it grows faster.',
     notes: ['The + adds a little to its own last result. So it counts up, image after image.', 'A wire that goes back in a circle needs a FrameDelay. It gives the value of the image before.'],
     columns: [{ before: node('framedelay') }, { plus: node('add', undefined, is({ B: 0.003 })) }, { mix: rainbow() }, { lamps: strip() }], wires: 'before.Output > plus.A; plus.Result > before.Input; plus.Result > mix.Value; mix.Colour > lamps.Colour' }),
+  patch({ use: of('show'), title: 'Show: go to another project', show: 'table', tryThis: 'Tap the table with one finger. The node Show says what it would do: the next project would come.',
+    notes: ['A show plays several projects, one after the other. You make it in the tab Show.', 'Next, Back and Go only ask. While the show is paused, nothing happens. A project that cannot play is skipped.', 'Started fires when this project has come: here the strip gets warm for a moment. While you edit, it never fires.'],
+    columns: [{ touches: node('touches') }, { show: node('show') }, { shine: node('animator', { Seconds: 3, Mode: 'Go and come back' }) }, { mix: coldToWarm() }, { lamps: strip() }], wires: 'touches.Tapped > show.Next; show.Started > shine.Play; shine.Value > mix.Value; mix.Colour > lamps.Colour' }),
   // ── time ──
   patch({ use: of('timeline'), title: 'Timeline: films and images in time', show: 'outputs', tryThis: 'Double-click the Timeline: its tracks open below. Pull the image along its track: it comes at another time.',
     notes: ['A Timeline gives time to films and images. What lies on a higher track is in front.', 'The track Light holds a number that moves. Its name is an output of the node, and the lamps take it.', 'A new Timeline has no tracks yet. It plays Film 1, then Film 2, as in lesson 2.'],

@@ -1,6 +1,6 @@
 // What an author does, with a real mouse and keyboard, on the real demo: `npm run walk`. IX_SHOTS=<folder> keeps a picture of each step.
 const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
-const { start, open } = require('./browser.cjs'), { crowded, timeline } = require('./walk-timeline.cjs'), { content } = require('./walk-content.cjs'), { controls } = require('./walk-controls.cjs'), { many, pictures } = require('./walk-looks.cjs'), { code } = require('./walk-code.cjs'), { scenes } = require('./walk-scenes.cjs'), { library } = require('./walk-library.cjs');
+const { start, open } = require('./browser.cjs'), { crowded, timeline } = require('./walk-timeline.cjs'), { content } = require('./walk-content.cjs'), { controls } = require('./walk-controls.cjs'), { many, pictures } = require('./walk-looks.cjs'), { code } = require('./walk-code.cjs'), { show } = require('./walk-show.cjs'), { scenes } = require('./walk-scenes.cjs'), { library } = require('./walk-library.cjs');
 const shots = process.env.IX_SHOTS, SIZES = [[1440, 900], [1366, 768]], began = Date.now();
 const out = side => `.r.o[data-node="${side[0]}"][data-pin="${side[1]}"] .s`, into = side => `.r.i[data-node="${side[0]}"][data-pin="${side[1]}"] .s`;
 const node = id => `[data-n="${id}"]`, head = id => `${node(id)} > .h .nm`, state = id => `[data-state="${id}"]`, arrow = id => `[data-lb="${id}"]`, field = name => `.insp [aria-label="${name}"]`;
@@ -709,7 +709,7 @@ async function windows(b, w, h) {
     assert.equal(await a.page.evaluate(() => document.querySelector('[data-output="wall"]').getAttribute('aria-label')), 'Wall, screen');
   });
   await step('the rest by a right-click', async () => {
-    const p = await a.at(title('wall')); await a.page.mouse.click(...p, { button: 'right' }); await a.wait(100); await look('menu'); assert.deepEqual(await a.page.evaluate(() => [...document.querySelectorAll('.menu button')].map(e => e.textContent)), ['Settings', 'Identify', 'Full screen', 'A window of its own', 'Map', 'Remove…']);
+    const p = await a.at(title('wall')); await a.page.mouse.click(...p, { button: 'right' }); await a.wait(100); await look('menu'); assert.deepEqual(await a.page.evaluate(() => [...document.querySelectorAll('.menu button')].map(e => e.textContent)), ['Settings', 'Identify', 'Full screen', 'A window of its own', 'Slices and mapping', 'Remove…']);
     await a.button('Identify', '.menu'); assert.match(await a.text('.toast'), /open it first/); await a.click('.toast'); await a.click(`${card('wall')} .t-out`); await a.page.mouse.click(...p, { button: 'right' }); await a.wait(80); assert.match(await a.text('.menu'), /Real size.*Half.*To front/); await a.button('Identify', '.menu'); await a.click(`${card('wall')} .t-out`); await a.page.evaluate(() => window.room.asked.pop()); assert.deepEqual(await a.page.evaluate(() => window.room.asked.at(-1)), ['identify', 'wall']); assert.equal(await a.has('.menu'), false); await a.page.mouse.click(...p, { button: 'right' }); await a.wait(80); await a.button('Settings', '.menu'); assert.equal(await a.has('.insp'), true); assert.equal(await a.page.evaluate(() => document.querySelector('.insp [aria-label="Name"]').value), 'Wall'); await a.key('i');
   });
   await step('the table: its view in the menu, its tools in the inspector', async () => {
@@ -717,7 +717,12 @@ async function windows(b, w, h) {
     await a.click(title('table')); await a.key('i'); await a.wait(100); assert.match(await a.text('.insp'), /Record/); await look('table'); await a.key('i');
     await a.button('Puck 1', card('table')); assert.equal(await a.page.evaluate(() => window.demo.table.pucks[1].on), true); await a.button('Puck 1', card('table'));
   });
-  await step('Map takes the place of the picture', async () => { await a.click(`${card('wall')} .t-map`); assert.equal(await a.text(`${card('wall')} .live`), 'map of wall'); assert.equal((await frames()).wall, 0); await a.click(`${card('wall')} .t-map`); assert.ok((await frames()).wall > 12); assert.equal(await a.has(`${card('strip')} .t-map, ${card('table')} .t-map`), false); });
+  await step('the ways to Mapping: the sign, a double-click on the picture, the menu, the inspector; Escape goes back, and the windows are as they were', async () => {
+    const was = await rects(), there = async () => { await a.wait(80); assert.equal(await a.text('.map-page'), 'map of wall'); assert.equal(await a.text('.rail .on'), 'Mapping'); assert.equal(await a.has('.win'), false); }, back = async () => { await a.key('Escape'); await a.wait(80); const now = await rects(); for (const k in was) for (const d of ['x', 'y', 'w', 'h']) near(now[k][d], was[k][d]); };
+    await a.click(`${card('wall')} .t-map`); await there(); await look('mapping'); await back(); const [x, y] = await a.at(`${card('wall')} > .body`); await a.page.mouse.click(x, y, { count: 2 }); await there(); await back();
+    await a.page.mouse.click(...await a.at(title('wall')), { button: 'right' }); await a.wait(80); await a.button('Slices and mapping', '.menu'); await there(); await back(); assert.equal(await a.has(`${card('strip')} .t-map, ${card('table')} .t-map`), false);
+    await a.page.mouse.click(x, y); await a.key('i'); await a.wait(80); await look('inspector'); await a.button('Slices and mapping', '.insp'); await there(); await a.key('i'); await back();
+  });
   await step('Arrange', async () => { await a.button('Arrange'); const n = await rects(); for (const k of Object.keys(first)) for (const d of ['x', 'y', 'w', 'h']) near(n[k][d], first[k][d]);
     await a.click(`${card('side')} .t-small`); const m = await rects(); for (const k of ['table', 'wall', 'strip']) for (const d of ['x', 'y', 'w', 'h']) near(m[k][d], first[k][d]); await a.click('[data-small="side"]'); near((await at('side')).x, first.side.x); await a.button('Arrange');
   });
@@ -812,7 +817,7 @@ async function ownNode(b, w, h) {
     await c.button('All help', '.helpbox'); await c.click('[data-help="artlux/lfo@1"]'); await c.wait(250); assert.equal(await c.has('.help-own'), false, 'not on another node');
     // Any node may have more patches: they stand behind it, and its screen can be mapped here.
     await c.button('All help', '.helpbox'); assert.equal(await c.page.evaluate(() => document.querySelector('[data-help="artlux/screen@1"]').nextElementSibling?.dataset.help), 'screen:slices'); await c.click('[data-help="artlux/screen@1"]'); await c.wait(300); assert.deepEqual(await row(), ['Screen', 'Slices']); assert.equal(await c.text('.help-own > span'), 'More on Screen:'); await to('Slices'); assert.equal(await title(), 'Help: Slices'); assert.equal(await here(), 'Slices');
-    await c.click('.helpbox .win [aria-label="Map"]'); await c.wait(150); assert.equal(await c.text('.helpbox .help-map'), 'The corners of wall'); assert.deepEqual(await c.page.evaluate(looks), []); if (shots) await c.shot(path.join(shots, `${w}-own-map.png`)); assert.deepEqual(c.errors, []);
+    await c.wait(150); assert.equal(await c.text('.helpbox .help-map'), 'The corners of wall'); assert.deepEqual(await c.page.evaluate(looks), []); if (shots) await c.shot(path.join(shots, `${w}-own-map.png`)); assert.deepEqual(c.errors, []);
   } catch (e) { if (shots) await c.shot(path.join(shots, `${w}-own-FAILED.png`)); e.message = `${w}x${h}, your own node: ${e.message}`; throw e; }
   await c.page.close();
 }
@@ -961,6 +966,7 @@ async function speed(b) {
     if (process.argv.includes('first')) { for (const [w, h] of SIZES) console.log(`ok  ${w}x${h}: ${await walk(b, w, h)} steps`); return; }
     if (process.argv.includes('content')) { for (const [w, h] of [...SIZES, [1280, 720]]) console.log(`ok  ${w}x${h}: ${await content(b, w, h, looks, shots)} steps on the content`); return; }
     if (process.argv.includes('controls')) { for (const [w, h] of [...SIZES, [1280, 720]]) console.log(`ok  ${w}x${h}: ${await controls(b, w, h, looks, shots)} steps on the controls`); return; }
+    if (process.argv.includes('show')) { for (const [w, h] of [...SIZES, [1280, 720]]) console.log(`ok  ${w}x${h}: ${await show(b, w, h, looks, shots)} steps on the show`); return; }
     if (process.argv.includes('code')) { for (const [w, h] of [...SIZES, [1280, 720]]) console.log(`ok  ${w}x${h}: ${await code(b, w, h, looks, shots)} steps on the code`); return; }
     if (process.argv.includes('library')) { for (const [w, h] of [[1280, 720], [1440, 900]]) console.log(`ok  ${w}x${h}: ${await library(b, w, h, looks, shots)} steps on the Library`); return; }
     if (process.argv.includes('scenes')) { for (const [w, h] of [...SIZES, [1280, 720]]) console.log(`ok  ${w}x${h}: ${await scenes(b, w, h, looks, shots)} steps on the scenes`); return; }
@@ -980,6 +986,7 @@ async function speed(b) {
     if (!process.argv.includes('speed') && !process.argv.includes('empty')) for (const [w, h] of [...SIZES, [1280, 720]]) console.log(`ok  ${w}x${h}: ${await content(b, w, h, looks, shots)} steps on the content`);
     if (!process.argv.includes('speed') && !process.argv.includes('empty')) for (const [w, h] of [...SIZES, [1280, 720]]) console.log(`ok  ${w}x${h}: ${await controls(b, w, h, looks, shots)} steps on the controls`);
     if (!process.argv.includes('speed') && !process.argv.includes('empty')) for (const [w, h] of [...SIZES, [1280, 720]]) console.log(`ok  ${w}x${h}: ${await pictures(b, w, h, looks, shots)} steps on the live pictures`);
+    if (!process.argv.includes('speed') && !process.argv.includes('empty')) for (const [w, h] of [...SIZES, [1280, 720]]) console.log(`ok  ${w}x${h}: ${await show(b, w, h, looks, shots)} steps on the show`);
     if (!process.argv.includes('speed') && !process.argv.includes('empty')) for (const [w, h] of [...SIZES, [1280, 720]]) console.log(`ok  ${w}x${h}: ${await code(b, w, h, looks, shots)} steps on the code`);
     if (!process.argv.includes('speed') && !process.argv.includes('empty')) for (const [w, h] of [...SIZES, [1280, 720]]) console.log(`ok  ${w}x${h}: ${await scenes(b, w, h, looks, shots)} steps on the scenes`);
     if (!process.argv.includes('speed') && !process.argv.includes('empty')) for (const [w, h] of [[1280, 720], [1440, 900]]) console.log(`ok  ${w}x${h}: ${await library(b, w, h, looks, shots)} steps on the Library`);

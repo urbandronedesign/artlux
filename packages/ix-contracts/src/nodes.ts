@@ -51,7 +51,7 @@ export interface NodeDef<M = unknown> {
   /** Never throws on a legal input. Never keeps or changes what it receives. */
   update: (ctx: NodeCtx, input: Record<string, Value>, memory: M) => NodeOut<M>;
 }
-export interface NodeOut<M> { out: Record<string, Value>; memory?: M; /** `t` when it really happened, never later than now. It may be before the last frame, because orders arrive one frame late: whoever gives it to the step then counts it as now. Absent: now. */ fire?: { pin: string; t?: Ms; data?: Value }[]; write?: { channel: Id; value: Value }[]; /** What the author must know, while the node goes on all the same. Said on the node for as long as it is given. */ problem?: string }
+export interface NodeOut<M> { out: Record<string, Value>; memory?: M; /** `t` when it really happened, never later than now. It may be before the last frame, because orders arrive one frame late: whoever gives it to the step then counts it as now. Absent: now. */ fire?: { pin: string; t?: Ms; data?: Value }[]; write?: { channel: Id; value: Value }[]; /** What the author must know, while the node goes on all the same. Said on the node for as long as it is given. */ problem?: string; /** Only of the node *Show*. */ show?: ShowWish }
 
 export interface NodeCtx {
   /** The visit clock now, and since the last frame (in the first frame of a run: since the run started). Movement uses `dt`, so the frame rate changes nothing. */
@@ -90,6 +90,7 @@ export interface NodeCtx {
   /** The clock on the wall, if the caller has said it. */
   clock?: WallClock;
   films?: Films;
+  show?: ShowFacts;
   /** From a seed: same visit, same numbers. */
   random: () => number;
 }
@@ -101,6 +102,16 @@ export interface FrameState { t: Ms; memory: Record<string, unknown>; last: Reco
 export interface WallClock { ms: Ms; day: number }
 /** How long the films of the project are, by file in SMALL letters: for Windows `Sea.mp4` and `sea.mp4` are one. One that nobody knows yet is missing. */
 export type Films = Readonly<Record<string, Ms>>;
+/** The show that this project is a row of (plans/artlux-interactive/show-control.md), as far as the node *Show* tells it. Time and list are those of the player. */
+export interface ShowFacts {
+  /** Of the project that plays, as the list names it. */ name: string; /** Its place in the list, from 1. */ row: number;
+  /** Until it gives way. It stands still while the show is paused. Null: this row has no time. */ left: Ms | null;
+  playing: boolean;
+  /** The change is over: its own pictures are there. *Started* fires when this becomes true, so the first image of a project that has just come must say false. */ there: boolean;
+  /** Of all rows that are not left out, in their order: *Go To* means one of these. */ names: readonly string[];
+}
+/** What the project asks of its show. Only the player decides. */
+export type ShowWish = { do: 'next' } | { do: 'back' } | { do: 'go'; /** As in `ShowFacts.names`. */ to: string };
 export interface FrameIn {
   t: Ms; orders: Order[]; pucks: PuckPose[]; touches: TouchFrame['points'];
   /** Ids of the fingers that a hand lifted since the last frame. One that is gone from `touches` and not here was taken back: it was the foot of a puck, or the app stopped. */
@@ -113,6 +124,8 @@ export interface FrameIn {
   clock?: WallClock;
   /** Given by the caller as well, for *FilmInfo*. */
   films?: Films;
+  /** Given by the caller as well, for *Show*. Absent: no show plays. */
+  show?: ShowFacts;
 }
 export interface FrameResult {
   state: FrameState;
@@ -121,6 +134,8 @@ export interface FrameResult {
   /** To give to the step. */
   inputs: Input[];
   problems: Problem[];
+  /** Absent: nothing was asked. The last one counts. */
+  show?: ShowWish[];
 }
 /** Pure as well. What a different frame rate may change, and what it may not, is in build.md §5. */
 export type EvaluateFrame = (project: Project, registry: Registry, visit: Visit, state: FrameState, frame: FrameIn) => FrameResult;

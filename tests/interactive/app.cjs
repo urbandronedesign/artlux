@@ -400,13 +400,13 @@ const head = id => `[data-n="${id}"] > .h .nm`;
     // The line of the strip is drawn on the live picture, in the shape of the film.
     const pic = '[data-output="strip"] canvas.reading'; await a.page.click('[data-output="strip"] [aria-label="The line on the picture"]'); await a.see(pic);
     await until('the picture under the line, 16 to 9', () => a.page.evaluate(s => { const c = document.querySelector(s), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; return d.some((v, i) => i % 4 !== 3 && v > 60) && Math.abs(c.clientWidth / c.clientHeight - 16 / 9) < 0.05; }, pic)); await shot(a, '26b-line'); await a.page.click('[data-output="strip"] [aria-label="The line on the picture"]');
-    // Where a projector lays it: the editor stands in the same window, a corner is moved, and one step of undo takes it back.
-    await a.page.click('[data-output="wall"] [aria-label="Map"]'); const corner = '[data-output="wall"] [aria-label="Top left"]'; await a.see(corner); await shot(a, '27-map');
+    // Where a projector lays it: the page Mapping, a corner is moved, and one step of undo takes it back.
+    await a.page.click('[data-output="wall"] [aria-label="Slices and mapping"]'); const corner = '.map-page .m-wall [aria-label="Top left"]'; await a.see(corner); await shot(a, '27-map');
     await a.page.focus(corner); await a.page.keyboard.press('ArrowRight'); await a.titled(/^● Pictures/); await a.menu('save'); await a.titled(/^Pictures - /); assert.ok(json(path.join(dir, 'room.json')).outputs.wall.mapping, 'it is in the project'); await a.menu('undo'); await a.titled(/^● Pictures/); await a.menu('save'); await a.titled(/^Pictures - /); assert.equal(json(path.join(dir, 'room.json')).outputs.wall.mapping, undefined);
     // A second object lies in front, dark until something is wired to it; the first keeps its picture and its wire.
-    await a.page.click('[data-output="wall"] [aria-label="Another object"]'); await a.titled(/^● Pictures/); await wait(300); await shot(a, '28-objects');
-    await a.page.click('[data-output="wall"] [aria-label="Map"]'); await until('with two objects', async () => (await lit('wall')) > 20); await shot(a, '29-two'); await a.menu('undo'); await a.page.click('[data-output="wall"] [aria-label="Map"]'); await a.see(corner);
-    await a.page.click('[data-output="wall"] [aria-label="Map"]'); await until('the picture again', async () => (await lit('wall')) > 20);
+    await a.page.click('.map-page .m-plus [title^="Another picture"]'); await a.titled(/^● Pictures/); await wait(300); await shot(a, '28-objects');
+    await a.button('Outputs'); await until('with two objects', async () => (await lit('wall')) > 20); await shot(a, '29-two'); await a.menu('undo'); await a.page.click('[data-output="wall"] [aria-label="Slices and mapping"]'); await a.see(corner);
+    await a.button('Outputs'); await until('the picture again', async () => (await lit('wall')) > 20);
     // Blackout is black here too. Minimised, nothing is drawn; opened again it is there again.
     await a.button('Blackout'); await until('dark', async () => (await lit('wall')) === 0 && (await lit('strip')) === 0); await a.button('Blackout'); await until('light', async () => (await lit('wall')) > 20);
     await a.page.click('[data-output="wall"] [aria-label="Minimise"]'); await until('away', async () => (await lit('wall')) === null); await a.page.click('[data-small="wall"]'); await until('there again', async () => (await lit('wall')) > 20);

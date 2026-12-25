@@ -1,6 +1,6 @@
-// One object of a projector as it lies there, in the small windows of the *Outputs* page: its part of the picture, bent. Only the shape: soft edges and masks are seen in *Map*.
+// One object of a projector as it lies there, in the small windows of the *Outputs* page: its part of the picture, bent, inside its shape or its mask. Soft edges are seen in *Mapping*.
 import type { Piece } from '@artlux/ix-contracts';
-import { onProjector } from '@artlux/ix-map';
+import { onProjector, shapeLine } from '@artlux/ix-map';
 
 type Spot = readonly [number, number];
 /** Six numbers of a transform, then the part of the slice that goes there: x, y, width, height, 0 to 1. */
@@ -25,10 +25,26 @@ export function cellsOf(p: Pick<Piece, 'cornerPin' | 'warp'>, w: number, h: numb
   return [];
 }
 /** An object is never changed in place: another shape is another object. */
-const known = new WeakMap<Piece, { w: number; h: number; cells: Cell[] }>();
+const known = new WeakMap<Piece, { w: number; h: number; cells: Cell[]; mask: Mask | null }>();
+/** What its mask lets through, white, and where that is in the window: x, y, width, height. Drawn once for each shape and size. */
+interface Mask { lets: HTMLCanvasElement; box: readonly [number, number, number, number] }
+const paper = (w: number, h: number) => { const e = document.createElement('canvas'); e.width = w; e.height = h; return e.getContext('2d')!; };
+function maskOf(p: Piece, w: number, h: number): Mask | null {
+  const polys = p.projMask?.polys.filter(s => s.length > 2) ?? [], keep = !!p.projMask?.keep; if (!polys.length) return null;
+  const line = (s: [number, number][]) => shapeLine({ cornerPin: p.cornerPin, ...p.warp && { warp: p.warp } }, s).map(([x, y]) => [x * w, y * h] as const), of = polys.map(line), all = keep ? of.flat() : line([[0, 0], [1, 0], [1, 1], [0, 1]]), least = (i: 0 | 1) => Math.max(0, Math.floor(Math.min(...all.map(q => q[i]))) - 1), most = (i: 0 | 1, end: number) => Math.min(end, Math.ceil(Math.max(...all.map(q => q[i]))) + 1);
+  const x = least(0), y = least(1), box = [x, y, Math.max(1, most(0, w) - x), Math.max(1, most(1, h) - y)] as const, c = paper(box[2], box[3]);
+  if (!keep) { c.fillRect(0, 0, box[2], box[3]); c.globalCompositeOperation = 'destination-out'; } c.translate(-x, -y);
+  for (const l of of) { c.beginPath(); for (const [a, b] of l) c.lineTo(a, b); c.closePath(); c.fill('evenodd'); }
+  return { lets: c.canvas, box };
+}
+let sheet: CanvasRenderingContext2D | null = null;
 export function lay(c: CanvasRenderingContext2D, e: HTMLCanvasElement, p: Piece): void {
   const { width: w, height: h } = c.canvas, [left, top, wide, high] = p.part ?? [0, 0, 1, 1]; let k = known.get(p);
-  if (k?.w !== w || k.h !== h) known.set(p, k = { w, h, cells: cellsOf(p, w, h) });
-  for (const [a, b, x, y, s, t, u, v, du, dv] of k.cells as [number, number, number, number, number, number, number, number, number, number][]) { c.setTransform(a, b, x, y, s, t); c.drawImage(e, (left + u * wide) * e.width, (top + v * high) * e.height, du * wide * e.width, dv * high * e.height, 0, 0, 1, 1); }
-  c.resetTransform();
+  if (k?.w !== w || k.h !== h) known.set(p, k = { w, h, cells: cellsOf(p, w, h), mask: maskOf(p, w, h) });
+  const { mask } = k; let on = c;
+  // One with a mask is laid on a sheet of its own first, and that is cut: a clip for each of its cells takes 40 times as long without a graphics card.
+  if (mask) { sheet ??= paper(w, h); /* It only grows: windows of two sizes take turns. */ if (sheet.canvas.width < w) sheet.canvas.width = w; if (sheet.canvas.height < h) sheet.canvas.height = h; on = sheet; on.clearRect(...mask.box); }
+  for (const [a, b, x, y, s, t, u, v, du, dv] of k.cells as [number, number, number, number, number, number, number, number, number, number][]) { on.setTransform(a, b, x, y, s, t); on.drawImage(e, (left + u * wide) * e.width, (top + v * high) * e.height, du * wide * e.width, dv * high * e.height, 0, 0, 1, 1); }
+  on.resetTransform(); if (!mask) return;
+  const [x, y, a, b] = mask.box; on.save(); on.beginPath(); on.rect(x, y, a, b); on.clip(); on.globalCompositeOperation = 'destination-in'; on.drawImage(mask.lets, x, y); on.restore(); c.drawImage(on.canvas, x, y, a, b, x, y, a, b);
 }

@@ -63,3 +63,16 @@ Taking, updating and putting back are edits of the project, each one step to und
 ## Checks
 
 `node test/<name>.test.ts`, one file at a time. `node test/walk.cjs looks` (also `code`, `scenes`, `controls`, …) moves the demo in a hidden browser; `IX_SHOTS=<folder>` keeps pictures.
+
+## The show: `CanvasProps.show`
+
+Several projects, one after the other (`plans/artlux-interactive/show-control.md`). `ShowSide` in `src/show.ts` says all of it; a new object when something in it changes, and its functions stay the same ones, because *Undo* of the list hangs on `ask`.
+
+- `now` is the `ShowNow` of the player, whether it plays or not. Null: no show is open. The page counts the seconds itself.
+- `ask` takes `start`, `stop`, `next`, `back`, `go`, `pause`, `dark` and `edit`. A `reason` is shown as it is; an empty one is not shown.
+- `addProject` only chooses and copies; the page makes the row, with `edit`. The host asks for work that is not saved, before *start*, `edit`, `open` and `close`.
+- Who takes turns from an hour on (*Then…*), its first and last day (*Only from…*) and the *Closed days* are changed only here. The page on a phone shows them, and keeps them when it changes an hour.
+- `remote` is absent where there is none. `ways[].qr` is the address of an image with its white edge.
+- **`ShowAlone`** is the same page without a project: while a show plays, and on the start page. It needs `canvas.css`.
+
+The node *Show* gets its facts by `PlayIn.show` and asks by `PlayOut.show`. `?show` and `?show=full` in the demo play with the real rules and projects that do not exist; `?show=alone` is the page alone.

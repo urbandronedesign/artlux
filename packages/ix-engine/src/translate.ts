@@ -228,6 +228,8 @@ export const filmFailed = (m: Memory, source: string, path: string, why: string)
 export const feedIs = (m: Memory, source: string, there: boolean, why: string): Memory => { const absent = new Map(m.absent); if (there) absent.delete(source); else absent.set(source, why); return { ...m, absent }; };
 /** All files that were on their way to the engine. */
 export const drawnIn = (m: Memory): { key: string; path: string }[] => [...Object.values(m.shown).flat(), ...Object.values(m.read).flatMap(r => [...r.look.parts.map(x => x.d), ...r.asked])];
+/** The films that would be seen now and have no picture yet, by path. One that never opens is not waited for. */
+export const opening = (m: Memory): string[] => [...new Set([...Object.values(m.shown).flat(), ...Object.values(m.read).flatMap(r => r.asked)].filter(d => d.kind === 'mp4' && d.opacity > 0 && !m.ready.has(`layer:${d.key}|${d.path}`) && !m.failed.has(`layer:${d.key}|${d.path}`)).map(d => d.path))];
 /** A file that is taken out: nothing of the past may bring it back. */
 export function without(m: Memory, path: string): Memory {
   const look = (l: Look): Look => ({ ...l, parts: l.parts.filter(x => x.d.path !== path) });

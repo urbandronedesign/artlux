@@ -4,6 +4,7 @@ import type { Edit, Id, Mapping, Mask, Piece } from '@artlux/ix-contracts';
 import { applyH, squareToQuad } from './show.js';
 import { flat, mesh, onProjector, points, tidy } from './mapping.ts';
 import type { Screen, Spot } from './mapping.ts';
+import { insideOf, shapeOf } from './forms.ts';
 
 /** Null: the corners lie on one line, and nothing can be found back. */
 function invert(m: number[]): number[] | null {
@@ -94,7 +95,7 @@ export function onPicture(m: Pick<Mapping, 'cornerPin' | 'warp'>): (x: number, y
   };
 }
 /** The one in front under this place. */
-export const pieceAt = (lay: Lay, [x, y]: Spot): string | null => piecesOf(lay).findLast(p => !p.hidden && onPicture(p)(x, y))?.name ?? null;
+export const pieceAt = (lay: Lay, [x, y]: Spot): string | null => piecesOf(lay).findLast(p => { const at = p.hidden ? null : onPicture(p)(x, y), s = at && shapeOf(p); return !!at && (!s || insideOf(s, at)); })?.name ?? null;
 
 // ── masks: shapes in places of the picture ──
 const maskOf = (m: Mapping): Mask => m.projMask ?? { polys: [], keep: true };
@@ -110,4 +111,4 @@ export const moveSpot = (m: Mapping, shape: number, i: number, p: Spot): Mapping
 export const removeSpot = (m: Mapping, shape: number, i: number): Mapping => withPolys(m, maskOf(m).polys.map((s, k) => (k === shape ? s.filter((_, n) => n !== i) : s)));
 export const keepInside = (m: Mapping, keep: boolean): Mapping => { const { polys } = maskOf(m); return polys.length ? { ...m, projMask: { polys, ...keep && { keep: true as const } } } : m; };
 /** A shape as it lies on the projector: with a bend its sides are bent too. */
-export const shapeLine = (m: Pick<Mapping, 'cornerPin' | 'warp'>, s: Spot[]): Spot[] => { const at = onProjector(m as Mapping), n = m.warp ? 12 : 1; return s.flatMap((p, i) => { const q = s[(i + 1) % s.length]!; return Array.from({ length: n }, (_, k) => at(p[0] + (q[0] - p[0]) * k / n, p[1] + (q[1] - p[1]) * k / n)); }); };
+export const shapeLine = (m: Pick<Mapping, 'cornerPin' | 'warp'>, s: Spot[]): Spot[] => { const at = onProjector(m as Mapping), n = !m.warp ? 1 : s.length > 32 ? 2 : 12; return s.flatMap((p, i) => { const q = s[(i + 1) % s.length]!; return Array.from({ length: n }, (_, k) => at(p[0] + (q[0] - p[0]) * k / n, p[1] + (q[1] - p[1]) * k / n)); }); };

@@ -17,6 +17,7 @@
     "@artlux/ix-contracts": "*",
     "@artlux/ix-graph": "*",
     "@artlux/ix-project": "*",
-    "@artlux/ix-puck": "*"
+    "@artlux/ix-puck": "*",
+    "@artlux/ix-show": "*"
   }
 }

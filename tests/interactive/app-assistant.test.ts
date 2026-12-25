@@ -357,7 +357,7 @@ test('what is copied: right for each program, only for the clipboard; the line f
   await b.door.act({ port: ports.pop()! }); await b.door.act({ copy: 'claude' }); assert.equal(b.copied.at(-1), `claude mcp remove artlux-interactive\n${line}`, 'another port: the old entry has to go first');
 });
 test('settings that are damaged, or cannot be written', async () => {
-  const f = join(tmp, 'odd.json'); await writeFile(f, '{"port":80,"key":"short","open":"yes"}'); assert.deepEqual(await bench({ file: f }).door.act('state'), { state: 'off', who: null, port: 41870, open: false, trouble: null, taken: false });
+  const f = join(tmp, 'odd.json'); await writeFile(f, '{"port":80,"key":"short","open":"yes"}'); assert.deepEqual(await bench({ file: f }).door.act('state'), { state: 'off', who: null, port: 41870, open: false, trouble: null, taken: false, show: null });
   const lost = createAssistant({ file: join(tmp, 'nowhere', 'a.json'), worker: '', copy: () => {}, tell: () => {}, ask: () => {} }); doors.push(lost); const n = await lost.act('on'); assert.equal(n.state, 'off'); assert.ok(n.trouble);
 });
 test('connected is said while somebody asks now and then', async () => {

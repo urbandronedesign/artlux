@@ -1,16 +1,16 @@
 // One visit that runs, without any window: table, graph, logic and room, joined frame by frame (build.md §5, "One frame").
 import { FORMAT } from '@artlux/ix-contracts';
-import type { Films, FrameState, Hand, Input, LogLine, Ms, Order, PlayIn, PlayOut, PlaySave, Problem, Project, PuckId, PuckPose, Registry, TableEvent, TableSettings, Value, Visit, WallClock } from '@artlux/ix-contracts';
+import type { Films, FrameResult, FrameState, Hand, Input, LogLine, Ms, Order, PlayIn, PlayOut, PlaySave, Problem, Project, PuckId, PuckPose, Registry, ShowFacts, TableEvent, TableSettings, Value, Visit, WallClock } from '@artlux/ix-contracts';
 import { startVisit, step } from '@artlux/ix-logic';
 import { evaluateFrame, registry as library, startFrame } from '@artlux/ix-graph';
 import { startTable, stepTable } from '@artlux/ix-table';
 import { evaluateRoom } from '@artlux/ix-room';
 
 export { PRINTED_PUCKS, printedPuck, tableSettings } from '@artlux/ix-table';
-export { handsOf, shownPage, TEST_TABLE, testFeet, touchable } from './touch.ts';
-export type { Touchable } from './touch.ts';
+export { blockButtons, handsOf, shownPage, TEST_TABLE, testFeet, touchable } from './touch.ts';
+export type { BlockButton, Touchable } from './touch.ts';
 
-export interface PlayOptions { registry?: Registry; /** Without it the table knows no puck, only fingers. */ table?: TableSettings; /** What the clock says at the first image. Without it, that image would show another hour than the next one, and a Threshold on it would fire. */ clock?: WallClock; films?: Films }
+export interface PlayOptions { registry?: Registry; /** Without it the table knows no puck, only fingers. */ table?: TableSettings; /** What the clock says at the first image. Without it, that image would show another hour than the next one, and a Threshold on it would fire. */ clock?: WallClock; films?: Films; show?: ShowFacts }
 /** A value: every function gives a new one. The app reads `visit` (which runs a button may name, which states are active) and, after a restore, `t`: its clock goes on from there. */
 export interface Play {
   readonly project: Project;
@@ -55,7 +55,7 @@ const make = (project: Project, visit: Visit, frame: FrameState, orders: Order[]
 /** The first frame is computed at once, so the room is right from the first moment. */
 export function startPlay(project: Project, t: Ms, options: PlayOptions = {}): Played {
   const s = startVisit(project, t);
-  return image(make(project, s.visit, startFrame(), s.orders, options), { t: s.visit.now, touch: [], hands: [], ...(options.clock && { clock: options.clock }), ...(options.films && { films: options.films }) }, s.log);
+  return image(make(project, s.visit, startFrame(), s.orders, options), { t: s.visit.now, touch: [], hands: [], ...(options.clock && { clock: options.clock }), ...(options.films && { films: options.films }), ...(options.show && { show: options.show }) }, s.log);
 }
 
 /** The visit hears of it at the next frame. */
@@ -212,8 +212,8 @@ function image({ restored, ...play }: Play, input: PlayIn, begun: LogLine[] = []
 
   // 3. The graph up to t, with the orders of the last frame.
   // Failed: the last values stay, and the orders wait, or a film would never hear its start.
-  const seen = visit, still = { state: play.frame, values: play.frame.last, inputs: [], problems: [] };
-  const frame = attempt('The graph', () => evaluateFrame(project, registry, visit, play.frame, { t, orders, pucks: poses, touches: fingers, ups, placed, resumed, ...(input.clock && { clock: input.clock }), ...(input.films && { films: input.films }) }), still);
+  const seen = visit, still: FrameResult = { state: play.frame, values: play.frame.last, inputs: [], problems: [] };
+  const frame = attempt('The graph', () => evaluateFrame(project, registry, visit, play.frame, { t, orders, pucks: poses, touches: fingers, ups, placed, resumed, ...(input.clock && { clock: input.clock }), ...(input.films && { films: input.films }), ...(input.show && { show: input.show }) }), still);
   for (const v of Object.values(frame.values)) Object.freeze(v);      // they are also what the next frame remembers: who reads them must not write in them
   Object.freeze(frame.values);
 
@@ -235,7 +235,7 @@ function image({ restored, ...play }: Play, input: PlayIn, begun: LogLine[] = []
   return {
     play: { ...play, visit, t, table: table.state, frame: frame.state, orders: next, edited: false, waiting, pucks: poses, turned, said: told.said },
     failed,
-    out: { values: frame.values, visit: seen, room, pucks: poses, touches: table.events.filter(e => e.kind === 'finger'), fired, log: told.log, problems: [...said, ...frame.problems, ...room.problems] },
+    out: { values: frame.values, visit: seen, room, pucks: poses, touches: table.events.filter(e => e.kind === 'finger'), fired, log: told.log, ...(frame.show && { show: frame.show }), problems: [...said, ...frame.problems, ...room.problems] },
   };
 }
 

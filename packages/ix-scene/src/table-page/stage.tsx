@@ -80,8 +80,8 @@ export function openStage(start: Extract<ToPage, { kind: 'start' }>, room: HTMLE
   // ── Fingers on the pages: given to them as if the finger were a pointer of this window. ──
   const pointer = (type: string, f: Finger) => new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: MADE_UP + f.id, pointerType: 'touch', isPrimary: false, button: type === 'pointermove' ? -1 : 0, buttons: type === 'pointerdown' || type === 'pointermove' ? 1 : 0, clientX: area.x + f.at.x / table.width * area.w, clientY: area.y + f.at.y / table.height * area.h });
   const fingers = createFingers({
-    down(f) {
-      const e = pointer('pointerdown', f), on = document.elementsFromPoint(e.clientX, e.clientY).find(x => pages.contains(x) && x.closest('[data-node]'));
+    down(f, held) {
+      const e = pointer('pointerdown', f), on = document.elementsFromPoint(e.clientX, e.clientY).find(x => pages.contains(x) && x.closest('[data-node]') && !(held && x.closest('[data-lying]')));
       if (!on) return false;
       const thing = on.closest<HTMLElement>('[data-node]')!, run = Number(on.closest<HTMLElement>('[data-run]')?.dataset.run);
       on.dispatchEvent(e);
@@ -147,7 +147,7 @@ export function openStage(start: Extract<ToPage, { kind: 'start' }>, room: HTMLE
       // Only what the pages of the pucks read may give them a new project: they draw everything again then.
       const now = sameParts<Project | null>(project, m.project)!, size = sameParts(table, m.table), where = sameParts(sides, m.sides), codes = codesOf(m.project, true), scenes = [...scenesOf(m.project), ...codes.keys()], files_ = JSON.stringify(scenes);
       robbed = false;
-      const pagesToo = !project || now.pucks !== project.pucks || now.channels !== project.channels || size !== table || where !== sides;
+      const pagesToo = !project || now.pucks !== project.pucks || now.blocks !== project.blocks || now.root !== project.root || now.channels !== project.channels || size !== table || where !== sides;
       project = now; sides = where;
       // A timer of the text before would go on beside the new one: only a new page is rid of it.
       if (host?.write(codes) && leftTimers()) { say({ kind: 'again' }); return; }

@@ -54,6 +54,8 @@ export function createAssets(help: string, changed: (session: number, files: str
   };
   /** The examples of blocks that are tried now: the folder of a block, by the number the window gave to its trial. They are read as `assets/<path in examples/>`, and nothing else of the folder. */
   const tried = new Map<number, string | null>();
+  /** Projects of a show that get ready beside the one that plays. */
+  const next = new Map<number, string>();
   const ofTry = async (n: number, name: unknown): Promise<string> => {
     // The address of a picture may come before the word that says whose it is: they take different ways.
     for (let i = 0; i < 25 && !tried.has(n); i++) await new Promise(r => setTimeout(r, 40));
@@ -67,8 +69,8 @@ export function createAssets(help: string, changed: (session: number, files: str
   /** The real place on the disk: a link inside of the folder must not lead out of it. */
   const at = async (n: number, name: unknown): Promise<string> => {
     if (n >= TRY_FILES) return ofTry(n, name);
-    const from = n === HELP_FILES ? help : root;
-    if ((n !== session && n !== HELP_FILES) || typeof name !== 'string') throw new Error('Another project is open now.');
+    const from = n === HELP_FILES ? help : n === session ? root : next.get(n) ?? null;
+    if ((n !== session && n !== HELP_FILES && !next.has(n)) || typeof name !== 'string') throw new Error('Another project is open now.');
     if (from === null) throw new Error(NOT_SAVED);
     if (!/^assets(\/|$)/.test(name) || /[\\:\0]|(^|\/)\.\.?(\/|$)/.test(name)) throw new Error(`"${name}" is not in the assets of this project.`);
     // As *Save As* and the list for Claude do: a project is one folder, that can be carried to another PC.
@@ -110,6 +112,8 @@ export function createAssets(help: string, changed: (session: number, files: str
     moved(path: string) { if (path === root && watcher) return; root = path; look(); },
     /** `dir`: null: there is no such block. */
     trying(n: number, dir: string | null) { tried.set(n, dir); }, tried(n: number) { tried.delete(n); },
+    /** null: it does not come. Before it is `opened` its files are only read. */
+    ahead(n: number, dir: string | null) { if (dir === null) next.delete(n); else next.set(n, dir); },
     /** Of the project that is open. */
     get session() { return session; },
     async read(n: number, name: unknown): Promise<Uint8Array> {

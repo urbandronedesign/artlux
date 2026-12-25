@@ -7,6 +7,8 @@ import type { Feed, Kept, LookName, PuckTableProps, Sim, Url } from '@artlux/ix-
 import { useApi, useStore } from './api.ts';
 import type { View } from './api.ts';
 import { ContentContext } from './library-page.tsx';
+import { ShowContext } from './show-page.tsx';
+import { OutputsContext } from './picture.ts';
 import { trailTo } from './model.ts';
 import type { Page } from './model.ts';
 
@@ -17,8 +19,8 @@ export interface PuckSide { /** In a help patch: the table without the tools of 
 export const PuckContext = createContext<PuckSide | undefined>(undefined);
 /** Nothing runs: the pages are drawn with their first values. */
 const STILL = createFeed();
-/** The table needs a simulation, Content somebody who has it. */
-export function useOffered(): (at: Page) => boolean { const sim = !!useContext(PuckContext)?.sim, has = !!useContext(ContentContext); return at => (at === 'table' ? sim : at !== 'content' || has); }
+/** The table needs a simulation; Content and Show somebody who has them. */
+export function useOffered(): (at: Page) => boolean { const sim = !!useContext(PuckContext)?.sim, has = !!useContext(ContentContext), show = !!useContext(ShowContext), maps = !!useContext(OutputsContext)?.map; return at => (at === 'table' ? sim : at === 'mapping' ? maps : at === 'show' ? show : at !== 'content' || has); }
 
 /** Over the graph of a puck UI. The designer has the same switch at the same place, and what is selected stays selected both ways. */
 export function Modes({ path, pane }: { path: string; pane: number }) {

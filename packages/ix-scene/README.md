@@ -235,6 +235,9 @@ t.stop();                                                                 // whe
 - It makes its own hidden window, session (in memory) and answers for `app://try/`: do **not** add `try` to the handlers of the app. The scheme `app` must be registered as standard and secure. `address` is another one if needed.
 - `read` gets only names inside `assets/`, and throws when there is no such file. The code cannot ask which files there are.
 - One test at a time, never longer than 20 s, and it never throws. A loop that never ends is stopped after 5 s without a sign, with its line. `ok: true` may still bring things to look at, such as an empty picture.
+- The code runs in a frame without an origin (`sandbox="allow-scripts"`), in a process of its own. It reaches neither the page around it nor `/files/`, and nothing is kept. That page is ours: it asks for the files and writes the PNG. `createLook` (`src/interactive/look`) does the same with a whole piece.
+- A file is given only if the piece writes its whole name, and only for what is IN it (`given.ts`): a picture as its pixels alone; a film, a font or a `.glb` whole. Never a text, a `.gltf`, or the `scene.js` of a folder.
+- **What stays possible:** the code can paint what it was given, or write it into its short texts, and whoever asked for the test reads that. In a film, a font or a model that is also what was written in the file: a place, a date, a name.
 - Do not open `src/try-page` in any other way: the page alone locks nothing.
 
-Tests, in hidden windows and drawn by the processor (`--card`: by the graphics card, only to measure): `node packages/ix-scene/test/{host,table,studio,try}.cjs`, and `node tests/interactive/windows.cjs` for the windows of the app itself; `--only <words of a step>` runs a part (`studio`, `try`).
+Tests, in hidden windows and drawn by the processor (`--card`: by the graphics card, only to measure): `node packages/ix-scene/test/{host,table,studio,try}.cjs`, and `node tests/interactive/look.cjs` for the page that plays a proposal, `node tests/interactive/windows.cjs` for the windows of the app itself; `--only <words of a step>` runs a part (`studio`, `try`).

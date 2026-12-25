@@ -224,3 +224,27 @@ test('what cannot be put back is finished later, and the author is not asked abo
   assert.deepEqual(await readFolder(dir), more);
   assert.deepEqual(list(dir).filter(f => /tmp|artlux/.test(f)), []);
 });
+
+test('a file among ours with a name that none of ours has: said, never read, never touched, and nothing is held up by it', async () => {
+  const dir = await make('strange'), odd = ['blocks/quiz - Copy.json', 'mappings/2nd.json', 'mappings/museum (1).json', 'pucks/été.json']; for (const p of ['pucks', 'mappings']) fs.mkdirSync(join(dir, p)); for (const p of odd) fs.writeFileSync(join(dir, p), `{ ${p}`);
+  const heard: string[][] = [], base = await readFolder(dir, undefined, l => heard.push(l)); assert.deepEqual(heard, [odd]); assert.deepEqual(base, A);
+  assert.deepEqual(await writeFolder(dir, { ...A, 'room.json': '1' }, base, false), { changed: [] });
+  // As an older version of this app had read it.
+  assert.deepEqual(await writeFolder(dir, { ...A, 'room.json': '2' }, { ...base, [odd[0]!]: `{ ${odd[0]}` }, false), { changed: [] });
+  for (const p of ['blocks/../../evil.json', 'blocks\\..\\evil.json', 'blocks/..\\..\\evil.json', '../evil.json', 'assets/film.json']) await assert.rejects(writeFolder(dir, A, { ...base, [p]: 'x' }, false), /is not the name of a project file/, p);
+  await newFolder(`${dir}-as`, A, dir); assert.deepEqual(await readFolder(`${dir}-as`), A);
+  for (const p of odd) assert.equal(fs.readFileSync(join(dir, p), 'utf8'), `{ ${p}`); assert.equal(fs.readFileSync(join(dir, 'room.json'), 'utf8'), '2');
+});
+test('what could not be opened again is not written, and the old file stays', async () => {
+  const dir = await make('large'), big = 'x'.repeat(33e6); await assert.rejects(writeFolder(dir, { ...A, 'room.json': big }, A, false), /room\.json would have 33 MB, and could not be opened again/); assert.deepEqual(await readFolder(dir), A);
+  await assert.rejects(newFolder(`${dir}-as`, { ...A, 'mappings/a.json': big }, null), /could not be opened again/); assert.ok(!fs.existsSync(`${dir}-as`));
+});
+test('a mapping that is too large to read: its own bytes go along, it can be removed, and nothing ever takes its place', async () => {
+  const dir = await make('huge'), p = 'mappings/huge.json', file = join(dir, p), all = Buffer.alloc(33e6, 'y'); fs.mkdirSync(join(dir, 'mappings')); fs.writeFileSync(file, all);
+  const base = await readFolder(dir); assert.match(base[p]!, /^too large for a mapping: 33 MB/);
+  assert.deepEqual(await writeFolder(dir, { ...base, 'room.json': '1' }, { ...base }, false), { changed: [] }); assert.ok(fs.readFileSync(file).equals(all), 'a save leaves it');
+  await newFolder(`${dir}-as`, base, dir); assert.ok(fs.readFileSync(join(`${dir}-as`, p)).equals(all), 'Save As copies it');
+  const now = await readFolder(dir), { [p]: _, ...less } = now; assert.deepEqual(await writeFolder(dir, { ...less, 'room.json': '2' }, now, false), { changed: [] }); assert.ok(!fs.existsSync(file));
+  // Undo of the removal: only the sign of it is left, and that is no mapping.
+  assert.deepEqual(await writeFolder(dir, { ...now, [p]: base[p]!, 'room.json': '3' }, await readFolder(dir), false), { changed: [] }); assert.ok(!fs.existsSync(file));
+});

@@ -1,7 +1,7 @@
 // Which pages are on the table in this image. Asked 60 times a second, so an answer that has not changed is the same object: nothing is then drawn again.
 import type { FrameResult, Id, Project, PuckId, PuckPose, RunId, Value, Visit } from '@artlux/ix-contracts';
 import { shownPage } from '@artlux/ix-play';
-import { facesOf, nearestSide, pageAngle, pageColour, pageNode, pageStyle, SIDES, thingsOf } from './layout.ts';
+import { facesOn, nearestSide, pageAngle, pageColour, pageNode, pageStyle, SIDES, thingsOf } from './layout.ts';
 import type { Faces, Side, Table, Thing } from './layout.ts';
 import { together } from './pair.ts';
 import type { Placed } from './pair.ts';
@@ -49,7 +49,7 @@ export function createShown() {
       const page = pose && graph ? shownPage(project, f!.visit, f!.values, run) : null;
       if (!pose || !graph || page === null) continue;
       if (!sides.has(run.id) || !where.includes(sides.get(run.id)!)) sides.set(run.id, nearestSide(pose.at, table, where));
-      const side = sides.get(run.id)!, faces = facesOf(graph.nodes[pageNode(graph)!]?.set?.Faces), now = (id: Id): Record<string, Value> | undefined => f!.values[`${run.id}/${id}`], was = kept.get(run.id), angle = pageAngle(faces, pose, side);
+      const side = sides.get(run.id)!, faces = facesOn(graph), now = (id: Id): Record<string, Value> | undefined => f!.values[`${run.id}/${id}`], was = kept.get(run.id), angle = pageAngle(faces, pose, side);
       // Only what the page shows: the value of a dial moves all the time, and moves nothing else.
       const content = JSON.stringify([page, Object.keys(graph.nodes).map(id => { const v = now(id); return v && 'Show' in v ? shapeOf(v) : 0; })]), same = !!was && was.project === project && was.page === content;
       const bare = same ? was.bare : thingsOf(project, graph, page, now).filter(t => !t.hidden), ref = { x: pose.at.x, y: pose.at.y, angle }, spot = { at: { x: ref.x, y: ref.y }, angle };

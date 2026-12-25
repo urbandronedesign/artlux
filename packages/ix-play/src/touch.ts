@@ -37,7 +37,7 @@ function hides(nodes: ReturnType<typeof nodesOf>, values: FrameResult['values'],
   }
   return false;
 }
-/** What *Show* hides or *Enabled* stops cannot be touched. `visit` and `values` must be of the same image: those of `PlayOut`. A button in a block is not here: it is touched in the 3D scene. */
+/** What *Show* hides or *Enabled* stops cannot be touched. `visit` and `values` must be of the same image: those of `PlayOut`. A button in a block is not here: see `blockButtons`. */
 export function touchable(project: Project, visit: Visit, values: FrameResult['values']): Touchable[] {
   return Object.values(visit.runs).sort((a, b) => a.id - b.id).flatMap(r => {
     const page = shownPage(project, visit, values, r);
@@ -45,6 +45,24 @@ export function touchable(project: Project, visit: Visit, values: FrameResult['v
       const items = hasItems(n.use), writes = own(WRITES as Record<string, ValueKind>, n.use), kind = n.use === 'artlux/button@1' ? 'button' : items ? 'items' : writes ? KIND[writes]! : null, on = n.set?.['On Page'] || page, channel = n.set?.Channel, now = own(values, `${r.id}/${node}`);
       return kind && on === page && !hides(nodesOf(project, r), values, r.id, node, page) && now?.Enabled !== false ? [{ run: r.id, puck: r.puck!, node, name: (kind === 'button' && typeof now?.Text === 'string' && now.Text) || n.name || LIBRARY[n.use]!.name, kind, ...(kind !== 'button' && typeof channel === 'string' && channel !== '' && { channel }),
         ...(items && { items: itemsOf(n.set?.Items).items }), ...(n.use === 'artlux/carousel@1' && typeof now?.Chosen === 'string' && { front: now.Chosen }) }] : [];
+    });
+  });
+}
+
+/** A button of a block, or of the piece itself: it lies on the table, around no puck. */
+export interface BlockButton { run: RunId; node: Id; name: string }
+/**
+ * The buttons that lie on the table now: each copy of a block that plays has its own. What *Show* hides is not here, nor what stands in a block
+ * inside a puck UI: nothing shows that. None without a *Table*.
+ */
+export function blockButtons(project: Project, visit: Visit, values: FrameResult['values']): BlockButton[] {
+  if (!Object.values(project.root.nodes).some(n => n.use === 'artlux/table@1')) return [];
+  const ofPuck = (r: Run | undefined): boolean => { for (let k = 0; r && k < 100; k++) { if (r.puck !== undefined || r.part.startsWith('puck:')) return true; r = r.parent === null ? undefined : visit.runs[r.parent]; } return false; };
+  return Object.values(visit.runs).sort((a, b) => a.id - b.id).flatMap(r => {
+    const graph = r.part === 'root' ? project.root : r.part.startsWith('block:') ? own(project.blocks, r.part.slice(6))?.graph : undefined;
+    return !graph || ofPuck(r) ? [] : Object.entries(graph.nodes).sort(([a], [b]) => (a < b ? -1 : 1)).flatMap(([node, n]): BlockButton[] => {
+      const now = own(values, `${r.id}/${node}`);
+      return n.use === 'artlux/button@1' && now && now.Show !== false ? [{ run: r.id, node, name: (typeof now.Text === 'string' && now.Text) || n.name || LIBRARY[n.use]!.name }] : [];
     });
   });
 }

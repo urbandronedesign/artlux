@@ -67,6 +67,25 @@ async function main() {
         assert.deepEqual(await run(app => app.taken.at(-1)), { on: 'scene', run: 0, node: 'touch' });
       } finally { await run(app => app.tableOff()); }
     });
+    // While the clock of a visit is held, the app sends the same moment again with each image; so does the page of `see`.
+    await step('the same moment again is the same picture: on the table, in a group and on a wall; what leaves is gone, also while the clock stands', async () => {
+      const ball = (colour, x) => ({ code: `export default ({ THREE }) => ({ layer() { const group = new THREE.Mesh(new THREE.BoxGeometry(200, 20, 200), new THREE.MeshBasicMaterial({ color: '${colour}' })); group.position.set(${x}, 10, 300); return { group, update() {} }; } });` }), wall = { code: `export default ({ THREE }) => ({ layer() { return { group: new THREE.Mesh(new THREE.PlaneGeometry(9999, 9999), new THREE.MeshBasicMaterial({ color: '#4080c0' })) }; } });` };
+      const film = { code: `export default ({ THREE }) => ({ layer() { const m = new THREE.MeshBasicMaterial(), group = new THREE.Mesh(new THREE.PlaneGeometry(200, 200).rotateX(-Math.PI / 2), m); group.position.set(300, 5, 700); return { group, update({ inputs }) { if (m.map !== inputs.Film) { m.map = inputs.Film; m.needsUpdate = true; } } }; } });`, pins: { inputs: [{ name: 'Film', kind: 'picture' }] } };
+      await run((app, a, b, film, wall) => {
+        app.fresh(); app.run = true; app.open({ a: app.code('Table', {}, a), b: app.code('Table', {}, b), film: app.code('Table', {}, film), flat: app.node('shader', { Width: 200, Height: 200, Code: 'void main() { fragColour = vec4(64., 128., 192., 255.) / 255.; }' }), g: app.node('group-3d', {}, { Transform: { kind: 'transform', m: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 700, 0, 0, 1] } }), w: app.code('2D', {}, wall), table: { use: 'artlux/table@1', at: [0, 0] } },
+          ['a.Entity > table.3D Scene', 'b.Entity > g.Entities', 'g.Entity > table.3D Scene', 'film.Entity > table.3D Scene', 'flat.Picture > film.Film']); app.eyes = { w: 320 }; app.tableOn();
+      }, ball('#ff0000', 300), ball('#00ff00', 600), film, wall);
+      const at = async () => { const shot = await p.screenshot({ encoding: 'base64' }); return [...await p.evaluate(async s => { const i = new Image(); i.src = `data:image/png;base64,${s}`; await i.decode(); const c = new OffscreenCanvas(i.width, i.height).getContext('2d'); c.drawImage(i, 0, 0); return [[300, 300], [1300, 300], [300, 700]].map(([x, y]) => [...c.getImageData(Math.round(x * 720 / 934), Math.round(y * 720 / 934), 1, 1).data]); }, shot), await run(app => app.pixel(app.look('w')))]; };
+      const right = [[255, 0, 0, 255], [0, 255, 0, 255], [64, 128, 192, 255], [64, 128, 192, 255]], same = (got, want, when) => got.forEach((x, i) => assert.ok(x && x.every((v, k) => Math.abs(v - want[i][k]) <= 2), `${when}, place ${i}: ${J(x)} is not ${J(want[i])}`)), images = n => run((app, n) => { const to = app.played + n; return app.wait(() => app.played >= to); }, n);
+      try {
+        await run(app => app.wait(() => app.onTable?.ready && !app.onTable.waiting.length && app.look('w').image)); for (let k = 0; ; k++) { await wait(200); try { same(await at(), right, 'before'); break; } catch (e) { if (k > 40) throw e; } }
+        await run(app => { app.run = false; }); for (const n of [1, 2, 30]) { await images(n); await wait(150); same(await at(), right, `held ${n}`); }
+        await run(app => { const p = structuredClone(app.now); p.root.wires = p.root.wires.filter(w => w.from[0] !== 'a'); app.now = p; }); await images(30); await wait(200); same(await at(), [[0, 0, 0, 255], ...right.slice(1)], 'one gone');
+        await run(app => { const p = structuredClone(app.now); p.root.wires = p.root.wires.filter(w => w.from[0] !== 'b'); app.now = p; }); await images(30); await wait(200); same(await at(), [[0, 0, 0, 255], [0, 0, 0, 255], ...right.slice(2)], 'two gone');
+        await run(app => { app.run = true; }); await images(20); await wait(200); same(await at(), [[0, 0, 0, 255], [0, 0, 0, 255], ...right.slice(2)], 'goes on');
+        assert.deepEqual(await run(app => [app.tableSays, app.problems]), [[], []]);
+      } finally { await run(app => { app.run = true; app.tableOff(); }); }
+    });
     const plain = (space, inside, pins) => ({ code: `export default ({ THREE, assets, stage }) => ({ layer() {\n${inside}\n} });`, pins, space });
     const FLAT = c => `const group = new THREE.Mesh(new THREE.PlaneGeometry(9999, 9999), new THREE.MeshBasicMaterial({ color: '${c}' })); return { group };`;
     await step('the colours are those of the code, and a see-through half stays half; a fault of writing has the right line, the old one plays on', async () => {

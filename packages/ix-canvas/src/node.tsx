@@ -16,6 +16,7 @@ import { FamilyMark } from './icons.tsx';
 import { same } from './merge.ts';
 import { LookView } from './look.tsx';
 import { openLook } from './viewers.tsx';
+import { MAPPING, mappedBy, openMapping } from './outputs.tsx';
 import { isRefKind, NOTE, own, pinName, shapeOf } from './model.ts';
 import type { Sign, Signs } from './model.ts';
 import { SignMark } from './sign.tsx';
@@ -118,6 +119,7 @@ const OneView = memo(function OneView({ box, path, trail, sign, proposed, projec
   // The dots open its other pins until one clicks elsewhere.
   const [more, setMore] = useState(false);
   useEffect(() => { if (!more) return; const f = (e: PointerEvent) => { if (!root.current?.contains(e.target as Node)) setMore(false); }; addEventListener('pointerdown', f, true); return () => removeEventListener('pointerdown', f, true); }, [more]);
+  const maps = mappedBy(api.project, api.outputs, node);
   const ins = box.rows.filter(r => r.side === 'in').length, oneName = box.title === box.kind;
   const hidden = box.rows.findIndex(r => r.hidden), shown = hidden < 0 ? box.rows : box.rows.slice(0, hidden);
   /** What is set on a pin that is not shown must not be a secret. */
@@ -128,7 +130,7 @@ const OneView = memo(function OneView({ box, path, trail, sign, proposed, projec
   return <div ref={root} className={`n ${auto ? 'au' : ''} ${sel ? 'sel' : ''} ${linked ? 'chl' : ''} ${proposed ? 'proposed' : ''} ${sign?.level ?? ''}`} data-n={id} data-more={more || undefined} style={{ left: box.x, top: box.y, width: box.w, height: tall }}>
     <div className="h" title={`${box.title} · ${box.kind}${box.bracket && ` [${box.bracket}]`}${proposed ? ' · proposed' : ''}`}><FamilyMark of={box.family} /><span className="nm">{box.title}</span>
       {!['block', 'edge'].includes(box.family) && (box.bracket || !oneName) && <small className="kd">{oneName ? `[${box.bracket}]` : box.kind}</small>}
-      <span className="sp" /><i className="on" />{also.length > 0 && <i className="also" role="img" aria-label={also.join(', ')} title={also.join('\n')} />}<SignMark sign={sign} />{node.use === TIMELINE && <button className="x" title="Open the timeline (or double-click)" onClick={() => openLine(api, { path, node: id, trail })}>⤢</button>}{box.look && <><button className="x fold" aria-expanded={open} title={open ? 'Fold the picture' : 'Show the picture'} onClick={() => api.view.set({ folds: { ...Object.fromEntries(Object.entries(api.view.get().folds ?? {}).slice(-500)), [fold]: !open } })}>{open ? '▾' : '▸'}</button><button className="x" title="Open the picture in a window (or double-click it)" onClick={() => openLook(api, { path, node: id, trail })}>⤢</button></>}{box.enter && <button className="x" title="Enter" onClick={go}>⤢</button>}</div>
+      <span className="sp" /><i className="on" />{also.length > 0 && <i className="also" role="img" aria-label={also.join(', ')} title={also.join('\n')} />}<SignMark sign={sign} />{node.use === TIMELINE && <button className="x" title="Open the timeline (or double-click)" onClick={() => openLine(api, { path, node: id, trail })}>⤢</button>}{maps !== null && <button className="x" aria-label={MAPPING} title={`${MAPPING} (or double-click)`} onClick={() => openMapping(api, maps)}>⤢</button>}{box.look && <><button className="x fold" aria-expanded={open} title={open ? 'Fold the picture' : 'Show the picture'} onClick={() => api.view.set({ folds: { ...Object.fromEntries(Object.entries(api.view.get().folds ?? {}).slice(-500)), [fold]: !open } })}>{open ? '▾' : '▸'}</button><button className="x" title="Open the picture in a window (or double-click it)" onClick={() => openLook(api, { path, node: id, trail })}>⤢</button></>}{box.enter && <button className="x" title="Enter" onClick={go}>⤢</button>}</div>
     {auto ? <div className="cols"><div>{box.rows.slice(0, ins).map((r, i) => cell(r, i))}</div><div>{box.rows.slice(ins).map((r, i) => cell(r, ins + i))}</div></div> : shown.map(cell)}
     {hidden >= 0 && <button className="dots" aria-label={`More pins of ${box.title}`} aria-expanded={more} title={box.rows.slice(hidden).map(r => pinName(r.pin.name)).join(', ')} onClick={() => setMore(!more)} onKeyDown={e => { if (e.key === 'Escape' && more) { e.stopPropagation(); setMore(false); } }}>…</button>}
     {hidden >= 0 && <div className="more">{box.rows.slice(hidden).map((r, i) => cell(r, hidden + i))}</div>}

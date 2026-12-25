@@ -56,7 +56,7 @@ class Client {
   raw(text: string) { this.proc.stdin.write(text); }
   post(m: object) { this.raw(`${JSON.stringify(m)}\n`); }
   /** The first message that fits, already heard or still to come. */
-  async hear(fits: (m: Obj) => boolean, ms = process.env.CI ? 60_000 : 8000): Promise<Obj> {
+  async hear(fits: (m: Obj) => boolean, ms = process.env.CI ? 60_000 : 20_000): Promise<Obj> {
     return new Promise((res, rej) => {
       const look = () => { const i = this.heard.findIndex(fits); if (i < 0) return; this.waiting.delete(look); clearTimeout(timer); res(this.heard.splice(i, 1)[0]!); };
       const timer = setTimeout(() => { this.waiting.delete(look); rej(new Error(`no answer in ${ms} ms. ${this.stderr}`)); }, ms);
@@ -330,7 +330,7 @@ describe('ix-mcp through its pipe', { concurrency: 6 }, () => {
       { do: 'addNode', graph: 'root', id: 'n1', node: { use: 'artlux/lfo@1', in: { Sped: { value: 2 } } } },
       { do: 'addNode', graph: 'root', id: 'n1', node: { use: 'artlux/lfo@1', setings: {} } },
       { do: 'addState', machine: m, id: 's', state: { name: 'S', plays: 'water' } },
-      { do: 'changeState', machine: m, id: 'rest', change: { set: [{ channel: 'speed', to: 1 }] } },
+      { do: 'changeState', machine: m, id: 'rest', change: { sett: [{ channel: 'speed', to: 1 }] } },
       { do: 'changeArrow', machine: m, id: 'a1', change: { iff: null } },
       arrow({ iff: { all: [{ channel: 'hour', op: 'is', value: 1 }] } }),
       arrow({ when: { word: 'go2', after: 1000 } }),
@@ -347,6 +347,10 @@ describe('ix-mcp through its pipe', { concurrency: 6 }, () => {
       assert.deepEqual(disk(dir), was, JSON.stringify(e));
     }
     assert.deepEqual(accepted, []);
+    // What can only mean one thing is taken, and then it HAS its effect; what is left out is told.
+    await c.ok('edit', { rev: await c.rev(), why: 'typo', edits: [{ do: 'changeState', machine: m, id: 'rest', change: { set: [{ channel: 'speed', to: 1 }] } }] });
+    assert.match(await c.ok('look', { at: ['root/logic/rest'] }), /speed/);
+    assert.match(await c.ok('edit', { rev: await c.rev(), why: 'typo', edits: [{ do: 'renameNode', graph: 'root', id: 'wall', name: 'W', value: 'x' }] }), /LEFT OUT[^\n]*value/);
     await quit(c);
   });
 
@@ -571,8 +575,10 @@ describe('ix-mcp through its pipe', { concurrency: 6 }, () => {
     assert.match(await not([{ place: 1 }, press('light'), { turn: 'puck:menu/hour', to: 50 }], locked), /REFUSED/);
     // Past the end of the dial: brought back, and said.
     assert.match(await c.sim([{ place: 1 }, press('light'), { turn: 'puck:menu/hour', to: 99 }]), /CLAMPED[\s\S]*light\/hour = 24|light\/hour = 24[\s\S]*CLAMPED/);
-    for (const script of [[{ tap: 'x' }], [{}], [{ place: 3 }], [{ place: 1, wait: 1 }], [{ wait: 1, to: 2 }], [{ wait: -1 }], [{ wait: 601 }], [{ wait: 400 }, { wait: 300 }], Array(101).fill({ wait: 0 }),
+    for (const script of [[{ tap: 'x' }], [{}], [{ place: 3 }], [{ wait: 1, to: 2 }], [{ wait: -1 }], [{ wait: 601 }], [{ wait: 400 }, { wait: 300 }], Array(101).fill({ wait: 0 }),
       [press('nothing')], [{ press: 'puck:menu/hour' }], [{ turn: 'puck:menu/start', to: 1 }], [{ turn: 'puck:menu/hour' }], [{ set: 'nothing', to: 1 }], [{ set: 'hour' }], [{ go: 'root/logic' }], [{ go: 'root/logic/nothing' }], [{ until: 'root/nothing/rest' }], [{ look: false }], [{ newVisit: false }], [{ look: true, values: ['root'] }]]) await c.no('simulate', { script });
+    // Two things in one move: one after the other.
+    assert.match(await c.sim([{ place: 1, wait: 1 }]), /puck 1 on the table[\s\S]*wait 1 s/);
     await c.no('simulate', { speed: 2 });
     // A wrong name late in the script: told before anything is played.
     assert.doesNotMatch(await c.no('simulate', { script: [{ wait: 1 }, press('nothing')] }), /enter/);

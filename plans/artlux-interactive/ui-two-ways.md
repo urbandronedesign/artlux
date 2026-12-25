@@ -1,6 +1,6 @@
 # Two ways to work: Guided and Full
 
-> **Status:** PROPOSAL, 2026-12-25. Schematics first; nothing is built and the owner has not accepted it yet.
+> **Status:** PROPOSAL, 2026-12-25. The owner has not accepted the drawings yet. The chat is built now as a panel in the interface of today (owner: *"i don't see the chat"*).
 > **Drawings:** [ui-two-ways.html](ui-two-ways.html), six sheets.
 > The owner asked: *"2 type of users, beginner and advanced; for beginners a chat is needed in order to use the mcp; for advanced we have access to all the features"*.
 > **Changes an earlier rule:** [building-blocks.md](building-blocks.md) §1 said *no student mode*. What stays true of it: one file, one set of blocks, one gesture to go deeper.
@@ -74,6 +74,8 @@ A piece opens at the size where names can be read, on the block that plays. *Fit
 - **Said before the first message:** what leaves this PC and where it goes.
 - **Never:** files, lights, projectors, saving, sending to the room.
 - Off while the public is there.
+
+**Built 2026-12-25** as a panel in the interface of today; the new layout takes the same panel. A block that is not in the piece yet comes with one edit, `addBlock`. Trial U2 is ready, not run: `packages/ix-chat/bin/trial.ts`.
 
 ## 4. Order of work
 

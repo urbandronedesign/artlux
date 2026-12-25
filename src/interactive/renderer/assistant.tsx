@@ -2,19 +2,19 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { Project } from '@artlux/ix-contracts';
 import { plain } from '@artlux/ix-mcp/border';
-import type { AssistantAct, AssistantCopy, AssistantNow } from '../preload/assistant.ts';
+import type { AssistantAct, AssistantCopy, AssistantNow, ShowCard } from '../preload/assistant.ts';
 import { createDesk } from './proposal.ts';
 import type { Desk, Look, Side } from './proposal.ts';
 import './assistant.css';
 
 export interface Assistant { now: AssistantNow; desk: Desk; act: (a: AssistantAct) => void; /** The piece as it would be, while the author looks at it. */ shown: (session: number, p: Project) => Look | null }
-const OFF: AssistantNow = { state: 'off', who: null, port: 0, open: false, trouble: null, taken: false };
+const OFF: AssistantNow = { state: 'off', who: null, port: 0, open: false, trouble: null, taken: false, show: null };
 
 export function useAssistant(side: Omit<Side, 'tell'>): Assistant {
   const [now, setNow] = useState(OFF), [desk] = useState(() => createDesk({ ...side, tell: m => window.ix.tellAssistant(m) }));
   useSyncExternalStore(desk.subscribe, desk.version);
   useEffect(() => { window.ix.onAssistant(setNow); window.ix.onAssistantAsk(desk.hear); void window.ix.assistant('state').then(setNow); }, [desk]);
-  useEffect(() => { if (now.state === 'off') desk.clear(); }, [now.state, desk]);
+  useEffect(() => { if (now.state === 'off') desk.closed(); }, [now.state, desk]);
   const act = useCallback((a: AssistantAct) => { void window.ix.assistant(a).then(setNow); }, []);
   return { now, desk, act, shown: (session, p) => { const w = desk.showing ? desk.of(session) : null, l = w && desk.look(p, w); return l && 'project' in l ? l : null; } };
 }
@@ -51,6 +51,13 @@ export function AssistantButton({ a }: { a: Assistant }) {
     </div></>;
 }
 
+/** The days of a schedule that waits, as main has written them. */
+export function Days({ days }: { days: readonly string[] }) { return <ul className="days">{days.map((t, i) => <li key={i} className={t.startsWith('Look: ') ? 'look' : ''}><bdi>{t}</bdi></li>)}</ul>; }
+export function ScheduleLine({ a, c }: { a: Assistant; c: ShowCard }) {
+  return <section className="assistant-line schedule" role="region" aria-label="Schedule">
+    <div><p><b>{c.who === null ? 'Assistant' : <bdi>{c.who}</bdi>} proposes for the show: <bdi>{c.why}</bdi></b></p><Days days={c.days} />{c.trouble !== null && <p className="bad" role="alert">{c.trouble}</p>}</div>
+    <button className="bt yes" title="Undo in the tab Show takes it back" onClick={() => a.act({ show: c.name, take: true })}>Accept</button><button className="bt" onClick={() => a.act({ show: c.name, take: false })}>Refuse</button></section>;
+}
 export function AssistantLine({ a, session, project }: { a: Assistant; session: number; project: Project }) {
   const { desk } = a, w = desk.of(session);
   if (w) {

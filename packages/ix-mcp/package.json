@@ -7,9 +7,11 @@
   "sideEffects": false,
   "exports": {
     ".": "./src/index.ts",
-    "./border": "./src/border.ts"
+    "./border": "./src/border.ts",
+    "./simulate": "./src/simulate.ts"
   },
   "dependencies": {
+    "@artlux/ix-blocks": "*",
     "@artlux/ix-code": "*",
     "@artlux/ix-content": "*",
     "@artlux/ix-contracts": "*",
@@ -18,6 +20,8 @@
     "@artlux/ix-project": "*",
     "@artlux/ix-logic": "*",
     "@artlux/ix-graph": "*",
-    "@artlux/ix-play": "*"
+    "@artlux/ix-play": "*",
+    "@artlux/ix-puck": "*",
+    "@artlux/ix-show": "*"
   }
 }

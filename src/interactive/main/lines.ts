@@ -32,9 +32,11 @@ export const bringLine = (root: string, from: string, signal = new AbortControll
 /** The files that an older project names only on this PC, brought into `root`. A file that cannot be read stays as it was: named here, and said on its screen. Null: there was nothing to do. */
 export async function takeLines(root: string, project: Project, old: Record<Id, Line>): Promise<Record<Id, Line> | null> {
   const got: Record<Id, Line> = {};
-  for (const [id, o] of Object.entries(project.room.outputs)) {
+  // A saved mapping names the file of the screen it was taken from, by the same id.
+  const asks = (id: Id) => { const o = project.room.outputs[id]; return (o?.kind === 'screen' && o.calibrated === true) || Object.values(project.mappings ?? {}).some(m => Object.hasOwn(m.screens, id) && m.screens[id]!.calibrated === true); };
+  for (const id of new Set([...Object.keys(project.room.outputs), ...Object.values(project.mappings ?? {}).flatMap(m => Object.keys(m.screens))])) {
     const l = Object.hasOwn(old, id) ? old[id] : undefined;
-    if (o.kind !== 'screen' || o.calibrated !== true || !l) continue;
+    if (!l || !asks(id)) continue;
     const r = await bringLine(root, l.file);
     if (r.ok) got[id] = { file: r.file, region: l.region }; else console.warn('[calibration]', r.reason);
   }

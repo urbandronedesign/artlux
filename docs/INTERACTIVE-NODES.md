@@ -121,6 +121,9 @@ An empty block. Double-click it, and put nodes in its patch.
 
 What happens, and when.
 
+- **undefined:** Automata, Threshold, Switch, FrameDelay
+- **Several projects:** Show
+
 ### Automata
 
 All the logic: states and arrows. One state is active.
@@ -180,6 +183,29 @@ Gives the number of the image before. A wire that goes back in a circle needs th
 **Try this (F1):** The number grows and grows. Change B of the + to 0.02: it grows faster.
 
 Also found by: loop, feedback, previous.
+
+### Show
+
+For a project that is one of several in a show: it goes to another project, and tells what plays now. While you edit, it only says what it would do.
+
+| Input | Takes | Starts at | Meaning |
+| --- | --- | --- | --- |
+| **Next** | event |  | Asks the show for the next project. |
+| **Back** | event |  | Asks the show for the project before. |
+| **Go To** | text | empty | The name of a project of the show. Large and small letters are the same. |
+| **Go** | event |  | Asks the show for the project that is written in Go To. |
+
+| Output | Gives | Meaning |
+| --- | --- | --- |
+| **Name** | text | The name of this project in the list of the show. Empty while no show plays. |
+| **Row** | number | Its place in the list, from 1. 0 while no show plays. |
+| **Time Left** | number, in seconds | The seconds until the next project. 0 when it has no fixed time. |
+| **Playing** | switch | On while the show plays. Off while it is paused, or while you edit. |
+| **Started** | event | Fires when this project has come and its pictures are there. |
+
+**Try this (F1):** Tap the table with one finger. The node Show says what it would do: the next project would come.
+
+Also found by: playlist, sequence, project, next, back, change, other project, show control, programme.
 
 ## Time
 
@@ -1419,7 +1445,7 @@ Makes a picture of 2D drawings. The node shows it, and a double-click opens it l
 
 | Input | Takes | Starts at | Meaning |
 | --- | --- | --- | --- |
-| **Layers** | layer, or a list; several wires | nothing | The drawings. The first wire is behind. |
+| **Layers** | layer, or a list; several wires | nothing | The drawings. The one whose node stands highest on the canvas is behind. |
 | **Background** | colour | black | The colour behind them, when Transparent is off. |
 | **Transparent** | switch | on | On: where nothing is drawn, one sees through. |
 | **Clear** (More) | switch | on | Off: what was drawn before stays, so things leave a trail. |
@@ -1667,7 +1693,7 @@ Puts drawings over each other, so that one Transform moves them all.
 | Input | Takes | Starts at | Limits or choices | Meaning |
 | --- | --- | --- | --- | --- |
 | **Transform** | transform, or a list | nothing |  | Moves, turns and sizes it. Nothing wired: it stays where it is. A list makes copies. |
-| **Layers** | layer, or a list; several wires | nothing |  | The drawings that belong together. The first wire is behind. |
+| **Layers** | layer, or a list; several wires | nothing |  | The drawings that belong together. The one whose node stands highest on the canvas is behind. |
 | **Opacity** | number | 1 | 0 to 1 | 1 is solid, 0 cannot be seen. |
 | **Mix** (More) | choice | Over | Over, Add, Multiply, Screen, Difference | How it is laid over what is behind it. |
 | **Enabled** (More) | switch | on |  | Off: it is not there. |
@@ -2569,7 +2595,7 @@ What they press, turn and read.
 
 ### Button
 
-A button in a puck UI. A tap fires Pressed. To keep it bright after the tap, wire Lit.
+A button in a puck UI, or in a block: then it lies on the table while the block plays. A tap fires Pressed. To keep it bright after the tap, wire Lit.
 
 | Input | Takes | Starts at | Meaning |
 | --- | --- | --- | --- |
@@ -2580,7 +2606,7 @@ A button in a puck UI. A tap fires Pressed. To keep it bright after the tap, wir
 | Setting | Kind | Starts at | Limits or choices | Meaning |
 | --- | --- | --- | --- | --- |
 | **On Page** | text | empty |  | The page it stands on. Empty: it is on every page. |
-| **Place** | point | 0, 0 mm |  | Its middle, from the middle of the puck. X goes right, Y down. 0, 0 finds a free place. |
+| **Place** | point | 0, 0 mm |  | Its middle, from the middle of the puck; in a block from the top left corner of the table. 0, 0 finds a free place. |
 | **Size** | number | 22 mm | 8 to 300 mm | How high it is. |
 | **Shape** | choice | Pill | Pill, Round, Square | The form of the button. |
 | **Colour** | colour | white |  | The colour of the button. |
@@ -2729,7 +2755,7 @@ Also found by: choose, choice, menu, items, turn, cards, gallery, browse, slides
 
 ### Dial
 
-Turning the puck changes a number. Choose the channel that keeps this number.
+A ring or a line around a puck that changes a number. A finger moves along it; or set Turned By to The puck, and turning the puck changes it too. Choose the channel that keeps this number.
 
 It stands only inside a puck UI.
 
@@ -2740,8 +2766,9 @@ It stands only inside a puck UI.
 | Setting | Kind | Starts at | Limits or choices | Meaning |
 | --- | --- | --- | --- | --- |
 | **On Page** | text | empty |  | The page it stands on. Empty: it is on every page. |
-| **Channel** | text | empty |  | The channel that turning the puck changes. |
+| **Channel** | text | empty |  | The channel that the dial changes. |
 | **Look** | choice | Ring | Ring, Slider | Ring stands around the puck. Slider is a line with a Place of its own. |
+| **Turned By** | choice | A finger | A finger, The puck | The puck: turning it changes the value too, one whole turn from Min to Max. A finger: only a finger on the dial does. |
 | **Place** | point | 0, 0 mm |  | Its middle, from the middle of the puck. X goes right, Y down. 0, 0 finds a free place. |
 | **Size** | number | 0 mm | 0 to 600 mm | How wide the ring is, or how long the slider is. 0 is the usual size. |
 | **Min** | number | 0 |  | The lowest value. Min and Max both 0: the limits of the channel. |
@@ -3018,7 +3045,7 @@ It stands only inside a puck UI.
 
 | Setting | Kind | Starts at | Limits or choices | Meaning |
 | --- | --- | --- | --- | --- |
-| **Faces** | choice | Nearest side | Nearest side, As placed, Turns with the puck | To whom it is turned: to the nearest side of the table, as the puck was put down, or with the puck. |
+| **Faces** | choice | Nearest side | Nearest side, As placed, Turns with the puck | To the nearest side of the table, as the puck was put down, or with the puck (not with a Dial that the puck turns). |
 | **Colour** | colour | white |  | The colour of everything on the page that has no colour of its own. |
 | **Style** | choice | Line | Line, Solid, Glass, Soft | How everything on the page is drawn. |
 | **Otherwise** (More) | text | empty |  | The page for a name that is not there. Empty: nothing is shown. |
@@ -3097,7 +3124,7 @@ It stands on the first page of the project, not inside a block.
 
 | More help patches | Try this |
 | --- | --- |
-| **Slices: one picture in three parts** | On the Wall press Map. In Cut, pull an edge of a slice. In Shape, pull one of its corners. |
+| **Slices: one picture in three parts** | Shape: pull a corner of the chosen slice. Cut: pull an edge of it. Or press Polygon, and click around something. |
 
 Also found by: output, projector, wall.
 

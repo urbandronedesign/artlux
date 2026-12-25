@@ -1,6 +1,6 @@
 // The outputs of the room, as facts: where a strip lands, what a new one gets, which order its colours have, what a screen shows. Pure.
 import type { ReactNode } from 'react';
-import type { Edit, GraphNode, Id, Layer, Output, PinsOf, Point, Project, Sampled } from '@artlux/ix-contracts';
+import type { Done, Edit, GraphNode, Id, Layer, Output, PinsOf, Point, Project, Sampled, SavedMapping } from '@artlux/ix-contracts';
 import { graphs } from '@artlux/ix-project';
 import { layout } from './geometry.ts';
 import { freshId, freshName, nodeName, outputKind, removal } from './model.ts';
@@ -123,6 +123,8 @@ export function bandOf(line: ReadLine, wide: number): Band {
 // ── the app's side: which window, which monitor ─────────────────────
 /** Where a screen, or the table, is on THIS PC. Kept by the app, never in the project. Closed, it still knows how it was. Absent: a window, closed. */
 export type ScreenPlace = { open: boolean; as: 'window'; x?: number; y?: number; width?: number; height?: number } | { open: boolean; as: 'full'; display: string };
+/** What the page *Mapping* tells its editor. */
+export interface MappingPlace { /** Every screen of the room, in their order. */ screens: { id: Id; name: string; /** How many slices and other pictures. */ parts?: number }[]; choose(output: Id): void; /** Only to look at, as while a proposal is shown or tried: this project then, and nothing can be changed. */ proposed?: Project; /** The rest about this screen: where its window is, its size. Absent: it stands elsewhere. */ details?: ReactNode; /** Below the screens: the mappings that are kept by name. */ saved?: ReactNode }
 export interface OutputsSide {
   /** In the help: only its pictures. Nothing can be opened, sent or made dark. */ still?: true;
   /** The monitors of this PC. `table`: it is the table's, and is not offered. `app`: the window of the app is on it. */
@@ -144,8 +146,10 @@ export interface OutputsSide {
   states: Record<Id, { state: 'sending' | 'missing' | 'problem'; text?: string }>;
   /** The live picture of a screen or a strip: an element that fills its parent, draws by itself, and says in one line what it cannot show. Asked once for each window; it draws nothing while its parent is not displayed. Absent: the canvas draws a simple one. */
   preview?(output: Id): ReactNode;
-  /** The editor of corners, curves and soft edges of a screen, in place of its picture. It fills its parent, and changes the project with `send`: the same `merge` for one drag. Absent: no button *Map*. */
-  map?(output: Id, send: (edits: Edit[], merge?: string) => boolean): ReactNode;
+  /** The page *Mapping* for a screen: the slices of its picture, corners, curves and soft edges. It fills its parent, and changes the project with `send`: the same `merge` for one drag. Absent: no such page. */
+  map?(output: Id, send: (edits: Edit[], merge?: string) => boolean, page: MappingPlace): ReactNode;
+  /** A saved mapping as one file outside of the project, and one back into it, with the calibration files it needs. The app asks where. Absent: no such buttons. */
+  mappings?: { out(m: SavedMapping): Promise<Done>; in(): Promise<Done<{ mapping: SavedMapping }>> };
   /** The live picture that a strip reads, not bent to its line: it fills its parent, and is transparent where nothing is. `onWide`: width by height of the uppermost film or image; its parent then has that shape. It may be there twice. Absent: a simple one, without films. */
   reads?(output: Id, onWide: (wide: number) => void): ReactNode;
   /** The address of a small picture of a film or an image. Absent: its name is shown. */

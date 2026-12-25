@@ -66,7 +66,7 @@ function Piece({ patch, side, coder, kept, as, steps, close, again }: { patch: H
   useEffect(() => {
     const r = side.play(now.current.h.now), sim = r.puck.sim;
     // One puck lies there from the start: nobody has to find out first that it must be put down.
-    if (sim && patch.show !== 'outputs') sim.move(1, sim.table.w / 2, sim.table.h / 2);
+    if (sim && !['outputs', 'mapping'].includes(patch.show)) sim.move(1, sim.table.w / 2, sim.table.h / 2);
     setRun(r);
     // They come while it plays, and go.
     const ask = setInterval(() => { const l = r.problems ?? []; setRunning(was => (JSON.stringify(was) === JSON.stringify(l) ? was : [...l])); }, 300);

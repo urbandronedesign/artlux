@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { libraryPins } from '@artlux/ix-contracts';
 import { autumn } from '@artlux/ix-contracts/fixtures';
-import type { Edit, Project, Problem, GraphNode, Part, Channel, Output } from '@artlux/ix-contracts';
+import type { Edit, Project, SavedMapping, Problem, GraphNode, Part, Channel, Output } from '@artlux/ix-contracts';
 import { openProject, saveProject, applyEdits, checkProject, createHistory, did, undo, redo, pinsOfNode, extractBlock, copyNodes, pasteNodes } from '../src/index.ts';
 
 // ---------------------------------------------------------------- helpers
@@ -183,6 +183,7 @@ test('renameWord renames the arrows of all levels and keeps the wires', () => {
 });
 
 // ---------------------------------------------------------------- every kind of edit, once yes and once no
+const HALL: SavedMapping = { format: 1, id: 'hall', name: 'Hall', at: '2026-01-01T10:00:00.000Z', screens: { a: { name: 'Wall', width: 1280, height: 800 } } };
 const KINDS: Record<Edit['do'], { yes: Edit[]; no: Edit; after?: (q: Project) => void }> = {
   addNode: { yes: [{ do: 'addNode', graph: 'root', id: 'h', node: node('artlux/hour-to-value@1') }], no: { do: 'addNode', graph: 'root', id: 'sea', node: node('artlux/lfo@1') } },
   removeNode: { yes: [{ do: 'removeNode', graph: 'root', id: 'strip' }], no: { do: 'removeNode', graph: 'root', id: 'ghost' }, after: q => { assert.equal(q.root.nodes.strip, undefined); assert.ok(!q.root.wires.some(w => w.to[0] === 'strip')); } },
@@ -213,6 +214,9 @@ const KINDS: Record<Edit['do'], { yes: Edit[]; no: Edit; after?: (q: Project) =>
   removeChannel: { yes: [{ do: 'setInput', graph: 'block:water', id: 'lfo', name: 'Speed', input: null }, { do: 'removeChannel', id: 'speed' }], no: { do: 'removeChannel', id: 'speed' }, after: q => { assert.equal(q.channels.speed, undefined); assert.equal(q.blocks.water!.graph.nodes.lfo!.in?.Speed, undefined); } },
   setOutput: { yes: [{ do: 'setOutput', id: 'wall', output: { kind: 'screen', name: 'Wall', width: 1920, height: 1080 } }], no: { do: 'setOutput', id: 'a.b', output: strip({ universe: 5 }) } },
   renamePiece: { yes: [{ do: 'setOutput', id: 'wall', output: { kind: 'screen', name: 'Wall', width: 1920, height: 1080, pieces: ['Picture', 'B'].map(name => ({ name, cornerPin: { tl: [0, 0], tr: [1, 0], br: [1, 1], bl: [0, 1] } })) } }, { do: 'renamePiece', output: 'wall', from: 'B', to: 'Column' }], no: { do: 'renamePiece', output: 'wall', from: 'Ghost', to: 'Column' } },
+  setMapping: { yes: [{ do: 'setMapping', id: 'hall', mapping: HALL }], no: { do: 'setMapping', id: 'hall', mapping: { ...HALL, id: 'other' } }, after: q => assert.deepEqual(q.mappings, { hall: HALL }) },
+  removeMapping: { yes: [{ do: 'renameNode', graph: 'root', id: 'sea', name: 'N' }, { do: 'setMapping', id: 'hall', mapping: HALL }, { do: 'removeMapping', id: 'hall' }], no: { do: 'removeMapping', id: 'hall' }, after: q => assert.ok(!('mappings' in q)) },
+  useMapping: { yes: [{ do: 'setOutput', id: 'wall', output: { kind: 'screen', name: 'Wall', width: 1920, height: 1080 } }, { do: 'setMapping', id: 'hall', mapping: HALL }, { do: 'useMapping', id: 'hall', on: { a: 'wall' } }], no: { do: 'useMapping', id: 'hall' }, after: q => { const o = q.room.outputs.wall!; assert.ok(o.kind === 'screen' && o.width === 1280); assert.deepEqual(q.room.mapped, { id: 'hall', on: { a: 'wall' } }); } },
   removeOutput: { yes: [{ do: 'removeNode', graph: 'root', id: 'strip' }, { do: 'removeOutput', id: 'lamp' }], no: { do: 'removeOutput', id: 'lamp' }, after: q => assert.equal(q.room.outputs.lamp, undefined) },
 };
 for (const [kind, c] of Object.entries(KINDS)) test(`edit ${kind}: accepted once, refused once`, () => {

@@ -1,0 +1,16 @@
+{
+  "name": "@artlux/ix-show",
+  "version": "0.0.0",
+  "private": true,
+  "description": "ArtLux Interactive: a show of several projects, one after the other. The rules are pure; `./folder` is the show on the disk.",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts",
+    "./folder": "./src/folder.ts"
+  },
+  "dependencies": {
+    "@artlux/ix-files": "*",
+    "@artlux/plugin-show-control": "*"
+  }
+}

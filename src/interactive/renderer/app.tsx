@@ -6,11 +6,15 @@ import type { ContentSide, Done, Problem, Project, Id } from '@artlux/ix-contrac
 import { renameContent } from '@artlux/ix-content/uses';
 import { applyEdits, checkProject, createHistory, did, redo, undo } from '@artlux/ix-project';
 import type { History } from '@artlux/ix-project';
-import { Canvas, createLive, flushCode } from '@artlux/ix-canvas';
-import type { FilesSide, Live, OutputsSide, PuckSide, View } from '@artlux/ix-canvas';
-import { TABLE_PORT } from '../preload/bridge.ts';
+import { Canvas, createLive, flushCode, ShowAlone, ShowComes } from '@artlux/ix-canvas';
+import type { FilesSide, Live, OutputsSide, PuckSide, ShowSide, View } from '@artlux/ix-canvas';
+import type { ShowAsk } from '@artlux/ix-show';
+import type { ShowDone, ShowSays, StageNow } from '../preload/stage.ts';
+import { createStageRuns } from './stage.ts';
 import type { Boot, Command, Opened, OpenedOrNot, OutputAct, OutputsNow, SaveRequest } from '../preload/bridge.ts';
-import { AssistantButton, AssistantLine, useAssistant } from './assistant.tsx';
+import { AssistantButton, AssistantLine, ScheduleLine, useAssistant } from './assistant.tsx';
+import { ChatButton, ChatPanel, useChat } from './chat.tsx';
+import type { Chat } from './chat.tsx';
 import type { Assistant } from './assistant.tsx';
 import { LostCard, Start, Starting } from './start.tsx';
 import { CODER, withDrafts } from './coder.ts';
@@ -23,7 +27,7 @@ import { feeds } from './feeds.ts';
 import { contentSide, lengthsOf } from './content.ts';
 import { aged, filesOf, filesSide, urlOf, whyOf } from './files.ts';
 import { Glass } from './glass.tsx';
-import { help, ticked } from './help.tsx';
+import { help, playAlone, ticked } from './help.tsx';
 import { blocks } from './library.ts';
 import { MapSide } from './map.tsx';
 import { withLines } from '../preload/lines.ts';
@@ -31,11 +35,14 @@ import { createPictures, Preview, Reads } from './preview.tsx';
 import type { Pictures } from './preview.tsx';
 import { createLooks } from './looks.ts';
 import { run } from './visit.ts';
-import type { Door, Running } from './visit.ts';
+import type { Running } from './visit.ts';
+import { doorOf } from './door.ts';
 
 export interface Doc { session: number; path: string | null; h: History; saved: Project; running: Running; live: Live; /** How it is looked at. One box for the whole time, so a late note never lands in an old copy. */ look: { view: Partial<View> | undefined }; /** What the recovery holds: a project, or nothing unsaved. */ kept: Project | null; /** The page of the table, under the pucks and the fingers. */ picture: (scale: number) => ReactNode; /** For the live pictures of the screens and strips. */ pictures: Pictures; looks: ReturnType<typeof createLooks>; /** For the pages of the pucks that the app draws itself. */ url: (file: string) => string | null; /** To choose from, and to bring more. */ files: ReturnType<typeof filesSide>; /** The Content page. */ content: ContentSide }
 /** Who shows the files of the project, when they change on the disk. */
 const onFiles = new Set<(files: string[]) => void>();
+/** It waits, and its visit stands still. */
+const quiet = (x: Doc & { visit?: string }) => { x.visit = x.running.save(); x.running.stop(); x.looks.stop(); x.pictures.stop(); x.files.stop(); };
 interface Question { title: string; text: ReactNode; /** Enter does the first and Escape the last. `careful`: Enter does the last too, because the first cannot be taken back. */ buttons: string[]; careful: boolean; answer: (button: number) => void }
 /** Work on the files of the project: never while it is saved or another one opens. */
 interface Turn { turn: () => Promise<void> }
@@ -55,8 +62,6 @@ function kept(v: unknown): Partial<View> | undefined {
   return { ...rest, ...(!('design' in v) && first), ...(Array.isArray(panes) && panes.length > 0 && panes.every(isObj) && { panes }), cams: good as NonNullable<View['cams']> };
 }
 const BEGINS = [...STARTS, ...TEMPLATES];
-/** The window of the table in the room. A port cannot go through the bridge, so it takes the way of `postMessage`, which only the preload listens to. */
-const DOOR: Door = { on: f => window.ix.onTable(f), ready: () => window.ix.tableReady(), port: p => window.postMessage(TABLE_PORT, location.origin, [p]), dead: () => window.ix.tableDead() };
 /** A number of the map editor that holds nothing half written leaves *Undo* to the project. */
 const MAC = navigator.platform.startsWith('Mac'), /** Of a command: Ctrl, and Cmd on a Mac. */ mod = (e: KeyboardEvent) => (MAC ? e.metaKey : e.ctrlKey);
 const typing = () => !!document.activeElement?.matches('input:not([data-undo=document]),textarea');
@@ -67,24 +72,32 @@ export function App() {
   const doc = useRef<Doc | null>(null), [, draw] = useReducer((n: number) => n + 1, 0), d = doc.current;
   /** Without an engine nobody needs the images: 60 in a second would be carried for nothing. */
   const wanted = useRef(false);
-  const change = useCallback((c: Partial<Doc>) => { if (doc.current) { doc.current = { ...doc.current, ...c }; draw(); } }, []);
+  /** A show plays: what the author had open waits here, with its history. Its visit goes on until the first project of the show is there. */
+  const parked = useRef<(Doc & { visit?: string }) | null>(null), [stage, setStage] = useState<StageNow | null>(null), onAir = useRef<StageNow | null>(null), /** Opened just when a show began. */ later = useRef<{ o: Opened; more: Partial<View> | undefined } | null>(null), [shows, setShows] = useState<ShowSays | null>(null), showNow = useRef<ShowSays | null>(null), [showPage, setShowPage] = useState(false);
+  const runs = useMemo(() => createStageRuns({ wanted: () => wanted.current, now: () => showNow.current?.now ?? null }), []);
+  // Of the document that waits as well: a save may have been on its way when the show began.
+  const change = useCallback((c: Partial<Doc>) => { const box = doc.current ? doc : parked; if (box.current) { box.current = { ...box.current, ...c }; draw(); } }, []);
   const put = useCallback((h: History) => { const x = doc.current; if (!x || h === x.h) return; if (h.now !== x.h.now) x.running.change(h.now); change({ h }); }, [change]);
 
   /** Made below, and it needs what is made here. */
   const inLine = useRef<(c: Turn) => void>(() => {});
   const act = useMemo(() => {
-    const ask = (title: string, text: ReactNode, ...buttons: string[]) => new Promise<number>(res => setQuestion({ title, text, buttons, careful: buttons[0] === ANYWAY, answer: b => { setQuestion(null); res(b); } }));
+    let open: Question | null = null;
+    const ask = (title: string, text: ReactNode, ...buttons: string[]) => new Promise<number>(res => { const q: Question = { title, text, buttons, careful: buttons[0] === ANYWAY, answer: b => { if (open === q) { open = null; setQuestion(null); } res(b); } }; open = q; setQuestion(q); });
+    /** A show has begun, perhaps from a phone: nobody may answer a question about a project that has lost its place. Its last button is always the one that does nothing. */
+    const cancel = () => { const q = open; if (!q) return; q.answer(q.buttons.length - 1); if (q.buttons.length > 1) void ask('A show has started', 'The question that was open here is closed, and nothing was done. What you had open comes back when the show stops.', 'OK'); };
     const show = (o: Opened, more?: Partial<View>) => {
       doc.current?.running.stop(); doc.current?.looks.stop(); doc.current?.pictures.stop(); doc.current?.files.stop();
       const url = urlOf(o.session);
-      const live = createLive(), { running, lost } = run(o.project, live, o.visit, o, { door: DOOR, who: 'piece', room: r => window.ix.room(o.session, r), frame: f => { if (wanted.current) window.ix.frame(o.session, f); } }, filesOf(o.session)), fresh = createHistory(o.saved), unsaved = o.saved !== o.project && JSON.stringify(o.saved) !== JSON.stringify(o.project);
+      const live = createLive(), { running, lost } = run(o.project, live, o.visit, o, { door: doorOf(0), who: 'piece', room: r => window.ix.room(o.session, r), frame: f => { if (wanted.current) window.ix.frame(o.session, f); } }, filesOf(o.session)), fresh = createHistory(o.saved), unsaved = o.saved !== o.project && JSON.stringify(o.saved) !== JSON.stringify(o.project);
       const view = { ...kept(o.view), ...more }, onChange = (f: (files: string[]) => void) => { onFiles.add(f); return () => { onFiles.delete(f); }; };
       onFiles.clear();
       const pictures = createPictures(url, whyOf(o.session), running.studio.look), files = filesSide(o.session, { onChange }), content = contentSide(o.session, files.thumbs, { onChange, renamed: (from, to) => renamedFile(from, to), fresh: f => { files.thumbs.changed([f]); pictures.changed([f]); }, hold: f => { files.thumbs.changed(f); return pictures.hold(f); },
         turn: <T extends object>(f: () => Promise<Done<T>>) => new Promise<Done<T>>(res => inLine.current({ turn: async () => { try { res(doc.current?.session === o.session ? await f() : { ok: false, reason: 'Another project is open now.' }); } catch (e) { res({ ok: false, reason: String(e instanceof Error ? e.message : e) }); } } })) });
       // Recovered changes are one step to undo: back to what is on the disk.
       doc.current = { session: o.session, path: o.path, h: unsaved ? did(fresh, o.project) : fresh, saved: o.gone ? { ...o.saved } : o.saved, running, live, look: { view }, kept: unsaved ? o.project : null, picture: scale => <Glass running={running} scale={scale} />, url, pictures, looks: createLooks(running, pictures), files, content };
-      setNote(o.healed ? 'A save was cut off. It is finished now.' : lost ? 'The visit could not go on: a new one has begun.' : '');
+      const odd = o.strange.length > 1 ? `${o.strange.length} files, such as ${o.strange[0]}, have names` : `${o.strange[0]} has a name`;
+      setNote(o.healed ? 'A save was cut off. It is finished now.' : o.strange.length ? `${odd} that cannot be used here. Not used, and not changed.` : lost ? 'The visit could not go on: a new one has begun.' : '');
       // Nobody waits for it. A list comes again for each change on the disk, and when more films are read.
       let asks = false, again = false;
       const lengths = async () => { again = true; if (asks) return; asks = true; while (again && doc.current?.running === running) { again = false; await lengthsOf(o.session).then(f => running.lengths(f)).catch(e => console.warn('[content]', e)); } asks = false; };
@@ -93,7 +106,10 @@ export function App() {
       running.sim.subscribe(() => { due ??= setTimeout(() => { due = undefined; if (doc.current?.running === running) noteTable(); }, 400); });
       draw();
     };
-    const opened = async (r: OpenedOrNot, more?: Partial<View>) => { if (r.ok) { show(r.opened, more); return true; } if (r.reason) await ask('Not opened', r.reason, 'OK'); return false; };
+    const opened = async (r: OpenedOrNot, more?: Partial<View>) => {
+      // It has taken the place of the other one, and only then the show began: it waits like one that was open.
+      if (r.ok && onAir.current) { const x = parked.current; if (x && x.visit === undefined) quiet(x); parked.current = null; later.current = { o: r.opened, more }; return false; }
+      if (r.ok) { show(r.opened, more); return true; } if (r.reason) await ask('Not opened', r.reason, 'OK'); return false; };
     /** False: not saved, and the reason was said. */
     const save = async (as: boolean): Promise<boolean> => {
       const x = doc.current;
@@ -114,9 +130,9 @@ export function App() {
       }
       if (!r.ok) { if (r.reason) await ask('Not saved', r.reason, 'OK'); return false; }
       // Each step of undo as well, as with the name of a file: it is no step itself.
-      const now = doc.current!, { lines } = r, f = (p: Project) => (lines ? withLines(p, lines) : p), named = r.name === sent.name ? now.h : renamed(now.h, r.name), h = lines ? { ...named, past: named.past.map(f), now: f(named.now), future: named.future.map(f) } : named;
+      const now = (doc.current ?? parked.current)!, { lines } = r, f = (p: Project) => (lines ? withLines(p, lines) : p), named = r.name === sent.name ? now.h : renamed(now.h, r.name), h = lines ? { ...named, past: named.past.map(f), now: f(named.now), future: named.future.map(f) } : named;
       // Somebody may have gone on working while the disk was busy: then there is still something unsaved.
-      put(h);
+      if (doc.current) put(h); else change({ h });
       change({ path: r.path, saved: now.h.now === sent ? h.now : f({ ...sent, name: r.name }), kept: null });
       noteView(); noteTable();
       return true;
@@ -134,21 +150,27 @@ export function App() {
     };
     /** Everything the window holds gets the new name of a file, each step of undo too: it is no step itself, and none leads back to a file that is not there. The same project stays one object, or a saved one would look unsaved. */
     const renamedFile = (from: string, to: string) => {
-      const x = doc.current;
+      // Also in one that waits behind a show: the file has its new name all the same.
+      const x = doc.current ?? parked.current;
       if (!x) return;
       const done = new Map<Project, Project>(), f = (p: Project) => { let r = done.get(p); if (!r) done.set(p, r = renameContent(p, from, to)); return r; };
       const h = { ...x.h, past: x.h.past.map(f), now: f(x.h.now), future: x.h.future.map(f) };
       x.running.rename(h.now, from, to);
       change({ h, saved: f(x.saved), kept: x.kept && f(x.kept) });
+      if (parked.current?.visit !== undefined && !doc.current) parked.current.visit = x.running.save();
     };
-    const back = async () => { const x = doc.current; if (!x) return; const r = await window.ix.back(x.session); if (!r.ok) { await ask('Not brought back', r.reason, 'OK'); return; } put(did(doc.current!.h, x.path === null ? r.project : { ...r.project, name: doc.current!.h.now.name })); setNote('It is back. Undo takes it away again.'); };
+    const back = async () => { const x = doc.current; if (!x) return; const r = await window.ix.back(x.session); if (!r.ok) { await ask('Not brought back', r.reason, 'OK'); return; } if (doc.current?.session !== x.session) return; put(did(doc.current!.h, x.path === null ? r.project : { ...r.project, name: doc.current!.h.now.name })); setNote('It is back. Undo takes it away again.'); };
     /** A new project with something in it: *Undo* leads back to the empty one. */
     const template = async (t: Template) => { /* It has nothing for the table: the nodes get the room, and the finished picture a window. */ if (!await opened(await window.ix.start('new'), { dock: null, folds: { [`root ${t.shows}`]: true }, viewers: [{ path: 'root', node: t.shows, trail: [], spot: t.spot }] })) return; const x = doc.current!, r = applyEdits(x.h.now, t.edits, libraryPins); if (r.ok) put(did(x.h, r.project)); else await ask('Not made', r.reason, 'OK'); };
-    return { ask, opened, template, save, mayGo, noteView, back, renamedFile };
+    /** After a show: the same document with its history, and its visit goes on. */
+    const unpark = (x: Doc & { visit?: string }) => { show({ session: x.session, path: x.path, project: x.h.now, saved: x.saved, gone: false, healed: false, strange: [], visit: x.visit ?? null, view: x.look.view, table: x.running.sim.save(), printed: null }); change({ h: x.h, saved: x.saved, kept: x.kept }); };
+    return { ask, cancel, show, opened, template, save, mayGo, noteView, back, renamedFile, unpark };
   }, [change, put]);
 
   const assistant = useAssistant({ doc: () => { const x = doc.current; return x && { session: x.session, path: x.path, project: x.h.now, running: x.running }; }, takeText,
     accept: (session, from, p) => { const x = doc.current; if (!x || x.session !== session || x.h.now !== from) return false; put(did(x.h, p)); return true; } });
+
+  const chat = useChat();
 
   // One command after the other: a second *Quit* while the first one asks must not ask twice.
   const command = useMemo(() => {
@@ -159,7 +181,8 @@ export function App() {
       if (c === 'save' || c === 'saveAs') await act.save(c === 'saveAs');
       else if (c === 'back') await act.back();
       else if (await act.mayGo()) {
-        if (c === 'close') window.ix.leave();
+        // In a show nobody may be there to answer: what is not saved is offered at the next start.
+        if (c === 'close') window.ix.leave(!!onAir.current && (parked.current === null || dirty(parked.current)));
         else if (c === 'new' || c === 'example') await act.opened(await window.ix.start(c));
         else if (c === 'open') await act.opened(await window.ix.open(null));
         else if (typeof c === 'object' && 'template' in c) await act.template(c.template);
@@ -168,6 +191,7 @@ export function App() {
     };
     return async (c: Command | Turn | { template: Template }) => {
       if (c === 'close') window.ix.heard();
+      else if (onAir.current && !(typeof c === 'object' && 'turn' in c)) { if (c !== 'undo' && c !== 'redo' && !(typeof c === 'object' && 'step' in c)) void act.ask('The show plays', 'Stop the show first. What you had open comes back then.', 'OK'); return; }
       if (typeof c === 'object' && 'step' in c) { takeText(); c = c.step; }
       if (c === 'undo' || c === 'redo') {
         // While a save is writing one goes on working, so a step counts too; behind a question it does not.
@@ -201,7 +225,49 @@ export function App() {
     if (news || visit) window.ix.keep({ session: x.session, ...(news && { project }), ...(visit && { visit: x.running.save() }) });
   }, []);
   useEffect(() => { window.ix.onCommand(c => { if (c === 'last') { takeText(); keep(false); const x = doc.current; if (x) window.ix.keep({ session: x.session, project: x.kept, visit: x.running.save() }); return; } if (!blocked.current || c === 'close') void command(c); }); }, [command, keep]);
-  useEffect(() => { window.ix.onTrouble(setTrouble); window.ix.onAssets(({ session, files, folders }) => { const x = doc.current; if (x?.session !== session) return; if (files.length + folders.length) x.running.changed([...files, ...folders]); /* Whoever shows a file asks for its address again, and gets another one. */ if (files.length) { aged(session, files); x.pictures.changed(files); change({ url: urlOf(session) }); } for (const f of [...onFiles]) f(files); }); window.ix.onOutputs(now => { wanted.current = now.wants; setOutputs(now); }); }, []);
+  useEffect(() => { window.ix.onTrouble(setTrouble); window.ix.onAssets(({ session, files, folders }) => { const x = doc.current; if (x?.session !== session) { runs.changed(session, [...files, ...folders]); return; } if (files.length + folders.length) x.running.changed([...files, ...folders]); /* Whoever shows a file asks for its address again, and gets another one. */ if (files.length) { aged(session, files); x.pictures.changed(files); change({ url: urlOf(session) }); } for (const f of [...onFiles]) f(files); }); window.ix.onOutputs(now => { wanted.current = now.wants; setOutputs(now); }); }, [runs]);
+  const start = useRef<() => void>(() => {});
+  const staged = useCallback(async (s: StageNow | null) => {
+    const was = onAir.current;
+    onAir.current = s;
+    if (s && !was && doc.current) { takeText(); act.noteView(); keep(true); parked.current = doc.current; doc.current = null; }
+    if (s && !was) act.cancel();
+    const x = parked.current;
+    // From here on its place on the screens belongs to the show.
+    if (s && !s.before && x && x.visit === undefined) quiet(x);
+    runs.set(s); setStage(s);
+    if (s || !was) return;
+    const l = later.current;
+    if (l) { await window.ix.unpark(l.o.session); if (onAir.current) return; later.current = null; act.show(l.o, l.more); return; }
+    if (!x) { setBoot(null); start.current(); return; }
+    if (x.visit === undefined) quiet(x);
+    await window.ix.unpark(x.session);
+    if (onAir.current) return;
+    parked.current = null; act.unpark(x);
+  }, [act, keep, runs]);
+  useEffect(() => { window.ix.onStage(s => void staged(s)); window.ix.onShow(s => { showNow.current = s; setShows(s); }); }, [staged]);
+  /** The same functions for as long as the window lives: the undo of the list hangs on them. */
+  const showDoes = useMemo(() => {
+    const turn = <T,>(f: () => Promise<T>) => new Promise<T>((res, rej) => inLine.current({ turn: () => f().then(res, rej) })), gave = { ok: false as const, reason: '' };
+    const only = (r: ShowDone) => (r.ok ? { ok: true as const } : r);
+    return {
+      ask: (a: ShowAsk) => (a.do !== 'start' || onAir.current ? window.ix.show({ do: 'ask', ask: a }).then(only) : turn(async () => {
+        const x = doc.current;
+        if (x && dirty(x)) {
+          const b = await act.ask(`Save the changes in "${x.h.now.name}"?`, 'A show plays what is saved. If you do not save now, your changes wait here until you stop the show.', 'Save', 'Start without saving', 'Cancel');
+          if (b === 2 || (b === 0 && !(await act.save(false)))) return gave;
+        }
+        return only(await window.ix.show({ do: 'ask', ask: a }));
+      })),
+      make: () => window.ix.show({ do: 'make' }).then(only), open: () => window.ix.show({ do: 'open' }).then(only), close: () => window.ix.show({ do: 'close' }).then(only),
+      addProject: async () => { const r = await window.ix.show({ do: 'add' }); return r.ok ? { ok: true as const, project: r.project!, ...(r.copied && { copied: true as const }) } : r; },
+      edit: (row: string) => turn(async () => { const r = await window.ix.show({ do: 'where', row }); if (!r.ok) return r; return await act.mayGo() && await act.opened(await window.ix.open(r.path!)) ? { ok: true as const } : gave; }),
+      picture: (project: string) => `app://show/${project.split('/').map(encodeURIComponent).join('/')}`,
+      goOn: (now: boolean) => window.ix.show({ do: 'comes', on: now }).then(only),
+      remote: (what: Parameters<NonNullable<ShowSide['remote']>['do']>[0]) => window.ix.show({ do: 'remote', what }).then(only),
+    };
+  }, [act]);
+  const showSide = useMemo((): ShowSide | undefined => { if (!shows) return undefined; const { remote, ...does } = showDoes; return { ...does, now: shows.now, ...(shows.theirs && { theirs: shows.theirs }), ...(shows.comes && { comes: shows.comes }), ...(shows.gave !== undefined && { gave: shows.gave }), ...(shows.waits !== undefined && { waits: shows.waits }), remote: { ...shows.remote, do: remote } }; }, [shows, showDoes]);
   const answered = useCallback((open: string | null) => { blocked.current = false; setBoot(b => b && { ...b, lost: null }); if (open !== null) void command({ open }); }, [command]);
   const recover = useCallback(async (auto: boolean) => { if (await window.ix.recover(auto).then(r => act.opened(r)).catch(async e => { await act.ask('Not recovered', String(e instanceof Error ? e.message : e), 'OK'); return false; })) answered(null); else setBoot(b => b?.lost ? { ...b, lost: { ...b.lost, auto: false } } : b); }, [act, answered]);
   useEffect(() => {
@@ -211,11 +277,12 @@ export function App() {
       let b: Boot;
       try { b = await window.ix.boot(); } catch (e) { console.warn('[start]', e); if (over) return; if (n < 3) { setTimeout(() => void go(n + 1), 300 * n); return; } setStuck(String(e instanceof Error ? e.message : e)); return; }
       if (over) return;
-      ticked(b.lessons); withDrafts(b.drafts); setBoot(b); if (!b.lost) answered(b.open); else if (b.lost.auto) void recover(true);
+      ticked(b.lessons); withDrafts(b.drafts); setBoot(b); showNow.current = b.show; setShows(b.show); if (b.stage) { blocked.current = false; void staged(b.stage); return; } if (!b.lost) answered(b.open); else if (b.lost.auto) void recover(true);
     };
+    start.current = () => { blocked.current = true; void go(1); };
     void go(1);
     return () => { over = true; };
-  }, [answered, recover]);
+  }, [answered, recover, staged]);
 
   // For a crash. Not at each change: a drag is 60 of them in a second.
   useEffect(() => {
@@ -240,14 +307,18 @@ export function App() {
   useEffect(() => { if (!note) return; const h = setTimeout(() => setNote(''), 4000); return () => clearTimeout(h); }, [note]);
 
   let page: ReactNode = null;
-  if (d) page = <Piece key={d.session} d={d} assistant={assistant} outputs={outputs} real={() => doc.current!} put={put} note={note} trouble={trouble} onSave={() => void command('save')} />;
+  if (showSide && (stage || (showPage && !d && !boot?.lost))) page = <main className="showing">{!stage && <p className="row"><button className="big" onClick={() => setShowPage(false)}>Back</button></p>}<ShowAlone show={showSide} /></main>;
+  else if (d) page = <Piece key={d.session} d={d} show={showSide} assistant={assistant} chat={chat} outputs={outputs} real={() => doc.current!} put={put} note={note} trouble={trouble} onSave={() => void command('save')} />;
   else if (boot?.lost) page = boot.lost.auto ? <Starting what="Your work comes back…" /> : <LostCard lost={boot.lost} onRecover={() => void recover(false)} onDiscard={() => void window.ix.discard().then(() => answered(boot.open))} />;
-  else if (boot) page = <Start recent={boot.recent} onNew={() => void command('new')} onTemplate={template => void command({ template })} onOpen={() => void command('open')} onExample={() => void command('example')} onRecent={open => void command({ open })} onForget={p => void window.ix.forget(p).then(recent => setBoot(b => b && { ...b, recent }))} />;
+  else if (boot) page = <Start onShow={() => setShowPage(true)} recent={boot.recent} onNew={() => void command('new')} onTemplate={template => void command({ template })} onOpen={() => void command('open')} onExample={() => void command('example')} onRecent={open => void command({ open })} onForget={p => void window.ix.forget(p).then(recent => setBoot(b => b && { ...b, recent }))} />;
   else page = <Starting stuck={stuck} />;
-  return <>{page}{question && <Ask q={question} />}</>;
+  return <>{page}{(showSide?.comes || showSide?.waits !== undefined) && !stage && <ShowComes show={showSide} />}{question && <Ask q={question} />}</>;
 }
 
-function Piece({ d, assistant, outputs, real, put, note, trouble, onSave }: { d: Doc; assistant: Assistant; outputs: OutputsNow | null; /** The document as it is now: a drag that ends asks for it before the change it made is drawn. */ real: () => Doc; put: (h: History) => void; note: string; trouble: string | null; onSave: () => void }) {
+/** While a proposal is only tried, nothing here reaches a display or a lamp. */
+const STILL: Pick<OutputsSide, 'place' | 'front' | 'setLive' | 'setDark' | 'identify' | 'light'> = { place() {}, front() {}, setLive() {}, setDark() {}, identify() {}, light() {} };
+
+function Piece({ d, show, assistant, chat, outputs, real, put, note, trouble, onSave }: { d: Doc; show: ShowSide | undefined; assistant: Assistant; chat: Chat; outputs: OutputsNow | null; /** The document as it is now: a drag that ends asks for it before the change it made is drawn. */ real: () => Doc; put: (h: History) => void; note: string; trouble: string | null; onSave: () => void }) {
   const { running, live } = d, now = d.h.now, last = useRef(d), /** One that never had a folder is nowhere on the disk, also when nothing was changed. */ unsaved = dirty(d) || d.path === null;
   last.current = d;
   const [seen, setSeen] = useState<readonly Problem[]>(running.problems);
@@ -260,6 +331,9 @@ function Piece({ d, assistant, outputs, real, put, note, trouble, onSave }: { d:
     const away = [...box.current!.querySelectorAll('.cv')].some(cv => { const c = cv.getBoundingClientRect(), all = [...cv.querySelectorAll('.n')].map(n => n.getBoundingClientRect()); return c.width > 0 && all.length > 0 && !all.some(r => r.right > c.left && r.left < c.right && r.bottom > c.top && r.top < c.bottom); });
     if (away && again === 0) { d.look.view = { ...d.look.view, cams: {} }; setAgain(1); }
   }, []);
+  // On a small window the chat takes the place of the Library, or nothing is left for the canvas. One click brings it back.
+  const talks = chat.open;
+  useEffect(() => { const v = d.look.view; if (!talks || innerWidth >= 1700 || (v?.lib?.on === false && (innerWidth >= 1500 || v.inspector === false))) return; d.look.view = { ...v, lib: { from: v?.lib?.from ?? 'artlux', on: false }, ...(innerWidth < 1500 && { inspector: false }) }; setAgain(n => n + 1); }, [talks, d.look]);
   const dark = useRef(false);
   dark.current = !!outputs?.dark;
   // Nobody looks: no film is decoded for it.
@@ -271,24 +345,32 @@ function Piece({ d, assistant, outputs, real, put, note, trouble, onSave }: { d:
     const act = (a: OutputAct) => window.ix.output(d.session, a), { wants: _, ...now } = outputs;
     return { ...now, place: (output, place) => act({ do: 'place', output, place }), front: output => act({ do: 'front', output }), setLive: on => act({ do: 'live', on }), setDark: on => act({ do: 'dark', on }), identify: output => act({ do: 'identify', output }), light: (output, rgb) => act({ do: 'light', output, rgb }),
       preview: output => <Preview key={output} running={running} pictures={d.pictures} output={output} dark={dark} />, reads, picture: l => (l.kind === 'image' ? d.url(l.file) ?? undefined : undefined),
-      map: (output, send) => <MapSide key={output} output={output} real={real} running={running} pictures={d.pictures} outputs={outputs} send={send} act={act} session={d.session} /> };
+      map: (output, send, page) => <MapSide key={output} page={page} output={output} real={real} running={running} pictures={d.pictures} outputs={outputs} send={send} act={act} session={d.session} />,
+      mappings: { out: m => window.ix.mappingOut(d.session, m), in: () => window.ix.mappingIn(d.session) } };
   }, [outputs, d.session, d.pictures, d.url, running, reads]);
   // The author's own widgets are of this PC, not of the project. One that this version does not know stays in the file, unseen.
   const [mine, setMine] = useState<readonly Kept[]>([]), widgets = useMemo(() => { const ask = (keep?: Kept, forget?: Kept) => { void window.ix.widgets(keep, forget).then(w => setMine(w.filter(isKept))); }; return { onKeep: (k: Kept) => ask(k), onForget: (k: Kept) => ask(undefined, k), ask }; }, []);
   useEffect(() => widgets.ask(), [widgets]);
   const puck = useMemo((): PuckSide => ({ feed: running.feed, url: d.url, kept: mine, onKeep: widgets.onKeep, onForget: widgets.onForget, sim: running.sim, picture: d.picture }), [running, d.url, d.picture, mine, widgets]);
   /** What an assistant proposes, only to look at: the visit, the document and its undo never see it before *Accept*. */
-  const shown = assistant.shown(d.session, now);
-  return <div className="piece" ref={box}><Guard onUndo={() => put(undo(real().h))} onSave={onSave}><Canvas key={again} project={shown?.project ?? now} live={live} problems={shown?.problems ?? problems} readOnly={!!shown} marks={shown?.marks} view={d.look.view} onView={onView}
+  const shown = assistant.shown(d.session, now), waits = assistant.desk.of(d.session);
+  /** *Try it*: the proposal plays with a visit, a table and pictures of its own, as a help patch does. The piece and the room go on as they are. */
+  const [trial, setTrial] = useState<{ name: string; project: Project; run: ReturnType<typeof playAlone> } | null>(null), tried = trial && trial.name === waits?.name ? trial : null;
+  const onTrial = useCallback((p: { name: string; project: Project } | null) => setTrial(p && { ...p, run: playAlone(p.project, d.session) }), [d.session]);
+  useEffect(() => () => trial?.run.stop(), [trial]);
+  useEffect(() => { if (trial && !tried) setTrial(null); }, [trial, tried]);
+  return <div className="piece" ref={box}><Guard onUndo={() => put(undo(real().h))} onSave={onSave}><Canvas key={tried ? 'tried' : again} project={tried?.project ?? shown?.project ?? now} live={tried?.run.live ?? live} problems={shown?.problems ?? problems} readOnly={!!shown || !!tried} marks={shown?.marks} view={d.look.view} onView={onView}
     history={{ canUndo: d.h.past.length > 0, canRedo: d.h.future.length > 0, undo: () => put(undo(real().h)), redo: () => put(redo(real().h)) }}
-    onHand={h => running.hand(h)} outputs={side}
+    onHand={h => (tried?.run ?? running).hand(h)} outputs={tried && side ? { ...side, ...tried.run.outputs, ...STILL } : side}
     // A number under the hand: only the piece that runs tries it. The document, its undo and the recovery hear of it when it is let go.
     starts={BEGINS}
     onTry={p => running.change(p ?? real().h.now)}
     onEdit={(edits, merge) => { const r = applyEdits(real().h.now, edits, libraryPins); if (!r.ok) return { reason: r.reason }; put(did(real().h, r.project, merge)); }}
-    bar={<><AssistantButton a={assistant} /><span className="note" role="status">{note}</span>{running.studio.rests && <span className="trouble" role="alert" title="Your work is safe. The page that draws stopped three times in a minute: perhaps the last thing you changed is too heavy for the graphics card.">Nothing is drawn now <button className="bt" onClick={() => running.studio.again()}>Start again</button></span>}{trouble !== null && <span className="trouble" role="alert" title={`The copy that is kept for a crash cannot be written: ${trouble}. Save often.`}>No protection against a crash: {trouble}</span>}<span className={`saved ${unsaved ? 'not' : ''}`} role="status">{unsaved ? 'Not saved' : 'Saved'}</span><button className="bt" title={MAC ? '⌘S' : 'Ctrl+S'} onClick={onSave}>Save</button></>}
-    puck={puck} files={d.files} content={d.content} feeds={feeds} looks={d.looks} coder={CODER} blocks={blocks} help={help} /></Guard>
-    <AssistantLine a={assistant} session={d.session} project={now} /></div>;
+    bar={<><ChatButton c={chat} /><AssistantButton a={assistant} /><span className="note" role="status">{note}</span>{running.studio.rests && <span className="trouble" role="alert" title="Your work is safe. The page that draws stopped three times in a minute: perhaps the last thing you changed is too heavy for the graphics card.">Nothing is drawn now <button className="bt" onClick={() => running.studio.again()}>Start again</button></span>}{trouble !== null && <span className="trouble" role="alert" title={`The copy that is kept for a crash cannot be written: ${trouble}. Save often.`}>No protection against a crash: {trouble}</span>}<span className={`saved ${unsaved ? 'not' : ''}`} role="status">{unsaved ? 'Not saved' : 'Saved'}</span><button className="bt" title={MAC ? '⌘S' : 'Ctrl+S'} onClick={onSave}>Save</button></>}
+    show={show} puck={tried ? { ...puck, ...tried.run.puck } : puck} files={d.files} content={d.content} feeds={feeds} looks={tried?.run.looks ?? d.looks} coder={CODER} blocks={blocks} help={help} /></Guard>
+    {chat.open && <ChatPanel c={chat} a={assistant} session={d.session} project={now} trying={tried?.name ?? null} onTry={onTrial} />}
+    {tried ? <div className="trying-line" role="status">You try the proposal. The piece and the room stay as they are.<button className="bt" onClick={() => setTrial(null)}>Stop trying</button></div> : !(waits && chat.has(waits.name)) && <AssistantLine a={assistant} session={d.session} project={now} />}
+    {assistant.now.show && <ScheduleLine a={assistant} c={assistant.now.show} />}</div>;
 }
 
 /** A fault while drawing must not take the work with it: the project lives above, and can still be saved. */

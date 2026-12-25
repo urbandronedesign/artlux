@@ -26,7 +26,7 @@ const settle = async () => { for (let i = 0; i < 20; i++) await new Promise(r =>
 function bench(kept: Record<string, unknown> = {}, way = { is: true }, more: Partial<Parameters<typeof createOutputs>[0]> = {}) {
   const s = stage(), all = { is: [A, B] }, now: { is: OutputsNow } = { is: null! }, folders: string[] = [], /** What the engine was shown last. */ given: { is: RoomFrame } = { is: null! };
   const o = createOutputs({ monitors: () => all.is, nowhere: 'none', kept: p => kept[p], keep: (p, v) => { /* The very object: whoever keeps it must not find it changed later. */ kept[p] = v; }, way: () => way.is, tell: v => { now.is = structuredClone(v); }, now: s.clock.now, ...more,
-    engine: e => { folders.push(e.folder); const r = startRoomEngine({ ...e, ...s.options, on: e.on }); return { ...r, show: (p, f) => { given.is = f; return r.show(p, f); } }; } });
+    engine: e => { folders.push(e.folder); const r = startRoomEngine({ ...e, ...s.options, on: e.on }); /* It has getters: a copy would keep their first answer. */ return Object.assign(Object.create(r) as typeof r, { show: (p: Project, f: RoomFrame) => { given.is = f; return r.show(p, f); } }); } });
   let n = 0, t = 0;
   const up = () => { const f = s.made.at(-1); if (f && !f.dead && !f.of('ping').length && !f.of('doc').length) f.hello(); }, play = (ms = 40) => { for (const end = t + ms; t < end; t += 20) { s.clock.go(20); up(); o.frame(n, frame(t)); } };
   const outs = () => { const d = s.made.at(-1)?.of('doc').at(-1)?.doc; return Object.fromEntries((d?.projectors ?? []).map((p: { id: string; bounds?: object; window?: object }) => [p.id, p])) as Record<Id, { bounds?: object; window?: { x: number; y: number; width: number; height: number } }>; };
@@ -254,4 +254,40 @@ test('over the app the table has the same way out, and none is no cover', () => 
 });
 test('the table that is removed, and brought back by undo, finds its place, closed', () => {
   const b = tabled(); b.open('p'); b.place('table', window()); const { table: _, ...rest } = room().outputs; b.room({ ...room(), outputs: rest }); assert.equal(b.table.is, null); b.room(room()); assert.equal(b.table.is, null); assert.equal(b.now.is.places.table!.open, false);
+});
+
+// ---- A show: projects come and go, the windows stay ----
+const other = (): Room => ({ format: 1, outputs: { a: { kind: 'screen', name: 'Front', width: 1920, height: 1080 }, strip: { ...room().outputs.strip!, host: '127.0.0.8' } as Room['outputs'][string] } });
+const lit = (b: ReturnType<typeof tabled>, id: Id) => (b.given.is.screens[id] ?? []).map(l => [l.key, Math.round(l.opacity * 100)]);
+test('a show: the engine and its windows stay from one project to the next; what one lacks is black, what one adds opens', async () => {
+  const b = tabled({ p: { wall: full('b'), table: window({ x: 100, y: 100, width: 800, height: 448 }) }, q: { a: full('b') }, r: { a: window({ x: 50, y: 90, width: 960, height: 540 }) } });
+  b.open('e'); b.o.swap(100, 'p', room(), true); b.o.frame(100, frame(0)); b.play(); b.o.frame(100, frame(0));
+  assert.equal(b.made.length, 1); assert.equal(b.now.is.live, true); const [wall] = Object.keys(b.outs()); assert.deepEqual(b.outs()[wall!]!.bounds, B.bounds); assert.equal(b.table.is!.title, 'Table');
+  // Its fade: over the pictures and the lamps, and done when it is black, also when no image comes.
+  const l: Layer = { key: 'x', picture: { kind: 'fill', colour: { r: 1, g: 1, b: 1 } }, opacity: 1 }; b.o.frame(100, { ...frame(1), screens: { wall: [l] } });
+  let done = false; void b.o.fade(0, 1000).then(() => { done = true; }); b.clock.go(500); b.o.frame(100, { ...frame(1), screens: { wall: [l] } }); assert.deepEqual(lit(b, wall!), [['x', 100], ['fill:veil', 50]]); assert.deepEqual(b.given.is.strips['lamps~strip'], [5, 10, 15, 20, 25, 30]);
+  b.clock.go(500); await new Promise(r => setTimeout(r, 60)); assert.ok(done); assert.deepEqual(b.given.is.strips['lamps~strip'], [0, 0, 0, 0, 0, 0]);
+  // The other project gives its screen another name, and wants it at the same place: the same window. It has no table: that stays too.
+  b.o.swap(101, 'q', other(), false); assert.deepEqual(b.o.waits(), ['the first image']); b.o.frame(100, { ...frame(2), screens: { wall: [l] } }); assert.deepEqual(lit(b, wall!), [], 'a late image of the old one is nobody\'s'); b.o.frame(101, { ...frame(0), screens: { a: [l] } }); b.play();
+  assert.deepEqual(Object.keys(b.outs()), [wall]); assert.equal(b.outs()[wall!]!.bounds && true, true); assert.ok(b.table.is, 'black, and there'); assert.deepEqual(b.folders.length, 1); assert.deepEqual(lit(b, wall!), [['x', 100], ['fill:veil', 100]], 'still black'); assert.deepEqual(b.o.waits(), []);
+  void b.o.fade(1, 0); b.o.frame(101, { ...frame(0), screens: { a: [l] } }); assert.deepEqual(lit(b, wall!), [['x', 100]]);
+  // The third one has a window at the desk: it opens, and the monitor stays black. The one of before comes back to its own.
+  b.o.swap(102, 'r', other(), false); b.o.frame(102, { ...frame(0), screens: { a: [l] } }); const now = b.outs(), desk = Object.keys(now).find(k => k !== wall)!; assert.equal(Object.keys(now).length, 2); assert.deepEqual(now[wall!]!.bounds, B.bounds); assert.equal(now[desk]!.window!.x, 50); assert.deepEqual(lit(b, wall!), []); assert.deepEqual(lit(b, desk), [['x', 100]]);
+  b.o.swap(103, 'p', room(), false); b.o.frame(103, { ...frame(0), screens: { wall: [l] } }); assert.deepEqual(Object.keys(b.outs()).sort(), [wall, desk].sort()); assert.deepEqual(lit(b, wall!), [['x', 100]]); assert.deepEqual(lit(b, desk), []); assert.equal(b.made.length, 1, 'one engine for all');
+  // Nothing plays any more: all of it black, all of it there.
+  b.o.swap(104, null, { format: 1, outputs: {} }, false); assert.equal(Object.keys(b.outs()).length, 2); assert.ok(b.table.is); assert.equal(b.alive(), 1);
+  // The editor has it back: as when a project is opened.
+  b.o.opened(105, 'e', false); b.o.room(105, room()); assert.equal(b.table.is, null); assert.equal(b.now.is.live, false); await b.rest(); assert.equal(b.alive(), 0);
+});
+test('a show over the monitor of the app: Escape is the way out, also of a window that is only kept black', () => {
+  const b = tabled({ p: { wall: full('a') } }); b.o.swap(100, 'p', room(), true); b.o.frame(100, frame(0)); b.play(); b.o.frame(100, frame(0)); assert.ok(b.o.covered());
+  b.o.swap(101, 'q', other(), false); b.o.frame(101, frame(0)); assert.ok(b.o.covered(), 'black, and still over the app'); b.o.uncover(); assert.equal(b.o.covered(), false); assert.deepEqual(Object.keys(b.outs()), []);
+});
+test('what the author had open keeps the places of its outputs over a show, also when it was never saved', () => {
+  const p = window({ x: 60, y: 70, width: 640, height: 360 }), b = tabled({}), stop = (n: number, path: string | null) => { b.o.opened(-1, null, false); b.o.opened(n, path, false); b.o.room(n, room()); };
+  b.o.opened(7, null, false); b.o.room(7, room()); b.o.act(7, { do: 'place', output: 'wall', place: p }); b.o.swap(100, 'p', room(), true); b.o.swap(101, 'q', other(), false); stop(7, null); assert.deepEqual(b.now.is.places.wall, p);
+  // Its first save ends while the show plays.
+  b.o.swap(102, 'p', room(), true); b.o.asideMoved('new'); stop(7, 'new'); assert.deepEqual(b.now.is.places.wall, p); b.o.opened(8, 'new', false); b.o.room(8, room()); assert.deepEqual(b.now.is.places.wall, p, 'and it is written');
+  // Another project never gets them.
+  b.o.swap(103, 'p', room(), true); stop(9, null); assert.equal(b.now.is.places.wall, undefined);
 });

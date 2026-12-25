@@ -8,20 +8,29 @@ export * from './library.ts';
 
 /** Path in the project, with `/`, → text. */
 export type Files = Record<string, string>;
-const TOP = ['project.json', 'channels.json', 'room.json'], PARTS = ['blocks', 'pucks'];
+/** What belongs to a project, beside its `assets`. The only list: `Save As`, the recovery and a show that takes a project in (ix-show) all go through `readFolder` and `writeFolder`. */
+const TOP = ['project.json', 'channels.json', 'room.json'], PARTS = ['blocks', 'pucks', 'mappings'];
 /** Everything this app may ever write or remove in a project. An id like `../../x` that came out of the window ends here. */
-const OURS = /^(?:(?:project|channels|room)\.json|(?:blocks|pucks)\/[A-Za-z][A-Za-z0-9_-]*\.json)$/;
+const OURS = /^(?:(?:project|channels|room)\.json|(?:blocks|pucks|mappings)\/[A-Za-z][A-Za-z0-9_-]*\.json)$/;
 /** A project of 1,000 nodes is far below 1 MB. */
 const LARGE = 32e6;
 const code = (e: unknown) => (e as NodeJS.ErrnoException)?.code;
 const names = (dir: string) => readdir(dir).catch(e => { if (code(e) === 'ENOENT') return [] as string[]; throw e; });
+/** What stands for a mapping that is too large to read. It says the size, so that another one is another text. Never written: the file itself stays, or is copied. */
+const stands = (size: number) => `too large for a mapping: ${Math.round(size / 1e6)} MB (${size})\n`;
+const isStand = (p: string, t: string | null | undefined) => !!t && p.startsWith('mappings/') && /^too large for a mapping: \d+ MB(?: \(\d+\))?\n$/.test(t);
 const refuse = (files: Files) => { const bad = Object.keys(files).find(p => !OURS.test(p)); if (bad !== undefined) throw new Error(`"${bad}" is not the name of a project file`); };
 
 /**
  * Only the files of the format. Everything else in the folder belongs to somebody else. Never the half of what another program is writing:
  * it waits for the end, 20 s at most. `healed`: hears which files were finished here after a program had died in the middle of its write.
+ * `strange`: hears which files lie among ours with a name that none of ours has, such as the `Quiz - Copy.json` of the Explorer. They are not read, and nothing here ever touches them.
  */
-export async function readFolder(dir: string, healed?: (files: string[]) => void): Promise<Files> { return read(dir, patience(), healed); }
+export async function readFolder(dir: string, healed?: (files: string[]) => void, strange?: (files: string[]) => void): Promise<Files> {
+  const files = await read(dir, patience(), healed);
+  if (strange) { const l = (await Promise.all(PARTS.map(async p => (await names(join(dir, p)).catch(() => [])).map(n => `${p}/${n}`)))).flat().filter(p => p.endsWith('.json') && !OURS.test(p)); if (l.length) strange(l.sort()); }
+  return files;
+}
 async function read(dir: string, end: number, healed?: (files: string[]) => void): Promise<Files> {
   for (let gaps = 0;;) {
     await quiet(dir, end);
@@ -45,10 +54,12 @@ const same = (a: Files, b: Files) => { const k = Object.keys(a); return k.length
 async function look(dir: string): Promise<Files> {
   const top = await readdir(dir), files: Files = {};
   const paths = top.filter(n => TOP.includes(n));
-  for (const p of PARTS) if (top.includes(p)) paths.push(...(await names(join(dir, p))).filter(n => n.endsWith('.json')).map(n => `${p}/${n}`));
+  for (const p of PARTS) if (top.includes(p)) paths.push(...(await names(join(dir, p))).map(n => `${p}/${n}`).filter(n => OURS.test(n)));
   await Promise.all(paths.map(async p => {
     // Before it is read: a film with the wrong name would fill the memory.
     const { size } = await patiently(() => stat(join(dir, p)));
+    // Without a saved mapping the project is whole.
+    if (size > LARGE && p.startsWith('mappings/')) { files[p] = stands(size); return; }
     if (size > LARGE) throw new Error(`${p} has ${Math.round(size / 1e6)} MB: that is too large for a project file, so it must be something else`);
     files[p] = await patiently(() => readFile(join(dir, p), 'utf8'));
   }));
@@ -89,12 +100,13 @@ const JOURNAL = '.artlux-unfinished';
 interface Step { p: string; /** A digest of the text before. null: there was none. */ was: string | null; /** null: removed. */ now: string | null }
 const digest = (t: string | undefined) => (t === undefined ? null : createHash('sha256').update(t).digest('hex'));
 const textOf = (path: string) => readFile(path, 'utf8').catch(e => { if (code(e) === 'ENOENT') return undefined; throw e; });
+const seen = async (path: string, was: string | undefined) => { const s = isStand('mappings/', was) ? await stat(path).catch(() => null) : null; return s && s.size > LARGE ? stands(s.size) : textOf(path); };
 /** Somebody saved this file while we were busy: an editor and git know no lock. */
 class Changed extends Error { file: string; constructor(file: string) { super(`"${file}" was changed by another program`); this.file = file; } }
 /** One file gets its new text, or goes. Its old text is read just before, at each try: what somebody else has saved is never lost. `at`: the name it has now. */
 async function swap(dir: string, p: string, at: string | undefined, old: string | undefined, tmp: string | null): Promise<void> {
   let here = join(dir, at ?? p);
-  const to = join(dir, p), check = async () => { const t = await textOf(here); if (t !== old) throw new Changed(t === undefined ? `${at} (removed)` : at ?? p); };
+  const to = join(dir, p), check = async () => { const t = await seen(here, old); if (t !== old) throw new Changed(t === undefined ? `${at} (removed)` : at ?? p); };
   if (tmp === null) return patiently(async () => { await check(); await unlink(here); });
   // `Quiz` became `quiz`: for Windows it is one file, so it gets its new name instead of being removed after the new one was written.
   if (at !== undefined && at !== p) { await patiently(async () => { await check(); await rename(here, to); }); here = to; }
@@ -135,9 +147,14 @@ async function heal(dir: string, end: number): Promise<string[]> {
 const owed = new WeakMap<Files, Record<string, string | null>>();
 export async function writeFolder(dir: string, files: Files, base: Files, force: boolean): Promise<{ changed: string[] }> { return write(dir, files, base, force, patience()); }
 async function write(dir: string, files: Files, base: Files, force: boolean, end: number): Promise<{ changed: string[] }> {
-  refuse(files); refuse(base);
+  refuse(files);
+  // Known from an older version of this app: it belongs to somebody else, so it is neither ours to remove nor a reason to refuse.
+  for (const p of Object.keys(base)) if (!OURS.test(p) && /^(?:blocks|pucks|mappings)\/[^/\\]+\.json$/.test(p)) delete base[p];
+  refuse(base);
+  // Before anything is touched: what `readFolder` would refuse is not written, and the old file stays.
+  for (const [p, t] of Object.entries(files)) if (t.length * 3 > LARGE && Buffer.byteLength(t) > LARGE) throw new Error(`${p} would have ${Math.round(Buffer.byteLength(t) / 1e6)} MB, and could not be opened again. Something in it is much too large`);
   const paths = [...Object.keys(files), ...Object.keys(base).filter(p => named(files, p) === undefined)];
-  const todo = (now: Files) => paths.filter(p => (p in files ? now[p] !== files[p] : named(now, p) !== undefined));
+  const todo = (now: Files) => paths.filter(p => (p in files ? !isStand(p, files[p]) && now[p] !== files[p] : named(now, p) !== undefined));
   const ours = (now: Files, then: Files, p: string) => { const o = owed.get(then), k = named(now, p); return o !== undefined && p in o && o[p] === (k === undefined ? null : now[k]); };
   const other = (now: Files, then: Files) => todo(now).filter(p => !ours(now, then, p) && (named(now, p) !== named(then, p) || now[named(now, p)!] !== then[named(then, p)!])).map(p => named(now, p) ?? `${named(then, p)} (removed)`);
   const first = await read(dir, end), changed = other(first, base);
@@ -156,13 +173,15 @@ async function write(dir: string, files: Files, base: Files, force: boolean, end
     // Stopped for seconds, such as by a PC that slept: another one has the folder now. Nothing is written yet, so it starts again.
     if (!(await held.mine())) { await clean(); await held.free(); if (performance.now() < end) return await write(dir, files, base, force, end); throw new Error(BUSY); }
     // project.json last: it is the one that names all the others.
-    const last = (p: string) => (p === 'project.json' ? 1 : 0), steps = paths.filter(p => texts.has(p) || (!(p in files) && named(disk, p) !== undefined)).sort((a, b) => last(a) - last(b)).map(p => { const at = named(disk, p); return { p, at, old: at === undefined ? undefined : disk[at], now: files[p] ?? null }; });
+    const last = (p: string) => (p === 'project.json' ? 1 : isStand(p, disk[p]) ? 2 : 0), steps = paths.filter(p => texts.has(p) || (!(p in files) && named(disk, p) !== undefined)).sort((a, b) => last(a) - last(b)).map(p => { const at = named(disk, p); return { p, at, old: at === undefined ? undefined : disk[at], now: files[p] ?? null }; });
     // One file alone is never half.
     if (steps.length > 1) { noted = true; await writeSafe(join(dir, JOURNAL), JSON.stringify(steps.map(({ p, old, now }): Step => ({ p, was: digest(old), now })))); }
     const begun: typeof steps = [];
     try { for (const s of steps) { begun.push(s); await swap(dir, s.p, s.at, s.old, texts.get(s.p) ?? null); } } catch (e) {
       for (const { p, at, old, now } of begun.reverse()) try {
-        const to = join(dir, p), t = await textOf(to);
+        const to = join(dir, p), t = await seen(to, old);
+        // Its text was never read. The write is finished later instead.
+        if (t === undefined && isStand(p, old)) throw new Error(p);
         // Something else by now: that is the work of somebody, and stays.
         if (now === null) { if (t === undefined) await writeSafe(join(dir, at!), old!); } else if (t === now || t === old) {
           if (old === undefined) { if (t === now) await patiently(() => unlink(to)); } else { if (t !== old) await writeSafe(to, old); if (at !== p) await patiently(() => rename(to, join(dir, at!))); }
@@ -206,6 +225,8 @@ export async function newFolder(dir: string, files: Files, from: string | null):
     if (films && await lstat(films).catch(e => { if (code(e) === 'ENOENT') return null; throw e; })) await copy(films, to); else await make(to);
     if ((await names(dir)).some(n => n !== 'assets')) throw taken();
     for (const p of PARTS) if (Object.keys(files).some(f => f.startsWith(`${p}/`))) await make(join(dir, p));
+    // Too large to be read: the file itself goes along.
+    for (const p of Object.keys(files)) if (isStand(p, files[p]) && from !== null && await stat(join(from, p)).then(s => s.isFile(), () => false)) await copy(join(from, p), join(dir, p));
     if ((await writeFolder(dir, files, {}, false)).changed.length) throw taken();
     // Another one that gave up here at the same moment may have taken it away.
     await mkdir(to, { recursive: true });

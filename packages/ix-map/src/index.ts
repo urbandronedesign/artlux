@@ -5,4 +5,6 @@ export type { Pattern, Test } from './tests.tsx';
 export * from './mapping.ts';
 export * from './pieces.ts';
 export * from './cut.ts';
+export * from './forms.ts';
+export * from './custom.ts';
 export { SpreadDialog } from './spread.tsx';

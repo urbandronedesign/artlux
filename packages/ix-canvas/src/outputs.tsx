@@ -9,7 +9,7 @@ import type { CanvasApi } from './api.ts';
 import { Act, Ask, Bt, Num, Pick, Txt } from './fields.tsx';
 import { useLive, write } from './live.ts';
 import { same } from './merge.ts';
-import { own } from './model.ts';
+import { outputKind, own } from './model.ts';
 import type { Signs } from './model.ts';
 import { OutputsContext, paintLayers, urlOf } from './picture.ts';
 import { isAddress, isShown, moved, newOutput, nodeFor, NOT_LIVE, orderFrom, ORDERS, placeBack, placeOn, readerOf, removed, renamed, seenText, senders, stateOf, whyNot } from './room.ts';
@@ -156,6 +156,16 @@ export function usePlacesBack(project: Project, side: OutputsSide | undefined): 
 
 // ── the page, and the same in the dock ──────────────────────────────
 export function showOutput(api: CanvasApi, id: Id): void { const v = api.view.get(); if (!(v.dock && v.docked === 'outputs') && v.panes[v.active]?.at !== 'outputs') api.go({ at: 'outputs' }); api.select({ is: 'output', id }); }
+/** To the page where the picture is cut into slices, and where each is bent. */
+export function openMapping(api: CanvasApi, id: Id): void { const v = api.view.get(); api.view.set({ mapped: id }); if (!(v.dock && v.docked === 'mapping') && !v.panes.some(p => p.at === 'mapping')) { const i = v.panes.findIndex(p => p.at === 'outputs'); api.go({ at: 'mapping' }, i < 0 ? undefined : i); } api.select({ is: 'output', id }); }
+export const MAPPING = 'Slices and mapping';
+/** The screen that this node sends to, when it can be mapped here. */
+export const mappedBy = (p: Project, side: OutputsSide | undefined, node: { use: string; set?: Record<string, unknown> }): Id | null => { const id = node.set?.Output; return side?.map && typeof id === 'string' && outputKind(node.use) === 'screen' && own(p.room.outputs, id)?.kind === 'screen' ? id : null; };
+/** In the inspector: the way there, and what one finds. */
+function ToMapping({ id, o }: { id: Id; o: Screen }) {
+  const api = useApi(), side = useContext(OutputsContext), there = useStore(api.view, v => (v.dock !== null && v.docked === 'mapping') || v.panes.some(p => p.at === 'mapping')), n = o.pieces?.length ?? 0;
+  return !side?.map || there ? null : <div className="buttons to-map"><Bt title="Cut the picture into slices, and bend each one" onClick={() => openMapping(api, id)}>{MAPPING}</Bt>{n > 0 && <span className="mute">{n === 1 ? '1 part' : `${n} parts`}</span>}</div>;
+}
 export function choose(api: CanvasApi, id: Id): void { api.select({ is: 'output', id }); api.view.set({ inspector: true }); }
 export function add(api: CanvasApi, kind: 'screen' | 'strip', side: OutputsSide | undefined): void {
   const n = newOutput(api.project, kind, api.pins, api.lib, side?.places);
@@ -202,6 +212,7 @@ export function OutputPanel({ project, id, signs, onNode }: { project: Project; 
     {onNode ? <><h4>In the room</h4><div className="pic"><Picture id={id} o={o} project={project} /></div><div className="foot"><StateWord id={id} o={o} /></div>{o.kind !== 'strip' ? <Where id={id} o={o} project={project} /> : side && !side.still && <p className="buttons"><Identify id={id} o={o} /></p>}</>
       : <label className="title">{{ table: 'Table', screen: 'Screen', strip: 'Strip' }[o.kind]}<Txt label="Name" value={o.name} onDone={name => name && api.send(renamed(project, id, name))} /></label>}
     {!onNode && (o.kind !== 'strip' ? <Where id={id} o={o} project={project} /> : side && !side.still && <p className="buttons"><Identify id={id} o={o} /></p>)}
+    {o.kind === 'screen' && <ToMapping id={id} o={o} />}
     {trouble !== undefined && <p className={`problem ${state.level ?? ''}`}>{trouble}</p>}
     <Problems sign={signs.of(`o ${id}`)} />
     {o.kind === 'screen' && <Row label="Size"><span className="size"><Num whole label="Width" value={o.width} min={1} onChange={(v, g) => put({ ...o, width: whole(v, 8192) }, g)} />×<Num whole label="Height" value={o.height} min={1} onChange={(v, g) => put({ ...o, height: whole(v, 8192) }, g)} /></span></Row>}

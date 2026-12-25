@@ -11,18 +11,19 @@ const bridge = {
   onCommand: on('command'), onTrouble: on('trouble'), onOutputs: on('outputs'),
   asset: ask('asset'), bring: ask('bring'), senders: ask('senders'),
   // The page has only what was dropped on it, and never hears where that was: a file that it made itself has no path.
-  dropIn: (session: number, file: File) => ipcRenderer.invoke('ix:drop-in', session, webUtils.getPathForFile(file)), stopBring: tell('stop-bring'), onBring: on('bringing'), onAssets: on('assets'), endTable: ask('end-table'), widgets: ask('widgets'), calibrate: ask('calibrate'),
+  dropIn: (session: number, file: File) => ipcRenderer.invoke('ix:drop-in', session, webUtils.getPathForFile(file)), stopBring: tell('stop-bring'), onBring: on('bringing'), onAssets: on('assets'), endTable: ask('end-table'), widgets: ask('widgets'), calibrate: ask('calibrate'), mappingOut: ask('mapping-out'), mappingIn: ask('mapping-in'),
   content: {
     list: ask('content-list'), makeFolder: ask('content-folder'), move: ask('content-move'), named: ask('content-named'), remove: ask('content-remove'), font: ask('content-font'), onFontTry: on('font-try'), fontTried: tell('font-tried'), reveal: tell('content-reveal'), kept: ask('content-kept'), keep: tell('content-keep'),
     bring: (session: number, folder: string, from: File[] | null) => ipcRenderer.invoke('ix:content-bring', session, folder, from && from.map(f => webUtils.getPathForFile(f))),
     replace: (session: number, file: string, from: File | null) => ipcRenderer.invoke('ix:content-replace', session, file, from && webUtils.getPathForFile(from)),
   },
   library: { look: ask('library-look'), onViews: on('library'), keep: ask('library-keep'), remove: ask('library-remove'), back: ask('library-back'), old: ask('library-old'), chooseTeam: ask('library-team'), forgetTeam: tell('library-forget'), folder: tell('library-folder'), trying: tell('library-trying'), tried: tell('library-tried') },
-  onStudio: on('studio-page'), studio: tell('studio'), studioDead: tell('studio-dead'), onSheet: on('studio-sheet'), studioDrew: tell('studio-drew'), onTable: on('table-page'), tableReady: tell('table-ready'), tableDead: tell('table-dead'),
+  onStudio: on('studio-page'), studio: tell('studio'), studioDead: tell('studio-dead'), onSheet: on('studio-sheet'), studioDrew: tell('studio-drew'), onTable: on('table-page'), show: ask('show'), onShow: on('show'), onStage: on('stage'), stageSaid: tell('stage-said'), unpark: ask('unpark'), tableReady: tell('table-ready'), tableDead: tell('table-dead'),
+  chat: ask('chat'), onChat: on('chat'),
   assistant: ask('assistant'), tellAssistant: tell('assistant-said'), onAssistant: on('assistant'), onAssistantAsk: on('assistant-ask'),
 } as Bridge;
 contextBridge.exposeInMainWorld('ix', bridge);
 // Only from this window itself: the page of the table stands in a frame in it, and may not pose as the visit.
-window.addEventListener('message', e => { if (e.source === window && e.data === TABLE_PORT && e.ports[0]) ipcRenderer.postMessage('ix:table-port', null, [e.ports[0]]); });
+window.addEventListener('message', e => { if (e.source === window && e.data?.is === TABLE_PORT && e.ports[0]) ipcRenderer.postMessage('ix:table-port', e.data.side === 1 ? 1 : 0, [e.ports[0]]); });
 window.addEventListener('message', e => { if (e.source === window && e.data?.is === STUDIO_PORT && STUDIOS.includes(e.data.who) && e.ports[0]) ipcRenderer.postMessage('ix:studio-port', e.data.who, [e.ports[0]]); });
 window.addEventListener('message', e => { if (e.source === window && e.data?.is === FEEDS_PORT && FROMS.includes(e.data.from) && e.ports[0]) ipcRenderer.postMessage('ix:feeds-port', e.data.from, [e.ports[0]]); });

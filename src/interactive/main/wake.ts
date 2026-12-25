@@ -26,7 +26,8 @@ export function createWake(w: BrowserWindow, o: { load: () => void; /** Three ti
   const again = (what: Sick) => { if (what === 'silent' && !w.webContents.isCrashed()) { ending = true; w.webContents.forcefullyCrashRenderer(); } else setTimeout(() => { if (!over && !w.isDestroyed()) o.load(); }, what === 'missing' ? 1000 : 50); };
   let ending = false;
   // A fault in the console before the first picture: it will hardly come any more.
-  w.webContents.on('console-message', e => { if (!up && !over && !asking && timer && e.level === 'error') wait(HURT, e.message.slice(0, 300)); });
+  // After a crash Electron itself reports one in the empty page before ours: that one means nothing, and it killed pages that were only slow to come.
+  w.webContents.on('console-message', e => { if (e.frame?.url && !up && !over && !asking && timer && e.level === 'error') wait(HURT, e.message.slice(0, 300)); });
   w.webContents.on('preload-error', (_e, _path, e) => { console.error('[window] preload', e); });
   const check = async () => {
     if (over || checking || !up || w.isDestroyed() || (!o.hidden && (!w.isVisible() || w.isMinimized()))) return;

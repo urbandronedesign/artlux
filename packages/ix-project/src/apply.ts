@@ -5,6 +5,7 @@ import { badPieceName, hasItems, inputOf, itemsOf, layerPins, LIBRARY, MAX_CODE,
 import { pinsOfNode } from './pins.ts';
 import * as shape from './shape.ts';
 import { copies } from './copies.ts';
+import { pairScreens, putMapping } from './saved.ts';
 
 class Refused extends Error {}
 function no(reason: string): never { throw new Refused(reason); }
@@ -28,6 +29,7 @@ const FIELDS: Record<Edit['do'], string[]> = {
   addArrow: ['machine', 'arrow', 'before'], changeArrow: ['machine', 'id', 'change'], moveArrow: ['machine', 'id', 'before'], removeArrow: ['machine', 'id'],
   addPart: ['as', 'part'], removePart: ['as', 'id'], renamePart: ['as', 'id', 'name'], setPins: ['as', 'id', 'inputs', 'outputs'], renamePin: ['as', 'id', 'side', 'from', 'to'], setSheet: ['as', 'id', 'sheet'], setOrigin: ['as', 'id', 'from'],
   renameWord: ['graph', 'node', 'from', 'to'], setChannel: ['id', 'channel'], removeChannel: ['id'], setOutput: ['id', 'output'], removeOutput: ['id'], renamePiece: ['output', 'from', 'to'],
+  setMapping: ['id', 'mapping'], removeMapping: ['id'], useMapping: ['id', 'on'],
 };
 const onlyFields = (v: unknown, known: string[]) => {
   const typo = Object.keys((v ?? {}) as object).find(k => !known.includes(k));
@@ -662,6 +664,28 @@ function one(p: Project, e: Edit, pins: PinsOf, { had, kinds, made }: Batch): Pr
       return { ...p, room: { ...p.room, outputs: without(p.room.outputs, e.id) } };
     }
     case 'renamePiece': return renamePiece(p, e);
+    case 'setMapping': {
+      const m = take(e.mapping, shape.savedMapping, 'mapping', get(p.mappings, e.id));
+      if (m.id !== e.id) no(`The mapping says that its id is ${show(m.id)}, and not ${show(e.id)}`);
+      // On Windows `Hall` and `hall` are one file.
+      const twin = [...Object.keys(p.mappings ?? {}), ...Object.keys(p.mappingsUnread ?? {})].find(k => (k !== e.id || !get(p.mappings, k)) && k.toLowerCase() === e.id.toLowerCase());
+      if (twin !== undefined) no(`There is already a saved mapping "${twin}"`);
+      return { ...p, mappings: { ...p.mappings, [e.id]: m } };
+    }
+    case 'removeMapping': {
+      if (!get(p.mappings, e.id) && !get(p.mappingsUnread, e.id)) no(`There is no saved mapping ${show(e.id)}`);
+      const { mappings, mappingsUnread, room, ...rest } = p, { mapped, ...bare } = room, left = without(mappings ?? {}, e.id), dark = without(mappingsUnread ?? {}, e.id);
+      return { ...rest, room: mapped?.id === e.id ? bare : room, ...Object.keys(left).length && { mappings: left }, ...Object.keys(dark).length && { mappingsUnread: dark } };
+    }
+    case 'useMapping': {
+      const m = get(p.mappings, e.id) ?? no(`There is no saved mapping ${show(e.id)}`), on = e.on === undefined ? pairScreens(m, p.room.outputs) : take(e.on, shape.onScreens, 'on'), to = Object.values(on);
+      for (const [from, id] of Object.entries(on)) { if (!get(m.screens, from)) no(`"${m.name}" has no screen "${from}"`); if (get(p.room.outputs, id)?.kind !== 'screen') no(`There is no screen "${id}"`); }
+      if (new Set(to).size < to.length) no('Two screens of a mapping cannot lie on the same one');
+      if (!to.length) no(`No screen of "${m.name}" is in this project`);
+      // An object that goes takes its wire with it.
+      for (const out of to) for (const { path, id } of screensOn(p, out)) note(had, p, path, id, pins);
+      return { ...p, room: { ...putMapping(m, p.room, on), mapped: { id: e.id, on } } };
+    }
     default: return no(`There is no edit ${show((e as { do?: unknown }).do)}`);
   }
 }

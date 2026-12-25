@@ -9,7 +9,7 @@ const a = (...names: string[]) => names.map(n => `artlux/${n}@1`);
 function drawn(category: string): Shelf['groups'] { const l: Shelf['groups'] = []; for (const [use, d] of Object.entries(DRAW)) if (d.category === category) { const g = l.find(x => x.name === d.group); if (g) g.uses.push(use); else l.push({ name: d.group, uses: [use] }); } return l; }
 export const SHELVES: Shelf[] = [
   { name: 'Blocks', about: 'What stands in the Experience, each with a patch inside', groups: [{ uses: ['new block'] }] },
-  { name: 'Logic', about: 'What happens, and when', groups: [{ uses: ['automata', ...a('threshold', 'switch', 'framedelay')] }] },
+  { name: 'Logic', about: 'What happens, and when', groups: [{ uses: ['automata', ...a('threshold', 'switch', 'framedelay')] }, { name: 'Several projects', uses: a('show') }] },
   { name: 'Time', about: 'What moves by itself', groups: [{ uses: a('timeline', 'animator', 'lfo', 'damper', 'transition', 'stopwatch', 'local-time', 'hour-to-value') }] },
   { name: 'Values', about: 'Numbers into other numbers', groups: [{ uses: a('map-range', 'multiply', 'add', 'subtract', 'divide', 'modulo', 'power', 'absolute', 'sine', 'cosine', 'format-number') }] },
   { name: 'Pictures', about: 'Films, images and colours', groups: [{ uses: a('video-file', 'film-info', 'image-file', 'ndi-receiver', 'spout-receiver', 'transform-video', 'fill', 'value-to-colour', 'from-hsl') }] },
@@ -33,7 +33,7 @@ export interface HelpPatch {
   /** The node it is about; absent for a lesson. */ use?: string;
   title: string;
   /** What to do and what is then seen, in one or two short sentences. */ tryThis: string;
-  /** What stands beside the canvas. */ show: 'table' | 'outputs' | 'puck';
+  /** What stands beside the canvas. */ show: 'table' | 'outputs' | 'mapping' | 'puck';
   /** Its files are in `packages/ix-help/assets` and are named `assets/<name>`, as in any project. */ project: Project;
 }
 /** Lessons are read in this order; each adds one idea to the one before. */

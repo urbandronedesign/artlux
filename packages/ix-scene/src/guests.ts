@@ -62,12 +62,14 @@ export class Guests {
     const all = things.length || mine.length ? this.drawer.entities([...things, ...mine.map((l): Ref => ({ kind: 'ref', of: 'entity', run: l.run, node: l.node }))] as unknown as Value, now) : [];
     for (const o of [...this.root.children]) if (!all.includes(o)) this.root.remove(o);
     for (const o of all) if (o.parent !== this.root) this.root.add(o);
-    return new Set([...this.nodes.values()].flatMap(n => (n.at === this.turn && !here.has(n.key) ? [n.key] : [])));
+    return new Set([...this.nodes.values()].flatMap(n => (this.hangs(n) && !here.has(n.key) ? [n.key] : [])));
   }
+  /** Not by `at`: the same moment drawn once more brings no news, so nobody is updated, and all of it still hangs there. */
+  private hangs(n: Node): boolean { for (let o: THREE.Object3D | null = n.holder; o; o = o.parent) if (o === this.root) return true; return false; }
   /** Where the code of this node hangs. Undefined: in the scene itself. */
-  home(key: string): THREE.Object3D | undefined { const n = this.nodes.get(key); return n && n.at === this.turn && !this.layers.has(key) ? n.holder : undefined; }
+  home(key: string): THREE.Object3D | undefined { const n = this.nodes.get(key); return n && this.hangs(n) && !this.layers.has(key) ? n.holder : undefined; }
   /** The picture on this input, when a node of the patch draws it. Undefined: it is another kind. */
-  picture(key: string, name: string): THREE.Texture | null | undefined { const n = this.nodes.get(key); return n?.at === this.turn ? n.lent.get(name) : undefined; }
+  picture(key: string, name: string): THREE.Texture | null | undefined { const n = this.nodes.get(key); return n && this.hangs(n) ? n.lent.get(name) : undefined; }
   touch(o: THREE.Object3D, instance: number | undefined, kind: Finger, id: number): void { const yes = this.drawer.touch(o, instance, kind, id); if (yes && kind === 'down') this.down.push({ id, key: null }); }
   /** What was said in this image. After it was drawn. */
   said(): { gave: SceneGave[]; events: SceneEvent[]; problems: SceneProblem[]; touched: { id: number; run: RunId; node: Id }[]; waiting: string[] } {

@@ -5,6 +5,7 @@ import { BrowserWindow, ipcMain } from 'electron';
 import type { MessagePortMain, Session } from 'electron';
 import type { Painted, Sheet } from '@artlux/ix-engine';
 import { STUDIO_PAGE } from './page.ts';
+import { unseen } from './unseen.ts';
 
 /** To the visit: a page is there and needs a port; it has died and is loaded again. */
 export type StudioNews = 'wants' | 'lost';
@@ -27,14 +28,14 @@ export function closed(w: BrowserWindow): void {
 }
 
 /** One for the piece, and one for the help, whose patches play beside it. */
-export function createStudio(o: { preload: string; session: Session; tell: (what: StudioNews) => void; /** Each paint, while there is a sheet. `release` must be called. */ painted?: (p: Painted) => void; /** Its window or its process is gone. */ gone?: () => void; /** The page stands and knows nothing yet. */ ready?: () => void }): Studio {
+export function createStudio(o: { preload: string; session: Session; tell: (what: StudioNews) => void; /** Each paint, while there is a sheet. `release` must be called. */ painted?: (p: Painted) => void; /** Its window or its process is gone. */ gone?: () => void; /** Not because we closed it, but also when it was ended for its silence. */ died?: () => void; /** The page stands and knows nothing yet. */ ready?: () => void }): Studio {
   let w: BrowserWindow | null = null, wanted = false, hello = false, ended = false, crashes: number[] = [], sheet: Sheet | null = null;
   /** Without a sheet nothing is painted: the previews travel by another way. */
   const fit = () => { if (!w) return; const c = w.webContents; if (sheet && o.painted) { const [x, y] = w.getContentSize(); if (x !== sheet.width || y !== sheet.height) w.setContentSize(sheet.width, sheet.height); if (!c.isPainting()) c.startPainting(); } else if (c.isPainting()) c.stopPainting(); };
   const load = () => { void w?.loadURL(STUDIO_PAGE).catch(() => { /* did-fail-load says it */ }); };
   const close = () => { const t = w; w = null; hello = ended = false; crashes = []; if (t) { t.destroy(); o.gone?.(); } };
   /** The link knows who stops it (ix-scene), and asks for a new page itself. Counted is only a page that dies alone, perhaps before it has said a word. */
-  const died = (why: string) => { if (!ended) { console.error(`[studio] died: ${why}`); crashes = [...crashes.filter(x => Date.now() - x < MINUTE), Date.now()]; } hello = ended = false; o.gone?.(); };
+  const died = (why: string) => { if (!ended) { console.error(`[studio] died: ${why}`); crashes = [...crashes.filter(x => Date.now() - x < MINUTE), Date.now()]; } hello = ended = false; o.gone?.(); o.died?.(); };
   const again = (f: () => void) => { setTimeout(f, crashes.length > OFTEN ? 5000 : 50); };
   const open = () => {
     // `useContentSize`, no frame, and a scale of 1 whatever the monitor has: one pixel of the sheet is one of the texture.
@@ -44,7 +45,7 @@ export function createStudio(o: { preload: string; session: Session; tell: (what
     // A page can close its window, and Electron does not ask. Then it is one that has died.
     t.on('closed', () => { if (w !== t) return; w = null; const told = hello && !ended; died('closed'); if (told) o.tell('lost'); again(() => { if (!w && wanted) open(); }); });
     const c = t.webContents;
-    c.setAudioMuted(true); c.setFrameRate(FPS);
+    unseen(c); c.setAudioMuted(true); c.setFrameRate(FPS);
     c.on('paint', e => {
       const x = e.texture, h = x?.textureInfo.handle.ntHandle;
       if (!x) return;

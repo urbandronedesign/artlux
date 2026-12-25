@@ -129,7 +129,7 @@ export interface Idea extends Drawing { use: string; title: string; tryThis: str
 export function patch({ use, title, tryThis, show, channels = {}, blocks = [], pucks = [], cut = {}, ...d }: Idea): HelpPatch {
   const by = (l: Part[]) => Object.fromEntries(l.map(p => [p.id, p])), root = graph(d, by([...blocks, ...pucks])), outputs: Record<Id, Output> = {};
   let strips = 0;
-  if (show !== 'outputs') outputs.table = { kind: 'table', name: 'Table', ...TABLE };
+  if (show !== 'outputs' && show !== 'mapping') outputs.table = { kind: 'table', name: 'Table', ...TABLE };
   for (const { use, name, set } of Object.values(root.nodes)) {
     const id = set?.Output as string;
     if (use === 'artlux/screen@1') outputs[id] = { kind: 'screen', name: name!, width: 1920, height: 1080, ...(cut[id] && { pieces: cut[id] }) };

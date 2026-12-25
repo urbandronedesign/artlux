@@ -98,5 +98,6 @@ test('nothing outside the folder is read or written', async t => {
   const link = (from: string, to: string) => { rmSync(join(dir, from), { recursive: true, force: true }); symlinkSync(join(out, to), join(dir, from), 'junction'); };
   link('assets', 'assets'); await assert.rejects(async () => openFolder(dir).assets!(), /leads outside the project folder/); assert.equal(await openFolder(dir).has!('assets/secret.mp4'), false); rmSync(join(dir, 'assets'));
   mkdirSync(join(dir, 'assets')); link('assets/more', 'assets'); assert.deepEqual(await openFolder(dir).assets!(), { files: [], more: false }); assert.equal(await openFolder(dir).has!('assets/more/secret.mp4'), false); assert.equal(await openFolder(dir).has!('assets/../../x'), false);
+  mkdirSync(join(out, 'mappings'), { recursive: true }); link('mappings', 'mappings'); await assert.rejects(async () => openFolder(dir).project(), /leads outside/); rmSync(join(dir, 'mappings'));
   const before = files(out), h = openFolder(dir), p = await h.project(); link('blocks', 'blocks'); await assert.rejects(async () => h.project(), /leads outside/); const r = await h.apply!([{ do: 'renamePart', as: 'block', id: 'quiz', name: 'X' }], 'x', p); assert.ok(!r.ok); assert.deepEqual(files(out), before);
 });

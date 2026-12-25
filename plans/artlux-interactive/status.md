@@ -1,5 +1,9 @@
 # Where we are
 
+> **2026-12-25, night.** Read first: [the record of the evening](../2026-12-25-interactive-evening-session-record.md). New, reviewed and repaired: the context *Mapping* with slices of any shape and saved mappings; the **show control** with its page for phones and for the browser of the PC; the **chat**, which finds the language model by itself; a **schedule from a list**; *Dial* turned by the puck; buttons inside a block on the table; 40 big tasks that measure the chat.
+> **The chat builds well step by step, not yet a whole experience in one go** (hidden tasks, first answer: 2 of 8 right).
+> **Waits for the owner:** the drawings of the interface for beginners and for advanced users ([ui-two-ways.md](ui-two-ways.md)); a try on a real phone, projector and table; start with the PC; the first `rc` tag.
+
 > **2026-12-25, afternoon.** Now in the app, reviewed and repaired:
 > - **Blocks:** a Library of 12 ready blocks (key B), blocks inside blocks, *Try* a block alone ([building-blocks.md](building-blocks.md)).
 > - **Pictures:** 3D, 2D and shader nodes with their renderers ([draw.md](draw.md)); your own three.js code ([code-node.md](code-node.md)).
@@ -33,6 +37,8 @@
 | Node browser, *Note*, F1 help, *Learn* | 11 shelves (`ix-contracts/src/shelves.ts`), 52 help patches and 8 lessons in `packages/ix-help`. `tests/interactive/help-walk.cjs` does every lesson step. *Read* in the help shows a node in words; the same text is in [all nodes](../../docs/INTERACTIVE-NODES.md), and [make your own node](../../docs/INTERACTIVE-YOUR-NODES.md) teaches blocks, code and shaders. The sentence of each pin is in `ix-contracts/src/says.ts`; a test fails when one is missing |
 | Films, pictures, scenes | a list of the files of the piece, and *From this computer...* copies one in |
 | An assistant designs in the app (MCP) | accepted; now for any assistant: address and key stay ([mcp.md](mcp.md)). LlmOnLan's side is written down, not made ([llmonlan.md](llmonlan.md)) |
+| The chat | built 2026-12-25, reviewed and repaired: button *Chat*, `packages/ix-chat`, `main/chat.ts`, [usage page](../../docs/INTERACTIVE-CHAT.md). Tried with a real model; numbers in the [record](../2026-12-25-interactive-evening-session-record.md) |
+| **Show control** | S1 to S5 built 2026-12-25: tab *Show*, node *Show*, change without a restart, page for phones, *Open on this computer*; [usage page](../../docs/INTERACTIVE-SHOW.md). `tests/interactive/show.cjs`: 200 changes in the hidden app, something killed in the middle of a change, and the page of the phones at four sizes. Not proven: a real phone, Wi-Fi, the question of Windows, a real room. After a crash it goes on by itself after a countdown, and a project whose page stops again and again is skipped (first part of S7). Open: the room of the show (S6), start with the computer (rest of S7) |
 | Mapping of a screen (warp, blend, calibration files) | app side done, 0 px beside Show's maths. A calibration file lies in the project (`assets/calibration`); an older project takes its file in when it is saved. `tests/interactive/carry.cjs` carries a whole project to another place. Several objects and masks: done, never on a real projector |
 | *Transform* on screens | done |
 | Engine program | `engine/target/release` is the repaired build of 12-25 (SHA BAD53147): several objects and masks; in the cases compared, Show's pictures and light bytes are identical |

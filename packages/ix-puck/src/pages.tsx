@@ -8,6 +8,7 @@ import type { Side, Table } from './layout.ts';
 import { FACES } from './face.tsx';
 import type { Url, Values } from './face.tsx';
 import { Page } from './page.tsx';
+import { OnTable } from './on-table.tsx';
 import { createGlide } from './glide.ts';
 import { createShown } from './shown.ts';
 import type { Feed, Frame, Shown } from './shown.ts';
@@ -112,10 +113,11 @@ export const PuckPages = memo(function PuckPages(props: PagesProps) {
       if (ev && end === 'up' && hold.up) hold.up(mm(ev), partOf(here)); else hold.cancel?.();
     } });
   };
-  return <div ref={root} className="ixp-pages" onPointerDown={down} onContextMenu={e => e.preventDefault()}>
+  // Below the pages: a puck that is put on a button of a block covers it.
+  return <>{!props.alone && <OnTable project={props.project} feed={feed} table={props.table} scale={scale} sides={props.sides} onHand={props.onHand} />}<div ref={root} className="ixp-pages" onPointerDown={down} onContextMenu={e => e.preventDefault()}>
     {[...list, ...gone.filter(s => !list.some(x => keyOf(x) === keyOf(s)))].sort((a, b) => (keyOf(a) < keyOf(b) ? -1 : 1)).map(s => { const leaves = !list.includes(s), key = keyOf(s); return <div key={key} ref={e => { if (e) pages.current.set(key, e); else pages.current.delete(key); }} className={`ixp-puckpage ${leaves ? 'leaves' : ''}`} {...(!leaves && { 'data-run': s.run, 'data-puck': s.puck, 'data-page': s.page })}>
       <Page still things={glide.look(key, s.things)} colour={s.colour} scale={scale} url={props.url} rim={!props.alone} style={s.style} values={t => values.current.get(`${s.run}/${t.node}`) ?? feed.now?.values[`${s.run}/${t.node}`]} /></div>; })}
-  </div>;
+  </div></>;
 });
 /** Two fingers may be on one button. */
 function count(e: Element, by: number) { const g = e as SVGElement, n = Number(g.dataset.fingers ?? 0) + by; g.dataset.fingers = String(n); g.classList.toggle('down', n > 0); }

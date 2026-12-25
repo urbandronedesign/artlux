@@ -8,7 +8,7 @@ import { cleanDesk, covered, DESK, GRIPS, heightOf, inside, keyOf, moved, places
 import type { Desk, Grip, Rect, Thing } from './desk.ts';
 import { Act, Ask, Bt } from './fields.tsx';
 import type { Signs } from './model.ts';
-import { add, Picture, Send, sorted, StateWord, useWhere } from './outputs.tsx';
+import { add, MAPPING, openMapping, Picture, Send, sorted, StateWord, useWhere } from './outputs.tsx';
 import type { Shown } from './outputs.tsx';
 import { OutputsContext } from './picture.ts';
 import { PuckContext, TablePage } from './puck.tsx';
@@ -21,8 +21,8 @@ import { Reads } from './strip.tsx';
 const BAR = 40, WIDE = 16 / 9;
 const things = (p: Project, desk: Desk, bare: boolean, still: boolean): Thing[] => { const { big, strips } = sorted(p); return [...big, ...strips].map((id): Thing => { const o = p.room.outputs[id]!; return o.kind === 'table' ? { id, ratio: o.widthMm / o.heightMm, main: true, ...(!bare && !still && { bar: BAR }) } : o.kind === 'screen' ? { id, ratio: shapeOf(o.width / o.height) } : { id, lights: bare ? 22 : 56, ...(desk.lines.includes(id) && readerOf(p, id) && { ratio: WIDE }) }; }); };
 
-const DRAWN = { full: 'M2 5V2h3M11 2h3v3M14 11v3h-3M5 14H2v-3', out: 'M9 2h5v5M14 2L8 8M12 9v5H2V4h5', small: 'M3 12h10', back: 'M9 2v5h5M14 2L9 7M7 14V9H2M2 14l5-5', line: 'M2 3h12v10H2zM4 11l8-6', map: 'M3 4l10-2-1 11-10 1z' };
-const Tool = ({ of, name, on, onClick }: { of: keyof typeof DRAWN; name: string; on?: boolean; onClick: () => void }) => <button className={`tool t-${of}`} aria-label={name} title={name} aria-pressed={on} onClick={onClick}><svg viewBox="0 0 16 16" aria-hidden><path d={DRAWN[of]} /></svg></button>;
+const DRAWN = { full: 'M2 5V2h3M11 2h3v3M14 11v3h-3M5 14H2v-3', out: 'M9 2h5v5M14 2L8 8M12 9v5H2V4h5', small: 'M3 12h10', back: 'M9 2v5h5M14 2L9 7M7 14V9H2M2 14l5-5', line: 'M2 3h12v10H2zM4 11l8-6', map: 'M2 3.500l5-1.500v11l-5-1.500zM9 4l5-2v12l-5-2z' };
+const Tool = ({ of, name, word, on, onClick }: { of: keyof typeof DRAWN; name: string; /** Beside the sign, where there is room. */ word?: string; on?: boolean; onClick: () => void }) => <button className={`tool t-${of}`} aria-label={name} title={name} aria-pressed={on} onClick={onClick}><svg viewBox="0 0 16 16" aria-hidden><path d={DRAWN[of]} /></svg>{word && <span>{word}</span>}</button>;
 
 /** What opens over a window stays in the area as a whole: it goes up or to the side as far as it must. */
 function useInside(box: { current: HTMLElement | null }): void {
@@ -52,10 +52,10 @@ function Menu({ label, at, onClose, children }: { label: string; at?: { x: numbe
 const Item = ({ on, onClick, children }: { on?: boolean; onClick: () => void; children: ReactNode }) => <button role="menuitem" className={on ? 'on' : ''} onClick={onClick}>{children}</button>;
 
 /** Nothing but the live picture. It is made once: the pictures of the piece go past React. */
-const Body = memo(function Body({ id, o, project, line, map, bare, look, onLook }: { id: Id; o: Output; project: Project; line: boolean; map: boolean; bare: boolean; look: LookName; onLook: (l: LookName) => void }) {
-  const api = useApi(), side = useContext(OutputsContext), puck = useContext(PuckContext);
+const Body = memo(function Body({ id, o, project, line, bare, look, onLook }: { id: Id; o: Output; project: Project; line: boolean; bare: boolean; look: LookName; onLook: (l: LookName) => void }) {
+  const side = useContext(OutputsContext), puck = useContext(PuckContext);
   if (o.kind === 'table') return puck?.sim ? <TablePage project={project} framed={bare ? 'bare' : 'bar'} look={look} onLook={onLook} /> : <Picture id={id} o={o} project={project} />;
-  const live = map ? side?.map?.(id, api.send) : side?.preview?.(id);
+  const live = side?.preview?.(id);
   const ratio = o.kind === 'screen' ? o.width / o.height : 1, odd = shapeOf(ratio) !== ratio;
   return <>{line && <div className="line-on"><Reads project={project} id={id} /></div>}<div className={odd ? 'live odd' : 'live'} style={odd ? { aspectRatio: ratio, [ratio > 1 ? 'width' : 'height']: '100%' } : undefined}>{live ?? <Picture id={id} o={o} project={project} />}</div></>;
 });
@@ -63,7 +63,7 @@ const Body = memo(function Body({ id, o, project, line, map, bare, look, onLook 
 interface WinProps { id: Id; o: Output; project: Project; signs: Signs; rect: Rect; z: number; hidden: boolean; line: boolean; big: boolean; proposed: boolean; bare: boolean; does: Does }
 interface Does { raise: (id: Id) => void; grab: (id: Id, e: React.PointerEvent, grip: Grip | null) => void; big: (id: Id) => void; small: (id: Id, on: boolean) => void; line: (id: Id) => void; nudge: (id: Id, dx: number, dy: number, size: boolean) => void }
 const Win = memo(function Win({ id, o, project, signs, rect, z, hidden, line, big, proposed, bare, does }: WinProps) {
-  const api = useApi(), side = useContext(OutputsContext), sel = useStore(api.now, n => n.sel?.is === 'output' && n.sel.id === id), [map, setMap] = useState(false), [view, setView] = useState<LookName>('whole'), sim = useContext(PuckContext)?.sim, table = o.kind === 'table' && !!sim, [menu, setMenu] = useState<{ x: number; y: number } | null>(null), [chooses, setChooses] = useState(false), [drops, setDrops] = useState(false), root = useRef<HTMLElement>(null);
+  const api = useApi(), side = useContext(OutputsContext), sel = useStore(api.now, n => n.sel?.is === 'output' && n.sel.id === id), [view, setView] = useState<LookName>('whole'), sim = useContext(PuckContext)?.sim, table = o.kind === 'table' && !!sim, [menu, setMenu] = useState<{ x: number; y: number } | null>(null), [chooses, setChooses] = useState(false), [drops, setDrops] = useState(false), root = useRef<HTMLElement>(null);
   const uses = senders(project, id), by = uses[0], reads = o.kind === 'strip' && !!readerOf(project, id), where = useWhere(id, o as Shown, project), out = o.kind === 'strip' ? null : where, p = out?.p;
   const remove = () => { setDrops(false); if (api.send(removed(project, id))) api.select(null); };
   const settings = () => { api.select({ is: 'output', id }); api.view.set({ inspector: true }); }, identify = () => { const why = whyNot(side!, id, o); if (why === null) side!.identify(id); else api.say(why); };
@@ -80,20 +80,20 @@ const Win = memo(function Win({ id, o, project, signs, rect, z, hidden, line, bi
     <header className="bar" title={proposed ? `${o.name}, proposed` : o.name} onPointerDown={e => { if (e.button || (e.target as Element).closest('button.tool, .quiet')) return; api.select({ is: 'output', id }); if (!big) does.grab(id, e, null); }} onDoubleClick={e => { if (!(e.target as Element).closest('button.tool, .quiet')) does.big(id); }}>
       <b className="name">{o.name}</b><SignMark sign={signs.of(`o ${id}`)} /><StateWord id={id} o={o} out />{!by?.wired && <button className="quiet" title={by ? 'Show it on the canvas' : 'Its settings'} onClick={() => (by ? api.show(by.path, by.node) : settings())}>{by ? 'not wired' : 'not on the canvas'}</button>}<span className="sp" />
       {reads && <Tool of="line" name="The line on the picture" on={line} onClick={() => does.line(id)} />}
-      {o.kind === 'screen' && side?.map && <Tool of="map" name="Map" on={map} onClick={() => setMap(!map)} />}
+      {o.kind === 'screen' && side?.map && <Tool of="map" name={MAPPING} word="Slices" onClick={() => openMapping(api, id)} />}
       {out && p && <><Tool of="full" name="Full screen" on={p.open && p.as === 'full'} onClick={full} />
         <Tool of="out" name="A window of its own" on={p.open && p.as === 'window'} onClick={own} /></>}
       {big && <Tool of="back" name="Back to its size" onClick={() => does.big(id)} />}
       <Tool of="small" name="Minimise" onClick={() => does.small(id, true)} />
     </header>
-    <div className="body"><Body id={id} o={o} project={project} line={line} map={map} bare={bare} look={view} onLook={setView} /></div>
+    <div className="body" {...o.kind !== 'table' && { onPointerDown: e => { if (!e.button && !(e.target as Element).closest('button')) api.select({ is: 'output', id }); } }} {...o.kind === 'screen' && side?.map && { title: 'Double-click: slices and mapping', onDoubleClick: () => openMapping(api, id) }}><Body id={id} o={o} project={project} line={line} bare={bare} look={view} onLook={setView} /></div>
     {!big && GRIPS.filter(g => o.kind !== 'strip' || line || !/^[ns]$/.test(g)).map(g => <i key={g} className={`grip-${g}`} onPointerDown={e => { if (!e.button) does.grab(id, e, g); }} />)}
     {chooses && out && <Menu label="Display" onClose={() => setChooses(false)}>{out.free.map(d => <Item key={d.id} on={p?.as === 'full' && p.display === d.id} onClick={() => out.go({ open: true, as: 'full', display: d.id })}>{d.name}<small>{d.app ? 'this app' : `${d.width} × ${d.height}`}</small></Item>)}</Menu>}
     {out?.asks && <Over><Ask className="ask" label="Over this app" yes="Cover it" onYes={() => out.put(out.asks!)} onNo={() => out.ask(null)}><p>It covers this app. Escape brings it back.</p></Ask></Over>}
     {drops && <Over><Ask className="ask" label="Remove" yes="Remove both" onYes={remove} no="Keep" onNo={() => setDrops(false)}><p>{uses.map(s => s.name).join(', ')} on the canvas {uses.length > 1 ? 'use' : 'uses'} it.</p></Ask></Over>}
     {menu && <Menu label={o.name} at={menu} onClose={() => setMenu(null)}><Item onClick={settings}>Settings</Item>{side && !side.still && <Item onClick={identify}>Identify</Item>}
       {table && <><Item on={view === 'whole'} onClick={() => setView('whole')}>Whole table</Item><Item on={view === 'follow'} onClick={() => setView('follow')}>Follow the puck</Item></>}
-      {out && p && <><Item on={p.open && p.as === 'full'} onClick={full}>Full screen</Item><Item on={p.open && p.as === 'window'} onClick={own}>A window of its own</Item></>}{side?.map && o.kind === 'screen' && <Item on={map} onClick={() => setMap(!map)}>Map</Item>}{reads && <Item on={line} onClick={() => does.line(id)}>The line on the picture</Item>}
+      {out && p && <><Item on={p.open && p.as === 'full'} onClick={full}>Full screen</Item><Item on={p.open && p.as === 'window'} onClick={own}>A window of its own</Item></>}{side?.map && o.kind === 'screen' && <Item onClick={() => openMapping(api, id)}>{MAPPING}</Item>}{reads && <Item on={line} onClick={() => does.line(id)}>The line on the picture</Item>}
       {out && p?.open && p.as === 'window' && <>{o.kind === 'screen' && <><Item onClick={() => out.size(1)}>Real size</Item><Item onClick={() => out.size(0.5)}>Half</Item></>}{side?.front && <Item onClick={() => side.front!(id)}>To front</Item>}</>}
       {o.kind !== 'table' && !api.readOnly && <Item onClick={() => (by ? setDrops(true) : remove())}>{by ? 'Remove…' : 'Remove'}</Item>}</Menu>}
   </section>;

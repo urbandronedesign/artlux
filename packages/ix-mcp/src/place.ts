@@ -1,6 +1,7 @@
 // Where the new nodes and states of an assistant stand: what it left out is filled in, and what must step aside does. The placing itself is in ix-project, for everybody.
 import type { Arrow, Edit, Graph, Id, Machine, Project } from '@artlux/ix-contracts';
-import { graphAt, graphs, gridUp as up, machines, nodeSize, over, placeItems as place, stateWidth } from '@artlux/ix-project';
+import { libraryPins } from '@artlux/ix-contracts';
+import { graphAt, graphs, gridUp as up, pinsOfNode, machines, nodeSize, over, placeItems as place, stateWidth } from '@artlux/ix-project';
 import type { PlaceItem as Item, XY } from '@artlux/ix-project';
 import { arrowText } from './say.ts';
 
@@ -122,6 +123,25 @@ export function placeStates({ open }: Filled, after: Project): void {
     for (const o of list) o.thing.at = at.get(o.state!) ?? o.thing.at;
   }
 }
+/** What goes into one input that takes many counts from top to bottom: drawings lie over each other in that order. Whoever writes edits knows only the order of the wires, so a new node stands under the one that was wired before it. */
+function inOrder(p: Project, path: string, g: Graph, items: Map<Id, Item>, fresh: Set<Id>, at: Map<Id, XY>): void {
+  const spot = (id: Id) => at.get(id) ?? items.get(id)?.at;
+  for (const [node, wires] of group(g.wires, w => JSON.stringify(w.to))) {
+    if (wires.length < 2) continue;
+    const [to, name] = JSON.parse(node) as [Id, string]; if (!pinsOfNode(p, path, to, libraryPins)?.in.some(i => i.name === name && i.many)) continue;
+    let above: Id | null = null;
+    for (const id of new Set(wires.map(w => w.from[0]))) {
+      const me = items.get(id), a = above === null ? undefined : spot(above), b = spot(id);
+      if (!me || !b) continue;
+      if (a && fresh.has(id) && (b[1] < a[1] || (b[1] === a[1] && b[0] <= a[0]))) {
+        const box = { x: b[0], y: up(a[1] + 8), w: me.w, h: me.h }, others = [...items.values()].flatMap(i => { const s = spot(i.id); return i.id !== id && s ? [{ x: s[0], y: s[1], w: i.w, h: i.h }] : []; });
+        for (let hit; (hit = others.find(x => over(box, x, 24)));) box.y = up(hit.y + hit.h + 32);
+        at.set(id, [box.x, box.y]);
+      }
+      above = id;
+    }
+  }
+}
 /** The same for nodes, with their Automata at their real size. What must step aside is added to the edits. */
 /** `calm`: whatever stands lower goes down together, also what is not in the way: so no order from top to bottom changes. */
 export function placeNodes(filled: Filled, before: Project, after: Project, calm = false): void {
@@ -144,6 +164,7 @@ export function placeNodes(filled: Filled, before: Project, after: Project, calm
     if (list.length) {
       // *Out* stays on the right of everything, or each new node would land under it.
       const edge = items.find(i => i.at && g.nodes[i.id]!.use === 'out'), rest = items.filter(i => i !== edge), at = place(rest, 32);
+      inOrder(after, path, g, new Map(rest.map(i => [i.id, i])), fresh, at);
       for (const o of list) o.thing.at = at.get(o.node) ?? o.thing.at;
       if (edge) { const x = up(Math.max(...rest.filter(i => fresh.has(i.id)).map(i => at.get(i.id)![0] + i.w)) + 48); if (x > edge.at![0]) { edge.at = [x, edge.at![1]]; moved.add(edge.id); } }
     }

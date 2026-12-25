@@ -31,11 +31,11 @@ export function LostCard({ lost, onRecover, onDiscard }: { lost: Lost; onRecover
         : <div className="row">{lost.find && <button className="big main" autoFocus onClick={onRecover}>{lost.find === 'changes' ? 'Recover it' : lost.find === 'copy' ? 'Open the copy' : lost.damaged !== null ? 'Open what was saved' : 'Open it again'}</button>}<button className="big" onClick={() => (lost.find === 'changes' || lost.find === 'copy' ? setSure(true) : onDiscard())}>{lost.find === 'changes' ? 'Do not recover it' : 'Close it'}</button></div>}
     </section></main>;
 }
-export function Start({ recent, onNew, onTemplate, onOpen, onExample, onRecent, onForget }: { recent: Recent[]; onNew: () => void; onTemplate: (t: Template) => void; onOpen: () => void; onExample: () => void; onRecent: (path: string) => void; onForget: (path: string) => void }) {
+export function Start({ onShow, recent, onNew, onTemplate, onOpen, onExample, onRecent, onForget }: { /** Several projects, one after the other. */ onShow: () => void; recent: Recent[]; onNew: () => void; onTemplate: (t: Template) => void; onOpen: () => void; onExample: () => void; onRecent: (path: string) => void; onForget: (path: string) => void }) {
   // Who has never been here learns more from a piece that runs than from an empty one.
   const first = !recent.length, example = <button key="example" className={`big ${first ? 'main' : ''}`} onClick={onExample}>Open the example</button>;
   return <main className="start"><h1>ArtLux Interactive</h1><p className="for">Make pieces for a touch table: visitors move pucks and press buttons, films and lights answer.</p>
-    <div className="row">{first && example}<button className={`big ${first ? '' : 'main'}`} onClick={onNew}>New project</button><button className="big" onClick={onOpen}>Open…</button>{!first && example}</div>
+    <div className="row">{first && example}<button className={`big ${first ? '' : 'main'}`} onClick={onNew}>New project</button><button className="big" onClick={onOpen}>Open…</button><button className="big" onClick={onShow}>Show…</button>{!first && example}</div>
     <h2>Begin with</h2>
     <div className="templates">{TEMPLATES.map(t => <button key={t.name} className="big" onClick={() => onTemplate(t)}><b>{t.name}</b><i>{t.about}</i></button>)}</div>
     <h2>Recent projects</h2>

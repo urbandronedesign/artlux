@@ -243,3 +243,13 @@ test('bending the picture does not bring them back either: how it is mapped is n
   show(0); s.now().hello(); for (let i = 0; i < 3; i++) { s.now().exit(1); while (!s.alive()) s.clock.go(50); s.now().hello(); show(0); }
   assert.match(show(0).map(x => x.text).join(), /falls each time/); assert.match(show(0.1).map(x => x.text).join(), /falls each time/);
 });
+
+test('another project in the same engine: its folder counts, nothing of the one before is seen under a film that opens, and what is missing is told', () => {
+  const two = mkdtempSync(join(tmpdir(), 'ix-engine-t2-')); after(() => rmSync(two, { recursive: true, force: true })); mkdirSync(join(two, 'assets')); writeFileSync(join(two, 'assets', 'a.mp4'), movie('avc1')); put('a.mp4', movie('avc1'));
+  const s = stage(), r = startRoomEngine({ ...s.options, folder: dir }), p = autumn(), src = () => s.now().of('doc').at(-1)!.doc.sources;
+  assert.deepEqual(r.waits, ['the engine']); r.show(p, frame(film('a'))); s.now().hello(); r.show(p, frame(film('a')));
+  assert.deepEqual(r.waits, [join(dir, 'assets', 'a.mp4')]); s.now().say({ type: 'filmReady', key: 'layer:film:a', path: join(dir, 'assets', 'a.mp4') }); assert.deepEqual(r.waits, []); r.show(p, frame(film('a')));
+  r.folder(two); r.show(autumn(), frame({ ...film('a'), key: 'film:b' }));
+  assert.equal(src()['layer:film:b'].path, join(two, 'assets', 'a.mp4')); assert.equal(src()['layer:film:a'], undefined); assert.deepEqual(r.waits, [join(two, 'assets', 'a.mp4')]);
+  assert.equal(s.made.length, 1); s.now().say({ type: 'filmFailed', key: 'layer:film:b', path: join(two, 'assets', 'a.mp4'), text: 'no' }); assert.deepEqual(r.waits, []);
+});

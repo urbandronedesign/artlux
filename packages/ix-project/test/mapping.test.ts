@@ -96,3 +96,7 @@ test('a slice is called otherwise: what a wall shows never changes', () => {
   // "Sea" is somebody else's input: a new name must not join it.
   const sea = edit(autumn(), cut([{ name: 'Picture' }, { name: 'Left', input: 'Sea' }]), rename('Picture', 'Sea')); assert.deepEqual(objects(sea), ['Sea<Picture', 'Left<Sea']); assert.deepEqual(into(sea), was);
 });
+test('a mask with more points than an output takes is said: the output leaves it out, and the whole box is lit', () => {
+  const round = (n: number) => Array.from({ length: n }, (_, i): [number, number] => [0.5 + 0.5 * Math.cos(i / n * 2 * Math.PI), 0.5 + 0.5 * Math.sin(i / n * 2 * Math.PI)]), says = (polys: [number, number][][]) => { const p = autumn(); Object.assign(p.room.outputs.wall!, { mapping: undefined, pieces: [{ name: 'Door', input: 'Picture', part: [0, 0, 0.5, 1], cornerPin: { tl: [0, 0], tr: [1, 0], br: [1, 1], bl: [0, 1] }, projMask: { polys, keep: true } }] }); return checkProject(p, libraryPins).filter(x => /mask/.test(x.text)).map(x => x.text); };
+  assert.deepEqual(says([round(256)]), []); assert.deepEqual(says(Array(32).fill(round(4))), []); assert.match(says([round(257)])[0]!, /^The mask of "Door" on ".+" is not used: 32 shapes at most, each with 256 points at most$/); assert.equal(says(Array(33).fill(round(4))).length, 1);
+});

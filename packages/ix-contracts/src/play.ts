@@ -1,7 +1,7 @@
 // One visit that runs: what the app gives for each frame, and what it gets back.
 import type { Id, Ms, PuckId, RunId, Value } from './values.ts';
 import type { LogLine, Visit } from './visit.ts';
-import type { FrameResult, Problem, Snapshot, Films, WallClock } from './nodes.ts';
+import type { FrameResult, Problem, Snapshot, Films, ShowFacts, ShowWish, WallClock } from './nodes.ts';
 import type { PuckPose, TableEvent, TouchFrame } from './table.ts';
 import type { RoomFrame } from './room.ts';
 
@@ -19,7 +19,7 @@ export type Hand =
   | { t: Ms; kind: 'go'; machine: string; state: Id }
   | { t: Ms; kind: 'set'; channel: Id; value: Value; puck?: PuckId };
 
-export interface PlayIn { t: Ms; touch: TouchFrame['points']; hands: Hand[]; /** What the clock on the wall says at `t`, for *LocalTime*. Whoever records a visit records it too. Absent: noon on a Monday, and LocalTime says that nobody told it. `startPlay` takes it too: its first image must not show another hour than the second. */ clock?: WallClock; /** From the content library (`ContentItem.ms`), in every image, also the first one of `startPlay`. Whoever records a visit records it too. The same object as long as nothing changes. */ films?: Films }
+export interface PlayIn { t: Ms; touch: TouchFrame['points']; hands: Hand[]; /** What the clock on the wall says at `t`, for *LocalTime*. Whoever records a visit records it too. Absent: noon on a Monday, and LocalTime says that nobody told it. `startPlay` takes it too: its first image must not show another hour than the second. */ clock?: WallClock; /** From the content library (`ContentItem.ms`), in every image, also the first one of `startPlay`. Whoever records a visit records it too. The same object as long as nothing changes. */ films?: Films; /** Of the show that plays this project, for *Show*. Absent, as while one edits: the node only says what it would do. */ show?: ShowFacts }
 export interface PlayOut {
   /** The values of every node this frame, as computed; the canvas shows them, the scene host and the pages read them. */
   values: FrameResult['values'];
@@ -33,6 +33,8 @@ export interface PlayOut {
   /** Events that came out of nodes and hands in this frame, for the canvas to show. */
   fired: { t: Ms; run: RunId; node: Id; pin: string }[];
   log: LogLine[];
+  /** What a node *Show* asks for in this image, only while `PlayIn.show` is given. Absent: nothing. The last one counts. */
+  show?: ShowWish[];
   problems: Problem[];
 }
 /** The table's state is not in it: after a crash the hands are looked at afresh. */

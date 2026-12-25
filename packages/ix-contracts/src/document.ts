@@ -158,7 +158,8 @@ export interface Mapping {
   blackLift?: [number, number, number];
   projMask?: Mask;
 }
-/** Shapes in places of the PICTURE itself, so they follow its bend. Black inside them, as in Show; `keep`: only inside them there is light. Fewer than 3 points: no shape yet. */
+/** Shapes in places of the PICTURE itself, so they follow its bend. Black inside them, as in Show; `keep`: only inside them there is light. Fewer than 3 points: no shape yet. At most 32 shapes of 256 points; a point inside a shape is counted even-odd.
+ *  A slice of any shape is a `part` with `keep` and one shape that touches all four sides of it. */
 export interface Mask { polys: [number, number][][]; keep?: true }
 /** One object that a projector lights: its own picture, its own shape. `name` is also the name of its input on the Screen node, unless `input` says another one. */
 export interface Piece extends Pick<Mapping, 'cornerPin' | 'warp' | 'softEdge' | 'projMask'> { name: string; /** The eye is shut: no light, and its film stays ready. */ hidden?: true;
@@ -174,7 +175,12 @@ export type Output =
     /** Several objects, from back to front. Then only gamma, gain and lift of `mapping` count. Never empty; ONE visible object is written without this, in `mapping` alone, unless it is a slice (`input` or `part`). */ pieces?: Piece[];
     /** How many pixels the pictures have before they are cut: a wide picture, of which each slice takes a part, stays sharp. Absent: as many as the screen itself. */ picture?: { width: number; height: number } }
   | { kind: 'strip'; name: string; count: number; host: string; universe: number; channel: number; order: 'rgb' | 'rbg' | 'grb' | 'gbr' | 'brg' | 'bgr'; protocol: 'artnet' | 'sacn' };
-export interface Room { format: number; outputs: Record<Id, Output> }
+export interface Room { format: number; outputs: Record<Id, Output>; /** The saved mapping that was put on it last. `on`: which of its screens lies on which screen here. Only a sign: whether it still lies there is looked at (`mappingNow`). */ mapped?: { id: Id; on: Record<Id, Id> } }
+type ScreenOut = Extract<Output, { kind: 'screen' }>;
+/** How one screen lies on the real thing. Not its monitor, not what it shows. */
+export type SavedScreen = Pick<ScreenOut, 'name' | 'width' | 'height' | 'mapping' | 'pieces' | 'picture' | 'calibrated'>;
+/** A mapping that was kept by name, such as one for each place the piece goes to. By the id that a screen had when it was saved; on another room its name counts. */
+export interface SavedMapping { format: number; id: Id; name: string; /** When it was saved, as `2026-12-25T10:00:00.000Z`. */ at: string; screens: Record<Id, SavedScreen> }
 /** Letters without their accents and all small, and each number by itself. No sorter of the PC: the order must be the same everywhere. */
 const counted = (s: string): string[] => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().match(/\d+|\D+/g) ?? [];
 /** As one counts: Screen 2 before Screen 10. */
@@ -186,7 +192,7 @@ export function nameOrder(a: string, b: string): number {
 /** The Outputs in the order in which they are listed: by name. */
 export const outputOrder = (outputs: Room['outputs']): Id[] => Object.keys(outputs).sort((a, b) => nameOrder(outputs[a]!.name, outputs[b]!.name) || nameOrder(a, b));
 
-/** The whole project in memory. On disk: project.json, channels.json, room.json, blocks/<id>.json, pucks/<id>.json. */
+/** The whole project in memory. On disk: project.json, channels.json, room.json, blocks/<id>.json, pucks/<id>.json, mappings/<id>.json. */
 export interface Project {
   format: number;
   name: string;
@@ -195,4 +201,8 @@ export interface Project {
   pucks: Record<Id, Part>;
   channels: Record<Id, Channel>;
   room: Room;
+  /** Absent: none was ever saved, and the files are those of an older version. */
+  mappings?: Record<Id, SavedMapping>;
+  /** Files in `mappings/` that cannot be read, by id: they stay as they are, and are never in the way of the project. */
+  mappingsUnread?: Record<string, { text: string; why: string }>;
 }

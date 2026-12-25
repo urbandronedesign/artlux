@@ -1,0 +1,11 @@
+import type { Proof, Task } from '../kit/types.ts';
+import { A } from './a.ts';
+import { PROOF_A } from './a.proof.ts';
+import { B } from './b.ts';
+import { PROOF_B } from './b.proof.ts';
+import { C } from './c.ts';
+import { D } from './d.ts';
+import { PROOF_C } from './c.proof.ts';
+import { PROOF_D } from './d.proof.ts';
+export const TASKS: Task[] = [...A, ...B, ...C, ...D];
+export const PROOFS: Record<string, () => Proof> = { ...PROOF_A, ...PROOF_B, ...PROOF_C, ...PROOF_D };

@@ -132,3 +132,7 @@ test('a test picture on one slice: whole on it, and the others keep theirs', () 
   // Whole and alone on its input: as an object always was.
   assert.deepEqual(cuts([slice(3, { part: undefined })].map(({ part: _, ...x }) => x as Piece), { aids }).canvases, ['screen:wall/Picture']);
 });
+test('a slice of any shape is its box, and a mask that keeps the inside: nothing the engine did not know', () => {
+  const shape = { polys: [[[0, 0.4], [0.5, 0], [1, 0.3], [0.7, 1]]] as [number, number][][], keep: true as const }, { p, problems } = cuts([slice(1, { projMask: shape }), slice(2)]); assert.deepEqual(problems, []);
+  assert.deepEqual(p.pieces[0], { ...cuts([slice(1), slice(2)]).p.pieces[0], mask: shape }); assert.deepEqual(p.pieces[1], cuts([slice(1), slice(2)]).p.pieces[1], 'the others are sent as before');
+});

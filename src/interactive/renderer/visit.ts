@@ -1,6 +1,6 @@
 // The visit that runs beside the document: one image after the other, with the hands and the clock of the simulated table. Outside React, so it goes on whatever is drawn.
 // The main process gets the room of each image here for the real outputs. The table in the room is another page beside the one in the app: both get every image, and its touches are played here.
-import type { Films, LogLine, PlayOut, PlaySave, Problem, Project, RoomFrame } from '@artlux/ix-contracts';
+import type { Films, LogLine, PlayOut, PlaySave, Problem, Project, RoomFrame, ShowFacts, ShowWish } from '@artlux/ix-contracts';
 import { changeProject, playFrame, restorePlay, savePlay, startPlay, TEST_TABLE } from '@artlux/ix-play';
 import type { Play } from '@artlux/ix-play';
 import type { Live } from '@artlux/ix-canvas';
@@ -37,13 +37,19 @@ export interface Running {
   /** Files of the project, on the disk. */
   changed(files: string[]): void;
   save(): string;
+  /** Of a show, while its first image is held: what of it cannot be seen yet. `table`: a page in the room shows all of it. */
+  waits(): { waits: string[]; table: boolean };
+  /** Its time begins now. */
+  release(): void;
   subscribe(f: () => void): () => void;
   stop(): void;
 }
 /** Who plays the outputs. `frame`: each image, seen here or not. */
-/** The window of the table in the room (main/table.ts). */
-export interface Door { on(f: (what: 'wants' | 'lost' | 'gone') => void): void; ready(): void; port(p: MessagePort): void; dead(): void }
+/** The window of the table in the room (main/table.ts). `on` gives back how to stop hearing it. */
+export interface Door { on(f: (what: 'wants' | 'lost' | 'gone') => void): () => void; ready(): void; port(p: MessagePort): void; dead(): void }
 export interface Sink { door: Door; /** Whose page draws the pictures. */ who: Who; room(r: Project['room']): void; frame(f: RoomFrame): void }
+/** A project of a show (stage.ts). `held`: it stands at its first image and shows it, but no time passes and nobody is heard. */
+export interface Onstage { held: boolean; films: Films; /** Its images go to the room. */ air(): boolean; facts(there: boolean): ShowFacts | undefined; wish(w: ShowWish): void; /** After each image that was played. */ played(play: Play, out: PlayOut): void }
 /** What this PC knows of the table of this project; and the printed pucks used last, for a project that is new here. */
 export interface Known { table: unknown; printed: readonly [number, number] | null }
 
@@ -57,38 +63,49 @@ const lifted = (v: unknown): unknown => (isObj(v) && isObj(v.pucks) ? { ...v, pu
 /** The visits kept by the first versions had pucks that could not turn. */
 const older = (v: unknown): unknown => (isObj(v) ? { pucks: Object.fromEntries(Object.entries(v).map(([k, p]) => [k, isObj(p) ? { angle: 0, ...p } : p])), printed: [1, 2], noise: false, sides: ['bottom', 'top', 'left', 'right'] } : null);
 
-export function run(project: Project, live: Live, saved: string | null, known: Known, sink: Sink, files: LinkFiles): { running: Running; /** Why the visit of the save does not go on. */ lost: string | null } {
+export function run(project: Project, live: Live, saved: string | null, known: Known, sink: Sink, files: LinkFiles, stage?: Onstage): { running: Running; /** Why the visit of the save does not go on. */ lost: string | null } {
   let play: Play | null = null, table: unknown = null, ending: LayerIn[] = [], lost: string | null = null;
   /** Those of the kept visit, until the disk is read again. */
-  const long: { now: Films | undefined } = { now: undefined };
+  const long: { now: Films | undefined } = { now: stage?.films }, time = createTime(stage?.held === true);
   if (saved !== null) try {
     const s = JSON.parse(saved) as { play: PlaySave; sim?: SimSave; pucks?: unknown; ending?: LayerIn[]; films?: Films }, r = restorePlay(project, s.play, { table: TEST_TABLE });
     if (r.ok) { play = r.play; table = s.sim ?? older(s.pucks); ending = Array.isArray(s.ending) ? s.ending : []; if (isObj(s.films)) long.now = s.films; } else lost = r.reason;
   } catch (e) { lost = e instanceof Error ? e.message : String(e); }
-  const feed = createFeed(), sim = createSim({ feed, table: tableOf(project), t: play?.t ?? 0, saved: play ? table : lifted(known.table), wall, films: () => long.now });
+  const feed = createFeed(), sim = createSim({ feed, clock: time.now, table: tableOf(project), t: play?.t ?? 0, saved: play ? table : lifted(known.table), wall, films: () => long.now });
   if (!play && !isObj(known.table) && known.printed) for (const p of [1, 2] as const) sim.setPrinted(p, known.printed[p - 1]!);
-  return { running: go(play, project, live, sink, feed, sim, files, ending, long), lost };
+  return { running: go(play, project, live, sink, feed, sim, files, ending, long, time, stage), lost };
 }
 
+/** The clock of the visit. Held, it stands still, and afterwards it goes on from there. */
+function createTime(held: boolean) {
+  let still: number | null = held ? performance.now() : null, behind = 0;
+  return { now: () => still ?? performance.now() - behind, /** The table says its times by the clock of the window. */ of: (t: number) => still ?? t - behind, get held() { return still !== null; }, go() { if (still !== null) { behind = performance.now() - still; still = null; } } };
+}
 /** By the local clock, so summer time is right. */
 const wall = () => { const d = new Date(); return { ms: ((d.getHours() * 60 + d.getMinutes()) * 60 + d.getSeconds()) * 1000 + d.getMilliseconds(), day: d.getDay() || 7 }; };
 
-function go(restored: Play | null, project: Project, live: Live, sink: Sink, feed: Feed, sim: Sim, files: LinkFiles, ending: LayerIn[], long: { now: Films | undefined }): Running {
-  let { play, out } = restored ? playFrame(restored, { t: restored.t, hands: [], touch: [], clock: wall(), ...(long.now && { films: long.now }) }) : startPlay(project, 0, { table: sim.settings, clock: wall() }), problems: readonly Problem[] = [], said = '[]', next = 0, broken = '', room: Project['room'] | null = null;
+function go(restored: Play | null, project: Project, live: Live, sink: Sink, feed: Feed, sim: Sim, files: LinkFiles, ending: LayerIn[], long: { now: Films | undefined }, time: ReturnType<typeof createTime>, stage?: Onstage): Running {
+  /** A project that is edited belongs to no show. */
+  function showNow(): { show?: ShowFacts } { const show = stage?.facts(!time.held); return show ? { show } : {}; }
+  let { play, out } = restored ? playFrame(restored, { t: restored.t, hands: [], touch: [], clock: wall(), ...(long.now && { films: long.now }), ...showNow() }) : startPlay(project, 0, { table: sim.settings, clock: wall(), ...(long.now && { films: long.now }), ...showNow() }), problems: readonly Problem[] = [], said = '[]', next = 0, broken = '', room: Project['room'] | null = null;
   feed.push(out);
   /** Of the 3D scenes. */
   let scenes: readonly Problem[] = [], pictures: readonly Problem[] = [], inRoom: readonly Problem[] = [], says: Running['says'] = null, stopped = 0, waits: string[] = [];
-  const studio = createStudioSide(sink.who, { files, table: () => link.ready || !!real?.ready, hands: l => { for (const h of l) sim.hand(h); }, problems: p => { pictures = p; said = ''; } });
+  const studio = createStudioSide(sink.who, { files, table: () => link.ready || !!real?.ready, hands: l => { if (!time.held) for (const h of l) sim.hand(h); }, problems: p => { pictures = p; said = ''; } });
   /** The page in the room, while there is one. */
   let real: TableLink | null = null;
   /** Both pages get every finger, and each one says what was pressed: only one is believed. That is the one in the room as soon as it stands; but not in the middle of a touch, or its end would find no beginning. When the one in the app draws nothing it hears nothing either: then the one in the room is better at once. */
   let leads = false;
   const sees = () => { if (!real?.ready) leads = false; else if (!leads) leads = link.paused || !play.table.touches.some(p => p.role === 'finger'); link.pace(real?.ready ? BESIDE_MS : 0); };
-  sink.door.on(what => {
-    if (what !== 'wants') { if (what === 'lost') real?.lost(); else { real?.stop(); real = null; inRoom = []; said = ''; } /* Its fingers and pucks are not there any more: nobody would lift them. */ sim.report({ t: performance.now(), points: [] }); return; }
+  /** Behind the project that plays it is only drawn until it is ready: the graphics card belongs to the other one. */
+  let rests = false, air = false;
+  const off = sink.door.on(what => {
+    // A page that comes late has everything to draw.
+    rests = false;
+    if (what !== 'wants') { if (what === 'lost') real?.lost(); else { real?.stop(); real = null; inRoom = []; said = ''; } /* Its fingers and pucks are not there any more: nobody would lift them. */ sim.report({ t: time.now(), points: [] }); return; }
     if (!real) {
       // Not strict: wrong names in a scene are for the author, and never for visitors.
-      const it = real = createTableLink({ files, live: liveLook, hands: l => { if (leads) for (const h of l) sim.hand(h); }, touch: r => sim.report(r), problems: p => { if (real === it) { inRoom = p; said = ''; } }, dead: () => sink.door.dead() });
+      const it = real = createTableLink({ files, live: liveLook, hands: l => { if (leads && !time.held) for (const h of l) sim.hand(h); }, touch: r => { if (!time.held) sim.report({ ...r, t: time.of(r.t) }); }, problems: p => { if (real === it) { inRoom = p; said = ''; } }, dead: () => sink.door.dead() });
       it.start({ points: 'glass', strict: false, ending: link.ending }); glass(out);
     }
     const c = new MessageChannel();
@@ -106,14 +123,29 @@ function go(restored: Play | null, project: Project, live: Live, sink: Sink, fee
   glass(out);
   sink.door.ready();
   const watchers = new Set<() => void>();
+  const missing = () => {
+    if (rests && !air) return { waits: [], table: !!real?.ready };
+    const waits = real && !real.ready ? ['the table'] : [];
+    if (studio.on) { waits.push(...studio.waiting); for (const s of out.room.scenes ?? []) { const l = studio.look(s.run, s.node, s.width); if (!l.image && l.why === null) waits.push(s.key); } }
+    return { waits, table: !!real?.ready };
+  };
+  const stands = () => {
+    if (stage!.air() !== air) { air = stage!.air(); rests = false; }
+    if (rests) return;
+    if (!air && studio.shown && !missing().waits.length) { rests = true; return; }
+    glass({ ...out, touches: [] }); if (air) sink.frame(out.room);
+  };
   /** `drawn`: somebody may see it. Minimised, only the piece goes on: the room and the table still need every image. */
   const image = (drawn: boolean) => {
     try {
+      if (time.held) { stands(); return; }
       sees();
       const log: LogLine[] = [], fired: { run: number; node: string; pin: string }[] = [];
       // A replay may give several at once: all are played, and the last one is what everybody sees.
       for (const f of sim.frames()) {
-        ({ play, out } = playFrame({ ...play, settings: sim.settings }, f));
+        ({ play, out } = playFrame({ ...play, settings: sim.settings }, stage ? { ...f, ...showNow() } : f));
+        for (const w of out.show ?? []) stage?.wish(w);
+        stage?.played(play, out);
         feed.push(out); glass(out); log.push(...out.log);
         for (const x of f.hands) if (x.kind === 'press') fired.push({ run: x.run, node: x.node, pin: x.pin });
       }
@@ -139,8 +171,9 @@ function go(restored: Play | null, project: Project, live: Live, sink: Sink, fee
     // The same object as long as nothing changes; a list comes for each file that is touched.
     lengths(f) { if (JSON.stringify(f) !== JSON.stringify(long.now ?? {})) long.now = f; },
     changed(files) { link.changed(files); real?.changed(files); studio.changed(files); },
+    waits: missing, release() { time.go(); },
     save: () => JSON.stringify({ play: savePlay(play), sim: sim.save(), ending: link.ending, ...(long.now && { films: long.now }) }),
     subscribe(f) { watchers.add(f); return () => { watchers.delete(f); }; },
-    stop() { cancelAnimationFrame(next); clearInterval(timer); link.stop(); forget(link); studio.stop(); real?.stop(); real = null; watchers.clear(); live.push(null); feed.push(null); },
+    stop() { off(); cancelAnimationFrame(next); clearInterval(timer); link.stop(); forget(link); studio.stop(); real?.stop(); real = null; watchers.clear(); live.push(null); feed.push(null); },
   };
 }

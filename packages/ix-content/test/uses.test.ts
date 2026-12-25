@@ -116,3 +116,8 @@ test('what is dropped may be anything', () => {
   assert.deepEqual(readDrag('{"items":[{"file":"assets/x.mp4","kind":"film"},{"from":"ndi","source":"A"}]}'), [{ file: 'assets/x.mp4', kind: 'film' }, { from: 'ndi', source: 'A' }]);
   for (const bad of ['', 'x', 'null', '[]', '{"items":[]}', '{"items":[null]}', '{"items":[{"file":"C:/x.mp4","kind":"film"}]}', '{"items":[{"file":"assets/x","kind":"exe"}]}', '{"items":[{"from":"tv","source":"A"}]}']) assert.equal(readDrag(bad), null, bad);
 });
+test('a calibration file that only a saved mapping names is used, and keeps its place there under another name', () => {
+  const p: Project = { format: 1, name: 'P', root: { nodes: {}, wires: [] }, blocks: {}, pucks: {}, channels: {}, room: { format: 1, outputs: {} }, mappings: { hall: { format: 1, id: 'hall', name: 'Hall', at: '2026-01-01T00:00:00.000Z', screens: { a: { name: 'A', width: 1, height: 1, calibrated: { file: 'assets/calibration/n.mpcdi', region: 'P' } }, b: { name: 'B', width: 1, height: 1, calibrated: true } } } } };
+  assert.deepEqual(usesOf(p), [{ file: 'assets/calibration/n.mpcdi', graph: 'root', node: '', mapping: 'hall' }]); assert.deepEqual(missing(usesOf(p), []), []); assert.equal(renameContent(p, 'assets/x', 'assets/y'), p);
+  assert.deepEqual(renameContent(p, 'assets/calibration', 'assets/lines').mappings!.hall!.screens.a!.calibrated, { file: 'assets/lines/n.mpcdi', region: 'P' });
+});

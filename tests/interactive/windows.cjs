@@ -14,7 +14,7 @@ const root = path.join(__dirname, '../..');
     ok('it closes its window: said, a new one comes, and answers a visit that begins', () => assert.deepEqual(r.studioGone, ['wants', 'gone', 'wants', 'gone', 'lost', 'wants', 'wants']));
     ok('stopped: no window is left', () => assert.equal(r.studioStop, 0));
     ok('the table: the same', () => assert.deepEqual(r.tableStays, ['wants']));
-    ok('empty for another project, and back with the next visit', () => { assert.deepEqual(r.tableEmpty, ['about:blank', 'wants']); assert.deepEqual(r.tableReady, ['wants', 'wants']); });
+    ok('empty for another project, and back with the next visit', () => { assert.deepEqual(r.tableEmpty, ['app://nothing/', 'wants']); assert.deepEqual(r.tableReady, ['wants', 'wants']); });
     ok('it closes its window: said, and a new one comes', () => assert.deepEqual(r.tableGone, ['wants', 'wants', 'lost', 'wants']));
     ok('nothing was thrown', () => assert.deepEqual(r.thrown, []));
   } finally { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); }

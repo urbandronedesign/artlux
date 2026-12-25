@@ -6,6 +6,7 @@ import { hidePiece, orderPiece, piecesOf, removePiece, renamePiece } from './pie
 import type { Change, Lay } from './pieces.ts';
 import { inputOf } from '@artlux/ix-contracts';
 import { isSlice, partOf } from './cut.ts';
+import { ofBox, shapeOf } from './forms.ts';
 
 export function Pieces({ lay, sel, take, does, fixed, dim, add, word = 'Another object' }: { /** What the + makes. */ word?: string; lay: Lay; sel: string; take(name: string): void; /** `piece`: the one that is taken then. */ does(next: Change, piece?: string): void; fixed: boolean; /** What is set now counts for all of them. */ dim?: boolean; add?(): void }) {
   const plain = !lay.pieces, rows = [...piecesOf(lay)].reverse(), sliced = rows.some(isSlice), several = new Set(rows.map(inputOf)).size > 1, box = useRef<HTMLDivElement>(null), [name, setName] = useState<{ of: string; text: string; why: string } | null>(null);
@@ -42,7 +43,7 @@ export function Pieces({ lay, sel, take, does, fixed, dim, add, word = 'Another 
       onPointerUp={() => { const d = press.current; press.current = null; setDrag(null); if (d?.moved && rows[d.to]?.name !== d.name) does(orderPiece(lay, d.name, d.to)); }} onLostPointerCapture={() => { press.current = null; setDrag(null); }}>
       {!plain && <button type="button" className="m-eye" tabIndex={-1} aria-pressed={!p.hidden} aria-label={p.hidden ? 'Show' : 'Hide'} title={p.hidden ? 'Show' : 'Hide'} disabled={fixed} onClick={() => does(hidePiece(lay, p.name))}><Sign of={p.hidden ? 'shut' : 'eye'} /></button>}
       {edits ? <input autoFocus aria-label="Name" aria-invalid={!!name.why} title={name.why || undefined} value={name.text} onFocus={e => e.currentTarget.select()} onChange={e => setName({ ...name, text: e.target.value, why: '' })} onBlur={() => write(true)}
-        onKeyDown={e => { e.stopPropagation(); if (e.key === 'Enter') write(false); else if (e.key === 'Escape') { again.current = true; setName(null); } }} /> : <>{sliced && <svg className="m-mini" viewBox="0 0 18 12" aria-hidden><rect x="0.500" y="0.500" width="17" height="11" />{(([x, y, w, h]) => <rect className="m-on" x={1 + x * 16} y={1 + y * 10} width={Math.max(1.5, w * 16)} height={Math.max(1.5, h * 10)} />)(partOf(p))}</svg>}<span className="m-name">{p.name}</span>{several && inputOf(p) !== p.name && <span className="m-of">{inputOf(p)}</span>}</>}
+        onKeyDown={e => { e.stopPropagation(); if (e.key === 'Enter') write(false); else if (e.key === 'Escape') { again.current = true; setName(null); } }} /> : <>{sliced && <svg className="m-mini" viewBox="0 0 18 12" aria-hidden><rect x="0.500" y="0.500" width="17" height="11" />{shapeOf(p) ? <path className="m-on" fillRule="evenodd" d={`M${ofBox(shapeOf(p)!, partOf(p)).map(([x, y]) => `${(1 + x * 16).toFixed(1)} ${(1 + y * 10).toFixed(1)}`).join('L')}Z`} /> : (([x, y, w, h]) => <rect className="m-on" x={1 + x * 16} y={1 + y * 10} width={Math.max(1.5, w * 16)} height={Math.max(1.5, h * 10)} />)(partOf(p))}</svg>}<span className="m-name">{p.name}</span>{several && inputOf(p) !== p.name && <span className="m-of">{inputOf(p)}</span>}</>}
       {!edits && !fixed && !plain && <button type="button" className="m-away" tabIndex={-1} aria-label="Remove" title="Remove" onClick={() => away(p.name)}><Sign of="away" /></button>}
       {edits && name.why && <p className="m-why" role="alert">{name.why}</p>}
     </div>; })}

@@ -13,6 +13,7 @@ const part = (p: Project, graph: GraphPath) => { const [kind, id] = splitUse(gra
 /** In words: which node, in which graph, and on what. */
 export function describeUse(p: Project, u: Use): { name: string; where: string } {
   if (u.channel) return { name: p.channels[u.channel]?.name ?? u.channel, where: 'Channel' };
+  if (u.mapping) return { name: p.mappings?.[u.mapping]?.name ?? u.mapping, where: 'A saved mapping' };
   if (u.output) return { name: p.room.outputs[u.output]?.name ?? u.output, where: 'Its calibration' };
   const n = graphAt(p, u.graph)?.nodes[u.node], on = u.code ? 'in its code' : u.state || u.arrow ? 'in its states' : u.in ?? (u.set && u.set !== 'File' ? u.set : '');
   return { name: n ? nodeName(p, n, u.node) : u.node, where: [part(p, u.graph), on, u.clips ? `${u.clips} ${u.clips === 1 ? 'clip' : 'clips'}` : ''].filter(Boolean).join(' · ') };

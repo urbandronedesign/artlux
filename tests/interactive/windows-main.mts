@@ -24,12 +24,12 @@ void app.whenReady().then(async () => {
   await until(() => count(said, 'wants') === 3); studio.sheet(null); studio.want(true); out.studioGone = [...said];
   studio.stop(); studio.dead(); studio.stop(); await wait(300); out.studioStop = BrowserWindow.getAllWindows().length;
 
-  const heard: string[] = [], table = createTable({ hidden: true, preload: join(__dirname, 'table.js'), session: pages(TABLE, 'table'), icon: '', escape() {}, key() {}, closing: () => false, tell: w => { heard.push(w); if (w === 'wants') table.port(port()); }, on: e => { if (e.kind !== 'place' || e.place === null) heard.push(JSON.stringify(e)); } });
+  const heard: string[] = [], table = createTable({ hidden: true, preload: join(__dirname, 'table.js'), session: (tablePages => () => tablePages)(pages(TABLE, 'table')), icon: '', escape() {}, key() {}, closing: () => false, tell: w => { heard.push(w); if (w === 'wants') table.port(0, port()); }, on: e => { if (e.kind !== 'place' || e.place === null) heard.push(JSON.stringify(e)); } });
   table.show({ title: 'T', full: null, place: { x: 100, y: 100, width: 640, height: 360 }, wide: 16 / 9 } as never);
   await until(() => heard.length > 0); await wait(1500); out.tableStays = [...heard];
   table.empty(); await wait(700); out.tableEmpty = [BrowserWindow.getAllWindows()[0]!.webContents.getURL(), ...heard];
-  table.ready(); await until(() => count(heard, 'wants') === 2); out.tableReady = [...heard];
-  await shut(); table.front(); table.dead(); await until(() => count(heard, 'wants') === 3); out.tableGone = [...heard];
+  table.ready(0); await until(() => count(heard, 'wants') === 2); out.tableReady = [...heard];
+  await shut(); table.front(); table.dead(0); await until(() => count(heard, 'wants') === 3); out.tableGone = [...heard];
   table.show(null); out.thrown = thrown;
   process.send!(out, () => app.exit(0));
 });

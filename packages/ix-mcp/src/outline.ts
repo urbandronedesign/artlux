@@ -7,6 +7,7 @@ import { contentLines, fileLines } from './content.ts';
 import type { Content } from './content.ts';
 import { trackCount, trackLines, withoutTracks } from './tracks.ts';
 import { among, id, json, only, line, MAX_ANSWER, pin, plural, quote, refuse, sentence, some, value } from './text.ts';
+import { pageLines } from './pucks.ts';
 
 /** The nodes that hold code, by the name an assistant gives them. */
 export const CODES = { ThreeJS: THREE_CODE, Shader: SHADER, ShaderMaterial: SHADER_MATERIAL } as const;
@@ -130,7 +131,7 @@ export function detail(p: Project, at: string, content: Content | null): string[
   if (f.node) at = [f.path, f.id!, ...f.chain].join('/');
   if (!f.node) {
     const [kind, k] = splitUse(f.path), part = kind === 'block' ? p.blocks[k] : kind === 'puck' ? p.pucks[k] : undefined;
-    return [`## ${f.path}${part ? ` ${quote(part.name)}: in ${pinList(part.inputs)}; out ${pinList(part.outputs)}` : ': the project'}`, ...nodeLines(p, f.path, f.graph)];
+    return [`## ${f.path}${part ? ` ${quote(part.name)}: in ${pinList(part.inputs)}; out ${pinList(part.outputs)}` : ': the project'}`, ...(kind === 'puck' ? pageLines(p, k) : []), ...nodeLines(p, f.path, f.graph)];
   }
   if (f.state) {
     const arrows = f.machine!.arrows.filter(a => a.from === f.chain.at(-1) || a.to === f.chain.at(-1));

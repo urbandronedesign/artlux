@@ -1,16 +1,20 @@
 // One projector: its whole light, the picture bent inside it, and points to take. What one drags goes out at every step, so the real projector shows it at the same time.
 // Drawn by the same code as the projector windows of ArtLux Show; the engine draws the same (engine/artlux-engine/tests, parity).
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { KeyboardEvent, PointerEvent, ReactNode } from 'react';
 import { inputOf, inputsOf, MAX_PIECES, PICTURE } from '@artlux/ix-contracts';
 import type { Mapping, Piece } from '@artlux/ix-contracts';
-import { afterSplit, duplicate, fit, flip, freePart, isSlice, layBack, newSlice, partOf, putSlice, setInput, setPart, setPicture, split, takesAll, turn as quarter, WIDEST } from './cut.ts';
+import { afterSplit, duplicate, fit, flip, freePart, isSlice, layBack, newSlice, partOf, putSlice, setInput, setPart, setPicture, takesAll, trySplit, turn as quarter, WIDEST } from './cut.ts';
 import type { Grid, Part } from './cut.ts';
 import { Pieces } from './list.tsx';
-import { Bt, Sign } from './parts.tsx';
+import { Bt, Sign, useFit } from './parts.tsx';
 import { addPiece, addShape, addSpot, asMapping, keepInside, moveSpot, onPicture, pieceAt, piecesOf, removePiece, removeSpot, setPiece, shapeLine, shift, withoutMask, write } from './pieces.ts';
 import type { Change, Lay } from './pieces.ts';
-import { CutStage } from './slices.tsx';
+import { onWall, pointed, pullForm, toOwnCorners, toOwnCurve, wallGrips } from './custom.ts';
+import { holed, places, shapeOf, sides } from './forms.ts';
+import { pathOf, TOOLS } from './pen.tsx';
+import type { Tool } from './pen.tsx';
+import { Flat } from './slices.tsx';
 import type { Hands } from './slices.tsx';
 import { Stack } from './stack.ts';
 import type { Sheet } from './stack.ts';
@@ -57,12 +61,18 @@ export interface MapEditorProps {
   /** The author asks for another file, or for none. Absent: no button. */
   onCalibration?(want: 'choose' | 'remove'): void;
   readOnly?: boolean;
+  /** The page *Mapping*: all screens are in the list, and with room the picture and the wall stand side by side. Absent: only this one, in a small place. */
+  page?: { screens: { id: string; name: string; /** How many objects it has. */ parts?: number }[]; choose(id: string): void; /** What else there is to say about this screen: at the right, under the tools. Absent: the tools are below. */ details?: ReactNode; /** Below the screens. */ saved?: ReactNode };
 }
 type Tab = 'aim' | 'slice' | 'shape' | 'mask' | 'overlap' | 'match';
 const SQUARE: Spot[] = [[0, 0], [1, 0], [1, 1], [0, 1]];
 const empty = document.createElement('canvas'); empty.width = empty.height = 2;
 
 const layOf = ({ mapping, pieces, pictureSize }: MapEditorProps): Lay => ({ mapping, pieces, picture: pictureSize });
+/** Where one was on the page *Mapping*: another screen is looked at in the same way. */
+let lastTab: Tab | null = null;
+/** From here on, in pixels: the tools have a column of their own; the picture and the wall stand side by side. */
+const ROOMY = 700, BOTH = 660;
 let count = 0;
 /** A name for what is one step of undo: a new one for each drag, and for keys and fields after a rest. */
 const useGesture = () => {
@@ -82,43 +92,45 @@ function Num({ whole, word, value, unit, digits = 0, step, set, off, grip }: { /
 
 export const MapEditor = (props: MapEditorProps) => <Editor key={props.id ?? props.name} {...props} />;
 function Editor(props: MapEditorProps) {
-  const { name, raster, mapping, pieces, onTest, readOnly } = props, lay = layOf(props), own = props.own ?? raster, pic = props.pictureSize ?? own, calibration = pieces ? null : props.calibration;
-  const [tab, setTab] = useState<Tab>('shape'), [taken, setTaken] = useState(0), [test, setTest] = useState<Test | null>(null), [follow, setFollow] = useState(false), [draft, setDraft] = useState<{ piece: string; m: Mapping } | null>(null);
-  const [chosen, setChosen] = useState(PICTURE), [pen, setPen] = useState<{ shape: number | null; spots: Spot[] } | null>(null), [tip, setTip] = useState<Spot | null>(null), [spot, setSpot] = useState<[number, number] | null>(null), [cut, setCut] = useState(false), [grid, setGrid] = useState<Grid | null>(null), [sizes, setSizes] = useState(false), hands = useRef<Hands>(null);
-  const root = useRef<HTMLDivElement>(null), [box, setBox] = useState({ w: 0, h: 0 }), [lost, setLost] = useState(false);
+  const { name, raster, mapping, pieces, onTest, readOnly, page } = props, lay = layOf(props), screen = props.own ?? raster, pic = props.pictureSize ?? screen, calibration = pieces ? null : props.calibration;
+  const [tab, setTab] = useState<Tab>(() => (!page ? 'shape' : lastTab ?? (pieces || mapping || props.calibration ? 'shape' : 'slice'))), [taken, setTaken] = useState(0), [test, setTest] = useState<Test | null>(null), [follow, setFollow] = useState(false), [draft, setDraft] = useState<{ piece: string; m: Mapping } | null>(null);
+  const [chosen, setChosen] = useState(PICTURE), [pen, setPen] = useState<{ shape: number | null; spots: Spot[] } | null>(null), [tip, setTip] = useState<Spot | null>(null), [spot, setSpot] = useState<[number, number] | null>(null), [cut, setCut] = useState(false), [grid, setGrid] = useState<Grid | null>(null), [sizes, setSizes] = useState(false), [tool, setTool] = useState<Tool | null>(null), [no, setNo] = useState(''), /* A curved shape, taken by its corners: it keeps its curve. */ [whole, setWhole] = useState(false), hands = useRef<Hands>(null);
+  const root = useRef<HTMLDivElement>(null), views = useRef<HTMLDivElement>(null), [room, setRoom] = useState({ root: 0, views: 0 }), [draws, setDraws] = useState(false), [lost, setLost] = useState(false);
   const stage = useRef<HTMLDivElement>(null), canvas = useRef<HTMLCanvasElement>(null), top = useRef<HTMLCanvasElement>(null), drag = useRef<{ piece: string; from: Mapping; now: Mapping; name: string; at: Spot; id: number; move(m: Mapping, by: Spot): Mapping } | null>(null);
   const gesture = useGesture(), fixed = !!readOnly, list = piecesOf(lay);
   // One that is gone, or has another name now: the one in front.
-  const sel = list.some(p => p.name === chosen) ? chosen : list.at(-1)!.name, m = draft?.piece === sel ? draft.m : asMapping(lay, sel), mine = list.find(p => p.name === sel)!, input = inputOf(mine), part = partOf(mine), cutting = tab === 'slice' && !calibration, seen = cutting ? pic : raster;
-  const latest = useRef({ m, sel, props, test, box, flat: '' as string | null }); latest.current = { m, sel, props, test, box, flat: cutting ? input : null };
+  const sel = list.some(p => p.name === chosen) ? chosen : list.at(-1)!.name, m = draft?.piece === sel ? draft.m : asMapping(lay, sel), mine = list.find(p => p.name === sel)!, input = inputOf(mine), part = partOf(mine), own = calibration ? null : shapeOf(mine);
+  const roomy = !!page?.details && room.root >= ROOMY, both = !!page && !calibration && room.views >= BOTH, filed = !!page && !!calibration, now = both && tab === 'shape' ? 'slice' : filed && tab === 'slice' ? 'shape' : tab, cutting = now === 'slice' && !calibration, flatHere = both || cutting, wallHere = both || !cutting, box = useFit(stage, raster, wallHere);
+  const latest = useRef({ m, sel, props, test, box }); latest.current = { m, sel, props, test, box };
   const change = useCallback((next: Mapping, by: string, piece = latest.current.sel) => {
     const l = latest.current;
     // A second change may come before the host has drawn the first: it goes on from there.
     if (piece === l.sel) l.m = next;
     l.props.onChange(setPiece(layOf(l.props), piece, next), by);
   }, []);
-  const take = (piece: string) => { if (piece === sel) return; setChosen(piece); setTaken(0); setPen(null); setSpot(null); };
+  const take = (piece: string) => { if (piece === sel) return; setChosen(piece); setTaken(0); setWhole(false); setPen(null); setSpot(null); setNo(''); };
   const does = (next: Change, piece?: string) => { props.onChange(next, gesture()); if (piece) take(piece); };
-  const pull = useRef<{ back(): void; name: string } | null>(null), set = (next: Mapping, key?: string) => { if (next !== m && !fixed) change(next, pull.current?.name ?? gesture(key)); };
-  const grip: Grip = { take: () => { leave(); const from = latest.current.m, was = layOf(latest.current.props), name = gesture(); pull.current = { name, back: () => { if (cutting) { const now = layOf(latest.current.props); setGrid(grid); if (now.pieces !== was.pieces || now.picture !== was.picture) props.onChange(was, name); setChosen(sel); } else change(from, name, sel); } }; light.current?.focus({ preventScroll: true }); }, held: () => !!pull.current, drop: () => { const p = pull.current, now = layOf(latest.current.props); pull.current = null; /* The only slice takes everything again: the plain picture. */ if (p && cutting && now.pieces?.length === 1 && takesAll(now.pieces[0]!)) props.onChange(write(now, now.pieces), p.name); } };
+  const pull = useRef<{ back(): void; name: string; /** What it changed so far: how this object lies, or more than that. */ did?: 'lies' | 'all' } | null>(null), set = (next: Mapping, key?: string) => { if (next === m || fixed) return; if (pull.current) pull.current.did ??= 'lies'; change(next, pull.current?.name ?? gesture(key)); };
+  /** Objects or the size of the picture, not only how one lies. */
+  const put = (next: Change, key?: string) => { if (pull.current) pull.current.did = 'all'; props.onChange(next, pull.current?.name ?? gesture(key)); };
+  const grip: Grip = { take: () => { leave(); const from = latest.current.m, was = layOf(latest.current.props), name = gesture(); pull.current = { name, back: () => { setGrid(grid); const did = pull.current?.did; if (did === 'all') { props.onChange(was, name); setChosen(sel); } else if (did) change(from, name, sel); } }; (light.current ?? root.current?.querySelector<HTMLElement>('.m-flat'))?.focus({ preventScroll: true }); }, held: () => !!pull.current, drop: () => { const p = pull.current, now = layOf(latest.current.props); pull.current = null; /* The only slice takes everything again: the plain picture. */ if (p?.did === 'all' && now.pieces?.length === 1 && takesAll(now.pieces[0]!)) props.onChange(write(now, now.pieces), p.name); } };
   /** What is half written is written first: otherwise the next change would begin without it. */
   const light = useRef<HTMLDivElement>(null), leave = () => { const e = document.activeElement; if (e instanceof HTMLInputElement && root.current?.contains(e)) e.blur(); };
 
-  // The light of the projector as large as it fits, with room around it so that a point on its edge can be taken.
   useLayoutEffect(() => {
-    const e = stage.current!, fit = () => { const w = Math.max(0, e.clientWidth - 28), h = Math.max(0, e.clientHeight - 28), k = Math.min(w / seen.width, h / seen.height); setBox({ w: Math.floor(seen.width * k), h: Math.floor(seen.height * k) }); };
-    const o = new ResizeObserver(fit); o.observe(e); fit();
-    return () => o.disconnect();
-  }, [seen.width, seen.height]);
+    const e = root.current!, v = views.current!, see = () => setRoom(r => (r.root === e.clientWidth && r.views === v.clientWidth ? r : { root: e.clientWidth, views: v.clientWidth })), o = new ResizeObserver(see);
+    o.observe(e); o.observe(v); see(); return () => o.disconnect();
+    // Again when the column at the right comes or goes: not one picture with the room it had before.
+  }, [roomy]);
 
   // ── the picture ──
   const [round, setRound] = useState(0), falls = useRef<number[]>([]), over = useRef<{ key: string; canvas: HTMLCanvasElement } | null>(null), dirty = useRef(true); dirty.current = true;
   useEffect(() => {
-    const e = canvas.current!; let gone = false; const away = (x: Event) => { x.preventDefault(); gone = true; dirty.current = true; }; e.addEventListener('webglcontextlost', away);
+    const e = canvas.current; if (!e) return; let gone = false; const away = (x: Event) => { x.preventDefault(); gone = true; dirty.current = true; }; e.addEventListener('webglcontextlost', away);
     let gl: ProjectorGL | null = null, stack: Stack | null = null, next = 0, last = 0, size = '', laid: HTMLCanvasElement | null = null, tries = 0;
     const draw = (now: number) => {
       next = requestAnimationFrame(draw);
-      const { m, sel, props, test, box, flat: whole } = latest.current;
+      const { m, sel, props, test, box } = latest.current;
       // 30 pictures a second are enough to follow a film here; a hand gets every one.
       if (box.w < 2 || !e.offsetParent || (!dirty.current && now - last < 32)) return;
       last = now; dirty.current = false;
@@ -127,7 +139,6 @@ function Editor(props: MapEditorProps) {
       try {
         gl ??= new ProjectorGL(e);
         const dpr = window.devicePixelRatio || 1, s = `${box.w} ${box.h} ${dpr}`; if (s !== size) { gl.setSize(box.w, box.h, dpr); size = s; }
-        if (whole !== null) { if (laid) { gl.setOverlay(null); laid = null; } gl.draw(props.picture(props.pieces ? whole : undefined), { cornerPin: flat().cornerPin, aa: 1 }); tries = 0; return; }
         const aid = test && follows(test) ? over.current?.canvas ?? null : null, many = !!props.pieces, bent = many ? null : aid; if (bent !== laid) { gl.setOverlay(bent); laid = bent; }
         if (many || (m.projMask && !bent)) {
           const file = !many && props.calibration, asked = new Map<string | undefined, TexImageSource | null>(), ask = (of?: string) => { if (!asked.has(of)) asked.set(of, props.picture(of)); return asked.get(of)!; }, sheets = piecesOf(layOf(props)).flatMap((p): Sheet[] => {
@@ -141,7 +152,7 @@ function Editor(props: MapEditorProps) {
     };
     next = requestAnimationFrame(draw);
     return () => { cancelAnimationFrame(next); e.removeEventListener('webglcontextlost', away); gl?.dispose(); stack?.dispose(); };
-  }, [round]);
+  }, [round, wallHere]);
 
   // ── the test picture: drawn once at the real size, for here and for the projector ──
   const goes = test && follows(test) && pieces ? sel : undefined, key = test && testKey(test, name, raster, m, goes, props.index), sent = useRef(false), [ready, setReady] = useState('');
@@ -162,7 +173,7 @@ function Editor(props: MapEditorProps) {
   // Never left on the wall by an editor that is gone.
   useEffect(() => () => { if (sent.current) { sent.current = false; latest.current.props.onTest?.(null); } }, []);
   const alone = !!test && !follows(test);
-  useEffect(() => { const e = top.current, c = over.current?.canvas; if (!alone || !e || !c || ready !== key) return; e.width = c.width; e.height = c.height; e.getContext('2d')?.drawImage(c, 0, 0); }, [alone, ready, key]);
+  useEffect(() => { const e = top.current, c = over.current?.canvas; if (!alone || !e || !c || ready !== key) return; e.width = c.width; e.height = c.height; e.getContext('2d')?.drawImage(c, 0, 0); }, [alone, ready, key, wallHere]);
 
   // ── hands ──
   const place = (e: PointerEvent): Spot => { const r = canvas.current!.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]; };
@@ -178,11 +189,11 @@ function Editor(props: MapEditorProps) {
   };
   const end = (e?: PointerEvent, back = false) => { const d = drag.current; if (!d || (e && d.id !== e.pointerId)) return; drag.current = null; setDraft(null); if (back && d.now !== d.from) change(d.from, d.name, d.piece); };
   // The public is let in, or the piece is locked, while a hand still holds something.
-  useEffect(() => { if (fixed) { end(); pull.current = null; setPen(null); setGrid(null); } }, [fixed]);
+  useEffect(() => { if (fixed) { end(); pull.current = null; setPen(null); setGrid(null); setTool(null); } }, [fixed]);
   const hand = { onPointerMove: go, onPointerUp: (e: PointerEvent) => end(e), onPointerCancel: (e: PointerEvent) => end(e, true), onLostPointerCapture: (e: PointerEvent) => end(e) };
   const pointKeys = (e: KeyboardEvent, i: number) => {
     const d = ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] } as Record<string, Spot>)[e.key]; if (!d || e.ctrlKey || e.metaKey || fixed) return;
-    e.preventDefault(); const by = e.shiftKey ? 10 : e.altKey ? 0.1 : 1; set(nudge(m, i, d[0] * by, d[1] * by, raster), `point ${i}`);
+    e.preventDefault(); const by = e.shiftKey ? 10 : e.altKey ? 0.1 : 1; set(own ? lay1(m, i, [all[i]![0] + d[0] * by / raster.width, all[i]![1] + d[1] * by / raster.height]) : nudge(m, i, d[0] * by, d[1] * by, raster), `point ${i}`);
   };
   /** Two points on one spot: a click on the one that is already taken takes the other. */
   const was = useRef(-1), moved = useRef(false), below = (i: number, e: HTMLElement) => {
@@ -194,57 +205,71 @@ function Editor(props: MapEditorProps) {
   const mark = (at: Spot) => {
     const there = onPicture(calibration ? flat() : m)(at[0], at[1], true); if (!there) return;
     const q: Spot = [Math.min(1, Math.max(0, there[0])), Math.min(1, Math.max(0, there[1]))];
-    setSpot(null);
+    setSpot(null); setNo('');
+    // A slice with a shape of its own: what one draws in it becomes a hole, when it is closed.
+    if (own) { const p = canvas.current!, b = spots.length > 2 ? bright(spots[0]!) : null; if (b && Math.hypot(b[0] - at[0] * p.clientWidth, b[1] - at[1] * p.clientHeight) < 11) hole(); else setPen({ shape: null, spots: [...spots, q] }); return; }
     if (open !== null) { set(addSpot(m, open, q)); return; }
     // Written from the third point on: before it is no shape, and the wall would go dark.
     const next = [...spots, q]; if (next.length < 3) setPen({ shape: null, spots: next }); else { set(addShape(m, next, !cut)); setPen({ shape: polys.length, spots: [] }); }
   };
+  const hole = () => { if (!own) return; const s = holed(own, spots); if (typeof s === 'string') { setNo(s); setPen(null); return; } set({ ...m, projMask: { polys: [s], keep: true } }); setPen(null); };
   const rub = ([s, i]: [number, number]) => { set(removeSpot(m, s, i)); setSpot(null); if ((polys[s]?.length ?? 0) < 4) setPen(null); };
   /** On the light itself: an object is taken and moved, or the mask gets a point. */
   const onLight = (e: PointerEvent<HTMLDivElement>) => {
-    if (e.button || drag.current || alone || cutting || (e.target as Element).closest('button')) return;
+    if (e.button || drag.current || alone || (e.target as Element).closest('button')) return;
     e.currentTarget.focus({ preventScroll: true }); const at = place(e);
-    if (tab === 'mask') { if (!fixed) mark(at); e.preventDefault(); return; }
-    if (!pieces || (tab !== 'shape' && tab !== 'overlap')) return;
+    if (show === 'mask') { if (!fixed) mark(at); e.preventDefault(); return; }
+    if (!pieces || !show) return;
     // The one that is taken can be moved also behind another; a click without a movement takes the one in front.
     const front = pieceAt(lay, at), own = onPicture(m)(...at) ? sel : front;
     if (!own) return;
-    moved.current = false; press.current = front; if (own !== sel) take(own); if (tab === 'shape') start(e, shift, own); else if (front) take(front);
+    moved.current = false; press.current = front; if (own !== sel) take(own); if (show === 'shape') start(e, shift, own); else if (front) take(front);
   };
   const press = useRef<string | null>(null), offLight = (e: PointerEvent) => { const was = drag.current?.id === e.pointerId; end(e); if (was && press.current && !moved.current) take(press.current); press.current = null; };
   /** Only what this editor uses is kept from the page around it. */
   const keys = (e: KeyboardEvent) => {
-    if (e.key === 'Escape' && pull.current) { const { back } = pull.current; pull.current = null; back(); e.stopPropagation(); return; }
+    if (e.key === 'Escape' && pull.current) { pull.current.back(); pull.current = null; e.stopPropagation(); return; }
+    if (tool && flatHere && !(e.target as Element).closest('input')) { if (hands.current?.pen(e)) { e.stopPropagation(); return; } if (e.key === 'Escape') { if (!hands.current?.back()) setTool(null); e.stopPropagation(); return; } }
     if (cutting && !e.defaultPrevented) {
       const at = (s: string) => !!(e.target as Element).closest(s);
-      if (e.key === 'Escape' && (hands.current?.back() || grid || sizes)) { setGrid(null); setSizes(false); e.stopPropagation(); return; }
+      if (e.key === 'Escape' && (hands.current?.back() || grid || sizes || draws)) { setGrid(null); setSizes(false); setDraws(false); e.stopPropagation(); return; }
       if (e.key.toLowerCase() === 'd' && (e.ctrlKey || e.metaKey) && !at('input')) { e.preventDefault(); e.stopPropagation(); if (!fixed) again(); return; }
-      if (at('.m-light') && hands.current?.key(e)) { e.stopPropagation(); return; }
-      if ((e.key === 'Delete' || e.key === 'Backspace') && at('.m-light')) { e.preventDefault(); e.stopPropagation(); if (!fixed) away(); return; }
+      if (at('.m-flat') && hands.current?.key(e)) { e.stopPropagation(); return; }
+      if ((e.key === 'Delete' || e.key === 'Backspace') && at('.m-flat')) { e.preventDefault(); e.stopPropagation(); if (!fixed) away(); return; }
     }
+    // With both side by side the slices can be taken on every tab.
+    if (!cutting && flatHere && (e.target as Element).closest('.m-flat') && (e.key === 'Escape' ? hands.current?.back() : hands.current?.key(e))) { e.stopPropagation(); return; }
     if (e.key === 'Escape' && drag.current) { end(undefined, true); e.stopPropagation(); return; }
-    if (pen && (e.key === 'Escape' || (e.key === 'Enter' && !(e.target as Element).closest('input,.m-bt')))) { setPen(null); e.stopPropagation(); return; }
-    if ((e.key === 'Delete' || e.key === 'Backspace') && !(e.target as Element).closest('input')) { e.stopPropagation(); e.preventDefault(); if (spot && tab === 'mask' && !fixed) rub(spot); return; }
+    if (pen && (e.key === 'Escape' || (e.key === 'Enter' && !(e.target as Element).closest('input,.m-bt')))) { if (e.key === 'Enter' && own) hole(); else setPen(null); e.stopPropagation(); return; }
+    if ((e.key === 'Delete' || e.key === 'Backspace') && !(e.target as Element).closest('input')) { e.stopPropagation(); e.preventDefault(); /* Only where the point is seen: in the other picture nothing of it is chosen. */ if (spot && tab === 'mask' && !fixed && (e.target as Element).closest('.m-light:not(.m-flat)')) rub(spot); return; }
     if (e.key === 'Escape' && test) { setTest(null); e.stopPropagation(); return; }
     if (e.key === 'Tab' || e.key.startsWith('Arrow')) e.stopPropagation();
   };
 
+  const rim = (m: Pick<Mapping, 'cornerPin' | 'warp'>, s: Spot[]) => { const on = sides(s); return on.length === s.length ? pathOf(shapeLine(m, s), box) : on.map(i => pathOf(shapeLine(m, [s[i]!, s[(i + 1) % s.length]!]).slice(0, m.warp ? 13 : 2), box, true)).join(''); };
   const px = (p: Spot): Spot => [p[0] * box.w, p[1] * box.h], line = (l: Spot[]) => l.map(p => px(p).map(v => v.toFixed(1)).join(',')).join(' ');
-  const all = points(m), one = Math.min(taken, all.length - 1), p = all[one]!, e = edges(m), mid = onProjector(m), show = tab === 'shape' || tab === 'overlap' || tab === 'mask' ? tab : '';
+  /** A handle stands on its point, also beside the light. Where the view ends it waits at the rim, drawn broken; taken there, the point comes under the hand. */
+  const seen = (q: Spot) => { const [x, y] = px(q), e = stage.current, a = Math.max(0, ((e?.clientWidth ?? 0) - box.w) / 2 - 8), b = Math.max(0, ((e?.clientHeight ?? 0) - box.h) / 2 - 8), X = Math.min(box.w + a, Math.max(-a, x)), Y = Math.min(box.h + b, Math.max(-b, y)); return { x: X, y: Y, out: Math.hypot(X - x, Y - y) > 1 }; };
+  /** A slice with a shape of its own is pulled by the points of that shape. */
+  const grips = own && wallGrips(m, own, whole), all = grips ? onWall(m, grips.map(i => own![i]!)) : points(m), /** As far as it can go, and why it goes no further. */ pullTo = (n: Mapping, k: number, to: Spot) => {
+    const next = pullForm(n, own!, k, to, whole), [x, y] = onWall(next, own!)[k]!, off = (v: number, to: number, px: number) => v >= 0 && v <= 1 && Math.abs(v - Math.min(1, Math.max(0, to))) * px > 2;
+    setNo(off(x, to[0], raster.width) || off(y, to[1], raster.height) ? 'No further: the picture would fold' : ''); return next;
+  }, lay1 = (n: Mapping, i: number, to: Spot) => (grips ? pullTo(n, grips[i]!, to) : movePoint(n, i, to)), nameOf = (i: number) => (grips ? `Point ${i + 1}` : pointName(m, i)), one = Math.min(taken, all.length - 1), p = all[one]!, e = edges(m), mid = onProjector(m), show = now === 'slice' ? 'shape' : now === 'shape' || now === 'overlap' || now === 'mask' ? now : '';
   const hidden = alone || (!!calibration && tab !== 'mask'), lies = calibration ? flat() : m, bright = (p: Spot): Spot => { const [x, y] = onProjector(lies)(p[0], p[1]); return [x * box.w, y * box.h]; };
   /** On the tab *Cut* the hand changes parts, not the light. */
   const cutTo = (r: Part, key?: string) => {
-    if (fixed || r.every((v, i) => Math.abs(v - part[i]!) < 1e-9)) return; const by = pull.current?.name ?? gesture(key);
-    if (!takesAll(mine)) { props.onChange(setPart(lay, sel, r, !!pull.current), by); return; }
-    const next = newSlice(lay, input, r, sel); if (next) { props.onChange(putSlice(lay, next.slice, next.instead, !!pull.current), by); setChosen(next.slice.name); }
+    if (fixed || r.every((v, i) => Math.abs(v - part[i]!) < 1e-9)) return;
+    if (!takesAll(mine) || own) { put(setPart(lay, sel, r, !!pull.current), key); return; }
+    const next = newSlice(lay, input, r, sel); if (next) { put(putSlice(lay, next.slice, next.instead, !!pull.current), key); setChosen(next.slice.name); }
   };
   const again = () => { const next = duplicate(lay, sel); if (next) { const { name: piece, ...change } = next; does(change, piece); } };
   const away = () => { const next = isSlice(mine) && removePiece(lay, sel), i = list.indexOf(mine); if (next) does(next, (list[i - 1] ?? list[i + 1])?.name); };
   const another = () => { const next = newSlice(lay, input, freePart(lay, input), sel, !!pieces); if (next) { does(putSlice(lay, next.slice, next.instead), next.slice.name); fresh.current = true; } };
-  const plus = () => { if (cutting) { another(); return; } const next = addPiece(lay); if (!next) return; const { name: piece, ...change } = next; does(change, piece); fresh.current = true; turn('shape'); /* It has no picture yet: so that one sees on the wall where it is. */ if (onTest) { setFollow(true); setTest({ pattern: 'grid', follow: true }); } };
+  const object = () => { const next = addPiece(lay); if (!next) return; const { name: piece, ...change } = next; does(change, piece); fresh.current = true; turn('shape'); /* It has no picture yet: so that one sees on the wall where it is. */ if (onTest) { setFollow(true); setTest({ pattern: 'grid', follow: true }); } };
+  const plus = cutting ? another : object;
   const pick = (pattern: Test['pattern'], bent = follow) => setTest(t => t?.pattern === pattern ? null : { pattern, follow: bent });
   /** A picture that stands alone hides what one came to change. */
-  const turn = (t: Tab) => { setTab(t); setPen(null); setSpot(null); setGrid(null); setSizes(false); if (alone && t !== 'aim' && t !== 'match') setTest(null); };
+  const turn = (t: Tab) => { setTab(t); if (page) lastTab = t; setDraws(false); setTool(null); setNo(''); setPen(null); setSpot(null); setGrid(null); setSizes(false); if (alone && t !== 'aim' && t !== 'match') setTest(null); };
   const inputs = inputsOf([...list].reverse());
   const tools: Record<Tab, ReactNode> = {
     aim: <>
@@ -255,16 +280,18 @@ function Editor(props: MapEditorProps) {
     slice: calibration ? <span className="m-file"><Sign of="file" />Not with a calibration file</span> : grid ? <>
       {(['columns', 'rows'] as const).map(k => <Num key={k} grip={grip} word={k === 'columns' ? 'Columns' : 'Rows'} step={0.1} value={grid[k]} set={v => setGrid({ ...grid, [k]: Math.min(MAX_PIECES, Math.max(1, Math.round(v))) })} whole />)}
       <Num grip={grip} word="Overlap" unit="%" digits={1} step={0.5} value={grid.overlap * 100} set={v => setGrid({ ...grid, overlap: Math.min(0.5, Math.max(0, v / 100)) })} />
-      <Bt sign="done" word={afterSplit(lay, grid) > MAX_PIECES ? `${MAX_PIECES} at most` : `Split into ${grid.columns * grid.rows}`} off={fixed || afterSplit(lay, grid) > MAX_PIECES || grid.columns * grid.rows < 2} act={() => { const next = split(lay, sel, grid, pic); if (next) { const { name: piece, ...change } = next; does(change, piece); setGrid(null); } }} />
+      <Bt sign="done" word={afterSplit(lay, grid) > MAX_PIECES ? `${MAX_PIECES} at most` : `Split into ${grid.columns * grid.rows}`} off={fixed || afterSplit(lay, grid) > MAX_PIECES || grid.columns * grid.rows < 2} act={() => { const next = trySplit(lay, sel, grid, pic); if (typeof next === 'string') { hands.current?.say(next); return; } const { name: piece, ...change } = next; does(change, piece); setGrid(null); }} />
       <Bt sign="away" word="Cancel" act={() => setGrid(null)} />
     </> : sizes ? <>
-      {(['width', 'height'] as const).map(k => <Num key={k} grip={grip} word={k === 'width' ? 'Width' : 'Height'} unit="px" step={1} value={pic[k]} off={fixed} set={(v, f) => props.onChange(setPicture(lay, { ...pic, [k]: Math.min(WIDEST, v) }, own), pull.current?.name ?? gesture(f ? undefined : k))} />)}
-      <Bt sign="reset" word="As the screen" on={!props.pictureSize} off={fixed || !props.pictureSize} act={() => props.onChange(setPicture(lay, undefined, own), gesture())} />
+      {(['width', 'height'] as const).map(k => <Num key={k} grip={grip} word={k === 'width' ? 'Width' : 'Height'} unit="px" step={1} value={pic[k]} off={fixed} set={(v, f) => put(setPicture(lay, { ...pic, [k]: Math.min(WIDEST, v) }, screen), f ? undefined : k)} />)}
+      <Bt sign="reset" word="As the screen" on={!props.pictureSize} off={fixed || !props.pictureSize} act={() => put(setPicture(lay, undefined, screen))} />
       <Bt sign="done" word="Done" act={() => setSizes(false)} />
     </> : <>
+      <span className="m-draw" role="group" aria-label="Draw">{TOOLS.map(([k, word, sign, title]) => <Bt key={k} sign={sign} word={word} title={k === 'line' ? 'Cut a slice in two along a line' : `Draw a slice: ${word.toLowerCase()}. ${title}`} on={tool === k} off={fixed || (list.length >= MAX_PIECES && !(list.length === 1))} act={() => { setDraws(false); setTool(t => (t === k ? null : k)); root.current?.querySelector<HTMLElement>('.m-flat')?.focus({ preventScroll: true }); }} />)}</span>
       {(['X', 'Y', 'W', 'H'] as const).map((k, i) => { const n = i % 2 ? pic.height : pic.width; return <Num key={k} grip={grip} word={k} unit="px" digits={1} step={1} value={part[i]! * n} off={fixed} set={(v, f) => { const r = [...part] as Part; r[i] = i > 1 ? Math.min(1 - r[i - 2]!, Math.max(1e-3, v / n)) : v / n; cutTo(fit(r), f ? undefined : k); }} />; })}
       {inputs.length > 1 && <label className="m-pick"><span>Picture</span><select value={input} disabled={fixed} onChange={e => { const { name: piece, ...next } = setInput(lay, sel, e.target.value); does(next, piece); }}>{inputs.map(i => <option key={i}>{i}</option>)}</select></label>}
       <Bt sign="split" word="Split…" off={fixed || list.length > MAX_PIECES - 1} act={() => setGrid({ columns: 2, rows: 1, overlap: 0 })} />
+      {!own && isSlice(mine) && <Bt sign="points" word="Points" title="Points of its own: pull each one, and add more" off={fixed} act={() => { const next = pointed(mine); if (typeof next === 'string') hands.current?.say(next); else put(putSlice(lay, next, undefined, true)); }} />}
       {pieces && <Bt sign="copy" word="Duplicate" off={fixed || list.length >= MAX_PIECES} act={again} />}
       <Bt sign="size" word={`${pic.width} × ${pic.height}`} title="How many pixels the picture has before it is cut" off={fixed} act={() => setSizes(true)} />
       {props.onSpread && <Bt sign="spread" word="Spread…" title="One picture over several projectors" off={fixed} act={props.onSpread} />}
@@ -273,17 +300,21 @@ function Editor(props: MapEditorProps) {
       <span className="m-file"><Sign of="file" />{calibration}</span>
       {props.onCalibration && !readOnly && <Bt sign="reset" word="Remove" act={() => props.onCalibration!('remove')} />}
     </> : <>
-      <span className="m-seg" role="group"><Bt sign="corners" word="Corners" on={!m.warp} off={fixed} act={() => { setTaken(0); set(toCorners(m)); }} /><Bt sign="curve" word="Curve" on={!!m.warp} off={fixed} act={() => { setTaken(0); set(toCurve(m)); }} /></span>
-      {!m.warp && <span className="m-who">{pointName(m, one)}</span>}
-      <Num grip={grip} word="X" unit="px" digits={1} step={1} value={p[0] * raster.width} off={fixed} set={(v, f) => set(movePoint(m, one, [v / raster.width, p[1]]), f ? undefined : 'x')} />
-      <Num grip={grip} word="Y" unit="px" digits={1} step={1} value={p[1] * raster.height} off={fixed} set={(v, f) => set(movePoint(m, one, [p[0], v / raster.height]), f ? undefined : 'y')} />
-      <Bt sign="reset" word="Reset" title={takesAll(mine) ? undefined : 'Back to where it lies in the picture'} off={fixed} act={() => set(takesAll(mine) ? straight(m) : m.warp ? toCurve(layBack(m, mine)) : layBack(m, mine))} />
+      <span className="m-seg" role="group"><Bt sign="corners" word="Corners" on={!m.warp || (!!own && whole)} title={own && m.warp ? 'Four points move it as a whole; its curve stays. Reset makes it straight' : undefined} off={fixed} act={() => { setTaken(0); setWhole(true); set(own ? toOwnCorners(m, own) : toCorners(m)); }} /><Bt sign="curve" word="Curve" on={!!m.warp && !(own && whole)} off={fixed} act={() => { setTaken(0); setWhole(false); set(own ? toOwnCurve(m, own) : toCurve(m)); }} /></span>
+      {(!m.warp || own) && <span className="m-who">{nameOf(one)}</span>}
+      <Num grip={grip} word="X" unit="px" digits={1} step={1} value={p[0] * raster.width} off={fixed} set={(v, f) => set(lay1(m, one, [v / raster.width, p[1]]), f ? undefined : 'x')} />
+      <Num grip={grip} word="Y" unit="px" digits={1} step={1} value={p[1] * raster.height} off={fixed} set={(v, f) => set(lay1(m, one, [p[0], v / raster.height]), f ? undefined : 'y')} />
+      <Bt sign="reset" word="Reset" title={takesAll(mine) ? undefined : 'Back to where it lies in the picture'} off={fixed} act={() => set(takesAll(mine) ? straight(m) : m.warp && !(own && whole) ? own ? toOwnCurve(layBack(m, mine), own) : toCurve(layBack(m, mine)) : layBack(m, mine))} />
       {!takesAll(mine) && <Bt sign="fill" word="Fill" title="Over the whole light" off={fixed} act={() => set(straight(m))} />}
       {pieces && <><Bt sign="turn" word="Turn" title="A quarter to the right" off={fixed} act={() => set(quarter(m, raster))} /><span className="m-seg" role="group"><Bt sign="flip" word="Flip" title="Flip: left and right" off={fixed} act={() => set(flip(m, true))} /><Bt sign="flop" word="" title="Flip: top and bottom" off={fixed} act={() => set(flip(m, false))} /></span></>}
       {pieces && props.calibration && <><span className="m-file" title="Not used with several objects"><Sign of="file" /><s>{props.calibration}</s></span>{props.onCalibration && !readOnly && <Bt sign="reset" word="Remove" act={() => props.onCalibration!('remove')} />}</>}
       {props.onCalibration && !readOnly && !pieces && <Bt sign="file" word="Calibration file…" act={() => props.onCalibration!('choose')} />}
     </>,
-    mask: <>
+    mask: own ? <>
+      <span className="m-who" role="status">{no || (pen ? 'Click the first point to close' : 'Click around what stays dark')}</span>
+      {pen && <Bt sign="done" word="Close the shape" off={spots.length < 3} act={hole} />}
+      <Bt sign="reset" word="Reset" title="Without its shape: a rectangle again" off={fixed} act={() => { setPen(null); setNo(''); set(withoutMask(m)); }} />
+    </> : <>
       <span className="m-seg" role="group">{([[false, 'Keep', 'Only what is inside the shapes is lit'], [true, 'Cut', 'What is inside the shapes stays dark']] as [boolean, string, string][]).map(([c, word, title]) => <Bt key={word} sign={c ? 'cut' : 'keep'} word={word} title={title} on={(m.projMask ? !m.projMask.keep : cut) === c} off={fixed} act={() => { setCut(c); if (m.projMask) set(keepInside(m, !c)); }} />)}</span>
       {pen ? <Bt sign="done" word="Close the shape" off={spots.length < 3} act={() => setPen(null)} /> : !polys.length && <span className="m-who">Click around it</span>}
       <Bt sign="reset" word="Reset" off={fixed || (!polys.length && !pen)} act={() => { setPen(null); setSpot(null); if (polys.length) set(withoutMask(m)); }} />
@@ -301,25 +332,41 @@ function Editor(props: MapEditorProps) {
       <Bt sign="reset" word="Reset" off={fixed} act={() => { const { gamma: _g, colorGain: _c, blackLift: _b, ...rest } = m; set(rest); }} />
     </>,
   };
-  return <div className="ixm" ref={root} onKeyDown={keys}>
+  const tabs = <div className="m-tabs" role="tablist">{([['aim', 'Aim', 'Test pictures, to hang, turn and focus the projector'], ...(both ? [['slice', 'Slices', 'The parts of the picture, and where they lie']] : filed ? [] : [['slice', 'Cut', 'Which part of the picture']]), ...(both ? [] : [['shape', 'Shape', 'Corners and curves: the picture on the real thing']]), ['mask', 'Mask', 'Only a part of the picture'], ['overlap', 'Overlap', 'Soft edges, where two projectors meet'], ['match', 'Match', 'Brightness and colours, equal on all projectors']] as [Tab, string, string][]).map(([t, word, title]) => <button key={t} type="button" role="tab" aria-selected={now === t} aria-label={word} title={title} onClick={() => turn(t)}><Sign of={t} /><span className="m-w">{word}</span></button>)}
+    {test && <button type="button" className="m-lit" aria-label="Take the test picture away" title="A test picture is on the projector. Click: away" onClick={() => setTest(null)}><i /><span className="m-w">Test picture</span><Sign of="away" /></button>}
+    {!page && !readOnly && !pieces && !cutting && <button type="button" className="m-add" aria-label="Another object" title={calibration ? 'Not with a calibration file' : 'Another object'} disabled={!!calibration} onClick={plus}><Sign of="add" /></button>}</div>;
+  const panel = <div className={`m-now${now === 'aim' ? ' m-aim' : ''}`} role="tabpanel">{both && now === 'slice' && !grid && !sizes ? <><h5>From the picture</h5>{tools.slice}<h5>On the wall</h5>{tools.shape}</> : tools[now]}</div>;
+  // On *Cut* also for one picture: the first slice must not move the light under the hand that draws it.
+  const objects = (pieces || cutting || page) && <Pieces lay={lay} sel={sel} take={take} does={does} fixed={fixed} dim={now === 'match'} word={cutting ? 'Another slice' : 'Another object'} add={!page && list.length < MAX_PIECES ? plus : undefined} />;
+  const sliced = !!pieces?.some(isSlice), full = fixed || !!calibration || list.length >= MAX_PIECES;
+  return <div className={`ixm${page ? ' m-page' : ''}${roomy ? ' m-roomy' : ''}`} ref={root} onKeyDown={keys}>
+    {roomy && tabs}
     <div className="m-body">
-    {/* On *Cut* also for one picture: the first slice must not move the light under the hand that draws it. */}
-    {(pieces || cutting) && <Pieces lay={lay} sel={sel} take={take} does={does} fixed={fixed} dim={tab === 'match'} word={cutting ? 'Another slice' : 'Another object'} add={list.length < MAX_PIECES ? plus : undefined} />}
+    {page ? <div className="m-screens">{page.screens.map(s => <Fragment key={s.id}><button type="button" className="m-screen" aria-current={s.id === props.id || undefined} title={s.name} onClick={() => { if (s.id !== props.id) page.choose(s.id); }}><Sign of="screen" /><span className="m-name">{s.name}</span>{s.id !== props.id && !!s.parts && <i>{s.parts}</i>}</button>
+      {s.id === props.id && <div className="m-its">{objects}{!readOnly && <div className="m-plus"><Bt sign="add" word="Slice" title={calibration ? 'Not with a calibration file' : 'Another slice of this picture'} off={full} act={another} /><Bt sign="add" word="Picture" title={calibration ? 'Not with a calibration file' : 'Another picture on this screen, with a wire of its own'} off={full} act={object} /></div>}</div>}</Fragment>)}{page.saved}</div> : objects}
+    <div className="m-views" ref={views}>
+    {flatHere && <Flat ref={hands} lay={lay} sel={sel} input={input} size={pic} fixed={fixed} grid={grid} tool={now === 'slice' ? tool : null} used={() => setTool(null)} told={!!page} take={take} put={(next, by) => { leave(); setDraws(false); props.onChange(next, by); }} gesture={gesture} picture={props.picture}
+      says={page && <><b>From the picture</b>{tool && now === 'slice' ? <span role="status">{TOOLS.find(t => t[0] === tool)![3]}</span> : !sliced ? <span>Drag over the part you want</span> : !both && <span><button type="button" className="m-link" onClick={() => turn('shape')}>Shape</button> bends the chosen slice</span>}</>}>
+      {page && !sliced && !fixed && !grid && !sizes && !draws && !tool && <div className="m-card"><p>Cut the picture into slices, and bend each one.</p><Bt sign="slice" word="Draw a slice" act={() => { setDraws(true); if (!cutting) turn('slice'); setDraws(true); }} /><Bt sign="split" word="Split…" act={() => { turn('slice'); setGrid({ columns: 2, rows: 1, overlap: 0 }); }} /></div>}
+      {draws && !sliced && !tool && <p className="m-hint">Drag over the part you want</p>}
+    </Flat>}
+    {wallHere && <section className="m-view">{page && <header><b>On the wall</b>{calibration ? <span>The calibration file says where it lies. Slices need it removed.</span> : show === 'shape' && (no ? <span role="status">{no}</span> : own && places(own).length > 4 ? <span>{m.warp && !whole ? 'Pull a point of the chosen slice' : <>Four points hold it. <button type="button" className="m-link" disabled={fixed} onClick={() => { setTaken(0); setWhole(false); set(toOwnCurve(m, own)); }}>Curve</button> pulls every point</>}</span> : <span>{sliced ? 'Pull a corner of the chosen slice' : 'Pull a corner to bend the picture'}</span>)}</header>}
     <div className="m-stage" ref={stage}>
-      <div className={`m-light${tab === 'mask' && !fixed ? ' m-draws' : ''}`} ref={light} tabIndex={cutting ? 0 : -1} style={{ width: box.w, height: box.h }} onPointerDown={onLight} onPointerMove={e => { go(e); if (pen) setTip(place(e)); }} onPointerUp={offLight} onPointerCancel={e => end(e, true)} onLostPointerCapture={e => end(e)}>
+      <div className={`m-light m-wall${show === 'mask' && !fixed ? ' m-draws' : ''}`} ref={light} tabIndex={-1} style={{ width: box.w, height: box.h }} onPointerDown={onLight} onPointerMove={e => { go(e); if (pen) setTip(place(e)); }} onPointerUp={offLight} onPointerCancel={e => end(e, true)} onLostPointerCapture={e => end(e)}>
         <canvas key={round} ref={canvas} />
         {alone && <canvas ref={top} className="m-top" />}
         {lost && <p className="m-none">No picture here. The projector still follows.</p>}
-        {cutting && box.w > 1 && <CutStage ref={hands} lay={lay} sel={sel} input={input} size={pic} box={box} fixed={fixed} grid={grid} take={take} put={(next, by) => { leave(); props.onChange(next, by); }} gesture={gesture} />}
         {!hidden && box.w > 1 && <svg width={box.w} height={box.h}>
-          {show && pieces?.map(p => p.name !== sel && !p.hidden && <polygon key={p.name} className="m-other" points={line(shapeLine(p, SQUARE))} />)}
-          {show === 'mask' && <>{!calibration && <polygon className={`m-other ${polys.length ? 'm-part' : 'm-own'}`} points={line(shapeLine(m, SQUARE))} />}{polys.map((s, k) => <polygon key={k} className="m-cut" points={line(shapeLine(lies, s))} />)}{pen && spots.length > 0 && <polyline className="m-rim" points={[...open === null ? spots.map(bright) : [bright(spots.at(-1)!)], ...tip ? [px(tip)] : []].map(q => q.join(',')).join(' ')} />}</>}
-          {show === 'shape' && gridLines(m, m.warp ? 6 : 4).map((l, i) => <polyline key={i} points={line(l)} className={i < 2 || i > (m.warp ? 11 : 7) ? 'm-rim' : ''} />)}
-          {show === 'overlap' && SIDES.map(s => e[s] > 0 && <polygon key={s} className="m-band" points={line(band(m, s))} />)}
+          {own && <clipPath id="m-own"><path clipRule="evenodd" d={pathOf(shapeLine(m, own), box)} /></clipPath>}
+          {show && pieces?.map(p => p.name !== sel && !p.hidden && (shapeOf(p) ? <path key={p.name} className="m-other" d={rim(p, shapeOf(p)!)} /> : <polygon key={p.name} className="m-other" points={line(shapeLine(p, SQUARE))} />))}
+          {own && show && <path className="m-cut" d={rim(m, own)} />}
+          {show === 'mask' && <>{!calibration && <polygon className={`m-other ${polys.length ? 'm-part' : 'm-own'}`} points={line(shapeLine(m, SQUARE))} />}{!own && polys.map((s, k) => <polygon key={k} className="m-cut" points={line(shapeLine(lies, s))} />)}{pen && spots.length > 0 && <polyline className="m-rim" points={[...open === null ? spots.map(bright) : [bright(spots.at(-1)!)], ...tip ? [px(tip)] : []].map(q => q.join(',')).join(' ')} />}</>}
+          {show === 'shape' && gridLines(m, m.warp ? 6 : 4).map((l, i) => <polyline key={i} points={line(l)} className={!own && (i < 2 || i > (m.warp ? 11 : 7)) ? 'm-rim' : ''} clipPath={own ? 'url(#m-own)' : undefined} />)}
+          {show === 'overlap' && SIDES.map(s => e[s] > 0 && <polygon key={s} className="m-band" clipPath={own ? 'url(#m-own)' : undefined} points={line(band(m, s))} />)}
         </svg>}
-        {!hidden && show === 'shape' && all.map((q, i) => { const [x, y] = px([Math.min(1, Math.max(0, q[0])), Math.min(1, Math.max(0, q[1]))]); return <button key={i} type="button" className={`m-pt${i === one ? ' on' : ''}`} aria-label={pointName(m, i)} title={pointName(m, i)} disabled={fixed} style={{ left: x, top: y }} onFocus={() => setTaken(i)} onClick={x => { if (x.detail && was.current === i) below(i, x.currentTarget); }} onKeyDown={x => pointKeys(x, i)} onPointerDown={x => { was.current = document.activeElement === x.currentTarget ? i : -1; moved.current = false; setTaken(i); start(x, (n, by) => { const o = points(n)[i]!; return movePoint(n, i, [o[0] + by[0], o[1] + by[1]]); }); }} {...hand} />; })}
+        {!hidden && show === 'shape' && all.map((q, i) => { const { x, y, out } = seen(q), lead: Spot = out ? [x / box.w - q[0], y / box.h - q[1]] : [0, 0], says = out ? `${nameOf(i)}, further out` : nameOf(i); return <button key={i} type="button" className={`m-pt${i === one ? ' on' : ''}${out ? ' m-out' : ''}`} aria-label={says} title={says} disabled={fixed} style={{ left: x, top: y }} onFocus={() => setTaken(i)} onClick={x => { if (x.detail && was.current === i) below(i, x.currentTarget); }} onKeyDown={x => pointKeys(x, i)} onPointerDown={x => { was.current = document.activeElement === x.currentTarget ? i : -1; moved.current = false; setTaken(i); if (own) { const from = m, k = grips![i]!; let want: Spot = [q[0] + lead[0], q[1] + lead[1]]; start(x, (n, by) => { want = [want[0] + by[0], want[1] + by[1]]; const to = pullTo(from, k, want); /* It cannot lie there: it waits at the last place that was good. */ return to === from ? n : to; }); return; } let first = lead; start(x, (n, by) => { const o = points(n)[i]!, [a, b] = first; first = [0, 0]; return movePoint(n, i, [o[0] + by[0] + a, o[1] + by[1] + b]); }); }} {...hand} />; })}
         {!hidden && show === 'mask' && pen && open === null && spots.map((q, i) => { const [x, y] = bright(q); return <i key={i} className="m-dot" style={{ left: x, top: y }} />; })}
-        {!hidden && show === 'mask' && polys.map((s, k) => s.map((q, i) => { const [x, y] = bright(q), on = spot?.[0] === k && spot[1] === i, first = k === open && !i; let want: Spot = [x / box.w, y / box.h];
+        {!hidden && show === 'mask' && !own && polys.map((s, k) => s.map((q, i) => { const [x, y] = bright(q), on = spot?.[0] === k && spot[1] === i, first = k === open && !i; let want: Spot = [x / box.w, y / box.h];
           return <button key={`${k} ${i}`} type="button" className={`m-pt${on ? ' on' : ''}${first ? ' m-first' : ''}`} aria-label={`Shape ${k + 1}, point ${i + 1}`} title={first ? 'Close the shape' : undefined} disabled={fixed} style={{ left: x, top: y }} onFocus={() => setSpot([k, i])}
             onPointerDown={v => { v.stopPropagation(); if (first) { setPen(null); } setSpot([k, i]); start(v, (n, by) => { want = [want[0] + by[0], want[1] + by[1]]; const there = onPicture(calibration ? flat() : n)(want[0], want[1], true); return there ? moveSpot(n, k, i, there) : n; }); }} {...hand} />; }))}
         {!hidden && show === 'overlap' && SIDES.map(s => { const wide = s === 'left' || s === 'right', a = s === 'left' || s === 'top' ? e[s] : 1 - e[s], [x, y] = px(wide ? mid(a, 0.5) : mid(0.5, a)); let want: Spot | null = null;
@@ -327,14 +374,11 @@ function Editor(props: MapEditorProps) {
             onKeyDown={x => { const d = (wide ? ({ ArrowLeft: -1, ArrowRight: 1 } as Record<string, number>) : ({ ArrowUp: -1, ArrowDown: 1 } as Record<string, number>))[x.key]; if (!d || fixed) return; x.preventDefault(); set(setEdge(m, s, e[s] + (s === 'left' || s === 'top' ? d : -d) * (x.shiftKey ? 10 : x.altKey ? 0.1 : 1) / (wide ? raster.width : raster.height)), s); }}
             onPointerDown={v => { want = wide ? mid(a, 0.5) : mid(0.5, a); start(v, (n, by) => { want = [want![0] + by[0], want![1] + by[1]]; return setEdge(n, s, edgeAt(n, s, want)); }); }} {...hand} />; })}
       </div>
+    </div></section>}
     </div>
+    {roomy && <div className="m-right">{panel}<div className="m-about">{page!.details}</div></div>}
     </div>
-    <div className="m-tools">
-      <div className="m-tabs" role="tablist">{([['aim', 'Aim', 'Test pictures, to hang, turn and focus the projector'], ['slice', 'Cut', 'Which part of the picture'], ['shape', 'Shape', 'Corners and curves: the picture on the real thing'], ['mask', 'Mask', 'Only a part of the picture'], ['overlap', 'Overlap', 'Soft edges, where two projectors meet'], ['match', 'Match', 'Brightness and colours, equal on all projectors']] as [Tab, string, string][]).map(([t, word, title]) => <button key={t} type="button" role="tab" aria-selected={tab === t} aria-label={word} title={title} onClick={() => turn(t)}><Sign of={t} /><span className="m-w">{word}</span></button>)}
-        {test && <button type="button" className="m-lit" aria-label="Take the test picture away" title="A test picture is on the projector. Click: away" onClick={() => setTest(null)}><i /><span className="m-w">Test picture</span><Sign of="away" /></button>}
-        {!readOnly && !pieces && !cutting && <button type="button" className="m-add" aria-label="Another object" title={calibration ? 'Not with a calibration file' : 'Another object'} disabled={!!calibration} onClick={plus}><Sign of="add" /></button>}</div>
-      <div className={`m-now${tab === 'aim' ? ' m-aim' : ''}`} role="tabpanel">{tools[tab]}</div>
-    </div>
+    {!roomy && <div className="m-tools">{tabs}{panel}</div>}
   </div>;
 }
 export type { Side };

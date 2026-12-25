@@ -1,8 +1,11 @@
 // What the window may ask of the main process, and what it may be told. Types, and two words: both sides import this file.
 import type { OutputsSide, ScreenPlace } from '@artlux/ix-canvas/room';
-import type { ContentItem, Done, Id, Line, LibraryBlock, LibraryView, Project, RoomFrame } from '@artlux/ix-contracts';
+import type { ContentItem, Done, Id, Line, LibraryBlock, LibraryView, Project, RoomFrame, SavedMapping } from '@artlux/ix-contracts';
 import type { From, Senders } from './feeds.ts';
+import type { ShowAct, ShowDone, ShowSays, Side, StageNow, StageSaid } from './stage.ts';
 import type { Sheet } from '@artlux/ix-engine';
+import type { ChatAct, ChatNow } from './chat.ts';
+import type { ChatTold } from './chat-told.ts';
 import type { AssistantAct, AssistantAsk, AssistantNow, AssistantSaid } from './assistant.ts';
 
 export type Command = 'new' | 'example' | 'open' | 'save' | 'saveAs' | /** What was not saved. */ 'back' | 'undo' | 'redo' | 'close' | /** Windows ends the session: what the recovery should have, now. */ 'last' | { open: string } | /** The key was pressed in the window of the table: it is for the piece, whatever text field waits here. */ { step: 'undo' | 'redo' };
@@ -11,10 +14,10 @@ export interface Recent { path: string; name: string; at: number }
 export interface Lost { name: string; path: string | null; at: number;
   /** What can still be opened. `copy`: only how it was last saved, from our own copy, because its folder does not open. */
   find: 'changes' | 'folder' | 'copy' | null; /** The copy of the unsaved changes cannot be read. It is kept in this folder. */ damaged: string | null; auto: boolean }
-export interface Boot { /** Code that cannot run yet, as the page for code keeps it. */ drafts: string; /** The steps of the lessons with a tick. */ lessons: string[]; recent: Recent[]; lost: Lost | null; /** Given on the command line. */ open: string | null }
+export interface Boot { /** Code that cannot run yet, as the page for code keeps it. */ drafts: string; /** The steps of the lessons with a tick. */ lessons: string[]; recent: Recent[]; lost: Lost | null; /** Given on the command line. */ open: string | null; /** A show plays: this window has died, and goes on with it. */ stage: StageNow | null; show: ShowSays }
 
 /** `session`: goes up with each project that is opened, so a late message of the one before is thrown away. */
-export interface Opened { session: number; path: string | null; project: Project; /** As it is on the disk: another object than `project` when there are unsaved changes. */ saved: Project; /** Its folder is not there any more, so nothing of this is saved. */ gone: boolean; /** A save that was cut off, by us or by an assistant, was finished now. */ healed: boolean; visit: string | null; view: unknown; /** The simulated table of this project on this PC. */ table: unknown; /** The printed pucks that this PC used last. */ printed: [number, number] | null }
+export interface Opened { session: number; path: string | null; project: Project; /** As it is on the disk: another object than `project` when there are unsaved changes. */ saved: Project; /** Its folder is not there any more, so nothing of this is saved. */ gone: boolean; /** A save that was cut off, by us or by an assistant, was finished now. */ healed: boolean; /** Files that lie among ours with a name that cannot be one of ours, such as the copy that somebody made in the Explorer. They are not used, and never touched. */ strange: string[]; visit: string | null; view: unknown; /** The simulated table of this project on this PC. */ table: unknown; /** The printed pucks that this PC used last. */ printed: [number, number] | null }
 /** `reason` '' : the author gave up, nothing to say. */
 export type No = { ok: false; reason: string };
 export type OpenedOrNot = { ok: true; opened: Opened } | No;
@@ -31,7 +34,7 @@ export type OutputAct = { do: 'place'; output: Id; place: ScreenPlace } | { do: 
 
 export const TABLE_PORT = 'ix table port', STUDIO_PORT = 'ix studio port';
 /** Whose pictures the hidden page draws: a patch of the help plays beside the piece. */
-export const STUDIOS = ['piece', 'help'] as const;
+export const STUDIOS = ['piece', 'help', /** Of a show: the project that takes turns with *piece*. */ 'next'] as const;
 export type Who = (typeof STUDIOS)[number];
 /** In place of a session: the files of the help, which come with the app. The projects begin at 1. */
 export const HELP_FILES = 0;
@@ -113,13 +116,16 @@ export interface Bridge {
   loadAgain(): void;
   drafts(text: string): void;
   /** Nothing is unsaved, or the author gave it up. */
-  leave(): void;
+  leave(/** Something is not saved, and the next start must offer it. */ keep?: boolean): void;
   /** The outputs of the piece, at each change also while it is only tried. */
   room(session: number, room: Project['room']): void;
   frame(session: number, frame: RoomFrame): void;
   output(session: number, act: OutputAct): void;
   /** Asks for a file that bends a screen onto the real thing, and copies it into the project. `reason`: in words; '' when the author gave up. */
   calibrate(session: number): Promise<Done<Line>>;
+  /** A saved mapping as one file outside of the project, and back. Main asks where, and copies its calibration files. `reason`: '' when the author gave up. */
+  mappingOut(session: number, mapping: SavedMapping): Promise<Done>;
+  mappingIn(session: number): Promise<Done<{ mapping: SavedMapping }>>;
   onOutputs(f: (now: OutputsNow) => void): void;
   /** A file, or the names below a folder, in `assets/` of the open project. `reason`: in words for the author. */
   asset(what: 'read', session: number, file: string): Promise<{ ok: true; is: Uint8Array } | No>;
@@ -148,17 +154,28 @@ export interface Bridge {
   studio(who: Who, on: boolean): void;
   studioDead(who: Who): void;
   /** What it has to draw for the outputs, and where on its canvas. */
-  onSheet(f: (s: Sheet | null) => void): void;
+  onSheet(f: (n: { who: Who; sheet: Sheet | null }) => void): void;
   /** It has drawn an image by the sheet `n`. */
-  studioDrew(n: number): void;
+  studioDrew(who: Who, n: number): void;
   /** The window of the table in the room: its page needs a port; it has died and is loaded again; it was closed. */
-  onTable(f: (what: 'wants' | 'lost' | 'gone') => void): void;
+  onTable(f: (n: { side: Side; what: 'wants' | 'lost' | 'gone' }) => void): void;
   /** A visit has begun. When that window is open already, it `wants`. The port itself goes with `window.postMessage` (TABLE_PORT): it cannot pass here. */
-  tableReady(): void;
+  tableReady(side: Side): void;
   /** Its page does not answer: a scene in it never ends. */
-  tableDead(): void;
+  tableDead(side: Side): void;
+  /** The show of several projects (main/show.ts): what one asks of it, and what it is. */
+  show(act: ShowAct): Promise<ShowDone>;
+  onShow(f: (s: ShowSays) => void): void;
+  /** null: no show plays, and the window is the author's. */
+  onStage(f: (s: StageNow | null) => void): void;
+  stageSaid(n: number, what: StageSaid): void;
+  /** The show is over: the room belongs to the project of the author again. */
+  unpark(session: number): Promise<void>;
   /** These have changed on the disk. */
   onAssets(f: (what: { session: number; files: string[]; /** Something in them is new or gone. */ folders: string[] }) => void): void;
+  /** The chat of the app (main/chat.ts). */
+  chat(act: ChatAct): Promise<ChatNow>;
+  onChat(f: (now: ChatTold) => void): void;
   /** The door for an assistant (main/assistant.ts). */
   assistant(act: AssistantAct): Promise<AssistantNow>;
   tellAssistant(m: AssistantSaid): void;

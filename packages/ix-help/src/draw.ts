@@ -120,7 +120,7 @@ const THREE_D: HelpPatch[] = [
 
 const TWO_D: HelpPatch[] = [
   h('renderer-2d', { title: 'Renderer: a sheet with layers', tryThis: 'The dot goes behind the card. Remove its wire, and wire it again: now it is in front.',
-    notes: ['The first wire lies behind, the last one in front.', 'The sheet is 1000 high. 0, 0 is the middle, X goes to the right, Y goes down.', 'It takes the size of its screen. Width says how wide that is: wire it, and a layout fits every screen.'],
+    notes: ['The node that stands highest on the canvas lies behind, the lowest one in front.', 'The sheet is 1000 high. 0, 0 is the middle, X goes to the right, Y goes down.', 'It takes the size of its screen. Width says how wide that is: wire it, and a layout fits every screen.'],
     columns: [{ wave: wave(0.25) }, { side: to('Side', -500, 500), warm: fill('ff8a1f') }, { place: node('transform-2d') }, { dot: with_('circle', { Radius: 140 }), card: with_('rectangle', { Width: 420, Height: 560, Round: 40 }) }, { renderer: r2() }],
     wires: 'wave.Wave > side.Input; side.Output > place.Translate X; place.Transform > dot.Transform; warm.Paint > dot.Paint; dot.Layer > renderer.Layers; card.Layer > renderer.Layers' }),
   h('rectangle', { title: 'Rectangle: cards and bars', tryThis: 'Watch the bar grow. Then set Round to 60: its ends are round.',

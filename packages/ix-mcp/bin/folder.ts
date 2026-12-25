@@ -7,10 +7,10 @@ import { FORMAT, libraryPins } from '@artlux/ix-contracts';
 import type { Project } from '@artlux/ix-contracts';
 import { hasFile, listAssets, newFolder, readFolder, why, writeFolder } from '@artlux/ix-files';
 import type { Files } from '@artlux/ix-files';
-import { applyEdits, openProject, saveProject } from '@artlux/ix-project';
+import { applyEdits, openProject, saveProject, takenIn } from '@artlux/ix-project';
 import type { Host, No } from '../src/index.ts';
 
-const TOP = ['project.json', 'channels.json', 'room.json'], PARTS = ['blocks', 'pucks'], MAX_PARTS = 2000;
+const TOP = ['project.json', 'channels.json', 'room.json'], PARTS = ['blocks', 'pucks', 'mappings'], MAX_PARTS = 2000;
 const empty = (name: string): Project => ({ format: FORMAT, name, root: { nodes: {}, wires: [] }, blocks: {}, pucks: {}, channels: {}, room: { format: FORMAT, outputs: {} } });
 const print = (files: Files) => createHash('sha256').update(JSON.stringify(Object.keys(files).sort().map(f => [f, files[f]]))).digest('hex');
 const CHANGED: No = { ok: false, changed: true, reason: 'the files were changed since' };
@@ -39,10 +39,12 @@ export function openFolder(folder: string): Host {
     }
   }
   /** Told once, with the next look at the whole piece. */
-  let news: string[] = [];
+  let news: string[] = [], odd = '';
   async function read(): Promise<Files> {
     await guard();
-    return readFolder(root, files => { news.push(`A change that was cut off, by a crash for example, has been finished now: ${files.slice(0, 10).join(', ')}${files.length > 10 ? ` and ${files.length - 10} more` : ''}. Nothing is to repair; tell the author.`); });
+    return readFolder(root, files => { news.push(`A change that was cut off, by a crash for example, has been finished now: ${files.slice(0, 10).join(', ')}${files.length > 10 ? ` and ${files.length - 10} more` : ''}. Nothing is to repair; tell the author.`); }, files => {
+      const l = files.join(', '); if (l !== odd) { odd = l; news.push(`Not used, and left as they are, because a name may have only letters, digits, - and _: ${files.slice(0, 10).join(', ')}${files.length > 10 ? ` and ${files.length - 10} more` : ''}. Tell the author.`); }
+    });
   }
   /** Which files each project was read from, to know in the moment of writing if it is still that one. */
   const from = new WeakMap<Project, string>();
@@ -52,6 +54,7 @@ export function openFolder(folder: string): Host {
     if (seen?.is === is) return seen.project;
     const r = openProject(files);
     if (!r.ok) throw new Error(`the project cannot be opened: ${r.reason}`);
+    const { left } = takenIn(files, r.project); if (left.length) news.push(`Not used, and left as they are, because of their names: ${left.slice(0, 10).join(', ')}. Tell the author.`);
     seen = { is, project: r.project };
     from.set(r.project, is);
     return r.project;

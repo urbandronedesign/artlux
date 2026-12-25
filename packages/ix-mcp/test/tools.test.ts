@@ -10,7 +10,7 @@ import { applyEdits } from '@artlux/ix-project';
 import { playFrame, startPlay } from '@artlux/ix-play';
 import { HELP } from '@artlux/ix-help';
 import { example } from '../src/outline.ts';
-import { DOS, EXAMPLES, GRAMMAR } from '../src/edit.ts';
+import { CLOSED, DOS, EXAMPLES, GRAMMAR, prepare } from '../src/edit.ts';
 import { CALLS, createTools, INSTRUCTIONS } from '../src/tools.ts';
 import { wrong } from '../src/text.ts';
 import { openFolder } from '../bin/folder.ts';
@@ -26,7 +26,7 @@ test('what is offered depends on the host, and each description says enough and 
   assert.deepEqual(names({ propose: ok }), ['look', 'find', 'edit', 'write_code', 'check', 'simulate']);
   assert.deepEqual(names({ propose: ok, visit: () => null, tryCode: ok }), ['look', 'find', 'edit', 'try_code', 'write_code', 'check', 'simulate', 'now'], 'eight: what a small model can still choose among');
   assert.deepEqual(names({ apply: ok, undo: ok, visit: () => null }), ['look', 'find', 'edit', 'write_code', 'check', 'simulate', 'undo', 'now']);
-  assert.ok(INSTRUCTIONS.length < 2000);
+  assert.ok(INSTRUCTIONS.length < 2300);
   for (const t of createTools({ project: autumn, apply: ok, undo: ok, visit: () => null, tryCode: ok as never }).list) {
     assert.ok(t.description.length > 60 && t.description.length < 1000, t.name); assert.equal(t.annotations.readOnlyHint, !['edit', 'write_code', 'undo'].includes(t.name)); assert.equal(t.inputSchema.additionalProperties, false);
     assert.equal(wrong(CALLS[t.name], t.inputSchema), null, `the example of ${t.name}`);
@@ -91,11 +91,11 @@ test('find: everything by shelf, in the order of the shelves; the best answer br
 });
 test('find: each recipe is applied as it is written, twice, and nothing in it is an error', async () => {
   const d = new Desk(empty());
-  for (const words of ['a light that follows a puck', 'a thing that follows a puck', 'soft change of text', 'back to rest when nobody']) for (let k = 0; k < 2; k++) {
-    const t = await d.ok('find', { words, max: 1 }); assert.match(t, /^recipe/, words); assert.match(await d.edit(JSON.parse(/ {2}add: (.*)/.exec(t)![1]!)), /^Done/, words);
+  for (const words of ['a value that changes in steps', 'a light that follows a puck', 'a thing that follows a puck', 'soft change of text', 'back to rest when nobody']) for (let k = 0; k < 2; k++) {
+    const t = await d.ok('find', { words, max: 1 }); assert.match(t, /^(Names and texts.*\n)?recipe/, words); assert.match(await d.edit(JSON.parse(/ {2}add: (.*)/.exec(t)![1]!)), /^Done/, words);
   }
-  assert.match(await d.ok('check'), /^[^]*0 errors/); assert.equal(Object.keys(d.now.root.nodes).length, 2 * (3 + 4 + 2 + 2)); assert.equal(d.now.root.wires.length, 2 * (2 + 4 + 3 + 1));
-  const seen = await d.ok('simulate', { script: [{ place: 1, at: [400, 300], angle: 90 }, { wait: 1 }, { look: true, values: ['root/range', 'root/thing', 'root/place'] }] });
+  assert.match(await d.ok('check'), /^[^]*0 errors/); assert.equal(Object.keys(d.now.root.nodes).length, 2 * (2 + 3 + 4 + 2 + 2)); assert.equal(d.now.root.wires.length, 2 * (2 + 4 + 3 + 1));
+  const seen = await d.ok('simulate', { script: [{ place: 1, at: [400, 300] }, { turn: 'puck', puck: 1, to: 90 }, { wait: 1 }, { look: true, values: ['root/range', 'root/thing', 'root/place'] }] });
   assert.match(seen, /root\/range: Output = 0\.25/); assert.match(seen, /400/);
   assert.ok(d.now.root.wires.some(w => w.from.join() === 'puck4,At' && w.to[0] === 'place2'), 'the copy is wired to itself');
 });
@@ -176,7 +176,8 @@ test('find: the menu recipe in a visit: an item by its name, and what cannot be 
   assert.match(await bad({ press: 'puck:choice/menu' }), /say which item\. There is: "puck:choice\/menu\/Films"/); assert.match(await bad({ press: 'puck:choice/menu/Nope' }), /no item "Nope"/); assert.match(await bad({ turn: 'puck:choice/menu', to: 'Films' }), /writes no channel yet/);
   // The other things of a puck UI: each is set with "turn", also the one that is tapped.
   const channel = (id: string, kind: string, start: unknown) => ({ do: 'setChannel', id, channel: { name: id, kind, start, of: 'table', write: 'all' } }), on = (id: string, use: string, set: object, more = {}) => ({ do: 'addNode', graph: 'puck:choice', id, node: { use: `artlux/${use}@1`, set, ...more } });
-  assert.match(await d.edit([channel('level', 'number', 0), channel('lamp', 'switch', false), channel('spot', 'point', { x: 0, y: 0 }), channel('card', 'text', ''), on('arc', 'arc-slider', { Channel: 'level', Min: 0, Max: 10 }), on('lamp', 'toggle', { Channel: 'lamp' }), on('pad', 'xy-pad', { Channel: 'spot' }), on('cards', 'carousel', { Channel: 'card', Items: 'One\nTwo' }), on('off', 'arc-slider', { Channel: 'level' }, { in: { Enabled: { value: false } } })]), /^Done/);
+  const crowd = [channel('level', 'number', 0), channel('lamp', 'switch', false), channel('spot', 'point', { x: 0, y: 0 }), channel('card', 'text', ''), on('arc', 'arc-slider', { Channel: 'level', Min: 0, Max: 10 }), on('lamp', 'toggle', { Channel: 'lamp' }), on('pad', 'xy-pad', { Channel: 'spot' }), on('cards', 'carousel', { Channel: 'card', Items: 'One\nTwo' }), on('off', 'arc-slider', { Channel: 'level' }, { in: { Enabled: { value: false } } })];
+  await assert.rejects(d.edit(crowd), /LOOKS WRONG[^]*Nothing was changed/, 'too much around one puck is said before it is there'); assert.match(await d.edit(crowd), /^Done/, 'the same once more: it is meant so');
   const t = await go({ turn: 'puck:choice/arc', to: 4 }, { turn: 'puck:choice/lamp', to: true }, { turn: 'puck:choice/pad', to: { x: 0.25, y: 0.5 } }, { turn: 'puck:choice/cards', to: 'Two' }, { turn: 'puck:choice/lamp', to: 3 }, { turn: 'puck:choice/off', to: 3 });
   assert.match(t, /set level = 4/); assert.match(t, /set lamp = true/); assert.match(t, /set spot = .*0\.25/); assert.match(t, /set card = Two/); assert.match(t, /NOT POSSIBLE: it needs true or false/); assert.match(t, /NOT POSSIBLE: it is hidden or stopped now/);
   assert.match(await bad({ press: 'puck:choice/lamp' }), /not a button or an item of a menu\. Use \{"turn"/); assert.match(await d.ok('look', { at: ['channel:lamp'] }), /puck:choice\/lamp/);
@@ -302,4 +303,27 @@ test('sizes of the answers, for the test project and for one ten times larger', 
   table['tools/list'] = [JSON.stringify(one.tools.list).length];
   console.log(table);
   assert.ok(table['look {}']![0]! < 4000);
+});
+// The pieces a person finds in Building blocks: a beginner's "add a quiz" is one edit, not a new quiz made of forty.
+test('addBlock puts a building block of the app into the piece, whole and working', async () => {
+  const d = new Desk(autumn());
+  assert.match(await d.ok('find', { words: 'add a quiz' }), /^[^]*building block  Quiz [^]*\{"do":"addBlock","name":"Quiz","play":true\}/);
+  assert.match(await d.ok('find', { words: 'addBlock' }), /Names: Attract/);
+  const said = await d.edit([{ do: 'addBlock', name: 'Quiz', play: true }, { do: 'addArrow', machine: { graph: 'root', node: 'logic' }, arrow: { id: 'toquiz', from: 'rest', to: 'quiz_2', when: { word: 'again' } } }], 'A second quiz');
+  assert.match(said, /Building block "Quiz": node quiz_2, played by the new state /);
+  const p = d.now, id = Object.keys(p.root.nodes).find(k => p.root.nodes[k]!.use === 'block:quiz_2')!;
+  assert.ok(id && Object.values(p.root.nodes.logic!.machine!.states).some(s => s.play === id)); assert.equal(p.blocks.quiz_2!.from!.library, 'artlux');
+  assert.doesNotMatch(await d.ok('check'), /quiz_2[^]*(error|fault)/i);
+  for (const name of ['Attract', 'Film', 'Slides', 'Object', 'Menu']) await d.edit([{ do: 'addBlock', name }], name);
+  assert.match(await d.noEdit([{ do: 'addBlock', name: 'Rocket' }]), /which building block\?/);
+  assert.match(await d.noEdit([{ do: 'addBlock', name: 'Quiz', play: 'nobody' }]), /no Automata/);
+});
+// Servers that hold a model to the schema let it write only what is named there. With "do" alone, two real models could not write a single edit.
+test('each field of each edit is named in the schema, and null in a field that says nothing is left out', async () => {
+  const items = createTools({ project: autumn, propose: () => ({ ok: true as const, id: '1' }) }).list.find(t => t.name === 'edit')!.inputSchema.properties!.edits!.items!, known = Object.keys(items.properties!);
+  for (const [k, e] of Object.entries(EXAMPLES)) { assert.ok(items.properties!.do!.enum!.includes(k), k); for (const f of [...Object.keys(e), ...Object.keys(brief(e) as object)]) assert.ok(known.includes(f), `${k}: ${f}`); }
+  for (const s of [items, items.properties!.node!, items.properties!.in!]) assert.notEqual(s.additionalProperties, false);
+});
+test('what is the author\'s alone is refused, also when the contract knows it', () => {
+  for (const x of CLOSED) { assert.ok(!(DOS as string[]).includes(x)); assert.throws(() => prepare(autumn(), [{ do: x, id: 'wall' }]), /(made by the app only|for the author only).*Nothing was changed/); }
 });

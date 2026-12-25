@@ -27,6 +27,10 @@ export interface StudioSide {
   readonly measure: Measure | null;
   changed(files: string[]): void;
   readonly on: boolean;
+  /** What its page is still reading or building, in words; before it has said anything: the page itself. */
+  readonly waiting: readonly string[];
+  /** It has drawn at least once, or has nothing to draw. */
+  readonly shown: boolean;
   /** It stopped too often, and waits for a hand. */
   readonly rests: boolean;
   again(): void;
@@ -34,8 +38,9 @@ export interface StudioSide {
 }
 const hearing = new Map<Who, (what: 'wants' | 'lost') => void>();
 let heard = false;
-/** The outputs belong to the piece: the help never reaches the room. */
-let onSheet: Parameters<typeof window.ix.onSheet>[0] | null = null;
+/** What the room needs, by whose pictures they are: the help never reaches it. */
+type OnSheet = (s: Parameters<Parameters<typeof window.ix.onSheet>[0]>[0]['sheet']) => void;
+const sheets = new Map<Who, OnSheet>();
 
 /** Has this project something to draw there? Read once for each version of it. */
 const draws = new WeakMap<object, boolean>();
@@ -48,18 +53,18 @@ export function drawsIn(p: Project): boolean {
 }
 
 export function createStudioSide(who: Who, o: { files: LinkFiles; table: () => boolean; hands: (l: Untimed[]) => void; problems: (p: readonly Problem[]) => void }): StudioSide {
-  let on = false, measure: Measure | null = null, sheeted = false, off: ReturnType<typeof setTimeout> | undefined;
-  const link = createStudioLink({ files: o.files, hands: o.hands, problems: o.problems, table: o.table, alone: () => sheeted, live: look, drawn: d => { if (d.measure) measure = d.measure; if (sheeted) window.ix.studioDrew(d.sheet); }, dead: () => window.ix.studioDead(who) });
-  if (!heard) { heard = true; window.ix.onStudio(n => hearing.get(n.who)?.(n.what)); window.ix.onSheet(s => onSheet?.(s)); }
+  let on = false, measure: Measure | null = null, sheeted = false, drew = false, off: ReturnType<typeof setTimeout> | undefined;
+  const link = createStudioLink({ files: o.files, hands: o.hands, problems: o.problems, table: o.table, alone: () => sheeted, live: look, drawn: d => { drew = true; if (d.measure) measure = d.measure; if (sheeted) window.ix.studioDrew(who, d.sheet); }, dead: () => window.ix.studioDead(who) });
+  if (!heard) { heard = true; window.ix.onStudio(n => hearing.get(n.who)?.(n.what)); window.ix.onSheet(n => sheets.get(n.who)?.(n.sheet)); }
   hearing.set(who, what => {
-    if (what === 'lost') { link.lost(); return; }
+    if (what === 'lost') { drew = false; link.lost(); return; }
     if (!on) return;
     const c = new MessageChannel();
     link.connect(c.port1); window.postMessage({ is: STUDIO_PORT, who }, location.origin, [c.port2]);
   });
   link.start({ strict: true });
-  const sheet: typeof onSheet = s => { sheeted = s !== null; link.sheet(s); };
-  if (who === 'piece') onSheet = sheet;
+  const sheet: OnSheet = s => { sheeted = s !== null; link.sheet(s); };
+  if (who !== 'help') sheets.set(who, sheet);
   const mine = hearing.get(who);
   return {
     project(p, table) {
@@ -75,8 +80,8 @@ export function createStudioSide(who: Who, o: { files: LinkFiles; table: () => b
     tap(run, node, at) { link.tap(run, node, at, 'down', -1); link.tap(run, node, at, 'up', -1); },
     view(key, v) { const i = key.indexOf('/'); link.view(Number(key.slice(0, i)), key.slice(i + 1), v && { ...(v.camera && { camera: v.camera.matrix, angle: v.camera.angle }), helpers: v.helpers }); },
     changed: files => link.changed(files),
-    get on() { return on; }, get rests() { return link.rests; }, again: link.again,
+    get on() { return on; }, get shown() { return !on || drew; }, get waiting() { return drew ? link.waiting : ['the page of the pictures']; }, get rests() { return link.rests; }, again: link.again,
     // The next visit may stand already: then the page is its own.
-    stop() { clearTimeout(off); link.stop(); if (onSheet === sheet) onSheet = null; if (hearing.get(who) === mine) { hearing.delete(who); if (on) window.ix.studio(who, false); } on = false; },
+    stop() { clearTimeout(off); link.stop(); if (sheets.get(who) === sheet) sheets.delete(who); if (hearing.get(who) === mine) { hearing.delete(who); if (on) window.ix.studio(who, false); } on = false; },
   };
 }

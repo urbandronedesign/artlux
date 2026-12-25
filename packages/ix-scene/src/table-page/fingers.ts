@@ -1,4 +1,4 @@
-// Who gets a finger, in this order: a button or dial of a page, nobody in the band around a puck, the scene (scene-contract.md §6).
+// Who gets a finger, in this order: a button or dial of a page, nobody in the band around a puck (also no button that a block has laid there), the scene (scene-contract.md §6).
 // Who gets it keeps it until it lifts. The fingers are those of the recognition, never the pointers of the page: a foot of a puck would press buttons.
 import type { Point, PuckPose, TableEvent } from '@artlux/ix-contracts';
 
@@ -8,8 +8,8 @@ export type Finger = Extract<TableEvent, { kind: 'finger' }>;
 export type Owner = 'page' | 'band' | 'scene';
 
 export interface PageFinger { phase: Finger['phase']; id: number; at: Point }
-/** `page`: hands the finger to what stands there, or says that nothing does. */
-export function createFingers(page: { down: (f: Finger) => boolean; rest: (f: Finger) => void }) {
+/** `page`: hands the finger to what stands there, or says that nothing does. `held`: in the band of a puck, where a hand that puts it down is no press. */
+export function createFingers(page: { down: (f: Finger, held: boolean) => boolean; rest: (f: Finger) => void }) {
   const owner = new Map<number, Owner>();
   return {
     /** Gives back what the scene gets. `told`: who has each finger that came down. */
@@ -21,7 +21,7 @@ export function createFingers(page: { down: (f: Finger) => boolean; rest: (f: Fi
           // Its end was lost on the way.
           const old = owner.get(e.id);
           if (old === 'page') page.rest({ ...e, phase: 'cancel' }); else if (old === 'scene') scene.push({ ...e, phase: 'cancel' });
-          const o: Owner = page.down(e) ? 'page' : pucks.some(p => Math.hypot(p.at.x - e.at.x, p.at.y - e.at.y) < BAND_MM) ? 'band' : 'scene';
+          const held = pucks.some(p => Math.hypot(p.at.x - e.at.x, p.at.y - e.at.y) < BAND_MM), o: Owner = page.down(e, held) ? 'page' : held ? 'band' : 'scene';
           owner.set(e.id, o); told(e, o);
           if (o === 'scene') scene.push(e);
           continue;

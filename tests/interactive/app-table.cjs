@@ -43,7 +43,7 @@ async function hands(p) {
   let w, h;
 
   await step('the table opens like a screen: a window of its own, and the one in the app goes on', async () => {
-    assert.equal(await count(), 1); assert.equal(await word(), 'closed'); assert.equal(await a.has('[data-output="table"] [aria-label="Map"]'), false, 'never warped'); assert.equal(await a.has('[aria-label="Table window"]'), false);
+    assert.equal(await count(), 1); assert.equal(await word(), 'closed'); assert.equal(await a.has('[data-output="table"] [aria-label="Slices and mapping"]'), false, 'never warped'); assert.equal(await a.has('[aria-label="Table window"]'), false);
     await a.button('Puck 1'); await glass(a.page).there(); await tool('A window of its own'); w = await inRoom(); assert.equal(await word(), 'window'); assert.equal(await count(), 2);
     await until('the scene', async () => red((await bright(w)).middle), 20000); await glass(w).there(); await glass(a.page).there(); assert.equal(await a.main.run(`${WIN}.isVisible()`), false, 'only here, in a test');
     const r = await area(w); assert.ok(Math.abs(r.w / r.h - 1660 / 930) < 0.02, 'its shape'); assert.deepEqual([r.x, r.y], [0, 0]);

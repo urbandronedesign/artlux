@@ -1,5 +1,5 @@
 // One frame: every node of every living run, once. Pure: the visit, the state and the project are only read.
-import type { EvaluateFrame, FrameState, Input, NodeCtx, NodeOut, PinSpec, Problem, PuckId, Run, Value, Write } from '@artlux/ix-contracts';
+import type { EvaluateFrame, FrameState, Input, NodeCtx, NodeOut, PinSpec, Problem, PuckId, Run, ShowWish, Value, Write } from '@artlux/ix-contracts';
 import { MAX_COPIES, pageNamed } from '@artlux/ix-contracts';
 import { allOf, BAD, convert, cut as first, fits, own, plain, takesList } from './convert.ts';
 import { feed, FEEDBACK, unsized } from './draw.ts';
@@ -57,7 +57,7 @@ function chance(visit: number, run: number, node: string, count: number): number
 export const evaluateFrame: EvaluateFrame = (project, registry, visit, state, frame) => {
   const { t } = frame, ix = prepare(project, registry);
   const values: Record<string, Values> = {}, memory: Record<string, unknown> = {}, draws: Record<string, number> = {};
-  const problems: Problem[] = [], said = new Set<string>(), fired: (Input & { kind: 'fired' })[] = [], writes: Write[] = [];
+  const problems: Problem[] = [], said = new Set<string>(), fired: (Input & { kind: 'fired' })[] = [], writes: Write[] = [], wishes: ShowWish[] = [];
   // Two runs of one block have the same problem at the same place: the author sees it once.
   const say = (p: Problem) => { const k = `${p.part}|${p.node}|${p.text}`; if (!said.has(k)) { said.add(k); problems.push(p); } };
   let troubled = false;
@@ -257,14 +257,15 @@ export const evaluateFrame: EvaluateFrame = (project, registry, visit, state, fr
     const bad = (text: string) => { good = false; wrong(l, n, text); }, before = last(l, key);
     // Added or built again while the run goes on: it starts now, and has not lived the time since the last frame.
     const dt = !l.fresh && (!before || def.create && !was) ? 0 : l.dt;
-    const ctx: NodeCtx = { t, dt, since: l.run.since, run: l.run.id, node: n.id, set, ...(l.puck !== undefined && { puck: l.puck }), ...(head && { head }), ...(gave && { gave }), pucks: frame.pucks, touches: frame.touches, ups, placed, resumed, ...(frame.clock && { clock: frame.clock }), ...(frame.films && { films: frame.films }),
+    const ctx: NodeCtx = { t, dt, since: l.run.since, run: l.run.id, node: n.id, set, ...(l.puck !== undefined && { puck: l.puck }), ...(head && { head }), ...(gave && { gave }), pucks: frame.pucks, touches: frame.touches, ups, placed, resumed, ...(frame.clock && { clock: frame.clock }), ...(frame.films && { films: frame.films }), ...(frame.show && { show: frame.show }),
       events: heard ? heard.filter(e => n.hears.has(e.pin)).sort((a, b) => a.t - b.t) : NONE,
       wired: pin => n.wired.has(pin),
       channel: (id, puck) => channel(id, puck ?? l.puck, l, n), limits: id => { const c = own(project.channels, id); return { ...(c?.min !== undefined && { min: c.min }), ...(c?.max !== undefined && { max: c.max }) }; }, get page() { return shownBefore(l); }, pageNamed: name => l.ix.part && pageNamed(l.ix.part.graph, name), random: () => chance(visit.visit, l.run.id, n.id, drawn++) };
-    const out: Values = {}, fires: typeof fired = [], sends: Write[] = [];
+    const out: Values = {}, fires: typeof fired = [], sends: Write[] = []; let asks: ShowWish | undefined;
     try {
       if (!was && def.create && !plain(m = def.create(ctx))) throw new Error('remembers something that cannot be saved');
       const r = def.update(ctx, input, m);
+      asks = r.show;
       if (r.problem) wrong(l, n, r.problem);   // it goes on: only said
       if (r.memory !== undefined) { if (plain(r.memory)) m = r.memory; else bad('remembers something that cannot be saved'); }
       for (const p of n.outs) {
@@ -289,7 +290,7 @@ export const evaluateFrame: EvaluateFrame = (project, registry, visit, state, fr
       return held(l, n, key);
     }
     // All or nothing: an event may leave only with the memory that it has left, or it would leave again at every frame, or never.
-    if (good) { for (const f of fires) fired.push(f); for (const w of sends) writes.push(w); if (m !== undefined) memory[key] = { sig: n.sig, m } satisfies Kept; }
+    if (good) { for (const f of fires) fired.push(f); for (const w of sends) writes.push(w); if (asks) wishes.push(asks); if (m !== undefined) memory[key] = { sig: n.sig, m } satisfies Kept; }
     else { deaf(l, n, key); keep(l, n, key); }
     if (drawn) draws[key] = drawn;
     return out;
@@ -336,5 +337,5 @@ export const evaluateFrame: EvaluateFrame = (project, registry, visit, state, fr
   const now = fired.findIndex(f => f.t >= t), cut = now < 0 ? fired.length : now, inputsOut: Input[] = [...fired.slice(0, cut), ...(writes.length ? [{ t, kind: 'writes' as const, writes }] : []), ...fired.slice(cut)];
   // A run without any node leaves a mark, or its first node, added later, would think that the run begins.
   const empty = Object.values(visit.runs).filter(r => !live.get(r.id)?.ix.nodes.length), seen = empty.length ? { ...values, ...Object.fromEntries(empty.map(r => [`${r.id}/`, {}])) } : values;
-  return { state: { t, memory: withAbsent(memory, state.memory), last: seen, draws: withAbsent(draws, state.draws) }, values, inputs: inputsOut, problems };
+  return { state: { t, memory: withAbsent(memory, state.memory), last: seen, draws: withAbsent(draws, state.draws) }, values, inputs: inputsOut, problems, ...(wishes.length && { show: wishes }) };
 };

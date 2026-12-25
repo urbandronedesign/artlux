@@ -6,16 +6,17 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
-import type { Line, Project } from '@artlux/ix-contracts';
+import type { Line, Project, SavedMapping } from '@artlux/ix-contracts';
 import { openProject } from '@artlux/ix-project';
 import type * as C from '../../packages/ix-map/src/calibration.ts';
 import { readFolder } from '../../src/interactive/main/files.ts';
 import { openDropped, openRecovery, openState } from '../../src/interactive/main/keep.ts';
 import { bringLine, lineAt } from '../../src/interactive/main/lines.ts';
 import { createProjects } from '../../src/interactive/main/projects.ts';
+import type * as S from '../../src/interactive/main/saved.ts';
 import { withLines } from '../../src/interactive/preload/lines.ts';
 
-const SHOW = '../../src/main/mpcdi.ts', { buildMpcdi } = await import(SHOW) as { buildMpcdi(r: object[], date?: string): Buffer }, { readCalibration } = await import('../../packages/ix-map/src/calibration.ts') as typeof C;
+const SHOW = '../../src/main/mpcdi.ts', { buildMpcdi } = await import(SHOW) as { buildMpcdi(r: object[], date?: string): Buffer }, { readCalibration } = await import('../../packages/ix-map/src/calibration.ts') as typeof C, { mappingIn, mappingOut } = await import('../../src/interactive/main/saved.ts') as typeof S;
 const region = (id: string, by = 0) => ({ id, projW: 40, projH: 20, geo: { w: 40, h: 20, xyz: Float32Array.from({ length: 2400 }, (_, i) => (i % 3 === 2 ? 0 : (i % 7) / 7 + by)), kind: 'uv' }, alpha: { w: 4, h: 2, data: new Uint8Array(8).fill(200) } });
 const north = buildMpcdi([region('P1'), region('P2', 0.1)], '2026-01-01'), other = buildMpcdi([region('P1', 0.3)], '2026-01-01');
 function bench(t: TestContext) {
@@ -76,4 +77,28 @@ test('its file is not there: the save goes on, the sign stays, and so does what 
   const a = await app(t, b => ({ wall: { file: join(b.tmp, 'gone.mpcdi'), region: 'P1' } })), warn = console.warn; console.warn = () => {}; t.after(() => { console.warn = warn; });
   assert.equal((await a.save(null)).lines, undefined); assert.equal(wall(await a.disk()), true); assert.ok(a.kept());
   assert.equal((await a.save(join(a.b.tmp, 'Copy'))).lines, undefined); assert.equal(wall(await a.disk(join(a.b.tmp, 'Copy'))), true);
+});
+
+const hall = (calibrated?: Line | true): SavedMapping => ({ format: 1, id: 'hall', name: 'Hall: 1', at: '2026-12-25T10:00:00.000Z', screens: { wall: { name: 'Wall', width: 1920, height: 1080, ...calibrated && { calibrated } } } }), got = (r: Awaited<ReturnType<typeof mappingIn>>) => { assert.ok(r.ok, r.ok ? '' : r.reason); return r.mapping; }, not = (r: { ok: true } | { ok: false; reason: string }) => { assert.ok(!r.ok); return r.reason; };
+test('a saved mapping of an older project gets the file of its screen, also when that screen lies otherwise now', async t => {
+  const a = await app(t, old), p: Project = { ...project(), mappings: { hall: hall(true) } }, r = await a.save(null, p); assert.deepEqual(r.lines, { wall: want });
+  const is = await a.disk(); assert.equal(wall(is), undefined); assert.deepEqual(is.mappings!.hall!.screens.wall!.calibrated, want); assert.deepEqual(withLines(p, r.lines!), is); assert.deepEqual(a.b.calibrations(), ['North.mpcdi']);
+  // Save As writes it from the document; a file that nobody can read goes along as it is.
+  writeFileSync(join(a.b.root, 'mappings/bad.json'), '{ no'); const o = await a.all.open(a.b.root); assert.ok(o.ok); assert.ok(o.opened.project.mappingsUnread!.bad); const to = join(a.b.tmp, 'Copy'), s = await a.all.save({ session: o.opened.session, project: o.opened.project, as: true, force: false, without: false }, to); assert.ok(s.ok);
+  assert.deepEqual(readdirSync(join(to, 'mappings')).sort(), ['bad.json', 'hall.json']); assert.equal(readFileSync(join(to, 'mappings/bad.json'), 'utf8'), '{ no'); assert.deepEqual((await a.disk(to)).mappings, is.mappings);
+});
+test('a mapping as one file: its calibration file is inside, and lies in the other project', async t => {
+  const b = bench(t), f = join(b.tmp, 'hall.ixmap'), far = join(b.tmp, 'Far'); mkdirSync(far); await bringLine(b.root, b.from);
+  assert.deepEqual(await mappingOut(b.root, hall(want), f), { ok: true }); assert.ok(!readFileSync(f, 'utf8').includes(b.tmp.replaceAll('\\', '\\\\')), 'no place of this PC');
+  const m = got(await mappingIn(far, f)); assert.deepEqual(m, hall(want)); assert.ok(readFileSync(lineAt(far, FILE)).equals(north));
+  // The same bytes are there once; another file of that name gets a name of its own, and the mapping says it.
+  assert.deepEqual(got(await mappingIn(far, f)), m); assert.deepEqual(b.calibrations(far), ['North.mpcdi']); writeFileSync(join(far, FILE), other); const n = got(await mappingIn(far, f)).screens.wall!.calibrated as Line; assert.notEqual(n.file, FILE); assert.ok(readFileSync(lineAt(far, n.file)).equals(north)); assert.ok(readFileSync(lineAt(far, FILE)).equals(other));
+  assert.deepEqual(await mappingOut(null, hall(), f), { ok: true }); assert.deepEqual(got(await mappingIn(null, f)), hall()); assert.match(not(await mappingOut(null, hall(want), f)), /Save the project first/); assert.match(not(await mappingOut(far, hall({ file: 'assets/calibration/no.mpcdi', region: 'P1' }), f)), /not in the folder of the project/);
+});
+test('a mapping made by a stranger: refused in words, or harmless, and nothing of it lies outside of its place', async t => {
+  const b = bench(t), f = join(b.tmp, 'x.ixmap'), data = north.toString('base64'), file = (name: string, bytes = data, region = 'P1') => writeFileSync(f, JSON.stringify({ kind: 'artlux-interactive-mapping', ...hall({ file: name, region }), files: { [name]: bytes } })), before = () => readdirSync(b.tmp).sort(), was = [...before(), 'x.ixmap'].sort();
+  for (const [name, bytes, region, why] of [['assets/../../x.mpcdi', data, 'P1', /calibration file in the project/], ['C:/x.mpcdi', data, 'P1', /calibration file/], ['assets/x.mpcdi', 'AAAA', 'P1', /calibration file|cannot be used/], ['assets/x.mpcdi', data, 'P9', /no projector for "Wall"/], ['assets/x.mpcdi', 'not base64!', 'P1', /missing in it/]] as [string, string, string, RegExp][]) { file(name, bytes, region); assert.match(not(await mappingIn(b.root, f)), why); assert.deepEqual(b.calibrations(), []); }
+  for (const name of ['assets/con.mpcdi', 'assets/a<b>|?.mpcdi', 'assets/ .mpcdi', `assets/${'x'.repeat(300)}.mpcdi`]) { file(name); const c = got(await mappingIn(b.root, f)).screens.wall!.calibrated as Line; assert.match(c.file, /^assets\/calibration\/[\w .-]+\.mpcdi$/); assert.ok(readFileSync(lineAt(b.root, c.file)).equals(north)); }
+  file('assets/x.mpcdi'); assert.match(not(await mappingIn(null, f)), /save the project first/); assert.match(not(await mappingIn(b.root, b.root)), /not a file/); assert.match(not(await mappingIn(b.root, join(b.tmp, 'gone.ixmap'))), /cannot be used/);
+  writeFileSync(f, 'PK\0'); assert.match(not(await mappingIn(b.root, f)), /not a mapping/); assert.deepEqual(before(), was);
 });

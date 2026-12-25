@@ -25,6 +25,7 @@ import { addState, MachineView, useRun } from './machine.tsx';
 import { freePin, freshId, graphAt, machineAt, machineKey, mayConnect, nodeName, own, partOf, pinKey, pinName, pinText, playedBy, samePath, shapeOf, sources, splitUse, trailTo, wireKey } from './model.ts';
 import type { Answer, Here, Signs } from './model.ts';
 import { NodeView } from './node.tsx';
+import { mappedBy, openMapping } from './outputs.tsx';
 import { outputNow } from './values.ts';
 
 /** The last value that is equal: what is made again for each render then draws nothing again. */
@@ -411,7 +412,7 @@ export const GraphPane = memo(function GraphPane({ project, here, pane, signs, h
       const inner = ab.querySelector<HTMLElement>('.abi')!, r = inner.getBoundingClientRect(), at = JSON.parse(inner.dataset.at!) as MachinePath;
       return addState(api, at, trail, (e.clientX - r.left) / zoom() - 44, (e.clientY - r.top) / zoom() - 20);
     }
-    if (n) { const b = lay.get(n.dataset.n!); if (b && b.node.use === TIMELINE) openLine(api, { path, node: b.id, trail }); else if (b && hasCode(b.node.use) && !t.closest('.look')) openCode(api, { path, node: b.id, trail }); else if (b?.look) openLook(api, { path, node: b.id, trail }); else if (b?.enter) api.go(b.machine ? { at: 'graph', trail, machine: { node: b.id, inside: [] } } : { at: 'graph', trail: [...trail, b.id] }); return; }
+    if (n) { const b = lay.get(n.dataset.n!); const maps = b && mappedBy(api.project, api.outputs, b.node); if (b && b.node.use === TIMELINE) openLine(api, { path, node: b.id, trail }); else if (maps) openMapping(api, maps); else if (b && hasCode(b.node.use) && !t.closest('.look')) openCode(api, { path, node: b.id, trail }); else if (b?.look) openLook(api, { path, node: b.id, trail }); else if (b?.enter) api.go(b.machine ? { at: 'graph', trail, machine: { node: b.id, inside: [] } } : { at: 'graph', trail: [...trail, b.id] }); return; }
     if (!t.closest('[data-wire]')) openAdd(e.clientX, e.clientY, toWorld(e));
   };
   const hover = (e: React.PointerEvent) => {

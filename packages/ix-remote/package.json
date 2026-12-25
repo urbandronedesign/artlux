@@ -1,0 +1,18 @@
+{
+  "name": "@artlux/ix-remote",
+  "version": "0.0.0",
+  "private": true,
+  "description": "ArtLux Interactive: the show on phones and tablets. A small server for the local network, and the one page it gives. It knows no project and no file of the show; what plays and what may be asked is handed in.",
+  "type": "module",
+  "sideEffects": ["*.css"],
+  "exports": { ".": "./src/index.ts" },
+  "scripts": {
+    "page": "vite build --config vite.config.ts",
+    "types": "tsc -p tsconfig.json",
+    "walk": "node test/walk.cjs"
+  },
+  "dependencies": {
+    "@artlux/ix-show": "*",
+    "@artlux/plugin-show-control": "*"
+  }
+}

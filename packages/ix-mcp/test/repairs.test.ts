@@ -192,3 +192,9 @@ test('slices: told with their part, called otherwise, and never fitted from here
   for (const o of [without, { ...wall, picture: { width: 1920, height: 1080 } }, { ...wall, pieces: [l, { ...r, part: [0.4, 0, 0.6, 1] }] }, { ...wall, pieces: [l, { ...r, input: 'Right' }] }, { ...wall, pieces: [{ ...l, name: 'Left' }, r] }]) assert.match(await d.noEdit([set(o)]), /fitted to the real wall/);
   await d.edit([set({ ...wall, name: 'Big' }), { do: 'renamePiece', output: 'wall', from: 'Picture', to: 'Left' }]); assert.deepEqual((d.now.room.outputs.wall as S).pieces!.map(x => [x.name, x.input]), [['Left', 'Picture'], ['Right', 'Picture']]);
 });
+test('states inside of a state, written beside its name instead of in "inside"', async () => {
+  const machine = { graph: 'root', node: 'logic' }, states = { ask: { name: 'Ask' }, go: { name: 'Go' } }, arrows = [{ id: 'g1', from: 'ask', to: 'go', when: { after: 1000 } }];
+  for (const e of [{ do: 'changeState', machine, id: 'rest', change: { first: 'ask', states, arrows } }, { do: 'changeState', machine, id: 'rest', state: { states, arrows } }, { do: 'addState', machine, id: 'both', state: { name: 'Both', first: 'ask', states, arrows } }]) {
+    const d = new Desk(autumn()); await d.edit([e]); const s = d.now.root.nodes.logic!.machine!.states[e.id]!; assert.equal(s.inside?.first, 'ask'); assert.deepEqual(Object.keys(s.inside!.states), ['ask', 'go']); assert.equal(s.inside!.arrows.length, 1);
+  }
+});

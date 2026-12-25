@@ -14,6 +14,8 @@ const { start, open, wait } = require('./browser.cjs');
     await p.page.evaluate(() => { const s = (c, r) => Array.from({ length: c * r }, (_, k) => { const x = k % c / c, y = Math.floor(k / c) / r, w = 1 / c, h = 1 / r; return { name: `Slice ${k + 1}`, input: 'Picture', part: [x, y, w, h], cornerPin: { tl: [x, y], tr: [x + w, y], br: [x + w, y + h], bl: [x, y + h] } }; }); window.demo.set(undefined, s(4, 4)); }); await wait(500);
     console.log('16 slices   ', JSON.stringify(await measure()));
     await p.page.evaluate(() => window.demo.set(undefined, window.demo.pieces.map((x, k) => ({ ...x, ...k % 2 && { softEdge: { left: 0.2, right: 0.2, top: 0, bottom: 0, gamma: 2.2 } }, ...k % 3 === 0 && { projMask: { keep: true, polys: [[[0.1, 0.1], [0.9, 0.2], [0.5, 0.9]]] } } })))); await wait(500);
-    console.log('edges, masks', JSON.stringify(await measure())); await p.page.close();
+    console.log('edges, masks', JSON.stringify(await measure()));
+    await p.page.evaluate(() => { const round = Array.from({ length: 96 }, (_, i) => [0.5 + 0.5 * Math.cos(i / 48 * Math.PI), 0.5 + 0.5 * Math.sin(i / 48 * Math.PI)]); window.demo.set(undefined, window.demo.pieces.map(({ softEdge, ...x }) => ({ ...x, projMask: { keep: true, polys: [round] } }))); }); await wait(500);
+    console.log('16 ellipses ', JSON.stringify(await measure())); await p.page.close();
   } finally { await b.stop(); }
 })().catch(e => { console.error(e); process.exitCode = 1; });

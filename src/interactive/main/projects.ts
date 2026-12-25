@@ -4,7 +4,7 @@ import { basename, resolve } from 'node:path';
 import { FORMAT } from '@artlux/ix-contracts';
 import type { Project } from '@artlux/ix-contracts';
 import { autumn } from '@artlux/ix-contracts/fixtures';
-import { openProject, saveProject } from '@artlux/ix-project';
+import { openProject, saveProject, takenIn } from '@artlux/ix-project';
 import { renameContent } from '@artlux/ix-content/uses';
 import type { Kept, Lost, No, OpenedOrNot, Saved, SaveRequest } from '../preload/bridge.ts';
 import { hasProject, newFolder, readFolder, why, writeFolder } from './files.ts';
@@ -22,11 +22,11 @@ const empty = (): Project => ({ format: FORMAT, name: UNTITLED, root: { nodes: {
 /** Who plays the room must know which project it is. `again`: the one that was open when the window died. */
 export interface Rooms { opened(session: number, path: string | null, again: boolean): void; moved(path: string): void }
 type Keeper = Awaited<ReturnType<typeof openState>>;
-export function createProjects(keeper: Keeper, recovery: ReturnType<typeof openRecovery>, dropped: ReturnType<typeof openDropped>, rooms: Rooms) {
+export function createProjects(keeper: Keeper, recovery: ReturnType<typeof openRecovery>, dropped: ReturnType<typeof openDropped>, rooms: Rooms, /** Why no other project may take its place now, or null. Asked again after each wait: a show can begin at any moment, from a phone or by an hour. */ shut: () => string | null = () => null) {
   let /** It never had a folder, and what was not saved came back: once it is saved, the copy has done its work. */ back = false, session = 0, path: string | null = null, base: Files = {}, /** What the recovery holds now. */ unsaved: Project | null = null;
   /** Said once, when the project is shown: the card of a crash reads the folder before that. */
-  const healed = new Set<string>();
-  const opened = (project: Project, saved: Project, visit: string | null, gone = false): OpenedOrNot => ({ ok: true, opened: { session, path, project, saved, gone, healed: path !== null && healed.delete(path), visit, view: path === null ? null : find(keeper.state.views, path) ?? null, table: path === null ? null : find(keeper.state.tables, path) ?? null, printed: keeper.state.printed } });
+  const healed = new Set<string>(), strange = new Map<string, string[]>();
+  const opened = (project: Project, saved: Project, visit: string | null, gone = false): OpenedOrNot => ({ ok: true, opened: { session, path, project, saved, gone, healed: path !== null && healed.delete(path), strange: (path !== null && strange.get(path)) || [], visit, view: path === null ? null : find(keeper.state.views, path) ?? null, table: path === null ? null : find(keeper.state.tables, path) ?? null, printed: keeper.state.printed } });
   const take = (p: string | null, files: Files, again = false) => { session++; back = false; unsaved = null; path = p; base = files; rooms.opened(session, p, again); };
 
   const read = async (folder: string): Promise<{ ok: true; at: string; files: Files; project: Project } | No> => {
@@ -34,10 +34,13 @@ export function createProjects(keeper: Keeper, recovery: ReturnType<typeof openR
     let files: Files;
     // Dragged onto the app, or chosen by hand.
     if (await stat(at).then(s => s.isFile(), () => false)) return no('this is a file, not a project folder');
-    try { files = await readFolder(at, () => healed.add(at)); } catch (e) { return no(why(e)); }
+    try { strange.delete(at); files = await readFolder(at, () => healed.add(at), l => strange.set(at, l)); } catch (e) { return no(why(e)); }
     if (!('project.json' in files)) return no('there is no project.json in this folder, so it is not a project');
     const r = openProject(files);
-    return r.ok ? { ok: true, at, files, project: r.project } : no(r.reason);
+    if (!r.ok) return no(r.reason);
+    // Only what the project holds is ours: the rest is said, and no save ever removes it.
+    const own = takenIn(files, r.project); if (own.left.length) strange.set(at, [...strange.get(at) ?? [], ...own.left].sort());
+    return { ok: true, at, files: own.files, project: r.project };
   };
   /** What a crash left. A document that no longer opens is as good as damaged. */
   const left = async (): Promise<{ left: Left; document: Project | null; was: Project | null } | null> => {
@@ -54,6 +57,7 @@ export function createProjects(keeper: Keeper, recovery: ReturnType<typeof openR
     /** Before a place is asked for: an author chooses it once. */
     gone,
     async start(what: 'new' | 'example'): Promise<OpenedOrNot> {
+      const not = shut(); if (not !== null) return { ok: false, reason: not };
       const project = what === 'new' ? empty() : autumn();
       take(null, saveProject(project));
       recovery.begin(null, base);
@@ -62,6 +66,7 @@ export function createProjects(keeper: Keeper, recovery: ReturnType<typeof openR
     async open(folder: string): Promise<OpenedOrNot> {
       const r = await read(folder);
       if (!r.ok) return r;
+      const not = shut(); if (not !== null) return { ok: false, reason: not };
       take(r.at, r.files);
       recovery.begin(r.at, r.files);
       keeper.remember(r.at, r.project.name);
@@ -73,6 +78,7 @@ export function createProjects(keeper: Keeper, recovery: ReturnType<typeof openR
       if (q.session !== session) return no('another project is open now');
       const target = to === null ? path : resolve(to);
       if (target === null) return no('it has no folder yet');
+      const not = shut(); if (not !== null) return { ok: false, reason: not };
       let project = to === null ? q.project : { ...q.project, name: basename(target) };
       const old = oldLines(keeper.state.lines, path);
       try {
@@ -167,14 +173,18 @@ export function createProjects(keeper: Keeper, recovery: ReturnType<typeof openR
       const l = await left();
       if (!l) return { ok: false, reason: 'There is nothing to recover.' };
       const { left: r, document, was } = l;
+      let not = shut(); if (not !== null) return { ok: false, reason: not };
+      // The copy may come from an older version, which kept what it had not taken in.
+      const base = was && r.base ? takenIn(r.base, was).files : { ...r.base };
       if (document) {
-        take(r.path, { ...r.base }, true);
+        take(r.path, base, true);
         recovery.resume(r);
         if (path !== null) keeper.remember(path, document.name);
         return opened(document, was ?? empty(), r.visit, path !== null && !(await hasProject(path)));
       }
       // Nothing unsaved: the folder is right, and not what we knew of it. Somebody may have worked on it since.
       const now: Awaited<ReturnType<typeof read>> = r.path === null ? { ok: false, reason: 'There is nothing to recover.' } : await read(r.path);
+      if ((not = shut()) !== null) return { ok: false, reason: not };
       if (now.ok) {
         take(now.at, now.files, true);
         recovery.resume(r); recovery.saved(now.at, now.files);
@@ -183,7 +193,7 @@ export function createProjects(keeper: Keeper, recovery: ReturnType<typeof openR
       }
       // The folder is gone, such as a stick that was pulled: our copy of it is all there is.
       if (!was) return now;
-      take(r.path, { ...r.base }, true);
+      take(r.path, base, true);
       recovery.resume(r);
       return opened(was, was, r.visit, true);
     },

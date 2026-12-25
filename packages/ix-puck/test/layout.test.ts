@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { MEASURES, ringName, sliderName } from '../src/measure.ts';
-import { arrange, BAND_MM, doubts, nearestSide, pageAngle, polar, PUCK_MM, reach, touches, turned } from '../src/layout.ts';
+import { arrange, BAND_MM, doubts, facesOn, nearestSide, pageAngle, polar, PUCK_MM, reach, touches, turned } from '../src/layout.ts';
 import type { Thing, Where } from '../src/layout.ts';
 import { textWidth, wrap } from '../src/text.ts';
 import { buttons, NAMES, room, things, withNodes } from './help.ts';
@@ -78,6 +78,9 @@ test('the page faces the nearest side where somebody stands, or follows the puck
   // Who stands on the left looks to the right: their "up" is there.
   const up = (side: 'left' | 'right' | 'top') => turned(polar(1, 0), pageAngle('Nearest side', { angle: 12, turned: 5 }, side)); assert.ok(up('left').x > 0.99); assert.ok(up('right').x < -0.99); assert.ok(up('top').y > 0.99);
   assert.equal(pageAngle('As placed', { angle: 50, turned: 30 }, 'top'), 20); assert.equal(pageAngle('Turns with the puck', { angle: 50, turned: 30 }, 'top'), 50);
+  // Turned by the puck, a dial would turn away from who reads it.
+  const faces = (Turned: string | null) => facesOn(withNodes({ d: { use: 'dial', ...(Turned && { set: { 'Turned By': Turned } }) }, page: { use: 'puck-page', set: { Faces: 'Turns with the puck' } } }).pucks.menu!.graph);
+  assert.deepEqual([faces(null), faces('A finger'), faces('The puck')], ['Turns with the puck', 'Turns with the puck', 'As placed']);
 });
 test('it says what would not work under a finger', () => {
   const b = (x: number, y: number, Size = 22) => ({ use: 'button', name: `${x}`, set: { Place: { x, y }, Size, Shape: 'Round' } });

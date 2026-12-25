@@ -41,3 +41,7 @@ html, body, #root { height: 100%; margin: 0; background: var(--surface-0); color
 .preview.reading { background: none; }
 .preview-says { position: absolute; inset: 0; display: grid; place-items: center; padding: 8px; font-size: 12px; line-height: 16px; text-align: center; color: var(--text-1); text-shadow: 0 0 4px #000, 0 0 2px #000; pointer-events: none; }
 .preview-says[hidden] { display: none !important; }
+/* A show plays, or is looked at from the start page: no canvas. */
+.showing { display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+.showing > .row { padding: 8px 12px 0; }
+.showing > :last-child { flex: 1; min-height: 0; }

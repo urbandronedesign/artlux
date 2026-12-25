@@ -162,6 +162,16 @@ const SAYS: Record<string, string> = {
     > Seconds: 0 to 60, and also what is between.
     > Day: 1 is Monday, 7 is Sunday.
     > Time: The time as words, like 14:05.`,
+  show: `
+    Next: Asks the show for the next project.
+    Back: Asks the show for the project before.
+    Go To: The name of a project of the show. Large and small letters are the same.
+    Go: Asks the show for the project that is written in Go To.
+    > Name: The name of this project in the list of the show. Empty while no show plays.
+    > Row: Its place in the list, from 1. 0 while no show plays.
+    > Time Left: The seconds until the next project. 0 when it has no fixed time.
+    > Playing: On while the show plays. Off while it is paused, or while you edit.
+    > Started: Fires when this project has come and its pictures are there.`,
   'hour-to-value': `
     Hour: The hour of the day: 0 and 24 are midnight, 12 is noon.
     > Value: How light it is: 0 at midnight, 1 at noon.`,
@@ -276,6 +286,7 @@ const SAYS: Record<string, string> = {
     > Goes Idle: Fires once, when nobody has used it for that long.
     > Goes Active: Fires when somebody comes back.`,
   button: `
+    Place: Its middle, from the middle of the puck; in a block from the top left corner of the table. 0, 0 finds a free place.
     Lit: On: it is bright, to show that it is chosen.
     Text: The words on it. No wire: the name of the node. An empty text from a wire hides the button.
     Size: How high it is.
@@ -283,7 +294,8 @@ const SAYS: Record<string, string> = {
     Colour: The colour of the button.
     > Pressed: Fires when a finger is lifted from it.`,
   dial: `${LIMITS}
-    Channel: The channel that turning the puck changes.
+    Channel: The channel that the dial changes.
+    Turned By: The puck: turning it changes the value too, one whole turn from Min to Max. A finger: only a finger on the dial does.
     Look: Ring stands around the puck. Slider is a line with a Place of its own.
     Size: How wide the ring is, or how long the slider is. 0 is the usual size.
     > Value: The value in the channel.`,
@@ -345,7 +357,7 @@ const SAYS: Record<string, string> = {
     Gap: The space between them.`,
   'puck-page': `
     Page: The name of the page to show. Empty: nothing is shown.
-    Faces: To whom it is turned: to the nearest side of the table, as the puck was put down, or with the puck.
+    Faces: To the nearest side of the table, as the puck was put down, or with the puck (not with a Dial that the puck turns).
     Colour: The colour of everything on the page that has no colour of its own.
     Style: How everything on the page is drawn.
     Otherwise: The page for a name that is not there. Empty: nothing is shown.
@@ -525,7 +537,7 @@ const SAYS: Record<string, string> = {
     > Effects: For the input Effects of a Renderer.`,
 
   'renderer-2d': `${RENDERER}
-    Layers: The drawings. The first wire is behind.
+    Layers: The drawings. The one whose node stands highest on the canvas is behind.
     Background: The colour behind them, when Transparent is off.
     Transparent: On: where nothing is drawn, one sees through.
     Clear: Off: what was drawn before stays, so things leave a trail.`,
@@ -570,7 +582,7 @@ const SAYS: Record<string, string> = {
     Picture: The image, the film or the shader to draw.
     Height: How high it is. Its width follows the picture.`,
   'group-2d': `
-    Layers: The drawings that belong together. The first wire is behind.
+    Layers: The drawings that belong together. The one whose node stands highest on the canvas is behind.
     Mix: How it is laid over what is behind it.`,
   'mask-2d': `
     Layers: The drawings that are cut.

@@ -49,6 +49,8 @@ const away = (a: Point, b: Point): number => Math.hypot(a.x - b.x, a.y - b.y);
 const place = (p: Point): Point => ({ x: p.x, y: p.y });
 const sameValue = (a: Value, b: Value): boolean => a === b || typeof a === 'object' && typeof b === 'object' && a !== null && b !== null && Object.keys(a).every(k => (a as unknown as Record<string, Value>)[k] === (b as unknown as Record<string, Value>)[k]);
 
+/** How long the node *Show* says what it would do. */
+const SAID_MS = 5000;
 const TAP_MM = 10, TAP_MS = 500;   // as on a 3D scene (scene-host.md §6)
 /** Less than this is a foot that trembles, not a hand. From the last place that counted: who moves slowly gets there too. */
 const STILL_MM = 3, STILL_DEGREES = 3;
@@ -139,6 +141,18 @@ const CODE: Record<string, Code<any>> = {
     update: ctx => {
       const c = ctx.clock, ms = c && Number.isFinite(c.ms) ? turn(c.ms, 86_400_000) : 43_200_000, two = (v: number) => String(Math.floor(v)).padStart(2, '0'), hours = ms / 3_600_000, minutes = ms / 60_000 % 60;
       return { out: { Hours: hours, Minutes: minutes, Seconds: ms / 1000 % 60, Day: c && Number.isInteger(c.day) && c.day >= 1 && c.day <= 7 ? c.day : 1, Time: `${two(hours)}:${two(minutes)}` }, ...(!c && { problem: 'nobody has said what time it is, so it shows 12:00 on a Monday' }) };
+    },
+  }),
+
+  // The player may refuse, as while it is paused: this only asks. `there` null: the first image, in which nothing starts (node-standard.md, rule 20).
+  'artlux/show@1': code<{ there: boolean | null; says: string; until: Ms }>({
+    create: () => ({ there: null, says: '', until: 0 }),
+    update: (ctx, i, m) => {
+      const s = ctx.show, e = ctx.events.at(-1), wish = typeof i['Go To'] === 'string' ? i['Go To'].trim() : '', to = s?.names.find(x => x.trim().toLowerCase() === wish.toLowerCase());
+      const no = e?.pin !== 'Go' ? '' : !wish ? 'Go To is empty: write the name of a project of the show' : s && to === undefined ? `the show has no project "${wish}"` : '';
+      const says = !e ? m.says : no || (s ? '' : `no show plays now. In a show, ${e.pin === 'Next' ? 'the next project' : e.pin === 'Back' ? 'the project before' : `"${wish}"`} would come`), until = e ? ctx.t + SAID_MS : m.until;
+      return { out: { Name: s?.name ?? '', Row: s?.row ?? 0, 'Time Left': Math.max(0, s?.left ?? 0) / 1000, Playing: s?.playing === true }, memory: { there: s?.there ?? false, says, until },
+        ...(s?.there && m.there === false && { fire: [{ pin: 'Started' }] }), ...(says && ctx.t < until && { problem: says }), ...(e && s && !no && { show: e.pin === 'Next' ? { do: 'next' as const } : e.pin === 'Back' ? { do: 'back' as const } : { do: 'go' as const, to: to! } }) };
     },
   }),
 
@@ -273,7 +287,6 @@ const CODE: Record<string, Code<any>> = {
   'artlux/label@1': code({ live: true, update: () => ({ out: {} }) }),
   'artlux/picture@1': code({ live: true, update: () => ({ out: {} }) }),
   'artlux/group@1': code({ live: true, update: () => ({ out: {} }) }),
-  'artlux/dial@1': code({ live: true, update: ctx => { const v = ctx.set.Channel ? ctx.channel(ctx.set.Channel as string, ctx.puck) : 0; return { out: { Value: typeof v === 'number' ? v : 0 } }; } }),
   'artlux/puck-page@1': code({ live: true, update: (ctx, i) => { const name = i.Page as string; return { out: { 'Puck UI': { kind: 'page', run: ctx.run, page: name && (ctx.pageNamed(name) ?? (ctx.set.Otherwise as string || name)) } } }; } }),
   ...WIDGET_CODE,
   'artlux/switch@1': code({ update: (_, i) => { const p = i.In ?? null, right = num(i.Which) >= 0.5; return { out: { Left: right ? null : p, Right: right ? p : null } }; } }),

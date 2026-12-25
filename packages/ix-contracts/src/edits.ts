@@ -1,6 +1,6 @@
 // Every change to a document, whoever makes it: the canvas, the inspector, Claude through MCP. Same commands, same checks, one undo.
 import type { Id, PuckId, Value } from './values.ts';
-import type { Arrow, Channel, GraphNode, InputValue, Output, Part, PinRef, Project, State } from './document.ts';
+import type { Arrow, Channel, GraphNode, InputValue, Output, Part, PinRef, Project, SavedMapping, State } from './document.ts';
 import type { Origin, Sheet } from './blocks.ts';
 import type { PinsOf, Problem } from './nodes.ts';
 
@@ -46,7 +46,12 @@ export type Edit =
   | { do: 'setOutput'; id: Id; output: Output }
   | { do: 'removeOutput'; id: Id }
   /** One object of a projector, and with it the input of the Screen node: its wire stays. */
-  | { do: 'renamePiece'; output: Id; from: string; to: string };
+  | { do: 'renamePiece'; output: Id; from: string; to: string }
+  /** A mapping that is kept by name, whole: a new one, or in the place of the one with this id. */
+  | { do: 'setMapping'; id: Id; mapping: SavedMapping }
+  | { do: 'removeMapping'; id: Id }
+  /** It is put on the screens. `on`: which of its screens on which one here; absent: by name. A wire to an input that is no more goes. */
+  | { do: 'useMapping'; id: Id; on?: Record<Id, Id> };
 
 /** All or nothing: one refused edit and the project is unchanged, with the reason. The input is never changed in place. */
 export type ApplyEdits = (project: Project, edits: Edit[], pins: PinsOf) => { ok: true; project: Project } | { ok: false; index: number; reason: string };

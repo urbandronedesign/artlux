@@ -5,14 +5,22 @@ import { APP_NAME } from './identity.ts';
 import { mkdirSync, rmSync, writeFileSync, writeSync } from 'node:fs';
 import { mkdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, extname, join, resolve } from 'node:path';
-import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, nativeTheme, powerMonitor, screen, session, shell, webContents } from 'electron';
-import type { Done, Line, Project, RoomFrame } from '@artlux/ix-contracts';
+import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, nativeTheme, powerMonitor, safeStorage, screen, session, shell, webContents } from 'electron';
+import type { Done, Line, Project, RoomFrame, SavedMapping } from '@artlux/ix-contracts';
 import { readCalibration } from '@artlux/ix-map/calibration';
 import { ENDS, HELP_FILES, STUDIOS, TRY_FILES } from '../preload/bridge.ts';
+import { SHOW_FILES } from '../preload/stage.ts';
+import type { ShowAct, Side, StageSaid } from '../preload/stage.ts';
 import { FROMS } from '../preload/feeds.ts';
 import type { From } from '../preload/feeds.ts';
 import type { Boot, Brought, Command, FileKind, Kept, OutputAct, SaveRequest, Who } from '../preload/bridge.ts';
 import { createAssistant } from './assistant.ts';
+import { createChat } from './chat.ts';
+import type { ChatAct } from '../preload/chat.ts';
+import { createTold } from '../preload/chat-told.ts';
+import { findModels, listenFarms } from './models-near.ts';
+import { createCheck } from '@artlux/ix-chat';
+import { apart } from '@artlux/ix-mcp';
 import { BROWSER_OUTPUT, createBrowserOutput } from './browser-output.ts';
 import { deskOf, endOld, engineFor, monitors } from './desk.ts';
 import ico from './icon.ico?asset';
@@ -20,7 +28,9 @@ import png from '../../../build/icon-interactive.png?asset';
 import { factsOf } from './facts.ts';
 import { askBrowser, bringPcFont } from './fonts.ts';
 import { createFeeds } from './feeds.ts';
-import { hasProject, why } from './files.ts';
+import { openProject } from '@artlux/ix-project';
+import { usesOf } from '@artlux/ix-content/uses';
+import { hasProject, readFolder, why } from './files.ts';
 import { find, openDrafts, openDropped, openRecovery, openState, openWidgets } from './keep.ts';
 import { createLibraries } from './libraries.ts';
 import { setMenu } from './menu.ts';
@@ -30,13 +40,18 @@ import { createOutputs } from './outputs.ts';
 import { createAssets } from './assets.ts';
 import { bringIn } from './bring.ts';
 import { bringLine, lineAt, oldLines } from './lines.ts';
+import { mappingIn, mappingOut, SAVED_END } from './saved.ts';
 import { bringAll, keepPicture, keptPicture, listContent, makeFolder, move, pathOf, remove, replace, tidyPictures } from './content.ts';
 import { announce, devUrl, forgetScenes, outputSession, showFiles, shut, PAGE, serve, studioSession, TABLE_PAGE, tableSession } from './page.ts';
 import { createProjects } from './projects.ts';
+import { createShow } from './show.ts';
+import type { Show } from './show.ts';
+import { createStage, WHOSE } from './stage.ts';
 import { createStudio } from './studio.ts';
-import { createTry } from '@artlux/ix-scene/try';
+import { createLook, createTry } from '@artlux/ix-scene/try';
 import type { Studio } from './studio.ts';
 import { createTable } from './table.ts';
+import { unseen } from './unseen.ts';
 import type { TableDoor } from './table.ts';
 import { createWake } from './wake.ts';
 import type { Wake } from './wake.ts';
@@ -60,9 +75,11 @@ async function folderIn(argv: string[], cwd: string): Promise<string | null> {
 }
 
 async function start(): Promise<void> {
+  // Electron would open a box, and everything stands still behind it: also the room, with nobody there to press OK. What it says is in the log, and the app goes on, as after that button.
+  process.on('uncaughtException', e => console.error('[main]', e));
   await app.whenReady();
   const helpRoot = join(__dirname, '../help'), assets = createAssets(helpRoot, (n, files, folders) => { outputs.files(n, [...files, ...folders]); win?.webContents.send('ix:assets', { session: n, files, folders }); });
-  serve(join(__dirname, '..'), assets.at, key => libraries.picture(key)); shut();
+  serve(join(__dirname, '..'), assets.at, key => libraries.picture(key), project => show?.picture(project) ?? Promise.resolve(null)); shut();
   nativeTheme.themeSource = 'dark';
   session.defaultSession.setPermissionRequestHandler((_w, _p, answer) => answer(false));
   const userData = app.getPath('userData'), keeper = await openState(userData), widgets = await openWidgets(userData), drafts = await openDrafts(userData), recovery = openRecovery(userData, w => { trouble = w; win?.webContents.send('ix:trouble', w); });
@@ -77,35 +94,67 @@ async function start(): Promise<void> {
   let table: TableDoor | null = null, closedAt = -Infinity;
   /** Somebody closes the app, or Windows ends: also when the question comes and is answered with *Cancel*, so it does not last. */
   const closing = () => leaving || performance.now() - closedAt < 1000, closes = () => { closedAt = performance.now(); };
-  let studios: Record<Who, Studio> | null = null;
+  let studios: Record<Who, Studio> | null = null, /** Whose pictures the outputs show. */ air: Who = 'piece', show: Show | null = null, /** What the author has open, also while a show has the room. */ open_: { n: number; path: string | null } = { n: -1, path: null };
   /** In a test NDI is a file that says it is one. */
   const fake = HIDDEN ? { ndi: process.env.ARTLUX_IX_FAKE_NDI || null } : null;
   /** The outputs take the live pictures as large as they come; the previews do not. So each has its own. */
   const large = BROWSER_OUTPUT ? createFeeds(fake, 4096) : null;
   const browser = large && createBrowserOutput({ hidden: HIDDEN, preload: join(__dirname, '../preload/output.js'), icon, session: outputSession(), files: showFiles, feeds: large, painted: p => outputs.painted(p), unpainted: () => outputs.unpainted(), closing });
-  const outputs = createOutputs({ table: on => (table = createTable({ hidden: HIDDEN, preload: join(__dirname, '../preload/table.js'), icon, session: tableSession(), key: c => send(c === 'undo' || c === 'redo' ? { step: c } : c), closing, on, tell: what => win?.webContents.send('ix:table-page', what), escape: () => { if (outputs.covered()) uncover(); } })), closing, monitors: () => monitors(win), engine: engineFor(HIDDEN, join(userData, 'engine.json'), browser), nowhere: join(userData, 'no project'), kept: p => find(keeper.state.rooms, p), keep: (p, places) => keeper.room(p, places),
+  const outputs = createOutputs({ table: on => (table = createTable({ hidden: HIDDEN, preload: join(__dirname, '../preload/table.js'), icon, session: tableSession, key: c => send(c === 'undo' || c === 'redo' ? { step: c } : c), closing, on, tell: (what, side) => win?.webContents.send('ix:table-page', { side, what }), died: side => stage.died(side), escape: () => { if (outputs.covered()) uncover(); } })), closing, monitors: () => monitors(win), engine: engineFor(HIDDEN, join(userData, 'engine.json'), browser), nowhere: join(userData, 'no project'), kept: p => find(keeper.state.rooms, p), keep: (p, places) => keeper.room(p, places),
     lines: { old: p => oldLines(keeper.state.lines, p), keep: (p, l) => keeper.lines(p, l), ready: (l, root) => { let file: string; try { file = root === null ? l.file : lineAt(root, l.file); } catch (e) { return e instanceof Error && !('code' in e) ? e.message : why(e); } const r = readCalibration(file); return r.ok ? r.ready(l.region, join(userData, 'calibration')) : r.reason; } },
     test: png => { mkdirSync(tests, { recursive: true }); const f = join(tests, `${++testPictures}.png`); writeFileSync(f, png); return f; },
     tell: now => { win?.webContents.send('ix:outputs', now); wayOut(); },
-    sheet: s => { studios?.piece.sheet(s); win?.webContents.send('ix:studio-sheet', s); },
+    sheet: sheet => { studios?.[air].sheet(sheet); win?.webContents.send('ix:studio-sheet', { who: air, sheet }); },
     way: () => { if (HIDDEN || globalShortcut.isRegistered('Escape')) return true; const ok = escape(); if (ok) globalShortcut.unregister('Escape'); return ok; } });
-  studios = Object.fromEntries(STUDIOS.map(who => [who, createStudio({ preload: join(__dirname, '../preload/studio.js'), session: studioSession(), tell: what => { win?.webContents.send('ix:studio-page', { who, what }); if (who === 'piece' && what === 'wants') win?.webContents.send('ix:studio-sheet', outputs.sheet); },
-    // Only the piece reaches the room.
-    ...(who === 'piece' && { gone: outputs.unpainted, ...(browser ? { ready: () => browser.studio(p => { if (studios) studios.piece.out(p); else p.close(); }) } : { painted: outputs.painted }) }) })])) as Record<Who, Studio>;
+  const toBrowser = () => browser?.studio(p => { if (studios) studios[air].out(p); else p.close(); });
+  studios = Object.fromEntries(STUDIOS.map(who => [who, createStudio({ preload: join(__dirname, '../preload/studio.js'), session: studioSession(who === 'next' ? 1 : 0), tell: what => { win?.webContents.send('ix:studio-page', { who, what }); if (who === air && what === 'wants') win?.webContents.send('ix:studio-sheet', { who, sheet: outputs.sheet }); },
+    // Only the piece reaches the room, or that project of a show which plays.
+    ...(who !== 'help' && { died: () => stage.died(who === 'next' ? 1 : 0), gone: () => { if (who === air) outputs.unpainted(); }, ...(browser ? { ready: () => { if (who === air) toBrowser(); } } : { painted: p => { if (who === air) outputs.painted(p); else p.release(); } }) }) })])) as Record<Who, Studio>;
   /** Live pictures for the previews. */
   const feeds = createFeeds(fake);
   // The clipboard belongs to whoever works on this PC, not to a test.
   /** Code that an assistant has written, before anybody accepts it: it runs in a page of its own and is thrown away. */
   const tries = createTry({ electron: { BrowserWindow, session }, page: join(__dirname, '../try'), read: file => assets.read(assets.session, file) });
+  /** The same for a whole piece that is only proposed: it is played there, and pictures are taken. */
+  const looks = createLook({ electron: { BrowserWindow, session }, page: join(__dirname, '../look'), read: file => assets.read(assets.session, file) });
   /** The blocks that come with the app, those of this PC, and those of the team. */
   const libraries = createLibraries({ artlux: join(__dirname, '../library'), mine: join(userData, 'library'), team: { get: () => keeper.state.team, set: t => keeper.team(t) }, tell: views => win?.webContents.send('ix:library', views),
     choose: async () => { const f = await dialog.showOpenDialog(win!, { title: 'The folder of the team: a place that all of you can reach', buttonLabel: 'Use this folder', properties: ['openDirectory', 'createDirectory'] }); return f.canceled ? null : f.filePaths[0] ?? null; },
     make: async name => HIDDEN || (await dialog.showMessageBox(win!, { type: 'question', message: `"${name}" is not a library yet.`, detail: 'Make one in this folder? Nothing that is in it is changed.', buttons: ['Make a library', 'Cancel'], cancelId: 1, noLink: true })).response === 0 });
-  const assistant = createAssistant({ tryCode: tries.tryScene, file: join(userData, 'assistant.json'), worker: join(__dirname, 'simulate.js'), copy: t => { if (!HIDDEN) clipboard.writeText(t); }, ask: q => win?.webContents.send('ix:assistant-ask', q), tell: now => win?.webContents.send('ix:assistant', now) });
+  const assistant = createAssistant({ show: () => show?.inside ?? null, tryCode: tries.tryScene, see: looks.look, file: join(userData, 'assistant.json'), worker: join(__dirname, 'simulate.js'), copy: t => { if (!HIDDEN) clipboard.writeText(t); }, ask: q => win?.webContents.send('ix:assistant-ask', q), tell: now => win?.webContents.send('ix:assistant', now) });
+  /** Linux without a keyring has only a password that everybody knows: that is no seal. */
+  const seals = safeStorage.isEncryptionAvailable() && (process.platform !== 'linux' || safeStorage.getSelectedStorageBackend() !== 'basic_text');
+  /** In a test: what stands in for the models. */
+  const fakes = HIDDEN ? (process.env.ARTLUX_IX_LLM ?? '').split(' ').filter(Boolean) : null;
+  const news = createTold(), chat = createChat({ file: join(userData, 'chat.json'), seal: seals ? { close: t => safeStorage.encryptString(t).toString('base64'), open: s => safeStorage.decryptString(Buffer.from(s, 'base64')) } : null, inside: assistant.inside, decideShow: assistant.decideShow, drop: assistant.drop, check: createCheck(apart(join(__dirname, 'simulate.js'))), tell: now => win?.webContents.send('ix:chat', news(now)),
+    // A hidden window hears nobody but the test, unless that asks for the real network.
+    listen: listenFarms(HIDDEN && process.env.ARTLUX_IX_EARS !== 'network' ? { port: Number(process.env.ARTLUX_IX_EARS) || 0, own: null, only: true, chat: null } : { own: 'http://127.0.0.1:41997/lol/self' }),
+    find: findModels(fakes ? fakes.map(url => ({ name: 'Test', url })) : [{ name: 'Ollama', url: 'http://127.0.0.1:11434/v1' }, { name: 'LM Studio', url: 'http://127.0.0.1:1234/v1' }]), ...(HIDDEN && process.env.ARTLUX_IX_CLAUDE && { claude: process.env.ARTLUX_IX_CLAUDE }) });
   /** What the scenes of the project before have kept is gone before the window gets the next one: they would find it, or lose what they have just written. */
   let clean: Promise<unknown> = Promise.resolve();
   const cleaned = async <T>(r: T): Promise<T> => { await Promise.race([clean, new Promise(ok => setTimeout(ok, 3000))]); return r; };
-  const projects = createProjects(keeper, recovery, openDropped(userData), { opened(n, path, again) { bringing?.stop.abort(); if (!again) { /* Their pages go first: a scene that still runs could write once more. */ for (const who of STUDIOS) studios?.[who].stop(); table?.empty(); clean = forgetScenes(); } assets.opened(n, path); outputs.opened(n, path, again); }, moved(path) { if (bringing && bringing.root !== path) bringing.stop.abort(); assets.moved(path); outputs.moved(path); } });
+  const rooms = { opened(n: number, path: string | null, again: boolean) { open_ = { n, path }; bringing?.stop.abort(); if (!again) { /* Their pages go first: a scene that still runs could write once more. */ for (const who of STUDIOS) studios?.[who].stop(); table?.empty(); clean = forgetScenes(); } assets.opened(n, path); outputs.opened(n, path, again); chat.opened(n, path); }, moved(path: string) { open_.path = path; chat.moved(path); if (bringing && bringing.root !== path) bringing.stop.abort(); /* A save that was still running when a show began. */ if (stage.plays) { outputs.asideMoved(path); return; } assets.moved(path); outputs.moved(path); } };
+  const projects = createProjects(keeper, recovery, openDropped(userData), rooms, () => (stage.plays ? 'A show has started. Stop it first: what you had open comes back then.' : null));
+  const stage = createStage({ outputs, assets, table: () => table, known: path => find(keeper.state.tables, path) ?? null,
+    clean: side => { studios?.[WHOSE[side]].stop(); return forgetScenes(side); },
+    air(who) { if (who === air) return; const was = air; air = who; studios?.[was].sheet(null); win?.webContents.send('ix:studio-sheet', { who: was, sheet: null }); outputs.unpainted(); studios?.[who].sheet(outputs.sheet); win?.webContents.send('ix:studio-sheet', { who, sheet: outputs.sheet }); toBrowser(); },
+    tell(now) { if (now?.before) void chat.act('stop'); win?.webContents.send('ix:stage', now); }, said: what => show?.said(what), broken: (row, reason) => show?.broken(row, reason) });
+  /** A small picture of a project: of the first film or picture that it uses, as the page Content has kept it. Nothing is written. */
+  const pictureOf = async (dir: string) => {
+    const r = openProject(await readFolder(dir));
+    if (!r.ok) return null;
+    for (const f of [...new Set(usesOf(r.project).map(u => u.file))].slice(0, 20)) { const p = await keptPicture(dir, f).catch(() => null); if (p?.picture) return { type: 'image/webp', bytes: p.picture }; }
+    return null;
+  };
+  show = await createShow({ file: join(userData, 'show.json'), page: join(__dirname, '../remote'), stage, tell: s => win?.webContents.send('ix:show', s), picture: pictureOf, copying: (done, total) => win?.webContents.send('ix:bringing', { done, total }), room: () => open_.n >= 0,
+    browse: url => { if (HIDDEN) console.log(`[show] opens ${url}`); else void shell.openExternal(url).catch(e => console.error('[show]', e)); },
+    log: t => console.log(`[show] ${t}`), ...(HIDDEN && { listen: { port: 0, host: '127.0.0.1' } }),
+    ended() { outputs.opened(-1, null, false); assets.opened(-1, null); },
+    async choose(what) {
+      if (what === 'make') { const r = await dialog.showSaveDialog(win!, { title: 'A new show: a folder with this name', buttonLabel: 'Make the show', defaultPath: join(app.getPath('documents'), 'Show') }); return r.canceled || !r.filePath ? null : r.filePath; }
+      const r = await dialog.showOpenDialog(win!, { title: what === 'open' ? 'Open a show: choose its folder' : 'A project for this show: choose its folder', buttonLabel: what === 'open' ? 'Open' : 'Add', properties: ['openDirectory'] });
+      return r.canceled ? null : r.filePaths[0] ?? null;
+    } });
   const uncover = () => { outputs.uncover(); reveal(); }, escape = () => globalShortcut.register('Escape', uncover);
   /** A screen on the monitor of this window hides it. The engine takes no keys, so while that lasts Escape is asked of Windows. */
   const wayOut = () => { const on = !HIDDEN && !leaving && outputs.covered(); if (on === globalShortcut.isRegistered('Escape')) return; if (on) { if (!escape()) uncover(); } else globalShortcut.unregister('Escape'); };
@@ -116,22 +165,22 @@ async function start(): Promise<void> {
 
   /** Windows gives a second or two: the window tells what it has not told yet. */
   let told: (() => void) | null = null;
-  const last = async () => { send('last'); await Promise.race([new Promise<void>(r => { told = r; }), new Promise(r => setTimeout(r, 400))]); await leave(true); };
+  const last = async () => { send('last'); await Promise.race([new Promise<void>(r => { told = r; }), new Promise(r => setTimeout(r, 400))]); await leave(true, true); };
   /** How long each step of the end takes: written when it is slow, and always in a test. */
   let began = 0;
   const steps: string[] = [], mark = (what: string) => { const ms = Date.now() - began; steps.push(`${what} ${ms}`); if (HIDDEN) writeSync(2, `[end] ${what} ${ms}\n`); else if (what === 'quit' && ms > 2000) console.error(`[end] slow: ${steps.join(', ')}`); };
   /** The end. `keep`: something may be unsaved, so the next start must find it. */
-  const leave = async (keep: boolean) => {
+  const leave = async (keep: boolean, /** The PC goes down, and nobody has closed the app. */ down = false) => {
     if (leaving) return;
     leaving = true; wake?.stop();
     began = Date.now();
     app.once('will-quit', () => mark('will-quit')); app.once('quit', () => mark('quit')); process.once('exit', () => mark('exit'));
     clearTimeout(waiting);
-    assistant.stop(); tries.stop(); assets.stop(); feeds.stop(); large?.stop(); libraries.stop(); for (const who of STUDIOS) studios?.[who].stop(); bringing?.stop.abort();
+    chat.stop(); assistant.stop(); tries.stop(); looks.stop(); assets.stop(); feeds.stop(); large?.stop(); libraries.stop(); for (const who of STUDIOS) studios?.[who].stop(); bringing?.stop.abort();
     noteWindow();
     // The state of the window is worth a second at most. The lamps go dark first, so the engine may take three.
     const done = <T>(what: string, p: Promise<T>) => p.then(() => mark(what));
-    await Promise.all([done('room', outputs.stop().then(() => browser?.stop())), done('state', Promise.race([Promise.all([keeper.flush(), drafts.flush(), bringing?.over]), new Promise(r => setTimeout(r, 1000))])), done('recovery', keep ? recovery.settle() : recovery.clear())]);
+    await Promise.all([done('show', show!.stop(!down)), done('room', outputs.stop().then(() => browser?.stop())), done('state', Promise.race([Promise.all([keeper.flush(), drafts.flush(), bringing?.over]), new Promise(r => setTimeout(r, 1000))])), done('recovery', keep ? recovery.settle() : recovery.clear())]);
     win?.destroy(); mark('window');
     app.quit();
   };
@@ -169,10 +218,11 @@ async function start(): Promise<void> {
     // A scene of the project must not turn its frame into something else either.
     w.webContents.on('will-frame-navigate', e => { if (!e.isMainFrame && e.url !== TABLE_PAGE) e.preventDefault(); });
     w.webContents.on('did-fail-load', (_e, code, text, url, main) => { if (main && code !== -3) { console.error(`[window] ${url}: ${text} (${code})`); wake?.failed('missing', `Its page cannot be loaded: ${text}.`); } });
+    unseen(w.webContents);
     w.webContents.on('render-process-gone', (_e, d) => {
       if (leaving) return;
       console.error(`[window] died: ${d.reason}`);
-      answers = false;
+      answers = false; stage.lost();
       crashes = [...crashes.filter(t => Date.now() - t < IN_A_ROW_MS), Date.now()];
       wake?.failed('dead', `Its process ended: ${d.reason}.`);
     });
@@ -202,6 +252,8 @@ async function start(): Promise<void> {
   };
   /** Its page has failed three times before one could see anything. Windows itself asks, for no page of ours can. */
   const sick = async (w: BrowserWindow, why: string): Promise<boolean> => {
+    // In a show there may be nobody to press a button: it is tried again and again, and the room keeps its last picture.
+    if (show?.plays) { console.error(`[window] once more: ${why}`); await new Promise(r => setTimeout(r, 10_000)); return !leaving; }
     if (HIDDEN) { console.error(`[window] asks: ${why}`); return true; }
     reveal();
     // Another way of drawing is only worth a try when it is not the one of now.
@@ -221,9 +273,11 @@ async function start(): Promise<void> {
   /** The engine of an app that was killed. It is looked for while the window opens already: that may take seconds, and nothing of the room starts before it is gone. */
   const old = endOld(join(userData, 'engine.json')).catch(e => console.error('[engine]', e));
   answer('boot', async (): Promise<Boot> => {
-    const again = boots++ > 0, open = toOpen;
     bringing?.stop.abort();
     answers = true;
+    // It goes on with the show, and the work of the author is asked for when that is over.
+    if (stage.plays) { await old; outputs.hello(); return { recent: keeper.state.recent, lost: null, open: null, lessons: keeper.state.lessons, drafts: drafts.text, stage: stage.now(), show: show!.says() }; }
+    const again = boots++ > 0, open = toOpen;
     toOpen = null;
     const lost = await projects.lost(again && !unanswered && crashes.filter(t => Date.now() - t < IN_A_ROW_MS).length < CRASHES);
     unanswered = lost !== null;
@@ -231,10 +285,16 @@ async function start(): Promise<void> {
     if (again && !lost) outputs.opened(-1, null, false);
     if (trouble !== null) win?.webContents.send('ix:trouble', trouble);
     await old; outputs.hello();
-    return { recent: keeper.state.recent, lost, open, lessons: keeper.state.lessons, drafts: drafts.text };
+    return { recent: keeper.state.recent, lost, open, lessons: keeper.state.lessons, drafts: drafts.text, stage: null, show: show!.says() };
   });
+  answer('show', (a: ShowAct) => show!.act(a));
+  answer('unpark', async (n: number) => { if (!stage.plays && n === open_.n) await cleaned(rooms.opened(n, open_.path, false)); });
+  hear('stage-said', (n: number, s: StageSaid) => stage.said(n, s));
   answer('recover', async (auto: boolean) => { const r = await cleaned(await projects.recover(auto)); if (r.ok) { unanswered = false; menu(); } return r; });
-  answer('discard', async () => { unanswered = false; outputs.opened(-1, null, false); await projects.discard(); await recovery.clear(); });
+  answer('discard', async () => {
+    // The show has the room, and what a crash left is offered after it.
+    if (stage.plays) return;
+    unanswered = false; outputs.opened(-1, null, false); await projects.discard(); await recovery.clear(); });
   answer('drop', (n: number, p: Project) => projects.drop(n, p));
   answer('back', (n: number) => projects.bringBack(n));
   answer('start', async (what: 'new' | 'example') => { const r = await cleaned(await projects.start(what)); menu(); return r; });
@@ -304,8 +364,8 @@ async function start(): Promise<void> {
   let tidied = -1;
   answer('content-list', async (n: number) => {
     if (n === HELP_FILES) return listContent(helpRoot);
-    // Of a block that is tried: only its films, for their lengths.
-    if (n >= TRY_FILES) { const all = await assets.list(n, 'assets').catch(() => []); return { items: await Promise.all(all.filter(f => ENDS.film.includes(extname(f).slice(1).toLowerCase())).map(async f => { const p = await assets.at(n, `assets/${f}`), s = await stat(p); return { file: `assets/${f}`, kind: 'film' as const, size: s.size, modified: s.mtimeMs, ...await factsOf(p) }; })), folders: [] }; }
+    // Of a block that is tried, and of a project in a show: only its films, for their lengths. Nothing is written there.
+    if (n >= SHOW_FILES) { const all = await assets.list(n, 'assets').catch(() => []); return { items: await Promise.all(all.filter(f => ENDS.film.includes(extname(f).slice(1).toLowerCase())).map(async f => { const p = await assets.at(n, `assets/${f}`), s = await stat(p); return { file: `assets/${f}`, kind: 'film' as const, size: s.size, modified: s.mtimeMs, ...await factsOf(p) }; })), folders: [] }; }
     const root = assets.root(n);
     if (root === null) return { items: [], folders: [] };
     const all = await listContent(root, () => win?.webContents.send('ix:assets', { session: n, files: [], folders: [] }));
@@ -365,27 +425,38 @@ async function start(): Promise<void> {
     const r = await bringLine(c.root, f.file, c.signal, c.progress);
     return r.ok ? { ok: true, file: r.file, region: f.region } : r;
   }));
+  const MAPPINGS = [{ name: 'Mapping of ArtLux Interactive', extensions: [SAVED_END] }];
+  answer('mapping-out', async (n: number, m: SavedMapping): Promise<Done> => {
+    const root = assets.root(n), f = await dialog.showSaveDialog(win!, { title: 'This mapping as one file, for another project or another PC', buttonLabel: 'Export', defaultPath: join(app.getPath('documents'), `${m.name.replace(/[\\/:*?"<>|\x00-\x1f]/g, '-')}.${SAVED_END}`), filters: MAPPINGS });
+    return f.canceled || !f.filePath ? { ok: false, reason: '' } : mappingOut(root, m, f.filePath);
+  });
+  answer('mapping-in', async (n: number): Promise<Done<{ mapping: SavedMapping }>> => {
+    const choose = async () => { const f = await dialog.showOpenDialog(win!, { title: 'A mapping that was exported', buttonLabel: 'Import', filters: MAPPINGS, properties: ['openFile'] }); return f.canceled ? null : f.filePaths[0] ?? null; };
+    // Without a folder there is no place for a calibration file, but a mapping without one is welcome.
+    if (assets.root(n) === null) { const from = await choose(); return from === null ? { ok: false, reason: '' } : mappingIn(null, from); }
+    return copying(n, choose, (c, from) => mappingIn(c.root, from, c.signal));
+  });
   answer('end-table', async () => {
     const all = webContents.getAllWebContents(), pages = new Set(all.map(c => c.mainFrame.osProcessId)), hung = new Set(all.flatMap(c => c.mainFrame.framesInSubtree).filter(f => f.origin === 'app://table').map(f => f.osProcessId));
     for (const pid of hung) if (pid > 0 && pid !== process.pid && !pages.has(pid)) try { process.kill(pid); } catch { /* It went by itself. */ }
     // Chromium must have seen it, or the next frame gets the same one.
     await new Promise(r => setTimeout(r, 150));
   });
-  answer('assistant', assistant.act); hear('assistant-said', assistant.heard);
+  /* While a show plays, the public is there: nothing is asked then. */ answer('chat', (a: ChatAct) => chat.act(stage.plays && a !== 'open' && a !== 'close' ? 'state' : a)); answer('assistant', assistant.act); hear('assistant-said', assistant.heard);
   hear('room', (n: number, r: Project['room']) => outputs.room(n, r));
   hear('frame', (n: number, f: RoomFrame) => outputs.frame(n, f));
   hear('output', (n: number, a: OutputAct) => outputs.act(n, a));
   hear('table', (n: number, t: unknown) => projects.table(n, t));
-  hear('table-ready', () => table?.ready()); hear('table-dead', () => table?.dead());
-  ipcMain.on('ix:table-port', e => { const [p] = e.ports; if (p) { if (ours(e) && !leaving && table) table.port(p); else p.close(); } });
-  hear('studio', (who: Who, on: unknown) => { if (STUDIOS.includes(who) && !leaving) studios![who].want(on === true); }); hear('studio-dead', (who: Who) => { if (STUDIOS.includes(who)) studios![who].dead(); }); hear('studio-drew', (n: number) => outputs.drew(n));
+  hear('table-ready', (side: Side) => table?.ready(side === 1 ? 1 : 0)); hear('table-dead', (side: Side) => table?.dead(side === 1 ? 1 : 0));
+  ipcMain.on('ix:table-port', (e, side: Side) => { const [p] = e.ports; if (p) { if (ours(e) && !leaving && table) table.port(side === 1 ? 1 : 0, p); else p.close(); } });
+  hear('studio', (who: Who, on: unknown) => { if (STUDIOS.includes(who) && !leaving) studios![who].want(on === true); }); hear('studio-dead', (who: Who) => { if (STUDIOS.includes(who)) studios![who].dead(); }); hear('studio-drew', (who: Who, n: number) => { if (who === air) outputs.drew(n); });
   ipcMain.on('ix:studio-port', (e, who: Who) => { const [p] = e.ports; if (p) { if (ours(e) && !leaving && STUDIOS.includes(who)) studios![who].port(p); else p.close(); } });
   answer('senders', (from: From) => (FROMS.includes(from) ? feeds.senders(from) : { names: [], why: '' }));
   ipcMain.on('ix:feeds-port', (e, from: From) => { const [p] = e.ports; if (p) { if (ours(e) && !leaving && FROMS.includes(from)) feeds.port(from, p); else p.close(); } });
-  hear('drafts', (t: unknown) => drafts.put(t)); hear('shown', () => wake?.shown()); hear('load-again', () => { if (win) load(win); });
+  hear('drafts', (t: unknown) => drafts.put(t)); hear('shown', () => { wake?.shown(); show?.seen(); }); hear('load-again', () => { if (win) load(win); });
   hear('menu', (c: Can) => { can = c; menu(); });
   hear('heard', () => { clearTimeout(waiting); waiting = undefined; });
-  hear('leave', () => { void leave(unanswered); });
+  hear('leave', (keep: unknown) => { void leave(unanswered || keep === true); });
 
   app.on('second-instance', async (_e, argv, cwd, data) => {
     const seen = (data as { seen?: unknown } | null)?.seen;
@@ -402,6 +473,7 @@ async function start(): Promise<void> {
   app.on('child-process-gone', (_e, d) => { if (d.type !== 'GPU' || leaving) return; console.error(`[graphics] ${d.reason} (${d.exitCode})`); wake?.look(); });
   menu();
   open();
+  void show.open().catch(e => console.error('[show]', e));
 }
 
 /** The one that is open shows itself. When it hangs, or never made a window, whoever clicks the icon would see nothing at all: then this one says so. */

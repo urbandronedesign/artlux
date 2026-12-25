@@ -21,6 +21,8 @@ export function shapeOf(m: Pick<Mapping, 'cornerPin' | 'warp'>): 'good' | 'nothi
   return plus && minus ? 'folded' : 'good';
 }
 /** The area of a shape. One that crosses itself may count too little: then its parts are small, or it is an eight, and that is no mask either. */
+/** What the engine and the browser output take, for each object. */
+const SHAPES = 32, POINTS = 256;
 const sizeOf = (s: readonly Spot[]) => Math.abs(s.reduce((a, [x, y], i) => { const [u, v] = s[(i + 1) % s.length]!; return a + x * v - u * y; }, 0)) / 2;
 export function checkMappings(outputs: Record<string, Output>, report: (level: Problem['level'], text: string, where: { output: string }) => void): void {
   for (const id of sorted(outputs)) {
@@ -28,6 +30,7 @@ export function checkMappings(outputs: Record<string, Output>, report: (level: P
     for (const [what, m] of o.pieces ? o.pieces.map(p => [`"${p.name}" on "${o.name}"`, p] as const) : o.mapping ? [[`The picture of "${o.name}"`, o.mapping] as const] : []) {
       const is = shapeOf(m), mask = m.projMask, polys = mask?.polys.filter(s => s.length > 2) ?? [];
       if (is === 'beside') report('warning', `${what} lies beside the light of its projector: nobody sees it`, { output: id });
+      if (polys.length > SHAPES || polys.some(s => s.length > POINTS)) report('warning', `The mask of ${what[0]!.toLowerCase()}${what.slice(1)} is not used: ${SHAPES} shapes at most, each with ${POINTS} points at most`, { output: id });
       if (mask?.keep && polys.length && polys.every(s => sizeOf(s) < 1e-4)) report('warning', `${what} has a mask that leaves nothing of it`, { output: id });
       if (is === 'nothing') report('error', `${what} is squeezed to nothing by its mapping`, { output: id });
       if (is === 'folded') report('warning', `${what} is folded over itself by its mapping`, { output: id });

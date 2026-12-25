@@ -16,6 +16,7 @@
     "./table-link": "./src/table-page/link.ts",
     "./studio-link": "./src/studio-page/link.ts",
     "./try": "./src/try-page/host.ts",
+    "./try-files": "./src/try-page/giver.ts",
     "./file": "./src/file.ts"
   },
   "scripts": {

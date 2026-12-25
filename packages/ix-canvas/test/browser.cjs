@@ -31,7 +31,7 @@ async function open(b, w, h, query = '') {
   page.on('pageerror', e => errors.push(`thrown: ${e.message}`));
   await page.setViewport({ width: w, height: h });
   await page.goto(b.url + query, { waitUntil: 'load' });
-  await page.waitForSelector(query.includes('empty') ? '.ixc .cv' : '.ixc .n');
+  await page.waitForSelector(query.includes('alone') ? '.show-alone .shw' : query.includes('empty') ? '.ixc .cv' : '.ixc .n');
   await page.evaluate(() => document.fonts.ready);
   await wait(250);
   return hands(page, errors);

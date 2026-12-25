@@ -71,10 +71,10 @@ const add = async (n, why) => use('edit', { rev: await rev(), why, edits: [{ do:
   await step('a proposal: Show, Accept, one step of undo', async () => {
     const before = await nodes(), title = await a.title();
     assert.match(await add('wave', 'A slow <b>wave</b>'), /PROPOSED, not done/); await a.see('.assistant-line'); assert.match(await a.text('.assistant-line'), /A slow <b>wave<\/b>.*1 new/); assert.deepEqual(await nodes(), before); assert.equal(await a.title(), title, 'nothing is unsaved');
-    await a.button('Show'); await a.see('.n.proposed[data-n="wave"]'); await shot(a, 'show');
+    await a.page.click('button[title^="The piece as it would be"]'); await a.see('.n.proposed[data-n="wave"]'); await shot(a, 'show');
     // Only to look at: a drag moves nothing.
     await a.drag('[data-n="wave"] > .h .nm', 60, 40); assert.equal(await a.title(), title);
-    await a.button('Show'); await until('back', async () => !(await nodes()).includes('wave'));
+    await a.page.click('button[title^="The piece as it would be"]'); await until('back', async () => !(await nodes()).includes('wave'));
     await awake(); await a.button('Accept'); await a.see('[data-n="wave"]'); assert.equal(await a.has('.proposed'), false); assert.equal(await a.has('.assistant-line'), false); await a.titled(/^●/); assert.match(await use('look'), /accepted your proposal/);
     await a.menu('undo'); await until('undone', async () => !(await nodes()).includes('wave')); await until('saved again', async () => (await a.title()) === title);
     await a.menu('redo'); await a.see('[data-n="wave"]');
@@ -111,7 +111,7 @@ const add = async (n, why) => use('edit', { rev: await rev(), why, edits: [{ do:
     await use('edit', { rev: await rev(), why: 'Two that are wired', edits: [{ do: 'addNode', graph: 'root', id: 'one', node: { use: 'artlux/lfo@1' } }, { do: 'addNode', graph: 'root', id: 'two', node: { use: 'artlux/lfo@1' } }, { do: 'connect', graph: 'root', from: ['one', 'Phase'], to: ['two', 'Speed'] }] });
     await a.see('.assistant-line'); await awake(); assert.match(await a.text('.assistant-line'), /1 wire new/); await a.button('Accept'); await a.see('[data-n="two"]');
     await use('edit', { rev: await rev(), why: 'Apart again', edits: [{ do: 'disconnect', graph: 'root', from: ['one', 'Phase'], to: ['two', 'Speed'] }] }); await until('told', async () => /1 wire cut/.test(await a.text('.assistant-line')));
-    await a.button('Show'); await until('the wire that goes', () => a.page.evaluate(() => document.querySelectorAll('path.w.cut').length === 1)); await shot(a, 'cut'); await awake(); await a.button('Refuse'); await until('gone', () => a.page.evaluate(() => !document.querySelector('path.w.cut')));
+    await a.page.click('button[title^="The piece as it would be"]'); await until('the wire that goes', () => a.page.evaluate(() => document.querySelectorAll('path.w.cut').length === 1)); await shot(a, 'cut'); await awake(); await a.button('Refuse'); await until('gone', () => a.page.evaluate(() => !document.querySelector('path.w.cut')));
   });
   await step('off works at once while a heavy visit is tried, and on again the key is the same', async () => {
     const inner = Object.fromEntries(Array.from({ length: 100 }, (_, i) => [`n${i}`, { use: 'artlux/lfo@1' }])), outer = Object.fromEntries(Array.from({ length: 148 }, (_, i) => [`c${i}`, { use: 'block:in1' }])), was = door();

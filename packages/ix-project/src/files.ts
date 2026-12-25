@@ -1,11 +1,11 @@
 // A project as text files. The same project always gives the same bytes, so a one-node change is a small diff.
 import { FORMAT, libraryPins } from '@artlux/ix-contracts';
-import type { Graph, Part, PinsOf, Problem, Project } from '@artlux/ix-contracts';
-import { cmp, isObj, jsonBad, MAX_STATES, sorted, tooNested } from './core.ts';
+import type { Graph, Part, PinsOf, Problem, Project, SavedMapping } from '@artlux/ix-contracts';
+import { cmp, isId, isObj, jsonBad, MAX_STATES, sorted, tooNested } from './core.ts';
 import * as shape from './shape.ts';
 import { checkProject } from './check.ts';
 
-export type FileKind = 'project' | 'channels' | 'room' | 'block' | 'puck' | 'card';
+export type FileKind = 'project' | 'channels' | 'room' | 'block' | 'puck' | 'card' | 'mapping';
 type Data = Record<string, unknown>;
 /** `UPGRADES[n]` turns one file of format n into format n + 1. Empty while there is only one format. */
 export type Upgrades = Record<number, (kind: FileKind, data: Data) => Data>;
@@ -14,8 +14,8 @@ export const UPGRADES: Upgrades = {};
 export type Opened = { ok: true; project: Project; problems: Problem[] } | { ok: false; reason: string };
 
 /** Fields of the project that other files fill; `channelsExtra` holds what a newer version adds beside `channels`. */
-const TAKEN = ['blocks', 'pucks', 'channels', 'room', 'channelsExtra'];
-const SHAPES = { project: shape.projectFile, channels: shape.channelsFile, room: shape.roomFile, block: shape.part, puck: shape.part, card: shape.card };
+const TAKEN = ['blocks', 'pucks', 'channels', 'room', 'channelsExtra', 'mappings', 'mappingsUnread'];
+const SHAPES = { project: shape.projectFile, channels: shape.channelsFile, room: shape.roomFile, block: shape.part, puck: shape.part, card: shape.card, mapping: shape.savedMapping };
 
 export class Refusal extends Error {}
 
@@ -70,10 +70,24 @@ export function openProject(files: Record<string, string>, options: { upgrades?:
       parts[kind][part.id] = part;
     }
 
+    // A mapping that is damaged, or of a newer version, is said and left as it is: the project opens without it.
+    const mappings: Record<string, SavedMapping> = {}, unread: NonNullable<Project['mappingsUnread']> = {};
+    for (const path of [...found.keys()].sort()) {
+      const id = /^mappings\/([^/]*)\.json$/.exec(path)?.[1], text = found.get(path)!;
+      if (!isId(id)) continue;
+      try {
+        // What ix-files gives instead of a text that it does not read.
+        const large = /^too large for a mapping: (\d+ MB)/.exec(text)?.[1]; if (large) throw new Refusal(`${path} is too large to be a mapping: ${large}`);
+        const m = read(path, text, 'mapping', upgrades) as unknown as SavedMapping;
+        if (m.id !== id) throw new Refusal(`${path}: the file is named "${id}" but its id says "${m.id}"`);
+        mappings[id] = m;
+      } catch (e) { if (!(e instanceof Refusal)) throw e; unread[id] = { text, why: e.message }; }
+    }
+
     const { format: _c, channels: list, ...channelsExtra } = channels;
     const project = {
       ...main, blocks: parts.block, pucks: parts.puck, channels: list, room,
-      ...(Object.keys(channelsExtra).length ? { channelsExtra } : {}),
+      ...(Object.keys(channelsExtra).length ? { channelsExtra } : {}), ...(Object.keys(mappings).length ? { mappings } : {}), ...(Object.keys(unread).length ? { mappingsUnread: unread } : {}),
     } as unknown as Project;
     return { ok: true, project, problems: checkProject(project, options.pins ?? libraryPins) };
   } catch (e) {
@@ -81,12 +95,19 @@ export function openProject(files: Record<string, string>, options: { upgrades?:
   }
 }
 
+/** THE RULE FOR EVERY SAVE. Of the files that were read, those that this project holds: only they are ours to change, or to remove when somebody removed that part.
+ *  `left`: read, but not taken in, for whatever reason. They must never be in the `base` of a write, for what is there and not in the project any more is removed. */
+export function takenIn(files: Record<string, string>, project: Project): { files: Record<string, string>; left: string[] } {
+  const parts = { blocks: [project.blocks], pucks: [project.pucks], mappings: [project.mappings, project.mappingsUnread] }, holds = (path: string) => { const m = /^(blocks|pucks|mappings)\/(.*)\.json$/.exec(path); return m ? parts[m[1] as keyof typeof parts].some(o => o && Object.hasOwn(o, m[2]!)) : ['project.json', 'channels.json', 'room.json'].includes(path); };
+  return { files: Object.fromEntries(Object.entries(files).filter(([p]) => holds(p))), left: Object.keys(files).filter(p => !holds(p)).sort() };
+}
+
 // Known keys first, in the order a person reads them; all others, and all ids, by character.
 const FIRST = ['format', 'id', 'name', 'use', 'kind', 'first', 'from', 'to', 'when', 'at', 'channel', 'op', 'value'];
 const rank = (k: string) => { const i = FIRST.indexOf(k); return i < 0 ? FIRST.length : i; };
 const order = (o: object) => sorted(o).sort((a, b) => rank(a) - rank(b) || cmp(a, b));
 /** The keys of these objects are ids, so none goes first: a node called `name` must not jump. */
-const RECORDS = new Set(['nodes', 'states', 'blocks', 'pucks', 'channels', 'outputs', 'in', 'set', 'example']);
+const RECORDS = new Set(['nodes', 'states', 'blocks', 'pucks', 'channels', 'outputs', 'in', 'set', 'example', 'screens', 'on']);
 const keysOf = (o: Data, key: string) => (RECORDS.has(key) ? sorted(o) : order(o));
 
 function compact(v: unknown, key = ''): string {
@@ -122,7 +143,7 @@ export const tidyPart = (part: Part): Part => ({ ...part, graph: tidy(part.graph
 export function saveProject(project: Project): Record<string, string> {
   // Such files would not open again, and printing them could overflow.
   if (tooNested(project)) throw new Error(`States stand inside each other on more than ${MAX_STATES} levels: this cannot be saved`);
-  const { blocks, pucks, channels, room, channelsExtra, ...main } = project as Project & { channelsExtra?: Data };
+  const { blocks, pucks, channels, room, channelsExtra, mappings, mappingsUnread, ...main } = project as Project & { channelsExtra?: Data };
   const files: Record<string, string> = {
     'project.json': text({ ...main, root: tidy(main.root) }),
     'channels.json': text({ ...channelsExtra, format: FORMAT, channels }),
@@ -130,5 +151,7 @@ export function saveProject(project: Project): Record<string, string> {
   };
   for (const id of sorted(blocks)) files[`blocks/${id}.json`] = text(tidyPart(blocks[id]!));
   for (const id of sorted(pucks)) files[`pucks/${id}.json`] = text(tidyPart(pucks[id]!));
+  for (const id of sorted(mappings ?? {})) files[`mappings/${id}.json`] = text(mappings![id]!);
+  for (const id of sorted(mappingsUnread ?? {})) files[`mappings/${id}.json`] = mappingsUnread![id]!.text;
   return files;
 }

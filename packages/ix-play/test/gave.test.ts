@@ -1,7 +1,7 @@
 // What the code of a scene gives, through a whole visit: `out('Height', 3)` in the page is a hand `gave` here.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import type { Hand, Project, Value } from '@artlux/ix-contracts';
+import type { Hand, Project, ShowFacts, Value } from '@artlux/ix-contracts';
 import { changeProject, playFrame, savePlay, startPlay } from '../src/index.ts';
 import { json, Stage } from './help.ts';
 
@@ -53,4 +53,17 @@ test('the first image knows the hour too: a Threshold on it does not fire becaus
   const p: Project = { ...project(), root: { nodes: { c: { use: 'artlux/local-time@1', at: [0, 0] }, h: { use: 'artlux/threshold@1', at: [0, 0], in: { Limit: { value: 11 } } } }, wires: [{ from: ['c', 'Hours'], to: ['h', 'Value'] }] } }, clock = { ms: 9 * 3_600_000, day: 3 };
   let r = startPlay(p, 0, { clock }); assert.equal(r.out.values['0/c']!.Hours, 9);
   for (let k = 1; k < 4; k++) { r = playFrame(r.play, { t: k * 16, touch: [], hands: [], clock }); assert.deepEqual(r.out.fired, []); }
+});
+test('the node Show: it asks the show, tells its time, starts once, and without a show it only says what it would do', () => {
+  const p: Project = { ...project(), root: { nodes: { f: { use: 'artlux/touches@1', at: [0, 0] }, s: { use: 'artlux/show@1', at: [0, 0], in: { 'Go To': { value: ' QUIZ ' } } } }, wires: [{ from: ['f', 'Tapped'], to: ['s', 'Go'] }] } };
+  const facts = (there: boolean, names = ['Autumn', 'Quiz']): ShowFacts => ({ name: 'Autumn', row: 1, left: 90_500, playing: true, there, names });
+  const go = (steps: (ShowFacts | undefined)[], q = p) => {
+    let r = startPlay(q, 0, steps[0] ? { show: steps[0] } : {}), fired = 0; const asks: unknown[] = [], said = new Set<string>();
+    steps.forEach((show, k) => { r = playFrame(r.play, { t: (k + 1) * 50, touch: k === 1 || k === 2 ? [{ id: 1, x: 300, y: 300 }] : [], hands: [], ...(show && { show }) }); asks.push(...r.out.show ?? []); fired += r.out.fired.filter(f => f.pin === 'Started').length; for (const x of r.out.problems) said.add(x.text); });
+    return { asks, fired, said: [...said], v: r.out.values['0/s']! };
+  };
+  const a = go([facts(false), ...Array<ShowFacts>(6).fill(facts(true))]); assert.deepEqual([a.asks, a.fired, a.said], [[{ do: 'go', to: 'Quiz' }], 1, []]); assert.deepEqual([a.v.Name, a.v.Row, a.v['Time Left'], a.v.Playing], ['Autumn', 1, 90.5, true]);
+  assert.equal(go(Array<ShowFacts>(7).fill(facts(true))).fired, 0, 'it was there already');
+  const b = go(Array<undefined>(7).fill(undefined)); assert.deepEqual([b.asks, b.fired, b.v.Row], [[], 0, 0]); assert.match(b.said.join(), /no show plays now. In a show, "QUIZ" would come/);
+  const c = go(Array<ShowFacts>(7).fill(facts(true, ['Autumn']))); assert.deepEqual(c.asks, []); assert.match(c.said.join(), /the show has no project "QUIZ"/);
 });

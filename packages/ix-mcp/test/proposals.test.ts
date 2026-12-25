@@ -3,9 +3,12 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { libraryPins, wiresInto } from '@artlux/ix-contracts';
 import type { Edit, Graph, Project } from '@artlux/ix-contracts';
-import { applyEdits, pinsOfNode } from '@artlux/ix-project';
+import { applyEdits, checkProject, pinsOfNode } from '@artlux/ix-project';
 import { reordered, unplugged } from '../src/border.ts';
 import { Desk, empty } from './help.ts';
+import { autumn } from '@artlux/ix-contracts/fixtures';
+import { createTools } from '../src/tools.ts';
+import { prepare } from '../src/edit.ts';
 
 const node = (use: string, x: number, y: number, set?: object) => ({ use: `artlux/${use}@1`, at: [x, y] as [number, number], ...(set && { set }) }) as Graph['nodes'][string];
 const wire = (a: string, pin: string, b: string, to: string) => ({ from: [a, pin] as [string, string], to: [b, to] as [string, string] });
@@ -124,4 +127,54 @@ test('two programs: nobody adds to the proposal of another, or takes its place; 
   who = { id: 'a', name: 'Client A' }; await d.ok('edit', rename); assert.deepEqual(sent, ['Slower waves', 'Slower waves; Rename']); await d.ok('edit', alone); assert.equal(sent.length, 3, 'its own may be replaced');
   // Decided: the way is free.
   who = { id: 'b', name: 'Client B' }; is = 'accepted'; assert.match(await d.ok('look'), /The author accepted the proposal of "Client A"/); await d.ok('edit', alone); assert.equal(sent.length, 4);
+});
+test('for the chat a proposal grows: the next edits are added, all tools show it, and what is written twice is there once', async () => {
+  const p = autumn(); let waits = true, sent: Project | null = null;
+  const t = createTools({ project: () => p, adds: () => true, decided: () => (waits ? 'waiting' : { refused: '' }), propose: edits => { const r = applyEdits(p, edits, libraryPins); if (!r.ok) return r; sent = r.project; return { ok: true, id: 'a' }; } });
+  const go = async (...edits: object[]) => { const r = await t.call('edit', { why: 'x', edits }); assert.ok(!r.isError, r.text); return r.text; };
+  await go({ do: 'addNode', id: 'one', use: 'artlux/lfo@1' });
+  assert.match(await go({ do: 'addNode', id: 'two', use: 'artlux/lfo@1' }), /is added to your proposal/); assert.ok(sent!.root.nodes.one && sent!.root.nodes.two);
+  // A change that would also fit the piece alone must not push the first ones away.
+  await go({ do: 'renameNode', id: Object.keys(p.root.nodes)[0]!, name: 'Other' }); assert.ok(sent!.root.nodes.one);
+  const l = await t.call('look', { at: ['root/two'] }); assert.ok(!l.isError, l.text); assert.match(l.text, /shown WITH it/);
+  await go({ do: 'addNode', id: 'one', use: 'artlux/lfo@1', in: { Speed: 2 } }); assert.ok(sent!.root.nodes.one && !sent!.root.nodes.two, 'written again: it is the whole');
+  waits = false; await go({ do: 'addNode', id: 'three', use: 'artlux/lfo@1' }); assert.ok(!sent!.root.nodes.one && sent!.root.nodes.three, 'refused: gone');
+});
+test('one more pin of a puck UI leaves the others as they are', async () => {
+  const p = autumn(), id = Object.keys(p.pucks)[0]!, r = prepare(p, [{ do: 'addPin', as: 'puck', id, side: 'out', name: 'Home', kind: 'event' }]);
+  assert.deepEqual(r.project.pucks[id]!.outputs, [...(p.pucks[id]!.outputs ?? []), { name: 'Home', kind: 'event' }]);
+  assert.throws(() => prepare(p, [{ do: 'addPin', as: 'puck', id: 'nobody', side: 'out', name: 'Home', kind: 'event' }]), /no puck UI yet|There is:/);
+});
+test('what is written in another order, without its graph or without the usual numbers, is still what was meant', () => {
+  const p = autumn(), id = Object.keys(p.pucks)[0]!, m = { graph: 'root', node: Object.keys(p.root.nodes).find(k => p.root.nodes[k]!.machine)! }, [a, b] = Object.keys(p.root.nodes[m.node]!.machine!.states) as [string, string], user = Object.keys(p.root.nodes).find(k => p.root.nodes[k]!.use === `puck:${id}`)!;
+  const r = prepare(p, [{ do: 'addPin', as: 'puck', id, side: 'out', name: 'Home', kind: 'event' }, { do: 'addNode', graph: `puck:${id}`, id: 'homeBtn', use: 'artlux/button@1', set: { Text: 'Home' } }, { do: 'connect', from: 'homeBtn.Pressed', to: 'out.Home' }, { do: 'connect', from: `${user}.Home`, to: `${m.node}.goHome` }, { do: 'addArrow', machine: m, arrow: { id: 'h', from: b, to: a, when: { word: 'goHome' } } }]);
+  assert.ok(r.project.pucks[id]!.graph.wires.some(w => w.from[0] === 'homeBtn')); assert.ok(r.project.root.wires.some(w => w.to[1] === 'goHome'));
+  const s = prepare(p, [{ do: 'setOutput', id: 'lamps', name: 'Lamps', output: { kind: 'strip', count: 60 } }]).project.room.outputs.lamps; assert.ok(s?.kind === 'strip' && s.host === '127.0.0.1' && s.count === 60 && s.name === 'Lamps');
+  assert.throws(() => prepare(p, [{ do: 'setOutput', id: 'lamps', output: { kind: 'strip', count: 60, host: '10.0.0.9' } }]), /host must be/);
+  const l = prepare(p, [{ do: 'addArrow', machine: m, arrow: { id: 'x1', from: a, to: b, when: { word: 'zz' } } }, { do: 'addArrow', machine: m, arrow: { id: 'x2', from: a, to: a, when: { word: 'zz' } } }]); assert.match(l.made.join(), /x2 .*can NEVER go: x1/);
+});
+test('an empty piece: words that were always there get a before and an after, and a block brings its logic and its screen', () => {
+  const a = autumn(), empty: Project = { ...a, root: { nodes: {}, wires: [] }, blocks: {}, pucks: {}, channels: {} }, faults = (p: Project) => checkProject(p, libraryPins).filter(x => x.level === 'error' || !/no way out/.test(x.text)).map(x => x.text);
+  const one = prepare(empty, [{ do: 'addNode', id: 'words', use: 'artlux/text-2d@1', in: { Text: 'Welcome' } }, { do: 'addNode', id: 'sheet', use: 'artlux/renderer-2d@1' }, { do: 'connect', from: 'words.Layer', to: 'sheet.Layers' }, { do: 'addNode', id: 'w', use: 'artlux/screen@1', set: { Output: 'wall' } }, { do: 'connect', from: 'sheet.Picture', to: 'w.Picture' }]).project;
+  const two = prepare(one, [{ do: 'makeBlock', name: 'Welcome', nodes: ['words', 'sheet'], play: true }]); assert.match(two.made[0]!, /its outputs: Wall/); assert.deepEqual(faults(two.project), []); assert.deepEqual(two.project.root.wires, [{ from: ['logic', 'Wall'], to: ['w', 'Picture'] }]); assert.equal(two.project.root.nodes.logic!.machine!.states.welcome!.play, 'welcome'); assert.equal(two.project.root.nodes.words, undefined);
+  const three = prepare(two.project, [{ do: 'addBlock', name: 'Quiz', play: true }, { do: 'addArrow', machine: { graph: 'root', node: 'logic' }, arrow: { id: 'z', from: 'welcome', to: 'quiz', when: { after: 10000 } } }]).project; assert.deepEqual(faults(three), []);
+  assert.throws(() => prepare(one, [{ do: 'makeBlock', name: 'x', nodes: ['w'] }]), /w stays in root|"w" stays in root/); assert.throws(() => prepare(one, [{ do: 'makeBlock', name: 'x', nodes: ['nobody'] }]), /There is: words/);
+  const quiz = prepare(empty, [{ do: 'addBlock', name: 'Quiz', play: true }]).project; assert.deepEqual(faults(quiz), []); assert.equal(quiz.root.nodes.logic!.machine!.first, 'quiz'); assert.equal(quiz.root.nodes.screen!.set!.Output, 'wall');
+  assert.deepEqual(faults(prepare(empty, [{ do: 'addRecipe', name: 'Screens one after the other' }]).project), []);
+});
+test('what a state writes, as a small model says it', () => {
+  const p = autumn(), id = Object.keys(p.channels)[0]!, r = prepare(p, [{ do: 'addNode', id: 'l', use: 'automata', machine: { first: 'a', states: { a: { name: 'A', writes: { [id]: 1 } } }, arrows: [] } }]).project; assert.deepEqual(r.root.nodes.l!.machine!.states.a!.sets, [{ channel: id, to: 1 }]);
+});
+test('small slips that can only mean one thing are taken', () => {
+  const p = autumn(), dry: Project = { ...p, room: { ...p.room, outputs: Object.fromEntries(Object.entries(p.room.outputs).filter(([, o]) => o.kind !== 'strip')) }, root: { nodes: {}, wires: [] }, blocks: {}, pucks: {}, channels: {} };
+  const blue = prepare(dry, [{ do: 'addNode', id: 'blue', use: 'artlux/led-strip@1', in: { Colour: { b: 1 } } }]); assert.deepEqual(blue.project.root.nodes.blue!.in!.Colour, { value: { r: 0, g: 0, b: 1 } }); assert.equal(blue.project.root.nodes.blue!.set!.Output, 'strip'); const o = blue.project.room.outputs.strip!; assert.ok(o.kind === 'strip' && o.host === '127.0.0.1'); assert.match(blue.made[0]!, /no strip/);
+  const deep = prepare(dry, [{ do: 'addPart', as: 'block', part: { graph: { nodes: { a: { use: 'artlux/lfo@1' }, wires: [{ from: ['a', 'Wave'], to: ['out', 'Value'] }] }, id: 'x', name: 'X', outputs: [{ name: 'Value', kind: 'number' }] } } }]).project; assert.equal(deep.blocks.x!.graph.wires.length, 1);
+  const m = { graph: 'root', node: 'l' }, s = prepare(dry, [{ do: 'addNode', id: 'l', use: 'automata', machine: { node: 'l', first: 'a', states: { a: { name: 'A' } }, arrows: [] } }, { do: 'addState', machine: m, state: { name: 'Off' } }, { do: 'setFirst', machine: m, state: { id: 'off' } }]).project.root.nodes.l!.machine!; assert.equal(s.first, 'off');
+});
+test('buttons around a puck are on the Table, a wire to an output finds its node, and a block that nobody sees is told', () => {
+  const p = autumn(), bare: Project = { ...p, root: { nodes: {}, wires: [] }, blocks: {}, pucks: {}, channels: {} }, ui = { do: 'addPart', as: 'puck', part: { id: 'panel', name: 'Panel', outputs: [{ name: 'Start', kind: 'event' }, { name: 'Puck UI', kind: 'picture' }], graph: { nodes: { go: { use: 'artlux/button@1' }, page: { use: 'artlux/puck-page@1' } }, wires: [{ from: ['go', 'Pressed'], to: ['out', 'Start'] }, { from: ['page', 'Puck UI'], to: ['out', 'Puck UI'] }] } } };
+  const one = prepare(bare, [ui, { do: 'addNode', id: 'panel', use: 'puck:panel' }]); assert.equal(one.project.root.nodes.table!.use, 'artlux/table@1'); assert.equal(one.project.root.wires.length, 1); assert.match(one.made.join(), /wired now/);
+  const two = prepare(one.project, [{ do: 'addNode', id: 'panel2', use: 'puck:panel', puck: 2 }]); assert.equal(two.project.root.wires.filter(w => w.to.join() === 'table,Puck UI').length, 2);
+  const three = prepare(bare, [{ do: 'addNode', id: 's', use: 'artlux/renderer-2d@1' }, { do: 'connect', from: 's.Picture', to: 'wall.Picture' }]).project; assert.equal(three.root.nodes.wall!.set!.Output, 'wall'); assert.equal(prepare(three, [{ do: 'renameNode', id: 'wall', name: 'W' }, { do: 'addNode', id: 'x', use: 'artlux/table@1' }]).project.root.nodes.x!.set!.Output, 'table');
+  assert.match(prepare(bare, [{ do: 'addPart', as: 'block', part: { id: 'b', name: 'B', outputs: [{ name: 'Wall', kind: 'picture' }] } }, { do: 'addNode', id: 'b', use: 'block:b' }]).made.join(), /NOBODY SEES the block node b/);
 });

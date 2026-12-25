@@ -5,7 +5,7 @@ import { autumn } from '@artlux/ix-contracts/fixtures';
 import type { Hand, Project, PuckId } from '@artlux/ix-contracts';
 import { startTable, stepTable } from '@artlux/ix-table';
 import { isTrue } from '@artlux/ix-logic';
-import { playFrame, startPlay, TEST_TABLE, testFeet, touchable } from '../src/index.ts';
+import { blockButtons, playFrame, startPlay, TEST_TABLE, testFeet, touchable } from '../src/index.ts';
 import { runOf } from './help.ts';
 
 function table(p: Project, pucks: PuckId[] = [1]) {
@@ -90,4 +90,14 @@ test('two events of one moment: the second word meets the state that the first o
   p.root.wires = [{ from: ['a', 'Pressed'], to: ['au', 'any'] }, { from: ['b', 'Pressed'], to: ['au', 'farm'] }];
   const s = table(p, []), out = s.image([{ t: s.t, kind: 'press', run: 0, node: 'b', pin: 'Pressed' }, { t: s.t, kind: 'press', run: 0, node: 'a', pin: 'Pressed' }], true);
   assert.deepEqual(out.log.filter(l => l.kind === 'enter').map(l => l.text.replace(/.*?: /, '')).length, 1); assert.ok(out.log.some(l => l.kind === 'unheard' && /farm/.test(l.text)), JSON.stringify(out.log)); assert.equal(s.image().visit.machines['0/au']!.at, 'place');
+});
+test('a button of a block lies on the table while its block plays; two copies have one each, and each fires its own event', () => {
+  const p = autumn(), st = (name: string, play?: string) => ({ name, at: [0, 0] as [number, number], ...(play && { play }) });
+  p.blocks.ask = { format: 1, id: 'ask', name: 'Ask', inputs: [], outputs: [{ name: 'Yes', kind: 'event' }], graph: { nodes: { yes: { use: 'artlux/button@1', name: 'Yes', at: [0, 0] }, no: { use: 'artlux/button@1', name: 'No', at: [0, 90], in: { Show: { value: false } } }, out: { use: 'out', at: [300, 0] } }, wires: [{ from: ['yes', 'Pressed'], to: ['out', 'Yes'] }] } };
+  p.root.nodes = { table: { use: 'artlux/table@1', at: [900, 0] }, a: { use: 'block:ask', at: [0, 0] }, b: { use: 'block:ask', at: [0, 200] }, au: { use: 'automata', at: [400, 0], machine: { first: 'one', states: { one: st('One', 'a'), two: st('Two', 'b'), end: st('End') }, arrows: [{ id: 'x', from: 'one', to: 'two', when: { word: 'first' } }, { id: 'y', from: 'two', to: 'end', when: { word: 'first' } }] } } };
+  p.root.wires = [{ from: ['au', 'Yes'], to: ['au', 'first'] }];
+  let { play, out } = startPlay(p, 0, { table: TEST_TABLE }), t = 0; const image = (hands: Hand[] = []) => { t += 1000 / 60; ({ play, out } = playFrame(play, { t, hands, touch: [] })); }, now = () => blockButtons(p, out.visit, out.values);
+  const press = () => { const l = now(); assert.equal(l.length, 1); assert.equal(l[0]!.name, 'Yes'); image([{ t, kind: 'press', run: l[0]!.run, node: l[0]!.node, pin: 'Pressed' }]); image(); image(); return l[0]!.run; };
+  image(); const first = press(); assert.equal(out.visit.machines['0/au']!.at, 'two'); assert.notEqual(press(), first); assert.equal(out.visit.machines['0/au']!.at, 'end'); assert.deepEqual(now(), [], 'nothing plays');
+  delete p.root.nodes.table; assert.deepEqual(blockButtons(p, startPlay(p, 0, { table: TEST_TABLE }).out.visit, out.values), []);
 });

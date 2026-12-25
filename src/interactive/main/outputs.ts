@@ -41,6 +41,8 @@ export interface OutputsOptions {
 }
 /** Of the title bar of a window, that stands above its picture. */
 const NO_WAY = 'Another program uses the key Escape, and only that key would bring this app back. Choose another monitor, or a window';
+/** So long the window of before stays under the one that takes its place. */
+const UNDER = 1500;
 const TITLE = 40, SHIFT = 32, BLINK = 200, IDENTIFY = 1600;
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const same = (a: string | null, b: string | null) => a === b || (a !== null && b !== null && fold(a) === fold(b));
@@ -62,6 +64,7 @@ function middle(size: { width: number; height: number }, { x, y, width, height }
   const at = (from: number, room: number, need: number) => { const free = Math.max(0, room - need); return Math.round(from + (free / 2 + n * SHIFT) % (free + 1)); };
   return { x: at(x, width, size.width), y: at(y + TITLE, height - TITLE, size.height), ...size };
 }
+const equal = (a: Rect, b: Rect) => (['x', 'y', 'width', 'height'] as const).every(k => Math.abs(a[k] - b[k]) <= 2);
 /** Enough of it, and of its title bar, to take it with the mouse. */
 const reachable = (r: Rect, all: Monitor[]) => all.some(({ bounds: b }) => Math.min(r.x + r.width, b.x + b.width) - Math.max(r.x, b.x) >= Math.min(80, r.width) && r.y - TITLE / 2 >= b.y && r.y <= b.y + b.height - 20);
 
@@ -74,10 +77,18 @@ export function createOutputs(o: OutputsOptions) {
   const seated = new Set<Id>();
   /** The shape that the window of the table has. */
   let shape = 0;
-  let engine: { up: boolean; trouble: string | null; owns: string | null; refused: Record<Id, string> } = { up: false, trouble: null, owns: null, refused: {} }, problems: Record<Id, string> = {};
+  let engine: { up: boolean; /** There is none, and none will come. */ none?: boolean; trouble: string | null; owns: string | null; refused: Record<Id, string> } = { up: false, trouble: null, owns: null, refused: {} }, problems: Record<Id, string> = {};
   /** The places of the screens that were removed. */
   const left = new Map<Id, { is: string; place: ScreenPlace | null }>();
   let old: Record<Id, Line> = {}, lines: Record<Id, Line & { root: string | null }> = {}, linesAre = '{}', ready: Record<Id, Calibration> = {}, tests: Record<Id, { path: string; over?: number; piece?: string }> = {}, /** Why a test picture or a calibration file is not used. */ unfit: Record<Id, string> = {};
+  // While a show plays (stage.ts), projects come and go and the windows stay. The engine knows a window by a name, and two projects may give one name to two places, or two names to one place: so here a window has a name of its own.
+  let holding = false, made = 0, as = new Map<Id, Id>(), /** What the engine has open, by those names. */ stands: Record<Id, Place> = {}, /** Of these, the ones that the project of now has no output for: black. */ held: Record<Id, Place> = {}, /** Of those, the ones that go in a moment. */ leaving = new Set<Id>(), /** The table of the show, while a project has none. */ heldSeat: TableShow | null = null, /** Where the last project of the show had it. */ lastSeat: TableShow | null = null;
+  /** 1: the room as it is; 0: black. */
+  let level = 1, fading: { from: number; to: number; at: number; ms: number; done: (() => void)[]; timer: ReturnType<typeof setInterval> } | null = null;
+  const nameOf = (id: Id): Id => { if (!holding) return id; let n = as.get(id); if (n === undefined) as.set(id, n = room?.outputs[id]?.kind === 'strip' ? `lamps~${id}` : `show~${++made}`); return n; };
+  const idOf = (name: Id): Id | undefined => (holding ? [...as].find(([, n]) => n === name)?.[0] : name);
+  const named = <T>(r: Record<Id, T>): Record<Id, T> => (holding ? Object.fromEntries(Object.entries(r).map(([id, x]) => [nameOf(id), x])) : r);
+  const unnamed = <T>(r: Record<Id, T>): Record<Id, T> => (holding ? Object.fromEntries(Object.entries(r).flatMap(([n, x]) => { const id = idOf(n); return id === undefined ? [] : [[id, x]]; })) : r);
   const lights = new Map<Id, [number, number, number]>(), blinks = new Map<Id, number>();
 
   const screens = () => Object.entries(room?.outputs ?? {}).flatMap(([id, x]) => (x.kind === 'screen' && x.width >= 1 && x.height >= 1 ? [{ id, ...x }] : []));
@@ -123,11 +134,12 @@ export function createOutputs(o: OutputsOptions) {
   };
   /** The same, told apart: what the engine opens, and the table. */
   const seats = () => { const to = wanted(), t = table()[0], at = t && own(to, t.id); if (t) delete to[t.id]; const p = t && own(places, t.id); return { to, seat: t && at ? { place: { x: at.x, y: at.y, width: at.width, height: at.height }, full: p?.as === 'full' ? p.display : null, title: t.name, wide: t.width / t.height } satisfies TableShow : null }; };
-  const covered = (): boolean => { const all = o.monitors(); return table().some(t => shown(t.id, all) && onApp(t.id, all)) || running !== null && engine.up && screens().some(s => own(engine.refused, s.id) === undefined && shown(s.id, all) && onApp(s.id, all)); };
+  const onDesk = (r: Rect, full: boolean, all: Monitor[]) => full && all.some(m => m.app && equal(m.bounds, r));
+  const covered = (): boolean => { const all = o.monitors(); return Object.values(held).some(p => onDesk(p, !p.window, all)) || (heldSeat !== null && onDesk(heldSeat.place, heldSeat.full !== null, all)) || table().some(t => shown(t.id, all) && onApp(t.id, all)) || running !== null && engine.up && screens().some(s => own(engine.refused, s.id) === undefined && shown(s.id, all) && onApp(s.id, all)); };
   /** A copy: after *Save As* the places of the old project stay as they were. */
   const save = () => { if (path !== null) o.keep(path, structuredClone(places)); };
   /** The engine wants the whole list each time, and forgets it when it ends. A test picture lies over everything, so a blackout takes it away. */
-  const give = () => { const r = running; if (r) unfit = { ...unread, ...r.calibrations(ready), ...r.aids(dark ? {} : tests) }; };
+  const give = () => { const r = running; if (r) unfit = { ...unread, ...unnamed(r.calibrations(named(ready))), ...unnamed(r.aids(dark ? {} : named(tests))) }; };
   /** Read once: a file has some megabytes. */
   let unread: Record<Id, string> = {};
   const readLines = (again: boolean) => {
@@ -142,7 +154,8 @@ export function createOutputs(o: OutputsOptions) {
   /** What the engine is told of the project: its outputs, and the lamps only once they may be lit. */
   const project = (): Project => {
     if (stub?.room !== room || stub.live !== live) {
-      const outputs = live ? room!.outputs : Object.fromEntries(Object.entries(room!.outputs).filter(([, x]) => x.kind !== 'strip'));
+      const outputs: Room['outputs'] = live && !holding ? room!.outputs : named(Object.fromEntries(Object.entries(room!.outputs).filter(([, x]) => (x.kind === 'strip' ? live : !holding || x.kind === 'screen'))));
+      for (const [id, p] of Object.entries(held)) outputs[id] = { kind: 'screen', name: ' ', width: p.width, height: p.height };
       stub = { room: room!, live, is: { format: 1, name: '', root: { nodes: {}, wires: [] }, blocks: {}, pucks: {}, channels: {}, room: { ...room!, outputs } } };
     }
     return stub.is;
@@ -154,19 +167,23 @@ export function createOutputs(o: OutputsOptions) {
     const blink = (id: Id) => { const t = blinks.get(id); return t === undefined ? null : Math.floor((now() - t) / BLINK) % 2 === 0; };
     // The objects of a screen have pictures of their own, and its place in `screens` is empty. Left out: dark.
     const { pieces, ...rest } = f, objects = screens().flatMap(({ id, pieces: all }) => { const has = own(pieces ?? {}, id), b = blink(id); return dark || !all ? [] : [[id, b !== null ? Object.fromEntries(inputsOf(all).map(k => [k, white(b)])) : has ?? {}] as const]; });
-    return { ...rest, ...objects.length && { pieces: Object.fromEntries(objects) },
-      screens: Object.fromEntries(screens().map(({ id }) => { const b = blink(id); return [id, dark ? [] : b !== null ? white(b) : own(f.screens, id) ?? []]; })),
+    // Black that comes over everything. A strip that reads no picture is only its bytes.
+    const veil: Layer[] = level < 1 ? [{ key: 'fill:veil', picture: { kind: 'fill', colour: { r: 0, g: 0, b: 0 } }, opacity: 1 - level }] : [], under = (l: Layer[]) => (veil.length && l.length ? [...l, ...veil] : l), less = (id: Id, l: number[]) => (level < 1 && !own(f.sampled ?? {}, id)?.layers.length ? l.map(x => Math.round(x * level)) : l);
+    const out: RoomFrame = { ...rest, ...objects.length && { pieces: Object.fromEntries(objects.map(([id, all]) => [id, veil.length ? Object.fromEntries(Object.entries(all).map(([k, l]) => [k, under(l)])) : all])) },
+      screens: Object.fromEntries(screens().map(({ id }) => { const b = blink(id); return [id, dark ? [] : under(b !== null ? white(b) : own(f.screens, id) ?? [])]; })),
       // A picture lies over the colours below: it would shine through a blackout, and hide a test.
-      sampled: dark ? {} : Object.fromEntries(Object.entries(f.sampled ?? {}).filter(([id]) => blink(id) === null && !lights.has(id))),
-      strips: Object.fromEntries(strips().map(({ id, count, order }) => { const b = blink(id), c = lights.get(id), v = b ? 1 : 0; return [id, dark ? plain(count, order, {}) : b !== null ? plain(count, order, { r: v, g: v, b: v }) : c ? plain(count, order, { r: c[0], g: c[1], b: c[2] }) : own(f.strips, id) ?? plain(count, order, {})]; })) };
+      sampled: dark ? {} : Object.fromEntries(Object.entries(f.sampled ?? {}).filter(([id]) => blink(id) === null && !lights.has(id)).map(([id, s]) => [id, veil.length ? { ...s, layers: under(s.layers) } : s])),
+      strips: Object.fromEntries(strips().map(({ id, count, order }) => { const b = blink(id), c = lights.get(id), v = b ? 1 : 0; return [id, dark ? plain(count, order, {}) : b !== null ? plain(count, order, { r: v, g: v, b: v }) : c ? plain(count, order, { r: c[0], g: c[1], b: c[2] }) : less(id, own(f.strips, id) ?? plain(count, order, {}))]; })) };
+    return holding ? { ...out, screens: named(out.screens), strips: named(out.strips), ...out.sampled && { sampled: named(out.sampled) }, ...out.pieces && { pieces: named(out.pieces) } } : out;
   };
   /** True: the page has something new to say. */
   const show = (): boolean => {
+    fadeOn();
     if (!running || !room) return false;
     const said: Record<Id, string> = {};
     const all = running.show(project(), dressed(frame ?? { t: 0, screens: {}, strips: {}, problems: [] }));
     // What is broken comes before what is only worse than asked for.
-    for (const level of ['error', 'warning'] as const) for (const p of all) if (p.output !== undefined && p.level === level) said[p.output] ??= p.text;
+    for (const level of ['error', 'warning'] as const) for (const p of all) { const id = p.output === undefined || p.level !== level ? undefined : idOf(p.output); if (id !== undefined) said[id] ??= p.text; }
     const news = JSON.stringify(said) !== JSON.stringify(problems);
     problems = said;
     paper();
@@ -194,41 +211,49 @@ export function createOutputs(o: OutputsOptions) {
   });
   const heard = (e: EngineEvent): void => {
     if (e.kind === 'place') {
-      const p = own(places, e.screen);
+      const id = idOf(e.screen);
+      if (e.place) { if (own(stands, e.screen)) stands = { ...stands, [e.screen]: { ...e.place, window: true } }; } else if (!o.closing?.()) { const { [e.screen]: _, ...rest } = stands; stands = rest; }
+      // A window that is only kept black.
+      if (id === undefined) { if (own(held, e.screen)) { if (e.place) held[e.screen] = { ...e.place, window: true }; else if (!o.closing?.()) delete held[e.screen]; sentTo = JSON.stringify(engineSeats(seats().to)); stub = null; } return; }
+      const p = own(places, id);
       if (p?.as !== 'window' || !p.open || (!e.place && o.closing?.())) return;
-      places[e.screen] = e.place ? { open: true, as: 'window', ...e.place } : { ...p, open: false };
+      places[id] = e.place ? { open: true, as: 'window', ...e.place } : { ...p, open: false };
       save();
       // The room engine keeps this place itself: what it knows and what we would send are the same again.
-      sentTo = JSON.stringify(seats().to);
+      sentTo = JSON.stringify(engineSeats(seats().to));
       // It may say this in the middle of `show`, so nothing is shown from here. The last window that closes ends the engine.
       if (!e.place) refresh();
-    } else if (e.kind === 'state') engine = { ...engine, up: e.state === 'up', trouble: e.state === 'up' || e.state === 'starting' || e.state === 'off' ? null : e.state === 'missing' ? 'The engine that plays the outputs is not installed' : e.text, ...(e.state === 'up' && { owns: null, refused: {} }) };
+    } else if (e.kind === 'state') engine = { ...engine, up: e.state === 'up', none: e.state === 'missing' || e.state === 'refused', trouble: e.state === 'up' || e.state === 'starting' || e.state === 'off' ? null : e.state === 'missing' ? 'The engine that plays the outputs is not installed' : e.text, ...(e.state === 'up' && { owns: null, refused: {} }) };
     else if (e.kind === 'lamps') engine = { ...engine, owns: e.owns ? null : e.text };
-    else if (e.kind === 'screens') engine = { ...engine, refused: Object.fromEntries(e.refused.map(id => [id, e.text || 'This screen cannot be opened'])) };
+    else if (e.kind === 'screens') engine = { ...engine, refused: Object.fromEntries(e.refused.flatMap(n => { const id = idOf(n); return id === undefined ? [] : [[id, e.text || 'This screen cannot be opened']]; })) };
     else console.error('[engine]', e.text);
     tell();
   };
   /** Never two engines: both would speak to the same lamps. */
   const end = (darken: boolean): Promise<void> => {
     const r = running;
-    running = null; born++; seated.clear(); sentTo = ''; engine = { up: false, trouble: null, owns: null, refused: {} }; problems = {}; blinks.clear(); lights.clear(); paper();
+    running = null; born++; seated.clear(); sentTo = ''; stands = {}; engine = { up: false, trouble: null, owns: null, refused: {} }; problems = {}; blinks.clear(); lights.clear(); paper();
     if (r) ending = Promise.resolve(ending).then(() => r.stop({ dark: darken })).catch(e => console.error('[engine]', e)).then(() => { ending = null; if (!over) refresh(); });
     return ending ?? Promise.resolve();
   };
+  const engineSeats = (to: Record<Id, Place>): Record<Id, Place> => ({ ...named(to), ...held });
+  /** The clock of a fade goes on also when no image comes: the page that makes them may just have died. */
+  const fadeOn = () => { const f = fading; if (!f) return; const k = f.ms > 0 ? Math.min(1, (now() - f.at) / f.ms) : 1; level = f.from + (f.to - f.from) * k; if (k >= 1) { level = f.to; clearInterval(f.timer); fading = null; for (const d of f.done) d(); } };
+  const unheld = () => { holding = false; as = new Map(); held = {}; leaving.clear(); heldSeat = lastSeat = null; stub = null; if (fading) { clearInterval(fading.timer); const { done } = fading; fading = null; for (const d of done) d(); } level = 1; };
   /** After anything that may change what is open. */
   function refresh(): void {
     if (over) return;
     { const all = o.monitors(); blocked = boards().some(s => open(s.id, all) && onApp(s.id, all)) && !(o.way?.() ?? true); }
-    const { to, seat } = seats(), text = JSON.stringify(to), need = Object.keys(to).length > 0 || (live && strips().length > 0);
-    if (!seat) tableTrouble = null;
-    window?.show(seat);
+    const { to: outs, seat } = seats(), to = engineSeats(outs), text = JSON.stringify(to), need = Object.keys(to).length > 0 || (live && strips().length > 0) || (holding && running !== null);
+    if (!seat) tableTrouble = null; else if (holding) { lastSeat = seat; heldSeat = null; }
+    window?.show(seat ?? heldSeat);
     if (!need) { if (running) void end(lit); lit = false; } else if (!running && !ending && o.engine && room) {
-      sentTo = text;
+      sentTo = text; stands = to;
       // It may speak before it is given back, and after it was left.
       const me = ++born;
       running = o.engine({ folder: path ?? o.nowhere, displays: to, on: e => { if (me === born) heard(e); } });
       give();
-    } else if (running && text !== sentTo) { sentTo = text; running.displays(to); }
+    } else if (running && text !== sentTo) { sentTo = text; stands = to; running.displays(to); }
     if (live && running) lit = true;
     show();
     tell();
@@ -246,16 +271,66 @@ export function createOutputs(o: OutputsOptions) {
     if (was) for (const id of Object.keys(r.outputs)) { const x = screen(r.outputs, id), l = left.get(id); if (!x || !l || screen(was, id)) continue; left.delete(id); if (l.is === JSON.stringify(x)) { if (l.place) places[id] = l.place; any = true; } }
     return any;
   };
-  const reset = () => { places = {}; left.clear(); tests = {}; old = o.lines?.old(path) ?? {}; readLines(true); const k = path === null ? null : o.kept(path); if (isObj(k)) for (const [id, v] of Object.entries(k)) { const p = placeOf(v); if (p) places[id] = p; } live = dark = false; const all = o.monitors(); appOn = all.find(m => m.app)?.id ?? null; noSurprise(all); };
+  /** `sent`: a show plays, and all of it goes to the room. */
+  /** Of the project of the author, while a show has the room: one that was never saved has them nowhere else. */
+  let aside: { n: number; path: string | null; places: Record<Id, ScreenPlace>; old: Record<Id, Line> } | null = null;
+  const putAside = () => { if (session >= 0) aside = { n: session, path, places: structuredClone(places), old: structuredClone(old) }; };
+  const reset = (sent = false) => { places = {}; left.clear(); tests = {}; old = o.lines?.old(path) ?? {}; readLines(true); const k = path === null ? null : o.kept(path); if (isObj(k)) for (const [id, v] of Object.entries(k)) { const p = placeOf(v); if (p) places[id] = p; } live = sent; dark = false; const all = o.monitors(); appOn = all.find(m => m.app)?.id ?? null; noSurprise(all); };
 
   return {
     /** `again`: the same project, after only the window of the app has died. The room never stopped. */
     opened(n: number, to: string | null, again: boolean) {
       session = n; lights.clear();
       if (again && same(to, path)) return;
+      unheld();
       if (running) void end(lit);
-      lit = false; path = to; room = null; frame = null; reset(); refresh();
+      lit = false; path = to; room = null; frame = null; reset();
+      // Another project has come: nobody asks for these any more. Between a show and the project there is none for a moment.
+      if (aside && n >= 0) { if (aside.n === n) { places = aside.places; if (Object.keys(aside.old).length) { old = aside.old; readLines(true); } } aside = null; }
+      refresh();
     },
+    /**
+     * The next project of a show, or none (`r`: no outputs). The engine stays, and so does each window: the next project gets the one that stands where it wants one, what it has no output for stays black, and only what stands nowhere yet is opened.
+     * `first`: what was open before belongs to the editor, and is not kept. The room is told here and not by the page: nothing of the old one may be seen in between, not even when that page has just died.
+     */
+    swap(n: number, to: string | null, r: Room, first: boolean) {
+      const before = { ...stands, ...held }, whose = new Map(holding ? [...as].map(([id, name]) => [name, id]) : Object.keys(stands).map(id => [id, id])), maps = Object.fromEntries(Object.entries(ready).map(([id, c]) => [nameOf(id), c.key])), night = dark, was = level;
+      if (first) { putAside(); unheld(); level = was; }
+      leaving.clear();
+      session = n; lights.clear(); blinks.clear(); seated.clear(); path = to; frame = null; problems = {}; engine = { ...engine, refused: {} }; as = new Map(); held = {}; holding = true; room = r;
+      // Nothing is told to the engine before all of it is known.
+      const old = running; running = null; reset(true); dark = night; running = old;
+      const { to: want, seat } = seats(), free = new Map(Object.entries(before));
+      const take = (id: Id, fits: (name: Id, p: Place) => boolean) => {
+        const hit = as.has(id) ? undefined : [...free].find(([name, p]) => !p.window === !want[id]!.window && fits(name, p));
+        if (!hit) return;
+        const [name, p] = hit, x = r.outputs[id]; free.delete(name);
+        if (x?.kind !== 'screen' || x.pieces || maps[name] === own(ready, id)?.key) { as.set(id, name); return; }
+        // For another calibration file the engine closes a window and opens it anew. So the new one opens over it, and the old one goes when nobody sees it any more.
+        nameOf(id); held[name] = p; leaving.add(name); setTimeout(() => { if (leaving.delete(name)) { delete held[name]; stub = null; refresh(); } }, UNDER);
+      };
+      for (const id of Object.keys(want)) take(id, (_name, p) => equal(p, want[id]!));
+      for (const id of Object.keys(want)) if (want[id]!.window) take(id, name => whose.get(name) === id);
+      const taken: Rect[] = [...Object.values(want).filter(p => !p.window), ...(seat && seat.full !== null ? [seat.place] : [])], away = (p: Rect, full: boolean) => full && taken.some(t => equal(t, p));
+      if (!first) { for (const [name, p] of free) if (!away(p, !p.window)) held[name] = p; heldSeat = !seat && lastSeat && !away(lastSeat.place, lastSeat.full !== null) ? lastSeat : null; }
+      stub = null; running?.folder(path ?? o.nowhere); give(); refresh();
+    },
+    /** To black (0) or back to the picture (1): screens and lamps. Done when it is there, whether an engine runs or not. */
+    fade(to: number, ms: number): Promise<void> {
+      fadeOn();
+      return new Promise(done => {
+        const others = fading?.done ?? [], step = () => { fadeOn(); if (show()) tell(); };
+        if (fading) clearInterval(fading.timer);
+        fading = { from: level, to, at: now(), ms: ms * Math.abs(to - level), done: [...others, done], timer: setInterval(step, 16) };
+        step();
+      });
+    },
+    /** What cannot be seen yet of the last image, for a log. Empty: all is there, or there is no engine that would show it. */
+    waits: (): readonly string[] => (running && !engine.none ? frame ? running.waits : ['the first image'] : ending ? ['the engine'] : []),
+    /** Of a show: everything black, until it is said otherwise. */
+    dark(on: boolean) { if (dark === on) return; dark = on; give(); refresh(); },
+    /** Its first save ended while the show plays. */
+    asideMoved(to: string) { if (!aside || same(to, aside.path)) return; aside.path = to; o.keep(to, structuredClone(aside.places)); if (Object.keys(aside.old).length) o.lines?.keep(to, structuredClone(aside.old)); },
     /** It has a new folder, with its films. */
     moved(to: string) { if (same(to, path)) return; path = to; save(); if (Object.keys(old).length) o.lines?.keep(to, structuredClone(old)); readLines(true); if (running) void end(lit); },
     room(n: number, r: Room) { if (n !== session) return; const changed = follow(r); room = r; readLines(false); refresh(); if (changed) save(); },
@@ -285,7 +360,7 @@ export function createOutputs(o: OutputsOptions) {
       else if (a.do === 'identify' && x!.kind === 'table') window?.identify();
       else if (a.do === 'front' && x!.kind === 'table') window?.front();
       else if (a.do === 'identify') { blinks.set(a.output, now()); show(); }
-      else if (a.do === 'front') running?.front(a.output);
+      else if (a.do === 'front') running?.front(nameOf(a.output));
       else if (a.do === 'light') { if (a.rgb && live && x!.kind === 'strip' && a.rgb.length === 3 && a.rgb.every(Number.isFinite)) lights.set(a.output, a.rgb); else lights.delete(a.output); show(); }
     },
     /** Something in `assets` is new, or gone: a calibration file that was missing may be back. */
@@ -303,9 +378,9 @@ export function createOutputs(o: OutputsOptions) {
     /** One output covers the window of the app, and nothing of it can be clicked. */
     covered,
     /** The way out. */
-    uncover() { const all = o.monitors(); for (const s of boards()) if (onApp(s.id, all)) places[s.id] = { ...places[s.id]!, open: false }; refresh(); save(); },
+    uncover() { const all = o.monitors(); for (const s of boards()) if (onApp(s.id, all)) places[s.id] = { ...places[s.id]!, open: false }; for (const [n, p] of Object.entries(held)) if (onDesk(p, !p.window, all)) { delete held[n]; stub = null; } if (heldSeat && onDesk(heldSeat.place, heldSeat.full !== null, all)) heldSeat = lastSeat = null; refresh(); save(); },
     /** For a window that has just begun: it knows nothing yet. */
     hello() { told = ''; if (Object.keys(tests).length) { tests = {}; give(); show(); } tell(); },
-    async stop() { over = true; window?.show(null); const e = end(lit); await Promise.race([e, new Promise(r => setTimeout(r, 3000))]); },
+    async stop() { over = true; if (fading) clearInterval(fading.timer); window?.show(null); const e = end(lit); await Promise.race([e, new Promise(r => setTimeout(r, 3000))]); },
   };
 }

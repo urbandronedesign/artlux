@@ -182,4 +182,8 @@ export const output: Shape = (v, at, strict) => {
 
 export const projectFile: Shape = obj({ format: whole(1), name: str, root: graph });
 export const channelsFile: Shape = obj({ format: whole(1), channels: record(channel) });
-export const roomFile: Shape = obj({ format: whole(1), outputs: record(output) });
+/** `mapped` is only a sign, so nothing about it can stop a project. */
+export const roomFile: Shape = obj({ format: whole(1), outputs: record(output), 'mapped?': any });
+export const onScreens: Shape = record(id);
+export const savedMapping: Shape = obj({ format: whole(1), id: partId, name: must(v => typeof v === 'string' && v.trim() !== '' && v.length <= 80, 'a name of 80 letters at most'), at: must(v => typeof v === 'string' && /^\d{4}-\d\d-\d\dT[\d:.]{5,12}Z$/.test(v), 'a date'),
+  screens: (v, at, strict) => record(obj({ name: str, width: positive, height: positive, 'mapping?': mapping, 'pieces?': pieces, 'picture?': obj({ width: pixels, height: pixels }), 'calibrated?': calibrated }))(v, at, strict) ?? (Object.keys(v as object).length ? null : `${at}: it holds no screen`) });

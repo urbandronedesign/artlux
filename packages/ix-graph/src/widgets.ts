@@ -9,6 +9,8 @@ const read = (ctx: NodeCtx): Value => (text(ctx.set.Channel) ? ctx.channel(ctx.s
 
 /** How far the puck turns from one catch to the next. The angle counts from the last catch, so to go back one turns the whole way back: at a border nothing flickers. */
 const CATCH = 30;
+/** One whole turn of the puck takes a dial from its lowest value to its highest. */
+const WHOLE = 360;
 interface Turned { /** Where the puck was at the last catch. Null: this is not seen now, so turning means something else. */ from: number | null; /** Without a channel: which one is in front. */ at: number }
 /** `steps`: how many catches went by, clockwise; `between`: how far to the next one. A puck that the table has lost for a moment waits. */
 function turning(ctx: NodeCtx, input: Record<string, Value>, from: number | null, size: number): { steps: number; between: number; from: number | null } {
@@ -44,6 +46,18 @@ export const WIDGET_CODE: Record<string, Code<any>> = {
       const at = Math.min(last, Math.max(0, Math.round((now - min) / (max - min) * last))), t = turning(ctx, i, m.from, CATCH), to = Math.min(last, Math.max(0, at + t.steps));
       const pose = ctx.pucks.find(p => p.puck === ctx.puck), stop = t.from !== null && pose !== undefined && (to === last && t.between > 0 || to === 0 && t.between < 0);
       return { out: { Value: to === at ? now : min + to / last * (max - min), Between: stop ? 0 : t.between }, memory: { from: stop ? pose.turned : t.from }, ...(channel && to !== at && { write: [{ channel, value: min + to / last * (max - min) }] }) };
+    },
+  }),
+  // Turned by the puck, only the DIFFERENCE since the last image counts: nothing jumps when something else writes the channel, or past 360
+  // degrees, and at a limit the way back starts at once. Lifted for longer than the table keeps a puck (about a second), it goes on from where it
+  // was. Within that time a turn counts, as for the rings above: the table also loses a puck for a moment while somebody turns it. A project from before has no choice there: a finger turns it.
+  'artlux/dial@1': code<{ from: number | null }>({
+    live: true, create: () => ({ from: null }),
+    update: (ctx, i, m): NodeOut<{ from: number | null }> => {
+      const channel = text(ctx.set.Channel), now = num(read(ctx));
+      if (ctx.set['Turned By'] !== 'The puck') return { out: { Value: now } };
+      const t = turning(ctx, i, m.from, WHOLE), by = t.steps + t.between, [min, max] = limits(ctx), to = by ? Math.min(max, Math.max(min, now + by * (max - min))) : now, from = t.from === null ? null : t.from + t.between * WHOLE;
+      return { out: { Value: to }, memory: { from }, ...(channel && to !== now && { write: [{ channel, value: to }] }) };
     },
   }),
   'artlux/arc-slider@1': code({ live: true, update: ctx => ({ out: { Value: num(read(ctx)) } }) }),

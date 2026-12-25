@@ -36,6 +36,8 @@ export interface View {
   control?: 'pucks' | 'touch';
   /** Where the windows of the outputs stand, on their page and in the dock. */
   desk?: { page?: Desk | undefined; dock?: Desk | undefined };
+  /** Which screen the page *Mapping* showed last. */
+  mapped?: Id;
   /** Which Timeline the editor shows, and through which copy of its block. */
   line?: { path: string; node: Id; trail: Id[] };
   /** Whose code the page Code shows, and through which copy of its block. */

@@ -1,0 +1,16 @@
+{
+  "name": "@artlux/ix-chat",
+  "version": "0.0.0",
+  "private": true,
+  "description": "ArtLux Interactive: the chat. The loop between a person, a model and the tools of ix-mcp, inside the app. No window and no Electron here.",
+  "type": "module",
+  "sideEffects": false,
+  "exports": { ".": "./src/index.ts" },
+  "scripts": { "trial": "node bin/trial.ts" },
+  "dependencies": {
+    "@artlux/ix-contracts": "*",
+    "@artlux/ix-help": "*",
+    "@artlux/ix-mcp": "*",
+    "@artlux/ix-project": "*"
+  }
+}

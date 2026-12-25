@@ -1,4 +1,4 @@
-// One projector with a moving picture. `?only`: without the wall. `?w=360&h=260`: a window of that size. Nothing is saved.
+// One projector with a moving picture. `?only`: without the wall. `?w=360&h=260`: a window of that size. `?page`: as the page Mapping. Nothing is saved.
 import '@fontsource/ibm-plex-sans/latin-400.css';
 import '@fontsource/ibm-plex-sans/latin-600.css';
 import '@fontsource/ibm-plex-mono/latin-400.css';
@@ -62,7 +62,7 @@ function Demo() {
     put(did(newest.current, r.project, gesture));
   };
   return <div className={`demo${q.has('only') ? ' only' : ''}`}>
-    <div className="win" style={q.has('w') ? { width: +q.get('w')!, height: +q.get('h')! } : {}}>{here && <MapEditor id="wall" name="Left wall" raster={{ width: +(q.get('rw') ?? 1920), height: +(q.get('rh') ?? 1080) }} own={{ width, height }} pictureSize={size} onSpread={() => setWide(true)} picture={p => !p || p === 'Picture' ? picture() : demo.wired.includes(p) ? second : null} mapping={mapping} pieces={pieces} readOnly={lock} index={+(q.get('i') ?? 0)}
+    <div className="win" style={q.has('w') ? { width: +q.get('w')!, height: +q.get('h')! } : {}}>{here && <MapEditor id="wall" {...q.has('page') && { page: { screens: [{ id: 'wall', name: 'Left wall' }, { id: 'other', name: 'Right wall', parts: 3 }], choose: id => { demo.wants.push(id); }, details: <p>About this screen</p> } }} name="Left wall" raster={{ width: +(q.get('rw') ?? 1920), height: +(q.get('rh') ?? 1080) }} own={{ width, height }} pictureSize={size} onSpread={() => setWide(true)} picture={p => !p || p === 'Picture' ? picture() : demo.wired.includes(p) ? second : null} mapping={mapping} pieces={pieces} readOnly={lock} index={+(q.get('i') ?? 0)}
       onChange={change} onIdentify={() => { demo.blinks++; }}
       onTest={t => { demo.test = t; demo.tests++; setTest(t); }} calibration={file} onCalibration={w => { demo.wants.push(w); setFile(w === 'choose' ? 'Hall north.mpcdi' : null); }} />}</div>
     {wide && <SpreadDialog first="wall" beams={Object.entries(h.now.room.outputs).flatMap(([id, o]) => o.kind === 'screen' ? [{ id, output: o, raster: { width: 1920, height: 1080 } }] : [])} onClose={() => setWide(false)} onDone={edits => { setWide(false); const r = applyEdits(newest.current.now, edits, libraryPins); if (!r.ok) { console.error(r.reason); return; } put(did(newest.current, r.project, 'spread')); }} />}

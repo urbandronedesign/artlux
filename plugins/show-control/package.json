@@ -8,7 +8,9 @@
   "exports": {
     "./main": "./src/main.ts",
     "./renderer": "./src/renderer.ts",
-    "./ui": "./src/ui.ts"
+    "./ui": "./src/ui.ts",
+    "./recurrence": "./src/recurrence.ts",
+    "./qr": "./src/qr.ts"
   },
   "dependencies": {
     "@artlux/sdk": "*"

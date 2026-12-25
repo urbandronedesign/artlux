@@ -15,7 +15,7 @@ import { run } from './visit.ts';
 import type { Sink } from './visit.ts';
 
 /** To nobody: no screen, no strip, no window of the table. */
-const NOWHERE: Sink = { door: { on() {}, ready() {}, port(p) { p.close(); }, dead() {} }, who: 'help', room() {}, frame() {} }, LIT = { current: false };
+const NOWHERE: Sink = { door: { on: () => () => {}, ready() {}, port(p) { p.close(); }, dead() {} }, who: 'help', room() {}, frame() {} }, LIT = { current: false };
 const side = filesSide(HELP_FILES);
 
 /** `session`: whose files it plays with. Also for a block of the Library that is tried (library.ts). */
@@ -26,7 +26,7 @@ export function playAlone(project: Project, session: number): HelpRun & Required
   let now = project;
   void lengthsOf(session).then(f => running.lengths(f)).catch(e => console.warn('[content]', e));
   return { live, looks, puck: { feed: running.feed, sim: running.sim, url, picture: scale => <Glass running={running} scale={scale} /> },
-    outputs: { preview: output => <Preview key={output} running={running} pictures={pictures} output={output} dark={LIT} />, reads: (output, onWide) => <Reads key={output} running={running} pictures={pictures} output={output} onWide={onWide} />, picture: l => (l.kind === 'image' ? url(l.file) ?? undefined : undefined), map: (output, send) => <MapQuiet key={output} output={output} now={() => now} heard={heard} running={running} pictures={pictures} send={send} /> },
+    outputs: { preview: output => <Preview key={output} running={running} pictures={pictures} output={output} dark={LIT} />, reads: (output, onWide) => <Reads key={output} running={running} pictures={pictures} output={output} onWide={onWide} />, picture: l => (l.kind === 'image' ? url(l.file) ?? undefined : undefined), map: (output, send, page) => <MapQuiet key={output} page={page} output={output} now={() => now} heard={heard} running={running} pictures={pictures} send={send} /> },
     get problems() { return running.problems; }, hand: h => running.hand(h), change: p => { now = p; running.change(p); for (const f of ears) f(); }, stop() { looks.stop(); running.stop(); pictures.stop(); } };
 }
 /** The ticks are of this PC, and `main` keeps them: what this window keeps itself goes when another project opens (forgetScenes). */
