@@ -96,7 +96,7 @@ test('only what this app wrote is removed, and all of it', async () => {
   const dir = await make('del'); await good(writeBlock(dir, 'quiz', { files: files(1), examples: { 'a.png': bytes('A') } }, null)); await good(writeBlock(dir, 'quiz', { files: files(2) }, 1));
   raw(dir, 'hand/block.json', '{}'); const no = async (f: string) => { const was = list(dir), r = await removeBlock(dir, f); assert.ok(!r.ok); assert.match(r.why, /did not write/); assert.deepEqual(list(dir), was); };
   await no('hand'); raw(dir, 'quiz/my notes.txt', 'x'); await no('quiz'); fs.unlinkSync(join(dir, 'quiz/my notes.txt')); raw(dir, 'quiz/old/1/mine.txt', 'x'); await no('quiz'); fs.unlinkSync(join(dir, 'quiz/old/1/mine.txt'));
-  const far = join(tmp, 'far'); raw(far, 'keep.txt', 'x'); fs.symlinkSync(far, join(dir, 'quiz/examples/far'), 'junction'); await no('quiz'); fs.rmdirSync(join(dir, 'quiz/examples/far'));
+  const far = join(tmp, 'far'); raw(far, 'keep.txt', 'x'); fs.symlinkSync(far, join(dir, 'quiz/examples/far'), 'junction'); await no('quiz'); fs.rmSync(join(dir, 'quiz/examples/far'));
   await good(removeBlock(dir, 'quiz')); assert.deepEqual(list(dir), ['hand', 'hand/block.json', 'library.json']); assert.ok(fs.existsSync(join(far, 'keep.txt'))); assert.equal((await removeBlock(dir, 'quiz')).ok, false);
 });
 test('a change is seen without opening a file that did not change, and reading is no change', async () => {

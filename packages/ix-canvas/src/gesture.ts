@@ -14,6 +14,8 @@ type Win = Pick<EventTarget, 'addEventListener' | 'removeEventListener'> & { req
 let now: { give: () => void; again: () => void } | null = null;
 /** Keys that only change what the hand does. */
 const HELD = ['Shift', 'Control', 'Alt', 'Meta'];
+/** Not a plain `true`: Node 24, where the tests run in CI, does not remove a listener that was given that way. */
+const CAPTURE = { capture: true } as const;
 
 /** `begun`: no button is down, because the hand took it with a click somewhere else. It moves with the pointer, and the next click ends it. */
 export function gesture(e: At, on: On, win: Win = globalThis as unknown as Win, begun = false): void {
@@ -42,11 +44,11 @@ export function gesture(e: At, on: On, win: Win = globalThis as unknown as Win, 
     if (ev.button) return give();
     down = true;
     const click = (c: Event) => { c.preventDefault(); c.stopPropagation(); };
-    win.addEventListener('click', click, { capture: true, once: true }); win.addEventListener('pointerup', () => setTimeout(() => win.removeEventListener('click', click, true)), { once: true });
+    win.addEventListener('click', click, { capture: true, once: true }); win.addEventListener('pointerup', () => setTimeout(() => win.removeEventListener('click', click, CAPTURE)), { once: true });
   };
   /** The other keys sleep: a Delete in the middle of a drag would remove what is in the hand. */
   const key = (ev: KeyboardEvent) => { if (HELD.includes(ev.key)) return; ev.preventDefault(); ev.stopPropagation(); if (ev.key === 'Escape') give(); };
-  const list = [['pointermove', move], ['pointerup', up], ['pointercancel', lost], ['blur', give], ['keydown', key, true], ...(begun ? [['pointerdown', press, true]] : [])] as unknown as [string, EventListener, boolean | undefined][];
+  const list = [['pointermove', move], ['pointerup', up], ['pointercancel', lost], ['blur', give], ['keydown', key, CAPTURE], ...(begun ? [['pointerdown', press, CAPTURE]] : [])] as unknown as [string, EventListener, typeof CAPTURE | undefined][];
   now = me;
   for (const [k, f, c] of list) win.addEventListener(k, f, c);
   if (begun) { last = e as PointerEvent; again(); }

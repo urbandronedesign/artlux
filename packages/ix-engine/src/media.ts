@@ -123,9 +123,9 @@ export function mediaIn(folder: string, now: () => number): MediaOf & { mark(pat
   const media = (file: string): Media | string => {
     const path = resolve(folder, file), had = known.get(path), t = now();
     if (had && t - had.at < 1000) return had.is;
-    // A project can come from somebody else: it reads nothing outside its own folder.
+    // A project can come from somebody else: it reads nothing outside its own folder. (On macOS and Linux C:/x is no absolute path, but no file of a project either.)
     const inside = relative(resolve(folder), path);
-    if (!inside || inside.startsWith('..') || isAbsolute(inside)) return `${file} is not in the project folder.`;
+    if (!inside || inside.startsWith('..') || isAbsolute(inside) || /^[a-z]:/i.test(file)) return `${file} is not in the project folder.`;
     const s = stamp(path);
     // A change counts when it is still the same a second later: a large file takes its time to be copied.
     if (had && (had.stamp === s || had.next !== s)) { had.at = t; had.next = s; return had.is; }
