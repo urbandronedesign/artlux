@@ -1,0 +1,14 @@
+{
+  "name": "@artlux/ix-project",
+  "version": "0.0.0",
+  "private": true,
+  "description": "ArtLux Interactive: Reads, saves, upgrades, checks and edits a project. Pure: files come through an injected port.",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@artlux/ix-contracts": "*"
+  }
+}

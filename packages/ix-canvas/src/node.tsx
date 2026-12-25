@@ -1,0 +1,136 @@
+// One node. It is drawn again only when its own box changed; its live texts are written past React.
+import { memo, useEffect, useRef, useState } from 'react';
+import type { Id, PinSpec, Project, Value } from '@artlux/ix-contracts';
+import { gesture, useApi, useStore } from './api.ts';
+import type { CanvasApi } from './api.ts';
+import { Num } from './fields.tsx';
+import { clamp, NOTE_LEAST, NOTE_MOST, noteText } from './geometry.ts';
+import type { NodeBox, Row } from './geometry.ts';
+import type { At, On } from './gesture.ts';
+import { useLive, write } from './live.ts';
+import { MachineView, useRun } from './machine.tsx';
+import { FamilyMark } from './icons.tsx';
+import { same } from './merge.ts';
+import { NOTE, own, pinName, shapeOf } from './model.ts';
+import type { Sign, Signs } from './model.ts';
+import { SignMark } from './sign.tsx';
+import { colourText, inputNow, outputNow, textOf } from './values.ts';
+
+interface Props { box: NodeBox; path: string; trail: Id[]; sign: Sign | undefined; proposed?: boolean; /** Only for an Automata: the names in its drawing come from the whole project. */ project?: Project; signs?: Signs; drag: (e: At, on: On) => void; onMoving?: (node: Id, state: Id, dx: number, dy: number) => void }
+
+/** *now*, then *3 s ago*, for a minute. */
+export const ago = (ms: number | undefined): string => (ms === undefined || ms < 0 || ms >= 60000 ? '' : ms < 1000 ? '● now' : `${Math.floor(ms / 1000)} s ago`);
+/** Writes a value, with a swatch of itself for a colour: that colour is data, not decoration. */
+export function writeValue(e: HTMLElement, v: Value | undefined): void {
+  write(e, textOf(v));
+  const c = v && typeof v === 'object' && 'r' in v ? colourText(v) : '';
+  if ((e.dataset.c ?? '') !== c) { e.dataset.c = c; e.style.setProperty('--c', c || 'transparent'); e.classList.toggle('swatch', c !== ''); }
+}
+export function press(api: CanvasApi, run: number | undefined, node: Id, pin: string): void {
+  if (run === undefined) api.say('This part does not play now, so nothing would hear it');
+  else api.hand({ kind: 'press', run, node, pin });
+}
+
+/** Words on the canvas: no box, no pins. Written in place. */
+const NoteView = memo(function NoteView({ box, path, trail, proposed }: Props) {
+  const api = useApi(), { node, id } = box, text = noteText(node), root = useRef<HTMLDivElement>(null), field = useRef<HTMLTextAreaElement>(null), done = useRef(false);
+  const sel = useStore(api.now, n => n.sel?.is === 'nodes' && n.sel.path === path && n.sel.ids.includes(id)), writes = useStore(api.now, n => n.write === id && n.sel?.is === 'nodes' && n.sel.path === path) && !api.readOnly;
+  const tall = () => { const e = field.current!; e.style.height = '0'; e.style.height = `${e.scrollHeight}px`; };
+  useEffect(() => { if (!writes) return; done.current = false; const e = field.current!; e.focus({ preventScroll: true }); e.setSelectionRange(e.value.length, e.value.length); tall(); }, [writes]);
+  const end = (keep: boolean) => {
+    if (done.current) return;
+    done.current = true;
+    const v = field.current!.value.trimEnd();
+    api.now.set({ write: null });
+    if (keep && v !== text) api.send([{ do: 'setSetting', graph: path, id, name: 'Text', value: v }]);
+  };
+  const wide = (e: React.PointerEvent) => {
+    if (e.button || api.readOnly) return;
+    e.stopPropagation();
+    const by = root.current!.getBoundingClientRect().width / box.w;
+    let held = false;
+    gesture(e, { move: (_, dx) => { if (!held) { held = true; api.hold(); } api.send([{ do: 'setSetting', graph: path, id, name: 'Width', value: clamp(Math.round((box.w + dx / by) / 8) * 8, NOTE_LEAST, NOTE_MOST) }]); }, up: () => { if (held) api.release(true); }, cancel: () => { if (held) api.release(false); } });
+  };
+  return <div ref={root} className={`n note ${sel ? 'sel' : ''} ${proposed ? 'proposed' : ''}`} data-n={id} style={{ left: box.x, top: box.y, width: box.w, minHeight: box.h }}
+    onDoubleClick={() => { if (!api.readOnly) { api.select({ is: 'nodes', path, trail, ids: [id] }); api.now.set({ write: id }); } }}>
+    {writes ? <textarea ref={field} defaultValue={text} aria-label="Words of the note" spellCheck={false} onInput={tall} onBlur={() => end(true)} onKeyDown={e => { e.stopPropagation(); if (e.key === 'Escape') end(false); if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) end(true); }} /> : text || <span className="mute">Double-click to write</span>}
+    <i className="wide" title="Wider or narrower" onPointerDown={wide} /></div>;
+});
+export const NodeView = memo(function NodeView(props: Props) { return props.box.node.use === NOTE ? <NoteView {...props} /> : <OneView {...props} />; });
+const OneView = memo(function OneView({ box, path, trail, sign, proposed, project, signs, drag, onMoving }: Props) {
+  const api = useApi(), root = useRef<HTMLDivElement>(null), run = useRun(trail), { node, id } = box, auto = !!box.machine;
+  const sel = useStore(api.now, n => n.sel?.is === 'nodes' && n.sel.path === path && n.sel.ids.includes(id));
+  const linked = useStore(api.now, n => (n.channel !== null && (Object.values(node.in ?? {}).some(v => 'channel' in v && v.channel === n.channel) || node.set?.Channel === n.channel))
+    || (box.played.length > 0 && n.sel?.is === 'state' && n.sel.at.graph === path && box.played.some(p => n.sel?.is === 'state' && p.state === n.sel.id && p.node === n.sel.at.node && p.inside.join('/') === (n.sel.at.inside ?? []).join('/'))));
+
+  useLive(f => {
+    const r = run();
+    root.current?.querySelectorAll<HTMLElement>('[data-v]').forEach(e => {
+      const row = box.rows[Number(e.dataset.v)];
+      if (!row) return;
+      if (row.pin.kind === 'event') write(e, row.side === 'out' && f ? ago(((t?: number) => (t === undefined ? undefined : f.visit.now - t))(api.painter.fired.get(`${r}/${id}.${row.pin.name}`))) : '');
+      else writeValue(e, row.side === 'out' ? outputNow(f, r, id, row.pin.name) : inputNow(api.project, f, path, r, id, row.pin));
+    });
+    if (node.use === 'artlux/switch@1') {
+      const which = inputNow(api.project, f, path, r, id, { name: 'Which', kind: 'number', value: 0 }), to = typeof which === 'number' && which >= 0.5 ? 'Right' : 'Left';
+      root.current?.querySelectorAll<HTMLElement>('.r.o').forEach(e => e.classList.toggle('now', e.dataset.pin === to));
+    }
+  });
+  useLive(f => {
+    if (!box.played.length) return;
+    const r = run();
+    root.current?.classList.toggle('act', r !== undefined && Object.values(f?.visit.runs ?? {}).some(x => x.parent === r && x.node === id && x.by !== undefined));
+  }, 'fast');
+
+  const send = (pin: PinSpec, value: Value, merge?: string) => api.send([{ do: 'setInput', graph: path, id, name: pin.name, input: { value } }], merge);
+  const cell = (row: Row, i: number) => {
+    const { pin, side } = row, shape = shapeOf(pin.kind), name = pinName(pin.name), limits = { ...(pin.min !== undefined && { min: pin.min }), ...(pin.max !== undefined && { max: pin.max }), ...(pin.unit !== undefined && { unit: pin.unit }) };
+    const data = { 'data-side': side, 'data-node': id, 'data-pin': pin.name, 'data-i': i }, live = <span className="v" data-v={i} />;
+    const dot = <span className={`s ${side === 'new' ? 'new' : shape} ${pin.many ? 'many' : ''} ${row.wired ? 'on' : ''}`} data-s={i} />;
+    if (side === 'new') { const into = node.use === 'out'; return <div key={i} className={`r ${into ? 'i' : 'o'} new`} {...data} title={into ? 'Drop a wire here: a new output of this part' : 'Drop a wire here: a new input of this part'}>{dot}</div>; }
+    if (side === 'set') {
+      const v = node.set?.[pin.name] ?? pin.value ?? null, channel = pin.name === 'Channel' ? own(api.project.channels, String(v)) : undefined;
+      return <div key={i} className="r set" {...data}><span className="k">{name}</span>{pin.kind === 'number' ? <Num {...limits} label={name} value={typeof v === 'number' ? v : 0} onChange={(x, merge) => api.send([{ do: 'setSetting', graph: path, id, name: pin.name, value: x }], merge)} />
+        : channel ? <em title={channel.name}>{channel.name}</em> : <span className="v">{textOf(v)}</span>}</div>;
+    }
+    if (side === 'in') {
+      const set = own(node.in, pin.name), follows = !row.wired && set && 'channel' in set ? own(api.project.channels, set.channel) : undefined, constant = !row.wired && !follows && pin.kind === 'number';
+      return <div key={i} className="r i" {...data}>{dot}<span className="k">{name}</span>
+        {follows ? <em title={`Channel: ${follows.name}`} onPointerEnter={() => api.now.set({ channel: 'channel' in set! ? set.channel : null })} onPointerLeave={() => api.now.set({ channel: null })}>{live}</em>
+          : constant ? <Num {...limits} label={name} value={set && 'value' in set && typeof set.value === 'number' ? set.value : typeof pin.value === 'number' ? pin.value : 0} onChange={(x, merge) => send(pin, x, merge)} /> : live}</div>;
+    }
+    const canPress = pin.kind === 'event' && (node.use === 'artlux/button@1' || box.family === 'puck'), pick = node.use === 'artlux/switch@1';
+    const choose = () => {
+      const w = own(node.in, 'Which'), value = pin.name === 'Right' ? 1 : 0;
+      if (w && 'channel' in w) api.hand({ kind: 'set', channel: w.channel, value, ...(w.puck !== undefined && { puck: w.puck }) });
+      else if (box.rows.some(r => r.pin.name === 'Which' && r.wired)) api.say('Which is wired: what arrives there chooses');
+      else send({ name: 'Which', kind: 'number' }, value);
+    };
+    return <div key={i} className={`r o ${pick ? 'pick' : ''}`} {...data} onClick={pick ? choose : undefined}>{canPress ? <button className="go" title="Press it, as a visitor would" onClick={() => press(api, run(), id, pin.name)}>▶ press</button> : live}<span className="k">{name}</span>{dot}</div>;
+  };
+
+  // The dots open its other pins until one clicks elsewhere.
+  const [more, setMore] = useState(false);
+  useEffect(() => { if (!more) return; const f = (e: PointerEvent) => { if (!root.current?.contains(e.target as Node)) setMore(false); }; addEventListener('pointerdown', f, true); return () => removeEventListener('pointerdown', f, true); }, [more]);
+  const ins = box.rows.filter(r => r.side === 'in').length, oneName = box.title === box.kind;
+  const hidden = box.rows.findIndex(r => r.hidden), shown = hidden < 0 ? box.rows : box.rows.slice(0, hidden);
+  /** What is set on a pin that is not shown must not be a secret. */
+  useEffect(() => { if (hidden < 0) setMore(false); }, [hidden]);
+  const also = box.rows.flatMap(r => { const v = r.hidden && own(node.in, r.pin.name); return v && !('value' in v && same(v.value, r.pin.value)) ? [`${pinName(r.pin.name)}: ${'channel' in v ? own(api.project.channels, v.channel)?.name ?? '?' : textOf(v.value)}`] : []; });
+  const go = () => api.go(auto ? { at: 'graph', trail, machine: { node: id, inside: [] } } : { at: 'graph', trail: [...trail, id] });
+  return <div ref={root} className={`n ${auto ? 'au' : ''} ${sel ? 'sel' : ''} ${linked ? 'chl' : ''} ${proposed ? 'proposed' : ''} ${sign?.level ?? ''}`} data-n={id} data-more={more || undefined} style={{ left: box.x, top: box.y, width: box.w, height: box.h }}>
+    <div className="h" title={`${box.title} · ${box.kind}${box.bracket && ` [${box.bracket}]`}${proposed ? ' · proposed' : ''}`}><FamilyMark of={box.family} /><span className="nm">{box.title}</span>
+      {!['block', 'edge'].includes(box.family) && (box.bracket || !oneName) && <small className="kd">{oneName ? `[${box.bracket}]` : box.kind}</small>}
+      <span className="sp" /><i className="on" />{also.length > 0 && <i className="also" role="img" aria-label={also.join(', ')} title={also.join('\n')} />}<SignMark sign={sign} />{box.enter && <button className="x" title="Enter" onClick={go}>⤢</button>}</div>
+    {auto ? <div className="cols"><div>{box.rows.slice(0, ins).map((r, i) => cell(r, i))}</div><div>{box.rows.slice(ins).map((r, i) => cell(r, ins + i))}</div></div> : shown.map(cell)}
+    {hidden >= 0 && <button className="dots" aria-label={`More pins of ${box.title}`} aria-expanded={more} title={box.rows.slice(hidden).map(r => pinName(r.pin.name)).join(', ')} onClick={() => setMore(!more)} onKeyDown={e => { if (e.key === 'Escape' && more) { e.stopPropagation(); setMore(false); } }}>…</button>}
+    {hidden >= 0 && <div className="more">{box.rows.slice(hidden).map((r, i) => cell(r, hidden + i))}</div>}
+    {node.use.startsWith('block:') && <div className="r pl">{box.played.length ? box.played.map(p => <button key={p.node + p.inside.join('/') + p.state} title="The state that plays it" onClick={() => api.show(path, p.node, { machine: p.inside, state: p.state })}>▸ {p.name}</button>) : <span className="mute">always plays</span>}</div>}
+    {box.machine && project && signs && <div className="ab" style={{ height: box.machine.h - 1 }}>
+      <MachineView project={project} at={auAt(path, id)} machine={node.machine!} trail={trail} signs={signs} drag={drag} x={-box.machine.x} y={-box.machine.y} onMoving={(s, dx, dy) => onMoving?.(id, s, dx, dy)} />
+    </div>}
+  </div>;
+});
+const paths = new Map<string, { graph: string; node: Id; inside: Id[] }>();
+/** The same object each time, so the drawing of an Automata is not made again for nothing. */
+export function auAt(graph: string, node: Id) { const k = `${graph} ${node}`; let p = paths.get(k); if (!p) paths.set(k, p = { graph, node, inside: [] }); return p; }

@@ -1,0 +1,131 @@
+// What Claude proposes, on the side of the window: one at a time, beside the document. It is in the document only after the author has accepted it. No React here.
+import { libraryPins } from '@artlux/ix-contracts';
+import type { Edit, Graph, Id, Machine, PlayOut, Problem, Project, Visit } from '@artlux/ix-contracts';
+import type { Mark } from '@artlux/ix-canvas';
+import { plain, sending } from '@artlux/ix-mcp/border';
+import { applyEdits, checkProject, graphs, nodeName } from '@artlux/ix-project';
+import type { ClaudeAnswers, ClaudeAsk, ClaudeSaid, Decided } from '../preload/claude.ts';
+
+export interface OpenDoc { session: number; path: string | null; project: Project; running: { readonly play: { visit: Visit }; readonly out: Pick<PlayOut, 'values'> } }
+export interface Side {
+  /** The document as it is now, not as it was drawn. */
+  doc: () => OpenDoc | null;
+  /** One step of the author. `p` was made from `from`. False: that is not what is open any more, and nothing was done. */
+  accept: (session: number, from: Project, p: Project) => boolean;
+  /** What the author has typed and not left yet goes into the document first. */
+  takeText: () => void;
+  tell: (m: ClaudeSaid) => void;
+}
+export interface Proposal { session: number; name: string; why: string; edits: Edit[]; missing: string[]; /** Another one stood here, and nobody had answered it. */ instead: boolean }
+export interface Look { project: Project; marks: Mark[]; problems: Problem[]; /** Everything it does, in a few words, such as "4 new, 1 changed, 2 wires cut". */ what: string; /** Errors that are not there now. */ errors: Problem[] }
+
+const same = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b);
+/** What is new or other in `is`. A place on the canvas alone is no change. `gone` cannot be drawn, so it is counted; a wire that goes can, between two nodes that stay. */
+export function difference(was: Project, is: Project): { marks: Mark[]; fresh: number; changed: number; gone: number; /** Wires, each one, also those that come or go with their nodes. */ wired: number; cut: number } {
+  const marks: Mark[] = [];
+  let fresh = 0, changed = 0, gone = 0, wired = 0, cut = 0;
+  const each = <T extends object>(a: Record<Id, T>, b: Record<Id, T>, differs: (x: T, y: T, id: Id) => boolean, mark: (id: Id) => Mark) => {
+    for (const [id, y] of Object.entries(b)) { const x = Object.hasOwn(a, id) ? a[id]! : null; if (x === y) continue; if (!x) { fresh++; marks.push(mark(id)); } else if (differs(x, y, id)) { changed++; marks.push(mark(id)); } }
+    for (const id of Object.keys(a)) if (!Object.hasOwn(b, id)) gone++;
+  };
+  /** Each state and arrow for itself: a whole Automata that is marked says nothing. True: something in it is other. */
+  const machine = (a: Machine | undefined, b: Machine, at: Mark): boolean => {
+    const n = marks.length, g = gone;
+    each(a?.states ?? {}, b.states, (x, y) => { const { at: _a, inside: i, ...p } = x, { at: _b, inside: j, ...q } = y; const deep = j ? machine(i, j, at) : !!i; return deep || !same(p, q); }, state => ({ ...at, state }));
+    const arrows = (m: Machine | undefined) => Object.fromEntries((m?.arrows ?? []).map(x => [x.id, x]));
+    each(arrows(a), arrows(b), (x, y) => !same(x, y), arrow => ({ ...at, arrow }));
+    return marks.length > n || gone > g || a?.first !== b.first || !same(a?.arrows.map(x => x.id), b.arrows.map(x => x.id));
+  };
+  const graph = (a: Graph | undefined, b: Graph, part: Mark) => {
+    each(a?.nodes ?? {}, b.nodes, (x, y, node) => { const { at: _a, machine: m, ...p } = x, { at: _b, machine: n, ...q } = y; const deep = n ? machine(m, n, { ...part, node }) : !!m; return deep || !same(p, q); }, node => ({ ...part, node }));
+    const key = (w: Graph['wires'][number]) => JSON.stringify([w.from, w.to]), old = new Set(a?.wires.map(key)), now = new Set(b.wires.map(key));
+    for (const w of b.wires) if (!old.has(key(w))) { wired++; marks.push({ ...part, wire: { from: w.from, to: w.to } }); }
+    for (const w of a?.wires ?? []) if (!now.has(key(w))) { cut++; marks.push({ ...part, wire: { from: w.from, to: w.to }, gone: true }); }
+  };
+  graph(was.root, is.root, {});
+  for (const [kind, a, b] of [['block', was.blocks, is.blocks], ['puck', was.pucks, is.pucks]] as const) {
+    for (const [id, y] of Object.entries(b)) { const x = Object.hasOwn(a, id) ? a[id] : undefined; if (x !== y) { if (!x) fresh++; else { const { graph: _a, ...p } = x, { graph: _b, ...q } = y; if (!same(p, q)) changed++; } graph(x?.graph, y.graph, { part: `${kind}:${id}` }); } }
+    for (const [id, x] of Object.entries(a)) if (!Object.hasOwn(b, id)) { gone += 1 + Object.keys(x.graph.nodes).length; cut += x.graph.wires.length; }
+  }
+  each(was.channels, is.channels, (x, y) => !same(x, y), channel => ({ channel }));
+  each(was.room.outputs, is.room.outputs, (x, y) => !same(x, y), output => ({ output }));
+  return { marks, fresh, changed, gone, wired, cut };
+}
+/** What becomes of the room: that is outside of the canvas, and must not hide in a number. */
+function roomLine(was: Project, is: Project): string[] {
+  const a = was.room.outputs, b = is.room.outputs, q = (s: string) => `"${plain(s, 40)}"`, kind = { table: 'table', screen: 'screen', strip: 'light strip' };
+  /** Which output each node shows on. */
+  const shows = (p: Project) => new Map(graphs(p).flatMap(({ path, graph }) => Object.entries(graph.nodes).flatMap(([id, n]) => (typeof n.set?.Output === 'string' && n.set.Output ? [[`${path}/${id}`, { on: n.set.Output, name: nodeName(p, n, id) }] as const] : []))));
+  const before = shows(was), called = (id: string) => q(Object.hasOwn(b, id) ? b[id]!.name : id);
+  return [...[...shows(is)].flatMap(([k, n]) => (before.get(k)?.on === n.on ? [] : [`${q(n.name)} now shows on ${called(n.on)}`])), ...Object.entries(b).flatMap(([id, o]) => { const x = Object.hasOwn(a, id) ? a[id]! : null; return !x ? [`new ${kind[o.kind]} ${q(o.name)}${o.kind === 'strip' ? `, sent to ${plain(o.host, 60)}` : o.kind === 'screen' ? ', on no display' : ''}`] : x.kind === 'strip' && o.kind === 'strip' && x.count !== o.count ? [`${q(o.name)}: ${x.count} → ${o.count} lights`] : x !== o && !same(x, o) ? [`output ${q(o.name)} changed`] : []; }),
+    ...Object.entries(a).flatMap(([id, o]) => (Object.hasOwn(b, id) ? [] : [`output ${q(o.name)} removed`]))];
+}
+const wires = (n: number) => `${n} ${n === 1 ? 'wire' : 'wires'}`;
+
+/** `rest`: for so long after something else is drawn, a click is still meant for what stood there before. */
+export function createDesk(side: Side, rest = 1000) {
+  let since = -Infinity;
+  const asleep = () => performance.now() - since < rest;
+  let waiting: Proposal | null = null, showing = false, /** Why the last one could not be accepted. */ note: string | null = null, version = 0;
+  const watchers = new Set<() => void>(), changed = () => { version++; for (const f of [...watchers]) f(); };
+  // Each project has its number for as long as it lives: undo goes back to the same project, and so to the same number.
+  const numbers = new WeakMap<Project, number>();
+  let count = 0;
+  const numberOf = (p: Project) => { let n = numbers.get(p); if (n === undefined) numbers.set(p, n = ++count); return n; };
+  const end = (is: Decided) => { if (waiting) side.tell({ name: waiting.name, is }); waiting = null; showing = false; };
+
+  function answer(q: ClaudeAsk): ClaudeAnswers[keyof ClaudeAnswers] {
+    const d = side.doc();
+    if (!d) return null;
+    if (q.ask === 'project') { const n = numberOf(d.project); return { session: d.session, path: d.path, n, ...((q.session !== d.session || q.have !== n) && { project: d.project }) }; }
+    if (q.session !== d.session) return null;
+    if (q.ask === 'now') return { visit: d.running.play.visit, values: d.running.out.values };
+    if (q.on !== numberOf(d.project)) return { ok: false, changed: true, reason: 'the piece was changed since' };
+    const r = applyEdits(d.project, q.edits, libraryPins);
+    if (!r.ok) return { ok: false, reason: r.reason };
+    const instead = waiting?.session === d.session;
+    end({ unanswered: 'your newer proposal took its place' });
+    waiting = { session: d.session, name: q.name, why: plain(q.why), edits: q.edits, missing: q.missing, instead }; note = null;
+    since = performance.now(); setTimeout(changed, rest + 20);
+    changed();
+    return { ok: true };
+  }
+  let last: { p: Project; of: Proposal; look: Look | { reason: string } } | null = null;
+  /** The piece as it would be, made again from the piece as it is. */
+  function look(p: Project, of: Proposal): Look | { reason: string } {
+    if (last?.p === p && last.of === of) return last.look;
+    // Asked again here: since Claude read the piece, the author may have given an address to an output of this name.
+    const r = applyEdits(p, of.edits, libraryPins), no = r.ok ? sending(p, r.project) : null;
+    let l: Look | { reason: string };
+    if (!r.ok) l = { reason: r.reason }; else if (no) l = { reason: no }; else {
+      const { marks, fresh, changed, gone, wired, cut } = difference(p, r.project), there = (f: string) => !of.missing.includes(f), had = new Set(checkProject(p, libraryPins, there).map(x => JSON.stringify(x))), problems = checkProject(r.project, libraryPins, there);
+      l = { project: r.project, marks, problems, what: [fresh && `${fresh} new`, changed && `${changed} changed`, gone && `${gone} gone`, wired && `${wires(wired)} new`, cut && `${wires(cut)} cut`, ...roomLine(p, r.project)].filter(Boolean).join(', ') || 'only places on the canvas', errors: problems.filter(x => x.level === 'error' && !had.has(JSON.stringify(x))) };
+    }
+    last = { p, of, look: l };
+    return l;
+  }
+  const of = (session: number) => (waiting?.session === session ? waiting : null);
+  return {
+    subscribe(f: () => void) { watchers.add(f); return () => { watchers.delete(f); }; },
+    version: () => version,
+    hear(q: ClaudeAsk) { let m: ClaudeSaid; try { m = { id: q.id, answer: answer(q) }; } catch (e) { m = { id: q.id, fault: e instanceof Error ? e.message : String(e) }; } side.tell(m); },
+    /** Another project is open: what waited belongs to the one before, and main has refused it by itself. */
+    of, look, asleep, get showing() { return showing; }, get note() { return note; },
+    show(on: boolean) { showing = on; changed(); },
+    /** `name`: of the proposal that was on the screen. Any other one is not what the author has read. */
+    accept(name: string) {
+      if (waiting?.name !== name || asleep()) return;
+      side.takeText();
+      const d = side.doc(), p = d && of(d.session);
+      if (!d || !p) return;
+      const l = look(d.project, p), no = 'reason' in l ? l.reason : side.accept(d.session, d.project, l.project) ? null : 'the piece was changed at this moment';
+      end(no === null ? 'accepted' : { refused: `the author accepted it, but it does not fit the piece as it is now: ${no}` });
+      note = no === null ? null : `"${p.why}" does not fit the piece any more, so nothing was changed: ${no}`;
+      changed();
+    },
+    refuse(name: string) { if (waiting?.name !== name || asleep()) return; end({ refused: '' }); note = null; changed(); },
+    /** Read, or switched off: a proposal nobody can hear about any more goes too. */
+    clear() { end({ unanswered: 'Claude was switched off in the app' }); note = null; changed(); },
+  };
+}
+export type Desk = ReturnType<typeof createDesk>;

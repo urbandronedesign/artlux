@@ -1,0 +1,11 @@
+// The help: a patch for each node, by its `use`, and the first path of lessons. Only documents, in the format of any project.
+// The app opens them beside the work of the author. Their files are in assets/ of this package, and `assets/…` in them means that folder.
+import type { HelpPatch } from '@artlux/ix-contracts';
+import { NODE_HELP } from './patches.ts';
+import { PUCK_HELP } from './widgets.ts';
+
+export { LESSONS } from './lessons.ts';
+/** Things that are not in the library are called `automata`, `block`, `puck` and `channel`. */
+export const HELP: Readonly<Record<string, HelpPatch>> = Object.fromEntries([...NODE_HELP, ...PUCK_HELP].map(h => [h.use!, h]));
+/** The key in HELP of whatever stands on the canvas or on a shelf: `block:intro` and `new block` are both a block. */
+export const helpOf = (use: string): string => (/^(new )?(block|puck|channel)(:|$)/.exec(use)?.[2] ?? use);

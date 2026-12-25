@@ -1,0 +1,14 @@
+{
+  "name": "@artlux/ix-graph",
+  "version": "0.0.0",
+  "private": true,
+  "description": "ArtLux Interactive: Evaluates the nodes of a graph for one frame, and holds the first library of nodes. Pure.",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@artlux/ix-contracts": "*"
+  }
+}

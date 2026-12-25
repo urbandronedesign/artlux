@@ -1,0 +1,144 @@
+// Is this data the shape of the contract? Used on files AND on edits, so nothing gets in by an edit that an open would refuse.
+// Only shape: a pointer to something that is not there is for checkProject, which can show it on the canvas.
+// Unknown fields pass (a newer version may have written them); jsonBad has already looked at them.
+import { badPieceName, MAX_PIECES } from '@artlux/ix-contracts';
+import { badName, get, isDeviceName, hint, isId, isObj, splitUse } from './core.ts';
+
+/**
+ * Set for what an edit hands in: a field nobody knows is then a typing mistake, not the work of a newer version.
+ * `old` is what is there now: its fields may be handed back.
+ */
+export interface Strict { old?: unknown }
+/** Null when right, else "<place> <what is wrong>". */
+export type Shape = (v: unknown, at: string, strict?: Strict) => string | null;
+const under = (strict: Strict | undefined, k: string | number): Strict | undefined =>
+  strict && { old: isObj(strict.old) ? get(strict.old, String(k)) : Array.isArray(strict.old) ? strict.old[Number(k)] : undefined };
+
+const must = (ok: (v: unknown) => boolean, what: string): Shape => (v, at) => (ok(v) ? null : `${at || 'it'} must be ${what}`);
+const str = must(v => typeof v === 'string', 'a text');
+const name = must(v => typeof v === 'string' && v !== '' && !badName(v), 'a name (not empty, not a reserved word)');
+const num = must(Number.isFinite, 'a number');
+const whole = (min: number) => must(v => Number.isInteger(v) && (v as number) >= min, `a whole number from ${min}`);
+const positive = must(v => Number.isFinite(v) && (v as number) > 0, 'a number above 0');
+const id = must(isId, 'an id (a letter, then letters, digits, - or _)');
+const yes = must(v => v === true, 'true or absent');
+const any = must(v => v !== undefined, 'a value');
+const oneOf = (...list: unknown[]) => must(v => list.includes(v), `one of ${list.join(', ')}`);
+const at2 = must(v => Array.isArray(v) && v.length === 2 && v.every(Number.isFinite), 'two numbers');
+const pinRef = must(v => Array.isArray(v) && v.length === 2 && isId(v[0]) && typeof v[1] === 'string' && !badName(v[1]), '[node, pin]');
+const join = (at: string, k: string) => (at ? `${at}.${k}` : k);
+
+/** `?` after a key: may be absent. */
+const obj = (fields: Record<string, Shape>): Shape => {
+  const known = Object.keys(fields).map(k => k.replace('?', ''));
+  return (v, at, strict) => {
+    if (!isObj(v)) return `${at || 'it'} must be an object`;
+    const typo = strict && Object.keys(v).find(k => !known.includes(k) && !(isObj(strict.old) && Object.hasOwn(strict.old, k)));
+    if (typo !== undefined) return `${join(at, typo)}${hint(typo, known)}`;
+    for (const [key, shape] of Object.entries(fields)) {
+      const optional = key.endsWith('?'), k = optional ? key.slice(0, -1) : key, x = get(v, k);
+      if (x === undefined) { if (!optional) return `${join(at, k)} is missing`; continue; }
+      const e = shape(x, join(at, k), under(strict, k));
+      if (e) return e;
+    }
+    return null;
+  };
+};
+const list = (item: Shape): Shape => (v, at, strict) => {
+  if (!Array.isArray(v)) return `${at} must be a list`;
+  for (let i = 0; i < v.length; i++) { const e = item(v[i], `${at}[${i}]`, under(strict, i)); if (e) return e; }
+  return null;
+};
+const record = (item: Shape, key: (k: string) => boolean = isId): Shape => (v, at, strict) => {
+  if (!isObj(v)) return `${at} must be an object`;
+  for (const k of Object.keys(v)) {
+    if (!key(k)) return `${join(at, k)}: "${k}" cannot be used as a name here`;
+    const e = item(v[k], join(at, k), under(strict, k));
+    if (e) return e;
+  }
+  return null;
+};
+/** Exactly one of these keys says which shape it is. */
+const either = (cases: Record<string, Shape>): Shape => (v, at, strict) => {
+  if (!isObj(v)) return `${at} must be an object`;
+  const found = Object.keys(cases).filter(k => Object.hasOwn(v, k));
+  return found.length === 1 ? cases[found[0]!]!(v, at, strict) : `${at} must have one of: ${Object.keys(cases).join(', ')}`;
+};
+const pinName = (k: string) => k !== '' && !badName(k);
+
+const condLine = obj({ channel: id, op: oneOf('is', 'not', 'above', 'below'), value: any, 'who?': oneOf('this', 'other', 'any', 'every') });
+export const cond: Shape = either({ all: obj({ all: list(condLine) }), any: obj({ any: list(condLine) }) });
+export const when: Shape = either({
+  word: obj({ word: name }), after: obj({ after: num }), block: obj({ block: oneOf('finished') }),
+  states: obj({ states: oneOf('finished') }), value: obj({ value: cond, 'already?': yes }),
+});
+const arrowFields = obj({ id, from: id, to: id, when, 'if?': cond, 'fade?': num });
+export const arrow: Shape = (v, at, strict) => arrowFields(v, at, strict)
+  ?? (Object.hasOwn((v as { when: object }).when, 'value') && Object.hasOwn(v as object, 'if') ? `${join(at, 'if')}: an arrow on a value has no "only if"` : null);
+const channelSet = either({ to: obj({ channel: id, to: any }), add: obj({ channel: id, add: num }) });
+export const state: Shape = (v, at, strict) => obj({ name: str, at: at2, 'end?': yes, 'play?': id, 'inside?': machine, 'sets?': list(channelSet) })(v, at, strict);
+// `first` may be '' in a machine with no state yet.
+export const machine: Shape = (v, at, strict) => obj({ first: str, states: record(state), arrows: list(arrow) })(v, at, strict);
+
+const inputValue = either({ value: obj({ value: any }), channel: obj({ channel: id, 'puck?': oneOf(1, 2) }) });
+const use = must(v => {
+  if (typeof v !== 'string' || v === '') return false;
+  const [kind, part] = splitUse(v);
+  return (kind !== 'block' && kind !== 'puck') || isId(part);
+}, 'what the node is');
+export const node: Shape = obj({
+  use, at: at2, 'name?': str, 'puck?': oneOf(1, 2), 'set?': record(any, pinName), 'in?': record(inputValue, pinName), 'machine?': machine,
+});
+export const graph: Shape = obj({ nodes: record(node), wires: list(obj({ from: pinRef, to: pinRef })) });
+
+export const KINDS = ['number', 'switch', 'text', 'choice', 'colour', 'point', 'list', 'content', 'picture', 'transform'] as const;
+const pinList = list(obj({ name, kind: oneOf(...KINDS, 'event') }));
+/** `start` and `State` belong to *In* and *Automata*; `finished` is only the event that ends a block. */
+export const pins = (side: 'in' | 'out'): Shape => (v, at, strict) => {
+  const e = pinList(v, at, strict);
+  if (e) return e;
+  const seen = new Set<string>();
+  for (const pin of v as { name: string; kind: string }[]) {
+    if (seen.has(pin.name)) return `${at}: two pins are named "${pin.name}"`;
+    seen.add(pin.name);
+    if (pin.name === 'start' || pin.name === 'State' || (pin.name === 'finished' && (side === 'in' || pin.kind !== 'event'))) return `${at}: "${pin.name}" is a reserved name`;
+  }
+  return null;
+};
+const partId = must(v => isId(v) && !isDeviceName(v), 'an id that can be a file name');
+export const part: Shape = obj({ format: whole(1), id: partId, name: str, inputs: pins('in'), outputs: pins('out'), graph });
+
+export const channel: Shape = obj({
+  name, kind: oneOf(...KINDS), start: any, 'min?': num, 'max?': num, 'unit?': str, 'choices?': list(str),
+  of: oneOf('table', 'puck'), write: oneOf('all', 'logic'), 'keep?': yes,
+});
+const some = (least: number, most: number) => must(v => Number.isFinite(v) && (v as number) >= least && (v as number) <= most, `a number from ${least} to ${most}`);
+const three = (least: number, most: number) => must(v => Array.isArray(v) && v.length === 3 && v.every(x => Number.isFinite(x) && x >= least && x <= most), `three numbers from ${least} to ${most}`);
+const net = must(v => Array.isArray(v) && v.length === 16 && v.every(p => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite)), '16 places');
+const warp = obj({ points: net });
+// Also what ArtLux Show writes: `warp` is null there when the picture has only corners.
+const bent: Shape = (v, at, strict) => (v === null ? null : warp(v, at, strict)), soft = obj({ left: some(0, 1), right: some(0, 1), top: some(0, 1), bottom: some(0, 1), gamma: some(0.1, 10) }), mask = obj({ polys: list(list(at2)), 'keep?': yes });
+const mapping: Shape = obj({
+  cornerPin: obj({ tl: at2, tr: at2, br: at2, bl: at2 }), 'warp?': bent,
+  'softEdge?': soft,
+  'gamma?': some(0.1, 10), 'colorGain?': three(0, 10), 'blackLift?': three(0, 1), 'projMask?': mask,
+});
+// What an object of its own has; gamma, gain and lift are those of the machine.
+const piece = obj({ name: (v, at) => { const bad = badPieceName(v); return bad && `${at}: ${bad}`; }, 'hidden?': yes, cornerPin: obj({ tl: at2, tr: at2, br: at2, bl: at2 }), 'warp?': bent, 'softEdge?': soft, 'projMask?': mask });
+const pieces: Shape = (v, at, strict) => {
+  const bad = list(piece)(v, at, strict); if (bad) return bad;
+  const names = (v as { name: string }[]).map(p => p.name), twice = names.find((n, i) => names.indexOf(n) !== i);
+  return !names.length ? `${at}: an empty list; leave it out` : names.length > MAX_PIECES ? `${at}: ${names.length} objects on one projector; it can light ${MAX_PIECES}` : twice !== undefined ? `${at}: two objects are named "${twice}"` : null;
+};
+export const output: Shape = (v, at, strict) => {
+  const kind = isObj(v) ? v.kind : undefined, common = { name: str, kind: str };
+  if (kind === 'table') return obj({ ...common, widthMm: positive, heightMm: positive })(v, at, strict);
+  if (kind === 'screen') return obj({ ...common, width: positive, height: positive, 'mapping?': mapping, 'pieces?': pieces, 'calibrated?': yes })(v, at, strict);
+  // Where a strip lands (count, channel, universe, overlaps) is for checkProject: the author must be able to open and repair it.
+  if (kind === 'strip') return obj({ ...common, count: num, host: str, universe: whole(0), channel: whole(0), order: oneOf('rgb', 'rbg', 'grb', 'gbr', 'brg', 'bgr'), protocol: oneOf('artnet', 'sacn') })(v, at, strict);
+  return `${at || 'it'}: the kind must be table, screen or strip`;
+};
+
+export const projectFile: Shape = obj({ format: whole(1), name: str, root: graph });
+export const channelsFile: Shape = obj({ format: whole(1), channels: record(channel) });
+export const roomFile: Shape = obj({ format: whole(1), outputs: record(output) });

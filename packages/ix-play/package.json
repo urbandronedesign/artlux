@@ -1,0 +1,18 @@
+{
+  "name": "@artlux/ix-play",
+  "version": "0.0.0",
+  "private": true,
+  "description": "ArtLux Interactive: joins logic, graph, table and room into one visit that runs without a window. Pure.",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@artlux/ix-contracts": "*",
+    "@artlux/ix-logic": "*",
+    "@artlux/ix-graph": "*",
+    "@artlux/ix-table": "*",
+    "@artlux/ix-room": "*"
+  }
+}

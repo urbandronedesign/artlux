@@ -1,0 +1,20 @@
+{
+  "name": "@artlux/ix-scene",
+  "version": "0.0.0",
+  "private": true,
+  "description": "ArtLux Interactive: draws the one three.js scene of the table: a background, and a layer for each block.",
+  "type": "module",
+  "sideEffects": ["*.css", "./src/table-page/main.ts", "./src/table-page/timers.ts"],
+  "exports": { ".": "./src/index.ts", "./table-link": "./src/table-page/link.ts", "./file": "./src/file.ts" },
+  "scripts": {
+    "types": "tsc -p tsconfig.json",
+    "check": "node test/scene-check.cjs",
+    "preview": "node preview.cjs",
+    "bench": "node test/bench.cjs"
+  },
+  "dependencies": {
+    "@artlux/ix-contracts": "*",
+    "@artlux/ix-puck": "*",
+    "three": "^0.184.0"
+  }
+}

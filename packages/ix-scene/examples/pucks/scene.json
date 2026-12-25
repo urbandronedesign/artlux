@@ -1,0 +1,8 @@
+{
+  "scene": 1,
+  "name": "Pucks",
+  "inputs": [
+    { "name": "Reach", "kind": "number", "value": 220, "min": 60, "max": 500, "unit": "mm" }
+  ],
+  "events": []
+}

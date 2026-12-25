@@ -1,0 +1,22 @@
+/* The palette and the choice of a shape. Part of the app, not of the piece: grey, and colour only for what is chosen. */
+.ixp-art { display: block; width: 34px; height: 34px; flex: none; overflow: visible;
+  .p { fill: var(--surface-0); stroke: var(--text-3); stroke-width: 0.8; } .f { fill: var(--surface-3); stroke: var(--text-2); stroke-width: 0.9; } .h { fill: var(--text-1); stroke: none; }
+  .r { fill: none; stroke: var(--surface-3); stroke-width: 3; stroke-linecap: round; } .l { fill: none; stroke: var(--text-1); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; } .d { fill: none; stroke: var(--text-3); stroke-width: 1.1; stroke-linecap: round; } .wide { stroke-width: 3.4; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :is(button:hover, button:focus-visible) > .ixp-art {
+    .s0, .s1, .s2, .s3, .s4, .s5 { animation: ixp-lit 2.4s steps(1) infinite; } .s1 { animation-delay: 0.4s; } .s2 { animation-delay: 0.8s; } .s3 { animation-delay: 1.2s; } .s4 { animation-delay: 1.6s; } .s5 { animation-delay: 2s; }
+    .shift { animation: ixp-shift 1.6s ease-in-out infinite; } .slide { animation: ixp-slide 1.8s ease-in-out infinite alternate; } .around { animation: ixp-around 2.4s ease-in-out infinite; } .turn { animation: ixp-turn 1.6s ease-in-out infinite alternate; }
+    .rock { animation: ixp-turn 1.4s ease-in-out infinite alternate; } .notch { animation: ixp-notch 2s infinite; } .run { animation: ixp-run 2.4s linear infinite; }
+  }
+}
+@keyframes ixp-lit { 0% { fill: var(--text-1); } 17% { fill: var(--surface-3); } } @keyframes ixp-shift { 0%, 20% { transform: none; } 50%, 70% { transform: translateX(9px); } } @keyframes ixp-slide { to { transform: translateX(12px); } } @keyframes ixp-around { 30% { transform: translate(8px, -8px); } 65% { transform: translate(10px, 4px); } }
+@keyframes ixp-turn { from { transform: rotate(-18deg); } to { transform: rotate(24deg); } } @keyframes ixp-notch { 0%, 28% { transform: rotate(-73deg); } 33%, 61% { transform: none; } 66%, 95% { transform: rotate(72deg); } } @keyframes ixp-run { to { stroke-dashoffset: 100; } }
+.ixp {
+  .palette { .find { position: sticky; top: 0; z-index: 1; width: 100%; height: 26px; margin-bottom: 2px; padding: 0 8px; border: 1px solid var(--line-2); border-radius: var(--r-sm); background: var(--surface-0); color: var(--text-1); font: inherit; } .find:focus-visible { outline: 1px solid var(--accent); }
+    .tool { flex-direction: column; justify-content: center; gap: 3px; height: 62px; padding: 4px 2px; min-width: 0; text-align: center; span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: var(--text-2); } &:hover { background: var(--surface-3); span { color: var(--text-1); } } }
+    .own { position: relative; .tool { width: 100%; } .x { position: absolute; top: 2px; right: 2px; width: 18px; height: 18px; border-radius: var(--r-sm); opacity: 0; } &:hover .x, .x:focus-visible { opacity: 1; } } .keep { width: 100%; justify-content: center; margin-top: 4px; }
+    .styles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; button { padding: 2px; border: 1px solid var(--line-2); border-radius: var(--r-sm); &.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); } } svg { display: block; width: 100%; background: #0f1d23; border-radius: 3px; } .half { fill: #ecdcb6; } } p { margin: 8px 4px; }
+  }
+}
+.ixp-slot .swaps { display: flex; gap: 4px; margin-bottom: 6px; button { height: auto; padding: 3px; border: 1px solid var(--line-2); border-radius: var(--r-sm); &:hover:not(:disabled) { background: var(--surface-3); } &.on { border-color: var(--accent); } &:disabled { opacity: 0.4; } } }

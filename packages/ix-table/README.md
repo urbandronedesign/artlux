@@ -1,0 +1,14 @@
+# ix-table
+
+Touch points in, pucks and fingers out: `stepTable(settings, state, frame)`. No clock, no chance, no page; the contract is `ix-contracts/src/table.ts`.
+
+## What it accepts to get wrong
+
+- **A tap of three fingers in exactly the shape of a puck is lost.** For its first 120 ms such a tap looks the same as a puck that only touches the glass, or bounces. A puck must never tap, so nothing is told. Three fingers that stay are fingers as soon as the shape is gone. A tap of one or two of them, while the others stay, is told, about 100 ms later than usual.
+- **Fingers that rest just at the limit of a puck's shape are told late**: half of them within 250 ms, the slowest after 1.9 s. While noise makes them a puck now and then, they wait.
+- **Three fingers that keep the shape of a puck for 120 ms are that puck.** When the hand opens within two seconds, the puck is lifted and the fingers go on as fingers.
+- **Quick taps on one spot, 50 to 150 ms apart, beside two or three fingers that came down less than a second ago**: 0.5 to 2.4 % of them are lost. When the spot completes the shape of a puck, 42 to 46 %.
+- **Beside a puck of which only one foot is on the glass** (over the edge of the table), a finger exactly as far from that foot as another foot would be is taken for that foot, and is not told.
+- **Two pucks that change places side by side** can be read wrongly when two feet of one and a foot of the other make exactly a puck: within 50 ms (6 of 1,600 runs with the pairs most alike), and also with longer gaps (11 of 7,200 runs over 11 pairs). It stays so until both are lifted; lifting one is not always enough.
+
+The ten printed pucks, and several of the rules here, come from Puck-table-POC (MIT, see `LICENSE-puck-table-poc.txt` and `src/printed.ts`).

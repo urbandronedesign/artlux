@@ -1,0 +1,4 @@
+html, body, #root { height: 100%; margin: 0; background: var(--bg-stage); }
+/* As a window of the canvas, and the wall beside it: what the editor hands out, drawn again. */
+.demo { display: grid; height: 100%; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 1px; background: var(--line-2); } .demo.only { grid-template-columns: 1fr; } .demo.only .wall { display: none; }
+.win { position: relative; min-width: 0; } .wall { background: var(--surface-0); color: var(--text-2); font: 12px 'IBM Plex Sans', sans-serif; padding: 12px; overflow: auto; } .wall img { width: 100%; background: #000; } .wall pre { white-space: pre-wrap; font: 11px/1.5 'IBM Plex Mono', monospace; }

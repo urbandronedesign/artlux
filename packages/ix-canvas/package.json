@@ -1,0 +1,20 @@
+{
+  "name": "@artlux/ix-canvas",
+  "version": "0.0.0",
+  "private": true,
+  "description": "ArtLux Interactive: the node canvas. It shows a project and hands out edits; it owns no document.",
+  "type": "module",
+  "sideEffects": ["*.css"],
+  "exports": { ".": "./src/index.ts", "./room": "./src/room.ts", "./canvas.css": "./src/canvas.css" },
+  "scripts": {
+    "demo": "vite --config vite.config.ts",
+    "types": "tsc -p tsconfig.json",
+    "walk": "node test/walk.cjs"
+  },
+  "dependencies": {
+    "@artlux/ix-contracts": "*",
+    "@artlux/ix-graph": "*",
+    "@artlux/ix-project": "*",
+    "@artlux/ix-puck": "*"
+  }
+}

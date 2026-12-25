@@ -1,0 +1,318 @@
+// Everything that is wrong with a project, said so a student can act on it. It never throws and never depends on the order in a file.
+import { hasItems, ITEM_CHANNELS, itemsOf, layerPins, LIBRARY, MAX_DEPTH, WRITES } from '@artlux/ix-contracts';
+import type { Channel, Cond, GraphNode, Pins, PinSpec, PinsOf, Problem, Project, Value } from '@artlux/ix-contracts';
+import { allStates, channelFits, cmp, fadeBad, fits, get, graphs, holds, isDeviceName, isId, machines, MAX_STATES, nodeName, playedBlockPart, playedNodes, sorted, splitUse, takes, tooNested, words } from './core.ts';
+import type { GraphRef } from './core.ts';
+import { pinsOfNode, playedOutputs } from './pins.ts';
+import { checkMappings } from './mapping.ts';
+import { checkStrips } from './strips.ts';
+import { loops, valueLoops } from './loops.ts';
+import { aroundPucks } from './around.ts';
+import { checkDepth } from './depth.ts';
+
+/** Which output each room node can feed. */
+const ROOM: Record<string, string> = { 'artlux/table@1': 'table', 'artlux/screen@1': 'screen', 'artlux/led-strip@1': 'strip' };
+type Where = Partial<Pick<Problem, 'part' | 'node' | 'state' | 'arrow' | 'channel' | 'output'>>;
+type Report = (level: Problem['level'], text: string, where?: Where) => void;
+
+interface Ctx {
+  p: Project; say: Report;
+  /** Is a file of the project there? Unknown to a pure package unless the host says. */
+  has?: (path: string) => boolean;
+  /** The graphs that only ever run around a puck. */
+  around: Set<string>;
+  /** What stands somewhere, by `use`. */
+  used: Set<string>;
+  pins: PinsOf;
+}
+
+function badContent(ctx: Ctx, v: unknown, what: string, where: Where) {
+  if (typeof v !== 'string' || v === '') return;
+  if (/^([a-z]:|[\\/])|(^|[\\/])\.\.([\\/]|$)/i.test(v)) ctx.say('error', `${what}: "${v}" is outside the project folder. Put the file in the project.`, where);
+  else if (ctx.has && !ctx.has(v)) ctx.say('error', `${what}: the file "${v}" is missing`, where);
+}
+
+function checkChannels(ctx: Ctx) {
+  const names = new Set<string>();
+  for (const id of sorted(ctx.p.channels)) {
+    const c = ctx.p.channels[id]!, where = { channel: id }, q = `The channel "${c.name}"`;
+    if (!isId(id)) ctx.say('error', `${q} has a bad id "${id}"`, where);
+    if (names.has(c.name)) ctx.say('error', `Two channels are named "${c.name}"`);
+    names.add(c.name);
+    if (!channelFits(c, c.start)) ctx.say('error', `${q}: its first value is not a ${c.kind}, or not one of its choices`, where);
+    if (c.min !== undefined && c.max !== undefined && c.min > c.max) ctx.say('error', `${q}: the lowest value is above the highest`, where);
+    else if (typeof c.start === 'number' && (c.start < (c.min ?? -Infinity) || c.start > (c.max ?? Infinity))) ctx.say('warning', `${q}: its first value is outside its limits`, where);
+    if (c.keep && c.of === 'puck') ctx.say('error', `${q} belongs to each puck, so it cannot be kept between visits`, where);
+    if (c.kind === 'content') badContent(ctx, c.start, q, where);
+  }
+}
+
+function checkValue(ctx: Ctx, c: Channel, v: unknown, what: string, where: Where) {
+  if (!channelFits(c, v)) ctx.say('error', `${what}: "${c.name}" is a ${c.kind}, and this value is not one it can have`, where);
+  else if (typeof v === 'number' && (v < (c.min ?? -Infinity) || v > (c.max ?? Infinity))) ctx.say('warning', `${what}: ${v} is outside the limits of "${c.name}"`, where);
+}
+
+function checkCond(ctx: Ctx, cond: Cond, what: string, where: Where, around: boolean) {
+  for (const line of 'all' in cond ? cond.all : cond.any) {
+    const c = get(ctx.p.channels, line.channel);
+    if (!c) { ctx.say('error', `${what} looks at a channel that is not there ("${line.channel}")`, where); continue; }
+    const at = { ...where, channel: line.channel };
+    if (line.op === 'above' || line.op === 'below') {
+      if (c.kind !== 'number' || typeof line.value !== 'number') ctx.say('error', `${what}: "${line.op}" only works with numbers, so it is never true for "${c.name}"`, at);
+    } else if (!channelFits(c, line.value)) ctx.say('error', `${what}: "${c.name}" is a ${c.kind}, and the value compared is not`, at);
+    if (!around && c.of === 'puck' && (line.who === 'this' || line.who === 'other')) ctx.say('warning', `${what}: outside a puck there is no "${line.who}" puck for "${c.name}"`, at);
+  }
+}
+
+function checkMachine(ctx: Ctx, g: GraphRef, id: string, node: GraphNode, title: string) {
+  const top = node.machine!, where = { part: g.path, node: id }, around = ctx.around.has(g.path);
+  const fed = new Set(g.graph.wires.filter(w => w.to[0] === id).map(w => w.to[1]));
+  for (const word of words(top)) if (!fed.has(word)) ctx.say('warning', `"${title}": no wire brings the word "${word}", so it is never heard`, where);
+  const given = playedOutputs(ctx.p, g.graph, node);
+  for (const out of given.out) {
+    if (out.kind === 'event' || g.graph.wires.some(w => w.from[0] === id && w.from[1] === out.name)) continue;
+    const by = [...new Set(allStates(top).flatMap(s => { const part = playedBlockPart(ctx.p, g.graph, s); return part?.outputs.some(o => o.name === out.name) ? [`"${part.name}"`] : []; }))].sort();
+    ctx.say('warning', `${by.join(' and ')} gives "${out.name}", nothing takes it`, where);
+  }
+  for (const name of given.clashes) ctx.say('error', `"${title}" plays blocks whose output "${name}" is not of the same kind`, where);
+
+  for (const { machine, chain } of machines(top)) {
+    const lost = chain.at(-1);
+    const stateName = (s: string) => `"${get(machine.states, s)?.name ?? s}"`;
+    const at = (state = lost): Where => (state === undefined ? where : { ...where, state });
+    if (!get(machine.states, machine.first)) ctx.say('error', `"${title}": the first state is missing`, at());
+    const seen = new Set<string>();
+    for (const a of machine.arrows) {
+      if (!isId(a.id)) ctx.say('error', `"${title}": an arrow has a bad id "${a.id}"`, { ...at(), arrow: a.id });
+      if (seen.has(a.id)) ctx.say('error', `"${title}": two arrows have the id "${a.id}"`, { ...at(), arrow: a.id });
+      seen.add(a.id);
+      const from = get(machine.states, a.from), to = get(machine.states, a.to);
+      const what = `"${title}", the arrow ${stateName(a.from)} to ${stateName(a.to)}`, here = { ...at(from ? a.from : lost), arrow: a.id };
+      if (!from || !to) { ctx.say('error', `${what} starts or ends at a state that is not there`, here); continue; }
+      const when = a.when;
+      if ('word' in when) {
+        if (when.word === 'finished' || when.word === 'State') ctx.say('error', `${what}: "${when.word}" is a reserved name`, here);
+      } else if ('after' in when) {
+        if (!(when.after > 0)) ctx.say('error', `${what}: the time must be more than 0`, here);
+      } else if ('block' in when) {
+        const part = playedBlockPart(ctx.p, g.graph, from);
+        if (from.play === undefined) ctx.say('error', `${what} waits for a block to finish, but the state plays none`, here);
+        else if (part && !part.graph.wires.some(w => w.to[1] === 'finished' && get(part.graph.nodes, w.to[0])?.use === 'out'))
+          ctx.say('warning', `${what}: the block "${part.name}" never says "finished"`, here);
+      } else if ('states' in when) {
+        if (!from.inside || !Object.values(from.inside.states).some(s => s.end)) ctx.say('error', `${what} waits for the states inside to finish, but none of them is an end`, here);
+      } else if ('value' in when) checkCond(ctx, when.value, what, here, around);
+      if (a.if) checkCond(ctx, a.if, what, here, around);
+      if (fadeBad(a.fade)) ctx.say('error', `${what}: the fade must be from 0 to 60 s`, here);
+    }
+    // An arrow of a state around this level also leads out of it, unless it waits for these very states to end.
+    let level = top, leftFromOutside = false;
+    for (const s of chain) {
+      leftFromOutside ||= level.arrows.some(a => a.from === s && !('states' in a.when));
+      level = level.states[s]!.inside!;
+    }
+
+    const reached = new Set<string>(), queue = get(machine.states, machine.first) ? [machine.first] : [];
+    while (queue.length) {
+      const s = queue.pop()!;
+      if (reached.has(s)) continue;
+      reached.add(s);
+      for (const a of machine.arrows) if (a.from === s && get(machine.states, a.to)) queue.push(a.to);
+    }
+    for (const sid of sorted(machine.states)) {
+      const s = machine.states[sid]!, what = `"${title}", the state "${s.name}"`;
+      if (!isId(sid)) ctx.say('error', `${what} has a bad id "${sid}"`, at(sid));
+      if (get(machine.states, machine.first) && !reached.has(sid)) ctx.say('warning', `${what} can never be reached`, at(sid));
+      if (!s.end && !leftFromOutside && !machine.arrows.some(a => a.from === sid)) ctx.say('warning', `${what} has no way out`, at(sid));
+      if (s.play !== undefined) {
+        const played = get(g.graph.nodes, s.play);
+        if (!played) ctx.say('error', `${what} plays a node that is not there`, at(sid));
+        else if (splitUse(played.use)[0] !== 'block') ctx.say('error', `${what} can only play a block`, at(sid));
+        if (s.inside && allStates(s.inside).some(x => x.play !== undefined)) ctx.say('warning', `${what} and a state inside it both play a block: only the inner one is seen`, at(sid));
+      }
+      for (const set of s.sets ?? []) {
+        const c = get(ctx.p.channels, set.channel), on = { ...at(sid), channel: set.channel };
+        if (!c) ctx.say('error', `${what} writes a channel that is not there ("${set.channel}")`, at(sid));
+        else if ('add' in set) { if (c.kind !== 'number') ctx.say('error', `${what} adds to "${c.name}", which is not a number`, on); }
+        else checkValue(ctx, c, set.to, what, on);
+      }
+    }
+  }
+}
+
+function checkNode(ctx: Ctx, g: GraphRef, id: string, pins: Pins | null, title: string) {
+  const node = g.graph.nodes[id]!, where = { part: g.path, node: id }, q = `"${title}"`;
+  const [kind, partId] = splitUse(node.use), lib = get(LIBRARY, node.use);
+  if (!isId(id)) ctx.say('error', `${q} has a bad id "${id}"`, where);
+  if (kind === 'block' || kind === 'puck') {
+    if (!get(kind === 'block' ? ctx.p.blocks : ctx.p.pucks, partId)) ctx.say('error', `The ${kind === 'puck' ? 'puck UI' : 'block'} "${partId}" is missing`, where);
+    if (kind === 'puck' && g.kind !== 'root') ctx.say('error', `${q} is a puck UI: it cannot stand inside ${g.kind === 'puck' ? 'a puck UI' : 'a block'}`, where);
+  } else if (node.use === 'in' || node.use === 'out') {
+    if (g.kind === 'root') ctx.say('error', `${q} stands only inside a block or a puck UI`, where);
+  } else if (node.use === 'automata') {
+    if (node.machine) checkMachine(ctx, g, id, node, title);
+    else ctx.say('error', `${q} has no states`, where);
+  } else if (!pins) ctx.say('error', `There is no node "${node.use}" in this version`, where);
+  if (lib?.place === 'root' && g.kind !== 'root') ctx.say('error', `${q} belongs to the room: it stands in the project, not inside a part`, where);
+  // A block that stands nowhere yet may still be meant for a puck UI.
+  if (lib?.place === 'puck' && !ctx.around.has(g.path)) ctx.say(g.kind === 'block' && !ctx.used.has(g.path) ? 'warning' : 'error', `${q} only works in a puck UI`, where);
+
+  for (const name of sorted(node.in ?? {})) {
+    const value = node.in![name]!, spec: PinSpec | undefined = pins?.in.find(p => p.name === name);
+    if (pins && !spec) ctx.say('warning', `${q} has a value for "${name}", an input it does not have`, where);
+    if ('channel' in value) {
+      const c = get(ctx.p.channels, value.channel), at = { ...where, channel: value.channel };
+      if (!c) { ctx.say('error', `${q} follows a channel that is not there ("${value.channel}")`, where); continue; }
+      if (spec && !takes(spec, c.kind)) ctx.say('error', `${q}: the channel "${c.name}" is a ${c.kind}, but "${name}" needs a ${spec.kind}`, at);
+      if (c.of === 'puck' && value.puck === undefined && !ctx.around.has(g.path)) ctx.say('error', `${q} reads "${c.name}" outside a puck: say which puck`, at);
+    } else if (spec) {
+      if (!holds(spec, value.value)) ctx.say('error', `${q}: "${name}" needs a ${spec.kind}`, where);
+      else if (spec.kind === 'content') badContent(ctx, value.value, q, where);
+    }
+  }
+  for (const spec of pins?.set ?? []) {
+    const v: Value | undefined = get(node.set, spec.name);
+    if (v !== undefined && !fits(v, spec.kind)) ctx.say('error', `${q}: the setting "${spec.name}" needs a ${spec.kind}`, where);
+    else if (spec.kind === 'content') {
+      if (v === undefined || v === null || v === '') { if (!spec.optional) ctx.say('warning', `${q} has no file yet`, where); }
+      else badContent(ctx, v, q, where);
+    }
+  }
+  if (node.use === 'artlux/led-strip@1') {
+    const out = (v: unknown) => typeof v === 'number' && (v < 0 || v > 1), line = ['From', 'To'].filter(k => { const v = get(node.set, k) as { x?: unknown; y?: unknown } | undefined; return out(v?.x) || out(v?.y); });
+    for (const k of [...line, ...(out(get(node.set, 'Width')) ? ['Width'] : [])]) ctx.say('warning', `${q}: ${k} is a part of the picture, from 0 to 1: it is brought back to that`, where);
+  }
+  if (node.use === 'artlux/layer@1') { const { wrong } = layerPins(get(node.set, 'Pins')); if (wrong) ctx.say('error', `${q}: ${wrong}`, where); }
+  if (hasItems(node.use)) { const { wrong } = itemsOf(get(node.set, 'Items')); if (wrong) ctx.say('error', `${q}: ${wrong}`, where); }
+  if (Object.hasOwn(WRITES, node.use) || hasItems(node.use)) {
+    const channel = get(node.set, 'Channel');
+    // A menu may live by its events alone; the others would do nothing. The cards of a Carousel remember where they are without one.
+    if (typeof channel !== 'string' || channel === '') { if (!hasItems(node.use)) ctx.say('warning', `${q} turns no channel yet`, where); }
+    else {
+      const c = get(ctx.p.channels, channel);
+      const need = WRITES[node.use] ? [WRITES[node.use]!] : ITEM_CHANNELS;
+      if (!c) ctx.say('error', `${q} turns a channel that is not there ("${channel}")`, where);
+      else if (!need.includes(c.kind)) ctx.say('error', `${q} writes a ${need.join(' or a ')}, but the channel "${c.name}" is a ${c.kind}`, { ...where, channel });
+      else if (c.write === 'logic') ctx.say('warning', `${q}: only the logic may change "${c.name}"`, { ...where, channel });
+    }
+  }
+}
+
+function checkWires(ctx: Ctx, g: GraphRef, pinsFor: Map<string, Pins | null>, title: (id: string) => string) {
+  const { nodes, wires } = g.graph, into = new Map<string, number>(), seen = new Set<string>();
+  const played = playedNodes(g.graph);
+  for (const w of wires) {
+    const [a, out] = w.from, [b, inp] = w.to, key = JSON.stringify([a, out, b, inp]);
+    const gone = !get(nodes, a) ? a : !get(nodes, b) ? b : null;
+    if (gone !== null) { ctx.say('error', `A wire goes to a node that is not there ("${gone}")`, { part: g.path, node: gone }); continue; }
+    const what = `The wire between "${title(a)}" and "${title(b)}"`, where = { part: g.path, node: b };
+    if (seen.has(key)) { ctx.say('error', `${what} is there twice`, where); continue; }
+    seen.add(key);
+    if (played.has(a)) ctx.say('error', `"${title(a)}" is played by a state: wire from the Automata, not from the block`, { part: g.path, node: a });
+    // A node nothing can describe has its own error; its wires are not judged.
+    const from = pinsFor.get(a), to = pinsFor.get(b);
+    const o = from?.out.find(p => p.name === out), i = to?.in.find(p => p.name === inp);
+    if (from && !o) ctx.say('error', `${what} starts at "${out}", an output that is not there`, { part: g.path, node: a });
+    if (to && !i) ctx.say('error', `${what} ends at "${inp}", an input that is not there`, where);
+    if (!o || !i) continue;
+    if (!takes(i, o.kind)) ctx.say('error', `${what} gives a ${o.kind}, but "${inp}" takes a ${i.kind}${o.kind === 'content' && i.kind === 'picture' ? '. A film needs a Timeline between them: it plays it' : ''}`, where);
+    if (i.kind !== 'event' && !i.many) {
+      const slot = JSON.stringify(w.to), n = (into.get(slot) ?? 0) + 1;
+      into.set(slot, n);
+      if (n === 2) ctx.say('error', `Two wires feed "${inp}" of "${title(b)}"`, where);
+    }
+  }
+
+  for (const inside of valueLoops(ctx.p, g.path, ctx.pins)) {
+    ctx.say('error', `These nodes feed each other in a loop: ${inside.map(id => `"${title(id)}"`).join(', ')}. Put a FrameDelay in it.`, { part: g.path, node: inside[0]! });
+  }
+}
+
+/** Which puck UI belongs to which puck, by the rule of the logic (`puckNode`): the one made for a puck goes before the one for every puck. */
+function checkPucks(ctx: Ctx, g: GraphRef, title: (id: string) => string) {
+  const all = sorted(g.graph.nodes).filter(id => splitUse(g.graph.nodes[id]!.use)[0] === 'puck'), of = (puck?: number) => all.filter(id => g.graph.nodes[id]!.puck === puck), every = of();
+  const twice = (list: string[], what: string, to = '') => { for (const id of list.slice(1)) ctx.say('error', `"${title(id)}" and "${title(list[0]!)}" are both the page of ${what}${to}`, { part: g.path, node: id }); };
+  twice(of(1), 'puck 1'); twice(of(2), 'puck 2'); twice(every, 'every puck', ': choose a puck for each of them');
+  if (of(1).length && of(2).length) for (const id of every) ctx.say('warning', `"${title(id)}" is never seen: puck 1 and puck 2 each have a page of their own`, { part: g.path, node: id });
+  // Drawn by its run, with a wire or without; so this is no error. But the canvas then shows a table without it.
+  const tables = sorted(g.graph.nodes).filter(id => g.graph.nodes[id]!.use === 'artlux/table@1');
+  if (!tables.length) return;
+  for (const id of all) {
+    const part = get(ctx.p.pucks, splitUse(g.graph.nodes[id]!.use)[1]), pages = new Set(part?.outputs.filter(o => o.kind === 'picture').map(o => o.name));
+    if (!part || !Object.values(part.graph.nodes).some(n => n.use === 'artlux/puck-page@1')) continue;
+    const seen = new Set<string>(), next = g.graph.wires.filter(w => w.from[0] === id && pages.has(w.from[1])); let wired = false;
+    for (const w of next) {      // also through a Switch: the list grows while it is walked
+      if (tables.includes(w.to[0])) { wired ||= w.to[1] === 'Puck UI'; continue; }
+      if (!seen.has(w.to[0])) { seen.add(w.to[0]); next.push(...g.graph.wires.filter(x => x.from[0] === w.to[0])); }
+    }
+    if (!wired) ctx.say('warning', `"${title(id)}" has no wire to "Puck UI" of the Table. Its page is drawn all the same: wire it, so that the canvas shows what is on the table`, { part: g.path, node: id });
+  }
+}
+
+export function checkProject(project: Project, pins: PinsOf, has?: (path: string) => boolean): Problem[] {
+  // Before anything that walks a machine by calling itself.
+  if (tooNested(project)) return [{ level: 'error', text: `States stand inside each other on more than ${MAX_STATES} levels: nothing else can be checked` }];
+  const found = new Map<string, Problem>();
+  const say: Report = (level, text, where = {}) => { found.set(JSON.stringify([level, where.part, where.node, where.state, where.arrow, where.channel, where.output, text]), { level, text, ...where }); };
+  const used = new Set(graphs(project).flatMap(g => Object.values(g.graph.nodes).map(n => n.use)));
+  const ctx: Ctx = { p: project, say, pins, used, around: aroundPucks(project), ...(has ? { has } : {}) };
+  checkChannels(ctx);
+  for (const id of sorted(project.room.outputs)) if (!isId(id)) say('error', `The output "${project.room.outputs[id]!.name}" has a bad id "${id}"`, { output: id });
+  checkStrips(project.room.outputs, say);
+  checkMappings(project.room.outputs, say);
+
+  const onOutput = new Map<string, string>();
+  const refs = new Map<string, string[]>();
+  for (const g of graphs(project)) {
+    if (g.kind !== 'root') {
+      const part = (g.kind === 'block' ? project.blocks : project.pucks)[g.id]!;
+      if (!isId(g.id) || isDeviceName(g.id)) say('error', `"${part.name}" has a bad id "${g.id}"`, { part: g.path });
+      for (const use of ['in', 'out']) {
+        const list = sorted(g.graph.nodes).filter(id => g.graph.nodes[id]!.use === use);
+        if (list.length > 1) say('error', `"${part.name}" has two nodes ${use === 'in' ? 'In' : 'Out'}`, { part: g.path, node: list[1]! });
+      }
+    }
+    refs.set(g.path, Object.values(g.graph.nodes).map(n => n.use).filter(u => /^(block|puck):/.test(u)));
+    const title = (id: string) => { const n = g.graph.nodes[id]!; return nodeName(project, n, id); };
+    const pinsFor = new Map(sorted(g.graph.nodes).map(id => [id, pinsOfNode(project, g.path, id, pins)]));
+    for (const id of sorted(g.graph.nodes)) {
+      const node = g.graph.nodes[id]!, where = { part: g.path, node: id };
+      checkNode(ctx, g, id, pinsFor.get(id)!, title(id));
+      const kind = get(ROOM, node.use);
+      if (kind) {
+        const output = get(node.set, 'Output');
+        if (typeof output !== 'string' || output === '') say('warning', `"${title(id)}" has no output chosen`, where);
+        else {
+          const on = { ...where, output };
+          const to = get(project.room.outputs, output), taken = onOutput.get(output);
+          if (!to) say('error', `"${title(id)}" uses an output that is not in the room ("${output}")`, on);
+          else if (to.kind !== kind) say('error', `"${title(id)}" needs a ${kind}, but "${to.name}" is a ${to.kind}`, on);
+          if (taken !== undefined) say('error', `"${title(id)}" and "${taken}" both send to "${to?.name ?? output}"`, on);
+          else onOutput.set(output, title(id));
+        }
+      }
+    }
+    if (g.kind === 'root') checkPucks(ctx, g, title);
+    // The page of a puck shows them. Without it they exist, nobody can press them, and everything else looks right.
+    if (g.kind === 'puck') {
+      const of = (use: string) => sorted(g.graph.nodes).filter(id => g.graph.nodes[id]!.use === use), hidden = ['artlux/button@1', ...Object.keys(WRITES), 'artlux/radial-menu@1', 'artlux/button-ring@1', 'artlux/carousel@1'].flatMap(of);
+      if (hidden.length && !of('artlux/puck-page@1').length) say('warning', `Nobody will see ${hidden.map(id => `"${title(id)}"`).join(', ')}: a PuckPage is missing`, { part: g.path, node: hidden[0]! });
+    }
+    checkWires(ctx, g, pinsFor, title);
+  }
+  const ring = loops([...refs.keys()].sort(), path => (refs.get(path) ?? []).filter(u => refs.has(u)));
+  // A part that contains itself is deeper than anything: its own error says it.
+  checkDepth(project, new Set(ring.flat()), MAX_DEPTH, (text, where) => say('error', text, where));
+  for (const loop of ring) {
+    for (const path of loop) {
+      const [kind, id] = splitUse(path), name = get(kind === 'puck' ? project.pucks : project.blocks, id)?.name ?? id;
+      say('error', `"${name}" contains itself, so it cannot start`, { part: path });
+    }
+  }
+  const key = (p: Problem) => [p.level, p.part ?? '', p.node ?? '', p.state ?? '', p.arrow ?? '', p.channel ?? '', p.output ?? '', p.text];
+  return [...found.values()].sort((a, b) => {
+    const x = key(a), y = key(b);
+    for (let i = 0; i < x.length; i++) { const c = cmp(x[i]!, y[i]!); if (c) return c; }
+    return 0;
+  });
+}

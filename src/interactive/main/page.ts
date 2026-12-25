@@ -1,0 +1,72 @@
+// The pages have addresses of their own. From `file://` they could read any file of this PC, and any file could pose as a part of them.
+//   app://interactive/  the window of the app. It runs no code of a project.
+//   app://table/        the page of the table, in a frame: it runs the 3D scenes of the project, so it is another origin, and gets nothing but a port (renderer/glass.tsx).
+//                       In the room it is a window of its own (table.ts), in a session where nothing else has an address.
+//   app://project/<session>/assets/…  the pictures of the open project, for the pages of the pucks in the app itself.
+import { createReadStream } from 'node:fs';
+import { readFile, stat } from 'node:fs/promises';
+import { extname, join, sep } from 'node:path';
+import { Readable } from 'node:stream';
+import { app, protocol, session } from 'electron';
+import type { Session } from 'electron';
+import { tablePolicy } from '@artlux/ix-scene/table-link';
+
+export const PAGE = 'app://interactive/index.html', TABLE_PAGE = 'app://table/';
+const HOST = 'app://interactive', TABLE = 'app://table', TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2', '.woff': 'font/woff', '.svg': 'image/svg+xml', '.png': 'image/png', '.wasm': 'application/wasm' };
+const PICTURES: Record<string, string> = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.avif': 'image/avif', '.gif': 'image/gif', '.svg': 'image/svg+xml', '.mp4': 'video/mp4', '.m4v': 'video/mp4', '.mov': 'video/mp4', '.webm': 'video/webm' };
+const CSP = `default-src 'none'; script-src ${HOST}; style-src ${HOST} 'unsafe-inline'; font-src ${HOST} data:; img-src ${HOST} app://project data: blob:; media-src app://project; connect-src app://project; frame-src ${TABLE}; object-src 'none'; base-uri 'none'; form-action 'none'`;
+/** While the app itself is developed, its window comes from Vite. */
+export const devUrl = () => (app.isPackaged ? undefined : process.env.ELECTRON_RENDERER_URL);
+
+/** Before the app is ready: later Chromium takes no new scheme. */
+export const announce = () => {
+  // The app itself needs no name of the internet, and neither may a scene: what CSP does not know (WebRTC, looking up a name in advance) finds nobody. `main` itself speaks with Node, which this does not touch.
+  app.commandLine.appendSwitch('host-resolver-rules', 'MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1');
+  protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, stream: true, corsEnabled: true, supportFetchAPI: true } }]);
+};
+/** A film is read in pieces, where the player asks for them. Only the app itself may look at the pixels. */
+async function send(path: string, type: string, range: string | null, origin: string): Promise<Response> {
+  const { size } = await stat(path), m = /^bytes=(\d+)-(\d*)$/.exec(range ?? ''), from = m ? Number(m[1]) : 0, to = Math.min(size - 1, m?.[2] ? Number(m[2]) : size - 1);
+  const headers = { 'content-type': type, 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'", 'x-content-type-options': 'nosniff', 'access-control-allow-origin': origin, 'accept-ranges': 'bytes', 'cache-control': 'no-cache' };
+  if (size > 0 && from > to) return new Response('', { status: 416, headers: { ...headers, 'content-range': `bytes */${size}` } });
+  const body = size ? Readable.toWeb(createReadStream(path, { start: from, end: to })) as unknown as ReadableStream : null;
+  return new Response(body, { status: m ? 206 : 200, headers: { ...headers, 'content-length': String(size ? to - from + 1 : 0), ...(m && { 'content-range': `bytes ${from}-${to}/${size}` }) } });
+}
+/** `root`: with `renderer` and `table` in it. `asset`: where a file of the open project is; it throws when there is none. */
+export function serve(root: string, asset: (session: number, name: string) => Promise<string>): void {
+  const dev = devUrl(), policy: Record<string, string> = { interactive: CSP, table: tablePolicy(TABLE, dev ? `${HOST} ${new URL(dev).origin}` : HOST) }, dirs: Record<string, string> = { interactive: join(root, 'renderer'), table: join(root, 'table') };
+  const answer = async (q: Request): Promise<Response> => {
+    const url = new URL(q.url), none = new Response('', { status: 404 }), give = (b: Uint8Array, type: string, csp: string) => new Response(new Uint8Array(b), { headers: { 'content-type': type, 'content-security-policy': csp, 'x-content-type-options': 'nosniff', 'x-dns-prefetch-control': 'off' } });
+    let path: string;
+    try { path = decodeURIComponent(url.pathname); } catch { return none; }
+    if (url.host === 'project') {
+      const [, n, name] = /^\/(\d+)\/(assets\/.+)$/.exec(path) ?? [], type = PICTURES[extname(path).toLowerCase()];
+      return n && name && type ? asset(Number(n), name).then(p => send(p, type, q.headers.get('range'), dev ? new URL(dev).origin : HOST)).catch(() => none) : none;
+    }
+    const dir = Object.hasOwn(dirs, url.host) ? dirs[url.host]! : null;
+    if (!dir) return none;
+    const file = join(dir, path === '/' ? 'index.html' : path), type = TYPES[extname(file)];
+    if (!type || !file.startsWith(dir + sep)) return none;
+    return readFile(file).then(b => give(b, type, policy[url.host]!), () => none);
+  };
+  protocol.handle('app', answer);
+  tableSession().protocol.handle('app', q => (new URL(q.url).host === 'table' ? answer(q) : new Response('', { status: 404 })));
+}
+/**
+ * Another session is another process: a scene that hangs in the picture inside of the app must not stop the table in the room, and Chromium would put two frames of one address together.
+ * On the disk, so the shaders of yesterday are there at once.
+ */
+export const tableSession = (): Session => { const s = session.fromPartition('persist:table'); s.setPermissionRequestHandler((_w, _p, answer) => answer(false)); s.setPermissionCheckHandler(() => false); return s; };
+/** Once, for both sessions: what a scene could do beside its policy. */
+export function shut(): void {
+  const s = tableSession();
+  for (const x of [s, session.defaultSession]) x.on('will-download', e => e.preventDefault());
+  // The frame of the table stands in the session of the app.
+  session.defaultSession.setPermissionCheckHandler((_w, _p, from) => !from.startsWith(TABLE));
+  // WebRTC may then only go through a proxy, and this one is nobody.
+  for (const x of devUrl() ? [s] : [s, session.defaultSession]) void x.setProxy({ mode: 'fixed_servers', proxyRules: 'http://127.0.0.1:9', proxyBypassRules: '<-loopback>' });
+}
+/** Another project: its scenes find nothing that those of the one before have left. Of the whole session: in a frame Chromium files it under the page around it, and by the address of the frame it is not found. So the app itself keeps nothing in its window. The shaders stay, they are only work that was done. */
+export async function forgetScenes(): Promise<void> {
+  await Promise.all([tableSession(), session.defaultSession].map(s => s.clearStorageData({ storages: ['cookies', 'filesystem', 'indexdb', 'localstorage', 'serviceworkers', 'cachestorage'] }))).catch(e => console.error('[table]', e));
+}

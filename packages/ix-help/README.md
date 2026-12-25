@@ -1,0 +1,32 @@
+# ix-help: the help patches and the first lessons
+
+F1 on a node opens a small patch that runs and shows what the node does. It is a whole project, so a person may change everything in it, and copy out of it.
+
+- **`HELP`**: one patch for each node, by its `use`. What is not in the library is called `automata`, `block`, `puck` and `channel`; `helpOf(use)` gives the key.
+- **`LESSONS`**: eight pieces, each one idea after the one before, with steps for one's own hands.
+- **Files**: `assets/`. In a patch `assets/waves.mp4` means the one of this package. All are drawn by `test/make-assets.ts` (`widgets-*` apart: small drawings too), and the tests read their length, so nothing in them belongs to anybody else.
+
+## How it opens
+
+| `show` | Beside the canvas | Puck 1 |
+|---|---|---|
+| `outputs` | the screens and strips of the patch | not there |
+| `table` | the simulated table, and the screens and strips | in the middle of the table, from the start |
+| `puck` | the puck UI, in the designer | the same |
+
+The first graph is the one that holds the node; for `block`, `puck`, `channel`, `automata` and the lessons it is the root.
+
+## Adding a node to the library
+
+The test stops until the node has a shelf (`SHELVES` in ix-contracts) and a patch here. In `src/patches.ts`:
+
+1. **One idea.** 3 to 8 nodes; the node in the middle. `columns` are read from left to right, and the places come by themselves.
+2. **It is seen.** A lamp, a screen or the table answers, and where a value changes, the value before it has a lamp too.
+3. **It moves by itself, or by the hand that `tryThis` names.** Then write that hand in `NEEDS` of the test.
+4. **Few words.** 1 to 3 Notes of 140 letters, sentences of 18 words at most. Many who read them learn English too. Say *why*, and one number to try.
+5. **Words as one sees them.** The name on the node ("click Letters"), the number in the unit that is shown (a Length is in seconds, though the file keeps thousandths), "in the list of File". Never name a node after its file. Two tests read the texts for this.
+6. **Not under the puck.** What one must see or tap lies at `ASIDE`.
+
+## The lessons are really done
+
+`node tests/interactive/help-walk.cjs [lesson …] [--size=1280x720] [--shots=<folder>]` opens the demo of ix-canvas in a browser that nobody sees, does every step of every lesson by the names in its text, and looks for what the text promises. It stops when a step has other words than those it does: so whoever changes a step changes its hand there too. Run it after a change of a text, and after a change of the viewer.

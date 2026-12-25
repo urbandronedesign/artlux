@@ -1,0 +1,9 @@
+{
+  "scene": 1,
+  "name": "Cards",
+  "inputs": [
+    { "name": "Front", "kind": "text", "value": "" },
+    { "name": "Lift", "kind": "number", "value": 0, "min": 0, "max": 1 }
+  ],
+  "events": ["Chosen"]
+}

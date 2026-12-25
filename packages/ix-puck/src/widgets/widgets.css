@@ -1,0 +1,34 @@
+/* The widgets of a page. Their colours are those of their skin (skin.ts); sizes are mm of the drawing. Nothing here reads the page: it only moves what it is told to. */
+.ixp-page .w {
+  .words { fill: var(--ink); stroke: none; } .words.quiet { fill: var(--quiet); }
+  .words.read { font-weight: 400; }
+  .tag { fill: var(--face); stroke: var(--rim); stroke-width: 0.6; } .tagline { fill: none; stroke: var(--face); stroke-linecap: round; } .tagline.outer { stroke: var(--rim); }
+  .railrim { fill: none; stroke: var(--rim); stroke-width: 10.2px; stroke-linecap: round; }
+  .words.val { font-variant-numeric: tabular-nums; }
+  .shade { fill: var(--shade); stroke: none; }
+  .plate { fill: var(--face); stroke: var(--edge); stroke-width: var(--edge-w); transition: fill 160ms; } .shine { fill: var(--shine); pointer-events: none; }
+  .ink { color: var(--ink); } .sign { fill: none; stroke: currentColor; stroke-width: 1.9px; stroke-linecap: round; stroke-linejoin: round; transition: stroke 160ms; } .sign.full { fill: currentColor; }
+  .words, .shade, .plate, .ink { pointer-events: none; }
+  .hit { fill: transparent; } .hit.ring { fill: none; stroke: transparent; pointer-events: stroke; }
+
+  .item.chosen { .plate { fill: var(--pick); stroke: var(--pick-edge); stroke-width: 0.6; } .words:not(.own) { fill: var(--on-pick); } .ink { color: var(--on-pick); } }
+  .item .plate, .item .words, .item .shine, .item .ink, .inner, .sw { transform-box: fill-box; transform-origin: center; }
+  /* Under a finger, at once: the table answers the hand, whatever the piece does afterwards. */
+  .item.down .plate { fill: var(--press); stroke: var(--press-edge); stroke-width: 1.2; transition: none; }
+  .item.chosen.down .plate { fill: var(--pick); filter: brightness(0.85); }
+
+  .rail { fill: none; stroke: var(--rail); stroke-width: 9px; stroke-linecap: round; } .railin { fill: none; stroke: var(--rail-in); stroke-width: 1.4px; stroke-linecap: round; }
+  .fill { fill: none; stroke: var(--line); stroke-width: 3.6px; stroke-linecap: round; }
+  .knob { .body { fill: var(--knob); stroke: var(--pick-edge); stroke-width: 0.8px; } }
+  .tick { fill: var(--tick); } .tick.on { fill: var(--line); }
+  .dot { fill: rgb(150 154 160); stroke: rgb(8 9 11 / 0.85); stroke-width: 0.9; paint-order: stroke; } .dot.on { fill: #fff; }
+  .empty { fill: rgb(128 134 144 / 0.28); }
+
+  .thumb { fill: var(--quiet); transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1), fill 160ms; } .sw.on { .plate { fill: var(--pick); stroke: var(--pick-edge); } .thumb { fill: var(--on-pick); } }
+  .grid { fill: none; stroke: var(--quiet); stroke-width: 0.25px; opacity: 0.4; } .cross { fill: none; stroke: var(--line); stroke-width: 0.6px; opacity: 0.8; }
+  &.meter .rail { stroke-width: 7px; } &.meter .railrim { stroke-width: 8.2px; } &.meter .fill { stroke-width: 5px; } &.meter .railin { stroke: none; }
+  .badge { .check { fill: none; stroke: var(--on-pick); stroke-width: 2.8px; stroke-linecap: round; stroke-linejoin: round; opacity: 0; transition: opacity 160ms; } &.on { .plate { fill: var(--pick); stroke: var(--pick-edge); } .check { opacity: 1; } } }
+  &.off { opacity: 0.38; filter: saturate(0.3); }
+}
+.ixp-page .thing:not(.label, .dial) .w .words { stroke-width: 0; }
+.ixp-page .in.down .w .knob .body { stroke: #fff; stroke-width: 1.4px; } .ixp-page .in.down .w .thumb { filter: brightness(1.2); }

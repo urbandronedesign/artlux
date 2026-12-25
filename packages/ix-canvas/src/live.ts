@@ -1,0 +1,72 @@
+// Live values reach the page without React: whoever runs the piece pushes an image, small painters write texts and classes.
+import { useContext, useEffect, useLayoutEffect, useRef } from 'react';
+import type { LiveFrame } from './values.ts';
+import { Api } from './api.ts';
+import { heard } from './model.ts';
+import type { Project } from '@artlux/ix-contracts';
+
+/** Given once to the canvas; pushing to it renders nothing. */
+export interface Live { readonly now: LiveFrame | null; push: (f: LiveFrame | null) => void; subscribe: (fn: (f: LiveFrame | null) => void) => () => void }
+export function createLive(): Live {
+  const fns = new Set<(f: LiveFrame | null) => void>();
+  let now: LiveFrame | null = null;
+  return { get now() { return now; }, push(f) { now = f; for (const fn of fns) fn(f); }, subscribe(fn) { fns.add(fn); return () => { fns.delete(fn); }; } };
+}
+
+/** The oldest go first: a table that stays open for a season must not remember every press. */
+export function note(list: Map<string, number>, key: string, t: number, most = 500): void { list.delete(key); list.set(key, t); if (list.size > most) list.delete(list.keys().next().value!); }
+export type Paint = (f: LiveFrame | null) => void;
+/** A number that changes 60 times a second cannot be read (parts.md): texts take turns, each one about ten times a second. What is active is painted in every image. */
+const TURNS = 6;
+export class Painter {
+  readonly fast = new Set<Paint>();
+  readonly slow = new Set<Paint>();
+  /** When an output fired last, by `<run>/<node>.<pin>`, and when an arrow was taken, by `<machine> <arrow>`. On the clock of the visit. */
+  readonly fired = new Map<string, number>();
+  readonly taken = new Map<string, number>();
+  private at = 0;
+  private turn: Iterator<Paint> | null = null;
+  private rest: ReturnType<typeof setTimeout> | undefined;
+  private live: Live;
+  private project: () => Project;
+  constructor(live: Live, project: () => Project) { this.live = live; this.project = project; }
+  get now() { return this.live.now; }
+  start(): () => void {
+    const stop = this.live.subscribe(this.image);
+    this.all();
+    return () => { stop(); clearTimeout(this.rest); };
+  }
+  private image = (f: LiveFrame | null) => {
+    const t = f?.visit.now ?? 0;
+    // Another visit: what happened in the last one says nothing here.
+    if (t < this.at) { this.fired.clear(); this.taken.clear(); }
+    this.at = t;
+    for (const e of f?.fired ?? []) for (const k of heard(this.project(), f!.visit, e)) note(this.fired, k, t);
+    for (const l of f?.log ?? []) if (l.kind === 'enter' && l.arrow !== undefined && l.machine !== undefined) note(this.taken, `${l.machine} ${l.arrow}`, t);
+    for (const p of this.fast) p(f);
+    for (let n = Math.ceil(this.slow.size / TURNS); n > 0; n--) {
+      this.turn ??= this.slow.values();
+      const p = this.turn.next();
+      if (p.done) { this.turn = null; break; }
+      p.value(f);
+    }
+    // The last image before a pause must still be written everywhere.
+    clearTimeout(this.rest);
+    this.rest = setTimeout(this.all, 200);
+  };
+  all = () => { for (const p of this.fast) p(this.now); for (const p of this.slow) p(this.now); };
+}
+
+export const useIsoEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
+/** `paint` runs with each image (or in turn), and once now. It writes on the page itself; it never sets a state. */
+export function useLive(paint: Paint, speed: 'fast' | 'slow' = 'slow'): void {
+  const { painter } = useContext(Api)!, last = useRef(paint);
+  useIsoEffect(() => { last.current = paint; paint(painter.now); });
+  useIsoEffect(() => {
+    const p: Paint = f => last.current(f), set = painter[speed];
+    set.add(p);
+    return () => { set.delete(p); };
+  }, [painter, speed]);
+}
+/** Writes only what changed: the page then has nothing to lay out again. */
+export const write = (e: HTMLElement | null, text: string) => { if (e && e.textContent !== text) e.textContent = text; };

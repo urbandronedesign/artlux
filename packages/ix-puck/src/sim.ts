@@ -1,0 +1,203 @@
+// A table without a table: two pucks and four fingers of the mouse, the clock of the visit, and a visit that is kept and played again.
+// It gives raw points, as the real table does; who is a puck and who is a finger is decided by the real recognition (ix-table).
+// Live and replayed go out through the same door, `frames`, so a replay proves what the real thing would do.
+import type { Hand, PlayIn, Point, PuckId, RunId, TableSettings, TouchFrame } from '@artlux/ix-contracts';
+import { tableSettings, testFeet } from '@artlux/ix-play';
+import type { Untimed } from './grips.ts';
+import { SIDES } from './layout.ts';
+import type { Side, Table } from './layout.ts';
+import type { Feed } from './shown.ts';
+
+export const PUCKS: readonly PuckId[] = [1, 2];
+export const FINGERS = 4;
+export interface SimPuck { on: boolean; /** The middle of the disc, mm. */ x: number; y: number; /** Of its arrow: 0 = to the top of the table, clockwise. */ angle: number }
+interface Finger extends Point { /** Left there with Shift. */ stays: boolean }
+type Points = TouchFrame['points'];
+/** All points of the real table at one moment, `t` on the clock of `SimOptions`. `mouse`: somebody at the desk, not a visitor. */
+export interface Report { t: number; points: (Point & { id: number; mouse?: true })[] }
+/** What happened, in ms from its start. A run has another number at each visit, so a hand keeps where it was: which puck UI, which puck. */
+type Done = { t: number; hand: Untimed; at?: { part: string; puck?: PuckId } };
+export type Item = { t: number; touch: Points } | Done;
+/** `printed`: the numbers on the two pucks. The feet are where those have them, so with others the replay would not find its pucks. Absent in an old one. */
+export interface Recording { format: 1; length: number; printed?: [number, number]; items: Item[] }
+/** What belongs to this PC and not to the project. Plain JSON. */
+export interface SimSave { pucks: Record<PuckId, SimPuck>; /** The numbers printed on Puck 1 and Puck 2. */ printed: [number, number]; noise: boolean; sides: Side[] }
+export interface SimOptions { feed: Feed; table: Table; /** Where the clock of the visit stands: of `play.t` after a restore. */ t?: number; saved?: unknown; /** In ms. */ clock?: () => number }
+
+/** Shorter than the wait after which the table calls a puck lifted. */
+const LOST_MS = 600;
+/** A foot of an infrared table is off by this much, always the same way; and it trembles a little. */
+const OFF_MM = 0.4, TREMBLE_MM = 0.12;
+/** After the last point on the real table: so long the simulated hands stay away. A real puck may be lost for a second. */
+const REST_MS = 1500;
+/** Far from the numbers of the simulated feet and fingers. */
+const REAL_ID = 100_000;
+/** The images of a replay are not further apart than those of a screen, at any speed. */
+const TICK_MS = 1000 / 60, MOST_MS = 250;
+/** Before a replay: long enough for the table to forget the pucks that lie there, then to see those of the replay. */
+const CLEAR_MS = 1300, SETTLE_MS = 400;
+export const ROOM_MM = 40;
+const round = (v: number) => Math.round(v * 100) / 100, clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
+
+export type Sim = ReturnType<typeof createSim>;
+export function createSim({ feed, table, t: begun = 0, saved, clock = () => performance.now() }: SimOptions) {
+  const old = good(saved), watchers = new Set<() => void>();
+  let size = table, t = begun, last = clock(), hands: Hand[] = [], points: Points = [], version = 0, nextId = 1, seed = 7;
+  let printed: [number, number] = old?.printed ?? [1, 2], settings: TableSettings = tableSettings(...printed), noise = old?.noise ?? false, sides: Side[] = old?.sides ?? [...SIDES];
+  const pucks: Record<PuckId, SimPuck> = old?.pucks ?? { 1: { on: false, x: table.w * 0.3, y: table.h * 0.5, angle: 0 }, 2: { on: false, x: table.w * 0.7, y: table.h * 0.5, angle: 0 } };
+  const fingers = new Map<number, Finger>(), lostUntil: Partial<Record<PuckId, number>> = {};
+  let recording: Recording | null = null, writing: { from: number; printed: [number, number]; items: Item[]; seen: string } | null = null, playing: { of: Recording; from: number; at: number; i: number; speed: number; missed: number; ready: boolean } | null = null, missed = 0;
+  let reports: Report[] = [], glass: Report['points'] = [], real = false, touched = -Infinity;
+  const changed = () => { version++; for (const f of [...watchers]) f(); };
+  const chance = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648 - 0.5; };
+  const number = (l: [number, number]) => { printed = l; settings = tableSettings(...l); };
+  const at = () => t + Math.max(0, clock() - last);
+
+  /** One table, two kinds of hands: a hand on the real one takes the simulated ones away, or a puck would lie there twice. */
+  function takeOver() {
+    if (playing) ended();
+    for (const p of PUCKS) { pucks[p].on = false; delete lostUntil[p]; }
+    fingers.clear(); real = true;
+  }
+  function live(): Points {
+    const feet = PUCKS.flatMap(p => (pucks[p].on && !(lostUntil[p]! > t) ? testFeet(p, pucks[p].x, pucks[p].y, pucks[p].angle, settings) : []));
+    // Each foot its own way: three feet that are off together would only be a puck that moved.
+    const seen = noise ? feet.map(f => ({ id: f.id, x: f.x + OFF_MM * Math.cos(f.id * 2.4) + chance() * 2 * TREMBLE_MM, y: f.y + OFF_MM * Math.sin(f.id * 2.4) + chance() * 2 * TREMBLE_MM })) : feet;
+    return [...seen, ...[...fingers].map(([id, f]) => ({ id: 1000 + id, x: f.x, y: f.y }))].map(p => ({ id: p.id, x: round(p.x), y: round(p.y) }));
+  }
+  const seen = (g: Report['points']): Points => (g.length ? [...live(), ...g.map(p => ({ id: REAL_ID + p.id, x: round(p.x), y: round(p.y) }))] : live());
+  /** The images up to now: one, and one more for each time that a point came or went in between, or a short tap would fall between two. */
+  function images(before: number, now: number): PlayIn[] {
+    const ids = (r: Report) => r.points.map(p => p.id).sort().join(), all = reports, out: PlayIn[] = [], mine = hands;
+    let then = before;
+    reports = []; hands = [];
+    const one = (at: number, h: Hand[]) => {
+      t = then = Math.min(before + (now - last), Math.max(then, at)); points = seen(glass);
+      if (writing) { const s = JSON.stringify(points); if (s !== writing.seen) { writing.seen = s; writing.items.push({ t: round(t - writing.from), touch: points }); } }
+      out.push({ t, touch: points, hands: h });
+    };
+    all.forEach((r, i) => { glass = r.points; const next = all[i + 1]; if (next && ids(next) !== ids(r)) one(before + (r.t - last), []); });
+    one(before + (now - last), mine);
+    if (glass.some(p => !p.mouse)) touched = now; else if (real && now - touched > REST_MS) { real = false; changed(); }
+    if (real) changed();
+    return out;
+  }
+  /** A run of this puck UI around this puck, as it is now. Null: the piece has changed, or went another way. */
+  function runNow(a: { part: string; puck?: PuckId }): RunId | null {
+    return Object.values(feed.now?.visit.runs ?? {}).filter(r => r.part === a.part && r.puck === a.puck).sort((x, y) => y.id - x.id)[0]?.id ?? null;
+  }
+  function write(hand: Untimed, when: number) {
+    // Going to a state is the author on the canvas, not a visitor; and it names a run that will not come back.
+    if (!writing || hand.kind === 'go') return;
+    const run = hand.kind === 'press' ? feed.now?.visit.runs[hand.run] : undefined;
+    writing.items.push({ t: round(when - writing.from), hand, ...(run && { at: { part: run.part, ...(run.puck !== undefined && { puck: run.puck }) } }) });
+  }
+  function again(i: Done): Untimed | null {
+    if (i.hand.kind !== 'press' || !i.at) return i.hand;
+    const run = runNow(i.at);
+    if (run === null) { playing!.missed++; return null; }
+    return { ...i.hand, run };
+  }
+  function ended() {
+    // The table stays as the replay left it: a puck that jumps back would be a hand that nobody saw.
+    for (const p of PUCKS) { const pose = feed.now?.pucks.find(x => x.puck === p); pucks[p] = { ...pucks[p], on: pose !== undefined, ...(pose && { x: round(pose.at.x), y: round(pose.at.y), angle: round(pose.angle) }) }; }
+    missed = playing!.missed; playing = null; fingers.clear();
+    changed();
+  }
+
+  const me = {
+    get version() { return version; }, get pucks() { return pucks as Readonly<Record<PuckId, Readonly<SimPuck>>>; }, get fingers() { return fingers as ReadonlyMap<number, Readonly<Finger>>; },
+    /** What the table reported in the last image. */
+    get points() { return points; },
+    /** For `playFrame`: which printed pucks these are. */
+    get settings() { return settings; }, get printed() { return printed; }, get noise() { return noise; }, get sides() { return sides as readonly Side[]; }, get table() { return size; },
+    get recording() { return recording; }, get writes() { return writing !== null; }, get speed() { return playing?.speed ?? null; },
+    /** Seconds of the replay, or of what is being recorded. */
+    get position() { return ((playing?.at ?? (writing ? t - writing.from : 0)) / 1000); },
+    /** Taps of the last replay that found no button any more. */
+    get missed() { return missed; },
+    subscribe(f: () => void) { watchers.add(f); return () => { watchers.delete(f); }; },
+
+    /** Everything a hand did, from the pages, the canvas or a 3D scene. During a replay only the replay has hands. */
+    hand(h: Untimed) { if (playing) return; const when = at(); hands.push({ ...h, t: when } as Hand); write(h, when); },
+    /**
+     * The images since the last call: `for (const f of sim.frames()) { play it; feed.push(out) }`, so each one sees what the one before did.
+     * One, as long as the visit goes at the speed of the clock; several in a fast replay, or a short tap would fall between two.
+     */
+    frames(): Iterable<PlayIn> {
+      const now = Math.max(last, clock()), dt = now - last;
+      if (!playing) { const all = images(t, now); last = now; return all; }
+      last = now;
+      // A PC that slept does not play an hour at once.
+      return replay(playing, Math.min(dt, MOST_MS) * playing.speed);
+    },
+
+    /** What the real table reports, each time. A mouse in its window is only one more finger. */
+    report(r: Report) { if (!real && r.points.some(p => !p.mouse)) { takeOver(); changed(); } if (!playing) reports.push(r); },
+    /** A hand is on the real table, or was a moment ago: the simulated ones wait. */
+    get real() { return real; },
+    move(p: PuckId, x: number, y: number) { if (real) return; Object.assign(pucks[p], { on: true, x: clamp(x, ROOM_MM, size.w - ROOM_MM), y: clamp(y, ROOM_MM, size.h - ROOM_MM) }); changed(); },
+    turn(p: PuckId, angle: number) { pucks[p].angle = ((angle % 360) + 360) % 360; changed(); },
+    put(p: PuckId, on = true) { if (real || pucks[p].on === on) return; pucks[p].on = on; delete lostUntil[p]; changed(); },
+    /** The table does not see it for a moment, as when an arm lies in the light. */
+    lose(p: PuckId) { if (pucks[p].on) { lostUntil[p] = t + LOST_MS; changed(); } },
+    isLost: (p: PuckId) => lostUntil[p]! > t,
+    /** Null: there are four already. */
+    finger(at: Point, stays = false): number | null { if (playing || real || fingers.size >= FINGERS) return null; const id = nextId++; fingers.set(id, { ...at, stays }); changed(); return id; },
+    moveFinger(id: number, at: Point) { const f = fingers.get(id); if (f) { Object.assign(f, at); changed(); } },
+    lift(id: number) { if (fingers.delete(id)) changed(); },
+
+    setNoise(on: boolean) { noise = on; changed(); },
+    setSides(l: readonly Side[]) { if (l.length) { sides = SIDES.filter(s => l.includes(s)); changed(); } },
+    /** Which printed puck is this one. The other one takes its number when both would be the same. */
+    setPrinted(p: PuckId, n: number) { if (writing || playing) return; const was = printed[p - 1]!; number(printed.map((x, i) => (i === p - 1 ? n : x === n ? was : x)) as [number, number]); changed(); },
+    setTable(next: Table) { if (next.w === size.w && next.h === size.h) return; size = next; for (const p of PUCKS) Object.assign(pucks[p], { x: clamp(pucks[p].x, ROOM_MM, size.w - ROOM_MM), y: clamp(pucks[p].y, ROOM_MM, size.h - ROOM_MM) }); changed(); },
+
+    /** A visit is kept from its beginning, so *Record* begins a new one: played again, it starts from the same. */
+    record() { if (playing || writing) return; writing = { from: at(), printed, items: [], seen: '' }; missed = 0; me.hand({ kind: 'newVisit' }); changed(); },
+    stop() {
+      if (playing) return ended();
+      if (!writing) return;
+      recording = whole({ format: 1, length: round(t - writing.from), printed: writing.printed, items: writing.items }); writing = null;
+      changed();
+    },
+    replay(speed = 1) { if (real) return; reports = []; glass = []; if (playing) { playing.speed = speed; changed(); return; } if (writing) me.stop(); if (!recording) return; if (recording.printed) number(recording.printed); fingers.clear(); hands = []; missed = 0; playing = { of: recording, from: t, at: 0, i: 0, speed, missed: 0, ready: false }; changed(); },
+    /** From a file. False: it is none of ours. */
+    load(r: unknown): boolean { if (!isRecording(r) || playing || writing) return false; recording = whole(r); missed = 0; changed(); return true; },
+    save: (): SimSave => ({ pucks: structuredClone(pucks), printed, noise, sides }),
+  };
+  function* replay(p: NonNullable<typeof playing>, by: number): Generator<PlayIn> {
+    if (!p.ready) {
+      // The visit began with these pucks lying there. Played at once: nobody waits for it, and the new visit wipes what it did.
+      const first = p.of.items.find(i => 'touch' in i)?.touch ?? [], from = t;
+      for (let k = TICK_MS; k < CLEAR_MS + SETTLE_MS; k += TICK_MS) { t = from + k; points = k < CLEAR_MS ? [] : first; yield { t, touch: points, hands: [] }; }
+      p.from = t; p.ready = true;
+    }
+    const until = Math.min(p.of.length, p.at + by), { items } = p.of;
+    while (playing === p && p.at < until || p.i < items.length && items[p.i]!.t <= until) {
+      // At each moment where something happened, and never further apart than the images of a screen.
+      p.at = Math.min(until, p.at + TICK_MS, Math.max(p.at, items[p.i]?.t ?? Infinity));
+      const mine: Hand[] = [];
+      let touched = false;
+      for (let i = items[p.i]; i && i.t <= p.at && !(touched && 'touch' in i); i = items[++p.i]) if ('touch' in i) { points = i.touch; touched = true; } else { const h = again(i); if (h) mine.push({ ...h, t: p.from + i.t } as Hand); }
+      t = p.from + p.at;
+      yield { t, touch: points, hands: mine };
+    }
+    if (p.at >= p.of.length && p.i >= items.length && playing === p) ended(); else changed();
+  }
+  return me;
+}
+
+const rec = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v), num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+/** What was kept on this PC may be damaged, or of another version: then as on the first day. */
+function good(v: unknown): SimSave | null {
+  if (!rec(v) || !rec(v.pucks) || !Array.isArray(v.printed) || !Array.isArray(v.sides)) return null;
+  const { pucks, printed, sides } = v as unknown as SimSave;
+  if (!PUCKS.every(p => rec(pucks[p]) && [pucks[p].x, pucks[p].y, pucks[p].angle].every(num) && typeof pucks[p].on === 'boolean') || !sides.length || !sides.every(s => SIDES.includes(s))) return null;
+  try { tableSettings(printed[0], printed[1]); } catch { return null; }
+  return { pucks: structuredClone(pucks), printed: [printed[0], printed[1]], sides: [...sides], noise: v.noise === true };
+}
+/** The last hand may come after the last image: the visit is as long as both. A replay to a shorter length would never reach its end. */
+const whole = (r: Recording): Recording => ({ ...r, length: Math.max(r.length, r.items.at(-1)?.t ?? 0) });
+const numbers = (v: unknown): boolean => { if (!Array.isArray(v) || v.length !== 2) return false; try { tableSettings(v[0], v[1]); return true; } catch { return false; } };
+const isRecording = (v: unknown): v is Recording => rec(v) && v.format === 1 && num(v.length) && (v.printed === undefined || numbers(v.printed)) && Array.isArray(v.items) && v.items.every((i, k, l) => rec(i) && num(i.t) && (k === 0 || i.t >= (l[k - 1] as Item).t) && (rec(i.hand) ? ['press', 'turn', 'newVisit', 'set'].includes(String(i.hand.kind)) : Array.isArray(i.touch) && i.touch.every(p => rec(p) && num(p.id) && num(p.x) && num(p.y))));

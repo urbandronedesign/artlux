@@ -1,0 +1,8 @@
+{
+  "scene": 1,
+  "name": "Template",
+  "inputs": [
+    { "name": "Size", "kind": "number", "value": 1, "min": 0, "max": 2 }
+  ],
+  "events": ["Tapped"]
+}

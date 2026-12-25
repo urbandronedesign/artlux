@@ -1,0 +1,54 @@
+/* The app's own colours (tokens.css). Colour says selection or status, nothing else. */
+.ixm { container: ixm / size; position: absolute; inset: 0; display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; background: var(--bg-stage); color: var(--text-1); font: 400 12px/1.3 'IBM Plex Sans', system-ui, sans-serif; font-variant-numeric: tabular-nums; user-select: none; -webkit-user-select: none;
+  *, *::before, *::after { box-sizing: border-box; }
+  button { font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; cursor: pointer; } button:disabled, input:disabled { cursor: default; opacity: 0.45; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .m-body { flex: 1; min-height: 0; display: flex; }
+  /* The objects of a projector, as a list beside its light; in a small window as a row above it. */
+  .m-list { flex: none; width: 168px; display: flex; flex-direction: column; overflow: auto; padding: 6px; gap: 1px; background: var(--surface-1); border-right: 1px solid var(--line-1); }
+  .m-row { position: relative; flex: none; display: flex; align-items: center; height: 28px; border-radius: var(--r-sm); touch-action: none; cursor: default; } .m-row:hover { background: var(--surface-2); } .m-row[aria-selected=true] { background: var(--surface-3); box-shadow: inset 2px 0 0 var(--accent); } .m-row.m-held { opacity: 0.7; cursor: grabbing; }
+  .m-row:focus-visible { outline-offset: -2px; }
+  .m-eye, .m-away { flex: none; width: 28px; height: 28px; display: grid; place-items: center; color: var(--text-2); } .m-row .m-away { visibility: hidden; } .m-row:hover .m-away, .m-row[aria-selected=true] .m-away { visibility: visible; } .m-eye:not(:disabled):hover, .m-away:hover { color: var(--text-1); }
+  .m-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .m-off .m-name, .m-off .m-eye { color: var(--text-3); }
+  .m-row input { flex: 1; min-width: 0; width: 60px; height: 22px; margin-right: 4px; padding: 0 5px; border: 1px solid var(--accent); border-radius: var(--r-sm); background: var(--surface-0); color: inherit; font: inherit; outline: 0; user-select: text; -webkit-user-select: text; } .m-row input[aria-invalid=true] { border-color: var(--danger); }
+  .m-why { position: absolute; z-index: 3; left: 0; right: 0; top: 100%; margin: 2px 0 0; padding: 5px 8px; border: 1px solid var(--line-2); border-radius: var(--r-sm); background: var(--surface-2); white-space: normal; }
+  .m-more { flex: none; width: 28px; height: 28px; display: grid; place-items: center; color: var(--text-2); border-radius: var(--r-sm); } .m-more:hover { background: var(--surface-2); color: var(--text-1); }
+  .m-dim .m-row { opacity: 0.45; } .m-dim .m-row[aria-selected=true] { background: none; box-shadow: none; }
+  .m-add { margin-left: auto; padding: 0 9px !important; }
+  .m-other { fill: none; stroke: rgb(255 255 255 / 0.4); stroke-width: 1px; } .m-other.m-own { stroke: rgb(255 255 255 / 0.7); } .m-other.m-part { stroke-dasharray: 4 5; } .m-cut { fill: none; stroke: #fff; stroke-width: 1.5px; }
+  .m-light:focus { outline: 0; } .m-draws { cursor: crosshair; } .m-dot { position: absolute; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1px rgb(0 0 0 / 0.7); pointer-events: none; } .m-first { cursor: pointer; } .m-first::before { background: #fff !important; }
+  .m-stage { position: relative; flex: 1; min-height: 0; display: grid; place-items: center; overflow: hidden; }
+  .m-light { position: relative; background: #000; box-shadow: 0 0 0 1px var(--line-2); }
+  .m-light canvas { position: absolute; inset: 0; width: 100% !important; height: 100% !important; display: block; }
+  .m-light svg { position: absolute; inset: 0; overflow: visible; pointer-events: none; }
+  polyline { fill: none; stroke: rgb(255 255 255 / 0.32); stroke-width: 1px; paint-order: stroke; } polyline.m-rim { stroke: rgb(255 255 255 / 0.85); }
+  .m-band { fill: rgb(255 255 255 / 0.12); stroke: rgb(255 255 255 / 0.7); stroke-width: 1px; }
+  .m-none { position: absolute; inset: 0; margin: auto; height: 2em; text-align: center; color: var(--text-2); }
+  /* What one sees is small, what one can take is 30 px. */
+  .m-pt, .m-pull { position: absolute; width: 30px; height: 30px; margin: -15px 0 0 -15px; display: grid; place-items: center; touch-action: none; cursor: grab; border-radius: 50%; } .m-pt:active, .m-pull:active { cursor: grabbing; }
+  .m-pt::before { content: ''; width: 11px; height: 11px; border-radius: 50%; border: 1.5px solid #fff; background: rgb(0 0 0 / 0.55); box-shadow: 0 0 0 1px rgb(0 0 0 / 0.7); } .m-pt:hover::before { background: #fff; }
+  .m-pt.on { z-index: 1; } .m-pt.on::before { width: 13px; height: 13px; background: var(--accent); }
+  .m-pt:focus-visible, .m-pull:focus-visible { outline-offset: -4px; }
+  .m-pull::before { content: ''; background: #fff; box-shadow: 0 0 0 1px rgb(0 0 0 / 0.7); border-radius: 3px; } .m-pull.m-wide { cursor: ew-resize; } .m-pull.m-high { cursor: ns-resize; } .m-pull.m-wide::before { width: 5px; height: 26px; } .m-pull.m-high::before { width: 26px; height: 5px; } .m-pull:active::before { background: var(--accent); }
+  .m-tools { flex: none; max-height: 45%; display: flex; flex-direction: column; background: var(--surface-1); border-top: 1px solid var(--line-1); }
+  .m-tabs { display: flex; flex: none; padding: 0 6px; border-bottom: 1px solid var(--line-1); }
+  .m-tabs button { position: relative; display: flex; align-items: center; justify-content: center; gap: 6px; height: 30px; padding: 0 12px; color: var(--text-2); border-bottom: 2px solid transparent; } .m-tabs [aria-selected=true] { color: var(--text-1); border-color: var(--accent); }
+  .m-tabs .m-lit { margin-left: auto; padding: 0 8px; color: var(--state-active); i { width: 7px; height: 7px; border-radius: 7px; background: var(--state-active); } .m-sign { width: 11px; height: 11px; } } .m-lit + .m-add { margin-left: 0; }
+  .m-now { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 7px 8px; overflow-y: auto; min-height: 0; }
+  .m-bt { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 9px; border: 1px solid var(--line-2); border-radius: var(--r-md); background: var(--surface-2); white-space: nowrap; } .m-bt:not(:disabled):hover { background: var(--surface-3); } .m-bt.on { border-color: var(--accent); }
+  .m-seg { display: inline-flex; } .m-seg .m-bt:first-child { border-radius: var(--r-md) 0 0 var(--r-md); } .m-seg .m-bt:last-child { border-radius: 0 var(--r-md) var(--r-md) 0; margin-left: -1px; } .m-seg .m-bt.on { z-index: 1; }
+  .m-sign { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linejoin: round; stroke-linecap: round; } .m-bt .m-sign path[d='M2 3h12v10H2z'] { fill: currentColor; }
+  .m-num { display: inline-flex; align-items: center; height: 26px; border: 1px solid var(--line-2); border-radius: var(--r-sm); background: var(--surface-0); padding: 0 6px 0 0; } .m-num:focus-within { border-color: var(--accent); }
+  .m-num span { padding: 0 6px; height: 100%; display: flex; align-items: center; color: var(--text-2); cursor: ew-resize; touch-action: none; } .m-num i { color: var(--text-3); font-style: normal; }
+  .m-num input { width: 46px; border: 0; background: none; color: inherit; font: inherit; text-align: right; padding: 0 3px 0 0; outline: 0; user-select: text; -webkit-user-select: text; }
+  .m-who { min-width: 78px; color: var(--text-2); } .m-three { display: inline-flex; align-items: center; gap: 4px; } .m-three b { font-weight: 400; color: var(--text-2); margin-left: 4px; }
+  .m-tick { display: inline-flex; align-items: center; gap: 6px; height: 26px; margin-left: 4px; white-space: nowrap; } .m-tick input { accent-color: var(--accent); margin: 0; }
+  .m-file { display: inline-flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+@container ixm (max-width: 520px) { .ixm { .m-bt .m-w { display: none; } .m-bt { padding: 0 6px; } /* The tools must never take another height because another point is taken: the picture would move under the hand. */ .m-who { display: none; } .m-num input { width: 38px; } } }
+@container ixm (max-width: 520px) { .ixm { .m-body { flex-direction: column; } .m-list { width: auto; flex-direction: row; padding: 4px; border-right: 0; border-bottom: 1px solid var(--line-1); overflow: auto hidden; scrollbar-width: none; } .m-row { max-width: 130px; } .m-row[aria-selected=true] { box-shadow: inset 0 -2px 0 var(--accent); } .m-row:not([aria-selected=true]) .m-away { display: none; } .m-why { position: fixed; top: 36px; left: 4px; right: 4px; } } }
+@container ixm (min-width: 301px) and (max-width: 520px) { .ixm { .m-aim .m-bt { padding: 0 7px; .m-w { display: inline; } .m-sign { display: none; } } .m-lit .m-w { display: none; } } }
+@container ixm (min-width: 301px) and (max-width: 440px) { .ixm .m-tabs button { padding: 0 9px; &:not(.m-add, .m-lit) .m-sign { display: none; } } }
+@container ixm (max-width: 300px) { .ixm .m-tabs { padding: 0; button { flex: 1; padding: 0; } .m-w { display: none; } } }
+@container ixm (max-height: 170px) { .ixm { .m-now, .m-list { display: none; } } }
+@container ixm (max-height: 90px) { .ixm .m-tools { display: none; } }

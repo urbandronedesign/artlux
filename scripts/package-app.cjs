@@ -29,6 +29,8 @@ const path = require('node:path');
 
 const ROOT = path.join(__dirname, '..');
 const [app, ...flags] = process.argv.slice(2);
+// The third app has a build and a config of its own; nothing below is about it.
+if (app === 'interactive') { require('./package-interactive.cjs'); return; }
 const DIR_ONLY = flags.includes('--dir');
 // --ci: the release workflow stages the redistributables, the OpenCV DLL and the audio engine itself
 // (.github/workflows/build.yml), per OS, and runs the licence gate — so here only build, check, package.
@@ -40,7 +42,7 @@ const CONFIG_ONLY = flags.includes('--config-only');
 // lives beside the stable one instead of replacing it. Show only: the dev line builds no Calibrator.
 const CHANNEL = (flags.find((f) => f.startsWith('--channel=')) ?? '--channel=stable').slice('--channel='.length);
 if (!['show', 'calibrator'].includes(app) || !['stable', 'dev'].includes(CHANNEL) || (CHANNEL === 'dev' && app !== 'show')) {
-  console.error('usage: node scripts/package-app.cjs <show|calibrator> [--dir] [--ci] [--config-only] [--channel=stable|dev] [--no-engine]  (dev: show only)');
+  console.error('usage: node scripts/package-app.cjs <show|calibrator|interactive> [--dir] [--ci] [--config-only] [--channel=stable|dev] [--no-engine]  (dev: show only)');
   process.exit(2);
 }
 

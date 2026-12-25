@@ -1,0 +1,109 @@
+// A node of the library, and the evaluation of a graph for one frame.
+import type { Id, Ms, PuckId, RunId, Value } from './values.ts';
+import type { PinKind } from './values.ts';
+import type { Project } from './document.ts';
+import type { TouchFrame, PuckPose } from './table.ts';
+import type { Input, Order, Visit } from './visit.ts';
+
+export interface PinSpec {
+  name: string;
+  kind: PinKind;
+  /** The value when nothing arrives. Every input works unconnected (node-standard.md, rule 8). */
+  value?: Value;
+  /** Also takes a list of these, and several wires: all they give, lists laid flat, as one list in the order of `wiresInto`. One wire arrives as it is, not as a list: who reads it looks at both. */
+  many?: true;
+  /** Seldom wired (an optional pin of vvvv): the node on the canvas shows it only when a wire arrives, or while one that fits is dragged. The inspector always has it. */
+  optional?: true;
+  /** A text of several lines: the inspector gives it room. */
+  lines?: true;
+  min?: number;
+  max?: number;
+  unit?: string;
+  choices?: string[];
+}
+
+export interface Pins { in: PinSpec[]; out: PinSpec[]; set?: PinSpec[] }
+/** The pins of a library node with these settings; null when the library does not have it. */
+export type PinsOf = (use: string, set: Record<string, Value>) => Pins | null;
+
+/** Named as in vvvv: `LFO`, category `Animation`; pins like `Time Of Day`. The plain words are tags. */
+export interface NodeDef<M = unknown> {
+  use: string;
+  name: string;
+  category: string;
+  about: string;
+  tags: string[];
+  in: PinSpec[];
+  out: PinSpec[];
+  set?: PinSpec[];
+  /** For a node whose pins depend on its settings. */
+  pins?: (set: Record<string, Value>) => Pins;
+  /** Its settings may change while it runs: it keeps its memory. Otherwise a changed setting starts the node again. */
+  live?: true;
+  /** What this copy remembers. Made again when the run starts. Plain JSON. */
+  create?: (ctx: NodeCtx) => M;
+  /** Never throws on a legal input. Never keeps or changes what it receives. */
+  update: (ctx: NodeCtx, input: Record<string, Value>, memory: M) => NodeOut<M>;
+}
+export interface NodeOut<M> { out: Record<string, Value>; memory?: M; /** `t` when it really happened, never later than now. It may be before the last frame, because orders arrive one frame late: whoever gives it to the step then counts it as now. Absent: now. */ fire?: { pin: string; t?: Ms; data?: Value }[]; write?: { channel: Id; value: Value }[]; /** What the author must know, while the node goes on all the same. Said on the node for as long as it is given. */ problem?: string }
+
+export interface NodeCtx {
+  /** The visit clock now, and since the last frame (in the first frame of a run: since the run started). Movement uses `dt`, so the frame rate changes nothing. */
+  t: Ms;
+  dt: Ms;
+  /** When this run started. */
+  since: Ms;
+  run: RunId;
+  node: Id;
+  set: Record<string, Value>;
+  /** What arrived on the event inputs since the last frame, oldest first, at its exact time. */
+  events: { pin: string; t: Ms; data?: Value }[];
+  /** Does a wire arrive on this input? A node that waits for an event nobody can send would never do anything. */
+  wired: (pin: string) => boolean;
+  /** The puck this run is around, if any. */
+  puck?: PuckId;
+  /** The page this puck showed in the last frame. Undefined: none, or no puck. For what turns with the puck: only what one sees may react. */
+  readonly page: string | undefined;
+  /** Read only. To write, return `write`. */
+  channel: (id: Id, puck?: PuckId) => Value;
+  /** Those the author gave this channel. */
+  limits: (id: Id) => { min?: number; max?: number };
+  pucks: PuckPose[];
+  /** Fingers only, never the feet of a puck. */
+  touches: TouchFrame['points'];
+  /** What the table said since the last frame, which `pucks` and `touches` alone cannot tell; see `FrameIn`. */
+  ups: number[];
+  placed: PuckId[];
+  resumed: boolean;
+  /** From a seed: same visit, same numbers. */
+  random: () => number;
+}
+
+export type Registry = Record<string, NodeDef<any>>;
+
+export interface FrameState { t: Ms; memory: Record<string, unknown>; last: Record<string, Record<string, Value>>; /** How many random numbers each node has drawn. */ draws: Record<string, number> }
+export interface FrameIn {
+  t: Ms; orders: Order[]; pucks: PuckPose[]; touches: TouchFrame['points'];
+  /** Ids of the fingers that a hand lifted since the last frame. One that is gone from `touches` and not here was taken back: it was the foot of a puck, or the app stopped. */
+  ups?: number[];
+  /** Pucks put down since the last frame. One that was here already was lifted and put down between two frames. */
+  placed?: PuckId[];
+  /** Just after a restart: the table is finding again what lies on it. A finger that appears or goes now did nothing. */
+  resumed?: boolean;
+}
+export interface FrameResult {
+  state: FrameState;
+  /** Outputs of every node, by `<run>/<node>`. For `out` nodes and room nodes: their inputs. */
+  values: Record<string, Record<string, Value>>;
+  /** To give to the step. */
+  inputs: Input[];
+  problems: Problem[];
+}
+/** Pure as well. What a different frame rate may change, and what it may not, is in build.md §5. */
+export type EvaluateFrame = (project: Project, registry: Registry, visit: Visit, state: FrameState, frame: FrameIn) => FrameResult;
+
+/** Everything to save so a visit goes on the same after a crash. Plain JSON. */
+export interface Snapshot { format: number; visit: Visit; frame: FrameState; orders: Order[]; /** Where the pucks were, for the moment until the table sees them again. An older save has none. */ pucks?: PuckPose[] }
+
+/** Said to the author, on the thing that has the problem. */
+export interface Problem { level: 'error' | 'warning'; text: string; part?: string; node?: Id; state?: Id; arrow?: Id; channel?: Id; output?: Id }

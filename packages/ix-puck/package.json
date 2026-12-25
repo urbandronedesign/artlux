@@ -1,0 +1,18 @@
+{
+  "name": "@artlux/ix-puck",
+  "version": "0.0.0",
+  "private": true,
+  "description": "ArtLux Interactive: the UI around a puck. One drawing for the designer, the simulated table and the real one; it remembers nothing.",
+  "type": "module",
+  "sideEffects": ["*.css"],
+  "exports": { ".": "./src/index.ts", "./puck.css": "./src/puck.css" },
+  "scripts": {
+    "demo": "vite --config vite.config.ts",
+    "types": "tsc -p tsconfig.json",
+    "walk": "node test/walk.cjs && node test/widgets-walk.cjs"
+  },
+  "dependencies": {
+    "@artlux/ix-contracts": "*",
+    "@artlux/ix-play": "*"
+  }
+}

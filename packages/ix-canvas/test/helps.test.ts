@@ -1,0 +1,69 @@
+// The shelves of the node browser, and the help on them.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { LIBRARY, SHELVES } from '@artlux/ix-contracts';
+import type { HelpPatch } from '@artlux/ix-contracts';
+import { autumn } from '@artlux/ix-contracts/fixtures';
+import { arrange, helpKey, helpName, helpShelves, helpView } from '../src/helps.ts';
+import { bracket, family } from '../src/model.ts';
+import { noteBox, noteWidth } from '../src/geometry.ts';
+import { LAST, shelves } from '../src/search.ts';
+
+const p = autumn(), at = (path = 'root', recent: string[] = [], accepts?: Parameters<typeof shelves>[4]) => shelves(p, path, LIBRARY, recent, accepts), keys = (l: ReturnType<typeof at>, name: string) => l.find(s => s.name === name)?.groups.flatMap(g => g.items.map(i => i.key)) ?? [];
+test('the shelves stand in the one order, and every node stands on one', () => {
+  const l = at(), order = SHELVES.map(s => s.name).filter(n => l.some(s => s.name === n));
+  assert.deepEqual(l.map(s => s.name).filter(n => n !== 'More'), order);
+  const all = l.flatMap(s => s.groups.flatMap(g => g.items.map(i => i.key))); assert.equal(new Set(all).size, all.length, 'once each');
+  for (const use of Object.keys(LIBRARY)) assert.ok(all.includes(use), use);
+  assert.equal(l.some(s => s.name === 'More'), false, 'nothing without a place');
+});
+test('what the project has stands with its kind', () => {
+  assert.ok(keys(at(), 'Blocks').includes('block:stones')); assert.equal(keys(at(), 'Blocks')[0], 'new block');
+  for (const id of Object.keys(p.pucks)) assert.ok(keys(at(), 'Table').includes(`puck:${id}`));
+  assert.ok(!keys(at('block:stones'), 'Blocks').includes('block:stones'), 'never into itself');
+});
+test('what cannot stand here is there, with its reason', () => {
+  const f = at('block:stones').flatMap(s => s.groups.flatMap(g => g.items)).find(i => i.key === 'artlux/video-file@1')!;
+  assert.match(f.not!, /outside/);
+});
+test('the last used come first, without what is gone', () => {
+  const l = at('root', ['artlux/lfo@1', 'block:gone', 'artlux/damper@1']);
+  assert.equal(l[0]!.name, LAST); assert.deepEqual(keys(l, LAST), ['artlux/lfo@1', 'artlux/damper@1']);
+  assert.notEqual(at()[0]!.name, LAST);
+});
+test('a wire that waits leaves only the shelves with something for it', () => {
+  const l = at('root', [], w => 'use' in w && w.use === 'artlux/damper@1');
+  assert.deepEqual(l.map(s => s.name), ['Time']); assert.deepEqual(keys(l, 'Time'), ['artlux/damper@1']);
+});
+test('brackets only where two have the same name', () => {
+  const names = Object.entries(LIBRARY).map(([use, n]) => [use, n.name] as const);
+  for (const [use, name] of names) assert.equal(!!bracket(use, LIBRARY), names.filter(n => n[1] === name).length > 1, use);
+});
+test('a mark for every node', () => { for (const use of Object.keys(LIBRARY)) assert.ok(family(use, LIBRARY), use); });
+test('a note is as high as its words, and keeps its width', () => {
+  const one = noteBox('Short', 260), long = noteBox('word '.repeat(60), 260);
+  assert.equal(one.w, 260); assert.ok(long.h > one.h * 3); assert.ok(noteBox('a\nb\nc', 260).h > one.h * 1.8);
+  assert.equal(noteWidth({ use: 'artlux/note@1', at: [0, 0], set: { Width: 5 } }), 120);
+});
+test('a part of the project has the help of its kind', () => {
+  assert.deepEqual(['block:quiz', 'new puck', 'puck:menu', 'in', 'new channel', 'automata', 'artlux/lfo@1'].map(helpKey), ['block', 'puck', 'puck', 'block', 'channel', 'automata', 'artlux/lfo@1']);
+  assert.equal(helpName('puck'), 'Puck UI'); assert.equal(helpName('artlux/damper@1'), 'Damper');
+});
+const patch = (use: string | undefined, show: HelpPatch['show'], project = p): HelpPatch => ({ ...(use && { use }), title: 't', tryThis: 't', show, project });
+test('help by shelf, each once; a foreign key is not lost', () => {
+  const l = helpShelves({ 'artlux/damper@1': patch(undefined, 'table'), block: patch(undefined, 'table'), automata: patch(undefined, 'table'), odd: patch(undefined, 'table') });
+  assert.deepEqual(l.map(s => [s.name, s.keys]), [['Blocks', ['block']], ['Logic', ['automata']], ['Time', ['artlux/damper@1']], ['More', ['odd']]]);
+});
+test('help opens the graph where its node stands', () => {
+  const v = helpView(patch('artlux/button@1', 'puck')); assert.equal(v.beside.at, 'puck'); assert.ok(v.graph.at === 'graph' && v.graph.trail.length); assert.ok(v.part);
+  assert.deepEqual(helpView(patch('block', 'outputs')).graph, { at: 'graph', trail: [] });
+  assert.equal(helpView(patch(undefined, 'table')).beside.at, 'outputs', 'the room has more than a table');
+  assert.equal(helpView(patch(undefined, 'table', { ...p, room: { ...p.room, outputs: { table: p.room.outputs.table! } } })).beside.at, 'table');
+});
+
+test('the two halves share a small place so that the patch is as large as it can be', () => {
+  const flat = arrange({ w: 1100, h: 300 }, 974, 598), small = arrange({ w: 600, h: 300 }, 974, 598); assert.equal(flat.stack, true); assert.equal(small.stack, false);
+  for (const box of [{ w: 1600, h: 200 }, { w: 200, h: 1600 }, { w: 1, h: 1 }, { w: 900, h: 900 }]) for (const [w, h] of [[974, 598], [1134, 778], [1614, 960], [300, 200]] as const) for (const least of [undefined, { w: 400, h: 300 }]) { const a = arrange(box, w, h, least); assert.ok(a.split >= 0.2 && a.split <= 0.8, JSON.stringify([box, w, h, a])); }
+  const a = arrange({ w: 1100, h: 300 }, 974, 598, { w: 400, h: 300 }); assert.ok(598 * (1 - a.split) >= 299, 'the page of a puck keeps its room');
+});
+test('what is about channels opens them', () => { assert.equal(helpView(patch('channel', 'table')).channels, true); assert.equal(helpView(patch('block', 'table')).channels, false); assert.equal(helpView({ ...patch(undefined, 'table'), id: 'x', steps: ['Find the card in Channels.'] } as HelpPatch).channels, true); });

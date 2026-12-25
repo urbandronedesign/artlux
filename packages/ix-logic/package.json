@@ -1,0 +1,14 @@
+{
+  "name": "@artlux/ix-logic",
+  "version": "0.0.0",
+  "private": true,
+  "description": "ArtLux Interactive: The logic: Automata, channels, visits. One pure step function.",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@artlux/ix-contracts": "*"
+  }
+}

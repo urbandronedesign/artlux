@@ -1,0 +1,21 @@
+{
+  "name": "@artlux/ix-mcp",
+  "version": "0.0.0",
+  "private": true,
+  "description": "ArtLux Interactive: the tools Claude uses to design a piece, on the same edits and checks as the canvas.",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts",
+    "./border": "./src/border.ts"
+  },
+  "dependencies": {
+    "@artlux/ix-contracts": "*",
+    "@artlux/ix-files": "*",
+    "@artlux/ix-help": "*",
+    "@artlux/ix-project": "*",
+    "@artlux/ix-logic": "*",
+    "@artlux/ix-graph": "*",
+    "@artlux/ix-play": "*"
+  }
+}

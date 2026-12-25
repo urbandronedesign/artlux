@@ -1,0 +1,11 @@
+{
+  "name": "@artlux/ix-files",
+  "version": "0.0.0",
+  "private": true,
+  "description": "ArtLux Interactive: reads and writes project folders on the disk, so that a crash, a full disk or another program never costs somebody's work.",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts"
+  }
+}

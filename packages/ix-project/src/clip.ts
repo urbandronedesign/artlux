@@ -1,0 +1,290 @@
+// Moving nodes around: copy, paste, and "make a block of these". All of it becomes ordinary edits, so it is checked and undone like any other.
+import { libraryPins, wiresInto } from '@artlux/ix-contracts';
+import type { Channel, Cond, Edit, GraphNode, Machine, Output, Part, Pin, PinKind, PinRef, PinsOf, PinSpec, Project, Value, Wire } from '@artlux/ix-contracts';
+import { allStates, clean, get, graphAt, jsonBad, nodeName, sorted, splitUse, takes } from './core.ts';
+import { applyEdits } from './apply.ts';
+import { aroundPucks } from './around.ts';
+import { valueLoops } from './loops.ts';
+import * as shape from './shape.ts';
+import { copies } from './copies.ts';
+import { pinsOfNode } from './pins.ts';
+
+/** Plain JSON, so it can go through the clipboard of the PC. */
+export interface Clip {
+  nodes: Record<string, GraphNode>; wires: Wire[];
+  /** Which project it comes from: whatever the host says. In the same one, a paste uses the same blocks, channels and outputs. In another one a name says nothing: `more` is made there again. */
+  from?: string;
+  /** All that the nodes point at, and what that points at. Only together with `from`. */
+  more?: { blocks: Record<string, Part>; pucks: Record<string, Part>; channels: Record<string, Channel>; outputs: Record<string, Output> };
+}
+
+/** An Automata takes the blocks its states play: without them it would point at nothing. */
+export function copyNodes(project: Project, graphPath: string, nodeIds: string[], from?: string): Clip {
+  const graph = graphAt(project, graphPath), ids = new Set<string>();
+  for (const id of nodeIds) {
+    const node = get(graph?.nodes, id);
+    if (!node || node.use === 'in' || node.use === 'out') continue;
+    ids.add(id);
+    for (const s of node.machine ? allStates(node.machine) : []) if (s.play !== undefined && get(graph!.nodes, s.play)) ids.add(s.play);
+  }
+  const nodes = Object.fromEntries([...ids].sort().map(id => [id, graph!.nodes[id]!]));
+  return clean({
+    nodes, ...(from !== undefined && { from, more: needs(project, Object.values(nodes)) }),
+    wires: (graph?.wires ?? []).filter(w => ids.has(w.from[0]) && ids.has(w.to[0])),
+  });
+}
+
+/** Every channel, part and output that a node names, and the same node with other names for them. One list of the places, so that none is forgotten in one of the two. */
+interface Names { block: (id: string) => string; puck: (id: string) => string; channel: (id: string) => string; output: (id: string) => string }
+function renamed(n: GraphNode, to: Names): GraphNode {
+  const [kind, id] = splitUse(n.use), cond = <T extends Cond | undefined>(c: T): T => (!c ? c : 'all' in c ? { all: c.all.map(l => ({ ...l, channel: to.channel(l.channel) })) } : { any: c.any.map(l => ({ ...l, channel: to.channel(l.channel) })) }) as T;
+  const machine = (m: Machine): Machine => ({ ...m,
+    states: Object.fromEntries(Object.entries(m.states).map(([k, s]) => [k, { ...s, ...(s.sets && { sets: s.sets.map(x => ({ ...x, channel: to.channel(x.channel) })) }), ...(s.inside && { inside: machine(s.inside) }) }])),
+    arrows: m.arrows.map(a => ({ ...a, ...('value' in a.when && { when: { ...a.when, value: cond(a.when.value) } }), ...(a.if && { if: cond(a.if) }) })) });
+  const set = n.set && { ...n.set };
+  if (typeof set?.Channel === 'string' && set.Channel) set.Channel = to.channel(set.Channel);
+  if (typeof set?.Output === 'string' && set.Output) set.Output = to.output(set.Output);
+  return { ...n, use: kind === 'block' ? `block:${to.block(id)}` : kind === 'puck' ? `puck:${to.puck(id)}` : n.use, ...(set && { set }),
+    ...(n.in && { in: Object.fromEntries(Object.entries(n.in).map(([k, v]) => [k, 'channel' in v ? { ...v, channel: to.channel(v.channel) } : v])) }), ...(n.machine && { machine: machine(n.machine) }) };
+}
+type More = NonNullable<Clip['more']>;
+/** What `nodes` need of the project, down to the last block. A part comes after those that stand in it. */
+function needs(p: Pick<Project, 'blocks' | 'pucks' | 'channels'> & ({ room: Project['room'] } | { outputs: More['outputs'] }), nodes: GraphNode[]): More {
+  const more: More = { blocks: {}, pucks: {}, channels: {}, outputs: {} }, began = new Set<string>(), outputs = 'room' in p ? p.room.outputs : p.outputs;
+  const part = (key: 'blocks' | 'pucks', id: string) => { const x = get(p[key], id); if (x && !began.has(key + id)) { began.add(key + id); Object.values(x.graph.nodes).forEach(see); more[key][id] = x; } return id; };
+  const see = (n: GraphNode): unknown => renamed(n, { block: id => part('blocks', id), puck: id => part('pucks', id), channel: id => { const c = get(p.channels, id); if (c) more.channels[id] = c; return id; }, output: id => { const o = get(outputs, id); if (o) more.outputs[id] = o; return id; } });
+  nodes.forEach(see);
+  return more;
+}
+/** The files that it plays, such as `assets/sea.mp4`: they are not in it, only their names are. */
+export function clipFiles(clip: Clip, pins: PinsOf = libraryPins): string[] {
+  const found = new Set<string>(), note = (v: Value | undefined) => { if (typeof v === 'string' && v) found.add(v); };
+  for (const n of [...Object.values(clip.nodes), ...[...Object.values(clip.more?.blocks ?? {}), ...Object.values(clip.more?.pucks ?? {})].flatMap(p => Object.values(p.graph.nodes))]) {
+    const spec = pins(n.use, n.set ?? {}) as { in: PinSpec[]; set?: PinSpec[] } | null;
+    for (const s of spec?.set ?? []) if (s.kind === 'content') note(get(n.set, s.name));
+    for (const [k, v] of Object.entries(n.in ?? {})) if ('value' in v && (spec?.in.find(i => i.name === k)?.kind === 'content' || splitUse(n.use)[0] === 'block') && typeof v.value === 'string' && /^assets\//.test(v.value)) note(v.value);
+  }
+  for (const c of Object.values(clip.more?.channels ?? {})) if (c.kind === 'content') note(c.start);
+  return [...found].sort();
+}
+
+function fresh(taken: Set<string>, base: string): string {
+  let id = base;
+  for (let n = 2; taken.has(id); n++) id = `${base}_${n}`;
+  taken.add(id);
+  return id;
+}
+
+const repoint = (m: Machine, map: Map<string, string>): Machine => ({
+  ...m,
+  states: Object.fromEntries(Object.entries(m.states).map(([k, s]) => {
+    let next = s.inside ? { ...s, inside: repoint(s.inside, map) } : s;
+    if (s.play !== undefined) next = { ...next, play: map.get(s.play) ?? s.play };
+    return [k, next];
+  })),
+});
+
+function withNodes(project: Project, graphPath: string, nodes: Record<string, GraphNode>): Project {
+  if (graphPath === 'root') return { ...project, root: { nodes, wires: [] } };
+  const [kind, id] = splitUse(graphPath), key = kind === 'puck' ? 'pucks' : 'blocks';
+  return { ...project, [key]: { ...project[key], [id]: { ...project[key][id]!, graph: { nodes, wires: [] } } } };
+}
+
+/** Ids that differ only by large letters would be one file on Windows. */
+const freshId = (taken: string[], base: string): string => { const l = new Set(taken.map(s => s.toLowerCase())); let id = base; for (let n = 2; l.has(id.toLowerCase()); n++) id = `${base}_${n}`; return id; };
+const freshName = (taken: string[], base: string): string => { let s = base; for (let n = 2; taken.includes(s); n++) s = `${base} ${n}`; return s; };
+/** Makes in `project` what the clip needs. In another project all of it is new, whatever has the same name there. */
+function bring(project: Project, clip: Clip, here: string | undefined, places: readonly string[]): { edits: Edit[]; project: Project; clip: Clip } {
+  // Asked again here, for only what the nodes really need, and in the order in which it can be made.
+  const more = needs(clip.more!, Object.values(clip.nodes)), same = here !== undefined && clip.from === here, edits: Edit[] = [];
+  const map = { blocks: new Map<string, string>(), pucks: new Map<string, string>(), channels: new Map<string, string>(), outputs: new Map<string, string>() };
+  let p = project;
+  const to = (key: keyof typeof map) => (id: string) => map[key].get(id) ?? id, names: Names = { block: to('blocks'), puck: to('pucks'), channel: to('channels'), output: to('outputs') };
+  for (const id of sorted(more.channels)) {
+    if (same && get(p.channels, id)) continue;
+    const c = more.channels[id]!, next = freshId(Object.keys(p.channels), id), channel = { ...c, name: freshName(Object.values(p.channels).map(x => x.name), c.name) };
+    map.channels.set(id, next); edits.push({ do: 'setChannel', id: next, channel }); p = { ...p, channels: { ...p.channels, [next]: channel } };
+  }
+  const table = sorted(p.room.outputs).find(id => p.room.outputs[id]!.kind === 'table');
+  for (const id of sorted(more.outputs)) {
+    if (same && get(p.room.outputs, id)) continue;
+    const o = more.outputs[id]!;
+    // A room has one table. Everything else is new, and goes nowhere yet: no address, no file of a calibration.
+    if (o.kind === 'table' && table !== undefined) { map.outputs.set(id, table); continue; }
+    const next = freshId([...Object.keys(p.room.outputs), ...places], id), name = freshName(Object.values(p.room.outputs).map(x => x.name), o.name), { calibrated: _, ...plain } = o as Extract<Output, { kind: 'screen' }>;
+    const output = { ...plain, name, ...((o as Output).kind === 'strip' && { host: '' }) } as Output;
+    map.outputs.set(id, next); edits.push({ do: 'setOutput', id: next, output }); p = { ...p, room: { ...p.room, outputs: { ...p.room.outputs, [next]: output } } };
+  }
+  for (const key of ['blocks', 'pucks'] as const) for (const id of Object.keys(more[key])) {
+    if (same && get(p[key], id)) continue;
+    const old = more[key][id]!, next = freshId(Object.keys(p[key]), id), part: Part = { ...old, id: next, name: freshName(Object.values(p[key]).map(x => x.name), old.name), graph: { ...old.graph, nodes: Object.fromEntries(Object.entries(old.graph.nodes).map(([k, n]) => [k, renamed(n, names)])) } };
+    copies.add(part);
+    map[key].set(id, next); edits.push({ do: 'addPart', as: key === 'blocks' ? 'block' : 'puck', part }); p = { ...p, [key]: { ...p[key], [next]: part } };
+  }
+  // The Table of the piece stays as it is: a second one would only cover it.
+  const mine = !same && Object.values(project.root.nodes).some(n => n.use === 'artlux/table@1'), nodes: Record<string, GraphNode> = {};
+  const pages = pagesOf(project);
+  for (const [id, n] of Object.entries(clip.nodes)) {
+    if (mine && n.use === 'artlux/table@1') continue;
+    const next = renamed(n, names), was = typeof n.set?.Output === 'string' ? get(more.outputs, n.set.Output) : undefined, is = typeof next.set?.Output === 'string' ? get(p.room.outputs, next.set.Output) : undefined;
+    // A node that is called as its output stays so.
+    nodes[id] = was && is && n.name === was.name ? { ...next, name: is.name } : next;
+    if (!same && splitUse(n.use)[0] === 'puck') { const { puck, ...rest } = nodes[id]!, now = freePuck(pages, puck); pages.push(now); nodes[id] = { ...rest, ...(now !== undefined && { puck: now }) }; }
+  }
+  return { edits, project: p, clip: { nodes, wires: clip.wires } };
+}
+/** A puck has one page. The one that comes in takes a puck that has none of its own yet: puck 2, then puck 1. */
+const freePuck = (taken: GraphNode['puck'][], wish: GraphNode['puck']): GraphNode['puck'] => ([wish, 2, 1, undefined] as const).find(p => !taken.includes(p)) ?? wish;
+const pagesOf = (p: Project) => Object.values(p.root.nodes).filter(n => splitUse(n.use)[0] === 'puck').map(n => n.puck);
+/** Nodes that only stand in a puck UI, pasted on the first page: they get a puck UI around them. */
+function inPuck(project: Project, clip: Clip, offset: [number, number], pins: PinsOf): Edit[] {
+  const id = freshId(Object.keys(project.pucks), 'ui'), name = freshName(Object.values(project.pucks).map(x => x.name), 'PuckUI'), at = Object.values(clip.nodes).map(n => n.at), left = Math.min(...at.map(a => a[0])), top = Math.min(...at.map(a => a[1]));
+  const part: Part = { format: 1, id, name, inputs: [], outputs: [{ name: 'Start', kind: 'event' }, { name: 'Puck UI', kind: 'picture' }], graph: { nodes: { in: { use: 'in', at: [left - 216, top] }, out: { use: 'out', at: [Math.max(...at.map(a => a[0])) + 264, top] } }, wires: [] } };
+  const edits: Edit[] = [{ do: 'addPart', as: 'puck', part }], made: Project = { ...project, pucks: { ...project.pucks, [id]: part } }, inside = pasteNodes(made, `puck:${id}`, clip, [0, 0], pins);
+  if (!Array.isArray(inside)) throw new Error(inside.reason);
+  const page = inside.find(e => e.do === 'addNode' && e.node.use === 'artlux/puck-page@1');
+  edits.push(...inside, ...(page?.do === 'addNode' ? [{ do: 'connect', graph: `puck:${id}`, from: [page.id, 'Puck UI'], to: ['out', 'Puck UI'] } as Edit] : []));
+  const puck = freePuck(pagesOf(project), undefined);
+  edits.push({ do: 'addNode', graph: 'root', id: fresh(new Set(Object.keys(project.root.nodes)), 'puck'), node: { use: `puck:${id}`, at: [left + offset[0], top + offset[1]], ...(puck !== undefined && { puck }) } });
+  return edits;
+}
+
+/** A clip may come from anywhere (the clipboard of the PC): its shape is checked here, the rest when the edits are applied. */
+export function pasteNodes(project: Project, graphPath: string, clip: Clip, offset: [number, number] = [24, 24], pins: PinsOf = libraryPins, /** `from`: this project, as `copyNodes` was told. `places`: ids that no new output may have. */ here: { from?: string; places?: readonly string[] } = {}): Edit[] | { reason: string } {
+  try {
+    const { from: _f, more: _m, ...bare } = clip ?? {}, wrong = jsonBad(clip, 'clip') ?? shape.graph(bare, 'clip');
+    if (wrong) return { reason: `This cannot be pasted: ${wrong}` };
+    const graph = graphAt(project, graphPath);
+    if (!graph) return { reason: `There is no graph "${graphPath}"` };
+    if (clip.more) {
+      const place = (n: GraphNode) => (pins(n.use, n.set ?? {}) as { place?: string } | null)?.place, around = aroundPucks(project).has(graphPath), all = Object.values(clip.nodes);
+      if (clip.from !== here.from || here.from === undefined) {
+        if (graphPath !== 'root' && all.some(n => place(n) === 'root' || splitUse(n.use)[0] === 'puck')) return { reason: 'These nodes stand on the first page of the project: go back to it, then paste' };
+        if (graphPath !== 'root' && !around && all.some(n => place(n) === 'puck')) return { reason: 'These nodes stand in a puck UI: enter one, then paste' };
+      }
+      const wraps = graphPath === 'root' && clip.from !== here.from && all.some(n => place(n) === 'puck'), made = bring(project, clip, here.from, here.places ?? []);
+      if (!Object.keys(made.clip.nodes).length) return { reason: 'This project has its Table already' };
+      const nodes = wraps ? inPuck(made.project, made.clip, offset, pins) : pasteNodes(made.project, graphPath, made.clip, offset, pins);
+      return Array.isArray(nodes) ? [...made.edits, ...nodes] : nodes;
+    }
+    const taken = new Set(Object.keys(graph.nodes)), map = new Map<string, string>();
+    const ids = sorted(clip.nodes).filter(id => clip.nodes[id]!.use !== 'in' && clip.nodes[id]!.use !== 'out');
+    for (const id of ids) map.set(id, fresh(taken, id));
+    const nodes: Record<string, GraphNode> = {};
+    for (const id of ids) {
+      const n = clip.nodes[id]!;
+      nodes[map.get(id)!] = { ...n, at: [n.at[0] + offset[0], n.at[1] + offset[1]], ...(n.machine ? { machine: repoint(n.machine, map) } : {}) };
+    }
+    // An Automata after the blocks it plays: a state may only play a node that is already there.
+    const added = Object.keys(nodes).sort((a, b) => Number(!!nodes[a]!.machine) - Number(!!nodes[b]!.machine));
+    for (const id of added) copies.add(nodes[id]!);
+    const edits: Edit[] = added.map(id => ({ do: 'addNode', graph: graphPath, id, node: nodes[id]! }));
+    // Only wires that would be accepted: one broken wire in the original must not refuse the whole paste.
+    const pasted = withNodes(project, graphPath, { ...graph.nodes, ...nodes }), done = new Set<string>();
+    const played = new Set(Object.values(nodes).flatMap(n => (n.machine ? allStates(n.machine) : []).map(s => s.play)));
+    for (const w of clip.wires) {
+      const from = map.get(w.from[0]), to = map.get(w.to[0]);
+      if (!from || !to || played.has(from)) continue;
+      const out = pinsOfNode(pasted, graphPath, from, pins)?.out.find(p => p.name === w.from[1]);
+      const into = pinsOfNode(pasted, graphPath, to, pins)?.in.find(p => p.name === w.to[1]);
+      const key = JSON.stringify(into?.kind === 'event' || into?.many ? [from, w.from[1], to, w.to[1]] : [to, w.to[1]]);
+      if (!out || !into || !takes(into, out.kind) || done.has(key)) continue;
+      done.add(key);
+      edits.push({ do: 'connect', graph: graphPath, from: [from, w.from[1]], to: [to, w.to[1]] });
+    }
+    return edits;
+  } catch (e) {
+    return { reason: `This cannot be pasted (${(e as Error).message})` };
+  }
+}
+
+/**
+ * The chosen nodes become a new block, and one node of it takes their place. A wire across the border becomes a pin
+ * of the kind of its source, so every conversion stays what it was.
+ */
+export function extractBlock(project: Project, graphPath: string, nodeIds: string[], newId: string, name: string, pins: PinsOf = libraryPins): Edit[] | { reason: string } {
+  const graph = graphAt(project, graphPath);
+  if (!graph) return { reason: `There is no graph "${graphPath}"` };
+  const ids = [...new Set(nodeIds)].sort(), chosen = new Set(ids);
+  if (!ids.length) return { reason: 'Nothing is chosen' };
+  const lib = (node: GraphNode) => pins(node.use, node.set ?? {}) as { place?: string } | null;
+  const title = (id: string) => nodeName(project, graph.nodes[id]!, id);
+  for (const id of ids) {
+    const node = get(graph.nodes, id);
+    if (!node) return { reason: `There is no node "${id}"` };
+    const place = lib(node)?.place;
+    if (node.use === 'in' || node.use === 'out' || place === 'root' || (place === 'puck' && !aroundPucks(project).has(graphPath)) || splitUse(node.use)[0] === 'puck') return { reason: `"${title(id)}" cannot go inside a block` };
+    const lost = (node.machine ? allStates(node.machine) : []).find(s => s.play !== undefined && !chosen.has(s.play));
+    if (lost) return { reason: `Choose also the block that the state "${lost.name}" plays` };
+  }
+  for (const id of sorted(graph.nodes)) {
+    const machine = chosen.has(id) ? undefined : graph.nodes[id]!.machine;
+    const s = machine && allStates(machine).find(x => x.play !== undefined && chosen.has(x.play));
+    if (s) return { reason: `The state "${s.name}" of "${title(id)}" plays one of these; choose its Automata too` };
+  }
+
+  const inputs: Pin[] = [], outputs: Pin[] = [], wires: Wire[] = [], outside: { from: PinRef; to: PinRef }[] = [];
+  const taken = new Set(ids), inId = fresh(taken, 'in'), outId = fresh(taken, 'out'), blockId = fresh(new Set(Object.keys(graph.nodes)), newId);
+  const byInput = new Map<string, string>(), byOutput = new Map<string, string>();
+  const pinFor = (list: Pin[], seen: Map<string, string>, source: PinRef, wanted: string, kind: PinKind): string => {
+    const key = JSON.stringify(source);
+    let pin = seen.get(key);
+    if (pin === undefined) {
+      const free = (s: string) => !list.some(p => p.name === s) && s !== 'start' && s !== 'State' && (s !== 'finished' || (list === outputs && kind === 'event'));
+      pin = wanted;
+      for (let n = 2; !free(pin); n++) pin = `${wanted} ${n}`;
+      seen.set(key, pin);
+      list.push({ name: pin, kind });
+    }
+    return pin;
+  };
+  for (const w of graph.wires) {
+    const a = chosen.has(w.from[0]), b = chosen.has(w.to[0]);
+    if (!a && !b) continue;
+    if (a && b) { wires.push(w); continue; }
+    const kind = pinsOfNode(project, graphPath, w.from[0], pins)?.out.find(p => p.name === w.from[1])?.kind;
+    if (!kind) continue; // a broken wire goes away with its node
+    if (b) {
+      const pin = pinFor(inputs, byInput, w.from, w.to[1], kind);
+      wires.push({ from: [inId, pin], to: w.to });
+      outside.push({ from: w.from, to: [blockId, pin] });
+    } else {
+      const pin = pinFor(outputs, byOutput, w.from, w.from[1], kind);
+      if (!wires.some(x => x.to[0] === outId && x.to[1] === pin)) wires.push({ from: w.from, to: [outId, pin] });
+      outside.push({ from: [blockId, pin], to: w.to });
+    }
+  }
+  // As the sources stood on the canvas: the outputs of one node arrive in this order at an input that takes many (the lights of a strip), so making a block mixes nothing up.
+  const sources = byOutput, all = wiresInto({ nodes: graph.nodes, wires: [...sources.keys()].map(s => ({ from: JSON.parse(s) as PinRef, to: ['', ''] as PinRef })) }, ['', ''], id => pinsOfNode(project, graphPath, id, pins)?.out.map(p => p.name) ?? []).map(s => sources.get(JSON.stringify(s))!);
+  outputs.sort((a, b) => all.indexOf(a.name) - all.indexOf(b.name));
+  const xs = ids.map(id => graph.nodes[id]!.at[0]), ys = ids.map(id => graph.nodes[id]!.at[1]);
+  const left = Math.min(...xs), right = Math.max(...xs), top = Math.min(...ys), mid = (list: number[]) => Math.round(list.reduce((a, b) => a + b, 0) / list.length);
+  const part: Part = {
+    format: 1, id: newId, name, inputs, outputs,
+    graph: {
+      nodes: { [inId]: { use: 'in', at: [left - 216, top] }, ...Object.fromEntries(ids.map(id => [id, graph.nodes[id]!])), [outId]: { use: 'out', at: [right + 216, top] } },
+      wires,
+    },
+  };
+  copies.add(part);
+  const once = [...new Map(outside.map(w => [JSON.stringify(w), w])).values()];
+  const edits: Edit[] = [
+    { do: 'addPart', as: 'block', part },
+    // Automata first: a block that a state still plays cannot be removed.
+    ...[...ids].sort((a, b) => Number(!graph.nodes[a]!.machine) - Number(!graph.nodes[b]!.machine)).map((id): Edit => ({ do: 'removeNode', graph: graphPath, id })),
+    { do: 'addNode', graph: graphPath, id: blockId, node: { use: `block:${newId}`, at: [mid(xs), mid(ys)] } },
+    ...once.map((w): Edit => ({ do: 'connect', graph: graphPath, from: w.from, to: w.to })),
+  ];
+  const tried = applyEdits(project, edits, pins);
+  if (!tried.ok) return { reason: tried.reason };
+  // A block counts as one node, so grouping can close a loop that was not there (or take the FrameDelay out of its way).
+  const looping = (p: Project, path: string) => new Set(valueLoops(p, path, pins).flat());
+  const was = looping(project, graphPath);
+  const outer = [...looping(tried.project, graphPath)].filter(id => (id === blockId ? !ids.some(i => was.has(i)) : !was.has(id)));
+  const inner = [...looping(tried.project, `block:${newId}`)].filter(id => !was.has(id));
+  if (outer.length || inner.length) {
+    const named = [...new Set([...outer.filter(id => id !== blockId), ...inner])];
+    return { reason: `As a block, these would feed each other in a loop: ${(named.length ? named : ids).map(id => (get(graph.nodes, id) ? `"${title(id)}"` : `"${id}"`)).join(', ')}` };
+  }
+  return edits;
+}

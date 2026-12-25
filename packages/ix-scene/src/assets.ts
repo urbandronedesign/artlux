@@ -1,0 +1,128 @@
+// What a scene file may read: the files of its own folder, nothing else.
+import * as THREE from 'three';
+import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
+import { clone } from 'three/addons/utils/SkeletonUtils.js';
+import { importsOf, inside, relink } from './file.ts';
+import { Film, type Screen } from './film.ts';
+
+/** Given by the app, so that nothing here knows Electron. Paths are those of the project: `assets/scenes/stones/scene.js`. */
+export interface SceneFiles {
+  /** Every file of this folder, also in folders inside, as paths from it. */
+  list(folder: string): Promise<string[]>;
+  read(path: string): Promise<Uint8Array>;
+  /** An address the page can play a large film from, without reading it whole. Absent: films are read into memory. */
+  url?(path: string): string;
+}
+const TYPES: Record<string, string> = { js: 'text/javascript', mjs: 'text/javascript', json: 'application/json', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', svg: 'image/svg+xml', mp4: 'video/mp4', webm: 'video/webm', wasm: 'application/wasm' };
+
+export class Assets {
+  private readonly urls: string[] = [];
+  private readonly textures: THREE.Texture[] = [];
+  private readonly models: THREE.Object3D[] = [];
+  private readonly films: Film[] = [];
+  /** The films lent to the layer that is being made. */
+  private lent: Screen[] | null = null;
+  private readonly names: Promise<Set<string>>;
+  private readonly files: SceneFiles;
+  private readonly folder: string;
+  constructor(files: SceneFiles, folder: string) { this.files = files; this.folder = folder; this.names = files.list(folder).then(l => new Set(l)); this.names.catch(() => {}); }
+
+  private async path(name: string, from?: string): Promise<string> {
+    const p = inside(name, from);
+    if (p === null) throw new Error(`"${name}" is not inside the folder of this scene. A scene reads only its own files, never the network.`);
+    if (!(await this.names).has(p)) {
+      const all = [...await this.names], near = all.find(n => n.toLowerCase() === p.toLowerCase()) ?? all.find(n => n.split('/').at(-1) === p.split('/').at(-1));
+      throw new Error(`There is no file "${p}" in the folder of this scene. ${near ? `Did you mean "${near}"?` : `It has: ${all.slice(0, 12).join(', ')}${all.length > 12 ? ', …' : ''}.`}`);
+    }
+    return p;
+  }
+  async has(name: string): Promise<boolean> { const p = inside(name); return p !== null && (await this.names).has(p); }
+  async bytes(name: string): Promise<Uint8Array<ArrayBuffer>> { return new Uint8Array(await this.files.read(`${this.folder}/${await this.path(name)}`)); }
+  async text(name: string): Promise<string> { return new TextDecoder().decode(await this.bytes(name)); }
+  async json(name: string): Promise<unknown> { return JSON.parse((await this.text(name)).replace(/^\uFEFF/, '')); }
+  private keep(data: BlobPart, name: string): string { const u = URL.createObjectURL(new Blob([data], { type: TYPES[name.split('.').at(-1)!.toLowerCase()] ?? 'application/octet-stream' })); this.urls.push(u); return u; }
+  /** An address for this page: for an image, or the `src` of a film. */
+  async url(name: string): Promise<string> { const p = await this.path(name); return this.files.url?.(`${this.folder}/${p}`) ?? this.keep(await this.bytes(p), p); }
+  /** `data`: heights, normals or masks. Their numbers are not colours, and must not be changed as colours are. */
+  async texture(name: string, { data = false } = {}): Promise<THREE.Texture> {
+    const t = await new THREE.TextureLoader().loadAsync(this.keep(await this.bytes(name), name));
+    t.colorSpace = data ? THREE.NoColorSpace : THREE.SRGBColorSpace; t.anisotropy = 8;
+    this.textures.push(t);
+    return t;
+  }
+  async gltf(name: string): Promise<GLTF> {
+    const path = await this.path(name), bytes = await this.bytes(path), near = new Map<string, string>(), manager = new THREE.LoadingManager();
+    // A model points to files beside it: they are read first, because the loader only knows addresses, and tells only the console what it did not find.
+    const text = String.fromCharCode(...bytes.subarray(0, 4)) === 'glTF' ? bytes.subarray(20, 20 + new DataView(bytes.buffer).getUint32(12, true)) : bytes;
+    const j = JSON.parse(new TextDecoder().decode(text)) as { buffers?: { uri?: string }[]; images?: { uri?: string }[] };
+    for (const { uri } of [...j.buffers ?? [], ...j.images ?? []]) if (uri && !uri.startsWith('data:')) {
+      const p = await this.path(decodeURIComponent(uri), path).catch(e => { throw new Error(`The model ${name} needs "${uri}". ${(e as Error).message}`); });
+      near.set(uri, this.keep(await this.bytes(p), p));
+    }
+    manager.setURLModifier(u => { const at = near.get(u) ?? u; if (!/^(blob|data):/.test(at)) throw new Error(`The model ${name} asks for "${u}", which is not in the folder of this scene.`); return at; });
+    const g = await new GLTFLoader(manager).parseAsync(bytes.buffer, '');
+    this.models.push(...g.scenes);
+    return g;
+  }
+  /** A film, ready on its first image. In layer(): `const screen = film.screen()`, then `screen.texture`, and `screen.at(seconds)` in each update. */
+  async film(name: string): Promise<Film> {
+    const f = new Film(await this.url(name), name, s => { if (!this.lent) { throw new Error('Call screen() of a film in layer(), once, and keep it: in update() it would open a new player for each image.'); } this.lent.push(s); });
+    this.films.push(f);
+    return f.open();
+  }
+  /** For the host: the films that `work` takes are noted in `list`, to be given back with that layer. */
+  lending<T>(list: Screen[], work: () => T): T { const before = this.lent; this.lent = list; try { return work(); } finally { this.lent = before; } }
+  /** A copy of a model, with its skeleton: `clone()` of three.js would leave the copy on the bones of the first one. Shapes and materials stay shared. */
+  copy<T extends THREE.Object3D>(o: T): T { return clone(o) as T; }
+
+  /** The code: `scene.js` and what it imports from its folder, run from memory under its own name, so that a fault gives a file and a line. */
+  async code(name = 'scene.js', open: string[] = []): Promise<string> {
+    if (open.includes(name)) throw new Error(`${[...open, name].join(' → ')}: these files import each other.`);
+    const code = await this.text(name), to = new Map<string, string>();
+    for (const i of importsOf(code)) {
+      if (i.startsWith('three/')) throw new Error(`${name} imports "${i}". There are no addons of three.js here. Models come by assets.gltf(…), films by assets.film(…), copies by assets.copy(…); the rest is in THREE, from make({ THREE }).`);
+      if (i === 'three') throw new Error(`${name} imports "${i}". Take THREE from make({ THREE }): two copies of three.js do not know each other's objects.`);
+      if (!i.startsWith('.')) throw new Error(`${name} imports "${i}". A scene can only import files of its own folder.`);
+      to.set(i, await this.code(await this.path(i, name), [...open, name]));
+    }
+    return this.keep(`${relink(code, p => to.get(p))}\n//# sourceURL=${encodeURI(`${this.folder.split('/').at(-1)}/${name}`)}`, name);
+  }
+  dispose(): void {
+    for (const f of this.films) f.dispose();
+    for (const u of this.urls) URL.revokeObjectURL(u);
+    for (const m of this.models) release(m);
+    for (const t of this.textures) t.dispose();
+    this.films.length = this.urls.length = this.textures.length = this.models.length = 0;
+  }
+}
+
+/** What was made until now, by the numbers three.js gives. */
+export interface Mark { object: number; geometry: number; material: number; texture: number }
+/** three.js has it, its types do not. */
+const idOf = (m: THREE.Material): number => (m as unknown as { id: number }).id;
+export const mark = (): Mark => ({ object: new THREE.Object3D().id, geometry: new THREE.BufferGeometry().id, material: idOf(new THREE.Material()), texture: new THREE.Texture().id });
+
+/**
+ * Gives back to the graphics card everything that hangs on `root` and was made after `since`. So a student who forgets
+ * `dispose` leaves nothing behind, and what the file made once for all its layers stays. (If it takes too much, three.js sends it again.)
+ */
+export function release(root: THREE.Object3D, since: Mark = { object: 0, geometry: -1, material: -1, texture: -1 }): void {
+  const materials = new Set<THREE.Material>(), textures = new Set<THREE.Texture>(), geometries = new Set<THREE.BufferGeometry>();
+  const look = (v: unknown): void => {
+    const x = v as { isTexture?: boolean; isWebGLRenderTarget?: boolean; dispose?: () => void; texture?: THREE.Texture } | null | undefined;
+    if (x?.isTexture) textures.add(v as THREE.Texture);
+    else if (x?.isWebGLRenderTarget && x.texture && x.texture.id > since.texture) x.dispose!();
+    else if (Array.isArray(v)) v.forEach(look);
+  };
+  root.traverse(x => {
+    const o = x as THREE.Mesh & { skeleton?: THREE.Skeleton; isInstancedMesh?: boolean; isBatchedMesh?: boolean; dispose?: () => void };
+    if (o.geometry) geometries.add(o.geometry);
+    for (const m of [o.material, o.customDepthMaterial, o.customDistanceMaterial].flat()) if (m) materials.add(m);
+    if (o.skeleton && o.id > since.object) o.skeleton.dispose();
+    // Instances and shadow maps of lights have a `dispose` of their own.
+    if (o.id > since.object && (o.isInstancedMesh || o.isBatchedMesh || (x as THREE.Light).isLight)) o.dispose?.();
+  });
+  for (const m of materials) { for (const v of Object.values(m)) look(v); for (const u of Object.values((m as THREE.ShaderMaterial).uniforms ?? {})) look(u?.value); if (idOf(m) > since.material) m.dispose(); }
+  for (const g of geometries) if (g.id > since.geometry) g.dispose();
+  for (const t of textures) if (t.id > since.texture) t.dispose();
+}

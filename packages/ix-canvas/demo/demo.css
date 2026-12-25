@@ -1,0 +1,8 @@
+html, body, #root { height: 100%; margin: 0; background: var(--bg-stage); }
+.sim { border-top: 1px solid var(--line-1); padding: 8px 14px 10px; display: grid; gap: 6px; font-size: 11px; color: var(--text-2); }
+.sim .table { position: relative; aspect-ratio: 1660 / 930; background: var(--bg-stage); border: 1px solid var(--line-2); border-radius: var(--r-sm); overflow: hidden; touch-action: none; }
+.sim .puck { position: absolute; width: 30px; height: 30px; margin: -15px; border-radius: 50%; border: 2px solid var(--text-1); background: var(--surface-3); color: var(--text-1); text-align: center; line-height: 26px; cursor: grab; }
+.sim .puck.off { border-style: dashed; border-color: var(--text-3); color: var(--text-2); }
+.sim .ui { position: absolute; display: flex; flex-direction: column; gap: 3px; align-items: center; transform: translate(-50%, 20px); }
+.sim .screens { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; } .sim .screens div { border: 1px solid var(--line-2); border-radius: var(--r-sm); background: var(--bg-stage); padding: 5px 7px; min-height: 40px; overflow: hidden; } .sim .screens b { display: block; font-weight: 400; color: var(--text-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sim .strip { height: 6px; border-radius: 3px; background: #000; }

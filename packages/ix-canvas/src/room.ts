@@ -1,0 +1,192 @@
+// The outputs of the room, as facts: where a strip lands, what a new one gets, which order its colours have, what a screen shows. Pure.
+import type { ReactNode } from 'react';
+import type { Edit, GraphNode, Id, Layer, Output, PinsOf, Point, Project, Sampled } from '@artlux/ix-contracts';
+import { graphs } from '@artlux/ix-project';
+import { layout } from './geometry.ts';
+import { freshId, freshName, nodeName, outputKind, removal } from './model.ts';
+import type { Library } from './model.ts';
+import { pictureText } from './values.ts';
+
+export type Strip = Extract<Output, { kind: 'strip' }>;
+const FIRST = { artnet: 0, sacn: 1 } as const, NODE: Record<Output['kind'], string> = { table: 'artlux/table@1', screen: 'artlux/screen@1', strip: 'artlux/led-strip@1' };
+
+// ── where a strip lands ─────────────────────────────────────────────
+interface Spot { universe: number; channel: number }
+const at = (p: Spot) => p.universe * 512 + p.channel;
+/** The first channel after a strip. A light is never cut in two: what does not fit whole starts the next universe. */
+export function after(s: Pick<Strip, 'universe' | 'channel' | 'count'>): Spot {
+  const room = Math.floor((513 - s.channel) / 3), rest = s.count - room, full = Math.ceil(rest / 170);
+  const p = rest <= 0 ? { universe: s.universe, channel: s.channel + s.count * 3 } : { universe: s.universe + full, channel: (rest - (full - 1) * 170) * 3 + 1 };
+  return p.channel > 510 ? { universe: p.universe + 1, channel: 1 } : p;
+}
+const beside = (p: Project, s: Pick<Strip, 'host' | 'protocol'>, not?: Id) => Object.entries(p.room.outputs).flatMap(([id, o]) => (o.kind === 'strip' && id !== not && o.host === s.host && o.protocol === s.protocol ? [o] : []));
+/** The next free channel on that box: after the last strip there. */
+export const nextFree = (p: Project, s: Pick<Strip, 'host' | 'protocol'>, not?: Id): Spot => beside(p, s, not).map(after).reduce((a, b) => (at(b) > at(a) ? b : a), { universe: FIRST[s.protocol], channel: 1 });
+/** A strip that goes to another box, or speaks another language, keeps its channels unless somebody has them there. */
+export function moved(p: Project, id: Id, s: Strip): Strip {
+  const taken = beside(p, s, id).some(o => at(o) < at(after(s)) && at(s) < at(after(o)));
+  return taken || s.universe < FIRST[s.protocol] ? { ...s, ...nextFree(p, s, id) } : s;
+}
+/** The engine takes nothing else: a name would be looked up again for every packet. */
+export const isAddress = (h: string) => /^\d{1,3}(\.\d{1,3}){3}$/.test(h) && h.split('.').every(n => Number(n) < 256);
+
+// ── the colour test ─────────────────────────────────────────────────
+export type Seen = 'r' | 'g' | 'b';
+/** Every way a strip can be wired. */
+export const ORDERS = ['rgb', 'rbg', 'grb', 'gbr', 'brg', 'bgr'] as const satisfies readonly Strip['order'][];
+/** Red, then green, were sent in the order `sent`; this is what one saw. Null: twice the same. */
+export function orderFrom(sent: Strip['order'], red: Seen, green: Seen): Strip['order'] | null {
+  if (red === green) return null;
+  const last = (['r', 'g', 'b'] as const).find(c => c !== red && c !== green)!, real = [last, last, last] as Seen[];
+  real[sent.indexOf('r')] = red; real[sent.indexOf('g')] = green;
+  return real.join('') as Strip['order'];
+}
+
+// ── making, naming, removing ────────────────────────────────────────
+/** The nodes that send to an output, wherever they stand. */
+export const senders = (p: Project, output: Id): { path: string; node: Id; name: string; wired: boolean }[] => graphs(p).flatMap(g => Object.keys(g.graph.nodes).sort().flatMap(node => { const n = g.graph.nodes[node]!; return n.set?.Output === output && outputKind(n.use) ? [{ path: g.path, node, name: nodeName(p, n, node), wired: g.graph.wires.some(w => w.to[0] === node) || Object.keys(n.in ?? {}).length > 0 }] : []; }));
+/** Its node, under those of the room that are already on the canvas. */
+export function nodeFor(p: Project, id: Id, o: Output, pins?: PinsOf, lib?: Library): Edit {
+  const boxes = [...layout(p, 'root', p.root, undefined, pins, lib).values()], room = boxes.filter(b => b.family === 'room');
+  const x = room.length ? Math.max(...room.map(b => b.x)) : boxes.length ? Math.max(...boxes.map(b => b.x + b.w)) + 96 : 0, over = boxes.filter(b => b.x < x + 216 && x < b.x + b.w), snap = (v: number) => Math.ceil(v / 8) * 8;
+  return { do: 'addNode', graph: 'root', id: freshId(p.root.nodes, id), node: { use: NODE[o.kind], at: [snap(x), over.length ? snap(Math.max(...over.map(b => b.y + b.h)) + 24) : 0], name: o.name, set: { Output: id } } };
+}
+/** `places`: a removed output may have left its place on this PC. A new one must not open there by itself. */
+export function newOutput(p: Project, kind: 'screen' | 'strip', pins?: PinsOf, lib?: Library, places: object = {}): { id: Id; output: Output; edits: [Edit, Edit] } {
+  const all = Object.values(p.room.outputs), id = freshId({ ...places, ...p.room.outputs }, kind), name = freshName(all.map(o => o.name), kind === 'screen' ? 'Screen' : 'LEDStrip');
+  // One more strip hangs most often on the same box, and is wired in the same order.
+  const last = all.filter((o): o is Strip => o.kind === 'strip').at(-1), box = { host: last?.host ?? '', protocol: last?.protocol ?? 'artnet' as const };
+  const output: Output = kind === 'screen' ? { kind, name, width: 1920, height: 1080 } : { kind, name, count: 60, ...box, ...nextFree(p, box), order: last?.order ?? 'rgb' };
+  return { id, output, edits: [{ do: 'setOutput', id, output }, nodeFor(p, id, output, pins, lib)] };
+}
+/** The nodes that have the same name follow: for the author it is one thing. Two outputs never have one name: nobody could tell them apart in the room. */
+export const renamed = (p: Project, id: Id, wish: string): Edit[] => { const o = p.room.outputs[id]!, name = freshName(Object.keys(p.room.outputs).filter(x => x !== id).map(x => p.room.outputs[x]!.name), wish); return [{ do: 'setOutput', id, output: { ...o, name } }, ...senders(p, id).filter(s => s.name === o.name).map((s): Edit => ({ do: 'renameNode', graph: s.path, id: s.node, name }))]; };
+export const removed = (p: Project, id: Id): Edit[] => {
+  const by = new Map<string, Id[]>();
+  for (const s of senders(p, id)) by.set(s.path, [...(by.get(s.path) ?? []), s.node]);
+  return [...graphs(p).filter(g => by.has(g.path)).flatMap(g => removal(g.graph, g.path, by.get(g.path)!)), { do: 'removeOutput', id }];
+};
+
+// ── what it shows ───────────────────────────────────────────────────
+/** What can be seen of a pile of layers, bottom first, with how much of each. */
+export function seen(layers: readonly Layer[]): { layer: Layer; part: number }[] {
+  let left = 1;
+  return [...layers].reverse().flatMap(layer => { const part = left * Math.min(1, Math.max(0, layer.opacity)); left -= part; return part > 0.01 ? [{ layer, part }] : []; }).reverse();
+}
+export const seenText = (layers: readonly Layer[]) => [...new Set(seen(layers).map(s => pictureText(s.layer.picture)))].join(' + ') || 'black';
+
+// ── the line of a strip on its picture ──────────────────────────────
+export type ReadLine = Pick<Sampled, 'from' | 'to' | 'width'>;
+/** The node whose picture the strip reads: the first by its id, as in ix-room. Undefined: nothing is wired to its *Picture*. */
+export function readerOf(p: Project, output: Id): { id: Id; set: GraphNode['set'] } | undefined {
+  const id = senders(p, output).find(s => s.path === 'root')?.node;
+  return id !== undefined && p.root.wires.some(w => w.to[0] === id && w.to[1] === 'Picture') ? { id, set: p.root.nodes[id]!.set } : undefined;
+}
+const unit = (v: number) => Math.min(1, Math.max(0, v)), fine = (v: number) => Math.round(v * 1000) / 1000;
+/** What is not set, or damaged, is as the room has it: along the middle. */
+export function lineOf(set: GraphNode['set']): ReadLine {
+  const point = (v: unknown, x: number): Point => { const p = v as Partial<Point> | null | undefined; return typeof p?.x === 'number' && typeof p.y === 'number' ? { x: unit(p.x), y: unit(p.y) } : { x, y: 0.5 }; };
+  return { from: point(set?.From, 0), to: point(set?.To, 1), width: typeof set?.Width === 'number' ? unit(set.Width) : 0.1 };
+}
+/** The lines one mostly wants. The first light of an upright one is below. */
+export const LINES: { name: string; from: Point; to: Point }[] = [
+  { name: 'Left edge', from: { x: 0, y: 1 }, to: { x: 0, y: 0 } }, { name: 'Right edge', from: { x: 1, y: 1 }, to: { x: 1, y: 0 } },
+  { name: 'Top', from: { x: 0, y: 0 }, to: { x: 1, y: 0 } }, { name: 'Bottom', from: { x: 0, y: 1 }, to: { x: 1, y: 1 } }, { name: 'Middle', from: { x: 0, y: 0.5 }, to: { x: 1, y: 0.5 } }];
+/** An end under the hand: it stays on the picture, and is caught by the edges and the middle. */
+export function moveEnd(p: Point, by: Point, free: boolean): Point {
+  const to = (v: number) => { const u = unit(v), near = free ? undefined : [0, 0.5, 1].find(x => Math.abs(x - u) < 0.025); return near ?? fine(u); };
+  return { x: to(p.x + by.x), y: to(p.y + by.y) };
+}
+/** Both ends together: the line keeps its length and stops at the edge. */
+export function moveLine(l: ReadLine, by: Point): Pick<ReadLine, 'from' | 'to'> {
+  const d = (k: 'x' | 'y') => Math.min(1 - Math.max(l.from[k], l.to[k]), Math.max(-Math.min(l.from[k], l.to[k]), by[k])), dx = d('x'), dy = d('y'), at = (p: Point) => ({ x: fine(p.x + dx), y: fine(p.y + dy) });
+  return { from: at(l.from), to: at(l.to) };
+}
+export interface Band { /** Where it begins, 0 to 1 of the picture. */ from: Point; /** In heights of the picture. */ length: number; half: number; angle: number; corners: Point[] }
+/** What the lights really read (ix-engine, strip.ts): near an edge the band moves inwards until all of it is on the picture. `wide`: width by height of the picture. */
+export function bandOf(line: ReadLine, wide: number): Band {
+  const P = { x: line.from.x * wide, y: line.from.y }, Q = { x: line.to.x * wide, y: line.to.y };
+  let p = P, q = Q, dir = { x: 1, y: 0 }, half = 0;
+  // Moving the ends turns the line a little, and that moves the band: each round halves what is left.
+  for (let i = 0; i < 24; i++) {
+    const length = Math.hypot(q.x - p.x, q.y - p.y);
+    if (length > 1e-9) dir = { x: (q.x - p.x) / length, y: (q.y - p.y) / length };
+    const dx = Math.abs(dir.x), dy = Math.abs(dir.y);
+    half = Math.max(0.0005, Math.min(Math.max(line.width, 0.001) / 2, dy > 1e-9 ? wide / 2 / dy : Infinity, dx > 1e-9 ? 0.5 / dx : Infinity));
+    const ex = Math.min(wide / 2, dy * half), ey = Math.min(0.5, dx * half), keep = (r: Point) => ({ x: Math.min(wide - ex, Math.max(ex, r.x)), y: Math.min(1 - ey, Math.max(ey, r.y)) });
+    p = keep(P); q = keep(Q);
+  }
+  const n = { x: -dir.y * half, y: dir.x * half }, at = (r: Point, s: number): Point => ({ x: (r.x + n.x * s) / wide, y: r.y + n.y * s });
+  return { from: { x: p.x / wide, y: p.y }, length: Math.hypot(q.x - p.x, q.y - p.y), half, angle: Math.atan2(dir.y, dir.x), corners: [at(p, -1), at(q, -1), at(q, 1), at(p, 1)] };
+}
+
+// ── the app's side: which window, which monitor ─────────────────────
+/** Where a screen, or the table, is on THIS PC. Kept by the app, never in the project. Closed, it still knows how it was. Absent: a window, closed. */
+export type ScreenPlace = { open: boolean; as: 'window'; x?: number; y?: number; width?: number; height?: number } | { open: boolean; as: 'full'; display: string };
+export interface OutputsSide {
+  /** In the help: only its pictures. Nothing can be opened, sent or made dark. */ still?: true;
+  /** The monitors of this PC. `table`: it is the table's, and is not offered. `app`: the window of the app is on it. */
+  displays: { id: string; name: string; width: number; height: number; table?: boolean; app?: boolean }[];
+  /** By output. The app writes here too: moved, resized, closed from its title bar (`open: false`). Sizes are those of the picture, in real pixels, without the title bar. */
+  places: Record<Id, ScreenPlace>;
+  /** What the author asks for. The page shows only what comes back in `places`. */
+  place(output: Id, place: ScreenPlace): void;
+  /** Its window comes before the others. Absent: no button. */
+  front?(output: Id): void;
+  /** Full screen on another monitor, and the strips. False when a project opens; the page asks before it says `true`. */
+  live: boolean; setLive(on: boolean): void;
+  /** All outputs in the room are black; the piece goes on, and so does the table in the app. */
+  dark: boolean; setDark(on: boolean): void;
+  identify(output: Id): void;
+  /** A whole strip in one colour, 0 to 1 each, sent in the order the project gives it now. Null: back to what it plays. */
+  light(output: Id, rgb: [number, number, number] | null): void;
+  /** Only what the page cannot know: a strip that is sent to, a monitor that is gone, a trouble. No entry: nothing to say. */
+  states: Record<Id, { state: 'sending' | 'missing' | 'problem'; text?: string }>;
+  /** The live picture of a screen or a strip: an element that fills its parent, draws by itself, and says in one line what it cannot show. Asked once for each window; it draws nothing while its parent is not displayed. Absent: the canvas draws a simple one. */
+  preview?(output: Id): ReactNode;
+  /** The editor of corners, curves and soft edges of a screen, in place of its picture. It fills its parent, and changes the project with `send`: the same `merge` for one drag. Absent: no button *Map*. */
+  map?(output: Id, send: (edits: Edit[], merge?: string) => boolean): ReactNode;
+  /** The live picture that a strip reads, not bent to its line: it fills its parent, and is transparent where nothing is. `onWide`: width by height of the uppermost film or image; its parent then has that shape. It may be there twice. Absent: a simple one, without films. */
+  reads?(output: Id, onWide: (wide: number) => void): ReactNode;
+  /** The address of a small picture of a film or an image. Absent: its name is shown. */
+  picture?(layer: { kind: 'film' | 'image'; file: string; time?: number }): string | undefined;
+}
+/** The place for an output that came back, as by an undo. Not over the app, and not where another one is now: there it stays closed. */
+export function placeBack(side: Pick<OutputsSide, 'displays' | 'places'>, was: ScreenPlace): ScreenPlace {
+  if (!was.open || was.as === 'window') return was;
+  const d = side.displays.find(d => d.id === was.display), held = Object.values(side.places).some(p => p.open && p.as === 'full' && p.display === was.display);
+  return !d || d.app || held ? { ...was, open: false } : was;
+}
+const CLOSED: ScreenPlace = { open: false, as: 'window' };
+export const placeOn = (side: Pick<OutputsSide, 'places'>, id: Id): ScreenPlace => (Object.hasOwn(side.places, id) ? side.places[id]! : CLOSED);
+/** Is a screen really there? The app opens exactly these: a window is at the desk and needs nobody's yes; another monitor waits for "Send to the room". */
+export function isShown(side: Pick<OutputsSide, 'places' | 'displays' | 'live'>, id: Id): boolean {
+  const p = placeOn(side, id), d = p.as === 'full' ? side.displays.find(d => d.id === p.display) : undefined;
+  return p.open && (p.as === 'window' || (!!d && !d.table && (side.live || !!d.app)));
+}
+export const NOT_LIVE = 'Nothing goes to the room yet: switch on "Send to the room"';
+/** Why nothing of it can be seen in the room now. Null: it can. */
+export function whyNot(side: OutputsSide, id: Id, o: Output): string | null {
+  if (o.kind === 'strip') return !isAddress(o.host) ? 'It needs an address first' : !side.live ? NOT_LIVE : side.dark ? 'Blackout is on' : null;
+  const p = placeOn(side, id), d = p.as === 'full' ? side.displays.find(d => d.id === p.display) : undefined;
+  if (!p.open) return 'It is closed: open it first';
+  if (p.as === 'full' && (!d || (Object.hasOwn(side.states, id) && side.states[id]!.state === 'missing'))) return 'Its display is not there';
+  if (d?.table) return 'That display is the one of the table: choose another one';
+  // The visitors are at the table: a blackout is for the room around them (room.md §7).
+  return !isShown(side, id) ? NOT_LIVE : side.dark && o.kind !== 'table' ? 'Blackout is on' : null;
+}
+/** One honest word. What we cannot know is not said: a strip never answers. */
+export function stateOf(side: OutputsSide | undefined, id: Id, o: Output): { word: string; level?: 'on' | 'warning' | 'error'; text?: string } {
+  const s = side && Object.hasOwn(side.states, id) ? side.states[id] : undefined, text = s?.text !== undefined ? { text: s.text } : {};
+  if (!side || side.still) return { word: 'preview' };
+  if (s?.state === 'problem') return { word: 'problem', level: 'error', ...text };
+  if (o.kind === 'strip') {
+    if (s?.state === 'missing') return { word: 'missing', level: 'warning', ...text };
+    return !side.live ? { word: 'preview' } : side.dark ? { word: 'dark' } : !isAddress(o.host) ? { word: 'no address', level: 'warning', text: 'It needs an address first' } : s ? { word: 'sending', level: 'on', ...text } : { word: 'not sent' };
+  }
+  const p = placeOn(side, id);
+  if (!p.open) return { word: 'closed' };
+  if (s?.state === 'missing' || (p.as === 'full' && !side.displays.some(d => d.id === p.display))) return { word: 'missing', level: 'warning', text: 'Its display is not there', ...text };
+  if (!isShown(side, id)) { const why = whyNot(side, id, o); return why === NOT_LIVE ? { word: 'not sent yet', text: why } : { word: 'not possible', level: 'warning', ...(why !== null && { text: why }) }; }
+  return side.dark && o.kind !== 'table' ? { word: 'dark' } : { word: p.as === 'window' ? 'window' : 'full screen', level: 'on' };
+}

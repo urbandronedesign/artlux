@@ -1,0 +1,14 @@
+{
+  "name": "@artlux/ix-room",
+  "version": "0.0.0",
+  "private": true,
+  "description": "ArtLux Interactive: Routes pictures and values to the outputs of the room, and builds what the native engine reads. Pure.",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@artlux/ix-contracts": "*"
+  }
+}

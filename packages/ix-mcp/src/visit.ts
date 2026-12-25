@@ -1,0 +1,126 @@
+// What is true at one moment of a visit, in words: the running piece and the simulated one are told in the same way.
+import type { Cond, CondLine, Layer, Machine, Picture, PlayOut, Project, PuckId, RoomFrame, Run, Transform, Value, Visit } from '@artlux/ix-contracts';
+import { isTrue } from '@artlux/ix-logic';
+import { shownPage, touchable } from '@artlux/ix-play';
+import { graphAt } from '@artlux/ix-project';
+import { arrowText, find } from './say.ts';
+import { id, line, pin, quote, some, value } from './text.ts';
+
+const own = <T>(r: Record<string, T> | undefined, k: string): T | undefined => (r && Object.hasOwn(r, k) ? r[k] : undefined);
+export const runsOf = (v: Visit, path: string, puck?: number): Run[] => Object.values(v.runs).filter(r => r.part === path && (puck === undefined || puckOf(v, r) === puck)).sort((a, b) => a.id - b.id);
+export function puckOf(v: Visit, r: Run | undefined): PuckId | undefined { for (let n = 0; r && n < 100; n++) { if (r.puck) return r.puck; r = r.parent === null ? undefined : v.runs[r.parent]; } return undefined; }
+
+/** The machine behind `<run>/<node>/<state>…`, and the same place as an author writes it. */
+function machineOf(p: Project, v: Visit, key: string): { m: Machine; at: string; run: Run } | null {
+  const [r, node, ...chain] = key.split('/') as [string, string, ...string[]], run = v.runs[r];
+  let m = run && own(graphAt(p, run.part)?.nodes, node)?.machine;
+  for (const s of chain) m = own(m?.states, s)?.inside;
+  return m && run ? { m, at: [run.part, node, ...chain].join('/'), run } : null;
+}
+/** What a line of a condition looks at, as it is now. */
+function valueNow(p: Project, v: Visit, l: CondLine): string {
+  const c = own(p.channels, l.channel);
+  if (!c) return `${id(l.channel)} does not exist`;
+  if (c.of === 'table') return `${id(l.channel)} is ${value(own(v.channels, l.channel) ?? c.start, 40)}`;
+  return ([1, 2] as const).filter(k => v.pucks[k]?.here).map(k => `${id(l.channel)} of puck ${k} is ${value(own(v.pucks[k]!.channels, l.channel) ?? c.start, 40)}`).join(', ') || 'no puck is here';
+}
+/** The logic itself says if it is true. What is false comes first: that is what the arrow waits for. */
+function condNow(p: Project, v: Visit, c: Cond, run: Run): string {
+  const lines = 'all' in c ? c.all : c.any, no = lines.filter(l => !isTrue(p, v, { all: [l] }, run.id)), yes = lines.filter(l => !no.includes(l));
+  return `${isTrue(p, v, c, run.id) ? 'TRUE' : 'FALSE'} now${lines.length ? `: ${some([...new Set([...no, ...yes].map(l => valueNow(p, v, l)))], 8, 'more values')}` : ''}`;
+}
+
+/** Every active state, and what each of its arrows waits for: the answer to "why does nothing happen". */
+export function states(p: Project, v: Visit): string[] {
+  const out: string[] = [];
+  for (const key of Object.keys(v.machines).sort((a, b) => Number(a.split('/')[0]) - Number(b.split('/')[0]) || (a < b ? -1 : 1))) {
+    const f = machineOf(p, v, key), now = v.machines[key]!, s = own(f?.m.states, now.at);
+    if (!f || !s) continue;
+    const puck = puckOf(v, f.run), since = v.now - now.since;
+    out.push(`${line(f.at, 200)}${puck ? ` (puck ${puck})` : ''} is in ${id(now.at)} ${quote(s.name, 60)} for ${value(since / 1000)} s${s.end ? ' (end)' : ''}`);
+    for (const a of f.m.arrows) if (a.from === now.at) {
+      const w = a.when, more = ['after' in w ? (since >= w.after ? 'time is over' : `${value((w.after - since) / 1000)} s left`) : 'block' in w ? (now.blockFinished ? 'it has finished' : 'not finished yet') : 'states' in w ? (now.statesFinished ? 'they have finished' : 'not finished yet') : 'value' in w ? condNow(p, v, w.value, f.run) : '', a.if ? condNow(p, v, a.if, f.run) : ''].filter(Boolean);
+      out.push(`  ${id(a.id)} -> ${id(a.to)}: ${line(arrowText(a), 1000)}${more.length ? ` [${more.join('; ')}]` : ''}`);
+    }
+  }
+  return out.length ? out : ['no Automata is active'];
+}
+
+/** All of them, or only those that are no longer at their first value. */
+export function channels(p: Project, v: Visit, all: boolean): string[] {
+  const out: string[] = [], put = (k: string, tail: string, x: Value | undefined) => { const c = p.channels[k]!; if (all || JSON.stringify(x ?? c.start) !== JSON.stringify(c.start)) out.push(`${id(k)}${tail} = ${value(x ?? c.start, 60)}`); };
+  for (const k of Object.keys(p.channels).sort()) {
+    if (p.channels[k]!.of === 'table') put(k, '', own(v.channels, k));
+    else for (const n of [1, 2] as const) if (v.pucks[n]?.here) put(k, ` of puck ${n}`, own(v.pucks[n]!.channels, k));
+  }
+  return out;
+}
+
+/** Buttons of a block are touched in the 3D scene, on no page. Not those of a block inside a puck UI: nothing shows them. */
+export const inScene = (v: Visit, r: Run): boolean => puckOf(v, r) === undefined;
+/** The page each puck shows, and what a hand can touch: the rule is the one of the app (ix-play). */
+export function pucks(p: Project, v: Visit, values: PlayOut['values'] | null): string[] {
+  const all = values ? touchable(p, v, values) : [], touch = (part: string, nodes: string[][]) => some(nodes.map(([n, item]) => (item === undefined ? `${line(part, 80)}/${id(n!)}` : quote(`${part}/${n}/${item}`, 200))), 16);
+  const list = ([1, 2] as const).filter(k => v.pucks[k]?.here).map(k => {
+    const r = Object.values(v.runs).find(x => x.puck === k), page = r && values ? shownPage(p, v, values, r) : null;
+    if (!r) return `puck ${k}: on the table, no puck UI`;
+    return `puck ${k}: ${line(r.part, 80)}${page !== null ? ` shows page ${quote(page, 40)}, to touch: ${touch(r.part, all.filter(x => x.run === r.id).flatMap(x => (x.items ? (x.front !== undefined ? [x.front] : x.items).map(i => [x.node, i]) : [[x.node]])))}` : values ? ' shows no page (no PuckPage): nothing to touch' : ''}`;
+  });
+  // A block has its own buttons, in the 3D scene, for as long as it runs.
+  const parts = [...new Set(Object.values(v.runs).flatMap(r => (inScene(v, r) ? [r.part] : [])))].sort().map(part => ({ part, buttons: Object.entries(graphAt(p, part)?.nodes ?? {}).flatMap(([k, n]) => (n.use === 'artlux/button@1' ? [k] : [])).sort() }));
+  return [...list, ...parts.filter(x => x.buttons.length).map(x => `${line(x.part, 80)} runs, to touch in the 3D scene: ${touch(x.part, x.buttons.map(b => [b]))}`)];
+}
+
+const rgb = (b: number[], i: number, order: string) => ['r', 'g', 'b'].map(c => b[i * 3 + order.indexOf(c)] ?? 0).join(' ');
+/** Where a picture stands on its screen, as Transform (SRT) 2D says it: seen from above, X to the right and Z down. */
+function placed({ m }: Transform): string {
+  const n = (i: number) => m[i] ?? 0, r = (v: number, k = 1) => value(Math.round(v * k) / k + 0), w = Math.hypot(n(0), n(1), n(2)), h = Math.hypot(n(8), n(9), n(10)), turned = Math.round(Math.atan2(n(2), n(0)) * 1800 / Math.PI) / 10;
+  return ` moved to ${r(n(12))},${r(n(14))}${turned ? `, turned ${value(turned)} degrees` : ''}${Math.abs(w - 1) > 0.005 || Math.abs(h - 1) > 0.005 ? `, size ${r(w, 100)}${Math.abs(w - h) > 0.005 ? ` x ${r(h, 100)}` : ''}` : ''} (0,0 = middle, 1000 = height of the screen)`;
+}
+function picture(x: Picture): string {
+  switch (x.kind) {
+    case 'film': return `film ${quote(x.file, 80)} at ${value(x.time / 1000)} s${x.playing ? '' : ' (still)'}`;
+    case 'image': return `image ${quote(x.file, 80)}`;
+    case 'fill': return `colour ${value(x.colour)}`;
+    case 'page': return `page ${quote(x.page, 40)}`;
+    case 'mix': return `a mix, ${Math.round(x.amount * 100)} % of the second picture`;
+    case 'scene': return '3D scene';
+    case 'placed': return `${picture(x.picture)}${placed(x.transform)}`;
+  }
+}
+/** What arrives at the node *Table*: the room frame does not have it, whoever hosts the 3D scene reads the inputs itself. */
+function table(p: Project, output: string, v: Visit, values: PlayOut['values']): string {
+  const node = Object.keys(p.root.nodes).sort().find(k => p.root.nodes[k]!.use === 'artlux/table@1' && p.root.nodes[k]!.set?.Output === output);
+  if (node === undefined) return 'no Table node shows on it';
+  // The values of a room node are its inputs: several wires are already one list there, in the order that counts.
+  const into = (name: string) => [own(values[`0/${node}`], name) ?? []].flat().filter(x => x !== null && typeof x === 'object') as Picture[];
+  const pages = into('Puck UI').map(x => { const k = x.kind === 'page' ? puckOf(v, v.runs[x.run]) : undefined; return `${k ? `puck ${k} ` : ''}${picture(x)}`; });
+  const under = into('Background').map(picture).join(', ');
+  return `${under ? `Background: ${under}; ` : ''}3D Scene: ${into('3D Scene').map(picture).join(', ') || 'nothing'}; around the pucks: ${pages.join(', ') || (p.root.wires.some(w => w.to[0] === node && w.to[1] === 'Puck UI') ? 'nothing' : 'nothing (no wire into Puck UI)')}`;
+}
+const layers = (list: Layer[]): string => { const l = some(list.filter(x => x.opacity > 0.005).map(({ picture: x, opacity, transform }) => `${picture(x)}${transform ? placed(transform) : ''}${opacity > 0.995 ? '' : ` ${Math.round(opacity * 100)} %`}`), 8); return l === 'none' ? 'black' : l; };
+export function room(p: Project, r: RoomFrame, v: Visit, values: PlayOut['values']): string[] {
+  return Object.keys(p.room.outputs).sort().flatMap(k => {
+    const o = p.room.outputs[k]!;
+    if (o.kind === 'table') return [`${id(k)} (table): ${table(p, k, v, values)}`];
+    if (o.kind === 'strip') {
+      const b = r.strips[k] ?? [], n = Math.floor(b.length / 3), at = [...new Set([0, Math.floor(n / 2), n - 1].map(i => rgb(b, Math.max(0, i), o.order)))];
+      const under = !n ? 'nothing' : at.length === 1 ? `rgb ${at[0]}` : `rgb from ${at.join(' through ')}`, s = own(r.sampled, k), xy = (q: { x: number; y: number }) => `${value(q.x)},${value(q.y)}`;
+      // Its lights are read on the graphics card: here nobody knows them, and black would be a wrong answer.
+      return [`${id(k)} (strip): ${s ? `reads ${layers(s.layers)} from ${xy(s.from)} to ${xy(s.to)}; those colours are known only while the engine draws. Under the picture: ` : ''}${under}`];
+    }
+    // A projector that lights several objects: each has a picture of its own, and the screen as a whole has none.
+    const each = own(r.pieces, k);
+    if (each) return (o.pieces ?? []).map(x => `${id(k)} (screen), object ${quote(x.name, 60)}: ${layers(own(each, x.name) ?? [])}${x.hidden ? ' (hidden: no light)' : ''}`);
+    return [`${id(k)} (screen): ${layers(r.screens[k] ?? [])}`];
+  });
+}
+
+/** What comes out of some nodes now. */
+export function outputs(p: Project, v: Visit, values: PlayOut['values'], at: string[]): string[] {
+  return at.flatMap(a => {
+    const f = find(p, a), runs = runsOf(v, f.path).filter(r => own(values, `${r.id}/${f.id}`));
+    if (!runs.length) return [`${line(a, 200)}: not running now`];
+    return [...runs.slice(0, 4).map(r => { const k = puckOf(v, r), x = values[`${r.id}/${f.id}`]!; return `${line(a, 200)}${k ? ` (puck ${k})` : ''}: ${some(Object.keys(x).sort().map(n => `${pin(n)} = ${value(x[n], 80)}`), 16)}`; }), ...(runs.length > 4 ? [`… ${runs.length - 4} more copies of ${line(a, 200)} are running`] : [])];
+  });
+}

@@ -1,0 +1,162 @@
+// The DOCUMENT: what the author makes, what is saved, what undo touches. Never any trace of a running visit in it.
+import type { Id, Ms, PinKind, PuckId, Value, ValueKind } from './values.ts';
+
+export const FORMAT = 1;
+
+export interface Pin { name: string; kind: PinKind }
+
+/** A block or a puck UI: a graph with an edge. One file each, so two people rarely touch the same file. */
+export interface Part {
+  format: number;
+  id: Id;
+  name: string;
+  /** Shown as the outputs of the node *In*, inside. Content (films, texts) always comes in here: never inside a block. */
+  inputs: Pin[];
+  /** Shown as the inputs of the node *Out*, inside. The event pin `finished` ends a block. */
+  outputs: Pin[];
+  graph: Graph;
+}
+
+export interface Graph { nodes: Record<Id, GraphNode>; wires: Wire[] }
+
+/**
+ * `use` says what a node is:
+ *   artlux/lfo@1   a node of the library, with its version
+ *   block:<part>   a block; the same part may be used by several nodes, each with other content
+ *   puck:<part>    a puck UI
+ *   automata       states and arrows, in `machine`
+ *   in | out       the edge of a part
+ */
+export interface GraphNode {
+  use: string;
+  name?: string;
+  at: [number, number];
+  /** For a `puck:` node: which puck has this UI. Absent: every puck. */
+  puck?: PuckId;
+  /** Chosen once by the author. Changing one starts the node again, unless its NodeDef is `live`. */
+  set?: Record<string, Value>;
+  /** What an input is when no wire arrives: a value, or a channel. */
+  in?: Record<string, InputValue>;
+  machine?: Machine;
+}
+export type InputValue = { value: Value } | { channel: Id; /** For a channel of a puck, read outside a puck. */ puck?: PuckId };
+
+/** Order in the file never changes a result. A value input takes one wire; an event input, and one with `many`, takes any number. */
+export interface Wire { from: PinRef; to: PinRef }
+export type PinRef = [node: Id, pin: string];
+/**
+ * What arrives on one input, in the ONE order that counts for a `many` input: by the place of the source on the canvas, from top to bottom,
+ * then from left to right (as the things in a *Group*), then by id; two outputs of one node in the order of its pins. `outs`: their names.
+ */
+export function wiresInto(graph: Graph, to: PinRef, outs: (node: Id) => readonly string[]): PinRef[] {
+  const from = new Map(graph.wires.filter(w => w.to[0] === to[0] && w.to[1] === to[1]).map(w => [JSON.stringify(w.from), w.from]));      // the same wire twice is one
+  const at = (id: Id) => (Object.hasOwn(graph.nodes, id) ? graph.nodes[id]!.at : [0, 0]), cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+  return [...from.values()].sort(([a, p], [b, q]) => { const x = at(a), y = at(b); return x[1]! - y[1]! || x[0]! - y[0]! || cmp(a, b) || outs(a).indexOf(p) - outs(a).indexOf(q) || cmp(p, q); });
+}
+
+/** The logic. All of it: no event wire goes from a block to a block (parts.md §2). */
+export interface Machine {
+  first: Id;
+  states: Record<Id, State>;
+  /** THE ONE ORDER THAT COUNTS: of several arrows that could leave, the first in this list wins. The canvas shows it. */
+  arrows: Arrow[];
+}
+export interface State {
+  name: string;
+  at: [number, number];
+  /** Reaching it finishes this machine. */
+  end?: true;
+  /** A node `block:…` standing in the same graph as the automata. Entering starts a NEW run of it, leaving stops that run. */
+  play?: Id;
+  /** Its own states. They start on entering and are cleared on leaving. */
+  inside?: Machine;
+  /** Channels written on entering, in this order. The only way logic writes a channel. */
+  sets?: ChannelSet[];
+}
+export type ChannelSet = { channel: Id; to: Value } | { channel: Id; add: number };
+
+export interface Arrow { id: Id; from: Id; to: Id; when: When; if?: Cond;
+  /** How long the outputs of the Automata pass from the old state to the new one. Absent or 0: a cut. The canvas and Claude write NEW_FADE on a new arrow (owner: a tap fades at once). */
+  fade?: Ms }
+export const NEW_FADE: Ms = 500;
+export type When =
+  /** An event that arrives on the input of that name. Never remembered: heard now, or lost and logged. */
+  | { word: string }
+  /** Since the state was entered. More than 0. Stays ready if `if` is false at that moment. */
+  | { after: Ms }
+  /** The played block fired `finished`. Stays ready, like `after`. */
+  | { block: 'finished' }
+  /** The states inside reached an `end`. Stays ready. */
+  | { states: 'finished' }
+  /** The condition BECOMES true. Already true on entering does not count, unless `already`. Never has an `if`. */
+  | { value: Cond; already?: true };
+
+export type Cond = { all: CondLine[] } | { any: CondLine[] };
+export interface CondLine {
+  channel: Id;
+  op: 'is' | 'not' | 'above' | 'below';
+  value: Value;
+  /** For a channel that belongs to a puck. Default `this` around a puck, `any` elsewhere. */
+  who?: 'this' | 'other' | 'any' | 'every';
+}
+
+export interface Channel {
+  /** A path, shown: `light/hour`. Unique. */
+  name: string;
+  kind: ValueKind;
+  start: Value;
+  min?: number;
+  max?: number;
+  unit?: string;
+  choices?: string[];
+  /** `puck`: one value for each puck. */
+  of: 'table' | 'puck';
+  /** `logic`: only a state may write it. */
+  write: 'all' | 'logic';
+  /** Not put back to `start` at a new visit. */
+  keep?: true;
+}
+
+/**
+ * How a projector lays a screen on the real thing. The fields, their names and their meaning are those of `ProjectorOutput` in shared/protocol.ts, so ArtLux Show
+ * and Interactive put the same picture on the same place, and the engine draws both alike.
+ * UNITS: every place is [x, y] from 0 to 1 over the projector's whole picture, from its top left, as in Show. So another monitor or another size changes nothing.
+ * Which monitor it is, and a calibration file, belong to this PC and are not here.
+ */
+export interface Mapping {
+  cornerPin: { tl: [number, number]; tr: [number, number]; br: [number, number]; bl: [number, number] };
+  /** A curved surface: 4 × 4 points, row by row from the top. It takes the place of the corners. */
+  warp?: { points: [number, number][] } | null;
+  /** Where another projector goes on: how far each edge of the PICTURE fades, as a part of it. `gamma` is the projector's own, so that two fades add up to full light. */
+  softEdge?: { left: number; right: number; top: number; bottom: number; gamma: number };
+  /** 1: as it comes. */
+  gamma?: number;
+  /** Red, green, blue. */
+  colorGain?: [number, number, number];
+  /** Light added where the picture fades, so that its black is as grey as where two projectors meet. */
+  blackLift?: [number, number, number];
+  projMask?: Mask;
+}
+/** Shapes in places of the PICTURE itself, so they follow its bend. Black inside them, as in Show; `keep`: only inside them there is light. Fewer than 3 points: no shape yet. */
+export interface Mask { polys: [number, number][][]; keep?: true }
+/** One object that a projector lights: its own picture, its own shape. `name` is also the name of its input on the Screen node. */
+export interface Piece extends Pick<Mapping, 'cornerPin' | 'warp' | 'softEdge' | 'projMask'> { name: string; /** The eye is shut: no light, and its film stays ready. */ hidden?: true }
+/** Where the room is described. The device part comes from a Show venue or the simple room (room.md). */
+export type Output =
+  | { kind: 'table'; name: string; widthMm: number; heightMm: number }
+  | { kind: 'screen'; name: string; width: number; height: number; /** Absent: it fills its monitor, straight. */ mapping?: Mapping;
+      /** Its shape comes from a calibration file. The file belongs to the room and stays on that PC; this says to another PC that one is missing. */ calibrated?: true;
+    /** Several objects, from back to front. Then only gamma, gain and lift of `mapping` count. Never empty; ONE visible object is written without this, in `mapping` alone. */ pieces?: Piece[] }
+  | { kind: 'strip'; name: string; count: number; host: string; universe: number; channel: number; order: 'rgb' | 'rbg' | 'grb' | 'gbr' | 'brg' | 'bgr'; protocol: 'artnet' | 'sacn' };
+export interface Room { format: number; outputs: Record<Id, Output> }
+
+/** The whole project in memory. On disk: project.json, channels.json, room.json, blocks/<id>.json, pucks/<id>.json. */
+export interface Project {
+  format: number;
+  name: string;
+  root: Graph;
+  blocks: Record<Id, Part>;
+  pucks: Record<Id, Part>;
+  channels: Record<Id, Channel>;
+  room: Room;
+}

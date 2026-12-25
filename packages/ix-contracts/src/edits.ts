@@ -1,0 +1,48 @@
+// Every change to a document, whoever makes it: the canvas, the inspector, Claude through MCP. Same commands, same checks, one undo.
+import type { Id, PuckId, Value } from './values.ts';
+import type { Arrow, Channel, GraphNode, InputValue, Output, Part, PinRef, Project, State } from './document.ts';
+import type { PinsOf, Problem } from './nodes.ts';
+
+/** Which graph: 'root', 'block:<part>' or 'puck:<part>'. */
+export type GraphPath = string;
+/** Which machine: the automata node, then the states to go through. */
+export interface MachinePath { graph: GraphPath; node: Id; inside?: Id[] }
+
+export type Edit =
+  | { do: 'addNode'; graph: GraphPath; id: Id; node: GraphNode }
+  | { do: 'removeNode'; graph: GraphPath; id: Id }
+  | { do: 'moveNode'; graph: GraphPath; id: Id; at: [number, number] }
+  | { do: 'renameNode'; graph: GraphPath; id: Id; name: string }
+  /** null: every puck. */
+  | { do: 'setPuck'; graph: GraphPath; id: Id; puck: PuckId | null }
+  | { do: 'setSetting'; graph: GraphPath; id: Id; name: string; value: Value }
+  /** null puts back the default. A wire on that input is removed. */
+  | { do: 'setInput'; graph: GraphPath; id: Id; name: string; input: InputValue | null }
+  /** On a value input that has a wire, the new one replaces it. */
+  | { do: 'connect'; graph: GraphPath; from: PinRef; to: PinRef }
+  | { do: 'disconnect'; graph: GraphPath; from: PinRef; to: PinRef }
+  | { do: 'addState'; machine: MachinePath; id: Id; state: State }
+  | { do: 'changeState'; machine: MachinePath; id: Id; change: Partial<Pick<State, 'name' | 'at'>> & { end?: true | null; play?: Id | null; inside?: State['inside'] | null; sets?: State['sets'] | null } }
+  | { do: 'removeState'; machine: MachinePath; id: Id }
+  | { do: 'setFirst'; machine: MachinePath; id: Id }
+  | { do: 'addArrow'; machine: MachinePath; arrow: Arrow; before?: Id }
+  | { do: 'changeArrow'; machine: MachinePath; id: Id; change: Partial<Pick<Arrow, 'from' | 'to' | 'when' | 'fade'>> & { if?: Arrow['if'] | null } }
+  | { do: 'moveArrow'; machine: MachinePath; id: Id; before: Id | null }
+  | { do: 'removeArrow'; machine: MachinePath; id: Id }
+  | { do: 'addPart'; as: 'block' | 'puck'; part: Part }
+  | { do: 'removePart'; as: 'block' | 'puck'; id: Id }
+  | { do: 'renamePart'; as: 'block' | 'puck'; id: Id; name: string }
+  | { do: 'setPins'; as: 'block' | 'puck'; id: Id; inputs?: Part['inputs']; outputs?: Part['outputs'] }
+  /** These two keep every wire; removing and adding again would lose them. */
+  | { do: 'renamePin'; as: 'block' | 'puck'; id: Id; side: 'in' | 'out'; from: string; to: string }
+  | { do: 'renameWord'; graph: GraphPath; node: Id; from: string; to: string }
+  | { do: 'setChannel'; id: Id; channel: Channel }
+  | { do: 'removeChannel'; id: Id }
+  | { do: 'setOutput'; id: Id; output: Output }
+  | { do: 'removeOutput'; id: Id }
+  /** One object of a projector, and with it the input of the Screen node: its wire stays. */
+  | { do: 'renamePiece'; output: Id; from: string; to: string };
+
+/** All or nothing: one refused edit and the project is unchanged, with the reason. The input is never changed in place. */
+export type ApplyEdits = (project: Project, edits: Edit[], pins: PinsOf) => { ok: true; project: Project } | { ok: false; index: number; reason: string };
+export type CheckProject = (project: Project, pins: PinsOf) => Problem[];

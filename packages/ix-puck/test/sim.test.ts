@@ -1,0 +1,92 @@
+// The simulated table goes through the real recognition, and a visit that is kept plays again the same.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { autumn } from '@artlux/ix-contracts/fixtures';
+import type { LogLine, Project, PuckId, TableEvent } from '@artlux/ix-contracts';
+import { changeProject, playFrame, startPlay, testFeet } from '@artlux/ix-play';
+import { createFeed } from '../src/shown.ts';
+import { createSim } from '../src/sim.ts';
+
+function table(project: Project = autumn(), saved?: unknown) {
+  let real = 0;
+  const feed = createFeed(), sim = createSim({ feed, table: { w: 1660, h: 930 }, clock: () => real, saved });
+  let { play, out } = startPlay(project, 0, { table: sim.settings }), log: LogLine[] = [], most = 0;
+  const touches: TableEvent[] = [];
+  feed.push(out);
+  const image = (ms = 1000 / 60) => { real += ms; let n = 0; for (const f of sim.frames()) { n++; ({ play, out } = playFrame({ ...play, settings: sim.settings }, f)); log.push(...out.log); touches.push(...out.touches); feed.push(out); } most = Math.max(most, n); };
+  const run = (ms: number) => { for (let i = 0; i < Math.round(ms * 60 / 1000); i++) image(); };
+  const press = (node: string, puck: PuckId = 1) => { const r = Object.values(play.visit.runs).find(r => r.part === 'puck:menu' && r.puck === puck)!; sim.hand({ kind: 'press', run: r.id, node, pin: 'Pressed' }); };
+  return { sim, feed, image, run, press, wait: (ms: number) => { real += ms; }, poses: () => out.pucks.map(p => ({ puck: p.puck, x: Math.round(p.at.x), y: Math.round(p.at.y), angle: Math.round(p.angle), state: p.state })), change(p: Project) { play = changeProject(play, p); }, take() { const l = log; log = []; return l; }, clock: () => real, events: touches, get visit() { return play.visit; }, get most() { return most; }, get out() { return out; } };
+}
+
+test('a puck is found where it stands and as it is turned, also with trembling feet; the other printed ones too', () => {
+  for (const noise of [false, true]) for (const [a, b] of [[1, 2], [3, 9], [10, 6]] as const) {
+    const t = table(); t.sim.setPrinted(1, a); t.sim.setPrinted(2, b); t.sim.setNoise(noise); t.sim.move(1, 300, 400); t.sim.turn(1, 90); t.sim.move(2, 900, 500); t.run(500);
+    const [p, q] = t.poses(); assert.deepEqual([p!.puck, q!.puck], [1, 2], `${a}, ${b}`); assert.ok(Math.abs(p!.x - 300) <= 1 && Math.abs(p!.y - 400) <= 1 && Math.abs(p!.angle - 90) <= 3 && Math.abs(q!.x - 900) <= 1);
+  }
+});
+test('lost feet are not a lifted puck; lifted is', () => {
+  const t = table(); t.sim.move(1, 300, 400); t.run(500); const run = t.visit.pucks[1]!.run; t.sim.lose(1); t.run(300);
+  assert.equal(t.poses()[0]!.state, 'lost'); t.run(700); assert.equal(t.poses()[0]!.state, 'here'); assert.equal(t.visit.pucks[1]!.run, run, 'the same page, never closed');
+  t.sim.put(1, false); t.run(1500); assert.equal(t.visit.pucks[1]!.here, false);
+});
+test('four fingers, and one that stays', () => {
+  const t = table(), ids = [100, 200, 300, 400, 500].map(x => t.sim.finger({ x, y: 100 }, x === 200)); assert.equal(ids[4], null); t.run(200); assert.equal(t.sim.points.length, 4);
+  for (const id of ids) if (id !== null && !t.sim.fingers.get(id)!.stays) t.sim.lift(id); t.run(100); assert.deepEqual(t.sim.points.map(p => p.x), [200]);
+});
+
+/** A visit: a puck lands, a page is opened, a dial is turned, the piece is started. */
+function visit(t: ReturnType<typeof table>) {
+  t.sim.move(1, 300, 400); t.run(500); t.sim.record(); t.run(700); t.press('light'); t.run(400);
+  for (let i = 0; i < 20; i++) { t.sim.hand({ kind: 'turn', channel: 'hour', value: 10 + i / 2, puck: 1 }); t.image(); }
+  t.run(300); t.press('back'); t.run(300); t.sim.move(2, 900, 500); t.run(500); t.press('start', 2); t.run(600); t.sim.put(1, false); t.run(1500); t.sim.stop();
+}
+const states = (l: LogLine[]) => { const from = l.findLast(x => /new visit/i.test(x.text))?.t ?? l[0]!.t; return l.filter(x => x.kind === 'enter' && x.t >= from).map(x => ({ state: x.state, t: Math.round((x.t - from) / 40) })); };
+test('a kept visit plays again the same: the same states at the same moments, at any speed, also from a file', () => {
+  const t = table(); visit(t);
+  const first = t.take().filter(l => l.kind === 'enter').map(l => l.state), r = JSON.parse(JSON.stringify(t.sim.recording)); assert.ok(first.includes('eve') || first.includes('day'));
+  const seen: ReturnType<typeof states>[] = [];
+  for (const speed of [1, 4]) {
+    const u = table(); u.run(100); assert.ok(u.sim.load(r)); u.take(); u.sim.replay(speed); let n = 0; while (u.sim.speed !== null) { u.image(); if (++n > 5000) assert.fail('it never ends'); }
+    assert.ok(Math.abs(n / 60 * 1000 * speed - r.length) < 200, `${speed}×: ${n} images`); assert.equal(u.sim.missed, 0);
+    seen.push(states(u.take())); assert.equal(u.visit.channels.hour, 19.5); assert.deepEqual([u.sim.pucks[1].on, u.sim.pucks[2].on, u.sim.pucks[2].x], [false, true, 900], 'the table stays as the replay left it');
+  }
+  assert.deepEqual(seen[0]!.map(s => s.state), seen[1]!.map(s => s.state)); for (const [i, s] of seen[0]!.entries()) assert.ok(Math.abs(s.t - seen[1]![i]!.t) <= 1, 'the same moment');
+  assert.deepEqual(seen[0]!.map(s => s.state).slice(-3), first.slice(-3));
+});
+test('again on the same table, and after a change of the piece: a button that is gone is counted, the rest goes on', () => {
+  const t = table(); visit(t); t.take(); t.sim.replay(4); while (t.sim.speed !== null) t.image(); assert.equal(t.sim.missed, 0); assert.ok(t.take().some(l => l.state === 'l'));
+  const p = autumn(); delete p.root.nodes.puck; p.root.wires = p.root.wires.filter(w => w.from[0] !== 'puck'); t.change(p); t.image(); t.sim.replay(8); while (t.sim.speed !== null) t.image(); assert.equal(t.sim.missed, 3);
+});
+test('what is kept on this PC comes back; what is damaged does not', () => {
+  const t = table(); t.sim.move(1, 300, 400); t.sim.setPrinted(1, 2); assert.deepEqual(t.sim.printed, [2, 1], 'two pucks never have the same number'); t.sim.setSides(['left']); const s = JSON.parse(JSON.stringify(t.sim.save()));
+  assert.deepEqual(table(autumn(), s).sim.save(), s); for (const bad of [null, {}, { ...s, printed: [1, 1] }, { ...s, sides: ['up'] }, { ...s, pucks: { 1: { on: true } } }]) assert.deepEqual(table(autumn(), bad).sim.printed, [1, 2]);
+  for (const bad of [null, {}, { format: 1, length: 5, items: [{ t: 0 }] }, { format: 2, length: 5, items: [] }]) assert.equal(t.sim.load(bad), false);
+});
+test('a replay always ends, also when the last hand came after the last image, or the file says a shorter length', () => {
+  const t = table(); t.sim.move(1, 300, 400); t.run(500); t.sim.record(); t.run(300); t.wait(9); t.sim.hand({ kind: 'turn', channel: 'hour', value: 20, puck: 1 }); t.sim.stop();
+  const r = t.sim.recording!; assert.ok(r.length >= r.items.at(-1)!.t);
+  for (const length of [r.length, 0]) { const u = table(); u.run(50); assert.ok(u.sim.load({ ...r, length })); u.sim.replay(4); let n = 0; while (u.sim.speed !== null) { u.image(); assert.ok(++n < 2000, 'it never ends'); } assert.equal(u.visit.channels.hour, 20); }
+});
+test('a kept visit knows which printed pucks it was made with', () => {
+  const t = table(); t.sim.setPrinted(1, 5); t.sim.setPrinted(2, 9); visit(t); const r = JSON.parse(JSON.stringify(t.sim.recording)); assert.deepEqual(r.printed, [5, 9]);
+  const u = table(); u.run(100); assert.ok(u.sim.load(r)); u.sim.replay(4); while (u.sim.speed !== null) u.image(); assert.equal(u.sim.missed, 0); assert.equal(u.visit.channels.hour, 19.5); assert.deepEqual(u.sim.printed, [5, 9]);
+  const { printed: _, ...old } = r; assert.ok(table().sim.load(old), 'an old file still opens'); assert.ok(!table().sim.load({ ...r, printed: [5, 5] })); assert.ok(!table().sim.load({ ...r, printed: 'x' }));
+});
+test('a hand on the real table takes over from the simulated ones, and they come back only when somebody puts them back', () => {
+  const t = table(), at = (points: { id: number; x: number; y: number }[]) => t.sim.report({ t: t.clock(), points });
+  t.sim.move(1, 300, 400); t.sim.finger({ x: 900, y: 100 }, true); t.run(500); assert.equal(t.sim.real, false); assert.equal(t.sim.fingers.size, 1);
+  const feet = testFeet(2, 1000, 500, 45).map((f, i) => ({ id: 3 + i, x: f.x, y: f.y })); at(feet); assert.equal(t.sim.real, true); assert.deepEqual([t.sim.pucks[1].on, t.sim.fingers.size], [false, 0]);
+  // While it lasts the mouse can do nothing.
+  t.sim.move(1, 500, 500); t.sim.put(1); assert.equal(t.sim.finger({ x: 1, y: 1 }), null); assert.equal(t.sim.pucks[1].on, false);
+  t.run(1500); assert.deepEqual(t.poses().map(p => [p.puck, p.x, p.y, p.angle]), [[2, 1000, 500, 45]], 'lying still, it reports nothing more, and it is still there');
+  at([]); t.run(1200); assert.deepEqual(t.poses(), []); assert.equal(t.sim.real, true); t.run(500); assert.equal(t.sim.real, false); assert.deepEqual([t.sim.pucks[1].on, t.sim.pucks[2].on], [false, false], 'no puck appears by itself'); t.sim.put(1); assert.equal(t.sim.pucks[1].on, true);
+});
+test('a mouse in the window of the table is one more finger; a tap between two images is not lost, and its time is its own', () => {
+  const t = table(); t.sim.move(1, 300, 400); t.run(500);
+  const p = { id: 1, x: 1200, y: 200 }, from = t.clock(), said = t.events.length;
+  t.sim.report({ t: from + 3, points: [{ ...p, mouse: true }] }); t.sim.report({ t: from + 9, points: [] }); t.image(); assert.equal(t.sim.real, false); assert.equal(t.sim.pucks[1].on, true); t.run(300);
+  assert.deepEqual(t.events.slice(said).flatMap(e => (e.kind === 'finger' && e.phase !== 'move' ? [e.phase] : [])), ['down', 'up']);
+  // A replay is stopped by a real hand.
+  t.sim.record(); t.run(300); t.sim.stop(); t.sim.replay(); t.run(200); assert.equal(t.sim.speed, 1); t.sim.report({ t: t.clock(), points: [p] }); assert.equal(t.sim.speed, null); assert.equal(t.sim.real, true);
+});

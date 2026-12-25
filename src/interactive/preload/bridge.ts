@@ -1,0 +1,100 @@
+// What the window may ask of the main process, and what it may be told. Types, and two words: both sides import this file.
+import type { OutputsSide, ScreenPlace } from '@artlux/ix-canvas/room';
+import type { Id, Project, RoomFrame } from '@artlux/ix-contracts';
+import type { ClaudeAct, ClaudeAsk, ClaudeNow, ClaudeSaid } from './claude.ts';
+
+export type Command = 'new' | 'example' | 'open' | 'save' | 'saveAs' | /** What was not saved. */ 'back' | 'undo' | 'redo' | 'close' | /** Windows ends the session: what the recovery should have, now. */ 'last' | { open: string } | /** The key was pressed in the window of the table: it is for the piece, whatever text field waits here. */ { step: 'undo' | 'redo' };
+export interface Recent { path: string; name: string; at: number }
+/** What a crash left. `auto`: only the window died, so the work comes back without a question. */
+export interface Lost { name: string; path: string | null; at: number;
+  /** What can still be opened. `copy`: only how it was last saved, from our own copy, because its folder does not open. */
+  find: 'changes' | 'folder' | 'copy' | null; /** The copy of the unsaved changes cannot be read. It is kept in this folder. */ damaged: string | null; auto: boolean }
+export interface Boot { /** The steps of the lessons with a tick. */ lessons: string[]; recent: Recent[]; lost: Lost | null; /** Given on the command line. */ open: string | null }
+
+/** `session`: goes up with each project that is opened, so a late message of the one before is thrown away. */
+export interface Opened { session: number; path: string | null; project: Project; /** As it is on the disk: another object than `project` when there are unsaved changes. */ saved: Project; /** Its folder is not there any more, so nothing of this is saved. */ gone: boolean; /** A save that was cut off, by us or by Claude, was finished now. */ healed: boolean; visit: string | null; view: unknown; /** The simulated table of this project on this PC. */ table: unknown; /** The printed pucks that this PC used last. */ printed: [number, number] | null }
+/** `reason` '' : the author gave up, nothing to say. */
+export type No = { ok: false; reason: string };
+export type OpenedOrNot = { ok: true; opened: Opened } | No;
+export interface SaveRequest { session: number; project: Project; as: boolean; /** Also over what another program changed on the disk. */ force: boolean; /** The folder with the films and pictures is gone: a new one without them. */ without: boolean }
+export type Saved = { ok: true; path: string; name: string } | (No & { changed?: string[]; gone?: true });
+/** For recovery. `project`: null when there is nothing unsaved any more. */
+export interface Kept { session: number; project?: Project | null; visit?: string }
+
+/** The outputs on this PC, as the page shows them. `wants`: an engine plays the room, and needs every image of the visit. */
+export type OutputsNow = Pick<OutputsSide, 'displays' | 'places' | 'live' | 'dark' | 'states'> & { wants: boolean; /** The names of the calibration files in use. */ lines: Record<Id, string> };
+export type OutputAct = { do: 'place'; output: Id; place: ScreenPlace } | { do: 'identify' | 'front'; output: Id } | { do: 'light'; output: Id; rgb: [number, number, number] | null } | { do: 'live' | 'dark'; on: boolean }
+  /** A test picture for a projector, over what it plays. */
+  | { do: 'test'; output: Id; test: { png: Uint8Array; over?: number; piece?: string } | null };
+
+export const TABLE_PORT = 'ix table port';
+/** In place of a session: the files of the help, which come with the app. The projects begin at 1. */
+export const HELP_FILES = 0;
+/** What a pin can name. A scene is a folder, with scene.json in it. */
+export type FileKind = 'film' | 'image' | 'scene';
+/** How the names of those end that the engine and the pages can play. */
+export const ENDS: Record<FileKind, readonly string[]> = { film: ['mp4', 'm4v', 'mov'], image: ['png', 'jpg', 'jpeg', 'webp'], scene: ['json'] };
+/** `file`: as it stands in a pin. `reason`: '' when the author gave up. */
+export type Brought = { ok: true; file: string } | { ok: false; reason: string };
+
+export interface Bridge {
+  boot(): Promise<Boot>;
+  /** `auto`: only the window died. */
+  recover(auto: boolean): Promise<OpenedOrNot>;
+  discard(): Promise<void>;
+  start(what: 'new' | 'example'): Promise<OpenedOrNot>;
+  /** null: ask for the folder. */
+  open(path: string | null): Promise<OpenedOrNot>;
+  save(request: SaveRequest): Promise<Saved>;
+  /** *Do not save*: one copy of it stays on this PC, for each project. */
+  drop(session: number, project: Project): Promise<{ ok: true } | No>;
+  back(session: number): Promise<{ ok: true; project: Project } | No>;
+  forget(path: string): Promise<Recent[]>;
+  keep(what: Kept): void;
+  view(session: number, view: unknown): void;
+  lessons(done: string[]): void;
+  table(session: number, table: { printed: [number, number] }): void;
+  menu(can: { save: boolean; undo: boolean; redo: boolean }): void;
+  /** The window has heard *close*: it lives, and will answer. */
+  heard(): void;
+  /** Nothing is unsaved, or the author gave it up. */
+  leave(): void;
+  /** The outputs of the piece, at each change also while it is only tried. */
+  room(session: number, room: Project['room']): void;
+  frame(session: number, frame: RoomFrame): void;
+  output(session: number, act: OutputAct): void;
+  /** The file that bends a screen onto the real thing. `reason`: in words; '' when the author gave up. */
+  calibrate(session: number, output: Id, want: 'choose' | 'remove'): Promise<{ ok: true } | No>;
+  onOutputs(f: (now: OutputsNow) => void): void;
+  /** A file, or the names below a folder, in `assets/` of the open project. `reason`: in words for the author. */
+  asset(what: 'read', session: number, file: string): Promise<{ ok: true; is: Uint8Array } | No>;
+  asset(what: 'list', session: number, folder: string): Promise<{ ok: true; is: string[] } | No>;
+  /** Why the browser cannot show this film or picture; '' : nothing is wrong with it; 'HAP' : a film of that kind, whole. */
+  asset(what: 'look', session: number, file: string): Promise<{ ok: true; is: string } | No>;
+  /** Everything in `assets/`, by the name that stands in a pin. */
+  asset(what: 'files', session: number, folder: ''): Promise<{ ok: true; is: { file: string; size: number }[] } | No>;
+  /** Asks for a file of this PC and copies it into `assets/`: main asks and main copies, this page never hears where it was. One at a time. */
+  bring(session: number, kind: FileKind): Promise<Brought>;
+  stopBring(): void;
+  onBring(f: (now: { done: number; total: number }) => void): void;
+  /** The widgets the author kept, after one more or one less. */
+  widgets(keep?: unknown, forget?: unknown): Promise<unknown[]>;
+  /** The page of the table hangs: its process is ended, and only that one. */
+  endTable(): Promise<void>;
+  /** The window of the table in the room: its page needs a port; it has died and is loaded again; it was closed. */
+  onTable(f: (what: 'wants' | 'lost' | 'gone') => void): void;
+  /** A visit has begun. When that window is open already, it `wants`. The port itself goes with `window.postMessage` (TABLE_PORT): it cannot pass here. */
+  tableReady(): void;
+  /** Its page does not answer: a scene in it never ends. */
+  tableDead(): void;
+  /** These have changed on the disk. */
+  onAssets(f: (what: { session: number; files: string[] }) => void): void;
+  /** The door for Claude Code (main/claude.ts). */
+  claude(act: ClaudeAct): Promise<ClaudeNow>;
+  tellClaude(m: ClaudeSaid): void;
+  onClaude(f: (now: ClaudeNow) => void): void;
+  onClaudeAsk(f: (q: ClaudeAsk) => void): void;
+  onCommand(f: (c: Command) => void): void;
+  /** Why the work is not protected against a crash now; null: it is. */
+  onTrouble(f: (why: string | null) => void): void;
+}

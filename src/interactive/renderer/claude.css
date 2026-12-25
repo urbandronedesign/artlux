@@ -1,0 +1,7 @@
+/* The line over the canvas. Colour is selection or status only, as in app.css. */
+.claude-line { position: fixed; left: 50%; bottom: 56px; transform: translateX(-50%); z-index: 20; display: flex; align-items: center; gap: 8px; width: max-content; max-width: min(720px, calc(100vw - 80px)); box-sizing: border-box; padding: 10px 12px 10px 16px; background: var(--surface-1); border: 1px solid var(--line-2); border-radius: var(--r-lg); box-shadow: var(--e-3); }
+.claude-line p { margin: 0 10px 0 0; display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; user-select: text; } .claude-line b { font-weight: 600; } .claude-line span { color: var(--text-2); } .claude-line em { font-style: normal; color: var(--warn); }
+.claude-line .bt { flex: none; font: inherit; color: var(--text-1); border: 1px solid var(--line-2); border-radius: var(--r-md); padding: 5px 12px; background: var(--surface-2); cursor: pointer; }
+.claude-line .bt:hover { background: var(--surface-3); } .claude-line .bt:disabled { opacity: .45; cursor: default; } .claude-line .bt.on { border-color: var(--accent); }
+.claude-line .bt.yes { background: var(--accent); border-color: var(--accent); color: #000; } .claude-line .bt.yes:hover { background: var(--accent-hover); }
+.claude-line .bt:focus-visible { outline: 2px solid var(--text-1); outline-offset: 2px; }

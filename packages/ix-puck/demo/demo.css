@@ -1,0 +1,4 @@
+html, body, #root { height: 100%; margin: 0; background: var(--bg-stage); }
+.two { display: grid; height: 100%; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 1px; background: var(--line-2); } .two > * { min-width: 0; }
+.one { height: 100%; }
+.with { display: grid; height: 100%; grid-template-columns: minmax(0, 1fr) 260px; gap: 1px; background: var(--line-1); } .with > .side { background: var(--surface-1); } .details { padding: 10px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; font: 400 12px 'IBM Plex Sans', sans-serif; color: var(--text-1); } .details h4 { margin: 0; font-size: 11px; color: var(--text-2); }

@@ -1,0 +1,244 @@
+// One visit that runs, without any window: table, graph, logic and room, joined frame by frame (build.md §5, "One frame").
+import { FORMAT } from '@artlux/ix-contracts';
+import type { FrameState, Hand, Input, LogLine, Ms, Order, PlayIn, PlayOut, PlaySave, Problem, Project, PuckId, PuckPose, Registry, TableEvent, TableSettings, Value, Visit } from '@artlux/ix-contracts';
+import { startVisit, step } from '@artlux/ix-logic';
+import { evaluateFrame, registry as library, startFrame } from '@artlux/ix-graph';
+import { startTable, stepTable } from '@artlux/ix-table';
+import { evaluateRoom } from '@artlux/ix-room';
+
+export { PRINTED_PUCKS, printedPuck, tableSettings } from '@artlux/ix-table';
+export { handsOf, shownPage, TEST_TABLE, testFeet, touchable } from './touch.ts';
+export type { Touchable } from './touch.ts';
+
+export interface PlayOptions { registry?: Registry; /** Without it the table knows no puck, only fingers. */ table?: TableSettings }
+/** A value: every function gives a new one. The app reads `visit` (which runs a button may name, which states are active) and, after a restore, `t`: its clock goes on from there. */
+export interface Play {
+  readonly project: Project;
+  readonly visit: Visit;
+  /** The clock of the last frame. `visit.now` may be behind it, after a chain of timers that was cut. */
+  readonly t: Ms;
+  readonly registry: Registry;
+  readonly settings: TableSettings;
+  readonly table: ReturnType<typeof startTable>;
+  readonly frame: FrameState;
+  /** Given by the last steps, for the next frame. */
+  readonly orders: Order[];
+  /** `restored`: nobody knows if the project is still the one of the save. */
+  readonly edited: false | 'edited' | 'restored';
+  /** Until the first image after a restore: also when the project is changed before it. */
+  readonly restored?: true;
+  /** Pucks that were here at the save and that the new table has not seen yet. `from`: the first frame after the restore; null when there was none. */
+  readonly waiting: { pucks: PuckId[]; from: Ms | null };
+  /** Where the nodes saw the pucks last. */
+  readonly pucks: PuckPose[];
+  /** What a puck had turned before a restart: the new table counts from 0 again. Forgotten when it is lifted. */
+  readonly turned: Partial<Record<PuckId, number>>;
+  /** Not saved: after a restore a trouble that goes on is said once more. */
+  readonly said: Said;
+}
+interface Said {
+  /** Lines that may repeat, and the last image each was in; the oldest first. */
+  readonly lines: ReadonlyMap<string, Ms>;
+  /** By channel (and puck), for `set` and for `clamped`: when a value was last passed on, and the newest one that still waits. */
+  readonly values: ReadonlyMap<string, { at: Ms; held: LogLine | null }>;
+}
+export interface Played { play: Play; out: PlayOut }
+
+/** After a restart the table needs this long to say again which points are fingers (it holds a new one for 60 ms, and slow images come late). */
+const RESUME_MS = 200;
+const NO_PUCKS: TableSettings = { pucks: [], keepMs: 1000, maxFingers: 4 };
+const make = (project: Project, visit: Visit, frame: FrameState, orders: Order[], o: PlayOptions): Play => {
+  const settings = o.table ?? NO_PUCKS;
+  return { project, visit, t: Math.max(visit.now, frame.t), registry: o.registry ?? library, settings, table: startTable(settings), frame, orders, edited: false, waiting: { pucks: [], from: null }, pucks: [], turned: {}, said: { lines: new Map(), values: new Map() } };
+};
+
+/** The first frame is computed at once, so the room is right from the first moment. */
+export function startPlay(project: Project, t: Ms, options: PlayOptions = {}): Played {
+  const s = startVisit(project, t);
+  return image(make(project, s.visit, startFrame(), s.orders, options), { t: s.visit.now, touch: [], hands: [] }, s.log);
+}
+
+/** The visit hears of it at the next frame. */
+export const changeProject = (play: Play, project: Project): Play => project === play.project ? play : { ...play, project, edited: 'edited' };
+
+export const savePlay = ({ visit, frame, orders, pucks }: Play): PlaySave => ({ format: FORMAT, visit, frame, orders, pucks });
+
+export function restorePlay(project: Project, save: PlaySave, options: PlayOptions = {}): { ok: true; play: Play } | { ok: false; reason: string } {
+  const no = (reason: string) => ({ ok: false as const, reason });
+  if (save?.format !== FORMAT || save.visit?.format !== FORMAT) return no(`the save has format ${save?.format !== FORMAT ? save?.format : save.visit?.format}, this app reads ${FORMAT}`);
+  try {
+    if (![save.visit.now, save.frame.t, save.visit.nextRun].every(Number.isFinite) || !save.visit.runs[0]) return no('the save is damaged');
+    const here = ([1, 2] as const).filter(p => save.visit.pucks[p]?.here);
+    const play: Play = { ...make(project, save.visit, save.frame, [...save.orders], options), edited: 'restored', restored: true, waiting: { pucks: here, from: null }, pucks: (save.pucks ?? []).filter(p => here.includes(p.puck) && [p.at.x, p.at.y, p.angle, p.turned].every(Number.isFinite)) };
+    // A frame for nothing: a save cut in the middle by the crash must be refused here, not stop the piece at its first image.
+    const { failed } = image(play, { t: play.t, touch: [], hands: [] });
+    return failed.length ? no(`the save is damaged: ${failed[0]}`) : { ok: true, play };
+  } catch (e) { return no(`the save is damaged: ${e instanceof Error ? e.message : e}`); }
+}
+
+/** What the caller gave stays the caller's: the graph freezes what it reads. No NaN gets in, a save could not hold it. */
+function copy(v: Value): Value {
+  if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+  if (typeof v !== 'object' || v === null) return v;
+  return Array.isArray(v) ? v.map(copy) : Object.fromEntries(Object.entries(v).map(([k, x]) => [k, copy(x as Value)])) as unknown as Value;
+}
+function same(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (typeof a !== 'object' || typeof b !== 'object' || !a || !b) return false;
+  const k = Object.keys(a);
+  return k.length === Object.keys(b).length && k.every(x => Object.hasOwn(b, x) && same((a as Record<string, unknown>)[x], (b as Record<string, unknown>)[x]));
+}
+
+/** A line that comes again within this time is the same trouble going on: a hand held on a locked channel would say it 60 times a second. */
+const QUIET_MS = 1000, MAX_SAID = 500;
+/**
+ * What is passed on. States entered and left always are: each one is something that happened, and a machine may go round in less than a
+ * second. Values: one line a second for each channel, and always the last one, with its own time, when its second is over.
+ */
+function news(before: Said, log: LogLine[], t: Ms, newVisit: boolean): { log: LogLine[]; said: Said } {
+  if (!log.length && !before.lines.size && !before.values.size) return { log, said: before };
+  const lines = new Map([...before.lines].filter(([, at]) => t - at < QUIET_MS)), values = new Map(before.values), out: LogLine[] = [];
+  const moving = (l: LogLine) => l.kind === 'set' || l.kind === 'clamped', of = (l: LogLine) => `${l.kind} ${l.channel}/${l.puck ?? ''}`, newest = new Map(log.filter(moving).map(l => [of(l), l]));
+  // A new visit puts the channels back: what waits belongs before it, or an old value would be the last one said.
+  for (const [k, v] of before.values) {
+    if (!newVisit && t - v.at < QUIET_MS) continue;
+    if (v.held && (newVisit || !newest.has(k))) { out.push(v.held); values.set(k, { at: t, held: null }); } else values.delete(k);
+  }
+  for (const l of log) {
+    if (l.kind === 'enter' || l.kind === 'leave') out.push(l);
+    else if (moving(l)) {
+      const k = of(l), v = values.get(k);
+      if (newVisit) { out.push(l); values.set(k, { at: t, held: null }); }
+      else if (newest.get(k) !== l) continue;
+      else if (v) values.set(k, { at: v.at, held: l });
+      else { out.push(l); values.set(k, { at: t, held: null }); }
+    } else {
+      const k = `${l.kind} ${l.text}`;
+      if (!lines.delete(k)) out.push(l);
+      lines.set(k, t);      // put back at the end: the one not heard for longest is first
+    }
+  }
+  for (const k of lines.keys()) { if (lines.size <= MAX_SAID) break; lines.delete(k); }
+  return { log: out, said: { lines, values } };
+}
+
+export interface FrameOptions {
+  /** Every line of this image, also those that repeat, and the values that still waited from the images before. For who must say what one hand did. */
+  fullLog?: boolean;
+}
+export function playFrame(play: Play, input: PlayIn, options: FrameOptions = {}): Played { const { play: next, out } = image(play, input, [], options.fullLog); return { play: next, out }; }
+/** Nothing waits any more, or it would be said twice. */
+const whole = (before: Said, said: Said, log: LogLine[]): { log: LogLine[]; said: Said } =>
+  ({ log: [...[...before.values.values()].flatMap(v => v.held ?? []), ...log], said: { ...said, values: new Map([...said.values].map(([k, v]) => [k, { at: v.at, held: null }])) } });
+
+/** Orders that wait while the graph fails. */
+const MAX_ORDERS = 10_000;
+/** `failed`: what stopped with an error. The rest of the image went on without it, so one fault never stops the piece for good. */
+function image({ restored, ...play }: Play, input: PlayIn, begun: LogLine[] = [], full = false): Played & { failed: string[] } {
+  const { project, registry, settings } = play, said: Problem[] = [], failed: string[] = [];
+  let log = begun;
+  const attempt = <T>(what: string, run: () => T, otherwise: T): T => {
+    try { return run(); } catch (e) { const text = `${what} failed: ${e instanceof Error ? e.message : e}`; failed.push(text); said.push({ level: 'error', text }); return otherwise; }
+  };
+  // Time never goes back: a node would live the same time twice. It stands still until the clock has caught up.
+  const t = input.t >= play.t && input.t < Infinity ? input.t : play.t;
+  if (t !== input.t) said.push({ level: 'warning', text: 'The clock went back, or is not a number: time stands still until it catches up.' });
+
+  // 1. The table, so that the graph sees the pucks where they are now.
+  const points = input.touch.map(p => ({ ...p })), table = attempt('The table', () => stepTable(settings, play.table, { t, points }), { state: play.table, pucks: [], events: [] });
+  const { pucks, waiting } = reconcile(play, restored === true, table.pucks.map(p => p.puck), table.events, t);
+  const placed = pucks.filter(p => p.is === 'placed').map(p => p.puck), ups = table.events.flatMap(e => e.kind === 'finger' && e.phase === 'up' ? [e.id] : []), resumed = waiting.from !== null && t - waiting.from <= RESUME_MS;
+  // For the nodes, a puck the new table has not seen yet is lost, not gone: or each restart would lift it and place it again.
+  const turned = Object.fromEntries(table.pucks.flatMap((p): [PuckId, number][] => {
+    const was = play.waiting.pucks.includes(p.puck) ? play.pucks.find(x => x.puck === p.puck) : undefined, by = was ? ((p.angle - was.angle) % 360 + 540) % 360 - 180 : 0;   // the short way round
+    const before = was ? was.turned + by - p.turned : placed.includes(p.puck) ? 0 : play.turned[p.puck] ?? 0;   // carried elsewhere in one image: a new placement counts from 0
+    return before ? [[p.puck, before]] : [];
+  })) as Play['turned'];
+  const poses = [...table.pucks.map(p => turned[p.puck] ? { ...p, turned: p.turned + turned[p.puck]! } : p), ...play.pucks.filter(p => waiting.pucks.includes(p.puck)).map(p => ({ ...p, state: 'lost' as const }))].sort((a, b) => a.puck - b.puck);
+  // Fingers only: the feet of a puck are no hand. One that came and went between two images is there for this one, so that a quick tap is seen.
+  const fingers = [...new Map([...table.state.touches.filter(p => p.role === 'finger').map(p => [p.id, p.at] as const), ...table.events.flatMap(e => e.kind === 'finger' && e.phase === 'down' ? [[e.id, e.at] as const] : [])])].map(([id, at]) => ({ id, x: at.x, y: at.y }));
+
+  // 2. The document changed since the last frame. Before the graph: a node must never be computed for a visit that does not fit its document.
+  let visit = play.visit, orders = play.orders;
+  if (play.edited) {
+    const r = attempt('The edit', () => step(project, visit, { t: visit.now, kind: 'edited' }), { visit, orders: [], log: [] });
+    // A restore is no event: if this changes nothing, the project is the one of the save, and nothing is said either.
+    if (play.edited === 'edited' || !same(r.visit, visit)) { visit = r.visit; orders = orders.concat(r.orders); log = log.concat(r.log); }
+  }
+
+  // 3. The graph up to t, with the orders of the last frame.
+  // Failed: the last values stay, and the orders wait, or a film would never hear its start.
+  const seen = visit, still = { state: play.frame, values: play.frame.last, inputs: [], problems: [] };
+  const frame = attempt('The graph', () => evaluateFrame(project, registry, visit, play.frame, { t, orders, pucks: poses, touches: fingers, ups, placed, resumed }), still);
+  for (const v of Object.values(frame.values)) Object.freeze(v);      // they are also what the next frame remembers: who reads them must not write in them
+  Object.freeze(frame.values);
+
+  // 4. One step for each input, then the time. Their orders wait for the next frame.
+  let next: Order[] = frame === still ? orders.slice(-MAX_ORDERS) : [];
+  // Joined, never `push(...list)`: after a long sleep a step may say more than one call can take.
+  const fired: PlayOut['fired'] = [];
+  const send = (i: Input) => { if (i.kind === 'fired') fired.push({ t: i.t, run: i.run, node: i.node, pin: i.pin }); attempt(`The input ${i.kind}`, () => { const r = step(project, visit, i); visit = r.visit; next = next.concat(r.orders); log = log.concat(r.log); }, undefined); };
+  for (const part of inOrder(project, visit.now, t, frame.inputs, pucks, input.hands)) {
+    if (part.newVisit !== null) send({ t: part.newVisit, kind: 'newVisit' });
+    log = log.concat(part.lost);
+    part.inputs.forEach(send);
+  }
+  send({ t, kind: 'time' });
+
+  const room = attempt('The room', () => evaluateRoom(project, frame.values, t), { t, screens: {}, strips: {}, problems: [] }), few = news(play.said, log, t, visit.visit !== seen.visit), told = full ? whole(play.said, few.said, log) : few;
+  return {
+    play: { ...play, visit, t, table: table.state, frame: frame.state, orders: next, edited: false, waiting, pucks: poses, turned, said: told.said },
+    failed,
+    out: { values: frame.values, visit: seen, room, pucks: poses, touches: table.events.filter(e => e.kind === 'finger'), fired, log: told.log, problems: [...said, ...frame.problems, ...room.problems] },
+  };
+}
+
+type PuckIn = Input & { kind: 'puck' };
+/**
+ * After a restore the table knows nothing, the visit still has its pucks. One that is seen was here all the time: no event.
+ * One that is not seen is lifted after `keepMs`, as if it had been lost at the first frame. (Counted from there, not from the save: the PC may have been off for an hour.)
+ */
+function reconcile({ waiting, settings }: Play, restored: boolean, seen: PuckId[], events: TableEvent[], t: Ms): { pucks: PuckIn[]; waiting: Play['waiting'] } {
+  const wait = waiting.pucks, from = waiting.from ?? (restored ? t : null), gone = wait.filter(p => !seen.includes(p) && t - (from ?? t) >= settings.keepMs);
+  const pucks: PuckIn[] = gone.map(puck => ({ t, kind: 'puck', puck, is: 'lifted' }));
+  for (const e of events) if (e.kind !== 'finger' && !wait.includes(e.puck)) pucks.push({ t, kind: 'puck', puck: e.puck, is: e.kind });
+  return { pucks, waiting: { pucks: wait.filter(p => !seen.includes(p) && !gone.includes(p)), from } };
+}
+
+const cmp = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0, RANK = { writes: 0, puck: 1, fired: 2, go: 3 };
+type Some = Input & { kind: keyof typeof RANK };
+/** The inputs of one visit in this frame. The first part is the visit that runs; each *new visit* opens another one. */
+interface Part { newVisit: Ms | null; inputs: Some[]; lost: LogLine[] }
+
+/** All that came in this frame, in the order in which it is played. `now`: where the visit is, `t`: the frame. */
+function inOrder(project: Project, now: Ms, t: Ms, nodes: Input[], pucks: PuckIn[], hands: Hand[]): Part[] {
+  const until = (x: Ms) => Number.isFinite(x) ? Math.min(x, t) : t, counts = (x: Ms) => Math.max(now, until(x));      // older than the visit: now
+  const parts: Part[] = [{ newVisit: null, inputs: [], lost: [] }], from = (x: Ms) => parts.findLast(p => p.newVisit === null || p.newVisit <= counts(x))!;
+  // The hand wins over the nodes for the whole image. A puck counts only for a channel that each puck has.
+  const place = (w: { channel: string; puck?: PuckId }) => project.channels[w.channel]?.of === 'puck' ? `${w.channel}/${w.puck}` : w.channel, held = new Set<string>();
+  // Hands at the same moment stay as they came: a *new visit* cuts the list where it stands.
+  for (const h of [...hands].sort((a, b) => until(a.t) - until(b.t))) {
+    const p = parts.at(-1)!, at = until(h.t);
+    switch (h.kind) {
+      case 'newVisit': parts.push({ newVisit: counts(h.t), inputs: [], lost: [] }); break;
+      case 'press': p.inputs.push({ t: at, kind: 'fired', run: h.run, node: h.node, pin: h.pin, ...(h.data !== undefined && { data: copy(h.data) }) }); break;
+      case 'go': p.inputs.push({ t: at, kind: 'go', machine: h.machine, state: h.state }); break;
+      default: held.add(place(h)); p.inputs.push({ t: at, kind: 'writes', writes: [{ channel: h.channel, value: copy(h.value), ...(h.puck !== undefined && { puck: h.puck }), author: h.kind === 'set' ? { by: 'author' } : { by: 'hand', ...(h.puck !== undefined && { puck: h.puck }) } }] });
+    }
+  }
+  for (const i of pucks) from(i.t).inputs.push(i);
+  for (const i of nodes) {
+    const p = from(i.t);
+    // It was computed for the visit before. The step would refuse most of it, but not what comes from the project itself: run 0 is always there.
+    if (p !== parts[0]) {
+      const late = (run: number, text: string) => p.lost.push({ t: p.newVisit!, kind: 'late', text: `${text}: a new visit has begun, so it is ignored`, run });
+      if (i.kind === 'fired') late(i.run, `"${i.pin}" of ${i.node}`);
+      else if (i.kind === 'writes') for (const w of i.writes) if (w.author.by === 'node') late(w.author.run, `${w.channel}, written by ${w.author.node}`);
+    } else if (i.kind === 'writes') { const writes = i.writes.filter(w => !held.has(place(w))); if (writes.length) p.inputs.push({ ...i, writes }); }
+    else if (i.kind === 'fired') p.inputs.push(i);
+  }
+  // At one moment: writes, pucks, events by run, node, pin (build.md §4). Two old ones count as one moment, but what came first stays first.
+  for (const p of parts) p.inputs.sort((a, b) => counts(a.t) - counts(b.t) || RANK[a.kind] - RANK[b.kind] || a.t - b.t
+    || (a.kind === 'fired' && b.kind === 'fired' ? a.run - b.run || cmp(a.node, b.node) || cmp(a.pin, b.pin) : 0));
+  return parts;
+}

@@ -1,0 +1,17 @@
+<!doctype html><meta charset="utf-8"><link rel="icon" href="data:,"><title>Preview</title>
+<style>
+  :root { color-scheme: dark; --edge: #3a3d43; --soft: #a4a8b0; --warm: #ffb454; --bad: #ff7b6b; }
+  * { box-sizing: border-box; } body { margin: 0; height: 100vh; display: grid; grid-template-columns: 1fr 300px; background: #17181b; color: #e9eaec; font: 14px/1.45 system-ui, sans-serif; }
+  #stage { position: relative; overflow: hidden; display: grid; place-items: center; } #table { position: relative; touch-action: none; user-select: none; } #table canvas { width: 100%; height: 100%; display: block; }
+  .puck { position: absolute; width: 7.4%; aspect-ratio: 1; margin: -3.7% 0 0 -3.7%; border-radius: 50%; border: 2px solid #fff; background: #0008; cursor: grab; display: grid; place-items: center; touch-action: none; } .puck::after { content: ''; position: absolute; top: -2px; width: 2px; height: 25%; background: #fff; }
+  .puck.off { display: none; } aside { overflow: auto; padding: 14px; border-left: 1px solid var(--edge); display: grid; gap: 12px; align-content: start; } h1 { font-size: 16px; margin: 0; } h2 { font-size: 12px; margin: 6px 0 0; color: var(--soft); font-weight: 600; }
+  label { display: grid; gap: 3px; } label.line { display: flex; gap: 8px; align-items: center; } label span { display: flex; justify-content: space-between; } output, small { color: var(--soft); } input[type=range], select, input[type=text] { width: 100%; } button { font: inherit; padding: 4px 10px; }
+  #problems, #events { display: grid; gap: 6px; white-space: pre-wrap; overflow-wrap: anywhere; } .error { color: var(--bad); } .warning { color: var(--warm); }
+</style>
+<body><div id="stage"><div id="table"></div></div>
+<aside><h1 id="name"></h1><div id="problems" role="status"></div><h2>Inputs</h2><div id="inputs" style="display:grid;gap:10px"></div>
+<h2>Table</h2><label><span>Fade <output id="fadeOut">1</output></span><input id="fade" type="range" min="0" max="1" step="0.01" value="1"></label>
+<label class="line"><input id="puck1" type="checkbox"> Puck 1</label><label class="line"><input id="puck2" type="checkbox"> Puck 2</label><small>Drag a puck. The wheel over it turns it.</small>
+<label class="line"><input id="back" type="checkbox"> As the background</label><label class="line"><input id="stop" type="checkbox"> Stop the time</label><button id="again">Start again</button>
+<h2>Events</h2><div id="events"></div><small id="cost"></small></aside>
+<script type="module" src="./preview.ts"></script>

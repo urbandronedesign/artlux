@@ -1,0 +1,12 @@
+body { margin: 0; background: #1c1f24; font: 13px 'IBM Plex Sans', sans-serif; color: #aab; }
+main { display: grid; grid-template-columns: repeat(4, max-content); gap: 10px; padding: 10px; width: max-content; } main.all { grid-template-columns: repeat(8, max-content); }
+figure { margin: 0; } figcaption { padding: 3px 4px; }
+.glass { position: relative; overflow: hidden; background: #1c1f24; }
+.ground { position: absolute; inset: 0; background: radial-gradient(circle at 30% 20%, #24404a 0, #14242b 45%, #0b1216 100%); }
+.cut .ground { outline: 1px solid #445; }
+.mid { position: absolute; left: 50%; top: 50%; }
+.puck { position: absolute; translate: -50% -50%; background: none !important; display: block !important; }
+.sand .ground { background: radial-gradient(circle at 40% 30%, #fbf1d8 0, #f0dfb8 60%, #e4cd9c 100%); }
+.water .ground { background: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20width%3D%27450%27%20height%3D%27450%27%3E%3Cfilter%20id%3D%27f%27%3E%3CfeTurbulence%20type%3D%27fractalNoise%27%20baseFrequency%3D%270.012%200.045%27%20numOctaves%3D%274%27%20seed%3D%277%27/%3E%3CfeColorMatrix%20values%3D%270%200%200%200%200.62%20%200%200%200%200%200.9%20%200%200%200%200%200.92%20%200%209%200%200%20-4.4%27/%3E%3C/filter%3E%3Cfilter%20id%3D%27g%27%3E%3CfeTurbulence%20type%3D%27turbulence%27%20baseFrequency%3D%270.02%200.05%27%20numOctaves%3D%273%27%20seed%3D%273%27/%3E%3CfeColorMatrix%20values%3D%270%200%200%200%201%20%200%200%200%200%201%20%200%200%200%200%201%20%200%200%20-14%200%201.6%27/%3E%3C/filter%3E%3Crect%20width%3D%27450%27%20height%3D%27450%27%20fill%3D%27%231f7f94%27/%3E%3Crect%20width%3D%27450%27%20height%3D%27450%27%20filter%3D%27url%28%23f%29%27/%3E%3Crect%20width%3D%27450%27%20height%3D%27450%27%20filter%3D%27url%28%23g%29%27/%3E%3C/svg%3E"); }
+/* To measure how well a text is read (test/sheet.cjs): its letters alone, and what is under them. */
+.letters .ixp-page .w .words { fill: #0f0 !important; } .under .ixp-page .w .words { fill: transparent !important; }

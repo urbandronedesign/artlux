@@ -1,0 +1,8 @@
+{
+  "scene": 1,
+  "name": "Stones",
+  "inputs": [
+    { "name": "Glow", "kind": "number", "value": 0, "min": 0, "max": 1 }
+  ],
+  "events": ["Tapped"]
+}

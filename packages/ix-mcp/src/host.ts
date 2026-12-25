@@ -1,0 +1,33 @@
+// What the tools need from whoever embeds them. Everything they can do goes through here: no file, no lamp, no window.
+import type { Edit, PlayOut, Project, Visit } from '@artlux/ix-contracts';
+
+/** `changed`: the project was no longer the one the edits were tried on. The tools read again, and try once more if only places moved. */
+export type No = { ok: false; reason: string; changed?: true; /** Only of a proposal: it was sent under this name, and nobody knows yet if it arrived. */ id?: string };
+/** `id` names the step, or the proposal, for later. */
+export type Done = { ok: true; id: string };
+type Soon<T> = T | Promise<T>;
+
+export interface Host {
+  /** The project as it is now. Never changed in place: a new object after each change. */
+  project(): Soon<Project>;
+  /**
+   * One of the two, or none for a server that only looks. `edits` are complete (every place is filled in) and were tried on `on`, an object
+   * that `project()` gave. If the project is another one by now, also in a place on the canvas only, nothing is done: `changed`.
+   * apply: they are in the project when this answers ok, as ONE step to undo. propose: the author will see them, and accept or refuse.
+   */
+  apply?(edits: Edit[], why: string, on: Project): Soon<Done | No>;
+  propose?(edits: Edit[], why: string, on: Project): Soon<Done | No>;
+  /** What became of a proposal. Absent: nobody can say, and the tools say that too. */
+  decided?(id: string): Soon<'waiting' | 'accepted' | { refused: string } | /** Gone without a word of the author, and why. */ { unanswered: string } | /** Sent, and the app has not said yet that it is there. */ 'unknown'>;
+  /** Takes back this step. Refused unless it is the newest of ALL steps, whoever made them: the tools cannot know what came after it. */
+  undo?(id: string): Soon<{ ok: true } | No>;
+  /** The piece that runs, only to look at. Null: none runs. Absent: this host never runs one, and the tool `now` is not offered. */
+  visit?(): Soon<Visit | null>;
+  values?(): Soon<PlayOut['values'] | null>;
+  /** The files of `assets/`, as `assets/sea.mp4`, to choose from. Names only. `more`: there are others, too many to list. */
+  assets?(): Soon<{ files: string[]; more: boolean }>;
+  /** Is this file of the project there? Asked for each file the piece names, never from the list above: that one may be cut. */
+  has?(file: string): Soon<boolean>;
+  /** What the author must hear before anything else, such as a change that was cut off and has been finished. Asked with each look at the whole piece; each one is given once. */
+  notices?(): Soon<string[]>;
+}

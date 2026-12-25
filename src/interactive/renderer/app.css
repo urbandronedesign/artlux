@@ -1,0 +1,42 @@
+/* The window around the canvas. Same tokens, same words as canvas.css: colour is selection or status, nothing else. */
+html, body, #root { height: 100%; margin: 0; background: var(--surface-0); color: var(--text-1); font: 400 12px/1.45 'IBM Plex Sans', system-ui, sans-serif; overflow: hidden; }
+.piece { height: 100%; display: flex; }
+.piece > .ixc:first-child { flex: 1; min-width: 0; }
+.piece > .alone { width: 280px; flex: none; justify-content: flex-end; background: var(--surface-1); border-left: 1px solid var(--line-1); }
+.trouble { color: var(--warn); max-width: 380px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-right: 6px; }
+.note, .saved { color: var(--text-2); white-space: nowrap; margin-right: 6px; } .saved.not { color: var(--warn); }
+
+/* ── start, questions ── */
+/* The padding holds it in the middle, so the scroll bar stands at the edge of the window. */
+.start { height: 100%; box-sizing: border-box; overflow: auto; padding: 12vh max(24px, calc(50% - 336px)) 40px; scrollbar-width: thin; scrollbar-color: var(--surface-3) transparent; }
+.start h1 { font-size: 26px; font-weight: 600; margin: 0 0 22px; } .start .for { margin: -14px 0 22px; font-size: 13px; }
+.start h2, .ask h2 { font-size: 14px; font-weight: 600; margin: 34px 0 8px; }
+.start p { margin: 0 0 8px; color: var(--text-2); } .start p b { color: var(--text-1); font-weight: 600; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; }
+.big, .start .go, .start .x { font: inherit; font-size: 13px; color: var(--text-1); background: var(--surface-2); border: 1px solid var(--line-2); border-radius: var(--r-md); padding: 8px 16px; cursor: pointer; }
+.big:hover, .start .go:hover, .start .x:hover { background: var(--surface-3); } .big:active { background: var(--line-2); }
+.big.main { background: var(--accent); border-color: var(--accent); color: #000; } .big.main:hover { background: var(--accent-hover); } .big.main:active { background: var(--accent-press); }
+.big.danger { border-color: var(--danger); }
+.big:focus-visible, .start button:focus-visible { outline: 2px solid var(--text-1); outline-offset: 2px; }
+.start ul { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line-2); }
+.start li { display: flex; align-items: stretch; border-bottom: 1px solid var(--line-2); }
+.start .go { flex: 1; min-width: 0; display: grid; grid-template-columns: 1fr auto; gap: 1px 16px; padding: 9px 10px; text-align: left; background: none; border: 0; border-radius: 0; }
+.start .go b { font-weight: 600; } .start .go i { grid-area: 1 / 2; font-style: normal; font-size: 12px; color: var(--text-2); }
+.path { grid-column: 1 / 3; font-size: 12px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.start .x { background: none; border: 0; border-radius: 0; padding: 0 12px; color: var(--text-2); }
+.lost { background: var(--surface-1); border: 1px solid var(--line-2); border-radius: var(--r-lg); padding: 18px 20px 20px; } .lost h2 { margin-top: 0; } .lost .row { margin-top: 14px; }
+.ask { background: var(--surface-1); color: var(--text-1); border: 1px solid var(--line-2); border-radius: var(--r-lg); box-shadow: var(--e-3); padding: 20px 22px; width: 420px; box-sizing: border-box; }
+.ask::backdrop { background: rgb(0 0 0 / 0.55); }
+.ask h2 { margin: 0 0 6px; overflow-wrap: anywhere; } .ask p { margin: 0 0 18px; font-size: 13px; color: var(--text-2); overflow-wrap: anywhere; user-select: text; } .ask .row { justify-content: flex-end; }
+
+/* ── the page of the table ── */
+.glass-says { position: absolute; left: 8px; right: 8px; bottom: 8px; z-index: 3; margin: 0; padding: 6px 10px; background: var(--surface-2); border: 1px solid var(--line-2); border-radius: var(--r-md); font-size: 12px; color: var(--text-1); overflow-wrap: anywhere; max-height: 40%; overflow: auto; user-select: text; }
+.glass-says.bad { border-color: var(--danger); }
+#park { position: fixed; width: 0; height: 0; overflow: hidden; visibility: hidden; }
+/* ── the live pictures of the outputs ── */
+.preview { position: absolute; inset: 0; width: 100%; height: 100%; display: block; background: #000; }
+/* One lamp beside the other, on whole pixels: smoothed, a dark line would seem to lie between them. */
+.preview[data-kind='strip'] { image-rendering: pixelated; }
+.preview.reading { background: none; }
+.preview-says { position: absolute; inset: 0; display: grid; place-items: center; padding: 8px; font-size: 12px; line-height: 16px; text-align: center; color: var(--text-1); text-shadow: 0 0 4px #000, 0 0 2px #000; pointer-events: none; }
+.preview-says[hidden] { display: none !important; }

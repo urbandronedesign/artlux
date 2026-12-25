@@ -1,0 +1,17 @@
+{
+  "name": "@artlux/ix-map",
+  "version": "0.0.0",
+  "private": true,
+  "description": "ArtLux Interactive: how a projector lays a screen on the real thing. The logic, the test pictures, and one editor; it owns no document.",
+  "type": "module",
+  "sideEffects": ["*.css"],
+  "exports": { ".": "./src/index.ts", "./mapping": "./src/mapping.ts", "./calibration": "./src/calibration.ts", "./map.css": "./src/map.css" },
+  "scripts": {
+    "demo": "vite --config vite.config.ts",
+    "types": "tsc -p tsconfig.json",
+    "walk": "node test/walk.cjs"
+  },
+  "dependencies": {
+    "@artlux/ix-contracts": "*"
+  }
+}

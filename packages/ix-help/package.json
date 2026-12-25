@@ -1,0 +1,14 @@
+{
+  "name": "@artlux/ix-help",
+  "version": "0.0.0",
+  "private": true,
+  "description": "ArtLux Interactive: the help patches that open with F1, and the first lessons. Pure.",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@artlux/ix-contracts": "*"
+  }
+}

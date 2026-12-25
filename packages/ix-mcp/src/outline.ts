@@ -1,0 +1,130 @@
+// The piece as a page of text: names beside ids, one line for one thing, the inside of a part only when asked.
+import { libraryPins } from '@artlux/ix-contracts';
+import type { Channel, Graph, HelpPatch, Machine, Output, Part, PinSpec, Problem, Project } from '@artlux/ix-contracts';
+import { graphs, nodeName, pinsOfNode, playedNodes, splitUse } from '@artlux/ix-project';
+import { arrowText, channelAt, find, outputNames, uses } from './say.ts';
+import { among, id, json, line, MAX_ANSWER, pin, plural, quote, refuse, sentence, some, value } from './text.ts';
+
+/** A number for "this version": what it means, not where things stand, so an author who tidies the canvas does not stop Claude. */
+const revs = new WeakMap<Project, string>();
+export function rev(p: Project): string {
+  let r = revs.get(p);
+  if (r === undefined) revs.set(p, r = digest(p, true));
+  return r;
+}
+/** The order of keys and of wires means nothing, and a file has them in another one than the project in memory. */
+export function digest(v: unknown, withoutPlaces = false): string {
+  let a = 0x811c9dc5, b = 0x9e3779b9;
+  const eat = (s: string) => { for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a = Math.imul(a ^ c, 0x01000193); b = Math.imul(b ^ c, 0x85ebca6b); b ^= b >>> 13; } };
+  const walk = (x: unknown) => {
+    if (typeof x !== 'object' || x === null) return eat(`${JSON.stringify(x)};`);
+    if (Array.isArray(x)) { eat('['); x.forEach(walk); return eat(']'); }
+    eat('{');
+    for (const k of Object.keys(x).sort()) { const y = (x as Record<string, unknown>)[k]; if (y === undefined || (withoutPlaces && k === 'at' && Array.isArray(y))) continue; eat(JSON.stringify(k)); walk(k === 'wires' && Array.isArray(y) ? y.map(w => JSON.stringify([w?.from, w?.to])).sort() : y); }
+    eat('}');
+  };
+  walk(v);
+  return (a >>> 0).toString(36) + (b >>> 0).toString(36);
+}
+
+export const pinText = (s: PinSpec): string => `${pin(s.name)}${s.optional ? ' (optional)' : ''} ${s.kind}${s.many ? ' or list' : ''}${s.value !== undefined && s.value !== null && s.value !== '' ? ` = ${value(s.value, 40)}` : ''}${s.unit ? ` ${quote(s.unit, 20).slice(1, -1)}` : ''}${s.min !== undefined || s.max !== undefined ? ` (${s.min ?? ''}..${s.max ?? ''})` : ''}`;
+const pinList = (l: PinSpec[], max = 12) => (l.length > max ? [...l.slice(0, max).map(pinText), `${l.length - max} more`] : l.map(pinText)).join(', ') || 'none';
+
+function nodeLines(p: Project, path: string, g: Graph): string[] {
+  const played = playedNodes(g), from = new Map<string, string[]>(), out: string[] = [];
+  for (const w of g.wires) from.set(w.from[0], [...(from.get(w.from[0]) ?? []), `.${pin(w.from[1])} > ${id(w.to[0])}.${pin(w.to[1])}`]);
+  for (const i of Object.keys(g.nodes).sort()) {
+    const n = g.nodes[i]!, name = nodeName(p, n, i), more: string[] = [];
+    if (n.puck) more.push(`puck ${n.puck} only`);
+    for (const [k, v] of Object.entries(n.set ?? {}).sort()) more.push(`${pin(k)}=${value(v, 60)}`);
+    for (const [k, v] of Object.entries(n.in ?? {}).sort()) more.push('channel' in v ? `${pin(k)}=channel ${id(v.channel)}${v.puck ? ` of puck ${v.puck}` : ''}` : `${pin(k)}=${value(v.value, 60)}`);
+    if (played.has(i)) more.push('(played by a state)');
+    if (n.use === 'in') more.push('also gives the event start, when it begins');
+    const wires = (from.get(i) ?? []).sort();
+    out.push(`${id(i)}: ${line(n.use, 80)}${['in', 'out'].includes(n.use) ? '' : ` ${quote(name, 60)}`}${more.length ? ` ${some(more, 12)}` : ''}${wires.length ? ` | ${some(wires, 12)}` : ''}`);
+    if (n.machine) out.push(...machineLines(n.machine, '  '));
+  }
+  return out;
+}
+/** A help patch in few words: the graph with its idea, without its notes. Written by us, so nothing in it is of the author's project. */
+export function example(h: HelpPatch): string {
+  const all = graphs(h.project), { path, graph } = all.find(g => Object.values(g.graph.nodes).some(n => n.use === h.use)) ?? all.find(g => g.path === 'root')!, nodes = Object.fromEntries(Object.entries(graph.nodes).filter(([, n]) => !['artlux/note@1', 'in', 'out'].includes(n.use)));
+  return `${quote(h.title)} ${nodeLines(h.project, path, { ...graph, nodes }).map(l => l.trim().replace(/ Pins="[^"]*"/, '')).join(' / ')}`;
+}
+export function machineLines(m: Machine, pad: string, depth = 0): string[] {
+  const out: string[] = [], ids = Object.keys(m.states).sort((a, b) => Number(b === m.first) - Number(a === m.first) || (a < b ? -1 : 1));
+  if (!ids.length) return [`${pad}no state yet`];
+  for (const i of ids) {
+    const s = m.states[i]!, more = [i === m.first ? 'first' : '', s.end ? 'end' : '', s.play ? `plays ${id(s.play)}` : '', ...(s.sets ?? []).map(x => `sets ${id(x.channel)} ${'add' in x ? `+ ${value(x.add)}` : `= ${value(x.to, 40)}`}`)].filter(Boolean);
+    out.push(`${pad}state ${id(i)} ${quote(s.name, 60)}${more.length ? ` (${some(more, 10)})` : ''}`);
+    // In the order that counts: of two that could leave, the first wins.
+    for (const a of m.arrows) if (a.from === i) out.push(`${pad}  ${id(a.id)} -> ${id(a.to)}: ${line(arrowText(a), 1000)}`);
+    if (s.inside) out.push(...(depth < 6 ? machineLines(s.inside, `${pad}    `, depth + 1) : [`${pad}    more states inside`]));
+  }
+  return out;
+}
+const partLine = (p: Project, path: string, part: Part, used: number) => {
+  const pins = (l: Part['inputs']) => some(l.map(x => `${pin(x.name)} ${x.kind}`), 12), n = Object.keys(part.graph.nodes).length, autos = Object.keys(part.graph.nodes).filter(i => part.graph.nodes[i]!.machine);
+  return `${path} ${quote(part.name, 60)}: in ${pins(part.inputs)}; out ${pins(part.outputs)}; ${plural(n, 'node')}${autos.length ? `, automata ${some(autos.map(id), 6)}` : ''}, used ${plural(used, 'time')}`;
+};
+const channelLine = (k: string, c: Channel) => `${id(k)} ${quote(c.name, 60)}: ${c.kind}, starts at ${value(c.start, 60)}${c.min !== undefined || c.max !== undefined ? `, ${c.min ?? ''}..${c.max ?? ''}` : ''}${c.unit ? ` ${quote(c.unit, 20)}` : ''}${c.choices ? `, one of ${some(c.choices.map(x => quote(x, 40)), 12)}` : ''}${c.of === 'puck' ? ', one per puck' : ''}${c.write === 'logic' ? ', written only by states' : ''}${c.keep ? ', kept between visits' : ''}`;
+function outputLine(k: string, o: Output): string {
+  const size = o.kind === 'table' ? `${o.widthMm} x ${o.heightMm} mm` : o.kind === 'screen' ? `${o.width} x ${o.height}` : `${o.count} lights, ${o.order}, ${o.protocol} ${quote(o.host, 60)} universe ${o.universe} channel ${o.channel}`;
+  return `${id(k)} ${quote(o.name, 60)}: ${o.kind}, ${size}`;
+}
+
+/** The first levels of a project; what is long is cut and says where to look. */
+export function overview(p: Project, problems: Problem[]): string[] {
+  const used = new Map<string, number>(), lines: string[] = [], errors = problems.filter(x => x.level === 'error').length;
+  for (const { graph } of graphs(p)) for (const n of Object.values(graph.nodes)) used.set(n.use, (used.get(n.use) ?? 0) + 1);
+  const section = (title: string, list: string[], max: number, where: string) => {
+    lines.push(`## ${title}`);
+    let n = 0, size = 0;
+    while (n < list.length && (n === 0 || size + list[n]!.length < max)) size += list[n++]!.length + 1;
+    lines.push(...list.slice(0, n), ...(n < list.length ? [`… ${list.length - n} more lines: look at ${where}`] : []), ...(list.length ? [] : ['none']));
+  };
+  const parts = graphs(p).filter(g => g.kind !== 'root').map(g => partLine(p, g.path, (g.kind === 'block' ? p.blocks : p.pucks)[g.id]!, used.get(g.path) ?? 0));
+  section(`root: the project, ${Object.keys(p.root.nodes).length} nodes`, nodeLines(p, 'root', p.root), 4000, '"root"');
+  section('blocks and puck UIs (look at "block:<id>" or "puck:<id>" for the inside)', parts, 2500, '"parts"');
+  section('channels', Object.keys(p.channels).sort().map(k => channelLine(k, p.channels[k]!)), 1800, '"channels"');
+  section('room outputs', Object.keys(p.room.outputs).sort().map(k => outputLine(k, p.room.outputs[k]!)), 1000, '"room"');
+  lines.push(`## check: ${plural(errors, 'error')}, ${plural(problems.length - errors, 'warning')}${problems.length ? ' (tool check)' : ''}`);
+  return lines;
+}
+
+const exact = (v: unknown, where: string) => { const s = json(v); return s.length > MAX_ANSWER - 4000 ? `${s.slice(0, MAX_ANSWER - 4000)}… cut: too long to show whole. Look at ${where}` : s; };
+
+/** One place, in full: what `edit` needs to change it. */
+export function detail(p: Project, at: string, assets: { files: string[]; more: boolean } | null): string[] {
+  if (at === 'channels') return [`## channels`, ...Object.keys(p.channels).sort().map(k => channelLine(k, p.channels[k]!))];
+  if (at === 'room') return ['## room outputs', ...Object.keys(p.room.outputs).sort().map(k => outputLine(k, p.room.outputs[k]!))];
+  if (at === 'parts') return ['## blocks and puck UIs', ...graphs(p).filter(g => g.kind !== 'root').map(g => partLine(p, g.path, (g.kind === 'block' ? p.blocks : p.pucks)[g.id]!, graphs(p).reduce((n, x) => n + Object.values(x.graph.nodes).filter(y => y.use === g.path).length, 0)))];
+  if (at === 'assets') return ['## files in assets/', ...(assets === null ? ['not known here'] : assets.files.length ? assets.files.map(a => quote(a, 200)) : ['none']), ...(assets?.more ? [`… there are more than these ${assets.files.length}: the list stops here`] : [])];
+  if (at.startsWith('channel:')) {
+    const k = at.slice(8), c = channelAt(p, k), u = uses(p, k);
+    return [`## ${channelLine(k, c)}`, `exact: ${exact(c, '"channels"')}`, `read by: ${some(u.reads, 30)}`, `changed by: ${some(u.writes, 30)}`];
+  }
+  if (at.startsWith('output:')) {
+    const k = at.slice(7), o = Object.hasOwn(p.room.outputs, k) ? p.room.outputs[k]! : refuse(`There is no output ${quote(k)}. ${among('output', k, outputNames(p))}`);
+    return [`## ${outputLine(k, o)}`, `exact: ${exact(o, '"room"')}`];
+  }
+  const f = find(p, at);
+  if (!f.node) {
+    const [kind, k] = splitUse(f.path), part = kind === 'block' ? p.blocks[k] : kind === 'puck' ? p.pucks[k] : undefined;
+    return [`## ${f.path}${part ? ` ${quote(part.name)}: in ${pinList(part.inputs)}; out ${pinList(part.outputs)}` : ': the project'}`, ...nodeLines(p, f.path, f.graph)];
+  }
+  if (f.state) {
+    const arrows = f.machine!.arrows.filter(a => a.from === f.chain.at(-1) || a.to === f.chain.at(-1));
+    return [`## state ${line(at, 300)} ${quote(f.state.name)}`, `exact: ${exact(f.state, 'its states one by one')}`, ...(arrows.length ? ['arrows from it and to it, in the order that counts:', ...arrows.map(a => exact(a, 'it'))] : ['no arrow'])];
+  }
+  const pins = pinsOfNode(p, f.path, f.id!, libraryPins), g = f.graph, me = f.id!;
+  const feeds = (name: string): string => { const w = g.wires.filter(x => x.to[0] === me && x.to[1] === name).map(x => `${id(x.from[0])}.${pin(x.from[1])}`); return w.length ? ` < ${some(w, 8)}` : ''; };
+  const goes = (name: string): string => { const w = g.wires.filter(x => x.from[0] === me && x.from[1] === name).map(x => `${id(x.to[0])}.${pin(x.to[1])}`); return w.length ? ` > ${some(w, 8)}` : ''; };
+  const shown = (l: PinSpec[] | undefined, tail: (name: string) => string) => [...(l ?? []).slice(0, 60).map(s => `  ${pinText(s)}${tail(s.name)}`), ...((l?.length ?? 0) > 60 ? [`  … ${l!.length - 60} more: look at "parts", or at the states`] : [])];
+  return [`## node ${line(at, 300)} ${quote(nodeName(p, f.node, me))}`, `exact: ${exact(f.node, 'its states, such as "root/logic/rest"')}`,
+    ...(pins ? ['inputs:', ...shown(pins.in, feeds), 'outputs:', ...shown(pins.out, goes), ...(pins.set?.length ? ['settings:', ...shown(pins.set, () => '')] : [])] : ['its pins are not known: the part or the library node is missing']),
+    ...(f.node.machine ? ['states:', ...machineLines(f.node.machine, '  ')] : [])];
+}
+
+const where = (x: Problem) => [x.part ?? '', x.node ?? '', x.state ?? ''].filter(Boolean).join('/') + (x.arrow ? ` arrow ${x.arrow}` : '') || (x.channel ? `channel:${x.channel}` : x.output ? `output:${x.output}` : 'project');
+export const problemLine = (p: Project) => (x: Problem): string => `${x.level} at ${line(where(x), 200)}: ${sentence(p, x.text)}`;

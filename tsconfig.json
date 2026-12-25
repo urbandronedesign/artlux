@@ -168,5 +168,7 @@
   // `scripts/matte-gl` is the same arrangement for the same reason (its `@matte` alias is minted by
   // scripts/test-matte-gl.cjs), and the pair is the pattern to follow for any future harness: keep
   // the alias in the runner, keep the directory out of here, and let esbuild do the typechecking.
-  "exclude": ["node_modules", "launcher", "native", "scripts/frame-exact", "scripts/matte-gl", "scripts/hap-exact"]
+  // ArtLux Interactive has its own stricter configs, run by `npm run ix`.
+  "exclude": ["node_modules", "launcher", "native", "scripts/frame-exact", "scripts/matte-gl", "scripts/hap-exact",
+    "src/interactive", "electron.vite.interactive.config.ts", "packages/ix-*", "tests/interactive"]
 }
