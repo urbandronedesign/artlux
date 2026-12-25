@@ -57,7 +57,19 @@ pub struct Preroll {
 }
 
 #[cfg(windows)]
-impl Drop for Preroll { fn drop(&mut self) { self.stop.store(true, Ordering::SeqCst); } }
+impl Drop for Preroll {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::SeqCst);
+        // A decoder nobody adopted: let go on the closing thread, not on this one (the render thread's; filmgate.rs). One
+        // still being opened is let go by its worker.
+        let slot = self.slot.clone();
+        if self.settled() { crate::filmgate::close(Unused(slot)); }
+    }
+}
+#[cfg(windows)]
+struct Unused(Arc<Mutex<Option<Moved>>>);
+#[cfg(windows)]
+impl Drop for Unused { fn drop(&mut self) { let m = self.0.lock().unwrap_or_else(|e| e.into_inner()).take(); drop(m); } }
 
 #[cfg(windows)]
 impl Preroll {
@@ -87,7 +99,7 @@ impl Preroll {
                 std::thread::sleep(FOLLOW_EVERY);
                 let clk = CLOCK.load(Ordering::Relaxed);
                 if clk == i64::MIN || clk < at { continue; }
-                if clk > at + GIVE_UP_US { eprintln!("artlux-engine: preroll: {p} not adopted 15 s after its predicted cut — dropped"); *sl.lock().unwrap_or_else(|e| e.into_inner()) = None; return; }
+                if clk > at + GIVE_UP_US { eprintln!("artlux-engine: preroll: {p} not adopted 15 s after its predicted cut — dropped"); let m = sl.lock().unwrap_or_else(|e| e.into_inner()).take(); drop(m); return; }
                 let mut g = sl.lock().unwrap_or_else(|e| e.into_inner());
                 let Some(Moved(rx)) = g.as_mut() else { return };   // adopted
                 let _ = rx.frame_at(local_of(clk, dur, first) + sh);

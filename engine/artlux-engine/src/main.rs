@@ -542,6 +542,8 @@ fn main() -> ExitCode {
     if let Some(i) = args.iter().position(|a| a == "--project-once") {
         // E1e-1: a picture through each case's projector settings, offscreen, for
         // scripts/test-projector-parity.cjs. In: {width, height, picture, cases: [{name, output, brightness, aa}]}.
+        // A case may have "pieces": [{…, "picture": file}] as a projector of the document has them (runtime.rs header;
+        // `picture` in the place of `surfaceId`), or `output.projMask`. It is then answered with "why" too.
         use base64::Engine as _;
         let (Some(inp), Some(outp)) = (args.get(i + 1), args.get(i + 2)) else { eprintln!("usage: --project-once <in.json> <out.json>"); return ExitCode::from(2); };
         let job: serde_json::Value = match std::fs::read_to_string(inp).map_err(|e| e.to_string()).and_then(|t| serde_json::from_str(&t).map_err(|e| e.to_string())) {
@@ -552,8 +554,31 @@ fn main() -> ExitCode {
         let content = artlux_engine::projector::content_texture(&gpu, img.width(), img.height(), img.as_raw());
         let (w, h) = (job["width"].as_u64().unwrap_or(640) as u32, job["height"].as_u64().unwrap_or(360) as u32);
         let mut out = Vec::new();
+        let (mut painter, mut pictures) = (artlux_engine::pieces::Painter::default(), artlux_engine::pieces::Pictures::new());
         for c in job["cases"].as_array().into_iter().flatten() {
             let o = artlux_engine::projector::Opts::from_json(&c["output"], c["brightness"].as_f64().unwrap_or(1.0), c["aa"].as_u64().unwrap_or(4) as u32);
+            let mut asked = c.clone();
+            for p in asked["pieces"].as_array_mut().into_iter().flatten() {
+                let Some(f) = p["picture"].as_str().map(str::to_string) else { continue };
+                if !pictures.contains_key(&f) {
+                    match image::open(&f) {
+                        // Straight, as the case's own picture: `content_texture` above takes it so.
+                        Ok(i) => { let i = i.to_rgba8(); let n = pictures.len() as u64; pictures.insert(f.clone(), (n, std::sync::Arc::new(artlux_engine::compose::Picture::opaque(i.width(), i.height(), i.into_raw())))); }
+                        Err(e) => { eprintln!("picture {f}: {e}"); return ExitCode::from(2); }
+                    }
+                }
+                p["surfaceId"] = f.into();
+            }
+            let read = artlux_engine::pieces::read(&asked, true, &|s| pictures.contains_key(s));
+            if let Some(list) = read.as_ref().and_then(|r| r.pieces.clone()) {
+                let list = list.into_iter().map(|p| (p, 1.0)).collect();
+                match artlux_engine::pieces::render(&gpu, &mut painter, &list, &pictures, &o, w, h) {
+                    Ok(px) => out.push(serde_json::json!({ "name": c["name"], "rgba": base64::engine::general_purpose::STANDARD.encode(px), "why": read.unwrap().why })),
+                    Err(e) => { eprintln!("artlux-engine: {e}"); return ExitCode::from(1); }
+                }
+                continue;
+            }
+            let mask = read.as_ref().and_then(|r| r.mask.as_ref()).map(|m| painter.mask(&gpu, m, &o, c["baked"].is_object(), w, h));
             // A BAKED case: {baked: {w, h, uv: file of f32 (u, v, spare) with NaN misses, alpha?: {w, h, file}}}.
             let r = if let Some(b) = c["baked"].as_object() {
                 let bw = b["w"].as_u64().unwrap_or(0) as u32; let bh = b["h"].as_u64().unwrap_or(0) as u32;
@@ -562,7 +587,12 @@ fn main() -> ExitCode {
                 let adata = b.get("alpha").and_then(|a| a["file"].as_str()).and_then(|f| std::fs::read(f).ok());
                 let alpha = b.get("alpha").and_then(|a| Some((a["w"].as_u64()? as u32, a["h"].as_u64()? as u32)));
                 let baked = artlux_engine::projector::baked_upload(&gpu, bw, bh, &uv, match (alpha, &adata) { (Some((aw, ah)), Some(d)) => Some((aw, ah, d.as_slice())), _ => None });
-                artlux_engine::projector::render_baked(&gpu, &content, &baked, &o, w, h)
+                match &mask {
+                    Some(m) => artlux_engine::projector::raster(&gpu, w, h, |t, f| artlux_engine::projector::draw_baked_masked(&gpu, &content, Some(m), &baked, &o, t, f, w, h)),
+                    None => artlux_engine::projector::render_baked(&gpu, &content, &baked, &o, w, h),
+                }
+            } else if let Some(m) = &mask {
+                artlux_engine::projector::raster(&gpu, w, h, |t, f| artlux_engine::projector::Warp::new(&gpu).draw_masked(&gpu, &content, Some(m), &o, t, f, w, h))
             } else { artlux_engine::projector::render(&gpu, &content, &o, w, h) };
             match r {
                 Ok(px) => out.push(serde_json::json!({ "name": c["name"], "rgba": base64::engine::general_purpose::STANDARD.encode(px) })),

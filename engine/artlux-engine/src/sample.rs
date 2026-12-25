@@ -45,6 +45,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   var rr: f32; var gg: f32; var bb: f32; var ww: f32;
   if (fp1.x > 0.5) { // RGBWMode.NONE
     rr = color.r * b; gg = color.g * b; bb = color.b * b; ww = 0.0;
+    if (fp1.y > 0.5) { ww = color.a; } // layout.rs Fixture::alpha
   } else {
     let m = min(min(color.r, color.g), color.b);
     rr = (color.r - m) * b; gg = (color.g - m) * b; bb = (color.b - m) * b; ww = m * b;

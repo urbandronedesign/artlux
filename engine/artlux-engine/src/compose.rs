@@ -29,7 +29,7 @@ use std::collections::HashMap;
 use std::path::Path;
 
 const STRETCH_WGSL: &str = r#"
-struct Cell { rect: vec4<f32>, opacity: f32, level: f32, _p1: f32, _p2: f32, src: vec4<f32> };
+struct Cell { rect: vec4<f32>, opacity: f32, level: f32, seen: f32, _p2: f32, src: vec4<f32> };
 @group(0) @binding(0) var img: texture_2d<f32>;
 @group(0) @binding(1) var samp: sampler;
 @group(0) @binding(2) var<uniform> cell: Cell;
@@ -50,7 +50,8 @@ fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
     let c = textureSampleLevel(img, samp, uv, cell.level);
     // The picture is PREMULTIPLIED: its rgb already carries its alpha. Source-over onto opaque black with
     // globalAlpha = opacity is then rgb × opacity.
-    return vec4<f32>(c.rgb * cell.opacity, 1.0);
+    // The atlas is opaque; only for a light that a picture is laid over (`seen` = 1) it keeps how much of it there is.
+    return vec4<f32>(c.rgb * cell.opacity, select(1.0, c.a * cell.opacity, cell.seen > 0.5));
 }
 "#;
 
@@ -203,6 +204,7 @@ pub fn frame_submit_with(gpu: &Gpu, doc: &FrameDoc, mut cache: Option<(&mut TexC
     // Per cell: its picture's texture + a uniform, kept alive until the pass is submitted.
     struct Draw { rect: layout::Rect, bind: wgpu::BindGroup }
     let mut draws = Vec::new();
+    let seen = if doc.fixtures.iter().any(|f| f.alpha) { 1.0f32 } else { 0.0 };
     for (k, sid) in order.iter().enumerate() {
         let (Some(rect), Some(pic)) = (packed.rects.get(k), doc.pictures.get(sid)) else { continue };
         let opacity = doc.opacity.get(sid).copied().unwrap_or(1.0);
@@ -235,7 +237,7 @@ pub fn frame_submit_with(gpu: &Gpu, doc: &FrameDoc, mut cache: Option<(&mut TexC
         let level = mip_level(sw as f64 / rect.w, sh as f64 / rect.h, levels);
         let src = pic.crop.map_or([0.0, 0.0, 1.0, 1.0], |c| [c[0] as f32 / pic.w as f32, c[1] as f32 / pic.h as f32, c[2] as f32 / pic.w as f32, c[3] as f32 / pic.h as f32]);
         let mut u = [0u8; 48];
-        for (i, v) in [rect.x as f32, rect.y as f32, rect.w as f32, rect.h as f32, opacity.min(1.0), level, 0.0, 0.0, src[0], src[1], src[2], src[3]].iter().enumerate() {
+        for (i, v) in [rect.x as f32, rect.y as f32, rect.w as f32, rect.h as f32, opacity.min(1.0), level, seen, 0.0, src[0], src[1], src[2], src[3]].iter().enumerate() {
             u[i * 4..i * 4 + 4].copy_from_slice(&v.to_le_bytes());
         }
         let ubuf = d.create_buffer(&wgpu::BufferDescriptor { label: Some("cell"), size: 48, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
@@ -257,7 +259,7 @@ pub fn frame_submit_with(gpu: &Gpu, doc: &FrameDoc, mut cache: Option<(&mut TexC
             label: Some("atlas"),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                 view: &atlas_view, depth_slice: None, resolve_target: None,
-                ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::BLACK), store: wgpu::StoreOp::Store },
+                ops: wgpu::Operations { load: wgpu::LoadOp::Clear(if seen > 0.0 { wgpu::Color::TRANSPARENT } else { wgpu::Color::BLACK }), store: wgpu::StoreOp::Store },
             })],
             ..Default::default()
         });

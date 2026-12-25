@@ -40,7 +40,7 @@ pub struct WindowOptions {
     pub projection: Option<Projection>,
 }
 
-/// Which display an output goes to. EXACT physical bounds first (what the host sends: Electron's display
+/// Which display an output goes to. Its physical bounds (pick_display; what the host sends: Electron's display
 /// bounds × its scale factor), then an index. An output that matches neither is NOT opened anywhere else:
 /// a show on the wrong screen is worse than none — it is refused and said.
 #[derive(Clone, Debug)]
@@ -64,10 +64,23 @@ impl std::fmt::Debug for Projection {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { write!(f, "Projection({} outputs)", self.outputs.len()) }
 }
 
+/// The display at `want`: the one with exactly these bounds; none has them, then, for a host that asks for it (`near`, the
+/// document's `windowsAsAsked`), the nearest whose origin and size are each within 2 pixels. That host only knows a scaled display in POINTS, rounded to whole ones, and turns them back into pixels:
+/// 2560x1440 at 150 % arrives as 2559x1440, and full screen was refused on it. Two pixels is what that rounding can lose; a
+/// display further off is another one. The window takes the display's own bounds, never the ones asked for.
+fn pick_display(here: &[(i32, i32, u32, u32)], want: (i32, i32, u32, u32), near: bool) -> Option<usize> {
+    if let Some(i) = here.iter().position(|d| *d == want) { return Some(i); }
+    if !near { return None; }
+    let off = |d: &(i32, i32, u32, u32)| [d.0.abs_diff(want.0), d.1.abs_diff(want.1), d.2.abs_diff(want.2), d.3.abs_diff(want.3)];
+    here.iter().enumerate().filter(|(_, d)| off(d).iter().all(|o| *o <= 2)).min_by_key(|(_, d)| off(d).iter().sum::<u32>()).map(|(i, _)| i)
+}
+
 /// The display an output names, or why none.
-pub fn match_display(monitors: &[MonitorHandle], m: &DisplayMatch) -> Result<usize, String> {
+pub fn match_display(monitors: &[MonitorHandle], m: &DisplayMatch, near: bool) -> Result<usize, String> {
     if let Some((x, y, w, h)) = m.bounds {
-        if let Some(i) = monitors.iter().position(|mon| { let (p, s) = (mon.position(), mon.size()); p.x == x && p.y == y && s.width == w && s.height == h }) {
+        let here: Vec<_> = monitors.iter().map(|mon| { let (p, s) = (mon.position(), mon.size()); (p.x, p.y, s.width, s.height) }).collect();
+        if let Some(i) = pick_display(&here, (x, y, w, h), near) {
+            if here[i] != (x, y, w, h) { eprintln!("artlux-engine: display {w}x{h} ({x}, {y}) is the one at {}x{} ({}, {}) — rounded by its scaling", here[i].2, here[i].3, here[i].0, here[i].1); }
             return Ok(i);
         }
         return Err(format!("no display at {w}x{h} ({x}, {y}) — displays here: {}", monitors.iter().map(|mon| { let (p, s) = (mon.position(), mon.size()); format!("{}x{} ({}, {})", s.width, s.height, p.x, p.y) }).collect::<Vec<_>>().join(", ")));
@@ -158,7 +171,7 @@ impl App {
     fn open_projection(&mut self, el: &ActiveEventLoop, gpu: Arc<Gpu>, monitors: &[MonitorHandle], proj: Projection) -> Result<(), EngineError> {
         let mut refused = Vec::new();
         for o in proj.outputs {
-            let i = match match_display(monitors, &o.display) { Ok(i) => i, Err(e) => { eprintln!("output '{}' NOT opened: {e}", o.name); refused.push(o.name.clone()); continue; } };
+            let i = match match_display(monitors, &o.display, false) { Ok(i) => i, Err(e) => { eprintln!("output '{}' NOT opened: {e}", o.name); refused.push(o.name.clone()); continue; } };
             let m = &monitors[i];
             let (pos, size) = (m.position(), m.size());
             let hz = m.refresh_rate_millihertz().map(|mhz| format!("{:.2} Hz", mhz as f64 / 1000.0)).unwrap_or_else(|| "refresh unknown".into());
@@ -441,5 +454,43 @@ pub fn run(options: WindowOptions) -> Result<(), String> {
     match app.error {
         Some(e) => Err(e),
         None => Ok(()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::pick_display;
+
+    #[test]
+    fn a_scaled_display_is_found_although_its_size_was_rounded() {
+        for (real, asked) in [((2560, 1440), (2559, 1440)), ((2560, 1600), (2559, 1599)), ((3840, 2160), (3839, 2160)), ((3840, 2160), (3841, 2162))] {
+            assert_eq!(pick_display(&[(0, 0, real.0, real.1)], (0, 0, asked.0, asked.1), true), Some(0), "{real:?} asked as {asked:?}");
+        }
+        // A second monitor to the left and above, its origin rounded too.
+        let two = [(0, 0, 1920, 1080), (-2560, -360, 2560, 1440)];
+        assert_eq!(pick_display(&two, (-2559, -361, 2559, 1440), true), Some(1));
+        assert_eq!(pick_display(&two, (0, 0, 1920, 1080), true), Some(0));
+    }
+
+    #[test]
+    fn a_host_that_did_not_ask_gets_the_exact_one_or_none() {
+        assert_eq!(pick_display(&[(0, 0, 2560, 1440)], (0, 0, 2559, 1440), false), None);
+        assert_eq!(pick_display(&[(0, 0, 2559, 1440), (0, 0, 2560, 1440)], (0, 0, 2560, 1440), false), Some(1));
+    }
+
+    #[test]
+    fn a_display_that_is_merely_near_is_refused() {
+        let d = [(0, 0, 2560, 1440)];
+        for asked in [(3, 0, 2560, 1440), (0, -3, 2560, 1440), (0, 0, 2557, 1440), (0, 0, 2560, 1443), (0, 0, 1920, 1080), (2560, 0, 2560, 1440)] { assert_eq!(pick_display(&d, asked, true), None, "{asked:?}"); }
+        assert_eq!(pick_display(&[], (0, 0, 2560, 1440), true), None);
+    }
+
+    #[test]
+    fn the_exact_one_wins_then_the_nearest() {
+        let d = [(0, 0, 2558, 1440), (0, 0, 2559, 1440), (0, 0, 2560, 1440)];
+        assert_eq!(pick_display(&d, (0, 0, 2560, 1440), true), Some(2));
+        assert_eq!(pick_display(&d, (0, 0, 2557, 1440), true), Some(0));
+        assert_eq!(pick_display(&d, (0, 0, 2561, 1440), true), Some(2));
+        assert_eq!(pick_display(&[(1, 0, 800, 600), (0, 0, 800, 600), (0, 0, 800, 600)], (0, 0, 800, 600), true), Some(1), "mirrored: the first, as ever");
     }
 }

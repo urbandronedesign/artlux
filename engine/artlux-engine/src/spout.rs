@@ -293,7 +293,12 @@ pub struct SpoutIn { rx: Receiver, name: Option<String>, open: Option<Opened> }
 enum Path { Direct(wgpu::Texture), Copy { slot: Slot, ctx: ID3D11DeviceContext, src: ID3D11Texture2D, dst: ID3D11Texture2D, query: ID3D11Query } }
 struct Opened { handle: usize, w: u32, h: u32, path: Path }
 
+impl Drop for SpoutIn { fn drop(&mut self) { self.shut(); } }
+
 impl SpoutIn {
+    /// Its D3D11 device goes on the closing thread: the render thread owns this reader (filmgate.rs).
+    fn shut(&mut self) { if let Some(o) = self.open.take() { crate::filmgate::close(o); } }
+
     pub fn new(name: &str) -> Result<Self, String> {
         let name = (!name.is_empty()).then(|| name.to_string());
         let rx = Receiver::new(name.as_deref()).map_err(|e| format!("Spout receiver: {e}"))?;
@@ -312,11 +317,12 @@ impl SpoutIn {
     pub fn frame(&mut self, gpu: &Gpu) -> Result<Option<crate::compose::Picture>, String> {
         self.rx.receive();
         let name = self.name.clone().unwrap_or_else(|| self.rx.sender_name());
-        if name.is_empty() { self.open = None; return Ok(None); }
-        let Ok(info) = self.rx.sender_info(&name) else { self.open = None; return Ok(None) };
-        if info.share_handle.is_null() || info.width == 0 { self.open = None; return Ok(None); }
+        if name.is_empty() { self.shut(); return Ok(None); }
+        let Ok(info) = self.rx.sender_info(&name) else { self.shut(); return Ok(None) };
+        if info.share_handle.is_null() || info.width == 0 { self.shut(); return Ok(None); }
         let handle = info.share_handle as usize;
         if self.open.as_ref().is_none_or(|o| o.handle != handle || o.w != info.width || o.h != info.height) {
+            self.shut();
             self.open = Some(Self::open(gpu, handle, info.width, info.height, info.format)?);
         }
         let o = self.open.as_ref().unwrap();
@@ -328,18 +334,15 @@ impl SpoutIn {
         let tex = match &o.path {
             Path::Direct(tex) => crate::compose::hap_texture(gpu, tex, o.w, o.h, 2, false).0,
             Path::Copy { slot, ctx, src, dst, query } => {
-                unsafe {
+                let copied = unsafe {
                     ctx.CopyResource(dst, src);
                     ctx.End(query);
                     ctx.Flush();
                     // The copy must be COMPLETE before the engine's queue reads the texture (another device).
-                    loop {
-                        let mut done: i32 = 0;
-                        let _ = ctx.GetData(query, Some(&mut done as *mut _ as *mut core::ffi::c_void), std::mem::size_of_val(&done) as u32, 0);
-                        if done != 0 { break; }
-                        std::thread::yield_now();
-                    }
-                }
+                    crate::mf::wait_copied(ctx, query)
+                };
+                // A device that is lost stays so: the next frame opens a new one. Kept, this sender was never seen again.
+                if let Err(e) = copied { self.shut(); return Err(e); }
                 crate::compose::hap_texture(gpu, &slot.texture, o.w, o.h, 2, false).0
             }
         };

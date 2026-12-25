@@ -42,7 +42,12 @@ pub struct Fixture {
     #[serde(default)] pub segments: Option<Vec<Segment>>,
     #[serde(default)] pub rgbw_mode: Value,
     #[serde(default)] pub channels_per_pixel: Value,
+    /// Its LEDs hand back the picture's TRANSPARENCY in the byte of the white they do not have (`has_rgb`): a light a picture
+    /// may be laid over (pack.rs `lay_over`). Set by the runtime, never by a document.
+    #[serde(skip)] pub alpha: bool,
 }
+/// Three channels, no white to fill.
+pub fn has_rgb(f: &Fixture) -> bool { f.rgbw_mode.as_str() == Some("NONE") || f.channels_per_pixel.as_f64() == Some(3.0) }
 
 #[derive(Deserialize, Clone, Debug, Default)]
 #[serde(rename_all = "camelCase")]
@@ -103,7 +108,8 @@ pub fn build_seg_params(fixtures: &[Fixture]) -> Vec<f32> {
             let mut e = [0f32; 8];
             e[0] = if s.off { -2.0 } else { -1.0 };
             // ledLayout.ts buildSegParams, exactly: a 3-channel fixture keeps full RGB (it has no W to put white in).
-            e[4] = if f.rgbw_mode.as_str() == Some("NONE") || f.channels_per_pixel.as_f64() == Some(3.0) { 1.0 } else { 0.0 };
+            e[4] = if has_rgb(f) { 1.0 } else { 0.0 };
+            e[5] = if f.alpha && has_rgb(f) { 1.0 } else { 0.0 };
             out.extend_from_slice(&e);
         }
     }

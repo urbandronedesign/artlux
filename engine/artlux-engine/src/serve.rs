@@ -1,7 +1,10 @@
 //! E1a — THE ENGINE AS ARTLUX'S CHILD PROCESS: `artlux-engine --serve` (plans/native-engine.md §9c).
 //!
 //! Main (src/main/engineHost.ts) spawns it and talks newline-delimited JSON over stdio:
-//!   engine → main   {"type":"hello","version":"…","adapter":"…","backend":"…","pid":N}   once, device open
+//!   engine → main   {"type":"hello","version":"…","adapter":"…","backend":"…","pid":N,"can":["pieces","mask"]}   once,
+//!                   device open; `can`: what a document may ask beyond the first version (runtime.rs header)
+//!   engine → main   {"type":"pieces","rev":r,"id":outputId,"drawn":[id…],"why":{id:"…"}}   after each document, for each
+//!                   projector that has `pieces` or a mask (runtime.rs header)
 //!   main → engine   {"ping":N}             every second
 //!   engine → main   {"type":"pong","n":N}  the answer — an engine that stops answering is HUNG, and main
 //!                                          kills and restarts it
@@ -16,6 +19,9 @@
 //!   engine → main   {"type":"projOwns","rev":r,"owns":b,"why":"...","open":n,"owned":[id…],"kept":[id…]}   E1f-3:
 //!                   which outputs the engine's own windows now show (main covers those app windows) — E6i step 2:
 //!                   PER OUTPUT; `kept` the ones the app keeps, `why` their reasons, `owns` = at least one shown
+//!   main → engine   {"type":"outputFront","id":outputId}   a windowed output above the other windows (outputs.rs `front`)
+//!   engine → main   {"type":"filmReady","key","path"}   a film has its first picture — only for a document that asks
+//!                   (runtime.rs header)
 //!   main → engine   {"type":"vp","cameras":[{"id","port","cameraId","axes","custom","delayMs","predictMs","filter",
 //!                   "nodal","stage","fovDeg","aspect","near","far","overscan","fixed"}…]}   VP1: the tracked cameras — replaces the whole set
 //!                   (trackin.rs has the contract). Handled on the STDIN thread, not the render thread: tracking must
@@ -92,7 +98,7 @@ pub fn run(policy: AdapterPolicy) -> ExitCode {
         .map(|p| { let _ = std::fs::remove_file(&p); std::time::Instant::now() + Duration::from_secs(2) });
     let mut out = std::io::stdout().lock();
     let hello = format!(
-        r#"{{"type":"hello","version":{},"adapter":{},"backend":{},"pid":{}}}"#,
+        r#"{{"type":"hello","version":{},"adapter":{},"backend":{},"pid":{},"can":["pieces","mask"]}}"#,
         json_str(env!("CARGO_PKG_VERSION")),
         json_str(&describe(&gpu.info)),
         json_str(&format!("{:?}", native_backends())),
@@ -156,7 +162,7 @@ pub fn run(policy: AdapterPolicy) -> ExitCode {
                 if let Some(proxy) = windows.and_then(|w| w.attach(shared.clone(), report, view.clone(), view_open.clone(), closed)) { rt.set_outputs(proxy, shared); }
                 rt.set_view(view, view_open);
             }
-            let mut warned = false;
+            let mut warned: std::collections::HashSet<String> = Default::default();
             // Ticks REPLACED by a newer one before they were drawn (the coalescing above). Reported with each
             // `sent` as a running total: main turns it into a rate, so a wire running below the host's frame
             // rate says whether the engine was too slow (drops) or was simply not asked (no drops).
@@ -200,6 +206,7 @@ pub fn run(policy: AdapterPolicy) -> ExitCode {
                         *tick = None;   // a tick for the old document is not this document's frame
                     }
                     Some("output") => crate::prof::time("msg.output", || rt.output(&m)),
+                    Some("outputFront") => rt.output_front(&m),
                     Some("scene3d") => crate::prof::time("msg.scene3d", || rt.scene3d(&m)),
                     Some("raster") => crate::prof::time("msg.raster", || rt.raster(&m)),
                     // VP-K K4: an AI person mask for a Key (the app's segmenter) — kept until the next one.
@@ -282,7 +289,8 @@ pub fn run(policy: AdapterPolicy) -> ExitCode {
                             let _ = writeln!(o, r#"{{"type":"sent","n":{},"d":{},"pps":{},"fps":{},"u":{}}}"#, rt.frames, dropped, pps, fps, uni).and_then(|_| o.flush());
                         }
                         Ok(()) => {}
-                        Err(e) => { if !warned { eprintln!("artlux-engine: frame failed: {e}"); warned = true; } }
+                        // Each fault once, not only the first of the engine's life: the second bad file must be named too.
+                        Err(e) => { if warned.len() < 200 && warned.insert(e.clone()) { eprintln!("artlux-engine: frame failed: {e}"); } }
                     }
                 }
             }

@@ -36,6 +36,7 @@ pub mod cam;
 pub mod camshared;
 pub mod effects;
 pub mod projector;
+pub mod pieces;
 pub mod calib3d;
 pub mod runtime;
 pub mod outputs;
@@ -47,6 +48,7 @@ pub mod grid;
 pub mod prof;
 pub mod coast;
 pub mod preroll;
+pub mod filmgate;
 pub mod scenegpu;
 pub mod post;
 pub mod ao;
@@ -141,6 +143,16 @@ impl<K: PartialEq + Clone, T: Clone> PerDevice<K, T> {
         v.push((d.clone(), key, t.clone()));
         t
     }
+}
+
+/// ONE device for the tests that draw, and one test at a time on it: each `Gpu::open` is an instance of its own, whose ids are
+/// equal to the others', so `PerDevice` took one test's device for another's.
+#[cfg(test)]
+pub(crate) fn test_gpu() -> Option<(&'static std::sync::Arc<Gpu>, std::sync::MutexGuard<'static, ()>)> {
+    static G: std::sync::OnceLock<Option<std::sync::Arc<Gpu>>> = std::sync::OnceLock::new();
+    static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+    G.get_or_init(|| Gpu::open(AdapterPolicy { allow_software: true, force_software: false }).ok().map(std::sync::Arc::new)).as_ref().map(|g| (g, one))
 }
 
 // ── O3-1: WAIT FOR YOUR OWN WORK, NOT THE WHOLE GPU ─────────────────────────────────────────────────────────────

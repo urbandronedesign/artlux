@@ -102,6 +102,29 @@ pub struct Fixture {
     pub light: bool,
     #[serde(default)]
     pub light_channels: Vec<u8>,
+    /// How far this LIGHT's bytes are covered by the picture sampled at its LEDs, 0..1 — the tick's `over` (runtime.rs
+    /// header), never the document's. 0 = the light's bytes as they came.
+    #[serde(skip)]
+    pub over: f64,
+    /// The fourth byte of its LEDs is the picture's transparency (layout.rs `Fixture::alpha`).
+    #[serde(skip)]
+    pub alpha: bool,
+}
+
+/// A light whose LEDs also sample a picture (ArtLux Interactive's strips): colours made by hand must reach the wire to the
+/// byte, pictures go through the gamma table, and a cross-fade needs both on one light. So the hand's bytes stay the light's,
+/// and the picture is laid over them HERE, after the table. `px`: this fixture's LEDs in the canonical buffer (RGBW).
+/// `alpha`: W is how much picture there is at that LED, and the colour carries it (premultiplied). Beside the picture the
+/// light keeps its own bytes; the colour is freed of it before the table, or a half-seen picture would be darkened twice.
+fn lay_over(vals: &mut [u8], px: &[u8], order: [usize; 3], lut: &[u8; 256], over: f64, alpha: bool) {
+    let over = over.min(1.0);
+    for (i, v) in vals.iter_mut().enumerate() {
+        let Some(&p) = px.get(i / 3 * 4 + order[i % 3]) else { break };   // no picture for this LED: its own byte
+        let seen = if alpha { px.get(i / 3 * 4 + 3).copied().unwrap_or(255) } else { 255 };
+        if seen == 0 { continue; }
+        let (p, a) = if seen == 255 { (p, over) } else { ((p as u32 * 255 + seen as u32 / 2).div_euclid(seen as u32).min(255) as u8, over * seen as f64 / 255.0) };
+        *v = (*v as f64 * (1.0 - a) + lut[p as usize] as f64 * a + 0.5).floor() as u8;
+    }
 }
 
 #[derive(Serialize, Clone, Debug, PartialEq)]
@@ -211,6 +234,10 @@ impl PackPlan {
             vals.clear();
             if f.light {
                 vals.extend_from_slice(&f.light_channels);
+                if f.over > 0.0 {
+                    let (from, to) = (offset.max(0) as usize * 4, (offset + f.led_count).max(0) as usize * 4);
+                    lay_over(&mut vals, raw.get(from..to.min(raw.len())).unwrap_or(&[]), color_order(f.color_order.as_str()), lut, f.over, f.alpha);
+                }
                 write_run(dest, f.universe, f.start_address - 1, &vals);
                 offset += f.led_count;
                 continue;
@@ -307,4 +334,35 @@ pub fn run_batch(b: &Batch) -> BatchOut {
         CaseOut { name: c.name.clone(), destinations, frame }
     }).collect();
     BatchOut { cases, luts: b.gammas.iter().map(|&g| gamma_lut(g).to_vec()).collect() }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    /// Two lights of two LEDs behind a pixel fixture of one: the offsets, the order, the table and the mix.
+    #[test]
+    fn a_picture_is_laid_over_a_lights_own_bytes() {
+        let mut f: Vec<Fixture> = serde_json::from_value(json!([
+            { "id": "p", "universe": 0, "startAddress": 1, "ledCount": 1, "channelsPerPixel": 3 },
+            { "id": "a", "universe": 1, "startAddress": 1, "ledCount": 2, "channelsPerPixel": 3, "light": true, "lightChannels": [1, 2, 3, 200, 100, 50] },
+            { "id": "b", "universe": 2, "startAddress": 1, "ledCount": 2, "colorOrder": "GRB", "light": true, "lightChannels": [10, 20, 30, 40, 50, 60] },
+        ])).unwrap();
+        let def = Defaults { protocol: "artnet".into(), ip: "127.0.0.1".into(), broadcast: false };
+        let lut = gamma_lut(2.2);
+        let raw: Vec<u8> = vec![9, 9, 9, 9, 128, 64, 255, 0, 0, 30, 90, 7, 200, 100, 0, 0, 255, 1, 2, 3];
+        let go = |f: &[Fixture], raw: &[u8]| { let d = pack(raw, f, &[], &def, &lut); [1, 2].map(|u| d[0].universes[&u][..8].to_vec()) };
+        let own = [vec![1, 2, 3, 200, 100, 50, 0, 0], vec![10, 20, 30, 40, 50, 60, 0, 0]];
+        assert_eq!(go(&f, &raw), own, "no `over`: its own bytes");
+        f[1].over = 1.0; f[2].over = 1.0;
+        let l = |i: usize| lut[i];
+        assert_eq!(go(&f, &raw), [vec![l(128), l(64), l(255), l(0), l(30), l(90), 0, 0], vec![l(100), l(200), l(0), l(1), l(255), l(2), 0, 0]], "1: the table's bytes, in the light's order");
+        f[1].over = 0.25; f[2].over = 0.0;
+        let mix = |own: u8, p: u8| (own as f64 * 0.75 + l(p as usize) as f64 * 0.25 + 0.5).floor() as u8;
+        assert_eq!(go(&f, &raw), [vec![mix(1, 128), mix(2, 64), mix(3, 255), mix(200, 0), mix(100, 30), mix(50, 90), 0, 0], own[1].clone()]);
+        f[1].over = 1.0; f[2].over = 1.0;
+        assert_eq!(go(&f, &raw[..8]), [vec![l(128), l(64), l(255), 200, 100, 50, 0, 0], own[1].clone()], "a buffer that is too short: its own bytes");
+        assert_eq!(go(&f, &[]), own);
+    }
 }

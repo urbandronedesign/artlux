@@ -58,12 +58,17 @@ struct St {
     /// A frame the render thread asked for and is waiting on: its clock (local µs).
     want: Option<i64>,
     err: Option<String>,
+    /// Why the first picture asked for could not be made. Kept apart from `err`, which a patient film clears with each new
+    /// ask before anybody reads it: a film of damaged samples was asked for again for ever, and nothing said.
+    fault: Option<String>,
     /// When a PATIENT film began waiting for its first frame (a cut past CUT_WAIT): a decoder that has still delivered
     /// nothing MISS_TIMEOUT later is stuck, and says so, as a waited one does.
     patient_since: Option<Instant>,
     /// When the worker last delivered a picture (asked or ahead). A patient film is STUCK only when this is
     /// MISS_TIMEOUT old too — a decoder that keeps delivering frames the moving clock has already left is working.
     delivered_at: Option<Instant>,
+    /// The host is told of what breaks, once (runtime.rs `film_broke`): no line a frame here.
+    quiet: bool,
     /// THE LOOP REGION'S WRAP, as frame indices: (the last frame before the region's end, the frame at its start). The
     /// frame after the first is the second — the worker reads ahead ACROSS the wrap as it does across the file's own
     /// end (runtime.rs sets it from the transport's region, evaluate_clock `mp4wrap`).
@@ -95,6 +100,7 @@ pub struct Mp4Worker {
     stop: Arc<AtomicBool>,
     /// Opened at launch and not caught up yet: `picture` answers None instead of waiting (module note).
     patient: AtomicBool,
+    began: Instant,
 }
 
 impl Drop for Mp4Worker {
@@ -135,7 +141,7 @@ impl Mp4Worker {
                     let i = index_at(&pts2, local);
                     let r = crate::prof::time("mp4.asked", || rx.picture(&gpu, &conv, local));
                     let mut s = lock.lock().unwrap_or_else(|e| e.into_inner());
-                    match r { Ok(p) => { s.pics.retain(|(k, _)| *k != i); s.pics.push((i, p)); last_decoded = Some(i); s.delivered_at = Some(Instant::now()); } Err(e) => s.err = Some(e) }
+                    match r { Ok(p) => { s.pics.retain(|(k, _)| *k != i); s.pics.push((i, p)); last_decoded = Some(i); s.delivered_at = Some(Instant::now()); } Err(e) => { if s.delivered_at.is_none() { s.fault.get_or_insert_with(|| e.clone()); } s.err = Some(e) } }
                     cv.notify_all();
                     continue;
                 }
@@ -157,7 +163,7 @@ impl Mp4Worker {
                         let mut s = lock.lock().unwrap_or_else(|e| e.into_inner());
                         match r {
                             Ok(p) => { s.delivered_at = Some(Instant::now()); if s.now.is_some_and(|m| ahead_of(m, next, n, s.wrap, lead).is_some()) { s.pics.retain(|(k, _)| *k != next); s.pics.push((next, p)); } }
-                            Err(e) => { eprintln!("artlux-engine: mp4: ahead of the clock in {}: {e}", rx.path); }
+                            Err(e) => if !s.quiet { eprintln!("artlux-engine: mp4: ahead of the clock in {}: {e}", rx.path); }
                         }
                         cv.notify_all();
                     }
@@ -168,11 +174,19 @@ impl Mp4Worker {
                 let s = lock.lock().unwrap_or_else(|e| e.into_inner());
                 let _ = cv.wait_timeout_while(s, Duration::from_millis(100), |s| s.want.is_none() && s.now == Some(now) && s.wrap == wrap && !st2.load(Ordering::SeqCst));
             }
+            crate::filmgate::close(rx);   // one after the other, however many films leave together
         });
-        Mp4Worker { path, software_why, first, shift, colour, pts, sh, stop, patient: AtomicBool::new(patient) }
+        Mp4Worker { path, software_why, first, shift, colour, pts, sh, stop, patient: AtomicBool::new(patient), began: Instant::now() }
     }
 
     pub fn first_ts(&self) -> i64 { self.first }
+    pub fn hush(&self) { self.sh.0.lock().unwrap_or_else(|e| e.into_inner()).quiet = true; }
+    /// Why this film never gave a picture. None while it may still, and once it gave one.
+    pub fn fault(&self) -> Option<String> { let s = self.sh.0.lock().unwrap_or_else(|e| e.into_inner()); if s.delivered_at.is_some() { None } else { s.fault.clone() } }
+    /// How long this film has been open without a single picture. Zero once it gave one.
+    pub fn silent_for(&self) -> Duration {
+        if self.sh.0.lock().unwrap_or_else(|e| e.into_inner()).delivered_at.is_some() { Duration::ZERO } else { self.began.elapsed() }
+    }
     pub fn shift_us(&self) -> i64 { self.shift }
     pub fn colour(&self) -> crate::mf::Colour { self.colour.clone() }
     /// The presentation time of the frame on screen at `local` — what the runtime keys the picture's generation on.

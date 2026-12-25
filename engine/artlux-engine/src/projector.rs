@@ -121,6 +121,20 @@ pub fn geometry(o: &Opts) -> Vec<f32> {
     out
 }
 
+/// The soft edge's functions out of the warp's shader: one text of them, for pieces.rs too.
+pub fn blend_wgsl() -> &'static str {
+    let (from, to) = (WARP_WGSL.find("// blendGlsl.ts").unwrap(), WARP_WGSL.find("@fragment").unwrap());
+    &WARP_WGSL[from..to]
+}
+
+/// `text` with the mask of the one picture in it (pieces.rs): a texture at `binding`, times the soft edge's signal, read at
+/// the place `at` of the picture. A second shader, so that an output without a mask keeps the one it always had.
+fn masked(text: &str, binding: u32, sampler: &str, at: &str) -> String {
+    const SIGNAL: &str = ", u.blend_gamma);";   // the end of `let pa = signal(…)`, once in each shader
+    assert_eq!(text.matches(SIGNAL).count(), 1);
+    format!("@group(0) @binding({binding}) var pic_mask: texture_2d<f32>;\n{}", text.replace(SIGNAL, &format!(", u.blend_gamma) * textureSampleLevel(pic_mask, {sampler}, {at}, 0.0).r;")))
+}
+
 /// The plain warp's shader source (for `--dump-hlsl`).
 pub fn warp_wgsl() -> &'static str { WARP_WGSL }
 
@@ -262,6 +276,7 @@ pub fn draw(gpu: &Gpu, content: &wgpu::Texture, o: &Opts, target: &wgpu::Texture
 /// The warp's pipelines, per (device, target format, sample count) — O1-1. `Warp::new` was a compile per call, and the
 /// plain presenter called it for every new picture.
 static WARP_PIPES: crate::PerDevice<(wgpu::TextureFormat, u32), wgpu::RenderPipeline> = crate::PerDevice::new();
+static WARP_MASKED: crate::PerDevice<(wgpu::TextureFormat, u32), wgpu::RenderPipeline> = crate::PerDevice::new();
 static WARP_SHARED: crate::PerDevice<(), (wgpu::ShaderModule, wgpu::Sampler)> = crate::PerDevice::new();
 
 /// The warp pass with its pipelines and sampler kept — E6f: a calibrated output with a residual warp warps the
@@ -277,36 +292,54 @@ pub struct Warp {
     ubuf: Option<wgpu::Buffer>,
 }
 
+/// How a projector reads its content: trilinear, 8× anisotropic, clamped, mips 0..4.
+pub fn content_sampler(d: &wgpu::Device) -> wgpu::Sampler {
+    d.create_sampler(&wgpu::SamplerDescriptor {
+        address_mode_u: wgpu::AddressMode::ClampToEdge, address_mode_v: wgpu::AddressMode::ClampToEdge,
+        mag_filter: wgpu::FilterMode::Linear, min_filter: wgpu::FilterMode::Linear, mipmap_filter: wgpu::MipmapFilterMode::Linear,
+        lod_max_clamp: 4.0, anisotropy_clamp: 8, ..Default::default()
+    })
+}
+
 impl Warp {
     pub fn new(gpu: &Gpu) -> Self {
         let d = &gpu.device;
         let (module, samp) = WARP_SHARED.get(d, (), || {
             let module = d.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("warp"), source: wgpu::ShaderSource::Wgsl(WARP_WGSL.into()) });
-            let samp = d.create_sampler(&wgpu::SamplerDescriptor {
-                address_mode_u: wgpu::AddressMode::ClampToEdge, address_mode_v: wgpu::AddressMode::ClampToEdge,
-                mag_filter: wgpu::FilterMode::Linear, min_filter: wgpu::FilterMode::Linear, mipmap_filter: wgpu::MipmapFilterMode::Linear,
-                lod_max_clamp: 4.0, anisotropy_clamp: 8, ..Default::default()
-            });
-            (module, samp)
+            (module, content_sampler(d))
         });
         Warp { module, samp, ms: None, mesh: None, ubuf: None }
     }
 
+    /// The pass for a target, compiled once for each: `masked` or not.
+    fn pipe(&self, d: &wgpu::Device, with_mask: bool, format: wgpu::TextureFormat, samples: u32) -> wgpu::RenderPipeline {
+        let make = |module: &wgpu::ShaderModule| d.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("warp"), layout: None,
+            vertex: wgpu::VertexState { module, entry_point: Some("vs"), compilation_options: Default::default(), buffers: &[Some(wgpu::VertexBufferLayout {
+                array_stride: 20, step_mode: wgpu::VertexStepMode::Vertex,
+                attributes: &wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32x3],
+            })] },
+            fragment: Some(wgpu::FragmentState { module, entry_point: Some("fs"), targets: &[Some(format.into())], compilation_options: Default::default() }),
+            primitive: Default::default(), depth_stencil: None,
+            multisample: wgpu::MultisampleState { count: samples, ..Default::default() }, multiview_mask: None, cache: None,
+        });
+        if with_mask {
+            WARP_MASKED.get(d, (format, samples), || make(&d.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("warp, masked"), source: wgpu::ShaderSource::Wgsl(masked(WARP_WGSL, 3, "samp", "uv").into()) })))
+        } else { WARP_PIPES.get(d, (format, samples), || make(&self.module)) }
+    }
+    /// Compiled before it is needed: a compile takes milliseconds, and later it would fall into the show.
+    pub fn warm(gpu: &Gpu, format: wgpu::TextureFormat, samples: u32) { Warp::new(gpu).pipe(&gpu.device, false, format, samples); }
+
     pub fn draw(&mut self, gpu: &Gpu, content: &wgpu::Texture, o: &Opts, target: &wgpu::TextureView, format: wgpu::TextureFormat, w: u32, h: u32) {
+        self.draw_masked(gpu, content, None, o, target, format, w, h)
+    }
+
+    /// `draw`, through a mask of the picture (pieces.rs) when there is one.
+    pub fn draw_masked(&mut self, gpu: &Gpu, content: &wgpu::Texture, mask: Option<&wgpu::TextureView>, o: &Opts, target: &wgpu::TextureView, format: wgpu::TextureFormat, w: u32, h: u32) {
     use wgpu::util::DeviceExt;
     let d = &gpu.device;
     let samples = if o.aa > 1 { 4 } else { 1 };
-    let module = &self.module;
-    let pipe = &WARP_PIPES.get(d, (format, samples), || d.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-        label: Some("warp"), layout: None,
-        vertex: wgpu::VertexState { module, entry_point: Some("vs"), compilation_options: Default::default(), buffers: &[Some(wgpu::VertexBufferLayout {
-            array_stride: 20, step_mode: wgpu::VertexStepMode::Vertex,
-            attributes: &wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32x3],
-        })] },
-        fragment: Some(wgpu::FragmentState { module, entry_point: Some("fs"), targets: &[Some(format.into())], compilation_options: Default::default() }),
-        primitive: Default::default(), depth_stencil: None,
-        multisample: wgpu::MultisampleState { count: samples, ..Default::default() }, multiview_mask: None, cache: None,
-    }));
+    let pipe = &self.pipe(d, mask.is_some(), format, samples);
     let samp = &self.samp;
     let f = |v: f64| (v as f32).to_le_bytes();
     let mut ub = Vec::new();
@@ -324,11 +357,13 @@ impl Warp {
     }
     let vbuf = &self.mesh.as_ref().unwrap().1;
     let view = content.create_view(&Default::default());
-    let bind = d.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: &pipe.get_bind_group_layout(0), entries: &[
+    let mut entries = vec![
         wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&view) },
         wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(samp) },
         wgpu::BindGroupEntry { binding: 2, resource: ubuf.as_entire_binding() },
-    ] });
+    ];
+    if let Some(m) = mask { entries.push(wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::TextureView(m) }); }
+    let bind = d.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: &pipe.get_bind_group_layout(0), entries: &entries });
     if samples > 1 && self.ms.as_ref().map(|m| m.0) != Some((w, h, format, samples)) {
         let t = d.create_texture(&wgpu::TextureDescriptor {
             label: Some("warp msaa"), size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 }, mip_level_count: 1, sample_count: samples,
@@ -423,12 +458,17 @@ impl CanvasContent {
 /// sample of four = 64 levels) and up to 8% within ±4 inside a strong perspective. Mirrored: every pixel
 /// identical (scripts/test-projector-parity.cjs). A window flips with a copy pass; offscreen flips rows.
 pub fn render(gpu: &Gpu, content: &wgpu::Texture, o: &Opts, w: u32, h: u32) -> Result<Vec<u8>, String> {
+    raster(gpu, w, h, |t, f| draw(gpu, content, o, t, f, w, h))
+}
+
+/// What `paint` draws on a target of `w` × `h` (bottom-up), as RGBA8, top row first.
+pub fn raster(gpu: &Gpu, w: u32, h: u32, paint: impl FnOnce(&wgpu::TextureView, wgpu::TextureFormat)) -> Result<Vec<u8>, String> {
     let d = &gpu.device;
     let target = d.create_texture(&wgpu::TextureDescriptor {
         label: Some("projector raster"), size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 }, mip_level_count: 1, sample_count: 1,
         dimension: wgpu::TextureDimension::D2, format: wgpu::TextureFormat::Rgba8Unorm,
         usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC | wgpu::TextureUsages::TEXTURE_BINDING, view_formats: &[] });
-    draw(gpu, content, o, &target.create_view(&Default::default()), wgpu::TextureFormat::Rgba8Unorm, w, h);
+    paint(&target.create_view(&Default::default()), wgpu::TextureFormat::Rgba8Unorm);
     let px = crate::compose::texels(gpu, &target, w, h, 0)?;
     let row = (w * 4) as usize;
     Ok((0..h as usize).rev().flat_map(|y| px[y * row..(y + 1) * row].to_vec()).collect())
@@ -569,23 +609,31 @@ fn fs(v: V) -> @location(0) vec4<f32> {
 
 /// drawBaked: the content through the baked map onto a `w`×`h` target (bottom-up; see `render_baked`).
 pub fn draw_baked(gpu: &Gpu, content: &wgpu::Texture, baked: &Baked, o: &Opts, target: &wgpu::TextureView, format: wgpu::TextureFormat, w: u32, h: u32) {
+    draw_baked_masked(gpu, content, None, baked, o, target, format, w, h)
+}
+
+/// `draw_baked`, through a mask of the picture (pieces.rs) when there is one.
+pub fn draw_baked_masked(gpu: &Gpu, content: &wgpu::Texture, mask: Option<&wgpu::TextureView>, baked: &Baked, o: &Opts, target: &wgpu::TextureView, format: wgpu::TextureFormat, w: u32, h: u32) {
     use wgpu::util::DeviceExt;
     let d = &gpu.device;
     // O1-1: the module, layout, pipeline, three samplers and the stand-in texture, built once per (device, format) —
     // they were all made on every draw.
-    static BAKED: crate::PerDevice<wgpu::TextureFormat, (wgpu::BindGroupLayout, wgpu::RenderPipeline, wgpu::Sampler, wgpu::Sampler, wgpu::Sampler, wgpu::Texture)> = crate::PerDevice::new();
-    let (bgl, pipe, samp, asamp, msamp, white) = BAKED.get(d, format, || {
-    let module = d.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("baked"), source: wgpu::ShaderSource::Wgsl(BAKED_WGSL.into()) });
+    static BAKED: crate::PerDevice<(wgpu::TextureFormat, bool), (wgpu::BindGroupLayout, wgpu::RenderPipeline, wgpu::Sampler, wgpu::Sampler, wgpu::Sampler, wgpu::Texture)> = crate::PerDevice::new();
+    let (bgl, pipe, samp, asamp, msamp, white) = BAKED.get(d, (format, mask.is_some()), || {
+    let text = if mask.is_some() { masked(BAKED_WGSL, 7, "asamp", "vec2<f32>(m.r, 1.0 - m.g)").into() } else { BAKED_WGSL.into() };
+    let module = d.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("baked"), source: wgpu::ShaderSource::Wgsl(text) });
     // An EXPLICIT layout: the map is an UNFILTERABLE float texture read through a NON-filtering sampler,
     // which wgpu's automatic layout cannot express (it would ask for a filterable float32 — an optional feature).
     let tex_entry = |b: u32, filterable: bool| wgpu::BindGroupLayoutEntry { binding: b, visibility: wgpu::ShaderStages::FRAGMENT,
         ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable }, view_dimension: wgpu::TextureViewDimension::D2, multisampled: false }, count: None };
     let samp_entry = |b: u32, t: wgpu::SamplerBindingType| wgpu::BindGroupLayoutEntry { binding: b, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Sampler(t), count: None };
-    let bgl = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some("baked"), entries: &[
+    let mut entries = vec![
         tex_entry(0, true), samp_entry(1, wgpu::SamplerBindingType::Filtering),
         wgpu::BindGroupLayoutEntry { binding: 2, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Uniform, has_dynamic_offset: false, min_binding_size: None }, count: None },
         tex_entry(3, false), tex_entry(4, true), samp_entry(5, wgpu::SamplerBindingType::Filtering), samp_entry(6, wgpu::SamplerBindingType::NonFiltering),
-    ] });
+    ];
+    if mask.is_some() { entries.push(tex_entry(7, true)); }
+    let bgl = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some("baked"), entries: &entries });
     let pl = d.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: Some("baked"), bind_group_layouts: &[Some(&bgl)], immediate_size: 0 });
     let pipe = d.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
         label: Some("baked"), layout: Some(&pl),
@@ -622,7 +670,7 @@ pub fn draw_baked(gpu: &Gpu, content: &wgpu::Texture, baked: &Baked, o: &Opts, t
     let ubuf = d.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("baked u"), contents: &ub, usage: wgpu::BufferUsages::UNIFORM });
     let (cv, mv) = (content.create_view(&Default::default()), baked.map.create_view(&Default::default()));
     let av = baked.alpha.as_ref().unwrap_or(&white).create_view(&Default::default());
-    let bind = d.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: &bgl, entries: &[
+    let mut entries = vec![
         wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&cv) },
         wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(&samp) },
         wgpu::BindGroupEntry { binding: 2, resource: ubuf.as_entire_binding() },
@@ -630,7 +678,9 @@ pub fn draw_baked(gpu: &Gpu, content: &wgpu::Texture, baked: &Baked, o: &Opts, t
         wgpu::BindGroupEntry { binding: 4, resource: wgpu::BindingResource::TextureView(&av) },
         wgpu::BindGroupEntry { binding: 5, resource: wgpu::BindingResource::Sampler(&asamp) },
         wgpu::BindGroupEntry { binding: 6, resource: wgpu::BindingResource::Sampler(&msamp) },
-    ] });
+    ];
+    if let Some(m) = mask { entries.push(wgpu::BindGroupEntry { binding: 7, resource: wgpu::BindingResource::TextureView(m) }); }
+    let bind = d.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: &bgl, entries: &entries });
     let mut enc = d.create_command_encoder(&Default::default());
     {
         let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor { label: Some("baked"), color_attachments: &[Some(wgpu::RenderPassColorAttachment {

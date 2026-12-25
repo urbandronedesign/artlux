@@ -108,22 +108,79 @@ pub struct Mp4In {
     pub path: String,
 }
 
+/// D3D11 DEVICES ARE USED AGAIN. The NVIDIA driver keeps two handles for ever of every device that made one texture (measured
+/// 2026-12-24: a device + one texture, made and let go, +2 each; the same textures on ONE device, 0), so a room that changes
+/// film once a second gathered some 7 000 an hour. A film leaves its device here for the next one, on the same adapter;
+/// one device still serves one decoder at a time.
+struct Spare(windows::Win32::Foundation::LUID, ID3D11Device, ID3D11DeviceContext);
+// SAFETY: free-threaded objects (D3D11 devices are; the context is multithread-protected), owned by nobody while they wait.
+unsafe impl Send for Spare {}
+static SPARE: std::sync::Mutex<Vec<Spare>> = std::sync::Mutex::new(Vec::new());
+const SPARES: usize = 8;
+
+impl Drop for Hw {
+    // The decoder is gone already (Mp4In drops its fields in order: `mft`, the frames, then this).
+    fn drop(&mut self) {
+        self.slot = None;
+        if self.lost { return; }   // it stood still in a copy: the next film would too
+        unsafe {
+            self.ctx.ClearState();
+            self.ctx.Flush();   // what was let go is freed now, not when the next film draws
+            if self.dev.GetDeviceRemovedReason().is_err() { return; }
+        }
+        let mut s = SPARE.lock().unwrap_or_else(|e| e.into_inner());
+        if s.len() < SPARES { s.push(Spare(self.luid, self.dev.clone(), self.ctx.clone())); }
+    }
+}
+
 struct Hw {
+    luid: windows::Win32::Foundation::LUID,
     dev: ID3D11Device,
     ctx: ID3D11DeviceContext,
     _mgr: IMFDXGIDeviceManager,
     query: ID3D11Query,
     /// The shared NV12 texture (D3D12-created, D3D11-opened) and its wgpu side, made at the first frame.
     slot: Option<(ID3D11Texture2D, wgpu::Texture, (u32, u32))>,
+    /// A copy never came to its end: this device is not for another film.
+    lost: bool,
 }
+
+/// Wait until the GPU has passed `query` (an EVENT query: it writes TRUE then; "not yet" is a success code too). A device
+/// that is REMOVED (a driver reset) never passes it: without the two ways out this spun for ever, and its thread with it.
+pub(crate) fn wait_copied(ctx: &ID3D11DeviceContext, query: &ID3D11Query) -> Result<(), String> {
+    let at = std::time::Instant::now();
+    let mut n = 0u32;
+    loop {
+        let mut done: i32 = 0;
+        let r = unsafe { ctx.GetData(query, Some(&mut done as *mut _ as *mut core::ffi::c_void), std::mem::size_of_val(&done) as u32, 0) };
+        if let Err(e) = r { return Err(format!("the graphics device is lost: {e}")); }
+        if done != 0 { return Ok(()); }
+        n += 1;
+        if n % 256 == 0 {
+            if let Err(e) = unsafe { ctx.GetDevice().and_then(|d| d.GetDeviceRemovedReason()) } { return Err(format!("the graphics device is lost: {e}")); }
+            if at.elapsed() > COPY_TIMEOUT { return Err(format!("the graphics device did not copy a frame in {} s", COPY_TIMEOUT.as_secs())); }
+        }
+        std::thread::yield_now();
+    }
+}
+/// Shorter than main's watchdog (3.5 s), so the reason is said before the engine is restarted.
+const COPY_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(2);
 
 /// A D3D11 device with VIDEO support on the adapter the engine's D3D12 device runs on (a shared texture
 /// opens only there), multithread-protected (the transform uses it from its own threads).
-fn d3d11_for(gpu: &crate::Gpu) -> Result<(ID3D11Device, ID3D11DeviceContext), String> {
+fn d3d11_for(gpu: &crate::Gpu) -> Result<(windows::Win32::Foundation::LUID, ID3D11Device, ID3D11DeviceContext), String> {
     let luid = {
         let hal = unsafe { gpu.device.as_hal::<wgpu::hal::api::Dx12>() }.ok_or("the engine device is not D3D12")?;
         unsafe { hal.raw_device().GetAdapterLuid() }
     };
+    loop {
+        let spare = { let mut s = SPARE.lock().unwrap_or_else(|e| e.into_inner()); s.iter().position(|s| s.0 == luid).map(|i| s.swap_remove(i)) };
+        let Some(Spare(_, dev, ctx)) = spare else { break };
+        if unsafe { dev.GetDeviceRemovedReason() }.is_ok() { return Ok((luid, dev, ctx)); }
+    }
+    new_d3d11(luid).map(|(d, c)| (luid, d, c))
+}
+fn new_d3d11(luid: windows::Win32::Foundation::LUID) -> Result<(ID3D11Device, ID3D11DeviceContext), String> {
     unsafe {
         let factory: IDXGIFactory4 = CreateDXGIFactory1().map_err(|e| format!("DXGI factory: {e}"))?;
         let adapter: IDXGIAdapter = factory.EnumAdapterByLuid(luid).map_err(|e| format!("adapter by LUID: {e}"))?;
@@ -215,7 +272,7 @@ impl Mp4In {
                 let r = (|| -> Result<Hw, String> {
                     let aware = mft.GetAttributes().ok().and_then(|a| a.GetUINT32(&MF_SA_D3D11_AWARE).ok()).unwrap_or(0) != 0;
                     if !aware { return Err("the decoder is not D3D11-aware".into()); }
-                    let (dev, ctx) = d3d11_for(gpu)?;
+                    let (luid, dev, ctx) = d3d11_for(gpu)?;
                     let (mut token, mut mgr) = (0u32, None);
                     MFCreateDXGIDeviceManager(&mut token, &mut mgr).map_err(|e| e.to_string())?;
                     let mgr = mgr.ok_or("no device manager")?;
@@ -223,7 +280,7 @@ impl Mp4In {
                     mft.ProcessMessage(MFT_MESSAGE_SET_D3D_MANAGER, mgr.as_raw() as usize).map_err(|e| format!("the decoder refuses the device: {e}"))?;
                     let mut q = None;
                     dev.CreateQuery(&D3D11_QUERY_DESC { Query: D3D11_QUERY_EVENT, MiscFlags: 0 }, Some(&mut q)).map_err(|e| e.to_string())?;
-                    Ok(Hw { dev, ctx, _mgr: mgr, query: q.ok_or("no query")?, slot: None })
+                    Ok(Hw { luid, dev, ctx, _mgr: mgr, query: q.ok_or("no query")?, slot: None, lost: false })
                 })();
                 match r { Ok(h) => hw = Some(h), Err(e) => software_why = Some(e) }
             }
@@ -436,12 +493,7 @@ impl Mp4In {
             hw.ctx.End(&hw.query);
             hw.ctx.Flush();
             // The copy must be COMPLETE before the engine's queue reads the slot (another device).
-            loop {
-                let mut done: i32 = 0;
-                let _ = hw.ctx.GetData(&hw.query, Some(&mut done as *mut _ as *mut core::ffi::c_void), std::mem::size_of_val(&done) as u32, 0);
-                if done != 0 { break; }
-                std::thread::yield_now();
-            }
+            if let Err(e) = wait_copied(&hw.ctx, &hw.query) { hw.lost = true; return Err(format!("{}: {e}", self.path)); }
         }
         let y = tex.create_view(&wgpu::TextureViewDescriptor { format: Some(wgpu::TextureFormat::R8Unorm), aspect: wgpu::TextureAspect::Plane0, ..Default::default() });
         let uv = tex.create_view(&wgpu::TextureViewDescriptor { format: Some(wgpu::TextureFormat::Rg8Unorm), aspect: wgpu::TextureAspect::Plane1, ..Default::default() });
@@ -548,5 +600,54 @@ mod key_ahead_tests {
         assert!(!super::key_ahead(&s, ts, 2310, 2320 * 33_333), "on key 2310, frame 2320 is in its GOP");
         assert!(super::key_ahead(&s, ts, 5, 30 * 33_333), "mid-GOP, the next key frame exactly: seek");
         assert!(!super::key_ahead(&s, ts, 2395, 99_000_000), "no key frame after the last GOP: decoded on");
+    }
+}
+
+#[cfg(test)]
+mod handle_tests {
+    use super::*;
+    fn handles() -> u32 {
+        #[link(name = "kernel32")]
+        extern "system" { fn GetCurrentProcess() -> isize; fn GetProcessHandleCount(p: isize, n: *mut u32) -> i32; }
+        let mut n = 0; unsafe { GetProcessHandleCount(GetCurrentProcess(), &mut n); } n
+    }
+
+    /// Handles a film leaves behind, by how far it got. Alone and by hand: it opens a real device (2 films a second).
+    #[test]
+    #[ignore]
+    fn a_film_leaves_no_handles() {
+        let film = std::env::var("ARTLUX_FILM").unwrap_or_else(|_| concat!(env!("CARGO_MANIFEST_DIR"), "/../testdata/still-avc-1280x720.mp4").into());
+        let gpu = std::sync::Arc::new(crate::Gpu::open(crate::AdapterPolicy::default()).unwrap());
+        let conv = crate::yuv::GpuConvert::new(&gpu);
+        let rest = || std::thread::sleep(std::time::Duration::from_millis(500));
+        let go = |name: &str, f: &dyn Fn()| -> f64 {
+            for _ in 0..4 { f(); rest(); }
+            let a = handles(); for _ in 0..12 { f(); rest(); } let b = handles();
+            println!("{name:<34} {a} -> {b}: {:+.2} a film", (b as f64 - a as f64) / 12.0);
+            (b as f64 - a as f64) / 12.0
+        };
+        // What this machine's driver keeps of a new device is only shown; a FILM must leave nothing, however far it got.
+        let film_leaves_nothing = |name: &str, f: &dyn Fn()| { let n = go(name, f); assert!(n < 0.5, "{name}: {n:+.2} handles a film"); };
+        go("nothing", &|| {});
+        let luid = d3d11_for(&gpu).unwrap().0;
+        go("a new device", &|| { new_d3d11(luid).unwrap(); });
+        go("a new device + its texture", &|| { let (d, _c) = new_d3d11(luid).unwrap(); nv12_slot(&gpu, &d, 1280, 736).unwrap(); });
+        film_leaves_nothing("software open", &|| { Mp4In::open(&film).unwrap(); });
+        film_leaves_nothing("hardware open", &|| { Mp4In::open_with(&film, Some(&gpu)).unwrap(); });
+        film_leaves_nothing("hardware, decoded", &|| { Mp4In::open_with(&film, Some(&gpu)).unwrap().frame_at(0).unwrap(); });
+        film_leaves_nothing("hardware, picture", &|| { Mp4In::open_with(&film, Some(&gpu)).unwrap().picture(&gpu, &conv, 0).unwrap(); });
+        film_leaves_nothing("on a thread of its own", &|| { std::thread::scope(|s| { s.spawn(|| { Mp4In::open_with(&film, Some(&gpu)).unwrap().picture(&gpu, &conv, 0).unwrap(); }); }); });
+    }
+
+    /// The device of a film whose copy never ended is not given to the next one; any other is.
+    #[test]
+    #[ignore]
+    fn a_device_that_stood_still_is_not_used_again() {
+        let film = concat!(env!("CARGO_MANIFEST_DIR"), "/../testdata/still-avc-1280x720.mp4");
+        let gpu = crate::Gpu::open(crate::AdapterPolicy::default()).unwrap();
+        let go = |lost: bool| { let mut m = Mp4In::open_with(film, Some(&gpu)).unwrap(); let hw = m.hw.as_mut().expect("a decoder on the card"); hw.lost = lost; hw.dev.as_raw() };
+        let a = go(false);
+        assert_eq!(go(true), a, "used again");
+        assert!(SPARE.lock().unwrap().iter().all(|s| s.1.as_raw() != a), "and then not");
     }
 }

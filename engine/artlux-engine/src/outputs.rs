@@ -43,6 +43,9 @@ pub struct Spec {
     /// E6f: a WINDOWED output — an ordinary decorated window the operator moves and resizes, opened where the
     /// app's (hidden) window is: its CONTENT rect in physical pixels (x, y, w, h). None = fullscreen on `display`.
     pub window: Option<(i32, i32, u32, u32)>,
+    /// The document's `windowsAsAsked` (runtime.rs header): full screen also on a display whose bounds the host has rounded
+    /// (`windows::pick_display`), and a maximised window takes the place it is given.
+    pub as_asked: bool,
     /// The output's name — a windowed output's title, as the app titles its window.
     pub title: String,
     /// E6f: a windowed output's badge — the raster key (`badge:<surface>`) of the app's own bitmap, drawn at
@@ -51,6 +54,9 @@ pub struct Spec {
     /// E6f: an NDI SEND of this output — its source name and the app's capture cap (ProjectorApp captureNdi: the
     /// window's pixels, fitted within it). Sent every ≥ 33 ms, as the app's window sends.
     pub ndi: Option<NdiOut>,
+    /// The document gives it `pieces` (pieces.rs): its surface and its calibration file are then not read, so another
+    /// one of either is no reason to open the window again.
+    pub pieces: bool,
 }
 
 #[derive(Clone, PartialEq)]
@@ -111,10 +117,28 @@ pub struct Shared {
     /// E6i step 2: output id → why, for each output of the document the engine does NOT show (the app keeps it) —
     /// reported beside the windows that opened.
     pub refused: Vec<(String, String)>,
+    /// Output id → its pieces (pieces.rs), drawn instead of its surface; the version is that of its `opts`. Their
+    /// pictures are in `pictures` as any surface's.
+    pub pieces: HashMap<String, Arc<crate::pieces::List>>,
+    /// Output id → the mask of its one picture (`output.projMask`, only for a host that asks: runtime.rs header).
+    pub masks: HashMap<String, Arc<crate::pieces::Mask>>,
+    /// Of the surfaces the pieces show, those of which not one layer has a picture yet (or any more): the composite is there,
+    /// and empty. As ONE picture on a projector it is black, as ever; as a piece it is none (pieces.rs).
+    pub empty: std::collections::HashSet<String>,
+}
+
+impl Shared {
+    /// The pieces of an output, and the pictures there are for them.
+    pub fn pieces_of(&self, id: &str) -> Option<(Arc<crate::pieces::List>, crate::pieces::Pictures)> {
+        let l = self.pieces.get(id)?;
+        let there = |s: &String| self.pictures.get(s).filter(|_| !self.empty.contains(s)).cloned();
+        Some((l.clone(), l.iter().filter_map(|(p, _)| Some((p.surface.clone(), there(&p.surface)?))).collect()))
+    }
 }
 
 /// E4a: `View3d(true)` opens the engine's 3D view window (view3d.rs), `false` closes it.
-pub enum Cmd { Set(Vec<Spec>), View3d(bool), Quit }
+/// `Front(id)`: that windowed output above the other windows.
+pub enum Cmd { Set(Vec<Spec>), View3d(bool), Front(String), Quit }
 
 /// E4a: the open 3D view — an ordinary window (decorated, movable to any screen, resizable), its presenter,
 /// and the mouse state that drives its camera.
@@ -186,7 +210,7 @@ impl App {
                 let o = &self.outs[&id].spec;
                 // E6f: a windowed output is NOT reopened when its rect changes — it is moved (below).
                 s.window.is_some() != o.window.is_some() || (s.window.is_none() && (s.display.bounds != o.display.bounds || s.display.index != o.display.index))
-                    || s.surface_id != o.surface_id || s.baked != o.baked || s.ndi != o.ndi
+                    || (!s.pieces && (s.surface_id != o.surface_id || s.baked != o.baked)) || s.ndi != o.ndi
             });
             if !keep.contains(&id) || moved { self.close(&id); }
         }
@@ -195,7 +219,7 @@ impl App {
         for spec in &specs {
             let (Some(r), Some(o)) = (spec.window, self.outs.get_mut(&spec.id)) else { continue };
             if o.reported != Some(r) && Self::content_rect(&o.window) != Some(r) {
-                Self::place_content(&o.window, r);
+                Self::place_content(&o.window, r, spec.as_asked);
                 o.reported = Some(r);
                 eprintln!("artlux-engine: output '{}' windowed, {}x{} at ({}, {}) — placed by the host", spec.id, r.2, r.3, r.0, r.1);
             }
@@ -217,7 +241,7 @@ impl App {
                     .with_position(winit::dpi::PhysicalPosition::new(x, y)).with_inner_size(PhysicalSize::new(w, h)),
                  format!("windowed, {w}x{h} at ({x}, {y})"))
             } else {
-                let i = match match_display(&monitors, &spec.display) { Ok(i) => i, Err(e) => { refused.push((spec.id.clone(), e)); continue; } };
+                let i = match match_display(&monitors, &spec.display, spec.as_asked) { Ok(i) => i, Err(e) => { refused.push((spec.id.clone(), e)); continue; } };
                 let m = &monitors[i];
                 (Window::default_attributes()
                     .with_title(format!("ArtLux output — {}", spec.id))
@@ -227,7 +251,7 @@ impl App {
                  format!("on {}", m.name().unwrap_or_else(|| format!("display {i}"))))
             };
             let window = match el.create_window(attrs) { Ok(w) => Arc::new(w), Err(e) => { refused.push((spec.id.clone(), format!("window: {e}"))); continue; } };
-            if let Some(r) = spec.window { Self::place_content(&window, r); }
+            if let Some(r) = spec.window { Self::place_content(&window, r, spec.as_asked); }
             let surface = match self.gpu.instance.create_surface(window.clone()) { Ok(s) => s, Err(e) => { refused.push((spec.id.clone(), format!("surface: {e}"))); continue; } };
             let stop = Arc::new(AtomicBool::new(false));
             let (gpu, w2, st, sh, sp) = (self.gpu.clone(), window.clone(), stop.clone(), self.shared.clone(), spec.clone());
@@ -307,11 +331,42 @@ impl App {
         Some((p.x, p.y, s.width, s.height))
     }
     /// E6f: put a window's CONTENT at `r` — winit places the OUTER frame, so shift by the frame's own offset.
-    fn place_content(w: &Window, (x, y, cw, ch): (i32, i32, u32, u32)) {
+    fn place_content(w: &Window, (x, y, cw, ch): (i32, i32, u32, u32), as_asked: bool) {
+        // A MAXIMISED window is left first. Sized as it was, it kept the state; `set_outer_position` then ended it, and
+        // Windows gave it back the size it had BEFORE it was maximised, instead of the one asked for.
+        // Only for a host that asks: ArtLux Show's windows stay as they were.
+        if as_asked && w.is_maximized() { w.set_maximized(false); }
         let _ = w.request_inner_size(PhysicalSize::new(cw, ch));
         if let (Ok(o), Ok(i)) = (w.outer_position(), w.inner_position()) {
             w.set_outer_position(winit::dpi::PhysicalPosition::new(x - (i.x - o.x), y - (i.y - o.y)));
         }
+    }
+    /// Bring a windowed output to the front WITHOUT taking the keyboard: somebody types in the app while its window comes up.
+    /// Windows does not let a background program raise its window (it flashes the taskbar), except into the topmost ones; so
+    /// it goes there and leaves again at once, which leaves it above all ordinary windows. A fullscreen output is topmost
+    /// already. Not through winit's `set_window_level`: it also shows the window again, which ends a maximised state.
+    fn front(&self, id: &str) {
+        let Some(o) = self.outs.get(id).filter(|o| o.spec.window.is_some()) else { eprintln!("artlux-engine: output '{id}' is no open window — nothing to bring to the front"); return };
+        #[cfg(windows)]
+        {
+            use windows::Win32::{Foundation::HWND, UI::WindowsAndMessaging::*};
+            use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
+            let Ok(RawWindowHandle::Win32(h)) = o.window.window_handle().map(|h| h.as_raw()) else { return };
+            let h = HWND(h.hwnd.get() as *mut core::ffi::c_void);
+            // SAFETY: our own live window, on the thread that made it.
+            unsafe {
+                if IsIconic(h).as_bool() {
+                    // Minimised while maximised: only SW_RESTORE gives that back (and Windows may then activate it).
+                    let mut p = WINDOWPLACEMENT { length: std::mem::size_of::<WINDOWPLACEMENT>() as u32, ..Default::default() };
+                    let was_max = GetWindowPlacement(h, &mut p).is_ok() && p.flags.contains(WPF_RESTORETOMAXIMIZED);
+                    let _ = ShowWindow(h, if was_max { SW_RESTORE } else { SW_SHOWNOACTIVATE });
+                }
+                for z in [HWND_TOPMOST, HWND_NOTOPMOST] { let _ = SetWindowPos(h, Some(z), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE); }
+            }
+        }
+        #[cfg(not(windows))]
+        o.window.focus_window();
+        eprintln!("artlux-engine: output '{id}' brought to the front");
     }
     /// E6f: tell main where each windowed output now is, once a move / resize has settled (`force`: now) — main
     /// puts the app's hidden window there, so the fallback reappears where the operator left this one, at its size.
@@ -372,6 +427,7 @@ impl ApplicationHandler<Cmd> for App {
             Cmd::Set(specs) => self.set(el, specs),
             Cmd::View3d(true) => self.open_view(el),
             Cmd::View3d(false) => self.close_view(),
+            Cmd::Front(id) => self.front(&id),
             Cmd::Quit => { for id in self.outs.keys().cloned().collect::<Vec<_>>() { self.close(&id); } self.close_view(); el.exit(); }
         }
     }
@@ -793,6 +849,9 @@ fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'static>, 
     let prof_label = format!("output '{}'", spec.id);
     let mut plain_warp: Option<projector::Warp> = None;
     let mut calib_drawn: Option<u64> = None;   // O2-3: the calibrated venue's change key, as last drawn
+    // Several pieces, or a mask (pieces.rs): what they keep, and the change key as last drawn.
+    let mut painter = crate::pieces::Painter::default();
+    let mut pieces_drawn: Option<u64> = None;
     // VP3-1: each tracked camera's last matrix, for a venue source that follows one (calib3d View::followed).
     let mut follow_last: HashMap<String, ([f32; 16], [f32; 3])> = HashMap::new();
     let mut pub_seen = 0u64;                     // O2-7: the last publish this presenter woke for
@@ -862,6 +921,7 @@ fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'static>, 
             configured = Some((wsize, size));
             drawn = None;
             calib_drawn = None;   // O2-3: a new raster is empty — the venue is drawn into it again
+            pieces_drawn = None;
             dirty = true;
             // TOPMOST only AFTER the swapchain exists. Created always-on-top AND borderless-fullscreen, the
             // window's surface could not be configured at all ("Invalid surface", measured; without the
@@ -871,7 +931,7 @@ fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'static>, 
         }
         step(3);
         // What to show now: the surface's picture and this output's settings, as last published.
-        let (pic, opts, booting, badge, calib) = {
+        let (pic, opts, booting, badge, calib, pieces, mask) = {
             let s = shared.lock().unwrap();
             // E6f: in render mode, the venue and the pictures of the surfaces it shows.
             let calib = s.calib.get(&spec.id).map(|(cv, v)| {
@@ -881,9 +941,12 @@ fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'static>, 
                 for k in v.maps() { if let Some(p) = s.pictures.get(&k) { pics.insert(k, p.clone()); } }
                 (v.clone(), pics, *cv)
             });
-            (s.pictures.get(&spec.surface_id).cloned(), s.opts.get(&spec.id).cloned(), s.booting, spec.badge.as_ref().and_then(|k| s.badges.get(k).cloned()), calib)
+            let pieces = s.pieces_of(&spec.id);
+            (s.pictures.get(&spec.surface_id).cloned(), s.opts.get(&spec.id).cloned(), s.booting, spec.badge.as_ref().and_then(|k| s.badges.get(k).cloned()), calib, pieces, s.masks.get(&spec.id).cloned())
         };
         step(4);
+        // Opened for pieces, and the render thread has not published them yet: black, not the surface they stand for.
+        let booting = booting || (spec.pieces && opts.is_none());
         let (ov, o) = opts.unwrap_or((0, spec.opts.clone()));
         let gen = pic.as_ref().map_or(0, |p| p.0);
         let draw_at = std::time::Instant::now();
@@ -935,7 +998,27 @@ fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'static>, 
             }
             }
             drawn = None;
+            if pieces_drawn.take().is_some() { painter = Default::default(); }
+        } else if let (Some((list, pics)), false, Some((tex, _))) = (&pieces, booting, &raster) {
+            // Drawn on a change, as one picture is: the list or its settings (`ov`), any picture it shows, or the size.
+            let key = {
+                use std::hash::{Hash, Hasher};
+                let mut h = std::collections::hash_map::DefaultHasher::new();
+                (ov, size.width, size.height).hash(&mut h);
+                for (p, _) in list.iter() { pics.get(&p.surface).map(|x| x.0).hash(&mut h); }
+                h.finish()
+            };
+            if pieces_drawn != Some(key) {
+                // What the one picture kept is let go, and the other way round below: at 4K each is hundreds of megabytes.
+                if pieces_drawn.is_none() { (plain_warp, content) = (None, None); }
+                pieces_drawn = Some(key);
+                dirty = true;
+                st_new += painter.draw(&gpu, list, pics, &o, &tex.create_view(&Default::default()), wgpu::TextureFormat::Rgba8Unorm, size.width, size.height);
+            }
+            painter.rest();
+            (drawn, calib_drawn) = (None, None);
         } else if drawn != Some((gen, ov, booting, size)) {
+            if pieces_drawn.take().is_some() { painter = Default::default(); }
             dirty = true;
             if let Some((tex, _)) = &raster {
                 let target = tex.create_view(&Default::default());
@@ -953,11 +1036,17 @@ fn present(gpu: Arc<Gpu>, window: Arc<Window>, surface: wgpu::Surface<'static>, 
                             }));
                         }
                         if let Some((_, ct)) = &content {
-                            match &baked {
+                            if let Some(m) = &mask {
+                                let m = painter.mask(&gpu, m, &o, baked.is_some(), size.width, size.height);
+                                match &baked {
+                                    Some(b) => projector::draw_baked_masked(&gpu, ct, Some(&m), b, &o, &target, wgpu::TextureFormat::Rgba8Unorm, size.width, size.height),
+                                    None => plain_warp.get_or_insert_with(|| projector::Warp::new(&gpu)).draw_masked(&gpu, ct, Some(&m), &o, &target, wgpu::TextureFormat::Rgba8Unorm, size.width, size.height),
+                                }
+                            } else { match &baked {
                                 Some(b) => projector::draw_baked(&gpu, ct, b, &o, &target, wgpu::TextureFormat::Rgba8Unorm, size.width, size.height),
                                 // O1-2: this output's own Warp — its MSAA target and buffers kept between draws.
                                 None => plain_warp.get_or_insert_with(|| projector::Warp::new(&gpu)).draw(&gpu, ct, &o, &target, wgpu::TextureFormat::Rgba8Unorm, size.width, size.height),
-                            }
+                            } }
                         }
                     }
                     // Booting, or no picture: BLACK — the app's output draws black there too.

@@ -19,6 +19,55 @@
 //!    "lights":{fixtureId: [byte, …]}}   one frame; `doc.lights` lists the fixtures the host says are lights
 //! engine → main: {"type":"owns","rev":r,"owns":bool,"why":"…"} once per document.
 //!
+//! What ArtLux Interactive adds (ArtLux Show sends none of it, and absent = exactly as before):
+//!   tick  "compPlace": {surfaceId: {layerKey: [a,b,c,d,e,f]}}   beside `comp` (the alphas): where a layer of a `comp`
+//!         source stands THIS tick (comp.rs `Place`: x' = a·x + c·y + e, y' = b·x + d·y + f, from the canvas's centre, y
+//!         down, in pixels of the comp's w × h). In the tick, so a layer moves at the tick's rate with no new document.
+//!         Each tick is whole: a layer that is not named stands still, filling the canvas. Not for a `single` comp, which
+//!         has no canvas to move on. A host that will use it sends `{}` from its first tick: the shader is compiled at
+//!         the first composite drawn with it (17 to 23 ms measured, on the drawing thread), so before anything moves. With it a
+//!         picture more than twice the canvas is read from a smaller copy at rest too, as when it moves.
+//!   doc   "filmReady": true   asks for   engine → main: {"type":"filmReady","key":sourceKey,"path":"…"}   when an MP4 of
+//!         `sources` has its FIRST picture (they open beside the drawing), before the `sent` of the tick that shows it. Once
+//!         per source and file, again if the source leaves the document and comes back. HAP and images need none: they
+//!         are drawn in the first tick that names them. (Not said for the `clip:` source of a cut ahead: no picture on screen.) For such a document a film of a `comp` that LEDs sample is opened
+//!         beside the drawing too, as one that only a projector shows. At most two are opened at a time (filmgate.rs), so
+//!         with many asked for at once the last ones come later; a source whose film changes while it waits keeps its place.
+//!         engine → main: {"type":"filmFailed","key":sourceKey,"path":"…","text":"why"}   when that film cannot be opened,
+//!         or gives no first picture (a decoder error, or 10 s of nothing). Once per source and file, as `filmReady`. It is
+//!         not drawn, the frame does not fail and the wire stays owned. It is tried again, without another word, when the
+//!         file is another one, and, unless the error is about the file itself (damaged, not a film, a kind the engine does
+//!         not play), after 5 s, 30 s, then every 3 min: `filmReady` may therefore come AFTER `filmFailed`, and takes it back.
+//!         One that breaks after its first picture keeps the last one, and is opened again after 1 s, 5 s, 30 s, then every
+//!         3 min: nothing is said to the host, one line to stderr.
+//!   doc   "windowsAsAsked": true   a windowed output that is MAXIMISED leaves that state when the document places it, and
+//!         takes the place and size asked for; and full screen also finds a display whose origin and size are each within
+//!         2 pixels of the ones asked for (a host that knows displays in points rounds them on a scaled display).
+//!   tick  "over": {fixtureId: 0..1}   a LIGHT that also has a surfaceId, a ledCount, a colorOrder…: the picture sampled at
+//!         its LEDs, through the document's gamma table, laid over its own `lights` bytes (3 a LED; pack.rs `lay_over`). 0 or
+//!         absent = the bytes as they came. With `filmReady` the picture's transparency counts too, light by light: beside a
+//!         moved picture the light keeps its own bytes (three channels only; pack.rs). Bytes and picture are always of ONE tick, so while the
+//!         picture moves these lights are a tick late (O3-2), as every LED is. Those with a surfaceId only, and only while the
+//!         tick has an `over` object: a host with such lights sends it in every tick, `{}` when nothing is covered.
+//!   doc   projectors[].pieces: [{"id","surfaceId","cornerPin":{tl,tr,br,bl},"warp":{"points":[16]}|null,"softEdge":{…,"gamma"},
+//!         "opacity":0..1,"mask":MASK,"crop":[x,y,w,h]} …]   SEVERAL OBJECTS lit by one projector, back to front, 16 at most
+//!         (pieces.rs draws them and says how). Only id and surfaceId are needed. `output` then gives the machine's part
+//!         (gamma, colorGain, blackLift), once for all; the projector's own surfaceId, its corners, curve, soft edge and mask
+//!         are not read, and [] is black. MASK = {"polys":[[[x,y]…]…],"keep":b}, places 0..1 of the picture before it is bent:
+//!         dark inside the shapes, or with `keep` lit only there. A piece without a picture lets what is behind it be seen, also
+//!         when its surface is a `comp` of which no layer has a picture yet; a colour right under an `add` layer is the
+//!         ground of that layer's picture, and counts only with it. A picture's own transparency does not: it is black there.
+//!         A change of `pieces`, or to them, never opens the window again; back from them only another surface or
+//!         calibration file than it was opened with does.
+//!         projectors[].output.projMask: MASK   the mask of the ONE picture of a projector without `pieces`. Drawn only for a
+//!         document with `windowsAsAsked`: ArtLux Show has the field in the same place for its NVIDIA scanout path and SENDS
+//!         it, while its own projector window draws none (nativeLink.ts projectorEntry); its picture must stay as it is.
+//!         engine → main: {"type":"pieces","rev":r,"id":outputId,"drawn":[id…],"why":{id:"…"}}   after each document, for each
+//!         projector with one of the two: the pieces that are valid (their picture may still come), and why another is left
+//!         out or drawn without its mask ("mask": the one picture's; "": the projector's calibration file is not used).
+//!   {"type":"outputFront","id":outputId}   a WINDOWED output above the other windows, without taking the keyboard
+//!         (but Windows may give it the keyboard when it was minimised while maximised: only a real restore brings that back).
+//!
 //! VP3-2: a surface whose `content` is {"type":"VP_CAMERA","vpCameraId":id,"world":{…}} (or whose source is
 //! {kind:"vpCamera", vpCameraId, world}) shows the virtual world seen from that tracked camera, drawn here every tick
 //! from the engine's own tracker (vpworld.rs has the contract: `world` is a calib3d venue in WORLD space — every `mv` =
@@ -210,7 +259,15 @@ pub struct Runtime {
     /// The outputs of the current document the engine is to drive: (output id, surface id, the output's JSON).
     projectors: Vec<(String, String, Value)>,
     proj_published: HashMap<String, u64>,
+    /// Surfaces whose picture is still published and that no output shows, since when (`publish_to`).
+    proj_gone: HashMap<String, std::time::Instant>,
     proj_opts: HashMap<String, f64>,
+    /// Several objects on one projector, and masks (pieces.rs), by output id, and each list's light as last published.
+    /// `pieces_new`: a document came since; the published ones are then replaced whole, with the first tick.
+    proj_pieces: HashMap<String, Vec<crate::pieces::Piece>>,
+    proj_masks: HashMap<String, Arc<crate::pieces::Mask>>,
+    proj_lights: HashMap<String, Vec<f64>>,
+    pieces_new: bool,
     /// E6f: the surfaces calibrated outputs' venues show (published as `venue:<sid>`), what was published, and a version.
     calib_surfaces: Vec<String>,
     venue_published: HashMap<String, u64>,
@@ -254,7 +311,7 @@ pub struct Runtime {
     /// 2026-12-21: films being OPENED off the render thread (Media Foundation's open is ~60 ms — measured as an 80 ms
     /// tick that every LED and projector missed), by surface: the path and the opener's answer. See `film_ready`.
     #[cfg(windows)]
-    mp4_opening: HashMap<String, (String, std::sync::mpsc::Receiver<Result<crate::preroll::Moved, String>>)>,
+    mp4_opening: HashMap<String, (String, std::sync::mpsc::Receiver<Result<crate::preroll::Moved, String>>, std::time::Instant)>,
     /// …and since when a surface has waited for a pre-roll that has not settled (it is never waited for on this thread).
     #[cfg(windows)]
     preroll_wait: HashMap<String, std::time::Instant>,
@@ -356,6 +413,9 @@ pub struct Runtime {
     /// O3-2: the LED pass submitted this tick, its read-back in flight (with the document it was drawn for), and the
     /// document `led_raw` was drawn for.
     led_pending: Option<(u64, crate::PendingRead)>,
+    /// The document revision, and of each light a picture may cover (`over`): its index, its bytes and its `over` in the last
+    /// tick — which is the tick the sampled buffer shows while a newer pass is in flight.
+    led_own: (u64, Vec<(usize, Vec<u8>, f64)>),
     /// O4-1: the LED pass's plan, for the document it was made for (None inside: that document has no LEDs).
     led_plan: Option<(u64, Option<compose::LedPlan>)>,
     /// O4-3: a HAP file's verdict (can the engine read and decode it?), by path, while its size and mtime hold — the
@@ -368,6 +428,21 @@ pub struct Runtime {
     tick_dt: f64,
     /// O2-2: per timeline surface, what its composite was last made from — unchanged, the picture and its generation stay.
     comp_keys: HashMap<String, u64>,
+    /// This tick's copies of the GPU pictures that composites draw, by source key: one film on a screen and eight strips was
+    /// copied, and its mips built, nine times. Emptied after the last composite, so nothing is held between ticks.
+    comp_copies: HashMap<String, wgpu::Texture>,
+    /// `filmReady`: the host asked to be told of each film's first picture; and what it was told, source key → file.
+    say_films: bool,
+    films_said: HashMap<String, String>,
+    /// …and `filmFailed`: source key → the file given up.
+    films_failed: HashMap<String, GivenUp>,
+    /// …and those that broke after their first picture, which stays (`film_broke`).
+    films_broken: HashMap<String, Broken>,
+    /// Pictures of files and their textures that no source shows now, the longest gone first (`let_go`).
+    idle_images: Vec<String>,
+    idle_tex: Vec<String>,
+    #[cfg(windows)]
+    film_line: crate::filmgate::Line,
     /// E6a: the bake in flight — one surface drawn at the app's stepped clock and encoded here (encode.rs).
     #[cfg(windows)]
     bake: Option<Bake>,
@@ -390,13 +465,13 @@ impl Runtime {
     pub fn new(gpu: Arc<Gpu>) -> Self {
         Runtime { #[cfg(windows)] previews: Default::default(), gpu, out: None, hold: crate::hold::Hold::open(), #[cfg(windows)] shm_maps: HashMap::new(), broadcast: false, out_cfg: (44.0, true, false), doc: None, pictures: HashMap::new(), held: HashMap::new(), gens: HashMap::new(),
             images: HashMap::new(), effects: HashMap::new(), shaders: HashMap::new(), vp_worlds: HashMap::new(), vp_building: HashMap::new(), vp_full: HashMap::new(), vp_raw: HashMap::new(), vp_grade: Default::default(), sources_summary: String::new(), proj_pictures: HashMap::new(), rasters: HashMap::new(), blobs: None, compositor: None, comp_tex: HashMap::new(), rng: Rng::new(0x5eed), cache: TexCache::default(), gen: 0, path_gens: HashMap::new(), frames: 0,
-            outputs: None, projectors: Vec::new(), proj_published: HashMap::new(), proj_opts: HashMap::new(), calib_surfaces: Vec::new(), venue_published: HashMap::new(), calib_ver: 0, opts_ver: 0,
+            outputs: None, projectors: Vec::new(), proj_published: HashMap::new(), proj_gone: HashMap::new(), proj_opts: HashMap::new(), proj_pieces: HashMap::new(), proj_masks: HashMap::new(), proj_lights: HashMap::new(), pieces_new: false, calib_surfaces: Vec::new(), venue_published: HashMap::new(), calib_ver: 0, opts_ver: 0,
             #[cfg(windows)] spouts: HashMap::new(),
             #[cfg(feature = "ndi")] ndis: HashMap::new(),
             plates: HashMap::new(), plate_tc: HashMap::new(), v210: None, keyers: HashMap::new(), key_plates: HashMap::new(), #[cfg(windows)] sdi_outs: Default::default(), learns: HashMap::new(), key_masks: HashMap::new(), #[cfg(windows)] assists: HashMap::new(),
             #[cfg(windows)] mp4s: HashMap::new(), #[cfg(windows)] prerolls: HashMap::new(), #[cfg(windows)] mp4_opening: HashMap::new(), #[cfg(windows)] preroll_wait: HashMap::new(), haps: HashMap::new(), hap_pics: HashMap::new(), launch_at: None, conv: None,
             #[cfg(windows)] cams: HashMap::new(), resolved: HashMap::new(), pending_cams: HashMap::new(), last_doc: None, redo: false, tracker: None,
-            view: None, view_scene_ver: 0, view_published: HashMap::new(), view_colors_gen: 0, view_last_summary: String::new(), clock_diffs: 0, transport: Default::default(), draw_at: None, draw_stats: (0, 0, 0), draw_max_step: 0, comp_draw: (0, 0), vids: HashMap::new(), frame_agree: (0, 0), clock_ticks: 0, comp_sub: HashMap::new(), next_drawn: 0, handovers: 0, clip_bad: Default::default(), src_paths: HashMap::new(), judge: Default::default(), clock_rev: 0, lanes: Vec::new(), auto_fx: HashMap::new(), auto_diffs: 0, auto_ticks: 0, show: Default::default(), light_diffs: 0, light_ticks: 0, rig: None, light_fix: HashMap::new(), byte_diffs: 0, byte_ticks: 0, light_solved: HashMap::new(), light_beams: HashMap::new(), cropper: None, slice_keys: HashMap::new(), led_key: 0, led_raw: Vec::new(), led_pending: None, led_plan: None, hap_checked: HashMap::new(), led_raw_rev: u64::MAX, tick_at: None, tick_dt: 1.0 / 60.0, comp_keys: HashMap::new(),
+            view: None, view_scene_ver: 0, view_published: HashMap::new(), view_colors_gen: 0, view_last_summary: String::new(), clock_diffs: 0, transport: Default::default(), draw_at: None, draw_stats: (0, 0, 0), draw_max_step: 0, comp_draw: (0, 0), vids: HashMap::new(), frame_agree: (0, 0), clock_ticks: 0, comp_sub: HashMap::new(), next_drawn: 0, handovers: 0, clip_bad: Default::default(), src_paths: HashMap::new(), judge: Default::default(), clock_rev: 0, lanes: Vec::new(), auto_fx: HashMap::new(), auto_diffs: 0, auto_ticks: 0, show: Default::default(), light_diffs: 0, light_ticks: 0, rig: None, light_fix: HashMap::new(), byte_diffs: 0, byte_ticks: 0, light_solved: HashMap::new(), light_beams: HashMap::new(), cropper: None, slice_keys: HashMap::new(), led_key: 0, led_raw: Vec::new(), led_pending: None, led_plan: None, hap_checked: HashMap::new(), led_raw_rev: u64::MAX, tick_at: None, tick_dt: 1.0 / 60.0, comp_keys: HashMap::new(), comp_copies: HashMap::new(), led_own: (0, Vec::new()), say_films: false, films_said: HashMap::new(), films_failed: HashMap::new(), films_broken: HashMap::new(), idle_images: Vec::new(), idle_tex: Vec::new(), #[cfg(windows)] film_line: Default::default(),
             autodelay: None,
             #[cfg(windows)] bake: None }
     }
@@ -474,20 +549,22 @@ impl Runtime {
         let key = {
             use std::hash::{Hash, Hasher};
             let mut h = std::collections::hash_map::DefaultHasher::new();
-            (spec.w, spec.h, spec.single).hash(&mut h);
+            (spec.w, spec.h, spec.single, v["compPlace"].is_object()).hash(&mut h);
             for (layer, opacity, blend, _, _) in &spec.layers {
                 let alpha = v["comp"][sid][layer].as_f64().unwrap_or(1.0) as f32;
                 let k = self.comp_sub.get(layer).cloned().unwrap_or_else(|| layer.clone());
                 (&k, self.gens.get(&k), self.pictures.contains_key(&k), alpha.to_bits(), opacity.to_bits(), blend).hash(&mut h);
+                crate::comp::place_from(&v["compPlace"][sid][layer]).map(|p| p.map(f64::to_bits)).hash(&mut h);
             }
             h.finish()
         };
         if self.comp_keys.get(sid) == Some(&key) && self.pictures.contains_key(sid) { return; }
         self.comp_keys.insert(sid.to_string(), key);
         if self.compositor.is_none() { self.compositor = Some(crate::comp::Compositor::new(&self.gpu)); }
+        if v["compPlace"].is_object() { self.compositor.as_ref().unwrap().placed_pipe(&self.gpu.device); }
         // Each track's picture as a texture: a GPU picture copied from its visible rect, a CPU one uploaded
         // once per generation.
-        let mut texs: Vec<(wgpu::Texture, f32, f32, String, u32, u32)> = Vec::new();
+        let mut texs: Vec<(wgpu::Texture, f32, f32, String, u32, u32, Option<crate::comp::Place>)> = Vec::new();
         for (layer, opacity, blend, _, _) in &spec.layers {
             let alpha = v["comp"][sid][layer].as_f64().unwrap_or(1.0) as f32;
             // E3k: across a cut the engine's clock reached first, the track's picture is the NEXT clip's.
@@ -496,7 +573,7 @@ impl Runtime {
             let Some(p) = self.pictures.get(key) else { continue };   // not ready this frame: skipped, as the app does
             let gen = self.gens.get(key).copied().unwrap_or(0);
             let tex = match &p.tex {
-                Some(t) => crate::projector::content_texture_from(&self.gpu, t, p.crop.unwrap_or([0, 0, p.w, p.h])),
+                Some(t) => self.comp_copies.entry(key.clone()).or_insert_with(|| crate::projector::content_texture_from(&self.gpu, t, p.crop.unwrap_or([0, 0, p.w, p.h]))).clone(),
                 None => {
                     if self.comp_tex.get(key).map(|e| e.0) != Some(gen) {
                         self.comp_tex.insert(key.clone(), (gen, crate::projector::content_texture(&self.gpu, p.w, p.h, &p.rgba)));
@@ -505,15 +582,17 @@ impl Runtime {
                 }
             };
             let (pw, ph) = p.shown();
-            texs.push((tex, alpha, *opacity, blend.clone(), pw, ph));
+            let place = crate::comp::place_from(&v["compPlace"][sid][layer])
+                .or_else(|| (!spec.single && v["compPlace"].is_object() && crate::comp::too_large(&tex, spec.w, spec.h)).then_some(crate::comp::AT_REST));
+            texs.push((tex, alpha, *opacity, blend.clone(), pw, ph, place));
         }
         if spec.single {
             match texs.first() {
                 None => { self.pictures.remove(sid); }
-                Some((tex, alpha, _, _, pw, ph)) => {
+                Some((tex, alpha, _, _, pw, ph, _)) => {
                     let (pw, ph) = (*pw, *ph);
                     let t = if *alpha >= 0.999 { tex.clone() } else {
-                        self.compositor.as_ref().unwrap().render(&self.gpu, pw, ph, &[crate::comp::Layer { tex, alpha: *alpha, opacity: 1.0, blend: "normal" }])
+                        self.compositor.as_ref().unwrap().render(&self.gpu, pw, ph, &[crate::comp::Layer { tex, alpha: *alpha, opacity: 1.0, blend: "normal", place: None }])
                     };
                     self.pictures.insert(sid.to_string(), Picture::gpu_frame(pw, ph, t, [0, 0, pw, ph]));
                     self.gen += 1; self.gens.insert(sid.to_string(), self.gen << 2 | 2);
@@ -522,7 +601,7 @@ impl Runtime {
             return;
         }
         if spec.w == 0 || spec.h == 0 { self.pictures.remove(sid); return; }
-        let layers: Vec<crate::comp::Layer> = texs.iter().map(|(t, a, o, b, _, _)| crate::comp::Layer { tex: t, alpha: *a, opacity: *o, blend: b.as_str() }).collect();
+        let layers: Vec<crate::comp::Layer> = texs.iter().map(|(t, a, o, b, _, _, p)| crate::comp::Layer { tex: t, alpha: *a, opacity: *o, blend: b.as_str(), place: *p }).collect();
         let t = self.compositor.as_ref().unwrap().render(&self.gpu, spec.w, spec.h, &layers);
         self.pictures.insert(sid.to_string(), Picture::gpu_frame(spec.w, spec.h, t, [0, 0, spec.w, spec.h]));
         self.gen += 1; self.gens.insert(sid.to_string(), self.gen << 2 | 2);
@@ -884,6 +963,7 @@ impl Runtime {
     /// them; Ok(n) when it asked the windows thread for n outputs (whose report answers main).
     pub fn projectors(&mut self, d: &Value) -> Result<usize, String> {
         let all = d["projectors"].as_array().cloned().unwrap_or_default();
+        self.read_pieces(d, &all);
         // E6i step 2 — OWNED PER OUTPUT. An output the engine cannot show (its `why`, or an NDI send without NDI here)
         // stays the app's, ALONE: the others are still the engine's. It used to be all-or-nothing — one calibration
         // session open put every output of the show back in the app's windows.
@@ -910,8 +990,10 @@ impl Runtime {
             opts: crate::projector::Opts::from_json(&p["output"], 1.0, 4),
             // E6f: a windowed output's content rect (main's, from the app's window), physical pixels.
             window: (|| Some((p["window"]["x"].as_i64()? as i32, p["window"]["y"].as_i64()? as i32, p["window"]["width"].as_u64()? as u32, p["window"]["height"].as_u64()? as u32)))(),
+            as_asked: d["windowsAsAsked"].as_bool().unwrap_or(false),
             title: p["title"].as_str().or(p["name"].as_str()).unwrap_or_default().to_string(),
             badge: p["badge"].as_str().map(str::to_string),
+            pieces: p["pieces"].is_array(),
             ndi: p["ndi"]["name"].as_str().map(|n| crate::outputs::NdiOut { name: n.to_string(), max: (p["ndi"]["maxW"].as_u64().unwrap_or(1280) as u32, p["ndi"]["maxH"].as_u64().unwrap_or(720) as u32) }),
             baked: p["baked"].as_object().and_then(|b| Some(crate::outputs::BakedFiles {
                 key: b.get("key")?.as_str()?.to_string(),
@@ -921,26 +1003,34 @@ impl Runtime {
             })),
         }).collect() };
         self.projectors = if why.is_some() { Vec::new() } else {
-            list.iter().map(|p| {
+            list.iter().flat_map(|p| {
                 // E2: the display's CSS size rides with the output settings (main's `css`) — a shader on this
                 // output is drawn at it, as the app's projector window draws it.
                 let mut out = p["output"].clone();
                 if let Some(o) = out.as_object_mut() { o.insert("css".into(), p["css"].clone()); }
-                (p["id"].as_str().unwrap_or_default().to_string(), p["surfaceId"].as_str().unwrap_or_default().to_string(), out)
+                let id = p["id"].as_str().unwrap_or_default().to_string();
+                // One entry per surface it shows: its pieces' (none: still an output, of a black window), or its own.
+                let mut shows: Vec<String> = match self.proj_pieces.get(&id) { Some(l) => l.iter().map(|x| x.surface.clone()).collect(), None => vec![p["surfaceId"].as_str().unwrap_or_default().to_string()] };
+                shows.sort(); shows.dedup();
+                if shows.is_empty() { shows.push(String::new()); }
+                shows.into_iter().map(move |s| (id.clone(), s, out.clone()))
             }).collect()
         };
         self.proj_opts.clear();
+        self.proj_lights.clear();
+        self.pieces_new = true;
         // E6f: each calibrated output's VENUE (render-from-projector — calib3d.rs), and the surfaces it shows, whose
         // pictures publish_projectors adds as `venue:<sid>`. A venue the engine cannot read is a refusal.
         self.calib_surfaces.clear();
         if let Some((_, shared)) = &self.outputs {
             let mut sh = shared.lock().unwrap();
             sh.calib.clear();
+            if self.projectors.is_empty() { sh.pieces.clear(); sh.masks.clear(); }
             // Reported with the windows that opened (outputs.rs App::set), as the outputs the app keeps.
             sh.refused = if why.is_none() { refused.clone() } else { Vec::new() };
             if why.is_none() {
                 for p in &list {
-                    if p["calib"].is_null() { continue; }
+                    if p["calib"].is_null() || p["pieces"].is_array() { continue; }
                     match crate::calib3d::View::parse(&p["calib"]) {
                         Some(v) => {
                             let id = p["id"].as_str().unwrap_or_default().to_string();
@@ -958,6 +1048,21 @@ impl Runtime {
         }
         if let Some((proxy, _)) = &self.outputs { let _ = proxy.send_event(crate::outputs::Cmd::Set(specs.clone())); }
         match why { Some(w) => Err(w), None => Ok(specs.len()) }
+    }
+
+    /// The `pieces` and masks of the document's projectors (pieces.rs), and the answer for each: also for one that no window
+    /// can be opened for, because the host waits for it.
+    fn read_pieces(&mut self, d: &Value, all: &[Value]) {
+        self.proj_pieces.clear();
+        self.proj_masks.clear();
+        let known: std::collections::HashSet<&str> = d["surfaces"].as_array().into_iter().flatten().filter_map(|s| s["id"].as_str()).collect();
+        for p in all {
+            let Some(r) = crate::pieces::read(p, d["windowsAsAsked"].as_bool().unwrap_or(false), &|s| known.contains(s)) else { continue };
+            let id = p["id"].as_str().unwrap_or_default().to_string();
+            say(&crate::pieces::answer(d["rev"].as_u64().unwrap_or(0), &id, &r));
+            if let Some(m) = r.mask { self.proj_masks.insert(id.clone(), m); }
+            if let Some(l) = r.pieces { self.proj_pieces.insert(id, l); }
+        }
     }
 
     /// E1f-3: publish the projected surfaces' pictures and each output's settings for this tick.
@@ -982,14 +1087,43 @@ impl Runtime {
     }
 
     fn publish_projectors(&mut self, doc: &Doc, v: &Value) {
-        let Some((_, shared)) = &self.outputs else { return };
-        if self.projectors.is_empty() { return; }
+        let Some(shared) = self.outputs.as_ref().map(|o| o.1.clone()) else { return };
+        let changed = self.publish_to(&mut shared.lock().unwrap(), doc, v);
+        if changed { crate::outputs::notify_published(); }
+    }
+
+    /// Has a surface nothing to show, though it has a picture? A composite is drawn, transparent, also when no layer of it is
+    /// there (a film that opens, or that failed). A colour right under an `add` layer is only the black that layer's picture
+    /// stands on (a host lays it for pictures with holes, and for moved ones): without that picture it is nothing either.
+    fn nothing_there(&self, doc: &Doc, sid: &str) -> bool {
+        let Some(Source::Comp(spec)) = doc.sources.get(sid) else { return false };
+        let there = |l: &String| self.pictures.contains_key(self.comp_sub.get(l).unwrap_or(l));
+        !spec.layers.iter().enumerate().any(|(i, (l, _, blend, _, _))| there(l)
+            && !(blend == "normal" && matches!(doc.sources.get(l), Some(Source::Shader(_))) && spec.layers.get(i + 1).is_some_and(|(n, _, b, _, _)| b == "add" && !there(n))))
+    }
+
+    /// Did anything a window shows change?
+    fn publish_to(&mut self, sh: &mut crate::outputs::Shared, doc: &Doc, v: &Value) -> bool {
+        // Pictures of surfaces no output shows now: each held its texture for as long as the engine ran. Not at once: the
+        // window of the document before may draw once more before it is told of this one.
+        let shown = &self.projectors;
+        let listed = |k: &str| k.starts_with("venue:") || k.starts_with("vmap:") || shown.iter().any(|p| p.1 == k);
+        if !self.proj_gone.is_empty() || self.proj_published.keys().any(|k| !listed(k)) {
+            let (now, gone) = (std::time::Instant::now(), &mut self.proj_gone);
+            gone.retain(|k, _| !listed(k));
+            sh.pictures.retain(|k, _| listed(k) || now.duration_since(*gone.entry(k.clone()).or_insert(now)) < std::time::Duration::from_secs(5));
+            self.proj_published.retain(|k, _| sh.pictures.contains_key(k));
+            gone.retain(|k, _| sh.pictures.contains_key(k));
+        }
+        if self.projectors.is_empty() { return false; }
         let pb = v["proj"]["brightness"].as_f64().unwrap_or(1.0);
-        let mut sh = shared.lock().unwrap();
         let booting = v["proj"]["booting"].as_bool().unwrap_or(false);
         // O2-7: did anything a window shows change? Then the presenters are woken (they wait on it, not on a timer).
         let mut changed = sh.booting != booting;
         sh.booting = booting;
+        if std::mem::take(&mut self.pieces_new) { sh.pieces.clear(); sh.masks = self.proj_masks.clone(); }
+        let empty: std::collections::HashSet<String> = self.proj_pieces.values().flatten().filter(|p| self.nothing_there(doc, &p.surface)).map(|p| p.surface.clone()).collect();
+        if sh.empty != empty { sh.empty = empty; changed = true; }
         // E6f: the surfaces a calibrated output's venue shows — the MAIN-SIZE picture (the app streams the projector
         // window `createImageBitmap(getDrawable(surface))`, never the display-size raster), as `venue:<sid>`.
         for sid in &self.calib_surfaces {
@@ -1011,6 +1145,20 @@ impl Runtime {
             } else if !self.pictures.contains_key(sid) {
                 changed |= sh.pictures.remove(sid).is_some(); self.proj_published.remove(sid);
             }
+            // Several pieces: the projector's brightness is the machine's; each piece has its surface's own opacity as its
+            // light. Published with the settings and under their version, so the two never come apart.
+            if let Some(list) = self.proj_pieces.get(id) {
+                let mut lights: Vec<f64> = list.iter().map(|p| doc.opacity.get(&p.surface).copied().unwrap_or(1.0) as f64).collect();
+                lights.push(pb);
+                if self.proj_lights.get(id) != Some(&lights) {
+                    self.opts_ver += 1;
+                    sh.opts.insert(id.clone(), (self.opts_ver, crate::projector::Opts::from_json(out, pb, 4)));
+                    sh.pieces.insert(id.clone(), Arc::new(list.iter().cloned().zip(lights.iter().copied()).collect()));
+                    self.proj_lights.insert(id.clone(), lights);
+                    changed = true;
+                }
+                continue;
+            }
             // The app draws a projector at projectorBrightness x the surface's own opacity (ProjectorApp).
             let b = pb * doc.opacity.get(sid).copied().unwrap_or(1.0) as f64;
             if self.proj_opts.get(id) != Some(&b) {
@@ -1020,8 +1168,7 @@ impl Runtime {
                 changed = true;
             }
         }
-        drop(sh);
-        if changed { crate::outputs::notify_published(); }
+        changed
     }
 
     pub fn output(&mut self, v: &Value) {
@@ -1160,6 +1307,9 @@ impl Runtime {
         let light_ids: Vec<&str> = d["lights"].as_array().into_iter().flatten().filter_map(|v| v.as_str()).collect();
         doc.lights = doc.pfix.iter().enumerate().filter(|(_, f)| light_ids.contains(&f.id.as_str())).map(|(i, _)| i).collect();
         for &i in &doc.lights { doc.pfix[i].light = true; }
+        if d["filmReady"].as_bool() == Some(true) {
+            for &i in &doc.lights { let a = doc.lfix[i].surface_id.is_string() && layout::has_rgb(&doc.lfix[i]); doc.lfix[i].alpha = a; doc.pfix[i].alpha = a; }
+        }
         // E3f: the lights' profiles, and the light fixtures themselves, for the byte solve.
         let had_rig = self.rig.is_some();
         self.rig = d.get("profiles").filter(|p| p.is_object()).map(crate::lightpack::Rig::from_json);
@@ -1208,9 +1358,9 @@ impl Runtime {
             for (k, p) in wanted {
                 // A next clip still OPENING at its cut goes to the surface too (film_ready), not opened a second time.
                 if !self.mp4s.iter().any(|(f, (q, _))| f.starts_with("clip:") && *q == p && !doc.sources.contains_key(f.as_str())) {
-                    if let Some(f) = self.mp4_opening.iter().find(|(f, (q, _))| f.starts_with("clip:") && *q == p && !doc.sources.contains_key(f.as_str())).map(|(f, _)| f.clone()) {
+                    if let Some(f) = self.mp4_opening.iter().find(|(f, (q, _, _))| f.starts_with("clip:") && *q == p && !doc.sources.contains_key(f.as_str())).map(|(f, _)| f.clone()) {
                         let o = self.mp4_opening.remove(&f).unwrap();
-                        self.mp4_opening.insert(k.clone(), o);
+                        if let Some(old) = self.mp4_opening.insert(k.clone(), o) { crate::filmgate::close(old); }
                         continue;
                     }
                 }
@@ -1244,8 +1394,15 @@ impl Runtime {
         self.hap_pics.retain(|k, _| doc.sources.values().any(|s| matches!(s, Source::Hap(q) if &crate::preroll::key(q) == k)));
         #[cfg(windows)]
         self.mp4s.retain(|k, (p, _)| matches!(doc.sources.get(k), Some(Source::Mp4(q, _)) if q == p));
+        self.say_films = d["filmReady"].as_bool().unwrap_or(false);
+        self.films_said.retain(|k, p| matches!(doc.sources.get(k), Some(Source::Mp4(q, _)) if q == p));
+        if !self.say_films { self.films_failed.clear(); }
+        self.films_failed.retain(|k, f| matches!(doc.sources.get(k), Some(Source::Mp4(q, _)) if *q == f.path));
+        self.films_broken.retain(|k, f| self.say_films && matches!(doc.sources.get(k), Some(Source::Mp4(q, _)) if *q == f.path));
         #[cfg(windows)]
-        { self.mp4_opening.retain(|k, (p, _)| matches!(doc.sources.get(k), Some(Source::Mp4(q, _)) if q == p));
+        { // One nobody wants any more may have its decoder in the channel already: never dropped here (filmgate.rs).
+          let gone: Vec<String> = self.mp4_opening.iter().filter(|(k, (p, _, _))| !matches!(doc.sources.get(*k), Some(Source::Mp4(q, _)) if q == p)).map(|(k, _)| k.clone()).collect();
+          for k in gone { if let Some(o) = self.mp4_opening.remove(&k) { crate::filmgate::close(o); } }
           self.preroll_wait.retain(|k, _| matches!(doc.sources.get(k), Some(Source::Mp4(..)))); }
         #[cfg(windows)]
         self.cams.retain(|k, (l, _, _)| matches!(doc.sources.get(k), Some(Source::Camera(c)) if &c.label == l));
@@ -1265,6 +1422,14 @@ impl Runtime {
         self.cache.retain(&|k| ids.iter().any(|i| i == k));
         self.pictures.retain(|k, _| ids.iter().any(|i| i == k));
         self.held.retain(|k, _| self.pictures.contains_key(k));
+        // A document's image may be loaded by the verdict; one that nobody shows any more is let go here, never a source's own.
+        // Only for a host that asks (`filmReady`): it runs all day through ever new pictures, 4K ones at 33 MB of memory and
+        // 44 MB of the GPU's. ArtLux Show keeps all it has shown: its cues come back without a wait.
+        if self.say_films {
+            let shown: std::collections::HashSet<&str> = doc.sources.values().filter_map(|s| match s { Source::Image(p) => Some(p.as_str()), _ => None }).collect();
+            for p in let_go(&mut self.idle_images, self.images.keys(), |p| shown.contains(p)) { self.images.remove(&p); }
+            for k in let_go(&mut self.idle_tex, self.comp_tex.keys(), |k| doc.sources.contains_key(k)) { self.comp_tex.remove(&k); }
+        }
         let verdict = self.verdict(d, &mut doc);
         #[cfg(windows)]
         self.prerolls_for(&d["preroll"]);   // AFTER the verdict: it adopts first (the switching document names the NEXT films)
@@ -1276,6 +1441,11 @@ impl Runtime {
     /// coast.rs: may the render thread draw ticks of its own while the app's pause? Not during a bake (it owns the clock),
     /// not before a document.
     pub fn can_coast(&self) -> bool { self.bake.is_none() && self.doc.is_some() }
+
+    /// `outputFront`: after the document that opened the output, in the order the host sent them.
+    pub fn output_front(&self, m: &Value) {
+        if let (Some((proxy, _)), Some(id)) = (&self.outputs, m["id"].as_str()) { let _ = proxy.send_event(crate::outputs::Cmd::Front(id.to_string())); }
+    }
 
     fn launching(&self) -> bool { self.launch_at.is_none_or(|t| t.elapsed() < LAUNCH) }
 
@@ -1323,7 +1493,14 @@ impl Runtime {
                 if let Some(rx) = rx { return Some((Ok(rx), true)); }
             }
         }
-        if let Some((p, rx)) = self.mp4_opening.get(sid) {
+        if let Some((p, _, at)) = self.mp4_opening.get(sid) {
+            // An open that never returns: given up for now, as a decoder that never gives a picture is.
+            if p == path && self.say_films && at.elapsed() > crate::filmgate::STUCK {
+                if let Some(o) = self.mp4_opening.remove(sid) { crate::filmgate::close(o); }
+                return Some((Err(format!("it was not open after {} s", crate::filmgate::STUCK.as_secs())), false));
+            }
+        }
+        if let Some((p, rx, _)) = self.mp4_opening.get(sid) {
             if p == path {
                 return match rx.try_recv() {
                     Ok(r) => { self.mp4_opening.remove(sid); Some((r.map(|m| m.0), false)) }
@@ -1332,17 +1509,52 @@ impl Runtime {
                 };
             }
         }
+        // A host that asks for `filmReady` names as many as it likes, each beside the drawing: they take turns.
+        if self.say_films && !self.film_line.turn(sid) { return None; }
+        let one = crate::filmgate::Opening::start();
         let (tx, rx) = std::sync::mpsc::channel();
         let (gpu, p) = (self.gpu.clone(), path.to_string());
         let spawned = std::thread::Builder::new().name(format!("mp4open:{sid}")).spawn(move || {
             let at = std::time::Instant::now();
             let r = crate::mf::Mp4In::open_with(&p, Some(&gpu)).map(crate::preroll::Moved);
             if at.elapsed() > std::time::Duration::from_millis(250) { eprintln!("artlux-engine: mp4: opening {p} took {:.0} ms (off the render thread)", at.elapsed().as_secs_f64() * 1e3); }
-            let _ = tx.send(r);
+            if let Err(unwanted) = tx.send(r) { crate::filmgate::close(unwanted.0); }
+            drop(one);
         });
         if spawned.is_err() { return Some((crate::prof::time("open.mp4", || crate::mf::Mp4In::open_with(path, Some(&self.gpu))), false)); }
-        self.mp4_opening.insert(sid.to_string(), (path.to_string(), rx));
+        if let Some(old) = self.mp4_opening.insert(sid.to_string(), (path.to_string(), rx, std::time::Instant::now())) { crate::filmgate::close(old); }
         None
+    }
+
+    /// `filmFailed`: said once, and that film tried again later, or when its file is another one (runtime header).
+    #[cfg(windows)]
+    fn film_failed(&mut self, sid: &str, path: &str, text: &str) {
+        let text = text.strip_prefix(path).map_or(text, |t| t.trim_start_matches([':', ' ']));   // the event names it already
+        let (now, stamp) = (std::time::Instant::now(), file_stamp(path));
+        let before = self.films_failed.get(sid).filter(|f| f.path == path && f.stamp == stamp).map(|f| f.tries);
+        let tries = before.map_or(0, |n| n + 1);
+        let again = (!crate::filmgate::about_the_file(text)).then(|| now + crate::filmgate::again_in(tries));
+        self.mp4s.remove(sid); self.pictures.remove(sid); self.held.remove(sid); self.gens.remove(sid);
+        self.films_failed.insert(sid.to_string(), GivenUp { path: path.to_string(), stamp, looked: now, tries, again });
+        if before.is_some() { return; }
+        eprintln!("artlux-engine: mp4: '{sid}' {path} given up{}: {text}", if again.is_some() { " for now, tried again later" } else { "" });
+        say(&serde_json::json!({ "type": "filmFailed", "key": sid, "path": path, "text": text }));
+    }
+
+    /// A film that breaks after its first picture (a host with `filmReady`): that picture stays, and it is opened again after
+    /// a while, longer each time. At once, as for ArtLux Show, a damaged film was opened in every tick, with a line each.
+    #[cfg(windows)]
+    fn film_broke(&mut self, sid: &str, path: &str, text: &str) {
+        let now = std::time::Instant::now();
+        self.mp4s.remove(sid);
+        let b = self.films_broken.entry(sid.to_string()).or_insert_with(|| {
+            eprintln!("artlux-engine: mp4: '{sid}' {text} — its last picture stays, and it is opened again after a while ({path})");
+            Broken { path: path.to_string(), tries: 0, until: now }
+        });
+        // It played on for a while since (longer than an open may hang): another place, not the same trouble again.
+        if now.saturating_duration_since(b.until) > 2 * crate::filmgate::STUCK { b.tries = 0; }
+        b.until = now + crate::filmgate::reopen_in(b.tries);
+        b.tries += 1;
     }
 
     /// O4-3: `read_frame(p, 0)`'s verdict, decided once per file version (size + mtime) — the same error text.
@@ -1413,7 +1625,9 @@ impl Runtime {
                                 #[cfg(windows)]
                                 {
                                     let Some(Source::Mp4(p, _)) = doc.sources.get(key) else { unreachable!() };
-                                    if self.mp4s.get(key).is_none_or(|(q, _)| q != p) {
+                                    // Not for a host that asked for `filmReady`: it waits for the film, so nothing has to be known
+                                    // now, and an open here would hold every output (~60 ms) and one bad file the whole wire.
+                                    if !self.say_films && self.mp4s.get(key).is_none_or(|(q, _)| q != p) {
                                         let rx = crate::prof::time("open.mp4", || crate::mf::Mp4In::open_with(p, Some(&self.gpu))).map_err(|e| format!("surface '{}': timeline MP4 clip: {e}", name_of(d, sid)))?;
                                         if let Some(why) = &rx.software_why { eprintln!("artlux-engine: timeline track {key}: MP4 decoded in software ({why})"); }
                                         self.mp4s.insert(key.to_string(), (p.clone(), crate::mp4worker::Mp4Worker::start(self.gpu.clone(), rx, key, self.launching())));
@@ -1499,6 +1713,8 @@ impl Runtime {
         let now = std::time::Instant::now();
         if let Some(t) = self.tick_at { self.tick_dt = self.tick_dt * 0.9 + (now - t).as_secs_f64().min(0.2) * 0.1; }
         self.tick_at = Some(now);
+        #[cfg(windows)]
+        if self.say_films { crate::filmgate::watch(); }
         self.transport.tick(v);   // E3: the engine's own clock, before anything needs a document
         self.transport.publish(); // E3p: …and the audio thread holds the sound to it
         self.draw_at = self.draw_clock(v);
@@ -2060,6 +2276,19 @@ impl Runtime {
                     // costs nothing). A looping surface runs in ABSOLUTE time (each loop adds the file's duration —
                     // mp4Decoder tsOfAbs), folded back into the file here.
                     #[cfg(windows)]
+                    if let Some(f) = self.films_failed.get_mut(sid).filter(|f| &f.path == _path) {
+                        // Given up: left alone until its time comes, or until the file itself is another one (looked at once a second).
+                        let now = std::time::Instant::now();
+                        if f.again.is_none_or(|t| now < t) {
+                            if now.duration_since(f.looked) < std::time::Duration::from_secs(1) { continue; }
+                            f.looked = now;
+                            if file_stamp(_path) == f.stamp { continue; }
+                            self.films_failed.remove(sid);
+                        }
+                    }
+                    #[cfg(windows)]
+                    if self.films_broken.get(sid).is_some_and(|b| &b.path == _path && std::time::Instant::now() < b.until) { continue; }
+                    #[cfg(windows)]
                     if let Some(abs) = v["mp4"][sid].as_i64() {
                         let mut local = if *dur_us > 0 { abs - abs.div_euclid(*dur_us) * dur_us } else { abs };
                         // A FILE WHOSE FIRST FRAME IS SHOWN LATE (first presentation time > 0, e.g. 83 333 µs) and whose
@@ -2105,14 +2334,21 @@ impl Runtime {
                                         if ahead && !ok {
                                             eprintln!("artlux-engine: clock: {sid} not drawn ahead: colour {}/{}/{}/{:?} (the engine draws BT.709 limited only)", c.matrix, c.primaries, c.transfer, c.full_range);
                                             self.clip_bad.insert(sid.clone());
+                                            crate::filmgate::close(rx);
                                             continue;
                                         }
                                         if !ok && self.judge.contains(sid) {
-                                            return Err(format!("track {sid}: an MP4 in colour space {}/{}/{}/{:?} (the engine draws BT.709 limited range only)", c.matrix, c.primaries, c.transfer, c.full_range));
+                                            crate::filmgate::close(rx);
+                                            let why = format!("an MP4 in colour space {}/{}/{}/{:?} (the engine draws BT.709 limited range only)", c.matrix, c.primaries, c.transfer, c.full_range);
+                                            if self.say_films { self.film_failed(sid, _path, &why); continue; }
+                                            return Err(format!("track {sid}: {why}"));
                                         }
-                                        self.mp4s.insert(sid.clone(), (_path.clone(), crate::mp4worker::Mp4Worker::start(self.gpu.clone(), rx, sid, patient)));
+                                        let w = crate::mp4worker::Mp4Worker::start(self.gpu.clone(), rx, sid, patient);
+                                        if self.say_films { w.hush(); }
+                                        self.mp4s.insert(sid.clone(), (_path.clone(), w));
                                     }
                                     Err(e) if ahead => { eprintln!("artlux-engine: clock: {sid} not drawn ahead: MP4 {e}"); self.clip_bad.insert(sid.clone()); continue; }
+                                    Err(e) if self.say_films => { if self.films_said.get(sid) == Some(_path) { self.film_broke(sid, _path, &e); } else { self.film_failed(sid, _path, &e); } continue; }
                                     Err(e) => return Err(format!("surface {sid}: MP4 {e}")),
                                 }
                             }
@@ -2122,10 +2358,24 @@ impl Runtime {
                                 let sh = rx.shift_us();
                                 rx.set_wrap(v["mp4wrap"][sid].as_array().and_then(|a| Some((fold(a.first()?.as_i64()?) + sh, fold(a.get(1)?.as_i64()?) + sh))));
                                 // O3-4: the worker's picture of that frame — ready, or asked for and waited on.
+                                let silent = rx.silent_for();
+                                let first = self.say_films && !ahead && self.films_said.get(sid) != Some(_path);
+                                if let Some(e) = rx.fault().filter(|_| first) { self.film_failed(sid, _path, &e); continue; }
                                 match crate::prof::time("mp4", || rx.picture(local + rx.shift_us())) {
-                                    Ok(Some(pic)) => { self.pictures.insert(sid.clone(), pic); self.gens.insert(sid.clone(), key); }
+                                    Ok(Some(pic)) => {
+                                        self.pictures.insert(sid.clone(), pic); self.gens.insert(sid.clone(), key);
+                                        // The host keeps the old picture under a film until it is there, and could only guess when.
+                                        if first {
+                                            self.films_said.insert(sid.clone(), _path.clone());
+                                            self.films_failed.remove(sid);
+                                            say(&serde_json::json!({ "type": "filmReady", "key": sid, "path": _path }));
+                                        }
+                                    }
+                                    Ok(None) if first && silent > std::time::Duration::from_secs(10) => self.film_failed(sid, _path, "the decoder gave no picture in 10 s"),
                                     Ok(None) => {}   // a launch film still decoding to the clock: nothing there yet (black)
                                     Err(e) if ahead => { eprintln!("artlux-engine: clock: {sid} not drawn ahead: {e}"); self.clip_bad.insert(sid.clone()); }
+                                    Err(e) if first => self.film_failed(sid, _path, &e),
+                                    Err(e) if self.say_films => self.film_broke(sid, _path, &e),
                                     // ONE FILM'S DECODER FAILED: that film is reopened next tick and its last picture stays.
                                     // Failing the frame, as before, failed EVERY frame — every output and the whole wire
                                     // dark until main's watchdog restarted the engine 3 s later (2026-12-20).
@@ -2318,6 +2568,7 @@ impl Runtime {
         // E3a: the timeline composites, from the tracks' pictures drawn above (comp.rs).
         let comps: Vec<(String, CompSpec)> = doc.sources.iter().filter_map(|(k, s)| if let Source::Comp(c) = s { Some((k.clone(), c.clone())) } else { None }).collect();
         for (sid, spec) in comps { crate::prof::time("comp", || self.composite(&sid, &spec, v)); }
+        self.comp_copies.clear();
         // VP-K K2: the keys, from the pictures drawn above (the feed, the world) — before the slices, so a slice of a key works.
         let keys: Vec<(String, KeySpec)> = doc.sources.iter().filter_map(|(k, s)| if let Source::Key(c) = s { Some((k.clone(), c.clone())) } else { None }).collect();
         for (sid, spec) in keys { self.key_plates.insert(sid.clone(), spec.plate.clone()); crate::prof::time("keyed", || self.keyed(&sid, &spec)); }
@@ -2379,6 +2630,13 @@ impl Runtime {
             doc.pfix[i].light_channels = v["lights"][&id].as_array()
                 .map(|a| a.iter().map(|x| x.as_u64().unwrap_or(0).min(255) as u8).collect()).unwrap_or_default();
         }
+        // (A light with no surface has no picture: its bytes stay, whatever `over` says.)
+        for &i in &doc.lights { doc.pfix[i].over = if doc.lfix[i].surface_id.is_string() { v["over"][&doc.pfix[i].id].as_f64().unwrap_or(0.0) } else { 0.0 }; }
+        // The lights a picture can cover: what they are THIS tick, and what they were in the one before (`led_own`).
+        let own: Vec<(usize, Vec<u8>, f64)> = if !v["over"].is_object() { Vec::new() } else {
+            doc.lights.iter().filter(|&&i| doc.lfix[i].surface_id.is_string()).map(|&i| (i, doc.pfix[i].light_channels.clone(), doc.pfix[i].over)).collect()
+        };
+        let own_before = std::mem::replace(&mut self.led_own, (doc.rev, own));
         // A held picture is retired by the incoming film's first frame (it set a generation), or by HOLD_MAX — after which
         // the surface shows what it really has: nothing, as before holding existed.
         {
@@ -2444,6 +2702,14 @@ impl Runtime {
         let raw = std::mem::take(&mut self.led_raw);
         if viewing { crate::prof::time("view", || self.publish_view(doc, &raw, fresh)); }
         if !doc.owns { self.led_raw = raw; return Ok(()); }
+        // A pass still in flight = the buffer shows the tick BEFORE this one (O3-2). A cut from a hand's colour to a film
+        // would else lay this tick's "all film" over the last tick's picture, in which the film was still silent: one black
+        // frame on the lamps. So those lights take the bytes and the `over` of the tick their picture is of. Every other
+        // light, and all of them for a host that sends no `over`, goes out at once as ever.
+        if self.led_pending.is_some() && own_before.0 == doc.rev {
+            // (`get_mut`: a host may send another document under the same `rev`.)
+            for (i, bytes, over) in own_before.1 { if let Some(f) = doc.pfix.get_mut(i) { f.light_channels = bytes; f.over = over; } }
+        }
         let frame = crate::prof::time("pack", || {
             let dests = doc.pack_plan.pack(&raw, &doc.pfix, &doc.lut);   // O4-2: the routing decided at load
             wire::encode_frame(&dests, doc.port)
@@ -2630,6 +2896,374 @@ impl Runtime {
     }
 }
 
+type FileStamp = Option<(u64, Option<std::time::SystemTime>)>;
+/// A film given up: the file as it was, how often it was tried since it was said, and when it is tried again (never, when
+/// the error is about the file itself).
+struct GivenUp { path: String, stamp: FileStamp, looked: std::time::Instant, tries: u32, again: Option<std::time::Instant> }
+/// A film that broke after its first picture, and until when it is left alone.
+struct Broken { path: String, tries: u32, until: std::time::Instant }
+fn file_stamp(p: &str) -> FileStamp { std::fs::metadata(p).ok().map(|m| (m.len(), m.modified().ok())) }
+
+/// How many pictures nobody shows are kept, so that going back to the last few loads nothing.
+const IDLE_KEPT: usize = 4;
+/// What to forget of `all`: those not `used`, but for the IDLE_KEPT that left last. `idle` remembers who left when.
+fn let_go<'a>(idle: &mut Vec<String>, all: impl Iterator<Item = &'a String>, used: impl Fn(&str) -> bool) -> Vec<String> {
+    let new: Vec<String> = all.filter(|k| !used(k) && !idle.contains(k)).cloned().collect();
+    idle.retain(|k| !used(k));
+    idle.extend(new);
+    let n = idle.len().saturating_sub(IDLE_KEPT);
+    idle.drain(..n).collect()
+}
+
+/// One line to the host, at once.
+fn say(line: &Value) {
+    use std::io::Write;
+    let mut o = std::io::stdout().lock();
+    let _ = writeln!(o, "{line}").and_then(|_| o.flush());
+}
+
 fn name_of(d: &Value, sid: &str) -> String {
     d["surfaces"].as_array().into_iter().flatten().find(|s| s["id"] == sid).and_then(|s| s["name"].as_str()).unwrap_or(sid).to_string()
+}
+
+#[cfg(test)]
+mod place_tests {
+    use super::*;
+    use serde_json::json;
+
+    /// A runtime that draws (as with a projector open) and sends nothing. Its card is shared, one test at a time (`test_gpu`).
+    /// ONE test here may run with those of other files: the pictures' mips keep a pipeline per device (comp.rs tests say why).
+    fn runtime() -> Option<(Runtime, std::sync::MutexGuard<'static, ()>)> {
+        let (g, one) = crate::test_gpu()?;
+        let mut rt = Runtime::new(g.clone());
+        rt.projectors = vec![("p".into(), "screen:a".into(), json!({}))];
+        Some((rt, one))
+    }
+    fn colour(rgb: [f32; 3], w: u32, h: u32) -> Value { json!({ "kind": "shader", "source": format!("vec4 shaderColor(vec2 uv) {{ return vec4({:.3}, {:.3}, {:.3} * uv.x, 1.0); }}", rgb[0], rgb[1], rgb[2]), "inputs": [], "lastFrame": false, "w": w, "h": h }) }
+    fn doc(rev: u64, w: u32, h: u32, n: usize) -> Value {
+        let mut sources = json!({ "screen:a": { "kind": "comp", "single": false, "w": w, "h": h, "layers": (0..n).map(|i| json!({ "key": format!("layer:{i}"), "opacity": 1, "blend": "normal" })).collect::<Vec<_>>() } });
+        for i in 0..n { sources[format!("layer:{i}")] = colour([1.0 / (i + 1) as f32, 0.5, 1.0], w, h); }
+        json!({ "rev": rev, "fixtures": [], "controllers": [], "surfaces": [{ "id": "screen:a", "name": "a", "x": 0, "y": 0, "width": 1, "height": 1, "content": { "type": "LAYER" } }], "defaults": { "protocol": "artnet", "ip": "127.0.0.1", "broadcast": false }, "gamma": 1, "port": 6999, "outputEnabled": false, "sources": sources })
+    }
+    fn shown(rt: &Runtime, w: u32, h: u32) -> Vec<u8> { crate::read_texture_rgba(&rt.gpu, rt.pictures["screen:a"].tex.as_ref().unwrap(), w, h) }
+
+    /// The messages themselves: a place in the tick moves the layer with no new document, and its absence is rest.
+    #[test]
+    fn a_layer_moves_with_the_tick() {
+        let Some((mut rt, _one)) = runtime() else { return };
+        let (w, h) = (160u32, 90u32);
+        rt.doc(&doc(1, w, h, 2));
+        let mut go = |place: Value| { let mut t = json!({ "type": "tick", "rev": 1, "t": 0, "comp": { "screen:a": { "layer:0": 1, "layer:1": 1 } } }); if !place.is_null() { t["compPlace"] = place; } rt.tick(&t).unwrap(); (shown(&rt, w, h), rt.gens["screen:a"]) };
+        let rest = go(Value::Null).0;
+        let moved = go(json!({ "screen:a": { "layer:1": [1, 0, 0, 1, 80, 0] } })).0;
+        for y in 0..h as usize { for x in 0..w as usize {
+            let i = (y * w as usize + x) * 4;
+            if x < 80 { assert_eq!(moved[i], 255, "layer 0 is seen where layer 1 left"); } else { assert_eq!(moved[i..i + 4], rest[i - 320..i - 316]); }
+        } }
+        for same in [json!({}), json!({ "screen:a": { "layer:1": [1, 0, 0, 1, 0, 0] } }), json!({ "screen:a": { "layer:1": [1, 0, null, 1, 5, 0] } }), json!({ "screen:b": { "layer:1": [1, 0, 0, 1, 9, 0] } })] { assert!(go(same.clone()).0 == rest, "{same}"); }
+    }
+
+    /// A cut from a colour made by hand to a film: every frame sent is the one or the other, never the film's silence.
+    /// Then a still picture, whose buffer is of every tick: nothing is late.
+    /// (Alone in its process, as the test above says: `cargo test --release -- --ignored a_strip_cuts`.)
+    #[test]
+    #[ignore]
+    fn a_strip_cuts_from_its_colour_to_a_film() {
+        let Some((mut rt, _one)) = runtime() else { return };
+        let sock = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+        let mut d = doc(1, 64, 4, 1);
+        d["outputEnabled"] = json!(true); d["port"] = json!(sock.local_addr().unwrap().port()); d["filmReady"] = json!(true);
+        d["fixtures"] = json!([
+            { "id": "s", "surfaceId": "screen:a", "x": 0, "y": 0.5, "width": 1, "height": 0.01, "rotation": 0, "ledCount": 4, "channelsPerPixel": 3, "universe": 0, "startAddress": 1 },
+            { "id": "l", "x": 0, "y": 0, "width": 0, "height": 0, "rotation": 0, "ledCount": 1, "universe": 1, "startAddress": 1 }]);
+        d["lights"] = json!(["s", "l"]);
+        d["sources"]["layer:0"] = json!({ "kind": "shader", "source": "vec4 shaderColor(vec2 uv) { return vec4(1.0, 0.4, 0.2, 1.0); }", "inputs": [], "lastFrame": false, "w": 64, "h": 4 });
+        let (owns, why) = { let r = rt.doc(&d); (r.1, r.2) };
+        assert!(owns, "{why}");
+        let film = [255u8, 102, 51].repeat(4);
+        let tick = |rt: &mut Runtime, up: bool| {
+            let n = if up { 1 } else { 0 };
+            rt.tick(&json!({ "type": "tick", "rev": 1, "t": 0, "brightness": 1, "comp": { "screen:a": { "layer:0": n } }, "over": if up { json!({ "s": 1 }) } else { json!({}) }, "lights": { "s": vec![200; 12], "l": [n] } })).unwrap();
+            let d = rt.doc.as_ref().unwrap();
+            let u = &d.pack_plan.pack(&rt.led_raw, &d.pfix, &d.lut)[0].universes;
+            (u[&0][..12].to_vec(), u[&1][0])
+        };
+        let (hand, mut seen) = (vec![200u8; 12], Vec::new());
+        for up in [false, false, true, true, true, false, false, true, false, true, true] {
+            let (strip, lamp) = tick(&mut rt, up);
+            assert!(strip == hand || strip == film, "neither the colour nor the film: {strip:?}");
+            assert_eq!(lamp, up as u8, "a light with no surface is never late");
+            seen.push(strip == film);
+        }
+        assert_eq!(seen, [false, false, false, true, true, true, false, false, true, false, true], "one tick late, and no more");
+
+        let still = std::env::temp_dir().join(format!("artlux-strip-{}.png", std::process::id()));
+        image::save_buffer(&still, &[255u8, 102, 51].repeat(64 * 4), 64, 4, image::ColorType::Rgb8).unwrap();
+        d["rev"] = json!(2); d["sources"]["layer:0"] = json!({ "kind": "image", "path": still });
+        assert!(rt.doc(&d).1);
+        for over in [0.0, 0.0, 0.0, 0.5, 1.0, 0.5, 0.0] {
+            rt.tick(&json!({ "type": "tick", "rev": 2, "t": 0, "brightness": 1, "comp": { "screen:a": { "layer:0": 1 } }, "over": { "s": over }, "lights": { "s": vec![200; 12], "l": [0] } })).unwrap();
+            let d = rt.doc.as_ref().unwrap();
+            let want = [255.0, 102.0, 51.0].map(|c: f64| (200.0 * (1.0 - over) + c * over + 0.5).floor() as u8);
+            assert_eq!(d.pack_plan.pack(&rt.led_raw, &d.pfix, &d.lut)[0].universes[&0][..3], want, "{over}");
+        }
+        let _ = std::fs::remove_file(still);
+    }
+
+    /// A strip of four lamps over a comp of `layers` (key, source), for a host that asks for `filmReady`.
+    fn strip(rev: u64, port: u16, layers: &[(&str, Value)]) -> Value {
+        let mut d = doc(rev, 64, 4, 0);
+        d["outputEnabled"] = json!(true); d["port"] = json!(port); d["filmReady"] = json!(true);
+        d["fixtures"] = json!([{ "id": "s", "surfaceId": "screen:a", "x": 0, "y": 0.5, "width": 1, "height": 0.01, "rotation": 0, "ledCount": 4, "channelsPerPixel": 3, "universe": 0, "startAddress": 1 }]);
+        d["lights"] = json!(["s"]);
+        d["sources"]["screen:a"]["layers"] = layers.iter().map(|(k, _)| json!({ "key": k, "opacity": 1, "blend": "normal" })).collect();
+        for (k, s) in layers { d["sources"][*k] = s.clone(); }
+        d
+    }
+    fn lamps(rt: &Runtime) -> Vec<u8> { let d = rt.doc.as_ref().unwrap(); d.pack_plan.pack(&rt.led_raw, &d.pfix, &d.lut)[0].universes[&0][..12].to_vec() }
+    fn good() -> Value { json!({ "kind": "shader", "source": "vec4 shaderColor(vec2 uv) { return vec4(1.0, 0.4, 0.2, 1.0); }", "inputs": [], "lastFrame": false, "w": 64, "h": 4 }) }
+
+    /// A missing and a damaged film beside a good layer: every tick is good, each is given up once; and the missing one is
+    /// tried again when its file is there. (These three alone in their process, as above.)
+    #[test]
+    #[ignore]
+    fn a_film_that_cannot_be_opened_stops_nothing() {
+        let Some((mut rt, _one)) = runtime() else { return };
+        let sock = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+        let tmp = |n: &str| std::env::temp_dir().join(format!("artlux-{n}-{}.mp4", std::process::id())).to_string_lossy().to_string();
+        let (late, junk, hollow) = (tmp("late"), tmp("junk"), tmp("hollow"));
+        // Its index is whole, its samples are not: it opens, and no picture can be decoded.
+        let mut b = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../testdata/still-avc-1280x720.mp4")).unwrap();
+        let mdat = b.windows(4).position(|w| w == b"mdat").unwrap();
+        let n = u32::from_be_bytes(b[mdat - 4..mdat].try_into().unwrap()) as usize - 8;
+        b[mdat + 4..mdat + 4 + n].fill(0x5a); std::fs::write(&hollow, b).unwrap();
+        let _ = std::fs::remove_file(&late); std::fs::write(&junk, vec![7u8; 5000]).unwrap();
+        let film = |p: &str| json!({ "kind": "mp4", "path": p, "durUs": 0 });
+        let d = strip(1, sock.local_addr().unwrap().port(), &[("layer:g", good()), ("layer:m", film(&late)), ("layer:d", film(&junk)), ("layer:h", film(&hollow))]);
+        let r = rt.doc(&d); assert!(r.1, "{}", r.2);
+        let go = |rt: &mut Runtime, i: i64| { rt.tick(&json!({ "type": "tick", "rev": 1, "t": 0, "brightness": 1, "mp4": { "layer:m": 0, "layer:d": i * 16667, "layer:h": i * 16667 }, "over": { "s": 1 }, "lights": { "s": vec![9; 12] } })).unwrap(); std::thread::sleep(std::time::Duration::from_millis(16)); };
+        for i in 0..60 { go(&mut rt, i); if i > 2 { assert_eq!(lamps(&rt), [255u8, 102, 51].repeat(4), "tick {i}"); } }
+        assert_eq!(rt.frames, 60);
+        let given: Vec<_> = { let mut v: Vec<_> = rt.films_failed.keys().cloned().collect(); v.sort(); v };
+        assert_eq!(given, ["layer:d", "layer:h", "layer:m"]);
+        let later: Vec<_> = given.iter().map(|k| rt.films_failed[k].again.is_some()).collect();
+        assert_eq!(later, [false, false, true], "damaged is damaged; one that is not there may come");
+        assert!(rt.mp4_opening.is_empty(), "not opened again and again");
+        std::fs::copy(concat!(env!("CARGO_MANIFEST_DIR"), "/../testdata/still-avc-1280x720.mp4"), &late).unwrap();
+        for i in 0..200 { go(&mut rt, i); if rt.films_said.contains_key("layer:m") { break; } }
+        assert!(rt.films_said.contains_key("layer:m"), "the file is there now");
+        assert!(rt.films_failed.contains_key("layer:d") && !rt.films_failed.contains_key("layer:m"));
+        let _ = std::fs::remove_file(junk); drop(rt); let _ = std::fs::remove_file(hollow); std::thread::sleep(std::time::Duration::from_millis(300)); let _ = std::fs::remove_file(late);
+    }
+
+    fn copy_of(film: &str, name: &str) -> String {
+        let to = std::env::temp_dir().join(format!("artlux-{name}-{}.mp4", std::process::id()));
+        std::fs::copy(format!("{}/../testdata/{film}", env!("CARGO_MANIFEST_DIR")), &to).unwrap(); to.to_string_lossy().to_string()
+    }
+    fn film(p: &str) -> Value { json!({ "kind": "mp4", "path": p, "durUs": 0 }) }
+
+    /// A piece whose film is not there yet, or never comes, covers nothing: from the document to the pixels. Then it is there.
+    #[test]
+    #[ignore]
+    fn a_piece_covers_nothing_until_its_film_is_there() {
+        let Some((mut rt, _one)) = runtime() else { return };
+        let (late, w, h) = (std::env::temp_dir().join(format!("artlux-later-{}.mp4", std::process::id())).to_string_lossy().to_string(), 64u32, 36u32);
+        let _ = std::fs::remove_file(&late);
+        let black = json!({ "kind": "shader", "source": "vec4 shaderColor(vec2 uv) { return vec4(0.0, 0.0, 0.0, 1.0); }", "inputs": [], "lastFrame": false, "w": 1, "h": 1 });
+        let comp = |layers: Value| json!({ "kind": "comp", "single": false, "w": w, "h": h, "layers": layers });
+        let l = |k: &str, blend: &str| json!({ "key": k, "opacity": 1, "blend": blend });
+        // Beside each other over the red one: a film alone, a film on its black, a picture with that film over it, and a black object.
+        let mut d = json!({ "rev": 1, "filmReady": true, "windowsAsAsked": true, "fixtures": [], "controllers": [], "defaults": { "protocol": "artnet", "ip": "127.0.0.1", "broadcast": false }, "gamma": 1, "port": 6999, "outputEnabled": false,
+            "sources": { "layer:red": colour([1.0, 0.0, 0.0], w, h), "layer:green": colour([0.0, 1.0, 0.0], w, h), "layer:black": black, "layer:f": film(&late),
+                "s:back": comp(json!([l("layer:red", "normal")])), "s:film": comp(json!([l("layer:f", "normal")])), "s:based": comp(json!([l("layer:black", "normal"), l("layer:f", "add")])),
+                "s:over": comp(json!([l("layer:green", "normal"), l("layer:f", "normal")])), "s:black": comp(json!([l("layer:black", "normal")])) } });
+        let names = ["s:back", "s:film", "s:based", "s:over", "s:black"];
+        d["surfaces"] = names.iter().map(|s| json!({ "id": s, "name": s, "x": 0, "y": 0, "width": 1, "height": 1, "content": { "type": "LAYER" } })).collect();
+        let pieces: Value = names.iter().enumerate().map(|(i, s)| { let mut p = json!({ "id": s, "surfaceId": s }); if i > 0 { let x = (i - 1) as f64 / 4.0; p["cornerPin"] = json!({ "tl": [x, 0.25], "tr": [x + 0.25, 0.25], "br": [x + 0.25, 0.75], "bl": [x, 0.75] }); } p }).collect();
+        d["projectors"] = json!([{ "id": "p", "surfaceId": "s:back", "output": {}, "pieces": pieces }]);
+        rt.doc(&d);
+        let _ = rt.projectors(&d);   // no window here: read, and not opened
+        rt.projectors = names.iter().map(|s| ("p".to_string(), s.to_string(), json!({}))).collect();
+        rt.pieces_new = true;
+        let (mut sh, mut painter) = (crate::outputs::Shared::default(), crate::pieces::Painter::default());
+        let mut look = |rt: &mut Runtime| -> [[u8; 3]; 4] {
+            let t = json!({ "type": "tick", "rev": 1, "t": 0, "mp4": { "layer:f": 0 }, "comp": {}, "proj": { "brightness": 1 } });
+            rt.tick(&t).unwrap();
+            let doc = rt.doc.take().unwrap(); rt.publish_to(&mut sh, &doc, &t); rt.doc = Some(doc);
+            let (list, pics) = sh.pieces_of("p").unwrap();
+            let px = crate::pieces::render(&rt.gpu, &mut painter, &list, &pics, &sh.opts["p"].1, 128, 72).unwrap();
+            assert_eq!(px[..3], [255, 0, 0], "the one behind them all");
+            std::array::from_fn(|i| { let at = (36 * 128 + 16 + i * 32) * 4; px[at..at + 3].try_into().unwrap() })
+        };
+        let (red, green, dark) = ([255u8, 0, 0], [0u8, 255, 0], [0u8; 3]);
+        for i in 0..60 { assert_eq!(look(&mut rt), [red, red, green, dark], "tick {i}"); std::thread::sleep(std::time::Duration::from_millis(16)); }
+        assert!(rt.films_failed.contains_key("layer:f"), "it failed meanwhile, and that changed nothing");
+        std::fs::copy(concat!(env!("CARGO_MANIFEST_DIR"), "/../testdata/still-avc-1280x720.mp4"), &late).unwrap();
+        for _ in 0..300 { look(&mut rt); if rt.films_said.contains_key("layer:f") { break; } std::thread::sleep(std::time::Duration::from_millis(16)); }
+        let [a, b, c, k] = look(&mut rt);
+        assert!(a != red && a == b && a == c && k == dark, "{a:?} {b:?} {c:?} {k:?}");
+        // As ONE picture of a projector the composite is there as ever, empty or not.
+        assert!(sh.pictures.contains_key("s:film") && sh.empty.is_empty());
+        drop(rt); std::thread::sleep(std::time::Duration::from_millis(300)); let _ = std::fs::remove_file(late);
+    }
+
+    /// Another program holds the file: told once, tried again by itself, and there. And a film that is drawn ahead of its cut
+    /// is not said to be ready.
+    #[test]
+    #[ignore]
+    fn a_film_that_another_program_holds_comes_later() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let Some((mut rt, _one)) = runtime() else { return };
+        let (held, ahead) = (copy_of("still-avc-1280x720.mp4", "held"), copy_of("still-avc-1280x720.mp4", "ahead"));
+        let lock = std::fs::OpenOptions::new().read(true).share_mode(0).open(&held).unwrap();
+        let sock = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+        let mut d = strip(1, sock.local_addr().unwrap().port(), &[("layer:g", good()), ("layer:f", film(&held))]);
+        d["sources"]["clip:n"] = film(&ahead);
+        assert!(rt.doc(&d).1);
+        let go = |rt: &mut Runtime| { rt.tick(&json!({ "type": "tick", "rev": 1, "t": 0, "brightness": 1, "mp4": { "layer:f": 0, "clip:n": 0 }, "over": { "s": 1 }, "lights": { "s": vec![9; 12] } })).unwrap(); std::thread::sleep(std::time::Duration::from_millis(16)); };
+        for _ in 0..60 { go(&mut rt); }
+        let f = &rt.films_failed["layer:f"]; assert!(f.again.is_some() && f.tries == 0);
+        drop(lock);
+        let at = std::time::Instant::now();
+        while !rt.films_said.contains_key("layer:f") { go(&mut rt); assert!(at.elapsed().as_secs() < 9, "not tried again"); }
+        assert!(at.elapsed().as_secs() >= 3, "not in every tick: {:?}", at.elapsed());
+        assert!(rt.films_failed.is_empty() && rt.pictures.contains_key("clip:n") && !rt.films_said.contains_key("clip:n"));
+        drop(rt); std::thread::sleep(std::time::Duration::from_millis(300)); for f in [held, ahead] { let _ = std::fs::remove_file(f); }
+    }
+
+    /// A film that breaks while it plays: its last picture stays, and it is opened a few times, not in every tick.
+    #[test]
+    #[ignore]
+    fn a_film_that_breaks_keeps_its_picture() {
+        let Some((mut rt, _one)) = runtime() else { return };
+        let path = copy_of("loop-avc-640x360.mp4", "breaks");
+        let sock = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+        let mut d = strip(1, sock.local_addr().unwrap().port(), &[("layer:g", good()), ("layer:f", film(&path))]);
+        d["sources"]["layer:f"]["durUs"] = json!(2_000_000);
+        assert!(rt.doc(&d).1);
+        let mut n = 0i64;
+        let mut go = |rt: &mut Runtime| { n += 1; rt.tick(&json!({ "type": "tick", "rev": 1, "t": 0, "brightness": 1, "mp4": { "layer:f": n * 16_667 }, "over": { "s": 1 }, "lights": { "s": vec![9; 12] } })).unwrap(); std::thread::sleep(std::time::Duration::from_millis(16)); };
+        for _ in 0..200 { go(&mut rt); if rt.films_said.contains_key("layer:f") { break; } }
+        assert!(rt.films_said.contains_key("layer:f"));
+        // Its samples are gone from now on (the file can still be opened by name, and is no film any more).
+        std::fs::OpenOptions::new().write(true).open(&path).unwrap().set_len(40).unwrap();
+        for _ in 0..350 { go(&mut rt); assert!(rt.pictures.contains_key("layer:f"), "its last picture"); }
+        let b = &rt.films_broken["layer:f"];
+        assert!((2..=3).contains(&b.tries), "in some 5 s: at once, after 1 s and after 5 s, but {}", b.tries);
+        assert!(!rt.films_failed.contains_key("layer:f"));
+        drop(rt); std::thread::sleep(std::time::Duration::from_millis(300)); let _ = std::fs::remove_file(path);
+    }
+
+    /// The picture of a surface that no output shows any more is let go, after a while; one that comes back is published again.
+    #[test]
+    #[ignore]
+    fn pictures_no_output_shows_are_let_go() {
+        let Some((mut rt, _one)) = runtime() else { return };
+        let mut d = doc(1, 16, 16, 1);
+        d["sources"]["screen:b"] = d["sources"]["screen:a"].clone();
+        let mut b = d["surfaces"][0].clone(); b["id"] = json!("screen:b"); d["surfaces"].as_array_mut().unwrap().push(b);
+        rt.doc(&d);
+        let mut sh = crate::outputs::Shared::default();
+        for k in ["venue:x", "vmap:x"] { sh.pictures.insert(k.into(), (1, Arc::new(Picture::opaque(1, 1, vec![0; 4])))); }
+        let t = json!({ "type": "tick", "rev": 1, "t": 0, "proj": { "brightness": 1 } });
+        let mut go = |rt: &mut Runtime, shows: &str| { rt.projectors[0].1 = shows.into(); rt.tick(&t).unwrap(); let doc = rt.doc.take().unwrap(); rt.publish_to(&mut sh, &doc, &t); rt.doc = Some(doc);
+            let mut k: Vec<_> = sh.pictures.keys().cloned().collect(); k.sort(); assert!(rt.proj_published.len() + 2 == k.len()); k.join(" ") };
+        assert_eq!(go(&mut rt, "screen:a"), "screen:a venue:x vmap:x");
+        assert_eq!(go(&mut rt, "screen:b"), "screen:a screen:b venue:x vmap:x", "not at once");
+        for t in rt.proj_gone.values_mut() { *t -= std::time::Duration::from_secs(6); }
+        assert_eq!(go(&mut rt, "screen:b"), "screen:b venue:x vmap:x");
+        assert_eq!(go(&mut rt, "screen:a"), "screen:a screen:b venue:x vmap:x", "back, though nothing in it changed");
+    }
+
+    /// Ever new pictures: only those shown and the last few stay, and going back to one of them loads nothing. A host that
+    /// does not ask (ArtLux Show) keeps them all, as ever.
+    #[test]
+    #[ignore]
+    fn pictures_nobody_shows_are_let_go() {
+        let sock = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+        let dir = std::env::temp_dir().join(format!("artlux-img-{}", std::process::id())); std::fs::create_dir_all(&dir).unwrap();
+        let Some((first, _one)) = runtime() else { return };
+        for asks in [false, true] {
+            let mut rt = Runtime::new(first.gpu.clone());   // one device (above)
+            rt.projectors = first.projectors.clone();
+            let mut show = |rt: &mut Runtime, rev: u64, n: u64| {
+                let (f, k) = (dir.join(format!("{n}.png")), format!("layer:i{n}"));
+                if !f.exists() { image::save_buffer(&f, &vec![(n * 4) as u8; 64 * 4 * 3], 64, 4, image::ColorType::Rgb8).unwrap(); }
+                let mut d = strip(rev, sock.local_addr().unwrap().port(), &[(&k, json!({ "kind": "image", "path": f }))]);
+                if !asks { d.as_object_mut().unwrap().remove("filmReady"); }
+                assert!(rt.doc(&d).1);
+                rt.tick(&json!({ "type": "tick", "rev": rev, "t": 0, "brightness": 1, "over": { "s": 1 }, "lights": { "s": vec![9; 12] } })).unwrap();
+                assert_eq!(lamps(rt), vec![(n * 4) as u8; 12], "picture {n}");
+            };
+            for n in 1..=60 { show(&mut rt, n, n); }
+            if !asks { assert_eq!((rt.images.len(), rt.comp_tex.len()), (60, 60)); continue; }
+            assert!(rt.images.len() <= IDLE_KEPT + 2 && rt.comp_tex.len() <= IDLE_KEPT + 2, "{} {}", rt.images.len(), rt.comp_tex.len());
+            std::fs::remove_file(dir.join("59.png")).unwrap(); std::fs::remove_file(dir.join("60.png")).unwrap();
+            std::fs::write(dir.join("59.png"), b"no picture").unwrap(); std::fs::write(dir.join("60.png"), b"no picture").unwrap();
+            for (rev, n) in [(61, 59), (62, 60), (63, 59)] { show(&mut rt, rev, n); }   // from memory: the files are gone
+        }
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// A picture moved half off the canvas: beside it the lamps keep their own bytes, under it nothing changed.
+    #[test]
+    #[ignore]
+    fn beside_a_moved_picture_the_lamps_keep_their_colour() {
+        let Some((mut rt, _one)) = runtime() else { return };
+        let sock = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+        let mut d = strip(1, sock.local_addr().unwrap().port(), &[("layer:g", good())]);
+        assert!(rt.doc(&d).1);
+        let mut go = |rt: &mut Runtime, rev: u64, x: f64, alpha: f64, over: f64| { for _ in 0..3 { rt.tick(&json!({ "type": "tick", "rev": rev, "t": 0, "brightness": 1, "comp": { "screen:a": { "layer:g": alpha } }, "compPlace": { "screen:a": { "layer:g": [1, 0, 0, 1, x, 0] } }, "over": { "s": over }, "lights": { "s": vec![200; 12] } })).unwrap(); } lamps(rt) };
+        let (film, own) = ([255u8, 102, 51].repeat(2), vec![200u8; 6]);
+        assert_eq!(go(&mut rt, 1, 0.0, 1.0, 1.0), [255u8, 102, 51].repeat(4));
+        assert_eq!(go(&mut rt, 1, 32.0, 1.0, 1.0), [own.clone(), film.clone()].concat());
+        assert_eq!(go(&mut rt, 1, 500.0, 1.0, 1.0), vec![200u8; 12], "nothing of it on the canvas");
+        // Half seen, or half over: the same mix, within the 8 bits.
+        for (a, o) in [(0.5, 1.0), (1.0, 0.5)] { for (got, want) in go(&mut rt, 1, 0.0, a, o).iter().zip([228i32, 151, 126].repeat(4)) { assert!((*got as i32 - want).abs() <= 1, "{got} {want}"); } }
+        // A host without `filmReady`: black beside it, as every light's picture before.
+        d["rev"] = json!(2); d.as_object_mut().unwrap().remove("filmReady");
+        assert!(rt.doc(&d).1);
+        assert_eq!(go(&mut rt, 2, 32.0, 1.0, 1.0), [vec![0u8; 6], film].concat());
+    }
+
+    #[test]
+    fn the_last_few_that_left_are_kept() {
+        let (mut idle, all) = (Vec::new(), |n: std::ops::Range<u32>| n.map(|i| i.to_string()).collect::<Vec<_>>());
+        assert!(let_go(&mut idle, all(0..5).iter(), |k| k == "4").is_empty());
+        assert_eq!(let_go(&mut idle, all(0..6).iter(), |k| k == "5").len(), 1);
+        assert!(idle.contains(&"4".into()) && !idle.contains(&"5".into()));
+        assert!(let_go(&mut idle, all(2..6).iter(), |k| k == "4").is_empty());
+        assert!(!idle.contains(&"4".into()), "shown again: no longer idle");
+    }
+
+    /// `cargo test --release -- --ignored eight_layers --nocapture`: a 4K tick, eight layers, at rest and placed.
+    #[test]
+    #[ignore]
+    fn eight_layers_in_4k_timing() {
+        let Some((mut rt, _one)) = runtime() else { return };
+        let (w, h) = (3840u32, 2160u32);
+        rt.doc(&doc(1, w, h, 8));
+        let mut run = |name: &str, place: &dyn Fn(f64, usize) -> Option<[f64; 6]>| {
+            let mut ms = Vec::new();
+            for f in 0..240 {
+                let mut t = json!({ "type": "tick", "rev": 1, "t": f as f64 / 60.0, "comp": { "screen:a": {} } });
+                for i in 0..8 { if let Some(p) = place(f as f64, i) { t["compPlace"]["screen:a"][format!("layer:{i}")] = json!(p); } }
+                let at = std::time::Instant::now();
+                rt.tick(&t).unwrap();
+                let cpu = at.elapsed().as_secs_f64() * 1e3;
+                rt.gpu.wait().unwrap();
+                if f >= 60 { ms.push((at.elapsed().as_secs_f64() * 1e3, cpu)); }
+            }
+            ms.sort_by(|a, b| a.0.total_cmp(&b.0));
+            println!("{name:<28} tick + GPU: median {:.2} ms, p99 {:.2} ms (the tick alone, at the median: {:.2} ms)", ms[ms.len() / 2].0, ms[ms.len() * 99 / 100].0, ms[ms.len() / 2].1);
+        };
+        let turn = |f: f64, i: usize, s: f64| { let (n, c) = (f * 0.01 + i as f64).sin_cos(); Some([c * s, n * s, -n * s, c * s, 200.0 * (i as f64 - 3.5), 0.0]) };
+        for _ in 0..3 {
+            run("at rest (as before)", &|_, _| None);
+            run("turned, full size", &|f, i| turn(f, i, 1.0));
+            run("turned, 0.5", &|f, i| turn(f, i, 0.5));
+            run("turned, 0.2", &|f, i| turn(f, i, 0.2));
+            run("turned, 1.5", &|f, i| turn(f, i, 1.5));
+        }
+    }
 }
