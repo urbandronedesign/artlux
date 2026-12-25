@@ -1,5 +1,5 @@
-export { ask, bodyOf, reach, listModels, CLAUDE_URL, CLAUDE_MODELS, isClaude } from './wire.ts';
-export type { Call, Model, Reply, Result, Turn } from './wire.ts';
+export { ask, canSee, bodyOf, reach, listModels, CLAUDE_URL, CLAUDE_MODELS, isClaude } from './wire.ts';
+export type { Call, Model, Reply, Result, Shown, Turn } from './wire.ts';
 export { createTalk, LIMITS } from './loop.ts';
 export type { Hooks, Limits, Outcome, Talk } from './loop.ts';
 export { createCheck } from './check.ts';

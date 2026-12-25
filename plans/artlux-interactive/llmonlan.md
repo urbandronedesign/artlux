@@ -265,6 +265,18 @@ In Open WebUI, as its admin (in LlmOnLan the one local user is): *Settings ▸ I
 
 **It is lost when LlmOnLan starts again**, because LlmOnLan writes this list at each start. With an Open WebUI of your own it stays. If that runs in Docker, `127.0.0.1` is the container and not your PC: that does not work.
 
+## 5b. What the chat of our app would like to hear
+
+Seen on 2026-12-25 with the chat of ArtLux Interactive, which finds the servers by their own announcement. All of it works today without a change; each line would remove a guess.
+
+| Now | Better | Why |
+|---|---|---|
+| Nothing says if a model sees pictures | Announce it for each model, such as `vision: true` | the app asks each model once, with a small test picture |
+| Nothing says how many pictures fit in one question | Announce the limit | the app learns it from the error, after a refused question |
+| Every model is called `assistant`; the real name stands in `underlying` | Keep `underlying` always filled in | the list of models shows it, and the app remembers by it who sees pictures |
+| The number of places (48) is announced as not verified | Verify it | measured with 5 users only: no queue, 726 tokens a second together |
+| Speech to text is switched off | The owner decides about 2027-01-01 | the microphone in the chat (C4) |
+
 ## 6. What is proven, and what is not
 
 **Proven**, with the client file of Open WebUI 0.14.3 (`utils/mcp/client.py`) and the Python package `mcp` 2.3.0, against our server without its window: connect, list, every tool, two chats at once, our server restarted between two calls, switched off and on, a wrong key and no key.

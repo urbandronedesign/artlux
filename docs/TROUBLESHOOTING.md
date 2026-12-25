@@ -18,6 +18,14 @@ Read down the left column until a line matches what is actually in front of you.
 | A projector output is black | [Projector outputs](user-guide/08-projector-outputs.md) — display picked, output enabled, a surface assigned |
 | Everything native is dead at once | [INSTALL.md ▸ Troubleshooting](INSTALL.md#troubleshooting) — usually the VC++ redistributable |
 
+## ArtLux Interactive
+
+| What you see | Where the answer is |
+|---|---|
+| You do not know where to begin, the app did not close normally, or the lamps stay dark | [Interactive ▸ If something goes wrong](INTERACTIVE-START.md#if-something-goes-wrong) |
+| The chat does not connect, does not see a picture, or stops | [The chat ▸ If it does not work](INTERACTIVE-CHAT.md#if-it-does-not-work) |
+| The show of several projects stopped, or skips a project | [A show of several projects](INTERACTIVE-SHOW.md#when-the-app-or-the-pc-stops-by-accident) |
+
 ## There is no sound
 
 | What you see | Where the answer is |

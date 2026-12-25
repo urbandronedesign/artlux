@@ -52,23 +52,26 @@ export const EXAMPLES: { [K in Do]: object } = {
   renamePiece: { do: 'renamePiece', output: 'wall', from: 'Door', to: 'Gate' },
 };
 export const DOS = Object.keys(EXAMPLES) as Do[];
+/** What is written shorter than the contract says it. */
+export const SUGAR = ['addRecipe', 'addBlock', 'addPin', 'makeBlock', 'makePuck', 'renameOutput'];
 
 /** What stands in the description of `edit`: the edits that make most of a piece. The others are one question to `find` away, or a small model loses the thread before it begins. */
 export const SHORT = `The changes, done in order. You choose the ids of new things; later edits can use them. Without "graph" an edit is in "root"; for a block or puck UI add "graph": "block:<id>" or "puck:<id>". A pin is "node id.Pin Name". No places: they are found for you. One of each:
 {"do":"addNode","id":"lfo","use":"artlux/lfo@1","name":"Waves","in":{"Speed":0.2}}  (take "use" and the pins from find; an input is a value or {"channel": id}; settings stand in "set": {"File": "assets/sea.mp4"})
-{"do":"addRecipe","name":"A 3D scene on a screen, with nodes"}  (many nodes and wires at once: find gives the names of the recipes and the ids they make)
-{"do":"addBlock","name":"Quiz","play":true}  (a finished building block with all its parts: a quiz, film, slides, attract, object, menu; find shows them. play: a new state of the Automata plays it)
-{"do":"connect","from":"lfo.Wave","to":"strip.Colour"}  (disconnect is written the same)
+{"do":"addRecipe","name":"A 3D scene on a screen, with nodes"}  (many nodes at once: find gives the names and the ids they make)
+{"do":"addBlock","name":"Quiz","play":true}  (a finished building block: quiz, film, slides, attract, object, menu; find shows them. play: a new state of the Automata plays it)
+{"do":"connect","from":"lfo.Wave","to":"strip.Colour"}  (disconnect: the same)
 {"do":"setInput","id":"lfo","name":"Speed","input":0.5}
 {"do":"setSetting","id":"sea","name":"File","value":"assets/waves.mp4"}
-{"do":"addState","machine":{"graph":"root","node":"logic"},"id":"pause","state":{"name":"Pause","play":"water"}}  (play: a block node of the same graph)
+{"do":"addState","machine":{"graph":"root","node":"logic"},"id":"pause","state":{"name":"Pause","play":"water"}}  (play: a block node)
 {"do":"addArrow","machine":{"graph":"root","node":"logic"},"arrow":{"id":"a9","from":"rest","to":"pause","when":{"word":"start"}}}
 {"do":"changeArrow","machine":{"graph":"root","node":"logic"},"id":"a1","change":{"if":{"all":[{"channel":"hour","op":"above","value":18}]}}}  (when: {"word": w} | {"after": ms} | {"block": "finished"} | {"value": {"all": [{"channel":"hour","op":"above","value":18}]}}; "if" takes the same {"all": …})
 {"do":"removeNode","id":"sea"}
-{"do":"addPin","as":"puck","id":"menu","side":"out","name":"Home","kind":"event"}  (one more output or input of a puck UI or block; then connect it, inside with "graph": "puck:menu" to "out.Home", and outside from "menu.Home")
-{"do":"makeBlock","name":"Welcome","nodes":["words","sheet"],"play":true}  (puts nodes that stand in root into a new block, with their wires. play: a state plays it, so that something else can come before or after)
+{"do":"renameOutput","id":"wall","name":"Hall"}  (the author's word for a screen or strip; its lights: {"do":"setOutput","id":"strip","output":{"count":60}})
+{"do":"addPin","as":"puck","id":"menu","side":"out","name":"Home","kind":"event"}  (then connect it, inside with "graph": "puck:menu" to "out.Home", outside from "menu.Home")
+{"do":"makeBlock","name":"Welcome","nodes":["words","sheet"],"play":true}  (nodes of root become a block, wires and all. play: a state plays it)
 ${MAKE_PUCK}  (all that stands around one puck, with its wires, channels and place on the Table. use: button, button-ring, radial-menu, carousel, dial (a finger moves along the ring; with "set": {"Turned By": "The puck"} turning the puck changes the value too, one whole turn from min to max: use this for "turn the puck to …"), arc-slider (one finger on a ring), step-ring, toggle, xy-pad, label, gauge, card. Two pucks: one makePuck for each. A choice writes the chosen WORD into a new "channel")
-All others, each explained by find with its name, such as {"words": "setTracks"}: moveNode renameNode setPuck setTracks | changeState removeState setFirst moveArrow removeArrow renameWord | addPart removePart renamePart setPins setSheet renamePin (blocks and puck UIs) | setChannel removeChannel | setOutput removeOutput renamePiece. The code of a ThreeJS node goes with write_code.`;
+All others, each explained by find with its name, such as {"words": "setTracks"}: moveNode renameNode setPuck setTracks | changeState removeState setFirst moveArrow removeArrow renameWord | addPart removePart renamePart setPins setSheet renamePin (blocks and puck UIs) | setChannel removeChannel | setOutput removeOutput renamePiece (one slice of a screen). The code of a ThreeJS node goes with write_code.`;
 /** The whole language, in the pieces that `find` gives. */
 export const GRAMMAR = `One edit is {"do": ..., its fields}. You choose the ids of new things (a letter, then letters, digits, - or _), so later edits of the list can use them.
 g (graph) = "root", "block:<id>" or "puck:<id>". m (machine) = {"graph": g, "node": <automata>, "inside"?: [states to go through]}. A pin is "node.Pin Name" or ["node", "Pin Name"], exact name. An input is a value, or {"channel": id}. In addNode the fields of node can stand beside "do". Without graph: root. Leave out every "at": places are found for you.
@@ -94,6 +97,7 @@ export function manual(words: string): string | null {
   if (w === 'addrecipe') return `{"do": "addRecipe", "name": …} puts all nodes and wires of a recipe into root. find with one of these names shows what it makes:\n${recipeNames().join('\n')}\nNow call edit with it.`;
   if (w === 'addblock') return `{"do": "addBlock", "name": …, "play": true} puts a finished building block into root; with play, a new state of the Automata plays it. The answer tells the ids. Names: ${blockNames().join(', ')}. find with one of them tells what it does.\nNow call edit with it.`;
   if (w === 'addpin') return manual('setPins');
+  if (/^rename ?(output|screen|strip)$/.test(w)) return 'A screen, strip or table gets another name: {"do":"renameOutput","id":"wall","name":"Hall"}. Its number of lights or its size: {"do":"setOutput","id":"strip","output":{"count":60}}; what is left out stays.\nNow call edit with it.';
   if (w === 'makepuck') return `${MAKE_PUCK} makes all that stands around a puck. "things": each has "use" and "name", and its settings beside them (Size, Colour, Place …). A choice has "items". What changes a value has "channel", "min", "max", "start": the channel is made. The answer tells the events and channels, and what it looks like in mm.\nNow call edit with it.`;
   if (w === 'makeblock') return `${manual('addPart')}\nOr from nodes that stand in root: {"do": "makeBlock", "name": "Welcome", "nodes": ["words", "sheet"], "play": true}`;
   // "modify arrow condition"
@@ -105,7 +109,7 @@ export function manual(words: string): string | null {
 }
 
 /** Code in an edit would be a text in a text: `write_code` takes it as it is, and knows if it was tried. */
-const NO_CODE = 'the code of a node is not written with edit. Call write_code with {"node": "root/<id>", "code": …}, or with "name" for a new one. Nothing was changed.';
+export const NO_CODE = 'the code of a node is not written with edit. Call write_code with {"node": "root/<id>", "code": …}, or with "name" for a new one. Nothing was changed.';
 /** `from`: which edit of the call each one is; below 0, it was taken before. */
 function noCode(given: unknown[], from: number[] = given.map((_, i) => i)): void {
   const code = (n: unknown) => { const x = n as Loose | null | undefined; return typeof x?.use === 'string' && hasCode(x.use) && !!x.set?.Code; };
@@ -124,12 +128,13 @@ function whose(given: unknown[]): unknown[] {
 
 /** Complete, placed, and tried. Refuses with a lesson. `skip`: so many at the start were taken before, and are not counted when one is named. */
 export function prepare(p: Project, given: unknown[], places: Given = new Map(), code = false, skip = 0): Prepared {
-  given = whose(given.map(full).map(e => output(p, e)));
+  const calls: string[] = [];
+  given = whose(rooms(p, given.map(full), calls));
   // Only the app knows from which library a part was taken.
   const lie = given.slice(skip).findIndex(e => (CLOSED as readonly unknown[]).includes((e as Loose | null)?.do));
   if (lie >= 0) { const d = String((given[skip + lie] as Loose).do); refuse(`Edit ${lie + 1}: ${d} is ${d === 'setOrigin' ? 'made by the app only' : 'for the author only, on the page Mapping'}. Nothing was changed.`); }
   if (!code) noCode(given.slice(skip));
-  const { list, from, made: recipes } = spread(p, given, skip), left = new Set<string>(), { given: right, ...placed } = place(p, list, places, from, left), made = { ...placed, asked: list.length, made: [...recipes, ...(left.size ? [`LEFT OUT, because that edit has no such field: ${[...left].map(x => JSON.stringify(x)).join(', ')}. If you need it, say it with another edit.`] : []), ...blocked(placed.project, placed.edits.slice(0, list.length)), ...unseen(placed.project, placed.edits.slice(0, list.length)), ...pucksOf(placed.project, placed.edits.slice(0, list.length))] }, no = made.project === p ? null : sending(p, made.project);
+  const { list, from, made: spreaded } = spread(p, given, skip), recipes = [...calls, ...spreaded], left = new Set<string>(), { given: right, ...placed } = place(p, list, places, from, left), made = { ...placed, asked: list.length, made: [...recipes, ...(left.size ? [`LEFT OUT, because that edit has no such field: ${[...left].map(x => JSON.stringify(x)).join(', ')}. If you need it, say it with another edit.`] : []), ...blocked(placed.project, placed.edits.slice(0, list.length)), ...unseen(placed.project, placed.edits.slice(0, list.length)), ...pucksOf(placed.project, placed.edits.slice(0, list.length))] }, no = made.project === p ? null : sending(p, made.project);
   if (!code) {
     // Once more, with the names put right: "code" is Code, "three" is ThreeJS. Then in the result, whatever way it came: only code that is there already.
     noCode(right, from);
@@ -272,6 +277,33 @@ function intoBlock(p: Project, x: Loose, before: unknown[], nr: number): { edits
   if (logic !== null) edits.push(fresh ? { do: 'addNode', graph: 'root', id: logic, node: { use: 'automata', name: 'Logic', machine: { first: id, states: { [id]: { name, play: id } }, arrows: [] } } } : { do: 'addState', machine: { graph: 'root', node: logic }, id, state: { name, play: id } });
   const pins = (l: Map<string, Loose>) => [...l.values()].map(y => y.name).join(', ') || 'none';
   return { edits: [...edits, ...again], said: `Block ${word(id)} made of ${mine.map(word).join(', ')}; its inputs: ${pins(ins)}; its outputs: ${pins(outs)}.${logic !== null ? ` The state ${word(id)} of the Automata ${word(logic)} plays it, and what it shows goes out of ${word(logic)}. Another block with outputs of the same names can be played by another state: then add the arrows.` : ''}` };
+}
+/** The outputs one edit after the other: an edit may say only what is new of one that is there, and two edits may say two things of the same one. */
+function rooms(p: Project, given: unknown[], said: string[]): unknown[] {
+  const now = new Map<string, Loose>(Object.entries(p.room.outputs)), find = (x: unknown) => (typeof x !== 'string' ? undefined : now.has(x) ? x : only(x, [...now].map(([id, o]) => ({ id, name: String(o.name) }))));
+  return given.flatMap(g => {
+    let x = g as Loose | null;
+    // "Call this screen Hall". Small models take renamePiece for it, whose name says "piece": that is the word for the whole project.
+    const text = (v: unknown) => (typeof v === 'string' && v.trim() ? v : undefined), slice = (o: Loose | undefined, n: unknown) => !!(o?.pieces as Loose[] | undefined)?.some(y => y.name === n);
+    if (x?.do === 'renamePiece' && x.output === undefined && typeof x.from === 'string') { const l = [...now].filter(([, o]) => slice(o, x!.from)); if (l.length === 1) x = { ...x, output: l[0]![0] }; }
+    const cut = x?.do === 'renamePiece' ? now.get(find(x.output) ?? '') : undefined, of = find(x?.output);
+    if (cut && slice(cut, x!.from)) { if (typeof x!.to === 'string' && !slice(cut, x!.to)) now.set(of!, { ...cut, pieces: (cut.pieces as Loose[]).map(y => (y.name === x!.from ? { ...y, name: x!.to } : y)) }); return [{ ...x, output: of }]; }
+    // A screen with slices, and a name that none of them has: not a word about the screen itself.
+    if (cut && (cut.pieces as Loose[] | undefined)?.length && x!.from !== undefined && find(x!.from) !== of) return [x];
+    if (x?.do === 'renameOutput' || x?.do === 'renamePiece') {
+      const id = find(x.output) ?? find(x.id) ?? find(x.from), name = text(x.to) ?? text(x.name) ?? text(x.as);
+      if (id !== undefined && name !== undefined) x = { do: 'setOutput', id, output: { name } };
+      else if (x.do === 'renamePiece' && x.output === undefined && name !== undefined) { said.push(`The project keeps its name: the author names it with Save. (${JSON.stringify(name.slice(0, 60))} was left out.)`); return []; }
+      else if (x.do === 'renameOutput') return refuse(`renameOutput: ${id === undefined ? among('room output', String(x.id ?? x.output ?? x.from), [...now].map(([k, o]) => ({ id: k, name: String(o.name) }))) : 'say the new name.'} Example: {"do":"renameOutput","id":"wall","name":"Hall"}. Nothing was changed.`);
+    }
+    if (x?.do !== 'setOutput' || typeof x.output !== 'object' || x.output === null) return [output(p, x)];
+    const o = x.output as Loose, same = find(x.id), low = (v: unknown) => String(v).toLowerCase();
+    // With its kind and a name of its own it is a new one, though its id is like the name of another.
+    const id = same !== undefined && (o.kind === undefined || low(same) === low(x.id) || (x.name ?? o.name) === undefined || low(x.name ?? o.name) === low(now.get(same)!.name)) ? same : x.id, had = now.get(id);
+    const r = had && (o.kind === undefined || o.kind === had.kind) ? { do: 'setOutput', id, output: { ...had, ...o, name: x.name ?? o.name ?? had.name } } : output(p, { ...x, id }) as Loose;
+    if (typeof id === 'string' && r.output) now.set(id, r.output);
+    return [r];
+  });
 }
 /** A new output of the room with what the app would give it: a strip goes nowhere until the author says where. */
 function output(p: Project, e: unknown): unknown {

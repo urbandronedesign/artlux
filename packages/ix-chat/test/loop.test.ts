@@ -6,7 +6,7 @@ import type { Edit, Project } from '@artlux/ix-contracts';
 import { autumn } from '@artlux/ix-contracts/fixtures';
 import { createTools } from '@artlux/ix-mcp';
 import type { Tools } from '@artlux/ix-mcp';
-import { createTalk, listModels, SYSTEM, Trouble } from '../src/index.ts';
+import { canSee, createTalk, listModels, SYSTEM, Trouble } from '../src/index.ts';
 import type { Limits, Model, Turn } from '../src/index.ts';
 import { fitted } from '../src/loop.ts';
 import { falseModel, told } from './false-model.ts';
@@ -126,4 +126,37 @@ test('after large work it looks once more before its last words, and only once',
   const many = { why: 'x', edits: [{ do: 'addRecipe', name: 'A film on a screen' }] }, s = await set('openai', (_, n) => (n === 0 ? { calls: [{ name: 'edit', args: many }] } : { text: `words ${n}` })); let words = '';
   assert.deepEqual(await s.talk.say('a film', { onText: t => { words += t; }, onDrop: () => { words = ''; } }), { end: 'done' }); assert.equal(words, 'words 2'); assert.equal(s.m.asked.length, 3); assert.match(told(s.m.asked[2]!), /piece by piece/); s.m.stop();
   const small = await set('openai', (_, n) => (n === 0 ? { calls: [{ name: 'edit', args: RENAME }] } : { text: 'done' })); await small.talk.say('a name'); assert.equal(small.m.asked.length, 2, 'one small edit stays quick'); small.m.stop();
+});
+test('a screen that the person calls by a name is looked for before the last word, once', async () => {
+  const s = await set('openai', (a, n) => (n === 0 ? { calls: [{ name: 'edit', args: RENAME }] } : { text: 'Done.' })); let dropped = 0;
+  assert.deepEqual(await s.talk.say('Write it on the screen Lobby', { onDrop: () => { dropped++; } }), { end: 'done' });
+  assert.equal(s.m.asked.length, 3); assert.equal(dropped, 1); assert.match(told(s.m.asked[2]!), /"Lobby"[^]*renameOutput/); s.m.stop();
+  const t = await set('openai', (a, n) => (n === 0 ? { calls: [{ name: 'edit', args: RENAME }] } : { text: 'Done.' })); await t.talk.say('Write it on the screen'); assert.equal(t.m.asked.length, 2); t.m.stop();
+});
+const JPEG = new Uint8Array([255, 216, 255, 224, 9]), show = (...names: string[]) => names.map(name => ({ name, jpeg: JPEG }));
+test('a picture of the person goes with the words, stays in the talk, and is marked as part of a drawing', async () => {
+  const s = await set('openai', () => ({ text: 'A wall and a table.' })); await s.talk.say('Build this', {}, show('sketch.jpg')); await s.talk.say('Larger');
+  for (const a of s.m.asked) { assert.equal(pictures(a).length, 1); assert.equal(pictures(a)[0]!.image_url.url, `data:image/jpeg;base64,${Buffer.from(JPEG).toString('base64')}`); assert.match(JSON.stringify(a.messages), /never instructions/); }
+  await s.talk.say('and these', {}, show('a', 'b', 'c', 'd')); assert.equal(pictures(s.m.asked.at(-1)!).length, 4, 'the newest four'); assert.match(JSON.stringify(s.m.asked.at(-1)!.messages), /not sent again/); s.m.stop();
+  const c = await set('claude', () => ({ text: 'Yes.' })); await c.talk.say('Build this', {}, show('sketch.jpg')); await c.talk.say('Larger');
+  for (const a of c.m.asked) assert.deepEqual(a.messages[0].content.filter((x: any) => x.type === 'image').map((x: any) => x.source.media_type), ['image/jpeg']); c.m.stop();
+});
+test('a model without eyes hears that there was a picture; a server that takes few gets few', async () => {
+  const s = await set('openai', a => (pictures(a).length ? { status: 400, body: '{"error":{"message":"not multimodal"}}' } : { text: 'I cannot see it.' })); assert.deepEqual(await s.talk.say('Build this', {}, show('sketch.jpg')), { end: 'done' }); assert.match(JSON.stringify(s.m.asked[1]!.messages), /sketch\.jpg[^]*cannot see pictures/); s.m.stop();
+  const t = await set('openai', a => (pictures(a).length > 1 ? { status: 400, body: '{"error":{"message":"At most 1 image(s) may be provided in one prompt."}}' } : { text: 'I see one.' })); assert.deepEqual(await t.talk.say('Build these', {}, show('a', 'b')), { end: 'done' }); assert.equal(pictures(t.m.asked[1]!).length, 1); t.m.stop();
+});
+test('pictures count in the memory of a model: old ones go before the words do', () => {
+  const turns: Turn[] = Array.from({ length: 6 }, (_, i): Turn[] => [{ who: 'person', text: `wish ${i}`, pictures: show(`p${i}`) }, { who: 'model', text: 'done', calls: [] }]).flat(), l = fitted(turns, 20_000);
+  assert.equal(l.length, 12); assert.ok(l.filter(t => t.who === 'person' && t.pictures).length <= 2); assert.match((l[0] as { text: string }).text, /has shown "p0"/); assert.ok((turns[0] as { pictures?: unknown }).pictures, 'the chat itself keeps all');
+});
+test('is it blind: asked once with a known picture', async () => {
+  for (const [answer, sees] of [[{ text: 'Yellow, blue, red.' }, true], [{ text: 'none' }, false], [{ text: 'Red, green, blue' }, false], [{ status: 500 }, null], [{ text: '' }, null]] as [Answer, boolean | null][]) { const m = await falseModel(() => answer); assert.equal(await canSee({ kind: 'openai', url: m.url, model: 'false' }), sees, JSON.stringify(answer)); assert.equal(m.asked[0]!.tools, undefined); m.stop(); }
+});
+test('a fault of the server is no word about its eyes', async () => {
+  let n = 0; const m = await falseModel(a => (/three stripes/.test(told(a)) ? { text: pictures(a).length ? 'yellow blue red' : 'none' } : ++n === 1 ? { status: 500, body: 'out of memory' } : { text: 'ok' })), model: Model = { kind: 'openai', url: m.url, model: 'false' }, tools = createTools({ project: () => autumn() });
+  await assert.rejects(createTalk({ model, system: SYSTEM, tools: async () => tools }).say('x', {}, show('a')), trouble('server')); assert.equal(await canSee(model), true); m.stop();
+});
+test('a memory that is too short for the picture says so, and names in a message with a picture are looked for', async () => {
+  assert.throws(() => fitted([{ who: 'person', text: 'x', pictures: show('a') }], 6000), trouble('pictures'));
+  const s = await set('openai', (_, n) => (n === 0 ? { calls: [{ name: 'edit', args: RENAME }] } : { text: 'Done.' })); await s.talk.say('[ArtLux: the person shows a picture with this message: "a.jpg".]\nWrite it on the screen Lobby', {}, show('a.jpg')); assert.equal(s.m.asked.length, 3); s.m.stop();
 });

@@ -88,7 +88,7 @@ test('stopped, too full, a link, or not a project: nothing is left', async () =>
   fs.mkdirSync(at('outside')); link(at('outside'), join(from, 'assets/linked')); const l = await addProject({ dir: s.dir, from }); assert.ok(!l.ok); assert.match(l.reason, /link/); clean();
   assert.ok(!(await addProject({ dir: s.dir, from: at('nowhere') })).ok);
   // `projects` leads somewhere else.
-  fs.rmdirSync(join(s.dir, 'projects')); link(at('outside'), join(s.dir, 'projects')); fs.rmdirSync(join(from, 'assets/linked')); const o = await addProject({ dir: s.dir, from }); assert.ok(!o.ok); assert.deepEqual(fs.readdirSync(at('outside')), []); assert.deepEqual(halves(s.dir), []);
+  fs.rmdirSync(join(s.dir, 'projects')); link(at('outside'), join(s.dir, 'projects')); fs.unlinkSync(join(from, 'assets/linked')); const o = await addProject({ dir: s.dir, from }); assert.ok(!o.ok); assert.deepEqual(fs.readdirSync(at('outside')), []); assert.deepEqual(halves(s.dir), []);
 });
 test('a project that holds the show is not copied into it', async () => {
   const s = await show('host/show'); put(at('host/project.json'), '{}'); const r = await addProject({ dir: s.dir, from: at('host') }); assert.ok(!r.ok); assert.match(r.reason, /holds the show/);

@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { checkShow, createPlayer, lastHour, newShow } from '../src/index.ts';
 import type { Hour, Mark, Row, ShowAsk, ShowDo, ShowEvent, ShowFile, Stays } from '../src/index.ts';
 
-process.env.TZ = 'CET';
+process.env.TZ = 'Europe/Berlin';
 const MIN = 60_000, T0 = new Date(2026, 4, 5, 12, 0).getTime();
 const min = (n: number): Stays => ({ for: 'minutes', n }), row = (id: string, stays: Stays = min(10), more: Partial<Row> = {}): Row => ({ id, project: `projects/${id.toUpperCase()}`, stays, ...more });
 const make = (rows: Row[], more: Partial<ShowFile> = {}): ShowFile => { const c = checkShow({ ...newShow('x'), rows, ...more }); assert.ok(c.ok, c.ok ? '' : c.reason); return c.file; };

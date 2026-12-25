@@ -20,7 +20,7 @@ export interface AssistantNow {
 /** `session` is the one of `Opened`; `on` and `have` are numbers that the window gives to each project it had. */
 export type AssistantAsk = { id: number } & (
   | { ask: 'project'; session: number | null; have: number | null }
-  | { ask: 'propose'; session: number | null; on: number; name: string; why: string; /** As in `AssistantNow`. */ who: string | null; /** Which program it is, for main. Null: not known. */ by: string | null; edits: Edit[]; /** Files it names that are not in the folder of the piece. */ missing: string[] }
+  | { ask: 'propose'; session: number | null; on: number; name: string; why: string; /** As in `AssistantNow`. */ who: string | null; /** Which program it is, for main. Null: not known. */ by: string | null; edits: Edit[]; /** Files it names that are not in the folder of the piece. */ missing: string[]; /** Files it names that the person gave in the chat: they are copied when it is accepted. */ given?: string[] }
   | { ask: 'now'; session: number | null }
   /** Its talk has ended, so what it proposed goes too. */
   | { ask: 'drop'; session: number | null; name: string });

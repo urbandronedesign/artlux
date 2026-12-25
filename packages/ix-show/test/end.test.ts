@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { checkShow, comesOf, createPlayer, endOf, lastOne, newShow, nonePlays } from '../src/index.ts';
 import type { End, Hour, Row, ShowDo, ShowFile, Stays } from '../src/index.ts';
 
-process.env.TZ = 'CET';
+process.env.TZ = 'Europe/Berlin';
 const MIN = 60_000, T0 = new Date(2026, 5, 15, 9, 0).getTime();
 const min = (n: number): Stays => ({ for: 'minutes', n }), row = (id: string, stays: Stays = min(10), more: Partial<Row> = {}): Row => ({ id, project: `projects/${id}`, stays, ...more }), hour = (id: string, time: string, d: Hour['do'], more: Partial<Hour> = {}): Hour => ({ id, time, do: d, ...more });
 const make = (rows: Row[], hours: Hour[], more: Partial<ShowFile> = {}): ShowFile => { const c = checkShow({ ...newShow('x'), rows, hours, polite: 0, ...more }); assert.ok(c.ok, c.ok ? '' : c.reason); return c.file; };

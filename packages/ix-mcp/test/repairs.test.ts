@@ -160,7 +160,7 @@ test('where something is sent is never changed from here', async () => {
   const real = autumn(); real.room.outputs.strip = { ...strip, host: '10.0.0.5', channel: 1, count: 10 }; const r = new Desk(real), own = real.room.outputs.strip;
   assert.match(await r.noEdit([set('strip', { ...own, count: 11 })]), /may belong to other lamps/); await r.edit([set('strip', { ...own, count: 9, order: 'bgr' })]);
   await d.edit([set('strip', { ...strip, count: strip.count + 300 })]);
-  assert.match(await d.noEdit([set('wall', { kind: 'screen', name: 'Wall', width: 1920, height: 1080 })]), /fitted to the real wall/); assert.match(await d.noEdit([set('wall', strip)]), /stays one/);
+  await d.edit([set('wall', { kind: 'screen', name: 'Wall 2', width: 1920, height: 1080 })]); assert.deepEqual((d.now.room.outputs.wall as { mapping?: object }).mapping, fit, 'what is left out stays as it is'); assert.match(await d.noEdit([set('wall', { mapping: null })]), /fitted to the real wall|mapping/); assert.match(await d.noEdit([set('wall', strip)]), /stays one/);
   assert.match(await d.noEdit([set('new', { ...strip, name: 'New', host: '10.0.0.4', universe: 40 })]), /its host must be "127\.0\.0\.1"/);
   await d.edit([set('new', { ...strip, name: 'New', host: '127.0.0.1', universe: 40 }), set('strip', { ...strip, name: 'Edge', order: 'bgr' }), set('wall', { name: 'Big wall', mapping: { cornerPin: { bl: [0, 1], br: [1, 1], tr: [1, 0], tl: [0.1, 0] } }, height: 1080, width: 1920, kind: 'screen' })]);
   await d.edit([{ do: 'removeOutput', id: 'new' }]);
@@ -189,7 +189,8 @@ test('slices: told with their part, called otherwise, and never fitted from here
   const d = new Desk(p), t = await d.ok('simulate', { script: [{ place: 1 }, { press: 'puck:menu/start' }, { wait: 2 }, { look: true }] });
   assert.match(t, /object "Picture" \(a slice: the part 0,0,0\.5,1 of input "Picture"\): (?!black)/); assert.match(t, /object "Right" \(a slice: the part 0\.5,0,0\.5,1 of input "Picture"\): (?!black)/);
   type S = Extract<Output, { kind: 'screen' }>; const wall = d.now.room.outputs.wall as S, set = (o: object) => ({ do: 'setOutput', id: 'wall', output: o }), { picture: _, ...without } = wall, [l, r] = wall.pieces!;
-  for (const o of [without, { ...wall, picture: { width: 1920, height: 1080 } }, { ...wall, pieces: [l, { ...r, part: [0.4, 0, 0.6, 1] }] }, { ...wall, pieces: [l, { ...r, input: 'Right' }] }, { ...wall, pieces: [{ ...l, name: 'Left' }, r] }]) assert.match(await d.noEdit([set(o)]), /fitted to the real wall/);
+  { const had = d.now.room.outputs.wall; await d.edit([set({ ...without, name: 'Same' })]); assert.deepEqual(d.now.room.outputs.wall, { ...had, name: 'Same' }, 'what is left out stays'); }
+  for (const o of [{ ...wall, picture: { width: 1920, height: 1080 } }, { ...wall, pieces: [l, { ...r, part: [0.4, 0, 0.6, 1] }] }, { ...wall, pieces: [l, { ...r, input: 'Right' }] }, { ...wall, pieces: [{ ...l, name: 'Left' }, r] }]) assert.match(await d.noEdit([set(o)]), /fitted to the real wall/);
   await d.edit([set({ ...wall, name: 'Big' }), { do: 'renamePiece', output: 'wall', from: 'Picture', to: 'Left' }]); assert.deepEqual((d.now.room.outputs.wall as S).pieces!.map(x => [x.name, x.input]), [['Left', 'Picture'], ['Right', 'Picture']]);
 });
 test('states inside of a state, written beside its name instead of in "inside"', async () => {

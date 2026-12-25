@@ -107,7 +107,7 @@ export function probe(path: string): Known | string {
     const length = fstatSync(fd).size;
     return image(fd, length, b, n) ?? film(fd, length);
   } catch (e) {
-    return (e as NodeJS.ErrnoException).code === 'ENOENT' ? 'is missing' : `cannot be read (${(e as Error).message})`;
+    /* The message of the system holds the whole path, and this text goes to others. */ const { code } = e as NodeJS.ErrnoException; return code === 'ENOENT' ? 'is missing' : `cannot be read (${code ?? 'it is damaged'})`;
   } finally { if (fd >= 0) closeSync(fd); }
 }
 

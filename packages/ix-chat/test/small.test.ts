@@ -6,6 +6,7 @@ import type { Edit, Project } from '@artlux/ix-contracts';
 import { autumn } from '@artlux/ix-contracts/fixtures';
 import { apart } from '@artlux/ix-mcp';
 import { addressOf, createCheck, farmOf, Trouble, wordsOf } from '../src/index.ts';
+import { namesSaid } from '../src/loop.ts';
 
 test('an address, as a person writes it', () => {
   const ok = (s: string) => { const r = addressOf(s); assert.ok(r.ok, s); return r.url; }, no = (s: string) => { const r = addressOf(s); assert.ok(!r.ok, s); return r.reason; };
@@ -17,6 +18,8 @@ test('a farm on the network: only its name, its port and its models are taken, a
   assert.deepEqual(farmOf(JSON.stringify(s), '127.0.0.1'), { name: 'Class <b>', url: 'http://127.0.0.1:4000/v1', models: ['big', 'small'], locked: true, room: 65536, healthy: true });
   for (const bad of ['', '[]', 'null', '{"v":2}', JSON.stringify({ ...s, proxyPort: 99999 }), JSON.stringify({ ...s, models: [] }), 'x'.repeat(70_000)]) assert.equal(farmOf(bad, '127.0.0.1'), null);
   assert.equal(farmOf(JSON.stringify(s), '8.8.8.8'), null);
+  const real = farmOf(JSON.stringify({ ...s, models: [{ id: 'assistant', underlying: 'C:\\models\\Big One-Q4.gguf' }, { id: 'same', underlying: 'same' }], capacity: { slots: 2, busy: 2, queued: 1, clients: ['x'] } }), '127.0.0.1')!; assert.deepEqual([real.real, real.full, real.waiting], [{ assistant: 'Big One-Q4' }, true, 1]);
+  for (const odd of [{ capacity: 'x' }, { capacity: { slots: -1, busy: {} } }, { models: [{ id: 'a', underlying: 7 }] }]) assert.equal(farmOf(JSON.stringify({ ...s, ...odd }), '127.0.0.1')!.full, undefined);
   // Another port could be any service: only a test may use one. And of the keys that a beacon carries, none is kept.
   const other = JSON.stringify({ ...s, proxyPort: 4001, imageKey: 'sk-of-another', services: { image: { key: 'sk-of-another', url: 'http://10.0.0.1:1' } } }); assert.equal(farmOf(other, '127.0.0.1'), null); assert.ok(!JSON.stringify(farmOf(other, '127.0.0.1', null)).match(/sk-|10\.0/));
 });
@@ -31,4 +34,7 @@ test('a proposal is tried before a person sees it', async () => {
   assert.match((await says('2.0 s: STOPPED: it takes too long. What follows is not played.')(was, other, []))!, /to its end with it: it takes too long/);
   assert.match((await says(faults('error: a', 'error: b'), faults('error: a'))(was, other, []))!, /^while a visit plays: error: b$/); assert.equal(await says(faults('error: a'), faults('error: a'))(was, other, []), null);
   assert.match((await createCheck(async () => { throw new Error('too large'); })(was, other, []))!, /too large/);
+});
+test('the names that a person gives to screens and strips are heard, and what is no name is not', () => {
+  for (const [t, n] of [['J’ai un écran Mur et un ruban de LED Ruban avec 60 points.', ['Mur', 'Ruban']], ['I have two screens Left and Right, a LED strip Edge with 60 lights', ['Left', 'Right', 'Edge']], ['Ich habe einen Bildschirm Halle und einen LED-Streifen Rand', ['Halle', 'Rand']], ['a screen called "Hall"', ['Hall']], ['The screen shows Rain, the LED strip is red. Put it on the screen.', []]] as const) assert.deepEqual(namesSaid(t), n, t);
 });

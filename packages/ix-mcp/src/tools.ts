@@ -2,10 +2,10 @@
 import { LIBRARY, libraryPins, MAX_CODE, MAX_SIDE, MIN_SIDE } from '@artlux/ix-contracts';
 import type { Problem, Project } from '@artlux/ix-contracts';
 import { checkProject, graphs } from '@artlux/ix-project';
-import { plain, reordered, unplugged } from './border.ts';
+import { codesOf, plain, reordered, unplugged } from './border.ts';
 import { markOf, pngOf, saidOf, sceneOf, useOf, writing } from './code.ts';
 import type { CodeArgs, Tried, TryScene, WriteArgs } from './code.ts';
-import { did, DOS, lostWires, manual, MAX_EDITS, prepare, SHORT } from './edit.ts';
+import { did, DOS, lostWires, manual, MAX_EDITS, NO_CODE, prepare, SHORT, SUGAR } from './edit.ts';
 import type { Prepared } from './edit.ts';
 import type { Content } from './content.ts';
 import type { Host } from './host.ts';
@@ -42,7 +42,7 @@ const text = (description: string, maxLength = 300): Schema => ({ type: 'string'
 const any = (description?: string): Schema => (description ? { description } : {}), open = (description: string, properties?: Record<string, Schema>): Schema => ({ type: 'object', description, ...(properties && { properties }), additionalProperties: true });
 /** All fields that an edit can have. Many servers let a model write only the fields that a schema names: with "do" alone it could say what to do, and never to what. */
 const FIELDS: Record<string, Schema> = {
-  do: { type: 'string', enum: [...DOS, 'addRecipe', 'addBlock', 'addPin', 'makeBlock', 'makePuck'] }, id: any('of the node, state, arrow …'), name: any('of a pin, setting, block …'), graph: any('left out: "root"'), use: any('addNode'), in: open('addNode: {"Pin": value}'), set: open('addNode: {"Setting": value}'), node: any(), input: any('setInput: the value'), value: any('setSetting'),
+  do: { type: 'string', enum: [...DOS, ...SUGAR] }, id: any('of the node, state, arrow …'), name: any('of a pin, setting, block …'), graph: any('left out: "root"'), use: any('addNode'), in: open('addNode: {"Pin": value}'), set: open('addNode: {"Setting": value}'), node: any(), input: any('setInput: the value'), value: any('setSetting'),
   from: any('"node.Pin"'), to: any('"node.Pin"'), play: any(), machine: open('the Automata', { graph: any(), node: any() }), state: open('addState'), arrow: open('addArrow', { id: any(), from: any(), to: any(), when: open('one of word, after, block, value'), if: open('') }), change: open('changeArrow, changeState'), before: any(),
   as: any('"block" or "puck"'), part: open('addPart'), nodes: any('makeBlock: [ids]'), things: any('makePuck'), inputs: any(), outputs: any(), side: any('addPin: "in" or "out"'), kind: any(), tracks: any(), sheet: any(), puck: any(), channel: open('setChannel'), output: any('setOutput: {"kind", "name" …}'),
 };
@@ -68,7 +68,7 @@ const CODE: Record<string, Schema> = {
 /** Several things in one move of a visit: one after the other, in the only order that makes sense. */
 function apart(m: unknown): unknown[] {
   if (typeof m !== 'object' || m === null || Array.isArray(m)) return [m];
-  const o = m as Record<string, unknown>, has = ['newVisit', 'go', 'place', 'set', 'turn', 'press', 'wait', 'until', 'lift', 'look'].filter(v => o[v] !== undefined), all = [...new Set(Object.values(WITH).flat())];
+  const o = m as Record<string, unknown>, has = ['newVisit', 'clock', 'go', 'place', 'set', 'turn', 'press', 'wait', 'tap', 'until', 'lift', 'look'].filter(v => o[v] !== undefined), all = [...new Set(Object.values(WITH).flat())];
   if (!has.length && Array.isArray(o.values) && Object.keys(o).length === 1) return [{ look: true, values: o.values }];
   if (has.length < 2 || (has.includes('set') && has.includes('turn')) || Object.keys(o).some(k => !has.includes(k) && !all.includes(k))) return [m];
   return has.map(v => ({ [v]: o[v], ...Object.fromEntries((WITH[v] ?? []).filter(k => o[k] !== undefined).map(k => [k, o[k]])) }));
@@ -123,6 +123,10 @@ const key = (x: Problem) => json([x.level, x.part, x.node, x.state, x.arrow, x.c
 export function createTools(host: Host, options: ToolOptions = {}): Tools {
   const proposing = !host.apply && !!host.propose;
   /** Own changes, the newest last: the step of the host, and what this change made of the piece, places included. Never what was read afterwards: that may hold the work of the author. */
+  /** The chat of the app: one talk, one proposal that grows. There half a list is worth something, for the next call adds the other half. */
+  const grows = () => proposing && !!host.adds?.();
+  /** The edits that `see` or `simulate` tried last: kept with one word, instead of being written once more. */
+  let lastTried: { edits: unknown[]; talk: unknown } | null = null; const tryingNow = (edits: unknown[] | undefined) => { if (edits && grows()) lastTried = { edits, talk: host.adds!() }; };
   const mine: { id: string; after: string; why: string }[] = [];
   const places: Given = new Map();
   /** The last one, until the next. `on`: the version it was made on. */
@@ -156,8 +160,31 @@ export function createTools(host: Host, options: ToolOptions = {}): Tools {
   const draft = async (p: Project) => (host.adds?.() && proposed && proposed.talk === host.adds() && !another() && proposed.on === rev(p) && await host.decided?.(proposed.id) === 'waiting' ? proposed : null);
   /** What is shown and tried: the piece, or the piece with the proposal in it. */
   const base = async (p: Project): Promise<{ p: Project; note: string }> => { const w = await draft(p); return w ? { p: w.made, note: `\nYour proposal ${quote(w.why, 120)} waits for the author. Everything here is shown WITH it, and new edits are added to it.` } : { p, note: await pending(p) }; };
-  /** What an edit makes, by its name. Made twice: the whole proposal was written again, and is not wanted two times. */
-  const makes = (l: unknown[]) => new Set(l.flatMap(e => { const x = e as Record<string, any> | null; return x && typeof x.do === 'string' && x.do.startsWith('add') ? [json([x.do, x.graph ?? x.as ?? x.machine?.graph ?? 'root', x.id ?? x.part?.id ?? x.arrow?.id ?? x.name])] : []; }));
+  /** What an edit makes, by its name and place; undefined: it makes nothing. Two that differ in anything of it are two things. */
+  const makes = (e: unknown): string | undefined => {
+    const x = e as Record<string, any> | null; if (!x || typeof x.do !== 'string' || !/^(add|make|set(Channel|Output)$|renameOutput$)/.test(x.do)) return undefined;
+    const a = x.arrow, m = x.machine, id = x.id ?? x.part?.id ?? a?.id;
+    return json([x.do, x.graph ?? m?.graph ?? 'root', m?.node ?? (m === undefined && /State|Arrow/.test(x.do) ? x.node : null) ?? null, m?.inside ?? [], x.as ?? null, id ?? null, /^add(Pin|Recipe|Block)$|^make/.test(x.do) || id === undefined ? x.name ?? null : null, a && id === undefined ? [a.from, a.to, a.when, a.if] : null]);
+  };
+  /** The waiting edits with those written anew in their place, and the others after them. */
+  function anew(old: readonly unknown[], edits: unknown[]): { all: unknown[]; fresh: unknown[]; whole: boolean } {
+    const was = old.map(makes), now = edits.map(makes), once = (l: (string | undefined)[], k: string) => l.filter(x => x === k).length === 1, idOf = (e: unknown) => { const x = e as Record<string, any> | null; return json([x?.graph ?? 'root', x?.id]); };
+    if (!now.some(k => k !== undefined && was.includes(k))) return { all: [...old, ...edits], fresh: [], whole: false };
+    // All of it, and not much shorter: a new proposal in its place. Anything less leaves the rest where it is.
+    if (was.every(k => k === undefined || now.includes(k)) && !old.some(e => /^(remove|change|rename|disconnect|move)/.test(String((e as Record<string, any>)?.do)) && !edits.some(x => json(x) === json(e))) && edits.length * 4 >= old.length * 3) return { all: edits, fresh: [], whole: true };
+    const at = new Map<number, unknown>(), late = new Set<number>();
+    now.forEach((k, i) => {
+      if (k === undefined || !once(was, k) || !once(now, k)) return;
+      const n = was.indexOf(k), e = edits[i] as Record<string, any>, after = old.slice(n + 1) as Record<string, any>[];
+      // Taken away later: it is made again at the end, not where it was.
+      if (after.some(y => /^remove/.test(String(y?.do)) && idOf(y) === idOf(e))) return;
+      at.set(n, e);
+      // What was set later on the old one would win over what is written now.
+      const says = { ...e.in, ...e.node?.in, ...e.set, ...e.node?.set }; old.forEach((y, m) => { const z = y as Record<string, any>; if (m > n && /^set(Input|Setting)$/.test(String(z?.do)) && idOf(z) === idOf(e) && Object.hasOwn(says, z.name)) late.add(m); });
+    });
+    const fresh = [...at.values()];
+    return { all: [...old.flatMap((e, i) => (late.has(i) ? [] : [at.get(i) ?? e])), ...edits.filter(e => !fresh.includes(e))], fresh, whole: false };
+  }
 
   /** Edits that were refused for their looks. */
   const meant = new Set<string>();
@@ -167,13 +194,23 @@ export function createTools(host: Host, options: ToolOptions = {}): Tools {
   /** Codes that were in the test page, with their pins, and if they ran: `write_code` says if this one did. */
   const ran = new Map<string, boolean>();
   /** Tried on the piece; if that fails and a proposal waits, on top of it: a second thought about what is not there yet belongs to it, and the author sees both as one. */
-  async function tried(p: Project, edits: unknown[], code: boolean, at?: Given): Promise<{ made: Prepared; edits: unknown[]; on: string | null }> {
-    const w = await draft(p), again = w ? makes(w.edits) : null;
-    if (w && ![...makes(edits)].some(k => again!.has(k))) {
-      const all = [...w.edits, ...edits];
+  async function tried(p: Project, edits: unknown[], code: boolean, at?: Given): Promise<{ made: Prepared; edits: unknown[]; on: string | null; /** The waiting proposal that this one replaces. */ instead?: string }> {
+    const w = await draft(p), a = w && anew(w.edits, edits);
+    if (w && a!.whole) return { made: prepare(p, edits, at, code), edits, on: null, instead: w.why };
+    if (w && a) {
+      const { all, fresh } = a, others = edits.filter(e => !fresh.includes(e)), old = all.length - others.length;
       if (all.length > 5 * MAX_EDITS) refuse('This proposal has become too large. The author must decide on it first. Nothing was changed.');
-      try { return { made: prepare(p, all, at, code, w.edits.length), edits: all, on: w.why }; }
-      catch (x) { return x instanceof Refusal ? refuse(`${x.message}\nYour proposal ${quote(w.why, 120)} waits and stays as it is; what it makes was counted as there.`) : Promise.reject(x); }
+      // What is written anew may need what comes with it: then that comes first.
+      const first = all.findIndex(e => fresh.includes(e)), ways = [{ l: all, skip: old }, ...(fresh.length && others.length ? [{ l: [...all.slice(0, first), ...others, ...all.slice(first, old)], skip: 0 }] : [])];
+      let fault: Refusal | null = null;
+      for (const { l, skip } of ways) try {
+        const made = prepare(p, l, at, code || skip === 0, skip);
+        if (!code) { const had = new Set([p, w.made].flatMap(q => [...codesOf(q).values()].map(c => c.code))); for (const c of codesOf(made.project).values()) if (!had.has(c.code)) refuse(`${line(c.id, 60)}: ${NO_CODE}`); }
+        return { made, edits: l, on: w.why };
+      } catch (x) { if (!(x instanceof Refusal)) throw x; fault ??= x; }
+      // The numbers are those of the list that was sent.
+      const said = fault!.message.replace(/^Edit (-?\d+)(?: of \d+)?/, (s, n) => { const e = all[Number(n) + old - 1], k = edits.indexOf(e); return k >= 0 ? `Edit ${k + 1} of ${edits.length}` : Number(n) < 1 ? `In what waits, the edit ${line(json(e), 160)}` : s; });
+      refuse(`${said}\nYour proposal ${quote(w.why, 120)} waits and stays as it is; what it makes was counted as there.${edits.some(e => w.edits.some(x => json(x) === json(e))) ? ' Some of these edits are in it ALREADY: to look at it or to try it, leave "edits" out.' : ''}`);
     }
     try { return { made: prepare(p, edits, at, code), edits, on: null }; }
     catch (e) {
@@ -185,6 +222,20 @@ export function createTools(host: Host, options: ToolOptions = {}): Tools {
       catch (x) { return x instanceof Refusal ? refuse(`${x.message}\nYour proposal ${quote(first, 120)} waits for the author and stays as it is; what it makes was counted as there.`) : Promise.reject(x); }
     }
   }
+  /** What of a list fits, when not all of it does: each edit that goes, then the others once more, for they may have waited for those. */
+  async function fitting(p: Project, edits: unknown[], code: boolean): Promise<{ take: unknown[]; not: { nr: number; why: string }[] }> {
+    let take: number[] = [], rest = edits.map((_, i) => i), why = new Map<number, string>();
+    for (let more = true; more && rest.length;) {
+      more = false; const left: number[] = [];
+      for (const i of rest) {
+        const next = [...take, i].sort((a, b) => a - b);
+        try { await tried(p, next.map(k => edits[k]), code); take = next; more = true; }
+        catch (e) { if (!(e instanceof Refusal)) throw e; left.push(i); why.set(i, e.message.split('\n').filter(l => !/^(Nothing was changed|Also wrong|Your proposal|The author|Edit \d+ \()/.test(l)).slice(0, 4).join(' ').replace(/^Edit \d+(?: of \d+)? ?/, '').slice(0, 600)); }
+      }
+      rest = left;
+    }
+    return { take: take.map(i => edits[i]), not: rest.map(i => ({ nr: i + 1, why: why.get(i)! })) };
+  }
   /** One change, whoever asked for it: tried, then applied or proposed as one step. `more`: what else to say about it. */
   async function change(from: (p: Project) => unknown[], reason: string | undefined, signal: AbortSignal | undefined, more: () => string[], given?: string, code = true): Promise<string> {
     const said = reason === undefined ? null : plain(reason);
@@ -194,7 +245,14 @@ export function createTools(host: Host, options: ToolOptions = {}): Tools {
       const p = await host.project(), not = proposing ? await taken() : null;
       if (not !== null) refuse(`${not} Nothing was proposed.`);
       if (given !== undefined && given !== rev(p)) refuse(`${NOTICE} ${rev(p)}, you gave ${quote(given, 40)}). Nothing was changed. Look again at what you want to edit, then send it with the new rev.${await pending(p)}`);
-      const { made, edits, on } = await tried(p, from(p), code, places);
+      const given0 = from(p); let not0: { nr: number; why: string }[] = [], got: Awaited<ReturnType<typeof tried>>;
+      try { got = await tried(p, given0, code, places); }
+      catch (e) {
+        if (!(e instanceof Refusal) || !grows() || code || given0.length < 2) throw e;
+        const f = await fitting(p, given0, code); if (!f.take.length || !f.not.length || f.take.every(x => /^(remove|disconnect)/.test(String((x as Record<string, any>)?.do)))) throw e;
+        not0 = f.not; got = await tried(p, f.take, code, places); if (got.made.project === p) throw e;
+      }
+      const { made, edits, on } = got;
       why = said ?? plain(did(made.edits.slice(0, made.asked)));
       // The first words name the wish, the last ones what became of it.
       const words = on?.replace(/\.\s*$/, '').split('; '); why = line(!words || words.includes(why) ? on ?? why : `${words[0]}; ${why}`, 160);
@@ -221,7 +279,7 @@ export function createTools(host: Host, options: ToolOptions = {}): Tools {
       else { mine.push({ id: r.id, after: digest(made.project), why }); if (mine.length > 100) mine.shift(); }
       const asked = made.edits.slice(0, made.asked), lost = lostWires(p, made.project, asked), had = looseEnds(p), open = [...looseEnds(made.project)].filter(([k]) => !had.has(k)).map(([, x]) => x), stood = new Map(graphs(p).flatMap(g => Object.entries(g.graph.nodes).map(([k, n]) => [`${g.path}/${k}`, String(n.at)]))), moved = graphs(made.project).reduce((k, g) => k + Object.entries(g.graph.nodes).filter(([i, n]) => (stood.get(`${g.path}/${i}`) ?? String(n.at)) !== String(n.at)).length, 0), first = fresh.slice(0, 15).map(problemLine(made.project)), what = `${plural(asked.length, 'edit')}: ${did(asked)}`;
       return [proposing ? `PROPOSED, not done: ${what}. The author accepts or refuses; until then the piece stays at rev ${rev(p)}. ${code ? 'Tell the author what they will see.' : 'To try them now: simulate with the same "edits".'}` : `Done: ${what}. Now rev ${rev(made.project)}.${moved ? ` ${plural(moved, 'node')} moved to make the drawing clear.` : ''}`,
-        ...(on === null ? [] : [`It ${host.adds?.() ? 'is added to' : 'takes the place of'} your proposal ${quote(on, 120)}, and has all of it in it.`]), ...made.made, ...more(), ...resized(p, made.project), ...covers(p, made.project),
+        ...(on === null ? [] : [`It ${host.adds?.() ? 'is added to' : 'takes the place of'} your proposal ${quote(on, 120)}, and has all of it in it.`]), ...(got.instead === undefined ? [] : [`It takes the place of your proposal ${quote(got.instead, 120)}, because all that one makes is written again here.`]), ...(not0.length ? [`NOT TAKEN: ${plural(not0.length, 'edit')} of ${given0.length}. All the others are in the proposal now. Send ONLY these again, corrected:`, ...not0.slice(0, 8).map(x => `- Edit ${x.nr} ${line(json(given0[x.nr - 1]), 120)}: ${x.why}`), ...(not0.length > 8 ? [`- and ${not0.length - 8} more`] : [])] : []), ...made.made, ...more(), ...resized(p, made.project), ...covers(p, made.project),
         ...reordered(p, made.project).map(o => (o.pages ? `The pages of ${quote(o.name, 60)} come in another order.` : o.pin === null ? `The things on the page of ${quote(o.name, 60)} stand in another order: the page looks different.` : `What arrives at ${o.path}/${o.nodes[0]!}.${pin(o.pin)} is in another order: the canvas gives it, from top to bottom. That can change what the piece does.`)),
         ...(lost.length ? [`Wires that are gone with it: ${some(lost, 8)}.`] : []),
         ...pinsGone(p, made.project),
@@ -247,7 +305,7 @@ export function createTools(host: Host, options: ToolOptions = {}): Tools {
     async find(a: { words?: string; max?: number }) {
       const w = a.words ?? '', next = host.tryCode ? 'try_code' : 'write_code', how = skill(w, next); if (how !== null) for (const k of ['ThreeJS', 'ShaderMaterial', 'Shader']) if (how.startsWith(`The code of a ${k}.`)) told.add(k);
       // The node itself in short, then how its code is written.
-      return manual(w) ?? (how !== null ? `${/^\S+$/.test(w.trim()) ? `${search(await host.project(), w, 1)}\n\n` : ''}${how}` : search(await host.project(), w, a.max ?? 4));
+      return manual(w) ?? (how !== null ? `${/^\S+$/.test(w.trim()) ? `${search(await host.project(), w, 1).replace(/\nReady-made, .*/, '')}\n\n` : ''}${how}` : search(await host.project(), w, a.max ?? 4));
     },
     async write_code(a: WriteArgs, signal) {
       let w = writing(await host.project(), a), untried = '';
@@ -267,14 +325,18 @@ export function createTools(host: Host, options: ToolOptions = {}): Tools {
       const real = await host.project(), { p, note } = await base(real), l = await problems(p), errors = l.filter(x => x.level === 'error').length;
       return `${head(real)}${p === real ? '' : note}\n${l.length ? `${plural(errors, 'error')}, ${plural(l.length - errors, 'warning')}.\n${page(l.map(problemLine(p)), a.from ?? 0, n => `check with "from": ${n}`)}` : 'No problem found. That does not prove that the piece moves as wanted: simulate a visit.'}`;
     },
-    edit(a: { rev?: string; why?: string; edits: unknown[] }, signal) { return change(() => a.edits, a.why, signal, () => [], a.rev, false); },
+    edit(a: { rev?: string; why?: string; edits?: unknown[]; keepTried?: boolean }, signal) {
+      const all = [...(a.keepTried && grows() && lastTried?.talk === host.adds!() ? lastTried!.edits : []), ...(a.edits ?? [])];
+      if (!all.length) refuse(a.keepTried ? 'Nothing was tried with see or simulate since the last edit. Send "edits".' : '"edits" is missing. Nothing was changed.');
+      return change(() => all, a.why, signal, () => [], a.rev, false).then(r => { lastTried = null; return r; }); },
     async simulate(a: { script?: Move[]; edits?: unknown[] }, signal) {
       const p = await host.project();
       const t = a.edits ? await tried(p, a.edits, false) : null, b = t ? null : await base(p), q = t?.made.project ?? b!.p;
       const heavy = running(q);
       if (heavy > MAX_RUNNING) refuse(`${tooMany(heavy)}. Nothing was simulated.`);
+      tryingNow(a.edits);
       const go: Simulate = options.simulate ?? ((x, s, o) => simulate(x, s, { ...o, now: () => performance.now() }));
-      return `${head(p)} Simulated${a.edits ? ` with your edits${t?.on != null ? ` on top of your proposal ${quote(t.on, 120)}` : ''}, which are NOT in the piece` : ''}: no lamp, no screen, nothing kept.${b?.note ?? ''}\n${await go(q, a.script ?? [{ wait: 10 }], { ...(signal && { signal }), maxMs: options.maxMs ?? 10_000 })}`;
+      return `${head(p)} Simulated${a.edits ? ` with your edits${t?.on != null ? ` on top of your proposal ${quote(t.on, 120)}` : ''}, which are NOT in the piece${grows() ? '. To keep them: edit with {"keepTried": true}' : ''}` : ''}: no lamp, no screen, nothing kept.${b?.note ?? ''}\n${await go(q, a.script ?? [{ wait: 10 }], { ...(signal && { signal }), maxMs: options.maxMs ?? 10_000 })}`;
     },
     async see(a: { script?: Move[]; edits?: unknown[] }, signal) {
       const p = await host.project(), t = a.edits ? await tried(p, a.edits, false) : null, b = t ? null : await base(p), q = t?.made.project ?? b!.p, heavy = running(q);
@@ -282,8 +344,8 @@ export function createTools(host: Host, options: ToolOptions = {}): Tools {
       const r = await host.see!({ project: q, script: a.script?.length ? a.script : [{ wait: 2 }, { look: true }, { wait: 2 }], maxMs: 60_000 }, signal);
       if (signal?.aborted) refuse('Cancelled. Nothing was done.');
       if (r.refused !== undefined) refuse(line(r.refused, 1500));
-      shown = pngOf(r.png);
-      return `${head(p)} Played and drawn${a.edits ? ' with your edits, which are NOT in the piece' : ''}, on a copy.${b?.note ?? ''}\n${r.text}\n## What the screens show\n${[...r.says.map(s => `- ${line(s, 400)}`), ...r.problems.map(s => `- FAULT: ${line(s, 400)}`)].join('\n') || '- there is no screen'}\n${shown ? 'The picture shows it: is it what the author asked for? Look at size, place, light and colours, and whether each thing they named is there. What is wrong, correct with an edit, and see again: three times at most.' : 'No picture came back: only the numbers tell what it looks like.'}`;
+      shown = pngOf(r.png); tryingNow(a.edits);
+      return `${head(p)} Played and drawn${a.edits ? ` with your edits, which are NOT in the piece${grows() ? '. To keep them: edit with {"keepTried": true}' : ''}` : ''}, on a copy.${b?.note ?? ''}\n${r.text}\n## What the screens show\n${[...r.says.map(s => `- ${line(s, 400)}`), ...r.problems.map(s => `- FAULT: ${line(s, 400)}`)].join('\n') || '- there is no screen'}\n${shown ? 'The picture shows it: is it what the author asked for? Look at size, place, light and colours, and whether each thing they named is there. What is wrong, correct with an edit, and see again: three times at most.' : 'No picture came back: only the numbers tell what it looks like.'}`;
     },
     async undo() {
       const p = await host.project(), last = mine.at(-1);
@@ -307,20 +369,20 @@ export function createTools(host: Host, options: ToolOptions = {}): Tools {
   const as = (name: string) => `Example: ${json(CALLS[name])}`;
   const list: Tool[] = [
     { name: 'look', title: 'Look at the piece', annotations: reads, inputSchema: props({ at: { type: 'array', items: text(''), maxItems: 20, description: 'Leave out for the whole piece in short. Or places: "root", "block:<id>", "puck:<id>" (a graph); "root/logic" (a node, with its code if it has one); "root/logic/rest" (a state and its arrows); "channel:<id>"; "output:<id>"; "assets" (the films, images and 3D scenes that can be used); "assets/sea.mp4"; "channels", "room", "parts" (whole lists)' }, from }),
-      description: `Reads the piece. Call it first, with nothing: it gives the names and ids of everything. Then with "at" for the details of what you want to change. ${as('look')}` },
+      description: `Reads the piece. Call it first, with nothing: it gives the names and ids of everything. Then with "at" for details. ${as('look')}` },
     { name: 'find', title: 'Find a node', annotations: reads, inputSchema: props({ words: text('plain English words; empty: the names of all nodes'), max: { type: 'integer', minimum: 1, maximum: 10, description: 'full answers (4)' } }),
       description: `Searches the library: which node does something, its exact "use", inputs, outputs and settings, and an edit that adds it. Call it before you add a node. With the name of an edit, it explains that edit. ${as('find')}` },
-    { name: 'check', title: 'Check the piece', annotations: reads, inputSchema: props({ from }), description: 'Lists all errors and warnings of the piece, with their place: missing files, wires that do not fit, states that cannot be reached. After an edit it is not needed: edit already gives the new ones. Example: {}' },
-    { name: 'simulate', title: 'Try a visit', annotations: reads, inputSchema: props({ script: { type: 'array', items: MOVE, maxItems: MAX_MOVES, description: `What the visitor does, one move after the other, one verb in each; ${MAX_SECONDS} s in all. Left out: 10 s with nobody.` }, edits: TRIED }),
-      description: `Plays a visit on a copy, from the start: puts pucks down, presses, turns, waits. Tells the states entered, what was refused, and what each arrow still waits for. It proves the logic, not how it looks. ${as('simulate')}` },
+    { name: 'check', title: 'Check the piece', annotations: reads, inputSchema: props({ from }), description: 'Lists all errors and warnings of the piece, with their place: missing files, wires that do not fit, states that cannot be reached. Not needed after an edit. Example: {}' },
+    { name: 'simulate', title: 'Try a visit', annotations: reads, inputSchema: props({ script: { type: 'array', items: MOVE, maxItems: MAX_MOVES, description: `What the visitor does, one verb in each move; ${MAX_SECONDS} s in all. Left out: 10 s with nobody.` }, edits: TRIED }),
+      description: `Plays a visit on a copy, from the start: puts pucks down, presses, turns, waits. Tells the states entered, what was refused, and what each arrow still waits for. It proves the logic, not the look. ${as('simulate')}` },
   ];
-  if (host.see) list.push({ name: 'see', title: 'Look at the screens', annotations: reads, inputSchema: props({ script: { type: 'array', items: MOVE, maxItems: MAX_MOVES, description: 'As for simulate, 60 s at most. Each {"look": true} takes a picture of every screen at that moment, and there is one at the end: 6 in all. Left out: at 2 s and at 4 s.' }, edits: TRIED }),
+  if (host.see) list.push({ name: 'see', title: 'Look at the screens', annotations: reads, inputSchema: props({ script: { type: 'array', items: MOVE, maxItems: MAX_MOVES, description: 'As for simulate, 60 s at most. Each {"look": true} takes a picture of every screen, 6 in all. Left out: at 2 s and at 4 s.' }, edits: TRIED }),
     description: `Plays a visit on a copy and gives PICTURES of the screens and of the table, with what they show in numbers. Call it after each change of what one sees, before you say that it is done. ${as('see')}` });
-  if (host.apply || host.propose) list.splice(2, 0, { name: 'edit', title: proposing ? 'Propose a change' : 'Change the piece', annotations: writes, inputSchema: props({ rev: text(host.apply ? 'the version you have read: look gives it' : 'Optional: the version you have read. If the piece has another one now, nothing is done.', 40), why: text('what this change is for, in a few words the author reads, such as "Evening starts later"', 160), edits: EDITS }, [...(host.apply ? ['rev', 'why'] : []), 'edits']),
-    description: `${proposing ? 'Proposes a change of nodes, wires, states or channels: the author accepts or refuses it.' : 'Changes nodes, wires, states or channels, as one step that can be undone.'} All edits of one call are done, or none. Send all that belongs together in one call: a new proposal takes the place of one that waits, and joins it only if it changes what that one makes. ${proposing ? 'Example: {"why": "Speed of the waves", "edits": [{"do": "setInput", "id": "lfo", "name": "Speed", "input": 0.5}]}' : as('edit')}` },
-  { name: 'write_code', title: proposing ? 'Propose a node with code' : 'Write a node with code', annotations: writes, inputSchema: props({ node: text('the node to change, such as "root/waves"'), name: text('for a new one: its name, such as "Waves"', 60), graph: text('for a new one: "root" (the default) or "block:<id>"'), to: text('optional: the node it is wired into, such as "wall", or "table" for space Table'), why: text('what it is for, in a few words the author reads', 160), ...CODE }, host.apply ? ['code', 'why'] : ['code']),
-    description: `${proposing ? 'Proposes' : 'Makes'} a node with your own code, or a change of one: three.js or a GLSL shader. Only for what no node can do: call find first. Give "name" for a new one or "node" for one that is there. What you leave out stays as it is.${host.tryCode ? ' First call try_code until the code runs.' : ''} ${as('write_code')}` });
-  if (host.tryCode) list.splice(list.findIndex(t => t.name === 'write_code'), 0, { name: 'try_code', title: 'Try a code', annotations: reads, inputSchema: props(CODE, ['code']), description: `Runs three.js or GLSL code in a closed test page. Answers that it runs, with a small picture, or the fault with its line. Nothing in the piece changes. Repair and call it again until it runs. ${as('try_code')}` });
+  if (host.apply || host.propose) list.splice(2, 0, { name: 'edit', title: proposing ? 'Propose a change' : 'Change the piece', annotations: writes, inputSchema: props({ rev: text(host.apply ? 'the version you have read: look gives it' : 'Optional: the version you have read. If the piece has another one now, nothing is done.', 40), why: text('what this change is for, in a few words the author reads, such as "Evening starts later"', 160), edits: EDITS, ...(host.adds && { keepTried: { type: 'boolean' as const, description: 'in the chat: first the edits last tried' } }) }, [...(host.apply ? ['rev', 'why'] : []), ...(host.adds ? [] : ['edits'])]),
+    description: `${proposing ? 'Proposes a change of nodes, wires, states or channels: the author accepts or refuses it.' : 'Changes nodes, wires, states or channels, as one step that can be undone.'} All edits of one call are done, or none${host.adds ? ' (in the chat: those that fit)' : ''}. Send all that belongs together in one call: a new proposal takes the place of one that waits, and joins it only if it changes what that one makes. ${proposing ? 'Example: {"why": "Speed of the waves", "edits": [{"do": "setInput", "id": "lfo", "name": "Speed", "input": 0.5}]}' : as('edit')}` },
+  { name: 'write_code', title: proposing ? 'Propose a node with code' : 'Write a node with code', annotations: writes, inputSchema: props({ node: text('the node to change, such as "root/waves"'), name: text('for a new one: its name, such as "Waves"', 60), graph: text('for a new one: "root" or "block:<id>"'), to: text('optional: the node it is wired into, such as "wall", or "table" for space Table'), why: text('what it is for, in a few words the author reads', 160), ...CODE }, host.apply ? ['code', 'why'] : ['code']),
+    description: `${proposing ? 'Proposes' : 'Makes'} a node with your own code, or a change of one: three.js or a GLSL shader. Only for what no node can do: call find first. Give "name" for a new one or "node" for one that is there. What you leave out stays.${host.tryCode ? ' First call try_code until the code runs.' : ''} ${as('write_code')}` });
+  if (host.tryCode) list.splice(list.findIndex(t => t.name === 'write_code'), 0, { name: 'try_code', title: 'Try a code', annotations: reads, inputSchema: props(CODE, ['code']), description: `Runs three.js or GLSL code in a closed test page. Answers that it runs, with a small picture, or the fault with its line. Nothing in the piece changes. Repair it until it runs. ${as('try_code')}` });
   if (host.apply && host.undo) list.push({ name: 'undo', title: 'Undo my last change', annotations: writes, inputSchema: props({}), description: 'Takes back your own last change, whole. Refused if anybody changed the piece since. Called again: the one before. Example: {}' });
   if (host.visit) list.push({ name: 'now', title: 'See the running piece', annotations: { ...reads, idempotentHint: false }, inputSchema: props({ values: { type: 'array', items: text(''), maxItems: 20, description: 'nodes whose outputs you want, such as "block:water/lfo"' }, from }), description: `What is true at this moment in the piece that runs in the app: active states, what each arrow waits for, pucks, channels. For "why does nothing happen now?". ${as('now')}` });
   if (host.show) { const s = showTools(host, host.show); list.push(...s.list); Object.assign(run, s.run); Object.assign(CALLS, s.calls); }

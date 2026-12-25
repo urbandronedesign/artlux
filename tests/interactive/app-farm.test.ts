@@ -5,6 +5,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, afterEach, test } from 'node:test';
+import { farmOf } from '../../packages/ix-chat/src/index.ts';
 import { falseModel } from '../../packages/ix-chat/test/false-model.ts';
 import type { Tools } from '../../packages/ix-mcp/src/index.ts';
 import { createChat } from '../../src/interactive/main/chat.ts';
@@ -20,9 +21,9 @@ const wait = (ms: number) => new Promise(ok => setTimeout(ok, ms));
 const freePort = () => new Promise<number>(ok => { const s = createSocket('udp4').bind(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => ok(port)); }); });
 let files = 0;
 /** Says that it is there, as a LlmOnLan does, until `quiet`. */
-async function machine(ears: number, name: string, o: { models?: string[]; says?: string[]; key?: string } = {}) {
+async function machine(ears: number, name: string, o: { models?: string[]; says?: string[]; key?: string; real?: string } = {}) {
   const m = await falseModel(() => ({ text: `I am ${name}.` }), { models: o.models ?? ['assistant'], ...(o.key && { key: o.key }) }), s = createSocket('udp4');
-  const text = JSON.stringify({ v: 1, name, proxyPort: Number(new URL(m.url).port), models: (o.says ?? o.models ?? ['assistant']).map(id => ({ id })), healthy: true, requiresKey: !!o.key, services: { image: { key: 'sk-of-another-service' } } }), tell = () => s.send(text, ears, '127.0.0.1');
+  const text = JSON.stringify({ v: 1, name, proxyPort: Number(new URL(m.url).port), models: (o.says ?? o.models ?? ['assistant']).map(id => ({ id, ...(o.real && { underlying: o.real }) })), healthy: true, requiresKey: !!o.key, services: { image: { key: 'sk-of-another-service' } } }), tell = () => s.send(text, ears, '127.0.0.1');
   let beat = setInterval(tell, 40); tell();
   const me = { m, quiet() { clearInterval(beat); }, loud() { clearInterval(beat); beat = setInterval(tell, 40); }, gone() { me.quiet(); m.stop(); } };
   ends.push(() => { me.gone(); try { s.close(); } catch { /* Closed. */ } });
@@ -49,6 +50,15 @@ test('it comes late, goes away and comes back at another address: connected agai
   const p = await freePort(), c = await app(p); await c.chat.act('open'); await wait(500); assert.equal(c.is, 'looking'); let a = await machine(p, 'A6000 PRO'); await c.until('on A6000 PRO'); await c.say('one');
   a.gone(); await c.until('away A6000 PRO'); assert.equal(c.now.lines.length, 2); const other = await machine(p, 'Another'); await wait(400); assert.equal(c.is, 'away A6000 PRO', 'no other one in the middle'); assert.match(JSON.stringify((await c.say('two')).at(-1)), /not there now/);
   a = await machine(p, 'A6000 PRO'); await c.until('on A6000 PRO'); assert.equal(c.now.agreed, false); await c.chat.act({ say: 'not yet' }); await wait(80); assert.equal(a.m.asked.length, 0); await c.say('three'); assert.equal(other.m.asked.length, 0); assert.equal(a.m.asked.length, 1); assert.doesNotMatch(JSON.stringify(a.m.asked[0]!.messages), /"one"|not yet/); assert.ok(c.now.lines.some(l => l.who === 'note' && /has not read/.test(l.text)));
+});
+test('three machines that call their model the same: three real names; the one chosen in the middle hears the last messages, one that comes by itself does not', async () => {
+  const p = await freePort(), a = await machine(p, 'A6000 PRO', { real: 'First' }), b = await machine(p, 'Two', { real: 'Second' }); await machine(p, 'Three', { real: 'Third' }); const c = await app(p); await c.chat.act('open'); await c.until('on A6000 PRO'); await wait(200);
+  assert.deepEqual(c.now.found.flatMap(f => f.models.map(m => [m.id, m.name])).sort(), [['assistant', 'First'], ['assistant', 'Second'], ['assistant', 'Third']]); assert.equal(c.now.auto, true); assert.equal(c.now.model?.models[0]?.name, 'First');
+  await c.say('the blue door'); await c.chat.act({ choose: { kind: 'farm', url: b.m.url, model: 'assistant' } }); await c.until('on Two'); assert.equal(c.now.auto, false); assert.equal(c.now.carries, true); assert.equal(b.m.asked.length, 0, 'nothing before an OK');
+  await c.say('go on'); assert.match(JSON.stringify(b.m.asked[0]!.messages), /Person: the blue door/); assert.equal(c.now.carries, false); assert.ok(c.now.lines.some(l => l.who === 'note' && /has read the last messages/.test(l.text)));
+  await c.say('more'); assert.equal(JSON.stringify(b.m.asked[1]!.messages).match(/another model has talked/g)?.length, 1, 'said once'); assert.equal(a.m.asked.length, 1);
+  // Pointed at, and then another one stands there under the same name: it gets nothing.
+  await c.chat.act({ choose: { kind: 'farm', url: a.m.url } }); await c.until('on A6000 PRO'); assert.equal(c.now.carries, true); a.gone(); await c.until('away A6000 PRO'); const x = await machine(p, 'A6000 PRO'); await c.until('on A6000 PRO'); assert.equal(c.now.carries, false); await c.say('hello'); assert.doesNotMatch(JSON.stringify(x.m.asked[0]!.messages), /blue door/);
 });
 test('it is not heard for a while, but it answers: still connected. It does not answer a wish: said at once', async () => {
   const p = await freePort(), a = await machine(p, 'A6000 PRO'), c = await app(p); await c.chat.act('open'); await c.until('on A6000 PRO'); a.quiet(); await wait(800); assert.equal(c.is, 'on A6000 PRO'); a.m.stop(); await c.say('x'); assert.equal(c.is, 'away A6000 PRO');
@@ -106,4 +116,15 @@ test('the machine that was chosen by hand comes in before all that carry the usu
   let hear: (f: ReturnType<typeof farm>) => void = () => {}, is = ''; const file = join(tmp, `${++files}.json`), start = () => { const c = createChat({ file, seal: null, inside: async () => ({ list: [], call: async () => ({ text: '' }) }) as unknown as Tools, check: async () => null, listen: h => { hear = h; return () => {}; }, find: async () => {}, times: { grace: 5000, silent: 1e6, again: 50, tick: 20 }, tell: n => { is = `${n.link.is} ${n.link.name}`; } }); ends.push(c.stop); return c; };
   const c = start(); await c.act('open'); hear(farm('Studio', m.url)); await c.act({ choose: { kind: 'farm', url: m.url } }); c.stop();
   const d = start(); await d.act('open'); for (let i = 0; i < 30; i++) hear(farm(`A6000 PRO ${i}`, `http://127.0.0.1:${i + 1}/v1`)); hear(farm('Studio', m.url)); await wait(300); assert.equal(is, 'on Studio');
+});
+test('the first words to another model do not get through: the next ones carry the last messages after all', async () => {
+  const p = await freePort(), a = await machine(p, 'A6000 PRO'), b = await machine(p, 'Two'), c = await app(p); await c.chat.act('open'); await c.until('on A6000 PRO'); await c.say('the blue door'); await wait(150); await c.chat.act({ choose: { kind: 'farm', url: b.m.url } }); await c.until('on Two'); await agree(c.chat);
+  const port = Number(new URL(b.m.url).port); b.m.stop(); await c.say('lost'); assert.equal(c.now.lines.filter(l => l.who === 'note').length, 0); assert.ok(port); assert.equal(c.now.carries, true); assert.equal(a.m.asked.length, 1);
+});
+test('words written for one talk are not said in another', async () => {
+  const p = await freePort(), a = await machine(p, 'A6000 PRO'), c = await app(p); await c.chat.act('open'); await c.until('on A6000 PRO'); await agree(c.chat); const { talk } = c.now; c.chat.opened(2, null); await c.chat.act({ say: 'for the first', talk }); await wait(150); assert.equal(a.m.asked.length, 0); assert.equal((await c.chat.act('state')).lines.length, 0);
+});
+test('a machine that gives its models the names of parts of every object breaks nothing', async () => {
+  const p = await freePort(); await machine(p, 'Odd', { models: ['a', 'toString', '__proto__'], real: 'Real' }); const c = await app(p); await c.chat.act('open'); await c.until('choose'); assert.ok(c.now.found[0]!.models.every(m => typeof m.name === 'string'));
+  const s = JSON.stringify({ v: 1, name: 'Odd', proxyPort: 4000, models: [{ id: 'toString' }, { id: 'a', underlying: 'X' }], healthy: true }); const f = farmOf(s, '127.0.0.1')!; assert.ok(!Object.hasOwn(f.real!, 'toString'));
 });

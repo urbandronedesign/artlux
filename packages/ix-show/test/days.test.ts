@@ -57,7 +57,7 @@ for (const zone of ['CET', 'EST5EDT', 'UTC']) test(`a year with first, last and 
 });
 
 test('closed: dark at 0:00, nothing comes, and dark until the next hour', () => {
-  process.env.TZ = 'CET';
+  process.env.TZ = 'Europe/Berlin';
   const f = make([row('a'), row('b')], { hours: [hour('o', '10:00', 'a'), hour('n', '22:00', 'b'), hour('c', '02:00', null)], closed: [{ first: '2026-12-24', last: '2026-12-26' }] }), r = started(f, at('2026-12-23', '09:00'));
   r.go(at('2026-12-27', '12:00')); assert.deepEqual(r.log, ['09:00 black', '10:00 a', '22:00 b', '00:00 black', '10:00 a']);
   assert.deepEqual(closedOn(f, at('2026-12-26', '23:59')), f.closed![0]); assert.equal(closedOn(f, at('2026-12-27')), null);

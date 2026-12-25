@@ -13,7 +13,8 @@ function parts(skill: string): Part[] {
 }
 /** `words`: the name of the node, and what of it is asked. Null: no skill is meant. `next`: the tool that takes the code. */
 export function skill(words: string, next: string, skills: Record<string, string> = SKILLS): string | null {
-  const w = plain(words), m = /^(artlux )?(three ?js|threejs node|three|shader ?material|shader|glsl)( node| code| 1)*(?= |$)/.exec(w);
+  // "three objects" is a number, "three" alone is the node.
+  const w = plain(words), m = /^(artlux )?(three ?js|threejs node|three(?=(?: node| code| 1)*$)|shader ?material|shader|glsl)( node| code| 1)*(?= |$)/.exec(w);
   if (!m) return null;
   const three = m[2]!.startsWith('three'), name = three ? 'ThreeJS' : /material/.test(m[2]!) ? 'ShaderMaterial' : 'Shader', text = skills[three ? 'threejs-node' : 'shader-node'];
   if (!text) return null;

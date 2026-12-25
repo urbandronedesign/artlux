@@ -1,0 +1,53 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>The chat bar</title>
+<style>
+:root{--s0:#0d0d0d;--s1:#161616;--s2:#1e1e1e;--s3:#2a2a2a;--l1:#2a2a2a;--l2:#383838;--t1:#e8e8e8;--t2:#9a9a9a;--t3:#8a8a8a;--ac:#27b6c4;--ok:#3fb950;--warn:#e3b341;--bad:#e5484d}
+*{box-sizing:border-box;margin:0}body{background:var(--s0);color:var(--t1);font:13px/1.45 Inter,"Segoe UI",system-ui,sans-serif;padding:32px;width:1504px}
+h1{font-size:20px;font-weight:600}h1+p{color:var(--t2);margin:4px 0 24px}
+.four{display:grid;grid-template-columns:repeat(4,336px);gap:32px}
+h2{font-size:14px;font-weight:600}.cap{color:var(--t2);font-size:12px;height:36px;margin:2px 0 10px}
+.chat{height:560px;background:var(--s1);border:1px solid var(--l1);display:flex;flex-direction:column;position:relative}
+.hd{height:44px;display:flex;align-items:center;padding:0 14px;border-bottom:1px solid var(--l1);font-weight:600}.hd span{flex:1}.hd i{font-style:normal;font-weight:400;font-size:12px;color:var(--t2);text-decoration:underline}
+.lines{flex:1;padding:14px;display:flex;flex-direction:column;gap:10px;overflow:hidden}
+.me{align-self:flex-end;max-width:88%;background:var(--s3);border-radius:8px;padding:8px 12px}.q{color:var(--t2);font-size:12px}
+.say{margin:0 12px 12px;padding:8px;background:var(--s0);border:1px solid var(--l2);border-radius:8px}.say.on{border-color:var(--t3)}
+.tx{padding:2px 4px 10px;min-height:44px}.tx.e{color:var(--t3)}
+.bar{display:flex;align-items:center;gap:4px}.ic{width:28px;height:28px;border-radius:5px;display:grid;place-items:center;color:var(--t1)}.ic svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.ic.on{background:var(--s3);outline:1px solid var(--ac)}
+.mo{margin-left:auto;display:flex;align-items:center;gap:6px;font-size:12px;color:var(--t2);padding:4px 6px;border-radius:5px;white-space:nowrap}.mo.on{background:var(--s3);color:var(--t1)}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--ok);flex:none}.dot.b{background:var(--warn)}.dot.x{background:var(--bad)}
+.go{background:var(--ac);color:#000;border-radius:5px;padding:5px 11px;font-size:12px}.go.off{background:var(--s2);color:var(--t3);border:1px solid var(--l2);padding:4px 10px}
+.chips{display:grid;gap:6px;margin-bottom:8px}.chip{display:flex;gap:8px;align-items:center;background:var(--s2);border:1px solid var(--l2);border-radius:5px;padding:6px}
+.chip .pic{width:52px;height:38px;border-radius:3px;background:#f4f1ea;flex:none}.chip .pic.v{background:var(--s3);display:grid;place-items:center;color:var(--t2)}
+.chip div{min-width:0;flex:1;font-size:12px}.chip small{display:block;color:var(--t2);font-size:11px}.chip em{font-style:normal;color:var(--t2);padding:0 4px;font-size:15px}
+.menu{position:absolute;left:12px;right:12px;bottom:56px;background:var(--s2);border:1px solid var(--l2);border-radius:8px;box-shadow:0 10px 30px #000a;padding:6px}
+.menu .g{font-size:11px;color:var(--t2);padding:8px 8px 3px}.it{display:grid;grid-template-columns:7px 1fr auto;gap:0 9px;align-items:center;padding:6px 8px;border-radius:5px}.it.sel{background:var(--s3);outline:1px solid var(--ac)}.it b{font-weight:500}.it small{grid-column:2;color:var(--t2);font-size:11px}.it u{text-decoration:none;color:var(--t2);font-size:11px}
+.wave{display:flex;align-items:center;gap:3px;height:28px;padding:0 6px}.wave i{width:3px;background:var(--t1);border-radius:2px}
+.card{background:var(--s0);border:1px solid var(--ac);border-radius:8px;padding:12px}.card p{color:var(--t2);font-size:12px;margin:4px 0 10px}.bt{display:inline-block;font-size:12px;padding:4px 11px;border:1px solid var(--l2);border-radius:5px;background:var(--s2);margin-right:6px}.bt.y{background:var(--ac);border-color:var(--ac);color:#000}
+.flow{margin-top:34px}.flow table{border-collapse:collapse;width:100%;margin-top:10px}.flow td,.flow th{text-align:left;padding:9px 14px 9px 0;border-top:1px solid var(--l1);vertical-align:top;font-weight:400}.flow th{color:var(--t2);font-size:12px;border:0}.flow td:first-child{width:210px;font-weight:600}
+</style>
+<svg width="0" height="0" style="position:absolute"><defs>
+<symbol id="plus" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></symbol>
+<symbol id="mic" viewBox="0 0 16 16"><rect x="6" y="1.8" width="4" height="7.4" rx="2"/><path d="M3.5 7.5a4.5 4.5 0 0 0 9 0M8 12v2.2"/></symbol>
+<symbol id="sk" viewBox="0 0 104 76"><g fill="none" stroke="#333" stroke-width="2.4" stroke-linecap="round"><path d="M9 10l36-2 1 25-36 1zM61 9l34 1-1 23-33-1zM18 47l66-1 9 20-84 1z"/><circle cx="40" cy="57" r="5"/><circle cx="63" cy="56" r="5"/><path d="M42 50l-9-13M65 49l10-13"/></g></symbol>
+</defs></svg>
+<h1>The chat bar</h1><p>The chat panel at the left of the canvas, in four moments. Names of servers and files are examples.</p>
+<div class="four">
+<section><h2>1 Ready</h2><p class="cap">Add, speak, choose who answers, send.</p><div class="chat"><div class="hd"><span>Chat</span><i>New chat</i></div><div class="lines"><p class="q">Say what you want. You can also drop a sketch or a film here.</p></div>
+<div class="say"><p class="tx e">What do you want to build?</p><div class="bar"><span class="ic"><svg><use href="#plus"/></svg></span><span class="ic"><svg><use href="#mic"/></svg></span><span class="mo"><i class="dot"></i>Automatic ▾</span><span class="go off">Send</span></div></div></div></section>
+<section><h2>2 A sketch and a film</h2><p class="cap">Each thing says what will happen to it. The model answers what it read before it builds.</p><div class="chat"><div class="hd"><span>Chat</span><i>New chat</i></div><div class="lines"><p class="me">The table with two walls, as I drew it.</p><p>I read: two screens above, a table below, two pucks. An arrow goes from each puck to a screen.</p><div class="card"><b>Two pucks, two walls</b><p>2 screens · 2 pucks · copies tide.mp4 into the project (84 MB)</p><span class="bt y">Accept</span><span class="bt">Try it</span><span class="bt">No</span></div></div>
+<div class="say on"><div class="chips"><div class="chip"><svg class="pic"><use href="#sk"/></svg><div>sketch.png<small>The model sees it ▾</small></div><em>×</em></div><div class="chip"><span class="pic v">▶</span><div>tide.mp4<small>1:20 · 1920 × 1080 · goes into the piece</small></div><em>×</em></div></div><p class="tx">Play the film on the left wall when the first puck arrives</p><div class="bar"><span class="ic"><svg><use href="#plus"/></svg></span><span class="ic"><svg><use href="#mic"/></svg></span><span class="mo"><i class="dot"></i>Qwen 35B ▾</span><span class="go">Send</span></div></div></div></section>
+<section><h2>3 Who answers</h2><p class="cap">Every model of every server, by its real name, with its state.</p><div class="chat"><div class="hd"><span>Chat</span><i>New chat</i></div><div class="lines"></div>
+<div class="menu"><div class="it"><i class="dot"></i><b>Automatic</b><u></u><small>The best one that is free</small></div>
+<div class="g">Studio server</div><div class="it sel"><i class="dot"></i><b>Qwen 35B</b><u>free</u><small>sees pictures · long memory</small></div>
+<div class="g">Classroom server</div><div class="it"><i class="dot b"></i><b>Mistral Small</b><u>2 before you</u><small>text only</small></div><div class="it"><i class="dot"></i><b>Gemma 12B</b><u>free</u><small>sees pictures · short memory</small></div>
+<div class="g">Edit room server</div><div class="it"><i class="dot x"></i><b>Qwen 8B</b><u>does not answer</u></div>
+<div class="g">Internet</div><div class="it"><i class="dot"></i><b>Claude</b><u>with your key</u><small>sees pictures · long memory</small></div></div>
+<div class="say"><div class="bar"><span class="ic"><svg><use href="#plus"/></svg></span><span class="ic"><svg><use href="#mic"/></svg></span><span class="mo on"><i class="dot"></i>Qwen 35B ▾</span><span class="go off">Send</span></div></div></div></section>
+<section><h2>4 Listening</h2><p class="cap">One click starts, one click stops. The words wait in the field: you read them, then send.</p><div class="chat"><div class="hd"><span>Chat</span><i>New chat</i></div><div class="lines"></div>
+<div class="say on"><p class="tx">When nobody touches the table for one minute, go back to the map and</p><div class="bar"><span class="ic"><svg><use href="#plus"/></svg></span><span class="ic on"><svg><use href="#mic"/></svg></span><span class="wave"><i style="height:6px"></i><i style="height:13px"></i><i style="height:20px"></i><i style="height:10px"></i><i style="height:17px"></i><i style="height:7px"></i><i style="height:12px"></i></span><span class="q">0:07</span><span class="mo"><i class="dot"></i>Qwen 35B ▾</span><span class="go off">Send</span></div></div></div></section>
+</div>
+<div class="flow"><h2>What leaves this PC</h2><table><tr><th></th><th>Goes to the model you chose</th><th>Stays on this PC</th></tr>
+<tr><td>A sketch or picture</td><td>A smaller copy, without the place and date a phone writes in it</td><td>The original</td></tr>
+<tr><td>A film, sound, 3D model, font</td><td>Its name, kind, length and size</td><td>The file and its full path. Accept copies it into the project.</td></tr>
+<tr><td>Your voice</td><td>The words, once you press Send</td><td>The sound, if this PC writes it down. Otherwise it goes to your own server, and the app keeps none of it.</td></tr></table></div>
+</html>

@@ -24,7 +24,7 @@ const placeOf = async (dir: string, parts: string[]): Promise<string | null> => 
 };
 
 /** `help`: the folder with the `assets` of the help patches. They are read like those of a project, and never from one. */
-export function createAssets(help: string, changed: (session: number, files: string[], /** Something in them is new or gone. */ folders: string[]) => void) {
+export function createAssets(help: string, changed: (session: number, files: string[], /** Something in them is new or gone. */ folders: string[]) => void, /** What was given in the chat, and is not in the project yet (given.ts): where it lies. */ given: (session: number, file: string) => string | null = () => null) {
   let session = -1, root: string | null = null, watcher: FSWatcher | null = null, due: ReturnType<typeof setTimeout> | undefined, retry: ReturnType<typeof setTimeout> | undefined;
   const news = new Set<string>();
   /** How each file was. Windows also tells that somebody has only read one: whoever shows it must not open it again for that. */
@@ -67,7 +67,7 @@ export function createAssets(help: string, changed: (session: number, files: str
     return p;
   };
   /** The real place on the disk: a link inside of the folder must not lead out of it. */
-  const at = async (n: number, name: unknown): Promise<string> => {
+  const own = async (n: number, name: unknown): Promise<string> => {
     if (n >= TRY_FILES) return ofTry(n, name);
     const from = n === HELP_FILES ? help : n === session ? root : next.get(n) ?? null;
     if ((n !== session && n !== HELP_FILES && !next.has(n)) || typeof name !== 'string') throw new Error('Another project is open now.');
@@ -80,6 +80,8 @@ export function createAssets(help: string, changed: (session: number, files: str
     if (!inside(base, p)) throw new Error(`"${name}" leads out of the folder of the project.`);
     return p;
   };
+  /** What the project has comes first: a file that was given keeps its name after it was copied. */
+  const at = (n: number, name: unknown): Promise<string> => own(n, name).catch(e => { const p = n === session && typeof name === 'string' ? given(n, name) : null; if (p === null) throw e; return p; });
   const look = () => {
     clearTimeout(retry); watcher?.close(); watcher = null; seen = null; early = new Set();
     if (root === null) return;
@@ -116,6 +118,8 @@ export function createAssets(help: string, changed: (session: number, files: str
     ahead(n: number, dir: string | null) { if (dir === null) next.delete(n); else next.set(n, dir); },
     /** Of the project that is open. */
     get session() { return session; },
+    /** Only what the project has: for a program outside, which hears nothing of what was given in the chat. */
+    async readOwn(n: number, name: unknown): Promise<Uint8Array> { await own(n, name); return this.read(n, name); },
     async read(n: number, name: unknown): Promise<Uint8Array> {
       const p = await at(n, name), s = await stat(p);
       if (!s.isFile()) throw new Error(`"${String(name)}" is a folder, not a file.`);

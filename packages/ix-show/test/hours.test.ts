@@ -40,7 +40,7 @@ for (const zone of ZONES) test(`the hours are those of Show (${zone})`, () => {
   assert.ok(some > 4000 && old > 50, `${some} ${old}`);
 });
 test('the clock really changes in this test', () => {
-  process.env.TZ = 'CET';
+  process.env.TZ = 'Europe/Berlin';
   assert.equal(new Date(2026, 2, 30).getTime() - new Date(2026, 2, 29).getTime(), 23 * 36e5);
   assert.equal(new Date(2026, 9, 26).getTime() - new Date(2026, 9, 25).getTime(), 25 * 36e5);
 });

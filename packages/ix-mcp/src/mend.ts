@@ -25,7 +25,31 @@ export function mend(p: Project, given: unknown, left: string[] = []): unknown {
     // "hour above 18 and score is 3"
     const l = typeof c === 'string' ? c.split(/\s+and\s+/i).map(x => /^\s*(.+?)\s*(is not|not|is|above|below|==?|!=|>(?!=)|<(?!=))\s*(.+?)\s*$/i.exec(x)) : [null];
     return l.every(x => x) ? { all: l.map(x => ({ channel: x![1], op: ({ 'is not': 'not', '=': 'is', '==': 'is', '!=': 'not', '>': 'above', '<': 'below' } as Record<string, string>)[x![2]!.toLowerCase()] ?? x![2]!.toLowerCase(), value: /^-?\d+(\.\d+)?$/.test(x![3]!) ? Number(x![3]) : /^(true|false)$/.test(x![3]!) ? x![3] === 'true' : x![3]!.replace(/^(["'])(.*)\1$/, '$2') })) } : c;
-  }, cond = (c: unknown) => { if (isObj(c)) for (const l of [c.all, c.any].flat()) fix(l, 'channel', channels); };
+  }, cond = (c: unknown) => { if (isObj(c)) for (const l of [c.all, c.any].flat()) { fix(l, 'channel', channels); if (isObj(l)) test(l); } };
+  /** One comparison: signs for words, and 1 or 0 for a switch. */
+  const test = (l: Obj) => {
+    const kind = typeof l.channel === 'string' && Object.hasOwn(p.channels, l.channel) ? p.channels[l.channel]!.kind : undefined, op = String(l.op ?? 'is').trim().toLowerCase();
+    if (l.op === undefined && 'is' in l && !('value' in l)) { l.value = l.is; delete l.is; }
+    l.op = ({ '=': 'is', '==': 'is', '===': 'is', equals: 'is', equal: 'is', eq: 'is', '!=': 'not', '!==': 'not', 'is not': 'not', ne: 'not', '>': 'above', gt: 'above', greater: 'above', '<': 'below', lt: 'below', less: 'below' } as Obj)[op] ?? op;
+    // "At least 3" is above a little less than 3.
+    if (/^(>=|gte|<=|lte)$/.test(op) && typeof l.value === 'number') { l.op = /^(>=|gte)$/.test(op) ? 'above' : 'below'; l.value += l.op === 'above' ? -0.001 : 0.001; }
+    // What is always or never true of 0 and 1 stays as it is, and is refused.
+    if (kind === 'switch' && typeof l.value === 'number') { const v = l.value; if (l.op === 'above' ? v >= 0 && v < 1 : l.op === 'below' && v > 0 && v <= 1) { l.value = l.op === 'above'; l.op = 'is'; } else if (l.op !== 'above' && l.op !== 'below') l.value = v !== 0; }
+    if (kind === 'switch' && (l.value === 'true' || l.value === 'false')) l.value = l.value === 'true';
+  };
+  /** What is meant to be a condition: one comparison alone, or a list of them. */
+  const asCond = (c: unknown): unknown => (typeof c === 'string' ? condition(c) : Array.isArray(c) ? { all: c } : isObj(c) && 'channel' in c ? { all: [c] } : c);
+  /** An arrow as small models write it: the condition in the place of `when`, or alone, or inside of it. */
+  const arrowRight = (arrow: Obj, whole: boolean) => {
+    if (isObj(arrow.when)) { const { if: cnd, ...when } = arrow.when; if (cnd !== undefined && arrow.if === undefined) { arrow.if = cnd; arrow.when = when; } if ('all' in when || 'any' in when || 'channel' in when) arrow.when = { value: when }; }
+    if (typeof arrow.when === 'string') arrow.when = { word: arrow.when };
+    if (Array.isArray(arrow.when)) arrow.when = { value: { all: arrow.when } };
+    if ('if' in arrow && arrow.if !== null) arrow.if = asCond(arrow.if);
+    if (isObj(arrow.when) && 'value' in arrow.when) arrow.when.value = asCond(arrow.when.value);
+    // Only "if": as soon as that is true.
+    if (whole && (arrow.when === undefined || arrow.when === null || isObj(arrow.when) && !Object.keys(arrow.when).length) && isObj(arrow.if)) { arrow.when = { value: arrow.if }; delete arrow.if; }
+    cond(arrow.if); if (isObj(arrow.when)) cond(arrow.when.value);
+  };
   /** `{"value": …}` around a value that stands alone. */
   /** Half a colour, or one as the web writes it. */
   const colour = (v: unknown, kind: unknown): unknown => {
@@ -42,7 +66,13 @@ export function mend(p: Project, given: unknown, left: string[] = []): unknown {
     if (isObj(s.sets)) s.sets = 'channel' in s.sets ? [s.sets] : Object.entries(s.sets).map(([channel, to]) => ({ channel, to }));
     if (Array.isArray(s.sets)) for (const x of s.sets) if (isObj(x)) { if (!('to' in x) && !('add' in x) && 'value' in x) { x.to = x.value; delete x.value; } fix(x, 'channel', channels); }
     machine(s.inside);
-  }, machine = (x: unknown): void => { if (!isObj(x) || !isObj(x.states)) return; /* Of the edit, or of the node. */ for (const k of ['node', 'use', 'graph', 'id', 'name']) delete x[k]; for (const s of Object.values(x.states)) sets(s); };
+  }, machine = (x: unknown): void => { if (!isObj(x) || !isObj(x.states)) return; /* Of the edit, or of the node. */ for (const k of ['node', 'use', 'graph', 'id', 'name']) delete x[k]; for (const [k, s] of Object.entries(x.states)) { if (s === null || s === undefined) x.states[k] = {}; sets(s); }
+    // Its arrows too: in a new Automata they were the most frequent reason for a refusal.
+    const names = Object.entries(x.states).map(([id, s]) => ({ id, name: isObj(s) && typeof s.name === 'string' ? s.name : id }));
+    if (x.arrows === undefined) x.arrows = []; if (typeof x.first !== 'string' && names.length) x.first = names[0]!.id; fix(x, 'first', names);
+    if (Array.isArray(x.arrows)) for (const a of x.arrows) if (isObj(a)) { fix(a, 'from', names); fix(a, 'to', names); arrowRight(a, true); a.id ??= fresh(x.arrows); }
+  };
+  const fresh = (l: unknown[]) => { const had = new Set(l.map(a => (isObj(a) ? a.id : undefined))); let n = 1; while (had.has(`a${n}`)) n++; return `a${n}`; };
   const node = (n: unknown) => {
     if (!isObj(n)) return;
     machine(n.machine);
@@ -79,7 +109,7 @@ export function mend(p: Project, given: unknown, left: string[] = []): unknown {
   // The graph alone, where the machine is wanted: there is mostly one Automata in it.
   if (/^((add|change|remove|move)(State|Arrow)|setFirst)$/.test(String(e.do)) && !isObj(e.machine) && typeof e.graph === 'string') { const l = Object.entries(graphAt(p, e.graph)?.nodes ?? {}).filter(([, n]) => n.machine).map(([k]) => k), node = typeof e.node === 'string' ? e.node : typeof e.machine === 'string' ? e.machine : l.length === 1 ? l[0] : undefined; if (node !== undefined) { e.machine = { graph: e.graph, node }; delete e.graph; delete e.node; } }
   const m = isObj(e.machine) ? e.machine : null;
-  if (m) graph(m);
+  if (m) { if (m.graph === undefined && e.graph === undefined) { const l = graphs(p).filter(x => x.graph.nodes[String(m.node)]?.machine); if (l.length === 1) m.graph = l[0]!.path; } m.graph ??= e.graph ?? 'root'; delete e.graph; graph(m); }
   const path = String(m ? m.graph : e.graph), g = graphAt(p, path);
   if (e.do === 'addNode') node(e.node);
   if (e.do === 'addPart' && isObj(e.part?.graph?.nodes)) for (const n of Object.values(e.part.graph.nodes)) node(n);
@@ -91,7 +121,9 @@ export function mend(p: Project, given: unknown, left: string[] = []): unknown {
       if (typeof l[0] !== 'string') continue;
       // A pin of the block itself, by its name alone.
       const edge = k === 'from' ? 'in' : 'out', own = l.length === 1 && path !== 'root' && !Object.hasOwn(g.nodes, l[0]) ? only(l[0], pins(of(edge)?.[side])) : undefined; if (own !== undefined) { e[k] = [edge, own]; continue; }
-      l[0] = only(l[0], nodes) ?? l[0];
+      // "puck:menu.Rose" for the node that shows this puck UI.
+      if (/^(puck|block):/.test(l[0]) && !Object.hasOwn(g.nodes, l[0])) { const same = Object.keys(g.nodes).filter(k => g.nodes[k]!.use === l[0]); if (same.length === 1) l[0] = same[0]!; }
+      l[0] = only(String(l[0]), nodes) ?? l[0];
       const have = of(l[0])?.[side];
       // Only one pin there: no other can be meant.
       if (typeof l[1] === 'string') l[1] = only(l[1], pins(have)) ?? l[1]; else if (l.length === 1 && have?.length === 1) l[1] = have[0]!.name;
@@ -115,6 +147,12 @@ export function mend(p: Project, given: unknown, left: string[] = []): unknown {
   // The states inside of a state, written beside its name.
   for (const s of [e, e.change, e.state]) if (/^(addState|changeState)$/.test(e.do) && isObj(s) && isObj(s.states) && s.inside === undefined) { const { first, states, arrows } = s; const machine = { first: first ?? Object.keys(states as object)[0], states, arrows: arrows ?? [] }; for (const k of ['first', 'states', 'arrows']) delete s[k]; if (s !== e) s.inside = machine; else { const k = e.do === 'addState' ? 'state' : 'change'; e[k] = { ...(isObj(e[k]) ? e[k] : {}), inside: machine }; } }
   if (m && /^(setFirst|removeState|changeState)$/.test(e.do) && e.id === undefined) { const s = isObj(e.state) ? e.state.id : e.state; if (typeof s === 'string') { e.id = s; if (!isObj(e.state)) delete e.state; else { delete e.state.id; if (e.do !== 'changeState') delete e.state; } } }
+  // "The Automata both", which is a state of one: what is meant stands inside of that state.
+  if (g && m && typeof m.node === 'string' && !Object.hasOwn(g.nodes, m.node)) {
+    const l: { node: string; inside: string[] }[] = [], down = (x: Obj | undefined, node: string, way: string[]): void => { for (const [k, s] of Object.entries((x?.states ?? {}) as Obj)) { if (k === m.node || String(s.name).toLowerCase() === String(m.node).toLowerCase()) l.push({ node, inside: [...way, k] }); down(s.inside, node, [...way, k]); } };
+    for (const [k, n] of Object.entries(g.nodes)) down(n.machine, k, []);
+    if (l.length === 1 && !nodeNames(p, g).some(n => n.name === m.node && g.nodes[n.id]!.machine)) { m.node = l[0]!.node; m.inside = [...l[0]!.inside, ...(Array.isArray(m.inside) ? m.inside : [])]; }
+  }
   if (g && m) {
     fix(m, 'node', nodeNames(p, g).filter(n => g.nodes[n.id]!.machine)); { const l = Object.keys(g.nodes).filter(k => g.nodes[k]!.machine); if (l.length === 1 && !Object.hasOwn(g.nodes, String(m.node))) m.node = l[0]; }
     const at = machineAt(g, String(m.node), Array.isArray(m.inside) ? m.inside.map(String) : []);
@@ -122,10 +160,9 @@ export function mend(p: Project, given: unknown, left: string[] = []): unknown {
       const states = stateNames(at), arrow = isObj(e.arrow) ? e.arrow : e.do === 'changeArrow' ? e.change : null, state = isObj(e.state) ? e.state : e.do === 'changeState' ? e.change : null;
       if (e.do === 'changeState' || e.do === 'removeState' || e.do === 'setFirst') fix(e, 'id', states);
       if (isObj(arrow)) {
-        // The condition inside of `when`, or alone in the place of `when`.
-        if (isObj(arrow.when)) { const { if: cnd, ...when } = arrow.when; if (cnd !== undefined && arrow.if === undefined) { arrow.if = cnd; arrow.when = when; } if ('all' in when || 'any' in when) arrow.when = { value: when }; }
+        arrowRight(arrow, e.do === 'addArrow'); if (e.do === 'addArrow') arrow.id ??= fresh(at.arrows);
         const old = e.do === 'addArrow' ? at.arrows.find(x => x.id === arrow.id) : undefined;
-        fix(arrow, 'from', states); fix(arrow, 'to', states); if (typeof arrow.when === 'string') arrow.when = { word: arrow.when }; if ('if' in arrow) arrow.if = condition(arrow.if); if (isObj(arrow.when) && 'value' in arrow.when) arrow.when.value = condition(arrow.when.value); cond(arrow.if); if (isObj(arrow.when)) cond(arrow.when.value);
+        fix(arrow, 'from', states); fix(arrow, 'to', states);
         // "Add" one that is there, between the same two states: it is a change of that one.
         if (old && old.from === arrow.from && old.to === arrow.to) { const { id, from: _f, to: _t, ...change } = arrow; e.do = 'changeArrow'; e.id = id; e.change = change; delete e.arrow; delete e.before; }
       }

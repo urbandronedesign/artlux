@@ -30,15 +30,15 @@ export const within = (dir: string, p: string) => { const r = relative(dir, p); 
 
 /** One file of what is brought: where it is, and its place in the copy ('' : the thing itself). */
 export interface Part { from: string; to: string; size: number; at: number }
-export interface Bring { /** The folder of the project. */ root: string; from: string; /** A calibration file is chosen at its screen (lines.ts), never on the page Content. */ kind: FileKind | 'calibration'; /** The folder it goes into: `assets`, or one below it. Absent: `assets`, for a scene `assets/scenes`, for a font `assets/fonts`. */ to?: string; signal: AbortSignal; progress: (done: number, total: number) => void; /** For the tests: how much is free there. */ free?: (dir: string) => Promise<number> }
+export interface Bring { /** The folder of the project. */ root: string; from: string; /** A calibration file is chosen at its screen (lines.ts), never on the page Content. */ kind: FileKind | 'calibration'; /** The folder it goes into: `assets`, or one below it. Absent: `assets`, for a scene `assets/scenes`, for a font `assets/fonts`. */ to?: string; /** The name it gets there, if that is not its own. */ as?: string; signal: AbortSignal; progress: (done: number, total: number) => void; /** For the tests: how much is free there. */ free?: (dir: string) => Promise<number> }
 
 const freeOn = async (d: string): Promise<number> => { const s = await statfs(d); return s.bavail * s.bsize; };
-export async function bringIn({ root, from, kind, to, signal, progress, free }: Bring): Promise<Brought> {
+export async function bringIn({ root, from, kind, to, as, signal, progress, free }: Bring): Promise<Brought> {
   let half: string | null = null;
   const go = () => { if (signal.aborted) throw new Stopped(); };
   try {
     // For a scene its scene.json is chosen: in a dialog for folders nobody sees what is in them.
-    const real = await realpath(from), scene = kind === 'scene', thing = scene ? dirname(real) : real, name = safe(basename(thing));
+    const real = await realpath(from), scene = kind === 'scene', thing = scene ? dirname(real) : real, name = safe(as ?? basename(thing));
     if (!(await stat(real)).isFile()) throw new Said(`"${basename(real)}" is not a file.`);
     await fits(real, kind);
     const assets = await folder(root, 'assets'), own = within(assets, thing);

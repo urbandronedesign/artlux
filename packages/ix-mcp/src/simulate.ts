@@ -12,8 +12,8 @@ import { channels, onTable, outputs, pucks, puckOf, room, runsOf, states } from 
 
 export const MAX_SECONDS = 600, MAX_MOVES = 100;
 const FRAME = 1000 / 30, WORK_MS = 40;
-export interface Move { wait?: number; until?: string; within?: number; place?: PuckId; at?: [number, number]; angle?: number; lift?: PuckId; tap?: [number, number]; press?: string; turn?: string; to?: unknown; puck?: PuckId; set?: string; go?: string; newVisit?: true; look?: true; values?: string[] }
-const VERBS = ['wait', 'until', 'place', 'lift', 'tap', 'press', 'turn', 'set', 'go', 'newVisit', 'look'] as const;
+export interface Move { wait?: number; until?: string; within?: number; place?: PuckId; at?: [number, number]; angle?: number; lift?: PuckId; tap?: [number, number]; press?: string; turn?: string; to?: unknown; puck?: PuckId; set?: string; go?: string; newVisit?: true; look?: true; values?: string[]; clock?: string; day?: number }
+const VERBS = ['wait', 'until', 'place', 'lift', 'tap', 'press', 'turn', 'set', 'go', 'newVisit', 'look', 'clock'] as const;
 /** What goes with each verb, so that a field in the wrong place is not silently left out. */
 /** "puck:menu/Films": the item of the only menu that has it. */
 function itemName(p: Project, s: string): string {
@@ -22,7 +22,7 @@ function itemName(p: Project, s: string): string {
   const l = Object.entries(g.nodes).flatMap(([k, n]) => (hasItems(n.use) ? itemsOf(n.set?.Items).items.filter(i => i.toLowerCase() === name!.toLowerCase()).map(i => `puck:${id}/${k}/${i}`) : []));
   return l.length === 1 ? l[0]! : s;
 }
-export const WITH: Record<string, string[]> = { until: ['within'], place: ['at', 'angle'], press: ['puck'], turn: ['to', 'puck'], set: ['to', 'puck'], go: ['puck'], look: ['values'] };
+export const WITH: Record<string, string[]> = { until: ['within'], place: ['at', 'angle'], press: ['puck'], turn: ['to', 'puck'], set: ['to', 'puck'], go: ['puck'], look: ['values'], clock: ['day'] };
 const puck: Schema = { type: 'integer', enum: [1, 2] };
 export const MOVE: Schema = { type: 'object', additionalProperties: false, properties: {
   wait: { type: 'number', minimum: 0, maximum: MAX_SECONDS, description: 'seconds' }, until: { type: 'string', description: 'a state, as "root/logic/quiz": waits until it is entered (at once, if it is active already)' }, within: { type: 'number', minimum: 0, maximum: MAX_SECONDS, description: 'with until: seconds at most (30)' },
@@ -30,9 +30,12 @@ export const MOVE: Schema = { type: 'object', additionalProperties: false, prope
   tap: { type: 'array', items: { type: 'number', minimum: -10000, maximum: 10000 }, minItems: 2, maxItems: 2, description: 'a finger touches the table there, in mm from the top left corner. Things in a 3D scene hear it only with the tool see' },
   press: { type: 'string', description: 'a button, as "puck:menu/start", one item of a menu, as "puck:menu/choices/Films", or an event that your own code gives, as "root/stones/Found"' }, turn: { type: 'string', description: 'a dial, slider, toggle, pad or carousel, as "puck:menu/hour". Or "puck": the puck itself is turned, "to" degrees since it was put down, 360 is once round to the right' }, to: { description: 'with turn or set: the new value; for a toggle true or false, for an XYPad {"x": 0.5, "y": 0.5}, for a Carousel the name of an item' }, puck: { ...puck, description: 'whose button, dial, channel or state, when there are two' },
   set: { type: 'string', description: 'a channel id: the author tries a value, no visitor could' }, go: { type: 'string', description: 'a state, as "root/logic/quiz": the author jumps there' }, newVisit: { type: 'boolean', enum: [true] },
+  clock: { type: 'string', maxLength: 8, description: 'the time of day from here on, as "17:59" (at first 12:00, Monday)' }, day: { type: 'integer', minimum: 1, maximum: 7 },
   look: { type: 'boolean', enum: [true], description: 'tells screens, strips, pucks and states at this moment' }, values: { type: 'array', items: { type: 'string', maxLength: 300 }, maxItems: 20, description: 'with look: also what comes out of these nodes, as "block:water/lfo"' },
 } };
 
+/** "17:59", in ms since midnight. */
+const timeOf = (s: string): number | null => { const m = /^(\d{1,2})(?:[:h](\d{2}))?(?::(\d{2}))?$/.exec(s.trim()), [h, n, c] = [Number(m?.[1]), Number(m?.[2] ?? 0), Number(m?.[3] ?? 0)]; return m && h < 24 && n < 60 && c < 60 ? ((h * 60 + n) * 60 + c) * 1000 : null; };
 /** The puck itself, not a dial around it. */
 const isPuck = (m: Move): boolean => /^puck ?[12]?$/.test(String(m.turn));
 /** An event of own code: "root/stones/Found". */
@@ -55,6 +58,7 @@ function verb(p: Project, m: Move, i: number): (typeof VERBS)[number] {
   if (stray) refuse(`${at}: ${quote(stray)} does not go with ${v}${WITH[v] ? `, only ${WITH[v].join(' and ')}` : ''}.`);
   if ((v === 'turn' || v === 'set') && m.to === undefined) refuse(`${at}: say the new value, as {"${v}": ${quote(m[v])}, "to": 18}.`);
   if (v === 'set') channelAt(p, m.set!);
+  if (v === 'clock' && timeOf(m.clock!) === null) refuse(`${at}: "clock" is a time of day, as {"clock": "17:59"}.`);
   for (const s of m.values ?? []) if (!find(p, s).id) refuse(`${at}: ${quote(s)} is a graph. Name a node, as "block:water/lfo".`);
   const place = v === 'go' || v === 'until' ? find(p, m[v]!) : null;
   if (place && (v === 'go' || v === 'until') && !place.state) refuse(`${at}: ${quote(m[v])} is not a state. Write graph/automata/state, as "root/logic/rest".`);
@@ -110,7 +114,9 @@ export async function simulate(p: Project, script: Move[], o: SimulateOptions): 
   const verbs = script.map((m, i) => verb(p, m, i)), total = script.reduce((n, m, i) => n + (m.wait ?? (verbs[i] === 'until' ? m.within ?? 30 : 0)), 0);
   if (total > MAX_SECONDS) refuse(`The script lasts ${total} s: ${MAX_SECONDS} s at most. Jump over what is long with {"go": "<state>"}.`);
   const lines: string[] = [], problems = new Set<string>(), t0 = o.now(), touch: Partial<Record<PuckId, TouchFrame['points']>> = {}, table = Object.values(p.room.outputs).find(x => x.kind === 'table'), parts = new Map([['0', 'root']]);
-  let { play, out } = startPlay(p, 0, { table: TEST_TABLE }), t = 0, turn = t0, news = 0, stopped = '', finger: { id: number; x: number; y: number } | null = null, entered: { place: string; t: number }[] = [];
+  // Noon on a Monday, until the script says otherwise: a visit that is tried must not depend on when it is tried.
+  let noon = { ms: 43_200_000, day: 1, at: 0 }; const clock = (at: number) => { const all = noon.ms + at - noon.at, DAY = 86_400_000; return { ms: all % DAY, day: (noon.day - 1 + Math.floor(all / DAY)) % 7 + 1 }; };
+  let { play, out } = startPlay(p, 0, { table: TEST_TABLE, clock: clock(0) }), t = 0, turn = t0, news = 0, stopped = '', finger: { id: number; x: number; y: number } | null = null, entered: { place: string; t: number }[] = [];
   const spot: Partial<Record<PuckId, [number, number]>> = {}, angles: Partial<Record<PuckId, number>> = {};
   const hear = (x: PlayOut) => {
     for (const v of [x.visit, play.visit]) for (const r of Object.values(v.runs)) parts.set(String(r.id), r.part);
@@ -125,7 +131,7 @@ export async function simulate(p: Project, script: Move[], o: SimulateOptions): 
   const frame = async (dt: number, hands: Hand[] = [], fullLog = false) => {
     if (stopped) return;
     t += dt;
-    ({ play, out } = playFrame(play, { t, touch: [...Object.values(touch).flat(), ...(finger ? [finger] : [])], hands: [...hands, ...(o.eyes?.hands().map(h => ({ ...h, t })) ?? [])] }, { fullLog }));
+    ({ play, out } = playFrame(play, { t, clock: clock(t), touch: [...Object.values(touch).flat(), ...(finger ? [finger] : [])], hands: [...hands, ...(o.eyes?.hands().map(h => ({ ...h, t })) ?? [])] }, { fullLog }));
     hear(out);
     await o.eyes?.image(p, out, t);
     // The app must not stand still while an assistant tries something.
@@ -169,7 +175,7 @@ export async function simulate(p: Project, script: Move[], o: SimulateOptions): 
       if (await run(2000, () => !!play.visit.pucks[k]?.here)) await frame(FRAME); else if (!stopped) lines.push('  the table did not recognise it: is it on the other puck?');
     }
     else if (v === 'lift') { const k = m.lift!; say(`puck ${k} lifted`); if (!play.visit.pucks[k]?.here) lines.push('  it was not on the table'); else { delete touch[k]; await run(3000, () => !play.visit.pucks[k]?.here); await frame(FRAME); } }
-    else if (v === 'tap') { const [x, y] = m.tap!; say(`a finger at ${x}, ${y}`); finger = { id: 9000 + i, x, y }; await run(150); finger = null; await run(150); if (!news && !stopped) lines.push(o.eyes ? '  nothing answered it' : '  nothing answered it. What own code does with a finger is only seen with the tool see'); }
+    else if (v === 'tap') { const [x, y] = m.tap!; say(`a finger at ${x}, ${y}`); finger = { id: 9000 + i, x, y }; await run(150); finger = null; await run(150); if (!news && !stopped) lines.push(o.eyes ? '  nothing answered it' : '  NOT TRIED: simulate has no eyes, so a finger on a thing in 3D (Touchable, own code) is not felt here. This is no fault of the piece. Call see with this same script'); }
     else if (v === 'turn' && isPuck(m)) {
       const k = m.puck ?? (/2$/.test(m.turn!) ? 2 : 1), pose = () => play.pucks.find(x => x.puck === k); say(`puck ${k} is turned to ${m.to}°`);
       if (!play.visit.pucks[k]?.here || !touch[k]) lines.push('  it is not on the table: use {"place": ' + k + '} first');
@@ -203,6 +209,7 @@ export async function simulate(p: Project, script: Move[], o: SimulateOptions): 
       say(`the author goes to ${line(m.go!, 200)}`);
       if (!r) lines.push(`  NOT POSSIBLE: ${line(f.path, 80)} is not running`); else await hand({ t, kind: 'go', machine: [r.id, f.id, ...f.chain.slice(0, -1)].join('/'), state: f.chain.at(-1)! });
     }
+    else if (v === 'clock') { noon = { ms: timeOf(m.clock!)!, day: m.day ?? clock(t).day, at: t }; say(`it is ${line(m.clock!, 10)} now`); await run(200); }
     else if (v === 'newVisit') { say('a new visit'); await hand({ t, kind: 'newVisit' }); }
     else { say('look'); under([...room(p, out.room, out.visit, out.values), ...pucks(p, out.visit, out.values), ...states(p, out.visit).filter(l => !l.startsWith('  ')), ...outputs(p, out.visit, out.values, m.values ?? [])]); }
     if (v !== 'look') await settle();

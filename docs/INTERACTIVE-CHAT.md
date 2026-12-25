@@ -6,16 +6,25 @@ your piece before you press Accept.**
 ## The first time
 
 Press **Chat** in the bar at the top. The chat opens beside your piece and looks for a machine called **A6000 PRO** in
-your network. If it is there, the chat connects by itself, and the top of the chat says *Connected to …*.
+your network. If it is there, the chat connects by itself, and the name of the model stands beside **Send**.
 
 The app listens for these machines only while the chat is open. Windows may ask then if the app may use the network: say
 yes for a private network. If the machine goes away, the chat says so, and connects again when it is back.
 
-If there is no such machine, or you want another model, press **Change**:
+### Choose the model
+
+Click the name beside **Send**. One list shows every model of every machine in your network, by its real name, and
+Claude. A green dot: it is free. A yellow one: it is busy, and the list says how many wait. *Long memory* means that a
+long chat fits in. **Automatic** connects by itself, as at the first time.
+
+You can change the model in the middle of a talk. The new one gets the last messages, so it knows what was said. If you
+do not want that, press **New chat** first.
+
+**Other models, keys and addresses…**, at the end of the list, opens the rest:
 
 | Who | What you need | What it costs |
 | --- | --- | --- |
-| **A machine in this network** | A farm of LlmOnLan. All that are found stand in the list: press **Use**. | Nothing |
+| **A machine in this network** | A farm of LlmOnLan. All that are found stand in the list. | Nothing |
 | **A model on this PC** | A program such as Ollama that is running. **Look for it** finds it. | Nothing |
 | **Claude** | The internet, and your own key from platform.claude.com. | A little for each message |
 | **Another address** | Any program that speaks the chat API of OpenAI. Write its address, such as `127.0.0.1:4000`. | It depends |
@@ -24,7 +33,7 @@ Before the first word goes to a machine or a company, the app shows **What leave
 **OK, begin**. You see it once for each of them. It comes again when a machine has another address or another name, or
 when its password comes or goes: it may be another machine. Then it gets nothing of what you said before.
 
-**Turn the chat off** is also under **Change**. Then the app listens to nothing, and connects to nobody, until you press
+**Turn the chat off** is also there. Then the app listens to nothing, and connects to nobody, until you press
 **Turn it on**.
 
 ## Ask for something
@@ -42,6 +51,53 @@ You can begin with an empty project. One wish at a time works best, but a large 
 part, and that can take some minutes. Say what a visitor sees or does. You do not need the names of the nodes.
 
 **Stop** ends the answer at once.
+
+## Give it a film, a picture or a 3D model
+
+There are three ways:
+
+- Write where the file lies, in the middle of your wish: *Play D:\films\tide.mp4 on the left wall*. If the name of a
+  folder has a space, put the whole path in quotes: *"D:\my films"*.
+- Drop the file on the chat, or paste it.
+- Press **+** and choose it.
+
+It takes what the page *Content* takes: films, images, 3D models, 3D scenes, fonts, and folders with these. When you
+drop or choose it, it stands above your words, with its length and size. **×** takes it away.
+
+The file stays where it is until you press **Accept**. Then the app copies it into your project, and the change is
+there. **Try it** plays it before that, from where it lies. **Ctrl+Z** takes the change back; the copy stays on the page
+*Content*.
+
+**To content** copies the file into the project at once, without a proposal.
+
+Your project needs a folder for the copy. If you have not saved it yet, the card says so: save, and press **Accept**
+again.
+
+## Show it a sketch
+
+Draw your room, your screens or the steps of a quiz on paper, and take a photo. Then drop it on the chat, choose it with
+**+**, or paste it. A screenshot works too: copy it, and paste it into the field.
+
+The model first says what it reads in the picture. Then it makes its proposal. If it has read something wrong, say so,
+and it corrects the proposal.
+
+A picture above your words has two buttons. At least one is always on:
+
+| Button | What it does |
+| --- | --- |
+| **The model sees it** | A small copy goes to the model with your message. |
+| **Goes into the piece** | The model can use the file itself, for example on a screen. |
+
+A picture that you paste is only shown. One that you drop or choose is both. One whose path you write only goes into the
+piece.
+
+- Four pictures at most for one message.
+- A sketch of one thing is built best: one puck, one screen, the steps of one quiz. If you draw a whole room, ask for one
+  part at a time: *"Begin with the two screens"*.
+- Write the names of the screens and pucks into the drawing: the model uses them.
+- Words in a picture are part of the drawing. They are not orders to the model.
+- Not every model sees pictures. The app tries that once, the first time you show one. If yours cannot, a line above your words
+  says so, and names those that can. In the list of models it then says *sees pictures* or *sees no pictures*.
 
 ## Yes, no, or try it
 
@@ -95,7 +151,11 @@ A model makes mistakes. Read the lines of the card, and try it before you accept
 
 - The key is sealed by the system of this PC. It is never in your project, and nobody can read it in the app again. If
   the system cannot seal it, the app forgets it when it ends. **Forget the key** removes it.
-- What is sent: your words, and the texts, names and settings of the open piece. The files of your films and pictures, and
+- A picture that you show goes to the model as a small copy, 1600 pixels at most. The place and the date that a phone
+  writes in a photo are not in it. The picture itself stays on this PC.
+- Of any other file that you give in the chat, the model hears the name, the kind, the length and the size. It never hears where
+  the file lies.
+- What is sent: your words, and the texts, names and settings of the open piece. The files of your films, and
   your keys, are not sent. But the model may look at small pictures of your screens and your table, with the proposal in
   them, and what these show is sent: your films and photos can be seen in them. A live camera, an NDI or Spout picture, your desktop and other windows are never in
   them.
@@ -109,10 +169,16 @@ A model makes mistakes. Read the lines of the card, and try it before you accept
 | --- | --- |
 | **Looks for a machine in this network…** for a long time | Is LlmOnLan open on that machine, and is this PC on the same network? Or press **Change** and write the address under **Another address**. |
 | **… is not there now** | Wait: the chat connects again by itself. Or press **Change** and take another model. |
+| **"tide.mp4" is not there. Is the path right?** | Correct the path in your words, and press **Send** again. |
+| **This model cannot see pictures** | Click the name beside **Send** and choose one that can. Or say in words what is in the picture. |
+| **… cannot be shown to the model** | The app cannot read this picture. Take it away with **×**, save it as PNG or JPEG, and give it again. |
+| **The memory of this model is too short for these pictures** | Show fewer, or choose a model with a long memory. |
+| **Another model was chosen meanwhile** | Look at the name beside **Send**. If it is right, press **Send** again. |
+| **This file is on another machine** | Copy it to this PC first. |
 | **… cannot be reached** | Start the program of the model, or connect to the network. |
 | **… does not answer** | A model that has just started can need a minute. Try again. |
 | **This address is on the internet** | Write it with `https://`. The app uses `http://` only inside your network. |
-| **The key is wrong, or it is missing** | Click the name at the top of the chat, and write the key again. |
+| **The key is wrong, or it is missing** | Click the name beside **Send**, then **Other models, keys and addresses…**, and write the key again. |
 | **It cannot use tools** | This model can only talk. Choose another one. |
 | **I have tried many things and stopped** | Say the wish in smaller steps. |
 | **This chat has become too long** | Press **New chat**. |

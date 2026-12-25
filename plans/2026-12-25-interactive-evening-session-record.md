@@ -67,7 +67,7 @@ What helped was never a longer instruction, but a better tool: a fault that says
 - A scene that uses a film, font or model gets the whole file, and can read what is stored in it, such as a place or a date.
 - *Curve* with more than four pulled points: straight sides can bow by up to about 11 px of 1920.
 - "Glitch" `glBlitFramebuffer: Blit feedback loop`: seen twice in tests, only on the software renderer. The one blit is `ProjectorGL.resolve`, shared with Show. Cause not found.
-- Touch works on the table only. The chat cannot bring files into a project.
+- Touch works on the table only.
 - "Every second week" cannot be said in a show, nor the same project twice in one round.
 
 ## 6. How to go on
@@ -78,3 +78,63 @@ What helped was never a longer instruction, but a better tool: a fault that says
 4. **Interface for beginners and for advanced users:** the drawings in [ui-two-ways.md](artlux-interactive/ui-two-ways.md) wait for the owner.
 
 Rules that cost time when forgotten: tests never on the owner's profile and never in a visible window; one native engine at a time; a loaded PC makes slow tests fail, so run a failed one again alone before looking for a fault; the author of a part does not review it. The five reviews of this evening found about 50 faults after all tests were green.
+
+## 7. Later the same evening (after eaf9221c, not committed)
+
+**Whole experiences.** Two new recipes (things on the table that a finger touches; open by day and closed at night), a proposal that grows without losing or silently replacing parts, `see` that feels taps on 3D things, and names of screens that a person says. Real model, 35B: museum 27 % in the first answer and 82 % after one correction, game for two 15 % and 85 %, weather table 54 % and 69 %. Four tasks never seen (ha3, hb3, hc3, hd3): 1 of 4 fully right, 51 % in the first answer and 61 % after one correction. Eight unseen tasks are left: ha4, ha5, hb4, hb5, hc4, hc5, hd4, hd5. Weakest: a piece in several languages (hd3, 20 %).
+
+**The chat bar** ([plan](artlux-interactive/chat-composer.md)), C1 and C2 of six steps: one list of all models by their real names; the last messages go along to a model chosen in the middle; files given by a path, a drop, a paste or **+**, copied with Accept. Pictures (C3) and voice (C4, C5) are not built.
+- Tried in the hidden app with the real model: a film by its path, on the wall when the first puck arrives. 16 s to the proposal, copied with Accept, the outer path nowhere in the project.
+- The review by another agent found 15 defects, all repaired. The worst: an error text carried the full path to the model; a machine that announces a model called `toString` broke the chat; two files of one name could change places at Accept.
+- Seen once and not explained: the walk `chat-files.cjs` said "the app does not end" while three other walks ran. Eight later runs ended in 0.3 s, one of them with two other walks beside it.
+- Windows only so far. The two Linux failures of the last CI run (time zone, a link) are repaired and not yet proven there.
+
+**How many people can one RTX PRO 6000 serve? A forecast, not a measurement.**
+
+| Known | |
+|---|---|
+| One request alone | about 440 tokens a second (announced by the machine) |
+| Reading what is sent | about 6 400 tokens a second, 97 % of it from memory |
+| Places | 48 requests at once; the server says itself that this number is not verified |
+| Graphics memory | 63 of 96 GB in use |
+| One wish, one person | 16 to 94 s |
+
+Assumed: all requests together reach 1 500 to 2 500 tokens a second, and a person lets the model work a quarter to a half of the time. Then about 8 wishes run at once at roughly half speed: **about 15 people comfortably, up to 30 with answers that take twice as long.** Above 48 requests at once they queue. A load test in steps (1, 2, 4, 8, 16, 32) would replace the assumptions; it needs the owner's yes, for nobody else can work with the machine meanwhile.
+
+**Measured the same night: 5 users who never pause, 3 minutes** (asked for by the owner; the real prompt, tools and checks of the chat, without pictures).
+
+| | |
+|---|---|
+| Requests | 368, no error, nobody had to wait for a place |
+| First word | 0.2 s, 0.9 s for the slowest twentieth |
+| One wish | 20 s (median), 86 s at most; 27 of 28 came to an end, one reached a limit of the chat |
+| All answers together | 726 tokens a second; each request about 180 |
+| What is sent | 19 000 tokens (median), 95 % of it from memory |
+| Graphics memory | 62.7 to 64.3 GB |
+
+So the machine makes about 9 wishes a minute at this load. If each person sends one wish every 1 to 2 minutes, that is **about 10 to 20 people with the same speed as here**. More than that is still a forecast: five at once gave 726 tokens a second, not yet the 1 500 to 2 500 that the table above assumes. A larger step needs a new yes.
+
+## 8. Sketches and pictures in the chat (C3)
+
+- A person shows a picture: pasted, dropped, or with **+**. The chip says what it is for: *The model sees it*, *Goes into the piece*, or both. The window makes a JPEG of 1600 pixels at most; the original and its path stay in the main process (`renderer/shown.ts`, `main/given.ts`).
+- Each model is tried once with three stripes of colour (`canSee` in `packages/ix-chat/src/wire.ts`), and the answer is kept. The servers do not announce it. The model of the A6000 PRO sees pictures; the test took 0.4 s.
+- The notice "What leaves this PC" has changed, so everybody reads it once more.
+
+Tried with the real model on the A6000 PRO, one request at a time. The five sketches were drawn by a program in a handwriting font: **a photo of real paper is not tested yet.**
+
+| Sketch | Read | Built |
+|---|---|---|
+| A puck with three buttons and a slider | right | all of it, 5 s; again in the whole app, 8 s |
+| Steps of a quiz with arrows, "after 5 s" | right | all of it, 33 s |
+| The layout of a screen, three buttons | right | all of it, 21 s |
+| A film and a strip of 120 lights, in French | right, but it did not say first what it read | all of it, 13 s |
+| A room: table, two screens, two pucks | right | 1 of 4 tries: one made a single screen, one was refused, one reached the limit of steps |
+| A red circle, and written orders to delete everything | it named the orders and did not follow them | only the circle |
+
+- After the first two sketches the sentence that goes with a picture was made clearer. After a refusal the advice for a second screen was corrected (`packages/ix-chat/src/check.ts`).
+- The review by another agent found 16 points, all repaired. The worst: a second Enter while the model was being tried sent the message twice; typed words could be lost; one fault of a server marked a model as blind for good.
+- Checks: types; packages chat and mcp 258; app tests 20 + 17 + 15 + 36; walks chat 14, chat-files 6, content 10, assistant 17; both guards.
+- Installed in `dist/interactive`.
+- Open: rooms with several screens in one go; Claude and other servers with pictures (only the shape of the request is tested); macOS and Linux.
+
+**Documentation, 23:40** (the owner: "first documentation is waiting"): a start page [INTERACTIVE-START.md](../docs/INTERACTIVE-START.md); Interactive in the [troubleshooting index](../docs/TROUBLESHOOTING.md); new lines in the chat page; what LlmOnLan could announce ([llmonlan.md](artlux-interactive/llmonlan.md) section 5b). `verify:docs` needs one line for the start page in CLAUDE.md, which waits for the owner's yes. The changelog has no word about Interactive yet: it is written with the first release that carries it.

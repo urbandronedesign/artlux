@@ -137,7 +137,8 @@ test('for the chat a proposal grows: the next edits are added, all tools show it
   // A change that would also fit the piece alone must not push the first ones away.
   await go({ do: 'renameNode', id: Object.keys(p.root.nodes)[0]!, name: 'Other' }); assert.ok(sent!.root.nodes.one);
   const l = await t.call('look', { at: ['root/two'] }); assert.ok(!l.isError, l.text); assert.match(l.text, /shown WITH it/);
-  await go({ do: 'addNode', id: 'one', use: 'artlux/lfo@1', in: { Speed: 2 } }); assert.ok(sent!.root.nodes.one && !sent!.root.nodes.two, 'written again: it is the whole');
+  await go({ do: 'addNode', id: 'one', use: 'artlux/lfo@1', in: { Speed: 2 } }); assert.deepEqual(sent!.root.nodes.one?.in, { Speed: { value: 2 } }); assert.ok(sent!.root.nodes.two, 'a part of it is written again: the rest is not lost');
+  await go({ do: 'addNode', id: 'one', use: 'artlux/lfo@1' }, { do: 'addNode', id: 'two', use: 'artlux/lfo@1' }, { do: 'addNode', id: 'four', use: 'artlux/lfo@1' }); assert.ok(sent!.root.nodes.one && sent!.root.nodes.two && sent!.root.nodes.four, 'all of it: it is the whole');
   waits = false; await go({ do: 'addNode', id: 'three', use: 'artlux/lfo@1' }); assert.ok(!sent!.root.nodes.one && sent!.root.nodes.three, 'refused: gone');
 });
 test('one more pin of a puck UI leaves the others as they are', async () => {

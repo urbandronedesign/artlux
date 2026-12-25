@@ -70,7 +70,7 @@ test('a wave from 0 to 1 into degrees is told, for nobody sees it turn', async (
 });
 test('the first thing on a screen says what the screen is called, once, and how it gets the name of the author', async () => {
   const d = new Desk(autumn()), id = Object.entries(d.now.room.outputs).find(([, o]) => o.kind === 'screen')![0], had = d.now.room.outputs[id]!, e = new Desk({ ...empty(), room: { ...d.now.room } });
-  const t = await e.edit([{ do: 'addNode', id: 'mur', use: 'artlux/screen@1', set: { Output: id } }]); has(t, `is called "${had.name}"`, '"do":"setOutput"');
+  const t = await e.edit([{ do: 'addNode', id: 'mur', use: 'artlux/screen@1', set: { Output: id } }]); has(t, `is called "${had.name}"`, '"do":"renameOutput"');
   const again = await e.edit([{ do: 'setOutput', id, output: { ...had, name: 'Mur' } }]); assert.equal(e.now.room.outputs[id]!.name, 'Mur'); assert.deepEqual({ ...e.now.room.outputs[id], name: had.name }, had); void again;
   assert.doesNotMatch(await e.edit([{ do: 'addNode', id: 'wave', use: 'artlux/lfo@1' }]), /is called "/);
 });

@@ -61,9 +61,10 @@ export function ScheduleLine({ a, c }: { a: Assistant; c: ShowCard }) {
 export function AssistantLine({ a, session, project }: { a: Assistant; session: number; project: Project }) {
   const { desk } = a, w = desk.of(session);
   if (w) {
-    const l = desk.look(project, w), fits = 'project' in l, rest = desk.asleep();
+    const l = desk.look(project, w), fits = 'project' in l, rest = desk.asleep(), copy = desk.copying, no = desk.trouble(w.name);
     return <section className="assistant-line" role="region" aria-label="Proposal">
-      <p><b>{w.who === null ? 'Assistant' : <bdi>{w.who}</bdi>} proposes: <bdi>{w.why}</bdi></b>{w.instead && <span>It takes the place of the one before.</span>}<span>{fits ? <>{l.what}{l.errors.length > 0 && <em title={l.errors.map(e => e.text).join('\n')}> · {l.errors.length} new {l.errors.length > 1 ? 'errors' : 'error'}: {plain(l.errors[0]!.text, 200)}</em>}</> : <em>It does not fit the project any more: {l.reason}</em>}</span></p>
+      <p><b>{w.who === null ? 'Assistant' : <bdi>{w.who}</bdi>} proposes: <bdi>{w.why}</bdi></b>{w.instead && <span>It takes the place of the one before.</span>}<span>{fits ? <>{l.what}{l.errors.length > 0 && <em title={l.errors.map(e => e.text).join('\n')}> · {l.errors.length} new {l.errors.length > 1 ? 'errors' : 'error'}: {plain(l.errors[0]!.text, 200)}</em>}</> : <em>It does not fit the project any more: {l.reason}</em>}</span>{copy ? <span role="status">Copies <bdi>{copy.what}</bdi> into the project{copy.total > 0 && `, ${Math.floor(100 * copy.done / copy.total)} %`}</span> : no !== null && <em role="alert">{no}</em>}</p>
+      {copy && <button className="bt" onClick={() => desk.stopCopy()}>Stop</button>}
       {fits && <button className={`bt ${desk.showing ? 'on' : ''}`} aria-pressed={desk.showing} title="The piece as it would be, only to look at" onClick={() => desk.show(!desk.showing)}>Show</button>}
       {fits && <button className="bt yes" disabled={rest} title="One step: Undo takes it back" onClick={() => desk.accept(w.name)}>Accept</button>}<button className="bt" disabled={rest} onClick={() => desk.refuse(w.name)}>Refuse</button></section>;
   }

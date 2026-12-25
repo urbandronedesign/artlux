@@ -31,5 +31,5 @@ type Tell = (f: Found) => void;
 /** Programs on this PC that speak the chat API, asked once, when the person wants it. */
 export function findModels(near: { name: string; url: string }[]): (found: Tell, signal: AbortSignal) => Promise<void> {
   // Nobody at an address is no fault: most PCs have none of these.
-  return async (found, signal) => { await Promise.allSettled(near.map(async n => { const models = await listModels({ kind: 'openai', url: n.url }, signal, 2000); if (models.length) found({ kind: 'other', name: n.name, url: n.url, models, locked: false }); })); };
+  return async (found, signal) => { await Promise.allSettled(near.map(async n => { const models = await listModels({ kind: 'openai', url: n.url }, signal, 2000); if (models.length) found({ kind: 'other', name: n.name, url: n.url, models: models.map(id => ({ id, name: id })), locked: false }); })); };
 }

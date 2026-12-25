@@ -2,6 +2,7 @@
 import { libraryPins } from '@artlux/ix-contracts';
 import type { Edit, Graph, Id, Machine, PlayOut, Problem, Project, Visit } from '@artlux/ix-contracts';
 import type { Mark } from '@artlux/ix-canvas';
+import { renameContent } from '@artlux/ix-content/uses';
 import { called, codesOf, plain, reordered, sending, unplugged } from '@artlux/ix-mcp/border';
 import { applyEdits, checkProject, graphs, nodeName } from '@artlux/ix-project';
 import type { AssistantAnswers, AssistantAsk, AssistantSaid, Decided } from '../preload/assistant.ts';
@@ -15,8 +16,10 @@ export interface Side {
   /** What the author has typed and not left yet goes into the document first. */
   takeText: () => void;
   tell: (m: AssistantSaid) => void;
+  /** Copies files that were given in the chat into the project. `names`: what each is called there. An empty `reason`: it was stopped. */
+  bring?: (session: number, files: string[], o: { signal: AbortSignal; progress: (done: number, total: number, what: string) => void }) => Promise<{ ok: true; names: Record<string, string> } | { ok: false; reason: string }>;
 }
-export interface Proposal { session: number; name: string; why: string; /** What the program calls itself. */ who: string | null; /** Its `id` in main. */ by: string | null; edits: Edit[]; missing: string[]; /** Another one stood here, and nobody had answered it. */ instead: boolean }
+export interface Proposal { session: number; name: string; why: string; /** What the program calls itself. */ who: string | null; /** Its `id` in main. */ by: string | null; edits: Edit[]; missing: string[]; /** Copied into the project before it is accepted. */ given: string[]; /** Another one stood here, and nobody had answered it. */ instead: boolean }
 export interface Look { project: Project; marks: Mark[]; problems: Problem[]; /** Everything it does, in a few words, such as "4 new, 1 changed, 2 wires cut". */ what: string; /** The parts of it that must not hide: code, what is cut, the room. */ first: string[]; /** Errors that are not there now. */ errors: Problem[] }
 
 const same = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b);
@@ -84,17 +87,37 @@ function plugLine(was: Project, is: Project): string[] {
 }
 const wires = (n: number) => `${n} ${n === 1 ? 'wire' : 'wires'}`;
 
+/** Other names for files, in everything that edits write: also in lists that stand as JSON in a text. A text: why it cannot be done. */
+export function renamed(edits: Edit[], names: Record<string, string>): Edit[] | string {
+  const l = Object.entries(names).filter(([a, b]) => a !== b).map(([a, b]) => ({ from: a.normalize('NFC').toLowerCase(), to: b, len: a.normalize('NFC').length }));
+  if (!l.length) return edits;
+  let lost: string | null = null;
+  const go = (x: unknown): unknown => {
+    if (Array.isArray(x)) return x.map(go);
+    if (typeof x === 'object' && x !== null) return Object.fromEntries(Object.entries(x).map(([k, v]) => [k, go(v)]));
+    if (typeof x !== 'string') return x;
+    const n = x.normalize('NFC'), low = n.toLowerCase();
+    for (const { from, to, len } of l) if (low === from || low.startsWith(`${from}/`)) return to + n.slice(len);
+    if (/^\s*[[{]/.test(x)) try { return JSON.stringify(go(JSON.parse(x))); } catch { /* Words or code that begin so. */ }
+    // In the middle of code one cannot tell what it is.
+    for (const { from, to } of l) if (low.includes(from)) lost = `some code names "${from}", and the project has it as "${to}" now. Say so in the chat, and it is written again`;
+    return x;
+  };
+  const e = go(edits) as Edit[];
+  return lost ?? e;
+}
 /** `rest`: for so long after something else is drawn, a click is still meant for what stood there before. */
 export function createDesk(side: Side, rest = 1000) {
   let since = -Infinity;
-  const asleep = () => performance.now() - since < rest;
+  let copy: { name: string; stop: AbortController; done: number; total: number; what: string } | null = null, /** Why its files were not copied: it still waits. */ trouble: { name: string; text: string } | null = null;
+  const asleep = () => copy !== null || performance.now() - since < rest;
   let waiting: Proposal | null = null, showing = false, /** Why the last one could not be accepted. */ note: string | null = null, version = 0;
   const watchers = new Set<() => void>(), changed = () => { version++; for (const f of [...watchers]) f(); };
   // Each project has its number for as long as it lives: undo goes back to the same project, and so to the same number.
   const numbers = new WeakMap<Project, number>();
   let count = 0;
   const numberOf = (p: Project) => { let n = numbers.get(p); if (n === undefined) numbers.set(p, n = ++count); return n; };
-  const end = (is: Decided) => { if (waiting) side.tell({ name: waiting.name, is }); waiting = null; showing = false; };
+  const end = (is: Decided) => { copy?.stop.abort(); if (waiting) side.tell({ name: waiting.name, is }); waiting = null; showing = false; };
 
   function answer(q: AssistantAsk): AssistantAnswers[keyof AssistantAnswers] {
     if (q.ask === 'drop') { if (waiting?.name === q.name) { end({ unanswered: 'its talk has ended' }); changed(); } return null; }
@@ -111,7 +134,7 @@ export function createDesk(side: Side, rest = 1000) {
     if (!r.ok) return { ok: false, reason: r.reason };
     const instead = waiting?.session === d.session;
     end({ unanswered: 'your newer proposal took its place' });
-    waiting = { session: d.session, name: q.name, why: plain(q.why), who: q.who === null ? null : plain(q.who, 40), by: q.by, edits: q.edits, missing: q.missing, instead }; note = null;
+    waiting = { session: d.session, name: q.name, why: plain(q.why), who: q.who === null ? null : plain(q.who, 40), by: q.by, edits: q.edits, missing: q.missing, given: q.given ?? [], instead }; note = null; trouble = null;
     // Who chats looks at the piece while they read: they see it there at once.
     showing = q.by === 'chat';
     since = performance.now(); setTimeout(changed, rest + 20);
@@ -134,6 +157,28 @@ export function createDesk(side: Side, rest = 1000) {
     return l;
   }
   const of = (session: number) => (waiting?.session === session ? waiting : null);
+  /**
+   * `names`: what became of the files that came with it. Only what the proposal writes is changed, for the piece may have a file of that name itself; and all names at once, or one that
+   * became `tide-2` would be taken for the other one of that name.
+   */
+  function take(name: string, names: Record<string, string>): void {
+    const d = side.doc(), p = d && of(d.session);
+    if (!d || p?.name !== name) return;
+    const l = look(d.project, p), no = 'reason' in l ? l.reason : (() => { const e = renamed(p.edits, names); if (typeof e === 'string') return e; const r = e === p.edits ? { ok: true as const, project: l.project } : applyEdits(d.project, e, libraryPins); return !r.ok ? r.reason : side.accept(d.session, d.project, r.project) ? null : 'the piece was changed at this moment'; })();
+    end(no === null ? 'accepted' : { refused: `the author accepted it, but it does not fit the piece as it is now: ${no}` });
+    note = no === null ? null : `"${p.why}" does not fit the piece any more, so nothing was changed: ${no}`;
+    changed();
+  }
+  /** Everything it needs lies in the project before the piece names it. What goes wrong here changes nothing. */
+  async function bringFirst(p: Proposal): Promise<void> {
+    const mine = copy = { name: p.name, stop: new AbortController(), done: 0, total: 0, what: '' };
+    trouble = null; changed();
+    const r = side.bring ? await side.bring(p.session, p.given, { signal: mine.stop.signal, progress: (done, total, what) => { if (copy === mine) { Object.assign(mine, { done, total, what }); changed(); } } }).catch((e: unknown) => ({ ok: false as const, reason: e instanceof Error ? e.message : String(e) })) : { ok: false as const, reason: 'Files cannot be copied here.' };
+    copy = null;
+    // Meanwhile it may have gone, with its talk or its project.
+    if (waiting === p) { if (!r.ok || mine.stop.signal.aborted) trouble = { name: p.name, text: (!r.ok && r.reason) || 'The copy was stopped. Nothing was changed.' }; else { side.takeText(); take(p.name, r.names); } }
+    changed();
+  }
   return {
     subscribe(f: () => void) { watchers.add(f); return () => { watchers.delete(f); }; },
     version: () => version,
@@ -142,16 +187,16 @@ export function createDesk(side: Side, rest = 1000) {
     of, look, asleep, get showing() { return showing; }, get note() { return note; },
     show(on: boolean) { showing = on; changed(); },
     /** `name`: of the proposal that was on the screen. Any other one is not what the author has read. */
-    accept(name: string) {
+    accept(name: string): void | Promise<void> {
       if (waiting?.name !== name || asleep()) return;
       side.takeText();
-      const d = side.doc(), p = d && of(d.session);
-      if (!d || !p) return;
-      const l = look(d.project, p), no = 'reason' in l ? l.reason : side.accept(d.session, d.project, l.project) ? null : 'the piece was changed at this moment';
-      end(no === null ? 'accepted' : { refused: `the author accepted it, but it does not fit the piece as it is now: ${no}` });
-      note = no === null ? null : `"${p.why}" does not fit the piece any more, so nothing was changed: ${no}`;
-      changed();
+      return waiting.given.length ? bringFirst(waiting) : take(name, {});
     },
+    /** Its files are on the way into the project. */
+    get copying() { return copy && { name: copy.name, done: copy.done, total: copy.total, what: copy.what }; },
+    stopCopy() { copy?.stop.abort(); },
+    /** Why this one could not be taken just now. It still waits. */
+    trouble: (name: string) => (trouble?.name === name ? trouble.text : null),
     refuse(name: string) { if (waiting?.name !== name || asleep()) return; end({ refused: '' }); note = null; changed(); },
     /** Read, or switched off: a proposal nobody can hear about any more goes too. */
     clear() { end({ unanswered: 'the assistant was switched off in the app' }); note = null; changed(); },

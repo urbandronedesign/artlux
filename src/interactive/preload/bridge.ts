@@ -139,6 +139,8 @@ export interface Bridge {
   /** The same for a file that was dropped on this page. The kind comes from its name; a folder with a scene.json in it is a scene. */
   dropIn(session: number, file: File): Promise<{ ok: true; file: string; kind: FileKind } | No>;
   stopBring(): void;
+  /** Copies what was given in the chat into the project, by the names it has there. `names`: what each is called now. */
+  bringGiven(session: number, files: string[]): Promise<Done<{ names: Record<string, string> }>>;
   /** Who sends live pictures now. The pictures themselves come through a port (FEEDS_PORT). */
   senders(from: From): Promise<Senders>;
   onBring(f: (now: { done: number; total: number; what?: string }) => void): void;
@@ -174,7 +176,7 @@ export interface Bridge {
   /** These have changed on the disk. */
   onAssets(f: (what: { session: number; files: string[]; /** Something in them is new or gone. */ folders: string[] }) => void): void;
   /** The chat of the app (main/chat.ts). */
-  chat(act: ChatAct): Promise<ChatNow>;
+  chat(act: ChatAct): Promise<ChatNow>; /** Files for the next message. Null: the person chooses them. */ giveChat(files: File[] | null, talk: string): Promise<ChatNow>; /** The bytes of a picture that waits there. Null: it cannot be read. */ chatPicture(id: string): Promise<Uint8Array | null>;
   onChat(f: (now: ChatTold) => void): void;
   /** The door for an assistant (main/assistant.ts). */
   assistant(act: AssistantAct): Promise<AssistantNow>;

@@ -2,7 +2,7 @@
 import type { Tools } from '@artlux/ix-mcp';
 import { Trouble } from './trouble.ts';
 import { ask } from './wire.ts';
-import type { AskOptions, Model, Question, Reply, Result, Turn } from './wire.ts';
+import type { AskOptions, Model, Question, Reply, Result, Shown, Turn } from './wire.ts';
 
 export interface Limits {
   /** Questions to the model for one message of the person. */ steps: number; /** Calls in one answer. */ calls: number;
@@ -19,23 +19,31 @@ export interface Hooks extends Pick<AskOptions, 'firstMs' | 'idleMs' | 'maxOut'>
   /** It has said something, or nothing, and uses this tool now. */ onTool?: (name: string) => void;
 }
 export type Outcome = { end: 'done' | 'stopped' } | { end: 'limit'; what: 'steps' | 'time' | 'length' | 'same' } | { end: 'failed'; why: string };
-export interface Talk { say(text: string, h?: Hooks): Promise<Outcome>; readonly turns: readonly Turn[] }
+export interface Talk { say(text: string, h?: Hooks, /** That the person shows with these words. */ pictures?: Shown[]): Promise<Outcome>; readonly turns: readonly Turn[] }
 
 /** Tools whose refusal means: this proposal does not fit. */
 const WRITES = new Set(['edit', 'write_code', 'propose_show']);
 /** What a person would see: from here on it is worth a look before the last word. One small edit is not, and stays quick. */
 const LARGE = 3, large = (name: string, args: unknown) => (name === 'write_code' ? LARGE : name === 'edit' ? (() => { const l = (args as { edits?: unknown } | null)?.edits; return Array.isArray(l) ? l.reduce<number>((n, e) => n + (/^(make|addRecipe|addBlock)/.test(String((e as { do?: unknown } | null)?.do)) ? LARGE : 1), 0) : 0; })() : 0);
-const LEFT_OUT = '(Left out, because the chat is long. Read it again if you need it.)', STOPPED = '(The person stopped this answer.)', LONG = 20_000;
+const LEFT_OUT = '(Left out, because the chat is long. Read it again if you need it.)', STOPPED = '(The person stopped this answer.)', LONG = 20_000, /** What a picture takes in the memory of a model, in letters: about 2600 tokens. */ PICTURE = 8000;
 /** A small model that cannot call tools writes the call as text. */
 const written = (all: string, names: string[], text = all.slice(0, 4000)) => /["'](name|tool|function|tool_name)["']\s*:\s*["']([\w.]+)["']/.exec(text)?.[2]?.replace(/^functions?\./, '').toLowerCase() ?? /^\s*(?:```\w*\s*)?<?(?:tool_call|function_call)|^\s*(?:```\w*\s*)?(\w+)\s*\(\s*\{/.exec(text)?.[1] ?? (names.some(n => text.trim() === n) ? text.trim() : undefined);
 
+/** "a screen Hall", "un écran Mur et un ruban de LED Ruban": the names that a person gives to screens and strips. */
+export function namesSaid(text: string): string[] {
+  const kind = "(?:screens?|projectors?|strips?|écrans?|projecteurs?|rubans?|bandeaux?|Bildschirme?|Leinwand|Beamer|LED-Streifen|Streifen)", glue = "(?:\\s+(?:de|d['’]|à|of|with)?\\s*LEDs?)?(?:\\s+(?:called|named|appelée?s?|nommée?s?|qui s['’]appelle|namens|genannt))?", name = "[\"“«]?\\s?(\\p{Lu}[\\p{L}\\p{N}]*)(?:\\s?[\"”»])?";
+  return [...new Set([...text.matchAll(new RegExp(`(?<![\\p{L}])(?:${kind}|${kind[0]!.toUpperCase()}${kind.slice(1)})${glue}\\s+${name}(?:\\s+(?:and|et|und)\\s+${name})?`, 'gu'))].flatMap(m => [m[1]!, m[2]]).filter((n): n is string => !!n && !/^LEDs?$/i.test(n)))];
+}
+/** Without what the app has put before the words of the person. */
+const ownWords = (t: string) => t.replace(/^\[ArtLux: another model has talked[^]*?The person says now:\]\n/, '').replace(/^(?:\[ArtLux: [^\n]*\]\n)+/, '');
 /** What is sent of a chat that is longer than the model: first the old answers of tools go, then the oldest messages. Never for Claude: it refuses a history that was changed, and has room enough. */
 export function fitted(turns: readonly Turn[], letters: number): Turn[] {
-  const size = (t: Turn) => (t.who === 'person' ? t.text.length : t.who === 'model' ? t.text.length + JSON.stringify(t.calls).length : t.results.reduce((n, r) => n + r.text.length, 0)), all = (l: Turn[]) => l.reduce((n, t) => n + size(t), 0);
+  const size = (t: Turn) => (t.who === 'person' ? t.text.length + (t.pictures?.length ?? 0) * PICTURE : t.who === 'model' ? t.text.length + JSON.stringify(t.calls).length : t.results.reduce((n, r) => n + r.text.length + (r.png ? PICTURE : 0), 0)), all = (l: Turn[]) => l.reduce((n, t) => n + size(t), 0);
   const l = [...turns], keep = l.length - 4;
   for (let i = 0; i < keep && all(l) > letters; i++) { const t = l[i]!; if (t.who === 'tools') l[i] = { who: 'tools', results: t.results.map(({ png: _, ...r }) => (r.text.length > 200 ? { ...r, text: LEFT_OUT } : r)) }; }
+  for (let i = 0; i < keep && all(l) > letters; i++) { const t = l[i]!; if (t.who === 'person' && t.pictures?.length) l[i] = { who: 'person', text: `${t.text}\n(The person has shown ${t.pictures.map(p => JSON.stringify(p.name)).join(', ')} here. It is left out, because the chat is long.)` }; }
   while (all(l) > letters) { const next = l.findIndex((t, i) => i > 0 && t.who === 'person'); if (next < 0) break; l.splice(0, next); }
-  if (all(l) > letters) throw new Trouble('too-long');
+  if (all(l) > letters) { const now = l.findLast(t => t.who === 'person'); throw new Trouble(now?.who === 'person' && now.pictures?.length && all(l) - now.pictures.length * PICTURE <= letters ? 'pictures' : 'too-long'); }
   return l;
 }
 
@@ -44,19 +52,19 @@ export function createTalk(o: { model: Model; system: string; /** Asked before e
   let busy = false;
   const sent = (tools: Tools, maxOut: number): Turn[] => {
     const fixed = o.system.length + JSON.stringify(tools.list).length;
-    if (o.model.kind === 'claude') { if (fixed + JSON.stringify(turns, (k, v: unknown) => (k === 'png' ? undefined : v)).length > lim.chat) throw new Trouble('too-long'); return turns; }
+    if (o.model.kind === 'claude') { if (fixed + JSON.stringify(turns, (k, v: unknown) => (k === 'png' || k === 'jpeg' ? undefined : v)).length + turns.reduce((n, t) => n + (t.who === 'person' ? t.pictures?.length ?? 0 : 0), 0) * PICTURE > lim.chat) throw new Trouble('too-long'); return turns; }
     // Three letters to a token: German and French are longer than English, and a chat that is cut off in silence by the server is worse than a short one.
     return fitted(turns, o.model.room ? Math.max(6000, (o.model.room - maxOut) * 3 - fixed) : lim.chat);
   };
   /** Each call needs its answer, or the next request is refused. */
   const answers = (r: Reply, text: string): Turn => ({ who: 'tools', results: r.calls.map(c => ({ id: c.id, text, isError: true })) });
 
-  async function go(text: string, h: Hooks): Promise<Outcome> {
+  async function go(text: string, h: Hooks, pictures: Shown[]): Promise<Outcome> {
     const start = now(), begun = turns.length, seen = new Map<string, number>(), maxOut = h.maxOut ?? (o.model.kind === 'claude' ? 32_000 : Math.min(16_000, Math.floor((o.model.room ?? 32_000) / 4)));
     const clock = AbortSignal.timeout(lim.ms), signal = h.signal ? AbortSignal.any([h.signal, clock]) : clock, over = () => signal.aborted;
     const ended = (): Outcome => (h.signal?.aborted ? { end: 'stopped' } : { end: 'limit', what: 'time' });
-    let letters = 0, failed = 0, nudged = false, partial = '', work = 0, seenIt = false, checked = false;
-    turns.push({ who: 'person', text });
+    let letters = 0, failed = 0, nudged = false, partial = '', work = 0, seenIt = false, checked = false, named = false, wrote = false;
+    turns.push({ who: 'person', text, ...(pictures.length && { pictures }) });
     try {
       const tools = await o.tools(), names = tools.list.map(t => t.name);
       for (let step = 0; ; step++) {
@@ -74,6 +82,11 @@ export function createTalk(o: { model: Model; system: string; /** Asked before e
           const call = written(r.text, names);
           if (call === undefined || !names.includes(call)) {
             // Models stop when the edit is taken, and half of a long wish is missing. Asked once, they find it.
+            // They look for their own word in the room: a piece on "Wall" is lost for whoever said "Hall".
+            if (wrote && !named && names.includes('look') && step + 2 <= lim.steps) {
+              named = true; const room = await tools.call('look', { at: ['room'] }, signal), low = room.text.toLowerCase(), gone = room.isError ? [] : namesSaid(turns.flatMap(t => { const own = t.who === 'person' ? ownWords(t.text) : ''; return own.startsWith('[ArtLux:') ? [] : [own]; }).join('\n')).filter(n => !low.includes(`"${n.toLowerCase()}`));
+              if (gone.length) { h.onDrop?.(); turns.push({ who: 'person', text: `[ArtLux: the person speaks of ${gone.slice(0, 4).map(n => `"${n}"`).join(' and ')}, and no screen or strip in the room has this name, so they will not find it. If it is the name of one, give it with renameOutput, such as {"do":"renameOutput","id":"wall","name":"${gone[0]!}"}. Then say your last words again, in the language of the person, without a word about this.]` }); continue; }
+            }
             if (work < LARGE || checked || step + 4 > lim.steps || now() - start > lim.ms * 0.7) return { end: 'done' };
             checked = true; h.onDrop?.();
             turns.push({ who: 'person', text: `[ArtLux: before the person reads this, check it. Take the message above piece by piece: is each thing it says in the proposal, and joined to what must move it?${names.includes('see') && !seenIt ? ' Call see, and look at the pictures.' : ''} Correct what is missing or wrong. Then say your last words again, in the language of the person, without a word about this check.]` });
@@ -94,7 +107,7 @@ export function createTalk(o: { model: Model; system: string; /** Asked before e
           const a = c.broken !== undefined ? { text: `The arguments are not JSON, so nothing was done. You sent: ${JSON.stringify(c.broken)}`, isError: true } : await tools.call(c.name, c.args, signal);
           const s = a.text.length > LONG ? { ...a, text: `${a.text.slice(0, LONG)}… cut` } : a;
           results.push({ ...s, id: c.id });
-          if (WRITES.has(c.name)) { if (a.isError) { failed++; last = a.text; } else { failed = 0; work += large(c.name, c.args); seenIt = false; } }
+          if (WRITES.has(c.name)) { if (a.isError) { failed++; last = a.text; } else { failed = 0; wrote = true; work += large(c.name, c.args); seenIt = false; } }
           if (c.name === 'see' && !a.isError) seenIt = true;
           const key = JSON.stringify([c.name, c.broken ?? c.args, a.text]), n = (seen.get(key) ?? 0) + 1;
           seen.set(key, n); same ||= n >= lim.same;
@@ -115,6 +128,6 @@ export function createTalk(o: { model: Model; system: string; /** Asked before e
   }
   return {
     turns,
-    async say(text, h = {}) { if (busy) throw new Error('it is still answering'); busy = true; try { return await go(text, h); } finally { busy = false; } },
+    async say(text, h = {}, pictures = []) { if (busy) throw new Error('it is still answering'); busy = true; try { return await go(text, h, pictures); } finally { busy = false; } },
   };
 }

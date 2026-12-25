@@ -215,9 +215,9 @@ export async function remove(root: string, files: readonly string[], trash: Tras
 }
 
 // ── bringing ────────────────────────────────────────────────────────
-interface Found { from: string; kind: ContentKind; to: string }
+export interface Found { from: string; kind: ContentKind; to: string }
 /** Files and folders as they were dropped. A folder comes with the folders in it; one with a scene.json is one scene. */
-async function found(paths: readonly string[], folder: string, go: () => void): Promise<{ all: Found[]; no: string[] }> {
+export async function found(paths: readonly string[], folder: string, go: () => void): Promise<{ all: Found[]; no: string[] }> {
   const all: Found[] = [], no: string[] = [];
   const look = async (p: string, to: string, deep: number): Promise<void> => {
     go();
@@ -237,7 +237,7 @@ async function found(paths: readonly string[], folder: string, go: () => void): 
   return { all, no };
 }
 /** `said`: what was not taken, and why, when the rest was. */
-export async function bringAll({ root, folder, paths, signal, progress, free }: { root: string; folder: string; paths: readonly string[]; signal: AbortSignal; progress(done: number, total: number, what: string): void; free?: Bring['free'] }): Promise<Done<{ files: string[]; said?: string }>> {
+export async function bringAll({ root, folder, paths, as, signal, progress, free }: { root: string; folder: string; paths: readonly string[]; /** Of a single file: another name than its own. */ as?: string; signal: AbortSignal; progress(done: number, total: number, what: string): void; free?: Bring['free'] }): Promise<Done<{ files: string[]; said?: string }>> {
   const files: string[] = [], bad: string[] = [], go = () => { if (signal.aborted) throw new Stopped(); };
   try {
     if (!shaped(folder)) throw new Said(`"${folder}" is not in the assets of this project.`);
@@ -252,7 +252,7 @@ export async function bringAll({ root, folder, paths, signal, progress, free }: 
       // The same content is taken once, wherever it lies and whatever its name is by now.
       let twin: string | null = null;
       if (f.kind !== 'scene' && within(base, f.from) === null) for (const h of has.filter(h => h.size === sizes[i] && sizes[i]! > 0 && extname(h.path).toLowerCase() === extname(f.from).toLowerCase())) if (await same(h.path, [await part(f.from, '')], false, go, () => {}).catch(e => { if (e instanceof Stopped) throw e; return false; })) { twin = below(base, h.path); break; }
-      const r = twin ? { ok: true as const, file: twin } : await bringIn({ root, from: f.from, kind: f.kind, to: f.to, signal, progress: (n, all) => progress(done + (all ? n / all : 1) * sizes[i]!, total, name), ...(free && { free }) });
+      const r = twin ? { ok: true as const, file: twin } : await bringIn({ root, from: f.from, kind: f.kind, to: f.to, ...(as && { as }), signal, progress: (n, all) => progress(done + (all ? n / all : 1) * sizes[i]!, total, name), ...(free && { free }) });
       if (r.ok) { if (!files.includes(r.file)) files.push(r.file); if (!twin && f.kind !== 'scene') has.push({ path: join(base, ...r.file.split('/').slice(1)), size: sizes[i]!, name: '' }); } else if (!r.reason) throw new Stopped(); else bad.push(r.reason);
       done += sizes[i]!;
     }

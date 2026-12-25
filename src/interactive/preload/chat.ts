@@ -1,9 +1,12 @@
 // What passes between the panel Chat and main/chat.ts. Types only. The window never gets a key, only that there is one.
+import type { Chip, Way } from './given.ts';
+
 export type ModelKind = 'farm' | 'claude' | 'other';
 /** Something that answered when the person asked to look. `farm`: a LlmOnLan. */
-export interface Found { kind: 'farm' | 'other'; name: string; url: string; models: string[]; /** It wants a password. */ locked: boolean }
+export interface Found { kind: 'farm' | 'other'; name: string; url: string; models: { id: string; name: string; /** It sees pictures, or not. Absent: nobody has asked it yet. */ sees?: boolean }[]; /** It wants a password. */ locked: boolean; /** And this PC does not know it. */ closed?: boolean;
+  /** The length of a chat, in tokens. */ room?: number; /** All its places are taken, and so many wait. */ full?: boolean; waiting?: number }
 export type ChatLine = { id: number } & (
-  | { who: 'me'; text: string } | { who: 'model'; text: string }
+  | { who: 'me'; text: string; /** The files that came with it, by their names. */ files?: string[] } | { who: 'model'; text: string }
   /** What it has used, in plain words, such as "Looks at the piece". */
   | { who: 'did'; steps: string[] }
   | { who: 'proposal'; /** As in `AssistantAsk`. */ name: string; why: string; is: 'waiting' | 'accepted' | 'refused' | 'gone' }
@@ -18,7 +21,12 @@ export interface ChatNow {
   key: 'kept' | 'now' | null;
   /** The person has read what leaves this PC, and where it goes. */
   agreed: boolean;
+  /** Nobody has chosen by hand: it connects by itself. */ auto: boolean;
+  /** There is a key for Claude on this PC. */ claude: boolean;
+  /** The last messages of this talk go to the one that was chosen now. */ carries: boolean;
+  /** Which talk it is: New chat and another project begin another one. */ talk: string;
   busy: boolean; lines: ChatLine[];
+  /** Files that go with the next message. */ given: Chip[]; /** The model that answers sees pictures. `asks`: it is being tried now. Null: not known. */ eyes: boolean | 'asks' | null; /** Why the last one could not be taken. */ notGiven: string | null;
   looking: boolean; found: Found[];
   /** The machine of the network that it has found by itself. */
   link: { is: 'closed' | 'looking' | /** Others are there: one chooses. */ 'choose' | 'on' | /** It does not answer now. */ 'away'; name: string | null };
@@ -26,5 +34,5 @@ export interface ChatNow {
   /** Why the last choice did not work. */
   trouble: string | null;
 }
-export type ChatAct = /** The panel is on the screen, or not any more. */ 'open' | 'close' | 'off' | 'on' | /** Forgets the choice: the usual machine again. */ 'automatic' | 'state' | 'stop' | 'new' | 'find' | { /** The `mark` of the model whose notice was read. */ agree: string } | 'forget-key' | { say: string } | { /** The name of a schedule. */ show: string; take: boolean }
-  | { choose: { kind: 'farm'; url: string; key?: string } | { kind: 'claude'; key?: string } | { kind: 'other'; address: string; key?: string } } | { model: string };
+export type ChatAct = /** The panel is on the screen, or not any more. */ 'open' | 'close' | 'off' | 'on' | /** Forgets the choice: the usual machine again. */ 'automatic' | 'state' | 'stop' | 'new' | 'find' | { /** The `mark` of the model whose notice was read. */ agree: string } | 'forget-key' | { say: string; /** The `talk` it was written for: in another one it is not said. */ talk?: string; /** Of the chips that the model shall see: JPEG, made small in the window. */ pictures?: { id: string; jpeg: Uint8Array }[]; /** `mark` and `model` of the one that it is for. */ to?: string } | { /** Whole paths, as the person wrote them. */ give: string[]; /** Of all, or of each. */ way?: Way | Way[]; talk?: string } | { /** The `id` of a picture that waits. */ role: string; sees: boolean; goes: boolean } | { /** The `id` of one that waits. */ ungive: string } | { /** The name of a schedule. */ show: string; take: boolean }
+  | { choose: { kind: 'farm'; url: string; key?: string; /** One of its models; absent: the usual one. */ model?: string } | { kind: 'claude'; key?: string; model?: string } | { kind: 'other'; address: string; key?: string } } | { model: string };

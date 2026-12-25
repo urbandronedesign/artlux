@@ -16,6 +16,7 @@ import { createAssistant } from '../../src/interactive/main/assistant.ts';
 import { createChat } from '../../src/interactive/main/chat.ts';
 import type { Seal } from '../../src/interactive/main/chat.ts';
 import { findModels } from '../../src/interactive/main/models-near.ts';
+import { createGiven } from '../../src/interactive/main/given.ts';
 import type { ChatAct, ChatLine, ChatNow } from '../../src/interactive/preload/chat.ts';
 import { createTold, joined } from '../../src/interactive/preload/chat-told.ts';
 import { newShow } from '@artlux/ix-show';
@@ -94,7 +95,7 @@ test('nothing is sent before the person has read where it goes', async () => {
   await b.chat.act({ choose: { kind: 'claude', key: 'k' } }); assert.equal((await b.chat.act('state')).agreed, b.now.agreed);
 });
 test('models that are near are found when one asks, and a choice that does not work says why', async () => {
-  const b = await bench(() => ({ text: 'yes' })); assert.equal(b.m.heads.length, 0, 'nobody is asked before'); await b.chat.act('find'); await until(() => b.now && !b.now.looking, 'the end of it'); assert.deepEqual(b.now.found.map(f => [f.name, f.models]), [['Near', ['small', 'large']]]);
+  const b = await bench(() => ({ text: 'yes' })); assert.equal(b.m.heads.length, 0, 'nobody is asked before'); await b.chat.act('find'); await until(() => b.now && !b.now.looking, 'the end of it'); assert.deepEqual(b.now.found.map(f => [f.name, f.models.map(m => m.id)]), [['Near', ['small', 'large']]]);
   const r = await b.chat.act({ choose: { kind: 'farm', url: b.now.found[0]!.url } }); assert.equal(r.model?.model, 'small'); assert.equal((await b.chat.act({ model: 'large' })).model?.model, 'large'); assert.equal((await b.chat.act({ model: 'foreign' })).model?.model, 'large');
   assert.match((await b.chat.act({ choose: { kind: 'farm', url: 'http://127.0.0.1:1/v1' } })).trouble!, /not there/); assert.match((await b.chat.act({ choose: { kind: 'other', address: '127.0.0.1:1' } })).trouble!, /cannot be reached/); assert.match((await b.chat.act({ choose: { kind: 'other', address: 'http://example.org' } })).trouble!, /https/); assert.match((await b.chat.act({ choose: { kind: 'claude' } })).trouble!, /needs a key/);
 });
@@ -133,7 +134,7 @@ test('New chat takes away what waits, and the next wish does not grow it', async
   await b.say('y'); b.desk.accept(b.waiting()); assert.ok(b.has('fresh')); assert.ok(!b.has('old'));
 });
 test('the window hears only what is new, and has all of it', () => {
-  const tell = createTold(), base = { model: null, key: null, agreed: true, busy: true, looking: false, found: [], link: { is: 'on', name: 'x' }, off: false, open: true, trouble: null } as Omit<ChatNow, 'lines'>, at = (...lines: ChatLine[]): ChatNow => ({ ...base, lines: structuredClone(lines) });
+  const tell = createTold(), base = { model: null, key: null, agreed: true, auto: true, talk: 'talk1', claude: false, carries: false, given: [], notGiven: null, eyes: null, busy: true, looking: false, found: [], link: { is: 'on', name: 'x' }, off: false, open: true, trouble: null } as Omit<ChatNow, 'lines'>, at = (...lines: ChatLine[]): ChatNow => ({ ...base, lines: structuredClone(lines) });
   const long = 'a'.repeat(20_000), first = at({ id: 1, who: 'me', text: long }, { id: 2, who: 'model', text: 'I' }), second = at({ id: 1, who: 'me', text: long }, { id: 2, who: 'model', text: 'I look' }, { id: 3, who: 'did', steps: ['Looks'] }), third = at({ id: 1, who: 'me', text: long }, { id: 3, who: 'did', steps: ['Looks', 'Writes'] });
   let w: ChatNow | null = at(); for (const n of [first, second, third, at(), first]) { const t = structuredClone(tell(n)); if (n === second || n === third) assert.ok(JSON.stringify(t).length < 1000); w = joined(w!, t); assert.deepEqual(w, n); }
   // A window that was loaded again has nothing: it asks for all.
@@ -146,4 +147,40 @@ test('New chat while the show still writes, and the show says no: the schedule g
   await b.say('x'); const card = b.now.lines.find(l => l.who === 'show') as Extract<ChatLine, { who: 'show' }>; assert.ok(card, JSON.stringify(b.now.lines) + told(b.m.asked.at(-1)!).slice(-600));
   void b.chat.act({ show: card.name, take: true }); await wait(60); await b.chat.act('new'); say({ ok: false, reason: 'the disk is full' }); await wait(60);
   assert.equal(b.now.lines.length, 0); void b.door.decideShow(card.name, true); await wait(60); assert.equal(asks, 1, 'it does not wait any more');
+});
+test('a picture that the person shows: tried once, looked at, never a file for the model; the notice of before does not count for it', async () => {
+  const dir = await mkdtemp(join(tmp, 'pictures-')), png = join(dir, 'sketch.png'); await writeFile(png, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64'));
+  let sees = true; const images = (a: Asked) => a.messages.flatMap((m: any) => (Array.isArray(m.content) ? m.content.filter((c: any) => c.type === 'image_url') : [])), test_ = (a: Asked) => /three stripes/.test(told(a));
+  const m = await falseModel(a => (test_(a) ? { text: sees ? 'yellow, blue, red' : 'none' } : { text: 'I read a wall.' }), { models: ['small'] }), file = join(dir, 'chat.json'), given = createGiven({ root: () => null }); let now: ChatNow | null = null;
+  const make = () => createChat({ file, seal: SEAL, given, inside: async () => ({ list: [], call: async () => ({ text: '', isError: false }) }) as never, check: async () => null, tell: n => { now = n; }, listen: () => () => {}, find: async () => {} }), jpeg = new Uint8Array([255, 216, 255, 1]);
+  let chat = make(); chat.opened(1, null); await chat.act({ choose: { kind: 'other', address: m.url } }); await agree(chat); ends.push(() => { chat.stop(); m.stop(); });
+  let n = await chat.act({ give: [png], way: 'file' }); assert.deepEqual([n.given[0]!.sees, n.given[0]!.goes], [true, true]); assert.equal(n.eyes, 'asks'); await until(() => now?.eyes === true, 'tried'); assert.equal(m.asked.length, 1);
+  const id = n.given[0]!.id; n = await chat.act({ role: id, sees: true, goes: false }); assert.equal(n.given[0]!.goes, false); n = await chat.act({ role: id, sees: false, goes: false }); assert.equal(n.given[0]!.sees, true, 'one of the two is on');
+  await chat.act({ say: 'Build this' }); await until(() => now?.notGiven, 'said that the copy is missing'); assert.equal(m.asked.length, 1); assert.equal(now!.given.length, 1);
+  await chat.act({ say: 'Build this', pictures: [{ id, jpeg }] }); await until(() => m.asked.length === 2 && !now!.busy, 'answered'); assert.equal(images(m.asked[1]!).length, 1); assert.doesNotMatch(told(m.asked[1]!), /assets\/sketch|pictures-/); assert.equal(given.items(1).length, 0);
+  chat.stop(); chat = make(); chat.opened(1, null); sees = false; assert.equal((await chat.act('state')).agreed, true); assert.equal((await chat.act({ give: [png], way: 'file' })).eyes, true, 'remembered'); assert.equal(m.asked.length, 2);
+  chat.stop(); const old = JSON.parse(await readFile(file, 'utf8')); delete old.notice; old.eyes = {}; await writeFile(file, JSON.stringify(old)); chat = make(); chat.opened(1, null); assert.equal((await chat.act('state')).agreed, false);
+  await agree(chat); await chat.act({ give: [png], way: 'file' }); await until(() => now?.eyes === false, 'blind'); await chat.act({ say: 'Build this' }); await until(() => now?.lines.some(l => l.who === 'model') && !now.busy, 'answered'); assert.equal(images(m.asked.at(-1)!).length, 0); assert.match(told(m.asked.at(-1)!), /You cannot see pictures/);
+});
+test('four pictures at most, a path in the words is only for the piece, a paste only for the eyes', async () => {
+  const b = await bench(() => ({ text: 'x' })), dir = await mkdtemp(join(tmp, 'many-')), png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64'), all = Array.from({ length: 6 }, (_, i) => join(dir, `p${i}.png`)); for (const f of all) await writeFile(f, png);
+  const chat = createChat({ file: join(dir, 'c.json'), seal: null, given: createGiven({ root: () => null }), inside: b.door.inside, check: async () => null, tell: () => {}, listen: () => () => {}, find: async () => {} }); ends.push(() => chat.stop()); chat.opened(1, null);
+  let n = await chat.act({ give: all.slice(0, 5), way: 'paste' }); assert.deepEqual(n.given.map(g => [g.sees, g.goes]), [[true, false], [true, false], [true, false], [true, false], [false, true]]);
+  n = await chat.act({ role: n.given[4]!.id, sees: true, goes: true }); assert.match(n.notGiven ?? '', /4 pictures/); assert.equal(n.given[4]!.sees, false);
+  n = await chat.act({ give: [all[5]!], way: 'path' }); assert.deepEqual([n.given[5]!.sees, n.given[5]!.goes], [false, true]);
+});
+test('pictures: one Send is one message while the model is tried; Stop holds it back; a failure in the middle sends no picture twice; a corrected file is shown as it is now', async () => {
+  const dir = await mkdtemp(join(tmp, 'wait-')), one = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64'), png = join(dir, 'a.png'); await writeFile(png, one);
+  const images = (a: Asked) => a.messages.flatMap((m: any) => (Array.isArray(m.content) ? m.content.filter((c: any) => c.type === 'image_url') : [])).length, jpeg = new Uint8Array([255, 216, 255, 1]), tried = (a: Asked) => /three stripes/.test(told(a));
+  let answer: (a: Asked) => Answer = () => ({ text: 'I read it.' }), eye: Answer = { text: 'yellow blue red', slow: 100 }, now: ChatNow | null = null; const m = await falseModel(a => (tried(a) ? eye : answer(a)), { models: ['small'] });
+  const begin = async (f: string) => { const chat = createChat({ file: join(dir, f), seal: SEAL, given: createGiven({ root: () => null }), inside: async () => ({ list: [], call: async () => ({ text: 'ok', isError: false }) }) as never, check: async () => null, tell: n => { now = n; }, listen: () => () => {}, find: async () => {} }); ends.push(() => chat.stop()); chat.opened(1, null); await chat.act({ choose: { kind: 'other', address: m.url } }); await agree(chat); m.asked.length = 0; return chat; };
+  ends.push(() => m.stop());
+  let chat = await begin('1.json'), id = (await chat.act({ give: [png], way: 'paste' })).given[0]!.id, n = await chat.act({ say: 'Build this', pictures: [{ id, jpeg }] });
+  assert.equal(n.busy, true); assert.equal(n.given.length, 0); assert.equal(n.lines.filter(l => l.who === 'me').length, 1); await chat.act({ say: 'Build this' });
+  await until(() => now?.lines.some(l => l.who === 'model') && !now.busy, 'answered'); assert.deepEqual(m.asked.map(images), [1, 1]); assert.equal(now!.lines.filter(l => l.who === 'me').length, 1); chat.stop();
+  chat = await begin('2.json'); id = (await chat.act({ give: [png], way: 'paste' })).given[0]!.id; await chat.act({ say: 'Build this', pictures: [{ id, jpeg }] }); n = await chat.act('stop'); await until(() => now?.busy === false && now.given.length === 1, 'held back'); await wait(150); assert.ok(m.asked.every(tried)); chat.stop();
+  eye = { text: 'yellow blue red' }; chat = await begin('3.json'); id = (await chat.act({ give: [png], way: 'paste' })).given[0]!.id; await until(() => now?.eyes === true, 'tried'); m.asked.length = 0; let k = 0; answer = () => (++k === 1 ? { calls: [{ name: 'look', args: {} }] } : k === 2 ? { status: 503 } : { text: 'Yes.' });
+  await chat.act({ say: 'Build this', pictures: [{ id, jpeg }] }); await until(() => now?.lines.some(l => l.who === 'trouble') && !now.busy, 'failed'); assert.equal(now!.given.length, 0, 'it was heard'); await chat.act({ say: 'Go on' }); await until(() => m.asked.length === 3 && !now!.busy, 'answered'); assert.equal(images(m.asked[2]!), 1);
+  n = await chat.act({ give: [png], way: 'file' }); const old = n.given[0]!.id; await writeFile(png, Buffer.concat([one, Buffer.from('x')])); n = await chat.act({ give: [png], way: 'file' }); assert.equal(n.given.length, 1); assert.notEqual(n.given[0]!.id, old);
+  n = await chat.act({ say: 'For another one', to: 'somebody else', pictures: [{ id: n.given[0]!.id, jpeg }] }); assert.match(n.notGiven ?? '', /Another model/); assert.equal(n.given.length, 1);
 });

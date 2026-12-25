@@ -26,6 +26,6 @@ export function createCheck(simulate: Simulate): Check {
     if (!bad.length) return null;
     if (!known.has(was)) known.set(was, play(was).then(faults, () => []));
     const before = new Set(await known.get(was)), more = bad.filter(x => !before.has(x));
-    return more.length ? `while a visit plays: ${more.slice(0, 3).join('; ')}${more.some(x => /Screen has no Output chosen/.test(x)) ? ' A room with one screen has one Screen node: connect the picture to the one that is there (the new wire takes the place of the old one), and remove yours.' : more.some(x => /has no Output chosen/.test(x)) ? ' Its setting Output is the id of an output of the room: "set": {"Output": …}.' : ''}` : null;
+    return more.length ? `while a visit plays: ${more.slice(0, 3).join('; ')}${more.some(x => /Screen has no Output chosen/.test(x)) ? ' A room with one screen has one Screen node: connect the picture to the one that is there (the new wire takes the place of the old one), and remove yours. If the person wants another screen, make it first, such as {"do":"setOutput","id":"left","output":{"kind":"screen","name":"Left","width":1920,"height":1080}}, and give your Screen node "set": {"Output": "left"}.' : more.some(x => /has no Output chosen/.test(x)) ? ' Its setting Output is the id of an output of the room: "set": {"Output": …}.' : ''}` : null;
   };
 }

@@ -16,7 +16,9 @@ import type { From } from '../preload/feeds.ts';
 import type { Boot, Brought, Command, FileKind, Kept, OutputAct, SaveRequest, Who } from '../preload/bridge.ts';
 import { createAssistant } from './assistant.ts';
 import { createChat } from './chat.ts';
+import { createGiven } from './given.ts';
 import type { ChatAct } from '../preload/chat.ts';
+import type { Way } from '../preload/given.ts';
 import { createTold } from '../preload/chat-told.ts';
 import { findModels, listenFarms } from './models-near.ts';
 import { createCheck } from '@artlux/ix-chat';
@@ -78,7 +80,7 @@ async function start(): Promise<void> {
   // Electron would open a box, and everything stands still behind it: also the room, with nobody there to press OK. What it says is in the log, and the app goes on, as after that button.
   process.on('uncaughtException', e => console.error('[main]', e));
   await app.whenReady();
-  const helpRoot = join(__dirname, '../help'), assets = createAssets(helpRoot, (n, files, folders) => { outputs.files(n, [...files, ...folders]); win?.webContents.send('ix:assets', { session: n, files, folders }); });
+  const helpRoot = join(__dirname, '../help'), assets = createAssets(helpRoot, (n, files, folders) => { outputs.files(n, [...files, ...folders]); win?.webContents.send('ix:assets', { session: n, files, folders }); }, (n, file) => given.real(n, file)), given = createGiven({ root: n => assets.root(n) });
   serve(join(__dirname, '..'), assets.at, key => libraries.picture(key), project => show?.picture(project) ?? Promise.resolve(null)); shut();
   nativeTheme.themeSource = 'dark';
   session.defaultSession.setPermissionRequestHandler((_w, _p, answer) => answer(false));
@@ -117,16 +119,18 @@ async function start(): Promise<void> {
   const tries = createTry({ electron: { BrowserWindow, session }, page: join(__dirname, '../try'), read: file => assets.read(assets.session, file) });
   /** The same for a whole piece that is only proposed: it is played there, and pictures are taken. */
   const looks = createLook({ electron: { BrowserWindow, session }, page: join(__dirname, '../look'), read: file => assets.read(assets.session, file) });
+  /** For the programs outside: they do not see what was given in the chat. A page of theirs is only made when one asks. */
+  const outside = { read: (file: string) => assets.readOwn(assets.session, file) }, outTries = createTry({ electron: { BrowserWindow, session }, page: join(__dirname, '../try'), ...outside }), outLooks = createLook({ electron: { BrowserWindow, session }, page: join(__dirname, '../look'), ...outside });
   /** The blocks that come with the app, those of this PC, and those of the team. */
   const libraries = createLibraries({ artlux: join(__dirname, '../library'), mine: join(userData, 'library'), team: { get: () => keeper.state.team, set: t => keeper.team(t) }, tell: views => win?.webContents.send('ix:library', views),
     choose: async () => { const f = await dialog.showOpenDialog(win!, { title: 'The folder of the team: a place that all of you can reach', buttonLabel: 'Use this folder', properties: ['openDirectory', 'createDirectory'] }); return f.canceled ? null : f.filePaths[0] ?? null; },
     make: async name => HIDDEN || (await dialog.showMessageBox(win!, { type: 'question', message: `"${name}" is not a library yet.`, detail: 'Make one in this folder? Nothing that is in it is changed.', buttons: ['Make a library', 'Cancel'], cancelId: 1, noLink: true })).response === 0 });
-  const assistant = createAssistant({ show: () => show?.inside ?? null, tryCode: tries.tryScene, see: looks.look, file: join(userData, 'assistant.json'), worker: join(__dirname, 'simulate.js'), copy: t => { if (!HIDDEN) clipboard.writeText(t); }, ask: q => win?.webContents.send('ix:assistant-ask', q), tell: now => win?.webContents.send('ix:assistant', now) });
+  const assistant = createAssistant({ given, show: () => show?.inside ?? null, tryCode: tries.tryScene, see: looks.look, outside: { tryCode: outTries.tryScene, see: outLooks.look }, file: join(userData, 'assistant.json'), worker: join(__dirname, 'simulate.js'), copy: t => { if (!HIDDEN) clipboard.writeText(t); }, ask: q => win?.webContents.send('ix:assistant-ask', q), tell: now => win?.webContents.send('ix:assistant', now) });
   /** Linux without a keyring has only a password that everybody knows: that is no seal. */
   const seals = safeStorage.isEncryptionAvailable() && (process.platform !== 'linux' || safeStorage.getSelectedStorageBackend() !== 'basic_text');
   /** In a test: what stands in for the models. */
   const fakes = HIDDEN ? (process.env.ARTLUX_IX_LLM ?? '').split(' ').filter(Boolean) : null;
-  const news = createTold(), chat = createChat({ file: join(userData, 'chat.json'), seal: seals ? { close: t => safeStorage.encryptString(t).toString('base64'), open: s => safeStorage.decryptString(Buffer.from(s, 'base64')) } : null, inside: assistant.inside, decideShow: assistant.decideShow, drop: assistant.drop, check: createCheck(apart(join(__dirname, 'simulate.js'))), tell: now => win?.webContents.send('ix:chat', news(now)),
+  const news = createTold(), chat = createChat({ given, file: join(userData, 'chat.json'), seal: seals ? { close: t => safeStorage.encryptString(t).toString('base64'), open: s => safeStorage.decryptString(Buffer.from(s, 'base64')) } : null, inside: assistant.inside, decideShow: assistant.decideShow, drop: assistant.drop, check: createCheck(apart(join(__dirname, 'simulate.js'))), tell: now => win?.webContents.send('ix:chat', news(now)),
     // A hidden window hears nobody but the test, unless that asks for the real network.
     listen: listenFarms(HIDDEN && process.env.ARTLUX_IX_EARS !== 'network' ? { port: Number(process.env.ARTLUX_IX_EARS) || 0, own: null, only: true, chat: null } : { own: 'http://127.0.0.1:41997/lol/self' }),
     find: findModels(fakes ? fakes.map(url => ({ name: 'Test', url })) : [{ name: 'Ollama', url: 'http://127.0.0.1:11434/v1' }, { name: 'LM Studio', url: 'http://127.0.0.1:1234/v1' }]), ...(HIDDEN && process.env.ARTLUX_IX_CLAUDE && { claude: process.env.ARTLUX_IX_CLAUDE }) });
@@ -176,7 +180,7 @@ async function start(): Promise<void> {
     began = Date.now();
     app.once('will-quit', () => mark('will-quit')); app.once('quit', () => mark('quit')); process.once('exit', () => mark('exit'));
     clearTimeout(waiting);
-    chat.stop(); assistant.stop(); tries.stop(); looks.stop(); assets.stop(); feeds.stop(); large?.stop(); libraries.stop(); for (const who of STUDIOS) studios?.[who].stop(); bringing?.stop.abort();
+    chat.stop(); assistant.stop(); tries.stop(); looks.stop(); outTries.stop(); outLooks.stop(); assets.stop(); feeds.stop(); large?.stop(); libraries.stop(); for (const who of STUDIOS) studios?.[who].stop(); bringing?.stop.abort();
     noteWindow();
     // The state of the window is worth a second at most. The lamps go dark first, so the engine may take three.
     const done = <T>(what: string, p: Promise<T>) => p.then(() => mark(what));
@@ -388,6 +392,7 @@ async function start(): Promise<void> {
     const f = await dialog.showOpenDialog(win!, { title: 'Films, images, 3D models, 3D scenes and fonts for this project', buttonLabel: 'Copy into the project', filters: [{ name: 'Films, images, 3D models, 3D scenes and fonts', extensions: Object.values(ENDS).flat() }], properties: ['openFile', 'multiSelections'] });
     return f.canceled || !f.filePaths.length ? null : f.filePaths;
   }, (c, paths) => bringAll({ ...c, folder, paths })));
+  answer('given-bring', (n: number, files: unknown) => copying(n, async () => (Array.isArray(files) ? files.map(String) : []), ({ signal, progress }, f) => given.bring(n, f, signal, progress)));
   answer('content-replace', (n: number, file: string, from: string | null) => copying(n, async () => {
     if (from !== null) return from || null;
     const kind = (Object.keys(ENDS) as FileKind[]).find(k => ENDS[k].includes(extname(file).slice(1).toLowerCase())) ?? 'scene';
@@ -441,6 +446,19 @@ async function start(): Promise<void> {
     for (const pid of hung) if (pid > 0 && pid !== process.pid && !pages.has(pid)) try { process.kill(pid); } catch { /* It went by itself. */ }
     // Chromium must have seen it, or the next frame gets the same one.
     await new Promise(r => setTimeout(r, 150));
+  });
+  // What was copied out of another program is a file from here on, as any other: in the profile, until the app starts again.
+  const pastes = join(userData, 'pasted'); let pastedOnes = 0; rmSync(pastes, { recursive: true, force: true });
+  const pasted = async (b: Uint8Array): Promise<string> => { const f = join(pastes, `pasted-${++pastedOnes}.${b[0] === 0xff ? 'jpg' : b[0] === 0x52 ? 'webp' : 'png'}`); await mkdir(pastes, { recursive: true }); await writeFile(f, b); return f; };
+  answer('chat-picture', (id: unknown) => given.read(open_.n, String(id)));
+  answer('chat-give', async (from: (string | Uint8Array)[] | null, talk: string) => {
+    if (stage.plays) return chat.act('state');
+    if (from) {
+      const all = await Promise.all(from.slice(0, 100).map(async (f): Promise<[string, Way]> => (f instanceof Uint8Array ? [await pasted(f), 'paste'] : [String(f), 'file'])));
+      return chat.act({ give: all.map(x => x[0]), way: all.map(x => x[1]), talk });
+    }
+    const f = await dialog.showOpenDialog(win!, { title: 'Films, images, 3D models, 3D scenes and fonts for the chat', buttonLabel: 'Add', filters: [{ name: 'Films, images, 3D models, 3D scenes and fonts', extensions: Object.values(ENDS).flat() }], properties: ['openFile', 'multiSelections'] });
+    return chat.act(f.canceled ? 'state' : { give: f.filePaths, way: 'file', talk });
   });
   /* While a show plays, the public is there: nothing is asked then. */ answer('chat', (a: ChatAct) => chat.act(stage.plays && a !== 'open' && a !== 'close' ? 'state' : a)); answer('assistant', assistant.act); hear('assistant-said', assistant.heard);
   hear('room', (n: number, r: Project['room']) => outputs.room(n, r));

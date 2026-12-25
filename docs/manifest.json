@@ -69,6 +69,7 @@
     "show -> outputs -> fixtures -> projectors -> protocols -> tracking -> running it unattended."
   ],
   "app": {
+    "INTERACTIVE-START.md": "interactive",
     "INTERACTIVE-NODES.md": "interactive",
     "INTERACTIVE-YOUR-NODES.md": "interactive",
     "INTERACTIVE-SLICES.md": "interactive",
@@ -120,6 +121,7 @@
     "MONITORING.md": "hybrid",
     "WATCHDOG.md": "hybrid",
     "LOGGING.md": "usage",
+    "INTERACTIVE-START.md": "usage",
     "INTERACTIVE-NODES.md": "usage",
     "INTERACTIVE-YOUR-NODES.md": "usage",
     "INTERACTIVE-SLICES.md": "usage",

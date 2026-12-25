@@ -77,7 +77,7 @@ async function look(o: { project: Project; script: Move[]; maxMs: number }): Pro
   const eyes: Eyes = {
     hands: () => said.splice(0),
     // Not each one: nothing on a screen is lost, and a long wait does not take its whole time.
-    async image(_, x, at) { if (first) { first = false; await ready(x); last = at; return; } if (at - last < step) return; last = at; const began = performance.now(); await draw(x); step = performance.now() - began > 40 ? 250 : 60; },
+    async image(_, x, at) { if (first) { first = false; await ready(x); last = at; return; } /* A finger that comes down or lifts in an image that is not drawn would never have been there. */ if (at - last < step && !x.touches.some(e => e.kind !== 'finger' || e.phase !== 'move')) return; last = at; const began = performance.now(); await draw(x); step = performance.now() - began > 40 ? 250 : 60; },
     async look(_, x, at) {
       await ready(x);
       for (const [id, o] of out) {
