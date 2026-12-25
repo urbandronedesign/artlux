@@ -1,7 +1,7 @@
 # Where we are
 
-> **2026-12-24.** The page to read first when the work starts again, for the owner and for Claude. Update it at the end of each session.
-> The app is **planned, not built**. No app code exists. The plan is [ArtLux Interactive](../artlux-interactive.md).
+> **2026-12-25, 03:20.** The page to read first when the work starts again, for the owner and for Claude. Update it at the end of each session.
+> **Coding has started** (owner, 2026-12-24: agents in parallel, one for reviews, one for tests). How it is built, and what the logic does exactly: **[build.md](build.md)**. The code is in `packages/ix-*`, checked by `npm run ix`. **The app opens in its own window since 2026-12-24** (§1b). The first plan is [ArtLux Interactive](../artlux-interactive.md).
 
 ## 1. In one minute
 
@@ -10,18 +10,46 @@
 - The table shows one live three.js scene. Films play on another screen.
 - The app is made for **any subject**. Real subjects stay in `scenarios/`, which git ignores: **they exist only on this PC.**
 
+## 1b. The app today
+
+| Part | State |
+|---|---|
+| Logic, nodes, project format, recognition of pucks, lamps, player | accepted after review |
+| Node canvas, *Outputs* windows, Details | accepted after two reviews and their repairs |
+| App window: open, save, recovery | works. After work was lost on 12-24 the page hears Ctrl+S itself, a *Save* button says "Saved" or "Not saved", and *File > Bring back what was not saved* exists. The keys are tested by simulation only; why that one save never ran is not known |
+| *Puck UI* designer, widgets, two pucks with their own UI | repaired after a second review. *Table.Puck UI* and *LEDStrip.Colour* keep several wires |
+| 3D scene on the table | works in the app |
+| **Table as an output** | own window or full screen, choice of display, clean picture, takes touches, 60 images/s in a trial. Repaired after a review. *Blackout* leaves it on, as in room.md. It replaces the old *Table window* |
+| Node browser, *Note*, F1 help, *Learn* | 11 shelves (`ix-contracts/src/shelves.ts`), 52 help patches and 8 lessons in `packages/ix-help`. `tests/interactive/help-walk.cjs` does every lesson step |
+| Films, pictures, scenes | a list of the files of the piece, and *From this computer...* copies one in |
+| Claude designs in the app (MCP) | accepted; Claude Code has worked through it. The key is new after each build |
+| Mapping of a screen (warp, blend, calibration files) | app side done, 0 px beside Show's maths. Several objects and masks: done, never on a real projector |
+| *Transform* on screens | done |
+| Engine program | `engine/target/release` is the repaired build of 12-25 (SHA BAD53147): several objects and masks; in the cases compared, Show's pictures and light bytes are identical |
+| Installer | an unpacked package starts and works; no installer file yet |
+
+**To check at the real table:** does a touch take the keyboard from the app; a puck lying still after a crash of the page; true mm; two pucks and four fingers; full screen above the taskbar.
+
+**Never proven:** a real display, projector, lamp or touch table; two monitors; a scaled monitor. *Send to the room* stays off until the owner is there.
+
+**One native engine at a time** on this PC: three together reset the graphics driver on 12-24.
+
+Build and open: `npm run build:interactive`, or `npm run dev:interactive` while coding. Tests of the window: `npm run test:interactive`.
+
 ## 2. The pages
 
 | Page | About | State |
 |---|---|---|
 | [plan](../artlux-interactive.md) | the whole, the steps, the risks, the decisions | up to date |
+| **[build.md](build.md)** | **how the app is built: packages, formats, exact rules of the logic, team, waves** | in use, updated with the code |
 | [timeline.md](timeline.md) | blocks, exits, the node *Timeline* (§10) | up to date |
 | **[parts.md](parts.md)** | **blocks, puck UI and logic, made apart and shared. The newest page: it wins over the others.** | method decided by the owner, details proposed |
 | **[channels.md](channels.md)** | shared values, as vvvv's public channels; they replace the variables | asked for by the owner, details proposed |
-| [states.md](states.md) | what the state system does. **It has the last word on state.** | agreed by the owner |
+| [states.md](states.md) | the older model (one story, rules, variables). [build.md §4](build.md) now has the last word on state | replaced |
 | [states-build.md](states-build.md) | how to build it, its tests | trial passed; 5 proposals open in §11 |
 | [puck-ui.md](puck-ui.md) | panels around the pucks | up to date |
-| [scene-contract.md](scene-contract.md) | between the app and a three.js scene | up to date |
+| **[scene-host.md](scene-host.md)** | **the 3D scene of the table: how a block adds its things to the common background** | written 2026-12-24, being tried |
+| [scene-contract.md](scene-contract.md) | the older idea, a scene as a web page. Its order of touches and its puck states still hold | partly replaced |
 | [project-and-venue.md](project-and-venue.md) | files and folders | up to date |
 | [tools-and-templates.md](tools-and-templates.md) | node system, templates, skills | up to date |
 | [nodes.md](nodes.md) · [node-standard.md](node-standard.md) | the list (28 in version 1) and the rules for nodes | up to date |
@@ -79,17 +107,19 @@ Without an answer we follow the proposals. None of them is confirmed.
 | **Parts** (same engine) | a piece cut in three parts, with a second puck UI: 30,000 events, no difference | real blocks and panels |
 | **MCP** (command-line imitation) | one request made correctly in 60 calls; one silent fault found and explained | the picture, patches, the server |
 | **One code node** | 1,000 frames in an imitation of the host | the real host |
+| **The real logic** (`ix-logic`) | the same as a second, separate program on 200,000 random projects | an author who understands it |
+| **A whole visit, for real** (player, nodes, engine) | strips: every byte right at 60 packets per second; films: no black image in 2,400 | a display, a projector, lamps |
+| **The canvas** | 54 steps by hand of a robot, 300 nodes at 60 images per second | a student |
 
-Everything else is on paper. **Nothing has been tried on the table, and no student has tried anything.**
+The rest is on paper. **Nothing has been tried on the table, and no student has tried anything.**
 
 ## 7. For Claude
 
-- **Folder** `E:\zaki\artlux-interactive`, branch `feat/interactive`. All pages except the first ones are **not committed**: `git status`.
+- **Folder** `E:\zaki\artlux-interactive`, branch `feat/interactive`. The pages were pushed up to `4d20fafa`; **the code is not committed**: `git status`.
 - **Git-ignored**, on this PC only: `scenarios/` = the real subjects, `_drawings/` (scripts of the schematics), `paper-test/`, and `_trials/` (state engine, MCP imitation, interface notes and review, capture scripts), copied there from the temporary folder. Copy `scenarios/` out before ever removing this worktree.
 - **Schematics:** in `scenarios/_drawings`, `python gen.py ../../schematics.html neutral`. Messages "LEFT surface" and "unused" are harmless.
 - **State trial:** in `scenarios/_trials/state-core`, `node cases.mjs`, `node fuzz.mjs`.
 - **MCP trial:** in `scenarios/_trials/mcp-trial`, `node tool.mjs describe_piece`. It still has the wrong word `count` instead of `pucks`, kept as it was.
 - **Check the pages:** `NODE_PATH="E:/zaki/artlux-dev/node_modules" node scripts/verify-docs.cjs`
 - **Mockup:** never edit `ui.html` by hand. Sources, build and tests: `scenarios/_trials/ui-progress.md`.
-- **Agents:** three directions `adbe04b0e1965513a` (running). Old mockup `a40b38b48bb551c2c` and room `a6127aedbda454a3d` (finished).
-- **Rules:** plan and mockups only, no app code. No real subject in committed pages. Words: *block* = a moment of the story, *3D scene* = the three.js picture. Say what is tried and what is not.
+- **Rules:** commit and push only on the owner's yes. No real subject in committed pages. Words: *block* = a moment of the story, *3D scene* = the three.js picture. Say what is tried and what is not.

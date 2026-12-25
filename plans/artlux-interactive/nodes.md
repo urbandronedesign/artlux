@@ -1,10 +1,61 @@
 # The nodes
 
-> **Status:** PROPOSAL, 2026-12-24. Nothing is built, and no student has tried any of it. Times and limits are estimates to test.
+> **Status:** 2026-12-24. **What exists today is in [Built](#built-the-nodes-you-can-use-today).** Everything after it is a PROPOSAL: no student has tried it, and times and limits are estimates to test.
 > **The node system itself** (canvas, wires, making your own) is in [tools-and-templates.md](tools-and-templates.md). **The rules every node follows** are in [node-standard.md](node-standard.md).
 > **For** a student in an art, design or digital-creation school, not a programmer, with one day to two weeks; and for everyone after them.
 
 > **Names, as in vvvv (owner, 2026-12-24):** *"can you name my nodes like in vvvv"*. The name written `like this` in the tables is the name on the canvas. The plain words before it are for this plan, and they stay as words to search: *smooth* finds `Damper`. Rules in [node-standard.md](node-standard.md), rule 4. The choice of each name is proposed.
+
+## Built: the nodes you can use today
+
+Tested, not yet tried by students. Each node works with nothing connected. Places are in mm from the top left corner of the table, angles in degrees, clockwise.
+
+**Optional pins** (*in italics*) are seldom wired, so the node hides them until they are. The inspector always shows them.
+
+| Node | What it does |
+|---|---|
+| **Table** | |
+| `Puck` | Where a puck is, how it is turned, and when it is placed or lifted. |
+| `Touches` | How many fingers, where, and when one taps. |
+| `Idle` | Fires once when nobody has used the table for some seconds. What lies still does not count. |
+| **Puck UI** | |
+| `Button` | Fires when it is tapped. *Lit, Show* |
+| `Dial` | Turning it writes a channel. *Show* |
+| `Label` | A text on the page. *Show* |
+| `Picture` | An image on the page. *Show* |
+| `PuckPage` | Shows the page around the puck. Without it, nobody sees the four above. |
+| **Math** | |
+| `Map (Range)` | Turns one range into another: a puck from 0 to 360 becomes a light from 0 to 1. Outside: stop, go on, loop, or back and forth. |
+| `+` `-` `*` `/` | Two numbers. Divided by 0, the last good result stays. |
+| **Animation** | |
+| `LFO` | A slow wave from 0 to 1, for ever. *Phase* goes round evenly, for things that travel at a speed that changes. |
+| `Damper` | Follows a value softly instead of jumping. |
+| `Animator` | Goes from 0 to 1 when *Play* arrives. It can come back, or repeat. |
+| `Transition` | Makes a sudden change soft: the old text, the new one, and how far between them. |
+| `Timeline` | Plays one film or two, and says when it is finished. With *Loop* it begins again for ever. |
+| `HourToValue` | The light of the day: 0 at midnight, 1 at noon. |
+| **Logic and control** | |
+| `Automata` | States and arrows: all the logic of a piece. See [states.md](states.md). |
+| `Threshold` | Fires when a value goes above or below a limit. *Margin*, against flicker |
+| `Switch` | Sends a picture to the left or to the right. |
+| `FrameDelay` | The value of the image before. The only way to make a loop. |
+| **Colour, films, pictures** | |
+| `ValueToColour` | Picks a colour from a small palette, from a value 0 to 1. |
+| `Fill` | One plain colour, as a picture for a screen. |
+| `VideoFile`, `ImageFile` | A film, a picture of the project. They stand outside blocks. |
+| **2D and 3D** | |
+| `Transform (SRT)` [2D] | Sizes, turns and moves a thing on the table. *Scale X, Scale Y* |
+| `Transform (SRT)` [3D] | The same in space. *Rotate X, Rotate Z, the three scales, Translate X, Translate Z* |
+| `SceneFile` | A 3D scene of the project: a folder. It stands outside blocks. |
+| `Layer` | Plays that scene on the table. Its other inputs are those of the scene. |
+| **Room** | |
+| `Table` | The touch table: a background, the 3D scene, the pages of the pucks. |
+| `Screen` | A screen or a projector. |
+| `LEDStrip` | A strip of lights: one colour, a list along it, or the colours of a film read along a line. |
+
+- **To place a thing under a puck:** wire *At* and *Angle* of `Puck` into `Transform (SRT)` [2D], then into `Layer`. To add a second movement, wire one transform into the *Transform In* of the next: the first one carries the second.
+- **Why `Transition` and not *Changed*:** in vvvv, *Changed* only tells that a value has changed. This node does the soft way from the old value to the new one. For a number that moves all the time, use `Damper`.
+- **Smaller than the plan below:** these nodes take one value, not a list, except `LEDStrip` and the pages of `Table`. No sound and no text on a screen yet.
 
 ## 1. The result
 
@@ -53,7 +104,7 @@ S, M, L is the work to make it well, help patch included.
 | **Distance** `Distance [Math]` | Measures between two points. | point a, point b | distance in mm, angle, point in the middle | 2 | 3, 5, 6 | code | S |
 | **Point** `Vector (Join) [Math]` | Makes a point from two or three numbers, or takes one apart. | x, y, z or a point | point, x, y, z | 2 | 2, 5, 6 | code | S |
 | **Colour from value** `ValueToColour [Colour]` | Picks a colour in a palette from a number 0-1. The palette can loop. | value or list, palette | colour or list | 1 | 1, 2, 3, 5, 6 | code | S |
-| **Switch** `Switch [Control]` | Lets one of several inputs through, chosen by a number or a name. Also sits on the lines to the screens, where it can send one picture to one of several screens: [parts.md §2](parts.md). | which, inputs | the chosen one | 2 | T, 4, 7, 8 | code | S |
+| **Switch** `Switch [Logic]` | Lets one of several inputs through, chosen by a number or a name. Also sits on the lines to the screens, where it can send one picture to one of several screens: [parts.md §2](parts.md). | which, inputs | the chosen one | 2 | T, 4, 7, 8 | code | S |
 | **Both, either, not** `AND OR NOT [Logic]` | Combines on/off switches. | switch a, switch b | switch | 2 | 5, 8 | code | S |
 | **Write a sentence** `FormatText [Text]` | Puts values inside a text: "{year}: {count} trees". | text with gaps, values or lists | text or list | 2 | 2, 7 | code | S |
 | **Animate** `Animator [Animation]` | Plays a movement of a chosen length when something happens: go, go and come back, or repeat. | event play, switch on, seconds | value 0-1, event "finished" | 2 | T, 3, 4, 5, 7, 8 | code | S |
@@ -88,7 +139,7 @@ S, M, L is the work to make it well, help patch included.
 | **Sort and keep** `SortFilter [Collections]` | Puts rows in order and says which ones to keep, such as "this year only". | column to sort, column to filter, from, to | new place of each row, kept 0-1, how many kept | 2 | 2, 7 | code | M |
 | **Drag** `PointDragger [Table]` | Lets fingers move the points one by one. Kept after a restart. | points, fingers, grab size | list of points, which are held, event "dropped" | 2 | 1, 7 | code | M |
 | **Things that come and go** `ItemPool [Collections]` | Manages items that are born, live and disappear, up to a limit. Kept after a restart. | event "born", its place if the event carries none, event "remove" (carries a number), life in seconds, limit | list of points, list of ages 0-1, list of numbers, event "died" | 3 | 5 | code | M |
-| **One frame later** `FrameDelay [Control]` | Gives the value of the previous frame. The only way to make a loop. Kept after a restart. | anything but an event | the same, one frame old | 3 | 5 | code | S |
+| **One frame later** `FrameDelay [Logic]` | Gives the value of the previous frame. The only way to make a loop. Kept after a restart. | anything but an event | the same, one frame old | 3 | 5 | code | S |
 
 ### Things: what is seen (22)
 

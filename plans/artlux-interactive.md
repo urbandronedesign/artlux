@@ -1,6 +1,6 @@
 # ArtLux Interactive: a new app for touch tables, pucks and live content
 
-> **Status:** PLAN, 2026-12-24, on `dev`. **It is a new app** (owner, 2026-12-24; this replaces the first idea of a plugin inside ArtLux Show). Nothing is built.
+> **Status:** PLAN, 2026-12-24, on `dev`. **It is a new app** (owner, 2026-12-24; this replaces the first idea of a plugin inside ArtLux Show). Coding started the same day: [build.md](artlux-interactive/build.md).
 > **Drawings:** [artlux-interactive/schematics.html](artlux-interactive/schematics.html) (open it in a browser; it works offline).
 > **Where we are, and what is open: [status.md](artlux-interactive/status.md).**
 > **Newest: a piece is made of three independent parts, blocks, puck UI and logic ([parts.md](artlux-interactive/parts.md)).** It wins over the older pages. Values are shared by [channels](artlux-interactive/channels.md).

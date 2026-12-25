@@ -1,125 +1,102 @@
 # The MCP server: designing a piece with Claude
 
-> **Status:** PROPOSAL, 2026-12-24. The server is asked for by the owner; its details are ours. Nothing is built in the app.
+> **Status:** PROPOSAL, 2026-12-24. The server is asked for by the owner; its details are ours. **Built:** the tools in `packages/ix-mcp`, on a project folder; and the door in the running app, with *Propose* only (§2, §9). §10 says what is missing.
 > A throwaway command-line imitation of five of the tools was tried once, outside the repo, by a Claude model that had only a one-page description (§8).
 > Part of [ArtLux Interactive](../artlux-interactive.md). Completes [tools-and-templates.md §8.1](tools-and-templates.md#81-an-mcp-server-to-design-quickly-with-claude).
 
 ## 1. In short
 
-- **You say what you want; Claude makes it in the open app**, tries it with two simulated visitors, looks at the picture, corrects, and shows you.
-- **Ten tools.** They use the same commands as the app's own buttons, so Claude makes nothing that you could not change by hand.
+- **You say what you want; Claude makes it in the open app**, tries it with two simulated visitors, corrects, and shows you.
+- **Seven tools.** They use the same commands as the app's own buttons, so Claude makes nothing that you could not change by hand.
 - **Each request is one change, with a name, and one click undoes it.**
-- **Off by default, on this computer only, always off in public.** It never moves a real projector or lamp.
+- **Off by default, on this computer only, always off in public.** At the start, Claude only proposes. It never moves a real projector or lamp.
 - **The piece never needs Claude to run.**
 
-## 2. What you see
+## 2. What you see in the app
 
-1. *Preferences ▸ Claude*: switch on *Let Claude work in this app*. *Copy the command*, and paste it once in Claude Code.
-2. While Claude is connected, a mark stays visible at the top of the app. Click it to pause or to disconnect.
-3. A change by Claude appears where it was made, marked *by Claude*, with its name: "Block *Question*, three answers". **Undo** takes back the whole change.
-4. A simulated visit plays in the table preview, with *Claude is trying* written on it. Touch the preview, and you take over.
+1. **Switch it on:** the button *Claude* in the top bar, off at each start of the app. A line over the canvas offers *Copy the line*: paste it once in a terminal, in the folder where you use Claude Code. It has no key in it, and it stays right after a restart.
+2. **While it is on,** the button says *Claude: on*, or *Claude: connected* when Claude Code has asked something in the last ten minutes. A click switches off at once.
+3. **A proposal is one line over the canvas:** its name, how much is new, changed or gone, each wire that is new or cut, what becomes of the outputs, its new errors (a film that is not there is one), and *Show · Accept · Refuse*. *Show* draws the piece as it would be, only to look at, with the wires that go in red. A newer proposal takes the place of the one before; the buttons then sleep for a second, so a click never reaches what you have not read.
+4. **You go on working meanwhile.** *Accept* makes the proposal on the piece as it is then. If it does not fit any more, nothing is done, and both of you read why.
+5. **Accept is one step of Ctrl+Z.**
 
-| Setting | Claude may |
-|---|---|
-| **Look only** | read, look, check |
-| **Propose** *(proposed default)* | prepare a change; you see it and accept or refuse |
-| **Change** | change the piece directly; you can undo |
+- **Claude never saves.** What you accept is unsaved like your own work.
+- **It never changes where something is sent:** the address, protocol, universe and channel of a strip, or the fitting of a picture to the wall. It may make a new output, which sends to `127.0.0.1` or has no display. You set the address.
+- **It tries visits on a copy.** The visit that runs in your preview goes on.
 
-## 3. The ten tools
+**Not built:** the settings *Look only* and *Change*, a reason for *Refuse*, the list of what was done by Claude.
+
+## 3. The seven tools
 
 | Tool | Gives or does | Changes the piece |
 |---|---|---|
-| `describe_piece` | the outline: blocks, exits, variables, *States*, timelines, panels, patches, with their ids; the number `rev`; the result of the check | no |
-| `find` | nodes, templates or ready-made *States* that match some words, with inputs, outputs and an example | no |
-| `read` | one or more whole items | no |
-| `change` | several edits at once: all or nothing | **yes** |
+| `look` | without `at`: the piece in short, with names, ids and the version `rev`. With `at`: some places in full, such as `root/logic`, `block:<id>`, `channel:<id>`, `assets` | no |
+| `find` | nodes, blocks, channels that match plain `words`, with exact pins, an edit that adds them, and for the best one its help patch as an example; without words, everything by shelf | no |
+| `edit` | `rev`, `why`, `edits`: several edits at once, all or nothing | **yes** |
+| `check` | every error and warning, with its place | no |
+| `simulate` | plays a `script` of moves on a copy, from a fresh start; with `edits`, tries them without keeping them | no |
 | `undo` | takes back Claude's last change, only if nobody has changed anything since | **yes** |
-| `play_visit` | plays a visit with one or two pucks, on a copy of the state | no |
-| `look` | a picture of the table, or of another screen of the piece | no |
-| `live_state` | what is true now: block, variables, pucks, machines, timelines | no |
-| `why` | why a button or an exit does nothing, line by line; or the last events | no |
-| `check` | problems before opening; with `speed`, the slowest nodes | no |
+| `now` | what is true in the piece that runs, and what each arrow waits for. Only when the program around it runs a piece | no |
 
-**What is not there, on purpose:** open to the public · the venue, its projectors and its lights · delete a file · publish or send · run a command. Trying a real lamp is done by you, in the app.
+`edit` is offered when the program can apply or propose, `undo` only when it applies.
 
-**A code node is not made with `change`.** It is a file in `nodes/`, which Claude Code already knows how to write. The app reloads it when it is saved, as with VS Code. `change` then places it in a patch.
+**Not built:** a picture of the table or of a screen; the slowest nodes.
+
+**What is not there, on purpose:** open to the public · the venue, its projectors and its lights · delete a file of `assets/` · publish or send · run a command. Trying a real lamp is done by you, in the app.
+
+**A code node is not made with `edit`.** It is a file in `nodes/`, which Claude Code already knows how to write. `edit` then places it.
 
 ## 4. How a change works
 
 ```json
-{ "rev": 41, "label": "Block Question, three answers",
-  "edits": [
-    { "kind": "block", "id": "question", "value": { "name": "Question", "kind": "live" } },
-    { "kind": "exit", "id": "to-question", "value": { "from": "explore", "to": "question",
-        "when": { "ask": "question" }, "if": { "all": [ { "what": "steps", "op": "count", "value": 3 } ] } } } ] }
+{ "rev": "1lkzsj21mc4jeu", "why": "Evening starts later",
+  "edits": [ { "do": "changeArrow", "machine": { "graph": "root", "node": "logic" }, "id": "a1",
+      "change": { "if": { "all": [ { "channel": "hour", "op": "above", "value": 19 } ] } } } ] }
 ```
 
-- **`rev` is the number of the version Claude has read.** If you changed something in the meantime, the change is refused and Claude must read again. Nobody's work is overwritten.
+- **`rev` is the version Claude has read.** If you changed something in the meantime, the change is refused and Claude must read again. A node that was only moved on the canvas does not count. The program compares once more at the moment of writing.
 - **All or nothing.** One bad edit, and none is applied.
-- **The kinds:** variable, word, block, exit, *States*, rule, panel, page, button, patch, timeline, text. The value is the whole item, as `read` gives it.
-- **In a patch, smaller edits are allowed:** one node, or one input. Otherwise moving a wire would mean sending forty nodes.
-- **Claude chooses the id of a new item**, so several edits can refer to each other. Names can change later; ids do not.
-- **Answer:** the new `rev`, the list of what was done, and the check. In *Propose*, the same answer without a new `rev`; the change waits for you.
+- **The edits are those of the canvas**, in [the contract](scene-contract.md): nodes, wires, states, arrows, blocks, puck UIs, channels, outputs. Up to 200 in one call; a later one can use what an earlier one made.
+- **Claude chooses the id of a new item.** Names can change later; ids do not. Places on the canvas are found by the program.
+- **Answer:** one line that says what was done, the new `rev`, wires that went with it, and the problems that are new.
+- **In *Propose*,** the same answer says *PROPOSED, not done*. The next `look` tells what you decided, and your reason for a refusal.
+- **`undo` names the step it takes back.** If any other step is newer, it is refused.
 
 ### When it goes wrong
 
-An error says **where, what, and what to do**: `exit to-question` · *no block "explor"* · *Blocks: home, explore, film*. It comes as an ordinary result with `isError: true`, which lets the model correct itself.
+An error says **which edit, what, and what there is**: *Edit 1 of 1 (removeNode)* · *no node "Logik"* · *Do you mean logic "Logic"?*, then a right example. It comes as an ordinary result with `isError: true`, which lets the model correct itself.
 
-**An accepted change must never do nothing in silence.** This is the main lesson of the trial (§8).
+**An accepted change must never do nothing in silence.** This is the main lesson of the trial (§8). What is cut from a long answer is always announced.
 
 ## 5. How a visit is tried
 
 ```json
-{ "from": "explore", "moves": [ { "place": 1 }, { "place": 2 }, { "tap": "film", "puck": 1 }, { "wait": 5 }, { "look": "table" } ],
-  "show": "changes" }
+{ "script": [ { "place": 1 }, { "press": "puck:menu/start" }, { "until": "root/logic/quiz", "within": 20 }, { "look": true } ] }
 ```
 
-| Mode | What runs | Time |
-|---|---|---|
-| **State** *(default)* | the [step function](states-build.md) alone: blocks, rules, machines | simulated: a minute is immediate |
-| **Table** | the 3D scene and the panels too, so `look` gives a picture | real time |
+| Move | Does |
+|---|---|
+| `wait` | seconds |
+| `place`, `lift` | puck 1 or 2 on the table, or away |
+| `press`, `turn` with `to` | a button, an item of a menu (`puck:menu/choices/Films`); a dial, slider, toggle, pad; `puck` when both show it |
+| `until` with `within` | plays until a state is entered |
+| `look` with `values` | what table, screens and strips show now; outputs of some nodes |
+| `set` with `to`, `go` | what the author can do: a channel, a state |
+| `newVisit` | starts again |
 
-- **Every visit starts from zero** and holds all its moves. The server keeps nothing between two calls.
-- **Room outputs are cut**: no lamp, no projector, no sound outside this computer.
-- **The answer gives only what changed after each move**, then the final state. `show: "all"` gives everything. In the trial, everything was 4.3 KB on average, and 7.9 KB at most, with a tiny piece.
-- **For an exit that was not taken, it says which line is false**, and its value now. The same answer as `why`.
+- **Every visit starts from zero** and holds all its moves: 600 s at most. The server keeps nothing between two calls.
+- **It is much faster than real time**, and nothing leaves it: no lamp, no projector.
+- **A hand can only touch what the table shows.** The other moves say *NOT POSSIBLE*, and why.
+- **The answer** gives each state entered, each channel written, all that was refused or not heard, each with its place between brackets; at the end, what each arrow waits for, with its condition TRUE or FALSE now.
 - **It proves the logic, not the piece.** Whether two hands fit around the ring is seen on the real table.
 
 ## 6. One vocabulary
 
-Conditions, triggers, actions and types of wire are **written once in the engine**. The checks, the menus of the app, the page that Claude reads and the errors are generated from this list. A word unknown to the engine is refused everywhere.
+Nodes, kinds of wire, conditions and edits are written once: in [the contract](scene-contract.md) and in the library. The canvas, the check, the simulation and the answers to Claude all read them there. A word that is not there is refused everywhere. This is what the trial (§8) asked for.
 
-Each fact must say **what it is, who it belongs to, and what it gives when there is no answer**:
+## 7. The files
 
-| Fact | Type | Belongs to | Without an answer |
-|---|---|---|---|
-| `pucks` | number of pucks on the table | the table | 0 |
-| `here` | on or off | a puck | off |
-| `turned` | degrees since it was placed | a puck | the line is false |
-| `distance` | mm between the two pucks | the table | false with fewer than two pucks |
-| `myfilm` | on or off | a puck | the line is false |
-
-And four points that the description must state: *every puck* is **false** when the table is empty; a lifted puck no longer counts in *every*; a puck left after a visit is asleep, and its first touch only wakes it; variables return to their first value at a new visit.
-
-## 7. A patch as a file
-
-No page had defined it yet. **Proposed, not tried**; to test in S2 with the first nodes. One file per patch, `patches/ring.patch.json`:
-
-```json
-{ "format": 1, "id": "ring", "name": "Ring and light", "of": "puck",
-  "nodes": {
-    "puck":   { "use": "artlux/puck@1", "set": { "which": "this" } },
-    "soft":   { "use": "artlux/smooth@1", "in": { "value": { "from": "puck.angle" }, "time": 0.2 } },
-    "day":    { "use": "artlux/scale@1", "in": { "value": { "from": "soft.value" }, "fromHigh": 360, "toHigh": 1 } },
-    "lamp":   { "use": "artlux/room-light@1", "set": { "lamps": "ceiling" }, "in": { "brightness": { "from": "day.value" } } } },
-  "places": { "puck": [0, 0], "soft": [240, 0] } }
-```
-
-- **A wire is written at its arrival.** An input holds a value or one `from`, so two wires on one input are impossible. Inputs that accept several take an ordered list.
-- **`use` names the node and its version**, as in the [standard](node-standard.md). `set` = settings, `in` = inputs. What is absent keeps its default.
-- **`places` is apart and optional.** Claude does not give positions: the app tidies. Moving a node does not make the rest look changed in git.
-- **A *States* or a *Timeline* is only named here** (`"set": { "states": "card" }`). Its content stays in the project, because the app must run it even if the scene is dead.
-- The type of a wire is not written: the output of the node gives it.
+Decided: [the contract](scene-contract.md). The format that stood here is dropped.
 
 ## 8. What the trial taught
 
@@ -131,7 +108,7 @@ No page had defined it yet. **Proposed, not tried**; to test in S2 with the firs
 | What happened | What we change |
 |---|---|
 | **A condition was accepted and could never be true.** Our page and our check said `count` for the number of pucks; the engine says `pucks`. About a third of the calls went into finding it. With the right word, it works. | one vocabulary (§6) |
-| Nothing said why the exit did not move | `play_visit` and `why` name the false line (§5) |
+| Nothing said why the exit did not move | `simulate` and `now` name the false line (§5) |
 | Facts were listed without a meaning | a type, an owner and an empty case for each (§6) |
 | Answers too long | only what changed (§5) |
 | Two sentences of the request met at the same second, so the last visitor never sees the answers again | Claude must **tell you** such choices, not only make them |
@@ -139,36 +116,85 @@ No page had defined it yet. **Proposed, not tried**; to test in S2 with the firs
 
 **Not tested:** the picture, patches, *Timeline*, a change made by you at the same moment, *Propose*, the server itself. One model, one request, one try.
 
-## 9. Under the bonnet
+## 9. How Claude reaches the piece
 
-- **The server is in the app's main process**, beside the state. The app must be open.
-- **HTTP on `127.0.0.1` only, with a key.** The [specification](https://modelcontextprotocol.io/specification/latest) (2026-07-28) requires local servers to check the `Origin` of a request, and advises the local address and a key. A web page open in a browser must not be able to command the app.
-- **The key belongs to this computer**, never to the project folder, which travels. *New key* disconnects everybody.
-- **Connection in Claude Code**, with the command that the app copies:
-  `claude mcp add --transport http artlux-interactive http://127.0.0.1:<port>/mcp --header "Authorization: Bearer <key>"` ([documentation](https://code.claude.com/docs/en/mcp))
+### Now: a project folder
+
+Claude Code starts a program itself (stdio). No port, no key. It needs Node on the PC:
+`claude mcp add artlux-piece -- node <…>/packages/ix-mcp/bin/ix-mcp.ts <folder> [--new "Name"]`
+
+- **It reads and writes only the project files of this folder**, and follows no link out of it. More than 2,000 blocks or puck UIs: it does not open the piece.
+- **The app, an editor or a second Claude may have the same folder.** Whoever comes second with a change is refused and reads again.
+- **A change that was cut off by a crash** is finished at the next reading, and said.
+
+### The piece that is open in the app
+
+```
+Claude Code ──HTTP, 127.0.0.1 + key──► main process ──messages──► window
+                                       door, key, setting,        the project, its undo,
+                                       the tools of ix-mcp        your yes or no
+```
+
+**The door: HTTP on `127.0.0.1`, with a key.** Claude Code connects by itself, and nothing else is installed. A local pipe would open no port, but Claude Code cannot speak to one directly: it needs a small program between the two. Our packaged app cannot be that program (`runAsNode` is off in its build, for safety), and an author may not have Node.
+
+| Danger | Answer |
+|---|---|
+| another computer | listens on `127.0.0.1` only, never on the network |
+| a web page in a browser | refused if the request has an `Origin`, or another `Host` than ours |
+| another program on this PC | a key of 32 random bytes, a new one at each *on*, deleted at *off*. It is only in a file in the profile of this Windows user: never in a project, in the line, or in the settings of Claude Code. A program that runs as you could read it, as it can read your files |
+| too much at once | 2 MB for a request, 32 waiting, 10 s of computing for a simulation, 500 new nodes in one call, 20,000 nodes with every copy of every block counted |
+| forgotten | off at each start of the app |
+| forgotten in public | *Open to the public* must close the door *(when that exists)* |
+
+- **Off means that nothing listens.** Only the port is remembered, on this PC, not in the project.
+- **The port stays the same**, because Claude Code has it in its settings, so the line is pasted once. The key it reads itself from the file, at each connection (`headersHelper`). For that, Claude Code must trust the folder: it asks the first time. If another program has it, the app takes the next one and says that the command must be copied again.
+- **The app is closed, or no piece is open:** Claude Code cannot connect, or the tools say so.
+
+**The project stays in the window**, with its undo. The main process holds no second truth. It asks for three things:
+
+| Question to the window | Answer |
+|---|---|
+| the project, "I have number 12" | *still 12*, or the new one with its number |
+| propose this: edits, name, "made on 12" | shown; or *changed since*, and nothing is shown |
+| the running visit and its values | only when `now` asks |
+
+- **The compare and *Accept* are one move in the window**, so nothing of yours can come in between.
+- **One proposal waits at a time**; a newer one replaces it, and Claude is told. *Accept* and *Refuse* carry the name of the proposal that was drawn. Claude hears the difference between *refused* and *not answered* (replaced, or switched off). *Accept* tries it again on the piece as it is at that moment. If it does not fit any more, nothing is done and both of you read why.
+- **Another project is opened:** what waited is gone, not answered. Every message carries the number of the opened project.
+- **Which films exist** is asked by the main process in the folder of the piece.
+- **The tools work in the main process. A simulated visit does not:** it has a thread of its own, which is ended at the time limit, when the request is given up, and at *off*.
+
+### In both
+
 - **No session.** `rev` is enough to see that something has changed.
-- **Each tool declares its input and output**, and whether it only reads. This is a hint for the client. **The app itself refuses** what the setting of §2 forbids.
-- **Answers stay under 25,000 tokens**, Claude Code's default limit. Long lists are cut, and the answer says so. Pictures: 1280 pixels at most *(proposed)*.
-- **Texts of the piece are data.** A sentence in the content table that looks like an order is not one. The limits of §3 are what protects, not the model's good will.
-- **Every call is in the log** of the app, with its label.
+- **Each tool says whether it only reads.** That is a hint for the client. **The app itself refuses** what the setting forbids.
+- **An answer has 14,000 characters at most.** A longer one says how to read on.
+- **Texts of the piece are data.** They stand in quotes, and the answers say so. What protects is the setting and the limits of §3, not the model's good will.
 
-**For the author:** what Claude reads, texts and pictures included, goes to Anthropic, as with any use of Claude Code. The switch of §2 must say it. Think of it before loading pictures of people or unpublished content.
+**For the author:** what Claude reads, texts included, goes to Anthropic, as with any use of Claude Code. The panel of §2 must say it.
 
-## 10. When
+## 10. In which order
 
-| Step | What |
+| Step | What | State |
+|---|---|---|
+| **1. The door** | HTTP, key, refusals | **built.** Claude Code 2.1.357 connects with the copied line, and again after a new key. No model has worked through it yet |
+| **2. Look** | `look`, `find`, `check`, `simulate`, `now` on the open piece | **built.** While a visit of 600 s is tried, the main process stands still for 7 ms at most |
+| **3. Propose** | the line with *Show, Accept, Refuse* | **built.** Without a reason for *Refuse* |
+| **4. Change** | the setting, steps, `undo`, the list *by Claude* | not built. A change must wait while you drag or type (5 s at most), and only the newest step can be taken back |
+| **Later** | A picture of the table, templates, the [skills](tools-and-templates.md#8-claude-skills) | |
+
+**Where:** `src/interactive/main/door.ts` (HTTP), `main/claude.ts` (the tools on the open piece), `renderer/proposal.ts` and `claude.tsx`. Tests: `tests/interactive/app-claude.test.ts`, and `claude.cjs` in the real app.
+
+**Finished when:** three requests, written by someone who did not make the tools, succeed without a second explanation; a change made by hand in the middle is never lost; and in public nothing answers.
+
+## 11. Decided
+
+All five taken, 2026-12-24.
+
+| Question | Taken |
 |---|---|
-| **S2** | first version, on the test page: `find`, `read`, `change`, `play_visit`, `look`, `check`. Started by Claude Code itself (stdio), so no port and no key. Tests the format of §7. |
-| **A3** | `why` and the *State* mode, with the real state engine |
-| **A4** | in the open app: key, *Propose*, *by Claude*, undo |
-| **A5** | panels, templates, the [skills](tools-and-templates.md#8-claude-skills) that use it |
-
-**Finished when:** three requests, written by someone who did not make the tools, succeed; none needs a second explanation; a change made by hand in the middle is never lost; and with the network cable out, or in public mode, the port does not answer from another computer.
-
-## 11. To decide
-
-| Question | Proposal |
-|---|---|
-| 1. Setting at the start | **Propose**: you see each change before it is made |
-| 2. Real lamps and projectors | **never through Claude** in the first version. An earlier draft allowed it with a yes each time. |
-| 3. The format of a patch | §7, to test in S2 before anything depends on it |
+| 1. Setting at the start | **Propose** |
+| 2. Real lamps and projectors | **never through Claude** in the first version |
+| 3. The door | **HTTP on this PC with a key** |
+| 4. Does it come back on after a restart of the app? | **no: off at each start**, one click to put it on, with a new key |
+| 5. Undo of an older change by Claude, under your own later ones ([ui.md](ui.md) allows it) | **not in the first version**: Ctrl+Z goes back step by step |

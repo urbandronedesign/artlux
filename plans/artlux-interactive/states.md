@@ -2,7 +2,7 @@
 
 > **Status:** PLAN, 2026-12-24, agreed by the owner after a challenge of the first version. Nothing is built. Details marked *(proposed)* and §10 are not decided.
 > **Drawing:** [schematics.html](schematics.html#states). Part of [ArtLux Interactive](../artlux-interactive.md).
-> **This page has the last word on state.** [puck-ui.md](puck-ui.md) explains panels, [timeline.md](timeline.md) explains blocks, [nodes.md](nodes.md) lists the nodes. **[states-build.md](states-build.md)** says how an author uses it with few steps, and how to build and test it.
+> **Older model.** What the logic does exactly is now in [build.md §4](build.md); the author's view is in [parts.md](parts.md). This page keeps the reasons. [puck-ui.md](puck-ui.md) explains panels, [timeline.md](timeline.md) explains blocks, [nodes.md](nodes.md) lists the nodes. **[states-build.md](states-build.md)** says how an author uses it with few steps, and how to build and test it.
 
 ## 1. In short
 

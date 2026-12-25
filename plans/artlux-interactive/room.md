@@ -89,6 +89,21 @@ The list is in *Venue*. The table is first in it, because it is a screen of the 
 - **The piece knows the name, the venue knows the machine.** In another room, *Strip left* may have 300 pixels at another address. The piece does not change.
 - **Rest** is what an output shows when nobody plays it: *black* by default, or a colour, a look, a picture. **Never the last picture left by accident.** To keep the last one is a choice.
 
+**The context is called *Outputs*** *(owner, 2026-12-24: "we need the output screens windowed and a output context")*. It is a page of the rail and can be docked in the canvas, like *Channels*. Each screen is **closed**, **a window** (at the start: one monitor is enough to test) or **full screen on a monitor**.
+
+- A window can be moved and resized. It keeps the proportions of its screen: the picture is never stretched.
+- Closing it from its title bar closes that output; it does not open again by itself.
+- The places belong to this PC, never to the project.
+- The engine of Show can already do this. `ix-engine` asks for it (`displays: { wall: { x, y, width, height, window: true } }`) and says when a window was moved or closed (event `place`). Tested with a false engine, **not yet with a real window**.
+
+**Windows, not cards** *(owner, 2026-12-24: "i want the outputs windowed not cards and i want the preview")*. On the page *Outputs*, each output is a window with a slim title bar and its **live picture**, nothing else.
+
+- Move, resize, bring to front; *Arrange* puts them side by side.
+- *Table* shows its 3D scene and the puck UIs, and one works in it with pucks and fingers. It is the simulated table: there is one, not two.
+- A screen shows its real layers and fades. A strip shows its real colours.
+- *Pop out* opens the real output window on the desktop, *Full screen* chooses a monitor. The live picture stays on the page.
+- Settings are in the inspector.
+
 ### 4.2 Where the content is chosen
 
 **In the block.** Inside a block there is one line per room output.
@@ -133,6 +148,17 @@ The [order already decided](../artlux-interactive.md) stays: **hand, film curve,
 - **No node *Strip*, no node *Screen out*.** The first would be *Room light* with one more name. For the second, in A6, the output of *Scene out* is routed on the canvas, to the table or to a screen of the room.
 - **A dial linked to a lamp needs no patch.** It targets the output's brightness or colour, as any link.
 - **The room adds no node.** (*Film* was added afterwards, when [a block became a patch](parts.md).)
+
+### 4.4b A strip reads a film
+
+Asked by the owner, 2026-12-24: *"we should be able to sample a media to send to led strips"*. Being coded.
+
+- **One wire.** *LEDStrip* gets an input **Picture**: a film, an image, a plain colour, or what an *Automata* or a *Timeline* gives. The same film may be on a screen at the same time: it is opened once, and both show the same moment.
+- **Where on the picture:** a line, from the first light to the last. On the strip's card in *Outputs* the running picture is shown with this line on it: drag its ends, or choose *left edge, right edge, top, bottom, middle*. *Reverse* exchanges the ends. **Width** averages over a band: broad = calm, thin = lively.
+- **Colour lies under the picture.** While a film is there it covers the colour; when it fades out, the colour comes back. So a state without a film needs nothing.
+- The settings are *From*, *To* and *Width* of the node: they belong to the piece, and move while it runs.
+- **Read on the graphics card by the engine**, as in ArtLux Show. No colour comes back to the nodes. A gamma is applied to pictures, not to colours chosen by hand: lights are brighter in the dark tones than a screen.
+- **Later:** a panel of lights (a matrix), several strips on one drawing, the average colour of a film as a *value* for a lamp or the 3D scene (needs the way back from the engine), the table's 3D scene on a strip.
 
 ### 4.5 The node *Timeline* on lamps and strips
 

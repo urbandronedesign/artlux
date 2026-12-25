@@ -1,7 +1,7 @@
 # Building the state system: easy for the author, easy to test
 
 > **Status:** PROPOSAL, 2026-12-24. Nothing is built. Part of [ArtLux Interactive](../artlux-interactive.md).
-> [states.md](states.md) keeps the last word on what the state system does. This page says how an author uses it (part A) and how to build it (part B).
+> **Older model:** the app follows [build.md §4](build.md). [states.md](states.md) says what the first state system did. This page says how an author uses it (part A) and how to build it (part B).
 > A throwaway trial of the central step was written and run outside the repo. Its results are in §9.
 
 ## 1. In short

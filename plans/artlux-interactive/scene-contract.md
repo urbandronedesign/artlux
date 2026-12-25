@@ -1,5 +1,6 @@
 # The contract between the app and a three.js scene
 
+> **[scene-host.md](scene-host.md) wins over this page** (2026-12-24): a scene is a module in one common 3D space, not a web page in a frame.
 > **Status:** PROPOSAL, 2026-12-24. Nothing is built. Part of [ArtLux Interactive](../artlux-interactive.md) (§4.6).
 > **For** whoever writes a scene, and whoever builds the app. If both respect this page, they can work apart and meet at the end.
 > **Drawing:** [Who gets a touch](schematics.html#touch).
