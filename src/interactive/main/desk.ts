@@ -46,7 +46,7 @@ export async function endOld(file: string): Promise<void> {
 export function engineFor(hidden: boolean, file: string, browser: BrowserOutput | null): OutputsOptions['engine'] {
   /** Written down for `endOld`, each time another one runs. */
   const noted = (exe: string, on: (e: EngineEvent) => unknown) => { let last: number | null = null; return (e: EngineEvent) => { if (e.kind === 'state' && e.pid !== null && e.pid !== last) { last = e.pid; try { writeFileSync(file, JSON.stringify({ app: process.pid, pid: last, exe })); } catch (x) { console.error('[engine]', x); } } return on(e); }; };
-  if (browser && !(hidden && process.env.ARTLUX_IX_ENGINE)) return o => startRoomEngine({ ...o, path: 'browser', spawn: () => browser.spawn() });
+  if (browser && !(hidden && process.env.ARTLUX_IX_ENGINE)) return o => startRoomEngine({ ...o, path: 'browser', spawn: () => browser.spawn(), /* Only a test draws with the processor, and there a Mac needs longer than 10 s for its first shaders. */ ...process.env.ARTLUX_IX_SOFTWARE === '1' && { ready: 60_000 } });
   if (!hidden) return o => { const path = engineFile(); return startRoomEngine({ ...o, path, on: noted(path, o.on) }); };
   // A packaged app cannot be a plain Node (its fuse is off): the test brings one.
   const script = process.env.ARTLUX_IX_ENGINE, node = process.env.ARTLUX_IX_NODE ?? process.execPath;

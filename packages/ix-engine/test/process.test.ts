@@ -26,6 +26,10 @@ test('no hello within 10 s: stopped and started again', () => {
   s.now().hello(); assert.equal(s.e.state, 'up');
 });
 
+test('a test that draws with the processor may give it longer', () => {
+  const s = stage(), e = startEngine({ ...s.options, greet: () => [], ready: 60_000 }); e.start(); s.clock.go(59_999); assert.equal(s.now().kills, 0); s.clock.go(1); assert.equal(s.now().kills, 1);
+});
+
 test('it dies: the pauses grow, after three it is once a minute, never the end, and shrink after a calm minute', () => {
   const s = up(), pauses: number[] = [];
   for (let i = 0; i < 12; i++) { s.now().exit(1); const t = s.clock.t, n = s.made.length; while (s.made.length === n) s.clock.go(100); pauses.push(s.clock.t - t); s.now().hello(); }

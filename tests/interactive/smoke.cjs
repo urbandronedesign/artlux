@@ -11,6 +11,13 @@ const tmp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'ix-smo
 let a = null;
 const ok = text => console.log(`ok  ${text}`);
 
+/** Is it there, does it answer, and how long does a new 3D context take in it? */
+const pageOfOutputs = async () => {
+  const p = await (await a.browser.targets()).find(t => t.url().startsWith('app://output'))?.asPage(); if (!p) return 'the page of the outputs is not there';
+  const late = new Promise(r => setTimeout(r, 15000, 'no answer within 15 s'));
+  return `the page of the outputs: ${await Promise.race([late, p.evaluate(() => `${document.readyState}, ${performance.now() | 0} ms old, ${document.scripts.length} script(s)`)])}; a new context: ${await Promise.race([late, p.evaluate(() => { const t = performance.now(), g = new OffscreenCanvas(16, 16).getContext('webgl2'); return `${g ? 'yes' : 'none'} after ${performance.now() - t | 0} ms`; })])}`;
+};
+
 (async () => {
   const has = f => fs.existsSync(path.join(resources, f));
   for (const f of ['app.asar', 'THIRD-PARTY.txt', ...WIN ? ['engine/artlux-engine.exe', 'engine/dxcompiler.dll', 'engine/dxil.dll', 'feeds/ndi.node', 'feeds/spout-preview.node'] : ['addons/output-engine.node', 'addons/hap.node'], ...MAC ? ['feeds/ndi.node', 'feeds/libndi.dylib', 'LICENSES.chromium.html'] : []]) assert.ok(has(f), `not in the package: ${f}`);
@@ -41,7 +48,9 @@ const ok = text => console.log(`ok  ${text}`);
   if (!WIN || process.env.ARTLUX_IX_OUTPUT === 'browser') {
     // Only an output that is open starts it. Hidden, its window is never shown.
     await a.page.evaluate(() => [...document.querySelectorAll('[data-output="wall"] button')].find(b => [b.textContent.trim(), b.ariaLabel].includes('A window of its own')).click());
-    const said = await until('a word from the output of the browser', () => /\[browser-output\] (up|refused).*/.exec(a.log())?.[0], 60000);
+    // The runner of a Mac draws with a slower processor renderer than Linux: its first picture alone takes 5 to 8 s. Should no word come, this says what the page is doing.
+    const from = Date.now(), said = await until('a word from the output of the browser', () => /\[browser-output\] (up|refused).*/.exec(a.log())?.[0], 150000).catch(async e => { console.error(await pageOfOutputs().catch(x => `the page of the outputs: ${x.message}`)); throw e; });
+    console.log(`    after ${((Date.now() - from) / 1000).toFixed(1)} s`);
     assert.match(said, /\] up/); ok(said);
     assert.equal(await a.main.run('electron.BrowserWindow.getAllWindows().filter(w => w.isVisible()).length'), 0);
   }

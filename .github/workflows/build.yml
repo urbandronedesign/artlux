@@ -499,7 +499,11 @@ jobs:
   release:
     # Interactive is waited for, never depended on: it is skipped on a final tag, and may fail on an rc.
     needs: [package, interactive]
-    if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/v') && needs.package.result == 'success' }}
+    # An rc does not wait for a Mac: GitHub fails a job that finds no free machine for 15 minutes ("not acquired by
+    # Runner", 2026-12-25), and that took Windows and Linux with it. The first step below says what may be missing.
+    # Later, `gh run rerun <id> --failed` builds the Mac and runs this job again, which adds its files to the same
+    # release. A FINAL tag still needs every system.
+    if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/v') && (needs.package.result == 'success' || (contains(github.ref, '-rc.') && needs.package.result != 'skipped')) }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -508,6 +512,21 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           path: artifacts
+
+      # Only the Mac may be missing, and only from an rc.
+      - name: Windows and Linux are complete
+        run: |
+          set -uo pipefail
+          missing=0
+          need() { if [ -z "$(find artifacts -name "$1" ${2:+! -name "$2"} ${3:+! -name "$3"} -type f | head -1)" ]; then echo "::error::missing: $1"; missing=1; fi; }
+          need 'ArtLux-*-x64.exe' 'ArtLux-Calibrator-*' 'ArtLux-Interactive-*'
+          need 'ArtLux-*-x86_64.AppImage' 'ArtLux-Calibrator-*' 'ArtLux-Interactive-*'
+          need 'ArtLux-Calibrator-*-x64.exe'
+          need 'ArtLux-Calibrator-*-x86_64.AppImage'
+          need latest.yml
+          need calibrator.yml
+          [ -n "$(find artifacts -name '*.dmg' -type f | head -1)" ] || echo "::warning::no Mac files in this release yet: run the failed jobs again"
+          exit $missing
 
       # Version-free copies of each installer, so a download link can exist that never needs
       # editing: .../releases/latest/download/ArtLux-Setup-x64.exe. Without these, `artifactName`

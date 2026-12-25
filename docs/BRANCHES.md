@@ -153,6 +153,9 @@ are published all the same.
 | An rc tag (`v*-rc.N`) | The same, and its installers are in the same pre-release as Show's and Calibrator's (owner, 2026-12-25) |
 | A final tag (`vX.Y.Z`) | Nothing, until the owner says so |
 
+- **An rc does not wait for a Mac.** GitHub fails a job that finds no free machine for 15 minutes. The rc is then
+  published with Windows and Linux. `gh run rerun <id> --failed` builds the Mac later and adds its files to the same
+  release. A final tag still needs all three.
 - It never carries **DLSS**, not even in an rc: `package-interactive.cjs` refuses an engine that links it.
 - It takes no updates. `interactive.yml` in the pre-release is for the Launcher only.
 - The native engine is in the Windows package alone.

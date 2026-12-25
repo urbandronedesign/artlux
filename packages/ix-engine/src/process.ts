@@ -43,6 +43,8 @@ export interface ProcessOptions {
   /** What a new engine must hear first, in this order. Asked after each start, before any frame. */
   greet(): object[];
   spawn?: (path: string, args: string[]) => Child; clock?: Clock;
+  /** How long a new engine may take to say that it is ready, in ms. */
+  ready?: number;
 }
 export interface EngineProcess {
   readonly state: EngineState; readonly pid: number | null;
@@ -179,7 +181,7 @@ export function startEngine(o: ProcessOptions): EngineProcess {
     }));
     c.on('error', e => { if (c === child && c.pid === undefined) died(c, (e as NodeJS.ErrnoException).code, `The engine cannot be started: ${e.message}.`); });
     c.on('exit', (code, signal) => died(c, code, why || (card ? 'The graphics card was reset, and the engine lost it.' : `The engine stopped by itself (${signal ?? `code ${code}`}).`)));
-    cancels = [clock.after(HELLO, () => { if (c === child) end(c, 'The engine did not say that it is ready.'); })];
+    cancels = [clock.after(o.ready ?? HELLO, () => { if (c === child) end(c, 'The engine did not say that it is ready.'); })];
   }
 
   function died(c: Child | null, code: number | string | null | undefined, text: string): void {

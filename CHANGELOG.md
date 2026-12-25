@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.39.0-rc.10 — pre-release, for testing
+
+- **ArtLux Interactive, the first test build.** A third app beside Show and the Calibrator, for pieces on a touch
+  table: pucks with their own buttons, films, 3D scenes and lights, made with nodes or by saying it in a chat. Start
+  with [ArtLux Interactive: start here](docs/INTERACTIVE-START.md). Not tested yet: a real table, pucks, projector or
+  lamps, and any Mac or Linux PC by hand.
+- **To install it:** Launcher 0.1.6 has its card, with *Test builds* chosen. Or take the installer from this release.
+- **ArtLux Show and the Calibrator** have no new features here. They are built again from the same code, and Show's
+  native engine carries the parts that Interactive needs (several objects on one projector, masks). For a show, the
+  public release stays the one to use.
+
 ## v0.39.0-rc.9 — pre-release, for testing
 
 *rc.9 over rc.8* (test rc.9, not rc.8):

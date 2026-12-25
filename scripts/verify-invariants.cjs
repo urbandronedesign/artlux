@@ -12911,7 +12911,8 @@ check(
     if (dev.publish !== null) bad.push(`dev must publish nothing (publish: null), got ${JSON.stringify(dev.publish)}`);
     // CRLF → LF: a Windows checkout (core.autocrlf) has CRLF, and these patterns are line-anchored.
     const ci = raw('.github/workflows/build.yml').replace(/\r\n/g, '\n');
-    if (!/\n  release:\n[\s\S]*?\n    if: \$\{\{ !cancelled\(\) && startsWith\(github\.ref, 'refs\/tags\/v'\) && needs\.package\.result == 'success' \}\}\n/.test(ci)) bad.push('build.yml: the stable release job is no longer tag-only');
+    if (!/\n  release:\n[\s\S]*?\n    if: \$\{\{ !cancelled\(\) && startsWith\(github\.ref, 'refs\/tags\/v'\) && \(needs\.package\.result == 'success' \|\| \(contains\(github\.ref, '-rc\.'\) && needs\.package\.result != 'skipped'\)\) \}\}\n/.test(ci)) bad.push('build.yml: the release job is no longer tag-only, or a final tag no longer needs every system (only an rc may go out without the Mac)');
+    if (!/- name: Windows and Linux are complete\n[\s\S]*?need 'ArtLux-\*-x64\.exe'[\s\S]*?exit \$missing\n/.test(ci)) bad.push('build.yml: an rc could go out without the Windows or Linux installers');
     if (/dev-latest|gh release (create|upload)/.test(ci)) bad.push('build.yml: the dev line must not publish a release');
     if (!/- name: Upload artifacts\n\s+if: github\.ref != 'refs\/heads\/dev' && !inputs\.rehearse_stable\n/.test(ci)) bad.push('build.yml: a dev-line run (and the stable rehearsal) must not upload its installers as artifacts');
     // The stable rehearsal (owner 2026-12-04): a manual run packages Show + Calibrator from the dev tree, never the dev app.
