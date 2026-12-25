@@ -30,6 +30,11 @@ test('a button says what arrives on its Text, or else its name; so one page serv
   const p = autumn(), n = p.pucks.menu!.graph.nodes; p.channels.word = { name: 'word', kind: 'text', start: 'Départ', of: 'table', write: 'all' }; n.start!.in = { Text: { channel: 'word' } }; n.light!.in = { Text: { value: '' } };
   assert.deepEqual(table(p).can(), on(1, light, { ...start, name: 'Départ' }));
 });
+test('a button whose words come over a wire, and there are none: nobody can touch it', () => {
+  const p = autumn(), m = p.pucks.menu!; m.inputs = [...m.inputs, { name: 'Word', kind: 'text' }]; m.graph.nodes.in ??= { use: 'in', at: [0, 0] }; m.graph.wires.push({ from: ['in', 'Word'], to: ['start', 'Text'] });
+  const says = (text: string) => { const q = structuredClone(p); Object.values(q.root.nodes).find(n => n.use === 'puck:menu')!.in = { Word: { value: text } }; return table(q).can(); };
+  assert.deepEqual([says('Départ'), says('')], [on(1, light, { ...start, name: 'Départ' }), on(1, light)]);
+});
 test('groups inside each other: the outermost of nine hides what is in it, as on the page', () => {
   for (const [deep, seen] of [[1, false], [9, false]] as const) {
     const p = autumn(), n = p.pucks.menu!.graph.nodes; n.start!.set = { ...n.start!.set, In: 'g1' };

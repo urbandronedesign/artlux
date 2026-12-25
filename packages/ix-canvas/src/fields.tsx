@@ -3,6 +3,7 @@ import { createContext, memo, useContext, useEffect, useId, useRef, useState } f
 import type { ReactNode } from 'react';
 import type { Channel, Id, PinKind, Value } from '@artlux/ix-contracts';
 import { gesture, stepOf, useApi } from './api.ts';
+import { newGesture } from './gesture.ts';
 import { FileField, KINDS } from './files.tsx';
 import type { FileKind } from './files.tsx';
 import { useLive, write } from './live.ts';
@@ -66,6 +67,32 @@ export function Txt({ value, label, onDone, className, list, empty }: { value: s
     onBlur={e => { const v = e.currentTarget.value.trim(); if (!gone.current && v !== was.current.trim()) onDone(v); e.currentTarget.value = value; }}
     onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); gone.current = true; } if (e.key === 'Enter' || e.key === 'Escape') e.currentTarget.blur(); }} />;
 }
+/** Not more often than this while one types, in ms. */
+const PACE = 200;
+/** A text that is used while it is written: all of it is one step to undo, and Escape takes that step back. */
+function LiveText({ value, label, lines, onChange }: { value: string; label: string; lines: boolean; onChange: (v: string, merge?: string) => void }) {
+  const api = useApi(), look = useContext(Look), box = useRef<HTMLInputElement & HTMLTextAreaElement>(null), send = useRef(onChange), w = useRef({ was: value, last: value, key: '', sent: false, at: -Infinity, mine: null as unknown, timer: undefined as ReturnType<typeof setTimeout> | undefined, next: null as string | null }).current;
+  send.current = onChange;
+  useEffect(() => { const e = box.current; if (e && document.activeElement !== e) e.value = value; }, [value]);
+  // What was sent comes back as another object of the same project.
+  useEffect(() => { if (w.sent && value === w.last) w.mine = api.project; }, [value]);
+  const put = (v: string) => { clearTimeout(w.timer); w.timer = undefined; w.next = null; if (v === w.last) return; const p = api.project; w.last = v; w.at = performance.now(); send.current(v, w.key); if (api.project !== p) { w.sent = true; w.mine = api.project; } };
+  const type = (v: string) => { w.next = v; const left = w.at + PACE - performance.now(); if (left <= 0) put(v); else w.timer ??= setTimeout(() => { if (w.next !== null) put(w.next); }, left); };
+  // The field may go away under the hand, with something else chosen: what was written counts.
+  useEffect(() => () => { if (w.next !== null) put(w.next); }, []);
+  const give = () => {
+    clearTimeout(w.timer); w.timer = undefined; w.next = null;
+    if (!w.sent) return;
+    // Only when nothing else was done since: otherwise the old text is one more change.
+    if (api.project === w.mine && api.history) api.history.undo(); else send.current(w.was, w.key);
+  };
+  const all = { ref: box, readOnly: look, defaultValue: value, 'aria-label': label, spellCheck: false,
+    onFocus: () => { Object.assign(w, { was: value, last: value, key: newGesture(`text ${label}`), sent: false, at: -Infinity, next: null }); },
+    onInput: (e: React.FormEvent<HTMLElement>) => { if (!look) type((e.currentTarget as HTMLInputElement).value); },
+    onBlur: () => { const e = box.current!; if (w.key) { const v = lines ? e.value.trimEnd() : e.value.trim(); if (w.sent || w.next !== null) { put(v); e.value = v; } w.key = ''; } else e.value = w.was; },
+    onKeyDown: (e: React.KeyboardEvent<HTMLElement>) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); give(); w.key = ''; box.current!.blur(); } else if (e.key === 'Enter' && !lines) box.current!.blur(); } };
+  return lines ? <textarea {...all} rows={Math.min(8, Math.max(2, value.split('\n').length + 1))} /> : <input {...all} />;
+}
 /** Several lines: Enter is one more, and they are kept when one leaves. */
 export function Lines({ value, label, onDone }: { value: string; label: string; onDone: (v: string) => void }) {
   const look = useContext(Look), box = useRef<HTMLTextAreaElement>(null), gone = useRef(false);
@@ -76,7 +103,7 @@ export function Lines({ value, label, onDone }: { value: string; label: string; 
 }
 export const Pick = ({ value, options, label, onPick, pale }: { value: string; options: [string, string][]; label: string; onPick: (v: string) => void; pale?: boolean }) =>
   <select disabled={useContext(Look)} className={pale ? 'mute' : undefined} value={value} aria-label={label} title={label} onChange={e => onPick(e.currentTarget.value)} >{options.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select>;
-export const Bt = ({ on, onClick, children, title, off }: { on?: boolean; onClick: () => void; children: ReactNode; title?: string; off?: boolean }) => <button className={`bt ${on ? 'on' : ''}`} onClick={onClick} title={title} disabled={off} aria-pressed={on}>{children}</button>;
+export const Bt = ({ on, onClick, children, title, off }: { on?: boolean; onClick: () => void; children: ReactNode; title?: string; off?: boolean }) => <button type="button" className={`bt ${on ? 'on' : ''}`} onClick={onClick} title={title} disabled={off} aria-pressed={on}>{children}</button>;
 
 /** A button that changes the project: not there when it is only looked at. */
 export const Act = (p: Parameters<typeof Bt>[0]) => (useContext(Look) ? null : <Bt {...p} />);
@@ -96,8 +123,8 @@ export function Ask({ label, className, yes, onYes, no = 'Not now', onNo, childr
   return <div ref={box} className={className} role="alertdialog" aria-label={label} onKeyDown={e => { if (e.key !== 'Escape') return; e.preventDefault(); e.stopPropagation(); onNo(); }}>{children}<p className="buttons"><Bt onClick={onYes}>{yes}</Bt><button className="bt" data-no onClick={onNo}>{no}</button></p></div>;
 }
 
-interface FieldProps { kind: PinKind; value: Value; label: string; min?: number; max?: number; unit?: string; choices?: string[]; lines?: true; /** For a file. */ files?: FileKind[]; onChange: (v: Value, merge?: string) => void }
-export function ValueField({ kind, value, label, min, max, unit, choices, lines, files, onChange }: FieldProps) {
+interface FieldProps { kind: PinKind; value: Value; label: string; min?: number; max?: number; unit?: string; choices?: string[]; lines?: true; /** For a file. */ files?: FileKind[]; /** A text is used while it is written, not only at its end. For what one sees, never for a name. */ live?: boolean; onChange: (v: Value, merge?: string) => void }
+export function ValueField({ kind, value, label, min, max, unit, choices, lines, files, live, onChange }: FieldProps) {
   const look = useContext(Look), me = useId(), lim = { ...(min !== undefined && { min }), ...(max !== undefined && { max }), ...(unit !== undefined && { unit }) };
   if (kind === 'number') return <Num {...lim} label={label} value={typeof value === 'number' ? value : 0} onChange={onChange} />;
   if (kind === 'switch') return <button className={`sw ${value === true ? 'on' : ''}`} role="switch" disabled={look} aria-checked={value === true} aria-label={label} onClick={() => onChange(value !== true)}><i />{value === true ? 'on' : 'off'}</button>;
@@ -110,6 +137,7 @@ export function ValueField({ kind, value, label, min, max, unit, choices, lines,
     const q = value && typeof value === 'object' && 'x' in value ? value : { x: 0, y: 0 };
     return <span className="two"><Num label={`${label} x`} value={q.x} onChange={(x, m) => onChange({ x, y: q.y }, m)} /><Num label={`${label} y`} value={q.y} onChange={(y, m) => onChange({ x: q.x, y }, m)} /></span>;
   }
+  if (kind === 'text' && live) return <LiveText label={label} value={typeof value === 'string' ? value : ''} lines={!!lines} onChange={onChange} />;
   if (lines) return <Lines label={label} value={typeof value === 'string' ? value : ''} onDone={onChange} />;
   if (kind === 'content') return <FileField label={label} value={typeof value === 'string' ? value : ''} kinds={files ?? KINDS} onChange={onChange} />;
   if (kind === 'text' || kind === 'choice') return <Txt label={label} value={typeof value === 'string' ? value : ''} onDone={onChange} />;

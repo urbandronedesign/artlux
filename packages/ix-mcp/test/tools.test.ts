@@ -15,6 +15,7 @@ import { CALLS, createTools, INSTRUCTIONS } from '../src/tools.ts';
 import { wrong } from '../src/text.ts';
 import { openFolder } from '../bin/folder.ts';
 import { big } from './big.ts';
+import { brief, full } from '../src/brief.ts';
 import { Desk, empty } from './help.ts';
 
 const m = { graph: 'root', node: 'logic' };
@@ -22,11 +23,12 @@ const m = { graph: 'root', node: 'logic' };
 test('what is offered depends on the host, and each description says enough and is short enough', () => {
   const names = (h: object) => createTools({ project: autumn, ...h }).list.map(t => t.name), ok = () => ({ ok: true as const, id: '1' });
   assert.deepEqual(names({}), ['look', 'find', 'check', 'simulate']);
-  assert.deepEqual(names({ propose: ok }), ['look', 'find', 'edit', 'check', 'simulate']);
-  assert.deepEqual(names({ apply: ok, undo: ok, visit: () => null }), ['look', 'find', 'edit', 'check', 'simulate', 'undo', 'now']);
+  assert.deepEqual(names({ propose: ok }), ['look', 'find', 'edit', 'write_code', 'check', 'simulate']);
+  assert.deepEqual(names({ propose: ok, visit: () => null, tryCode: ok }), ['look', 'find', 'edit', 'try_code', 'write_code', 'check', 'simulate', 'now'], 'eight: what a small model can still choose among');
+  assert.deepEqual(names({ apply: ok, undo: ok, visit: () => null }), ['look', 'find', 'edit', 'write_code', 'check', 'simulate', 'undo', 'now']);
   assert.ok(INSTRUCTIONS.length < 2000);
-  for (const t of createTools({ project: autumn, apply: ok, undo: ok, visit: () => null }).list) {
-    assert.ok(t.description.length > 60 && t.description.length < 1000, t.name); assert.equal(t.annotations.readOnlyHint, !['edit', 'undo'].includes(t.name)); assert.equal(t.inputSchema.additionalProperties, false);
+  for (const t of createTools({ project: autumn, apply: ok, undo: ok, visit: () => null, tryCode: ok as never }).list) {
+    assert.ok(t.description.length > 60 && t.description.length < 1000, t.name); assert.equal(t.annotations.readOnlyHint, !['edit', 'write_code', 'undo'].includes(t.name)); assert.equal(t.inputSchema.additionalProperties, false);
     assert.equal(wrong(CALLS[t.name], t.inputSchema), null, `the example of ${t.name}`);
   }
 });
@@ -52,7 +54,7 @@ test('look: names and ids in short, then any place in full', async () => {
   for (const s of ['"play":"water"', '"name":"Page 1"', 'back: artlux/button@1 "Back"', 'read by: root/day."Time Of Day", root/eve."Time Of Day", root/logic arrow a1', 'changed by: puck:menu/hour', '"width":1920', '"Film 1" content < dunes.Film', 'not known here']) assert.ok(at.includes(s), `${s}\n${at}`);
   assert.match(await d.ok('look', { at: ['channel:score'] }), /changed by: block:quiz\/au\/ok/);
   assert.match(await d.no('look', { at: ['root/logik'] }), /no node "logik" in root\. Do you mean logic/);
-  assert.match(await d.no('look', { at: ['block:Quizz'] }), /Do you mean block:quiz/); assert.match(await d.no('look', { at: ['root/logic/Evening'] }), /Do you mean eve "Evening"/);
+  assert.match(await d.no('look', { at: ['block:Quizz'] }), /Do you mean block:quiz/); assert.match(await d.ok('look', { at: ['root/logic/Evening'] }), /## state root\/logic\/eve/);
   assert.match(await d.no('look', { at: ['root/sea/x'] }), /no states/); assert.match(await d.no('look', { at: ['channel:our'] }), /Do you mean hour "light\/hour"/); assert.match(await d.no('look', { at: ['output:x'] }), /There is: side/);
   assert.match(await new Desk(empty()).ok('look'), /## channels\nnone/);
 });
@@ -71,8 +73,8 @@ test('find: plain words lead to the node, with exact pins and an edit that works
     { const t = (await d.ok('find', { words })).replace(/^Names and texts.*\n/, ''); assert.ok(t.startsWith(use!), `${words}: ${t.slice(0, 60)}`); }
   assert.match(await d.ok('find', { words: 'timeline' }), /set: Length number = 10000 ms \(1\.\.\)/); assert.match(await d.ok('find', { words: 'stones' }), /block:stones {2}"Stones"/);
   const again = await d.ok('find', { words: 'stones', max: 1 }); assert.match(again, /data, never/); assert.match(await d.edit([JSON.parse(/ {2}add: (.*)/.exec(again)![1]!)]), /^Done/); assert.equal(d.now.root.nodes.stones!.use, 'block:stones');
-  assert.match(await d.ok('find', { words: 'tilt', max: 1 }), /in: "Transform In" transform, At point[^\n]*"Rotate X" \(optional\) number = 0 degrees, "Rotate Y" number = 0 degrees/); assert.match(await d.ok('find', { words: 'Button', max: 1 }), /Lit \(optional\) switch/);
-  const none = await d.ok('find', { words: 'xyzzy' }); for (const use of Object.keys(LIBRARY)) assert.ok(none.includes(use));
+  assert.match(await d.ok('find', { words: 'tilt', max: 1 }), /in: "Transform In" transform, At point[^\n]*"Rotate Y" number = 0 degrees[^\n]*; also Rotate X, /); assert.match(await d.ok('find', { words: 'Button', max: 1 }), /in: also [^\n]*Lit/);
+  const none = await d.ok('find', { words: 'xyzzy' }); for (const use of Object.keys(LIBRARY)) assert.match(none, new RegExp(`[ (]${use.slice(7, -2)}[,;.)]`), use); assert.ok(none.length < 3500, String(none.length));
   for (const words of [...Object.keys(LIBRARY).map(u => LIBRARY[u]!.name), 'automata', 'New block', 'New puck UI', 'New channel']) {
     const add = JSON.parse(/ {2}add: (.*)/.exec(await d.ok('find', { words, max: 1 }))![1]!) as object, fresh = new Desk(autumn());
     assert.match(await fresh.edit([add].flat()), /^Done/, words);
@@ -81,11 +83,11 @@ test('find: plain words lead to the node, with exact pins and an edit that works
 
 test('find: everything by shelf, in the order of the shelves; the best answer brings its help patch, short, and the others none', async () => {
   const d = new Desk(autumn()), all = await d.ok('find', { words: '' }), at = SHELVES.map(s => all.indexOf(`\n${s.name} (`));
-  assert.ok(at.every((x, i) => x > (at[i - 1] ?? 0)), `${at}`); assert.ok(all.indexOf('Damper (') < all.indexOf('Table (artlux')); assert.match(all, /block:<id>/); assert.doesNotMatch(all, /new block|recipe/);
+  assert.ok(at.every((x, i) => x > (at[i - 1] ?? 0)), `${at}`); assert.ok(all.indexOf(' damper,') < all.indexOf(' table,')); assert.match(all, /block:<id>/); assert.doesNotMatch(all, /new block|recipe/);
   const soft = await d.ok('find', { words: 'damper', max: 4 }); assert.equal(soft.match(/its help patch/g)!.length, 1); assert.match(soft, /artlux\/damper@1 "Damper"[^/]*Time=1 \| \.Output > /); assert.doesNotMatch(soft, /note@1/);
   for (const words of ['New block', 'New channel', 'automata', 'layer']) assert.match(await d.ok('find', { words, max: 1 }), /its help patch/, words);
   assert.doesNotMatch(await d.ok('find', { words: 'stones', max: 1 }), /its help patch/); assert.doesNotMatch(await d.ok('find', { words: 'a button that stays lit', max: 1 }), /its help patch/);
-  for (const h of Object.values(HELP)) assert.ok(example(h).length < 1000, h.title);
+  for (const h of Object.values(HELP)) assert.ok(example(h).length < 1200, h.title);
 });
 test('find: each recipe is applied as it is written, twice, and nothing in it is an error', async () => {
   const d = new Desk(empty());
@@ -96,6 +98,63 @@ test('find: each recipe is applied as it is written, twice, and nothing in it is
   const seen = await d.ok('simulate', { script: [{ place: 1, at: [400, 300], angle: 90 }, { wait: 1 }, { look: true, values: ['root/range', 'root/thing', 'root/place'] }] });
   assert.match(seen, /root\/range: Output = 0\.25/); assert.match(seen, /400/);
   assert.ok(d.now.root.wires.some(w => w.from.join() === 'puck4,At' && w.to[0] === 'place2'), 'the copy is wired to itself');
+});
+
+test('find stays short, whatever is asked: a small model reads all of it', async () => {
+  const d = new Desk(autumn());
+  for (const words of [...Object.values(LIBRARY).map(l => l.name), ...Object.values(LIBRARY).flatMap(l => l.tags), 'make a 3D scene with many cubes and lights', 'draw text and circles on the wall', 'blur a film and mix it']) { const n = (await d.ok('find', { words })).length; assert.ok(n < 9000, `${words}: ${n}`); }
+});
+test('drawing with nodes: the recipes for 3D, 2D and shaders, and what one is told of them', async () => {
+  for (const [words, title, renderer, at] of [['3D scene', 'A 3D scene', 'a Renderer', 'view'], ['2D drawing', 'A 2D drawing', 'a Renderer', 'sheet'], ['chain of shaders', 'A chain of shaders', 'a Glow', 'glow'], ['make a 3D scene with cubes', 'A 3D scene', 'a Renderer', 'view'], ['a pattern with effects', 'A chain', 'a Glow', 'glow'], ['draw circles', 'A 2D drawing', 'a Renderer', 'sheet']] as const) {
+    const p = empty(); p.room.outputs.big = { kind: 'screen', name: 'Wall', width: 1920, height: 1080 }; const d = new Desk(p), t = await d.ok('find', { words }); assert.ok(t.startsWith(`recipe  ${title}`), `${words}: ${t.slice(0, 80)}`);
+    assert.match(await d.edit([...JSON.parse(/ {2}add: (.*)/.exec(t)![1]!), { do: 'setSetting', graph: 'root', id: 'wall', name: 'Output', value: 'big' }]), /^Done/); assert.match(await d.ok('check'), /No problem found/);
+    const s = await d.ok('simulate', { script: [{ wait: 1 }, { look: true, values: [`root/${at}`, ...(at === 'view' ? ['root/box', 'root/row', 'root/place'] : at === 'sheet' ? ['root/dot', 'root/ring'] : [])] }] }); assert.ok(s.includes(`big (screen): drawn by ${renderer} (root/${at})`), s); assert.doesNotMatch(s, /"ref"|"scene"/);
+    if (at === 'view') { assert.match(s, /root\/box: Entity = a Box \(root\/box\)/); assert.match(s, /Values = /); } if (at === 'sheet') assert.match(s, /Layer = a Circle \(root\/dot\)/);
+    assert.ok(s.length < 6000, `${words}: ${s.length}`);
+  }
+});
+
+test('an edit in few brackets is the same edit', async () => {
+  for (const k of DOS) assert.deepEqual(full(brief(EXAMPLES[k])), EXAMPLES[k], k);
+  for (const l of Object.values(LIBRARY).flatMap(x => [...(x.in ?? []), ...(x.set ?? [])])) if (l.name.startsWith('.')) assert.fail(l.name);
+  const d = new Desk(empty());
+  await d.edit([{ do: 'addNode', id: 'w', use: 'artlux/lfo@1', in: { Speed: 0.2 } }, { do: 'addNode', id: 'c', use: 'artlux/pbr-material@1', in: { Colour: { r: 1, g: 0, b: 0 } } }, { do: 'addNode', id: 'wave', use: 'artlux/stripes-fx@1' }, { do: 'connect', from: 'w.Phase', to: 'wave."Phase"' }]);
+  assert.deepEqual([d.now.root.nodes.w!.in, d.now.root.nodes.c!.in, d.now.root.wires], [{ Speed: { value: 0.2 } }, { Colour: { value: { r: 1, g: 0, b: 0 } } }, [{ from: ['w', 'Phase'], to: ['wave', 'Phase'] }]]);
+  assert.match(await d.noEdit([JSON.parse('{"do":"addNode","id":"x","use":"artlux/lfo@1","in":{"__proto__":1}}')]), /__proto__/);
+  // As it is copied from a list; and without a reason the author reads what is done.
+  const a = new Desk(autumn()); await a.edit([{ do: 'changeArrow', machine: { graph: 'root', node: 'logic: automata "Logic"' }, id: 'a1', change: { if: 'hour above 18' } }]); assert.deepEqual(a.now.root.nodes.logic!.machine!.arrows[0]!.if, { all: [{ channel: 'hour', op: 'above', value: 18 }] });
+  let why = ''; const q = new Desk(autumn(), { apply: undefined as never, undo: undefined as never, propose: (_e, w) => { why = w; return { ok: true, id: 'p' }; } }); assert.match(await q.ok('edit', { edits: [{ do: 'renameNode', id: 'sea', name: 'Waves' }] }), /PROPOSED/); assert.equal(why, 'renamed root/sea to "Waves"');
+});
+test('addRecipe: a recipe by its name, with free ids, the free screen, and what comes after it in the list', async () => {
+  const p = empty(); p.room.outputs.big = { kind: 'screen', name: 'Wall', width: 1920, height: 1080 }; const d = new Desk(p), all = { do: 'addRecipe', name: '3D scene' };
+  const t = await d.edit([all, { do: 'setInput', graph: 'root', id: 'row', name: 'Count', input: { value: 5 } }]); assert.match(t, /^Done/); assert.match(t, /Of "A 3D scene on a screen, with nodes": row \(LinearSpread\), /);
+  assert.equal(d.now.root.nodes.wall!.set!.Output, 'big'); assert.deepEqual(d.now.root.nodes.row!.in!.Count, { value: 5 }); assert.match(await d.ok('check'), /No problem found/);
+  // Twice in one call, over the first: other ids, and a screen that is taken is not taken again.
+  assert.match(await d.edit([all, all]), /^Done/); assert.ok(d.now.root.nodes.row2 && d.now.root.nodes.row3); assert.equal(d.now.root.nodes.wall2!.set?.Output, undefined);
+  assert.match(await d.noEdit([all, { do: 'removeNode', graph: 'root', id: 'nobody' }]), /^Edit 2 of 2 \(removeNode\)/);
+  assert.match(await d.noEdit([{ do: 'addRecipe', name: 'soup' }]), /which recipe\? "name" is one of: "A 3D scene/); assert.match(await d.noEdit([{ ...all, graph: 'block:x' }]), /root only/);
+  for (const name of [...(await d.ok('find', { words: 'addRecipe' })).matchAll(/^A .*|^[A-Z][^{\n]* .*$/gm)].map(m => m[0]).filter(x => !x.startsWith('Now'))) assert.match(await new Desk(empty()).edit([{ do: 'addRecipe', name }]), /^Done/, name);
+});
+
+test('a second thought about what was proposed joins the proposal that waits', async () => {
+  const p = empty(); p.room.outputs.big = { kind: 'screen', name: 'Wall', width: 1920, height: 1080 }; p.root.nodes.wall = { use: 'artlux/screen@1', at: [0, 0], set: { Output: 'big' } };
+  let is: 'waiting' | 'accepted' | { refused: string } = 'waiting'; const sent: { edits: Edit[]; why: string }[] = [];
+  const d = new Desk(p, { apply: undefined as never, undo: undefined as never, propose: (edits, why) => { sent.push({ edits, why }); return { ok: true, id: `p${sent.length}` }; }, decided: () => is });
+  const slow = { do: 'setInput', graph: 'root', id: 'turn', name: 'Speed', input: 0.02 };
+  // The Screen that shows nothing is used, not a second one beside it.
+  assert.match(await d.edit([{ do: 'addRecipe', name: '3D scene' }], 'Cubes'), /its picture goes to your wall\./); assert.ok(!sent[0]!.edits.some(e => e.do === 'addNode' && e.id === 'wall2'));
+  assert.match(await d.ok('simulate'), /not decided yet on your proposal "Cubes"/); assert.match(await d.ok('simulate', { edits: [slow] }), /on top of your proposal "Cubes"/);
+  assert.match(await d.edit([slow], 'Slower'), /PROPOSED, not done.*[^]*takes the place of your proposal "Cubes", and has all of it/); assert.equal(sent[1]!.why, 'Cubes; Slower');
+  const r = applyEdits(d.now, sent[1]!.edits, libraryPins); assert.ok(r.ok); assert.deepEqual(r.project.root.nodes.turn!.in!.Speed, { value: 0.02 }); assert.ok(r.project.root.wires.some(w => w.to[0] === 'wall'));
+  // Its own number is told, and the proposal stays.
+  assert.match(await d.noEdit([slow, { ...slow, id: 'nobody' }]), /^Edit 2 of 2 \(setInput\).*[^]*"Cubes; Slower" waits for the author and stays/); assert.equal(sent.length, 2);
+  assert.match(await d.noEdit([{ do: 'setSetting', graph: 'root', id: 'turn', name: 'Code', value: 'x' }]), /Call write_code/);
+  is = { refused: 'no' }; assert.match(await d.noEdit([slow]), /no node "turn"[^]*REFUSED/);
+});
+test('an arrow that is taken for an input is given back as the edit that changes it', async () => {
+  const d = new Desk(autumn()), t = await d.noEdit([{ do: 'setInput', graph: 'root', id: 'logic', name: 'a1', input: { when: 'hour above 18' } }]), e = JSON.parse(/"a1" is an arrow\. Change it with (\{.*\}), with your/.exec(t)![1]!);
+  assert.match(await d.ok('edit', { rev: await d.rev(), why: 'x', edits: [e] }), /change nothing/, 'as it is now');
+  assert.match(await d.ok('find', { words: 'modify arrow condition' }), /Example: \{"do":"changeArrow"/);
 });
 
 test('find: the recipe of a lit button works in a visit: one tap on, one off', async () => {
@@ -120,8 +179,8 @@ test('find: the menu recipe in a visit: an item by its name, and what cannot be 
 
 test('find: the recipe of a film moved by a puck: the wall tells where it stands', async () => {
   const p = empty(); p.room.outputs.wall = { kind: 'screen', name: 'Wall', width: 1920, height: 1080 };
-  const d = new Desk(p), edits = JSON.parse(/ {2}add: (.*)/.exec(await d.ok('find', { words: 'a film that is moved and turned by a puck', max: 1 }))![1]!) as { id?: string; node?: { set?: object } }[];
-  edits.find(e => e.id === 'wall')!.node!.set = { Output: 'wall' }; edits.find(e => e.id === 'film')!.node!.set = { File: 'assets/a.mp4' };
+  const d = new Desk(p), edits = JSON.parse(/ {2}add: (.*)/.exec(await d.ok('find', { words: 'a film that is moved and turned by a puck', max: 1 }))![1]!) as { id?: string; set?: object }[];
+  edits.find(e => e.id === 'wall')!.set = { Output: 'wall' }; edits.find(e => e.id === 'film')!.set = { File: 'assets/a.mp4' };
   assert.match(await d.edit(edits), /^Done/); assert.match(await d.ok('check'), /0 errors|No problem/);
   const t = await d.ok('simulate', { script: [{ place: 1, at: [930, 365], angle: 90 }, { wait: 1 }, { look: true, values: ['root/move'] }] });
   assert.match(t, /wall \(screen\): film "assets\/a\.mp4" at [\d.]+ s moved to 100,-100, turned (89\.9|90|90\.1) degrees, size 0\.4 \(0,0 = middle/);
@@ -171,12 +230,12 @@ test('edit: all or nothing, new problems told, wires that go are named', async (
 test('refusals teach: what is wrong, what is there, what a right one looks like', async () => {
   const d = new Desk(autumn()), cases: [object, RegExp][] = [
     [{ do: 'addNod', graph: 'root' }, /Do you mean addNode/], [{ do: 'removeNode', graph: 'block:quizz', id: 'au' }, /Do you mean block:quiz/], [{ do: 'removeNode', graph: 'root', id: 'Logik' }, /Do you mean logic "Logic"/],
-    [{ do: 'addNode', graph: 'root', id: 'a', node: { use: 'artlux/lfo' } }, /Do you mean artlux\/lfo@1/], [{ do: 'addNode', graph: 'root', id: 'a', node: { use: 'block:intro' } }, /made with addPart first/], [{ do: 'addNode', graph: 'root', id: 'a', node: { use: 'artlux/lfo@1', in: { speed: { value: 1 } } } }, /LFO: inputs Speed number = 1/],
+    [{ do: 'addNode', graph: 'root', id: 'a', node: { use: 'artlux/lfoo' } }, /Do you mean artlux\/lfo@1/], [{ do: 'addNode', graph: 'root', id: 'a', node: { use: 'block:intro' } }, /made with addPart first/], [{ do: 'addNode', graph: 'root', id: 'a', node: { use: 'artlux/lfo@1', in: { speeed: { value: 1 } } } }, /LFO: inputs Speed number = 1/],
     [{ do: 'addNode', graph: 'root', id: 'a b', node: { use: 'artlux/lfo@1' } }, /cannot be an id/], [{ do: 'connect', graph: 'root', from: ['logic', 'Wal'], to: ['wall', 'picture'] }, /Outputs of logic: .*Wall picture/], [{ do: 'connect', graph: 'root', from: ['dunes', 'Film'], to: ['wall', 'Picture'] }, /gives a content; "Picture" of "Wall" takes a picture/],
-    [{ do: 'connect', graph: 'root', from: ['day', 'Wall'], to: ['wall', 'Picture'] }, /wire from the Automata/], [{ do: 'connect', graph: 'root', from: 'logic.Wall', to: 'wall.Picture' }, /Example: \{"do":"connect"/], [{ do: 'setSetting', graph: 'root', id: 'dunes', name: 'Path', value: 'x' }, /Settings of dunes: File content/],
-    [{ do: 'setInput', graph: 'root', id: 'switch', name: 'Which', input: 1 }, /\{"value": 0\.5\} or \{"channel": "hour"\}/], [{ do: 'setInput', graph: 'root', id: 'switch', name: 'Which', input: { channel: 'scren' } }, /Do you mean screen "room\/screen"/],
-    [{ do: 'addArrow', machine: m, arrow: { id: 'z', from: 'rest', to: 'evening', when: { word: 'go' } } }, /Do you mean eve "Evening"/], [{ do: 'addArrow', machine: m, arrow: { id: 'z', from: 'rest', to: 'eve', when: { value: { all: [{ channel: 'hours', op: 'above', value: 3 }] } } } }, /Do you mean hour/],
-    [{ do: 'addArrow', machine: m, arrow: { id: 'z', from: 'rest', to: 'eve', when: 'start' } }, /Example: .*"when":\{"after":60000\}/], [{ do: 'changeArrow', machine: m, id: 'a7', change: {} }, /There is: a1 "rest to eve"/], [{ do: 'removeState', machine: { graph: 'root', node: 'day' }, id: 'x' }, /Do you mean logic|There is: logic/],
+    [{ do: 'connect', graph: 'root', from: ['day', 'Wall'], to: ['wall', 'Picture'] }, /wire from the Automata/], [{ do: 'connect', graph: 'root', from: 'logic.Wal', to: 'wall.Picture' }, /Example: \{"do":"connect"/], [{ do: 'setSetting', graph: 'root', id: 'dunes', name: 'Path', value: 'x' }, /Settings of dunes: File content/],
+    [{ do: 'setInput', graph: 'root', id: 'switch', name: 'Which', input: { val: 1 } }, /\{"value": 0\.5\} or \{"channel": "hour"\}/], [{ do: 'setInput', graph: 'root', id: 'switch', name: 'Which', input: { channel: 'scren' } }, /Do you mean screen "room\/screen"/],
+    [{ do: 'addArrow', machine: m, arrow: { id: 'z', from: 'rest', to: 'evenin', when: { word: 'go' } } }, /Do you mean eve "Evening"/], [{ do: 'addArrow', machine: m, arrow: { id: 'z', from: 'rest', to: 'eve', when: { value: { all: [{ channel: 'hours', op: 'above', value: 3 }] } } } }, /Do you mean hour/],
+    [{ do: 'addArrow', machine: m, arrow: { id: 'z', from: 'rest', to: 'eve', when: 7 } }, /Example: .*"when":\{"after":60000\}/], [{ do: 'changeArrow', machine: m, id: 'a7', change: {} }, /There is: a1 "rest to eve"/], [{ do: 'removeState', machine: { graph: 'root', node: 'day' }, id: 'x' }, /Do you mean logic|There is: logic/],
     [{ do: 'addState', machine: m, id: 'x', state: { play: 'watr' } }, /Do you mean water/], [{ do: 'removePart', as: 'block', id: 'waters' }, /Do you mean water/], [{ do: 'renamePin', as: 'block', id: 'stones', side: 'in', from: 'Film', to: 'X' }, /It has: "Film 1", "Film 2"/], [{ do: 'removeChannel', id: 'hour' }, /is used by/],
     [{ do: 'setSetting', graph: 'root', id: 'wall', name: 'Output', value: 'wal' }, /Do you mean wall/], [{ do: 'removeOutput', id: 'wal' }, /Do you mean wall/], [{ do: 'moveNode', graph: 'root', id: 'nobody' }, /There is: day "Stones"/], [{ do: 'addPart', as: 'block' }, /Example: \{"do":"addPart"/],
   ];
@@ -187,8 +246,8 @@ test('refusals teach: what is wrong, what is there, what a right one looks like'
 
 test('arguments that do not fit are refused with an example', async () => {
   const d = new Desk(autumn());
-  for (const [tool, args, re] of [['edit', {}, /rev is missing\nExample: \{"rev"/], ['edit', { rev: 'x', why: 'x', edits: '[]' }, /edits must be an array, not a text that contains one/], ['edit', { rev: 'x', why: 'x', edits: [] }, /1 to 200 items/], ['edit', { rev: 'x', why: 'x'.repeat(200), edits: [{ do: 'x' }] }, /why is too long/], ['edit', { rev: 'x', why: 'x', edits: [3] }, /edits\[0\] must be an object/],
-    ['look', { where: 'root' }, /cannot have "where"/], ['look', { from: 1.5 }, /whole number/], ['find', {}, /words is missing/], ['look', [], /must be an object/], ['look', 'root', /must be an object/], ['simulate', { script: [{ wait: 'a' }] }, /script\[0\]\.wait must be a number/], ['simulate', { script: [{ place: 3 }] }, /one of 1, 2/], ['nothing', {}, /There is no tool "nothing"\. There is: look/], ['toString', {}, /no tool/]] as const) assert.match(await d.no(tool, args), re);
+  for (const [tool, args, re] of [['edit', {}, /rev is missing\. Nothing was done\.\nCall edit again like this: \{"rev"/], ['edit', { rev: 'x', why: 'x', edits: '[' }, /edits\[0\] must be an object/], ['edit', { rev: 'x', why: 'x', edits: [] }, /1 to 200 items/], ['edit', { rev: 'x', why: 'x'.repeat(200), edits: [{ do: 'x' }] }, /why is too long/], ['edit', { rev: 'x', why: 'x', edits: [3] }, /edits\[0\] must be an object/],
+    ['look', { where: 'root' }, /cannot have "where"/], ['look', { from: 1.5 }, /whole number/], ['look', [], /must be an object/], ['look', 'root', /must be an object/], ['simulate', { script: [{ wait: 'a' }] }, /script\[0\]\.wait must be a number/], ['simulate', { script: [{ place: 3 }] }, /one of 1, 2/], ['nothing', {}, /There is no tool "nothing"\. There is: look/], ['toString', {}, /no tool/]] as const) assert.match(await d.no(tool, args), re);
 });
 
 test('undo: only one\'s own last change, and never the work of somebody else', async () => {

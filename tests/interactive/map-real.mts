@@ -2,6 +2,7 @@
 //   node tests/interactive/map-real.mts window <file for the answers>   real windows of the engine: ONLY from a desktop of their own, that nobody sees
 // 1. the same picture through Show's own ProjectorGL (in a hidden browser) and through the engine  2. dots where Show's formula says  3. test pictures and calibration files.
 // ONE engine at a time: look first whether another test has one. ARTLUX_ENGINE names another engine.
+import { fileURLToPath } from 'node:url';
 import '../../packages/ix-map/test/hook.ts';
 import { spawn, spawnSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -15,7 +16,7 @@ import { frameToEngine, startMemory, startRoomEngine, toEngine } from '../../pac
 import type { Child, EngineOptions } from '../../packages/ix-engine/src/index.ts';
 
 process.env.ARTLUX_NVWARP_PRETEND = '1';
-const EXE = process.env.ARTLUX_ENGINE ?? 'E:/zaki/artlux-interactive/engine/target/release/artlux-engine.exe', need = createRequire(import.meta.url), { PNG } = need('pngjs');
+const EXE = process.env.ARTLUX_ENGINE ?? fileURLToPath(new URL('../../engine/target/release/artlux-engine.exe', import.meta.url)), need = createRequire(import.meta.url), { PNG } = need('pngjs');
 const { flat, movePoint, onProjector, setEdge, toCurve } = await import('../../packages/ix-map/src/mapping.ts') as typeof MapPure, { readCalibration } = await import('../../packages/ix-map/src/calibration.ts') as typeof Files;
 const { buildMpcdi } = await import('../../src/main/mpcdi.ts') as { buildMpcdi(r: object[], date?: string): Buffer };
 const windowed = process.argv[2] === 'window', log = windowed ? process.argv[3]! : '', say = (t: string) => { if (log) appendFileSync(log, `${t}\n`); console.log(t); };

@@ -1,0 +1,151 @@
+// What the parts of ix-draw say to each other. 3D, 2D and shaders are written apart and meet only here.
+//
+//   core    keeps the nodes, asks each part to make, update and free what a node needs, joins them by their names (`Ref`), and draws pictures in the right order
+//   three-d / two-d / shaders   one `Maker` for each `use` of the contract (ix-contracts draw.ts)
+import type * as THREE from 'three';
+import type { Colour, Drawn, Id, Picture, Point, RunId, Transform, Value } from '@artlux/ix-contracts';
+
+/** `<run>/<node>`. */
+export type Key = string;
+/** For one image. `t - since` is the time since the block started. Never another clock, and never Math.random. */
+export interface Now { t: number; dt: number; seed: number }
+
+/**
+ * A picture that a node can read: made by another node of ours, or by a film, an image, a feed. It may not be there yet.
+ * PIXELS, the same everywhere: what a canvas and the engine hold. Colours as on a screen (sRGB-coded), PREMULTIPLIED by alpha, v up.
+ * A sampler gives exactly these numbers (`colorSpace` is NoColorSpace), and a colour of a pin goes into a shader as it is. So red stays red through
+ * everything. Who computes light (3D, a good blur) decodes and encodes by itself.
+ */
+export interface Texture { texture: THREE.Texture; width: number; height: number; /** Nothing in it is transparent: a film, a renderer with a whole background. */ opaque?: true; /** Goes up when its pixels are others. For who makes something of it that costs. */ readonly version?: number }
+
+export interface Ctx {
+  three: typeof THREE; renderer: THREE.WebGLRenderer;
+  key: Key; run: RunId; node: Id; now: Now; /** When the run of this node started. */ since: number;
+  /** Its settings alone. `input` of a Maker has both together, for a node whose pins are all ours; where the author names the pins (Shader, ShaderMaterial, ThreeJS) `input` has only theirs, and Width, Height, Code are read here. */
+  set: Record<string, Value>;
+  /** What another node made, from the name on a wire: an Object3D for an entity, a Material, a Camera, a Paint… Null: nothing there, or another kind. */
+  get<T>(ref: Value | undefined): T | null;
+  /** All of a `many` pin, in the order of the wires, without the empty ones. */
+  all<T>(refs: Value | undefined): T[];
+  /** The picture on a pin, as it is at `now`. It is drawn before whoever reads it. In a ring of pictures (a Feedback) one gets that of the image before. */
+  picture(p: Value | undefined, o?: { /** It is seen small or at an angle (3D): with mipmaps. */ mips?: true }): Texture | null;
+  /** The same picture for a Canvas 2D: `g.drawImage(i.image, i.x, i.y, i.width, i.height, …)`. Use it at once: the next call may paint over it. */
+  image(p: Value | undefined): { image: CanvasImageSource; x: number; y: number; width: number; height: number } | null;
+  /** Draws a rectangle over the whole target with this material (uv 0 to 1, v up; `position` is already in clip space). No depth, no blending unless the material asks. */
+  pass(material: THREE.Material, into: THREE.WebGLRenderTarget | null): void;
+  /** Copies a texture, pixel by pixel as it is, into a target. For a canvas: a CanvasTexture with `premultiplyAlpha = true` and NoColorSpace. */
+  copy(from: THREE.Texture, into: THREE.WebGLRenderTarget): void;
+  /** Draws a whole three.js scene of somebody else as on a canvas: antialiased, coded for the screen. */
+  render(scene: THREE.Object3D, camera: THREE.Camera, into: THREE.WebGLRenderTarget): void;
+  /** A target for a step in between, from the shared pool; `half`: half float, linear or not as you like. It keeps its picture until `update` runs again only if you `own` one yourself; this one is taken back after this image. */
+  step(width: number, height: number, o?: { half?: boolean }): THREE.WebGLRenderTarget;
+  /** A file of the project, read once and shared. Null while it loads; the node is updated again when it is there. */
+  file<T>(path: Value | undefined, as: 'gltf' | 'text' | 'bytes' | /** A FontFace, ready for Canvas 2D; without a path our own (family "ix Plex", 600 and 700). */ 'font' | /** A Font of three.js; without a path our own. */ 'letters'): T | null;
+  /** Everything for the graphics card that this node makes. Freed with it, or when `fresh()` is called. */
+  own<T extends { dispose(): void }>(thing: T): T;
+  /** Frees all that was owned until now. */
+  fresh(): void;
+  /** Not ready yet (a shader that the driver still makes): the last picture stays, and `draw` is asked again. Say it instead of drawing. In `update`: that runs again for the next image. */
+  wait(): void;
+  /** How many copies it draws, for the numbers in the window. */
+  copies(n: number): void;
+  /** In `draw`: the author's own view that is drawn now, instead of the camera of the patch. */
+  view: View | null;
+  /** What is wrong with this node, in plain words, with the line of its code when there is one. It is forgotten before each update (or draw, when said there), so say it again as long as it is so. */
+  problem(text: string, line?: number): void;
+  /** An output or an event of this node, as `out` and `emit` of a scene. */
+  out(pin: string, value: Value): void; emit(pin: string, data?: Value): void;
+}
+
+/** Without `camera`: that of the patch, with the helpers on it. */
+export interface View { camera?: Transform; angle?: number; helpers: boolean }
+export type Finger = 'down' | 'move' | 'up' | 'cancel';
+/** What a material node gives. `material` keeps its identity while its settings change. */
+export interface Surface {
+  material: THREE.Material;
+  /** For its shadow, when it moves points or has holes: MeshDepthMaterial for a sun or a spot, MeshDistanceMaterial for a lamp. */
+  depth?: THREE.Material; distance?: THREE.Material;
+  /** Lists on its pins: one value for each copy. */
+  each?: { colour?: Colour[]; opacity?: number[]; metalness?: number[]; roughness?: number[]; glow?: Colour[] };
+  /** Glass, or nearly nothing: it throws no shadow. */
+  clear?: boolean;
+  /** One of its lists is empty: what is made of it is not drawn, and no finger finds it. */
+  none?: boolean;
+}
+/** What a part gives to the core. `look`: how a thing of this kind is shown alone, for the pointer on a wire. */
+export interface Part { makers: Maker<any>[]; look?: Partial<Record<string, (ctx: Ctx, thing: unknown, into: THREE.WebGLRenderTarget, now: Now) => void>>;
+  /** For the table: these entities as Object3D's of its scene. `say`: what is wrong with one of them, or with one that lies in them. */ hang?(things: unknown[], key: string, now: Now, say: (thing: unknown, text: string) => void): THREE.Object3D[]; touch?(object: THREE.Object3D, instance: number | undefined, kind: Finger, finger: number, now: Now): boolean;
+  /** After each image, also when nothing of this part was drawn: what is kept beside the nodes and was not used may go. */ end?(): void;
+  /** Also when the graphics card was lost: what is kept beside the nodes. The part is used again afterwards. */ dispose?(): void }
+
+/** How one `use` is drawn. `make` once; `update` when an input changed, a file or a node it reads changed, or for each image if `moves`. */
+export interface Maker<S = unknown> {
+  use: string;
+  make(ctx: Ctx, input: Record<string, Value>): S;
+  update(ctx: Ctx, state: S, input: Record<string, Value>): void;
+  /** `Enabled` off: by itself nothing is given, and a picture is empty. With this the node looks at `Enabled` itself. */
+  offToo?: true;
+  /** A finger on its picture, in units from its middle, y down. True: something was touched. Without this it goes on to the pictures on its pins, as the filter moves them (core/picture.ts); a touch on a glow is a touch on what glows. */
+  tap?(ctx: Ctx, state: S, input: Record<string, Value>, at: Point, kind: Finger, finger: number): boolean;
+  /** What others get from its name. Stable as long as it can be: a new one updates all that hold it. */
+  gives(state: S): unknown;
+  /** For a node with a picture: draws it into this target, which has the size of the node (or of its input, for a filter without a size). */
+  draw?(ctx: Ctx, state: S, input: Record<string, Value>, into: THREE.WebGLRenderTarget): void;
+  moves?: true | ((input: Record<string, Value>, set: Record<string, Value>) => boolean);
+  free?(state: S): void;
+}
+
+// ── Copies: the one rule for lists ──
+/** How many copies these pins ask for: the longest list; 1 without a list; 0 when a list is empty. Never more than MAX_COPIES. */
+export type Count = (input: Record<string, Value>, pins: string[]) => number;
+/** The value of a pin for copy `i`: a shorter list starts again from its first. */
+export type Slice = <T extends Value>(v: T | T[] | undefined, i: number, or: T) => T;
+
+/** The whole of it, as the studio page and the page of the table use it. */
+export interface Drawer {
+  /** Only what is new or changed, and the keys that are gone. */
+  tell(changed: Drawn[], gone: Key[]): void;
+  /** Draws these pictures and all they need, each once. The author's own view (see `view`) is a second picture: ask for `<key>#view`. A key that is not known (yet) is left out. */
+  pictures(keys: Key[], now: Now): Map<Key, Texture>;
+  /** The entities of the table's own scene: what these names stand for, updated for this image. */
+  entities(refs: Value, now: Now): THREE.Object3D[];
+  /** A picture of anything, for the pointer on a wire: an entity on a plain ground, a paint on a disc, a material on a ball. */
+  look(ref: Value, size: number, now: Now): Texture | null;
+  /** The author's own view in the window of a renderer; null: the camera of the patch. Never for a picture that goes to an output. */
+  view(key: Key, view: View | null): void;
+  /** `at`: in units, from the middle of the picture, y down. In the author's own view: `<key>#view`. */
+  tap(key: Key, at: Point, kind: Finger, finger: number): boolean;
+  /** On the table: a finger on one of the things that `entities` gave (those with `userData.touch`). */
+  touch(object: THREE.Object3D, instance: number | undefined, kind: Finger, finger: number): boolean;
+  /** Copies a picture onto the canvas of the renderer, y from the top, its alpha as it is, over nothing. The rest of the canvas is not touched. */
+  show(picture: Texture | THREE.Texture, x: number, y: number, width: number, height: number): void;
+  /** These files were saved again. */
+  changed(files: readonly string[]): void;
+  /** What is not as it should be yet: a file that is read, a shader that is made. */
+  waiting(): Key[];
+  said(): { problems: { key: Key; text: string; line?: number }[]; outs: { key: Key; pin: string; value: Value }[]; events: { key: Key; pin: string; data?: Value }[] };
+  stats(): { nodes: number; copies: number; calls: number; triangles: number; ms: number; gpu: number | null; textures: number; geometries: number };
+  dispose(): void;
+}
+
+/** What the page gives. */
+export interface DrawerIn {
+  /** Of the page. We draw only into targets of our own (and with `show`), and leave its settings as they were. */
+  renderer: THREE.WebGLRenderer;
+  /** The parts, and makers of the page itself. */
+  makers?: Maker<any>[];
+  /** A film on its moment, an image, a live feed, a scene that is not ours: a texture as three.js wants it (sRGB, straight alpha; `needsUpdate` for each new image). Null while it opens. */
+  leaf?(p: Picture, now: Now, say?: (text: string) => void): Texture | null;
+  /** A file of the project. It throws in plain words. */
+  read?(path: string): Promise<Uint8Array>;
+  /** Before each make, update and draw of a node: so the page can say who never ended. */
+  busy?(key: Key): void;
+  /** A reason not to run this node: asked before each update and each draw. Its last picture stays, and the text is said, until this gives null again. */
+  aside?(key: Key, input: Record<string, Value>): string | null;
+  /** The canvas of the renderer is seen by nobody: it may be made larger to hand a picture to Canvas 2D. */
+  ownCanvas?: boolean;
+  /** What one picture of this node cost the graphics card, in ms, some images later, for each drawing: with the author's own view open that is twice. The core itself stops what is too heavy (never for its first picture alone). A number given back counts instead: so a test can pretend. */
+  cost?(key: Key, ms: number): number | void;
+}
+/** After the key of a renderer: as the author sees it in the window. */
+export const VIEW = '#view';

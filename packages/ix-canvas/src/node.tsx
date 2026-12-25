@@ -1,5 +1,6 @@
 // One node. It is drawn again only when its own box changed; its live texts are written past React.
 import { memo, useEffect, useRef, useState } from 'react';
+import { TIMELINE } from '@artlux/ix-contracts';
 import type { Id, PinSpec, Project, Value } from '@artlux/ix-contracts';
 import { gesture, useApi, useStore } from './api.ts';
 import type { CanvasApi } from './api.ts';
@@ -8,10 +9,14 @@ import { clamp, NOTE_LEAST, NOTE_MOST, noteText } from './geometry.ts';
 import type { NodeBox, Row } from './geometry.ts';
 import type { At, On } from './gesture.ts';
 import { useLive, write } from './live.ts';
+import { lineAt } from './line.ts';
 import { MachineView, useRun } from './machine.tsx';
+import { MiniLine, openLine } from './timeline.tsx';
 import { FamilyMark } from './icons.tsx';
 import { same } from './merge.ts';
-import { NOTE, own, pinName, shapeOf } from './model.ts';
+import { LookView } from './look.tsx';
+import { openLook } from './viewers.tsx';
+import { isRefKind, NOTE, own, pinName, shapeOf } from './model.ts';
 import type { Sign, Signs } from './model.ts';
 import { SignMark } from './sign.tsx';
 import { colourText, inputNow, outputNow, textOf } from './values.ts';
@@ -85,9 +90,10 @@ const OneView = memo(function OneView({ box, path, trail, sign, proposed, projec
   const send = (pin: PinSpec, value: Value, merge?: string) => api.send([{ do: 'setInput', graph: path, id, name: pin.name, input: { value } }], merge);
   const cell = (row: Row, i: number) => {
     const { pin, side } = row, shape = shapeOf(pin.kind), name = pinName(pin.name), limits = { ...(pin.min !== undefined && { min: pin.min }), ...(pin.max !== undefined && { max: pin.max }), ...(pin.unit !== undefined && { unit: pin.unit }) };
-    const data = { 'data-side': side, 'data-node': id, 'data-pin': pin.name, 'data-i': i }, live = <span className="v" data-v={i} />;
+    const data = { 'data-side': side, 'data-node': id, 'data-pin': pin.name, 'data-i': i }, live = isRefKind(pin.kind) ? <span className="v" /> : <span className="v" data-v={i} />;
     const dot = <span className={`s ${side === 'new' ? 'new' : shape} ${pin.many ? 'many' : ''} ${row.wired ? 'on' : ''}`} data-s={i} />;
     if (side === 'new') { const into = node.use === 'out'; return <div key={i} className={`r ${into ? 'i' : 'o'} new`} {...data} title={into ? 'Drop a wire here: a new output of this part' : 'Drop a wire here: a new input of this part'}>{dot}</div>; }
+    if (side === 'set' && pin.name === 'Tracks' && node.use === TIMELINE) { const l = lineAt(api.project, path, id, api.pins); return <div key={i} className="r set line-row" {...data}>{l?.wrong ? <span className="mute">cannot be read</span> : l && <MiniLine line={l} path={path} trail={trail} node={id} />}</div>; }
     if (side === 'set') {
       const v = node.set?.[pin.name] ?? pin.value ?? null, channel = pin.name === 'Channel' ? own(api.project.channels, String(v)) : undefined;
       return <div key={i} className="r set" {...data}><span className="k">{name}</span>{pin.kind === 'number' ? <Num {...limits} label={name} value={typeof v === 'number' ? v : 0} onChange={(x, merge) => api.send([{ do: 'setSetting', graph: path, id, name: pin.name, value: x }], merge)} />
@@ -117,15 +123,17 @@ const OneView = memo(function OneView({ box, path, trail, sign, proposed, projec
   /** What is set on a pin that is not shown must not be a secret. */
   useEffect(() => { if (hidden < 0) setMore(false); }, [hidden]);
   const also = box.rows.flatMap(r => { const v = r.hidden && own(node.in, r.pin.name); return v && !('value' in v && same(v.value, r.pin.value)) ? [`${pinName(r.pin.name)}: ${'channel' in v ? own(api.project.channels, v.channel)?.name ?? '?' : textOf(v.value)}`] : []; });
+  const fold = `${path} ${id}`, open = useStore(api.view, v => own(v.folds, fold)) ?? box.look?.open ?? false, tall = box.look ? box.h - (box.look.open ? box.look.h : 0) + (open ? box.look.h : 0) : box.h;
   const go = () => api.go(auto ? { at: 'graph', trail, machine: { node: id, inside: [] } } : { at: 'graph', trail: [...trail, id] });
-  return <div ref={root} className={`n ${auto ? 'au' : ''} ${sel ? 'sel' : ''} ${linked ? 'chl' : ''} ${proposed ? 'proposed' : ''} ${sign?.level ?? ''}`} data-n={id} data-more={more || undefined} style={{ left: box.x, top: box.y, width: box.w, height: box.h }}>
+  return <div ref={root} className={`n ${auto ? 'au' : ''} ${sel ? 'sel' : ''} ${linked ? 'chl' : ''} ${proposed ? 'proposed' : ''} ${sign?.level ?? ''}`} data-n={id} data-more={more || undefined} style={{ left: box.x, top: box.y, width: box.w, height: tall }}>
     <div className="h" title={`${box.title} · ${box.kind}${box.bracket && ` [${box.bracket}]`}${proposed ? ' · proposed' : ''}`}><FamilyMark of={box.family} /><span className="nm">{box.title}</span>
       {!['block', 'edge'].includes(box.family) && (box.bracket || !oneName) && <small className="kd">{oneName ? `[${box.bracket}]` : box.kind}</small>}
-      <span className="sp" /><i className="on" />{also.length > 0 && <i className="also" role="img" aria-label={also.join(', ')} title={also.join('\n')} />}<SignMark sign={sign} />{box.enter && <button className="x" title="Enter" onClick={go}>⤢</button>}</div>
+      <span className="sp" /><i className="on" />{also.length > 0 && <i className="also" role="img" aria-label={also.join(', ')} title={also.join('\n')} />}<SignMark sign={sign} />{node.use === TIMELINE && <button className="x" title="Open the timeline (or double-click)" onClick={() => openLine(api, { path, node: id, trail })}>⤢</button>}{box.look && <><button className="x fold" aria-expanded={open} title={open ? 'Fold the picture' : 'Show the picture'} onClick={() => api.view.set({ folds: { ...Object.fromEntries(Object.entries(api.view.get().folds ?? {}).slice(-500)), [fold]: !open } })}>{open ? '▾' : '▸'}</button><button className="x" title="Open the picture in a window (or double-click it)" onClick={() => openLook(api, { path, node: id, trail })}>⤢</button></>}{box.enter && <button className="x" title="Enter" onClick={go}>⤢</button>}</div>
     {auto ? <div className="cols"><div>{box.rows.slice(0, ins).map((r, i) => cell(r, i))}</div><div>{box.rows.slice(ins).map((r, i) => cell(r, ins + i))}</div></div> : shown.map(cell)}
     {hidden >= 0 && <button className="dots" aria-label={`More pins of ${box.title}`} aria-expanded={more} title={box.rows.slice(hidden).map(r => pinName(r.pin.name)).join(', ')} onClick={() => setMore(!more)} onKeyDown={e => { if (e.key === 'Escape' && more) { e.stopPropagation(); setMore(false); } }}>…</button>}
     {hidden >= 0 && <div className="more">{box.rows.slice(hidden).map((r, i) => cell(r, hidden + i))}</div>}
     {node.use.startsWith('block:') && <div className="r pl">{box.played.length ? box.played.map(p => <button key={p.node + p.inside.join('/') + p.state} title="The state that plays it" onClick={() => api.show(path, p.node, { machine: p.inside, state: p.state })}>▸ {p.name}</button>) : <span className="mute">always plays</span>}</div>}
+    {box.look && open && <div className="look" style={{ height: box.look.h }}><LookView trail={trail} node={id} pin={box.look.pin} /></div>}
     {box.machine && project && signs && <div className="ab" style={{ height: box.machine.h - 1 }}>
       <MachineView project={project} at={auAt(path, id)} machine={node.machine!} trail={trail} signs={signs} drag={drag} x={-box.machine.x} y={-box.machine.y} onMoving={(s, dx, dy) => onMoving?.(id, s, dx, dy)} />
     </div>}

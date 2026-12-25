@@ -1,0 +1,83 @@
+{
+  "format": 1,
+  "id": "film-length",
+  "name": "How long",
+  "graph": {
+    "nodes": {
+      "in": {
+        "at": [0, 72],
+        "use": "in"
+      },
+      "info": {
+        "use": "artlux/film-info@1",
+        "at": [232, 144]
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "A Map is used as a choice: at 0 it gives Out Min, above 0 it gives Out Max.",
+          "Width": 300
+        }
+      },
+      "note2": {
+        "use": "artlux/note@1",
+        "at": [324, -120],
+        "set": {
+          "Text": "The length of a film may not be known. Then it is 30 seconds.",
+          "Width": 300
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [952, 144]
+      },
+      "own": {
+        "name": "Of the film",
+        "use": "artlux/map-range@1",
+        "at": [472, 144],
+        "in": {
+          "In Max": {
+            "value": 0.001
+          },
+          "Out Min": {
+            "value": 30
+          }
+        }
+      },
+      "pick": {
+        "name": "Yours first",
+        "use": "artlux/map-range@1",
+        "at": [720, 0],
+        "in": {
+          "In Max": {
+            "value": 0.001
+          }
+        }
+      }
+    },
+    "wires": [
+      { "from": ["in", "Film"], "to": ["info", "Film"] },
+      { "from": ["in", "Seconds"], "to": ["pick", "Input"] },
+      { "from": ["in", "Seconds"], "to": ["pick", "Out Max"] },
+      { "from": ["info", "Length"], "to": ["own", "Input"] },
+      { "from": ["info", "Length"], "to": ["own", "Out Max"] },
+      { "from": ["own", "Output"], "to": ["pick", "Out Min"] },
+      { "from": ["pick", "Output"], "to": ["out", "Seconds"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Film", "kind": "content", "about": "The film." },
+    {
+      "name": "Seconds",
+      "kind": "number",
+      "value": 0,
+      "about": "So long, whatever the film says. 0: as long as the film is.",
+      "max": 3600,
+      "min": 0
+    }
+  ],
+  "outputs": [
+    { "name": "Seconds", "kind": "number", "about": "How long it plays." }
+  ]
+}

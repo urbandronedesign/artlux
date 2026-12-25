@@ -1,0 +1,16 @@
+{
+  "format": 1,
+  "id": "card",
+  "name": "Card",
+  "by": "ArtLux",
+  "main": {
+    "id": "card",
+    "as": "block"
+  },
+  "sheet": {
+    "about": "A round plate with words on it. A list of words makes many.",
+    "shelf": "Patches",
+    "tags": ["button", "plate", "label", "panel"]
+  },
+  "version": 1
+}

@@ -69,7 +69,7 @@ test('conversions on a wire', () => {
   const get = (kind: typeof kinds[number], value: Value) => { const p = project({ c: n('block:c'), t: say('t') }, 'c.V > t.' + kind, { blocks: { c: part('c', [], [pin('V', Array.isArray(value) ? 'list' : typeof value === 'boolean' ? 'switch' : typeof value === 'string' ? 'text' : 'number')], { out: n('out', { in: { V: { value } } }) }) } }); const r = play(p, visit([run(1, 'block:c', 'c')]), [1], { reg }); return [got[kind], r.problems.length]; };
   const grey = (g: number) => ({ r: g, g, b: g });
   const rows: [typeof kinds[number], Value, Value, number][] = [['number', true, 1, 0], ['number', false, 0, 0], ['switch', 0.5, true, 0], ['switch', 0.49, false, 0], ['colour', 0.3, grey(0.3), 0], ['colour', 7, grey(1), 0], ['colour', -1, grey(0), 0], ['list', 3, [3], 0], ['list', [1, 2], [1, 2], 0], ['list', 'a', ['a'], 0],
-    ['colour', [0.5], null, 1], ['content', 'a', 'a', 0], ['choice', 'a', 'a', 0], ['number', 'a', null, 1], ['text', 3, null, 1], ['number', [3], null, 1], ['point', 3, null, 1], ['picture', 'a', null, 1], ['colour', ['a'], null, 1], ['number', null, null, 0]];
+    ['colour', [0.5], grey(0.5), 0], ['number', [3, 4], 3, 1], ['content', 'a', 'a', 0], ['choice', 'a', 'a', 0], ['number', 'a', null, 1], ['text', 3, null, 1], ['number', [3], 3, 0], ['number', [], null, 0], ['point', 3, null, 1], ['picture', 'a', null, 1], ['colour', ['a'], null, 1], ['number', null, null, 0]];
   for (const [kind, v, want, bad] of rows) assert.deepEqual(get(kind, v), [want, bad], `${JSON.stringify(v)} to ${kind}`);
 });
 test('a pin that takes many: one, or a list converted item by item', () => {
@@ -304,7 +304,7 @@ test('fast: the test project with 3 runs', t => {
   for (let i = 1; i <= 5000; i++) frame(i);
   let best = Infinity;   // the best of several: the other tests run at the same time
   for (let r = 0; r < 10; r++) { const a = process.hrtime.bigint(); for (let i = 1; i <= 500; i++) frame(5000 + r * 500 + i); best = Math.min(best, Number(process.hrtime.bigint() - a) / 5e8); }
-  t.diagnostic(`${(best * 1000).toFixed(1)} µs per frame`); assert.ok(best < 0.1, `${best} ms`);
+  t.diagnostic(`${(best * 1000).toFixed(1)} µs per frame`); assert.ok(best < (process.env.CI ? 0.5 : 0.1), `${best} ms`);   // the shared computers of CI are slow and busy
 });
 
 // ---- several wires on an input that takes many

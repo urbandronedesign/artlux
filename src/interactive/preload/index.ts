@@ -1,17 +1,28 @@
-import { contextBridge, ipcRenderer } from 'electron';
-import { TABLE_PORT } from './bridge.ts';
+import { contextBridge, ipcRenderer, webUtils } from 'electron';
+import { STUDIO_PORT, STUDIOS, TABLE_PORT } from './bridge.ts';
 import type { Bridge } from './bridge.ts';
+import { FEEDS_PORT, FROMS } from './feeds.ts';
 
 const ask = (name: string) => (...a: unknown[]) => ipcRenderer.invoke(`ix:${name}`, ...a), tell = (name: string) => (...a: unknown[]) => ipcRenderer.send(`ix:${name}`, ...a);
 const on = (name: string) => (f: (x: never) => void) => { ipcRenderer.removeAllListeners(`ix:${name}`); ipcRenderer.on(`ix:${name}`, (_e, x) => f(x as never)); };
 const bridge = {
   boot: ask('boot'), recover: ask('recover'), discard: ask('discard'), start: ask('start'), open: ask('open'), save: ask('save'), drop: ask('drop'), back: ask('back'), forget: ask('forget'),
-  keep: tell('keep'), view: tell('view'), lessons: tell('lessons'), table: tell('table'), menu: tell('menu'), heard: tell('heard'), leave: tell('leave'), room: tell('room'), frame: tell('frame'), output: tell('output'),
+  keep: tell('keep'), view: tell('view'), lessons: tell('lessons'), table: tell('table'), menu: tell('menu'), heard: tell('heard'), shown: tell('shown'), drafts: tell('drafts'), loadAgain: tell('load-again'), leave: tell('leave'), room: tell('room'), frame: tell('frame'), output: tell('output'),
   onCommand: on('command'), onTrouble: on('trouble'), onOutputs: on('outputs'),
-  asset: ask('asset'), bring: ask('bring'), stopBring: tell('stop-bring'), onBring: on('bringing'), onAssets: on('assets'), endTable: ask('end-table'), widgets: ask('widgets'), calibrate: ask('calibrate'),
-  onTable: on('table-page'), tableReady: tell('table-ready'), tableDead: tell('table-dead'),
-  claude: ask('claude'), tellClaude: tell('claude-said'), onClaude: on('claude'), onClaudeAsk: on('claude-ask'),
+  asset: ask('asset'), bring: ask('bring'), senders: ask('senders'),
+  // The page has only what was dropped on it, and never hears where that was: a file that it made itself has no path.
+  dropIn: (session: number, file: File) => ipcRenderer.invoke('ix:drop-in', session, webUtils.getPathForFile(file)), stopBring: tell('stop-bring'), onBring: on('bringing'), onAssets: on('assets'), endTable: ask('end-table'), widgets: ask('widgets'), calibrate: ask('calibrate'),
+  content: {
+    list: ask('content-list'), makeFolder: ask('content-folder'), move: ask('content-move'), named: ask('content-named'), remove: ask('content-remove'), reveal: tell('content-reveal'), kept: ask('content-kept'), keep: tell('content-keep'),
+    bring: (session: number, folder: string, from: File[] | null) => ipcRenderer.invoke('ix:content-bring', session, folder, from && from.map(f => webUtils.getPathForFile(f))),
+    replace: (session: number, file: string, from: File | null) => ipcRenderer.invoke('ix:content-replace', session, file, from && webUtils.getPathForFile(from)),
+  },
+  library: { look: ask('library-look'), onViews: on('library'), keep: ask('library-keep'), remove: ask('library-remove'), back: ask('library-back'), old: ask('library-old'), chooseTeam: ask('library-team'), forgetTeam: tell('library-forget'), folder: tell('library-folder'), trying: tell('library-trying'), tried: tell('library-tried') },
+  onStudio: on('studio-page'), studio: tell('studio'), studioDead: tell('studio-dead'), onSheet: on('studio-sheet'), studioDrew: tell('studio-drew'), onTable: on('table-page'), tableReady: tell('table-ready'), tableDead: tell('table-dead'),
+  assistant: ask('assistant'), tellAssistant: tell('assistant-said'), onAssistant: on('assistant'), onAssistantAsk: on('assistant-ask'),
 } as Bridge;
 contextBridge.exposeInMainWorld('ix', bridge);
 // Only from this window itself: the page of the table stands in a frame in it, and may not pose as the visit.
 window.addEventListener('message', e => { if (e.source === window && e.data === TABLE_PORT && e.ports[0]) ipcRenderer.postMessage('ix:table-port', null, [e.ports[0]]); });
+window.addEventListener('message', e => { if (e.source === window && e.data?.is === STUDIO_PORT && STUDIOS.includes(e.data.who) && e.ports[0]) ipcRenderer.postMessage('ix:studio-port', e.data.who, [e.ports[0]]); });
+window.addEventListener('message', e => { if (e.source === window && e.data?.is === FEEDS_PORT && FROMS.includes(e.data.from) && e.ports[0]) ipcRenderer.postMessage('ix:feeds-port', e.data.from, [e.ports[0]]); });

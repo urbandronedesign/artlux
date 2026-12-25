@@ -1,0 +1,29 @@
+// The rules for the code of a node, given when somebody is about to write one. They are the skills of ix-code, in parts: a small model loses the thread in all of it at once.
+import { SKILLS } from './skills.ts';
+
+const FIRST = 7000;
+interface Part { title: string; text: string }
+const plain = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+/** The parts under each heading. What stands before the first one, and how to answer in a chat, is not for somebody with tools. */
+function parts(skill: string): Part[] {
+  // A # inside of code is no heading.
+  const out: Part[] = []; let code = false;
+  for (const l of skill.split('\n')) { if (/^\s*```/.test(l)) code = !code; const h = code ? null : /^##+ (.+)/.exec(l); if (h) out.push({ title: h[1]!, text: l }); else if (out.length) out.at(-1)!.text += `\n${l}`; }
+  return out.filter(p => plain(p.title) !== 'what to answer').map(p => ({ ...p, text: p.text.trim() }));
+}
+/** `words`: the name of the node, and what of it is asked. Null: no skill is meant. `next`: the tool that takes the code. */
+export function skill(words: string, next: string, skills: Record<string, string> = SKILLS): string | null {
+  const w = plain(words), m = /^(artlux )?(three ?js|threejs node|three|shader ?material|shader|glsl)( node| code| 1)*(?= |$)/.exec(w);
+  if (!m) return null;
+  const three = m[2]!.startsWith('three'), name = three ? 'ThreeJS' : /material/.test(m[2]!) ? 'ShaderMaterial' : 'Shader', text = skills[three ? 'threejs-node' : 'shader-node'];
+  if (!text) return null;
+  const all = parts(text), asked = w.slice(m[0].length).trim(), rest = asked.split(' ').filter(x => x.length > 1 && !/^(in|an|the|or|and|for|from|with|of|how|to|when)$/.test(x)), own = all.filter(p => plain(p.title) === asked), hit = own.length ? own : rest.length ? all.filter(p => rest.some(x => plain(p.title).split(' ').includes(x))) : [];
+  if (rest.length && !hit.length) return null;
+  // The two shaders share one text: the part of the one that is asked for comes first, and that of the other is only named.
+  const mine = `a ${name}`.toLowerCase(), other = name === 'Shader' ? 'a shadermaterial' : name === 'ShaderMaterial' ? 'a shader' : '';
+  all.sort((a, b) => Number(plain(b.title) === mine) - Number(plain(a.title) === mine));
+  const last = all.at(-1);
+  let size = last?.text.length ?? 0;
+  const shown = hit.length ? hit : all.filter((p, i) => p === last || plain(p.title) !== other && (size += p.text.length) < FIRST || i === 0), more = all.filter(p => !shown.includes(p));
+  return `The code of a ${name}. Give the whole code to ${next}${three ? ', with the comment /* pins … */ in it: the pins are made from it' : ''}.\n\n${shown.map(p => p.text).join('\n\n')}${more.length ? `\n\nMore, with find: ${more.map(p => `"${name} ${p.title}"`).join(', ')}.` : ''}\nNow call ${next} with your code and "as": "${name}".`;
+}

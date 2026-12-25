@@ -1,0 +1,206 @@
+{
+  "format": 1,
+  "id": "question",
+  "name": "Question",
+  "graph": {
+    "nodes": {
+      "answers": {
+        "use": "block:four-answers",
+        "at": [608, 1224]
+      },
+      "asks": {
+        "use": "block:text-that-fades",
+        "at": [608, 984],
+        "in": {
+          "After": {
+            "value": 0.6
+          },
+          "Place": {
+            "value": -320
+          },
+          "Size": {
+            "value": 44
+          }
+        }
+      },
+      "behind": {
+        "use": "block:backdrop",
+        "at": [608, 112],
+        "in": {
+          "Shade": {
+            "value": 0.3
+          }
+        }
+      },
+      "chosen": {
+        "name": "Chosen",
+        "use": "artlux/framedelay@1",
+        "at": [248, 144]
+      },
+      "dots": {
+        "use": "block:dots-that-count",
+        "at": [608, 1872]
+      },
+      "first": {
+        "use": "block:first-answer",
+        "at": [920, 176]
+      },
+      "fit": {
+        "use": "block:fit",
+        "at": [248, 456]
+      },
+      "in": {
+        "at": [0, 904],
+        "use": "in"
+      },
+      "known": {
+        "name": "Known",
+        "use": "artlux/framedelay@1",
+        "at": [248, 240]
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "The cards need to know the answer, and the answer comes from the cards. FrameDelay opens this ring: the cards hear it one image later.",
+          "Width": 300
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [1416, 632]
+      },
+      "right": {
+        "use": "block:is-it-right",
+        "at": [1160, 0]
+      },
+      "sheet": {
+        "use": "artlux/renderer-2d@1",
+        "at": [920, 488],
+        "in": {
+          "Transparent": {
+            "value": false
+          }
+        },
+        "set": {
+          "Size": "As the screen"
+        }
+      },
+      "skip": {
+        "use": "block:not-used",
+        "at": [920, 824]
+      },
+      "there": {
+        "use": "block:appears",
+        "at": [248, 336]
+      },
+      "why": {
+        "use": "block:text-that-fades",
+        "at": [608, 1632],
+        "in": {
+          "After": {
+            "value": 0
+          },
+          "Place": {
+            "value": 285
+          },
+          "Size": {
+            "value": 30
+          }
+        }
+      }
+    },
+    "wires": [
+      { "from": ["answers", "Layer"], "to": ["sheet", "Layers"] },
+      { "from": ["answers", "Tapped"], "to": ["first", "Touched"] },
+      { "from": ["answers", "Tapped"], "to": ["out", "Touched"] },
+      { "from": ["answers", "Which"], "to": ["first", "Which"] },
+      { "from": ["asks", "Layer"], "to": ["sheet", "Layers"] },
+      { "from": ["behind", "Layer"], "to": ["sheet", "Layers"] },
+      { "from": ["chosen", "Output"], "to": ["answers", "Chosen"] },
+      { "from": ["dots", "Layer"], "to": ["sheet", "Layers"] },
+      { "from": ["first", "Chosen"], "to": ["chosen", "Input"] },
+      { "from": ["first", "Chosen"], "to": ["right", "Chosen"] },
+      { "from": ["first", "Known"], "to": ["known", "Input"] },
+      { "from": ["first", "finished"], "to": ["out", "finished"] },
+      { "from": ["fit", "Wide"], "to": ["answers", "Wide"] },
+      { "from": ["fit", "Wide"], "to": ["asks", "Wide"] },
+      { "from": ["fit", "Wide"], "to": ["behind", "Wide"] },
+      { "from": ["fit", "Wide"], "to": ["why", "Wide"] },
+      { "from": ["in", "Answer 1"], "to": ["first", "Answer 1"] },
+      { "from": ["in", "Answer 2"], "to": ["first", "Answer 2"] },
+      { "from": ["in", "Answer 3"], "to": ["first", "Answer 3"] },
+      { "from": ["in", "Answer 4"], "to": ["first", "Answer 4"] },
+      { "from": ["in", "Answers"], "to": ["answers", "Count"] },
+      { "from": ["in", "Colour"], "to": ["answers", "Colour"] },
+      { "from": ["in", "Colour"], "to": ["behind", "Colour"] },
+      { "from": ["in", "Colour"], "to": ["dots", "Colour"] },
+      { "from": ["in", "Count"], "to": ["dots", "Count"] },
+      { "from": ["in", "Count"], "to": ["skip", "Count"] },
+      { "from": ["in", "Ground"], "to": ["behind", "Ground"] },
+      { "from": ["in", "Next"], "to": ["first", "Next"] },
+      { "from": ["in", "Number"], "to": ["dots", "Now"] },
+      { "from": ["in", "Number"], "to": ["skip", "Number"] },
+      { "from": ["in", "Question"], "to": ["asks", "Text"] },
+      { "from": ["in", "Right"], "to": ["answers", "Right"] },
+      { "from": ["in", "Right"], "to": ["right", "Right"] },
+      { "from": ["in", "Text 1"], "to": ["answers", "Answer 1"] },
+      { "from": ["in", "Text 2"], "to": ["answers", "Answer 2"] },
+      { "from": ["in", "Text 3"], "to": ["answers", "Answer 3"] },
+      { "from": ["in", "Text 4"], "to": ["answers", "Answer 4"] },
+      { "from": ["in", "Why"], "to": ["why", "Text"] },
+      { "from": ["known", "Output"], "to": ["answers", "Known"] },
+      { "from": ["known", "Output"], "to": ["why", "Show"] },
+      { "from": ["right", "Right"], "to": ["out", "Right"] },
+      { "from": ["sheet", "Picture"], "to": ["out", "Wall"] },
+      { "from": ["sheet", "Width"], "to": ["fit", "Wide"] },
+      { "from": ["skip", "finished"], "to": ["out", "finished"] },
+      { "from": ["there", "Amount"], "to": ["answers", "Show"] },
+      { "from": ["why", "Layer"], "to": ["sheet", "Layers"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Question", "kind": "text", "value": "What is the question?", "about": "The question." },
+    { "name": "Text 1", "kind": "text", "value": "Answer 1", "about": "The words of answer 1." },
+    { "name": "Text 2", "kind": "text", "value": "Answer 2", "about": "The words of answer 2." },
+    { "name": "Text 3", "kind": "text", "value": "Answer 3", "about": "The words of answer 3." },
+    { "name": "Text 4", "kind": "text", "value": "Answer 4", "about": "The words of answer 4." },
+    { "name": "Right", "kind": "number", "value": 1, "about": "The number of the right one.", "max": 4, "min": 1 },
+    { "name": "Why", "kind": "text", "value": "", "about": "Shown when somebody has answered." },
+    { "name": "Number", "kind": "number", "value": 1, "about": "Which question this is.", "max": 20, "min": 1 },
+    { "name": "Count", "kind": "number", "value": 3, "about": "How many questions there are.", "max": 20, "min": 1 },
+    { "name": "Answers", "kind": "number", "value": 4, "about": "How many answers.", "max": 4, "min": 2 },
+    {
+      "name": "Colour",
+      "kind": "colour",
+      "value": {
+        "b": 0.3607843137254902,
+        "g": 0.6941176470588235,
+        "r": 1
+      },
+      "about": "The colour of all that shines."
+    },
+    {
+      "name": "Ground",
+      "kind": "colour",
+      "value": {
+        "b": 0.10588235294117647,
+        "g": 0.06666666666666667,
+        "r": 0.047058823529411764
+      },
+      "about": "The dark colour behind everything.",
+      "more": true
+    },
+    { "name": "Answer 1", "kind": "event", "about": "Somebody says answer 1: from a puck." },
+    { "name": "Answer 2", "kind": "event", "about": "Somebody says answer 2: from a puck." },
+    { "name": "Answer 3", "kind": "event", "about": "Somebody says answer 3: from a puck." },
+    { "name": "Answer 4", "kind": "event", "about": "Somebody says answer 4: from a puck." },
+    { "name": "Next", "kind": "event", "about": "Goes on, once it is answered." }
+  ],
+  "outputs": [
+    { "name": "Wall", "kind": "picture", "about": "For the screen." },
+    { "name": "Right", "kind": "event", "about": "The right answer was given." },
+    { "name": "Touched", "kind": "event", "about": "A finger was on an answer." },
+    { "name": "finished", "kind": "event", "about": "It is over: go on." }
+  ]
+}

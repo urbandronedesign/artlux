@@ -1,12 +1,12 @@
 // Everything that is wrong with a project, said so a student can act on it. It never throws and never depends on the order in a file.
-import { hasItems, ITEM_CHANNELS, itemsOf, layerPins, LIBRARY, MAX_DEPTH, WRITES } from '@artlux/ix-contracts';
-import type { Channel, Cond, GraphNode, Pins, PinSpec, PinsOf, Problem, Project, Value } from '@artlux/ix-contracts';
-import { allStates, channelFits, cmp, fadeBad, fits, get, graphs, holds, isDeviceName, isId, machines, MAX_STATES, nodeName, playedBlockPart, playedNodes, sorted, splitUse, takes, tooNested, words } from './core.ts';
+import { DRAW, FIT, hasItems, ITEM_CHANNELS, itemsOf, layerPins, LIBRARY, makesPicture, MAX_CODE, MAX_DEPTH, readTracks, SHADER, SHADER_MATERIAL, THREE_CODE, TIMELINE, WRITES } from '@artlux/ix-contracts';
+import type { Channel, Cond, Graph, GraphNode, Pins, PinSpec, PinsOf, Problem, Project, Value } from '@artlux/ix-contracts';
+import { aKind, allStates, channelFits, cmp, fadeBad, fits, get, graphs, holds, isDeviceName, isId, machines, MAX_STATES, nodeName, playedBlockPart, playedNodes, sorted, splitUse, takes, tooNested, wayOut, words } from './core.ts';
 import type { GraphRef } from './core.ts';
 import { pinsOfNode, playedOutputs } from './pins.ts';
 import { checkMappings } from './mapping.ts';
 import { checkStrips } from './strips.ts';
-import { loops, valueLoops } from './loops.ts';
+import { breaker, loops, valueLoops } from './loops.ts';
 import { aroundPucks } from './around.ts';
 import { checkDepth } from './depth.ts';
 
@@ -70,7 +70,8 @@ function checkMachine(ctx: Ctx, g: GraphRef, id: string, node: GraphNode, title:
   for (const word of words(top)) if (!fed.has(word)) ctx.say('warning', `"${title}": no wire brings the word "${word}", so it is never heard`, where);
   const given = playedOutputs(ctx.p, g.graph, node);
   for (const out of given.out) {
-    if (out.kind === 'event' || g.graph.wires.some(w => w.from[0] === id && w.from[1] === out.name)) continue;
+    // `Light` is for who has lights: a block gives it, and most rooms have none.
+    if (out.kind === 'event' || (out.name === 'Light' && out.kind === FIT.gives.Light) || g.graph.wires.some(w => w.from[0] === id && w.from[1] === out.name)) continue;
     const by = [...new Set(allStates(top).flatMap(s => { const part = playedBlockPart(ctx.p, g.graph, s); return part?.outputs.some(o => o.name === out.name) ? [`"${part.name}"`] : []; }))].sort();
     ctx.say('warning', `${by.join(' and ')} gives "${out.name}", nothing takes it`, where);
   }
@@ -122,7 +123,7 @@ function checkMachine(ctx: Ctx, g: GraphRef, id: string, node: GraphNode, title:
     for (const sid of sorted(machine.states)) {
       const s = machine.states[sid]!, what = `"${title}", the state "${s.name}"`;
       if (!isId(sid)) ctx.say('error', `${what} has a bad id "${sid}"`, at(sid));
-      if (get(machine.states, machine.first) && !reached.has(sid)) ctx.say('warning', `${what} can never be reached`, at(sid));
+      if (get(machine.states, machine.first) && !reached.has(sid)) ctx.say('warning', `${what} ${UNREACHED}`, at(sid));
       if (!s.end && !leftFromOutside && !machine.arrows.some(a => a.from === sid)) ctx.say('warning', `${what} has no way out`, at(sid));
       if (s.play !== undefined) {
         const played = get(g.graph.nodes, s.play);
@@ -140,6 +141,44 @@ function checkMachine(ctx: Ctx, g: GraphRef, id: string, node: GraphNode, title:
   }
 }
 
+const ends = new WeakMap<Graph, Set<string>>();
+/** Does somebody see what leaves this node (by that output)? A wire leads to a Renderer, a Preview, an output of the room or the edge of a part. So a node that was only just put there is left in peace. */
+function isShown(g: GraphRef, id: string, pin?: string): boolean {
+  let on = ends.get(g.graph);
+  if (!on) {
+    ends.set(g.graph, on = new Set(Object.entries(g.graph.nodes).filter(([, n]) => n.use === 'out' || get(ROOM, n.use) || SHOWS.has(n.use) || splitUse(n.use)[0] === 'block' || splitUse(n.use)[0] === 'puck').map(([id]) => id)));
+    const into = new Map<string, string[]>();
+    for (const w of g.graph.wires) { const l = into.get(w.to[0]); if (l) l.push(w.from[0]); else into.set(w.to[0], [w.from[0]]); }
+    for (const x of on) for (const a of into.get(x) ?? []) on.add(a);   // a Set gives also what is added while it is read
+  }
+  return g.graph.wires.some(w => w.from[0] === id && (pin === undefined || w.from[1] === pin) && on.has(w.to[0]));
+}
+const SHOWS = new Set(['artlux/renderer-3d@1', 'artlux/renderer-2d@1', 'artlux/preview@1', 'artlux/puck-page@1']);
+/** An input that has something: a wire, a channel or a value. */
+const isFull = (g: GraphRef, id: string, pin: string): boolean => { const v = get(g.graph.nodes[id]!.in, pin); return g.graph.wires.some(w => w.to[0] === id && w.to[1] === pin) || (!!v && ('channel' in v || !!v.value)); };
+
+/** What is legal and yet not what the author sees in mind: nothing here stops a visit. */
+function checkTracks(ctx: Ctx, g: GraphRef, id: string, q: string, where: Where) {
+  const node = g.graph.nodes[id]!, { tracks, wrong } = readTracks(get(node.set, 'Tracks'));
+  if (wrong) ctx.say('error', `${q}: ${wrong}`, where);
+  if (!tracks) return;
+  const set = get(node.set, 'Length'), own = typeof set === 'number' ? set : LIBRARY[TIMELINE]!.set!.find(s => s.name === 'Length')!.value as number, ends = get(node.in, 'Ends After');
+  // Told by a wire or a channel: nobody knows its end here, so nothing is said about it.
+  const told = isFull(g, id, 'Ends After') && !(ends && 'value' in ends), length = told ? null : ends && 'value' in ends && typeof ends.value === 'number' && ends.value > 0 ? ends.value * 1000 : own;
+  for (const t of tracks.tracks) {
+    const late = t.kind === 'pictures' ? t.clips.some(c => c.start >= length!) : t.kind === 'events' ? t.marks.some(m => m.t > length!) : false;
+    if (length !== null && late) ctx.say('warning', `${q}: a part of "${t.name}" stands after the end, at ${length! / 1000} s, and is never played`, where);
+    if (t.kind === 'pictures' && t.clips.some(c => c.again && !c.span)) ctx.say('warning', `${q}: a clip on "${t.name}" begins again, but the length of its film is not known: it plays once`, where);
+    if (t.kind === 'pictures' && t.clips.some(c => c.again && !!c.span && c.span <= (c.from ?? 0))) ctx.say('warning', `${q}: a clip on "${t.name}" begins again, but it starts after the end of its film: it plays once`, where);
+  }
+  const seen = tracks.tracks.flatMap(t => (t.kind === 'pictures' && !t.hidden ? t.clips : [])), last = Math.max(0, ...seen.map(c => c.start + c.length));
+  if ((length === null ? !seen.length : last < length - 0.001) && isShown(g, id, 'Picture')) ctx.say('warning', `${q}: ${seen.length ? `after ${Math.round(last) / 1000} s no clip is left, so it shows nothing until its end, at ${length! / 1000} s` : 'its tracks have no clip that is seen, so it shows nothing'}`, where);
+  for (const name of tracks.inputs) if (!isFull(g, id, name) && tracks.tracks.some(t => t.kind === 'pictures' && t.clips.some(c => c.in === name))) ctx.say('warning', `${q}: nothing arrives at "${name}", so its clips show nothing`, where);
+}
+
+/** Also read by `lacking`, which says it shorter. */
+export const UNREACHED = 'can never be reached';
+const FILTERS = new Set(['Filters', 'Mixers']), TAKES_ONE = new Set(['artlux/quad@1', 'artlux/draw-picture@1']);
 function checkNode(ctx: Ctx, g: GraphRef, id: string, pins: Pins | null, title: string) {
   const node = g.graph.nodes[id]!, where = { part: g.path, node: id }, q = `"${title}"`;
   const [kind, partId] = splitUse(node.use), lib = get(LIBRARY, node.use);
@@ -182,7 +221,16 @@ function checkNode(ctx: Ctx, g: GraphRef, id: string, pins: Pins | null, title: 
     const out = (v: unknown) => typeof v === 'number' && (v < 0 || v > 1), line = ['From', 'To'].filter(k => { const v = get(node.set, k) as { x?: unknown; y?: unknown } | undefined; return out(v?.x) || out(v?.y); });
     for (const k of [...line, ...(out(get(node.set, 'Width')) ? ['Width'] : [])]) ctx.say('warning', `${q}: ${k} is a part of the picture, from 0 to 1: it is brought back to that`, where);
   }
-  if (node.use === 'artlux/layer@1') { const { wrong } = layerPins(get(node.set, 'Pins')); if (wrong) ctx.say('error', `${q}: ${wrong}`, where); }
+  if (node.use === 'artlux/layer@1' || node.use === THREE_CODE) { const { wrong } = layerPins(get(node.set, 'Pins')); if (wrong) ctx.say('error', `${q}: ${wrong}. Until that is put right it has only its fixed pins`, where); }
+  if (node.use === THREE_CODE || node.use === SHADER || node.use === SHADER_MATERIAL) {
+    const code = get(node.set, 'Code');
+    if (typeof code !== 'string' || !code.trim()) ctx.say('warning', `${q} has no code yet, so it shows nothing: double-click it to write some`, where);
+    else if (code.length > MAX_CODE) ctx.say('error', `${q}: its code has ${code.length} letters, ${MAX_CODE} at most. Put long data into a file of the project`, where);
+  }
+  const draws = get(DRAW, node.use), films = draws && (FILTERS.has(draws.group) || TAKES_ONE.has(node.use)) ? draws.in.filter(p => p.kind === 'picture' && p.name.startsWith('Picture')).map(p => p.name) : [];
+  // A mixer with one of its two pictures shows that one.
+  if (films.length && !films.some(p => isFull(g, id, p)) && isShown(g, id)) ctx.say('warning', `${q}: nothing arrives at ${films.map(p => `"${p}"`).join(' or ')}, so it shows nothing`, where);
+  if (node.use === TIMELINE) checkTracks(ctx, g, id, q, where);
   if (hasItems(node.use)) { const { wrong } = itemsOf(get(node.set, 'Items')); if (wrong) ctx.say('error', `${q}: ${wrong}`, where); }
   if (Object.hasOwn(WRITES, node.use) || hasItems(node.use)) {
     const channel = get(node.set, 'Channel');
@@ -212,10 +260,18 @@ function checkWires(ctx: Ctx, g: GraphRef, pinsFor: Map<string, Pins | null>, ti
     // A node nothing can describe has its own error; its wires are not judged.
     const from = pinsFor.get(a), to = pinsFor.get(b);
     const o = from?.out.find(p => p.name === out), i = to?.in.find(p => p.name === inp);
-    if (from && !o) ctx.say('error', `${what} starts at "${out}", an output that is not there`, { part: g.path, node: a });
+    const table = nodes[a]!.use === THREE_CODE && get(nodes[a]!.set, 'Space') === 'Table';
+    if (from && !o && nodes[a]!.use === THREE_CODE && (out === 'Picture' || out === 'Entity')) ctx.say('error', table
+      ? `"${title(a)}" makes things for the table, so it has no picture. Set its Space to 3D or 2D, or wire Entity into "3D Scene" of the Table`
+      : `"${title(a)}" makes a picture of its own, not things for the table. Set its Space to Table, or wire Picture into a Screen`, { part: g.path, node: a });
+    else if (from && !o) ctx.say('error', `${what} starts at "${out}", an output that is not there`, { part: g.path, node: a });
     if (to && !i) ctx.say('error', `${what} ends at "${inp}", an input that is not there`, where);
     if (!o || !i) continue;
-    if (!takes(i, o.kind)) ctx.say('error', `${what} gives a ${o.kind}, but "${inp}" takes a ${i.kind}${o.kind === 'content' && i.kind === 'picture' ? '. A film needs a Timeline between them: it plays it' : ''}`, where);
+    if (!takes(i, o.kind)) ctx.say('error', `${what} gives ${aKind(o.kind)}, but "${inp}" takes ${aKind(i.kind)}${wayOut(o.kind, i)}`, where);
+    // Both are pictures for the wire, but the scene of the table has things in it: this one would stay away, and nobody would know why.
+    else if (nodes[b]!.use === 'artlux/table@1' && inp === '3D Scene' && o.kind === 'picture' && (makesPicture(nodes[a]!.use) || nodes[a]!.use === THREE_CODE)) ctx.say('error', nodes[a]!.use === THREE_CODE
+      ? `"${title(a)}" makes a picture of its own, and "3D Scene" of the Table takes things. Set its Space to Table, or wire it into Background`
+      : `"${title(a)}" makes a picture, and "3D Scene" of the Table takes things. Wire what goes into its Scene directly there, or wire the picture into Background`, where);
     if (i.kind !== 'event' && !i.many) {
       const slot = JSON.stringify(w.to), n = (into.get(slot) ?? 0) + 1;
       into.set(slot, n);
@@ -224,7 +280,7 @@ function checkWires(ctx: Ctx, g: GraphRef, pinsFor: Map<string, Pins | null>, ti
   }
 
   for (const inside of valueLoops(ctx.p, g.path, ctx.pins)) {
-    ctx.say('error', `These nodes feed each other in a loop: ${inside.map(id => `"${title(id)}"`).join(', ')}. Put a FrameDelay in it.`, { part: g.path, node: inside[0]! });
+    ctx.say('error', `These nodes feed each other in a loop: ${inside.map(id => `"${title(id)}"`).join(', ')}. Put ${breaker(ctx.p, g.path, inside, ctx.pins)} in it.`, { part: g.path, node: inside[0]! });
   }
 }
 

@@ -1,57 +1,15 @@
-// Where new things stand, so that Claude never invents a coordinate: left to right along the wires, on nothing else.
-// Sizes are estimates on the safe side of what ix-canvas draws; nothing here has to be exact.
-import { libraryPins } from '@artlux/ix-contracts';
-import type { Arrow, Edit, Graph, Id, Machine, Project, State } from '@artlux/ix-contracts';
-import { graphAt, graphs, machines, nodeName, pinsOfNode } from '@artlux/ix-project';
+// Where the new nodes and states of an assistant stand: what it left out is filled in, and what must step aside does. The placing itself is in ix-project, for everybody.
+import type { Arrow, Edit, Graph, Id, Machine, Project } from '@artlux/ix-contracts';
+import { graphAt, graphs, gridUp as up, machines, nodeSize, over, placeItems as place, stateWidth } from '@artlux/ix-project';
+import type { PlaceItem as Item, XY } from '@artlux/ix-project';
 import { arrowText } from './say.ts';
 
-type XY = [number, number];
-interface Box { x: number; y: number; w: number; h: number }
-/** `at` absent: to be placed. `gap`: free room wanted on its left. */
-export interface Item { id: Id; w: number; h: number; at?: XY; before: Id[]; gap: number }
-
-const GRID = 8, up = (v: number) => Math.ceil(v / GRID) * GRID;
-const over = (a: Box, b: Box, m = 0) => a.x < b.x + b.w + m && b.x < a.x + a.w + m && a.y < b.y + b.h + m && b.y < a.y + a.h + m;
-
-export function place(items: Item[], gapY: number, start?: Id): Map<Id, XY> {
-  const by = new Map(items.map(i => [i.id, i])), done = new Map<Id, Box>(), after = new Map<Id, Item[]>(), out = new Map<Id, XY>();
-  const link = items.flatMap(i => [...new Set(i.before)].filter(b => b !== i.id && by.has(b)).map(b => [b, i] as const)), left = new Map<Id, number>();
-  for (const [b, i] of link) { after.set(b, [...(after.get(b) ?? []), i]); if (!i.at && !by.get(b)!.at) left.set(i.id, (left.get(i.id) ?? 0) + 1); }
-  for (const i of items) if (i.at) done.set(i.id, { x: i.at[0], y: i.at[1], w: i.w, h: i.h });
-  const waiting = new Set(items.filter(i => !i.at).map(i => i.id));
-  while (waiting.size) {
-    const list = [...waiting], next = list.find(i => !left.get(i))
-      // In a ring: where it begins, else what follows something that has its place.
-      ?? list.find(i => i === start) ?? list.find(i => by.get(i)!.before.some(b => done.has(b))) ?? list[0]!;
-    waiting.delete(next);
-    const me = by.get(next)!, from = me.before.flatMap(b => (b !== next && done.get(b)) || []), to = (after.get(next) ?? []).flatMap(i => { const b = done.get(i.id); return b ? [{ ...b, gap: i.gap }] : []; }), all = [...done.values()];
-    const box: Box = { x: 0, y: 0, w: me.w, h: me.h };
-    if (from.length) { box.x = up(Math.max(...from.map(b => b.x + b.w)) + me.gap); box.y = Math.min(...from.map(b => b.y)); }
-    else if (to.length) { box.x = -up(-Math.min(...to.map(b => b.x - b.gap - me.w))); box.y = Math.min(...to.map(b => b.y)); }
-    else if (all.length) { box.x = Math.min(...all.map(b => b.x)); box.y = Math.min(...all.map(b => b.y)); }
-    // Down until it is free: each turn passes one box, so it ends.
-    for (let hit; (hit = all.find(b => over(box, b, gapY - 1)));) box.y = up(hit.y + hit.h + gapY);
-    done.set(next, box);
-    out.set(next, [box.x, box.y]);
-    for (const i of after.get(next) ?? []) left.set(i.id, (left.get(i.id) ?? 0) - 1);
-  }
-  return out;
-}
-
 // ── sizes ───────────────────────────────────────────────────────────
-const stateW = (s: State) => up(Math.max(96, s.name.length * 8.2 + 88, (s.play ? s.play.length * 7 : 0) + 60));
 const labelW = (a: Arrow) => Math.min(280, arrowText(a).length * 7 + 28);
 const stateItems = (m: Machine, open: Set<Id>): Item[] => Object.keys(m.states).map(id => {
   const s = m.states[id]!, into = m.arrows.filter(a => a.to === id && a.from !== id);
-  return { id, w: stateW(s), h: 40, before: into.map(a => a.from), gap: Math.max(96, ...into.map(labelW)), ...(!open.has(id) && { at: s.at }) };
+  return { id, w: stateWidth(s), h: 40, before: into.map(a => a.from), gap: Math.max(96, ...into.map(labelW)), ...(!open.has(id) && { at: s.at }) };
 });
-function nodeSize(p: Project, path: string, g: Graph, id: Id): { w: number; h: number } {
-  const n = g.nodes[id]!, pins = pinsOfNode(p, path, id, libraryPins) ?? { in: [], out: [] };
-  if (!n.machine) return { w: 168, h: 24 + 24 * (pins.in.length + pins.out.length + (pins.set?.length ?? 0)) };
-  const long = (l: { name: string }[]) => Math.max(0, ...l.map(x => x.name.length)) * 7.4, s = Object.values(n.machine.states);
-  const w = s.length ? Math.max(...s.map(x => x.at[0] + stateW(x))) - Math.min(...s.map(x => x.at[0])) + 120 : 240, h = s.length ? Math.max(...s.map(x => x.at[1])) - Math.min(...s.map(x => x.at[1])) + 160 : 112;
-  return { w: up(Math.max(w, 320, long(pins.in) + long(pins.out) + 160)), h: up(24 + 24 * Math.max(pins.in.length, pins.out.length) + h) };
-}
 function nodeItems(p: Project, path: string, g: Graph, open: Set<Id>): Item[] {
   const before = new Map<Id, Id[]>(Object.keys(g.nodes).map(id => [id, []]));
   for (const w of g.wires) before.get(w.to[0])?.push(w.from[0]);
@@ -165,7 +123,8 @@ export function placeStates({ open }: Filled, after: Project): void {
   }
 }
 /** The same for nodes, with their Automata at their real size. What must step aside is added to the edits. */
-export function placeNodes(filled: Filled, before: Project, after: Project): void {
+/** `calm`: whatever stands lower goes down together, also what is not in the way: so no order from top to bottom changes. */
+export function placeNodes(filled: Filled, before: Project, after: Project, calm = false): void {
   const { edits, open } = filled, groups = group(open.filter(o => o.state === undefined), o => o.graph), moves: Edit[] = [];
   for (const { path, graph: g } of graphs(after)) {
     const was = graphAt(before, path), list = groups.get(path) ?? [], fresh = new Set(list.map(o => o.node));
@@ -180,7 +139,7 @@ export function placeNodes(filled: Filled, before: Project, after: Project): voi
         if (by > 0 && those.some(i => over({ x: i.at![0], y: i.at![1], w: i.w, h: i.h }, box, 24))) for (const i of those) { i.at = axis ? [i.at![0], i.at![1] + by] : [i.at![0] + by, i.at![1]]; moved.add(i.id); }
       };
       push(me.w - old.w, at => at[0] >= box.x + old.w, 0);
-      push(me.h - old.h, at => at[1] >= box.y + old.h && at[0] < box.x + box.w, 1);
+      push(me.h - old.h, at => at[1] >= box.y + old.h && (calm || at[0] < box.x + box.w), 1);
     }
     if (list.length) {
       // *Out* stays on the right of everything, or each new node would land under it.

@@ -26,7 +26,7 @@ const TOOLS: Tool[] = [t('button', 'A tap fires its event'), t('radial-menu', '2
 const SEVERAL: Record<string, Tool[]> = { 'artlux/dial@1': [TOOLS.find(o => o.word === 'dial')!, { ...t('dial', 'A value, on a line'), name: 'Slider', word: 'slider', art: 'slider' }], 'artlux/puck-page@1': [],
   'artlux/group@1': [g('Ring', 'Around the puck'), g('Arc', 'On a part of the ring'), g('Row', 'Beside each other'), g('Stack', 'Above each other'), g('Free', 'As you place them')] };
 /** The order of the node browser and of the help (SHELVES): who has learnt it once finds it everywhere. One that has no words here yet still stands there. */
-export const GROUPS: [string, Tool[]][] = SHELVES.find(s => s.name === 'Puck UI')!.groups.map(o => [o.name!, o.uses.flatMap(u => SEVERAL[u] ?? [TOOLS.find(o => `artlux/${o.word}@1` === u) ?? t(/\/(.+)@/.exec(u)![1]!, '')])]);
+export const GROUPS: [string, Tool[]][] = SHELVES.find(s => s.name === 'Interface')!.groups.map(o => [o.name!, o.uses.flatMap(u => SEVERAL[u] ?? [TOOLS.find(o => `artlux/${o.word}@1` === u) ?? t(/\/(.+)@/.exec(u)![1]!, '')])]);
 const PAGES: [string, Tool[]] = ['Whole pages', Object.entries(STARTERS).map(([k, s]) => ({ word: `starter:${k}`, art: k, name: s.name, says: s.about, tags: ['starter', 'page', ...s.tags] }))];
 const plain = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 /** Every word one types must begin a word of it. Its name counts most. */

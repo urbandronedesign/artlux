@@ -3,8 +3,12 @@ import type { GraphNode, Hand, HelpPatch, Lesson, Project } from '@artlux/ix-con
 import { changeProject, playFrame, startPlay, TEST_TABLE } from '@artlux/ix-play';
 import { createFeed, createSim } from '@artlux/ix-puck';
 import { createLive } from '../src/index.ts';
+import { contentOfFiles } from './reel.ts';
+import { looksOf } from './looks.ts';
 import type { FilesSide, HelpRun, HelpSide } from '../src/index.ts';
 
+/** What the clock of this PC says, for *LocalTime*. */
+export const wall = () => { const d = new Date(), day = new Date(d).setHours(0, 0, 0, 0); return { ms: d.getTime() - day, day: d.getDay() || 7 }; };
 const piece = (name: string, nodes: Record<string, GraphNode>, wires: Project['root']['wires']): Project => ({ format: 1, name, channels: {}, pucks: {}, blocks: {}, room: { format: 1, outputs: { table: { kind: 'table', name: 'Table', widthMm: 1660, heightMm: 930 } } }, root: { nodes, wires } });
 const note = (Text: string, x: number): GraphNode => ({ use: 'artlux/note@1', at: [x, -90], set: { Text } });
 const damper: HelpPatch = { use: 'artlux/damper@1', title: 'A soft follower', tryThis: 'Pull Time of Damper: it gets lazy.', show: 'table', project: piece('Damper', {
@@ -20,17 +24,18 @@ const theirs = Object.values(import.meta.glob<{ HELP?: Record<string, HelpPatch>
 /** As the app plays the piece itself, only smaller: a table, a visit and a picture of its own. */
 function play(project: Project): HelpRun {
   const t = Object.values(project.room.outputs).find(o => o.kind === 'table'), feed = createFeed(), sim = createSim({ feed, table: t?.kind === 'table' ? { w: t.widthMm, h: t.heightMm } : { w: 1660, h: 930 } }), live = createLive(), from = performance.now();
-  let run = startPlay(project, 0, { table: TEST_TABLE }).play, hands: Hand[] = [], on = true;
+  let { play: run, out } = startPlay(project, 0, { table: TEST_TABLE, clock: wall() }), hands: Hand[] = [], on = true;
   const image = () => {
     if (!on) return;
     const now = performance.now() - from, frames = [...sim.frames()], mine = hands; hands = [];
     for (const f of frames) mine.push(...(f.hands ?? []).map(h => ({ ...h, t: now })));
-    const r = playFrame(run, { t: now, hands: mine, touch: [...(frames.at(-1)?.touch ?? [])] });
-    run = r.play; feed.push(r.out); live.push({ room: r.out.room, visit: run.visit, values: r.out.values, log: r.out.log, fired: r.out.fired });
+    const r = playFrame(run, { t: now, hands: mine, touch: [...(frames.at(-1)?.touch ?? [])], clock: wall() });
+    run = r.play; out = r.out; feed.push(r.out); live.push({ room: r.out.room, visit: run.visit, values: r.out.values, log: r.out.log, fired: r.out.fired });
     requestAnimationFrame(image);
   };
   image(); (window as unknown as { helps: number }).helps = ((window as unknown as { helps?: number }).helps ?? 0) + 1;
-  return { live, puck: { feed, sim }, hand: h => { hands.push({ ...h, t: performance.now() - from } as Hand); }, change: p => { run = changeProject(run, p); }, stop: () => { on = false; (window as unknown as { helps: number }).helps--; } };
+  const looks = looksOf(() => out, () => run.project); Object.assign(window, { helpLooks: looks });
+  return { live, looks, puck: { feed, sim }, hand: h => { hands.push({ ...h, t: performance.now() - from } as Hand); }, change: p => { run = changeProject(run, p); }, stop: () => { on = false; (window as unknown as { helps: number }).helps--; } };
 }
 /** The files of the help, and for the piece those that its nodes name. `?bring`: one more can come from this PC, slowly. */
 const HELP_FILES = Object.keys(import.meta.glob('../../ix-help/assets/**/*', { query: '?url' })).map(f => f.replace(/^.*\/assets\//, 'assets/')), OF = { film: /\.(mp4|mov|webm)$/, image: /\.(png|jpe?g)$/, scene: /\/scene\.json$/ };
@@ -44,4 +49,4 @@ export function filesOf(has: string[], bring: boolean): FilesSide & { has: strin
   };
   return side;
 }
-export const helpOf = (params: URLSearchParams): HelpSide => ({ patches: params.get('help') === 'all' && theirs?.HELP ? theirs.HELP : own, lessons: params.get('help') === 'all' && theirs?.LESSONS ? theirs.LESSONS : ownLessons, play, files: picks(() => HELP_FILES) });
+export const helpOf = (params: URLSearchParams): HelpSide => ({ patches: params.get('help') === 'all' && theirs?.HELP ? theirs.HELP : own, lessons: params.get('help') === 'all' && theirs?.LESSONS ? theirs.LESSONS : ownLessons, play, files: picks(() => HELP_FILES), content: contentOfFiles(picks(() => HELP_FILES), true) });

@@ -1,0 +1,90 @@
+{
+  "format": 1,
+  "id": "look-around",
+  "name": "Look around",
+  "graph": {
+    "nodes": {
+      "camera": {
+        "use": "artlux/orbit-camera@1",
+        "at": [1192, 712],
+        "in": {
+          "Angle": {
+            "value": 40
+          }
+        }
+      },
+      "in": {
+        "at": [0, 712],
+        "use": "in"
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "It follows softly, and is never quite still: that makes a thing look real.",
+          "Width": 300
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [1424, 808]
+      },
+      "size": {
+        "name": "How far",
+        "use": "artlux/multiply@1",
+        "at": [704, 168]
+      },
+      "soft": {
+        "use": "block:soft-follow",
+        "at": [232, 0]
+      },
+      "sway": {
+        "name": "Left and right",
+        "use": "artlux/subtract@1",
+        "at": [464, 120],
+        "in": {
+          "B": {
+            "value": 0.5
+          }
+        }
+      },
+      "wave": {
+        "use": "artlux/lfo@1",
+        "at": [232, 144],
+        "in": {
+          "Speed": {
+            "value": 0.05
+          }
+        }
+      },
+      "yaw": {
+        "name": "Yaw",
+        "use": "artlux/add@1",
+        "at": [944, 120]
+      }
+    },
+    "wires": [
+      { "from": ["camera", "Camera"], "to": ["out", "Camera"] },
+      { "from": ["in", "Distance"], "to": ["camera", "Distance"] },
+      { "from": ["in", "Height"], "to": ["camera", "Pitch"] },
+      { "from": ["in", "Sway"], "to": ["size", "B"] },
+      { "from": ["in", "Target Y"], "to": ["camera", "Target Y"] },
+      { "from": ["in", "Turn"], "to": ["soft", "Value"] },
+      { "from": ["size", "Result"], "to": ["yaw", "B"] },
+      { "from": ["soft", "Value"], "to": ["yaw", "A"] },
+      { "from": ["sway", "Result"], "to": ["size", "A"] },
+      { "from": ["wave", "Wave"], "to": ["sway", "A"] },
+      { "from": ["yaw", "Result"], "to": ["camera", "Yaw"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Turn", "kind": "number", "value": 0, "about": "Where one stands, in turns round the middle.", "max": 100, "min": -100 },
+    { "name": "Height", "kind": "number", "value": 0.045, "about": "How high one looks from, in turns.", "max": 0.24, "min": -0.24 },
+    { "name": "Distance", "kind": "number", "value": 1300, "about": "How far away one stands.", "max": 20000, "min": 10 },
+    { "name": "Sway", "kind": "number", "value": 0.012, "about": "How far it moves by itself.", "max": 0.5, "min": 0, "more": true },
+    { "name": "Target Y", "kind": "number", "value": 0, "about": "The height one looks at.", "max": 5000, "min": -5000, "more": true }
+  ],
+  "outputs": [
+    { "name": "Camera", "kind": "camera", "about": "For the Renderer." }
+  ]
+}

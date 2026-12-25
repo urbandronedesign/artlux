@@ -1,23 +1,30 @@
 // The side of the app: it holds what the page must know, and says all of it again on each new port. So a page that was reloaded, crashed or
 // moved to another window comes back by itself. No Electron, no React: whoever has the page gives a port.
-import type { Ms, PlayOut, Point, Project } from '@artlux/ix-contracts';
+import type { Drawn, Ms, PlayOut, Point, Project } from '@artlux/ix-contracts';
+import { drawn as drawnOf, nothingDrawn } from '@artlux/ix-graph';
+import type { DrawnState } from '@artlux/ix-graph';
 import type { Side, Untimed } from '@artlux/ix-puck';
 import type { TableSize } from '../camera.ts';
 import type { SceneProblem } from '../host.ts';
 import type { LayerIn } from '../life.ts';
 import { joinTouches, withoutPast } from './fingers.ts';
 import type { FromPage, Image, ToPage } from './messages.ts';
-import { dialsOf, lean, slim, writesOf } from './read.ts';
-import { plain } from '../file.ts';
+import { dialsOf, lean, scenesOf, slim, wantedByTable, writesOf } from './read.ts';
+import { codesOf, signOf } from '../code.ts';
+import type { CodeText } from '../code.ts';
+import { budget, plain } from '../file.ts';
+import { answerFile, createFeeder, createSuspects, goodButton, goodGave, goodPress, HANDS, HANDS_BUDGET, readNames, readProblems } from '../link-parts.ts';
+import type { LinkFiles, LiveLook } from '../link-parts.ts';
 
 export { HELLO, PORT } from './messages.ts';
 export type { FromPage, Image, Taken, ToPage } from './messages.ts';
-/** The files are read with `list` and `read`: names from the folder of the project, `assets/…`. What throws is said on the node, in its words. */
-export interface LinkFiles { list(folder: string): Promise<string[]>; read(file: string): Promise<Uint8Array | ArrayBuffer> }
+export type { LinkFiles, LiveLook } from '../link-parts.ts';
 export interface LinkOptions {
   files: LinkFiles;
   /** To play in the next image. */
   hands: (h: Untimed[]) => void;
+  /** The newest picture of a live source, for a scene with one on an input. */
+  live?: LiveLook;
   /** Each report of the glass, once, in order, unfiltered. `t`: on YOUR clock (`now`), never later than now. */
   touch?: (r: { t: Ms; points: (Point & { id: number; mouse?: true })[] }) => void;
   /** Of the 3D scenes. Each time it changes. */
@@ -46,6 +53,11 @@ const JUST_MS = 2000;
 const MANY = 256;
 const OFF: SceneProblem = { level: 'error', text: `The 3D scenes are off: the page of the table stopped ${OFTEN} times in a minute, perhaps in a loop that never ends. Repair the scene and save it, and they come back.` };
 
+/** It is saved with the visit, so only what it should be. */
+function readEnding(x: unknown): LayerIn[] {
+  const left = budget();
+  return (Array.isArray(x) ? x as Partial<LayerIn>[] : []).slice(0, 100).filter((l): l is LayerIn => Number.isInteger(l?.run) && typeof l.node === 'string' && (l.file === null || typeof l.file === 'string') && Number.isFinite(l.since) && typeof l.inputs === 'object' && l.inputs !== null && plain(l.inputs, left));
+}
 export type TableLink = ReturnType<typeof createTableLink>;
 export function createTableLink(o: LinkOptions) {
   const now = o.now ?? (() => performance.now());
@@ -53,47 +65,58 @@ export function createTableLink(o: LinkOptions) {
   let pace = 0, sentAt = -Infinity;
   let port: MessagePort | null = null, session = 0, n = 0, drawn = 0, open = false, scenes = true, ready = false, over = false, paused = false;
   let begun: { points: 'glass' | 'app'; strict: boolean } | null = null, ending: LayerIn[] = [], problems: SceneProblem[] = [];
-  let project: { now: Extract<ToPage, { kind: 'project' }>; text: string; sent: boolean; whole: Project } | null = null, last: Omit<Image, 'n' | 'kind'> | null = null, waits = false;
+  let project: { now: Extract<ToPage, { kind: 'project' }>; text: string; sent: boolean; whole: Project } | null = null, last: Omit<Image, 'n' | 'kind' | 'changed' | 'gone'> | null = null, waits = false;
   let silent = 0, looked = now(), told = false, stops: number[] = [], slow = 0, ahead = Infinity;
   /** Of the 3D that is off: `at`, when to try again; `tries`, how often it was tried; `trying`: one stop more and it is off again; `well`: since when it stands. */
-  let at = 0, tries = 0, trying = false, well = 0, touched = -Infinity, off: SceneProblem | null = null, busy: string | null = null;
+  let at = 0, tries = 0, trying = false, well = 0, touched = -Infinity, off: SceneProblem | null = null, busy: string | null = null, /** As `busy`, but not longer than it runs. */ ran: string | null = null, guess = false;
+  /** Images at the last look, and whether we have sent something after which the page may ask for a new one. */
+  let steady = 0, mayAgain = false, heard = false, waiting: string[] = [];
+  let names = '';
+  /** Every code of the 3D by its name; null for a scene file. */
+  let codes = new Map<string, CodeText | null>();
   /** Hands that no visitor made. */
   let odd: SceneProblem | null = null;
   const dials = new Map<string, number>();
+  /** The nodes that draw for the table, and what of them the page has not heard. */
+  let state: DrawnState = nothingDrawn();
+  const news = new Map<string, Drawn>(), gone = new Set<string>();
 
+  const suspects = createSuspects(now), feeder = createFeeder(o.live, (m, give) => post(m, give));
   const post = (m: ToPage, give: Transferable[] = []) => { port?.postMessage(m, give); };
   const flush = () => {
     if (paused || !open || !last || !project || !waits || n - drawn >= AHEAD || now() - sentAt < pace) return;
-    if (!project.sent) { project.sent = true; post(project.now); }
-    waits = false; sentAt = now();
-    post({ kind: 'image', n: ++n, ...last });
+    if (!project.sent) { project.sent = true; mayAgain ||= n > 0; post(project.now); }
+    waits = false; sentAt = now(); feeder.step();
+    post({ kind: 'image', n: ++n, ...last, changed: [...news.values()], gone: [...gone] }); news.clear(); gone.clear();
     last = { ...last, touches: [] };
   };
   const say = () => o.problems?.([...(off ? [off] : []), ...(odd ? [odd] : []), ...problems]);
   /** Everything from the beginning, on the port that is there. */
   const begin = () => {
     if (!port || !begun) return;
-    session++; n = drawn = 0; open = true; ready = false; silent = 0; told = false; ahead = Infinity; busy = null; well = 0;
-    post({ kind: 'start', session, scenes, ending, ...begun });
+    session++; n = drawn = 0; open = true; ready = heard = false; silent = 0; told = false; ahead = Infinity; busy = ran = null; well = steady = 0; mayAgain = false; waiting = []; feeder.clear();
+    post({ kind: 'start', session, scenes, ending, aside: suspects.list(), held: suspects.held(codes), ...begun });
     // Fingers of before are not there any more: nobody would lift them.
     if (project) project.sent = false;
+    // Nor does it know any node.
+    news.clear(); gone.clear(); for (const [k, d] of state.all) news.set(k, d);
     if (last) { last = { ...last, touches: [] }; waits = true; }
     flush();
   };
-  const answer = async (m: Extract<FromPage, { kind: 'read' | 'list' }>, to: MessagePort) => {
-    const name = m.kind === 'read' ? m.file : m.folder;
-    try {
-      if (!/^assets\//.test(name) || /\\|:|(^|\/)\.\.?(\/|$)/.test(name)) throw new Error(`"${name}" is not in the assets of this project.`);
-      if (m.kind === 'list') { const names = await o.files.list(name); to.postMessage({ kind: 'files', ask: m.ask, names } satisfies ToPage); return; }
-      const b = await o.files.read(name), bytes = b instanceof ArrayBuffer ? b : new Uint8Array(b).buffer;
-      to.postMessage({ kind: 'file', ask: m.ask, bytes } satisfies ToPage, [bytes]);
-    } catch (e) { const why = e instanceof Error ? e.message : String(e); to.postMessage((m.kind === 'list' ? { kind: 'files', ask: m.ask, names: null, why } : { kind: 'file', ask: m.ask, bytes: null, why }) satisfies ToPage); }
-  };
   const refuse = (what: string) => { if (odd) return; odd = { level: 'warning', text: `The page of the table sent ${what}, which no visitor can do there. It was left out. Perhaps a scene file reaches out of its own folder: it may only use emit().` }; say(); };
   /** A scene runs in the page and could say anything. So only what a hand on the table can do: press something, or turn a dial that lies there. */
-  const allowed = (h: Untimed | null): h is Untimed => {
-    if (h?.kind === 'press' && Number.isInteger(h.run) && typeof h.node === 'string' && typeof h.pin === 'string' && (h.data === undefined || plain(h.data))) return true;
-    if (h?.kind === 'turn' && typeof h.channel === 'string' && plain(h.value)) {
+  const allowed = (h: Untimed | null, left = budget()): h is Untimed => {
+    if (h?.kind === 'press' && Number.isInteger(h.run) && typeof h.node === 'string' && typeof h.pin === 'string') {
+      // A node or a run that is not there any more is no attack either.
+      return !!project && !!last && (goodPress(project.whole, last.visit, h, left) || goodButton(project.whole, last.visit, h, left));
+    }
+    if (h?.kind === 'gave') {
+      // What does not fit is no attack: the project was edited while it was on its way, or the scene file is newer than its pins.
+      const values = project && last ? goodGave(project.whole, last.visit, h, left) : null;
+      if (values) h.values = values;
+      return values !== null;
+    }
+    if (h?.kind === 'turn' && typeof h.channel === 'string' && plain(h.value, left)) {
       if (now() - (dials.get(`${h.puck ?? ''}/${h.channel}`) ?? -Infinity) < JUST_MS) return true;
       // Too late, but honest: it was one of them.
       if (project && writesOf(project.now.project).has(h.channel)) return false;
@@ -102,22 +125,31 @@ export function createTableLink(o: LinkOptions) {
   };
   const hear = (m: FromPage | null, from: MessagePort) => {
     // What was said before it knew of the last `start` belongs to something that is over.
-    if (from !== port || !m || m.session !== session) return;
-    silent = 0;
-    if (m.kind === 'read' || m.kind === 'list') void answer(m, from);
-    else if (m.kind === 'busy') busy = String(m.file);
-    else if (m.kind === 'hands') { const l = Array.isArray(m.hands) ? m.hands.filter(allowed) : []; if (l.length) { touched = now(); o.hands(l); } }
+    /* One that was given up may speak on until it is gone. */ if (from !== port || !open || !m || m.session !== session) return;
+    silent = 0; heard = true;
+    if (m.kind === 'read' || m.kind === 'list') void answerFile(o.files, m, (a, give = []) => from.postMessage(a, give));
+    else if (m.kind === 'busy') { ran = String(m.file) || null; busy = ran ?? busy; guess = m.guess === true; }
+    else if (m.kind === 'card') { lost(false, 'card'); o.dead?.(); }
+    else if (m.kind === 'again') { if (mayAgain) reload(); else { lost(); o.dead?.(); } }
+    else if (m.kind === 'hands') { const left = budget(HANDS_BUDGET), l = Array.isArray(m.hands) ? m.hands.slice(0, HANDS).filter(h => allowed(h, left)) : []; if (l.length) { if (l.some(h => h.kind !== 'gave')) touched = now(); o.hands(l); } }
+    else if (m.kind === 'live') feeder.want(m.want);
+    else if (m.kind === 'got') feeder.got(m);
     else if (m.kind === 'finger') o.finger?.(m);
     else if (m.kind === 'touch') { const t = now(); if (!Array.isArray(m.points) || m.points.length > MANY || !Number.isFinite(m.at) || !m.points.every(p => [p?.id, p?.x, p?.y].every(Number.isFinite))) return; if (m.points.length) touched = t; ahead = Math.min(ahead, t - m.at); o.touch?.({ t: Math.min(t, m.at + ahead), points: m.points }); }
-    else if (m.kind === 'drawn') { if (!(m.n > drawn && m.n <= n)) return; drawn = m.n; if (m.ready && !ready) { slow = 0; well = now(); } ready = m.ready === true; ending = Array.isArray(m.ending) ? m.ending : []; if (m.problems) { problems = m.problems; say(); } o.drawn?.(m); flush(); }
+    else if (m.kind === 'drawn') { if (!(m.n > drawn && m.n <= n)) return; drawn = m.n; ran = null; if (m.ready && !ready) { slow = 0; well = now(); } ready = m.ready === true; ending = readEnding(m.ending); waiting = readNames(m.waiting); if (m.problems) { problems = readProblems(m.problems); say(); } o.drawn?.(m); flush(); }
     else refuse(`"${String((m as { kind: unknown }).kind).slice(0, 30)}"`);
   };
-  const lost = (long = false) => {
+  /** To our own wish, so nobody is to blame. */
+  const reload = () => { open = ready = false; o.dead?.(); };
+  const lost = (long = false, how: 'card' | 'page' | 'silent' = 'page') => {
     const t = now(); open = false; ready = false;
     if (!scenes) return;
+    // Code that never ends is set aside alone, and the rest of the 3D stays. The card tells nothing of who it was.
+    const was = ran; ran = null;
+    if (how !== 'card' && suspects.stopped(was, guess, codes, how === 'silent') !== 'counts') { stops = []; slow = 0; return; }
     stops = [...stops.filter(s => t - s < MINUTE), t]; if (long) slow++;
     if (!trying && stops.length < OFTEN && slow < OFTEN_SLOW) return;
-    const wait = AGAIN[Math.min(tries++, AGAIN.length - 1)]!, what = long ? `${busy === null ? 'a scene' : `"${busy}"`} took too long to load: more than ${FIRST_MS / 1000} s` : trying ? 'the page of the table stopped again' : `the page of the table stopped ${stops.length} times in a minute, perhaps in a loop that never ends`;
+    const wait = AGAIN[Math.min(tries++, AGAIN.length - 1)]!, what = long ? `${busy === null ? 'a scene' : `"${busy}"`} took too long to load: more than ${FIRST_MS / 1000} s` : how === 'card' ? 'the graphics card gave up on them' : trying ? 'the page of the table stopped again' : `the page of the table stopped ${stops.length} times in a minute, perhaps in a loop that never ends`;
     scenes = trying = false; stops = []; slow = 0; at = t + wait;
     off = { level: 'error', text: `The 3D scenes are off: ${what}. They are tried again in ${wait / MINUTE} minutes when nobody touches the table, and at once when a scene is saved.` }; say();
   };
@@ -128,26 +160,46 @@ export function createTableLink(o: LinkOptions) {
     looked = t;
     if (!paused && open && !scenes && t >= at && (t - touched > HANDS_OFF_MS || t - at > NOT_FOR_EVER_MS)) { trying = true; backOn(); return; }
     if (scenes && ready && well && t - well > WELL_MS) { tries = 0; trying = false; }
+    const moved = open && drawn > steady;
+    steady = drawn;
+    // Never under the hands of a visitor.
+    if (!paused && open && scenes && suspects.due(t - touched > HANDS_OFF_MS)) post({ kind: 'aside', aside: suspects.list() });
+    if (!paused && moved && suspects.well(step, ready && !waiting.length)) { reload(); return; }
     if (paused || !open || n === drawn) { silent = 0; return; }
     silent += step;
-    if (silent >= (ready ? SILENT_MS : FIRST_MS) && !told) { told = true; lost(!ready); o.dead?.(); }
+    if (silent >= (ready ? SILENT_MS : FIRST_MS) && !told) { told = true; lost(!ready, 'silent'); reload(); }
   }, LOOK_MS);
 
   return {
     /** A page is there, new or again. The port of before is closed. */
-    connect(p: MessagePort) { if (over) { p.close(); return; } port?.close(); port = p; open = false; p.onmessage = e => hear(e.data as FromPage | null, p); begin(); },
+    connect(p: MessagePort) {
+      if (over) { p.close(); return; }
+      // Nobody has asked for a new page: code has loaded it again. One that has not said a word yet runs no code: it was only asked twice.
+      if (open && heard) lost();
+      port?.close(); port = p; open = false; p.onmessage = e => hear(e.data as FromPage | null, p); begin();
+    },
     /** A project was opened. `ending`: from its save. */
-    start(s: { points: 'glass' | 'app'; /** The author is at work: names that do not exist are refused. */ strict: boolean; ending?: LayerIn[] }) { begun = { points: s.points, strict: s.strict }; ending = s.ending ?? []; project = null; last = null; waits = false; problems = []; stops = []; slow = tries = 0; scenes = true; trying = false; off = odd = null; dials.clear(); say(); begin(); },
+    start(s: { points: 'glass' | 'app'; /** The author is at work: names that do not exist are refused. */ strict: boolean; ending?: LayerIn[] }) { begun = { points: s.points, strict: s.strict }; ending = s.ending ?? []; project = null; last = null; state = nothingDrawn(); waits = false; problems = []; codes = new Map(); names = ''; stops = []; slow = tries = 0; scenes = true; trying = false; off = odd = null; dials.clear(); suspects.clear(); say(); begin(); },
     /** At each edit, also 60 times a second: only what the page needs is compared, and sent when it is not the same. `table`: the glass in mm. */
     project(p: Project, table: TableSize, sides: readonly Side[]) {
       if (project?.whole === p && project.now.table.width === table.width && project.now.table.height === table.height && project.now.sides.join() === sides.join()) return;
       const next: Extract<ToPage, { kind: 'project' }> = { kind: 'project', project: slim(p), table: { width: table.width, height: table.height }, sides: [...sides] }, text = JSON.stringify(next);
       if (project?.text === text) { project.whole = p; return; }
       project = { now: next, text, sent: false, whole: p };
+      codes = new Map<string, CodeText | null>([...scenesOf(next.project).map(f => [f, null] as const), ...codesOf(next.project, true)]);
+      const all = [...codes].map(([k, c]) => `${k} ${c ? signOf(c) : ''}`).join();
+      if (all === names) return;
+      names = all;
+      if (suspects.keep(codes) && open) reload();
     },
     /** Each image that was played, with the project it was played with (`project` first). What the page cannot follow is skipped, never a touch. */
     image(out: Pick<PlayOut, 'visit' | 'values' | 'pucks' | 'touches' | 'room'>) {
       if (!project) return;
+      // Of the very values that the play gave, in the same program.
+      const d = drawnOf(out.values, wantedByTable(project.whole, out.visit, out.values), state, out.room.t);
+      state = d.state;
+      for (const k of d.gone) { news.delete(k); gone.add(k); }
+      for (const x of d.changed) { const k = `${x.run}/${x.node}`; news.set(k, x); gone.delete(k); }
       last = { t: out.room.t, visit: { ...out.visit, machines: {} }, values: lean(project.now.project, out.visit, out.values), pucks: out.pucks, touches: open && last ? joinTouches(last.touches, out.touches) : [...out.touches] };
       if (out.touches.length) touched = now();
       for (const d of dialsOf(project.now.project, out.visit, out.values)) dials.set(d, now());
@@ -156,7 +208,9 @@ export function createTableLink(o: LinkOptions) {
       flush();
     },
     /** Saved on the disk: names from the folder of the project. A repaired scene also gives the 3D back. */
-    changed(files: string[]) { tries = 0; trying = false; if (!scenes) backOn(); else if (open) post({ kind: 'changed', files }); },
+    changed(files: string[]) { tries = 0; trying = false; suspects.saved(files); if (!scenes) backOn(); else if (suspects.looking && files.some(f => [...codes.keys()].some(c => f.startsWith(`${c}/`)))) { suspects.keep(codes); if (open) reload(); } else if (open) { mayAgain = true; post({ kind: 'changed', files }); } },
+    /** The hands of this page count only from now on: its scenes say all their outputs once more. */
+    tell() { if (open) post({ kind: 'tell' }); },
     /** Nobody sees the table (hidden, or covered): nothing is drawn for it, and its silence is no fault. Afterwards the newest image is sent at once. */
     pause(on: boolean) { if (paused === on) return; paused = on; silent = 0; looked = now(); if (!on) flush(); },
     get paused() { return paused; },

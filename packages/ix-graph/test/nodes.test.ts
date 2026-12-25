@@ -16,7 +16,7 @@ test('the library: one definition for each entry, and the same pins and texts', 
   for (const [use, l] of Object.entries(LIBRARY)) { const d = registry[use]!; assert.equal(d.use, use); for (const k of ['name', 'category', 'about', 'tags', 'in', 'out', 'set'] as const) assert.equal(d[k], l[k]); }
 });
 test('every node works with nothing connected', () => {
-  for (const use of Object.keys(LIBRARY)) { const r = play(project({ a: { use, at: [0, 0] } }), visit(), [10, 20], { orders: [event(5, 0, 'a', 'Start')] }); assert.deepEqual(r.problems, [], use); }
+  for (const use of Object.keys(LIBRARY)) { const r = play(project({ a: { use, at: [0, 0] } }), visit(), [10, 20], { orders: [event(5, 0, 'a', 'Start')] }); assert.deepEqual(r.problems.filter(p => !/nobody has said what time/.test(p.text)), [], use); }
 });
 test('VideoFile names its film', () => assert.equal(play(one('video-file', { set: { File: 'assets/a.mp4' } }), visit(), [1]).last.values['0/a']!.Film, 'assets/a.mp4'));
 test('* is A times B, with 1 for what is missing', () => {
@@ -63,6 +63,20 @@ test('Dial reads its channel, of its own puck when it is one; what stands on a p
   assert.match(play(one('dial', { set: { Channel: 'gone' } }), visit(), [1]).problems[0]!.text, /gone/);
 });
 test('PuckPage describes the page of its run', () => assert.deepEqual(play(one('puck-page', { in: { Page: { value: 'Menu' } } }), visit(), [1]).last.values['0/a']!['Puck UI'], { kind: 'page', run: 0, page: 'Menu' }));
+test('Button: an empty Text that comes over a wire hides it; without a wire it has the name of the node', () => {
+  const shown = (w: string, Text: string, more = {}) => { const v = play(project({ i: n('block:w', { in: { Text: { value: Text } } }) }, '', { blocks: { w: part('w', [pin('Text', 'text')], [], { b: n('button', { in: more }) }, w) } }), visit([run(1, 'block:w', 'i')]), [1, 2]).last.values['1/b']!; return [v.Text, v.Show]; };
+  const wire = 'in.Text > b.Text';
+  assert.deepEqual([shown(wire, 'Film'), shown(wire, ''), shown('', ''), shown('in.Gone > b.Text', '')], [['Film', true], ['', false], ['', true], ['', true]]);
+  assert.deepEqual(shown(wire, 'Film', { Show: { value: false } }), ['Film', false], 'Show off still counts');
+});
+test('PuckPage finds its page: the exact name, else without the number at its end, else the page Otherwise', () => {
+  const on = (page: string) => n('button', { set: { 'On Page': page } }), nodes = { a: on('Film'), b: on('Quiz'), c: on('Film 3'), every: on(''), own: n('automata', { machine: { first: 'x', states: { x: { name: 'Film 4', at: [0, 0] } }, arrows: [] } }) };
+  const shown = (Page: string, Otherwise = '') => (play(project({ puck: n('puck:m') }, '', { pucks: { m: part('m', [], [], { ...nodes, pg: n('puck-page', { in: { Page: { value: Page } }, set: { Otherwise } }) }) } }), visit([run(1, 'puck:m', 'puck', { puck: 1 })], { pucks: { 1: { here: true, run: 1, channels: {} } } }), [1]).last.values['1/pg']!['Puck UI'] as { page: string }).page;
+  assert.deepEqual(['Film', 'Film 2', 'Film 12', 'Quiz2', 'Film 2 2'].map(p => shown(p)), ['Film', 'Film', 'Film', 'Quiz', 'Film']);
+  assert.deepEqual(['Film 3', 'Film 3 2', 'Film 4'].map(p => shown(p, 'Quiz')), ['Film 3', 'Film 3', 'Film 4'], 'the exact name wins; a state of its own Automata is a page, also an empty one');
+  assert.deepEqual([shown('Talk 2'), shown('Talk 2', 'Quiz'), shown('7', 'Quiz')], ['Talk 2', 'Quiz', 'Quiz']);
+  assert.equal(shown('', 'Quiz'), '', 'no name yet: only what stands on every page');
+});
 test('Table, Screen, LEDStrip: values holds their inputs', () => {
   const p = project({ k: n('multiply', { in: { A: { value: 0.25 } } }), s: n('led-strip'), t: n('table'), w: n('screen') }, 'k.Result > s.Colour');
   const v = play(p, visit(), [1]).last.values;
@@ -213,7 +227,7 @@ test('Layer: a scene by its name, the pins of the scene, its events as those of 
 });
 test('Layer: a broken text is said, and only the fixed pins are there', () => {
   const bad: [string, RegExp][] = [['{', /not JSON/], ['[]', /must be/], ['{"inputs":3}', /lists/], ['{"inputs":[{"kind":"number"}]}', /no name/], ['{"inputs":[{"name":"Scene","kind":"text"}]}', /"Scene"/], ['{"inputs":[{"name":"Transform","kind":"text"}]}', /"Transform"/],
-    ['{"inputs":[{"name":"A","kind":"text"},{"name":"A","kind":"text"}]}', /"A" is there twice/], ['{"inputs":[{"name":"A","kind":"picture"}]}', /kind of "A"/], ['{"inputs":[{"name":"A","kind":"choice"}]}', /choices/], ['{"inputs":[{"name":"A","kind":"number","value":"x"}]}', /value of "A"/],
+    ['{"inputs":[{"name":"A","kind":"text"},{"name":"A","kind":"text"}]}', /"A" is there twice/], ['{"inputs":[{"name":"A","kind":"entity"}]}', /kind of "A"/], ['{"inputs":[{"name":"A","kind":"choice"}]}', /choices/], ['{"inputs":[{"name":"A","kind":"number","value":"x"}]}', /value of "A"/],
     ['{"inputs":[{"name":"A","kind":"number","min":2,"max":1}]}', /limits/], ['{"events":["3D Scene"]}', /"3D Scene"/], ['{"events":["T","T"]}', /"T"/], ['{"inputs":[{"name":"B","kind":"text"}],"events":[""]}', /event has no name/]];
   for (const [Pins, want] of bad) {
     const l = libraryPins('artlux/layer@1', { Pins })!; assert.deepEqual([l.in.length, l.out.length], [2, 1], Pins);

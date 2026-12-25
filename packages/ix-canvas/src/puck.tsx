@@ -1,10 +1,12 @@
 // Two contexts that ix-puck draws: the page around a puck, to be designed, and the simulated table. Here is only how they stand in the canvas and share its selection.
 import { createContext, memo, useContext, useMemo } from 'react';
+import type { ReactNode } from 'react';
 import type { Project } from '@artlux/ix-contracts';
 import { createFeed, PuckDesigner, PuckTable, TableTools } from '@artlux/ix-puck';
 import type { Feed, Kept, LookName, PuckTableProps, Sim, Url } from '@artlux/ix-puck';
 import { useApi, useStore } from './api.ts';
 import type { View } from './api.ts';
+import { ContentContext } from './library-page.tsx';
 import { trailTo } from './model.ts';
 import type { Page } from './model.ts';
 
@@ -15,26 +17,27 @@ export interface PuckSide { /** In a help patch: the table without the tools of 
 export const PuckContext = createContext<PuckSide | undefined>(undefined);
 /** Nothing runs: the pages are drawn with their first values. */
 const STILL = createFeed();
-export const offered = (side: PuckSide | undefined, at: Page): boolean => at !== 'table' || !!side?.sim;
+/** The table needs a simulation, Content somebody who has it. */
+export function useOffered(): (at: Page) => boolean { const sim = !!useContext(PuckContext)?.sim, has = !!useContext(ContentContext); return at => (at === 'table' ? sim : at !== 'content' || has); }
 
 /** Over the graph of a puck UI. The designer has the same switch at the same place, and what is selected stays selected both ways. */
 export function Modes({ path, pane }: { path: string; pane: number }) {
   const api = useApi(), design = () => {
     const part = path.slice(5), v = api.view.get(), sel = api.now.get().sel;
-    if (v.design.part !== part) api.view.set({ design: { ...v.design, part, page: null } });
+    api.view.set({ control: 'pucks', ...(v.design.part !== part && { design: { ...v.design, part, page: null } }) });
     api.go({ at: 'puck' }, pane);
     if (sel?.is === 'nodes' && sel.path === path) api.select(sel);
   };
   return <span className="modes2" role="group" aria-label="Designer or graph"><button aria-pressed={false} onClick={design}>Designer</button><button aria-pressed>Graph</button></span>;
 }
 
-export const DesignerPage = memo(function DesignerPage({ project }: { project: Project }) {
+export const DesignerPage = memo(function DesignerPage({ project, lead }: { project: Project; /** At the left of its bar. */ lead?: ReactNode }) {
   const api = useApi(), side = useContext(PuckContext), design = useStore(api.view, v => v.design), sel = useStore(api.now, n => (n.sel?.is === 'nodes' && n.sel.path.startsWith('puck:') ? n.sel : null));
   const does = useMemo(() => ({
     select: (path: string, ids: string[]) => api.select(ids.length ? { is: 'nodes', path, trail: trailTo(api.project, path) ?? [], ids } : null),
     show: (path: string, node: string | null) => { const was = api.now.get().sel; if (api.show(path, node) && was?.is === 'nodes' && was.path === path) api.select(was); }, view: (design: View['design']) => api.view.set({ design }),
   }), [api]);
-  return <div className="hosts"><PuckDesigner project={project} edits={api} feed={side?.feed ?? STILL} selection={sel} onSelect={does.select} onShow={does.show} onHand={api.hand} sim={side?.sim} url={side?.url} kept={side?.kept} onKeep={side?.onKeep} onForget={side?.onForget} readOnly={api.readOnly} view={design} onView={does.view} /></div>;
+  return <div className="hosts"><PuckDesigner lead={lead} project={project} edits={api} feed={side?.feed ?? STILL} selection={sel} onSelect={does.select} onShow={does.show} onHand={api.hand} sim={side?.sim} url={side?.url} kept={side?.kept} onKeep={side?.onKeep} onForget={side?.onForget} readOnly={api.readOnly} view={design} onView={does.view} /></div>;
 });
 /** The same table as a page, and `framed` in a window of the outputs. */
 export const TablePage = memo(function TablePage({ project, framed, look, onLook }: { project: Project } & Pick<PuckTableProps, 'framed' | 'look' | 'onLook'>) {

@@ -1,0 +1,14 @@
+{
+  "name": "@artlux/ix-blocks",
+  "version": "0.0.0",
+  "private": true,
+  "description": "ArtLux Interactive: the building blocks that come with the app. Written in src, kept as a library folder in library.",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@artlux/ix-contracts": "*"
+  }
+}

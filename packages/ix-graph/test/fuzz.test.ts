@@ -1,11 +1,12 @@
 // Random documents and visits, loops and nonsense included: never a crash, never something that cannot be saved, always the same result.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { LIBRARY } from '@artlux/ix-contracts';
+import { DRAW, LIBRARY } from '@artlux/ix-contracts';
 import type { Graph, GraphNode, Machine, Order, Pin, Project, Run, Value, Visit } from '@artlux/ix-contracts';
 import { at, chan, play, random, shuffle, visit } from './help.ts';
 
 const PINS: Pin[] = [{ name: 'N', kind: 'number' }, { name: 'P', kind: 'picture' }, { name: 'L', kind: 'list' }, { name: 'C', kind: 'colour' }, { name: 'S', kind: 'switch' }, { name: 'finished', kind: 'event' }];
+const DRAWS = Object.keys(DRAW), OTHERS = [...Object.keys(LIBRARY).filter(u => !DRAWS.includes(u)), 'artlux/none@1'];   // the 69 that draw are one code: they must not push the others out
 test('fuzz', () => {
   let loops = 0, ok = 0, fired = 0, faded = 0;
   for (let seed = 1; seed <= 1500; seed++) {
@@ -16,7 +17,7 @@ test('fuzz', () => {
     const graph = (level: number): Graph => {
       const nodes: Record<string, GraphNode> = level ? { in: { use: 'in', at: [0, 0] }, out: { use: 'out', at: [0, 0] } } : {}, ids = Array.from({ length: 2 + int(9) }, (_, i) => `n${i}`);
       for (const id of ids) {
-        const use = rnd() < 0.6 ? pick([...Object.keys(LIBRARY), 'artlux/none@1']) : pick(['automata', 'puck:u', 'block:gone', ...parts.slice(level).map(p => `block:${p}`)]);
+        const use = rnd() < 0.6 ? pick(rnd() < 0.15 ? DRAWS : OTHERS) : pick(['automata', 'puck:u', 'block:gone', ...parts.slice(level).map(p => `block:${p}`)]);
         nodes[id] = { use, at: [0, 0], ...(use === 'automata' && { machine: machine(ids) }), ...(rnd() < 0.3 && { set: { Length: value(), Channel: pick(['c', 'p', 'none']) } }), ...(rnd() < 0.5 && ins(use).length && { in: { [pick(ins(use))]: rnd() < 0.5 ? { value: value() } : { channel: pick(['c', 'p', 'none']) } } }) };
       }
       const all = Object.keys(nodes), end = (f: (u: string) => string[]): [string, string] => { const id = pick(all); return [id, pick(f(nodes[id]!.use)) ?? 'X']; };

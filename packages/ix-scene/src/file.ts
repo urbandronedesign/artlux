@@ -1,12 +1,13 @@
 // The text files of a scene: what it says it offers, the values it gets, and its code. Pure.
+import { fitsPin } from '@artlux/ix-contracts';
 import type { PinSpec, Value, ValueKind } from '@artlux/ix-contracts';
 
 /** `scene.json`. */
-export interface SceneAbout { scene: 1; name: string; inputs: PinSpec[]; events: string[] }
+export interface SceneAbout { scene: 1; name: string; inputs: PinSpec[]; outputs: PinSpec[]; events: string[] }
 
 const KINDS: ValueKind[] = ['number', 'switch', 'text', 'choice', 'colour', 'point', 'list'];
-/** The pins every *Layer* has already. */
-const TAKEN = { inputs: ['Scene', 'Transform', '3D Scene'], events: ['3D Scene'] };
+/** The pins every *Layer* and *ThreeJS* has already. */
+const TAKEN = { inputs: ['Scene', 'Transform', '3D Scene', 'Picture'], outputs: ['3D Scene', 'Picture'], events: ['3D Scene', 'Picture'] };
 const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const rec = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
@@ -19,18 +20,30 @@ export function fits(v: unknown, spec: PinSpec): v is Value {
     case 'choice': return typeof v === 'string' && (!spec.choices || spec.choices.includes(v));
     case 'colour': return rec(v) && num(v.r) && num(v.g) && num(v.b);
     case 'point': return rec(v) && num(v.x) && num(v.y);
-    case 'list': return Array.isArray(v) && plain(v);
+    case 'list': return Array.isArray(v) && plain(v, budget(5e6)); // It comes from the patch.
+    case 'picture': return rec(v) && typeof v.kind === 'string' && v.kind !== 'transform';
     default: return false;
   }
 }
-/** What can travel on a wire: plain JSON. A 3D object given with an event would drag the whole scene along. */
-export function plain(v: unknown, depth = 0): v is Value {
+/** How much may still be looked at. A list that holds one list thirty times, and that one another … is small in memory and without an end on a wire. */
+export interface Budget { n: number }
+export const budget = (n = 60_000): Budget => ({ n });
+/** What can travel on a wire: plain JSON, and not too much of it. A 3D object given with an event would drag the whole scene along. */
+export function plain(v: unknown, left: Budget = budget(), depth = 0): v is Value {
+  if ((left.n -= typeof v === 'string' ? 1 + (v.length >> 5) : 1) < 0) return false;
   if (v === null || typeof v === 'string' || typeof v === 'boolean' || num(v)) return true;
   if (depth > 8 || typeof v !== 'object') return false;
-  if (Array.isArray(v)) return v.every(x => plain(x, depth + 1));
-  return Object.getPrototypeOf(v) === Object.prototype && Object.values(v as object).every(x => plain(x, depth + 1));
+  if (Array.isArray(v)) return v.length <= left.n && v.every(x => plain(x, left, depth + 1));
+  return Object.getPrototypeOf(v) === Object.prototype && Object.values(v as object).every(x => plain(x, left, depth + 1));
 }
-const ZERO: Partial<Record<PinSpec['kind'], Value>> = { number: 0, switch: false, text: '', choice: '', colour: { r: 0, g: 0, b: 0 }, point: { x: 0, y: 0 }, list: [] };
+const ZERO: Partial<Record<PinSpec['kind'], Value>> = { number: 0, switch: false, text: '', choice: '', colour: { r: 0, g: 0, b: 0 }, point: { x: 0, y: 0 }, list: [], picture: null };
+/** What `out()` was given, as it may travel: a THREE.Color or a Vector2 is taken for what it says. Undefined: it is not of this kind. */
+export function outOf(v: unknown, spec: PinSpec): Value | undefined {
+  if (!fitsPin(v, spec) || spec.kind === 'list' && !plain(v)) return undefined;
+  if (spec.kind === 'colour') { const { r, g, b } = v as { r: number; g: number; b: number }; return { r, g, b }; }
+  if (spec.kind === 'point') { const { x, y } = v as { x: number; y: number }; return { x, y }; }
+  return typeof v === 'object' ? structuredClone(v) : v;
+}
 
 export function readAbout(text: string): { about: SceneAbout | null; wrong: string[] } {
   let j: unknown;
@@ -39,35 +52,36 @@ export function readAbout(text: string): { about: SceneAbout | null; wrong: stri
   if (!rec(j)) return { about: null, wrong: ['scene.json must be an object: { "scene": 1, … }.'] };
   if (j.scene !== 1) return { about: null, wrong: [typeof j.scene === 'number' && j.scene > 1 ? `This scene was written for a newer app (scene ${j.scene}).` : 'scene.json must begin with "scene": 1.'] };
   if (typeof j.name !== 'string' || !j.name.trim()) wrong.push('scene.json has no "name".');
-  const names = new Set<string>(), inputs: PinSpec[] = [], events: string[] = [];
-  const name = (n: unknown, what: 'inputs' | 'events'): n is string => {
+  const names = new Set<string>(), inputs: PinSpec[] = [], outputs: PinSpec[] = [], events: string[] = [];
+  const name = (n: unknown, what: 'inputs' | 'outputs' | 'events'): n is string => {
     if (typeof n !== 'string' || !n.trim()) { wrong.push(`One of the ${what} has no name.`); return false; }
     if (TAKEN[what].includes(n)) { wrong.push(`"${n}" is already a pin of every Layer: choose another name.`); return false; }
+    if (what === 'events' && names.has(`outputs/${n}`)) { wrong.push(`"${n}" is already an output.`); return false; }
     if (names.has(`${what}/${n}`)) { wrong.push(`"${n}" stands twice in the ${what}.`); return false; }
     names.add(`${what}/${n}`); return true;
   };
-  if (j.inputs !== undefined && !Array.isArray(j.inputs)) wrong.push('"inputs" must be a list.');
-  for (const i of Array.isArray(j.inputs) ? j.inputs as unknown[] : []) {
-    if (!rec(i)) { wrong.push('An input must be written { "name": …, "kind": …, "value": … }.'); continue; }
-    if (!name(i.name, 'inputs')) continue;
-    if (!KINDS.includes(i.kind as ValueKind)) { wrong.push(`The input "${i.name}" has the kind "${String(i.kind)}". It can be: ${KINDS.join(', ')}.`); continue; }
+  const lists: ['inputs' | 'outputs', string, PinSpec[], ValueKind[]][] = [['inputs', 'input', inputs, [...KINDS, 'picture']], ['outputs', 'output', outputs, KINDS]];
+  for (const [what, one, list, kinds] of lists) if (j[what] !== undefined && !Array.isArray(j[what])) wrong.push(`"${what}" must be a list.`); else for (const i of (j[what] ?? []) as unknown[]) {
+    if (!rec(i)) { wrong.push(`An ${one} must be written { "name": …, "kind": …, "value": … }.`); continue; }
+    if (!name(i.name, what)) continue;
+    if (!kinds.includes(i.kind as ValueKind)) { wrong.push(`The ${one} "${i.name}" has the kind "${String(i.kind)}". It can be: ${kinds.join(', ')}.`); continue; }
     const spec: PinSpec = { name: i.name, kind: i.kind as ValueKind };
     if (num(i.min)) spec.min = i.min;
     if (num(i.max)) spec.max = i.max;
     if (typeof i.unit === 'string') spec.unit = i.unit;
     if (spec.kind === 'choice') {
-      if (!Array.isArray(i.choices) || !i.choices.length || !i.choices.every(c => typeof c === 'string')) { wrong.push(`The input "${i.name}" is a choice: it needs "choices", a list of words.`); continue; }
+      if (!Array.isArray(i.choices) || !i.choices.length || !i.choices.every(c => typeof c === 'string')) { wrong.push(`The ${one} "${i.name}" is a choice: it needs "choices", a list of words.`); continue; }
       spec.choices = i.choices as string[];
     }
     const zero = spec.kind === 'choice' ? spec.choices![0]! : ZERO[spec.kind]!;
-    if (i.value !== undefined && !fits(i.value, spec)) wrong.push(`The "value" of the input "${i.name}" is not a ${spec.kind}.`);
+    if (i.value !== undefined && i.value !== null && !fits(i.value, spec)) wrong.push(`The "value" of the ${one} "${i.name}" is not a ${spec.kind}.`);
     spec.value = fits(i.value, spec) ? i.value : zero;
-    if (spec.min !== undefined && spec.max !== undefined && spec.min > spec.max) wrong.push(`The input "${i.name}" has a "min" above its "max".`);
-    inputs.push(spec);
+    if (spec.min !== undefined && spec.max !== undefined && spec.min > spec.max) wrong.push(`The ${one} "${i.name}" has a "min" above its "max".`);
+    list.push(spec);
   }
   if (j.events !== undefined && !Array.isArray(j.events)) wrong.push('"events" must be a list of names.');
   for (const e of Array.isArray(j.events) ? j.events as unknown[] : []) if (name(e, 'events')) events.push(e);
-  return { about: { scene: 1, name: typeof j.name === 'string' ? j.name : '', inputs, events }, wrong };
+  return { about: { scene: 1, name: typeof j.name === 'string' ? j.name : '', inputs, outputs, events }, wrong };
 }
 
 /** The inputs a layer gets: every one of its file, always of the right kind and inside its limits. A pin it does not know is not given. */

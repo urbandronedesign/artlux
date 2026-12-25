@@ -1,5 +1,6 @@
 // What the tools need from whoever embeds them. Everything they can do goes through here: no file, no lamp, no window.
-import type { Edit, PlayOut, Project, Visit } from '@artlux/ix-contracts';
+import type { TryCode } from './code.ts';
+import type { ContentItem, Edit, PlayOut, Project, Visit } from '@artlux/ix-contracts';
 
 /** `changed`: the project was no longer the one the edits were tried on. The tools read again, and try once more if only places moved. */
 export type No = { ok: false; reason: string; changed?: true; /** Only of a proposal: it was sent under this name, and nobody knows yet if it arrived. */ id?: string };
@@ -19,6 +20,8 @@ export interface Host {
   propose?(edits: Edit[], why: string, on: Project): Soon<Done | No>;
   /** What became of a proposal. Absent: nobody can say, and the tools say that too. */
   decided?(id: string): Soon<'waiting' | 'accepted' | { refused: string } | /** Gone without a word of the author, and why. */ { unanswered: string } | /** Sent, and the app has not said yet that it is there. */ 'unknown'>;
+  /** Which program is calling now, when several can. `id`: the same as long as it is the same one; `name`: what it calls itself. Null: it cannot be told. Absent: there is only one. */
+  who?(): { id: string; name: string | null } | null;
   /** Takes back this step. Refused unless it is the newest of ALL steps, whoever made them: the tools cannot know what came after it. */
   undo?(id: string): Soon<{ ok: true } | No>;
   /** The piece that runs, only to look at. Null: none runs. Absent: this host never runs one, and the tool `now` is not offered. */
@@ -26,8 +29,12 @@ export interface Host {
   values?(): Soon<PlayOut['values'] | null>;
   /** The files of `assets/`, as `assets/sea.mp4`, to choose from. Names only. `more`: there are others, too many to list. */
   assets?(): Soon<{ files: string[]; more: boolean }>;
+  /** The same files with what is known of them, as the page Content shows them. Then `assets` is not asked. A film that is still being read has no length yet. */
+  content?(): Soon<{ items: ContentItem[] }>;
   /** Is this file of the project there? Asked for each file the piece names, never from the list above: that one may be cut. */
   has?(file: string): Soon<boolean>;
+  /** Code of a ThreeJS or a Shader, tried in a closed page beside the piece. Absent: nothing here can, and the tool `try_code` is not offered. */
+  tryCode?: TryCode;
   /** What the author must hear before anything else, such as a change that was cut off and has been finished. Asked with each look at the whole piece; each one is given once. */
   notices?(): Soon<string[]>;
 }

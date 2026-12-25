@@ -4,6 +4,8 @@ import '@fontsource/ibm-plex-sans/latin-600.css';
 import '@fontsource/ibm-plex-mono/latin-400.css';
 import '../../../src/renderer/styles/tokens.css';
 import '../src/canvas.css';
+import '@artlux/ix-content/content.css';
+import '@artlux/ix-code/code.css';
 import './demo.css';
 import { memo, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -17,7 +19,10 @@ import type { Play } from '@artlux/ix-play';
 import { createFeed, createSim } from '@artlux/ix-puck';
 import { Canvas, createLive, isShown } from '../src/index.ts';
 import type { Mark, OutputsSide, ScreenPlace } from '../src/index.ts';
-import { filesOf, helpOf } from './help.ts';
+import { filesOf, helpOf, wall } from './help.ts';
+import { demoLibrary } from './library.ts';
+import { CODER, drawing, looksOf } from './looks.ts';
+import { contentOfFiles, FEEDS, films, withReel } from './reel.ts';
 
 /** `?nodes=300`: many nodes that all move, to measure. */
 function crowd(n: number): Project {
@@ -41,7 +46,9 @@ const STARTS: { name: string; edits: Edit[] }[] = [
   { name: 'A film on the wall', edits: [add('film', 'artlux/video-file@1', 0), add('timeline', 'artlux/timeline@1', 216), add('wall', 'artlux/screen@1', 432, { name: 'Wall', set: { Output: 'wall' } }), { do: 'connect', graph: 'root', from: ['film', 'Film'], to: ['timeline', 'Film 1'] }, { do: 'connect', graph: 'root', from: ['timeline', 'Picture'], to: ['wall', 'Picture'] }] },
   { name: 'An empty block', edits: [{ do: 'addPart', as: 'block', part: { format: 1, id: 'one', name: 'One', inputs: [], outputs: [], graph: { nodes: { in: { use: 'in', at: [0, 0] }, out: { use: 'out', at: [432, 0] } }, wires: [] } } }, add('one', 'block:one', 0)] },
 ];
-const first = many ? crowd(many) : params.has('empty') ? bare() : autumn(), begun = startPlay(first, 0, { table: TEST_TABLE });
+/** With a Touches in a block and an Idle, for the page Controls: `?controls`. */
+const listening = (p: Project): Project => ({ ...p, root: { ...p.root, nodes: { ...p.root.nodes, nobody: { use: 'artlux/idle@1', at: [0, 760], set: { Seconds: 20 } } } }, blocks: { ...p.blocks, stones: { ...p.blocks.stones!, graph: { ...p.blocks.stones!.graph, nodes: { ...p.blocks.stones!.graph.nodes, fingers: { use: 'artlux/touches@1', at: [0, 560] } } } } } });
+const first = many ? crowd(many) : params.has('empty') ? bare() : params.has('line') ? withReel(autumn(), params.get('line')!)  : params.has('draw') ? drawing(autumn(), params.get('draw')!) : params.has('controls') ? listening(autumn()) : autumn(), begun = startPlay(first, 0, { table: TEST_TABLE, clock: wall() });
 const sim: Sim = { ...begun, hands: [], from: performance.now(), pucks: { 1: { on: !many, x: 830, y: 420 }, 2: { on: false, x: 1330, y: 380 } } };
 /** The simulated table of the app. Its hands and those of the small table at the right are one visitor. */
 const feed = createFeed(), table = createSim({ feed, table: { w: 1660, h: 930 } });
@@ -52,7 +59,7 @@ function image() {
   sim.hands = [];
   for (const f of frames) hands.push(...(f.hands ?? []).map(h => ({ ...h, t })));
   for (const p of [1, 2] as const) if (table.pucks[p].on) sim.pucks[p].on = false;
-  const r = playFrame(sim.play, { t, hands, touch: ([1, 2] as const).flatMap(p => (sim.pucks[p].on ? testFeet(p, sim.pucks[p].x, sim.pucks[p].y) : [])).concat(there) });
+  const r = playFrame(sim.play, { t, hands, touch: ([1, 2] as const).flatMap(p => (sim.pucks[p].on ? testFeet(p, sim.pucks[p].x, sim.pucks[p].y) : [])).concat(there), clock: wall() });
   sim.play = r.play; sim.out = r.out;
   feed.push(r.out);
   live.push({ room: r.out.room, visit: r.play.visit, values: r.out.values, log: r.out.log, fired: r.out.fired });
@@ -131,19 +138,22 @@ const Room = memo(function Room() {
       {ui.map(({ r, buttons }) => <div key={r.id} className="ui" style={{ left: `${(sim.pucks[r.puck!].x / 1660) * 100}%`, top: `${(sim.pucks[r.puck!].y / 930) * 100}%` }}>{buttons.map(([id, n]) => <button key={id} className="go" style={{ margin: 0 }} onClick={() => sim.hands.push({ t: performance.now() - sim.from, kind: 'press', run: r.id, node: id, pin: 'Pressed' })}>{n.name}</button>)}</div>)}</div></div>;
 });
 
-const PUCK = { feed, sim: table }, HELP_SIDE = helpOf(params), FILES = params.has('files') ? filesOf(['assets/hill.png', 'assets/sea.mp4', 'assets/waves.mp4'], params.has('bring')) : undefined;
+/** `?blind`: an app that gives no pictures. */
+const LOOKS = params.has('blind') ? undefined : looksOf(() => sim.out, () => sim.play.project);
+const PUCK = { feed, sim: table }, HELP_SIDE = helpOf(params), FILES = params.has('line') || params.has('blocks') ? films(filesOf(['assets/hill.png', 'assets/sea.mp4', 'assets/waves.mp4'], true) as ReturnType<typeof filesOf>) : params.has('files') ? filesOf(['assets/hill.png', 'assets/sea.mp4', 'assets/waves.mp4'], params.has('bring')) : undefined;
+const BLOCKS = params.has('blocks') ? demoLibrary(params) : undefined, CONTENT = FILES && (params.has('line') || BLOCKS) ? contentOfFiles(FILES, false) : undefined;
 function App() {
-  const [h, setH] = useState<History>(() => createHistory(first)), now = useRef(h), [run, setRun] = useState<readonly Problem[]>([]);
+  const [h, setH] = useState<History>(() => createHistory(first)), now = useRef(h), [run, setRun] = useState<readonly Problem[]>([]), [fault, setFault] = useState<readonly Problem[]>([]);
   now.current = h;
   const outputs = useOutputs(h.now);
   const put = (next: History) => { now.current = next; setH(next); };
   useEffect(() => { sim.play = changeProject(sim.play, h.now); }, [h.now]);
   useEffect(() => { let seen = running; const f = () => { if (running !== seen) setRun(seen = running); }; watchers.add(f); return () => { watchers.delete(f); }; }, []);
-  const checked = useMemo(() => checkProject(h.now, libraryPins), [h.now]), problems = useMemo(() => [...checked, ...run.filter(r => !checked.some(c => c.text === r.text))], [checked, run]);
+  const checked = useMemo(() => checkProject(h.now, libraryPins), [h.now]), problems = useMemo(() => [...checked, ...fault, ...run.filter(r => !checked.some(c => c.text === r.text))], [checked, run, fault]);
   /** Somebody else changes the project meanwhile. */
   const edit = (edits: Edit[]) => { const r = applyEdits(now.current.now, edits, libraryPins); if (r.ok) put(did(now.current, r.project)); return r.ok || r.reason; };
-  Object.assign(window, { demo: { project: h.now, history: h, sim, table, problems, edit } });
-  return <Canvas project={h.now} live={live} problems={problems} side={many ? null : <Room />} {...(!params.has('plain') && { outputs })} puck={PUCK} {...(FILES && { files: FILES })} {...(!params.has('plain') && { help: HELP_SIDE })} {...(params.has('damaged') && { view: DAMAGED })} {...(params.has('look') && { readOnly: true, marks: MARKS })} {...(params.get('empty') !== 'plain' && { starts: STARTS })}
+  Object.assign(window, { demo: { project: h.now, history: h, sim, table, problems, edit, looks: LOOKS, /** As if a code had failed while it runs. */ fault: setFault } });
+  return <Canvas project={h.now} live={live} problems={problems} side={many ? null : <Room />} {...(!params.has('plain') && { outputs })} puck={PUCK} {...(BLOCKS && { blocks: BLOCKS })} {...(LOOKS && { looks: LOOKS })} {...(LOOKS && { coder: CODER })} {...(FILES && { files: FILES })} {...(params.has('line') && { feeds: FEEDS })} {...(CONTENT && { content: CONTENT })} {...(!params.has('plain') && { help: HELP_SIDE })} {...(params.has('damaged') && { view: DAMAGED })} {...(params.has('look') && { readOnly: true, marks: MARKS })} {...(params.get('empty') !== 'plain' && { starts: STARTS })}
     history={{ canUndo: h.past.length > 0, canRedo: h.future.length > 0, undo: () => put(undo(now.current)), redo: () => put(redo(now.current)) }}
     onTry={p => { sim.play = changeProject(sim.play, p ?? now.current.now); }}
     onHand={hand => { sim.hands.push({ ...hand, t: performance.now() - sim.from } as Hand); }}

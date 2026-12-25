@@ -3,6 +3,8 @@ const fs = require('node:fs'), path = require('node:path'), { spawn, spawnSync }
 const puppeteer = require('puppeteer-core');
 // Each walk has a build of its own, which goes with it: two at the same time must not build under each other. IX_OUT: a fixed one, that stays (for --no-build). IX_EXE: a packaged app in its place, with --no-build. Never `dist/interactive`: the app of the owner runs from it.
 const root = path.join(__dirname, '../..'), out = process.env.IX_OUT ?? (process.argv.includes('--no-build') ? 'dist/interactive-test' : `dist/interactive-run-${process.pid}`), entry = path.join(root, out, 'main/index.js');
+/** Drawn by the processor: the app of the owner may be open on the same card, and a driver that resets takes it along. IX_CARD=1: on the card, one test at a time over all agents. */
+const CARD = process.env.IX_CARD === '1', SOFTWARE = process.platform === 'win32' ? ['--use-angle=d3d11-warp'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
 /** The Electron of this checkout, or the same version from the checkout beside it: npm does not always fetch the program itself. */
@@ -42,7 +44,7 @@ async function launch(userData, args = [], raw = false) {
   const env = { ...process.env, ARTLUX_IX_HIDDEN: '1', ARTLUX_IX_NODE: process.execPath };
   // Set in a terminal of VS Code, it would make Electron a plain Node.
   delete env.ELECTRON_RUN_AS_NODE; delete env.ELECTRON_RENDERER_URL;
-  const child = spawn(process.env.IX_EXE ?? electron(), ['--inspect=127.0.0.1:0', ...process.env.IX_EXE ? [] : [entry], `--user-data-dir=${userData}`, '--remote-debugging-port=0', ...args], { env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+  const child = spawn(process.env.IX_EXE ?? electron(), ['--inspect=127.0.0.1:0', ...process.env.IX_EXE ? [] : [entry], `--user-data-dir=${userData}`, '--remote-debugging-port=0', ...CARD ? [] : SOFTWARE, ...args], { env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
   alive.add(child);
   let log = '';
   child.stdout.on('data', d => { log += d; }); child.stderr.on('data', d => { log += d; });
@@ -60,16 +62,22 @@ async function launch(userData, args = [], raw = false) {
     has: visible, see: sel => until(sel, () => visible(sel)),
     text: sel => page.evaluate(s => document.querySelector(s)?.textContent ?? null, sel),
     /** Of the app, also while the table has its window in the room. */
-    title: () => main.run('electron.BrowserWindow.getAllWindows().find(w => w.webContents.getURL() !== "app://table/").getTitle()'),
+    title: () => main.run('electron.BrowserWindow.getAllWindows().find(w => w.webContents.getURL().includes("index.html")).getTitle()'),
     titled: re => until(`the title ${re}`, async () => re.test(await me.title())),
     menu: id => main.run(`electron.Menu.getApplicationMenu().getMenuItemById('${id}').click()`),
     enabled: id => main.run(`electron.Menu.getApplicationMenu().getMenuItemById('${id}').enabled`),
     /** What the author will choose in the next folder dialogs. null: they give up. */
     folder: p => main.run(`(electron.dialog.showOpenDialog = async () => (${p === null} ? { canceled: true, filePaths: [] } : { canceled: false, filePaths: [${JSON.stringify(p)}] }), electron.dialog.showSaveDialog = async () => (${p === null} ? { canceled: true } : { canceled: false, filePath: ${JSON.stringify(p)} }), true)`),
     button: async text => { const h = await until(`the button "${text}"`, () => page.evaluateHandle(t => { const all = document.querySelector('dialog[open]') ?? document; return [...all.querySelectorAll('button')].find(b => b.textContent.trim() === t && b.getClientRects().length) ?? null; }, text).then(x => x.asElement())); await h.click(); },
+    /** Without the Library: it stands open in a project nobody has looked at, and takes the place of the canvas. */
+    lean: async () => { await until('the canvas', () => visible('.rail')); await wait(100); if (await visible('.lib')) { await page.click('.lib header .x'); await until('no Library', async () => !(await visible('.lib'))); /* The view follows a moment later. */ await wait(300); } },
     center: sel => page.evaluate(s => { const r = document.querySelector(s).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }, sel),
-    drag: async (sel, dx, dy) => { const [x, y] = await me.center(sel), m = page.mouse; await m.move(x, y); await m.down(); await m.move(x + dx / 2, y + dy / 2, { steps: 4 }); await m.move(x + dx, y + dy, { steps: 4 }); await m.up(); },
-    close: () => main.run('void electron.BrowserWindow.getAllWindows().find(w => w.webContents.getURL() !== "app://table/").close()'),
+    drag: async (sel, dx, dy) => {
+      const node = sel.includes('data-n'); if (node && await visible('.lib')) await me.lean();
+      // A node beside what one sees, or under a panel: all of them in sight first.
+      if (node && await page.evaluate(s => { const e = document.querySelector(s), r = e.getBoundingClientRect(); return !e.closest('[data-n]').contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); }, sel)) await me.button('Fit');
+      let was = ''; await until(`${sel} stands still`, async () => { const now = String(await me.center(sel)), is = now === was; was = now; await wait(100); return is; }); const [x, y] = await me.center(sel), m = page.mouse; await m.move(x, y); await m.down(); await m.move(x + dx / 2, y + dy / 2, { steps: 4 }); await m.move(x + dx, y + dy, { steps: 4 }); await m.up(); },
+    close: () => main.run('void electron.BrowserWindow.getAllWindows().find(w => w.webContents.getURL().includes("index.html")).close()'),
     /** As a power cut: nothing is told to anybody. */
     kill: async () => { child.kill('SIGKILL'); await ended; },
     // Node waits for its inspector before it ends. What the app itself does gets 8 s, up to its last step ("[end] window").
@@ -90,14 +98,15 @@ async function launch(userData, args = [], raw = false) {
 }
 /** What the page of the table shows, in its frame: here in `page`, that may be the window of the table in the room. Nobody clicks in there: a finger comes down on the glass, and the page decides whose it is. */
 const glass = page => {
-  const inside = async f => { const x = page.frames().find(f => f.url() === 'app://table/' && !f.detached); try { return x ? await x.evaluate(f) : null; } catch { return null; } };
-  const first = () => inside(() => { const b = [...document.querySelectorAll('.ixp-puckpage .button')].find(b => b.getClientRects().length), r = b?.getBoundingClientRect(); return b ? { text: b.textContent, x: r.x + r.width / 2, y: r.y + r.height / 2 } : null; });
-  return { inside, button: async () => (await first())?.text ?? null, there: () => until('a button on the page of a puck', first),
-    press: async () => {
-      const b = await until('the button', first), [x, y, k] = await page.evaluate(() => { const f = document.querySelector('iframe'); if (!f) return [0, 0, 1]; const r = f.getBoundingClientRect(); return [r.x, r.y, r.width / f.offsetWidth]; });
+  const inside = async (f, v) => { const x = page.frames().find(f => f.url() === 'app://table/' && !f.detached); try { return x ? await x.evaluate(f, v) : null; } catch { return null; } };
+  const first = (sel = '.button') => inside(s => { const b = [...document.querySelectorAll(`.ixp-puckpage ${s}`)].find(b => b.getClientRects().length), r = b?.getBoundingClientRect(); return b ? { text: b.textContent, x: r.x + r.width / 2, y: r.y + r.height / 2 } : null; }, sel);
+  return { inside, button: async () => (await first())?.text ?? null, there: () => until('a button on the page of a puck', () => first()),
+    /** The first button, or what `sel` names on the page of the puck. */
+    press: async sel => {
+      const b = await until(`the button ${sel ?? ''}`, () => first(sel)), [x, y, k] = await page.evaluate(() => { const f = document.querySelector('iframe'); if (!f) return [0, 0, 1]; const r = f.getBoundingClientRect(); return [r.x, r.y, r.width / f.offsetWidth]; });
       await page.mouse.move(x + b.x * k, y + b.y * k); await page.mouse.down(); await wait(100); await page.mouse.up();
     } };
 };
 /** Only what this test started, by pid. */
 const killAll = async () => { for (const c of [...alive]) { if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(c.pid), '/T', '/F'], { windowsHide: true }); else c.kill('SIGKILL'); } await wait(100); if (/interactive-run-\d+$/.test(out)) fs.rmSync(path.join(root, out), { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); };
-module.exports = { glass, build, launch, killAll, until, wait, root };
+module.exports = { glass, build, launch, killAll, until, wait, root, out };

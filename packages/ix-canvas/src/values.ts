@@ -22,8 +22,10 @@ export function pictureText(p: Picture): string {
     case 'film': case 'image': return base(p.file);
     case 'fill': return colourText(p.colour);
     case 'placed': return pictureText(p.picture);
-    case 'scene': return '3D scene';
+    case 'scene': return p.width && p.height ? `${p.width} × ${p.height}` : '3D scene';
     case 'page': return `page ${p.page}`;
+    case 'live': return p.source ? `${p.source} live` : '–';
+    case 'stack': { const top = p.layers.filter(l => l.opacity > 0).at(-1); return top ? pictureText(top.picture) : '–'; }
     case 'mix': { const shown = p.amount < 0.5 ? p.a ?? p.b : p.b ?? p.a; return shown ? pictureText(shown) : '–'; }
   }
 }
@@ -35,7 +37,7 @@ export function textOf(v: Value | undefined): string {
   if (typeof v === 'boolean') return v ? 'on' : 'off';
   if (typeof v === 'string') return v.includes('/') ? base(v) : v;
   if (Array.isArray(v)) return v.length === 1 ? textOf(v[0]) : v.length ? `${v.length} items` : '–';
-  if ('kind' in v) return v.kind === 'transform' ? `${numberText(v.m[12]!)}, ${numberText(v.m[14]!)}` : pictureText(v);
+  if ('kind' in v) return v.kind === 'ref' ? v.of : v.kind === 'transform' ? `${numberText(v.m[12]!)}, ${numberText(v.m[14]!)}` : pictureText(v);
   if ('r' in v) return colourText(v);
   return `${numberText(v.x)}, ${numberText(v.y)}`;
 }

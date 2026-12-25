@@ -1,0 +1,23 @@
+[package]
+name = "artlux-spout-preview"
+version = "0.0.0"
+edition = "2021"
+description = "Small pictures of Spout senders, for the windows of ArtLux Interactive (napi-rs, Windows only)"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+napi = { version = "2", default-features = false, features = ["napi4"] }
+napi-derive = "2"
+
+[target.'cfg(windows)'.dependencies]
+spout2-rs = { version = "0.1.1", default-features = false, features = ["dx"] }
+windows = { version = "0.62.2", features = ["Win32_Graphics_Direct3D11", "Win32_Graphics_Dxgi", "Win32_Graphics_Dxgi_Common", "Win32_Graphics_Direct3D", "Win32_Foundation"] }
+
+[build-dependencies]
+napi-build = "2"
+
+[profile.release]
+lto = true
+opt-level = 3

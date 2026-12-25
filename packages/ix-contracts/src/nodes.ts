@@ -12,6 +12,8 @@ export interface PinSpec {
   value?: Value;
   /** Also takes a list of these, and several wires: all they give, lists laid flat, as one list in the order of `wiresInto`. One wire arrives as it is, not as a list: who reads it looks at both. */
   many?: true;
+  /** Also takes these kinds, as they are: who reads it looks which one came. */
+  also?: PinKind[];
   /** Seldom wired (an optional pin of vvvv): the node on the canvas shows it only when a wire arrives, or while one that fits is dragged. The inspector always has it. */
   optional?: true;
   /** A text of several lines: the inspector gives it room. */
@@ -20,6 +22,10 @@ export interface PinSpec {
   max?: number;
   unit?: string;
   choices?: string[];
+  /** One sentence of the author of a part. */
+  about?: string;
+  /** A setting: what a NEW node gets, written into it by whoever adds one (`freshSet`). `value` stays what counts where nothing is written, so an old project stays as it was. */
+  fresh?: Value;
 }
 
 export interface Pins { in: PinSpec[]; out: PinSpec[]; set?: PinSpec[] }
@@ -58,12 +64,18 @@ export interface NodeCtx {
   set: Record<string, Value>;
   /** What arrived on the event inputs since the last frame, oldest first, at its exact time. */
   events: { pin: string; t: Ms; data?: Value }[];
+  /** The author moved the head of this *Timeline* since the last frame: the last word counts. */
+  head?: { at: Ms; playing: boolean };
+  /** What the code of this scene gave since the last frame: by pin, the last word counts. */
+  gave?: Record<string, Value>;
   /** Does a wire arrive on this input? A node that waits for an event nobody can send would never do anything. */
   wired: (pin: string) => boolean;
   /** The puck this run is around, if any. */
   puck?: PuckId;
   /** The page this puck showed in the last frame. Undefined: none, or no puck. For what turns with the puck: only what one sees may react. */
   readonly page: string | undefined;
+  /** The page of this puck UI that a name means (pages.ts). Undefined: it has none of that name. */
+  pageNamed: (name: string) => string | undefined;
   /** Read only. To write, return `write`. */
   channel: (id: Id, puck?: PuckId) => Value;
   /** Those the author gave this channel. */
@@ -75,6 +87,9 @@ export interface NodeCtx {
   ups: number[];
   placed: PuckId[];
   resumed: boolean;
+  /** The clock on the wall, if the caller has said it. */
+  clock?: WallClock;
+  films?: Films;
   /** From a seed: same visit, same numbers. */
   random: () => number;
 }
@@ -82,6 +97,10 @@ export interface NodeCtx {
 export type Registry = Record<string, NodeDef<any>>;
 
 export interface FrameState { t: Ms; memory: Record<string, unknown>; last: Record<string, Record<string, Value>>; /** How many random numbers each node has drawn. */ draws: Record<string, number> }
+/** The time of day where the piece stands. `ms`: since midnight, by the clock on the wall. `day`: 1 is Monday, 7 is Sunday. */
+export interface WallClock { ms: Ms; day: number }
+/** How long the films of the project are, by file in SMALL letters: for Windows `Sea.mp4` and `sea.mp4` are one. One that nobody knows yet is missing. */
+export type Films = Readonly<Record<string, Ms>>;
 export interface FrameIn {
   t: Ms; orders: Order[]; pucks: PuckPose[]; touches: TouchFrame['points'];
   /** Ids of the fingers that a hand lifted since the last frame. One that is gone from `touches` and not here was taken back: it was the foot of a puck, or the app stopped. */
@@ -90,6 +109,10 @@ export interface FrameIn {
   placed?: PuckId[];
   /** Just after a restart: the table is finding again what lies on it. A finger that appears or goes now did nothing. */
   resumed?: boolean;
+  /** Given by the caller, never read by a node: so a visit that is played again is the same. Absent: noon on a Monday, and LocalTime says that nobody told it. */
+  clock?: WallClock;
+  /** Given by the caller as well, for *FilmInfo*. */
+  films?: Films;
 }
 export interface FrameResult {
   state: FrameState;

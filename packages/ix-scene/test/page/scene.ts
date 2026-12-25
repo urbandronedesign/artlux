@@ -10,7 +10,7 @@ import { readAbout, SceneHost, type SceneFiles, type SceneIn, type SceneOut } fr
 const written: Record<string, Record<string, string | Uint8Array>> = {};
 const served = serverFiles();
 const files: SceneFiles = {
-  list: async folder => written[folder] ? Object.keys(written[folder]) : served.list(folder),
+  list: async folder => written[folder] ? Object.keys(written[folder]) : served.list!(folder),
   read: async path => { const [folder = '', ...rest] = path.split('/'), text = written[folder]?.[rest.join('/')]; return text === undefined ? served.read(path) : typeof text === 'string' ? new TextEncoder().encode(text) : text; },
 };
 const sheet = () => { const c = document.body.appendChild(document.createElement('canvas')); c.width = 960; c.height = 540; return c; };
@@ -53,7 +53,7 @@ function broken(): string | null {
 
 type Line = { ok: boolean; warn?: true; name: string; text: string };
 const words = (e: Record<string, Value>): string => { const [i] = Object.entries(e); return i ? `${i[0]} = ${typeof i[1] === 'object' ? JSON.stringify(i[1]) : String(i[1])}` : 'the first values'; };
-const sources = async (folder: string): Promise<[string, string][]> => Promise.all((await files.list(folder)).filter(f => /\.m?js$/.test(f)).map(async f => [f, new TextDecoder().decode(await files.read(`${folder}/${f}`))] as [string, string]));
+const sources = async (folder: string): Promise<[string, string][]> => Promise.all((await files.list!(folder)).filter(f => /\.m?js$/.test(f)).map(async f => [f, new TextDecoder().decode(await files.read(`${folder}/${f}`))] as [string, string]));
 /** Where the code asks for chance or for the time of day: only there it is worth a guess. */
 const chanceIn = (code: [string, string][]): string[] => code.flatMap(([f, text]) => readCode(text).code.split('\n').flatMap((l, n) => { const m = /\bMath\s*\.\s*random\b|\bDate\s*\.\s*now\b|\bperformance\s*\.\s*now\b|\bnew\s+Date\b/.exec(l); return m ? [`${m[0]} in ${f}, line ${n + 1}`] : []; }));
 

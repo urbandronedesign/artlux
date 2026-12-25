@@ -12911,7 +12911,7 @@ check(
     if (dev.publish !== null) bad.push(`dev must publish nothing (publish: null), got ${JSON.stringify(dev.publish)}`);
     // CRLF → LF: a Windows checkout (core.autocrlf) has CRLF, and these patterns are line-anchored.
     const ci = raw('.github/workflows/build.yml').replace(/\r\n/g, '\n');
-    if (!/\n  release:\n[\s\S]*?\n    if: startsWith\(github\.ref, 'refs\/tags\/v'\)\n/.test(ci)) bad.push('build.yml: the stable release job is no longer tag-only');
+    if (!/\n  release:\n[\s\S]*?\n    if: \$\{\{ !cancelled\(\) && startsWith\(github\.ref, 'refs\/tags\/v'\) && needs\.package\.result == 'success' \}\}\n/.test(ci)) bad.push('build.yml: the stable release job is no longer tag-only');
     if (/dev-latest|gh release (create|upload)/.test(ci)) bad.push('build.yml: the dev line must not publish a release');
     if (!/- name: Upload artifacts\n\s+if: github\.ref != 'refs\/heads\/dev' && !inputs\.rehearse_stable\n/.test(ci)) bad.push('build.yml: a dev-line run (and the stable rehearsal) must not upload its installers as artifacts');
     // The stable rehearsal (owner 2026-12-04): a manual run packages Show + Calibrator from the dev tree, never the dev app.
@@ -12945,6 +12945,30 @@ check(
     if (!/official\.isPinned\(official\.DST\)\) dir = official\.DST;/.test(raw('scripts/build-engine.cjs'))) bad.push('build-engine no longer prefers the official DXC (build/dxc)');
     const nsis = raw('build/installer.nsh').replace(/\r\n/g, '\n');
     if (!/!if "\$\{PRODUCT_NAME\}" == "ArtLux Dev"[\s\S]*?!define ARTLUX_RULE "ArtLux"\s/.test(nsis)) bad.push('build/installer.nsh: stable rule names no longer compile to "ArtLux"');
+    return bad.length ? bad.join('; ') : null;
+  },
+);
+
+check(
+  'ArtLux Interactive ships beside Show and Calibrator and can never stand in for them',
+  'Owner 2026-12-25: rc tags publish it, a final tag does not yet. Its installers are ArtLux-Interactive-*, which the glob ' +
+  'ArtLux-* of Show also matches, so one missing exclusion hands it out as ArtLux-Setup-x64.exe. It carries no DLSS (no ' +
+  'licence, no credit there), takes no updates, and a failure of its job must not keep Show from being published.',
+  () => {
+    const { execFileSync } = require('node:child_process'), bad = [];
+    const c = JSON.parse(execFileSync(process.execPath, ['scripts/package-app.cjs', 'interactive', '--config-only', '--stdout'], { cwd: ROOT, encoding: 'utf8' })), show = JSON.parse(raw('package.json')).build;
+    for (const k of ['appId', 'productName', 'artifactName']) if (c[k] === show[k] || !/interactive/i.test(c[k])) bad.push(`its ${k} is ${c[k]}`);
+    if (c.publish !== null) bad.push('it has an update feed (publish must be null)');
+    if (/nvngx|dlss/i.test(JSON.stringify(c))) bad.push('its config names NVIDIA DLSS');
+    if (JSON.stringify([c.mac.extraResources, c.linux.extraResources]).includes('artlux-engine')) bad.push('it ships the native engine off Windows');
+    const pi = raw('scripts/package-interactive.cjs'), ci = raw('.github/workflows/build.yml').replace(/\r\n/g, '\n'), job = /\n  interactive:\n([\s\S]*?)\n  release:\n/.exec(ci)?.[1] ?? '', release = ci.slice(ci.indexOf('\n  release:\n'));
+    if (!pi.includes("includes('NVSDK_NGX')") || !pi.includes("ARTLUX_ENGINE_DLSS: '0'")) bad.push('package-interactive.cjs no longer keeps DLSS out');
+    if (!job) return 'build.yml: no job of its own for Interactive';
+    if (!job.includes("if: ${{ !inputs.rehearse_stable && (!startsWith(github.ref, 'refs/tags/') || contains(github.ref, '-rc.')) }}")) bad.push('build.yml: a final tag (or the stable rehearsal) would build Interactive');
+    if (!/ARTLUX_ENGINE_DLSS: '0'/.test(job) || /fetch:dlss|ARTLUX_RELEASE_DLSS/.test(job)) bad.push('build.yml: Interactive must build its engine without DLSS');
+    if (!/- name: Upload ArtLux Interactive\n\s+if: startsWith\(github\.ref, 'refs\/tags\/v'\) && contains\(github\.ref, '-rc\.'\)\n/.test(job) || (job.match(/upload-artifact@/g) ?? []).length !== 1) bad.push('build.yml: Interactive may be uploaded on an rc tag only');
+    if (!/\n  package:\n[^\n]*\n    if: github\.ref != 'refs\/heads\/feat\/interactive' \|\| inputs\.rehearse_stable\n/.test(ci)) bad.push('build.yml: a push to feat/interactive would package and upload Show');
+    if ((release.match(/copy 'ArtLux-\*-[^\n]*'ArtLux-Calibrator-\*' 'ArtLux-Interactive-\*'\n/g) ?? []).length !== 3) bad.push("build.yml: a fixed name of Show can take Interactive's installer");
     return bad.length ? bad.join('; ') : null;
   },
 );

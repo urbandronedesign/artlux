@@ -1,11 +1,18 @@
 // The piece as a page of text: names beside ids, one line for one thing, the inside of a part only when asked.
-import { libraryPins } from '@artlux/ix-contracts';
-import type { Channel, Graph, HelpPatch, Machine, Output, Part, PinSpec, Problem, Project } from '@artlux/ix-contracts';
+import { libraryPins, SHADER, SHADER_MATERIAL, THREE_CODE, TIMELINE } from '@artlux/ix-contracts';
+import type { Channel, Graph, GraphNode, HelpPatch, Machine, Output, Part, PinSpec, Problem, Project } from '@artlux/ix-contracts';
 import { graphs, nodeName, pinsOfNode, playedNodes, splitUse } from '@artlux/ix-project';
-import { arrowText, channelAt, find, outputNames, uses } from './say.ts';
-import { among, id, json, line, MAX_ANSWER, pin, plural, quote, refuse, sentence, some, value } from './text.ts';
+import { arrowText, channelAt, channelNames, find, nodeNames, outputNames, uses } from './say.ts';
+import { contentLines, fileLines } from './content.ts';
+import type { Content } from './content.ts';
+import { trackCount, trackLines, withoutTracks } from './tracks.ts';
+import { among, id, json, only, line, MAX_ANSWER, pin, plural, quote, refuse, sentence, some, value } from './text.ts';
 
-/** A number for "this version": what it means, not where things stand, so an author who tidies the canvas does not stop Claude. */
+/** The nodes that hold code, by the name an assistant gives them. */
+export const CODES = { ThreeJS: THREE_CODE, Shader: SHADER, ShaderMaterial: SHADER_MATERIAL } as const;
+export const hasCode = (use: string): boolean => (Object.values(CODES) as string[]).includes(use);
+
+/** A number for "this version": what it means, not where things stand, so an author who tidies the canvas does not stop the assistant. */
 const revs = new WeakMap<Project, string>();
 export function rev(p: Project): string {
   let r = revs.get(p);
@@ -36,7 +43,7 @@ function nodeLines(p: Project, path: string, g: Graph): string[] {
   for (const i of Object.keys(g.nodes).sort()) {
     const n = g.nodes[i]!, name = nodeName(p, n, i), more: string[] = [];
     if (n.puck) more.push(`puck ${n.puck} only`);
-    for (const [k, v] of Object.entries(n.set ?? {}).sort()) more.push(`${pin(k)}=${value(v, 60)}`);
+    for (const [k, v] of Object.entries(n.set ?? {}).sort()) if (n.use !== THREE_CODE || k !== 'Pins') more.push(`${pin(k)}=${k === 'Tracks' && n.use === TIMELINE ? trackCount(v) : k === 'Code' && hasCode(n.use) ? `(${plural(String(v).split('\n').length, 'line')})` : value(v, 60)}`);
     for (const [k, v] of Object.entries(n.in ?? {}).sort()) more.push('channel' in v ? `${pin(k)}=channel ${id(v.channel)}${v.puck ? ` of puck ${v.puck}` : ''}` : `${pin(k)}=${value(v.value, 60)}`);
     if (played.has(i)) more.push('(played by a state)');
     if (n.use === 'in') more.push('also gives the event start, when it begins');
@@ -94,21 +101,33 @@ export function overview(p: Project, problems: Problem[]): string[] {
 
 const exact = (v: unknown, where: string) => { const s = json(v); return s.length > MAX_ANSWER - 4000 ? `${s.slice(0, MAX_ANSWER - 4000)}… cut: too long to show whole. Look at ${where}` : s; };
 
+/** The code of a node, as plain text. It is somebody's text, so it stands between two marks that nothing inside it can know. */
+function codeLines(n: GraphNode): string[] {
+  if (!hasCode(n.use)) return [];
+  const code = String(n.set?.Code ?? ''), mark = `==== ${digest(code)} ====`;
+  return code ? [`code, between the two marks (write_code changes it; send it whole, without the marks):`, mark, ...code.split('\n').map(l => line(l.replaceAll('\t', '  ').replace(/\r$/, ''), 2000)), mark] : ['code: none yet. write_code writes it'];
+}
+const withoutCode = (n: GraphNode): GraphNode => { if (!hasCode(n.use) || !n.set) return n; const { Code: _c, Pins: _p, ...set } = n.set; return { ...n, set }; };
+
 /** One place, in full: what `edit` needs to change it. */
-export function detail(p: Project, at: string, assets: { files: string[]; more: boolean } | null): string[] {
+export function detail(p: Project, at: string, content: Content | null): string[] {
   if (at === 'channels') return [`## channels`, ...Object.keys(p.channels).sort().map(k => channelLine(k, p.channels[k]!))];
   if (at === 'room') return ['## room outputs', ...Object.keys(p.room.outputs).sort().map(k => outputLine(k, p.room.outputs[k]!))];
   if (at === 'parts') return ['## blocks and puck UIs', ...graphs(p).filter(g => g.kind !== 'root').map(g => partLine(p, g.path, (g.kind === 'block' ? p.blocks : p.pucks)[g.id]!, graphs(p).reduce((n, x) => n + Object.values(x.graph.nodes).filter(y => y.use === g.path).length, 0)))];
-  if (at === 'assets') return ['## files in assets/', ...(assets === null ? ['not known here'] : assets.files.length ? assets.files.map(a => quote(a, 200)) : ['none']), ...(assets?.more ? [`… there are more than these ${assets.files.length}: the list stops here`] : [])];
+  if (at === 'assets') return contentLines(p, content);
+  if (at.startsWith('assets/')) return fileLines(p, at, content);
   if (at.startsWith('channel:')) {
-    const k = at.slice(8), c = channelAt(p, k), u = uses(p, k);
+    const k = only(at.slice(8), channelNames(p)) ?? at.slice(8), c = channelAt(p, k), u = uses(p, k);
     return [`## ${channelLine(k, c)}`, `exact: ${exact(c, '"channels"')}`, `read by: ${some(u.reads, 30)}`, `changed by: ${some(u.writes, 30)}`];
   }
   if (at.startsWith('output:')) {
-    const k = at.slice(7), o = Object.hasOwn(p.room.outputs, k) ? p.room.outputs[k]! : refuse(`There is no output ${quote(k)}. ${among('output', k, outputNames(p))}`);
+    const k = only(at.slice(7), outputNames(p)) ?? at.slice(7), o = Object.hasOwn(p.room.outputs, k) ? p.room.outputs[k]! : refuse(`There is no output ${quote(k)}. ${among('output', k, outputNames(p))}`);
     return [`## ${outputLine(k, o)}`, `exact: ${exact(o, '"room"')}`];
   }
+  // The bare id or name of a channel or an output, when no graph is called so.
+  if (!/[:/]/.test(at) && at !== 'root') for (const [kind, known] of [['channel', channelNames(p)], ['output', outputNames(p)]] as const) if (known.some(k => k.id === at) && !graphs(p).some(g => only(at, nodeNames(p, g.graph)))) return detail(p, `${kind}:${at}`, content);
   const f = find(p, at);
+  if (f.node) at = [f.path, f.id!, ...f.chain].join('/');
   if (!f.node) {
     const [kind, k] = splitUse(f.path), part = kind === 'block' ? p.blocks[k] : kind === 'puck' ? p.pucks[k] : undefined;
     return [`## ${f.path}${part ? ` ${quote(part.name)}: in ${pinList(part.inputs)}; out ${pinList(part.outputs)}` : ': the project'}`, ...nodeLines(p, f.path, f.graph)];
@@ -121,9 +140,9 @@ export function detail(p: Project, at: string, assets: { files: string[]; more: 
   const feeds = (name: string): string => { const w = g.wires.filter(x => x.to[0] === me && x.to[1] === name).map(x => `${id(x.from[0])}.${pin(x.from[1])}`); return w.length ? ` < ${some(w, 8)}` : ''; };
   const goes = (name: string): string => { const w = g.wires.filter(x => x.from[0] === me && x.from[1] === name).map(x => `${id(x.to[0])}.${pin(x.to[1])}`); return w.length ? ` > ${some(w, 8)}` : ''; };
   const shown = (l: PinSpec[] | undefined, tail: (name: string) => string) => [...(l ?? []).slice(0, 60).map(s => `  ${pinText(s)}${tail(s.name)}`), ...((l?.length ?? 0) > 60 ? [`  … ${l!.length - 60} more: look at "parts", or at the states`] : [])];
-  return [`## node ${line(at, 300)} ${quote(nodeName(p, f.node, me))}`, `exact: ${exact(f.node, 'its states, such as "root/logic/rest"')}`,
+  return [`## node ${line(at, 300)} ${quote(nodeName(p, f.node, me))}`, `exact: ${exact(withoutCode(withoutTracks(f.node)), 'its states, such as "root/logic/rest"')}`, ...trackLines(f.node),
     ...(pins ? ['inputs:', ...shown(pins.in, feeds), 'outputs:', ...shown(pins.out, goes), ...(pins.set?.length ? ['settings:', ...shown(pins.set, () => '')] : [])] : ['its pins are not known: the part or the library node is missing']),
-    ...(f.node.machine ? ['states:', ...machineLines(f.node.machine, '  ')] : [])];
+    ...(f.node.machine ? ['states:', ...machineLines(f.node.machine, '  ')] : []), ...codeLines(f.node)];
 }
 
 const where = (x: Problem) => [x.part ?? '', x.node ?? '', x.state ?? ''].filter(Boolean).join('/') + (x.arrow ? ` arrow ${x.arrow}` : '') || (x.channel ? `channel:${x.channel}` : x.output ? `output:${x.output}` : 'project');

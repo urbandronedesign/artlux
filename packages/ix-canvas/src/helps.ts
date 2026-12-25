@@ -3,6 +3,7 @@ import { SHELVES } from '@artlux/ix-contracts';
 import type { HelpPatch, Lesson } from '@artlux/ix-contracts';
 import { graphs } from '@artlux/ix-project';
 import { bounds, clamp, nodeBox } from './geometry.ts';
+import { lookOf } from './looks.ts';
 import { family, graphAt, kindName, own, trailTo } from './model.ts';
 import type { Place } from './model.ts';
 
@@ -26,12 +27,18 @@ export function arrange(box: { w: number; h: number }, w: number, h: number, /**
 /** The page around a puck is touched, and so is the table: that needs more than a picture. */
 function leastOf(patch: HelpPatch, at: Place['at']): { w: number; h: number } {
   const l = Object.values(patch.project.room.outputs), count = (kind: string) => l.filter(o => o.kind === kind).length;
-  return at === 'puck' ? { w: 400, h: 300 } : at === 'table' ? { w: 330, h: 270 } : { w: 330, h: 80 + (count('table') ? 220 : count('screen') ? 150 : 0) + count('strip') * 62 };
+  return at === 'look' ? { w: 330, h: 230 } : at === 'puck' ? { w: 400, h: 300 } : at === 'table' ? { w: 330, h: 270 } : { w: 330, h: 80 + (count('table') ? 220 : count('screen') ? 150 : 0) + count('strip') * 62 };
+}
+/** The picture that this patch is about: one that no other node takes; of several, the last to the right. */
+function pictureOf(p: HelpPatch['project']): string | undefined {
+  const { nodes, wires } = p.root, taken = new Set(wires.map(w => w.from[0]));
+  return Object.keys(nodes).filter(id => lookOf(nodes[id]!) && !taken.has(id)).sort((a, b) => nodes[b]!.at[0] - nodes[a]!.at[0])[0];
 }
 /** What stands beside the canvas, and which graph is open first. */
 export function helpView(patch: HelpPatch): { graph: Place; beside: Place; /** Open in the designer. */ part: string | undefined; /** All of that graph. */ box: { w: number; h: number }; least: { w: number; h: number }; /** It is about channels: they are open from the start. */ channels: boolean } {
   const p = patch.project, path = (patch.use !== undefined && graphs(p).find(g => Object.values(g.graph.nodes).some(n => n.use === patch.use))?.path) || 'root', table = patch.show === 'table' && Object.values(p.room.outputs).every(o => o.kind === 'table');
   const g = graphAt(p, path), box = g && bounds(Object.keys(g.nodes).map(id => nodeBox(p, path, g, id)));
-  const at = patch.show === 'puck' ? 'puck' as const : table ? 'table' as const : 'outputs' as const;
-  return { box: box ?? { w: 1, h: 1 }, least: leastOf(patch, at), channels: patch.use === 'channel' || ('steps' in patch && (patch as Lesson).steps.some(s => /\bChannels\b/.test(s))), graph: { at: 'graph', trail: trailTo(p, path) ?? [] }, beside: { at }, part: path.startsWith('puck:') ? path.slice(5) : Object.keys(p.pucks).sort()[0] };
+  // Without any output the page of the outputs would be empty: the picture itself then, large enough to be touched.
+  const seen = patch.show !== 'puck' && !Object.keys(p.room.outputs).length ? pictureOf(p) : undefined, at = seen !== undefined ? 'look' as const : patch.show === 'puck' ? 'puck' as const : table ? 'table' as const : 'outputs' as const;
+  return { box: box ?? { w: 1, h: 1 }, least: leastOf(patch, at), channels: patch.use === 'channel' || ('steps' in patch && (patch as Lesson).steps.some(s => /\bChannels\b/.test(s))), graph: { at: 'graph', trail: trailTo(p, path) ?? [] }, beside: at === 'look' ? { at, path: 'root', node: seen!, trail: [] } : { at }, part: path.startsWith('puck:') ? path.slice(5) : Object.keys(p.pucks).sort()[0] };
 }

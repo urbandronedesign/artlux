@@ -58,6 +58,18 @@ export function tame(m: THREE.Material): void {
   m.onBeforeCompile = again;
 }
 
+const SHOWN = ['map', 'alphaMap', 'emissiveMap', 'normalMap', 'bumpMap', 'displacementMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'lightMap'], had = new WeakMap<THREE.Material, string>();
+/**
+ * `material.map = inputs.Film`: the film comes later than the material, and three.js never notices, because a shader without a picture has no
+ * place for one. Every author would meet this, so it is said for them.
+ */
+export function noticed(m: THREE.Material): void {
+  let now = '';
+  for (const k of SHOWN) { const t = (m as unknown as Record<string, THREE.Texture | null | undefined>)[k]; if (t) now += `${k}${t.colorSpace}${(t as THREE.VideoTexture).isVideoTexture ? ' film' : ''},`; }
+  const before = had.get(m);
+  if (before !== now) { had.set(m, now); if (before !== undefined) m.needsUpdate = true; }
+}
+
 /** What says that points have moved: three.js looks once where a thing is, then taps on the old place and hides it with it. */
 const moved = new WeakMap<object, number>();
 const changed = (o: object, version: number | undefined): boolean => { if (version === undefined || moved.get(o) === version) return false; moved.set(o, version); return true; };

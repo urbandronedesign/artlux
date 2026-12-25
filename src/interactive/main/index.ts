@@ -3,29 +3,48 @@
 // The table in the room is a second window of this process (table.ts); its touches go to renderer/visit.ts.
 import { APP_NAME } from './identity.ts';
 import { mkdirSync, rmSync, writeFileSync, writeSync } from 'node:fs';
-import { join, resolve } from 'node:path';
-import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, nativeTheme, screen, session, webContents } from 'electron';
-import type { Project, RoomFrame } from '@artlux/ix-contracts';
+import { mkdir, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { basename, extname, join, resolve } from 'node:path';
+import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, nativeTheme, powerMonitor, screen, session, shell, webContents } from 'electron';
+import type { Done, Project, RoomFrame } from '@artlux/ix-contracts';
 import { readCalibration } from '@artlux/ix-map/calibration';
-import { ENDS } from '../preload/bridge.ts';
-import type { Boot, Brought, Command, FileKind, Kept, OutputAct, SaveRequest } from '../preload/bridge.ts';
-import { createClaude } from './claude.ts';
+import { ENDS, HELP_FILES, STUDIOS, TRY_FILES } from '../preload/bridge.ts';
+import { FROMS } from '../preload/feeds.ts';
+import type { From } from '../preload/feeds.ts';
+import type { Boot, Brought, Command, FileKind, Kept, OutputAct, SaveRequest, Who } from '../preload/bridge.ts';
+import { createAssistant } from './assistant.ts';
 import { deskOf, endOld, engineFor, monitors } from './desk.ts';
-import icon from './icon.ico?asset';
+import ico from './icon.ico?asset';
+import png from '../../../build/icon-interactive.png?asset';
+import { factsOf } from './facts.ts';
+import { createFeeds } from './feeds.ts';
 import { hasProject, why } from './files.ts';
-import { find, openDropped, openRecovery, openState, openWidgets } from './keep.ts';
+import { find, openDrafts, openDropped, openRecovery, openState, openWidgets } from './keep.ts';
+import { createLibraries } from './libraries.ts';
 import { setMenu } from './menu.ts';
 import type { Can } from './menu.ts';
+import { MAC, WIN } from './os.ts';
 import { createOutputs } from './outputs.ts';
 import { createAssets } from './assets.ts';
 import { bringIn } from './bring.ts';
-import { announce, devUrl, forgetScenes, shut, PAGE, serve, TABLE_PAGE, tableSession } from './page.ts';
+import { bringAll, keepPicture, keptPicture, listContent, makeFolder, move, pathOf, remove, replace, tidyPictures } from './content.ts';
+import { announce, devUrl, forgetScenes, shut, PAGE, serve, studioSession, TABLE_PAGE, tableSession } from './page.ts';
 import { createProjects } from './projects.ts';
+import { createStudio } from './studio.ts';
+import { createTry } from '@artlux/ix-scene/try';
+import type { Studio } from './studio.ts';
 import { createTable } from './table.ts';
 import type { TableDoor } from './table.ts';
+import { createWake } from './wake.ts';
+import type { Wake } from './wake.ts';
 
+const NO_FOLDER = 'This project has no folder yet. Save it first: the file is copied into its folder.';
+/** Linux cannot read an .ico. A Mac takes the one of the app itself. */
+const icon = WIN ? ico : png;
 /** For the tests: the whole app runs, and nothing ever appears on the screen of whoever is working there. */
 const HIDDEN = process.env.ARTLUX_IX_HIDDEN === '1';
+/** With this a second start of the app asks the first one whether it lives: it makes an empty file of that name. */
+const SEEN = /^seen \d+$/, mine = { seen: `seen ${process.pid}` };
 /** After this many crashes of the window in a row, the project itself may be the reason: then the author is asked first. */
 const CRASHES = 3, IN_A_ROW_MS = 60_000;
 
@@ -39,12 +58,12 @@ async function folderIn(argv: string[], cwd: string): Promise<string | null> {
 
 async function start(): Promise<void> {
   await app.whenReady();
-  const assets = createAssets(join(__dirname, '../help'), (n, files) => win?.webContents.send('ix:assets', { session: n, files }));
-  serve(join(__dirname, '..'), assets.at); shut();
+  const helpRoot = join(__dirname, '../help'), assets = createAssets(helpRoot, (n, files, folders) => win?.webContents.send('ix:assets', { session: n, files, folders }));
+  serve(join(__dirname, '..'), assets.at, key => libraries.picture(key)); shut();
   nativeTheme.themeSource = 'dark';
   session.defaultSession.setPermissionRequestHandler((_w, _p, answer) => answer(false));
-  const userData = app.getPath('userData'), keeper = await openState(userData), widgets = await openWidgets(userData), recovery = openRecovery(userData, w => { trouble = w; win?.webContents.send('ix:trouble', w); });
-  let win: BrowserWindow | null = null, desk: number | null = null, can: Can = { save: false, undo: false, redo: false }, boots = 0, answers = false, leaving = false, asked = false, crashes: number[] = [], unanswered = false, trouble: string | null = null;
+  const userData = app.getPath('userData'), keeper = await openState(userData), widgets = await openWidgets(userData), drafts = await openDrafts(userData), recovery = openRecovery(userData, w => { trouble = w; win?.webContents.send('ix:trouble', w); });
+  let wake: Wake | null = null, win: BrowserWindow | null = null, desk: number | null = null, can: Can = { save: false, undo: false, redo: false }, boots = 0, answers = false, leaving = false, asked = false, crashes: number[] = [], unanswered = false, trouble: string | null = null;
   let toOpen = await folderIn(process.argv, process.cwd()), waiting: ReturnType<typeof setTimeout> | undefined;
 
   const tests = join(app.getPath('temp'), `artlux-interactive-${process.pid}`);
@@ -55,14 +74,30 @@ async function start(): Promise<void> {
   let table: TableDoor | null = null, closedAt = -Infinity;
   /** Somebody closes the app, or Windows ends: also when the question comes and is answered with *Cancel*, so it does not last. */
   const closing = () => leaving || performance.now() - closedAt < 1000, closes = () => { closedAt = performance.now(); };
+  let studios: Record<Who, Studio> | null = null;
   const outputs = createOutputs({ table: on => (table = createTable({ hidden: HIDDEN, preload: join(__dirname, '../preload/table.js'), icon, session: tableSession(), key: c => send(c === 'undo' || c === 'redo' ? { step: c } : c), closing, on, tell: what => win?.webContents.send('ix:table-page', what), escape: () => { if (outputs.covered()) uncover(); } })), closing, monitors: () => monitors(win), engine: engineFor(HIDDEN, join(userData, 'engine.json')), nowhere: join(userData, 'no project'), kept: p => find(keeper.state.rooms, p), keep: (p, places) => keeper.room(p, places),
     lines: { kept: p => find(keeper.state.lines, p), keep: (p, l) => keeper.lines(p, l), ready: l => { const r = readCalibration(l.file); return r.ok ? r.ready(l.region, join(userData, 'calibration')) : r.reason; } },
     test: png => { mkdirSync(tests, { recursive: true }); const f = join(tests, `${++testPictures}.png`); writeFileSync(f, png); return f; },
     tell: now => { win?.webContents.send('ix:outputs', now); wayOut(); },
+    sheet: s => { studios?.piece.sheet(s); win?.webContents.send('ix:studio-sheet', s); },
     way: () => { if (HIDDEN || globalShortcut.isRegistered('Escape')) return true; const ok = escape(); if (ok) globalShortcut.unregister('Escape'); return ok; } });
+  studios = Object.fromEntries(STUDIOS.map(who => [who, createStudio({ preload: join(__dirname, '../preload/studio.js'), session: studioSession(), tell: what => { win?.webContents.send('ix:studio-page', { who, what }); if (who === 'piece' && what === 'wants') win?.webContents.send('ix:studio-sheet', outputs.sheet); },
+    // Only the piece reaches the room.
+    ...(who === 'piece' && { painted: outputs.painted, gone: outputs.unpainted }) })])) as Record<Who, Studio>;
+  /** Live pictures for the previews. In a test NDI is a file that says it is one. */
+  const feeds = createFeeds(HIDDEN ? { ndi: process.env.ARTLUX_IX_FAKE_NDI || null } : null);
   // The clipboard belongs to whoever works on this PC, not to a test.
-  const claude = createClaude({ file: join(userData, 'claude.json'), worker: join(__dirname, 'simulate.js'), copy: t => { if (!HIDDEN) clipboard.writeText(t); }, ask: q => win?.webContents.send('ix:claude-ask', q), tell: now => win?.webContents.send('ix:claude', now) });
-  const projects = createProjects(keeper, recovery, openDropped(userData), { opened(n, path, again) { bringing?.stop.abort(); if (!again) void forgetScenes(); assets.opened(n, path); outputs.opened(n, path, again); }, moved(path) { if (bringing && bringing.root !== path) bringing.stop.abort(); assets.moved(path); outputs.moved(path); } });
+  /** Code that an assistant has written, before anybody accepts it: it runs in a page of its own and is thrown away. */
+  const tries = createTry({ electron: { BrowserWindow, session }, page: join(__dirname, '../try'), read: file => assets.read(assets.session, file) });
+  /** The blocks that come with the app, those of this PC, and those of the team. */
+  const libraries = createLibraries({ artlux: join(__dirname, '../library'), mine: join(userData, 'library'), team: { get: () => keeper.state.team, set: t => keeper.team(t) }, tell: views => win?.webContents.send('ix:library', views),
+    choose: async () => { const f = await dialog.showOpenDialog(win!, { title: 'The folder of the team: a place that all of you can reach', buttonLabel: 'Use this folder', properties: ['openDirectory', 'createDirectory'] }); return f.canceled ? null : f.filePaths[0] ?? null; },
+    make: async name => HIDDEN || (await dialog.showMessageBox(win!, { type: 'question', message: `"${name}" is not a library yet.`, detail: 'Make one in this folder? Nothing that is in it is changed.', buttons: ['Make a library', 'Cancel'], cancelId: 1, noLink: true })).response === 0 });
+  const assistant = createAssistant({ tryCode: tries.tryScene, file: join(userData, 'assistant.json'), worker: join(__dirname, 'simulate.js'), copy: t => { if (!HIDDEN) clipboard.writeText(t); }, ask: q => win?.webContents.send('ix:assistant-ask', q), tell: now => win?.webContents.send('ix:assistant', now) });
+  /** What the scenes of the project before have kept is gone before the window gets the next one: they would find it, or lose what they have just written. */
+  let clean: Promise<unknown> = Promise.resolve();
+  const cleaned = async <T>(r: T): Promise<T> => { await Promise.race([clean, new Promise(ok => setTimeout(ok, 3000))]); return r; };
+  const projects = createProjects(keeper, recovery, openDropped(userData), { opened(n, path, again) { bringing?.stop.abort(); if (!again) { /* Their pages go first: a scene that still runs could write once more. */ for (const who of STUDIOS) studios?.[who].stop(); table?.empty(); clean = forgetScenes(); } assets.opened(n, path); outputs.opened(n, path, again); }, moved(path) { if (bringing && bringing.root !== path) bringing.stop.abort(); assets.moved(path); outputs.moved(path); } });
   const uncover = () => { outputs.uncover(); reveal(); }, escape = () => globalShortcut.register('Escape', uncover);
   /** A screen on the monitor of this window hides it. The engine takes no keys, so while that lasts Escape is asked of Windows. */
   const wayOut = () => { const on = !HIDDEN && !leaving && outputs.covered(); if (on === globalShortcut.isRegistered('Escape')) return; if (on) { if (!escape()) uncover(); } else globalShortcut.unregister('Escape'); };
@@ -80,15 +115,15 @@ async function start(): Promise<void> {
   /** The end. `keep`: something may be unsaved, so the next start must find it. */
   const leave = async (keep: boolean) => {
     if (leaving) return;
-    leaving = true;
+    leaving = true; wake?.stop();
     began = Date.now();
     app.once('will-quit', () => mark('will-quit')); app.once('quit', () => mark('quit')); process.once('exit', () => mark('exit'));
     clearTimeout(waiting);
-    claude.stop(); assets.stop(); bringing?.stop.abort();
+    assistant.stop(); tries.stop(); assets.stop(); feeds.stop(); libraries.stop(); for (const who of STUDIOS) studios?.[who].stop(); bringing?.stop.abort();
     noteWindow();
     // The state of the window is worth a second at most. The lamps go dark first, so the engine may take three.
     const done = <T>(what: string, p: Promise<T>) => p.then(() => mark(what));
-    await Promise.all([done('room', outputs.stop()), done('state', Promise.race([Promise.all([keeper.flush(), bringing?.over]), new Promise(r => setTimeout(r, 1000))])), done('recovery', keep ? recovery.settle() : recovery.clear())]);
+    await Promise.all([done('room', outputs.stop()), done('state', Promise.race([Promise.all([keeper.flush(), drafts.flush(), bringing?.over]), new Promise(r => setTimeout(r, 1000))])), done('recovery', keep ? recovery.settle() : recovery.clear())]);
     win?.destroy(); mark('window');
     app.quit();
   };
@@ -111,6 +146,8 @@ async function start(): Promise<void> {
     // Three ways, because `ready-to-show` does not always come in a packaged app (CLAUDE.md). Once shown, `did-finish-load` after a crash must not steal the focus.
     let shown = false;
     const first = () => { if (!shown) { shown = true; reveal(); } };
+    // Its page tells when it has made its first picture; until then somebody watches.
+    wake = createWake(w, { load: () => load(w), ask: why => sick(w, why), dev: !!devUrl(), hidden: HIDDEN });
     w.once('ready-to-show', first); w.webContents.once('did-finish-load', first); setTimeout(first, 4000);
     const moved = () => { noteWindow(); keeper.later(); const now = deskOf(w); if (now !== desk) { desk = now; outputs.monitors(); } };
     desk = deskOf(w); outputs.monitors();
@@ -123,13 +160,13 @@ async function start(): Promise<void> {
     w.webContents.on('will-navigate', e => e.preventDefault());
     // A scene of the project must not turn its frame into something else either.
     w.webContents.on('will-frame-navigate', e => { if (!e.isMainFrame && e.url !== TABLE_PAGE) e.preventDefault(); });
-    w.webContents.on('did-fail-load', (_e, code, text, url, main) => { if (main && code !== -3) { console.error(`[window] ${url}: ${text} (${code})`); if (!HIDDEN) dialog.showErrorBox(APP_NAME, `The window cannot be loaded: ${text}`); } });
+    w.webContents.on('did-fail-load', (_e, code, text, url, main) => { if (main && code !== -3) { console.error(`[window] ${url}: ${text} (${code})`); wake?.failed('missing', `Its page cannot be loaded: ${text}.`); } });
     w.webContents.on('render-process-gone', (_e, d) => {
       if (leaving) return;
       console.error(`[window] died: ${d.reason}`);
       answers = false;
       crashes = [...crashes.filter(t => Date.now() - t < IN_A_ROW_MS), Date.now()];
-      load(w);
+      wake?.failed('dead', `Its process ended: ${d.reason}.`);
     });
     w.on('close', e => {
       closes();
@@ -151,14 +188,30 @@ async function start(): Promise<void> {
     // Windows ends the session: there is no time for a question, so the recovery files stay.
     w.on('query-session-end', () => { closes(); send('last'); });
     w.on('session-end', () => { void last(); });
+    // The same on macOS and Linux, which say it only once.
+    if (!WIN) { const off = () => { closes(); send('last'); void last(); }; powerMonitor.on('shutdown', off); w.on('closed', () => powerMonitor.off('shutdown', off)); }
     load(w);
   };
-  const load = (w: BrowserWindow) => { const dev = devUrl(); void w.loadURL(dev ?? PAGE).catch(() => { /* did-fail-load says it */ }); };
+  /** Its page has failed three times before one could see anything. Windows itself asks, for no page of ours can. */
+  const sick = async (w: BrowserWindow, why: string): Promise<boolean> => {
+    if (HIDDEN) { console.error(`[window] asks: ${why}`); return true; }
+    reveal();
+    // Another way of drawing is only worth a try when it is not the one of now.
+    const plain = app.commandLine.hasSwitch('disable-gpu'), buttons = ['Try again', ...plain ? [] : ['Start without the graphics card'], 'Close the app'];
+    const r = await dialog.showMessageBox(w, { type: 'error', message: `${APP_NAME} cannot show its window.`, detail: `${why}\n\nYour work is safe: what was not saved is kept, and offered at the next start.`, buttons, defaultId: 0, cancelId: 0, noLink: true });
+    if (r.response === 0 || leaving) return !leaving;
+    if (r.response === 1 && !plain) app.relaunch({ args: [...process.argv.slice(1), '--disable-gpu'] });
+    await leave(true);
+    return false;
+  };
+  const load = (w: BrowserWindow) => { wake?.loading(); const dev = devUrl(); void w.loadURL(dev ?? PAGE).catch(() => { /* did-fail-load says it */ }); };
 
   // Only our own page may ask: whatever else gets into this window has no hands.
   const ours = (e: { senderFrame: Electron.WebFrameMain | null }) => { const u = e.senderFrame?.url ?? '', dev = devUrl(); return u.startsWith('app://interactive/') || (!!dev && u.startsWith(dev)); };
   const answer = <A extends unknown[], R>(name: string, f: (...a: A) => R) => ipcMain.handle(`ix:${name}`, (e, ...a) => { if (!ours(e)) throw new Error('not allowed'); return f(...a as A); });
   const hear = <A extends unknown[]>(name: string, f: (...a: A) => void) => ipcMain.on(`ix:${name}`, (e, ...a) => { if (ours(e) && !leaving) f(...a as A); });
+  /** The engine of an app that was killed. It is looked for while the window opens already: that may take seconds, and nothing of the room starts before it is gone. */
+  const old = endOld(join(userData, 'engine.json')).catch(e => console.error('[engine]', e));
   answer('boot', async (): Promise<Boot> => {
     const again = boots++ > 0, open = toOpen;
     bringing?.stop.abort();
@@ -169,21 +222,21 @@ async function start(): Promise<void> {
     // The window that died had a project with nothing to recover: this one begins at the start page, and nobody could switch the room off there.
     if (again && !lost) outputs.opened(-1, null, false);
     if (trouble !== null) win?.webContents.send('ix:trouble', trouble);
-    outputs.hello();
-    return { recent: keeper.state.recent, lost, open, lessons: keeper.state.lessons };
+    await old; outputs.hello();
+    return { recent: keeper.state.recent, lost, open, lessons: keeper.state.lessons, drafts: drafts.text };
   });
-  answer('recover', async (auto: boolean) => { const r = await projects.recover(auto); if (r.ok) { unanswered = false; menu(); } return r; });
+  answer('recover', async (auto: boolean) => { const r = await cleaned(await projects.recover(auto)); if (r.ok) { unanswered = false; menu(); } return r; });
   answer('discard', async () => { unanswered = false; outputs.opened(-1, null, false); await projects.discard(); await recovery.clear(); });
   answer('drop', (n: number, p: Project) => projects.drop(n, p));
   answer('back', (n: number) => projects.bringBack(n));
-  answer('start', async (what: 'new' | 'example') => { const r = await projects.start(what); menu(); return r; });
+  answer('start', async (what: 'new' | 'example') => { const r = await cleaned(await projects.start(what)); menu(); return r; });
   answer('open', async (path: string | null) => {
     if (path === null) {
       const r = await dialog.showOpenDialog(win!, { title: 'Open a project: choose its folder', properties: ['openDirectory'] });
       if (r.canceled || !r.filePaths[0]) return { ok: false, reason: '' };
       path = r.filePaths[0];
     }
-    const r = await projects.open(path);
+    const r = await cleaned(await projects.open(path));
     menu();
     return r;
   });
@@ -204,23 +257,82 @@ async function start(): Promise<void> {
   hear('view', (n: number, v: unknown) => projects.view(n, v));
   hear('lessons', (done: unknown) => keeper.lessons(done));
   answer('asset', async (what: 'read' | 'list' | 'look' | 'files', n: number, name: string) => { try { return { ok: true, is: what === 'look' ? await assets.look(n, name) : what === 'list' ? await assets.list(n, name) : what === 'files' ? await assets.files(n) : await assets.read(n, name) }; } catch (e) { return { ok: false, reason: e instanceof Error && !('code' in e) ? e.message : why(e) }; } });
-  answer('bring', async (n: number, kind: FileKind): Promise<Brought> => {
-    const root = assets.root(n), no = (reason: string): Brought => ({ ok: false, reason });
-    if (!Object.hasOwn(ENDS, kind)) return no('');
-    if (root === null) return no('This project has no folder yet. Save it first: the file is copied into its folder.');
+  /** `choose`: where it comes from; null: the author gave up. */
+  const bring = async (n: number, choose: () => Promise<{ from: string; kind: FileKind } | null>): Promise<{ ok: true; file: string; kind: FileKind } | { ok: false; reason: string }> => {
+    return copying(n, choose, ({ root, signal, progress }, f) => bringIn({ root, ...f, signal, progress }).then(r => (r.ok ? { ...r, kind: f.kind } : r)));
+  };
+  interface Copying { root: string; signal: AbortSignal; progress(done: number, total: number, what?: string): void }
+  /** Everything that copies into the project, one at a time. `choose`: null: the author gave up. */
+  const copying = async <F, T extends object>(n: number, choose: () => Promise<F | null>, go: (c: Copying, f: F) => Promise<Done<T>>): Promise<Done<T>> => {
+    const root = assets.root(n), no = (reason: string) => ({ ok: false as const, reason });
+    if (root === null) return no(NO_FOLDER);
     if (bringing) return no('Another file is being chosen or copied. One after the other.');
-    const stop = new AbortController(), copy = async (): Promise<Brought> => {
-      const f = await dialog.showOpenDialog(win!, { title: { film: 'A film for this project', image: 'An image for this project', scene: 'A 3D scene: choose its scene.json' }[kind], buttonLabel: 'Copy into the project', filters: [{ name: { film: 'Films', image: 'Images', scene: 'scene.json' }[kind], extensions: [...ENDS[kind]] }], properties: ['openFile'] }), from = f.filePaths[0];
-      if (f.canceled || !from || stop.signal.aborted) return no('');
-      const r = await bringIn({ root, from, kind, signal: stop.signal, progress: (done, total) => win?.webContents.send('ix:bringing', { done, total }) }), now = assets.root(n);
+    const stop = new AbortController(), copy = async (): Promise<Done<T>> => {
+      const f = await choose();
+      if (f === null || stop.signal.aborted) return no('');
+      const r = await go({ root, signal: stop.signal, progress: (done, total, what) => win?.webContents.send('ix:bringing', { done, total, what }) }, f), now = assets.root(n);
       // *Save As* in the middle of it: what was copied last is only in the folder of before.
       return now !== null && now !== root ? no('The project has another folder now. Choose the file again.') : r;
     }, over = copy();
     bringing = { stop, root, over };
     try { return await over; } finally { bringing = null; }
+  };
+  answer('bring', async (n: number, kind: FileKind): Promise<Brought> => (Object.hasOwn(ENDS, kind) ? bring(n, async () => {
+    const f = await dialog.showOpenDialog(win!, { title: { film: 'A film for this project', image: 'An image for this project', scene: 'A 3D scene: choose its scene.json' }[kind], buttonLabel: 'Copy into the project', filters: [{ name: { film: 'Films', image: 'Images', scene: 'scene.json' }[kind], extensions: [...ENDS[kind]] }], properties: ['openFile'] }), from = f.filePaths[0];
+    return f.canceled || !from ? null : { from, kind };
+  }) : { ok: false, reason: '' }));
+  answer('drop-in', async (n: number, path: unknown) => {
+    if (typeof path !== 'string' || !path) return { ok: false, reason: 'This is not a file of this PC.' };
+    const at = await stat(path).catch(() => null), from = at?.isDirectory() ? join(path, 'scene.json') : path, end = extname(from).slice(1).toLowerCase(), kind = (Object.keys(ENDS) as FileKind[]).find(k => ENDS[k].includes(end));
+    if (at?.isDirectory() && !(await stat(from).catch(() => null))) return { ok: false, reason: `"${basename(path)}" is a folder without a scene.json. Drop the files themselves.` };
+    if (!kind) return { ok: false, reason: `"${basename(path)}" cannot be used: a film ends with ${ENDS.film.map(x => `.${x}`).join(', ')}, an image with ${ENDS.image.map(x => `.${x}`).join(', ')}.` };
+    return bring(n, async () => ({ from, kind }));
   });
   hear('stop-bring', () => bringing?.stop.abort());
+  // The recycle bin belongs to whoever works on this PC, not to a test.
+  const trash = HIDDEN ? async (p: string) => { const to = join(tests, 'bin'); await mkdir(to, { recursive: true }); await rename(p, join(to, `${Date.now()}-${basename(p)}`)); } : (p: string) => shell.trashItem(p);
+  const inProject = <T extends object>(n: number, f: (root: string) => Promise<Done<T>>): Promise<Done<T>> => { const root = assets.root(n); return root === null ? Promise.resolve({ ok: false, reason: NO_FOLDER }) : f(root); };
+  /** The picture files of each project are looked through once. */
+  let tidied = -1;
+  answer('content-list', async (n: number) => {
+    if (n === HELP_FILES) return listContent(helpRoot);
+    // Of a block that is tried: only its films, for their lengths.
+    if (n >= TRY_FILES) { const all = await assets.list(n, 'assets').catch(() => []); return { items: await Promise.all(all.filter(f => ENDS.film.includes(extname(f).slice(1).toLowerCase())).map(async f => { const p = await assets.at(n, `assets/${f}`), s = await stat(p); return { file: `assets/${f}`, kind: 'film' as const, size: s.size, modified: s.mtimeMs, ...await factsOf(p) }; })), folders: [] }; }
+    const root = assets.root(n);
+    if (root === null) return { items: [], folders: [] };
+    const all = await listContent(root, () => win?.webContents.send('ix:assets', { session: n, files: [], folders: [] }));
+    if (tidied !== n) { tidied = n; void tidyPictures(root, all.items).catch(e => console.error('[content]', e)); }
+    return all;
+  });
+  answer('content-folder', (n: number, folder: string) => inProject(n, root => makeFolder(root, folder)));
+  answer('content-move', (n: number, from: string, to: string) => inProject(n, async root => {
+    const r = await move(root, from, to);
+    if (!r.ok || r.from === r.to) return r;
+    const saved = await projects.renamed(n, r.from, r.to);
+    if (saved.ok) return r;
+    const back = await move(root, r.to, r.from);
+    return back.ok ? saved : { ok: false, reason: `${saved.reason} And the file did not get its old name back: ${back.reason}` };
+  }));
+  answer('content-named', (n: number, from: string, to: string) => projects.renamed(n, from, to));
+  answer('content-remove', (n: number, files: string[]) => inProject(n, root => remove(root, files, trash)));
+  answer('content-bring', (n: number, folder: string, from: string[] | null) => copying(n, async () => {
+    if (from) return from.filter(Boolean);
+    const f = await dialog.showOpenDialog(win!, { title: 'Films, images and 3D scenes for this project', buttonLabel: 'Copy into the project', filters: [{ name: 'Films, images and 3D scenes', extensions: Object.values(ENDS).flat() }], properties: ['openFile', 'multiSelections'] });
+    return f.canceled || !f.filePaths.length ? null : f.filePaths;
+  }, (c, paths) => bringAll({ ...c, folder, paths })));
+  answer('content-replace', (n: number, file: string, from: string | null) => copying(n, async () => {
+    if (from !== null) return from || null;
+    const kind = (Object.keys(ENDS) as FileKind[]).find(k => ENDS[k].includes(extname(file).slice(1).toLowerCase())) ?? 'scene';
+    const f = await dialog.showOpenDialog(win!, { title: `Another version of "${basename(file)}"`, buttonLabel: 'Replace', filters: [{ name: { film: 'Films', image: 'Images', scene: 'scene.json' }[kind], extensions: [...ENDS[kind]] }], properties: ['openFile'] });
+    return f.canceled ? null : f.filePaths[0] ?? null;
+  }, (c, path) => replace({ ...c, file, from: path, trash })));
+  answer('content-kept', async (n: number, file: string) => { const root = assets.root(n); return root === null ? null : keptPicture(root, file).catch(() => null); });
+  hear('content-keep', (n: number, file: string, stamp: string, webp: Uint8Array) => { const root = assets.root(n); if (root !== null) void keepPicture(root, file, stamp, webp).catch(e => console.error('[content]', e)); });
+  hear('content-reveal', (n: number, file: string) => { const root = assets.root(n); if (root !== null) void pathOf(root, file).then(p => { if (!HIDDEN) shell.showItemInFolder(p); }, () => {}); });
   answer('widgets', widgets);
+  answer('library-look', (on: unknown) => libraries.look(on === true)); answer('library-keep', libraries.keep); answer('library-remove', libraries.remove); answer('library-back', libraries.back); answer('library-old', libraries.old); answer('library-team', libraries.chooseTeam); hear('library-forget', () => { void libraries.forgetTeam(); });
+  hear('library-folder', (l: string, b?: string) => { const p = libraries.folder(l, b); if (p !== null && !HIDDEN) void shell.openPath(p); });
+  hear('library-trying', (n: unknown, l: string, b: string) => { if (Number.isSafeInteger(n) && (n as number) >= TRY_FILES) assets.trying(n as number, libraries.folder(l, b)); }); hear('library-tried', (n: number) => assets.tried(n));
   answer('calibrate', async (n: number, id: string, want: 'choose' | 'remove') => {
     if (want === 'remove') { outputs.line(n, id, null); return { ok: true }; }
     const f = await dialog.showOpenDialog(win!, { title: 'The calibration file of this projector', filters: [{ name: 'Calibration', extensions: ['mpcdi'] }], properties: ['openFile'] }), file = f.filePaths[0];
@@ -243,18 +355,25 @@ async function start(): Promise<void> {
     // Chromium must have seen it, or the next frame gets the same one.
     await new Promise(r => setTimeout(r, 150));
   });
-  answer('claude', claude.act); hear('claude-said', claude.heard);
+  answer('assistant', assistant.act); hear('assistant-said', assistant.heard);
   hear('room', (n: number, r: Project['room']) => outputs.room(n, r));
   hear('frame', (n: number, f: RoomFrame) => outputs.frame(n, f));
   hear('output', (n: number, a: OutputAct) => outputs.act(n, a));
   hear('table', (n: number, t: unknown) => projects.table(n, t));
   hear('table-ready', () => table?.ready()); hear('table-dead', () => table?.dead());
   ipcMain.on('ix:table-port', e => { const [p] = e.ports; if (p) { if (ours(e) && !leaving && table) table.port(p); else p.close(); } });
+  hear('studio', (who: Who, on: unknown) => { if (STUDIOS.includes(who) && !leaving) studios![who].want(on === true); }); hear('studio-dead', (who: Who) => { if (STUDIOS.includes(who)) studios![who].dead(); }); hear('studio-drew', (n: number) => outputs.drew(n));
+  ipcMain.on('ix:studio-port', (e, who: Who) => { const [p] = e.ports; if (p) { if (ours(e) && !leaving && STUDIOS.includes(who)) studios![who].port(p); else p.close(); } });
+  answer('senders', (from: From) => (FROMS.includes(from) ? feeds.senders(from) : { names: [], why: '' }));
+  ipcMain.on('ix:feeds-port', (e, from: From) => { const [p] = e.ports; if (p) { if (ours(e) && !leaving && FROMS.includes(from)) feeds.port(from, p); else p.close(); } });
+  hear('drafts', (t: unknown) => drafts.put(t)); hear('shown', () => wake?.shown()); hear('load-again', () => { if (win) load(win); });
   hear('menu', (c: Can) => { can = c; menu(); });
   hear('heard', () => { clearTimeout(waiting); waiting = undefined; });
   hear('leave', () => { void leave(unanswered); });
 
-  app.on('second-instance', async (_e, argv, cwd) => {
+  app.on('second-instance', async (_e, argv, cwd, data) => {
+    const seen = (data as { seen?: unknown } | null)?.seen;
+    if (typeof seen === 'string' && SEEN.test(seen)) await writeFile(join(userData, seen), '').catch(() => {});
     const dir = await folderIn(argv, cwd);
     if (dir !== null) { if (boots) send({ open: dir }); else toOpen = dir; }
     reveal();
@@ -263,12 +382,21 @@ async function start(): Promise<void> {
   app.on('window-all-closed', () => app.quit());
   // *Quit* closes every window by itself, the table too. Only the one of the app is asked: it may say no.
   app.on('before-quit', e => { if (leaving || !win || win.isDestroyed()) return; e.preventDefault(); win.close(); });
+  // Chromium starts the graphics again by itself; whether the window shows something after it, nobody tells.
+  app.on('child-process-gone', (_e, d) => { if (d.type !== 'GPU' || leaving) return; console.error(`[graphics] ${d.reason} (${d.exitCode})`); wake?.look(); });
   menu();
-  await endOld(join(userData, 'engine.json'));
   open();
+}
+
+/** The one that is open shows itself. When it hangs, or never made a window, whoever clicks the icon would see nothing at all: then this one says so. */
+async function second(): Promise<void> {
+  const file = join(app.getPath('userData'), mine.seen);
+  for (let i = 0; i < 80; i++) { if (await stat(file).then(() => true, () => false)) { await rm(file, { force: true }).catch(() => {}); return; } await new Promise(r => setTimeout(r, 100)); }
+  console.error('[start] the app is open already and does not answer');
+  if (!HIDDEN) dialog.showErrorBox(`${APP_NAME} is open already`, `It did not come to the front. Look for it in the ${MAC ? 'Dock' : 'taskbar'}.\n\nIf it is not there, end "${APP_NAME}" in the ${WIN ? 'Task Manager' : MAC ? 'Activity Monitor' : 'system monitor'} and start it again. What was not saved is kept.`);
 }
 
 // One at a time: two would write the same recovery files. The second gives its project to the first, and ends.
 announce();
-if (app.requestSingleInstanceLock()) start().catch(e => { console.error(e); if (!HIDDEN) dialog.showErrorBox(APP_NAME, String(e)); app.exit(1); });
-else app.quit();
+if (app.requestSingleInstanceLock(mine)) start().catch(e => { console.error(e); if (!HIDDEN) dialog.showErrorBox(APP_NAME, String(e)); app.exit(1); });
+else void second().finally(() => app.quit());

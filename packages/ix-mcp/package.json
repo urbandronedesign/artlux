@@ -2,7 +2,7 @@
   "name": "@artlux/ix-mcp",
   "version": "0.0.0",
   "private": true,
-  "description": "ArtLux Interactive: the tools Claude uses to design a piece, on the same edits and checks as the canvas.",
+  "description": "ArtLux Interactive: the tools an assistant uses (MCP) to design a piece, on the same edits and checks as the canvas.",
   "type": "module",
   "sideEffects": false,
   "exports": {
@@ -10,6 +10,8 @@
     "./border": "./src/border.ts"
   },
   "dependencies": {
+    "@artlux/ix-code": "*",
+    "@artlux/ix-content": "*",
     "@artlux/ix-contracts": "*",
     "@artlux/ix-files": "*",
     "@artlux/ix-help": "*",

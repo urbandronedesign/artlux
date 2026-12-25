@@ -143,6 +143,22 @@ and plans excepted) packages ArtLux Dev on Windows, macOS and Linux **as a build
 uploaded or published. On Windows it builds the engine **with DLSS and NDI**, as a local ArtLux Dev has them, and
 a newer push cancels the check it supersedes. A tag build is never cancelled.
 
+**ArtLux Interactive** has a job of its own in the same workflow (`interactive`; by hand:
+`node scripts/package-app.cjs interactive`). It never touches Show's and Calibrator's steps, and when it fails they
+are published all the same.
+
+| | What CI does with Interactive |
+|---|---|
+| Push to `feat/interactive` or `dev` | Packages it on Windows, macOS and Linux **as a build check**. It also starts the packaged app hidden and runs `npm run ix`. Nothing is uploaded. On `feat/interactive`, Show is not packaged |
+| An rc tag (`v*-rc.N`) | The same, and its installers are in the same pre-release as Show's and Calibrator's (owner, 2026-12-25) |
+| A final tag (`vX.Y.Z`) | Nothing, until the owner says so |
+
+- It never carries **DLSS**, not even in an rc: `package-interactive.cjs` refuses an engine that links it.
+- It takes no updates. `interactive.yml` in the pre-release is for the Launcher only.
+- The native engine is in the Windows package alone.
+- To try the workflow without a tag, push to `feat/interactive`, or run it by hand on that branch:
+  `gh workflow run build.yml --ref feat/interactive`.
+
 **DLSS and NDI in the published builds** (owner, 2026-12-21). CI now builds the Windows engine with:
 
 - **NDI, on every Windows build.** CI installs the NDI 6 SDK from NDI's own server and refuses an installer that is

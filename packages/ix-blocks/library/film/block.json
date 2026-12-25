@@ -1,0 +1,21 @@
+{
+  "format": 1,
+  "id": "film",
+  "name": "Film",
+  "by": "ArtLux",
+  "example": {
+    "Film": "waves.mp4",
+    "Title": "The sea at night"
+  },
+  "main": {
+    "id": "film",
+    "as": "block"
+  },
+  "sheet": {
+    "about": "A film with a title. It comes from the dark and goes back to it, and then it says finished.",
+    "needs": ["film"],
+    "shelf": "Tell",
+    "tags": ["video", "movie", "clip", "play", "mp4"]
+  },
+  "version": 2
+}

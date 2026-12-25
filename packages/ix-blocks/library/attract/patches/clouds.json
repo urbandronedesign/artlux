@@ -1,0 +1,120 @@
+{
+  "format": 1,
+  "id": "clouds",
+  "name": "Clouds",
+  "graph": {
+    "nodes": {
+      "clouds": {
+        "use": "artlux/noise-fx@1",
+        "at": [704, 0],
+        "in": {
+          "Detail": {
+            "value": 3
+          },
+          "Scale": {
+            "value": 1.3
+          }
+        },
+        "set": {
+          "Height": 540,
+          "Width": 960
+        }
+      },
+      "deep": {
+        "use": "artlux/colour-fx@1",
+        "at": [936, 160],
+        "in": {
+          "Brightness": {
+            "value": -0.14
+          },
+          "Hue": {
+            "value": 0.52
+          },
+          "Saturation": {
+            "value": 0.7
+          }
+        }
+      },
+      "in": {
+        "at": [0, 48],
+        "use": "in"
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "The clouds go slowly forth and back. So they never jump, however long they run.",
+          "Width": 300
+        }
+      },
+      "note2": {
+        "use": "artlux/note@1",
+        "at": [324, -120],
+        "set": {
+          "Text": "Hue turns the colour to the other side of the circle: warm words stand on cold clouds.",
+          "Width": 300
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [1168, 272]
+      },
+      "slow": {
+        "name": "Forth and back",
+        "use": "artlux/lfo@1",
+        "at": [224, 128],
+        "in": {
+          "Speed": {
+            "value": 0.004
+          }
+        }
+      },
+      "time": {
+        "name": "Time",
+        "use": "artlux/map-range@1",
+        "at": [456, 152],
+        "in": {
+          "Out Max": {
+            "value": 9
+          },
+          "Out Min": {
+            "value": 0
+          }
+        }
+      }
+    },
+    "wires": [
+      { "from": ["clouds", "Picture"], "to": ["deep", "Picture"] },
+      { "from": ["deep", "Picture"], "to": ["out", "Picture"] },
+      { "from": ["in", "Colour"], "to": ["clouds", "Colour B"] },
+      { "from": ["in", "Ground"], "to": ["clouds", "Colour A"] },
+      { "from": ["slow", "Wave"], "to": ["time", "Input"] },
+      { "from": ["time", "Output"], "to": ["clouds", "Time"] }
+    ]
+  },
+  "inputs": [
+    {
+      "name": "Colour",
+      "kind": "colour",
+      "value": {
+        "b": 0.3607843137254902,
+        "g": 0.6941176470588235,
+        "r": 1
+      },
+      "about": "The colour of all that shines."
+    },
+    {
+      "name": "Ground",
+      "kind": "colour",
+      "value": {
+        "b": 0.10588235294117647,
+        "g": 0.06666666666666667,
+        "r": 0.047058823529411764
+      },
+      "about": "The dark colour behind everything."
+    }
+  ],
+  "outputs": [
+    { "name": "Picture", "kind": "picture", "about": "Slow clouds of light." }
+  ]
+}

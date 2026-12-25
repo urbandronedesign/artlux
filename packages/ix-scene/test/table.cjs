@@ -1,6 +1,6 @@
 // The page of the table in a frame from another address, with its rules (CSP), played by a small app. Nobody sees a window.
 const assert = require('node:assert/strict'), fs = require('node:fs'), os = require('node:os'), path = require('node:path');
-const { build, serve, chrome } = require('./browser.cjs');
+const { build, serve, chrome, card } = require('./browser.cjs');
 const here = path.join(__dirname, '..'), wait = ms => new Promise(q => setTimeout(q, ms));
 
 /** `assets`: the folder that is `assets` of the project. */
@@ -15,7 +15,7 @@ async function table(assets, args = '') {
     const app = await serve(path.join(dir, 'app'), { assets }); servers.push(app);
     let rules = ''; const page = await serve(path.join(dir, 'table'), {}, (q, a) => { a.setHeader('content-security-policy', rules); return false; }, '127.0.0.2'); servers.push(page);
     rules = tablePolicy(page.url.slice(0, -1), app.url.slice(0, -1));
-    browser = await require('puppeteer-core').launch({ executablePath: chrome(), headless: true, userDataDir: path.join(dir, 'profile'), protocolTimeout: 120000, defaultViewport: { width: 1280, height: 720 }, args: ['--no-first-run', '--enable-gpu', '--ignore-gpu-blocklist', '--force_high_performance_gpu', '--site-per-process', '--disable-background-timer-throttling', '--disable-renderer-backgrounding'] });
+    browser = await require('puppeteer-core').launch({ executablePath: chrome(), headless: true, userDataDir: path.join(dir, 'profile'), protocolTimeout: 120000, defaultViewport: { width: 1280, height: 720 }, args: ['--no-first-run', ...card(), '--site-per-process', '--disable-background-timer-throttling', '--disable-renderer-backgrounding'] });
     const p = await browser.newPage(), errors = [];
     p.on('console', m => { if (['error', 'warn'].includes(m.type())) errors.push(`${m.type()}: ${m.text()}`); }); p.on('pageerror', e => errors.push(`thrown: ${e.message}`));
     // The app does this with the process id of the frame. Here: the process of this browser that works without a break.
@@ -30,7 +30,7 @@ module.exports = { table, wait };
 const J = JSON.stringify;
 const PROJECT = {
   'project.json': J({ format: 1, name: 'Test', root: { nodes: {
-    water: { use: 'artlux/layer@1', at: [0, 0], in: { Scene: { value: 'assets/scenes/water' } } }, stones: { use: 'artlux/layer@1', at: [0, 200], in: { Scene: { value: 'assets/scenes/stones' } } },
+    water: { use: 'artlux/layer@1', at: [0, 0], in: { Scene: { value: 'assets/scenes/water' } } }, stones: { use: 'artlux/layer@1', at: [0, 200], set: { Pins: '{"inputs":[],"outputs":[],"events":["Tapped"]}' }, in: { Scene: { value: 'assets/scenes/stones' } } },
     ui: { use: 'puck:ui', at: [0, 400] }, table: { use: 'artlux/table@1', at: [400, 0], set: { Output: 'table' } } },
     wires: [{ from: ['water', '3D Scene'], to: ['table', 'Background'] }, { from: ['stones', '3D Scene'], to: ['table', '3D Scene'] }, { from: ['ui', 'Puck UI'], to: ['table', 'Puck UI'] }] } }),
   'pucks/ui.json': J({ format: 1, id: 'ui', name: 'PuckUI', inputs: [], outputs: [{ name: 'Puck UI', kind: 'picture' }], graph: { nodes: {
@@ -79,24 +79,43 @@ async function main() {
     await run(app => app.wait(() => app.dead === 1 && app.hellos === 3 && app.readyAt, 15000));
     ok('its process dies: found dead, loaded again, whole', () => {});
 
-    // A scene that never ends, three times: the pages of the pucks stay.
+    // A scene that never ends, twice: it alone is set aside.
     const parent = await run(app => app.played);
     fs.writeFileSync(path.join(assets, 'scenes/stones/scene.js'), 'export default ({ THREE }) => ({ layer() { const group = new THREE.Group(); return { group, update({ t }) { for (;;) {} } }; } });');
     await run(app => app.link.changed(['assets/scenes/stones/scene.js']));
-    await run(app => app.wait(() => app.problems.some(p => /3D scenes are off/.test(p.text)) && app.readyAt && app.drawn.n > 5, 100000)); r = await run(app => ({ played: app.played, off: app.problems[0].text }));
+    await run(app => app.wait(() => app.problems.some(p => /does not run/.test(p.text)) && app.readyAt && app.drawn.n > 5, 100000)); r = await run(app => ({ played: app.played, said: app.problems, ready: app.drawn.ready }));
     const button = await t.frame().evaluate(() => !!document.querySelector('[data-node=go]'));
-    ok(`a scene that never ends: the app goes on (${r.played - parent} images meanwhile); then without the 3D, with the pucks`, () => { assert.ok(button); assert.match(r.off, /"assets\/scenes\/stones" took too long/); assert.ok(r.played - parent > 200); });
+    ok(`a scene that never ends: the app goes on (${r.played - parent} images meanwhile); then without this scene, with the other one and the pucks`, () => { assert.ok(button); assert.ok(r.ready); assert.equal(r.said.length, 1, J(r.said)); assert.match(J(r.said[0]), /stones/); assert.ok(r.played - parent > 200); });
     fs.copyFileSync(path.join(here, 'examples/stones/scene.js'), path.join(assets, 'scenes/stones/scene.js'));
     await run(async app => { app.readyAt = 0; app.link.changed(['assets/scenes/stones/scene.js']); await app.wait(() => !app.problems.length && app.readyAt && app.drawn.ready, 20000); });
-    ok('it is repaired: the 3D is back', () => {});
+    ok('it is repaired: it is back', () => {});
+
+    // The graphics card, as the driver does it; nothing heavy is drawn.
+    const lose = back => t.frame().evaluate(back => { const c = [...document.querySelectorAll('canvas')].find(c => c.getContext('webgl2')), x = c.getContext('webgl2').getExtension('WEBGL_lose_context'); x.loseContext(); if (back) setTimeout(() => x.restoreContext(), 500); }, back);
+    let hellos = await run(app => app.hellos); await lose(true); await wait(5000); r = await run(app => [app.hellos, app.problems]); ok('the card is lost and back at once: the same page goes on', () => assert.deepEqual(r, [hellos, []]));
+    await lose(false); await run((app, n) => app.wait(() => app.hellos > n && app.readyAt && app.drawn.ready, 20000), hellos); r = await run(app => app.problems); ok('it does not come back: a new page after some seconds, and no scene is blamed', () => assert.deepEqual(r, []));
+    hellos = await run(app => app.hellos);
+    fs.writeFileSync(path.join(assets, 'scenes/stones/scene.js'), "export default ({ THREE }) => { globalThis.many = Array.from({ length: 17 }, () => new THREE.WebGLRenderer()); return { layer: () => ({ group: new THREE.Group() }) }; };");
+    await run(async app => { app.link.changed(['assets/scenes/stones/scene.js']); await app.wait(() => app.problems.some(x => /more than 6 are open/.test(x.text))); }); await wait(4000);
+    r = [await run(app => [app.hellos, app.drawn.ready]), await t.frame().evaluate(() => [...document.querySelectorAll('canvas')].map(c => c.getContext('webgl2')?.isContextLost() ?? false))];
+    ok('a scene that opens 17 graphics contexts: said, and the table keeps its own', () => { assert.deepEqual(r[0], [hellos, true]); assert.ok(r[1].every(x => !x)); });
+    fs.copyFileSync(path.join(here, 'examples/stones/scene.js'), path.join(assets, 'scenes/stones/scene.js')); await run(async app => { app.link.changed(['assets/scenes/stones/scene.js']); await app.wait(() => !app.problems.length && app.drawn.ready, 20000); });
 
     // What a scene can do to the page.
-    const stones = code => { fs.writeFileSync(path.join(assets, 'scenes/stones/scene.js'), `export default ({ THREE }) => { ${code} };`); return run(app => app.link.changed(['assets/scenes/stones/scene.js'])); };
+    const stones = code => { fs.writeFileSync(path.join(assets, 'scenes/stones/scene.js'), `export default async ({ THREE }) => { ${code} };`); return run(app => app.link.changed(['assets/scenes/stones/scene.js'])); };
     await stones("return { layer: () => ({ group: new THREE.Group(), update() { if (!window.did) { window.did = true; document.body.innerHTML = ''; } } }) }");
     await run(app => app.wait(() => app.problems.some(p => /has removed it/.test(p.text)))); await wait(300);
     ok('a scene empties the page: put back, and said', () => {}); r = await t.frame().evaluate(() => [!!document.querySelector('canvas'), !!document.querySelector('[data-node=go]')]); ok('the canvas and the pucks are there', () => assert.deepEqual(r, [true, true]));
-    for (const k of [1, 2, 3]) { const n = await run(app => app.hellos); await stones(`setInterval(() => { (window.live ??= new Set()).add(${k}); }, 20); return { layer: () => ({ group: new THREE.Group() }) }`); if (k > 1) await run((app, n) => app.wait(() => app.hellos > n && app.readyAt && app.drawn.ready), n); else await wait(800); }
-    await wait(300); r = await t.frame().evaluate(() => [...window.live]); ok('a timer of a scene is gone after it was saved again', () => assert.deepEqual(r, [3]));
+    for (const k of [1, 2, 3]) { const n = await run(app => app.hellos); await stones(`await null; setInterval(() => { (window.live ??= new Set()).add(${k}); }, 20); return { layer: () => ({ group: new THREE.Group() }) }`); if (k > 1) await run((app, n) => app.wait(() => app.hellos > n && app.readyAt && app.drawn.ready), n); else await wait(800); }
+    await wait(300); r = await t.frame().evaluate(() => [...window.live]); ok('a timer of nobody, set after an await, is gone after the scene was saved again: with a new page', () => assert.deepEqual(r, [3]));
+    hellos = await run(app => app.hellos); for (const k of [4, 5]) { await stones(`const live = window.live = new Set(); setInterval(() => live.add(${k}), 20); return { layer: () => ({ group: new THREE.Group() }) }`); if (k === 4) await run((app, n) => app.wait(() => app.hellos > n && app.readyAt && app.drawn.ready), hellos); await wait(800); }
+    r = [await t.frame().evaluate(async () => { window.live.clear(); await new Promise(q => setTimeout(q, 200)); return [...window.live]; }), await run(app => app.hellos)]; ok('one set in make() ends with it, in the same page', () => assert.deepEqual(r, [[5], hellos + 1]));
+    // It hides our picture.
+    await stones("return { layer: () => ({ group: new THREE.Group(), update() { for (const e of document.querySelectorAll('canvas, .stage, .pages')) e.style.opacity = '0'; } }) }"); await run(app => app.wait(() => app.problems.some(p => /how the picture stands/.test(p.text)))); await wait(200);
+    r = await t.frame().evaluate(() => [...document.querySelectorAll('canvas, .stage, .pages')].map(e => getComputedStyle(e).opacity)); ok('a scene makes the picture and the pages invisible: put back, and said', () => assert.deepEqual([...new Set(r)], ['1']));
+    // It loads its page again and again.
+    await stones("return { layer: () => { setTimeout(() => location.reload(), 300); return { group: new THREE.Group() }; } }");
+    await run(app => app.wait(() => app.problems.some(p => /perhaps this code/.test(p.text)) && app.readyAt && app.drawn.ready, 60000)); hellos = await run(app => app.hellos); await wait(3000); r = await run(app => app.hellos); ok('a scene that loads the page again: found, and the page stays', () => assert.equal(r, hellos));
     fs.copyFileSync(path.join(here, 'examples/stones/scene.js'), path.join(assets, 'scenes/stones/scene.js'));
 
     // The real glass: raw points.

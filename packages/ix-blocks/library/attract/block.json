@@ -1,0 +1,22 @@
+{
+  "format": 1,
+  "id": "attract",
+  "name": "Attract",
+  "by": "ArtLux",
+  "example": {
+    "Call": "Touch to begin",
+    "Picture": "hills.jpg",
+    "Title": "Come closer"
+  },
+  "main": {
+    "id": "attract",
+    "as": "block"
+  },
+  "sheet": {
+    "about": "A moving picture and a few words that call people. For the time when nobody is there.",
+    "needs": ["picture", "touch"],
+    "shelf": "Welcome",
+    "tags": ["welcome", "idle", "start", "screensaver", "title", "waiting"]
+  },
+  "version": 2
+}

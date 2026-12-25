@@ -1,0 +1,207 @@
+// The 3D part: the Renderer, how a thing is shown alone, and the things for the table.
+import * as THREE from 'three';
+import type { Value } from '@artlux/ix-contracts';
+import type { Ctx, Finger, Key, Maker, Part, Surface, View } from '../api.ts';
+import { num, tint } from '../core/copies.ts';
+import { Air } from './air.ts';
+import { around, orbit, PLAIN, usualEye } from './around.ts';
+import { light, one, stamp, type Entity, type Eye, type Look, type Shape } from './entity.ts';
+import type { Fingers } from './fingers.ts';
+import { Finish } from './finish.ts';
+import { gridParts, gridSurfaces, Things } from './shapes.ts';
+import { inPicture, Stage, type Hits } from './stage.ts';
+import { colourMaterial, EMPTY, glassMaterial, pbrMaterial, ready, tones } from './surface.ts';
+
+type Camera = THREE.PerspectiveCamera | THREE.OrthographicCamera;
+/** What the renderer shows when it is asked: its scene, its cameras, what it was told. */
+interface Scene3 { stage: Stage; persp: THREE.PerspectiveCamera; ortho: THREE.OrthographicCamera; sun: THREE.DirectionalLight; all: Entity[]; eye: Eye | null; look: Look; colour: THREE.Color; opacity: number; signs: string; helpers: Helpers | null; fingers: Map<number, Hits>; size: { width: number; height: number };
+  /** What three.js draws behind glass into: one for each scene, and it never frees them. */ behind: Set<THREE.WebGLRenderTarget> }
+interface Shot { eye: Eye; look: Look; colour: THREE.Color; opacity: number; view: View | null; still: boolean }
+
+let toned = false;
+export function threeD(): Part {
+  if (!toned) { tones(); toned = true; }
+  const things = new Things();
+  let finish = new Finish(), air = new Air();
+  const start = (): Scene3 => {
+    const sun = new THREE.DirectionalLight(0xffffff, 2.4), stage = new Stage();
+    sun.castShadow = true; stage.scene.add(sun, sun.target);
+    return { stage, persp: new THREE.PerspectiveCamera(), ortho: new THREE.OrthographicCamera(), sun, all: [], eye: null, look: PLAIN, colour: new THREE.Color(0), opacity: 1, signs: '', helpers: null, fingers: new Map(), size: { width: 16, height: 9 }, behind: new Set() };
+  };
+  const end = (s: Scene3): void => { for (const h of s.fingers.values()) for (const x of h.holds) x.fingers.drop(); s.fingers.clear(); s.helpers?.dispose(); s.sun.dispose(); s.stage.dispose(); for (const t of s.behind) t.dispose(); };
+
+  /** Which camera, for a picture of this shape. It sees from close before it to behind the last thing. */
+  function aim(s: Scene3, eye: Eye, view: View | null, w: number, h: number): Camera {
+    const own = view?.camera, angle = own ? view.angle ?? 45 : eye.angle, c: Camera = eye.flat && !own ? s.ortho : s.persp;
+    if (own) { new THREE.Matrix4().fromArray(own.m).decompose(c.position, c.quaternion, c.scale); c.scale.setScalar(1); }
+    else { c.position.copy(eye.at); c.up.set(0, 1, 0); if (Math.abs(eye.at.x - eye.to.x) + Math.abs(eye.at.z - eye.to.z) < 1e-6) c.up.set(0, 0, eye.at.y > eye.to.y ? -1 : 1); c.lookAt(eye.to); if (eye.roll) c.rotateZ(THREE.MathUtils.degToRad(eye.roll)); }
+    c.updateMatrixWorld();
+    const b = s.stage.bounds, ahead = -b.center.clone().applyMatrix4(c.matrixWorldInverse).z, far = Math.max(10, ahead + b.radius) * 1.02 + 10, most = view?.helpers ? Math.max(far, 20_000) : far;
+    if (c === s.ortho) { const half = eye.at.distanceTo(eye.to) * Math.tan(THREE.MathUtils.degToRad(angle / 2)); Object.assign(c, { left: -half * w / h, right: half * w / h, top: half, bottom: -half, near: Math.min(0, ahead - b.radius) - 10, far: most }); }
+    else Object.assign(c, { fov: angle, aspect: w / h, near: Math.max(most / 20_000, Math.min(most * 0.5, (ahead - b.radius) * 0.9)), far: most });
+    c.updateProjectionMatrix();
+    return c;
+  }
+  /** Light, when the patch has none: a studio, and a sun with a shadow. */
+  function enlighten(ctx: Ctx, s: Scene3, eye: Eye): void {
+    const { stage } = s, { scene, sky } = stage, r = ctx.renderer;
+    s.sun.visible = s.sun.castShadow = !stage.lit;
+    if (!stage.lit) { s.sun.position.set(-600, 900, 420); s.sun.target.position.set(0, 0, 0); }
+    if (sky?.picture) {
+      const p = air.take(r, sky.picture, true, sky.background && !sky.blur);
+      scene.environment = p.soft!.texture; scene.environmentIntensity = sky.intensity;
+      scene.background = sky.background ? sky.blur ? p.soft!.texture : p.cube!.texture : null; scene.backgroundBlurriness = sky.blur * 0.6; scene.backgroundIntensity = sky.intensity;
+    } else {
+      scene.environment = air.studio(r);
+      // Beside a lamp of the author only a breath of it, so that metal is not black. With an AmbientLight not even that: then it is they who say how dark it is.
+      scene.environmentIntensity = sky ? sky.intensity * 0.4 : !stage.lit ? 0.3 : stage.soft ? 0 : 0.06;
+      scene.background = sky?.background ? scene.environment : null; scene.backgroundBlurriness = 0.35; scene.backgroundIntensity = sky?.intensity ?? 1;
+      if (!sky && stage.lit && stage.soft) scene.environment = null;
+    }
+    const turn = -THREE.MathUtils.degToRad(sky?.turn ?? 0); scene.environmentRotation.set(0, turn, 0); scene.backgroundRotation.set(0, turn, 0);
+    for (const l of stage.lamps) if (l.lamp.kind === 'spot') { const t = l.light as THREE.SpotLight, p = l.of.picture; t.map = p ? air.take(r, p, false).light.texture : null; }
+    stage.shadows(eye);
+    if (!stage.lit) stage.fitted(s.sun, eye);
+  }
+  /** True: every shader is there. The driver makes them beside us, and the old picture stays meanwhile. */
+  function shaders(ctx: Ctx, s: Scene3, camera: Camera, room: THREE.WebGLRenderTarget): boolean {
+    const sign = s.stage.sign();
+    if (sign === s.signs) return true;
+    const r = ctx.renderer, was = r.getRenderTarget(), shine = s.stage.shine(), own = s.stage.materials().map(m => m.userData as { again?(scene: unknown, shine: string): boolean; takes?(program: unknown, scene: unknown, shine: string): boolean });
+    // A material that this scene refused is tried again when other lamps shine: it is there in the next image.
+    if (own.filter(o => o.again?.(s, shine)).length) return false;
+    r.setRenderTarget(room);
+    try { r.compile(s.stage.scene, camera); } finally { r.setRenderTarget(was); }
+    for (const m of s.stage.materials()) { const p = (r.properties.get(m) as { currentProgram?: { isReady(): boolean } }).currentProgram; if (p && !p.isReady()) return false; }
+    // A material of an author that does not go together with this scene: it is told, and gives its old surface for the next image. The old picture stays until then.
+    let bad = false;
+    for (const m of s.stage.materials()) { const o = m.userData as (typeof own)[0], p = o.takes && (r.properties.get(m) as { currentProgram?: unknown }).currentProgram; if (p && !o.takes!(p, s, shine)) bad = true; }
+    if (bad) return false;
+    s.signs = sign;
+    return true;
+  }
+  function shoot(ctx: Ctx, s: Scene3, o: Shot, into: THREE.WebGLRenderTarget): void {
+    const r = ctx.renderer, w = into.width, h = into.height, { scene } = s.stage;
+    s.size = { width: w, height: h };
+    s.stage.hints = !!o.view || o.still;
+    s.stage.hang(s.all);
+    for (const { text } of s.stage.said) ctx.problem(text);
+    const room = finish.room(w, h, o.look.blur > 0);
+    enlighten(ctx, s, o.eye);
+    if (o.view?.helpers) (s.helpers ??= new Helpers(things)).show(s.stage, o.view.camera ? o.eye : null, w / h); else if (s.helpers) s.helpers.root.visible = false;
+    const camera = aim(s, o.eye, o.view, w, h);
+    s.stage.arrange(camera);
+    const was = { target: r.getRenderTarget(), tone: r.toneMapping, exposure: r.toneMappingExposure, colour: r.getClearColor(new THREE.Color()), alpha: r.getClearAlpha() };
+    r.toneMapping = THREE.CustomToneMapping; r.toneMappingExposure = o.look.exposure;
+    try {
+      if (!o.still && !shaders(ctx, s, camera, room)) { ctx.wait(); return; }
+      EMPTY.value = o.opacity < 1; r.setClearColor(o.colour, o.opacity); r.setRenderTarget(room); glass(r, s.behind, () => r.render(scene, camera));
+    } finally { r.toneMapping = was.tone; r.toneMappingExposure = was.exposure; r.setClearColor(was.colour, was.alpha); r.setRenderTarget(was.target); }
+    finish.run(ctx, room, o.look, camera, o.eye.at.distanceTo(o.eye.to), into);
+  }
+
+  const renderer: Maker<Scene3> = {
+    use: 'artlux/renderer-3d@1', make: start, gives: () => null, free: end,
+    update(ctx, s, i: Record<string, Value>) {
+      s.all = ctx.all<Entity>(i.Scene); s.eye = ctx.get<Eye>(i.Camera); s.look = ctx.get<Look>(i.Effects) ?? PLAIN;
+      light(tint(i.Background, 0, { r: 0, g: 0, b: 0 }), s.colour); s.opacity = Math.min(1, Math.max(0, num(i.Opacity, 0, 1)));
+    },
+    draw(ctx, s, _, into) { shoot(ctx, s, { eye: s.eye ?? usualEye(), look: s.look, colour: s.colour, opacity: s.opacity, view: ctx.view, still: false }, into); },
+    tap(ctx, s, _, at, kind, finger) { return finger3(s.fingers, kind, finger, () => { const { width: w, height: h } = s.size; return s.stage.under(inPicture(at, w, h), aim(s, s.eye ?? usualEye(), ctx.view, w, h)); }); },
+  };
+
+  // ── Alone, for the pointer on a wire ──
+  let alone: Scene3 | null = null, ground: Shape | null = null, ball: Shape | null = null;
+  const show = (ctx: Ctx, all: Entity[], into: THREE.WebGLRenderTarget, look = PLAIN, floor = true): void => {
+    const s = alone ??= start(), b = s.stage.bounds;
+    ground ??= { is: 'shape', stamp: stamp(), copies: 1, shadow: false, parts: [{ geometry: things.shapes.take('plane 1 true', () => new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2)), surface: { material: ready(new THREE.MeshStandardMaterial({ color: light({ r: 0.2, g: 0.21, b: 0.24 }), roughness: 0.9 })), clear: true }, m: one(), count: 1 }] };
+    s.stage.hints = true; s.stage.hang(all);
+    // A light alone is nothing to see: it shines on a ball.
+    if (!b.radius) s.stage.hang(all = [...all, round(things.usual(false))]);
+    const g = ground.parts[0]!.m;
+    const box = new THREE.Box3(); s.stage.root.children.forEach(o => { const x = new THREE.Box3().setFromObject(o); if (!x.isEmpty()) box.union(x); }); const size = box.getBoundingSphere(new THREE.Sphere()), r = Math.max(1, size.radius), c = size.center, low = box.min.y;
+    g[0] = g[10] = r * 200; g[12] = c.x; g[13] = low - r * 0.002; g[14] = c.z; ground.stamp = stamp();
+    s.all = floor ? [...all, ground] : all;
+    // The camera must not take the ground for the scene.
+    shoot(ctx, s, { eye: { ...usualEye(), at: orbit(-0.07, 0.06, r / Math.sin(THREE.MathUtils.degToRad(17)), c), to: c, angle: 34 }, look, colour: light({ r: 0.09, g: 0.1, b: 0.115 }), opacity: 1, view: null, still: true }, into);
+  };
+  const round = (surface: Surface): Shape => { ball ??= { is: 'shape', stamp: 0, copies: 1, shadow: true, parts: [{ geometry: things.shapes.take('sphere 64', () => new THREE.SphereGeometry(1, 64, 32)), surface, m: one(), count: 1 }] }; const p = ball.parts[0]!; p.surface = surface; p.m[0] = p.m[5] = p.m[10] = 100; ball.stamp = stamp(); return ball; };
+  const look: Part['look'] = {
+    entity: (ctx, e, into) => show(ctx, [e as Entity], into),
+    material: (ctx, m, into) => { const x = m as Surface | THREE.Material; show(ctx, [round((x as THREE.Material).isMaterial ? { material: x as THREE.Material } : x as Surface)], into); },
+    effects: (ctx, l, into) => show(ctx, [round(things.usual(false))], into, l as Look),
+  };
+
+  // ── On the table ──
+  const tables = new Map<Key, { stage: Stage; used: number }>(), touched = new Map<number, Hits>();
+  return {
+    makers: [renderer, ...things.makers(), colourMaterial, pbrMaterial, glassMaterial, ...around], look,
+    hang(all, key, now, say) {
+      let t = tables.get(key);
+      if (!t) tables.set(key, t = { stage: new Stage(true), used: 0 });
+      t.used = now.t; t.stage.hang(all as Entity[]);
+      for (const { text, of } of t.stage.said) say(of, text);
+      // Another list of names is another set: the one before is let go at once, as its things may stand in both.
+      for (const [k, x] of tables) if (k !== key && Math.abs(now.t - x.used) > 1000) { x.stage.dispose(); tables.delete(k); }
+      return [t.stage.root];
+    },
+    touch: (o, instance, kind, finger) => { const t = [...tables.values()].find(x => x.stage.has(o)); return finger3(touched, kind, finger, () => t?.stage.hit(o, instance) ?? null); },
+    end() { finish.end(); air.end(); },
+    dispose() {
+      for (const t of tables.values()) t.stage.dispose(); tables.clear(); touched.clear();
+      if (alone) end(alone); ground?.parts[0]!.surface.material.dispose(); alone = ground = ball = null;
+      things.dispose(); finish.dispose(); air.dispose(); finish = new Finish(); air = new Air();
+    },
+  };
+}
+/** Remembers the targets that three.js makes for glass: nothing else in a scene has mipmaps and many samples. */
+function glass(r: THREE.WebGLRenderer, found: Set<THREE.WebGLRenderTarget>, draw: () => void): void {
+  const set = r.setRenderTarget;
+  r.setRenderTarget = function (this: THREE.WebGLRenderer, t, ...more) { if (t && t.samples > 0 && (t as THREE.WebGLRenderTarget).texture.generateMipmaps) found.add(t as THREE.WebGLRenderTarget); set.call(this, t, ...more); };
+  try { draw(); } finally { r.setRenderTarget = set; }
+}
+/** A finger keeps what it came down on. */
+function finger3(held: Map<number, Hits>, kind: Finger, finger: number, find: () => Hits | null): boolean {
+  // Its up was lost: what it held is let go, or it would stay down for ever.
+  if (kind === 'down') { for (const x of held.get(finger)?.holds ?? []) x.fingers.up(finger, -1); held.delete(finger); const h = find(); if (!h) return false; held.set(finger, h); for (const x of h.holds) x.fingers.down(finger, x.which); return true; }
+  const h = held.get(finger);
+  if (!h) return false;
+  if (kind === 'move') return true;
+  held.delete(finger);
+  const now = kind === 'up' ? find() : null, over = (f: Fingers) => now?.holds.find(x => x.fingers === f)?.which ?? -1;
+  for (const x of h.holds) x.fingers.up(finger, over(x.fingers));
+  return true;
+}
+
+/** What only the author sees: axis and grid, where lights stand and look, and what the camera of the patch sees. */
+class Helpers {
+  readonly root = new THREE.Group();
+  private readonly lines = new THREE.LineSegments(new THREE.BufferGeometry(), ready(new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.9, fog: false, depthTest: false }), true));
+  private readonly owned: { dispose(): void }[] = [];
+  constructor(things: Things) {
+    const m = gridSurfaces(t => { this.owned.push(t); return t; });
+    for (const p of gridParts(things.shapes, m, 4000, () => null, 1, 2)) { const x = new THREE.InstancedMesh(p.geometry, p.surface.material, 1); x.instanceMatrix.array.set(p.m); x.frustumCulled = false; this.root.add(x); this.owned.push(x); }
+    this.lines.frustumCulled = false; this.lines.renderOrder = 1000; this.root.add(this.lines);
+  }
+  show(stage: Stage, eye: Eye | null, aspect: number): void {
+    if (this.root.parent !== stage.scene) stage.scene.add(this.root);
+    this.root.visible = true;
+    const p: number[] = [], c: number[] = [], put = (a: THREE.Vector3, b: THREE.Vector3, k: THREE.Color) => { p.push(a.x, a.y, a.z, b.x, b.y, b.z); c.push(k.r, k.g, k.b, k.r, k.g, k.b); }, ring = (at: THREE.Vector3, r: number, x: THREE.Vector3, y: THREE.Vector3, k: THREE.Color) => { for (let i = 0; i < 24; i++) { const q = (j: number) => at.clone().addScaledVector(x, Math.cos(j / 12 * Math.PI) * r).addScaledVector(y, Math.sin(j / 12 * Math.PI) * r); put(q(i), q(i + 1), k); } };
+    const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
+    for (const { lamp, light: l } of stage.lamps) {
+      const k = lamp.colour.clone().lerp(new THREE.Color(1, 0.9, 0.5), 0.3), at = l.position;
+      if (lamp.kind === 'point') { ring(at, 20, X, Y, k); ring(at, 20, X, Z, k); ring(at, 20, Y, Z, k); continue; }
+      const to = (l as THREE.SpotLight).target.position, way = to.clone().sub(at).normalize(), a = new THREE.Vector3().crossVectors(way, Math.abs(way.y) > 0.99 ? X : Y).normalize(), b = new THREE.Vector3().crossVectors(way, a);
+      if (lamp.kind === 'sun') { const s = to.clone().addScaledVector(way, -Math.min(700, at.distanceTo(to))); ring(s, 30, a, b, k); for (let i = 0; i < 4; i++) { const o = s.clone().addScaledVector(i % 2 ? a : b, i < 2 ? 30 : -30); put(o, o.clone().addScaledVector(way, 120), k); } }
+      else { const far = Math.min(at.distanceTo(to), lamp.radius), r = Math.tan(THREE.MathUtils.degToRad(lamp.angle / 2)) * far, end = at.clone().addScaledVector(way, far); ring(end, r, a, b, k); for (let i = 0; i < 4; i++) put(at, end.clone().addScaledVector(i % 2 ? a : b, i < 2 ? r : -r), k); }
+    }
+    if (eye) {
+      const k = new THREE.Color(0.45, 0.65, 1), way = eye.to.clone().sub(eye.at), far = Math.min(way.length(), 300); way.normalize();
+      const a = new THREE.Vector3().crossVectors(way, Math.abs(way.y) > 0.999 ? Z : Y).normalize(), b = new THREE.Vector3().crossVectors(a, way), up = Math.tan(THREE.MathUtils.degToRad(eye.angle / 2)) * far, at = eye.at.clone().addScaledVector(way, far), q = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) => at.clone().addScaledVector(a, x! * up * aspect).addScaledVector(b, y! * up));
+      q.forEach((v, i) => { put(eye.at, v, k); put(v, q[(i + 1) % 4]!, k); }); put(q[2]!, at.clone().addScaledVector(b, up * 1.4), k); put(q[3]!, at.clone().addScaledVector(b, up * 1.4), k);
+    }
+    this.lines.geometry.dispose(); this.lines.geometry = new THREE.BufferGeometry(); this.lines.visible = p.length > 0;
+    this.lines.geometry.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); this.lines.geometry.setAttribute('color', new THREE.Float32BufferAttribute(c, 3));
+  }
+  dispose(): void { this.root.removeFromParent(); this.lines.geometry.dispose(); (this.lines.material as THREE.Material).dispose(); for (const o of this.owned) o.dispose(); }
+}

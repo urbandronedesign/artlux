@@ -237,7 +237,7 @@ function Find-ArtLuxInstall {
   )
   foreach ($r in $roots) {
     $hit = Get-ItemProperty $r.Uninstall -ErrorAction SilentlyContinue |
-      Where-Object { $_.DisplayName -like 'ArtLux*' } | Select-Object -First 1
+      Where-Object { $_.DisplayName -like 'ArtLux*' -and $_.DisplayName -notlike 'ArtLux Interactive*' } | Select-Object -First 1   # another app: none of Show's files are in it
     if (-not $hit) { continue }
     # 1. InstallLocation on the Uninstall entry -- empty today, but honour it if it is ever populated.
     if ($hit.InstallLocation -and (Test-Path $hit.InstallLocation)) { return $hit.InstallLocation }

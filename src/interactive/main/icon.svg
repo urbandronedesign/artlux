@@ -1,6 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
-<!-- The A of ArtLux on a puck, seen from above: round, so it is told from Show and Calibrator at 16 px. -->
-<circle cx="512" cy="512" r="512" fill="#000000"/>
-<circle cx="512" cy="512" r="440" fill="none" stroke="#ffffff" stroke-width="52"/>
-<g transform="translate(512 512) scale(0.86) translate(-512 -512)"><path fill="#ffffff" d="M588.36 232L770.48 792L643.72 792L603.60 658.82L416.67 658.82L376.55 792L253 792L437.53 232L588.36 232M445.55 555.32L573.92 555.32L539.42 438.99L511.34 342.72L507.33 342.72L480.05 438.99"/></g>
+<!-- A puck on the table, seen from above, with its buttons around it. Below 40 px: icon-small.svg. -->
+<rect width="1024" height="1024" rx="224" fill="#000000"/>
+<circle cx="512" cy="512" r="236" fill="#ffffff"/>
+<path fill="#000000" d="M588.36 232L770.48 792L643.72 792L603.60 658.82L416.67 658.82L376.55 792L253 792L437.53 232L588.36 232M445.55 555.32L573.92 555.32L539.42 438.99L511.34 342.72L507.33 342.72L480.05 438.99" transform="translate(512 512) scale(.5) translate(-512 -512)"/>
+<g fill="none" stroke="#ffffff" stroke-width="66" stroke-linecap="round">
+<path d="M311.8,215.2A358 358 0 0 1 712.2,215.2"/>
+<path d="M828.1,343.9A358 358 0 0 1 828.1,680.1"/>
+<path d="M712.2,808.8A358 358 0 0 1 311.8,808.8"/>
+<path d="M195.9,680.1A358 358 0 0 1 195.9,343.9"/></g>
 </svg>

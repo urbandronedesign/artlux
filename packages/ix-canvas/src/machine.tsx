@@ -7,7 +7,7 @@ import type { At, On } from './gesture.ts';
 import { arrowShapes, freePlace, snap, stateBoxes, stateWidth } from './geometry.ts';
 import type { ArrowShape, StateBox } from './geometry.ts';
 import { useLive, write } from './live.ts';
-import { arrowKey, freshId, freshState, graphAt, likelyWhen, machineAt, lookedAt, machineKey, newArrow, playedBy, remaining, runOf, samePath, stateKey } from './model.ts';
+import { arrowKey, freshId, freshState, graphAt, leaving, machineAt, lookedAt, machineKey, newArrow, playedBy, remaining, runOf, samePath, stateKey } from './model.ts';
 import type { Signs } from './model.ts';
 import { SignMark } from './sign.tsx';
 
@@ -36,7 +36,8 @@ export function addArrow(api: CanvasApi, at: MachinePath, trail: Id[], from: Id,
   const edits: Edit[] = [], id = freshId(Object.fromEntries(m.arrows.map(a => [a.id, 1])), 'a');
   let target: Id;
   if (typeof to === 'string') target = to; else { const s = freshState(m, 0, 0); s.state.at = freePlace(stateBoxes(p, g, m), to.x, to.y, stateWidth(s.state, '')); target = s.id; edits.push({ do: 'addState', machine: at, id: s.id, state: s.state }); }
-  edits.push({ do: 'addArrow', machine: at, arrow: newArrow({ id, from, to: target, when: likelyWhen(m, from) }) });
+  const { when, wire } = leaving(p, at, from, api.pins);
+  edits.push({ do: 'addArrow', machine: at, arrow: newArrow({ id, from, to: target, when }) }, ...wire);
   if (api.send(edits)) api.select({ is: 'arrow', at, trail, id });
 }
 

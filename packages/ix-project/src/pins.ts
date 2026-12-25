@@ -1,22 +1,21 @@
 // What pins a node has, wherever they come from: the library, a part, the edge of a part, or the arrows of an Automata.
 // One function, so the canvas, the edits and the check can never disagree.
 import type { Graph, GraphNode, Pins, PinsOf, PinSpec, Project } from '@artlux/ix-contracts';
-import { SCREEN, screenPins } from '@artlux/ix-contracts';
+import { partPins, SCREEN, screenPins } from '@artlux/ix-contracts';
 import { allStates, get, graphAt, playedBlockPart, splitUse, words } from './core.ts';
 
 const event = (name: string): PinSpec => ({ name, kind: 'event' });
-const copy = (pins: { name: string; kind: PinSpec['kind'] }[]): PinSpec[] => pins.map(p => ({ name: p.name, kind: p.kind }));
 
 /** The union of what the played blocks give. `clashes`: names two of them give with different kinds. */
 export function playedOutputs(project: Project, graph: Graph, node: GraphNode): { out: PinSpec[]; clashes: string[] } {
   const parts = new Map(allStates(node.machine!).flatMap(s => { const p = playedBlockPart(project, graph, s); return p ? [[p.id, p] as const] : []; }));
   const out = new Map<string, PinSpec>(), clashes = new Set<string>();
   for (const id of [...parts.keys()].sort()) {
-    for (const pin of parts.get(id)!.outputs) {
+    for (const pin of partPins(`block:${id}`, 'out', parts.get(id)!.outputs)) {
       // The `finished` of a played block never leaves the Automata.
       if (pin.name === 'finished' || pin.name === 'State') continue;
       const had = out.get(pin.name);
-      if (!had) out.set(pin.name, { name: pin.name, kind: pin.kind });
+      if (!had) out.set(pin.name, pin);
       else if (had.kind !== pin.kind) clashes.add(pin.name);
     }
   }
@@ -31,15 +30,15 @@ export function pinsOfNode(project: Project, graphPath: string, id: string, pins
     const [owner, ownerId] = splitUse(graphPath);
     const part = owner === 'block' ? get(project.blocks, ownerId) : owner === 'puck' ? get(project.pucks, ownerId) : undefined;
     if (!part) return null;
-    return node.use === 'in' ? { in: [], out: [...copy(part.inputs), event('start')] } : { in: copy(part.outputs), out: [] };
+    return node.use === 'in' ? { in: [], out: [...partPins(graphPath, 'in', part.inputs), event('start')] } : { in: partPins(graphPath, 'out', part.outputs), out: [] };
   }
   const [kind, partId] = splitUse(node.use);
   if (kind === 'block' || kind === 'puck') {
     const part = get(kind === 'block' ? project.blocks : project.pucks, partId);
     if (!part) return null;
-    const out = copy(part.outputs);
+    const out = partPins(node.use, 'out', part.outputs);
     // A puck UI of every puck gives one item for each puck here (build.md §5).
-    return { in: copy(part.inputs), out: kind === 'puck' && node.puck === undefined ? out.map(p => (p.kind === 'event' ? p : { name: p.name, kind: 'list' })) : out };
+    return { in: partPins(node.use, 'in', part.inputs), out: kind === 'puck' && node.puck === undefined ? out.map(p => (p.kind === 'event' ? p : { name: p.name, kind: 'list' })) : out };
   }
   if (node.use === 'automata') {
     if (!node.machine) return null;

@@ -1,14 +1,19 @@
 // The code of the first nodes. Names, pins and texts come from the contracts, so the canvas and the check see the same ones.
-import { layerPins, LIBRARY, PINS_BY_SETTINGS } from '@artlux/ix-contracts';
+import { DRAW, LIBRARY, PINS_BY_SETTINGS, THREE_CODE } from '@artlux/ix-contracts';
 import { WIDGET_CODE } from './widgets.ts';
+import { clock, clockFrom } from './clock.ts';
+import type { Clock, Fire } from './clock.ts';
+import { drawCode, threeOut } from './draw.ts';
+import { own } from './convert.ts';
+import { GIVEN, held, LAYER, ownPins } from './given.ts';
+import type { Held } from './given.ts';
+import { each, LIST_CODE } from './lists.ts';
+import { createTimeline, updateTimeline } from './timeline.ts';
 import type { Colour, Ms, NodeCtx, NodeDef, NodeOut, Picture, Point, Registry, Transform, Value } from '@artlux/ix-contracts';
 
 type Code<M> = Pick<NodeDef<M>, 'create' | 'update' | 'live'>;
 const code = <M>(c: Code<M>): Code<M> => c;
 const num = (v: Value | undefined): number => v as number;   // the host has converted and limited every input
-
-/** Its inputs are read by whoever hosts the 3D scene: `values` holds them beside its outputs. */
-export const LAYER = 'artlux/layer@1';
 
 /** What is left of `u` after whole turns: 0 to `size`, never `size` itself, also when a tiny negative number is rounded up to it. */
 const turn = (u: number, size: number): number => { const r = u - Math.floor(u / size) * size; return r >= size ? 0 : r; };
@@ -17,24 +22,6 @@ const between = (a: number, b: number, u: number): number => u < 0.5 ? a + (b - 
 
 /** The one node whose output is known before its input: the evaluation treats it apart. */
 export const DELAY = 'artlux/framedelay@1';
-
-type Fire = NonNullable<NodeOut<unknown>['fire']>;
-interface Clock { start: Ms | null; done: boolean; length: number }
-/** Something that plays for `length` ms from its last start. 0: for ever.
- * Without a wire on the pin that starts it, it goes with its run: a film that waits for an event nobody can send looks like a fault, and nothing would say why.
- * `t - dt` is the start of the run, or now if the node was added later. Only here: a wire put or removed while it plays changes nothing. */
-const clockFrom = (ctx: NodeCtx, pin: string, length: number): Clock => { const wait = ctx.wired(pin); return { start: wait ? null : ctx.t - ctx.dt, done: wait, length }; };
-function clock(ctx: NodeCtx, m: Clock, pin: string, length: number): Clock & { fire: Fire } {
-  const fire: Fire = [], ends = length > 0;
-  let { start, done } = m;
-  // It ended before a restart, or before this frame: at its own moment, whatever the frame.
-  // Made shorter than what is already played, it ends now: nothing ended at that past moment.
-  if (ends && m.length !== length && start !== null && !done && start + length <= ctx.t - ctx.dt) { fire.push({ pin: 'Finished', t: ctx.t }); done = true; }
-  const finish = (now: Ms) => { if (ends && start !== null && !done && start + length <= now) { fire.push({ pin: 'Finished', t: start + length }); done = true; } };
-  for (const e of ctx.events) if (e.pin === pin) { finish(e.t); start = e.t; done = false; }
-  finish(ctx.t);
-  return { start, done, length, fire };
-}
 
 /** Angles that are whole quarters give exact numbers: a thing turned by 90 must stand straight, and 0.1 % off shows on a long edge. */
 const QUARTERS = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
@@ -66,7 +53,10 @@ const TAP_MM = 10, TAP_MS = 500;   // as on a 3D scene (scene-host.md §6)
 /** Less than this is a foot that trembles, not a hand. From the last place that counted: who moves slowly gets there too. */
 const STILL_MM = 3, STILL_DEGREES = 3;
 
+const receiver = (from: 'ndi' | 'spout', source: Value | undefined): Picture | null => typeof source === 'string' && source.trim() ? { kind: 'live', from, source: source.trim() } : null;
+
 const CODE: Record<string, Code<any>> = {
+  'artlux/film-info@1': code({ update: (ctx, i) => ({ out: { Length: (typeof i.Film === 'string' ? own(ctx.films, i.Film.toLowerCase()) ?? 0 : 0) / 1000 } }) }),
   'artlux/video-file@1': code({ update: ctx => ({ out: { Film: ctx.set.File ?? null } }) }),
 
   // The phase is what is remembered, not the time: a new speed goes on from where the wave is.
@@ -75,7 +65,8 @@ const CODE: Record<string, Code<any>> = {
     create: () => null,
     update: (ctx, i, m) => {
       const speed = num(i.Speed), phase = ((m?.phase ?? 0) + ((m?.speed ?? speed) + speed) / 2 * ctx.dt / 1000) % 1;
-      return { out: { Wave: 0.5 + 0.5 * Math.sin(2 * Math.PI * phase), Phase: phase }, memory: { phase, speed } };
+      const by = { Shift: i.Shift ?? 0 };
+      return { out: { Wave: each(by, r => 0.5 + 0.5 * Math.sin(2 * Math.PI * (phase + num(r.Shift)))), Phase: each(by, r => turn(phase + num(r.Shift), 1)) }, memory: { phase, speed } };
     },
   }),
 
@@ -93,11 +84,11 @@ const CODE: Record<string, Code<any>> = {
     },
   }),
 
-  'artlux/multiply@1': code({ update: (_, i) => ({ out: { Result: num(i.A) * num(i.B) } }) }),
+  'artlux/multiply@1': code({ update: (_, i) => ({ out: { Result: each(i, i => num(i.A) * num(i.B)) } }) }),
 
   // An empty range (In Min = In Max) has no inside: it gives Out Min, in every mode.
   'artlux/map-range@1': code({
-    update: (ctx, i) => {
+    update: (ctx, all) => ({ out: { Output: each(all, i => {
       const a = num(i['In Min']), b = num(i['In Max']), lo = num(i['Out Min']), hi = num(i['Out Max']);
       let u = a === b ? 0 : (num(i.Input) - a) / (b - a);
       switch (ctx.set.Mode) {
@@ -106,16 +97,49 @@ const CODE: Record<string, Code<any>> = {
         case 'Mirror': u = turn(u, 2); if (u > 1) u = 2 - u; break;
         default: u = Math.min(1, Math.max(0, u));   // Clamp, and a word from a newer version: nothing is pushed out of its range
       }
-      return { out: { Output: between(lo, hi, u) } };
-    },
+      return between(lo, hi, u);
+    }) } }),
   }),
 
-  'artlux/add@1': code({ update: (_, i) => ({ out: { Result: num(i.A) + num(i.B) } }) }),
-  'artlux/subtract@1': code({ update: (_, i) => ({ out: { Result: num(i.A) - num(i.B) } }) }),
+  'artlux/add@1': code({ update: (_, i) => ({ out: { Result: each(i, i => num(i.A) + num(i.B)) } }) }),
+  'artlux/subtract@1': code({ update: (_, i) => ({ out: { Result: each(i, i => num(i.A) - num(i.B)) } }) }),
   // By 0 it is no number: the last good one stays (build.md §5), and the author reads why.
   'artlux/divide@1': code<number>({
     create: () => 1,
-    update: (_, i, m) => { const b = num(i.B), r = num(i.A) / b; return b === 0 ? { out: { Result: m }, problem: 'B is 0' } : { out: { Result: r }, ...(Number.isFinite(r) && { memory: r }) }; },
+    update: (_, i, m) => {
+      // In a list each one stands for itself: there it gives 0, for it has no last good one.
+      if (Array.isArray(i.A) || Array.isArray(i.B)) { const none = Array.isArray(i.B) ? i.B.includes(0) : i.B === 0; return { out: { Result: each(i, i => i.B === 0 ? 0 : num(i.A) / num(i.B)) }, memory: m, ...(none && { problem: 'B is 0' }) }; }
+      const b = num(i.B), r = num(i.A) / b; return b === 0 ? { out: { Result: m }, problem: 'B is 0' } : { out: { Result: r }, ...(Number.isFinite(r) && { memory: r }) };
+    },
+  }),
+
+  // No remembered answer here: these are used on lists, where each stands for itself.
+  'artlux/modulo@1': code({ update: (_, i) => ({ out: { Result: each(i, i => { const a = num(i.A), b = num(i.B), r = b === 0 ? 0 : a - Math.floor(a / b) * b; return b === 0 || Math.abs(r) >= Math.abs(b) || !Number.isFinite(r) ? 0 : r; }) } }) }),
+  'artlux/power@1': code({ update: (_, i) => ({ out: { Result: each(i, i => { const r = num(i.A) ** num(i.B); return Number.isFinite(r) ? r : 0; }) } }) }),
+  'artlux/absolute@1': code({ update: (_, i) => ({ out: { Output: each(i, i => Math.abs(num(i.Input))) } }) }),
+  // As an angle, whole quarters are exact: a wave that should come back to 0 does.
+  'artlux/sine@1': code({ update: (_, i) => ({ out: { Output: each(i, i => cosSin(turn(num(i.Input), 1) * 360)[1]) } }) }),
+  'artlux/cosine@1': code({ update: (_, i) => ({ out: { Output: each(i, i => cosSin(turn(num(i.Input), 1) * 360)[0]) } }) }),
+  'artlux/format-number@1': code({ update: (_, i) => ({ out: { Text: each(i, i => { const v = num(i.Value), s = Math.abs(v).toFixed(Math.round(num(i.Decimals))), [whole, rest] = s.split('.') as [string, string?], minus = v < 0 && Number(s) !== 0 ? '-' : ''; return `${i.Before}${minus}${whole.padStart(Math.round(num(i.Digits)), '0')}${rest === undefined ? '' : `.${rest}`}${i.After}`; }) } }) }),
+  'artlux/point-join@1': code({ update: (_, i) => ({ out: { Point: each(i, i => ({ x: num(i.X), y: num(i.Y) })) } }) }),
+  'artlux/point-split@1': code({ update: (_, i) => ({ out: { X: each(i, i => (i.Point as Point).x), Y: each(i, i => (i.Point as Point).y) } }) }),
+  'artlux/from-hsl@1': code({ update: (_, i) => ({ out: { Colour: each(i, i => { const h = turn(num(i.Hue), 1) * 12, l = num(i.Lightness), a = num(i.Saturation) * Math.min(l, 1 - l), f = (n: number) => { const k = (n + h) % 12; return Math.min(1, Math.max(0, l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)))); }; return { r: f(0), g: f(8), b: f(4) }; }) } }) }),
+  // It adds up, as the LFO does: a new speed goes on from the time that is there. Speed is a straight line between two frames.
+  'artlux/stopwatch@1': code<{ time: number; speed: number } | null>({
+    create: () => null,
+    update: (ctx, i, m) => {
+      const speed = num(i.Speed), was = m?.speed ?? speed, reset = ctx.events.at(-1);
+      let time = (m?.time ?? 0) + (was + speed) / 2 * ctx.dt / 1000;
+      // Counted from the moment of the event, not from the frame that hears of it, which is a little later.
+      if (reset) { const since = Math.max(0, ctx.t - reset.t), here = Math.min(since, ctx.dt), then = ctx.dt ? speed + (was - speed) * here / ctx.dt : speed; time = ((then + speed) / 2 * here + was * (since - here)) / 1000; }
+      return { out: { Time: time }, memory: { time, speed } };
+    },
+  }),
+  'artlux/local-time@1': code({
+    update: ctx => {
+      const c = ctx.clock, ms = c && Number.isFinite(c.ms) ? turn(c.ms, 86_400_000) : 43_200_000, two = (v: number) => String(Math.floor(v)).padStart(2, '0'), hours = ms / 3_600_000, minutes = ms / 60_000 % 60;
+      return { out: { Hours: hours, Minutes: minutes, Seconds: ms / 1000 % 60, Day: c && Number.isInteger(c.day) && c.day >= 1 && c.day <= 7 ? c.day : 1, Time: `${two(hours)}:${two(minutes)}` }, ...(!c && { problem: 'nobody has said what time it is, so it shows 12:00 on a Monday' }) };
+    },
   }),
 
   // Value, Limit and Margin are straight lines between two frames, so the moment of the crossing is exact, however the time is cut.
@@ -156,26 +180,34 @@ const CODE: Record<string, Code<any>> = {
   }),
 
   'artlux/value-to-colour@1': code({
-    update: (ctx, i) => {
+    update: (ctx, all) => {
       const count = Math.round(num(ctx.set.Colours)), at = (k: number) => ctx.set[`Colour ${k + 1}`] as Colour, loop = ctx.set.Loop === true;
+      return { out: { Colour: each(all, i => {
       const x = loop ? turn(num(i.Value), 1) * count : Math.min(1, Math.max(0, num(i.Value))) * (count - 1), k = Math.min(Math.floor(x), count - 1), a = at(k), b = at((k + 1) % count);
-      return { out: { Colour: { r: between(a.r, b.r, x - k), g: between(a.g, b.g, x - k), b: between(a.b, b.b, x - k) } } };
+      return { r: between(a.r, b.r, x - k), g: between(a.g, b.g, x - k), b: between(a.b, b.b, x - k) };
+      }) } };
     },
   }),
   'artlux/fill@1': code({ update: (_, i) => ({ out: { Picture: { kind: 'fill', colour: i.Colour as Colour } } }) }),
   'artlux/image-file@1': code({ update: ctx => ({ out: { Picture: ctx.set.File ? { kind: 'image', file: ctx.set.File as string } : null } }) }),
 
-  'artlux/transform-2d@1': code({ update: (_, i) => { const at = i.At as Point; return { out: { Transform: srt(i['Transform In'], [num(i['Scale X']), 1, num(i['Scale Y'])], [0, num(i.Rotation), 0], [num(i['Translate X']) + at.x, 0, num(i['Translate Y']) + at.y]) } }; } }),
-  'artlux/transform-3d@1': code({ update: (_, i) => { const at = i.At as Point, of = (w: string): Three => [num(i[`${w} X`]), num(i[`${w} Y`]), num(i[`${w} Z`])], [x, y, z] = of('Translate'); return { out: { Transform: srt(i['Transform In'], of('Scale'), of('Rotate'), [x + at.x, y, z + at.y]) } }; } }),
+  'artlux/transform-2d@1': code({ update: (_, all) => ({ out: { Transform: each(all, i => { const at = i.At as Point; return srt(i['Transform In'], [num(i['Scale X']), 1, num(i['Scale Y'])], [0, num(i.Rotation), 0], [num(i['Translate X']) + at.x, 0, num(i['Translate Y']) + at.y]); }) } }) }),
+  'artlux/transform-3d@1': code({ update: (_, all) => ({ out: { Transform: each(all, i => { const at = i.At as Point, of = (w: string): Three => [num(i[`${w} X`]), num(i[`${w} Y`]), num(i[`${w} Z`])], [x, y, z] = of('Translate'); return srt(i['Transform In'], of('Scale'), of('Rotate'), [x + at.x, y, z + at.y]); }) } }) }),
 
   'artlux/scene-file@1': code({ update: ctx => ({ out: { Scene: ctx.set.File || null } }) }),
   // Its other inputs and its events are the affair of the host. A broken text is said here, at every image, or the author would only see pins that are missing.
-  [LAYER]: code({
-    update: (ctx, i) => {
-      const { wrong } = layerPins(ctx.set.Pins);
-      return { out: { '3D Scene': i.Scene ? { kind: 'scene', run: ctx.run, node: ctx.node } : null }, ...(wrong && { problem: wrong }) };
-    },
+  // `live`: a pin more or less must not put back the outputs that stay.
+  [LAYER]: code<Held | undefined>({
+    live: true,
+    update: (ctx, i, m) => { const p = ownPins(ctx.set), g = held(ctx, p.out, m, p.wrong !== null); return { ...g, out: { ...g.out, '3D Scene': i.Scene ? { kind: 'scene', run: ctx.run, node: ctx.node } : null }, ...(p.wrong && { problem: p.wrong }) }; },
   }),
+  [THREE_CODE]: code<Held | undefined>({
+    live: true,
+    update: (ctx, _, m) => { const p = ownPins(ctx.set), g = held(ctx, p.out, m, p.wrong !== null); return { ...g, out: { ...g.out, ...threeOut(ctx) }, ...(p.wrong && { problem: p.wrong }) }; },
+  }),
+  ...Object.fromEntries(Object.keys(DRAW).map(use => [use, drawCode(use)])),
+  ...LIST_CODE,
+  'artlux/preview@1': code({ update: (_, i) => ({ out: { Picture: i.Picture ?? null } }) }),
 
   'artlux/puck@1': code<{ here: boolean; at: Point; angle: number; turns: number } | null>({
     create: () => null,
@@ -229,31 +261,20 @@ const CODE: Record<string, Code<any>> = {
 
   [DELAY]: code<number>({ create: () => 0, update: (_, i, m) => ({ out: { Output: m }, memory: num(i.Input) }) }),
 
-  'artlux/timeline@1': code<Clock>({
-    live: true,
-    create: ctx => clockFrom(ctx, 'Start', num(ctx.set.Length)),
-    update: (ctx, i, m) => {
-      // A loop has no end (0 for the clock). Switched on after the end, it goes on; switched off, the round it is in was the last.
-      const length = num(ctx.set.Length), loop = ctx.set.Loop === true, { fire, ...memory } = clock(ctx, loop && m.start !== null ? { ...m, done: false } : m, 'Start', loop ? 0 : length), { start, done } = memory;
-      const past = start === null ? 0 : Math.max(0, ctx.t - start), at = start === null ? 0 : done ? length : loop ? past % length : Math.min(length, past);
-      const films = [1, 2].filter(n => i[`Film ${n}`]);
-      let picture: Value = null;
-      if (start !== null && films.length) {
-        const part = length / films.length, k = Math.min(films.length - 1, Math.floor(at / part)), n = films[k]!;
-        picture = { kind: 'film', player: `${ctx.run}/${ctx.node}/${n}`, file: i[`Film ${n}`] as string, time: Math.max(0, at - k * part), playing: !done };
-      }
-      return { out: { Picture: picture, Position: at / 1000 }, memory, fire };
-    },
-  }),
+  // `live`: an edit of Length, Loop or the tracks changes what plays, it does not start it again.
+  'artlux/timeline@1': code({ live: true, create: createTimeline, update: updateTimeline }),
+  // Whoever sends is another program: nobody here knows if it is there. Without a name nothing is asked for.
+  'artlux/ndi-receiver@1': code({ live: true, update: ctx => ({ out: { Picture: receiver('ndi', ctx.set.Source) } }) }),
+  'artlux/spout-receiver@1': code({ live: true, update: ctx => ({ out: { Picture: receiver('spout', ctx.set.Source) } }) }),
 
-  'artlux/hour-to-value@1': code({ update: (_, i) => ({ out: { Value: (1 - Math.cos(Math.PI * num(i.Hour) / 12)) / 2 } }) }),
+  'artlux/hour-to-value@1': code({ update: (_, i) => ({ out: { Value: each(i, i => (1 - Math.cos(Math.PI * num(i.Hour) / 12)) / 2) } }) }),
   // What stands on a page is drawn and touched by the app: it reads their inputs in `values`. `live`: a thing moved by the author while the piece runs just moves.
   'artlux/button@1': code({ live: true, update: () => ({ out: {} }) }),
   'artlux/label@1': code({ live: true, update: () => ({ out: {} }) }),
   'artlux/picture@1': code({ live: true, update: () => ({ out: {} }) }),
   'artlux/group@1': code({ live: true, update: () => ({ out: {} }) }),
   'artlux/dial@1': code({ live: true, update: ctx => { const v = ctx.set.Channel ? ctx.channel(ctx.set.Channel as string, ctx.puck) : 0; return { out: { Value: typeof v === 'number' ? v : 0 } }; } }),
-  'artlux/puck-page@1': code({ live: true, update: (ctx, i) => ({ out: { 'Puck UI': { kind: 'page', run: ctx.run, page: i.Page as string } } }) }),
+  'artlux/puck-page@1': code({ live: true, update: (ctx, i) => { const name = i.Page as string; return { out: { 'Puck UI': { kind: 'page', run: ctx.run, page: name && (ctx.pageNamed(name) ?? (ctx.set.Otherwise as string || name)) } } }; } }),
   ...WIDGET_CODE,
   'artlux/switch@1': code({ update: (_, i) => { const p = i.In ?? null, right = num(i.Which) >= 0.5; return { out: { Left: right ? null : p, Right: right ? p : null } }; } }),
   'artlux/transform-video@1': code({ update: (_, i) => { const picture = i.Picture as Picture | null ?? null, transform = i.Transform as Transform | null ?? null; return { out: { Picture: picture && transform ? { kind: 'placed', picture, transform } : picture } }; } }),
@@ -269,3 +290,7 @@ export const registry: Registry = Object.fromEntries(Object.entries(LIBRARY).map
   if (!c) throw new Error(`${use} has no code`);
   return [use, { use, name: l.name, category: l.category, about: l.about, tags: l.tags, in: l.in, out: l.out, ...(l.set && { set: l.set }), ...(PINS_BY_SETTINGS[use] && { pins: PINS_BY_SETTINGS[use] }), ...c }];
 }));
+
+/** The code of these looks at nothing but inputs, settings and what it remembers, which stays as it is as long as the inputs do: with the same ones, the frame before is right again. */
+export const STEADY: WeakSet<NodeDef<any>> = new WeakSet([...Object.keys(DRAW).filter(use => !GIVEN.has(use)), ...Object.keys(LIST_CODE),
+  ...['video-file', 'image-file', 'fill', 'multiply', 'add', 'subtract', 'divide', 'modulo', 'power', 'absolute', 'sine', 'cosine', 'format-number', 'point-join', 'point-split', 'from-hsl', 'map-range', 'value-to-colour', 'hour-to-value', 'transform-2d', 'transform-3d', 'transform-video', 'switch', 'preview', 'scene-file'].map(n => `artlux/${n}@1`)].map(use => registry[use]!));

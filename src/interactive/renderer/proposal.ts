@@ -1,10 +1,10 @@
-// What Claude proposes, on the side of the window: one at a time, beside the document. It is in the document only after the author has accepted it. No React here.
+// What an assistant proposes, on the side of the window: one at a time, beside the document. It is in the document only after the author has accepted it. No React here.
 import { libraryPins } from '@artlux/ix-contracts';
 import type { Edit, Graph, Id, Machine, PlayOut, Problem, Project, Visit } from '@artlux/ix-contracts';
 import type { Mark } from '@artlux/ix-canvas';
-import { plain, sending } from '@artlux/ix-mcp/border';
+import { called, codesOf, plain, reordered, sending, unplugged } from '@artlux/ix-mcp/border';
 import { applyEdits, checkProject, graphs, nodeName } from '@artlux/ix-project';
-import type { ClaudeAnswers, ClaudeAsk, ClaudeSaid, Decided } from '../preload/claude.ts';
+import type { AssistantAnswers, AssistantAsk, AssistantSaid, Decided } from '../preload/assistant.ts';
 
 export interface OpenDoc { session: number; path: string | null; project: Project; running: { readonly play: { visit: Visit }; readonly out: Pick<PlayOut, 'values'> } }
 export interface Side {
@@ -14,14 +14,14 @@ export interface Side {
   accept: (session: number, from: Project, p: Project) => boolean;
   /** What the author has typed and not left yet goes into the document first. */
   takeText: () => void;
-  tell: (m: ClaudeSaid) => void;
+  tell: (m: AssistantSaid) => void;
 }
-export interface Proposal { session: number; name: string; why: string; edits: Edit[]; missing: string[]; /** Another one stood here, and nobody had answered it. */ instead: boolean }
+export interface Proposal { session: number; name: string; why: string; /** What the program calls itself. */ who: string | null; /** Its `id` in main. */ by: string | null; edits: Edit[]; missing: string[]; /** Another one stood here, and nobody had answered it. */ instead: boolean }
 export interface Look { project: Project; marks: Mark[]; problems: Problem[]; /** Everything it does, in a few words, such as "4 new, 1 changed, 2 wires cut". */ what: string; /** Errors that are not there now. */ errors: Problem[] }
 
 const same = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b);
-/** What is new or other in `is`. A place on the canvas alone is no change. `gone` cannot be drawn, so it is counted; a wire that goes can, between two nodes that stay. */
-export function difference(was: Project, is: Project): { marks: Mark[]; fresh: number; changed: number; gone: number; /** Wires, each one, also those that come or go with their nodes. */ wired: number; cut: number } {
+/** What is new or other in `is`. A place on the canvas alone is no change, unless it changes an order that counts. `gone` cannot be drawn, so it is counted; a wire that goes can, between two nodes that stay. */
+export function difference(was: Project, is: Project): { marks: Mark[]; fresh: number; changed: number; gone: number; /** Wires, each one, also those that come or go with their nodes. */ wired: number; cut: number; /** Where only the order on the canvas is another one, and that order counts. */ turned: string[] } {
   const marks: Mark[] = [];
   let fresh = 0, changed = 0, gone = 0, wired = 0, cut = 0;
   const each = <T extends object>(a: Record<Id, T>, b: Record<Id, T>, differs: (x: T, y: T, id: Id) => boolean, mark: (id: Id) => Mark) => {
@@ -49,16 +49,38 @@ export function difference(was: Project, is: Project): { marks: Mark[]; fresh: n
   }
   each(was.channels, is.channels, (x, y) => !same(x, y), channel => ({ channel }));
   each(was.room.outputs, is.room.outputs, (x, y) => !same(x, y), output => ({ output }));
-  return { marks, fresh, changed, gone, wired, cut };
+  // The node that gets the list is marked, not the one that was moved: there it is that something else happens.
+  const turned = reordered(was, is).map(({ path, nodes, pin, name, pages }) => {
+    const part = path === 'root' ? {} : { part: path };
+    for (const node of nodes) if (!marks.some(m => 'node' in m && m.node === node && m.part === part.part && !('state' in m) && !('arrow' in m))) marks.push({ ...part, node });
+    return `order ${pages ? 'of the pages of' : pin === null ? 'on the page of' : 'into'} ${called(name)} changes`;
+  });
+  return { marks, fresh, changed, gone, wired, cut, turned };
 }
 /** What becomes of the room: that is outside of the canvas, and must not hide in a number. */
 function roomLine(was: Project, is: Project): string[] {
-  const a = was.room.outputs, b = is.room.outputs, q = (s: string) => `"${plain(s, 40)}"`, kind = { table: 'table', screen: 'screen', strip: 'light strip' };
+  const a = was.room.outputs, b = is.room.outputs, q = called, kind = { table: 'table', screen: 'screen', strip: 'light strip' };
   /** Which output each node shows on. */
   const shows = (p: Project) => new Map(graphs(p).flatMap(({ path, graph }) => Object.entries(graph.nodes).flatMap(([id, n]) => (typeof n.set?.Output === 'string' && n.set.Output ? [[`${path}/${id}`, { on: n.set.Output, name: nodeName(p, n, id) }] as const] : []))));
-  const before = shows(was), called = (id: string) => q(Object.hasOwn(b, id) ? b[id]!.name : id);
-  return [...[...shows(is)].flatMap(([k, n]) => (before.get(k)?.on === n.on ? [] : [`${q(n.name)} now shows on ${called(n.on)}`])), ...Object.entries(b).flatMap(([id, o]) => { const x = Object.hasOwn(a, id) ? a[id]! : null; return !x ? [`new ${kind[o.kind]} ${q(o.name)}${o.kind === 'strip' ? `, sent to ${plain(o.host, 60)}` : o.kind === 'screen' ? ', on no display' : ''}`] : x.kind === 'strip' && o.kind === 'strip' && x.count !== o.count ? [`${q(o.name)}: ${x.count} → ${o.count} lights`] : x !== o && !same(x, o) ? [`output ${q(o.name)} changed`] : []; }),
+  const before = shows(was), nameOf = (id: string) => q(Object.hasOwn(b, id) ? b[id]!.name : id);
+  return [...[...shows(is)].flatMap(([k, n]) => (before.get(k)?.on === n.on ? [] : [`${q(n.name)} now shows on ${nameOf(n.on)}`])), ...Object.entries(b).flatMap(([id, o]) => { const x = Object.hasOwn(a, id) ? a[id]! : null; return !x ? [`new ${kind[o.kind]} ${q(o.name)}${o.kind === 'strip' ? `, sent to ${plain(o.host, 60)}` : o.kind === 'screen' ? ', on no display' : ''}`] : x.kind === 'strip' && o.kind === 'strip' && x.count !== o.count ? [`${q(o.name)}: ${x.count} → ${o.count} lights`] : x !== o && !same(x, o) ? [`output ${q(o.name)} changed`] : []; }),
     ...Object.entries(a).flatMap(([id, o]) => (Object.hasOwn(b, id) ? [] : [`output ${q(o.name)} removed`]))];
+}
+/** Code runs in the app: it is said by itself, whatever the assistant writes about its change. */
+function codeLine(was: Project, is: Project): string[] {
+  const a = codesOf(was), b = codesOf(is), there = new Set(graphs(is).flatMap(({ path, graph }) => Object.keys(graph.nodes).map(id => `${path}/${id}`))), some = (l: string[]) => `${l.slice(0, 6).join(', ')}${l.length > 6 ? ` and ${l.length - 6} more` : ''}`;
+  const fresh: string[] = [], other: string[] = [], gone = [...a].filter(([k]) => !b.has(k) && there.has(k)).map(([, c]) => called(c.name));
+  for (const [k, c] of b) { const x = a.get(k); if (!x) fresh.push(called(c.name)); else if (x.code !== c.code || x.use !== c.use) other.push(`${called(x.name)}${x.name === c.name ? '' : ` (now ${called(c.name)})`}`); }
+  return [...(other.length ? [`the code of ${some(other)} is replaced`] : []), ...(fresh.length ? [`new code in ${some(fresh)}`] : []), ...(gone.length ? [`the code of ${some(gone)} is removed`] : [])];
+}
+/** What stops working is named, not only counted. */
+function plugLine(was: Project, is: Project): string[] {
+  // First what nobody may have thought of.
+  const first = { pin: 0, kind: 1, cut: 2 }, all = unplugged(was, is).sort((a, b) => first[a.why] - first[b.why]).map(w => {
+    const what = w.channel !== undefined ? `channel ${called(was.channels[w.channel]?.name ?? w.channel)}` : 'wire', end = `${w.into ? 'into' : 'from'} ${called(w.pin)} of ${called(w.name)}`, many = (w.wires ?? 1) > 1;
+    return w.why === 'kind' ? `the ${many ? 'wires' : 'wire'} ${end} no longer ${many ? 'fit' : 'fits'}` : `cuts the ${many ? `${w.wires} wires` : what} ${end}`;
+  });
+  return all.length > 3 ? [...all.slice(0, 3), `and ${all.length - 3} more`] : all;
 }
 const wires = (n: number) => `${n} ${n === 1 ? 'wire' : 'wires'}`;
 
@@ -74,18 +96,21 @@ export function createDesk(side: Side, rest = 1000) {
   const numberOf = (p: Project) => { let n = numbers.get(p); if (n === undefined) numbers.set(p, n = ++count); return n; };
   const end = (is: Decided) => { if (waiting) side.tell({ name: waiting.name, is }); waiting = null; showing = false; };
 
-  function answer(q: ClaudeAsk): ClaudeAnswers[keyof ClaudeAnswers] {
+  function answer(q: AssistantAsk): AssistantAnswers[keyof AssistantAnswers] {
     const d = side.doc();
     if (!d) return null;
-    if (q.ask === 'project') { const n = numberOf(d.project); return { session: d.session, path: d.path, n, ...((q.session !== d.session || q.have !== n) && { project: d.project }) }; }
+    if (q.ask === 'project') { const n = numberOf(d.project); return { session: d.session, path: d.path, n, waiting: of(d.session)?.name ?? null, ...((q.session !== d.session || q.have !== n) && { project: d.project }) }; }
     if (q.session !== d.session) return null;
     if (q.ask === 'now') return { visit: d.running.play.visit, values: d.running.out.values };
     if (q.on !== numberOf(d.project)) return { ok: false, changed: true, reason: 'the piece was changed since' };
+    // Main asks this too, but it may not have heard yet that one waits.
+    const other = of(d.session);
+    if (other && (q.by === null || q.by !== other.by)) return { ok: false, reason: `${other.who === null ? 'another program' : `another program, ${called(other.who)},`} has a proposal that waits for the author` };
     const r = applyEdits(d.project, q.edits, libraryPins);
     if (!r.ok) return { ok: false, reason: r.reason };
     const instead = waiting?.session === d.session;
     end({ unanswered: 'your newer proposal took its place' });
-    waiting = { session: d.session, name: q.name, why: plain(q.why), edits: q.edits, missing: q.missing, instead }; note = null;
+    waiting = { session: d.session, name: q.name, why: plain(q.why), who: q.who === null ? null : plain(q.who, 40), by: q.by, edits: q.edits, missing: q.missing, instead }; note = null;
     since = performance.now(); setTimeout(changed, rest + 20);
     changed();
     return { ok: true };
@@ -94,12 +119,12 @@ export function createDesk(side: Side, rest = 1000) {
   /** The piece as it would be, made again from the piece as it is. */
   function look(p: Project, of: Proposal): Look | { reason: string } {
     if (last?.p === p && last.of === of) return last.look;
-    // Asked again here: since Claude read the piece, the author may have given an address to an output of this name.
+    // Asked again here: since the assistant read the piece, the author may have given an address to an output of this name.
     const r = applyEdits(p, of.edits, libraryPins), no = r.ok ? sending(p, r.project) : null;
     let l: Look | { reason: string };
     if (!r.ok) l = { reason: r.reason }; else if (no) l = { reason: no }; else {
-      const { marks, fresh, changed, gone, wired, cut } = difference(p, r.project), there = (f: string) => !of.missing.includes(f), had = new Set(checkProject(p, libraryPins, there).map(x => JSON.stringify(x))), problems = checkProject(r.project, libraryPins, there);
-      l = { project: r.project, marks, problems, what: [fresh && `${fresh} new`, changed && `${changed} changed`, gone && `${gone} gone`, wired && `${wires(wired)} new`, cut && `${wires(cut)} cut`, ...roomLine(p, r.project)].filter(Boolean).join(', ') || 'only places on the canvas', errors: problems.filter(x => x.level === 'error' && !had.has(JSON.stringify(x))) };
+      const { marks, fresh, changed, gone, wired, cut, turned } = difference(p, r.project), there = (f: string) => !of.missing.includes(f), had = new Set(checkProject(p, libraryPins, there).map(x => JSON.stringify(x))), problems = checkProject(r.project, libraryPins, there);
+      l = { project: r.project, marks, problems, what: [...codeLine(p, r.project), ...plugLine(p, r.project), fresh && `${fresh} new`, changed && `${changed} changed`, gone && `${gone} gone`, wired && `${wires(wired)} new`, cut && `${wires(cut)} cut`, ...turned, ...roomLine(p, r.project)].filter(Boolean).join(', ') || 'only places on the canvas', errors: problems.filter(x => x.level === 'error' && !had.has(JSON.stringify(x))) };
     }
     last = { p, of, look: l };
     return l;
@@ -108,7 +133,7 @@ export function createDesk(side: Side, rest = 1000) {
   return {
     subscribe(f: () => void) { watchers.add(f); return () => { watchers.delete(f); }; },
     version: () => version,
-    hear(q: ClaudeAsk) { let m: ClaudeSaid; try { m = { id: q.id, answer: answer(q) }; } catch (e) { m = { id: q.id, fault: e instanceof Error ? e.message : String(e) }; } side.tell(m); },
+    hear(q: AssistantAsk) { let m: AssistantSaid; try { m = { id: q.id, answer: answer(q) }; } catch (e) { m = { id: q.id, fault: e instanceof Error ? e.message : String(e) }; } side.tell(m); },
     /** Another project is open: what waited belongs to the one before, and main has refused it by itself. */
     of, look, asleep, get showing() { return showing; }, get note() { return note; },
     show(on: boolean) { showing = on; changed(); },
@@ -125,7 +150,7 @@ export function createDesk(side: Side, rest = 1000) {
     },
     refuse(name: string) { if (waiting?.name !== name || asleep()) return; end({ refused: '' }); note = null; changed(); },
     /** Read, or switched off: a proposal nobody can hear about any more goes too. */
-    clear() { end({ unanswered: 'Claude was switched off in the app' }); note = null; changed(); },
+    clear() { end({ unanswered: 'the assistant was switched off in the app' }); note = null; changed(); },
   };
 }
 export type Desk = ReturnType<typeof createDesk>;

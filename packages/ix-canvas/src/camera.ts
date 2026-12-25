@@ -72,7 +72,9 @@ export function useCamera(key: string, look: { all: () => Box | null; start: () 
     });
     ro.observe(e);
     // Whoever chooses, adds or moves something here has a view: it stays.
-    const chose = api.now.subscribe(() => { const s = api.now.get().sel; if (s && !at.current.mine && what.current.mine(s)) keep(cam()); });
+    // Only when the choice itself is another one: a message that goes away or a wire under the hand is no choice, and Fit pressed again must still know the first time.
+    let sel = api.now.get().sel;
+    const chose = api.now.subscribe(() => { const s = api.now.get().sel; if (s === sel) return; sel = s; if (s && !at.current.mine && what.current.mine(s)) keep(cam()); });
     // A wheel zooms. A trackpad tells itself by moving sideways, or by a pinch, that comes with Ctrl.
     let pad = -Infinity;
     const wheel = (ev: WheelEvent) => {

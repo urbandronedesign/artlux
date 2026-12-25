@@ -1,0 +1,17 @@
+{
+  "format": 1,
+  "id": "quiz",
+  "name": "Quiz",
+  "by": "ArtLux",
+  "main": {
+    "id": "quiz",
+    "as": "block"
+  },
+  "sheet": {
+    "about": "Three questions with answers to touch, and a score.",
+    "needs": ["touch", "puck"],
+    "shelf": "Play",
+    "tags": ["questions", "game", "answers", "test", "score", "learn"]
+  },
+  "version": 2
+}

@@ -17,9 +17,9 @@ const wide = n('Size', 0, { min: 0, max: 600, ...mm }), text: PinSpec = { name: 
 export const ICONS = ['None', 'Play', 'Pause', 'Film', 'Picture', 'Music', 'Question', 'Info', 'Map', 'Clock', 'Star', 'Heart', 'Home', 'Back', 'Next', 'Check', 'Close', 'Book', 'Globe', 'Light', 'Speech', 'Person'] as const;
 export const MAX_ITEMS = 8;
 const FIRST = 'Start\nFilms\nQuiz', items: PinSpec = { name: 'Items', kind: 'text', value: FIRST, lines: true }, chosen: PinSpec = { name: 'Chosen', kind: 'text', value: '', ...seldom };
-const pick = (name: string, tags: string[], about: string, set: PinSpec[] = [], out: PinSpec[] = []) => ({ name, category: 'Puck UI', place: 'puck' as const, tags: ['choose', 'choice', 'menu', 'items', ...tags], in: [show, enabled, tint], out: [chosen, ...out], set: [page, within, items, channel, wide, away, ...set],
+const pick = (name: string, tags: string[], about: string, set: PinSpec[] = [], out: PinSpec[] = []) => ({ name, category: 'Interface', place: 'puck' as const, tags: ['choose', 'choice', 'menu', 'items', ...tags], in: [show, enabled, tint], out: [chosen, ...out], set: [page, within, items, channel, wide, away, ...set],
   about: `${about} Items: one for each line, 2 to 8. Each has an event output with its name, that fires when it is tapped. With a Channel, the item is written there, and the one that stands there is lit, whoever wrote it. Distance is from the middle of the puck to its near edge; 0 is the first free ring. Without a name in On Page it is on every page.` });
-const other = (name: string, tags: string[], about: string, pins: Pins) => ({ name, category: 'Puck UI', place: 'puck' as const, tags, about, ...pins, set: [page, within, ...pins.set!] });
+const other = (name: string, tags: string[], about: string, pins: Pins) => ({ name, category: 'Interface', place: 'puck' as const, tags, about, ...pins, set: [page, within, ...pins.set!] });
 const look: PinSpec = { name: 'Look', kind: 'choice', value: 'Ring', choices: ['Ring', 'Round'] };
 
 export const WIDGETS = {

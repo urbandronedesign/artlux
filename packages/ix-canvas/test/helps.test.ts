@@ -19,7 +19,7 @@ test('the shelves stand in the one order, and every node stands on one', () => {
 });
 test('what the project has stands with its kind', () => {
   assert.ok(keys(at(), 'Blocks').includes('block:stones')); assert.equal(keys(at(), 'Blocks')[0], 'new block');
-  for (const id of Object.keys(p.pucks)) assert.ok(keys(at(), 'Table').includes(`puck:${id}`));
+  for (const id of Object.keys(p.pucks)) assert.ok(keys(at(), 'Controls').includes(`puck:${id}`));
   assert.ok(!keys(at('block:stones'), 'Blocks').includes('block:stones'), 'never into itself');
 });
 test('what cannot stand here is there, with its reason', () => {
@@ -61,6 +61,13 @@ test('help opens the graph where its node stands', () => {
   assert.equal(helpView(patch(undefined, 'table', { ...p, room: { ...p.room, outputs: { table: p.room.outputs.table! } } })).beside.at, 'table');
 });
 
+test('a patch without any output shows its picture beside it', () => {
+  const N = (use: string, x: number) => ({ use, at: [x, 0] as [number, number] }), bare = (nodes: Record<string, ReturnType<typeof N>>, wires: typeof p.root.wires = []) => ({ ...p, room: { ...p.room, outputs: {} }, root: { nodes, wires } });
+  const two = { view: N('artlux/renderer-2d@1', 400), fx: N('artlux/noise-fx@1', 800), late: N('artlux/preview@1', 1200) };
+  assert.deepEqual(helpView(patch(undefined, 'outputs', bare(two, [{ from: ['view', 'Picture'], to: ['late', 'Picture'] }]))).beside, { at: 'look', path: 'root', node: 'late', trail: [] });
+  assert.deepEqual(helpView(patch(undefined, 'outputs', bare({ a: two.view }))).beside, { at: 'look', path: 'root', node: 'a', trail: [] });
+  assert.equal(helpView(patch(undefined, 'outputs', bare({ n: N('artlux/lfo@1', 0) }))).beside.at, 'outputs', 'nothing to look at');
+});
 test('the two halves share a small place so that the patch is as large as it can be', () => {
   const flat = arrange({ w: 1100, h: 300 }, 974, 598), small = arrange({ w: 600, h: 300 }, 974, 598); assert.equal(flat.stack, true); assert.equal(small.stack, false);
   for (const box of [{ w: 1600, h: 200 }, { w: 200, h: 1600 }, { w: 1, h: 1 }, { w: 900, h: 900 }]) for (const [w, h] of [[974, 598], [1134, 778], [1614, 960], [300, 200]] as const) for (const least of [undefined, { w: 400, h: 300 }]) { const a = arrange(box, w, h, least); assert.ok(a.split >= 0.2 && a.split <= 0.8, JSON.stringify([box, w, h, a])); }

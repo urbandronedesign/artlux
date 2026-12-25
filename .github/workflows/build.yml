@@ -20,6 +20,10 @@ name: Build
 #           DLSS SDK, pinned: scripts/fetch-dlss.cjs; its licence ships beside the DLLs and the splash + About
 #           credit it) and every Windows engine with NDI (the NDI 6 SDK, installed here, signature-checked). A
 #           FINAL tag (vX.Y.Z) still ships without DLSS — scripts/package-app.cjs refuses DLSS for a non-rc version.
+#   interactive  ArtLux Interactive, the third app, in a job of its own (`interactive`): every push to feat/interactive or
+#           dev packages it on all three OSes AS A BUILD CHECK ONLY, and an rc tag publishes it in the same pre-release
+#           as Show and Calibrator (owner 2026-12-25: "it's rc builds"). A FINAL tag does NOT build it, until the owner
+#           says so. A job of its own, so that when it fails nothing of Show and Calibrator is missing.
 #   The branch name is written out in each `if:` below (expressions there cannot read env); keep them in
 #   step with each other and with docs/BRANCHES.md if the dev line ever moves to another branch.
 
@@ -39,6 +43,7 @@ on:
       - 'v*'
     branches:
       - 'dev'
+      - 'feat/interactive'
     # Branch pushes only (path filters are not evaluated for tags): a docs or plans commit on the dev
     # line does not rebuild three OSes.
     paths-ignore:
@@ -54,6 +59,8 @@ concurrency:
 
 jobs:
   package:
+    # feat/interactive holds only that app's work, and this job would package AND upload Show from it.
+    if: github.ref != 'refs/heads/feat/interactive' || inputs.rehearse_stable
     strategy:
       fail-fast: false
       matrix:
@@ -325,10 +332,174 @@ jobs:
             !release/*/builder-debug.yml
           if-no-files-found: ignore
 
+  # ArtLux Interactive (plans/artlux-interactive/platforms.md). Not a step of `package`: a step that fails there takes the
+  # installers of Show and Calibrator on that OS with it.
+  interactive:
+    if: ${{ !inputs.rehearse_stable && (!startsWith(github.ref, 'refs/tags/') || contains(github.ref, '-rc.')) }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    # The release waits for this job, so it may not hang.
+    timeout-minutes: 75
+    permissions:
+      contents: read
+    steps:
+      # Git on the Windows runner writes CRLF; the tests compare texts.
+      - name: Keep line ends as they are
+        run: git config --global core.autocrlf false
+
+      - uses: actions/checkout@v4
+
+      # Not the 20 of `package`: the tests of this app are TypeScript that Node runs as it is (22.18 and newer).
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            engine/target
+            native/output-engine/target
+            native/hap/target
+            native/ndi/target
+            native/spout-preview/target
+          key: ${{ matrix.os }}-ix-cargo-${{ hashFiles('engine/Cargo.lock', 'native/output-engine/Cargo.lock', 'native/hap/Cargo.lock', 'native/ndi/Cargo.lock', 'native/spout-preview/Cargo.lock') }}
+
+      # libudev for the lamps (see `package`); xvfb is the screen of the hidden start.
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libudev-dev pkg-config xvfb
+
+      - name: Install dependencies
+        run: npm ci
+
+      # npm no longer fetches the program of Electron by itself; the tests need it, and a Mac app its licences.
+      - name: Fetch Electron
+        run: node node_modules/electron/install.js
+
+      - name: Fetch the runtimes and DXC (Windows)
+        if: runner.os == 'Windows'
+        run: npm run fetch:redist && npm run fetch:dxc
+
+      # As in `package`, with the same check of the signature.
+      - name: Install the NDI SDK for Interactive (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $f = Join-Path $env:RUNNER_TEMP 'ndi6sdk.exe'
+          Invoke-WebRequest 'https://downloads.ndi.tv/SDK/NDI_SDK/NDI%206%20SDK.exe' -OutFile $f -UseBasicParsing
+          $s = Get-AuthenticodeSignature $f
+          if ($s.Status -ne 'Valid') { Write-Error "NDI SDK installer signature: $($s.Status)"; exit 1 }
+          if ($s.SignerCertificate.Subject -notmatch 'Vizrt|NDI|NewTek') { Write-Error "NDI SDK installer not signed by NDI's publisher: $($s.SignerCertificate.Subject)"; exit 1 }
+          $log = Join-Path $env:RUNNER_TEMP 'ndi6sdk-install.log'
+          $p = Start-Process $f -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-',"/LOG=$log" -PassThru
+          if (-not $p.WaitForExit(600000)) { Write-Error 'the NDI SDK installer did not finish in 10 min'; Get-Content $log -Tail 40 -ErrorAction SilentlyContinue; exit 1 }
+          $d = 'C:\Program Files\NDI\NDI 6 SDK'
+          if (-not (Test-Path "$d\Lib\x64\Processing.NDI.Lib.x64.lib")) { Write-Error "NDI SDK not found at $d after install"; Get-Content $log -Tail 40 -ErrorAction SilentlyContinue; exit 1 }
+          "NDI_SDK_DIR=$d" >> $env:GITHUB_ENV
+
+      # NEVER with NVIDIA DLSS, also not on an rc tag: only Show carries its licence and its credit. The SDK is not even
+      # fetched here, and package-interactive.cjs refuses an engine that links it.
+      # NDI is built here too: the ndi.node in the repo has the folders of the PC it was built on written in it.
+      - name: Build the engine and the live pictures for Interactive (Windows)
+        if: runner.os == 'Windows'
+        run: npm run build:engine && npm run build:ndi && npm run build:feeds
+        env:
+          ARTLUX_ENGINE_DLSS: '0'
+          ARTLUX_ENGINE_NDI: '1'
+
+      # No native engine off Windows (owner 2026-11-26): lamps and HAP films go through these two addons.
+      - name: Build the addons for Interactive (macOS, Linux)
+        if: runner.os != 'Windows'
+        run: |
+          set -euo pipefail
+          cargo build --release --manifest-path native/output-engine/Cargo.toml
+          cargo build --release --manifest-path native/hap/Cargo.toml
+          node scripts/copy-native.cjs
+
+      - name: Install the NDI SDK for Interactive (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/ndi-sdk.pkg" \
+            "https://downloads.ndi.tv/SDK/NDI_SDK_Mac/Install_NDI_SDK_v6_Apple.pkg"
+          sig=$(pkgutil --check-signature "$RUNNER_TEMP/ndi-sdk.pkg" || true)
+          echo "$sig"
+          echo "$sig" | grep -Eqi 'signed by a (developer )?certificate trusted|Status: signed' || { echo "::error::NDI SDK pkg is not validly signed"; exit 1; }
+          echo "$sig" | grep -Eqi 'vizrt|newtek|ndi' || { echo "::error::NDI SDK pkg is not signed by NDI's publisher"; exit 1; }
+          sudo installer -pkg "$RUNNER_TEMP/ndi-sdk.pkg" -target /
+          for d in "/Library/NDI SDK for Apple" "/Library/NDI SDK for macOS" "/Library/NDI 6 SDK"; do
+            if [ -d "$d" ]; then echo "NDI_SDK_DIR=$d" >> "$GITHUB_ENV"; echo "NDI SDK at $d"; break; fi
+          done
+
+      - name: Build + stage NDI for Interactive (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          set -euo pipefail
+          lc="$(xcode-select -p)/Toolchains/XcodeDefault.xctoolchain/usr/lib"
+          [ -f "$lc/libclang.dylib" ] && export LIBCLANG_PATH="$lc"
+          cargo build --release --features ndi --manifest-path native/ndi/Cargo.toml
+          node scripts/stage-ndi-macos.cjs
+
+      - name: Package ArtLux Interactive
+        run: node scripts/package-app.cjs interactive --ci
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+
+      - name: Verify the signature of Interactive (macOS)
+        if: runner.os == 'macOS'
+        run: npm run verify:macsign
+
+      # The packaged app itself, hidden: it starts, draws a moving picture and ends. A package that cannot do that is not
+      # published. Chromium's sandbox helper must belong to root in a folder; in the AppImage it is Chromium's own affair.
+      - name: Start the packaged Interactive
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "$RUNNER_OS" = Linux ]; then
+            sudo chown root:root release/interactive/linux-unpacked/chrome-sandbox
+            sudo chmod 4755 release/interactive/linux-unpacked/chrome-sandbox
+            xvfb-run -a node tests/interactive/smoke.cjs
+          else
+            node tests/interactive/smoke.cjs
+          fi
+
+      # Only an rc tag. Artifacts of a public repo can be downloaded by anybody who is signed in to GitHub.
+      - name: Upload ArtLux Interactive
+        if: startsWith(github.ref, 'refs/tags/v') && contains(github.ref, '-rc.')
+        uses: actions/upload-artifact@v4
+        with:
+          name: artlux-interactive-${{ matrix.os }}
+          retention-days: 7
+          # interactive.yml (Windows) is for the Launcher; the app itself takes no updates.
+          path: |
+            release/interactive/ArtLux-Interactive-*.exe
+            release/interactive/ArtLux-Interactive-*.dmg
+            release/interactive/ArtLux-Interactive-*.AppImage
+            release/interactive/interactive.yml
+          if-no-files-found: error
+
+      # Last, and also after a failure above: one run says everything. A test that fails turns the job red, but does not
+      # keep an app that starts and draws out of a test build.
+      - name: Borders, types and tests of Interactive
+        if: ${{ !cancelled() }}
+        run: npm run ix
+
   # Publish a GitHub Release with the installers when building a v* tag.
   release:
-    needs: package
-    if: startsWith(github.ref, 'refs/tags/v')
+    # Interactive is waited for, never depended on: it is skipped on a final tag, and may fail on an rc.
+    needs: [package, interactive]
+    if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/v') && needs.package.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -360,9 +531,9 @@ jobs:
           # $3 (optional) excludes a name pattern: Show's installers are ArtLux-<v>-<arch>, and that glob
           # ALSO matches ArtLux-Calibrator-<v>-<arch> -- `find | head -1` would then publish either one as
           # "ArtLux-Setup-x64.exe", depending on directory order. So Show's aliases exclude the
-          # Calibrator's names explicitly.
+          # Calibrator's names explicitly, and ($4) those of ArtLux Interactive.
           copy() {
-            src=$(find artifacts -name "$1" ${3:+! -name "$3"} -type f | head -1)
+            src=$(find artifacts -name "$1" ${3:+! -name "$3"} ${4:+! -name "$4"} -type f | head -1)
             if [ -z "$src" ]; then
               # A platform can legitimately be absent: the package matrix is fail-fast: false, so a
               # broken macOS job still publishes Windows and Linux. Warn, do not fail the release.
@@ -373,12 +544,18 @@ jobs:
             made=$((made + 1))
             echo "$2 <- $src"
           }
-          copy 'ArtLux-*-x64.exe'         ArtLux-Setup-x64.exe   'ArtLux-Calibrator-*'
-          copy 'ArtLux-*-arm64.dmg'       ArtLux-arm64.dmg       'ArtLux-Calibrator-*'
-          copy 'ArtLux-*-x86_64.AppImage' ArtLux-x86_64.AppImage 'ArtLux-Calibrator-*'
+          copy 'ArtLux-*-x64.exe'         ArtLux-Setup-x64.exe   'ArtLux-Calibrator-*' 'ArtLux-Interactive-*'
+          copy 'ArtLux-*-arm64.dmg'       ArtLux-arm64.dmg       'ArtLux-Calibrator-*' 'ArtLux-Interactive-*'
+          copy 'ArtLux-*-x86_64.AppImage' ArtLux-x86_64.AppImage 'ArtLux-Calibrator-*' 'ArtLux-Interactive-*'
           copy 'ArtLux-Calibrator-*-x64.exe'         ArtLux-Calibrator-Setup-x64.exe
           copy 'ArtLux-Calibrator-*-arm64.dmg'       ArtLux-Calibrator-arm64.dmg
           copy 'ArtLux-Calibrator-*-x86_64.AppImage' ArtLux-Calibrator-x86_64.AppImage
+          # Only an rc has it.
+          case "$GITHUB_REF_NAME" in *-rc.*)
+            copy 'ArtLux-Interactive-*-x64.exe'         ArtLux-Interactive-Setup-x64.exe
+            copy 'ArtLux-Interactive-*-arm64.dmg'       ArtLux-Interactive-arm64.dmg
+            copy 'ArtLux-Interactive-*-x86_64.AppImage' ArtLux-Interactive-x86_64.AppImage ;;
+          esac
           # Zero is not a missing platform, it is a release with no installer in it at all. That has
           # to stop here: fail_on_unmatched_files is false below, so nothing else would notice.
           if [ "$made" -eq 0 ]; then

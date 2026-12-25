@@ -131,12 +131,13 @@ test('a screen that waits for the switch never falls over the app by itself', ()
   const c = bench({ p: { wall: full('a') } }); c.open('p'); c.play(); assert.equal(c.made.length, 0, 'nor when a project opens');
   const d = bench(); d.open('p'); d.act({ do: 'live', on: true }); d.place('wall', full('b')); d.all.is = on('b'); d.o.monitors(); d.play(); assert.deepEqual(Object.keys(d.outs()), ['wall'], 'the room is on: it goes on');
 });
-test('one folder, however its capitals are written', async () => {
+test('one folder, however its capitals are written; on Linux those are two', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'ix-keep-'));
   try {
     const k = await openState(dir); k.room('C:\\Show', { wall: 1 }); k.table('C:\\Show', { t: 1 }); k.view('C:\\Show', 1); k.room('c:\\show', { wall: 2 }); k.view('c:\\show', 2);
-    assert.deepEqual([Object.keys(k.state.rooms), find(k.state.rooms, 'C:\\SHOW'), find(k.state.tables, 'c:\\show'), find(k.state.views, 'C:\\Show'), find(k.state.rooms, 'C:\\Other')], [['c:\\show'], { wall: 2 }, { t: 1 }, 2, undefined]);
-    k.remember('C:\\Show', 'Show'); assert.equal(Object.keys(k.state.views).length, 1, 'still in the recent list'); await k.flush();
+    assert.deepEqual([Object.keys(k.state.rooms), find(k.state.rooms, 'C:\\SHOW'), find(k.state.tables, 'c:\\show'), find(k.state.views, 'C:\\Show'), find(k.state.rooms, 'C:\\Other')], process.platform === 'linux' ? [['C:\\Show', 'c:\\show'], undefined, undefined, 1, undefined] : [['c:\\show'], { wall: 2 }, { t: 1 }, 2, undefined]);
+    if (process.platform !== 'linux') { k.remember('C:\\Show', 'Show'); assert.equal(Object.keys(k.state.views).length, 1, 'still in the recent list'); }
+    await k.flush();
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 test('a strip that reads a picture obeys blackout, identify and the colour test too', () => {

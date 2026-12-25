@@ -27,6 +27,10 @@ export type EngineEvent =
   | { kind: 'place'; screen: Id; place: Rect | null; text: string }
   /** A film has its first picture: from here on it is drawn. */
   | { kind: 'film'; source: string; path: string; /** It cannot be opened: `text` says why. */ failed?: true; text: string }
+  /** A live feed has a picture, or has none and `text` says why. */
+  | { kind: 'feed'; source: string; there: boolean; text: string }
+  /** The engine has copied image `n` of the drawn pictures, or says why it cannot. */
+  | { kind: 'scene'; n: number; why: string; text: string }
   /** The objects of a projector that the engine leaves out, by name, and why. `''`: all of them; `mask`: the mask of a single picture. */
   | { kind: 'pieces'; screen: Id; why: Record<string, string>; text: string }
   | { kind: 'problem'; text: string }
@@ -57,7 +61,7 @@ export interface EngineProcess {
   stop(): Promise<void>;
 }
 
-const HELLO = 10_000, PING = 1000, SILENT = 3000, STALLED = 3000, FIRST_PAUSE = 200, LONGEST_PAUSE = 10_000, CALM = 60_000, REFUSAL = 60_000, HEAL = 300, HEAL_DRAWN = 1500, LONGEST_LINE = 1 << 20, QUIT = 2000, REFUSED = 2, FULL = 4 << 20;
+const HELLO = 10_000, PING = 1000, SILENT = 3000, STALLED = 3000, FIRST_PAUSE = 200, LONGEST_PAUSE = 10_000, OFTEN = 3, REST = 60_000, CALM = 60_000, REFUSAL = 60_000, HEAL = 300, HEAL_DRAWN = 1500, LONGEST_LINE = 1 << 20, QUIT = 2000, REFUSED = 2, FULL = 4 << 20;
 const realClock: Clock = { now: () => performance.now(), after: (ms, f) => { const t = setTimeout(f, ms); return () => clearTimeout(t); } };
 // Not detached: Windows then ends it with us, however we end. That holds even for an engine that hangs, which would not see its input close.
 const realSpawn = (path: string, args: string[]): Child => nodeSpawn(path, args, { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, detached: false });
@@ -118,6 +122,8 @@ export function startEngine(o: ProcessOptions): EngineProcess {
     }
     else if (m.type === 'filmReady' && typeof m.key === 'string' && typeof m.path === 'string') o.on({ kind: 'film', source: m.key, path: m.path, text: 'The film is there.' });
     else if (m.type === 'filmFailed' && typeof m.key === 'string' && typeof m.path === 'string') o.on({ kind: 'film', source: m.key, path: m.path, failed: true, text: typeof m.text === 'string' && m.text ? m.text : 'it cannot be opened' });
+    else if (m.type === 'feed' && typeof m.key === 'string') o.on({ kind: 'feed', source: m.key, there: m.there === true, text: typeof m.text === 'string' && m.text ? m.text : m.there === true ? 'The feed is there.' : 'no reason given' });
+    else if (m.type === 'sceneFree' && typeof m.n === 'number') o.on({ kind: 'scene', n: m.n, why: text, text: 'The engine has the image.' });
     else if (m.type === 'pieces' && typeof m.id === 'string') {
       const why = typeof m.why === 'object' && m.why !== null ? Object.fromEntries(Object.entries(m.why).map(([k, v]) => [k, typeof v === 'string' ? v : 'no reason given'])) : {};
       o.on({ kind: 'pieces', screen: m.id, why, text: 'The engine lights the objects of a projector.' });
@@ -159,17 +165,18 @@ export function startEngine(o: ProcessOptions): EngineProcess {
     restart = null;
     let c: Child;
     try { c = spawn(o.path, ['--serve']); } catch (e) { return died(null, (e as NodeJS.ErrnoException).code, `The engine cannot be started: ${(e as Error).message}.`); }
-    child = c; why = ''; cured = free = mute = false;
+    child = c; why = ''; cured = free = mute = false; let card = false;
     be(deaths ? 'restarting' : 'starting', deaths ? 'The engine starts again.' : 'The engine starts.');
     c.stdin.on('error', () => { /* its end is told by `exit` */ });
     c.stdout.on('data', lines(l => hear(c, l)));
     c.stderr.on('data', lines(l => {
       tail.push(l); if (tail.length > 200) tail.shift();
+      card ||= l.includes('GPU LOST');
       const bad = /frame failed: (.*)/.exec(l);
       if (bad && c === child) { mute = true; cured = o.on({ kind: 'failed', text: bad[1]! }) === true; if (!heal) watchFailure(c, clock.now()); }
     }));
     c.on('error', e => { if (c === child && c.pid === undefined) died(c, (e as NodeJS.ErrnoException).code, `The engine cannot be started: ${e.message}.`); });
-    c.on('exit', (code, signal) => died(c, code, why || `The engine stopped by itself (${signal ?? `code ${code}`}).`));
+    c.on('exit', (code, signal) => died(c, code, why || (card ? 'The graphics card was reset, and the engine lost it.' : `The engine stopped by itself (${signal ?? `code ${code}`}).`)));
     cancels = [clock.after(HELLO, () => { if (c === child) end(c, 'The engine did not say that it is ready.'); })];
   }
 
@@ -183,9 +190,10 @@ export function startEngine(o: ProcessOptions): EngineProcess {
     // It would refuse again at once. But after a power cut the graphics driver can come later than we do.
     else if (code === REFUSED) { be('refused', `The engine refuses to start: ${tail.at(-1) ?? 'no usable graphics card'}. It is tried again every minute.`); restart = clock.after(REFUSAL, begin); }
     else {
-      // Never given up: nobody is beside an installation at night. The pauses grow, and shrink again after a calm minute.
-      const pause = free ? FIRST_PAUSE : Math.min(LONGEST_PAUSE, FIRST_PAUSE * 2 ** deaths++);
-      const cause = be('restarting', `${text} It starts again in ${pause / 1000} s.`) === true;
+      // Never given up: nobody is beside an installation at night. The pauses grow, and shrink again after a calm minute. After three deaths it is once a minute:
+      // each start asks the same of the graphics card, and a driver that resets again and again takes the whole PC along.
+      const pause = free ? FIRST_PAUSE : deaths >= OFTEN ? (deaths++, REST) : FIRST_PAUSE * 2 ** deaths++;
+      const cause = be('restarting', `${text} It starts again in ${pause / 1000} s${pause === REST ? ', or at once when you switch "Send to the room" off and on' : ''}.`) === true;
       if (cause && !free) deaths--;
       restart = clock.after(cause ? FIRST_PAUSE : pause, begin);
     }

@@ -2,8 +2,11 @@
 import { LIBRARY } from '@artlux/ix-contracts';
 import type { EvaluateRoom, GraphNode, Id, Layer, Output, Point, Problem, Sampled } from '@artlux/ix-contracts';
 import { flatten, num } from './picture.ts';
+import type { Flat } from './picture.ts';
+import { wanted } from './scenes.ts';
 import { lights, paint } from './strip.ts';
 
+export { flatten } from './picture.ts';
 export { toUniverses } from './strip.ts';
 export type { UniverseSlice } from './strip.ts';
 
@@ -39,14 +42,23 @@ export const evaluateRoom: EvaluateRoom = (project, values, t) => {
     feeds.set(id, { node, value: has?.[want.pin], picture: has?.Picture, all: has, set });
   }
 
+  /** Of the pictures that a page draws: what is none, and what to change. `rest`: what is there instead. */
+  const code = (what: string, f: Flat, rest: string, say: (text: string) => void) => {
+    if (f.things) say(`${what} got a part of a scene, not a picture: ${rest}. Put a Renderer between them; for a ThreeJS, set its Space to 3D or 2D.`);
+    if (f.layer) say(`${what} got a scene that is made for the table: ${rest}. Use a ThreeJS with Space 3D or 2D, or a Renderer.`);
+  };
+
   // Every screen and strip of the room is listed, fed or not: an output that is left out would keep what it showed last.
   const screens: [Id, Layer[]][] = [], strips: [Id, number[]][] = [], sampled: [Id, Sampled][] = [], pieces: [Id, Record<string, Layer[]>][] = [];
   for (const [id, output] of sorted(outputs)) {
     const feed = feeds.get(id), say = (text: string, level: Problem['level'] = 'warning') => { if (feed) problems.push({ level, text, node: feed.node }); };
     if (output.kind === 'screen') {
       const look = (what: string, value: unknown): Layer[] => {
-        const { layers, wrong, amount, full, lost } = flatten(value);
+        const f = flatten(value), { layers, wrong, gap, amount, opacity, full, lost } = f;
+        code(what, f, 'it is not there', say);
         if (wrong) say(`${what} got something that is not a picture: black there.`);
+        if (gap) say(`${what} got something in a stack that is not a picture: nothing there.`);
+        if (opacity) say(`${what} got a stack with an opacity that is not a number: it counts as 0.`);
         if (lost) say(`${what} got a Transform that is not one: its picture is as without it.`);
         if (amount) say(`${what} got a mix whose amount is not a number: it counts as 0.`);
         if (full) say(`${what} got too large a mix: only its first layers are shown.`, 'error');
@@ -60,8 +72,11 @@ export const evaluateRoom: EvaluateRoom = (project, values, t) => {
       const { bytes, wrong } = paint(output, feed?.value);
       if (wrong) say(`"${output.name}" got something that is not a colour: black there.`);
       const read = flatten(feed?.picture, true);
+      code(`"${output.name}"`, read, 'its colour is shown', say);
       if (read.wrong) say(`"${output.name}" got something on Picture that is not a picture: its colour is shown.`);
-      if (read.unread) say(`"${output.name}" cannot read a 3D scene or a page yet: its colour is shown.`);
+      if (read.gap) say(`"${output.name}" got something in a stack that is not a picture: nothing there.`);
+      if (read.opacity) say(`"${output.name}" got a stack with an opacity that is not a number: it counts as 0.`);
+      if (read.unread) say(`"${output.name}" cannot read a page yet: its colour is shown.`);
       if (read.lost) say(`"${output.name}" got a Transform that is not one: its picture is as without it.`);
       if (read.amount) say(`"${output.name}" got a mix whose amount is not a number: it counts as 0.`);
       if (read.full) say(`"${output.name}" got too large a mix: only its first layers are read.`, 'error');
@@ -71,5 +86,6 @@ export const evaluateRoom: EvaluateRoom = (project, values, t) => {
       strips.push([id, bytes]);
     }
   }
-  return { t, screens: Object.fromEntries(screens), strips: Object.fromEntries(strips), ...pieces.length && { pieces: Object.fromEntries(pieces) }, ...sampled.length && { sampled: Object.fromEntries(sampled) }, problems };
+  const scenes = wanted([...screens.map(s => s[1]), ...pieces.flatMap(p => Object.values(p[1])), ...sampled.map(s => s[1].layers)].flat());
+  return { t, screens: Object.fromEntries(screens), strips: Object.fromEntries(strips), ...pieces.length && { pieces: Object.fromEntries(pieces) }, ...sampled.length && { sampled: Object.fromEntries(sampled) }, ...scenes.length && { scenes }, problems };
 };

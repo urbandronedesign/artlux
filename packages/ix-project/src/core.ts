@@ -1,6 +1,6 @@
 // Small things every file here needs. Kept together so the rules about names exist once.
-import { ID, LIBRARY } from '@artlux/ix-contracts';
-import type { Graph, GraphNode, Machine, PinKind, PinSpec, Project, State } from '@artlux/ix-contracts';
+import { ID, LIBRARY, REF_KINDS } from '@artlux/ix-contracts';
+import type { Graph, GraphNode, Machine, PinKind, PinSpec, Project, RefKind, State } from '@artlux/ix-contracts';
 
 /** Never `rec[k]`: an id such as `toString` would find something on every object. */
 export const get = <T>(rec: Record<string, T> | undefined, k: string): T | undefined => (rec && Object.hasOwn(rec, k) ? rec[k] : undefined);
@@ -60,10 +60,12 @@ export function fits(v: unknown, kind: PinKind): boolean {
     case 'content': return v === null || typeof v === 'string';
     case 'picture': return v === null || (isObj(v) && typeof v.kind === 'string');
     case 'transform': return v === null || (isObj(v) && v.kind === 'transform' && Array.isArray(v.m) && v.m.length === 16 && v.m.every(x => Number.isFinite(x)));
-    default: return false;
+    // Names of things that are drawn are made while the piece runs: nobody writes one.
+    default: return isRefKind(kind) && v === null;
   }
 }
 
+export const isRefKind = (k: PinKind): k is RefKind => (REF_KINDS as PinKind[]).includes(k);
 /** The conversions of build.md §5, and no other. */
 export function canWire(from: PinKind, to: PinKind): boolean {
   if (from === to) return true;
@@ -71,9 +73,23 @@ export function canWire(from: PinKind, to: PinKind): boolean {
   return to === 'list' || (from === 'number' && (to === 'colour' || to === 'switch')) || (from === 'switch' && to === 'number');
 }
 
-/** A `many` pin takes one of its kind, or a list of them. */
-export const takes = (pin: PinSpec, from: PinKind): boolean => canWire(from, pin.kind) || (!!pin.many && from === 'list');
-export const holds = (pin: PinSpec, v: unknown): boolean => fits(v, pin.kind) || (!!pin.many && Array.isArray(v) && v.every(x => fits(x, pin.kind)));
+/** A `many` pin takes one of its kind, or a list of them. `also`: as they are, never converted. */
+export const takes = (pin: PinSpec, from: PinKind): boolean => canWire(from, pin.kind) || !!pin.also?.includes(from) || (!!pin.many && from === 'list');
+export const holds = (pin: PinSpec, v: unknown): boolean => fits(v, pin.kind) || ((!!pin.many || !!pin.also?.includes('list')) && Array.isArray(v) && v.every(x => fits(x, pin.kind)));
+/** In a sentence: "an entity". */
+export const aKind = (k: PinKind): string => k === 'effects' ? k : /^[aeiou]/.test(k) ? `an ${k}` : `a ${k}`;
+/** What to do when the two do not fit, where a plain answer exists; or nothing. */
+export function wayOut(from: PinKind, into: PinSpec): string {
+  if (from === 'content' && into.kind === 'picture') return '. A film needs a Timeline between them: it plays it';
+  if (into.kind === 'picture' && (from === 'entity' || from === 'layer')) return `. A Renderer between them makes a picture of it`;
+  if (from === 'picture' && into.kind === 'entity') return '. A Quad between them puts a picture into a 3D scene';
+  if (from === 'picture' && into.kind === 'layer') return '. DrawPicture between them puts a picture on a 2D sheet';
+  if (from === 'colour' && into.kind === 'paint') return '. A Fill between them paints with a colour';
+  if (from === 'colour' && into.kind === 'material') return '. A ColourMaterial between them makes a material of it';
+  // GetSlice knows values, no things: those are held together.
+  if (from === 'list' && (into.kind === 'entity' || into.kind === 'layer')) return '. A Group between them makes one thing of them';
+  return from === 'list' && ['number', 'text', 'switch', 'colour', 'point'].includes(into.kind) ? '. It takes one value: GetSlice picks one of a list' : '';
+}
 
 /** A value a channel can really hold: of its kind, and for a choice one of its choices. */
 export const channelFits = (c: { kind: PinKind; choices?: string[] }, v: unknown): boolean =>

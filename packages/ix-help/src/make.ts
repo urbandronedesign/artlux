@@ -1,6 +1,7 @@
 // How a patch of the help is written down: what stands in it, column by column, and the wires. The places come from here, so that all of them look alike.
-import { FORMAT, LIBRARY, libraryPins } from '@artlux/ix-contracts';
-import type { Arrow, Channel, Graph, GraphNode, HelpPatch, Id, Machine, Output, Part, Pin, Pins, Value, ValueKind } from '@artlux/ix-contracts';
+import { FORMAT, LIBRARY, libraryPins, writeTracks } from '@artlux/ix-contracts';
+import { ON_PAGE } from '@artlux/ix-graph';
+import type { Arrow, Channel, Colour, Graph, GraphNode, HelpPatch, Id, Machine, Output, Part, Pin, Pins, Track, Value, ValueKind } from '@artlux/ix-contracts';
 
 /** A node before it has its place. */
 export type Bare = Omit<GraphNode, 'at'>;
@@ -27,6 +28,10 @@ export const FILMS = { waves: 'assets/waves.mp4', embers: 'assets/embers.mp4', c
 export const FILM_MS = 8000;
 /** Never named after its file: the name would stay when another file is chosen, and lie. `name` says what it is for. */
 export const film = (which: keyof typeof FILMS, name?: string): Bare => node('video-file', { File: FILMS[which] }, name ? { name } : {});
+/** A Timeline with tracks, as long as a film. The first track lies in front. */
+export const tracked = (inputs: string[], tracks: Track[]): Bare => node('timeline', { Length: FILM_MS, Loop: true, Tracks: writeTracks({ inputs, tracks }) });
+/** One track of pictures: [input, from, to in seconds, fade in seconds]. Its clips have ids of their own, made of its name. */
+export const clips = (name: string, ...list: [input: string, from: number, to: number, fade?: number][]): Track => ({ id: name.toLowerCase(), name, kind: 'pictures', clips: list.map(([i, a, b, fade], n) => ({ id: `${name.toLowerCase()}${n + 1}`, in: i, start: a * 1000, length: (b - a) * 1000, ...(fade && { fadeIn: fade * 1000, fadeOut: fade * 1000 }) })) });
 export const image = (file: string): Bare => node('image-file', { File: `assets/${file}` });
 /** The 3D scene of the help: a kite with a clear front. The pins are those of its scene.json. */
 export const KITE = 'assets/scenes/kite', KITE_PINS = '{"inputs":[{"name":"Size","kind":"number","value":1,"min":0,"max":3},{"name":"Glow","kind":"number","value":0,"min":0,"max":1}],"events":["Tapped"]}';
@@ -35,7 +40,7 @@ export const layer = (): Bare => node('layer', { Pins: KITE_PINS });
 export const TABLE = { widthMm: 1660, heightMm: 930 }, MIDDLE = { x: TABLE.widthMm / 2, y: TABLE.heightMm / 2 };
 /** Puck 1 lies in the middle when a help opens. What one must see or tap lies here, beside it. */
 export const ASIDE = { x: 400, y: MIDDLE.y };
-export const rgb = (hex: string): Value => ({ r: parseInt(hex.slice(0, 2), 16) / 255, g: parseInt(hex.slice(2, 4), 16) / 255, b: parseInt(hex.slice(4, 6), 16) / 255 });
+export const rgb = (hex: string): Colour => ({ r: parseInt(hex.slice(0, 2), 16) / 255, g: parseInt(hex.slice(2, 4), 16) / 255, b: parseInt(hex.slice(4, 6), 16) / 255 });
 /** From cold to warm: two ends that nobody mixes up, also with weak eyes for red and green. */
 export const COLD = rgb('1b4fd8'), WARM = rgb('ff8a1f'), DARK = rgb('0b1026');
 export const colours = (list: Value[], loop = false): Bare => node('value-to-colour', { Colours: list.length, ...Object.fromEntries(list.map((c, i) => [`Colour ${i + 1}`, c])), ...(loop && { Loop: true }) });
@@ -52,13 +57,18 @@ export const automata = (name: string, m: Machine): Bare => ({ use: 'automata', 
 // ── where it stands ─────────────────────────────────────────────────
 const HEAD = 24, ROW = 24, NODE = 168, GAP = 56, BETWEEN = 24, GRID = 8, NOTE = 300, ABOVE = 24;
 interface Size { w: number; h: number; /** The height of a pin, from the top of its node. */ pin: (side: 'in' | 'out', name: string) => number }
+/** These show their picture open on the node (16:9). */
+const OPEN = new Set(['renderer-3d', 'renderer-2d', 'shader', 'three', 'preview'].map(w => `artlux/${w}@1`)), PICTURE = 94;
+export const pictureRoom = (n: Pick<GraphNode, 'use' | 'set'>): number => (OPEN.has(n.use) && n.set?.Space !== 'Table' ? PICTURE : 0);
+/** Written in the page Code, so they have no row on the node. */
+export const inCode = (use: string, set: string): boolean => (set === 'Code' || set === 'Pins') && ['three', 'shader', 'shader-material'].some(w => use === `artlux/${w}@1`);
 /** What the canvas draws (ix-canvas, geometry.ts), near enough to keep nodes apart and to see where a wire runs. */
 function size(n: Bare, wired: ReadonlySet<string>, used: ReadonlySet<string>, parts: Record<Id, Part>, edge: Pins): Size {
   const row = (i: number) => HEAD + ROW * (Math.max(0, i) + 0.5);
   if (n.machine) return { w: Math.max(...Object.values(n.machine.states).map(s => s.at[0] + Math.max(88, s.name.length * 8.2 + 62))) + 96, h: 200, pin: () => row(0) };
   const part = parts[n.use.slice(n.use.indexOf(':') + 1)], pins: Pins = n.use === 'in' ? { in: [], out: edge.in } : n.use === 'out' ? { in: edge.out, out: [] } : part ? { in: part.inputs, out: part.outputs } : libraryPins(n.use, n.set ?? {}) ?? { in: [], out: [] };
-  const ins = pins.in.filter(p => !p.optional || wired.has(p.name)).map(p => p.name), outs = pins.out.filter(p => !p.optional || used.has(p.name)).map(p => p.name), set = n.use === 'artlux/led-strip@1' ? 0 : (pins.set ?? []).filter(s => s.kind !== 'content' && s.name !== 'Output' && (LIBRARY[n.use]?.category !== 'Puck UI' || s.name === 'On Page' && n.set?.[s.name])).length;
-  return { w: NODE, h: HEAD + ROW * (ins.length + outs.length + set + (part || n.use === 'in' || n.use === 'out' ? 1 : 0)), pin: (side, name) => row(side === 'in' ? ins.indexOf(name) : ins.length + set + outs.indexOf(name)) };
+  const ins = pins.in.filter(p => !p.optional || wired.has(p.name)).map(p => p.name), outs = pins.out.filter(p => !p.optional || used.has(p.name)).map(p => p.name), set = n.use === 'artlux/led-strip@1' ? 0 : (pins.set ?? []).filter(s => s.kind !== 'content' && s.name !== 'Output' && !inCode(n.use, s.name) && (s.name !== 'Tracks' || n.set?.Tracks) && (!ON_PAGE.has(n.use) || s.name === 'On Page' && n.set?.[s.name])).length;
+  return { w: NODE, h: HEAD + pictureRoom(n) + ROW * (ins.length + outs.length + set + (part || n.use === 'in' || n.use === 'out' ? 1 : 0)), pin: (side, name) => row(side === 'in' ? ins.indexOf(name) : ins.length + set + outs.indexOf(name)) };
 }
 /** Words over the drawing, in a row, the first one first. */
 const noteAt = (i: number): [number, number] => [i * (NOTE + ABOVE), -120];

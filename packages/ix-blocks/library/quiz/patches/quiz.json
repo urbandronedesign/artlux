@@ -1,0 +1,332 @@
+{
+  "format": 1,
+  "id": "quiz",
+  "name": "Quiz",
+  "graph": {
+    "nodes": {
+      "in": {
+        "at": [0, 656],
+        "use": "in"
+      },
+      "logic": {
+        "name": "Logic",
+        "use": "automata",
+        "at": [1616, 952],
+        "machine": {
+          "first": "s1",
+          "arrows": [
+            { "id": "a1", "from": "s1", "to": "s2", "when": { "block": "finished" }, "fade": 900 },
+            { "id": "a2", "from": "s2", "to": "s3", "when": { "block": "finished" }, "fade": 900 },
+            { "id": "a3", "from": "s3", "to": "result", "when": { "block": "finished" }, "fade": 900 },
+            { "id": "a4", "from": "s1", "to": "end", "when": { "word": "Left" } },
+            { "id": "a5", "from": "s2", "to": "end", "when": { "word": "Left" } },
+            { "id": "a6", "from": "s3", "to": "end", "when": { "word": "Left" } },
+            { "id": "a7", "from": "result", "to": "end", "when": { "block": "finished" } },
+            { "id": "a8", "from": "result", "to": "end", "when": { "word": "Next" } },
+            { "id": "a9", "from": "end", "to": "s1", "when": { "word": "Again" }, "fade": 900 }
+          ],
+          "states": {
+            "end": {
+              "name": "End",
+              "at": [800, 0],
+              "end": true
+            },
+            "result": {
+              "name": "Result",
+              "at": [600, 0],
+              "play": "result"
+            },
+            "s1": {
+              "name": "Question 1",
+              "at": [0, 0],
+              "play": "q1"
+            },
+            "s2": {
+              "name": "Question 2",
+              "at": [200, 0],
+              "play": "q2"
+            },
+            "s3": {
+              "name": "Question 3",
+              "at": [400, 0],
+              "play": "q3"
+            }
+          }
+        }
+      },
+      "nobody": {
+        "name": "Nobody there",
+        "use": "block:wait-then-go",
+        "at": [464, 0]
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "Each right answer moves Score one state on. The name of its state is the score.",
+          "Width": 300
+        }
+      },
+      "note2": {
+        "use": "artlux/note@1",
+        "at": [324, -120],
+        "set": {
+          "Text": "Nobody there counts from the last answer or touch. Then the quiz is over, wherever it is.",
+          "Width": 300
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [2720, 952]
+      },
+      "q1": {
+        "name": "Question 1",
+        "use": "block:question",
+        "at": [464, 216],
+        "in": {
+          "Number": {
+            "value": 1
+          }
+        }
+      },
+      "q2": {
+        "name": "Question 2",
+        "use": "block:question",
+        "at": [464, 1344],
+        "in": {
+          "Number": {
+            "value": 2
+          }
+        }
+      },
+      "q3": {
+        "name": "Question 3",
+        "use": "block:question",
+        "at": [464, 1920],
+        "in": {
+          "Number": {
+            "value": 3
+          }
+        }
+      },
+      "result": {
+        "use": "block:quiz-result",
+        "at": [1368, 648]
+      },
+      "score": {
+        "name": "Score",
+        "use": "automata",
+        "at": [464, 2496],
+        "machine": {
+          "first": "n0",
+          "arrows": [
+            { "id": "a1", "from": "n0", "to": "n1", "when": { "word": "Right" } },
+            { "id": "a2", "from": "n1", "to": "n2", "when": { "word": "Right" } },
+            { "id": "a3", "from": "n2", "to": "n3", "when": { "word": "Right" } },
+            { "id": "a4", "from": "n1", "to": "n0", "when": { "word": "Again" } },
+            { "id": "a5", "from": "n2", "to": "n0", "when": { "word": "Again" } },
+            { "id": "a6", "from": "n3", "to": "n0", "when": { "word": "Again" } }
+          ],
+          "states": {
+            "n0": {
+              "name": "0",
+              "at": [0, 0]
+            },
+            "n1": {
+              "name": "1",
+              "at": [200, 0]
+            },
+            "n2": {
+              "name": "2",
+              "at": [400, 0]
+            },
+            "n3": {
+              "name": "3",
+              "at": [600, 0]
+            }
+          }
+        }
+      }
+    },
+    "wires": [
+      { "from": ["in", "1: Answer 1"], "to": ["q1", "Text 1"] },
+      { "from": ["in", "1: Answer 2"], "to": ["q1", "Text 2"] },
+      { "from": ["in", "1: Answer 3"], "to": ["q1", "Text 3"] },
+      { "from": ["in", "1: Answer 4"], "to": ["q1", "Text 4"] },
+      { "from": ["in", "1: Right"], "to": ["q1", "Right"] },
+      { "from": ["in", "1: Why"], "to": ["q1", "Why"] },
+      { "from": ["in", "2: Answer 1"], "to": ["q2", "Text 1"] },
+      { "from": ["in", "2: Answer 2"], "to": ["q2", "Text 2"] },
+      { "from": ["in", "2: Answer 3"], "to": ["q2", "Text 3"] },
+      { "from": ["in", "2: Answer 4"], "to": ["q2", "Text 4"] },
+      { "from": ["in", "2: Right"], "to": ["q2", "Right"] },
+      { "from": ["in", "2: Why"], "to": ["q2", "Why"] },
+      { "from": ["in", "3: Answer 1"], "to": ["q3", "Text 1"] },
+      { "from": ["in", "3: Answer 2"], "to": ["q3", "Text 2"] },
+      { "from": ["in", "3: Answer 3"], "to": ["q3", "Text 3"] },
+      { "from": ["in", "3: Answer 4"], "to": ["q3", "Text 4"] },
+      { "from": ["in", "3: Right"], "to": ["q3", "Right"] },
+      { "from": ["in", "3: Why"], "to": ["q3", "Why"] },
+      { "from": ["in", "Answer 1"], "to": ["nobody", "Again"] },
+      { "from": ["in", "Answer 1"], "to": ["q1", "Answer 1"] },
+      { "from": ["in", "Answer 1"], "to": ["q2", "Answer 1"] },
+      { "from": ["in", "Answer 1"], "to": ["q3", "Answer 1"] },
+      { "from": ["in", "Answer 2"], "to": ["nobody", "Again"] },
+      { "from": ["in", "Answer 2"], "to": ["q1", "Answer 2"] },
+      { "from": ["in", "Answer 2"], "to": ["q2", "Answer 2"] },
+      { "from": ["in", "Answer 2"], "to": ["q3", "Answer 2"] },
+      { "from": ["in", "Answer 3"], "to": ["nobody", "Again"] },
+      { "from": ["in", "Answer 3"], "to": ["q1", "Answer 3"] },
+      { "from": ["in", "Answer 3"], "to": ["q2", "Answer 3"] },
+      { "from": ["in", "Answer 3"], "to": ["q3", "Answer 3"] },
+      { "from": ["in", "Answer 4"], "to": ["nobody", "Again"] },
+      { "from": ["in", "Answer 4"], "to": ["q1", "Answer 4"] },
+      { "from": ["in", "Answer 4"], "to": ["q2", "Answer 4"] },
+      { "from": ["in", "Answer 4"], "to": ["q3", "Answer 4"] },
+      { "from": ["in", "Answers"], "to": ["q1", "Answers"] },
+      { "from": ["in", "Answers"], "to": ["q2", "Answers"] },
+      { "from": ["in", "Answers"], "to": ["q3", "Answers"] },
+      { "from": ["in", "Colour"], "to": ["q1", "Colour"] },
+      { "from": ["in", "Colour"], "to": ["q2", "Colour"] },
+      { "from": ["in", "Colour"], "to": ["q3", "Colour"] },
+      { "from": ["in", "Colour"], "to": ["result", "Colour"] },
+      { "from": ["in", "Goodbye"], "to": ["result", "Words"] },
+      { "from": ["in", "Ground"], "to": ["q1", "Ground"] },
+      { "from": ["in", "Ground"], "to": ["q2", "Ground"] },
+      { "from": ["in", "Ground"], "to": ["q3", "Ground"] },
+      { "from": ["in", "Ground"], "to": ["result", "Ground"] },
+      { "from": ["in", "Next"], "to": ["logic", "Next"] },
+      { "from": ["in", "Next"], "to": ["nobody", "Again"] },
+      { "from": ["in", "Next"], "to": ["q1", "Next"] },
+      { "from": ["in", "Next"], "to": ["q2", "Next"] },
+      { "from": ["in", "Next"], "to": ["q3", "Next"] },
+      { "from": ["in", "Question 1"], "to": ["q1", "Question"] },
+      { "from": ["in", "Question 2"], "to": ["q2", "Question"] },
+      { "from": ["in", "Question 3"], "to": ["q3", "Question"] },
+      { "from": ["in", "Questions"], "to": ["q1", "Count"] },
+      { "from": ["in", "Questions"], "to": ["q2", "Count"] },
+      { "from": ["in", "Questions"], "to": ["q3", "Count"] },
+      { "from": ["in", "Questions"], "to": ["result", "Count"] },
+      { "from": ["in", "Wait"], "to": ["nobody", "By itself"] },
+      { "from": ["in", "Wait"], "to": ["nobody", "Seconds"] },
+      { "from": ["logic", "Right"], "to": ["score", "Right"] },
+      { "from": ["logic", "Touched"], "to": ["nobody", "Again"] },
+      { "from": ["logic", "Wall"], "to": ["out", "Wall"] },
+      { "from": ["logic", "finished"], "to": ["logic", "Again"] },
+      { "from": ["logic", "finished"], "to": ["nobody", "Again"] },
+      { "from": ["logic", "finished"], "to": ["out", "finished"] },
+      { "from": ["logic", "finished"], "to": ["score", "Again"] },
+      { "from": ["nobody", "finished"], "to": ["logic", "Left"] },
+      { "from": ["score", "State"], "to": ["result", "Score"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Answer 1", "kind": "event", "about": "Somebody says answer 1: from a puck." },
+    { "name": "Answer 2", "kind": "event", "about": "Somebody says answer 2: from a puck." },
+    { "name": "Answer 3", "kind": "event", "about": "Somebody says answer 3: from a puck." },
+    { "name": "Answer 4", "kind": "event", "about": "Somebody says answer 4: from a puck." },
+    { "name": "Next", "kind": "event", "about": "Goes on, once it is answered." },
+    { "name": "Questions", "kind": "number", "value": 3, "about": "So many questions are asked.", "max": 3, "min": 1, "more": true },
+    { "name": "Answers", "kind": "number", "value": 4, "about": "So many answers has each one.", "max": 4, "min": 2, "more": true },
+    { "name": "Question 1", "kind": "text", "value": "How many legs has a spider?", "about": "Question 1.", "more": true },
+    { "name": "1: Answer 1", "kind": "text", "value": "Six", "about": "Question 1, the words of answer 1.", "more": true },
+    { "name": "1: Answer 2", "kind": "text", "value": "Eight", "about": "Question 1, the words of answer 2.", "more": true },
+    { "name": "1: Answer 3", "kind": "text", "value": "Ten", "about": "Question 1, the words of answer 3.", "more": true },
+    { "name": "1: Answer 4", "kind": "text", "value": "Twelve", "about": "Question 1, the words of answer 4.", "more": true },
+    {
+      "name": "1: Right",
+      "kind": "number",
+      "value": 2,
+      "about": "Question 1: the number of the right answer.",
+      "max": 4,
+      "min": 1,
+      "more": true
+    },
+    {
+      "name": "1: Why",
+      "kind": "text",
+      "value": "Eight. Insects have six.",
+      "about": "Question 1: shown when somebody has answered.",
+      "more": true
+    },
+    { "name": "Question 2", "kind": "text", "value": "What do bees make?", "about": "Question 2.", "more": true },
+    { "name": "2: Answer 1", "kind": "text", "value": "Honey", "about": "Question 2, the words of answer 1.", "more": true },
+    { "name": "2: Answer 2", "kind": "text", "value": "Milk", "about": "Question 2, the words of answer 2.", "more": true },
+    { "name": "2: Answer 3", "kind": "text", "value": "Silk", "about": "Question 2, the words of answer 3.", "more": true },
+    { "name": "2: Answer 4", "kind": "text", "value": "Salt", "about": "Question 2, the words of answer 4.", "more": true },
+    {
+      "name": "2: Right",
+      "kind": "number",
+      "value": 1,
+      "about": "Question 2: the number of the right answer.",
+      "max": 4,
+      "min": 1,
+      "more": true
+    },
+    {
+      "name": "2: Why",
+      "kind": "text",
+      "value": "Honey, from what they find in flowers.",
+      "about": "Question 2: shown when somebody has answered.",
+      "more": true
+    },
+    { "name": "Question 3", "kind": "text", "value": "Which one is a planet?", "about": "Question 3.", "more": true },
+    { "name": "3: Answer 1", "kind": "text", "value": "The Sun", "about": "Question 3, the words of answer 1.", "more": true },
+    { "name": "3: Answer 2", "kind": "text", "value": "The Moon", "about": "Question 3, the words of answer 2.", "more": true },
+    { "name": "3: Answer 3", "kind": "text", "value": "Mars", "about": "Question 3, the words of answer 3.", "more": true },
+    { "name": "3: Answer 4", "kind": "text", "value": "Polaris", "about": "Question 3, the words of answer 4.", "more": true },
+    {
+      "name": "3: Right",
+      "kind": "number",
+      "value": 3,
+      "about": "Question 3: the number of the right answer.",
+      "max": 4,
+      "min": 1,
+      "more": true
+    },
+    {
+      "name": "3: Why",
+      "kind": "text",
+      "value": "Mars goes round the Sun, as the Earth does.",
+      "about": "Question 3: shown when somebody has answered.",
+      "more": true
+    },
+    { "name": "Goodbye", "kind": "text", "value": "Thank you for playing", "about": "Below the score.", "more": true },
+    {
+      "name": "Wait",
+      "kind": "number",
+      "value": 60,
+      "about": "When nobody does anything for so long, it is finished. 0: it waits for ever.",
+      "max": 3600,
+      "min": 0,
+      "more": true,
+      "unit": "s"
+    },
+    {
+      "name": "Colour",
+      "kind": "colour",
+      "value": {
+        "b": 0.3607843137254902,
+        "g": 0.6941176470588235,
+        "r": 1
+      },
+      "about": "The colour of all that shines.",
+      "more": true
+    },
+    {
+      "name": "Ground",
+      "kind": "colour",
+      "value": {
+        "b": 0.10588235294117647,
+        "g": 0.06666666666666667,
+        "r": 0.047058823529411764
+      },
+      "about": "The dark colour behind everything.",
+      "more": true
+    }
+  ],
+  "outputs": [
+    { "name": "Wall", "kind": "picture", "about": "For the screen." },
+    { "name": "finished", "kind": "event", "about": "It is over: go on." }
+  ]
+}

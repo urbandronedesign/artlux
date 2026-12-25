@@ -649,7 +649,8 @@ publish both sets: `ArtLux-<v>-<arch>` + `latest.yml` (Show — the names every 
 launcher already follow) and `ArtLux-Calibrator-<v>-<arch>` + `calibrator.yml`. The fixed-name copies are
 `ArtLux-Setup-x64.exe` (Show — its glob excludes `ArtLux-Calibrator-*`, which it would otherwise also
 match) and `ArtLux-Calibrator-Setup-x64.exe`, plus the macOS and Linux equivalents. `verify:macsign`
-checks every `.app` under `release/`, `release/show/` and `release/calibrator/`. A tag on `main` before
+checks every `.app` under `release/`, `release/show/`, `release/calibrator/` and `release/interactive/`. An rc tag also
+publishes ArtLux Interactive, under `ArtLux-Interactive-*` ([BRANCHES.md](BRANCHES.md)); Show's glob excludes that name too. A tag on `main` before
 the merge still builds the combined app exactly as before — the workflow that runs is the tagged commit's.
 
 > **Testing over a hand-off:** Chromium's DevTools socket (`ARTLUX_CDP_PORT`) is inherited across the

@@ -11,7 +11,9 @@ test('help: boxes apart, wires in sight', () => {
     const b = layout(h.project, path, graph), all = [...b.values()], say = (what: string) => bad.push(`${h.title}, ${path}: ${what}`);
     all.forEach((a, i) => { for (const c of all.slice(i + 1)) if (a.x < c.x + c.w + 8 && c.x < a.x + a.w + 8 && a.y < c.y + c.h + 8 && c.y < a.y + a.h + 8) say(`${a.id} and ${c.id} touch`); });
     // Spread out, it cannot be read at once. The words above are not counted.
-    const l = all.filter(x => graph.nodes[x.id]!.use !== 'artlux/note@1'), high = Math.max(...l.map(x => x.y + x.h)) - Math.min(...l.map(x => x.y)); if (high > 490) say(`${high} px high`);
+    const l = all.filter(x => graph.nodes[x.id]!.use !== 'artlux/note@1'), high = Math.max(...l.map(x => x.y + x.h)) - Math.min(...l.map(x => x.y)), wide = Math.max(...l.map(x => x.x + x.w)) - Math.min(...l.map(x => x.x));
+    // The page of the help is about as high as it is wide: a wide patch is made smaller anyway, and may be higher too.
+    if (high > Math.max(510, wide * 0.75)) say(`${high} px high`);
     for (const w of graph.wires) {
       const p = socket(b.get(w.from[0]), 'out', w.from[1]), q = socket(b.get(w.to[0]), 'in', w.to[1]);
       if (!p || !q) { say(`${w.from.join('.')} > ${w.to.join('.')} has no socket`); continue; }

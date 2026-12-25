@@ -3,12 +3,14 @@
 //   tick  one frame: the time of each film, the opacity of each layer, the bytes of each strip.
 // A screen is a `comp` (the engine's timeline composite): its layers are hidden sources `layer:…`, drawn bottom first, each
 // stretched over the whole screen. What is not ready is skipped, never waited for.
+// Of a stack, a layer that lies on others (`over`) has nothing under it: where it is transparent, faded or not there, they are seen.
 // A strip that reads a picture has a small `comp` of its own, read by its lights (strip.ts).
 import { toUniverses } from '@artlux/ix-room';
 import type { Id, Layer, Mapping, Ms, Output, Piece, Problem, Project, RoomFrame, Sampled } from '@artlux/ix-contracts';
 import { placeOf } from './place.ts';
 import { GAMMA, place, reading } from './strip.ts';
 import type { Reading } from './strip.ts';
+import type { SceneState } from './scenes.ts';
 
 export interface Rect { x: number; y: number; width: number; height: number }
 /** A whole monitor, or (`window`) an ordinary window that one can move and resize: the rect is then its picture, without the frame. */
@@ -40,7 +42,9 @@ export interface EngineOptions {
   /** What the author of a mapping needs on the real screens. Of this PC, never of the project. */
   aids?: Record<Id, Aid>;
   calibrations?: Record<Id, Calibration>;
-  /** What the running engine says it can: `pieces`, `mask`. Absent: not known yet, all is sent. */
+  /** What is known of a picture that a hidden page draws, by `<run>/<node>` (scenes.ts). Absent: no page draws any. */
+  scenes?: (key: string) => SceneState;
+  /** What the running engine says it can: `pieces`, `mask`, `live`, `scene`. Absent: not known yet, all is sent. */
   can?: readonly string[];
   /** Where each screen opens, in real pixels of the desktop. A screen that is not here opens NO window: it is only computed. */
   displays?: Record<Id, Place>;
@@ -63,8 +67,11 @@ export interface Base { /** Without any picture: strips read none either. */ bar
 export interface Wire { light: string; protocol: string; ip: string; universe: number; start: number; length: number; until: Ms }
 
 /** One layer as drawn. `path`, `at` (µs): a film or an image. `colour`: a plain colour. `black`: put black behind it first. */
-interface Drawn { key: string; kind: Media['kind'] | 'fill'; path: string; at: number; colour: readonly number[]; black: boolean; opacity: number; wide?: number;
+interface Drawn { key: string; kind: Media['kind'] | 'fill' | 'live'; path: string; at: number; colour: readonly number[]; black: boolean; opacity: number; wide?: number;
+  /** A live feed, or a picture that a hidden page draws. */ feed?: Feed;
+  /** It lies on others of its stack. */ over?: true;
   /** Its Transform, 16 numbers. It then does not fill the screen, not even when these say so: what is moving must not change the document each time it comes to rest. */ m?: readonly number[] }
+interface Feed { kind: 'ndi' | 'spout' | 'scene'; name: string }
 type Line = Pick<Sampled, 'from' | 'to' | 'width'>;
 /** What a strip shows: each picture's share of the light, bottom first; the rest is the colour, `bytes`. */
 interface Look { parts: readonly { d: Drawn; share: number }[]; bytes: readonly number[]; line: Line }
@@ -85,6 +92,10 @@ export interface Memory {
   readonly ready: ReadonlySet<string>;
   /** The films that it cannot open, and why. */
   readonly failed: ReadonlyMap<string, string>;
+  /** The live feeds in the document, by source, and when each was last asked for. */
+  readonly feeds: ReadonlyMap<string, { feed: Feed; at: Ms }>;
+  /** Those without a picture, as the engine told, and why. */
+  readonly absent: ReadonlyMap<string, string>;
 }
 export interface FrameMessages { memory: Memory; doc: { type: 'doc'; doc: Json } | null; tick: Json & { type: 'tick'; rev: number }; problems: Problem[] }
 
@@ -92,6 +103,8 @@ export interface FrameMessages { memory: Memory; doc: { type: 'doc'; doc: Json }
 const AID = { key: '~aid' };
 /** After this long a film that has not opened is said. The engine tells by itself of one that never will; it opens two at a time, so many at once take longer. */
 const LONG: Ms = 10_000;
+/** A receiver that nothing shows any more stays so long: the next clip often has the same feed, and finding an NDI source again takes seconds. */
+const KEEP: Ms = 10_000;
 const SETTLE: Ms = 3000, MAX_UNDER = 8, SLOTS = 8, OPAQUE = 0.95, BLACK = [0, 0, 0];
 // A plain colour is a shader of one pixel whose colour comes with each tick. The engine compiles one when a source appears, on
 // the thread that draws, so a few are made at the start and lent out: a new colour then costs nothing.
@@ -198,11 +211,13 @@ export function dress(b: Base, old: readonly Wire[], bare: boolean): Base {
 }
 
 /** Also after a restart of the engine: its films are all new again. `rev` goes on, so a late answer is never taken for a new one. */
-export const startMemory = (old?: Memory): Memory => ({ base: null, rev: old?.rev ?? 0, shape: '', born: new Map(), slots: new Array<null>(SLOTS).fill(null), shown: {}, read: {}, ready: new Set(), failed: new Map() });
+export const startMemory = (old?: Memory): Memory => ({ base: null, rev: old?.rev ?? 0, shape: '', born: new Map(), slots: new Array<null>(SLOTS).fill(null), shown: {}, read: {}, ready: new Set(), failed: new Map(), feeds: new Map(), absent: new Map() });
 /** The engine says that a film has its first picture. It may come after a failure: some are tried again. */
 export const filmIsReady = (m: Memory, source: string, path: string): Memory => ({ ...m, ready: new Set([...m.ready, `${source}|${path}`]), failed: new Map([...m.failed].filter(([k]) => k !== `${source}|${path}`)) });
 /** It says that a film will never have one. */
 export const filmFailed = (m: Memory, source: string, path: string, why: string): Memory => ({ ...m, failed: new Map([...m.failed, [`${source}|${path}`, why]]) });
+/** It says whether a live feed has a picture; if not, why. */
+export const feedIs = (m: Memory, source: string, there: boolean, why: string): Memory => { const absent = new Map(m.absent); if (there) absent.delete(source); else absent.set(source, why); return { ...m, absent }; };
 /** All files that were on their way to the engine. */
 export const drawnIn = (m: Memory): { key: string; path: string }[] => [...Object.values(m.shown).flat(), ...Object.values(m.read).flatMap(r => [...r.look.parts.map(x => x.d), ...r.asked])];
 /** A file that is taken out: nothing of the past may bring it back. */
@@ -219,10 +234,18 @@ export function frameToEngine(base: Base, memory: Memory, frame: RoomFrame, now:
   const fill = (key: string, colour: readonly number[], opacity: number): Drawn => ({ key, kind: 'fill', path: '', at: 0, colour, black: false, opacity });
 
   /** A text: why it cannot be shown. */
-  const draw = ({ key, picture: p, opacity, transform }: Layer): Drawn | string => {
-    const placed = transform && { m: transform.m };
+  const draw = ({ key, picture: p, opacity, transform, over }: Layer): Drawn | string => {
+    const placed = { ...transform && { m: transform.m }, ...over && { over } };
+    if (p.kind === 'live') return !p.source.trim() ? 'A live feed has no sender chosen: nothing there.' : options.can && !options.can.includes('live') ? `This engine cannot show live feeds: "${p.source}" is left out.`
+      : { ...fill(key, BLACK, opacity), kind: 'live', feed: { kind: p.from, name: p.source }, ...placed };
     if (p.kind === 'fill') return { ...fill(key, [p.colour.r, p.colour.g, p.colour.b], opacity), ...placed };
-    if (p.kind === 'scene' || p.kind === 'page') return `A ${p.kind === 'scene' ? '3D scene' : 'page'} cannot be shown on a screen of the room yet: black there.`;
+    if (p.kind === 'page') return 'A page cannot be shown on a screen of the room yet: black there.';
+    if (p.kind === 'scene') {
+      const name = `${p.run}/${p.node}`, is = options.scenes?.(name);
+      if (!is || !p.width || !p.height || (options.can && !options.can.includes('scene'))) return 'This engine cannot show a drawn picture (3D, 2D, shader): black there.';
+      // Transparent where the page is. While it is not there nothing of it is, not even the black behind it.
+      return { ...fill(key, BLACK, opacity), kind: 'live', feed: { kind: 'scene', name }, black: is.there, wide: p.width / p.height, ...placed };
+    }
     const m = options.media(p.file);
     if (typeof m === 'string') return m;
     if ((m.kind === 'image') !== (p.kind === 'image')) return `${p.file} is ${m.kind === 'image' ? 'an image, not a film' : 'a film, not an image'}: black there.`;
@@ -230,14 +253,24 @@ export function frameToEngine(base: Base, memory: Memory, frame: RoomFrame, now:
     return { key: m.version ? `${key}~${m.version}` : key, kind: m.kind, path: m.path, at: Math.round(ms * 1000), colour: BLACK, black: m.alpha, opacity, ...m.wide && { wide: m.wide }, ...placed };
   };
   const say = (output: Id, text: string) => { problems.push({ level: 'error', text, output }); };
+  /** The engine has its first picture. */
+  const there = (d: Drawn) => memory.ready.has(`layer:${d.key}|${d.path}`);
+  /** Said as long as it would be seen. */
+  const away = (output: Id, all: readonly Drawn[]) => { for (const d of all) { if (d.feed?.kind === 'scene') { const s = d.opacity > 0 && options.scenes?.(d.feed.name); if (s && !s.there && s.why) say(output, `A drawn picture (3D, 2D, shader) ${s.why} Its layer is empty until it comes.`); if (s && s.part !== undefined) problems.push({ level: 'warning', text: `The drawn pictures (3D, 2D, shader) are too large together: the largest are drawn at ${Math.round(s.part * 100)} % of their size.`, output }); continue; } const why = d.feed && d.opacity > 0 ? memory.absent.get(`layer:${d.key}`) : undefined; if (why !== undefined) say(output, `"${d.feed!.name}" (${d.feed!.kind === 'ndi' ? 'NDI' : 'Spout'}) is not there: ${why}. Its layer is empty until it comes.`); } };
 
   for (const s of base.screens) {
-    const { id } = s, here = layersOn(frame, s).map((l): Drawn => { const d = draw(l); if (typeof d !== 'string') return d; say(s.of, d); return fill(l.key, BLACK, l.opacity); });
+    const { id } = s, here = layersOn(frame, s).flatMap((l): Drawn[] => {
+      const d = draw(l); if (typeof d !== 'string') return [d];
+      // On others, and for a feed, what cannot be shown is an empty layer; elsewhere it has its share of the light, black.
+      const empty = l.over || l.picture.kind === 'live'; say(s.of, empty ? d.replace('black there', 'nothing there') : d); return empty ? [] : [fill(l.key, BLACK, l.opacity)];
+    });
+    away(s.of, here);
     for (const d of here) if (d.kind === 'mp4') born.set(bornKey(d), memory.born.get(bornKey(d)) ?? now);
-    // An MP4 opens beside the drawing and may take a while; until then its layer is skipped, which would show black.
+    // An MP4 opens beside the drawing and may take a while; until then its layer is skipped, which would show black. (One that
+    // was listed before its time, silent, is there already, and a cut to it is a cut.)
     // Under one that is not opaque the old picture would shine through: a film that fades in from black starts on black.
     listed[id] = new Set(here.map(d => d.key));
-    const top = here.findLastIndex(d => d.kind === 'mp4' && d.opacity >= OPAQUE && now - born.get(bornKey(d))! < settle);
+    const top = here.findLastIndex(d => d.kind === 'mp4' && d.opacity >= OPAQUE && !there(d) && now - born.get(bornKey(d))! < settle);
     if (top < 0) { shown[id] = here; continue; }
     // Until the film is there: the picture as it was, each layer at the opacity it HAD (a film that had faded out must not flash up).
     const above = new Set(here.slice(top).filter(d => d.opacity > 0).map(d => d.key));
@@ -263,38 +296,43 @@ export function frameToEngine(base: Base, memory: Memory, frame: RoomFrame, now:
     for (const l of s?.layers ?? []) { const d = draw(l); if (typeof d === 'string') say(id, d.replace('black there', 'the strip shows its colour')); else here.push(d); }
     for (const d of here) if (d.kind === 'mp4') born.set(bornKey(d), born.get(bornKey(d)) ?? memory.born.get(bornKey(d)) ?? now);
     listed[id] = new Set(here.map(d => d.key));
-    const dt = Math.max(1, now - (was?.t ?? now)), films = new Map<string, Coming>(), missing: { before: Look | null; share: number }[] = [], have = new Map<string, { d: Drawn; share: number }>();
-    // Each layer's share, from the top.
+    const dt = Math.max(1, now - (was?.t ?? now)), films = new Map<string, Coming>(), missing: { before: Look | null; share: number; at: number }[] = [], have = new Map<string, { d: Drawn; share: number }>();
+    away(id, here);
+    // How much each layer has, from the top. One that lies on others takes from them only if it surely hides them.
+    const hides = (d: Drawn) => !d.over || (!d.m && !d.black && !d.feed && (d.kind !== 'mp4' || there(d)));
     let rest = 1;
     const shares = here.map(d => d.opacity);
-    for (let i = shares.length; i--;) { const o = shares[i]!; shares[i] = o * rest; rest *= 1 - o; }
+    for (let i = shares.length; i--;) { const o = shares[i]!; shares[i] = o * rest; if (hides(here[i]!)) rest *= 1 - o; }
     here.forEach((d, i) => {
       const share = shares[i]!;
       if (d.kind !== 'mp4') { have.set(d.key, { d, share }); return; }
-      const old = was?.films.get(bornKey(d)), step = share - (old?.share ?? 0), there = memory.ready.has(`layer:${d.key}|${d.path}`);
+      const old = was?.films.get(bornKey(d)), step = share - (old?.share ?? 0), has = there(d);
       // Half of the light in one frame is a cut.
       const rate = share > 0 ? Math.max(old?.rate ?? 0, step >= 0.5 ? Infinity : step / dt) : 0;
-      let late = share > 0 && (!there || !!old?.late), given = !late ? share : there ? Math.min(share, (old?.shown ?? 0) + rate * dt) : 0;
-      if (there && share - given < 1e-4) { late = false; given = share; }
+      let late = share > 0 && (!has || !!old?.late), given = !late ? share : has ? Math.min(share, (old?.shown ?? 0) + rate * dt) : 0;
+      if (has && share - given < 1e-4) { late = false; given = share; }
       const before = late ? old?.late ? old.before : was?.look ?? null : null;
       films.set(bornKey(d), { share, shown: given, rate, late, before });
       have.set(d.key, { d, share: given });
-      if (late) missing.push({ before, share: share - given });
-      if (!there && !unable(id, d, '. The strip keeps what it had.') && now - born.get(bornKey(d))! >= LONG) say(id, `${nameOf(d)} has not opened yet. The strip keeps what it had.`);
+      if (late) missing.push({ before, share: share - given, at: i });
+      if (!has && !unable(id, d, '. The strip keeps what it had.') && now - born.get(bornKey(d))! >= LONG) say(id, `${nameOf(d)} has not opened yet. The strip keeps what it had.`);
     });
-    const colours: { share: number; bytes: readonly number[] }[] = [{ share: rest, bytes: live }], under: { d: Drawn; share: number }[] = [];
-    for (const { before, share } of missing) {
+    const colours: { share: number; bytes: readonly number[] }[] = [{ share: rest, bytes: live }], under: { d: Drawn; share: number; at: number }[] = [];
+    // With layers that lie on others the shares are no sum any more: what is seen through another has its light as well.
+    const piled = here.some(d => d.over) || missing.some(m => m.before?.parts.some(x => x.d.over));
+    for (const { before, share, at } of missing) {
       let left = share;
       for (const x of before?.parts ?? []) {
         // Less than anybody sees; without this, films that never open would pile up what was under them.
         const part = x.share * share; if (part < 1e-3) continue;
         left -= part;
         const same = have.get(x.d.key) ?? under.find(u => u.d.key === x.d.key);
-        if (same) same.share += part; else under.push({ d: x.d, share: part });
+        if (!same) under.push({ d: x.d, share: part, at }); else same.share = piled ? Math.max(same.share, part) : same.share + part;
       }
       if (left > 1e-9) colours.push({ share: left, bytes: before?.bytes ?? live });
     }
-    const parts = [...under, ...here.map(d => have.get(d.key)!).filter(x => x.share > 0)];
+    // In a pile, what waits for a film waits at its height.
+    const parts = (piled ? here.flatMap((d, i) => [...under.filter(u => u.at === i), have.get(d.key)!]) : [...under, ...here.map(d => have.get(d.key)!)]).map(({ d, share }) => ({ d, share })).filter(x => x.share > 0);
     for (const { d } of parts) if (d.kind === 'mp4') born.set(bornKey(d), born.get(bornKey(d)) ?? memory.born.get(bornKey(d)) ?? now);
     // Colours are mixed only if there are two of them: one alone stays exact to the byte.
     const seen = colours.filter(c => c.share > 1e-9), all = seen.reduce((n, c) => n + c.share, 0), first = seen[0]?.bytes ?? live;
@@ -304,8 +342,11 @@ export function frameToEngine(base: Base, memory: Memory, frame: RoomFrame, now:
     read[id] = { t: now, asked: here, look: { parts, bytes, line }, films }; lit[id] = bytes;
     if (!here.length && !parts.length) continue;
     // Among themselves the pictures are mixed as on a screen, on their own; how much of all is picture (`a`) goes to the engine beside it, and the rest is the colour.
-    let sum = 0;
-    const layers = parts.map(({ d, share }) => { sum += share; return { d, alpha: share / sum }; }), on = new Set(parts.map(x => x.d.key));
+    // A pile has its own transparency, and the engine goes by that, light by light: then nothing is told beside it.
+    let sum = 0, left = 1;
+    const layers = piled ? parts.map(x => ({ d: x.d, alpha: x.share })) : parts.map(({ d, share }) => { sum += share; return { d, alpha: share / sum }; });
+    if (piled) { sum = 1; for (const l of [...layers].reverse()) { const share = l.alpha; l.alpha = left > 1e-9 ? Math.min(1, share / left) : 0; if (hides(l.d)) left -= share; } }
+    const on = new Set(parts.map(x => x.d.key));
     // The others are listed, silent: so they open.
     const slices = toUniverses(output, new Array<number>(count * 3).fill(0));
     laid.push({ id, plan: reading(id, output, slices, line), line, all: count, a: sum > 1 - 1e-9 ? 1 : sum, layers: [...layers, ...here.filter(d => !on.has(d.key)).map(d => ({ d, alpha: 0 }))] });
@@ -315,8 +356,8 @@ export function frameToEngine(base: Base, memory: Memory, frame: RoomFrame, now:
   const under = (d: { key: string }) => ({ key: `${d.key}~under` });
   // Colours, and the black behind a transparent picture: each borrows a source, and keeps it as long as it is there.
   const wants = new Map<string, readonly number[]>();
-  for (const { id, aid } of base.screens) { for (const d of shown[id]!) { if (d.kind === 'fill') wants.set(`${id}|${d.key}`, d.colour); if (d.black || d.m) wants.set(`${id}|${under(d).key}`, BLACK); } if (aid) wants.set(`${id}|${AID.key}`, BLACK); }
-  for (const { id, layers } of laid) for (const { d } of layers) { if (d.kind === 'fill') wants.set(`${id}|${d.key}`, d.colour); else if (d.black && !d.m) wants.set(`${id}|${under(d).key}`, BLACK); }
+  for (const { id, aid } of base.screens) { for (const d of shown[id]!) { if (d.kind === 'fill') wants.set(`${id}|${d.key}`, d.colour); if (!d.over && (d.black || d.m)) wants.set(`${id}|${under(d).key}`, BLACK); } if (aid) wants.set(`${id}|${AID.key}`, BLACK); }
+  for (const { id, layers } of laid) for (const { d } of layers) { if (d.kind === 'fill') wants.set(`${id}|${d.key}`, d.colour); else if (d.black && !d.m && !d.over) wants.set(`${id}|${under(d).key}`, BLACK); }
   const slots = memory.slots.map(s => s !== null && wants.has(s) ? s : null);
   for (const w of wants.keys()) if (!slots.includes(w)) { const free = slots.indexOf(null); if (free < 0) slots.push(w); else slots[free] = w; }
   const slot = (id: Id, d: { key: string }) => `layer:colour${slots.indexOf(`${id}|${d.key}`)}`;
@@ -329,22 +370,23 @@ export function frameToEngine(base: Base, memory: Memory, frame: RoomFrame, now:
     const layers: Json[] = [], alpha: Record<string, number> = {}, places: Record<string, number[]> = {};
     // Beside a placed picture a strip shows its colour, so there no black may lie: the shares are then simply added, on nothing.
     const share = strip && drawn.some(x => x.d.m) ? drawn.map(() => 0) : null; let left = 1;
-    if (share) for (let i = drawn.length; i--;) { share[i] = drawn[i]!.alpha * left; left *= 1 - drawn[i]!.alpha; }
+    if (share) for (let i = drawn.length; i--;) { share[i] = drawn[i]!.alpha * left; if (!drawn[i]!.d.over) left *= 1 - drawn[i]!.alpha; }
     const put = (key: string, opacity: number, blend: string) => { layers.push({ key, opacity: 1, blend }); alpha[key] = opacity; };
     drawn.forEach(({ d, alpha: given }, i) => {
       const at = strip ? strip(d.kind === 'fill' ? undefined : d.wide, d.m) : d.m ? placeOf(d.m, h) : null, key = d.kind === 'fill' ? slot(id, d) : `layer:${d.key}`, opacity = share ? share[i]! : given;
-      if (d.kind !== 'fill') {
+      if (d.feed) sources[key] = { ...d.feed };
+      else if (d.kind !== 'fill') {
         sources[key] = { kind: d.kind, path: d.path, ...d.kind === 'mp4' && { durUs: 0 } };
         // Of two outputs, the one that shows it now knows its time; the other may only keep an old image under a new film.
         const times = d.kind === 'mp4' ? mp4 : d.kind === 'hap' ? hapc : null, live = listed[id]!.has(d.key);
         if (times && (live || !(key in times))) times[key] = d.at;
       }
       // screen × (1 − o) from the black, then + picture × o: exactly "the picture on black, then its opacity".
-      const backed = strip ? d.black && !d.m : d.black || !!d.m;
+      const backed = !d.over && (strip ? d.black && !d.m : d.black || !!d.m);
       // As long as a moved film opens, its black would hide the picture that waits below for it.
       const opens = !strip && d.kind === 'mp4' && !!d.m && !memory.ready.has(`${key}|${d.path}`) && now - (born.get(bornKey(d)) ?? now) < settle;
       if (backed) put(slot(id, under(d)), opens ? 0 : opacity, share ? 'add' : 'normal');
-      put(key, at === 'gone' ? 0 : opacity, backed || share ? 'add' : 'normal');
+      put(key, at === 'gone' ? 0 : opacity, backed || (share && !d.over) ? 'add' : 'normal');
       // A plain colour fills everything, wherever a strip reads it.
       if (at && at !== 'gone' && !(strip && d.kind === 'fill' && !d.m)) places[key] = at;
     });
@@ -374,12 +416,17 @@ export function frameToEngine(base: Base, memory: Memory, frame: RoomFrame, now:
   const lights: Record<string, number[]> = {};
   for (const { id, output } of base.strips) toUniverses(output, lit[id]!).forEach((u, i) => { lights[`${id}:${i}`] = u.bytes; });
   Object.assign(lights, base.black);
+  // One source for a feed, on however many outputs: one receiver.
+  const feeds = new Map<string, { feed: Feed; at: Ms }>();
+  for (const [key, s] of Object.entries(sources) as [string, Feed][]) if (s.kind === 'ndi' || s.kind === 'spout') feeds.set(key, { feed: s, at: now });
+  if (!base.bare) for (const [key, f] of memory.feeds) if (!feeds.has(key) && now - f.at < KEEP) { feeds.set(key, f); sources[key] = f.feed; }
+  const absent = new Map([...memory.absent].filter(([k]) => feeds.has(k)));
   const holds = (r: string) => { const at = r.indexOf('|'), src = sources[r.slice(0, at)] as { path?: string } | undefined; return src?.path === r.slice(at + 1); };
   const ready = new Set([...memory.ready].filter(holds)), failed = new Map([...memory.failed].filter(([r]) => holds(r)));
 
   const shape = JSON.stringify(sources), changed = base !== memory.base || shape !== memory.shape, rev = memory.rev + (changed ? 1 : 0);
   return {
-    memory: { base, rev, shape, born, slots, shown, read, ready, failed }, problems,
+    memory: { base, rev, shape, born, slots, shown, read, ready, failed, feeds, absent }, problems,
     doc: changed ? { type: 'doc', doc: { rev, ...fixed, projectors, sources } } : null,
     // `fm`, the clock of our frames, lets the engine go on alone for some seconds when we are late (coast.rs). No playhead
     // (`ph`): with one, the engine would run a timeline of its own.

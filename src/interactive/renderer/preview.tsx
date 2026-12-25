@@ -4,6 +4,9 @@ import { memo, useEffect, useRef } from 'react';
 import type { Id, Layer, Piece, Project, Sampled } from '@artlux/ix-contracts';
 import { rowOf } from './band.ts';
 import { onProjector } from '@artlux/ix-map';
+import type { Look } from '@artlux/ix-scene/studio-link';
+import { look } from './feeds.ts';
+import { among } from './files.ts';
 import type { Answer, Ask } from './hap.worker.ts';
 import type { Running } from './visit.ts';
 
@@ -14,13 +17,13 @@ const NEAR = 0.03, JUMP = 0.3, FORGET_MS = 1500, AGAIN_MS = 3000;
 const own = <T,>(r: Record<string, T> | undefined, k: string): T | undefined => (r && Object.hasOwn(r, k) ? r[k] : undefined);
 const base = (f: string) => f.slice(f.lastIndexOf('/') + 1), css = (c: { r: number; g: number; b: number }) => `rgb(${[c.r, c.g, c.b].map(v => Math.round(v * 255)).join(' ')})`;
 
-interface Player { e: HTMLVideoElement | HTMLImageElement; file: string; used: number; wound: number; /** Why there is nothing to see. */ why: string | null; failed: number; hap?: Hap; /** Its last image before it was wound. */ still?: HTMLCanvasElement }
+interface Player { e: HTMLVideoElement | HTMLImageElement; file: string; used: number; wound: number; /** Why there is nothing to see. */ why: string | null; failed: number; /** An image that is read, and is one: drawing a broken one throws. */ ready?: true; hap?: Hap; /** Its last image before it was wound. */ still?: HTMLCanvasElement }
 /** A film that the browser cannot play: its images come from a worker. `asks`: it has not answered yet. */
 interface Hap { /** How many images came. */ n: number; work: Worker; image: ImageBitmap | null; w: number; h: number; asks: boolean }
 export type Pictures = ReturnType<typeof createPictures>;
 /** `why`: asks what is wrong with a file that the browser does not take. */
-export function createPictures(url: (file: string) => string | null, why: (file: string) => Promise<string>) {
-  const all = new Map<string, Player>();
+export function createPictures(url: (file: string) => string | null, why: (file: string) => Promise<string>, /** The picture of a node that draws, about so many pixels wide. */ scene: (run: number, node: string, width: number, mine?: boolean) => Look) {
+  const all = new Map<string, Player>(), held = new Set<readonly string[]>();
   const hap = (p: Player): Hap => {
     const h: Hap = { n: 0, work: new Worker(new URL('./hap.worker.ts', import.meta.url), { type: 'module' }), image: null, w: 0, h: 0, asks: false }, bad = (w: string) => { p.failed = performance.now(); p.why = `${base(p.file)} ${w}.`; };
     h.work.onmessage = (m: MessageEvent<Answer>) => { h.asks = false; const a = m.data; if ('why' in a) bad(a.why); else if ('image' in a) { h.image?.close(); h.image = a.image; h.n++; h.w = a.w; h.h = a.h; } };
@@ -36,6 +39,7 @@ export function createPictures(url: (file: string) => string | null, why: (file:
       const e = film ? document.createElement('video') : new Image(), made: Player = p = { e, file, used: 0, wound: 0, why: null, failed: 0 };
       e.crossOrigin = 'anonymous';
       if (e instanceof HTMLVideoElement) { e.muted = true; e.preload = 'auto'; e.playsInline = true; }
+      if (e instanceof HTMLImageElement) e.onload = () => { made.ready = true; };
       e.onerror = () => { made.failed = performance.now(); made.why = `${base(file)} cannot be shown.`; void why(file).then(w => { if (w === 'HAP') { made.why = null; if (all.get(key) === made) made.hap ??= hap(made); } else if (w) made.why = w; }); };
       const at = url(file);
       if (at === null) { made.failed = performance.now(); made.why = `${base(file)} is not in the project.`; } else e.src = at;
@@ -53,8 +57,9 @@ export function createPictures(url: (file: string) => string | null, why: (file:
   /** Kept in step by its speed: winding at each image would show nothing at all. */
   const step = (p: Player, v: HTMLVideoElement, time: number, playing: boolean) => {
     if (v.readyState < 1) return;
-    const to = Math.min(time / 1000, Math.max(0, v.duration - 0.04)), off = v.currentTime - to, t = performance.now(), far = Math.abs(off) > (playing ? JUMP : 0.02);
-    if (far && !v.seeking && t - p.wound > 120) { p.wound = t; keep(p, v); v.currentTime = playing ? to + 0.05 : to; }
+    const to = Math.min(time / 1000, Math.max(0, v.duration - 0.04)), off = v.currentTime - to, t = performance.now(), far = Math.abs(off) > (playing ? JUMP : 0.001);
+    // One that stands is on the exact image, and follows a hand as fast as the browser finds it.
+    if (far && !v.seeking && (!playing || t - p.wound > 120)) { p.wound = t; keep(p, v); v.currentTime = playing ? to + 0.05 : to; }
     if (!playing) { if (!v.paused) v.pause(); return; }
     if (v.paused) void v.play().catch(() => { /* It was wound or left meanwhile. */ });
     const rate = Math.abs(off) < NEAR / 2 ? 1 : Math.min(1.5, Math.max(0.6, 1 - off * 2));
@@ -63,16 +68,19 @@ export function createPictures(url: (file: string) => string | null, why: (file:
   return {
     /** Width by height of its file, once it is known. The engine lays the line of a strip on each picture in the shape of its own file. */
     wide({ picture: p, key }: Layer): number | null {
+      if (p.kind === 'scene' && p.width && p.height) return p.width / p.height;
+      if (p.kind === 'live') { const s = look(p.from, p.source); return s.width ? s.width / s.height : null; }
       const x = p.kind === 'film' || p.kind === 'image' ? all.get(key) : undefined, e = x?.e, [w, h] = !x ? [0, 0] : x.hap ? [x.hap.w, x.hap.h] : e instanceof HTMLVideoElement ? [e.videoWidth, e.videoHeight] : e instanceof HTMLImageElement ? [e.naturalWidth, e.naturalHeight] : [0, 0];
       return w && h ? w / h : null;
     },
     /** All layers, the lowest first, each as it stands on the screen: whole, on black. Returns why one of them is missing. */
-    draw(c: CanvasRenderingContext2D, layers: readonly Layer[], whole: boolean): string | null {
+    draw(c: CanvasRenderingContext2D, layers: readonly Layer[], whole: boolean, /** As the author turned it in its window. */ mine = false): string | null {
       const { width: w, height: h } = c.canvas;
       let says: string | null = null;
-      for (const { picture: p, opacity, key, transform } of layers) {
-        let e: Player['e'] | ImageBitmap | HTMLCanvasElement | null = null, size = { w: 0, h: 0 };
+      for (const { picture: p, opacity, key, transform, over } of layers) {
+        let e: Player['e'] | ImageBitmap | HTMLCanvasElement | null = null, size = { w: 0, h: 0 }, /** Its part of a larger image. */ cut: Look | null = null;
         if (p.kind === 'film' || p.kind === 'image') {
+          if (held.size && [...held].some(l => among(p.file, l))) continue;
           // Also at opacity 0: it gets ready.
           const x = player(key, p.file, p.kind === 'film');
           e = x.e;
@@ -80,12 +88,17 @@ export function createPictures(url: (file: string) => string | null, why: (file:
             const f = x.hap, src = url(p.file);
             if (!f.asks && x.why === null && src !== null) { f.asks = true; f.work.postMessage({ url: src, time: p.kind === 'film' ? p.time : 0, wide: WIDEST } satisfies Ask); }
             e = f.image; if (e) size = { w: f.w, h: f.h };
-          } else if (e instanceof HTMLVideoElement) { if (p.kind === 'film') step(x, e, p.time, p.playing); if (e.readyState >= 2) size = { w: e.videoWidth, h: e.videoHeight }; else if (x.still) { e = x.still; size = { w: x.still.width, h: x.still.height }; } } else if (e instanceof HTMLImageElement && e.complete) size = { w: e.naturalWidth || (x.why ? 0 : w), h: e.naturalHeight || (x.why ? 0 : h) };
+          } else if (e instanceof HTMLVideoElement) { if (p.kind === 'film') step(x, e, p.time, p.playing); if (e.readyState >= 2) size = { w: e.videoWidth, h: e.videoHeight }; else if (x.still) { e = x.still; size = { w: x.still.width, h: x.still.height }; } } else if (e instanceof HTMLImageElement && x.ready) size = { w: e.naturalWidth || w, h: e.naturalHeight || h };
           if (x.why !== null && opacity > 0.005) says ??= x.why; else if (!size.w && opacity > 0.005) says ??= `${base(p.file)} is opening…`;
-        } else if (p.kind !== 'fill' && opacity > 0.005) says ??= p.kind === 'scene' ? 'A 3D scene is shown only on the table for now.' : 'The page of a puck is shown only on the table.';
+        } else if (p.kind === 'live' || p.kind === 'scene') {
+          // Also at opacity 0: it is ready before it is seen.
+          const s = p.kind === 'live' ? look(p.from, p.source) : cut = scene(p.run, p.node, w, mine);
+          e = s.image; size = { w: s.width, h: s.height };
+          if (s.why !== null && opacity > 0.005) says ??= s.why;
+        } else if (p.kind !== 'fill' && opacity > 0.005) says ??= 'The page of a puck is shown only on the table.';
         if (opacity <= 0.002) continue;
         c.globalAlpha = Math.min(1, opacity);
-        if (whole && (transform || p.kind !== 'fill')) { c.fillStyle = '#000'; c.fillRect(0, 0, w, h); }
+        if (whole && !over && (transform || p.kind !== 'fill')) { c.fillStyle = '#000'; c.fillRect(0, 0, w, h); }
         if (transform) {
           // Seen from above, around the middle: a thousand stands for the height of the picture. The same numbers as in the engine.
           const m = transform.m, to = [m[0], m[2], m[8], m[10], (m[12]! * h) / 1000, (m[14]! * h) / 1000] as [number, number, number, number, number, number];
@@ -93,7 +106,7 @@ export function createPictures(url: (file: string) => string | null, why: (file:
           c.translate(w / 2, h / 2); c.transform(...to); c.translate(-w / 2, -h / 2);
         }
         if (p.kind === 'fill') { c.fillStyle = css(p.colour); c.fillRect(0, 0, w, h); }
-        if (e && size.w && size.h) { const k = whole ? Math.min(w / size.w, h / size.h) : 0, dw = whole ? size.w * k : w, dh = whole ? size.h * k : h; c.drawImage(e, (w - dw) / 2, (h - dh) / 2, dw, dh); }
+        if (e && size.w && size.h) { const k = whole ? Math.min(w / size.w, h / size.h) : 0, dw = whole ? size.w * k : w, dh = whole ? size.h * k : h; if (cut) c.drawImage(e, cut.x, cut.y, cut.w, cut.h, (w - dw) / 2, (h - dh) / 2, dw, dh); else c.drawImage(e, (w - dw) / 2, (h - dh) / 2, dw, dh); }
         if (transform) c.resetTransform();
       }
       c.globalAlpha = 1;
@@ -101,6 +114,10 @@ export function createPictures(url: (file: string) => string | null, why: (file:
     },
     /** For the tests: how far each film is from the visit, in ms. */
     films: () => [...all.values()].flatMap((p): { file: string; at?: number; ready?: number; images?: number }[] => (p.hap ? [{ file: p.file, images: p.hap.n }] : p.e instanceof HTMLVideoElement ? [{ file: p.file, at: p.e.currentTime * 1000, ready: p.e.readyState }] : [])),
+    /** Another version of these is on the disk. */
+    changed(files: readonly string[]) { for (const [k, p] of all) if (among(p.file, files)) drop(k, p); },
+    /** They are closed, and nobody opens them until the answer is called. */
+    hold(files: readonly string[]) { held.add(files); for (const [k, p] of all) if (among(p.file, files)) drop(k, p); return () => { held.delete(files); }; },
     rest() { for (const p of all.values()) if (p.e instanceof HTMLVideoElement) p.e.pause(); },
     stop() { clearInterval(clean); for (const [k, p] of all) drop(k, p); },
   };
@@ -208,7 +225,7 @@ export const Reads = memo(function Reads({ running, pictures, output, onWide }: 
       const k = Math.min(1, WIDEST / box.w) * devicePixelRatio, w = Math.max(1, Math.round(box.w * k)), h = Math.max(1, Math.round(box.h * k)), layers = own(running.out.room.sampled, output)?.layers ?? [];
       if (e.width !== w || e.height !== h) { e.width = w; e.height = h; }
       c.clearRect(0, 0, w, h); pictures.draw(c, layers, false);
-      const top = layers.findLast(l => l.opacity > 0.005 && (l.picture.kind === 'film' || l.picture.kind === 'image')), wide = top ? pictures.wide(top) : null;
+      const top = layers.findLast(l => l.opacity > 0.005 && (l.picture.kind === 'film' || l.picture.kind === 'image' || l.picture.kind === 'live' || l.picture.kind === 'scene')), wide = top ? pictures.wide(top) : null;
       if (wide && Math.abs(wide - told) > 1e-4) { told = wide; tell.current(wide); }
     });
     return () => { stop(); seen.disconnect(); };

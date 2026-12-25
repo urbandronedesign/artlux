@@ -1,7 +1,7 @@
 // One visit that runs: what the app gives for each frame, and what it gets back.
 import type { Id, Ms, PuckId, RunId, Value } from './values.ts';
 import type { LogLine, Visit } from './visit.ts';
-import type { FrameResult, Problem, Snapshot } from './nodes.ts';
+import type { FrameResult, Problem, Snapshot, Films, WallClock } from './nodes.ts';
 import type { PuckPose, TableEvent, TouchFrame } from './table.ts';
 import type { RoomFrame } from './room.ts';
 
@@ -12,10 +12,14 @@ export type Hand =
   | { t: Ms; kind: 'turn'; channel: Id; value: Value; puck?: PuckId }
   | { t: Ms; kind: 'newVisit' }
   /** `go` and `set` are the AUTHOR on the canvas, trying a state or a value: also on a channel locked for the logic. */
+  /** The author in the editor of a *Timeline*: puts its head at `at`, and it stands or plays from there. It fires no mark and no Finished on the way. A visitor never does this. */
+  | { t: Ms; kind: 'head'; run: number; node: Id; at: Ms; playing: boolean }
+  /** Code of a scene gave these outputs (`out('Height', 3)`), only those that changed. The pins of the node, never a channel. They hold until it says otherwise or its run ends. */
+  | { t: Ms; kind: 'gave'; run: number; node: Id; values: Record<string, Value> }
   | { t: Ms; kind: 'go'; machine: string; state: Id }
   | { t: Ms; kind: 'set'; channel: Id; value: Value; puck?: PuckId };
 
-export interface PlayIn { t: Ms; touch: TouchFrame['points']; hands: Hand[] }
+export interface PlayIn { t: Ms; touch: TouchFrame['points']; hands: Hand[]; /** What the clock on the wall says at `t`, for *LocalTime*. Whoever records a visit records it too. Absent: noon on a Monday, and LocalTime says that nobody told it. `startPlay` takes it too: its first image must not show another hour than the second. */ clock?: WallClock; /** From the content library (`ContentItem.ms`), in every image, also the first one of `startPlay`. Whoever records a visit records it too. The same object as long as nothing changes. */ films?: Films }
 export interface PlayOut {
   /** The values of every node this frame, as computed; the canvas shows them, the scene host and the pages read them. */
   values: FrameResult['values'];

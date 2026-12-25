@@ -1,8 +1,9 @@
 // What is true at one moment of a visit, in words: the running piece and the simulated one are told in the same way.
+import { isRef, LIBRARY } from '@artlux/ix-contracts';
 import type { Cond, CondLine, Layer, Machine, Picture, PlayOut, Project, PuckId, RoomFrame, Run, Transform, Value, Visit } from '@artlux/ix-contracts';
 import { isTrue } from '@artlux/ix-logic';
 import { shownPage, touchable } from '@artlux/ix-play';
-import { graphAt } from '@artlux/ix-project';
+import { graphAt, nodeName } from '@artlux/ix-project';
 import { arrowText, find } from './say.ts';
 import { id, line, pin, quote, some, value } from './text.ts';
 
@@ -77,15 +78,34 @@ function placed({ m }: Transform): string {
   const n = (i: number) => m[i] ?? 0, r = (v: number, k = 1) => value(Math.round(v * k) / k + 0), w = Math.hypot(n(0), n(1), n(2)), h = Math.hypot(n(8), n(9), n(10)), turned = Math.round(Math.atan2(n(2), n(0)) * 1800 / Math.PI) / 10;
   return ` moved to ${r(n(12))},${r(n(14))}${turned ? `, turned ${value(turned)} degrees` : ''}${Math.abs(w - 1) > 0.005 || Math.abs(h - 1) > 0.005 ? `, size ${r(w, 100)}${Math.abs(w - h) > 0.005 ? ` x ${r(h, 100)}` : ''}` : ''} (0,0 = middle, 1000 = height of the screen)`;
 }
-function picture(x: Picture): string {
+/** What stands behind a name on a wire: a Box "Tower" (root/box). */
+function drawn(p: Project, v: Visit, r: { run: number; node: string }): string {
+  const part = v.runs[r.run]?.part ?? (r.run === 0 ? 'root' : undefined), n = part === undefined ? undefined : own(graphAt(p, part)?.nodes, r.node);
+  if (!n) return 'something that is not there any more';
+  const what = LIBRARY[n.use]?.name ?? line(n.use, 80), name = nodeName(p, n, r.node);
+  return `${/^[AEIOU]/.test(what) ? 'an' : 'a'} ${what}${name !== what ? ` ${quote(name, 40)}` : ''} (${line(part!, 80)}/${id(r.node)})`;
+}
+/** Things that are drawn by their name, a long list by its beginning. */
+function said(p: Project, v: Visit, x: Value | undefined): string {
+  if (isRef(x)) return drawn(p, v, x);
+  if (Array.isArray(x) && x.length && x.every(isRef)) return some(x.map(r => drawn(p, v, r)), 6);
+  if (typeof x === 'object' && x !== null && 'kind' in x && x.kind === 'transform') { const m = (x as Transform).m.map(n => Math.round((n ?? 0) * 100) / 100 + 0); return `at ${m.slice(12, 15).join(',')}${m[0] === 1 && m[5] === 1 && m[10] === 1 ? '' : ', turned or sized'}`; }
+  if (Array.isArray(x) && x.length) return `a list of ${x.length}: ${x.slice(0, 6).map(y => said(p, v, y as Value)).join(' | ')}${x.length > 6 ? ' | …' : ''}`;
+  if (typeof x === 'object' && x !== null && 'kind' in x && x.kind === 'scene') return picture(p, v, x as Picture);
+  return value(x, 80);
+}
+function picture(p: Project, v: Visit, x: Picture): string {
   switch (x.kind) {
     case 'film': return `film ${quote(x.file, 80)} at ${value(x.time / 1000)} s${x.playing ? '' : ' (still)'}`;
     case 'image': return `image ${quote(x.file, 80)}`;
     case 'fill': return `colour ${value(x.colour)}`;
     case 'page': return `page ${quote(x.page, 40)}`;
     case 'mix': return `a mix, ${Math.round(x.amount * 100)} % of the second picture`;
-    case 'scene': return '3D scene';
-    case 'placed': return `${picture(x.picture)}${placed(x.transform)}`;
+    case 'live': return `live picture ${quote(x.source, 80)} by ${x.from === 'ndi' ? 'NDI' : 'Spout'}`;
+    // What has no light is only getting ready: said, or a film would look as if it were seen.
+    case 'stack': return `a stack, the lowest first: ${some(x.layers.map(l => `${picture(p, v, l.picture)}${l.opacity > 0.995 ? '' : l.opacity > 0.005 ? ` ${Math.round(l.opacity * 100)} %` : ' (not seen)'}`), 8)}`;
+    case 'scene': return `drawn by ${drawn(p, v, x)}`;
+    case 'placed': return `${picture(p, v, x.picture)}${placed(x.transform)}`;
   }
 }
 /** What arrives at the node *Table*: the room frame does not have it, whoever hosts the 3D scene reads the inputs itself. */
@@ -94,12 +114,13 @@ function table(p: Project, output: string, v: Visit, values: PlayOut['values']):
   if (node === undefined) return 'no Table node shows on it';
   // The values of a room node are its inputs: several wires are already one list there, in the order that counts.
   const into = (name: string) => [own(values[`0/${node}`], name) ?? []].flat().filter(x => x !== null && typeof x === 'object') as Picture[];
-  const pages = into('Puck UI').map(x => { const k = x.kind === 'page' ? puckOf(v, v.runs[x.run]) : undefined; return `${k ? `puck ${k} ` : ''}${picture(x)}`; });
-  const under = into('Background').map(picture).join(', ');
-  return `${under ? `Background: ${under}; ` : ''}3D Scene: ${into('3D Scene').map(picture).join(', ') || 'nothing'}; around the pucks: ${pages.join(', ') || (p.root.wires.some(w => w.to[0] === node && w.to[1] === 'Puck UI') ? 'nothing' : 'nothing (no wire into Puck UI)')}`;
+  const pages = into('Puck UI').map(x => { const k = x.kind === 'page' ? puckOf(v, v.runs[x.run]) : undefined; return `${k ? `puck ${k} ` : ''}${picture(p, v, x)}`; });
+  const under = into('Background').map(x => picture(p, v, x)).join(', ');
+  return `${under ? `Background: ${under}; ` : ''}3D Scene: ${into('3D Scene').map(x => said(p, v, x)).join(', ') || 'nothing'}; around the pucks: ${pages.join(', ') || (p.root.wires.some(w => w.to[0] === node && w.to[1] === 'Puck UI') ? 'nothing' : 'nothing (no wire into Puck UI)')}`;
 }
-const layers = (list: Layer[]): string => { const l = some(list.filter(x => x.opacity > 0.005).map(({ picture: x, opacity, transform }) => `${picture(x)}${transform ? placed(transform) : ''}${opacity > 0.995 ? '' : ` ${Math.round(opacity * 100)} %`}`), 8); return l === 'none' ? 'black' : l; };
+const layersOf = (p: Project, v: Visit) => (list: Layer[]): string => { const l = some(list.filter(x => x.opacity > 0.005).map(({ picture: x, opacity, transform }) => `${picture(p, v, x)}${transform ? placed(transform) : ''}${opacity > 0.995 ? '' : ` ${Math.round(opacity * 100)} %`}`), 8); return l === 'none' ? 'black' : l; };
 export function room(p: Project, r: RoomFrame, v: Visit, values: PlayOut['values']): string[] {
+  const layers = layersOf(p, v);
   return Object.keys(p.room.outputs).sort().flatMap(k => {
     const o = p.room.outputs[k]!;
     if (o.kind === 'table') return [`${id(k)} (table): ${table(p, k, v, values)}`];
@@ -121,6 +142,6 @@ export function outputs(p: Project, v: Visit, values: PlayOut['values'], at: str
   return at.flatMap(a => {
     const f = find(p, a), runs = runsOf(v, f.path).filter(r => own(values, `${r.id}/${f.id}`));
     if (!runs.length) return [`${line(a, 200)}: not running now`];
-    return [...runs.slice(0, 4).map(r => { const k = puckOf(v, r), x = values[`${r.id}/${f.id}`]!; return `${line(a, 200)}${k ? ` (puck ${k})` : ''}: ${some(Object.keys(x).sort().map(n => `${pin(n)} = ${value(x[n], 80)}`), 16)}`; }), ...(runs.length > 4 ? [`… ${runs.length - 4} more copies of ${line(a, 200)} are running`] : [])];
+    return [...runs.slice(0, 4).map(r => { const k = puckOf(v, r), x = values[`${r.id}/${f.id}`]!; return `${line(a, 200)}${k ? ` (puck ${k})` : ''}: ${some(Object.keys(x).sort().map(n => `${pin(n)} = ${said(p, v, x[n])}`), 16)}`; }), ...(runs.length > 4 ? [`… ${runs.length - 4} more copies of ${line(a, 200)} are running`] : [])];
   });
 }

@@ -1,6 +1,7 @@
 // The node browser: at the pointer, by shelf, by name or by a plain word.
 import { useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { Edit, GraphNode, Id, Part, PinRef, PinSpec } from '@artlux/ix-contracts';
+import { freshSet, SHADER, SHADER_MATERIAL, SHADER_STARTERS, STARTERS, THREE_CODE } from '@artlux/ix-contracts';
 import { applyEdits, pinsOfNode } from '@artlux/ix-project';
 import { gesture, useApi } from './api.ts';
 import type { Adding, CanvasApi } from './api.ts';
@@ -10,11 +11,15 @@ import { HelpContext, HelpMark } from './helper.tsx';
 import { FamilyMark } from './icons.tsx';
 import { addChannel } from './channels.tsx';
 import { family, freeOutput, freshId, freshName, graphAt, mayConnect, newMachine, newOutputs, NOTE, pinName } from './model.ts';
-import { findNodes, LAST, shelves } from './search.ts';
+import { BEST, findNodes, LAST, leads, shelves } from './search.ts';
 import type { Found, ShelfView, Thing, What } from './search.ts';
 
+/** What is written in code begins with one that runs. */
+const firstCode = (use: string): Pick<GraphNode, 'set'> => (use === THREE_CODE ? { set: { Pins: STARTERS['3D'].pins, Code: STARTERS['3D'].code } } : use === SHADER ? { set: { Code: SHADER_STARTERS.shader } } : use === SHADER_MATERIAL ? { set: { Code: SHADER_STARTERS.material } } : {});
+const firstSet = (use: string, more?: GraphNode['set']): Pick<GraphNode, 'set'> => { const set = { ...freshSet(use), ...firstCode(use).set, ...more }; return Object.keys(set).length ? { set } : {}; };
+
 /** The edits that add it, wired to the end that waits when there is one. */
-function make(api: CanvasApi, a: Adding, what: Thing): { edits: Edit[]; id: Id; /** Where the waiting wire goes. */ pin?: string } {
+export function make(api: CanvasApi, a: Pick<Adding, 'path' | 'at' | 'waiting'>, what: Thing): { edits: Edit[]; id: Id; /** Where the waiting wire goes. */ pin?: string } {
   const { project: p, pins } = api, g = graphAt(p, a.path)!, edits: Edit[] = [], at: [number, number] = [snap(a.at[0]), snap(a.at[1])];
   let node: GraphNode, base: string;
   if ('make' in what) {
@@ -23,7 +28,7 @@ function make(api: CanvasApi, a: Adding, what: Thing): { edits: Edit[]; id: Id; 
     edits.push({ do: 'addPart', as: what.make, part: { format: 1, id, name, inputs: [], outputs, graph: { nodes: { in: { use: 'in', at: [0, 0] }, out: { use: 'out', at: [640, 0] } }, wires: [] } } });
     node = { use: `${what.make}:${id}`, at }; base = id;
   } else if (what.use === 'automata') { node = { use: 'automata', at, machine: newMachine() }; base = 'automata'; }
-  else { const o = freeOutput(p, what.use); node = { use: what.use, at, ...(o !== undefined && { name: p.room.outputs[o]!.name, set: { Output: o } }) }; base = /^artlux\/([a-z0-9-]+)@/.exec(what.use)?.[1]?.replace(/-(.)/g, (_, c: string) => c.toUpperCase()) ?? what.use.replace(/^\w+:/, ''); }
+  else { const o = freeOutput(p, what.use); node = { use: what.use, at, ...(o !== undefined && { name: p.room.outputs[o]!.name }), ...firstSet(what.use, o !== undefined ? { Output: o } : {}) }; base = /^artlux\/([a-z0-9-]+)@/.exec(what.use)?.[1]?.replace(/-(.)/g, (_, c: string) => c.toUpperCase()) ?? what.use.replace(/^\w+:/, ''); }
   const id = freshId(g.nodes, base);
   edits.push({ do: 'addNode', graph: a.path, id, node });
   const w = a.waiting, tried = w && applyEdits(p, edits, pins);
@@ -39,16 +44,16 @@ function make(api: CanvasApi, a: Adding, what: Thing): { edits: Edit[]; id: Id; 
   return { edits, id };
 }
 
-const RECENT = 6;
+export const RECENT = 6;
 /** The node browser. Nothing written: the shelves, and what stands on the chosen one. A word searches everything. The keys stay in the field: up and down in a list, left and right between the two. */
 export function AddNode({ adding }: { adding: Adding }) {
   const api = useApi(), help = useContext(HelpContext), w = adding.waiting, root = useRef<HTMLDivElement>(null), me = useId(), ghost = useRef<HTMLDivElement>(null), [text, setText] = useState(''), [at, setAt] = useState(0), [held, setHeld] = useState<Found | null>(null);
   // Tried on the document itself, once for each: only what would really be wired is offered.
   const fits = useRef(new Map<string, string>()).current, goes = (what: What) => { const k = JSON.stringify(what); let y = fits.get(k); if (y === undefined) fits.set(k, y = 'make' in what && what.make === 'channel' ? '' : make(api, adding, what as Thing).pin ?? ''); return y; }, accepts = w && ((what: What) => goes(what) !== '');
   const found = useMemo(() => (text.trim() ? findNodes(api.project, adding.path, api.lib, text, accepts, w?.kind) : null), [text, adding, api]);
-  const all = useMemo(() => shelves(api.project, adding.path, api.lib, api.view.get().recent, accepts), [adding, api]);
+  const all = useMemo(() => shelves(api.project, adding.path, api.lib, api.view.get().recent, accepts, w?.side === 'out' ? w.kind : undefined), [adding, api]);
   // What waits for a film is a Timeline: its shelf is open then. Else the last used, or the first one.
-  const film = w?.kind === 'content', [shelf, setShelf] = useState(() => { const best = film ? findNodes(api.project, adding.path, api.lib, '', accepts, w.kind)[0]?.shelf : undefined; return Math.max(0, all.findIndex(s => s.name === best)); }), [inNodes, setInNodes] = useState(film || all[shelf]?.name === LAST);
+  const film = w?.side === 'out' && leads(w.kind) || w?.kind === 'content', [shelf, setShelf] = useState(() => { const best = all[0]?.name === BEST ? BEST : film ? findNodes(api.project, adding.path, api.lib, '', accepts, w.kind)[0]?.shelf : undefined; return Math.max(0, all.findIndex(s => s.name === best)); }), [inNodes, setInNodes] = useState(film || all[shelf]?.name === LAST);
   const open = all[shelf], groups: ShelfView['groups'] = found ? [{ items: found }] : open?.groups ?? [], items = groups.flatMap(g => g.items), can = items.filter(f => !f.not), chosen = found || inNodes ? can[at] : undefined;
   useEffect(() => { root.current?.querySelector('.found .on')?.scrollIntoView({ block: 'nearest' }); }, [chosen]);
   const close = () => { api.now.set({ adding: null }); };
@@ -91,4 +96,4 @@ export function AddNode({ adding }: { adding: Adding }) {
   </div>{held && <div ref={ghost} className="ghost-node"><b>{held.name}</b></div>}</>;
 }
 /** The first sentence. */
-const short = (s: string) => /^.*?[.:](?= |$)/.exec(s)?.[0].replace(/:$/, '.') ?? s;
+export const short = (s: string) => /^.*?[.:](?= |$)/.exec(s)?.[0].replace(/:$/, '.') ?? s;

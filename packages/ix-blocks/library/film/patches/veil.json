@@ -1,0 +1,67 @@
+{
+  "format": 1,
+  "id": "veil",
+  "name": "Veil",
+  "graph": {
+    "nodes": {
+      "black": {
+        "use": "artlux/fill-paint@1",
+        "at": [464, 72],
+        "in": {
+          "Colour": {
+            "value": {
+              "b": 0,
+              "g": 0,
+              "r": 0
+            }
+          }
+        }
+      },
+      "dark": {
+        "name": "Dark",
+        "use": "artlux/map-range@1",
+        "at": [232, 0],
+        "in": {
+          "Out Max": {
+            "value": 0
+          },
+          "Out Min": {
+            "value": 1
+          }
+        }
+      },
+      "in": {
+        "at": [0, 0],
+        "use": "in"
+      },
+      "out": {
+        "use": "out",
+        "at": [928, 120]
+      },
+      "veil": {
+        "use": "artlux/rectangle@1",
+        "at": [696, 0],
+        "in": {
+          "Height": {
+            "value": 1000
+          },
+          "Width": {
+            "value": 6000
+          }
+        }
+      }
+    },
+    "wires": [
+      { "from": ["black", "Paint"], "to": ["veil", "Paint"] },
+      { "from": ["dark", "Output"], "to": ["black", "Opacity"] },
+      { "from": ["in", "Light"], "to": ["dark", "Input"] },
+      { "from": ["veil", "Layer"], "to": ["out", "Layer"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Light", "kind": "number", "value": 1, "about": "0: all is black. 1: all can be seen.", "max": 1, "min": 0 }
+  ],
+  "outputs": [
+    { "name": "Layer", "kind": "layer", "about": "Black, and less of it the more light there is." }
+  ]
+}

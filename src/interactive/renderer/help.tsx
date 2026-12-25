@@ -4,23 +4,30 @@ import type { HelpRun, HelpSide } from '@artlux/ix-canvas';
 import type { Project } from '@artlux/ix-contracts';
 import { HELP, LESSONS } from '@artlux/ix-help';
 import { HELP_FILES } from '../preload/bridge.ts';
+import { contentSide, lengthsOf } from './content.ts';
+import { feeds } from './feeds.ts';
 import { filesOf, filesSide, urlOf, whyOf } from './files.ts';
 import { Glass } from './glass.tsx';
 import { createPictures, Preview, Reads } from './preview.tsx';
+import { createLooks } from './looks.ts';
 import { run } from './visit.ts';
 import type { Sink } from './visit.ts';
 
 /** To nobody: no screen, no strip, no window of the table. */
-const NOWHERE: Sink = { door: { on() {}, ready() {}, port(p) { p.close(); }, dead() {} }, room() {}, frame() {} }, LIT = { current: false };
-const files = filesOf(HELP_FILES), url = urlOf(HELP_FILES), why = whyOf(HELP_FILES);
+const NOWHERE: Sink = { door: { on() {}, ready() {}, port(p) { p.close(); }, dead() {} }, who: 'help', room() {}, frame() {} }, LIT = { current: false };
+const side = filesSide(HELP_FILES);
 
-function play(project: Project): HelpRun {
-  const live = createLive(), { running } = run(project, live, null, { table: null, printed: null }, NOWHERE, files), pictures = createPictures(url, why);
-  return { live, puck: { feed: running.feed, sim: running.sim, url, picture: scale => <Glass running={running} scale={scale} /> },
+/** `session`: whose files it plays with. Also for a block of the Library that is tried (library.ts). */
+export function playAlone(project: Project, session: number): HelpRun & Required<Pick<HelpRun, 'outputs' | 'problems'>> {
+  const files = filesOf(session), url = urlOf(session), why = whyOf(session);
+  const live = createLive(), { running } = run(project, live, null, { table: null, printed: null }, NOWHERE, files), pictures = createPictures(url, why, running.studio.look);
+  const looks = createLooks(running, pictures);
+  void lengthsOf(session).then(f => running.lengths(f)).catch(e => console.warn('[content]', e));
+  return { live, looks, puck: { feed: running.feed, sim: running.sim, url, picture: scale => <Glass running={running} scale={scale} /> },
     outputs: { preview: output => <Preview key={output} running={running} pictures={pictures} output={output} dark={LIT} />, reads: (output, onWide) => <Reads key={output} running={running} pictures={pictures} output={output} onWide={onWide} />, picture: l => (l.kind === 'image' ? url(l.file) ?? undefined : undefined) },
-    get problems() { return running.problems; }, hand: h => running.hand(h), change: p => running.change(p), stop() { running.stop(); pictures.stop(); } };
+    get problems() { return running.problems; }, hand: h => running.hand(h), change: p => running.change(p), stop() { looks.stop(); running.stop(); pictures.stop(); } };
 }
 /** The ticks are of this PC, and `main` keeps them: what this window keeps itself goes when another project opens (forgetScenes). */
 let ticks: string[] = [];
 export const ticked = (done: string[]): void => { ticks = done; };
-export const help: HelpSide = { patches: HELP, lessons: LESSONS, play, files: filesSide(HELP_FILES), get done() { return ticks; }, onDone: l => { ticks = l; window.ix.lessons(l); } };
+export const help: HelpSide = { patches: HELP, lessons: LESSONS, play: p => playAlone(p, HELP_FILES), files: side, content: contentSide(HELP_FILES, side.thumbs), feeds, get done() { return ticks; }, onDone: l => { ticks = l; window.ix.lessons(l); } };

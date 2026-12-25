@@ -1,12 +1,21 @@
 // A document made ready for the frames: wires resolved, constants converted, nodes in the order they can be computed, loops found.
 // Done once per Project object. Everything is sorted by id first, so the order in the file cannot be seen from here on.
-import { LIBRARY, SCREEN, screenPins, wiresInto } from '@artlux/ix-contracts';
+import { DRAW, givesSize, LIBRARY, partPins, SCREEN, screenPins, THREE_CODE, WIDGETS, wiresInto } from '@artlux/ix-contracts';
 import type { Graph, GraphNode, Id, Machine, Part, PinSpec, Problem, Project, PuckId, Registry, NodeDef, Value } from '@artlux/ix-contracts';
 import { BAD, convert, own, plain } from './convert.ts';
-import { DELAY, LAYER } from './library.ts';
+import { DELAY } from './library.ts';
+import { FEEDBACK } from './draw.ts';
+import { LAYER } from './given.ts';
+import { place, played, sized } from './size.ts';
+import type { Place } from './size.ts';
+
+/** What stands on the page of a puck. */
+export const ON_PAGE: ReadonlySet<string> = new Set([...Object.keys(WIDGETS), ...['button', 'dial', 'label', 'picture', 'group', 'puck-page'].map(n => `artlux/${n}@1`)]);
+/** Drawn by a page that reads their inputs in `values`, beside their outputs. */
+const SHOWN = new Set([...ON_PAGE, LAYER, THREE_CODE]);
 
 export interface InputIx { pin: PinSpec; /** One, or several for a pin with `many`, in their order. Never empty. */ from?: Source[]; channel?: Id; puck?: PuckId; /** Used when neither. */ value: Value }
-export interface Source { node: NodeIx; pin: string }
+export interface Source { node: NodeIx; pin: string; /** Width and Height of a Renderer: known before anything is computed, so nobody waits for them. */ known?: true }
 export interface NodeIx {
   i: number; id: Id; use: string; name: string; path: string; node: GraphNode;
   kind: 'code' | 'in' | 'out' | 'block' | 'puck' | 'automata' | 'none';
@@ -22,24 +31,25 @@ export interface NodeIx {
   delay: boolean;
   /** For a node of the room, `values` holds its inputs. */
   room: boolean;
+  /** A Renderer as large as its screen: which one, its place says (size.ts). */
+  sized: boolean;
   /** Stands on the page of a puck, or is a layer of the 3D scene: `values` holds its inputs beside its outputs, for whoever draws it. */
   drawn: boolean;
+  /** A page draws it, from a flat list (draw.ts). */
+  feeds: boolean;
   /** Stands in a loop: keeps its last good value. */
   loop: boolean;
   problems: Problem[];
 }
 export interface GraphIx { path: string; part?: Part; nodes: NodeIx[]; /** Each after what it needs. */ order: NodeIx[]; byId: Map<Id, NodeIx>; out?: NodeIx; loops: Problem[] }
-export interface ProjectIx { graph: (path: string) => GraphIx | null; /** Do all wires of this output end at lamps, also out of a block and into one? */ lamps: (path: string, node: Id, pin: string) => boolean }
+export interface ProjectIx { graph: (path: string) => GraphIx | null; /** Do all wires of this output end at lamps, also out of a block and into one? */ lamps: (path: string, node: Id, pin: string) => boolean; root: Place }
 
 export const cmp = (a: string, b: string): number => a < b ? -1 : a > b ? 1 : 0;
 const isValue = (p: { kind: string }): boolean => p.kind !== 'event';
 const text = (v: unknown): string => Array.isArray(v) ? `[${v.map(text)}]` : typeof v === 'object' && v !== null ? `{${Object.keys(v).sort(cmp).map(k => JSON.stringify(k) + text((v as Record<string, unknown>)[k]))}}` : JSON.stringify(v) ?? '';
 
+const source = (node: NodeIx, pin: string): Source => ({ node, pin, ...(givesSize(node.use, pin) && { known: true as const }) });
 const partOf = (p: Project, use: string): Part | undefined => use.startsWith('block:') ? own(p.blocks, use.slice(6)) : use.startsWith('puck:') ? own(p.pucks, use.slice(5)) : undefined;
-function played(m: Machine | undefined, into = new Set<Id>()): Set<Id> {
-  for (const s of Object.values(m?.states ?? {})) { if (s.play !== undefined) into.add(s.play); if (s.inside) played(s.inside, into); }
-  return into;
-}
 
 function build(project: Project, registry: Registry, path: string): GraphIx | null {
   const part = partOf(project, path), graph: Graph | undefined = path === 'root' ? project.root : part?.graph;
@@ -47,7 +57,7 @@ function build(project: Project, registry: Registry, path: string): GraphIx | nu
   const byId = new Map<Id, NodeIx>(), plays = new Map<NodeIx, NodeIx[]>();
   const nodes = Object.keys(graph.nodes).sort(cmp).map((id, i): NodeIx => {
     const node = graph.nodes[id]!, use = node.use;
-    const n: NodeIx = { i, id, use, name: node.name ?? id, path, node, kind: 'none', sig: '', set: {}, ins: [], outs: [], hears: new Set(), fires: new Set(), wired: new Set(), delay: use === DELAY, room: own(LIBRARY, use)?.place === 'root', drawn: own(LIBRARY, use)?.category === 'Puck UI' || use === LAYER, loop: false, problems: [] };
+    const n: NodeIx = { i, id, use, name: node.name ?? id, path, node, kind: 'none', sig: '', set: {}, ins: [], outs: [], hears: new Set(), fires: new Set(), wired: new Set(), delay: use === DELAY, room: own(LIBRARY, use)?.place === 'root', sized: false, drawn: SHOWN.has(use), feeds: use === THREE_CODE || Object.hasOwn(DRAW, use), loop: false, problems: [] };
     byId.set(id, n);
     return n;
   });
@@ -58,17 +68,17 @@ function build(project: Project, registry: Registry, path: string): GraphIx | nu
     let ins: PinSpec[] = [];
     if (n.use === 'in' || n.use === 'out') {
       n.kind = n.use;
-      if (n.use === 'in') n.outs = part?.inputs.filter(isValue) ?? []; else ins = part?.outputs ?? [];
+      if (n.use === 'in') n.outs = partPins(path, 'in', part?.inputs ?? []).filter(isValue); else ins = partPins(path, 'out', part?.outputs ?? []);
     } else if (n.use === 'automata') {
       n.kind = 'automata';
       plays.set(n, [...played(n.node.machine)].sort(cmp).flatMap(id => byId.get(id) ?? []));
       const outs = new Map<string, PinSpec>();
-      for (const b of plays.get(n)!) for (const p of partOf(project, b.use)?.outputs ?? []) if (isValue(p) && !outs.has(p.name)) outs.set(p.name, p);
+      for (const b of plays.get(n)!) for (const p of partPins(b.use, 'out', partOf(project, b.use)?.outputs ?? [])) if (isValue(p) && !outs.has(p.name)) outs.set(p.name, p);
       outs.set('State', { name: 'State', kind: 'text' });   // a reserved name: it wins
       n.outs = [...outs.values()];
     } else if (n.use.startsWith('block:') || n.use.startsWith('puck:')) {
-      const p = partOf(project, n.use);
-      if (p) { n.kind = n.use.startsWith('block:') ? 'block' : 'puck'; ins = p.inputs; n.outs = p.outputs.filter(isValue); }
+      const p = partOf(project, n.use);   // its limits are for the hand: a wire may bring more (contract of `Pin`)
+      if (p) { n.kind = n.use.startsWith('block:') ? 'block' : 'puck'; ins = partPins(n.use, 'in', p.inputs).map(({ min: _, max: __, ...pin }) => pin); n.outs = partPins(n.use, 'out', p.outputs).filter(isValue); }
       else say(n, `${n.name}: the project has no ${n.use}`);
     } else {
       const def = own(registry, n.use);
@@ -80,6 +90,7 @@ function build(project: Project, registry: Registry, path: string): GraphIx | nu
       }
       for (const k of Object.keys(n.node.set ?? {})) if (!Object.hasOwn(n.set, k)) n.set[k] = n.node.set![k]!;
       Object.values(n.set).forEach(plain); Object.freeze(n.set);   // shared by all frames: a node that writes in it is stopped, not believed
+      n.sized = n.feeds && sized(n.set);
       n.sig = def.live ? n.use : n.use + text(n.set);
       try {
         const pins = n.use === SCREEN ? screenPins(project.room.outputs, n.node.set) : def.pins ? def.pins(n.set) : def;
@@ -96,12 +107,12 @@ function build(project: Project, registry: Registry, path: string): GraphIx | nu
   for (const w of [...graph.wires].sort((a, b) => cmp(a.from[0], b.from[0]) || cmp(a.from[1], b.from[1]))) {
     const node = byId.get(w.from[0]), to = `${w.to[0]}/${w.to[1]}`;
     if (node) byId.get(w.to[0])?.wired.add(w.to[1]);
-    if (node && !wires.has(to)) wires.set(to, { node, pin: w.from[1] });
+    if (node && !wires.has(to)) wires.set(to, source(node, w.from[1]));
   }
   for (const n of nodes) n.ins = (pinsIn.get(n) ?? []).map(pin => {
     const from = wires.get(`${n.id}/${pin.name}`), set = own(n.node.in, pin.name), start = pin.value ?? null;
     if (from) {
-      const all = pin.many ? wiresInto(graph, [n.id, pin.name], id => byId.get(id)?.outs.map(p => p.name) ?? []).flatMap(([id, pin]) => { const node = byId.get(id); return node ? [{ node, pin }] : []; }) : [from], there = all.filter(s => s.node.outs.some(p => p.name === s.pin));
+      const all = pin.many ? wiresInto(graph, [n.id, pin.name], id => byId.get(id)?.outs.map(p => p.name) ?? []).flatMap(([id, pin]) => { const node = byId.get(id); return node ? [source(node, pin)] : []; }) : [from], there = all.filter(s => s.node.outs.some(p => p.name === s.pin));
       return there.length ? { pin, from: there, value: start } : { pin, value: start };
     }
     if (!set) return { pin, value: start };
@@ -112,13 +123,17 @@ function build(project: Project, registry: Registry, path: string): GraphIx | nu
   });
 
   // An Automata needs what the blocks it plays need: together they are one node.
-  const groups = sorted(nodes, n => n.delay ? [] : [...n.ins.flatMap(p => p.from?.map(s => s.node) ?? []), ...plays.get(n) ?? []]);
+  const order = () => sorted(nodes, n => n.delay ? [] : [...n.ins.flatMap(p => p.from?.flatMap(s => (s.known ? [] : [s.node])) ?? []), ...plays.get(n) ?? []]);
+  let groups = order();
+  // A ring of pictures goes through a Feedback, which shows the image before: only there, so everywhere else it knows its picture at once.
+  const rings = groups.flatMap(g => g.loop ? g.nodes.filter(n => n.use === FEEDBACK) : []);
+  if (rings.length) { for (const n of rings) n.delay = true; groups = order(); }
   const loops: Problem[] = [];
   for (const g of groups) {
     if (!g.loop) continue;
     for (const n of g.nodes) n.loop = true;
     const l = g.nodes.sort((a, b) => cmp(a.id, b.id));
-    loops.push({ level: 'error', text: `These nodes wait for each other: ${l.map(n => n.name).join(', ')}. A FrameDelay breaks the loop.`, part: path, node: l[0]!.id });
+    loops.push({ level: 'error', text: `These nodes wait for each other: ${l.map(n => n.name).join(', ')}. A ${l.some(n => n.ins.some(i => i.pin.kind === 'picture' && i.from?.some(s => l.includes(s.node)))) ? 'Feedback' : 'FrameDelay'} breaks the loop.`, part: path, node: l[0]!.id });
   }
   loops.sort((a, b) => cmp(a.node!, b.node!));
   const out = nodes.find(n => n.kind === 'out');
@@ -188,7 +203,7 @@ export function prepare(project: Project, registry: Registry): ProjectIx {
     // Asked only when a number fades from nothing, or to it: then every graph that can run is prepared, once.
     let paths: Set<string> | undefined;
     const known = new Map<string, boolean>(), lamps = (path: string, node: Id, pin: string) => { const k = `${path}/${node}/${pin}`; let v = known.get(k); if (v === undefined) known.set(k, v = toLamps(graph, paths ??= reached(graph), path, node, pin)); return v; };
-    of.set(project, ix = { graph, lamps });
+    of.set(project, ix = { graph, lamps, root: place('root') });
   }
   return ix;
 }

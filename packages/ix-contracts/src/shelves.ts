@@ -1,23 +1,29 @@
 // The one order of the nodes: how they are sorted wherever a person looks for one (the node browser, the tree of help, Claude's list).
 // A shelf follows the way a piece is made. Inside it the most used comes first, never the alphabet. The word in brackets behind a name ([3D]) stays the category of the node.
 import type { Project } from './document.ts';
+import { DRAW } from './draw.ts';
 
 export interface Shelf { name: string; /** A few plain words. */ about: string; /** `use` of each node; `new block`, `new puck` and `new channel` are the things one makes. */ groups: { name?: string; uses: string[] }[] }
 const a = (...names: string[]) => names.map(n => `artlux/${n}@1`);
+/** Its groups in the order of the catalogue. */
+function drawn(category: string): Shelf['groups'] { const l: Shelf['groups'] = []; for (const [use, d] of Object.entries(DRAW)) if (d.category === category) { const g = l.find(x => x.name === d.group); if (g) g.uses.push(use); else l.push({ name: d.group, uses: [use] }); } return l; }
 export const SHELVES: Shelf[] = [
   { name: 'Blocks', about: 'Parts of the piece that one enters', groups: [{ uses: ['new block'] }] },
   { name: 'Logic', about: 'What happens, and when', groups: [{ uses: ['automata', ...a('threshold', 'switch', 'framedelay')] }] },
-  { name: 'Time', about: 'What moves by itself', groups: [{ uses: a('timeline', 'animator', 'lfo', 'damper', 'transition', 'hour-to-value') }] },
-  { name: 'Values', about: 'Numbers into other numbers', groups: [{ uses: a('map-range', 'multiply', 'add', 'subtract', 'divide') }] },
-  { name: 'Pictures', about: 'Films, images and colours', groups: [{ uses: a('video-file', 'image-file', 'transform-video', 'fill', 'value-to-colour') }] },
-  { name: '3D', about: 'Scenes, and where things stand', groups: [{ uses: a('scene-file', 'layer', 'transform-2d', 'transform-3d') }] },
-  { name: 'Table', about: 'Pucks, fingers, visitors', groups: [{ uses: ['new puck', ...a('puck', 'touches', 'idle')] }] },
-  { name: 'Puck UI', about: 'What is drawn around a puck', groups: [
+  { name: 'Time', about: 'What moves by itself', groups: [{ uses: a('timeline', 'animator', 'lfo', 'damper', 'transition', 'stopwatch', 'local-time', 'hour-to-value') }] },
+  { name: 'Values', about: 'Numbers into other numbers', groups: [{ uses: a('map-range', 'multiply', 'add', 'subtract', 'divide', 'modulo', 'power', 'absolute', 'sine', 'cosine', 'format-number') }] },
+  { name: 'Pictures', about: 'Films, images and colours', groups: [{ uses: a('video-file', 'film-info', 'image-file', 'ndi-receiver', 'spout-receiver', 'transform-video', 'fill', 'value-to-colour', 'from-hsl') }] },
+  { name: '3D', about: 'Things, light and cameras, and the picture of them', groups: [...drawn('3D'), { name: 'Place', uses: a('transform-3d') }, { name: 'Your own', uses: a('three', 'scene-file', 'layer') }] },
+  { name: '2D', about: 'Shapes and words on a flat sheet', groups: [...drawn('2D'), { name: 'Place', uses: a('transform-2d', 'point-join', 'point-split') }] },
+  { name: 'Shaders', about: 'Pictures computed for each pixel', groups: drawn('Shader') },
+  { name: 'Lists', about: 'Many at once: a list on a pin makes copies', groups: [{ uses: a('linear-spread', 'random-spread', 'grid-spread', 'circular-spread', 'cons', 'get-slice') }] },
+  { name: 'Controls', about: 'How people act on the piece', groups: [{ name: 'Pucks', uses: ['new puck', ...a('puck')] }, { name: 'Touch', uses: a('touches') }, { name: 'Anyone', uses: a('idle') }] },
+  { name: 'Interface', about: 'What they press, turn and read', groups: [
     { name: 'Press', uses: a('button', 'radial-menu', 'button-ring', 'toggle', 'carousel') },
     { name: 'Set a value', uses: a('dial', 'arc-slider', 'step-ring', 'xy-pad') },
     { name: 'Show', uses: a('label', 'card', 'picture', 'arc-label', 'gauge', 'countdown', 'badges') },
     { name: 'Page', uses: a('puck-page', 'group') }] },
-  { name: 'Outputs', about: 'Where it is seen', groups: [{ uses: a('table', 'screen', 'led-strip') }] },
+  { name: 'Outputs', about: 'Where it is seen', groups: [{ uses: a('table', 'screen', 'led-strip', 'preview') }] },
   { name: 'Channels', about: 'Values with a name, for everybody', groups: [{ uses: ['new channel'] }] },
   { name: 'Help', about: 'Words on the canvas', groups: [{ uses: a('note') }] },
 ];

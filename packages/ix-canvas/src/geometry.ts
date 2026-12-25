@@ -1,6 +1,7 @@
 // Sizes and places. Everything is computed, never measured on the page, so a wire is right in the same image as its node. Pure.
-import { libraryPins } from '@artlux/ix-contracts';
+import { AS_SCREEN, libraryPins } from '@artlux/ix-contracts';
 import type { Arrow, Edit, Graph, GraphNode, Id, Machine, PinRef, PinSpec, PinsOf, Project, State } from '@artlux/ix-contracts';
+import { hasCode, lookHeight, lookOf } from './looks.ts';
 import { graphs, nodeName, pinsOfNode } from '@artlux/ix-project';
 import { bracket, family, isPart, NOTE, kindName, pinName, playedBy, sources, pinKey, rivals, stateLine, whenText } from './model.ts';
 import type { Family, Library, PlayedBy } from './model.ts';
@@ -22,6 +23,7 @@ export interface Row { side: 'in' | 'out' | 'set' | 'new'; pin: PinSpec; wired: 
 export interface NodeBox extends Box {
   id: Id; node: GraphNode; title: string; kind: string; /** The category, where another node has the same name. */ bracket: string; family: Family; enter: boolean;
   rows: Row[]; played: PlayedBy[]; machine?: Box; sig: string;
+  /** A live picture under its rows; `h` of the node counts it only when it is open at first. */ look?: { h: number; open: boolean; pin: string };
 }
 
 // ── states ──────────────────────────────────────────────────────────
@@ -75,7 +77,9 @@ export function noteBox(text: string, width: number): { w: number; h: number } {
 // ── nodes ───────────────────────────────────────────────────────────
 /** Not shown on the node: a file is already the value of its output, and which screen it is, its name says. The inspector has them. Neither is how a thing on a puck page looks and where it stands: the page itself shows that. Nor the line a strip reads on a picture. */
 const LOOKS = ['Place', 'Size', 'Shape', 'Colour', 'Look', 'Faces', 'Min', 'Max', 'In', 'Layout', 'Distance', 'Angle', 'Span', 'Gap'], onPuck = (l: PinSpec[] | undefined) => !!l?.some(s => s.name === 'On Page' || s.name === 'Faces');
-const quiet = (s: PinSpec, node: GraphNode, all: PinSpec[] | undefined) => (node.use === 'artlux/led-strip@1' && ['From', 'To', 'Width'].includes(s.name)) || (LOOKS.includes(s.name) && onPuck(all)) || s.kind === 'content' || s.name === 'Output' || (s.name === 'On Page' && !node.set?.[s.name]);
+const quiet = (s: PinSpec, node: GraphNode, all: PinSpec[] | undefined) => (node.use === 'artlux/led-strip@1' && ['From', 'To', 'Width'].includes(s.name)) || (hasCode(node.use) && ['Code', 'Pins'].includes(s.name)) || unused(s, node) || (LOOKS.includes(s.name) && onPuck(all)) || s.kind === 'content' || s.name === 'Output' || ((s.name === 'On Page' || (s.name === 'Tracks' && node.use === 'artlux/timeline@1')) && !node.set?.[s.name]);
+/** The screen says them. */
+export const unused = (s: PinSpec, node: GraphNode): boolean => node.set?.Size === AS_SCREEN && (s.name === 'Width' || s.name === 'Height');
 export function nodeBox(p: Project, path: string, g: Graph, id: Id, pins: PinsOf = libraryPins, lib?: Library): NodeBox {
   const node = g.nodes[id]!, spec = pinsOfNode(p, path, id, pins) ?? { in: [], out: [] }, from = sources(g), used = new Set(g.wires.filter(w => w.from[0] === id).map(w => w.from[1]));
   const played = playedBy(g).get(id) ?? [], auto = node.use === 'automata', rows: Row[] = [], y = (i: number) => HEAD + i * ROW + ROW / 2;
@@ -101,8 +105,10 @@ export function nodeBox(p: Project, path: string, g: Graph, id: Id, pins: PinsOf
     id, node, title, kind: kindName(node.use, lib), bracket: bracket(node.use, lib), family: family(node.use, lib), enter: auto || isPart(node.use), rows, played, ...(machine && { machine }),
     x: node.at[0], y: node.at[1], w: machine?.w ?? NODE_W, h: HEAD + n * ROW + (machine?.h ?? 0),
   };
+  const live = lookOf(node), look = live && { h: lookHeight(live.ratio), open: live.open, pin: live.pin };
+  if (look) Object.assign(box, { look, ...(look.open && { h: box.h + look.h }) });
   if (node.use === NOTE) Object.assign(box, { rows: [], ...noteBox(noteText(node), noteWidth(node)) });
-  return { ...box, sig: JSON.stringify([title, rows, played, machine, states?.map(s => s.line)]) };
+  return { ...box, sig: JSON.stringify([title, rows, played, machine, look, states?.map(s => s.line)]) };
 }
 /** `before`: boxes that did not change stay the same objects. */
 export function layout(p: Project, path: string, g: Graph, before?: ReadonlyMap<Id, NodeBox>, pins?: PinsOf, lib?: Library): Map<Id, NodeBox> {

@@ -28,7 +28,7 @@ test('nothing stands on anything, and everything goes from left to right', async
   const d = new Desk({ ...empty(), name: 'Autumn table' });
   await rebuild(d);
   for (const { path, graph } of graphs(d.now)) {
-    const box = (id: string) => { const n = graph.nodes[id]!, p = pinsOfNode(d.now, path, id, libraryPins)!, s = n.machine && Object.values(n.machine.states).map(x => x.at); return { id, x: n.at[0], y: n.at[1], w: s ? Math.max(320, ...s.map(a => a[0] + 200)) : 168, h: s ? 24 + Math.max(...s.map(a => a[1])) + 80 : 24 + 24 * (p.in.length + p.out.length + (p.set?.length ?? 0)) }; };
+    const box = (id: string) => { const n = graph.nodes[id]!, p = pinsOfNode(d.now, path, id, libraryPins)!, s = n.machine && Object.values(n.machine.states).map(x => x.at); return { id, x: n.at[0], y: n.at[1], w: s ? Math.max(320, ...s.map(a => a[0] + 200)) : 168, h: s ? 24 + Math.max(...s.map(a => a[1])) + 80 : 24 + 24 * (p.in.filter(x => !x.optional || graph.wires.some(w => w.to[0] === id && w.to[1] === x.name)).length + p.out.length + (p.set ?? []).filter(x => !x.optional).length) }; };
     const all = Object.keys(graph.nodes).map(box);
     for (const a of all) for (const b of all) if (a.id < b.id) assert.ok(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y, `${path}: ${JSON.stringify([a, b])}`);
     for (const w of graph.wires) { const a = box(w.from[0]), b = box(w.to[0]); assert.ok(a.x + a.w < b.x, `${path}: ${a.id} ${a.x}+${a.w} before ${b.id} ${b.x}`); }

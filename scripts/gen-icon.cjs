@@ -47,6 +47,18 @@ const pngToIco = typeof pngToIcoMod === 'function' ? pngToIcoMod : pngToIcoMod.d
   fs.writeFileSync(path.join(buildDir, 'icon-calibrator.ico'), await pngToIco([16, 24, 32, 48, 64, 128, 256].map(renderC)));
   fs.writeFileSync(path.join(publicDir, 'icon-calibrator.png'), renderC(256));
 
+  // ArtLux Interactive's mark is drawn by hand beside its code: a puck with its buttons (icon.svg), and a simpler drawing
+  // for the sizes that cannot carry the A (icon-small.svg). Windows reads the .ico; macOS and Linux want a PNG (the
+  // installers, and the window on Linux); the launcher's card takes the SVG.
+  const ixDir = path.join(__dirname, '..', 'src', 'interactive', 'main');
+  const markIx = fs.readFileSync(path.join(ixDir, 'icon.svg'), 'utf-8');
+  const smallIx = fs.readFileSync(path.join(ixDir, 'icon-small.svg'), 'utf-8');
+  const renderI = (size) => new Resvg(size < 40 ? smallIx : markIx, { fitTo: { mode: 'width', value: size } }).render().asPng();
+  fs.writeFileSync(path.join(buildDir, 'icon-interactive.svg'), markIx);
+  fs.writeFileSync(path.join(buildDir, 'icon-interactive.png'), renderI(1024));
+  fs.writeFileSync(path.join(ixDir, 'icon.ico'), await pngToIco([16, 24, 32, 48, 64, 128, 256].map(renderI)));
+
   console.log('[gen-icon] wrote build/icon.png, build/icon.ico, src/renderer/public/icon.png');
+  console.log('[gen-icon] wrote build/icon-interactive.{svg,png}, src/interactive/main/icon.ico');
   console.log('[gen-icon] wrote build/icon-calibrator.{svg,png,ico}, src/renderer/public/icon-calibrator.png');
 })().catch((e) => { console.error(e); process.exit(1); });

@@ -3,15 +3,19 @@ import type { Problem, Project, RoomFrame } from '@artlux/ix-contracts';
 import { statSync } from 'node:fs';
 import { mediaIn, probe } from './media.ts';
 import { startEngine } from './process.ts';
+import { createScenes } from './scenes.ts';
+import type { Scenes } from './scenes.ts';
 import type { EngineEvent, EngineProcess, ProcessOptions } from './process.ts';
-import { dress, drawnIn, filmFailed, filmIsReady, fit, frameToEngine, layersOn, left, startMemory, toEngine, wires, without } from './translate.ts';
+import { dress, drawnIn, feedIs, filmFailed, filmIsReady, fit, frameToEngine, layersOn, left, startMemory, toEngine, wires, without } from './translate.ts';
 import type { Aid, Base, Calibration, EngineOptions, FrameMessages, Wire } from './translate.ts';
 
-export interface RoomEngineOptions extends Omit<ProcessOptions, 'greet'>, Omit<EngineOptions, 'media'> { /** The project folder. */ folder: string }
+export interface RoomEngineOptions extends Omit<ProcessOptions, 'greet'>, Omit<EngineOptions, 'media' | 'scenes'> { /** The project folder. */ folder: string }
 export interface RoomEngine {
   readonly engine: EngineProcess;
   /** Problems to show on the outputs. The same ones come back in every frame while they last. */
   show(project: Project, frame: RoomFrame): Problem[];
+  /** The pictures that a hidden page of the app draws: what it must draw, and what it has painted. */
+  readonly scenes: Scenes;
   /** Other displays: `show` uses them from the next frame. */
   displays(d: EngineOptions['displays']): void;
   /** The test pictures that are on now, by screen; none: the piece again. A file that cannot be shown is left out, and is given back with the reason. */
@@ -29,7 +33,8 @@ const SOON = 3000, FALLS = 3, GOODBYE = 1000, DARK = 150, DARK_LIMIT = 5000, COR
 
 export function startRoomEngine(o: RoomEngineOptions): RoomEngine {
   const now = o.clock?.now ?? (() => performance.now()), after = o.clock?.after ?? ((ms: number, f: () => void) => { setTimeout(f, ms); }), media = mediaIn(o.folder, now);
-  let options: EngineOptions = { ...o, media }, base: Base | null = null, stale = false, of: Project | null = null, memory = startMemory(), last: { frame: RoomFrame; sent: FrameMessages } | null = null;
+  const scenes = createScenes({ now, send: m => engine.can.includes('scene') && engine.send(m) });
+  let options: EngineOptions = { ...o, media, scenes: scenes.look }, base: Base | null = null, stale = false, of: Project | null = null, memory = startMemory(), last: { frame: RoomFrame; sent: FrameMessages } | null = null;
   const corrected = new Map<string, { n: number; at: number }>();
   // Lamps that left the room, still to be darkened.
   let old: Wire[] = [];
@@ -89,6 +94,7 @@ export function startRoomEngine(o: RoomEngineOptions): RoomEngine {
 
   const on = (e: EngineEvent): unknown => {
     if (e.kind === 'state') {
+      if (e.state !== 'up') scenes.down();
       if (e.state === 'up') { upSince = sentAt = now(); cured = false; }
       else if (upSince !== null) {
         const soon = now() - Math.max(upSince, triedAt) < SOON; upSince = null;
@@ -98,6 +104,8 @@ export function startRoomEngine(o: RoomEngineOptions): RoomEngine {
       }
     }
     if (e.kind === 'film') { memory = e.failed ? filmFailed(memory, e.source, e.path, e.text) : filmIsReady(memory, e.source, e.path); return; }
+    if (e.kind === 'feed') { memory = feedIs(memory, e.source, e.there, e.text); return; }
+    if (e.kind === 'scene') { scenes.free(e.n, e.why); return; }
     if (e.kind === 'pieces') { if (owed.has(e.screen) || answered.has(e.screen)) { owed.delete(e.screen); answered.set(e.screen, e.why); } return; }
     if (e.kind === 'place') {
       const { [e.screen]: was, ...others } = options.displays ?? {}, size = base?.walls.find(s => s.id === e.screen);
@@ -164,7 +172,7 @@ export function startRoomEngine(o: RoomEngineOptions): RoomEngine {
   });
 
   return {
-    engine,
+    engine, scenes,
     show(project, frame) {
       if (stopping) return [];
       if (project !== of || !base || stale) {
@@ -173,6 +181,8 @@ export function startRoomEngine(o: RoomEngineOptions): RoomEngine {
         of = project;
       }
       if (engine.state === 'up' && old.some(w => w.until <= now())) old = old.filter(w => w.until > now());
+      // An engine that cannot show them: no page has to draw. Before the first one is up nobody knows, and the page may get ready.
+      scenes.want(options.can && !options.can.includes('scene') ? [] : frame.scenes ?? []);
       const sent = push(frame), bare = dressed!.bare;
       return [...base!.problems, ...sent.problems, ...objects(project), ...[...lostAids].filter(([id]) => project.room.outputs[id]).map(([output, text]): Problem => ({ level: 'error', text, output })), ...bare ? base!.walls.map((s): Problem => ({ level: 'error', text: 'The engine falls each time it shows these pictures: black until they change.', output: s.id })) : [],
         ...bare ? Object.keys(frame.sampled ?? {}).map((output): Problem => ({ level: 'error', text: 'The engine falls each time it shows these pictures: the strip shows its colour until they change.', output })) : []];
@@ -181,6 +191,6 @@ export function startRoomEngine(o: RoomEngineOptions): RoomEngine {
     aids(a) { lostAids.clear(); const [aids, bad] = sound(a, x => { const p = probe(x.path); return typeof p === 'string' ? `The test picture ${p}` : p.kind === 'image' ? '' : 'The test picture is not an image'; }); options = { ...options, aids }; stale = true; return bad; },
     calibrations(c) { const [calibrations, bad] = sound(c, x => Math.max(x.w, x.h, x.alpha?.w ?? 1, x.alpha?.h ?? 1) > 8192 ? 'The calibration file is too large: 8192 points each way are the most' : long(x.uv, x.w * x.h * 12) && (!x.alpha || long(x.alpha.file, x.alpha.w * x.alpha.h)) ? '' : 'The calibration file is not complete'); options = { ...options, calibrations }; stale = true; return bad; },
     displays(d) { options = { ...options, displays: d ?? {} }; stale = true; },
-    stop(how) { stopping = true; return stopped ??= end(!!how?.dark); },
+    stop(how) { stopping = true; scenes.end(); return stopped ??= end(!!how?.dark); },
   };
 }

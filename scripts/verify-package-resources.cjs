@@ -19,7 +19,8 @@
  * absent. Declarations are the single source of truth — add a resource to package.json and it is checked
  * here automatically, with no list to keep in sync.
  *
- * Run:  node scripts/verify-package-resources.cjs [--platform win|mac|linux] [--warn-only]
+ * Run:  node scripts/verify-package-resources.cjs [--platform win|mac|linux] [--warn-only] [--config <builder.json>]
+ *       --config: the declarations of that file instead of package.json's (ArtLux Interactive has a config of its own).
  * Wired as `npm run verify:resources`, and into `package` / `package:dir` ahead of electron-builder.
  */
 
@@ -27,9 +28,8 @@ const fs = require('fs');
 const path = require('path');
 
 const ROOT = path.join(__dirname, '..');
-const PKG = require(path.join(ROOT, 'package.json'));
-
 const argv = process.argv.slice(2);
+const PKG = argv.includes('--config') ? { build: JSON.parse(fs.readFileSync(argv[argv.indexOf('--config') + 1], 'utf8')) } : require(path.join(ROOT, 'package.json'));
 const WARN_ONLY = argv.includes('--warn-only');
 const platArg = (() => {
   const i = argv.indexOf('--platform');
@@ -88,13 +88,13 @@ const NO_DLSS = process.env.ARTLUX_NO_DLSS === '1';
 const isDlss = (from) => /(^|\/)(nvngx_dlssd?\.dll|NVIDIA-DLSS-LICENSE\.txt)$/i.test(from);
 
 for (const { from, to, scope } of declarations) {
-  const abs = path.join(ROOT, from);
+  const abs = path.resolve(ROOT, from);
   if (NO_DLSS && isDlss(from)) { warn(`[${scope}] skipped  ${from}  (ARTLUX_NO_DLSS: built without DLSS)`); continue; }
 
   // A `from` containing glob metacharacters is a directory/pattern copy; we can only assert that its
   // literal prefix exists (a pattern legitimately matching zero files is the author's problem, not ours).
   const isGlob = /[*?[\]{}]/.test(from);
-  const probe = isGlob ? path.join(ROOT, from.split(/[*?[\]{}]/)[0]) : abs;
+  const probe = isGlob ? path.resolve(ROOT, from.split(/[*?[\]{}]/)[0]) : abs;
 
   checked++;
   if (!fs.existsSync(probe)) {
@@ -127,7 +127,9 @@ if (missing) {
     '  build/ndi/NDI-Runtime.exe          → npm run fetch:redist\n' +
     '  build/vcredist/vc_redist.x64.exe   → npm run fetch:redist\n' +
     '  native/*/*.node                    → npm run build:native / build:audio / build:ndi / build:nvwarp\n' +
-    '  native/syphon-receiver/*  (macOS)  → npm run build:syphon\n',
+    '  native/syphon-receiver/*  (macOS)  → npm run build:syphon\n' +
+    '  build/dxc/*, engine/target/*       → npm run fetch:dxc, then npm run build:engine\n' +
+    '  native/spout-preview/*             → npm run build:feeds\n',
   );
   process.exit(1);
 }

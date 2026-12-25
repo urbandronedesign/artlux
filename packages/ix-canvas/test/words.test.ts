@@ -64,3 +64,4 @@ test('several wires into one input arrive as one list, in the order of the canva
   const f = (of: object): LiveFrame => ({ visit: { runs: { 0: {} } } as unknown as Visit, values: { [`0/${first[0]}`]: { [first[1]]: [page('a'), page('b')] }, '0/logic': of } } as LiveFrame);
   assert.deepEqual(inputNow(q, f({ Wall: page('w') }), 'root', 0, 'table', many), [page('w'), page('a'), page('b')]); assert.deepEqual(inputNow(q, f({ Wall: null }), 'root', 0, 'table', many), [page('a'), page('b')]);
 });
+test('the word of a node wins over a filter that can also do it', () => { for (const w of ['multiply', 'add', 'subtract', 'divide']) assert.equal(find(w)[0]!.key, `artlux/${w}@1`); });

@@ -1,6 +1,6 @@
 // One visit that runs, without any window: table, graph, logic and room, joined frame by frame (build.md §5, "One frame").
 import { FORMAT } from '@artlux/ix-contracts';
-import type { FrameState, Hand, Input, LogLine, Ms, Order, PlayIn, PlayOut, PlaySave, Problem, Project, PuckId, PuckPose, Registry, TableEvent, TableSettings, Value, Visit } from '@artlux/ix-contracts';
+import type { Films, FrameState, Hand, Input, LogLine, Ms, Order, PlayIn, PlayOut, PlaySave, Problem, Project, PuckId, PuckPose, Registry, TableEvent, TableSettings, Value, Visit, WallClock } from '@artlux/ix-contracts';
 import { startVisit, step } from '@artlux/ix-logic';
 import { evaluateFrame, registry as library, startFrame } from '@artlux/ix-graph';
 import { startTable, stepTable } from '@artlux/ix-table';
@@ -10,7 +10,7 @@ export { PRINTED_PUCKS, printedPuck, tableSettings } from '@artlux/ix-table';
 export { handsOf, shownPage, TEST_TABLE, testFeet, touchable } from './touch.ts';
 export type { Touchable } from './touch.ts';
 
-export interface PlayOptions { registry?: Registry; /** Without it the table knows no puck, only fingers. */ table?: TableSettings }
+export interface PlayOptions { registry?: Registry; /** Without it the table knows no puck, only fingers. */ table?: TableSettings; /** What the clock says at the first image. Without it, that image would show another hour than the next one, and a Threshold on it would fire. */ clock?: WallClock; films?: Films }
 /** A value: every function gives a new one. The app reads `visit` (which runs a button may name, which states are active) and, after a restore, `t`: its clock goes on from there. */
 export interface Play {
   readonly project: Project;
@@ -55,7 +55,7 @@ const make = (project: Project, visit: Visit, frame: FrameState, orders: Order[]
 /** The first frame is computed at once, so the room is right from the first moment. */
 export function startPlay(project: Project, t: Ms, options: PlayOptions = {}): Played {
   const s = startVisit(project, t);
-  return image(make(project, s.visit, startFrame(), s.orders, options), { t: s.visit.now, touch: [], hands: [] }, s.log);
+  return image(make(project, s.visit, startFrame(), s.orders, options), { t: s.visit.now, touch: [], hands: [], ...(options.clock && { clock: options.clock }), ...(options.films && { films: options.films }) }, s.log);
 }
 
 /** The visit hears of it at the next frame. */
@@ -81,6 +81,34 @@ function copy(v: Value): Value {
   if (typeof v === 'number') return Number.isFinite(v) ? v : null;
   if (typeof v !== 'object' || v === null) return v;
   return Array.isArray(v) ? v.map(copy) : Object.fromEntries(Object.entries(v).map(([k, x]) => [k, copy(x as Value)])) as unknown as Value;
+}
+/** One output of a scene may be this long, counted about as JSON writes it; as in ix-scene, whose page counts exactly. The names of one hand: as many as the page sends in one image. */
+const MAX_GIVEN = 100_000, MAX_PINS = 200, MAX_NAME = 200, MAX_DEEP = 8;
+/**
+ * What the code of a scene gives, made anew: only plain numbers, words, switches, colours, points and lists of them. It is kept in every save, so
+ * nothing else gets in. What cannot be used becomes null, which fits no output: so its node says it.
+ */
+function given(values: unknown): Record<string, Value> {
+  const out: [string, Value][] = [];
+  if (typeof values !== 'object' || values === null) return {};
+  for (const name of Object.keys(values).slice(0, MAX_PINS)) {
+    if (name.length > MAX_NAME || name === '__proto__') continue;
+    let room = MAX_GIVEN, good = true;
+    const num = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n), no = (): Value => { good = false; return null; };
+    const make = (v: unknown, deep: number): Value => {
+      room -= typeof v === 'string' ? v.length + 2 : 2;
+      if (room < 0 || deep > MAX_DEEP) return no();
+      if (typeof v === 'string' || typeof v === 'boolean') return v;
+      if (typeof v === 'number') return num(v) ? v + 0 : no();   // `+ 0`: JSON cannot write -0
+      if (Array.isArray(v)) { const l: Value[] = []; for (const x of v) { l.push(make(x, deep + 1)); if (!good) break; } return l; }
+      if (typeof v !== 'object' || v === null) return no();
+      const { r, g, b, x, y } = v as Record<string, unknown>, keys = Object.keys(v).length;
+      return keys === 3 && num(r) && num(g) && num(b) ? { r: r + 0, g: g + 0, b: b + 0 } : keys === 2 && num(x) && num(y) ? { x: x + 0, y: y + 0 } : no();
+    };
+    const v = make((values as Record<string, unknown>)[name], 0);
+    out.push([name, good ? v : null]);
+  }
+  return Object.fromEntries(out);
 }
 function same(a: unknown, b: unknown): boolean {
   if (a === b) return true;
@@ -131,6 +159,12 @@ export function playFrame(play: Play, input: PlayIn, options: FrameOptions = {})
 const whole = (before: Said, said: Said, log: LogLine[]): { log: LogLine[]; said: Said } =>
   ({ log: [...[...before.values.values()].flatMap(v => v.held ?? []), ...log], said: { ...said, values: new Map([...said.values].map(([k, v]) => [k, { at: v.at, held: null }])) } });
 
+/** The nodes of a graph, by its path. */
+function nodesOf(p: Project, path: string): { has: (id: string) => boolean } | undefined {
+  const [kind, id] = [path.slice(0, path.indexOf(':')), path.slice(path.indexOf(':') + 1)], all = kind === 'block' ? p.blocks : kind === 'puck' ? p.pucks : undefined;
+  const nodes = path === 'root' ? p.root.nodes : all && Object.hasOwn(all, id) ? all[id]!.graph.nodes : undefined;
+  return nodes && { has: id => Object.hasOwn(nodes, id) };
+}
 /** Orders that wait while the graph fails. */
 const MAX_ORDERS = 10_000;
 /** `failed`: what stopped with an error. The rest of the image went on without it, so one fault never stops the piece for good. */
@@ -166,10 +200,20 @@ function image({ restored, ...play }: Play, input: PlayIn, begun: LogLine[] = []
     if (play.edited === 'edited' || !same(r.visit, visit)) { visit = r.visit; orders = orders.concat(r.orders); log = log.concat(r.log); }
   }
 
+  // What a scene gives to somebody who is not there: a run that has ended, or a node that an edit took away.
+  const heard = (l: Order[]): Order[] => l.filter(o => {
+    if (o.kind !== 'gave') return true;
+    const run = Object.hasOwn(visit.runs, o.run) ? visit.runs[o.run]! : undefined;
+    if (run && nodesOf(project, run.part)?.has(o.node)) return true;
+    log = log.concat({ t, kind: 'late', text: `outputs of ${o.node}: ${run ? 'the node is not there any more' : `run ${o.run} has ended`}, so they are ignored`, run: o.run });
+    return false;
+  });
+  if (play.edited) orders = heard(orders);
+
   // 3. The graph up to t, with the orders of the last frame.
   // Failed: the last values stay, and the orders wait, or a film would never hear its start.
   const seen = visit, still = { state: play.frame, values: play.frame.last, inputs: [], problems: [] };
-  const frame = attempt('The graph', () => evaluateFrame(project, registry, visit, play.frame, { t, orders, pucks: poses, touches: fingers, ups, placed, resumed }), still);
+  const frame = attempt('The graph', () => evaluateFrame(project, registry, visit, play.frame, { t, orders, pucks: poses, touches: fingers, ups, placed, resumed, ...(input.clock && { clock: input.clock }), ...(input.films && { films: input.films }) }), still);
   for (const v of Object.values(frame.values)) Object.freeze(v);      // they are also what the next frame remembers: who reads them must not write in them
   Object.freeze(frame.values);
 
@@ -181,9 +225,11 @@ function image({ restored, ...play }: Play, input: PlayIn, begun: LogLine[] = []
   for (const part of inOrder(project, visit.now, t, frame.inputs, pucks, input.hands)) {
     if (part.newVisit !== null) send({ t: part.newVisit, kind: 'newVisit' });
     log = log.concat(part.lost);
-    part.inputs.forEach(send);
+    for (const i of part.inputs) if (i.kind === 'head' || i.kind === 'gave') next = next.concat(i); else send(i as Input);
   }
   send({ t, kind: 'time' });
+  // Also for a run that ended in this very image: what its scene still says has nobody to go to.
+  next = heard(next);
 
   const room = attempt('The room', () => evaluateRoom(project, frame.values, t), { t, screens: {}, strips: {}, problems: [] }), few = news(play.said, log, t, visit.visit !== seen.visit), told = full ? whole(play.said, few.said, log) : few;
   return {
@@ -205,8 +251,9 @@ function reconcile({ waiting, settings }: Play, restored: boolean, seen: PuckId[
   return { pucks, waiting: { pucks: wait.filter(p => !seen.includes(p) && !gone.includes(p)), from } };
 }
 
-const cmp = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0, RANK = { writes: 0, puck: 1, fired: 2, go: 3 };
-type Some = Input & { kind: keyof typeof RANK };
+const cmp = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0, RANK = { writes: 0, puck: 1, fired: 2, go: 3, head: 4, gave: 5 };
+/** `head` and `gave` are orders, and no inputs: the logic has nothing to say about them. */
+type Some = (Input | Order) & { kind: keyof typeof RANK };
 /** The inputs of one visit in this frame. The first part is the visit that runs; each *new visit* opens another one. */
 interface Part { newVisit: Ms | null; inputs: Some[]; lost: LogLine[] }
 
@@ -223,6 +270,8 @@ function inOrder(project: Project, now: Ms, t: Ms, nodes: Input[], pucks: PuckIn
       case 'newVisit': parts.push({ newVisit: counts(h.t), inputs: [], lost: [] }); break;
       case 'press': p.inputs.push({ t: at, kind: 'fired', run: h.run, node: h.node, pin: h.pin, ...(h.data !== undefined && { data: copy(h.data) }) }); break;
       case 'go': p.inputs.push({ t: at, kind: 'go', machine: h.machine, state: h.state }); break;
+      case 'head': if (Number.isFinite(h.at)) p.inputs.push({ t: at, kind: 'head', run: h.run, node: h.node, at: h.at, playing: h.playing === true }); break;
+      case 'gave': p.inputs.push({ t: at, kind: 'gave', run: h.run, node: h.node, values: given(h.values) }); break;
       default: held.add(place(h)); p.inputs.push({ t: at, kind: 'writes', writes: [{ channel: h.channel, value: copy(h.value), ...(h.puck !== undefined && { puck: h.puck }), author: h.kind === 'set' ? { by: 'author' } : { by: 'hand', ...(h.puck !== undefined && { puck: h.puck }) } }] });
     }
   }

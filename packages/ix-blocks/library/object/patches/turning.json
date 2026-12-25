@@ -1,0 +1,77 @@
+{
+  "format": 1,
+  "id": "turning",
+  "name": "Turning",
+  "graph": {
+    "nodes": {
+      "clock": {
+        "use": "artlux/lfo@1",
+        "at": [240, 160]
+      },
+      "degrees": {
+        "name": "Degrees",
+        "use": "artlux/multiply@1",
+        "at": [712, 0],
+        "in": {
+          "B": {
+            "value": 360
+          }
+        }
+      },
+      "hand": {
+        "use": "block:soft-follow",
+        "at": [240, 16],
+        "in": {
+          "Time": {
+            "value": 0.15
+          }
+        }
+      },
+      "in": {
+        "at": [0, 232],
+        "use": "in"
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "The hand and the clock are added, so one can turn it while it turns by itself.",
+          "Width": 300
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [1192, 136]
+      },
+      "place": {
+        "use": "artlux/transform-3d@1",
+        "at": [960, 16]
+      },
+      "sum": {
+        "name": "Together",
+        "use": "artlux/add@1",
+        "at": [480, 64]
+      }
+    },
+    "wires": [
+      { "from": ["clock", "Phase"], "to": ["sum", "B"] },
+      { "from": ["degrees", "Result"], "to": ["place", "Rotate Y"] },
+      { "from": ["hand", "Value"], "to": ["sum", "A"] },
+      { "from": ["in", "Lift"], "to": ["place", "Translate Y"] },
+      { "from": ["in", "Speed"], "to": ["clock", "Speed"] },
+      { "from": ["in", "Tilt"], "to": ["place", "Rotate X"] },
+      { "from": ["in", "Turn"], "to": ["hand", "Value"] },
+      { "from": ["place", "Transform"], "to": ["out", "Transform"] },
+      { "from": ["sum", "Result"], "to": ["degrees", "A"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Turn", "kind": "number", "value": 0, "about": "How far one has turned it: 1 is once round.", "max": 1000, "min": -1000 },
+    { "name": "Speed", "kind": "number", "value": 0.03, "about": "Turns in a second, by itself.", "max": 2, "min": -2 },
+    { "name": "Tilt", "kind": "number", "value": 0, "about": "How far it leans to the front, in degrees.", "max": 90, "min": -90 },
+    { "name": "Lift", "kind": "number", "value": 0, "about": "Higher or lower.", "max": 1000, "min": -1000 }
+  ],
+  "outputs": [
+    { "name": "Transform", "kind": "transform", "about": "For the thing that turns." }
+  ]
+}

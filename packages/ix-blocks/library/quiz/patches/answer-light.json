@@ -1,0 +1,78 @@
+{
+  "format": 1,
+  "id": "answer-light",
+  "name": "Light of the answers",
+  "graph": {
+    "nodes": {
+      "in": {
+        "at": [0, 144],
+        "use": "in"
+      },
+      "less": {
+        "name": "Less",
+        "use": "artlux/multiply@1",
+        "at": [488, 384],
+        "in": {
+          "B": {
+            "value": 0.4
+          }
+        }
+      },
+      "light": {
+        "name": "Light",
+        "use": "artlux/multiply@1",
+        "at": [968, 304]
+      },
+      "mine": {
+        "name": "Is it chosen?",
+        "use": "block:same-number",
+        "at": [256, 144]
+      },
+      "out": {
+        "use": "out",
+        "at": [1200, 352]
+      },
+      "right": {
+        "name": "Is it right?",
+        "use": "block:same-number",
+        "at": [256, 0]
+      },
+      "soft": {
+        "use": "artlux/damper@1",
+        "at": [256, 288],
+        "in": {
+          "Time": {
+            "value": 0.25
+          }
+        }
+      },
+      "sum": {
+        "name": "Together",
+        "use": "artlux/add@1",
+        "at": [728, 256]
+      }
+    },
+    "wires": [
+      { "from": ["in", "Chosen"], "to": ["mine", "B"] },
+      { "from": ["in", "Known"], "to": ["soft", "Input"] },
+      { "from": ["in", "Number"], "to": ["mine", "A"] },
+      { "from": ["in", "Number"], "to": ["right", "A"] },
+      { "from": ["in", "Right"], "to": ["right", "B"] },
+      { "from": ["less", "Result"], "to": ["sum", "B"] },
+      { "from": ["light", "Result"], "to": ["out", "Light"] },
+      { "from": ["mine", "Same"], "to": ["less", "A"] },
+      { "from": ["right", "Same"], "to": ["sum", "A"] },
+      { "from": ["soft", "Output"], "to": ["light", "B"] },
+      { "from": ["sum", "Result"], "to": ["light", "A"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Number", "kind": "number", "value": 1, "about": "The numbers of the answers: a list.", "max": 20, "min": 0 },
+    { "name": "Chosen", "kind": "number", "value": 0, "about": "The answer that was given.", "max": 20, "min": 0 },
+    { "name": "Right", "kind": "number", "value": 1, "about": "The number of the right one.", "max": 4, "min": 1 },
+    { "name": "Known", "kind": "number", "value": 0, "about": "1: show the solution.", "max": 1, "min": 0 }
+  ],
+  "outputs": [
+    { "name": "Light", "kind": "number", "about": "The right one is 1, a wrong one that was chosen 0.4: a list." }
+  ]
+}

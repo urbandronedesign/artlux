@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+<!-- icon.svg for 16 to 32 px, where the A and four buttons would be a blur. -->
+<rect width="1024" height="1024" rx="224" fill="#000000"/>
+<circle cx="512" cy="512" r="200" fill="#ffffff"/>
+<g fill="none" stroke="#ffffff" stroke-width="104" stroke-linecap="round">
+<path d="M200.2,332A360 360 0 0 1 823.8,332"/>
+<path d="M823.8,692A360 360 0 0 1 200.2,692"/></g>
+</svg>

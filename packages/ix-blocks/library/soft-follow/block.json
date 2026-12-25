@@ -1,0 +1,16 @@
+{
+  "format": 1,
+  "id": "soft-follow",
+  "name": "Soft follow",
+  "by": "ArtLux",
+  "main": {
+    "id": "soft-follow",
+    "as": "block"
+  },
+  "sheet": {
+    "about": "A number that follows another one without a jump.",
+    "shelf": "Patches",
+    "tags": ["smooth", "damper", "ease", "lag"]
+  },
+  "version": 1
+}

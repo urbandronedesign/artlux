@@ -1,0 +1,16 @@
+{
+  "format": 1,
+  "id": "wait-then-go",
+  "name": "Wait, then go",
+  "by": "ArtLux",
+  "main": {
+    "id": "wait-then-go",
+    "as": "block"
+  },
+  "sheet": {
+    "about": "Says finished after some seconds.",
+    "shelf": "Patches",
+    "tags": ["timer", "delay", "clock", "later"]
+  },
+  "version": 1
+}

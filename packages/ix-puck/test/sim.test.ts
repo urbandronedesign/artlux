@@ -90,3 +90,20 @@ test('a mouse in the window of the table is one more finger; a tap between two i
   // A replay is stopped by a real hand.
   t.sim.record(); t.run(300); t.sim.stop(); t.sim.replay(); t.run(200); assert.equal(t.sim.speed, 1); t.sim.report({ t: t.clock(), points: [p] }); assert.equal(t.sim.speed, null); assert.equal(t.sim.real, true);
 });
+test('the clock on the wall: a kept visit has its own hour, also after midnight', () => {
+  let real = 0; const feed = createFeed(), wall = { ms: 86_399_500, day: 7 }, sim = createSim({ feed, table: { w: 1660, h: 930 }, clock: () => real, wall: () => ({ ms: wall.ms, day: wall.day }) });
+  const seen = (ms: number) => { real += ms; return [...sim.frames()].map(f => f.clock!); };
+  sim.record(); assert.deepEqual(seen(1000), [wall]); sim.stop(); Object.assign(wall, { ms: 1000, day: 3 }); sim.replay();
+  const all: { ms: number; day: number }[] = []; while (sim.speed !== null) all.push(...seen(100));
+  assert.deepEqual(all[0], { ms: 86_399_500, day: 7 }); assert.deepEqual(all.at(-1), { ms: 500, day: 1 }); assert.deepEqual(seen(16), [{ ms: 1000, day: 3 }]);
+});
+test('the lengths of the films: a kept visit has its own, also those that came in the middle', () => {
+  let real = 0, films: Record<string, number> | undefined = { 'assets/sea.mp4': 8000 }; const sim = createSim({ feed: createFeed(), table: { w: 1660, h: 930 }, clock: () => real, films: () => films });
+  const seen = (ms: number) => { real += ms; return [...sim.frames()].map(f => f.films); };
+  sim.record(); assert.deepEqual(seen(500), [films]); const more = films = { ...films, 'assets/sun.mp4': 4000 }; assert.equal(seen(500)[0], films); seen(500); sim.stop(); assert.equal(sim.recording!.items.filter(i => 'films' in i).length, 1);
+  films = { 'assets/sea.mp4': 1 }; const kept = JSON.parse(JSON.stringify(sim.recording)); assert.equal(sim.load({ ...kept, films: { a: 'x' } }), false); assert.equal(sim.load(kept), true); sim.replay();
+  const all: unknown[] = []; while (sim.speed !== null) all.push(...seen(100));
+  assert.deepEqual(all[0], { 'assets/sea.mp4': 8000 }); assert.deepEqual(all.at(-1), more); assert.deepEqual(seen(16), [films]);
+  // An old one without them: none, and not those of today.
+  const { films: _, ...old } = kept; old.items = old.items.filter((i: object) => !('films' in i)); assert.equal(sim.load(old), true); sim.replay(); assert.equal(seen(100)[0], undefined);
+});

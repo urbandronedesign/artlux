@@ -1,0 +1,3 @@
+/* See-through: the window goes to the engine, and between the pictures there is nothing. The canvas is higher than it: below are the previews. */
+html, body { margin: 0; background: transparent; overflow: hidden; }
+canvas { position: absolute; left: 0; top: 0; display: block; }

@@ -16,7 +16,7 @@ import { frameToEngine, mediaIn, startEngine, startMemory, startRoomEngine, toEn
 import type { Child, EngineEvent, EngineOptions } from '../src/index.ts';
 
 process.env.ARTLUX_NVWARP_PRETEND = '1'; delete process.env.ARTLUX_ENGINE_HOLD;
-const cases = process.argv[2] === 'cases', exe = process.argv[cases ? 3 : 2] ?? process.env.ARTLUX_ENGINE ?? 'E:/zaki/artlux-dev/engine/target/release/artlux-engine.exe';
+const cases = process.argv[2] === 'cases', exe = process.argv[cases ? 3 : 2] ?? process.env.ARTLUX_ENGINE ?? fileURLToPath(new URL('../../../engine/target/release/artlux-engine.exe', import.meta.url));
 const sleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
 const until = async (f: () => boolean, ms: number) => { const t = performance.now(); while (!f() && performance.now() - t < ms) await sleep(5); return f() ? performance.now() - t : NaN; };
 const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
@@ -120,7 +120,9 @@ const again = async (what: string, hurt: () => void, limit: number) => {
 await again('killed', () => process.kill(room.engine.pid!), 5000);
 await again('the drawing stalls', () => writeFileSync(stall, ''), 10_000);
 writeFileSync(hang, ''); await again('killed, and the next one hangs', () => process.kill(room.engine.pid!), 5000);
-const first = room.engine.pid; ok(!Number.isNaN(await until(() => room.engine.pid !== first && room.engine.state === 'up', 15_000)), 'the one that hung was replaced');
+// The fourth death within a minute: now it rests, unless somebody switches it off and on.
+const hung = room.engine.pid!; ok(!Number.isNaN(await until(() => room.engine.pid === null, 15_000)) && !alive(hung) && events.some(e => e.kind === 'state' && /again in 60 s/.test(e.text)), 'the one that hung is stopped, and after so many deaths the next one waits a minute');
+await room.engine.stop(); room.engine.start(); ok(!Number.isNaN(await until(() => room.engine.state === 'up', 10_000)), 'switched off and on: it starts at once');
 // A file that passes our look but not the engine's: without care it stops every lamp.
 layers = [fill(1, 0, 0), image('broken.png', 0.5)]; await until(() => problems.some(x => x.includes('broken.png')), 5000);
 want = bytes(); ok(!Number.isNaN(await until(() => same(want), 5000)), `a broken image is left out and the lamps go on: "${problems.find(x => x.includes('broken.png'))?.slice(0, 90)}"`);
@@ -184,10 +186,11 @@ const step = Math.max(...fade.slice(61).map((s, i) => Math.abs(s.rgb[2] - fade[6
 // Opacity and black behind: half-transparent white over black, then at half opacity over blue. Values in 0…255.
 const alpha = await record('alpha', 60, undefined, i => ({ what: '', layers: i < 30 ? [image('half.png')] : [fill(0, 0, 1), image('half.png', 0.5)] }));
 ok(Math.abs(alpha[20]!.rgb[2] - 128) < 8 && Math.abs(alpha[50]!.rgb[0] - 64) < 8 && Math.abs(alpha[50]!.rgb[2] - 192) < 8, `a transparent image stands on black, then its opacity: ${alpha[20]!.rgb} and ${alpha[50]!.rgb} (wanted 128,128,128 and 64,64,192)`);
-const time = await record('time', 150, undefined, i => ({ what: '', layers: [film(i < 75 ? 'a.mp4' : 'hap.mov', i < 75 ? 't/1' : 't/2', i < 40 ? 1000 : i < 75 ? 3000 : i < 110 ? 2000 : 4000)] }));
+// 1.6 s for the first film of a new engine: on a busy PC it needs up to 1 s to open.
+const time = await record('time', 210, undefined, i => ({ what: '', layers: [film(i < 135 ? 'a.mp4' : 'hap.mov', i < 135 ? 't/1' : 't/2', i < 100 ? 1000 : i < 135 ? 3000 : i < 170 ? 2000 : 4000)] }));
 const lum = (s: Pick<Shot, 'rgb'>) => 0.2126 * s.rgb[0] + 0.7152 * s.rgb[1] + 0.0722 * s.rgb[2];
 const full = (n: number) => { const b = ff('-i', join(assets, 'a.mp4'), '-vf', `select=eq(n\\,${n}),scale=1:1:flags=area`, '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'); return lum({ rgb: [b[0]!, b[1]!, b[2]!] }); };
-const [t1, t3, h2, h4] = [35, 74, 109, 149].map(i => lum(time[i]!)) as [number, number, number, number];
+const [t1, t3, h2, h4] = [95, 134, 169, 209].map(i => lum(time[i]!)) as [number, number, number, number];
 ok(Math.abs(t1 - full(30)) < 4 && Math.abs(t3 - full(90)) < 4, `an MP4 shows the image of its time: brightness ${t1.toFixed(0)}, ${t3.toFixed(0)} (ffmpeg finds ${full(30).toFixed(0)}, ${full(90).toFixed(0)})`);
 ok(h4 - h2 > 50, `a HAP film too, and asked for its very end it holds the last image (${h2.toFixed(0)} at 2 s, ${h4.toFixed(0)} at 4 s)`);
 

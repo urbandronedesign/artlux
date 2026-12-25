@@ -6,7 +6,7 @@ import type { Arrow, Edit, Project, Visit } from '@artlux/ix-contracts';
 import { autumn } from '@artlux/ix-contracts/fixtures';
 import { applyEdits } from '@artlux/ix-project';
 import { note } from '../src/live.ts';
-import { arrowKey, channelUses, channelValue, freeOutput, freePin, freshId, freshName, freshState, heard, likelyWhen, machineAt, mayConnect, newChannel, newLine, newMachine, placeOf, playedBy, remaining, removal, resolve, runOf, signs, stateKey, stateLine, trailTo, up, usersOf, whenText } from '../src/model.ts';
+import { arrowKey, channelUses, channelValue, freeOutput, freePin, freshId, freshName, freshState, heard, likelyWhen, machineAt, mayConnect, newChannel, newLine, newMachine, placeOf, playedBy, remaining, removal, resolve, runOf, signs, stateKey, stateLine, trailTo, up, usersOf, whenText, otherPages, keyText } from '../src/model.ts';
 
 const ok = (p: Project, ...edits: Edit[]): Project => { const r = applyEdits(p, edits, libraryPins); assert.ok(r.ok, r.ok ? '' : r.reason); return r.project; };
 const visit = (more: Partial<Visit>) => ({ now: 5000, runs: {}, machines: {}, channels: {}, pucks: {}, ...more }) as unknown as Visit;
@@ -120,3 +120,8 @@ test('an Automata goes before the blocks it plays', () => {
   assert.deepEqual(edits.map(e => (e.do === 'removeNode' ? e.id : '')), ['logic', 'day', 'water']);
   assert.ok(!ok(p, ...edits).root.nodes.day);
 });
+test('Otherwise of a PuckPage: no page first, then the pages of that puck UI', () => {
+  const g = { nodes: { a: { use: 'artlux/button@1', at: [0, 0], set: { 'On Page': 'Menu' } }, b: { use: 'artlux/button@1', at: [0, 0], set: { 'On Page': '' } }, m: { use: 'automata', at: [0, 0], machine: { start: 's', states: { s: { name: 'Film', at: [0, 0] } }, arrows: {} } } }, wires: [] };
+  assert.deepEqual(otherPages(g as unknown as Parameters<typeof otherPages>[0]), [['', 'nothing'], ['Film', 'Film'], ['Menu', 'Menu']]); assert.deepEqual(otherPages(undefined), [['', 'nothing']]);
+});
+test('keys are named as on this computer', () => { assert.deepEqual(['Undo (Ctrl+Z)', 'Redo (Ctrl+Y)', 'Ctrl+D', 'Fit'].map(s => keyText(s, true)), ['Undo (⌘Z)', 'Redo (⇧⌘Z)', '⌘D', 'Fit']); assert.equal(keyText('Redo (Ctrl+Y)', false), 'Redo (Ctrl+Y)'); });

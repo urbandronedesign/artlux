@@ -1,6 +1,7 @@
 // THE ENTIRE CHAIN, by hand (under 90 s): node tests/interactive/room-real.mts
 // autumn() + small generated films → @artlux/ix-play in real time → the REAL native engine → Art-Net heard on 127.0.0.1.
 // No window (no display is named), nothing leaves this PC, never port 6454. ARTLUX_ENGINE names another engine.
+import { fileURLToPath } from 'node:url';
 import { spawn, spawnSync } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
 import dgram from 'node:dgram';
@@ -14,7 +15,7 @@ import { startRoomEngine } from '../../packages/ix-engine/src/index.ts';
 import type { EngineEvent } from '../../packages/ix-engine/src/index.ts';
 
 process.env.ARTLUX_NVWARP_PRETEND = '1';
-const EXE = process.env.ARTLUX_ENGINE ?? 'E:/zaki/artlux-dev/engine/target/release/artlux-engine.exe';
+const EXE = process.env.ARTLUX_ENGINE ?? fileURLToPath(new URL('../../engine/target/release/artlux-engine.exe', import.meta.url));
 if (!existsSync(EXE)) { console.log(`no engine at ${EXE}`); process.exit(1); }
 const sleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
 const folder = mkdtempSync(join(tmpdir(), 'ix-chain-'));

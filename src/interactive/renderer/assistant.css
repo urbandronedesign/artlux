@@ -1,0 +1,20 @@
+/* The line over the canvas. Colour is selection or status only, as in app.css. */
+.assistant-line { position: fixed; left: 50%; bottom: 56px; transform: translateX(-50%); z-index: 20; display: flex; align-items: center; gap: 8px; width: max-content; max-width: min(720px, calc(100vw - 80px)); box-sizing: border-box; padding: 10px 12px 10px 16px; background: var(--surface-1); border: 1px solid var(--line-2); border-radius: var(--r-lg); box-shadow: var(--e-3); }
+.assistant-line p { margin: 0 10px 0 0; display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; user-select: text; } .assistant-line b { font-weight: 600; } .assistant-line span { color: var(--text-2); } .assistant-line em { font-style: normal; color: var(--warn); }
+.assistant-line .bt { flex: none; font: inherit; color: var(--text-1); border: 1px solid var(--line-2); border-radius: var(--r-md); padding: 5px 12px; background: var(--surface-2); cursor: pointer; }
+.assistant-line .bt:hover { background: var(--surface-3); } .assistant-line .bt:disabled { opacity: .45; cursor: default; } .assistant-line .bt.on { border-color: var(--accent); }
+.assistant-line .bt.yes { background: var(--accent); border-color: var(--accent); color: #000; } .assistant-line .bt.yes:hover { background: var(--accent-hover); }
+.assistant-line .bt:focus-visible { outline: 2px solid var(--text-1); outline-offset: 2px; }
+
+/* The panel of the button. In the top layer, so no pane can cut it. */
+.bt.assistant { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .bt.assistant.bad { color: var(--warn); }
+.assistant-panel { position: fixed; inset: auto; margin: 0; width: 380px; max-width: calc(100vw - 16px); max-height: calc(100vh - 70px); overflow: auto; box-sizing: border-box; padding: 16px 18px; font: inherit; font-size: 12px; color: var(--text-1); background: var(--surface-1); border: 1px solid var(--line-2); border-radius: var(--r-lg); box-shadow: var(--e-3); }
+.assistant-panel p { margin: 6px 0 12px; color: var(--text-2); } .assistant-panel p.bad { color: var(--warn); }
+.assistant-panel h3 { margin: 16px 0 4px; font-size: 12px; font-weight: 600; } .assistant-panel b { font-weight: 600; }
+.assistant-panel .switch { display: flex; align-items: center; gap: 8px; cursor: pointer; } .assistant-panel .switch input { accent-color: var(--accent); margin: 0; }
+.assistant-panel dl { display: grid; grid-template-columns: 62px 1fr; gap: 8px 0; margin: 0; align-items: center; } .assistant-panel dt { color: var(--text-2); } .assistant-panel dd { margin: 0; display: flex; align-items: center; gap: 4px; }
+.assistant-panel code { font: inherit; font-variant-numeric: tabular-nums; user-select: text; } .assistant-panel dd .bt:first-of-type { margin-left: auto; }
+.assistant-panel .port { width: 58px; box-sizing: border-box; font: inherit; font-variant-numeric: tabular-nums; color: var(--text-1); background: var(--surface-0); border: 1px solid var(--line-2); border-radius: var(--r-md); padding: 2px 4px; } .assistant-panel .port[aria-invalid='true'] { border-color: var(--danger); }
+.assistant-panel ul { list-style: none; margin: 0 0 14px; padding: 0; } .assistant-panel li { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 2px 8px; padding: 5px 0; border-bottom: 1px solid var(--line-1); } .assistant-panel li span { grid-column: 1 / 3; color: var(--text-2); }
+.assistant-panel .bt { flex: none; font: inherit; color: var(--text-1); border: 1px solid var(--line-2); border-radius: var(--r-md); padding: 3px 10px; background: var(--surface-2); cursor: pointer; } .assistant-panel .bt:hover { background: var(--surface-3); } .assistant-panel .bt.sure { border-color: var(--warn); color: var(--warn); }
+.assistant-panel :focus-visible { outline: 2px solid var(--text-1); outline-offset: 1px; }

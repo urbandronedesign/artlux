@@ -1,8 +1,10 @@
 // What the page needs of a project and of one image. The app sends no more than that (`slim`, `lean`), and the page reads it (`readImage`). Pure.
-import { hasItems, WRITES } from '@artlux/ix-contracts';
-import type { FrameResult, Graph, GraphNode, Id, Part, Picture, Project, Value, Visit } from '@artlux/ix-contracts';
+import { hasItems, isRef, THREE_CODE, WRITES } from '@artlux/ix-contracts';
+import type { FrameResult, Graph, GraphNode, Id, Part, Picture, Project, Ref, Value, Visit } from '@artlux/ix-contracts';
+import { codeKey, codeText, inputsOf, pinsOf } from '../code.ts';
 import type { LayerIn } from '../life.ts';
 
+export const refsIn = (v: Value | undefined): Ref[] => (Array.isArray(v) ? v as unknown[] : [v]).filter(isRef);
 const TABLE = 'artlux/table@1', LAYER = 'artlux/layer@1', FILE = 'artlux/scene-file@1', KEPT = new Set([TABLE, LAYER, FILE]);
 const own = <T>(o: Record<string, T> | undefined, k: string): T | undefined => (o && Object.hasOwn(o, k) ? o[k] : undefined);
 const byId = ([a]: [string, unknown], [b]: [string, unknown]) => (a < b ? -1 : a > b ? 1 : 0);
@@ -10,20 +12,35 @@ const byId = ([a]: [string, unknown], [b]: [string, unknown]) => (a < b ? -1 : a
 export const graphOf = (p: Project, part: string): Graph | undefined => part === 'root' ? p.root : part.startsWith('block:') ? own(p.blocks, part.slice(6))?.graph : part.startsWith('puck:') ? own(p.pucks, part.slice(5))?.graph : undefined;
 const using = (g: Graph | undefined, use: string): [Id, GraphNode][] => Object.entries(g?.nodes ?? {}).filter(([, n]) => n.use === use).sort(byId);
 
+/** On the table: things in its scene. The others have a page of their own (studio-page). */
+const here = (n: GraphNode): boolean => KEPT.has(n.use) || n.use === THREE_CODE && codeText(n).space === 'Table';
+/** Does this wire carry what the code of a scene says all the time? Then it must run, also unseen. Events of a *Layer* do not count: they come from fingers. */
+const says = (n: GraphNode | undefined, pin: string): boolean => n?.use === THREE_CODE ? pin !== 'Picture' && pin !== 'Entity' : n?.use === LAYER && pinsOf(n.set).out.some(p => p.name === pin);
 const slimmed = new WeakMap<Graph, Graph>();
-/** Without places, wires and machines: moving a node on the canvas changes nothing here. A graph that was not edited is the same object as before, so in a drag only one is looked at. */
+/** Without places, machines, and most of the wires: moving a node on the canvas changes nothing here. A graph that was not edited is the same object as before, so in a drag only one is looked at. */
 function slimGraph(g: Graph): Graph {
   let s = slimmed.get(g);
-  if (!s) slimmed.set(g, s = { wires: [], nodes: Object.fromEntries(Object.entries(g.nodes).filter(([, n]) => KEPT.has(n.use)).map(([id, n]) => [id, { use: n.use, at: [0, 0] as [number, number], ...(n.set && { set: n.set }), ...(n.use === LAYER && n.in && { in: n.in }) }])) });
+  if (!s) slimmed.set(g, s = { wires: g.wires.filter(w => { const n = own(g.nodes, w.from[0]); return !!n && here(n) && says(n, w.from[1]); }), nodes: Object.fromEntries(Object.entries(g.nodes).filter(([, n]) => here(n)).map(([id, n]) => [id, { use: n.use, at: [0, 0] as [number, number], ...(n.set && { set: n.set }), ...(n.use === LAYER && n.in && { in: n.in }) }])) });
   return s;
 }
 /** The puck UIs stay whole: where a node stands on the canvas orders the page. */
 export const slim = (p: Project): Project => ({ format: p.format, name: '', root: slimGraph(p.root), blocks: Object.fromEntries(Object.entries(p.blocks).map(([id, b]) => [id, { format: b.format, id, name: '', inputs: [], outputs: [], graph: slimGraph(b.graph) } satisfies Part])), pucks: p.pucks, channels: p.channels, room: { format: p.room.format, outputs: {} } });
 
+/** All that the table needs drawn: what stands in its 3D scene, the pictures on the inputs of its layers, and code that something listens to. */
+export function wantedByTable(p: Project, visit: Visit, values: FrameResult['values']): { values: Value[]; keys: string[] } {
+  const out: Value[] = [], keys: string[] = [];
+  for (const r of Object.values(visit.runs)) for (const [id, n] of Object.entries(graphOf(p, r.part)?.nodes ?? {})) {
+    const key = `${r.id}/${id}`;
+    if (n.use === THREE_CODE && graphOf(p, r.part)!.wires.some(w => w.from[0] === id)) keys.push(key);
+    if (n.use !== TABLE && n.use !== LAYER) continue;
+    for (const [name, v] of Object.entries(own(values, key) ?? {})) if (n.use === TABLE ? name === '3D Scene' : name !== '3D Scene') out.push(v);
+  }
+  return { values: out, keys };
+}
 /** Of the values of an image: the node *Table*, every *Layer*, and all of the puck UIs. */
 export function lean(p: Project, visit: Visit, values: FrameResult['values']): FrameResult['values'] {
   const out: FrameResult['values'] = {};
-  for (const r of Object.values(visit.runs)) { const g = graphOf(p, r.part), all = r.part.startsWith('puck:'); for (const [id, n] of Object.entries(g?.nodes ?? {})) if (all || n.use === TABLE || n.use === LAYER) { const k = `${r.id}/${id}`, v = own(values, k); if (v) out[k] = v; } }
+  for (const r of Object.values(visit.runs)) { const g = graphOf(p, r.part), all = r.part.startsWith('puck:'); for (const [id, n] of Object.entries(g?.nodes ?? {})) if (all || n.use === TABLE || n.use === LAYER || n.use === THREE_CODE) { const k = `${r.id}/${id}`, v = own(values, k); if (v) out[k] = v; } }
   return out;
 }
 
@@ -47,13 +64,18 @@ export function scenesOf(p: Project): string[] {
 }
 
 const picture = (v: Value | undefined): Picture | null => (v && typeof v === 'object' && 'kind' in v && v.kind !== 'transform' ? v as Picture : null);
-export function readImage(p: Project, visit: Visit, values: FrameResult['values']): { background: Picture | null; scene: Picture | null; layers: LayerIn[] } {
+export function readImage(p: Project, visit: Visit, values: FrameResult['values']): { background: Picture | null; scene: Picture[]; things: Ref[]; layers: LayerIn[] } {
   const runs = Object.values(visit.runs).sort((a, b) => a.id - b.id), root = runs.find(r => r.part === 'root'), table = root && using(p.root, TABLE).map(([id]) => own(values, `${root.id}/${id}`)).find(Boolean);
-  const layers = runs.flatMap(r => using(graphOf(p, r.part), LAYER).map(([node]): LayerIn => {
+  const all = table?.['3D Scene'], some: unknown[] = Array.isArray(all) ? all : [all];
+  const wired = (part: string, node: Id) => (graphOf(p, part)?.wires.some(w => w.from[0] === node) ? { wired: true as const } : {});
+  const layers = runs.flatMap(r => using(graphOf(p, r.part), LAYER).map(([node, n]): LayerIn => {
     const { Scene, '3D Scene': _, ...inputs } = own(values, `${r.id}/${node}`) ?? {};
-    return { run: r.id, node, file: typeof Scene === 'string' && Scene !== '' ? Scene : null, since: r.since, inputs };
-  }));
-  return { background: picture(table?.Background), scene: picture(table?.['3D Scene']), layers };
+    // Beside its inputs stand its outputs, which came from the scene itself.
+    const pins = pinsOf(n.set);
+    for (const o of pins.out) if (!pins.in.some(i => i.name === o.name)) delete inputs[o.name];
+    return { run: r.id, node, file: typeof Scene === 'string' && Scene !== '' ? Scene : null, since: r.since, inputs, ...wired(r.part, node) };
+  })), codes = runs.flatMap(r => using(graphOf(p, r.part), THREE_CODE).map(([node, n]): LayerIn => ({ run: r.id, node, file: codeText(n).code.trim() ? codeKey(r.part, node) : null, since: r.since, inputs: inputsOf(n, own(values, `${r.id}/${node}`)), ...wired(r.part, node) })));
+  return { background: picture(table?.Background), scene: some.flatMap(v => (isRef(v) ? [] : picture(v as Value) ?? [])), things: refsIn(all), layers: [...layers, ...codes] };
 }
 
 /** `next`, but every part of it that says the same as before is the OLD object: who compares objects then does nothing. */

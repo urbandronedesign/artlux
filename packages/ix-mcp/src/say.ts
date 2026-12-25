@@ -2,7 +2,7 @@
 import { hasItems, WRITES } from '@artlux/ix-contracts';
 import type { Arrow, Channel, Cond, Graph, GraphNode, Machine, Project, State, When } from '@artlux/ix-contracts';
 import { graphAt, graphs, machines, nodeName } from '@artlux/ix-project';
-import { among, id, pin, quote, refuse, value } from './text.ts';
+import { among, id, only, pin, quote, refuse, value } from './text.ts';
 import type { Named } from './text.ts';
 
 const OPS = { is: 'is', not: 'is not', above: 'above', below: 'below' };
@@ -21,23 +21,35 @@ export const outputNames = (p: Project): Named[] => Object.keys(p.room.outputs).
 export const stateNames = (m: Machine): Named[] => Object.keys(m.states).sort().map(k => ({ id: k, name: m.states[k]!.name }));
 export const graphNames = (p: Project): Named[] => [{ id: 'root' }, ...(['block', 'puck'] as const).flatMap(k => Object.keys(p[`${k}s`]).sort().map(i => ({ id: `${k}:${i}`, name: p[`${k}s`][i]!.name })))];
 
+/** The graph that is meant: also "menu" for "puck:menu". */
+export const graphOf = (p: Project, word: string): string | undefined => only(word, graphNames(p).flatMap(g => [g, { id: g.id, name: g.id.replace(/^\w+:/, '') }]));
+
 export interface Place { path: string; graph: Graph; id?: string; node?: GraphNode; /** From the first level to the state itself. */ chain: string[]; machine?: Machine; state?: State }
 const own = <T>(r: Record<string, T>, k: string): T | undefined => (Object.hasOwn(r, k) ? r[k] : undefined);
 /** `root`, `block:quiz`, `root/logic`, `block:quiz/au/ok/p1`. */
 export function find(p: Project, at: string): Place {
-  const [path, node, ...chain] = at.split('/') as [string, ...string[]], graph = graphAt(p, path);
+  let [path, node, ...chain] = at.split('/') as [string, ...string[]], graph = graphAt(p, path);
+  // A name where an id is wanted, and a node without its graph, are taken when only one thing can be meant.
+  if (!graph) { path = graphOf(p, path) ?? path; graph = graphAt(p, path); }
+  if (!graph) {
+    const hits = graphs(p).flatMap(g => { const k = only(path, nodeNames(p, g.graph)); return k === undefined ? [] : [{ g, k }]; });
+    if (hits.length === 1) { chain = node === undefined ? [] : [node, ...chain]; node = hits[0]!.k; path = hits[0]!.g.path; graph = hits[0]!.g.graph; }
+  }
   if (!graph) return refuse(`${quote(at)}: there is no graph ${quote(path)}. ${among('graph', path, graphNames(p))} A place is written graph, graph/node or graph/automata/state, such as "root/logic/rest".`);
   if (node === undefined) return { path, graph, chain };
+  node = only(node, nodeNames(p, graph)) ?? node;
   const n = own(graph.nodes, node) ?? refuse(`${quote(at)}: there is no node ${quote(node)} in ${path}. ${among('node', node, nodeNames(p, graph))}`);
   let m = n.machine, state: State | undefined;
   for (const [i, s] of chain.entries()) {
     if (!m) return refuse(`${quote(at)}: there are no states in ${quote([path, node, ...chain.slice(0, i)].join('/'), 200)}.`);
-    state = own(m.states, s) ?? refuse(`${quote(at)}: there is no state ${quote(s)} there. ${among('state', s, stateNames(m))}`);
+    const k: string = only(s, stateNames(m)) ?? s;
+    chain[i] = k;
+    state = own(m.states, k) ?? refuse(`${quote(at)}: there is no state ${quote(s)} there. ${among('state', s, stateNames(m))}`);
     if (i < chain.length - 1) m = state.inside;
   }
   return { path, graph, id: node, node: n, chain, ...(m && { machine: m }), ...(state && { state }) };
 }
-export const channelAt = (p: Project, k: string): Channel => own(p.channels, k) ?? refuse(`There is no channel ${quote(k)}. ${among('channel', k, channelNames(p))}`);
+export const channelAt = (p: Project, k: string): Channel => own(p.channels, only(k, channelNames(p)) ?? k) ?? refuse(`There is no channel ${quote(k)}. ${among('channel', k, channelNames(p))}`);
 
 const inCond = (c: Cond | undefined, k: string) => !!c && ('all' in c ? c.all : c.any).some(l => l.channel === k);
 /** Who reads a channel, and who changes it. */

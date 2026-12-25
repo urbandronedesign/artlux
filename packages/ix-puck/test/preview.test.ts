@@ -4,6 +4,7 @@ import { playFrame, shownPage, startPlay, testFeet, TEST_TABLE } from '@artlux/i
 import type { Project } from '@artlux/ix-contracts';
 import { thingsOf } from '../src/layout.ts';
 import { forDrawing, previewOf } from '../src/preview.ts';
+import { createShown } from '../src/shown.ts';
 import { withNodes } from './help.ts';
 
 /** The table itself: the puck lies there for half a second. Written apart from `previewOf`, so that both would have to be wrong. */
@@ -48,3 +49,15 @@ test('also for a puck UI that is not on the table yet, for one of puck 2, and fo
 test('what the logic hides can still be placed', () => {
   assert.equal(forDrawing({ x: { Show: false, Text: 'a' } })('x')!.Show, undefined);
  });
+test('a button whose words come over a wire, and there are none: not drawn; the designer still shows where it stands', () => {
+  const all = withNodes({ a: { use: 'button', name: 'One' }, b: { use: 'button', name: 'Two' }, c: { use: 'button', name: 'Three' } }), m = all.pucks.menu!;
+  m.inputs = [...m.inputs, { name: 'Word', kind: 'text' }]; m.graph.nodes.in ??= { use: 'in', at: [0, 0] }; m.graph.wires.push({ from: ['in', 'Word'], to: ['b', 'Text'] });
+  const says = (text: string) => { const p = structuredClone(all); Object.values(p.root.nodes).find(n => n.use === 'puck:menu')!.in = { Word: { value: text } }; return p; };
+  const drawn = (text: string) => {
+    const p = says(text);
+    let { play, out } = startPlay(p, 0, { table: TEST_TABLE }); for (let t = 16; t <= 500; t += 16) ({ play, out } = playFrame(play, { t, touch: testFeet(1, 830, 465), hands: [] }));
+    return createShown()(p, out, { w: 1660, h: 930 }).flatMap(s => s.things.map(t => t.text)).sort();
+  };
+  assert.deepEqual([drawn('Deux'), drawn('')], [['Deux', 'One', 'Three'], ['One', 'Three']]);
+  const p = says(''), here = previewOf(p, 'menu', 'Menu'); assert.equal(here.b!.Show, false); assert.ok(thingsOf(p, m.graph, 'Menu', forDrawing(here)).some(t => t.node === 'b' && !t.hidden));
+});

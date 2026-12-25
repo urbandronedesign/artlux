@@ -1,0 +1,17 @@
+{
+  "name": "@artlux/ix-draw",
+  "version": "0.0.0",
+  "private": true,
+  "description": "ArtLux Interactive: draws the 3D, 2D and shader nodes.",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts",
+    "./api": "./src/api.ts",
+    "./code": "./src/shaders/page.ts"
+  },
+  "dependencies": {
+    "@artlux/ix-contracts": "*",
+    "three": "^0.184.0"
+  }
+}

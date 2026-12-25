@@ -1,7 +1,9 @@
-// A page of this package, built, in an installed Chrome or Edge that nobody sees, on the real graphics card.
+// A page of this package, built, in an installed Chrome or Edge that nobody sees.
 const fs = require('node:fs'), http = require('node:http'), os = require('node:os'), path = require('node:path');
 const here = path.join(__dirname, '..');
 const chrome = () => [process.env.CHROME_PATH, 'C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium'].find(p => p && fs.existsSync(p));
+/** Drawn by the processor: a shader of a test that hangs would stop the driver of the card, and with it every picture on this PC. `--card`: on the real one, to measure. */
+const card = () => process.argv.includes('--card') ? ['--enable-gpu', '--ignore-gpu-blocklist', '--force_high_performance_gpu'] : ['--enable-gpu', '--ignore-gpu-blocklist', `--use-angle=${process.env.IX_ANGLE ?? 'd3d11-warp'}`];
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2' };
 
 /** Built in a folder of its own, so two runs at once do not take the pages from each other. */
@@ -29,7 +31,7 @@ async function start(page, folders = {}) {
   const built = fs.mkdtempSync(path.join(os.tmpdir(), 'ix-scene-page-')), profile = fs.mkdtempSync(path.join(os.tmpdir(), 'ix-scene-'));
   await build(built, page);
   const server = await serve(built, folders);
-  const browser = await require('puppeteer-core').launch({ executablePath: chrome(), headless: true, userDataDir: profile, protocolTimeout: 120000, args: ['--no-first-run', '--enable-gpu', '--ignore-gpu-blocklist', '--force_high_performance_gpu', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--js-flags=--expose-gc'] });
+  const browser = await require('puppeteer-core').launch({ executablePath: chrome(), headless: true, userDataDir: profile, protocolTimeout: 120000, args: ['--no-first-run', ...card(), '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--js-flags=--expose-gc'] });
   const stop = async () => { await browser.close().catch(() => {}); server.close(); for (const d of [profile, built]) fs.rmSync(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); };
   try {
     const p = await browser.newPage(), errors = [];
@@ -72,4 +74,4 @@ async function start(page, folders = {}) {
     return { page: p, run, errors, gpu, soft: /swiftshader|software|basic render|llvmpipe|^none$/i.test(gpu), reload: go, stop, save: (file, dataUrl) => fs.writeFileSync(file, Buffer.from(dataUrl.split(',')[1], 'base64')) };
   } catch (e) { await stop(); throw e; }
 }
-module.exports = { start, build, serve, chrome };
+module.exports = { card, start, build, serve, chrome };

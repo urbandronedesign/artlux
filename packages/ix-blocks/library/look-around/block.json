@@ -1,0 +1,16 @@
+{
+  "format": 1,
+  "id": "look-around",
+  "name": "Look around",
+  "by": "ArtLux",
+  "main": {
+    "id": "look-around",
+    "as": "block"
+  },
+  "sheet": {
+    "about": "A camera that goes round the middle and is never quite still.",
+    "shelf": "Patches",
+    "tags": ["camera", "orbit", "turn", "3d"]
+  },
+  "version": 1
+}

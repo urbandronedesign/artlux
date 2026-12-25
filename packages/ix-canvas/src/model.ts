@@ -1,13 +1,14 @@
 // Reading a project the way the canvas shows it: where one is, what a thing is called, who uses what. Pure.
-import { LIBRARY, NEW_FADE, libraryPins } from '@artlux/ix-contracts';
-import type { Arrow, Channel, Cond, CondLine, Edit, Graph, GraphNode, Id, LibraryPins, Machine, MachinePath, PinKind, PinRef, PinsOf, Problem, Project, State, Value, Visit, Wire } from '@artlux/ix-contracts';
-import { applyEdits, graphAt, graphs, machines, nodeName, splitUse } from '@artlux/ix-project';
+import { LIBRARY, NEW_FADE, libraryPins, REF_KINDS, pageNames } from '@artlux/ix-contracts';
+import type { Arrow, Channel, Cond, CondLine, Edit, Graph, GraphNode, Id, LibraryPins, Machine, MachinePath, PinKind, PinRef, PinsOf, Problem, Project, RefKind, State, Value, Visit, Wire } from '@artlux/ix-contracts';
+import type { Viewer } from './viewers.tsx';
+import { applyEdits, graphAt, graphs, machines, nodeName, pinsOfNode, splitUse } from '@artlux/ix-project';
 export { graphAt, nodeName, splitUse };
 
 /** Where a pane is. `trail`: the nodes entered one after the other, so *StonesEvening* and *Stones* are two places with one graph. */
-export type Place = { at: 'graph'; trail: Id[]; machine?: { node: Id; inside: Id[] } } | { at: Page };
+export type Place = { at: 'graph'; trail: Id[]; machine?: { node: Id; inside: Id[] } } | { at: Page } | ({ at: 'look' } & Viewer);
 /** What is beside the canvas, as in the rail. `dock`: it can also lie next to the nodes, and then its key takes it there. */
-export const PAGES = [{ at: 'puck', name: 'Puck UI', key: 'p', dock: false }, { at: 'logic', name: 'Logic', key: 'l', dock: false }, { at: 'channels', name: 'Channels', key: 'c', dock: true }, { at: 'table', name: 'Table', key: 'b', dock: true }, { at: 'outputs', name: 'Outputs', key: 'o', dock: true }] as const;
+export const PAGES = [{ at: 'puck', name: 'Controls', key: 'p', dock: false }, { at: 'logic', name: 'Logic', key: 'l', dock: false }, { at: 'channels', name: 'Channels', key: 'c', dock: true }, { at: 'content', name: 'Content', key: 'a', dock: true }, { at: 'table', name: 'Table', key: 'e', dock: true }, { at: 'outputs', name: 'Outputs', key: 'o', dock: true }, { at: 'timeline', name: 'Timeline', key: 'm', dock: true }, { at: 'code', name: 'Code', key: 'k', dock: true }] as const;
 export type Page = (typeof PAGES)[number]['at'];
 export type Docked = Extract<(typeof PAGES)[number], { dock: true }>['at'];
 export const ROOT: Place = { at: 'graph', trail: [] };
@@ -54,17 +55,21 @@ export function kindName(use: string, lib: Library = LIBRARY): string {
   const [kind] = splitUse(use);
   return ({ block: 'Block', puck: 'Puck', automata: 'Automata', in: 'In', out: 'Out' } as Record<string, string>)[kind] ?? own(lib, use)?.name ?? use;
 }
-export const category = (use: string, lib: Library = LIBRARY): string => ({ block: 'Blocks', puck: 'Table', automata: 'Logic', in: 'Block', out: 'Block' } as Record<string, string>)[splitUse(use)[0]] ?? own(lib, use)?.category ?? 'missing';
+export const category = (use: string, lib: Library = LIBRARY): string => ({ block: 'Blocks', puck: 'Controls', automata: 'Logic', in: 'Block', out: 'Block' } as Record<string, string>)[splitUse(use)[0]] ?? own(lib, use)?.category ?? 'missing';
 /** The word in brackets, only where two nodes have the same name: Transform (SRT) [2D] and [3D]. */
 export function bracket(use: string, lib: Library = LIBRARY): string { const l = own(lib, use); return l && Object.keys(lib).some(k => k !== use && lib[k]!.name === l.name) ? l.category : ''; }
 /** It names a file. */
 export const namesFile = (use: string, lib: Library = LIBRARY): boolean => !!own(lib, use)?.set?.some(s => s.kind === 'content');
+/** What *Otherwise* of a PuckPage offers: no page, then the pages of that puck UI. */
+export const otherPages = (g: Graph | undefined): [string, string][] => [['', 'nothing'], ...(g ? [...pageNames(g)].sort().map((s): [string, string] => [s, s]) : [])];
 export const NOTE = 'artlux/note@1';
-export type Family = 'content' | 'puck' | 'block' | 'logic' | 'room' | 'value' | 'edge' | 'note';
+export type Family = 'content' | 'puck' | 'block' | 'logic' | 'room' | 'value' | 'edge' | 'note' | 'length';
 export function family(use: string, lib: Library = LIBRARY): Family {
   const kind = splitUse(use)[0], puck = own(lib, use)?.place === 'puck' || use === 'artlux/button@1';
-  return kind === 'block' ? 'block' : kind === 'puck' ? 'puck' : kind === 'automata' ? 'logic' : kind === 'in' || kind === 'out' ? 'edge' : use === NOTE ? 'note' : outputKind(use) ? 'room' : puck ? 'puck' : namesFile(use, lib) || use === 'artlux/transform-video@1' ? 'content' : 'value';
+  return kind === 'block' ? 'block' : kind === 'puck' ? 'puck' : kind === 'automata' ? 'logic' : kind === 'in' || kind === 'out' ? 'edge' : use === NOTE ? 'note' : use === 'artlux/film-info@1' ? 'length' : outputKind(use) ? 'room' : puck ? 'puck' : namesFile(use, lib) || use === 'artlux/transform-video@1' ? 'content' : 'value';
 }
+/** Keys as this computer names them: Ctrl+Z, and on a Mac ⌘Z. Redo is ⇧⌘Z there; both are heard everywhere. */
+export const keyText = (s: string, mac = /^(Mac|iP)/.test(globalThis.navigator?.platform ?? '')): string => (mac ? s.replace('Ctrl+Y', '⇧⌘Z').replace('Ctrl+', '⌘') : s);
 /** `start` and `finished` are written as the others: *Time Of Day*, *Start*. */
 export const pinName = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 export const about = (use: string, lib: Library = LIBRARY): string => ({
@@ -83,9 +88,10 @@ export function freeOutput(p: Project, use: string): Id | undefined {
 /** A name for a new pin. Three are kept for the logic. */
 export const freePin = (pins: readonly { name: string }[], name: string): string => { const taken = (s: string) => ['start', 'State', 'finished'].includes(s) || pins.some(p => p.name === s); let s = name; for (let i = 2; taken(s); i++) s = `${name} ${i}`; return s; };
 
-/** Four shapes of socket and wire: the kind is told by shape, never by colour (DESIGN-SYSTEM). */
-export type Shape = 'ev' | 'pic' | 'list' | 'tf' | 'val';
-export const shapeOf = (k: PinKind): Shape => (k === 'event' ? 'ev' : k === 'picture' || k === 'content' ? 'pic' : k === 'list' ? 'list' : k === 'transform' ? 'tf' : 'val');
+/** Shapes of socket and wire: the kind is told by shape, never by colour (DESIGN-SYSTEM). */
+export type Shape = 'ev' | 'pic' | 'list' | 'tf' | 'val' | RefKind;
+export const isRefKind = (k: PinKind): k is RefKind => (REF_KINDS as PinKind[]).includes(k);
+export const shapeOf = (k: PinKind): Shape => (k === 'event' ? 'ev' : k === 'picture' || k === 'content' ? 'pic' : k === 'list' ? 'list' : k === 'transform' ? 'tf' : isRefKind(k) ? k : 'val');
 
 // ── the logic in words ──────────────────────────────────────────────
 export const seconds = (ms: number) => `${+(ms / 1000).toFixed(ms < 10000 ? 2 : 1)} s`;
@@ -270,9 +276,7 @@ export function freshId(taken: object, base: string): Id {
   const b = base.replace(/[^A-Za-z0-9_-]/g, '').replace(/^[^A-Za-z]+/, '') || 'n', first = b.charAt(0).toLowerCase() + b.slice(1), has = new Set(Object.keys(taken).map(k => k.toLowerCase()));
   for (let i = 1; ; i++) { const id = i === 1 ? first : `${first}${i}`; if (!has.has(id.toLowerCase()) && !(id in Object.prototype)) return id; }
 }
-const order = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
-/** As one counts: Screen 2 before Screen 10. */
-export const nameOrder = (a: string, b: string): number => order.compare(a, b) || (a < b ? -1 : a > b ? 1 : 0);
+export { nameOrder } from '@artlux/ix-contracts';
 export const freshName = (taken: string[], base: string) => { for (let i = 1; ; i++) { const n = i === 1 ? base : `${base} ${i}`; if (!taken.includes(n)) return n; } };
 /** Always with a number: a bare "State" beside a "State 2" says nothing. */
 const stateName = (taken: string[]) => { for (let i = 1; ; i++) if (!taken.includes(`State ${i}`) && !(i === 1 && taken.includes('State'))) return `State ${i}`; };
@@ -291,11 +295,20 @@ export function newLine(p: Project, id: Id, now: Value): CondLine {
   return { channel: id, op: n > v ? 'below' : 'above', value: v, ...who };
 }
 /** The when a new arrow gets: what the state it leaves makes likely. */
-export function likelyWhen(m: Machine, from: Id): Arrow['when'] {
+export function likelyWhen(m: Machine, from: Id, says?: readonly string[]): Arrow['when'] {
   const s = own(m.states, from), out = m.arrows.filter(a => a.from === from).map(a => a.when);
-  if (s?.play !== undefined && !out.some(w => 'block' in w)) return { block: 'finished' };
+  if (s?.play !== undefined && !out.some(w => 'block' in w) && (!says || says.includes('finished'))) return { block: 'finished' };
   if (s?.inside && !out.some(w => 'states' in w)) return { states: 'finished' };
-  return { word: 'go' };
+  // A block that never ends says something else, such as *Start*: that is what one waits for.
+  const word = says?.find(e => e !== 'finished' && !out.some(w => 'word' in w && w.word === e));
+  return { word: word ?? 'go' };
+}
+/** A new arrow, and the wire that brings its word: what the block says leaves the Automata, and comes back to it as a word. */
+export function leaving(p: Project, at: MachinePath, from: Id, pins: PinsOf): { when: Arrow['when']; wire: Edit[] } {
+  const g = graphAt(p, at.graph)!, m = machineAt(p, at)!, play = own(m.states, from)?.play, says = play === undefined ? undefined : pinsOfNode(p, at.graph, play, pins)?.out.filter(o => o.kind === 'event').map(o => o.name), when = likelyWhen(m, from, says);
+  if (!('word' in when) || !says?.includes(when.word)) return { when, wire: [] };
+  const end: [Id, string] = [at.node, when.word];
+  return { when, wire: g.wires.some(w => w.to[0] === end[0] && w.to[1] === end[1]) ? [] : [{ do: 'connect', graph: at.graph, from: end, to: end }] };
 }
 export const defaultFor = (kind: PinKind): Value => (kind === 'number' ? 0 : kind === 'switch' ? false : kind === 'text' || kind === 'choice' ? '' : kind === 'colour' ? { r: 1, g: 1, b: 1 } : kind === 'point' ? { x: 0, y: 0 } : kind === 'list' ? [] : null);
 export const newChannel = (p: Project, from?: Partial<Channel>): { id: Id; channel: Channel } => {

@@ -17,3 +17,4 @@ export const STARTS: Begin[] = [
   { name: 'A puck with a button', edits: puck },
   { name: 'A button that starts a film', edits: [...puck, ...film(0), wire(['puck', 'Start'], ['timeline', 'Start'])] },
 ];
+

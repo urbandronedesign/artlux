@@ -1,5 +1,7 @@
 // What travels on a wire or lives in a channel. Plain JSON, so a visit can be saved, sent and replayed.
 
+import type { Ref, RefKind } from './draw.ts';
+
 /** A permanent id. Everything points to ids; names are only shown, so a rename breaks nothing. */
 export type Id = string;
 /** No `/` and no `.`: ids are put together into keys (`<run>/<node>/<state>`). */
@@ -30,14 +32,20 @@ export type Picture =
   | { kind: 'mix'; a: Picture | null; b: Picture | null; amount: number }
   /** A picture moved, turned and sized: its own middle is the middle of the screen. Beside it there is nothing. */
   | { kind: 'placed'; picture: Picture; transform: Transform }
-  | { kind: 'scene'; run: RunId; node: Id }
+  /** Another program or machine gives it, now. `source` is the name of the sender. It has no time: it is never wound, paused or waited for. */
+  | { kind: 'live'; from: 'ndi' | 'spout'; source: string }
+  /** Several pictures over each other, the lowest first. What is transparent, faded or empty lets the ones below be seen. Opacity 0 stays in the list: its film gets ready. */
+  | { kind: 'stack'; layers: { picture: Picture; opacity: number }[] }
+  /** Drawn by a page. With a size, in pixels: a picture of its own (a *Renderer*, a shader, a *ThreeJS*), and the graph says it, because only there the node is known. Without: a *Layer*, in the scene of the table. */
+  | { kind: 'scene'; run: RunId; node: Id; width?: number; height?: number }
   | { kind: 'page'; run: RunId; page: string };
 
-export type Value = null | number | boolean | string | Point | Colour | Transform | Picture | Value[];
+/** `scene` is any picture that a page draws: a *Renderer*, a shader, a *ThreeJS*, a *Layer*. The others are entities, layers, paints…: see draw.ts. */
+export type Value = null | Ref | number | boolean | string | Point | Colour | Transform | Picture | Value[];
 
 /** `content` travels as a path inside the project folder (`assets/sea.mp4`).
  * `event` is a kind of pin, never a kind of channel: a tap is not a value (channels.md §4). */
-export type ValueKind = 'number' | 'switch' | 'text' | 'choice' | 'colour' | 'point' | 'list' | 'content' | 'picture' | 'transform';
+export type ValueKind = 'number' | 'switch' | 'text' | 'choice' | 'colour' | 'point' | 'list' | 'content' | 'picture' | 'transform' | RefKind;
 export type PinKind = ValueKind | 'event';
 
 /** One playing copy of a graph. 0 is the project itself. Never reused in a visit, so a late event is recognised. */

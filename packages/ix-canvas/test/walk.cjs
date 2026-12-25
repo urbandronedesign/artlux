@@ -1,6 +1,6 @@
 // What an author does, with a real mouse and keyboard, on the real demo: `npm run walk`. IX_SHOTS=<folder> keeps a picture of each step.
 const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
-const { start, open } = require('./browser.cjs');
+const { start, open } = require('./browser.cjs'), { crowded, timeline } = require('./walk-timeline.cjs'), { content } = require('./walk-content.cjs'), { controls } = require('./walk-controls.cjs'), { many, pictures } = require('./walk-looks.cjs'), { code } = require('./walk-code.cjs'), { scenes } = require('./walk-scenes.cjs'), { library } = require('./walk-library.cjs');
 const shots = process.env.IX_SHOTS, SIZES = [[1440, 900], [1366, 768]], began = Date.now();
 const out = side => `.r.o[data-node="${side[0]}"][data-pin="${side[1]}"] .s`, into = side => `.r.i[data-node="${side[0]}"][data-pin="${side[1]}"] .s`;
 const node = id => `[data-n="${id}"]`, head = id => `${node(id)} > .h .nm`, state = id => `[data-state="${id}"]`, arrow = id => `[data-lb="${id}"]`, field = name => `.insp [aria-label="${name}"]`;
@@ -10,8 +10,8 @@ const looks = () => {
   const bad = [], seen = e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden' ? r : null; };
   const hit = (a, b, by = 2) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > by && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > by;
   if (document.documentElement.scrollWidth > innerWidth || document.documentElement.scrollHeight > innerHeight) bad.push('the page scrolls');
-  for (const box of document.querySelectorAll('.top, .rail, .insp, .tree, .dock, .page, .cards')) if (seen(box) && box.scrollWidth > box.clientWidth + 1) bad.push(`${box.className} is wider than its place: ${box.scrollWidth} > ${box.clientWidth}`);
-  for (const e of document.querySelectorAll('.top button, .rail button, .insp button, .insp .kd, .insp h3, .insp h4, .dock button.bt, .page .bt, .go')) { const r = seen(e); if (r && !e.matches('.chip, .problem') && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline') bad.push(`cut: "${e.textContent}"`); }
+  for (const box of document.querySelectorAll('.top, .rail, .insp, .tree, .dock, .page, .cards, .lib, .cards-of, .chosen, .keep, .lacking')) if (seen(box) && box.scrollWidth > box.clientWidth + 1) bad.push(`${box.className} is wider than its place: ${box.scrollWidth} > ${box.clientWidth}`);
+  for (const e of document.querySelectorAll('.top button, .rail button, .insp button, .insp .kd, .insp h3, .insp h4, .dock button.bt, .page .bt, .go, .lib button, .keep button')) { const r = seen(e); if (r && !e.matches('.chip, .problem') && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline') bad.push(`cut: "${e.textContent}"`); }
   for (const box of document.querySelectorAll('.insp')) { const c = box.getBoundingClientRect(); for (const e of box.querySelectorAll('button, input, select, .num, .now')) { const r = seen(e); if (r && (r.right > c.right + 1 || r.left < c.left - 1)) bad.push(`outside the inspector: ${e.className || e.tagName} ${e.getAttribute('aria-label') ?? e.textContent}`); } }
   for (const box of document.querySelectorAll('.win > .bar, .insp .where')) { const c = seen(box); if (c) for (const e of box.querySelectorAll('button, select, .state, .scr, .lights, .now, .name')) { const r = seen(e); if (r && (r.right > c.right + 1 || r.left < c.left - 1)) bad.push(`outside its window: "${e.textContent || e.getAttribute('aria-label')}"`); } }
   for (const row of document.querySelectorAll('.win > .bar, .does, .insp .where .modes, .insp .row, .insp .line, .insp .buttons, .insp .opts, .top')) { const l = [...row.children].map(e => [e, seen(e)]).filter(x => x[1] && !x[0].matches('.sp')); l.forEach(([a, ra], i) => l.slice(i + 1).forEach(([b, rb]) => { if (hit(ra, rb)) bad.push(`on each other: "${a.textContent || a.getAttribute('aria-label')}" and "${b.textContent || b.getAttribute('aria-label')}"`); })); }
@@ -375,6 +375,8 @@ async function walk(b, w, h) {
   await step('Fit shows everything, again: it can be read', async () => {
     const e = await a.empty(); await a.drag(e, [e[0] + 90, e[1] - 60]); await a.button('Fit'); assert.equal(await cut(), 0); assert.ok(await smallest() >= 9.9, `${await smallest()}`); await look('names');
     await a.button('Fit'); assert.ok(await zoom() >= 0.769, 'to read'); assert.ok(await smallest() >= 9.9, `${await smallest()}`); await a.button('Fit'); assert.equal(await cut(), 0);
+    // A message, or a wire under the hand, between the two: it is still the second time.
+    await a.click(head('switch')); await a.button('Fit'); await a.page.evaluate(() => { const d = new DataTransfer(); d.setData('text/plain', 'x'); document.querySelector('.ixc').dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true })); }); await a.wait(80); assert.ok(await toast()); await a.button('Fit'); assert.ok(await zoom() >= 0.769, 'to read, with a message in between'); await a.button('Fit'); await a.key('Escape');
     // A panel in between: all is shown again, not less.
     await a.key('c'); await a.wait(120); await a.button('Fit'); assert.equal(await cut(), 0); await a.key('c'); await a.wait(120); await a.button('Fit'); assert.equal(await cut(), 0);
   });
@@ -491,7 +493,7 @@ async function outputs(b, w, h) {
 
   await step('at rest', async () => {
     await go('Outputs');
-    assert.deepEqual(await a.page.evaluate(() => [...document.querySelectorAll('.rail button')].map(e => e.textContent)), ['Canvas', 'Tree', 'Puck UI', 'Logic', 'Channels', 'Table', 'Outputs', 'Learn']);
+    assert.deepEqual(await a.page.evaluate(() => [...document.querySelectorAll('.rail button')].map(e => e.textContent)), ['Canvas', 'Tree', 'Controls', 'Logic', 'Channels', 'Table', 'Outputs', 'Timeline', 'Learn']);
     const [words, controls] = await a.page.evaluate(() => { const p = document.querySelector('.outs'), seen = [...p.querySelectorAll('button, select, input')].filter(e => !e.closest('.ixp') && e.getClientRects().length); return [[...p.querySelectorAll('.does, .bar')].filter(e => !e.closest('.ixp')).map(e => e.innerText).join(' ').split(/\s+/).filter(x => /\w/.test(x)).length, seen.length]; });
     assert.ok(words <= 20 && controls <= 16, `${words} words, ${controls} controls`);
     assert.deepEqual([await st('wall'), await st('side'), await st('strip'), await st('table')], [null, null, null, null]); assert.equal(await a.has('.sw.on'), false); assert.equal(await past(), 0);
@@ -614,7 +616,7 @@ async function details(b, w, h) {
   const undo = async to => { while (await past() > to) await a.key(z, 'Control'); };
 
   await step('the designer and the inspector have one selection', async () => {
-    await a.rail('Puck UI'); assert.ok(await a.has('.ixp-design')); await a.click('.ixp-design [data-thing="start"]'); assert.equal(await a.page.evaluate(() => document.querySelector('.insp [aria-label="Name"]').value), 'Start');
+    await a.rail('Controls'); assert.ok(await a.has('.ixp-design')); await a.click('.ixp-design [data-thing="start"]'); assert.equal(await a.page.evaluate(() => document.querySelector('.insp [aria-label="Name"]').value), 'Start');
     assert.deepEqual((await a.page.evaluate(() => [...document.querySelectorAll('.insp > h4')].map(e => e.textContent))).slice(0, 2), ['Slot', 'Look']);
     const n = await past(); await a.type(field('Name'), 'Go'); assert.match(await a.text('.ixp-design'), /Go/); await undo(n);
   });
@@ -631,7 +633,7 @@ async function details(b, w, h) {
     await a.choose(bind, 'hour'); assert.deepEqual(await set(), { channel: 'hour' }); await a.key(z, 'Control');
     await a.choose(bind, 'pin'); assert.ok(await a.project(p => p.blocks.stones.inputs.some(i => i.name === 'Limit') && p.blocks.stones.graph.wires.some(w => w.to[0] === 'th' && w.to[1] === 'Limit'))); assert.equal(await past(), k + 1); await undo(n); await a.key('Escape');
   });
-  await step('the table in the dock, beside the nodes', async () => { await a.rail('Table'); assert.ok(await a.has('.hosts .ixp')); await a.button('Dock in the canvas'); await a.wait(150); assert.ok(await a.has('.dock .hosts .ixp')); assert.ok(await a.has('.cv')); await a.key('b'); assert.equal(await a.has('.dock'), false); });
+  await step('the table in the dock, beside the nodes', async () => { await a.rail('Table'); assert.ok(await a.has('.hosts .ixp')); await a.button('Dock in the canvas'); await a.wait(150); assert.ok(await a.has('.dock .hosts .ixp')); assert.ok(await a.has('.cv')); await a.key('e'); assert.equal(await a.has('.dock'), false); });
 
   await step('a strip reads a picture: its line, by the hand and by the usual ones', async () => {
     const n = await past(), set = () => a.project(p => p.root.nodes.strip.set); await edit([{ do: 'connect', graph: 'root', from: ['logic', 'Wall'], to: ['strip', 'Picture'] }]); await a.rail('Outputs'); await a.click(`${card('strip')} .name`);
@@ -789,7 +791,7 @@ async function helped(b, w, h) {
   if (shots) await c.shot(path.join(shots, `${w}-learn-all.png`));
   for (const s of keys) {
     await c.page.evaluate(s => document.querySelector(s).click(), s); await c.wait(350); bad.push(...(await c.page.evaluate(looks)).map(x => `${s}: ${x}`)); bad.push(...(await c.page.evaluate(() => { const v = document.querySelector('.helpbox .cv').getBoundingClientRect(), l = [...document.querySelectorAll('.helpbox .world > .n')].filter(e => { const r = e.getBoundingClientRect(); return r.left < v.left - 1 || r.right > v.right + 1 || r.top < v.top - 1 || r.bottom > v.bottom + 1; }).map(e => e.dataset.n); return l.length ? [`out of view: ${l}`] : []; })).map(x => `${s}: ${x}`), ...c.errors.splice(0).map(x => `${s}: ${x}`));
-    if (!await c.has('.helpbox .insp')) bad.push(`${s}: no inspector`); if (s.includes('"channel"') && !await c.has('.helpbox .dock')) bad.push(`${s}: no channels`);
+    if (!await c.has('.helpbox .insp')) bad.push(`${s}: no inspector`); if (s.includes('"channel"') && !await c.has('.helpbox .dock')) bad.push(`${s}: no channels`); if (s.includes('/touch-2d@') && !await c.has('.helpbox .viewer.docked canvas')) bad.push(`${s}: no picture beside it`);
     if (shots) await c.shot(path.join(shots, `${w}-help-${s.replace(/\W+/g, '-')}.png`)); await c.button('All help', '.helpbox');
   }
   assert.deepEqual(bad, [], 'the help patches');
@@ -815,7 +817,7 @@ async function learn(b, w, h) {
   await a.button('Fit');
 
   await step('the shelves, with the keys alone', async () => {
-    await a.twice(await a.empty()); assert.deepEqual(await a.page.evaluate(() => [...document.querySelectorAll('.names button')].map(e => e.textContent)), ['Blocks', 'Logic', 'Time', 'Values', 'Pictures', '3D', 'Table', 'Puck UI', 'Outputs', 'Channels', 'Help']);
+    await a.twice(await a.empty()); assert.deepEqual(await a.page.evaluate(() => [...document.querySelectorAll('.names button')].map(e => e.textContent)), ['Blocks', 'Logic', 'Time', 'Values', 'Pictures', '3D', '2D', 'Shaders', 'Lists', 'Controls', 'Interface', 'Outputs', 'Channels', 'Help']);
     assert.equal(await shelf(), 'Blocks'); await a.key('ArrowDown'); await a.key('ArrowDown'); assert.equal(await shelf(), 'Time'); assert.equal(await chosen(), null);
     await a.key('ArrowRight'); assert.equal(await chosen(), 'Timeline'); await a.key('ArrowDown'); await a.key('ArrowDown'); assert.equal(await chosen(), 'LFO'); await a.key('ArrowLeft'); assert.equal(await chosen(), null); await a.key('ArrowRight'); await looksAt('keys');
     const was = await nodes(); await a.key('Enter'); assert.equal(await nodes(), was + 1); assert.equal(await a.has('.add'), false);
@@ -824,8 +826,8 @@ async function learn(b, w, h) {
     await a.twice(await a.empty()); assert.equal(await shelf(), 'Last used'); assert.equal(await chosen(), 'Timeline'); await a.key('Escape'); assert.equal(await a.has('.add'), false); await a.key('z', 'Control');
   });
   await step('a shelf with the mouse, in groups; brackets only for two of a name', async () => {
-    await a.twice(await a.empty()); await pick('Puck UI'); assert.ok(await a.count('.found h4') >= 3); assert.equal(await a.count('.found .item .kd'), 0); await looksAt('groups');
-    const all = await a.page.evaluate(() => [...document.querySelectorAll('.found .item > button')].every(e => e.scrollWidth <= e.clientWidth + 1)); assert.ok(all); await pick('3D'); assert.equal(await a.count('.found .item .kd'), await a.page.evaluate(() => { const l = [...document.querySelectorAll('.found .item b')].map(e => e.textContent); return l.filter(x => l.filter(y => y === x).length > 1).length; }));
+    await a.twice(await a.empty()); await pick('Interface'); assert.ok(await a.count('.found h4') >= 3); const names = Object.values((await import('@artlux/ix-contracts')).LIBRARY).map(n => n.name), twice = async () => { const r = await a.page.evaluate(() => [...document.querySelectorAll('.found .item')].map(e => [e.querySelector('b').textContent, !!e.querySelector('.kd')])); assert.ok(r.length); for (const [n, kd] of r) assert.equal(kd, names.filter(x => x === n).length > 1, n); }; await twice(); await looksAt('groups');
+    const all = await a.page.evaluate(() => [...document.querySelectorAll('.found .item > button')].every(e => e.scrollWidth <= e.clientWidth + 1)); assert.ok(all); await pick('3D'); await twice();
     await a.key('Escape');
   });
   await step('what cannot stand here says why', async () => {
@@ -936,6 +938,15 @@ async function speed(b) {
   if (shots) fs.mkdirSync(shots, { recursive: true });
   const b = await start();
   try {
+    if (process.argv.includes('first')) { for (const [w, h] of SIZES) console.log(`ok  ${w}x${h}: ${await walk(b, w, h)} steps`); return; }
+    if (process.argv.includes('content')) { for (const [w, h] of [...SIZES, [1280, 720]]) console.log(`ok  ${w}x${h}: ${await content(b, w, h, looks, shots)} steps on the content`); return; }
+    if (process.argv.includes('controls')) { for (const [w, h] of [...SIZES, [1280, 720]]) console.log(`ok  ${w}x${h}: ${await controls(b, w, h, looks, shots)} steps on the controls`); return; }
+    if (process.argv.includes('code')) { for (const [w, h] of [...SIZES, [1280, 720]]) console.log(`ok  ${w}x${h}: ${await code(b, w, h, looks, shots)} steps on the code`); return; }
+    if (process.argv.includes('library')) { for (const [w, h] of [[1280, 720], [1440, 900]]) console.log(`ok  ${w}x${h}: ${await library(b, w, h, looks, shots)} steps on the Library`); return; }
+    if (process.argv.includes('scenes')) { for (const [w, h] of [...SIZES, [1280, 720]]) console.log(`ok  ${w}x${h}: ${await scenes(b, w, h, looks, shots)} steps on the scenes`); return; }
+    if (process.argv.includes('looks')) { for (const [w, h] of [...SIZES, [1280, 720]]) console.log(`ok  ${w}x${h}: ${await pictures(b, w, h, looks, shots)} steps on the live pictures`); await many(b); return; }
+    if (process.argv.includes('crowded')) { await crowded(b); return; }
+    if (process.argv.includes('timeline')) { for (const [w, h] of [...SIZES, [1280, 720]].filter(s => !process.env.IX_SIZE || String(s[0]) === process.env.IX_SIZE)) console.log(`ok  ${w}x${h}: ${await timeline(b, w, h, looks, shots)} steps on the timeline`); return; }
     if (process.argv.includes('details')) { for (const [w, h] of SIZES) console.log(`ok  ${w}x${h}: ${await details(b, w, h)} steps on the details`); return; }
     if (process.argv.includes('windows')) { for (const [w, h] of SIZES) console.log(`ok  ${w}x${h}: ${await windows(b, w, h)} steps on the windows`); return; }
     if (process.argv.includes('learn')) { for (const [w, h] of SIZES) console.log(`ok  ${w}x${h}: ${await learn(b, w, h)} of the browser and the help`); console.log(`ok  1280x720: ${await helped(b, 1280, 720)} patches of the help`); return; }
@@ -945,8 +956,15 @@ async function speed(b) {
     if (!process.argv.includes('speed') && !process.argv.includes('empty')) for (const [w, h] of SIZES) console.log(`ok  ${w}x${h}: ${await windows(b, w, h)} steps on the windows`);
     if (!process.argv.includes('speed') && !process.argv.includes('empty')) for (const [w, h] of SIZES) console.log(`ok  ${w}x${h}: ${await details(b, w, h)} steps on the details`);
     if (!process.argv.includes('speed') && !process.argv.includes('empty')) { for (const [w, h] of SIZES) console.log(`ok  ${w}x${h}: ${await learn(b, w, h)} of the browser and the help`); console.log(`ok  1280x720: ${await helped(b, 1280, 720)} patches of the help`); }
+    if (!process.argv.includes('speed') && !process.argv.includes('empty')) for (const [w, h] of [...SIZES, [1280, 720]]) console.log(`ok  ${w}x${h}: ${await timeline(b, w, h, looks, shots)} steps on the timeline`);
+    if (!process.argv.includes('speed') && !process.argv.includes('empty')) for (const [w, h] of [...SIZES, [1280, 720]]) console.log(`ok  ${w}x${h}: ${await content(b, w, h, looks, shots)} steps on the content`);
+    if (!process.argv.includes('speed') && !process.argv.includes('empty')) for (const [w, h] of [...SIZES, [1280, 720]]) console.log(`ok  ${w}x${h}: ${await controls(b, w, h, looks, shots)} steps on the controls`);
+    if (!process.argv.includes('speed') && !process.argv.includes('empty')) for (const [w, h] of [...SIZES, [1280, 720]]) console.log(`ok  ${w}x${h}: ${await pictures(b, w, h, looks, shots)} steps on the live pictures`);
+    if (!process.argv.includes('speed') && !process.argv.includes('empty')) for (const [w, h] of [...SIZES, [1280, 720]]) console.log(`ok  ${w}x${h}: ${await code(b, w, h, looks, shots)} steps on the code`);
+    if (!process.argv.includes('speed') && !process.argv.includes('empty')) for (const [w, h] of [...SIZES, [1280, 720]]) console.log(`ok  ${w}x${h}: ${await scenes(b, w, h, looks, shots)} steps on the scenes`);
+    if (!process.argv.includes('speed') && !process.argv.includes('empty')) for (const [w, h] of [[1280, 720], [1440, 900]]) console.log(`ok  ${w}x${h}: ${await library(b, w, h, looks, shots)} steps on the Library`);
     if (!process.argv.includes('speed')) for (const [w, h] of SIZES) { await begin(b, w, h); console.log(`ok  ${w}x${h}: an empty project`); }
-    if (!process.argv.includes('empty')) await speed(b);
+    if (!process.argv.includes('empty')) { await speed(b); await crowded(b); await many(b); }
     console.log(`ok  ${((Date.now() - began) / 1000).toFixed(0)} s`);
   } finally { await b.stop(); }
 })().catch(e => { console.error(process.argv.includes("empty") ? e.stack : e.message); process.exitCode = 1; });

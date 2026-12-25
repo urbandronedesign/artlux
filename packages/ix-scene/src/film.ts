@@ -22,6 +22,9 @@ export class Screen {
   private lead = 0.05;
   private jumped = -Infinity;
   private callback = 0;
+  /** When the browser last said that there is a new image, and the moment that was taken without its word. */
+  private told = performance.now();
+  private taken = NaN;
   private closed = false;
   private readonly film: Film;
   readonly video: HTMLVideoElement;
@@ -34,7 +37,7 @@ export class Screen {
     t.generateMipmaps = false; t.minFilter = t.magFilter = THREE.LinearFilter; t.colorSpace = THREE.SRGBColorSpace;
     if (video.readyState >= 2 && !video.seeking) t.needsUpdate = true;
     video.addEventListener('seeked', this.found);
-    const image = () => { if (this.closed) return; if (!video.seeking) this.texture.needsUpdate = true; this.callback = video.requestVideoFrameCallback(image); };
+    const image = () => { if (this.closed) return; this.told = performance.now(); if (!video.seeking) this.texture.needsUpdate = true; this.callback = video.requestVideoFrameCallback(image); };
     this.callback = video.requestVideoFrameCallback(image);
   }
   private readonly found = () => { this.texture.needsUpdate = true; if (this.jumped > -Infinity && !this.video.paused) this.lead = Math.min(0.5, Math.max(0, this.lead + (performance.now() - this.jumped) / 1000 * 0.5 - this.lead * 0.5)); };
@@ -65,6 +68,8 @@ export class Screen {
       // Refused only if the film was stopped meanwhile; a film that cannot play says so by itself (`wrong`).
       if (v.paused) v.play().catch(() => {});
     }
+    // In a window that nobody sees it says nothing, and the film would stand on one image.
+    if (!v.paused && !v.seeking && performance.now() - this.told > 100 && v.currentTime !== this.taken) { this.taken = v.currentTime; this.texture.needsUpdate = true; }
     if (!this.seen && v.readyState >= 2 && !v.seeking && Math.abs(v.currentTime - want) < 0.1) this.seen = true;
   }
   /** It stands on the exact image that was asked for. */

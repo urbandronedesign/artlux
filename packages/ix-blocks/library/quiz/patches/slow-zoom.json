@@ -1,0 +1,96 @@
+{
+  "format": 1,
+  "id": "slow-zoom",
+  "name": "Slow zoom",
+  "graph": {
+    "nodes": {
+      "behind": {
+        "name": "Behind",
+        "use": "artlux/multiply@1",
+        "at": [960, 496],
+        "in": {
+          "B": {
+            "value": 3.2
+          }
+        }
+      },
+      "fill": {
+        "name": "Fill the screen",
+        "use": "artlux/map-range@1",
+        "at": [480, 392],
+        "in": {
+          "In Max": {
+            "value": 10000
+          },
+          "In Min": {
+            "value": 1778
+          },
+          "Out Max": {
+            "value": 5624
+          },
+          "Out Min": {
+            "value": 1000
+          }
+        }
+      },
+      "grow": {
+        "name": "Grow",
+        "use": "artlux/map-range@1",
+        "at": [480, 176],
+        "in": {
+          "Out Max": {
+            "value": 1.08
+          },
+          "Out Min": {
+            "value": 1
+          }
+        }
+      },
+      "height": {
+        "name": "Height",
+        "use": "artlux/multiply@1",
+        "at": [720, 0]
+      },
+      "in": {
+        "at": [0, 392],
+        "use": "in"
+      },
+      "out": {
+        "use": "out",
+        "at": [1208, 496]
+      },
+      "wave": {
+        "use": "artlux/lfo@1",
+        "at": [232, 152],
+        "in": {
+          "Speed": {
+            "value": 0.012
+          }
+        }
+      }
+    },
+    "wires": [
+      { "from": ["behind", "Result"], "to": ["out", "Behind"] },
+      { "from": ["fill", "Output"], "to": ["height", "A"] },
+      { "from": ["grow", "Output"], "to": ["height", "B"] },
+      { "from": ["height", "Result"], "to": ["behind", "A"] },
+      { "from": ["height", "Result"], "to": ["out", "Height"] },
+      { "from": ["in", "Wide"], "to": ["fill", "Input"] },
+      { "from": ["wave", "Wave"], "to": ["grow", "Input"] }
+    ]
+  },
+  "inputs": [
+    {
+      "name": "Wide",
+      "kind": "number",
+      "value": 1778,
+      "about": "How wide the picture is when it is 1000 high. Wire the Width of the Renderer that draws this here, and it fits every screen, an upright one too.",
+      "max": 6000,
+      "min": 300
+    }
+  ],
+  "outputs": [
+    { "name": "Height", "kind": "number", "about": "Fills the whole screen, and breathes." },
+    { "name": "Behind", "kind": "number", "about": "Much larger, for what lies behind it." }
+  ]
+}

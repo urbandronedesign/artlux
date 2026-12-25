@@ -1,5 +1,6 @@
 // A fade of an Automata (build.md §5): the logic has already changed, only what one sees passes slowly. Pure, and all it keeps is plain JSON.
 import type { Colour, Machine, MachineKey, Ms, Picture, Point, Run, RunId, Value, Visit } from '@artlux/ix-contracts';
+import { isRef } from '@artlux/ix-contracts';
 import { fits, own } from './convert.ts';
 
 type Values = Record<string, Value>;
@@ -112,11 +113,14 @@ function same(a: unknown, b: unknown): boolean {
   return k.length === Object.keys(b).length && k.every(x => Object.hasOwn(b, x) && same((a as Values)[x], (b as Values)[x]));
 }
 
+const names = (v: Value): boolean => isRef(v) || Array.isArray(v) && v.some(isRef);
 /** Nothing counts as black for a picture and a colour, also in a list; for a number only where it goes to lamps, elsewhere it means the default of whoever reads it. A point has no black. What cannot be mixed comes at once. */
 function mixed(a: Value, b: Value, how: How): Value {
   if (same(a, b)) return b;
   const { k } = how;
   const both = (is: (v: Value) => boolean) => (a === null || is(a)) && (b === null || is(b));
+  // Half a thing cannot be drawn: names change in the middle of the fade.
+  if (names(a) || names(b)) return k < 0.5 ? a : b;
   if (both(isPicture)) return { kind: 'mix', a: older(a as Picture | null, how), b: b as Picture | null, amount: k };
   if (both(v => typeof v === 'number')) return a !== null && b !== null || how.dark ? line(a as number ?? 0, b as number ?? 0, k) : b;
   if (both(isColour)) { const x = a as Colour ?? BLACK, y = b as Colour ?? BLACK; return { r: line(x.r, y.r, k), g: line(x.g, y.g, k), b: line(x.b, y.b, k) }; }
@@ -131,9 +135,10 @@ function mixed(a: Value, b: Value, how: How): Value {
 function older(p: Picture | null, how: How): Picture | null {
   if (p?.kind === 'mix') return { ...p, a: older(p.a, how), b: older(p.b, how) };
   if (p?.kind === 'placed') { const picture = older(p.picture, how)!; return picture === p.picture ? p : { ...p, picture }; }
+  if (p?.kind === 'stack') return { ...p, layers: p.layers.map(l => ({ ...l, picture: older(l.picture, how)! })) };
   if (p?.kind !== 'film') return p;
-  const by = own(how.films, p.player.slice(0, p.player.lastIndexOf('/')));      // `<run>/<node>/<number>`
-  for (const pin in by) { const v = by[pin]!; if (isPicture(v) && v.kind === 'film' && v.player === p.player) return v; }
+  const by = own(how.films, p.player.slice(0, p.player.lastIndexOf('/')));      // `<run>/<node>/<number or clip>`
+  for (const pin in by) { const v = by[pin]!; if (isPicture(v) && v.kind === 'film' && v.player === p.player) return v; const l = isPicture(v) && v.kind === 'stack' ? v.layers.find(l => l.picture.kind === 'film' && l.picture.player === p.player) : undefined; if (l) return l.picture; }
   return p.playing ? { ...p, time: p.time + how.age } : p;
 }
 
@@ -145,12 +150,18 @@ const MOST = 8;
 const LEAVE: Ms = 100;
 const again = (v: Value, g: Gone, left: number): Value => !g ? v : Array.isArray(g) ? (v as Value[]).map((x, i) => again(x, g[i]!, left)) : { kind: 'mix', a: v as Picture | null, b: g.p, amount: g.w * left };
 /** As in ix-room: what is one source there is one here. The same picture at two places is two; a mix has a name only inside a placed picture, where it is small (`flat`). */
-const source = (p: Picture | null): string => p?.kind === 'placed' ? `placed ${p.transform.m.join(' ')} (${source(p.picture)})` : p?.kind === 'mix' ? `mix ${p.amount} (${source(p.a)}) (${source(p.b)})` : p === null ? '' : p.kind === 'film' ? `film ${p.player}` : p.kind === 'image' ? `image ${p.file}` : p.kind === 'scene' ? `scene ${p.run}/${p.node}` : p.kind === 'page' ? `page ${p.run}/${p.page}` : p.kind === 'fill' ? `fill ${p.colour.r} ${p.colour.g} ${p.colour.b}` : '';
+const source = (p: Picture | null): string => p?.kind === 'placed' ? `placed ${p.transform.m.join(' ')} (${source(p.picture)})` : p?.kind === 'mix' ? `mix ${p.amount} (${source(p.a)}) (${source(p.b)})` : p?.kind === 'stack' ? `stack ${p.layers.map(l => `${l.opacity} (${source(l.picture)})`).join(' ')}` : p?.kind === 'live' ? `live ${p.from} ${p.source}` : p === null ? '' : p.kind === 'film' ? `film ${p.player}` : p.kind === 'image' ? `image ${p.file}` : p.kind === 'scene' ? `scene ${p.run}/${p.node}` : p.kind === 'page' ? `page ${p.run}/${p.page}` : p.kind === 'fill' ? `fill ${p.colour.r} ${p.colour.g} ${p.colour.b}` : '';
 
-/** A placed picture is one source, whatever it shows: a mix in it is made flat for itself. What `levelled` lets go slowly stays here, for nobody could take it out later. */
+const whole = (p: Picture): Picture | null => { const { v, gone } = levelled(p); return (gone ? again(v, gone, 1) : v) as Picture | null; };
+/** A placed picture and a stack are one source, whatever they show: a mix in it is made flat for itself. What `levelled` lets go slowly stays here, for nobody could take it out later. */
 function flat(p: Picture | null): Picture | null {
+  if (p?.kind === 'stack') {
+    // A film that was only getting ready will never have its turn here.
+    const layers = p.layers.flatMap(l => { const picture = l.opacity > 0 ? whole(l.picture) : null; return picture ? [picture === l.picture ? l : { ...l, picture }] : []; });
+    return !layers.length ? null : layers.length === p.layers.length && layers.every((l, i) => l === p.layers[i]) ? p : { ...p, layers };
+  }
   if (p?.kind !== 'placed') return p;
-  const { v, gone } = levelled(p.picture), picture = (gone ? again(v, gone, 1) : v) as Picture | null;
+  const picture = whole(p.picture);
   return picture === p.picture ? p : picture && { ...p, picture };
 }
 

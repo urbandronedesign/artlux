@@ -1,9 +1,26 @@
 // The DOCUMENT: what the author makes, what is saved, what undo touches. Never any trace of a running visit in it.
+import type { Origin, Sheet } from './blocks.ts';
+import type { PinSpec } from './nodes.ts';
 import type { Id, Ms, PinKind, PuckId, Value, ValueKind } from './values.ts';
 
 export const FORMAT = 1;
 
-export interface Pin { name: string; kind: PinKind }
+/** A pin of a part. Only name and kind must be there; the rest makes a building block that explains itself. Limits and `choices` are for the hand in the inspector: a wire may bring more. */
+export interface Pin {
+  name: string; kind: PinKind;
+  /** An input: what it is while nothing arrives. Of the kind of the pin. Never a file: content stays outside. */
+  value?: Value;
+  min?: number; max?: number; unit?: string;
+  /** For a text: the only ones to choose from. */
+  choices?: string[];
+  /** One sentence, shown beside it. */
+  about?: string;
+  /** Not on the node while nothing is wired to it: only in *Details*, under *More*. */
+  more?: true;
+}
+const LISTED: readonly PinKind[] = ['number', 'colour', 'point', 'text', 'switch', 'transform'];
+/** The pins of a block carry one value or a list of them, so copies go in and out: nothing to choose, nothing in the file. A puck UI gives one value for each puck, so its outputs do not. */
+export const partPins = (use: string, side: 'in' | 'out', pins: readonly Pin[]): PinSpec[] => pins.map(p => ({ name: p.name, kind: p.kind, ...(p.value !== undefined && { value: p.value }), ...(p.min !== undefined && { min: p.min }), ...(p.max !== undefined && { max: p.max }), ...(p.unit !== undefined && { unit: p.unit }), ...(p.choices && { choices: p.choices }), ...(p.about !== undefined && { about: p.about }), ...(p.more && { optional: true as const }), ...(LISTED.includes(p.kind) && (side === 'in' || use.startsWith('block:')) && { also: ['list'] }) }));
 
 /** A block or a puck UI: a graph with an edge. One file each, so two people rarely touch the same file. */
 export interface Part {
@@ -15,6 +32,10 @@ export interface Part {
   /** Shown as the inputs of the node *Out*, inside. The event pin `finished` ends a block. */
   outputs: Pin[];
   graph: Graph;
+  /** What it says about itself, for a library. */
+  sheet?: Sheet;
+  /** Taken from a library. */
+  from?: Origin;
 }
 
 export interface Graph { nodes: Record<Id, GraphNode>; wires: Wire[] }
@@ -149,6 +170,16 @@ export type Output =
     /** Several objects, from back to front. Then only gamma, gain and lift of `mapping` count. Never empty; ONE visible object is written without this, in `mapping` alone. */ pieces?: Piece[] }
   | { kind: 'strip'; name: string; count: number; host: string; universe: number; channel: number; order: 'rgb' | 'rbg' | 'grb' | 'gbr' | 'brg' | 'bgr'; protocol: 'artnet' | 'sacn' };
 export interface Room { format: number; outputs: Record<Id, Output> }
+/** Letters without their accents and all small, and each number by itself. No sorter of the PC: the order must be the same everywhere. */
+const counted = (s: string): string[] => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().match(/\d+|\D+/g) ?? [];
+/** As one counts: Screen 2 before Screen 10. */
+export function nameOrder(a: string, b: string): number {
+  const x = counted(a), y = counted(b);
+  for (let i = 0; i < Math.min(x.length, y.length); i++) { const p = x[i]!, q = y[i]!, d = /^\d/.test(p) && /^\d/.test(q) ? Number(p) - Number(q) : 0; if (d) return d; if (p !== q && !(/^\d/.test(p) && /^\d/.test(q))) return p < q ? -1 : 1; }
+  return x.length - y.length || (a < b ? -1 : a > b ? 1 : 0);
+}
+/** The Outputs in the order in which they are listed: by name. */
+export const outputOrder = (outputs: Room['outputs']): Id[] => Object.keys(outputs).sort((a, b) => nameOrder(outputs[a]!.name, outputs[b]!.name) || nameOrder(a, b));
 
 /** The whole project in memory. On disk: project.json, channels.json, room.json, blocks/<id>.json, pucks/<id>.json. */
 export interface Project {

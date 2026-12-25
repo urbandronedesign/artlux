@@ -1,0 +1,30 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Our stack, and Stride</title>
+<style>html{scrollbar-width:none}body{margin:0;background:#0d0d0d;display:flex;justify-content:center}svg{width:min(100vw,1600px);height:auto}text{font-family:'IBM Plex Sans','Segoe UI',sans-serif;fill:#e8e8e8}</style><div id="d"></div>
+<script>
+const o=[],T=(x,y,t,z=15,c='#e8e8e8',w=400,a='start')=>o.push(`<text x="${x}" y="${y}" font-size="${z}" font-weight="${w}" text-anchor="${a}" style="fill:${c}">${t}</text>`);
+const G='#9a9a9a',A='#27b6c4',B=(x,y,w,h,t,s=[],st='#383838',d='')=>{o.push(`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="8" fill="#1e1e1e" stroke="${st}" stroke-width="${d?2:1.5}" ${d?'stroke-dasharray="7 5"':''}/>`);const n=s.length,y0=y+h/2-(n*20)/2+6;T(x+w/2,y0,t,17,'#e8e8e8',600,'middle');s.forEach((l,i)=>T(x+w/2,y0+21+i*20,l,14,G,400,'middle'))};
+const L=(d,x='')=>o.push(`<path d="${d}" fill="none" stroke="#8a8a8a" stroke-width="2" marker-end="url(#a)" ${x}/>`),P=(x,y,w,h,t,s)=>{o.push(`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="12" fill="#141414" stroke="#2a2a2a"/>`);T(x+20,y+30,t,18,'#e8e8e8',600);if(s)T(x+20,y+51,s,14,G)};
+P(30,30,1540,470,'ArtLux Interactive today','One app, several programs. A picture passes from one to the next on the graphics card, never copied by the processor.');
+B(60,210,200,110,'The window',['node canvas, Details','React, TypeScript']);
+B(330,210,200,110,'The graph',['logic, time, values','numbers, never pixels','TypeScript']);
+o.push(`<rect x="672" y="104" width="296" height="374" rx="12" fill="none" stroke="${A}" stroke-width="2"/>`);T(820,96,'the place for a renderer',14,A,600,'middle');
+B(692,122,256,92,'three.js page',['3D, 2D, shaders','JavaScript, GLSL: used today']);
+B(692,238,256,104,'Stride',['3D, particles, compute','C#, SDSL: candidate'],A,1);
+B(692,366,256,92,'Our own engine',['ray tracing, glass, scans','Rust, WGSL: draws in Show today'],'#383838',1);
+L('M262 265H326');L('M532 265H668');T(600,226,'a flat list',14,G,400,'middle');T(600,245,'of what to draw',14,G,400,'middle');T(600,292,'knows no renderer',14,A,400,'middle');
+L('M970 265H1096');T(1033,245,'picture,',14,G,400,'middle');T(1033,292,'shared on the card',14,G,400,'middle');
+B(1100,195,210,140,'Native engine',['films, live feeds, mixing','warp, blend, sampling','Rust, wgpu']);
+B(1390,122,150,58,'Screens');B(1390,198,150,58,'Projectors');B(1390,274,150,58,'LED strips');B(1390,350,150,58,'Table',['three.js directly']);
+L('M1312 235C1350 235 1350 151 1386 151');L('M1312 255C1350 255 1350 227 1386 227');L('M1312 280C1350 280 1350 303 1386 303');L('M970 432C1010 470 1330 470 1386 385','stroke-dasharray="4 5"');
+P(30,525,500,375,'Why Stride is a good candidate');
+const li=(x,y,l,m,c)=>l.forEach((t,i)=>{T(x,y+i*34,m,17,c,600);T(x+26,y+i*34,t,16)});
+li(52,595,['A complete 3D engine: materials, lights, effects','Particles and compute shaders, which we lack','Native: not limited by a browser page','SDSL: shaders made of small pieces','Proven with nodes: vvvv gamma draws with it','Open source (MIT), alive: 4.4 in October 2026','It fits our place: only the flat list to read'],'+','#3fb950');
+P(550,525,500,375,'What it costs');
+li(572,595,['The ThreeJS code node could not run in it','Students and their LLMs know three.js far better','69 drawing nodes and their shaders to write again','.NET beside Node and Rust: a third world to ship','A third 3D look beside three.js and our engine','No GLSL output: SDSL cannot help the page','Sharing its picture with our engine: not tried'],'–','#e3b341');
+P(1070,525,500,375,'My advice');
+T(1092,592,'Keep three.js as the main renderer.',17,'#e8e8e8',600);T(1092,618,'It carries the code node, the table and the skills.',15,G);
+T(1092,662,'Stride as a second renderer, if a trial is good.',17,'#e8e8e8',600);T(1092,688,'For heavy scenes: particles, compute, large 3D.',15,G);
+T(1092,732,'Its rival is our own engine.',17,'#e8e8e8',600);T(1092,758,'It already ships with the app and is native too.',15,G);T(1092,780,'It would need compute nodes and particles.',15,G);
+T(1092,824,'So: the same small scene in both, then choose.',17,A,600);T(1092,850,'Speed, look, size of the app, work per node.',15,G);
+document.getElementById('d').innerHTML=`<svg viewBox="0 0 1600 925"><defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 10 5 0 10z" fill="#8a8a8a"/></marker></defs>${o.join('')}</svg>`;
+</script></html>

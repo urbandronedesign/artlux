@@ -18,6 +18,7 @@ html, body, #root { height: 100%; margin: 0; background: var(--surface-0); color
 .big.main { background: var(--accent); border-color: var(--accent); color: #000; } .big.main:hover { background: var(--accent-hover); } .big.main:active { background: var(--accent-press); }
 .big.danger { border-color: var(--danger); }
 .big:focus-visible, .start button:focus-visible { outline: 2px solid var(--text-1); outline-offset: 2px; }
+.templates { display: flex; flex-wrap: wrap; gap: 8px; } .templates .big { flex: 1 1 180px; display: grid; gap: 3px; text-align: left; align-content: start; } .templates b { font-weight: 600; } .templates i { font-style: normal; font-size: 12px; color: var(--text-2); }
 .start ul { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line-2); }
 .start li { display: flex; align-items: stretch; border-bottom: 1px solid var(--line-2); }
 .start .go { flex: 1; min-width: 0; display: grid; grid-template-columns: 1fr auto; gap: 1px 16px; padding: 9px 10px; text-align: left; background: none; border: 0; border-radius: 0; }

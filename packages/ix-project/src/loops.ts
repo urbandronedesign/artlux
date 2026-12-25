@@ -1,8 +1,13 @@
 // Loops of values (build.md §5), by the same rule as the evaluation: an Automata needs what it plays, FrameDelay needs nothing.
+import { givesSize } from '@artlux/ix-contracts';
 import type { PinsOf, Project } from '@artlux/ix-contracts';
 import { allStates, get, graphAt, sorted } from './core.ts';
 import { pinsOfNode } from './pins.ts';
 
+/** They need nothing of this image: a FrameDelay for numbers, a Feedback for pictures. Every loop goes through one of them. */
+const BREAKS = new Set(['artlux/framedelay@1', 'artlux/feedback-fx@1']);
+/** What to put into such a loop. */
+export const breaker = (project: Project, path: string, ids: string[], pins: PinsOf): string => graphAt(project, path)!.wires.some(w => ids.includes(w.from[0]) && ids.includes(w.to[0]) && pinsOfNode(project, path, w.to[0], pins)?.in.find(p => p.name === w.to[1])?.kind === 'picture') ? 'a Feedback (it shows the picture before)' : 'a FrameDelay';
 /** Strongly connected groups with a loop, each sorted. */
 export function loops(ids: string[], next: (id: string) => string[]): string[][] {
   const index = new Map<string, number>(), low = new Map<string, number>(), stack: string[] = [], open = new Set<string>(), out: string[][] = [];
@@ -40,7 +45,7 @@ export function valueLoops(project: Project, path: string, pins: PinsOf): string
   const of = (id: string) => { if (!known.has(id)) known.set(id, pinsOfNode(project, path, id, pins)); return known.get(id); };
   for (const w of graph.wires) {
     const out = of(w.from[0])?.out.find(p => p.name === w.from[1]), into = of(w.to[0])?.in.find(p => p.name === w.to[1]);
-    if (out && into && out.kind !== 'event' && into.kind !== 'event' && get(graph.nodes, w.to[0])!.use !== 'artlux/framedelay@1') edge(w.from[0], w.to[0]);
+    if (out && into && out.kind !== 'event' && into.kind !== 'event' && !BREAKS.has(get(graph.nodes, w.to[0])!.use) && !givesSize(get(graph.nodes, w.from[0])!.use, w.from[1])) edge(w.from[0], w.to[0]);
   }
   for (const id of sorted(graph.nodes)) {
     const machine = graph.nodes[id]!.machine;

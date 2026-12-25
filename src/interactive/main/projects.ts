@@ -5,6 +5,7 @@ import { FORMAT } from '@artlux/ix-contracts';
 import type { Project } from '@artlux/ix-contracts';
 import { autumn } from '@artlux/ix-contracts/fixtures';
 import { openProject, saveProject } from '@artlux/ix-project';
+import { renameContent } from '@artlux/ix-content/uses';
 import type { Kept, Lost, No, OpenedOrNot, Saved, SaveRequest } from '../preload/bridge.ts';
 import { hasProject, newFolder, readFolder, why, writeFolder } from './files.ts';
 import type { Files } from './files.ts';
@@ -20,11 +21,11 @@ const empty = (): Project => ({ format: FORMAT, name: UNTITLED, root: { nodes: {
 export interface Rooms { opened(session: number, path: string | null, again: boolean): void; moved(path: string): void }
 type Keeper = Awaited<ReturnType<typeof openState>>;
 export function createProjects(keeper: Keeper, recovery: ReturnType<typeof openRecovery>, dropped: ReturnType<typeof openDropped>, rooms: Rooms) {
-  let /** It never had a folder, and what was not saved came back: once it is saved, the copy has done its work. */ back = false, session = 0, path: string | null = null, base: Files = {};
+  let /** It never had a folder, and what was not saved came back: once it is saved, the copy has done its work. */ back = false, session = 0, path: string | null = null, base: Files = {}, /** What the recovery holds now. */ unsaved: Project | null = null;
   /** Said once, when the project is shown: the card of a crash reads the folder before that. */
   const healed = new Set<string>();
   const opened = (project: Project, saved: Project, visit: string | null, gone = false): OpenedOrNot => ({ ok: true, opened: { session, path, project, saved, gone, healed: path !== null && healed.delete(path), visit, view: path === null ? null : find(keeper.state.views, path) ?? null, table: path === null ? null : find(keeper.state.tables, path) ?? null, printed: keeper.state.printed } });
-  const take = (p: string | null, files: Files, again = false) => { session++; back = false; path = p; base = files; rooms.opened(session, p, again); };
+  const take = (p: string | null, files: Files, again = false) => { session++; back = false; unsaved = null; path = p; base = files; rooms.opened(session, p, again); };
 
   const read = async (folder: string): Promise<{ ok: true; at: string; files: Files; project: Project } | No> => {
     const at = resolve(folder), no = (reason: string): No => ({ ok: false, reason: `"${basename(at)}" cannot be opened: ${reason}` });
@@ -84,11 +85,34 @@ export function createProjects(keeper: Keeper, recovery: ReturnType<typeof openR
         } else await newFolder(target, files, q.without && await gone() ? null : path);
         await dropped.clear(target);
         if (path === null && back) await dropped.clear(null);
-        path = target; base = files; rooms.moved(path);
+        path = target; base = files; unsaved = null; rooms.moved(path);
         recovery.saved(path, base);
         keeper.remember(path, project.name);
         return { ok: true, path, name: project.name };
       } catch (e) { return no(why(e)); }
+    },
+    /**
+     * A file in `assets` has another name now. The project on the disk gets it at once, and nothing else of the unsaved work goes there: whoever closes without saving
+     * must not find a project that names a file which is gone. The copies kept for *Bring back* and for a crash get it too. When this fails, the caller gives the file its old name.
+     */
+    async renamed(n: number, from: string, to: string): Promise<{ ok: true } | No> {
+      const no = (reason: string): No => ({ ok: false, reason: `The name was not changed: ${reason}.` }), was = n === session && path !== null ? openProject(base) : null;
+      if (path === null || !was) return no('another project is open now');
+      if (!was.ok) return no(was.reason);
+      try {
+        const files = again(was.project);
+        if (files) {
+          const { changed } = await writeFolder(path, files, base, false);
+          if (changed.length) return no(`another program has changed ${changed.join(', ')}. Save first`);
+          base = files; recovery.base(base);
+        }
+      } catch (e) { recovery.base(base); return no(why(e)); }
+      const old = await dropped.read(path), o = old && openProject(old), kept = o?.ok ? again(o.project) : null;
+      if (kept) await dropped.put(path, kept).catch(e => console.error('[keep]', e));
+      if (unsaved) { unsaved = renameContent(unsaved, from, to); recovery.document(saveProject(unsaved)); }
+      return { ok: true };
+      /** null: it does not name this file. */
+      function again(p: Project): Files | null { const r = renameContent(p, from, to); return r === p ? null : saveProject(r); }
     },
     /** *Do not save*: it is kept before it goes. */
     async drop(n: number, project: Project): Promise<{ ok: true } | No> {
@@ -108,6 +132,7 @@ export function createProjects(keeper: Keeper, recovery: ReturnType<typeof openR
       if (k.session !== session) return;
       if (k.visit !== undefined) recovery.visit(k.visit);
       if (k.project === undefined) return;
+      unsaved = k.project;
       try { recovery.document(k.project && saveProject(k.project)); } catch (e) { recovery.tell(why(e)); }
     },
     table(n: number, table: unknown) { if (n === session) keeper.table(path, table); },

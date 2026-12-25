@@ -1,0 +1,72 @@
+// The page with a host that is only pretended: files in memory, pictures that are drawn, a recycle bin. `?w=264&h=700`: a dock of that size. `?n=5000`: so many files. `?empty`, `?read`. Nothing is saved.
+import '@fontsource/ibm-plex-sans/latin-400.css';
+import '@fontsource/ibm-plex-sans/latin-600.css';
+import '../../../src/renderer/styles/tokens.css';
+import '../src/content.css';
+import './demo.css';
+import { useEffect, useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import { libraryPins } from '@artlux/ix-contracts';
+import type { ContentItem, ContentKind, ContentSide, Edit, LiveItem, Project } from '@artlux/ix-contracts';
+import { autumn } from '@artlux/ix-contracts/fixtures';
+import { applyEdits, createHistory, did, undo } from '@artlux/ix-project';
+import film from '../../ix-help/assets/waves.mp4?url';
+import { ContentPage, place, renameContent } from '../src/index.tsx';
+import type { ContentView } from '../src/index.tsx';
+
+const q = new URLSearchParams(location.search), wait = (ms: number) => new Promise(r => setTimeout(r, ms));
+const item = (file: string, kind: ContentKind, size: number, more: Partial<ContentItem> = {}): ContentItem => ({ file: `assets/${file}`, kind, size, modified: 1.7e12 + size, ...(kind === 'film' && { width: 1920, height: 1080, ms: 42000 + size % 60000, fps: 25, inside: 'H.264' }), ...(kind === 'image' && { width: 2400, height: 1600, inside: 'JPEG' }), ...(kind === 'scene' && { inside: '3D scene, 12 files' }), ...more });
+let items: ContentItem[] = q.has('empty') ? [] : [
+  item('dunes.mp4', 'film', 48.2e6), item('sea.mp4', 'film', 120.7e6), item('films/harbour at night.mp4', 'film', 310e6, { inside: 'H.265' }), item('films/clouds.mov', 'film', 2.4e9, { inside: 'HAP Q', width: 3840, height: 2160 }), item('films/old/forest.mp4', 'film', 33e6), item('films/broken.mp4', 'film', 1.1e6, { inside: undefined as never, wrong: 'It is not complete.' }),
+  item('pictures/hill.jpg', 'image', 3.1e6), item('pictures/leaf.png', 'image', 0.8e6, { inside: 'PNG with transparency', width: 800, height: 800 }), item('pictures/sign.svg', 'image', 4e3, { inside: 'SVG', wrong: 'Only for the page of a puck: a screen cannot show it.' }), item('scenes/kite', 'scene', 5.5e6)];
+let folders = q.has('empty') ? [] : ['assets/films', 'assets/films/old', 'assets/pictures', 'assets/scenes', 'assets/empty'];
+for (let i = 0, n = Number(q.get('n') ?? 0); i < n; i++) { const kind = i % 3 ? 'image' : 'film'; items.push(item(`many/${kind} ${i}.${kind === 'film' ? 'mp4' : 'jpg'}`, kind, 1e6 + i)); }
+if (q.has('n')) folders.push('assets/many');
+const live: LiveItem[] = [{ from: 'ndi', source: 'STUDIO (Camera 1)' }, { from: 'spout', source: 'Patch out' }], listeners = new Set<() => void>(), changed = () => { for (const f of listeners) f(); };
+const demo = { project: null as Project | null, pictures: [] as string[], most: 0, went: [] as string[][], bin: [] as string[], revealed: [] as string[], placed: [] as unknown[], brought: [] as { folder: string; files: string[] | null }[], refuse: '', slow: Number(q.get('slow') ?? 15), keys: [] as string[], view: null as ContentView | null, lists: 0, items: () => items, folders: () => folders, touch: changed, undo: () => {}, set: (l: ContentItem[]) => { items = l; changed(); } };
+Object.assign(window, { demo }); addEventListener('keydown', e => demo.keys.push(e.key));
+
+let now = 0;
+function draw(file: string, at?: number): string {
+  const c = document.createElement('canvas'), x = c.getContext('2d')!; c.width = 320; c.height = 180;
+  let h = 0; for (const s of file) h = (h * 31 + s.charCodeAt(0)) % 360;
+  const g = x.createLinearGradient(0, 0, 320, 180); g.addColorStop(0, `hsl(${h} 35% 22%)`); g.addColorStop(1, `hsl(${(h + 40) % 360} 45% 55%)`); x.fillStyle = g; x.fillRect(0, 0, 320, 180); x.fillStyle = 'rgb(255 255 255 / 0.75)'; x.beginPath(); x.arc(at === undefined ? 90 : 20 + (at / 100000) * 280, 80, 26, 0, 7); x.fill(); x.fillStyle = 'rgb(0 0 0 / 0.35)'; x.beginPath(); x.moveTo(0, 180); x.lineTo(110, 90); x.lineTo(190, 150); x.lineTo(250, 110); x.lineTo(320, 180); x.fill();
+  return c.toDataURL('image/webp', 0.8);
+}
+/** What the app does with its history: no step may bring the old name back. */
+let rename: (from: string, to: string) => void = () => {};
+const no = () => (demo.refuse ? { ok: false as const, reason: demo.refuse } : null);
+const side: ContentSide = {
+  list: async () => { demo.lists++; await wait(5); return { items: [...items], folders: [...folders] }; },
+  onChange: f => { listeners.add(f); return () => { listeners.delete(f); }; }, live: async () => live,
+  picture: async (file, at) => { demo.pictures.push(`${file}${at === undefined ? '' : ` ${Math.round(at)}`}`); now++; demo.most = Math.max(demo.most, now); await wait(demo.slow); now--; return draw(file, at); },
+  url: file => { const i = items.find(x => x.file === file); return !i || i.kind === 'scene' || i.inside?.startsWith('HAP') ? null : i.kind === 'film' ? film : draw(file); },
+  bring: async (folder, from, { signal, progress }) => {
+    demo.brought.push({ folder, files: from && from.map(f => f.name) });
+    const names = from?.map(f => f.name) ?? ['new film.mp4'];
+    for (let i = 0; i <= 20; i++) { if (signal.aborted) return { ok: false, reason: '' }; progress(i, 20, names[Math.min(names.length - 1, Math.floor(i / 20 * names.length))]!); await wait(demo.slow * 2); }
+    const r = no(); if (r) return r;
+    const fresh = names.filter(n => /\.(mp4|jpg)$/.test(n)), files = fresh.map(n => `${folder}/${n}`), left = names.filter(n => !fresh.includes(n));
+    items = [...items.filter(i => !files.includes(i.file)), ...files.map(f => item(f.slice(7), f.endsWith('mp4') ? 'film' : 'image', 9e6))]; changed();
+    return { ok: true, files, ...(left.length && { said: `"${left[0]}" cannot be used: only films, images and 3D scenes.` }) };
+  },
+  makeFolder: async f => { const r = no(); if (r) return r; if (folders.includes(f)) return { ok: false, reason: `"${f.split('/').at(-1)}" is there already.` }; folders = [...folders, f].sort(); changed(); return { ok: true }; },
+  move: async (file, to) => {
+    const r = no(); if (r) return r;
+    if (items.some(i => i.file === to) || folders.includes(to)) return { ok: false, reason: `"${to.split('/').at(-1)}" is there already.` };
+    const f = (s: string) => (s === file ? to : s.startsWith(`${file}/`) ? to + s.slice(file.length) : s);
+    items = items.map(i => ({ ...i, file: f(i.file) })); folders = folders.map(f); rename(file, to); changed();
+    return { ok: true };
+  },
+  replace: async (file, _from, { progress }) => { progress(1, 2, ''); await wait(demo.slow * 4); const r = no(); if (r) return r; demo.bin.push(file); items = items.map(i => (i.file === file ? { ...i, size: i.size + 5e6, modified: i.modified + 1 } : i)); changed(); return { ok: true, file }; },
+  remove: async files => { const r = no(); if (r) return r; demo.bin.push(...files); const gone = (s: string) => files.some(f => s === f || s.startsWith(`${f}/`)); items = items.filter(i => !gone(i.file)); folders = folders.filter(f => !gone(f)); changed(); return { ok: true }; },
+  reveal: f => { demo.revealed.push(f); },
+};
+function Demo() {
+  const [h, setH] = useState(() => createHistory(q.has('empty') ? { ...autumn(), root: { nodes: {}, wires: [] } } : autumn()));
+  demo.project = h.now; demo.undo = () => setH(undo);
+  useEffect(() => { rename = (a, b) => setH(x => ({ ...x, past: x.past.map(p => renameContent(p, a, b)), now: renameContent(x.now, a, b), future: x.future.map(p => renameContent(p, a, b)) })); }, []);
+  const edit = (edits: Edit[]) => { const r = applyEdits(h.now, edits, libraryPins); if (!r.ok) return { reason: r.reason }; setH(did(h, r.project)); };
+  return <div className="demo" style={{ width: q.has('w') ? +q.get('w')! : '100%', height: q.has('h') ? +q.get('h')! : '100%' }} onDragOver={e => { if (e.dataTransfer.types.includes('application/artlux-ix-content')) e.preventDefault(); }}><ContentPage side={side} project={h.now} readOnly={q.has('read')} onEdit={edit} onGo={(g, n) => { demo.went.push([g, n]); }} onPlace={t => { demo.placed.push(t); edit(place(h.now, 'root', t, [0, 0]).edits); }} onView={v => { demo.view = v; }} /></div>;
+}
+createRoot(document.getElementById('root')!).render(<Demo />);

@@ -38,8 +38,11 @@ Millimetres of the table: `x` to the right, `z` **down the table**, `y` up towar
 | `colour` | `{ "r": 1, "g": 0.5, "b": 0 }` | | the same, 0 to 1. `material.color.setRGB(c.r, c.g, c.b, THREE.SRGBColorSpace)` |
 | `point` | `{ "x": 0, "y": 0 }`, mm on the table | | the same. It is **not** changed by the *Transform* of the layer, as a puck is |
 | `list` | `[]` | | a list |
+| `picture` | none | | a `THREE.Texture`, or `null` while there is none: a film, an image, a live feed, another node |
 
 An input that nothing is wired to has its `value`. `Scene`, `Transform` (inputs) and `3D Scene` (event) are taken: every *Layer* has them.
+
+`outputs` are written like `inputs` (no `picture`). `update` sets them with `out`.
 
 ## What `update` is given
 
@@ -52,6 +55,10 @@ An input that nothing is wired to has its `value`. `Scene`, `Transform` (inputs)
 | `pucks` | the pucks on the table now: a list of 0, 1 or 2 |
 | `weight` | how much of the layer is seen, 0 to 1, during a fade. You need it only with `fades: true` |
 | `seed` | a number of this layer, always the same in this visit |
+| `out('Height', 3)` | sets an output. Only what has changed travels, 200 changes in one image at most. The patch has it one image later |
+| `emit('Tapped', data)` | sends an event, as in `tap`: once, when it happens, not in each image |
+
+**A picture that comes in** belongs to the host: put it on a material in `update` (`material.map = inputs.Film; material.needsUpdate = true` when it was `null` before), and never `dispose` it.
 
 **A puck:** `puck` (1 or 2), `at.x`, `at.y` (the middle of the disc; `at.y` is **z** in the scene), `angle` (degrees, clockwise, 0 = its front points to the top of the table), `turned` (degrees since it was placed, over several turns), `state` (`'here'`, or `'lost'` for the short moment the table does not see it).
 
@@ -182,7 +189,52 @@ Between two blocks each pixel shows one or the other, and more and more of them 
 - **Nothing is seen:** is it `group.add`ed? Is it under the ground, or 1 mm large? Is there a light, or is the material a `MeshBasicMaterial`?
 - **A tap does nothing:** `userData.touch = true` on the thing, a function `tap`, and the event in `scene.json`. `scene-check` puts a finger on each marked thing, with and without a puck, and says why one cannot be reached.
 - **A shader with time:** send `t % period`, not `t`. After some hours large numbers are too coarse and the movement stutters.
-- **Timers:** use `t` and `dt` in `update()`. Your own `setInterval`, `setTimeout` or `requestAnimationFrame` goes on in the old version after you save, beside the new one. For `setInterval` the table loads its page again; for the others only you can.
+- **Timers:** use `t` and `dt` in `update()`. A `setTimeout`, `setInterval` or `requestAnimationFrame` that you set inside of `make`, `layer`, `update` … ends with its block or its file. Set outside of them, or after an `await`, nobody knows whose it is: it goes on until the page is loaded again.
 - **A long `make`** may take up to 30 s, but the table stands still for as long as one piece of code runs.
 - **A loop that never ends** freezes the whole table. `scene-check` stops it after 20 s and says where it was. Before the first image your scene is tried with each number input at its `min` and its `max`: `for (let a = 0; a < 360; a += inputs.Step)` never ends when `Step` can be 0. Give it a `min` above 0.
+- **In the app** the page of a scene that never ends is started again after 5 s. When it happens twice, that code is set aside until you change it, and the rest plays on. When the loop comes after an `await`, or the page dies without a word, nobody can say whose fault it is: then the app runs the scenes in parts for some seconds each, until one is found that stops the page twice alone. It may still be innocent, so the app says "perhaps" and tries it again after 10 minutes, later after 30 and 60. What comes later than about 25 s is not found.
+- **All scenes share one page and one three.js.** These settings are put back after your code has run, and it is said: `Object3D.DEFAULT_UP`, `DEFAULT_MATRIX_AUTO_UPDATE` and its like, `ColorManagement`, `Cache`, `DefaultLoadingManager`, and the tables `ShaderChunk`, `ShaderLib`, `UniformsLib`, `Color.NAMES`. To change a shader, use `onBeforeCompile` of your own material. **Not protected:** who changes a prototype (`THREE.Mesh.prototype…`) or an object of JavaScript itself changes it for all scenes.
+- **Only what is in your group is seen.** A canvas, a style or another element that you add to the page is taken out again, and the canvas of the app keeps its own style. Your own `WebGLRenderer` is not needed; of more than 6 the oldest are closed. `window.close()` and `location.reload()` are refused, or count as a stop of the page.
 - `GOOD` means that nothing is broken. Whether it is beautiful, only the sheet of pictures can tell you.
+
+## Code in a node (*ThreeJS*)
+
+The same code, without a folder: it stands in the node, and its pins are those of the node. `make` also gets `stage`: `width`, `height`, `space`, and `paper()`, a sheet to draw on. With *Space* 3D or 2D it makes a picture of its own: it may bring lights, and `layer()` may give back a `camera`. With *Table* it gives an *Entity*, for the 3D scene of the table or for a *Renderer*. Files are named from `assets/` of the project: `await assets.texture('photos/a.png')`. The three starters in `packages/ix-contracts/src/three.ts` show each kind.
+
+A picture of a 2D or 3D *ThreeJS* cannot stand on the table itself: wire it to an input *Picture* of something that does.
+
+## For the app: three pages
+
+Each is a folder with an `index.html`, built alone, with a process of its own and no preload. It asks for a port with `HELLO`, and is told everything again after a reload.
+
+| Page | In the app | Does |
+|---|---|---|
+| `src/table-page` | `createTableLink` (`/table-link`), `tablePolicy` | the table: scene files, *Layer*, everything wired to *3D Scene*, puck pages |
+| `src/studio-page` | `createStudioLink` (`/studio-link`), `studioPolicy` | all other pictures: outputs, previews, the window of an author |
+| `src/try-page` | `createTry` (`/try`) | the closed test of code that nobody has accepted |
+
+**Both links.** `start`, then `project(p, table)` at each edit and `image(out)` for each image. `out.values` must be **the very object** that `evaluateFrame` gave, in the same process: a copy has lost what is drawn. `hands` goes into the next image. `dead`: end the *process* of the page, then load it again; this is the only way to a new page, the page never loads itself. The window must refuse every other navigation (`will-navigate`), and one that is closed all the same must come back. When its process dies alone, say `lost()`.
+
+**Studio.**
+- `sheet(s)`: the pictures for the outputs, on one canvas; `drawn.sheet` says from when it is there.
+- `look(run, node, width, every, true)`: a picture for the canvas or the window. Asking keeps it drawn; who stops asking for 1.5 s costs nothing. The last `true` = for the author: a *Renderer 3D* then also shows an empty *Quad* or a *Curve*, and follows `view(run, node, view)`. Without it: what visitors get. `why` says in words why there is no picture.
+- `lookAt(value)`: what is on a wire. `tap(…)`: the mouse as a finger.
+- `table: () => true` while the page of the table is open: then code on the table speaks from there, not twice.
+- After three stops in a minute that no code explains, it `rests`: offer a button for `again()`. The text says whether it was the graphics card.
+- When the graphics card gives up, only a shader that was edited in the last 30 s is set aside, or one that ran at two losses in a row. It is tried once more after 60 s, then when it is edited, or with `again()`.
+
+**The closed test**, for an assistant and for a button *Test*:
+
+```ts
+import { createTry } from '@artlux/ix-scene/try';
+const t = createTry({ electron: { BrowserWindow, session }, page: join(root, 'try'), read: file => bytesOfTheOpenProject(file) });
+const { ok, problems, png, outputs } = await t.tryScene(scene, signal);   // the TryCode of @artlux/ix-mcp
+t.stop();                                                                 // when the app ends
+```
+
+- It makes its own hidden window, session (in memory) and answers for `app://try/`: do **not** add `try` to the handlers of the app. The scheme `app` must be registered as standard and secure. `address` is another one if needed.
+- `read` gets only names inside `assets/`, and throws when there is no such file. The code cannot ask which files there are.
+- One test at a time, never longer than 20 s, and it never throws. A loop that never ends is stopped after 5 s without a sign, with its line. `ok: true` may still bring things to look at, such as an empty picture.
+- Do not open `src/try-page` in any other way: the page alone locks nothing.
+
+Tests, in hidden windows and drawn by the processor (`--card`: by the graphics card, only to measure): `node packages/ix-scene/test/{host,table,studio,try}.cjs`, and `node tests/interactive/windows.cjs` for the windows of the app itself; `--only <words of a step>` runs a part (`studio`, `try`).

@@ -1,0 +1,277 @@
+{
+  "format": 1,
+  "id": "menu",
+  "name": "Menu",
+  "graph": {
+    "nodes": {
+      "answers": {
+        "name": "Answers",
+        "use": "artlux/button-ring@1",
+        "at": [248, 2384],
+        "in": {
+          "Colour": {
+            "value": {
+              "b": 0.3607843137254902,
+              "g": 0.6941176470588235,
+              "r": 1
+            }
+          }
+        },
+        "set": {
+          "Items": "1\n2\n3\n4",
+          "On Page": "Quiz"
+        }
+      },
+      "choice1": {
+        "name": "Choice 1",
+        "use": "artlux/button@1",
+        "at": [248, 344],
+        "set": {
+          "Colour": {
+            "b": 0.3607843137254902,
+            "g": 0.6941176470588235,
+            "r": 1
+          },
+          "On Page": "Menu"
+        }
+      },
+      "choice2": {
+        "name": "Choice 2",
+        "use": "artlux/button@1",
+        "at": [248, 584],
+        "set": {
+          "Colour": {
+            "b": 0.3607843137254902,
+            "g": 0.6941176470588235,
+            "r": 1
+          },
+          "On Page": "Menu"
+        }
+      },
+      "choice3": {
+        "name": "Choice 3",
+        "use": "artlux/button@1",
+        "at": [248, 824],
+        "set": {
+          "Colour": {
+            "b": 0.3607843137254902,
+            "g": 0.6941176470588235,
+            "r": 1
+          },
+          "On Page": "Menu"
+        }
+      },
+      "choice4": {
+        "name": "Choice 4",
+        "use": "artlux/button@1",
+        "at": [248, 1064],
+        "set": {
+          "Colour": {
+            "b": 0.3607843137254902,
+            "g": 0.6941176470588235,
+            "r": 1
+          },
+          "On Page": "Menu"
+        }
+      },
+      "filmBack": {
+        "name": "Back",
+        "use": "artlux/button@1",
+        "at": [248, 1304],
+        "in": {
+          "Text": {
+            "value": "Back"
+          }
+        },
+        "set": {
+          "Colour": {
+            "b": 0.3607843137254902,
+            "g": 0.6941176470588235,
+            "r": 1
+          },
+          "On Page": "Film"
+        }
+      },
+      "filmNext": {
+        "name": "Next",
+        "use": "artlux/button@1",
+        "at": [248, 1520],
+        "in": {
+          "Text": {
+            "value": "Next"
+          }
+        },
+        "set": {
+          "Colour": {
+            "b": 0.3607843137254902,
+            "g": 0.6941176470588235,
+            "r": 1
+          },
+          "On Page": "Film"
+        }
+      },
+      "in": {
+        "at": [0, 96],
+        "use": "in"
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "On Page says where a button is seen. The names of the pages are the names of the states in your Logic: Film 2 shows the page Film too. A state with another name shows Back and Next.",
+          "Width": 300
+        }
+      },
+      "objectBack": {
+        "name": "Back",
+        "use": "artlux/button@1",
+        "at": [248, 2168],
+        "in": {
+          "Text": {
+            "value": "Back"
+          }
+        },
+        "set": {
+          "Colour": {
+            "b": 0.3607843137254902,
+            "g": 0.6941176470588235,
+            "r": 1
+          },
+          "On Page": "Object"
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [800, 1536]
+      },
+      "page": {
+        "use": "artlux/puck-page@1",
+        "at": [480, 0],
+        "set": {
+          "Otherwise": "Film"
+        }
+      },
+      "quizNext": {
+        "name": "Next",
+        "use": "artlux/button@1",
+        "at": [248, 2768],
+        "in": {
+          "Text": {
+            "value": "Next"
+          }
+        },
+        "set": {
+          "Colour": {
+            "b": 0.3607843137254902,
+            "g": 0.6941176470588235,
+            "r": 1
+          },
+          "On Page": "Quiz"
+        }
+      },
+      "slideBack": {
+        "name": "Back",
+        "use": "artlux/button@1",
+        "at": [248, 1736],
+        "in": {
+          "Text": {
+            "value": "Back"
+          }
+        },
+        "set": {
+          "Colour": {
+            "b": 0.3607843137254902,
+            "g": 0.6941176470588235,
+            "r": 1
+          },
+          "On Page": "Slides"
+        }
+      },
+      "slideNext": {
+        "name": "Next",
+        "use": "artlux/button@1",
+        "at": [248, 1952],
+        "in": {
+          "Text": {
+            "value": "Next"
+          }
+        },
+        "set": {
+          "Colour": {
+            "b": 0.3607843137254902,
+            "g": 0.6941176470588235,
+            "r": 1
+          },
+          "On Page": "Slides"
+        }
+      },
+      "start": {
+        "name": "Start",
+        "use": "artlux/button@1",
+        "at": [248, 128],
+        "in": {
+          "Text": {
+            "value": "Start"
+          }
+        },
+        "set": {
+          "Colour": {
+            "b": 0.3607843137254902,
+            "g": 0.6941176470588235,
+            "r": 1
+          },
+          "On Page": "Attract"
+        }
+      }
+    },
+    "wires": [
+      { "from": ["answers", "1"], "to": ["out", "Answer 1"] },
+      { "from": ["answers", "2"], "to": ["out", "Answer 2"] },
+      { "from": ["answers", "3"], "to": ["out", "Answer 3"] },
+      { "from": ["answers", "4"], "to": ["out", "Answer 4"] },
+      { "from": ["choice1", "Pressed"], "to": ["out", "Choice 1"] },
+      { "from": ["choice2", "Pressed"], "to": ["out", "Choice 2"] },
+      { "from": ["choice3", "Pressed"], "to": ["out", "Choice 3"] },
+      { "from": ["choice4", "Pressed"], "to": ["out", "Choice 4"] },
+      { "from": ["filmBack", "Pressed"], "to": ["out", "Back"] },
+      { "from": ["filmNext", "Pressed"], "to": ["out", "Next"] },
+      { "from": ["in", "Choice 1"], "to": ["choice1", "Text"] },
+      { "from": ["in", "Choice 2"], "to": ["choice2", "Text"] },
+      { "from": ["in", "Choice 3"], "to": ["choice3", "Text"] },
+      { "from": ["in", "Choice 4"], "to": ["choice4", "Text"] },
+      { "from": ["in", "Page"], "to": ["page", "Page"] },
+      { "from": ["objectBack", "Pressed"], "to": ["out", "Back"] },
+      { "from": ["page", "Puck UI"], "to": ["out", "Puck UI"] },
+      { "from": ["quizNext", "Pressed"], "to": ["out", "Next"] },
+      { "from": ["slideBack", "Pressed"], "to": ["out", "Back"] },
+      { "from": ["slideNext", "Pressed"], "to": ["out", "Next"] },
+      { "from": ["start", "Pressed"], "to": ["out", "Start"] }
+    ]
+  },
+  "inputs": [
+    {
+      "name": "Page",
+      "kind": "text",
+      "value": "Attract",
+      "about": "Which buttons are there: Attract, Menu, Film, Slides, Object or Quiz; Film 2 is Film too, and any other name has Back and Next. Wire the State of your Logic to it."
+    },
+    { "name": "Choice 1", "kind": "text", "value": "Choice 1", "about": "The words of choice 1, on the page Menu. Empty: not shown." },
+    { "name": "Choice 2", "kind": "text", "value": "Choice 2", "about": "The words of choice 2, on the page Menu. Empty: not shown." },
+    { "name": "Choice 3", "kind": "text", "value": "Choice 3", "about": "The words of choice 3, on the page Menu. Empty: not shown." },
+    { "name": "Choice 4", "kind": "text", "value": "Choice 4", "about": "The words of choice 4, on the page Menu. Empty: not shown." }
+  ],
+  "outputs": [
+    { "name": "Start", "kind": "event", "about": "The button Start." },
+    { "name": "Choice 1", "kind": "event", "about": "Choice 1 on the page Menu." },
+    { "name": "Choice 2", "kind": "event", "about": "Choice 2 on the page Menu." },
+    { "name": "Choice 3", "kind": "event", "about": "Choice 3 on the page Menu." },
+    { "name": "Choice 4", "kind": "event", "about": "Choice 4 on the page Menu." },
+    { "name": "Back", "kind": "event", "about": "The button Back." },
+    { "name": "Next", "kind": "event", "about": "The button Next." },
+    { "name": "Answer 1", "kind": "event", "about": "Answer 1 of a question." },
+    { "name": "Answer 2", "kind": "event", "about": "Answer 2 of a question." },
+    { "name": "Answer 3", "kind": "event", "about": "Answer 3 of a question." },
+    { "name": "Answer 4", "kind": "event", "about": "Answer 4 of a question." },
+    { "name": "Puck UI", "kind": "picture", "about": "For the Table." }
+  ]
+}

@@ -1,5 +1,6 @@
 // The page of the table: on the real one, a window that covers it; inside the simulated one, a frame. It knows nothing when it opens, says HELLO, and is told everything.
 import './timers.ts';
+import { stand } from '../shared-page.ts';
 import '@fontsource/ibm-plex-sans/latin-400.css';
 import '@fontsource/ibm-plex-sans/latin-600.css';
 import '@artlux/ix-puck/puck.css';
@@ -29,7 +30,7 @@ function start(m: Extract<ToPage, { kind: 'start' }>): void {
   // The one before stays in sight, without hands, until the new one is whole. One that never became whole is of no use.
   if (stage) { if (before) stage.close(); else { before = stage; stage.freeze(); } }
   const mine = stage = openStage(m, room, files, send, () => { if (stage === mine) { before?.close(); before = null; } });
-  over.hidden = m.points !== 'glass';
+  over.hidden = m.points !== 'glass'; stand(over);
   // One glass for the life of the page: what lies on it stays there when the app begins again, and Windows says only once that it came down.
   if (m.points === 'glass') { glass ??= openGlass(over, () => size, (at, points) => send({ kind: 'touch', session, at, points })); glass.again(); }
 }
@@ -38,6 +39,9 @@ function hear(m: ToPage): void {
   else if (m.kind === 'project') { size = m.table; stage?.project(m); }
   else if (m.kind === 'image') stage?.image(m);
   else if (m.kind === 'changed') stage?.changed(m.files);
+  else if (m.kind === 'aside') stage?.let(m.aside);
+  else if (m.kind === 'live') { if (stage) stage.live(m); else m.image?.close(); }
+  else if (m.kind === 'tell') stage?.tell();
   else if (m.kind === 'file') answered(m.ask, m.bytes, m.why);
   else answered(m.ask, m.names, m.why);
 }

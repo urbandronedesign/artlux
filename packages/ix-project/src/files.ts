@@ -5,7 +5,7 @@ import { cmp, isObj, jsonBad, MAX_STATES, sorted, tooNested } from './core.ts';
 import * as shape from './shape.ts';
 import { checkProject } from './check.ts';
 
-export type FileKind = 'project' | 'channels' | 'room' | 'block' | 'puck';
+export type FileKind = 'project' | 'channels' | 'room' | 'block' | 'puck' | 'card';
 type Data = Record<string, unknown>;
 /** `UPGRADES[n]` turns one file of format n into format n + 1. Empty while there is only one format. */
 export type Upgrades = Record<number, (kind: FileKind, data: Data) => Data>;
@@ -15,11 +15,11 @@ export type Opened = { ok: true; project: Project; problems: Problem[] } | { ok:
 
 /** Fields of the project that other files fill; `channelsExtra` holds what a newer version adds beside `channels`. */
 const TAKEN = ['blocks', 'pucks', 'channels', 'room', 'channelsExtra'];
-const SHAPES = { project: shape.projectFile, channels: shape.channelsFile, room: shape.roomFile, block: shape.part, puck: shape.part };
+const SHAPES = { project: shape.projectFile, channels: shape.channelsFile, room: shape.roomFile, block: shape.part, puck: shape.part, card: shape.card };
 
-class Refusal extends Error {}
+export class Refusal extends Error {}
 
-function read(path: string, text: string, kind: FileKind, upgrades: Upgrades): Data {
+export function read(path: string, text: string, kind: FileKind, upgrades: Upgrades): Data {
   const refuse = (why: string): never => { throw new Refusal(`${path}: ${why}`); };
   let data: unknown;
   try { data = JSON.parse(text.replace(/^\uFEFF/, '')); } catch (e) {
@@ -86,7 +86,7 @@ const FIRST = ['format', 'id', 'name', 'use', 'kind', 'first', 'from', 'to', 'wh
 const rank = (k: string) => { const i = FIRST.indexOf(k); return i < 0 ? FIRST.length : i; };
 const order = (o: object) => sorted(o).sort((a, b) => rank(a) - rank(b) || cmp(a, b));
 /** The keys of these objects are ids, so none goes first: a node called `name` must not jump. */
-const RECORDS = new Set(['nodes', 'states', 'blocks', 'pucks', 'channels', 'outputs', 'in', 'set']);
+const RECORDS = new Set(['nodes', 'states', 'blocks', 'pucks', 'channels', 'outputs', 'in', 'set', 'example']);
 const keysOf = (o: Data, key: string) => (RECORDS.has(key) ? sorted(o) : order(o));
 
 function compact(v: unknown, key = ''): string {
@@ -106,7 +106,7 @@ function print(v: unknown, pad: string, key: string, inList: boolean): string {
   const o = v as Data;
   return `{\n${keysOf(o, key).map(k => `${deeper}${JSON.stringify(k)}: ${print(o[k], deeper, k, false)}`).join(',\n')}\n${pad}}`;
 }
-const text = (v: unknown) => print(v, '', '', false) + '\n';
+export const text = (v: unknown) => print(v, '', '', false) + '\n';
 
 /** The order of wires means nothing, so they are written sorted: two people who each add one then rarely collide. */
 function tidy(graph: Graph): Graph {
@@ -117,7 +117,7 @@ function tidy(graph: Graph): Graph {
     return 0;
   }) };
 }
-const tidyPart = (part: Part): Part => ({ ...part, graph: tidy(part.graph) });
+export const tidyPart = (part: Part): Part => ({ ...part, graph: tidy(part.graph) });
 
 export function saveProject(project: Project): Record<string, string> {
   // Such files would not open again, and printing them could overflow.

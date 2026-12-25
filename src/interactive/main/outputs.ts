@@ -2,10 +2,11 @@
 // The table has the same places and the same rules; only a window of this app shows it (table.ts), and no engine.
 // It runs in the main process, so the room goes on when the window of the app dies. No Electron here: a test gives false monitors and a false engine.
 import type { Id, Layer, Project, RoomFrame } from '@artlux/ix-contracts';
-import type { Calibration, EngineEvent, Place, Rect, RoomEngine } from '@artlux/ix-engine';
+import type { Calibration, EngineEvent, Painted, Place, Rect, RoomEngine, Sheet } from '@artlux/ix-engine';
 import { isShown } from '@artlux/ix-canvas/room';
 import type { ScreenPlace } from '@artlux/ix-canvas/room';
 import type { OutputAct, OutputsNow } from '../preload/bridge.ts';
+import { fold } from './os.ts';
 
 type Room = Project['room'];
 /** All in real pixels of the desktop. `work`: without the taskbar. */
@@ -29,6 +30,8 @@ export interface OutputsOptions {
   /** Writes a test picture, and says where: each one in a file of its own, because the engine keeps a picture by its path. */
   test?: (png: Uint8Array) => string;
   tell: (now: OutputsNow) => void;
+  /** What the hidden page has to draw for the outputs (studio.ts). Null: nothing. */
+  sheet?: (s: Sheet | null) => void;
   /** Is there a key that brings the app back from behind a screen? Without one its monitor is not covered. */
   way?: () => boolean;
   /** The app is being closed, with Windows or without: a window that goes now was not closed by the author. */
@@ -41,7 +44,7 @@ export interface Line { file: string; region: string }
 const NO_WAY = 'Another program uses the key Escape, and only that key would bring this app back. Choose another monitor, or a window';
 const TITLE = 40, SHIFT = 32, BLINK = 200, IDENTIFY = 1600;
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
-const same = (a: string | null, b: string | null) => a === b || (a !== null && b !== null && a.toLowerCase() === b.toLowerCase());
+const same = (a: string | null, b: string | null) => a === b || (a !== null && b !== null && fold(a) === fold(b));
 const own = <T>(r: Record<string, T>, k: string): T | undefined => (Object.hasOwn(r, k) ? r[k] : undefined);
 
 /** Comes from the page, or from a file of this PC. */
@@ -156,11 +159,16 @@ export function createOutputs(o: OutputsOptions) {
   const show = (): boolean => {
     if (!running || !room) return false;
     const said: Record<Id, string> = {};
-    for (const p of running.show(project(), dressed(frame ?? { t: 0, screens: {}, strips: {}, problems: [] }))) if (p.output !== undefined && p.level === 'error') said[p.output] ??= p.text;
+    const all = running.show(project(), dressed(frame ?? { t: 0, screens: {}, strips: {}, problems: [] }));
+    // What is broken comes before what is only worse than asked for.
+    for (const level of ['error', 'warning'] as const) for (const p of all) if (p.output !== undefined && p.level === level) said[p.output] ??= p.text;
     const news = JSON.stringify(said) !== JSON.stringify(problems);
     problems = said;
+    paper();
     return news;
   };
+  let sheet: Sheet | null = null;
+  const paper = () => { const s = running?.scenes?.sheet ?? null; if (s !== sheet) { sheet = s; o.sheet?.(s); } };
 
   const side = (): OutputsNow => {
     const all = o.monitors(), states: OutputsNow['states'] = {}, needed = running !== null || ending !== null;
@@ -198,7 +206,7 @@ export function createOutputs(o: OutputsOptions) {
   /** Never two engines: both would speak to the same lamps. */
   const end = (darken: boolean): Promise<void> => {
     const r = running;
-    running = null; born++; seated.clear(); sentTo = ''; engine = { up: false, trouble: null, owns: null, refused: {} }; problems = {}; blinks.clear(); lights.clear();
+    running = null; born++; seated.clear(); sentTo = ''; engine = { up: false, trouble: null, owns: null, refused: {} }; problems = {}; blinks.clear(); lights.clear(); paper();
     if (r) ending = Promise.resolve(ending).then(() => r.stop({ dark: darken })).catch(e => console.error('[engine]', e)).then(() => { ending = null; if (!over) refresh(); });
     return ending ?? Promise.resolve();
   };
@@ -247,6 +255,9 @@ export function createOutputs(o: OutputsOptions) {
     /** It has a new folder, with its films. */
     moved(to: string) { if (same(to, path)) return; path = to; save(); keepLines(); if (running) void end(lit); },
     room(n: number, r: Room) { if (n !== session) return; const changed = follow(r); room = r; refresh(); if (changed) save(); },
+    /** The hidden page: it painted; it has drawn by the sheet `n`; it is gone. */
+    painted(p: Painted) { if (running?.scenes) running.scenes.painted(p); else p.release(); }, drew(n: number) { running?.scenes?.drew(n); }, unpainted() { running?.scenes?.closed(); },
+    get sheet() { return sheet; },
     frame(n: number, f: RoomFrame) { if (n !== session) return; frame = f; if (show()) tell(); },
     act(n: number, a: OutputAct) {
       if (n !== session) return;

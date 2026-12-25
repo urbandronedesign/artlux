@@ -1,0 +1,56 @@
+{
+  "format": 1,
+  "id": "same-number",
+  "name": "The same number",
+  "graph": {
+    "nodes": {
+      "apart": {
+        "name": "How far",
+        "use": "artlux/subtract@1",
+        "at": [240, 0]
+      },
+      "in": {
+        "at": [0, 0],
+        "use": "in"
+      },
+      "out": {
+        "use": "out",
+        "at": [936, 120]
+      },
+      "same": {
+        "name": "Same",
+        "use": "artlux/map-range@1",
+        "at": [704, 0],
+        "in": {
+          "In Max": {
+            "value": 0.5
+          },
+          "Out Max": {
+            "value": 0
+          },
+          "Out Min": {
+            "value": 1
+          }
+        }
+      },
+      "size": {
+        "use": "artlux/absolute@1",
+        "at": [472, 0]
+      }
+    },
+    "wires": [
+      { "from": ["apart", "Result"], "to": ["size", "Input"] },
+      { "from": ["in", "A"], "to": ["apart", "A"] },
+      { "from": ["in", "B"], "to": ["apart", "B"] },
+      { "from": ["same", "Output"], "to": ["out", "Same"] },
+      { "from": ["size", "Output"], "to": ["same", "Input"] }
+    ]
+  },
+  "inputs": [
+    { "name": "A", "kind": "number", "value": 0, "about": "A number, or a list of them.", "max": 100, "min": 0 },
+    { "name": "B", "kind": "number", "value": 0, "about": "What it is compared with.", "max": 100, "min": 0 }
+  ],
+  "outputs": [
+    { "name": "Same", "kind": "number", "about": "1 where they are the same, else 0." }
+  ]
+}

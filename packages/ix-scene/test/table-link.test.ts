@@ -54,10 +54,12 @@ test('the link: all of it again on a new port, at most three images ahead, no to
   } finally { link.stop(); }
 });
 
+/** One list thirty times in a list, and that one again: small in memory, without an end on a wire. */
+const shared = (deep: number): unknown => { let v: unknown = [1]; for (let k = 0; k < deep; k++) v = Array(30).fill(v); return v; };
 /** A link whose clock is ours: `pass` lets time go by in the steps in which the link looks at it. */
 function clocked(mock: { timers: { enable(o: { apis: ['setInterval'] }): void; tick(ms: number): void } }, p = project(), v = visit, vals = values) {
   mock.timers.enable({ apis: ['setInterval'] });
-  let t = 0, dead = 0; const said: string[][] = [], hands: unknown[] = [], starts: { session: number; scenes: boolean }[] = [], ports: MessageChannel[] = [];
+  let t = 0, dead = 0; const said: string[][] = [], hands: unknown[] = [], starts: { session: number; scenes: boolean; aside: [string, string][]; held: string[] }[] = [], ports: MessageChannel[] = [];
   const link = createTableLink({ files: { list: async () => [], read: async () => new Uint8Array() }, hands: h => { hands.push(...h); }, problems: x => { said.push(x.map(y => y.text)); }, dead: () => { dead++; }, now: () => t });
   const c = {
     link, hands, starts, answers: false, get dead() { return dead; }, get said() { return said.at(-1) ?? []; }, get on() { return starts.at(-1)!.scenes; },
@@ -73,8 +75,9 @@ function clocked(mock: { timers: { enable(o: { apis: ['setInterval'] }): void; t
   return c;
 }
 
-test('the 3D is off after three stops: tried again after 2, 5, 15, 15 minutes, not under a hand, and all is forgotten after 10 good ones', async x => {
-  const c = clocked(x.mock as never); try {
+test('no code to blame: the 3D is off after three stops, tried again after 2, 5, 15, 15 minutes, not under a hand, and all is forgotten after 10 good ones', async x => {
+  const p = project(); delete p.root.nodes.a;
+  const c = clocked(x.mock as never, p); try {
     c.link.start({ points: 'app', strict: false }); c.image(); await c.page();
     for (let k = 0; k < 3; k++) { assert.equal(c.on, true); await c.stopsAgain(); }
     assert.equal(c.on, false); assert.match(c.said[0]!, /stopped 3 times in a minute.*again in 2 minutes/); await c.ready();
@@ -104,7 +107,7 @@ test('30 s for the first whole image, 5 s after it; a scene that takes too long 
   } finally { c.end(); }
 });
 test('from the page only what a hand can do: a button, and a dial that lies on the table', async x => {
-  const p = { ...project(), pucks: { ui: { graph: { wires: [], nodes: { page: { use: 'artlux/puck-page@1', at: [0, 0] }, d: { use: 'artlux/dial@1', at: [0, 0], set: { Channel: 'hour', 'On Page': 'Light' } }, e: { use: 'artlux/dial@1', at: [0, 0], set: { Channel: 'wind', 'On Page': 'Home' } } } } } } } as unknown as Project;
+  const p = { ...project(), pucks: { ui: { graph: { wires: [], nodes: { b: { use: 'artlux/button@1', at: [0, 0] }, page: { use: 'artlux/puck-page@1', at: [0, 0] }, d: { use: 'artlux/dial@1', at: [0, 0], set: { Channel: 'hour', 'On Page': 'Light' } }, e: { use: 'artlux/dial@1', at: [0, 0], set: { Channel: 'wind', 'On Page': 'Home' } } } } } } } as unknown as Project;
   const v = { ...visit, runs: { ...visit.runs, 4: { id: 4, part: 'puck:ui', since: 0, puck: 1 } }, pucks: { 1: { here: true } } } as unknown as Visit, vals = { ...(values as object), '4/page': { 'Puck UI': { kind: 'ui', page: 'Light' } } } as never;
   const c = clocked(x.mock as never, p, v, vals), turn = (channel: string, more = {}) => ({ kind: 'turn', channel, value: 3, ...more }), press = { kind: 'press', run: 4, node: 'b', pin: 'Pressed' };
   try {
@@ -112,10 +115,33 @@ test('from the page only what a hand can do: a button, and a dial that lies on t
     await c.say({ kind: 'hands', hands: [press, turn('hour', { puck: 1 }), turn('hour')] }); assert.equal(c.hands.length, 3); assert.deepEqual(c.said, []);
     // On another page of the puck: honest, but too late.
     await c.say({ kind: 'hands', hands: [turn('wind', { puck: 1 }), turn('hour', { puck: 2 })] }); assert.equal(c.hands.length, 3); assert.deepEqual(c.said, []);
-    await c.say({ kind: 'hands', hands: [{ kind: 'newVisit' }, press, { kind: 'set', channel: 'hour', value: 1 }, { kind: 'go', machine: 'm', state: 's' }, null, turn('secret'), { kind: 'press' }, { ...press, data: [NaN] }] });
+    await c.say({ kind: 'hands', hands: [{ kind: 'newVisit' }, press, { kind: 'set', channel: 'hour', value: 1 }, { kind: 'go', machine: 'm', state: 's' }, null, turn('secret'), { kind: 'press' }, { ...press, data: [NaN] }, { ...press, node: 'd' }, { ...press, pin: 'Other' }, { ...press, node: 'constructor' }, { ...press, data: shared(6) }, turn('hour', { value: shared(6) })] });
     assert.equal(c.hands.length, 4); assert.equal(c.said.length, 1); assert.match(c.said[0]!, /"newVisit"/);
     await c.say({ kind: 'hands' }); await c.say({ kind: 'newVisit' }); await c.say({ kind: 'drawn', n: 1e9, ready: true, ending: [], waiting: [] }); assert.equal(c.link.ready, false); assert.equal(c.said.length, 1);
     // The dial has gone.
     c.pass(3000); await c.say({ kind: 'hands', hands: [turn('hour')] }); assert.equal(c.hands.length, 4);
+  } finally { c.end(); }
+});
+test('a scene that never ends is set aside alone after two stops, the rest of the 3D stays; saved, it runs again', async x => {
+  const c = clocked(x.mock as never); try {
+    c.link.start({ points: 'app', strict: false }); c.image(); await c.page();
+    for (let k = 0; k < 2; k++) { await c.ready(); c.image(); await c.say({ kind: 'busy', file: 'assets/s' }); c.pass(5500); await c.page(); assert.equal(c.on, true); assert.equal(c.starts.at(-1)!.aside.length, k); }
+    assert.equal(c.starts.at(-1)!.aside[0]![0], 'assets/s'); assert.match(c.starts.at(-1)!.aside[0]![1], /never came to an end/); assert.deepEqual(c.said, []);
+    c.link.changed(['assets/s/scene.js']); c.link.lost(); await c.page(); assert.deepEqual(c.starts.at(-1)!.aside, []);
+  } finally { c.end(); }
+});
+test('the graphics card is not back: a new page, counted, no scene is blamed', async x => {
+  const c = clocked(x.mock as never); try {
+    c.link.start({ points: 'app', strict: false }); c.image(); await c.page();
+    for (let k = 1; k <= 3; k++) { await c.ready(); await c.say({ kind: 'busy', file: 'assets/s' }); await c.say({ kind: 'card' }); assert.equal(c.dead, k); await c.page(); assert.deepEqual(c.starts.at(-1)!.aside, []); }
+    assert.equal(c.on, false); assert.match(c.said[0]!, /the graphics card gave up/);
+  } finally { c.end(); }
+});
+test('a page that loads itself again is counted, and found: it does not go on for ever', async x => {
+  const c = clocked(x.mock as never); try {
+    c.link.start({ points: 'app', strict: false }); c.image(); await c.page(); await c.ready();
+    // Nobody has asked for it: a second HELLO while the first page is open, or the wish for a new page.
+    for (let k = 0; k < 4; k++) { await c.page(); await c.ready(); }
+    assert.equal(c.starts.at(-1)!.aside[0]?.[0], 'assets/s'); assert.equal(c.on, true);
   } finally { c.end(); }
 });

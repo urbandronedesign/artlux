@@ -171,7 +171,7 @@ If the core cannot run outside Show's interface, the first job becomes separatin
 
 ## 10. The node *Timeline*: a movement drawn in time, inside a patch
 
-Asked for by the owner, 2026-12-24. Details proposed, nothing tried. ***States* says where we are; *Timeline* says how it moves.**
+Asked for by the owner, 2026-12-24. **Tracks of films, images, live pictures, values, colours and events are built** (2026-12-25): the exact rules are in *As it is built*, below. The rest of this chapter is the plan, and where the two differ, the built rules are true. ***States* says where we are; *Timeline* says how it moves.**
 
 ```
  States ┄ Open: entered ┄▶ play ┌ Timeline "Opening", 4 s ┐
@@ -215,6 +215,27 @@ Asked for by the owner, 2026-12-24. Details proposed, nothing tried. ***States* 
   - **The next clip is prepared** before its turn. Several timelines with films can play together, but the computer has a limit: *Check* counts the films at the busiest moment. *(limit to measure in A1)*
   - **A content track goes to an output of the block**, which the canvas [routes to a screen](parts.md). **An output of the room takes one content track.** To use two, crossfade them in one timeline.
 - When its machine or its block stops, its outputs hold until the end of the fade, then sleep, like those of [*States*](states.md).
+
+### As it is built (2026-12-25)
+
+One node, *Timeline*. **Without tracks** it plays *Film 1*, then *Film 2*, as before. **With tracks** (the setting *Tracks*, written by the editor) its inputs are the contents of its clips, and each value, colour or event track is an output with the name of the track.
+
+| | |
+|---|---|
+| **Pictures** | A clip shows one input: a film, an image, or any other picture, also a live one. The track on top of the list is in front. Clips of one track touch, they never overlap: a crossfade is two tracks and a *Fade in*. |
+| **What comes out** | One *Picture*: a **stack**, lowest first, each layer with its opacity. In a gap, what lies below is seen. When nothing plays at all, there is no picture. |
+| **A film** | begins at *Begins at*. Shorter than its clip, it keeps its last picture. With *Again* it begins again, always at *Begins at*; the editor writes how long the film is, and without that length it plays once. |
+| **Ready before its turn** | 2 s before (3 s for NDI), the next film, the next live picture and the next image or scene of each track are in the stack already, unseen; a film on its first picture. Also over the end of a loop. |
+| **Live** | *NDIReceiver* and *SpoutReceiver* give the name of a sender, never its picture. While nobody sends, the clip is empty, and what lies below is seen. |
+| **Values, colours** | The curves of ArtLux Show, the same numbers (a test compares them). Before the first key its value, after the last key its value. Some curves go a little beyond the last value, on purpose. |
+| **Events** | Each mark fires once, in order, at its own moment, and in each round of a loop. A mark at 0 fires at each Start. |
+| **The end** | The last picture stays, `playing` is off, *Finished* fires once. What lies after *Length* is not played, and the check says so. |
+| **The hand on the head** | It sets the head, playing or standing still. **No mark and no *Finished* fires on the way.** If it then plays to the end, *Finished* fires as always. A new Start plays from the beginning. At the same moment the last word counts. A head put at the end has ended: to play again, it is put at 0. |
+| **After a restart** | The head is where it was, and marks already passed do not fire again. |
+| **Hidden, locked** | A hidden track is not seen, but its films go on, so it comes back at the right place. *Locked* is only for the hand of the author. |
+| **Another name** | An input or a track gets another name: its wires follow, in the same step to undo. A track or an input that goes away takes its wires with it. |
+
+**Not built:** texts, sounds and 3D objects as clips, speed, there and back, hand-drawn curves, a Timeline that belongs to a puck, clips that name content of the content table directly.
 
 ### Several timelines at the same time (owner, 2026-12-24)
 

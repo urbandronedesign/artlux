@@ -1,6 +1,7 @@
 // A FILM THAT LOOPS, WITH THE REAL ENGINE, by hand (20 s): node tests/interactive/loop-real.mts
 // A 4 s film that goes evenly from dark to light → Timeline with Loop → the native engine → a strip that reads it, heard on 127.0.0.1.
 // No window, never port 6454. ONE engine at a time on a PC: look first. ARTLUX_ENGINE names another engine.
+import { fileURLToPath } from 'node:url';
 import { spawn, spawnSync } from 'node:child_process';
 import dgram from 'node:dgram';
 import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
@@ -11,7 +12,7 @@ import { playFrame, startPlay } from '../../packages/ix-play/src/index.ts';
 import { startRoomEngine } from '../../packages/ix-engine/src/index.ts';
 
 process.env.ARTLUX_NVWARP_PRETEND = '1';
-const EXE = process.env.ARTLUX_ENGINE ?? 'E:/zaki/artlux-interactive/engine/target/release/artlux-engine.exe';
+const EXE = process.env.ARTLUX_ENGINE ?? fileURLToPath(new URL('../../engine/target/release/artlux-engine.exe', import.meta.url));
 if (!existsSync(EXE)) { console.log(`no engine at ${EXE}`); process.exit(1); }
 const sleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms)), folder = mkdtempSync(join(tmpdir(), 'ix-loop-')), LENGTH = 4000;
 mkdirSync(join(folder, 'assets'));

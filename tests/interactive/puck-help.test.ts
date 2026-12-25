@@ -1,4 +1,4 @@
-// The help patches of the shelf Puck UI, as somebody meets them: the puck is down, a hand does what `tryThis` says, and the page answers.
+// The help patches of the shelf Interface, as somebody meets them: the puck is down, a hand does what `tryThis` says, and the page answers.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, statSync } from 'node:fs';
@@ -23,7 +23,7 @@ function run(h: HelpPatch) {
   me.wait(0.5); return me;
 }
 test('each node of the shelf has its patch, in the order of the shelf; short, and the check has nothing to say', () => {
-  assert.deepEqual(PUCK_HELP.map(h => h.use), SHELVES.find(s => s.name === 'Puck UI')!.groups.flatMap(g => g.uses));
+  assert.deepEqual(PUCK_HELP.map(h => h.use), SHELVES.find(s => s.name === 'Interface')!.groups.flatMap(g => g.uses));
   for (const h of PUCK_HELP) {
     assert.deepEqual(checkProject(h.project, libraryPins).map(p => p.text), [], h.title); assert.ok(h.title.length <= 40, h.title); assert.ok(h.tryThis.length <= 160, `${h.title}: ${h.tryThis.length}`);
     const { nodes } = h.project.pucks.ui!.graph, notes = Object.values(nodes).filter(n => n.use === 'artlux/note@1'), rest = Object.values(nodes).filter(n => !['in', 'out', 'artlux/note@1'].includes(n.use));

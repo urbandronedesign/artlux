@@ -1,0 +1,21 @@
+{
+  "format": 1,
+  "id": "object",
+  "name": "Object",
+  "by": "ArtLux",
+  "example": {
+    "Name": "The three rings",
+    "Words": "Each one turns in its own time"
+  },
+  "main": {
+    "id": "object",
+    "as": "block"
+  },
+  "sheet": {
+    "about": "A thing on a small stage. One turns it, and it turns by itself.",
+    "needs": ["model"],
+    "shelf": "Explore",
+    "tags": ["3d", "model", "glb", "turn", "showcase", "museum"]
+  },
+  "version": 2
+}

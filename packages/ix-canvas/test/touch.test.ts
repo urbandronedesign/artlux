@@ -1,0 +1,32 @@
+// The page Touch: what the fingers did, and where the piece listens to them.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import type { Project, TableEvent } from '@artlux/ix-contracts';
+import { agoText, createTouching, listeners } from '../src/touch.ts';
+
+const at = (x: number, y = 0) => ({ x, y });
+const e = (id: number, phase: 'down' | 'move' | 'up' | 'cancel', x = 0): TableEvent => ({ kind: 'finger', id, phase, at: at(x) });
+const puck = (x: number, turned = 0) => ({ puck: 1 as const, at: at(x), angle: 0, turned, state: 'here' as const });
+const go = () => { const w = createTouching(); return { w, f: (t: number, touches: TableEvent[] = [], pucks: ReturnType<typeof puck>[] = []) => { w.push({ visit: { now: t }, pucks, touches }); return w.now()!; } }; };
+
+test('a short press in one place is a tap; a long one, a far one and a lost one are not', () => {
+  const { f } = go(); f(0);
+  assert.equal(f(100, [e(1, 'down', 50)]).fingers.length, 1); const n = f(300, [e(1, 'up', 55)]); assert.deepEqual(n.tap, { t: 300, at: at(55) }); assert.equal(n.fingers.length, 0);
+  f(1000, [e(2, 'down')]); assert.equal(f(1600, [e(2, 'up')]).tap!.t, 300);
+  f(2000, [e(3, 'down')]); assert.equal(f(2100, [e(3, 'up', 30)]).tap!.t, 300);
+  f(3000, [e(4, 'down')]); assert.equal(f(3100, [e(4, 'cancel')]).tap!.t, 300);
+  assert.equal(f(4000, [e(5, 'down', 9), e(5, 'up', 9)]).tap!.t, 4000);
+});
+test('the idle time starts again with what comes, goes or moves, not with what lies still', () => {
+  const { f } = go(); assert.equal(f(1000, [], [puck(100)]).used, 1000);
+  assert.equal(f(5000, [], [puck(102)]).used, 1000); assert.equal(f(6000, [], [puck(104)]).used, 6000); assert.equal(f(7000, [], [puck(104, 5)]).used, 7000); assert.equal(f(8000).used, 8000);
+  f(9000, [e(1, 'down')]); assert.equal(f(9500, [e(1, 'move', 2)]).used, 9000); assert.equal(f(9600, [e(1, 'move', 4)]).used, 9600); assert.equal(f(20000).used, 9600);
+});
+test('a new piece begins again', () => { const { w, f } = go(); f(5000, [e(1, 'down')]); const n = f(10); assert.deepEqual([n.fingers.length, n.tap, n.used], [0, null, 10]); w.push(null); assert.equal(w.now(), null); });
+test('where the piece listens, also in a block that is not used', () => {
+  const node = (use: string, set?: Record<string, number>) => ({ use, at: [0, 0] as [number, number], ...(set && { set }) }), graph = (nodes: object) => ({ nodes, wires: [] });
+  const block = (nodes: object) => ({ name: 'Stones', inputs: [], outputs: [], graph: graph(nodes) });
+  const p = { format: 1, name: 'P', channels: {}, pucks: {}, room: { format: 1, outputs: {} }, blocks: { a: block({ t: node('artlux/touches@1') }), b: block({ t: node('artlux/touches@1') }) }, root: graph({ i: node('artlux/idle@1', { Seconds: 20 }), x: node('block:a') }) } as unknown as Project;
+  assert.deepEqual(listeners(p).map(l => [l.path, l.place, l.seconds, l.apart]).sort(), [['block:a', 'Stones', undefined, undefined], ['block:b', 'Stones', undefined, true], ['root', '', 20, undefined]]);
+});
+test('the words for a time', () => { assert.equal(agoText(59900), '59 s'); assert.equal(agoText(61000), '1 min 1 s'); });

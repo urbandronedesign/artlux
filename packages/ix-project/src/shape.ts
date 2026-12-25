@@ -1,8 +1,9 @@
 // Is this data the shape of the contract? Used on files AND on edits, so nothing gets in by an edit that an open would refuse.
 // Only shape: a pointer to something that is not there is for checkProject, which can show it on the canvas.
 // Unknown fields pass (a newer version may have written them); jsonBad has already looked at them.
-import { badPieceName, MAX_PIECES } from '@artlux/ix-contracts';
-import { badName, get, isDeviceName, hint, isId, isObj, splitUse } from './core.ts';
+import { badPieceName, BLOCK_SHELVES, MAX_PIECES, NEEDS, PATCH_SHELF, REF_KINDS } from '@artlux/ix-contracts';
+import type { Pin } from '@artlux/ix-contracts';
+import { badName, fits, get, isDeviceName, hint, isId, isObj, splitUse } from './core.ts';
 
 /**
  * Set for what an edit hands in: a field nobody knows is then a typing mistake, not the work of a newer version.
@@ -92,21 +93,52 @@ export const node: Shape = obj({
 export const graph: Shape = obj({ nodes: record(node), wires: list(obj({ from: pinRef, to: pinRef })) });
 
 export const KINDS = ['number', 'switch', 'text', 'choice', 'colour', 'point', 'list', 'content', 'picture', 'transform'] as const;
-const pinList = list(obj({ name, kind: oneOf(...KINDS, 'event') }));
+// What is drawn travels on wires only: a channel would keep the name of a thing whose block has ended.
+const words = (most: number) => must(v => typeof v === 'string' && v.length <= most, `a text of ${most} letters at most`);
+/** Each only once. */
+const few = (item: Shape, most: number): Shape => (v, at, strict) => list(item)(v, at, strict) ?? ((v as unknown[]).length > most ? `${at}: ${most} at most` : new Set(v as unknown[]).size < (v as unknown[]).length ? `${at}: the same one is there twice` : null);
+const pinList = list(obj({ name, kind: oneOf(...KINDS, ...REF_KINDS, 'event'), 'value?': any, 'min?': num, 'max?': num, 'unit?': words(20), 'choices?': few(words(200), 100), 'about?': words(400), 'more?': yes }));
+/** A first value is a constant that a person reads: a long list or a whole book belongs into a file. */
+const MAX_VALUE = 20_000;
+/** What a pin says about itself must hold together, or *Details* would show a slider that cannot stand where its value is. */
+function saysWrong(p: Pin, side: 'in' | 'out'): string | null {
+  const given = (k: keyof Pin) => p[k] !== undefined, extra = (['value', 'min', 'max', 'unit', 'choices', 'more'] as const).filter(given);
+  if (side === 'out') return extra.length ? `an output has no "${extra[0]}"` : null;
+  if ((given('min') || given('max') || given('unit')) && p.kind !== 'number') return `limits and a unit are for a number, and this is a ${p.kind}`;
+  if (p.min !== undefined && p.max !== undefined && p.min > p.max) return 'the lowest value is above the highest';
+  if (p.choices) { if (p.kind !== 'text' && p.kind !== 'choice') return `choices are for a text, and this is a ${p.kind}`; if (!p.choices.length) return 'the choices are an empty list; leave it out'; }
+  if (p.value === undefined) return null;
+  if (p.kind === 'content' || p.kind === 'picture' || p.kind === 'event' || (REF_KINDS as string[]).includes(p.kind)) return `an input of the kind ${p.kind} has no first value: it comes from outside`;
+  if (!fits(p.value, p.kind)) return `its first value is not of the kind ${p.kind}`;
+  if (JSON.stringify(p.value).length > MAX_VALUE) return 'its first value is too long';
+  if (typeof p.value === 'number' && (p.value < (p.min ?? -Infinity) || p.value > (p.max ?? Infinity))) return 'its first value is outside its limits';
+  return p.choices && !p.choices.includes(p.value as string) ? 'its first value is not one of its choices' : null;
+}
 /** `start` and `State` belong to *In* and *Automata*; `finished` is only the event that ends a block. */
 export const pins = (side: 'in' | 'out'): Shape => (v, at, strict) => {
   const e = pinList(v, at, strict);
   if (e) return e;
   const seen = new Set<string>();
-  for (const pin of v as { name: string; kind: string }[]) {
+  for (const pin of v as Pin[]) {
     if (seen.has(pin.name)) return `${at}: two pins are named "${pin.name}"`;
     seen.add(pin.name);
     if (pin.name === 'start' || pin.name === 'State' || (pin.name === 'finished' && (side === 'in' || pin.kind !== 'event'))) return `${at}: "${pin.name}" is a reserved name`;
+    const wrong = saysWrong(pin, side);
+    if (wrong) return `${at}, "${pin.name}": ${wrong}`;
   }
   return null;
 };
 const partId = must(v => isId(v) && !isDeviceName(v), 'an id that can be a file name');
-export const part: Shape = obj({ format: whole(1), id: partId, name: str, inputs: pins('in'), outputs: pins('out'), graph });
+export const part: Shape = obj({ format: whole(1), id: partId, name: str, inputs: pins('in'), outputs: pins('out'), graph, 'sheet?': (v, at, strict) => sheet(v, at, strict), 'from?': (v, at, strict) => origin(v, at, strict) });
+
+export const sheet: Shape = obj({ 'about?': words(400), 'tags?': few(words(40), 30), 'shelf?': oneOf(...BLOCK_SHELVES, PATCH_SHELF), 'needs?': few(oneOf(...NEEDS), NEEDS.length) });
+/** Never a path: that of this PC would travel with the project. */
+export const libraryId = must(v => typeof v === 'string' && /^[A-Za-z0-9][\w-]{0,99}$/.test(v) && !badName(v), 'the id of a library (letters, digits, - or _)');
+export const origin: Shape = obj({ library: libraryId, block: id, version: whole(1), print: must(v => typeof v === 'string' && /^[\w-]{1,100}$/.test(v), 'a print'), 'kept?': must(v => typeof v === 'string' && /^[\w-]{1,100}$/.test(v), 'a print'),
+  'parts?': record(partId), 'channels?': record(obj({ as: id, start: any })) });
+/** `block.json`. */
+export const card: Shape = obj({ format: whole(1), id: partId, name: must(v => typeof v === 'string' && v !== '' && v.length <= 200, 'a name'), version: whole(1), sheet, 'by?': words(200), 'licence?': words(200),
+  main: obj({ as: oneOf('block', 'puck'), id: partId }), 'example?': record(any, pinName), 'channels?': (v, at, strict) => record(channel)(v, at, strict) });
 
 export const channel: Shape = obj({
   name, kind: oneOf(...KINDS), start: any, 'min?': num, 'max?': num, 'unit?': str, 'choices?': list(str),

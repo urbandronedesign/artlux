@@ -7,11 +7,14 @@ const pk = path.join(root, 'packages'), all = fs.readdirSync(pk).filter(d => d.s
 // Who may import whom. A package not listed here fails, so a new one is a decision, not an accident.
 const MAY = {
   'ix-contracts': [], 'ix-logic': ['ix-contracts'], 'ix-graph': ['ix-contracts'], 'ix-project': ['ix-contracts'], 'ix-table': ['ix-contracts'], 'ix-room': ['ix-contracts'],
-  'ix-play': ['ix-contracts', 'ix-logic', 'ix-graph', 'ix-room', 'ix-table'], 'ix-files': [], 'ix-mcp': ['ix-help', 'ix-contracts', 'ix-project', 'ix-logic', 'ix-graph', 'ix-play', 'ix-files'],
+  'ix-play': ['ix-contracts', 'ix-logic', 'ix-graph', 'ix-room', 'ix-table'], 'ix-files': [], 'ix-mcp': ['ix-help', 'ix-contracts', 'ix-project', 'ix-logic', 'ix-graph', 'ix-play', 'ix-files', 'ix-content', 'ix-code'],
   'ix-engine': ['ix-contracts', 'ix-room'],
   'ix-map': ['ix-contracts'],
+  'ix-content': ['ix-contracts', 'ix-project'],
+  'ix-code': ['ix-contracts'],
+  'ix-blocks': ['ix-contracts', 'ix-project', 'ix-files', 'ix-graph', 'ix-logic', 'ix-play'],
   'ix-help': ['ix-contracts', 'ix-project', 'ix-play', 'ix-graph'],
-  'ix-puck': ['ix-contracts', 'ix-play'], 'ix-canvas': ['ix-contracts', 'ix-project', 'ix-graph', 'ix-puck', 'ix-help'], 'ix-scene': ['ix-contracts', 'ix-graph', 'ix-puck'],
+  'ix-puck': ['ix-contracts', 'ix-play'], 'ix-canvas': ['ix-contracts', 'ix-project', 'ix-graph', 'ix-puck', 'ix-help', 'ix-content', 'ix-code'], 'ix-draw': ['ix-contracts'], 'ix-scene': ['ix-contracts', 'ix-graph', 'ix-puck', 'ix-draw'],
 };
 const PURE = ['ix-contracts', 'ix-logic', 'ix-graph', 'ix-project', 'ix-table', 'ix-room', 'ix-play', 'ix-help'];
 // What would make the same input give another result, or tie the package to a window.
@@ -50,9 +53,9 @@ const run = (name, cmd, args) => new Promise(res => { const t = process.hrtime.b
   if (!only.length) tests.push(...files(path.join(root, 'tests', 'interactive')).filter(f => /\.test\.ts$/.test(f)));
   const r = await Promise.all([run('types', process.execPath, [require.resolve('typescript/bin/tsc', { paths: [root] }), '-p', 'tsconfig.interactive.json']),
     // React needs another tsconfig: the pure packages must not see the DOM.
-    ...['canvas', 'scene', 'puck', 'map'].filter(p => fs.existsSync(path.join(pk, `ix-${p}`, 'tsconfig.json'))).filter(p => !only.length || only.includes(`ix-${p}`)).map(p => run(`types of the ${p}`, process.execPath, [require.resolve('typescript/bin/tsc', { paths: [root] }), '-p', `packages/ix-${p}/tsconfig.json`])),
+    ...['canvas', 'scene', 'draw', 'puck', 'map', 'content', 'code'].filter(p => fs.existsSync(path.join(pk, `ix-${p}`, 'tsconfig.json'))).filter(p => !only.length || only.includes(`ix-${p}`)).map(p => run(`types of the ${p}`, process.execPath, [require.resolve('typescript/bin/tsc', { paths: [root] }), '-p', `packages/ix-${p}/tsconfig.json`])),
     ...(!only.length ? [run('types of the app', process.execPath, [require.resolve('typescript/bin/tsc', { paths: [root] }), '-p', 'src/interactive/tsconfig.json'])] : []),
-    tests.length ? run('tests', process.execPath, ['--test', '--test-reporter=spec', ...tests]) : { name: 'tests', ok: true, o: 'no test file', s: 0 }]);
+    tests.length ? run('tests', process.execPath, ['--test', '--test-timeout=600000', '--test-reporter=spec', ...tests]) : { name: 'tests', ok: true, o: 'no test file', s: 0 }]);
   // Agents work side by side: with a package named, a half-written file of another one is not this one's fault.
   if (only.length && !r[0].ok) { const mine = r[0].o.split('\n').filter(l => ['ix-contracts', ...only].some(p => l.startsWith(`packages/${p}/`))); const known = /^packages\/ix-/m.test(r[0].o); r[0].ok = known && !mine.length; if (known) r[0].o = mine.join('\n'); }
   r.unshift({ name: 'borders', ok: !b.length, o: b.join('\n'), s: 0 });

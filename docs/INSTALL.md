@@ -41,6 +41,12 @@ versioned files — `ArtLux-<version>-x64.exe` and the rest — are what you go 
 [the releases page](https://github.com/urbandronedesign/artlux/releases) for: a specific build, or
 putting a machine back on the version it was running last week.
 
+**ArtLux Interactive** is so far only in the test builds, the pre-releases on that page. It has the same three kinds of
+file: `ArtLux-Interactive-Setup-x64.exe`, `ArtLux-Interactive-arm64.dmg` and `ArtLux-Interactive-x86_64.AppImage`. It
+installs beside the other two and does not update itself; on Windows the Launcher installs and updates it, with *Test
+builds* chosen. The first start on macOS and Linux is as described below, with
+its own name in the commands: `xattr -dr com.apple.quarantine "/Applications/ArtLux Interactive.app"`.
+
 **The three most recent versions stay installable there**; older ones are retired to drafts by CI so
 the list stays short. Retired is not deleted — the assets and the notes are intact, the git tag never
 moves, and any of them can be restored on request. If you need a version older than the three on the

@@ -12,6 +12,8 @@
     "walk": "node test/walk.cjs"
   },
   "dependencies": {
+    "@artlux/ix-code": "*",
+    "@artlux/ix-content": "*",
     "@artlux/ix-contracts": "*",
     "@artlux/ix-graph": "*",
     "@artlux/ix-project": "*",

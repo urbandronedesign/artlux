@@ -1,0 +1,223 @@
+{
+  "format": 1,
+  "id": "slides",
+  "name": "Slides",
+  "graph": {
+    "nodes": {
+      "byHand": {
+        "name": "Only by hand",
+        "use": "artlux/map-range@1",
+        "at": [240, 1072],
+        "in": {
+          "Out Max": {
+            "value": 0
+          },
+          "Out Min": {
+            "value": 60
+          }
+        }
+      },
+      "in": {
+        "at": [0, 432],
+        "use": "in"
+      },
+      "logic": {
+        "name": "Logic",
+        "use": "automata",
+        "at": [1112, 1152],
+        "machine": {
+          "first": "s1",
+          "arrows": [
+            { "id": "a1", "from": "s1", "to": "s2", "when": { "block": "finished" }, "fade": 900 },
+            { "id": "a2", "from": "s1", "to": "s2", "when": { "word": "Next" }, "fade": 900 },
+            { "id": "a3", "from": "s2", "to": "s3", "when": { "block": "finished" }, "fade": 900 },
+            { "id": "a4", "from": "s2", "to": "s3", "when": { "word": "Next" }, "fade": 900 },
+            { "id": "a5", "from": "s3", "to": "s4", "when": { "block": "finished" }, "fade": 900 },
+            { "id": "a6", "from": "s3", "to": "s4", "when": { "word": "Next" }, "fade": 900 },
+            { "id": "a7", "from": "s4", "to": "end", "when": { "block": "finished" } },
+            { "id": "a8", "from": "s4", "to": "end", "when": { "word": "Next" } },
+            { "id": "a9", "from": "s2", "to": "s1", "when": { "word": "Back" }, "fade": 900 },
+            { "id": "a10", "from": "s3", "to": "s2", "when": { "word": "Back" }, "fade": 900 },
+            { "id": "a11", "from": "s4", "to": "s3", "when": { "word": "Back" }, "fade": 900 },
+            { "id": "a12", "from": "s1", "to": "end", "when": { "word": "Left" } },
+            { "id": "a13", "from": "s2", "to": "end", "when": { "word": "Left" } },
+            { "id": "a14", "from": "s3", "to": "end", "when": { "word": "Left" } },
+            { "id": "a15", "from": "s4", "to": "end", "when": { "word": "Left" } },
+            { "id": "a16", "from": "end", "to": "s1", "when": { "word": "Again" }, "fade": 900 }
+          ],
+          "states": {
+            "end": {
+              "name": "End",
+              "at": [800, 0],
+              "end": true
+            },
+            "s1": {
+              "name": "Slide 1",
+              "at": [0, 0],
+              "play": "slide1"
+            },
+            "s2": {
+              "name": "Slide 2",
+              "at": [200, 0],
+              "play": "slide2"
+            },
+            "s3": {
+              "name": "Slide 3",
+              "at": [400, 0],
+              "play": "slide3"
+            },
+            "s4": {
+              "name": "Slide 4",
+              "at": [600, 0],
+              "play": "slide4"
+            }
+          }
+        }
+      },
+      "nobody": {
+        "name": "Nobody there",
+        "use": "block:wait-then-go",
+        "at": [496, 1032]
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "Each state plays one slide. After the last one it says finished, and begins again: whoever hears it goes on, else it goes round.",
+          "Width": 300
+        }
+      },
+      "note2": {
+        "use": "artlux/note@1",
+        "at": [324, -120],
+        "set": {
+          "Text": "Wait only counts when By itself is off.",
+          "Width": 300
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [2216, 1128]
+      },
+      "slide1": {
+        "name": "Slide 1",
+        "use": "block:slide",
+        "at": [864, 0],
+        "in": {
+          "Number": {
+            "value": 1
+          }
+        }
+      },
+      "slide2": {
+        "name": "Slide 2",
+        "use": "block:slide",
+        "at": [864, 288],
+        "in": {
+          "Number": {
+            "value": 2
+          }
+        }
+      },
+      "slide3": {
+        "name": "Slide 3",
+        "use": "block:slide",
+        "at": [864, 576],
+        "in": {
+          "Number": {
+            "value": 3
+          }
+        }
+      },
+      "slide4": {
+        "name": "Slide 4",
+        "use": "block:slide",
+        "at": [864, 864],
+        "in": {
+          "Number": {
+            "value": 4
+          }
+        }
+      }
+    },
+    "wires": [
+      { "from": ["byHand", "Output"], "to": ["nobody", "By itself"] },
+      { "from": ["byHand", "Output"], "to": ["nobody", "Seconds"] },
+      { "from": ["in", "Back"], "to": ["logic", "Back"] },
+      { "from": ["in", "Back"], "to": ["nobody", "Again"] },
+      { "from": ["in", "By itself"], "to": ["byHand", "Input"] },
+      { "from": ["in", "By itself"], "to": ["slide1", "By itself"] },
+      { "from": ["in", "By itself"], "to": ["slide2", "By itself"] },
+      { "from": ["in", "By itself"], "to": ["slide3", "By itself"] },
+      { "from": ["in", "By itself"], "to": ["slide4", "By itself"] },
+      { "from": ["in", "Colour"], "to": ["slide1", "Colour"] },
+      { "from": ["in", "Colour"], "to": ["slide2", "Colour"] },
+      { "from": ["in", "Colour"], "to": ["slide3", "Colour"] },
+      { "from": ["in", "Colour"], "to": ["slide4", "Colour"] },
+      { "from": ["in", "How many"], "to": ["slide1", "Count"] },
+      { "from": ["in", "How many"], "to": ["slide2", "Count"] },
+      { "from": ["in", "How many"], "to": ["slide3", "Count"] },
+      { "from": ["in", "How many"], "to": ["slide4", "Count"] },
+      { "from": ["in", "Next"], "to": ["logic", "Next"] },
+      { "from": ["in", "Next"], "to": ["nobody", "Again"] },
+      { "from": ["in", "Picture 1"], "to": ["slide1", "Picture"] },
+      { "from": ["in", "Picture 2"], "to": ["slide2", "Picture"] },
+      { "from": ["in", "Picture 3"], "to": ["slide3", "Picture"] },
+      { "from": ["in", "Picture 4"], "to": ["slide4", "Picture"] },
+      { "from": ["in", "Seconds"], "to": ["slide1", "Seconds"] },
+      { "from": ["in", "Seconds"], "to": ["slide2", "Seconds"] },
+      { "from": ["in", "Seconds"], "to": ["slide3", "Seconds"] },
+      { "from": ["in", "Seconds"], "to": ["slide4", "Seconds"] },
+      { "from": ["in", "Wait"], "to": ["byHand", "Out Min"] },
+      { "from": ["in", "Words 1"], "to": ["slide1", "Title"] },
+      { "from": ["in", "Words 2"], "to": ["slide2", "Title"] },
+      { "from": ["in", "Words 3"], "to": ["slide3", "Title"] },
+      { "from": ["in", "Words 4"], "to": ["slide4", "Title"] },
+      { "from": ["logic", "Wall"], "to": ["out", "Wall"] },
+      { "from": ["logic", "finished"], "to": ["logic", "Again"] },
+      { "from": ["logic", "finished"], "to": ["nobody", "Again"] },
+      { "from": ["logic", "finished"], "to": ["out", "finished"] },
+      { "from": ["nobody", "finished"], "to": ["logic", "Left"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Picture 1", "kind": "picture", "about": "The picture of slide 1: from an ImageFile." },
+    { "name": "Picture 2", "kind": "picture", "about": "The picture of slide 2: from an ImageFile." },
+    { "name": "Picture 3", "kind": "picture", "about": "The picture of slide 3: from an ImageFile." },
+    { "name": "Picture 4", "kind": "picture", "about": "The picture of slide 4: from an ImageFile." },
+    { "name": "Seconds", "kind": "number", "value": 8, "about": "So long each one stays.", "max": 3600, "min": 1, "unit": "s" },
+    { "name": "Words 1", "kind": "text", "value": "", "about": "The words of slide 1.", "more": true },
+    { "name": "Words 2", "kind": "text", "value": "", "about": "The words of slide 2.", "more": true },
+    { "name": "Words 3", "kind": "text", "value": "", "about": "The words of slide 3.", "more": true },
+    { "name": "Words 4", "kind": "text", "value": "", "about": "The words of slide 4.", "more": true },
+    { "name": "How many", "kind": "number", "value": 4, "about": "So many slides are shown.", "max": 4, "min": 1, "more": true },
+    { "name": "By itself", "kind": "switch", "value": true, "about": "Off: only Next and Back move them.", "more": true },
+    { "name": "Next", "kind": "event", "about": "To the next slide.", "more": true },
+    { "name": "Back", "kind": "event", "about": "To the slide before.", "more": true },
+    {
+      "name": "Wait",
+      "kind": "number",
+      "value": 60,
+      "about": "When nobody does anything for so long, it is finished. 0: it waits for ever.",
+      "max": 3600,
+      "min": 0,
+      "more": true,
+      "unit": "s"
+    },
+    {
+      "name": "Colour",
+      "kind": "colour",
+      "value": {
+        "b": 0.3607843137254902,
+        "g": 0.6941176470588235,
+        "r": 1
+      },
+      "about": "The colour of all that shines.",
+      "more": true
+    }
+  ],
+  "outputs": [
+    { "name": "Wall", "kind": "picture", "about": "For the screen." },
+    { "name": "finished", "kind": "event", "about": "It is over: go on." }
+  ]
+}

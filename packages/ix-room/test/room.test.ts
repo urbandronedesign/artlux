@@ -68,7 +68,7 @@ test('compositing the layers equals the mix formula, for random nested mixes', (
 });
 
 test('one layer per source, weights added, the key never changes', () => {
-  const x = film('x'), img: Picture = { kind: 'image', file: 'i.png' }, S: Picture = { kind: 'scene', run: 1, node: 's' }, P: Picture = { kind: 'page', run: 2, page: 'p' };
+  const x = film('x'), img: Picture = { kind: 'image', file: 'i.png' }, S: Picture = { kind: 'scene', run: 1, node: 's', width: 640, height: 360 }, P: Picture = { kind: 'page', run: 2, page: 'p' };
   const list = (p: Picture) => screen(p).layers.map(l => [l.key, l.opacity]);
   for (const p of [x, mix(x, film('y'), 0.5), mix(film('y'), x, 0.5), mix(mix(null, mix(x, null, 0.1), 0.5), film('y'), 0.5), mix(film('y'), mix(film('z'), x, 0), 1), x])
     assert.equal(screen(p).layers.filter(l => l.key === 'film:0/x/1').length, 1);
@@ -247,9 +247,9 @@ test('the line: as set, inside the picture, and the usual one for what is damage
 
 test('nothing in a mix for a strip is a hole: laying the layers over the colour gives the mix, for random mixes', () => {
   const r = rng(21), rgb = (p: Picture) => (p as Extract<Picture, { kind: 'fill' }>).colour, under = [0.2, 0.9, 0.4];
-  const holes = [null, { kind: 'scene', run: 1, node: 's' }, { kind: 'page', run: 1, page: 'p' }] as (Picture | null)[];
+  const holes = [null, 7, { kind: 'page', run: 1, page: 'p' }] as (Picture | null)[];
   const make = (d: number): Picture | null => { const x = r(); return d > 4 || x < 0.4 ? x < 0.2 ? holes[Math.floor(r() * 3)]! : fill(r(), r(), r()) : mix(make(d + 1), make(d + 1), x < 0.5 ? Math.round(r()) : r()); };
-  const want = (p: Picture | null): number[] => { if (!p || p.kind === 'scene' || p.kind === 'page') return under; if (p.kind !== 'mix') { const c = rgb(p); return [c.r, c.g, c.b]; } const a = want(p.a), b = want(p.b); return a.map((v, i) => v * (1 - p.amount) + b[i]! * p.amount); };
+  const want = (p: Picture | null): number[] => { if (!p || (p as unknown) === 7 || p.kind === 'page') return under; if (p.kind !== 'mix') { const c = rgb(p); return [c.r, c.g, c.b]; } const a = want(p.a), b = want(p.b); return a.map((v, i) => v * (1 - p.amount) + b[i]! * p.amount); };
   for (let i = 0; i < 1500; i++) {
     const p = make(0); let out = under;
     for (const l of reading(p).layers ?? []) { const c = rgb(l.picture), o = l.opacity; assert.ok(o >= 0 && o <= 1); out = out.map((v, j) => v * (1 - o) + [c.r, c.g, c.b][j]! * o); }
@@ -260,7 +260,7 @@ test('nothing in a mix for a strip is a hole: laying the layers over the colour 
 });
 
 test('a strip says what it cannot read, and shows its colour', () => {
-  const s: Picture = { kind: 'scene', run: 1, node: 's' };
-  for (const [p, what] of [[s, /warning strip .*3D scene/], [{ kind: 'page', run: 1, page: 'p' }, /3D scene or a page/], [7, /not a picture/]] as const) { const r = reading(p); assert.equal(r.has, false); assert.match(r.texts.join(), what); assert.equal(r.texts.length, 1); }
+  const s: Picture = { kind: 'page', run: 1, page: 's' };
+  for (const [p, what] of [[s, /warning strip .*a page/], [7, /not a picture/]] as const) { const r = reading(p); assert.equal(r.has, false); assert.match(r.texts.join(), what); assert.equal(r.texts.length, 1); }
   const r = reading(mix(s, film('x'), 0.25)); assert.deepEqual(r.layers!.map(l => [l.key, l.opacity]), [['film:0/x/1', 0.25]]); assert.equal(r.texts.length, 1);
 });

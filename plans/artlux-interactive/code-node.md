@@ -1,0 +1,84 @@
+# Your own three.js code, and an assistant that can write it
+
+> **2026-12-25. Being built.** Two things: the node *ThreeJS*, and a door for any assistant that speaks MCP. [scene-host.md](scene-host.md) and [mcp.md](mcp.md) stay right for what is not said here.
+
+## 1. In one minute
+
+- **ThreeJS is a node.** Double-click it: the code on one side, the picture on the other. *+ Input* and *+ Output* make its pins.
+- The code stands **in the node**, in the project. Undo, copy and a shared block carry it. Nothing to install, no folder to make.
+- It makes a **picture**, for a screen, a timeline, lights. With *Space* on *Table* it puts things into the 3D scene of the table instead.
+- **Any assistant** can be plugged in: one address, one key. LlmOnLan, Open WebUI, Claude Code, others. It proposes; you accept.
+
+## 2. The node
+
+| | |
+|---|---|
+| *Space* | **3D**: its own scene, its own camera, y up. **2D**: flat, in pixels, 0,0 in the middle, y up; `stage.paper()` gives a sheet to draw on. **Table**: things in the scene of the table, in millimetres, as a *Layer* |
+| *Width*, *Height* | of its picture, in pixels. Not used on the table |
+| Inputs | number, switch, text, choice, colour, point, list, **picture** (a film, an image, a live feed: a texture in the code) |
+| Outputs | the same without picture, and **events** |
+
+The code is that of a scene file (`make`, `layer`, `update`, `tap`, `finger`, `dispose`), with this added:
+
+| | |
+|---|---|
+| `make({ THREE, assets, table, stage })` | `stage`: `width`, `height`, `space`, `paper(width?, height?)` → `{ ctx, width, height, mesh, texture, changed() }` |
+| `layer()` may give `camera` | 3D and 2D. Without one: 3D stands 5 away and looks at the middle; 2D sees the whole sheet |
+| `update({ …, out })` | `out('Height', 3)` sets an output. The patch has it one frame later |
+| `emit('Tapped')` | fires an event; also given to `update` |
+| lights | the scene's own in 3D and 2D. On the table only the background has lights |
+
+**Rules.** An output starts with the value in its pin, holds what the code last gave, and goes back when the block starts again. A name that is no output, or a value of another kind, is a problem on the node. More than 200 changes of outputs in one image are cut and said. One output may be about 100,000 letters long: more, or anything that is not a number, a switch, a word, a colour, a point or a list of these, is dropped and said. What a block says after its end is dropped, and written in the log. Typing code or adding a pin keeps the outputs that stay; another *Space* begins again. Pins that cannot be read are refused, because they would take every wire off the node.
+
+## 3. Where it runs
+
+| *Space* | Page | Its picture |
+|---|---|---|
+| Table | the table page, as today | in the scene of the table |
+| 3D, 2D | a page of its own, never seen, in a process of its own | in the app: a canvas. On real outputs: a shared texture to the engine, like a live feed |
+
+- The same rules for the code as in the table page: no network, no files but those of the project, nothing of Node or Electron.
+- **A loop that never ends** stops this page only: after 5 s its process is ended and made again; the same code twice in a row is set aside until it is changed. The table, the films and the logic go on.
+- **Saving** a change: the old code plays on until the new one is ready, and stays when the new one is wrong.
+- Only what is seen is drawn. What nobody shows costs nothing, but its outputs still move if they are wired.
+
+## 4. The code page
+
+Code · picture · pins · problems. The line of a fault is marked. Applied by itself half a second after the last key when it can be read; *Undo* of the project takes it back in steps that make sense, not letter by letter. *New from*: 3D, 2D, Table, Shader, Particles, Picture in, Model.
+
+## 5. The assistant
+
+| | Before | Now |
+|---|---|---|
+| Who | Claude | anyone who speaks MCP over HTTP |
+| Address | a port that may change | **`http://127.0.0.1:41870/mcp`**, always; another only when chosen by hand |
+| Key | new at each start | **stays**, until *New key*. An assistant remembers it, and must not be told again each morning |
+| On | off at each start | the same, and *Open with the app* for who wants it |
+| Connect | one line for Claude Code | one *Copy* for each: LlmOnLan, Open WebUI, Claude Code, other |
+
+Not changed: this PC only, no web page may call it, propose only, never where an existing output sends, never files.
+
+**Why a key that stays is accepted:** it opens a door that only this PC can reach, and what comes through is only proposed. The key is in the profile of this Windows user, never in a project.
+
+**Small models** choose badly among many tools and lose long JSON. So: few tools, one job each, short answers, an example in each description, and code as a plain text, never as JSON in JSON.
+
+| New tool | Does |
+|---|---|
+| `write_code` | proposes a node *ThreeJS*, *Shader* or *ShaderMaterial*, or a change of one. It tries the code first, and what does not run is refused once with its fault |
+| `try_code` | runs such code in a closed test page and answers *it runs*, or the fault with its line, and a small picture. Nothing in the project changes. So it repairs its own faults before it proposes |
+
+`look` gives the code of a node when asked for that node only.
+
+**LlmOnLan** has no field for other people's servers: each app is a row in its own settings. That row is made in LlmOnLan, not here (owner, 2026-12-25). What it needs is written in [llmonlan.md](llmonlan.md). Until then the address and the key can be added by hand in Open WebUI, and are lost when LlmOnLan starts again.
+
+## 6. Order
+
+| | What | Finished when |
+|---|---|---|
+| 1 | contracts, starters | done |
+| 2 | outputs through the visit: `gave` | done |
+| 3 | code in the table page; the page for 3D and 2D | the three starters run; a loop stops nothing else |
+| 4 | the picture in the app and on real outputs | a cube on a simulated screen, then through the engine |
+| 5 | the code page, mounted in the canvas | a student makes a pin and sees it on the node |
+| 6 | the assistant's door and tools | the client that Open WebUI uses passes every tool; a small local model makes a moving scene |
+| 7 | lesson, review, repair | as for every part |

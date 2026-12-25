@@ -3,6 +3,7 @@ import { LIBRARY, SHELVES } from '@artlux/ix-contracts';
 import { HELP, helpOf } from '@artlux/ix-help';
 import type { PinSpec, Project } from '@artlux/ix-contracts';
 import { graphAt } from '@artlux/ix-project';
+import { brief } from './brief.ts';
 import { example, pinText } from './outline.ts';
 import { DATA, json, quote } from './text.ts';
 
@@ -26,10 +27,23 @@ const node = (id: string, use: string, more: object = {}) => ({ do: 'addNode', g
 const wire = (from: string, out: string, to: string, into: string) => ({ do: 'connect', graph: 'root', from: [from, out], to: [to, into] });
 /** Several nodes that belong together: what a list of single nodes does not teach. A test applies each one. */
 const RECIPES: Thing[] = [
+  { use: 'recipe', name: 'A 3D scene on a screen, with nodes', category: 'Recipe', tags: ['3d', 'scene', 'render', 'cube', 'cubes', 'box', 'boxes', 'copies', 'many', 'row', 'camera', 'turning', 'object', 'objects', 'shape', 'shapes'], about: 'Shapes and lights go into Scene of a Renderer [3D]; its picture goes to a screen. The list on Translate X makes 7 boxes in a row; another shape, such as Sphere or Text [3D], is wired in the same way. 0, 0, 0 is the middle, Y goes up, 1000 is the height of the picture. Without a light the Renderer brings one. The LFO turns the camera once in 20 s.',
+    add: [node('row', 'linear-spread', { in: { Count: { value: 7 }, Width: { value: 1600 } } }), node('place', 'transform-3d'), node('metal', 'pbr-material', { in: { Colour: { value: { r: 1, g: 0.5, b: 0.1 } }, Metalness: { value: 0.6 } } }), node('box', 'box', { in: { 'Size X': { value: 150 }, 'Size Y': { value: 150 }, 'Size Z': { value: 150 } } }), node('turn', 'lfo', { in: { Speed: { value: 0.05 } } }), node('camera', 'orbit-camera'), node('view', 'renderer-3d'), node('wall', 'screen'),
+      wire('row', 'Values', 'place', 'Translate X'), wire('place', 'Transform', 'box', 'Transform'), wire('metal', 'Material', 'box', 'Material'), wire('box', 'Entity', 'view', 'Scene'), wire('turn', 'Phase', 'camera', 'Yaw'), wire('camera', 'Camera', 'view', 'Camera'), wire('view', 'Picture', 'wall', 'Picture')] },
+  { use: 'recipe', name: 'A 2D drawing on a screen, with nodes', category: 'Recipe', tags: ['2d', 'draw', 'drawing', 'circle', 'circles', 'ring', 'dots', 'text', 'title', 'poster', 'flat', 'shape', 'shapes', 'render'], about: 'Shapes and words are layers: they go into Layers of a Renderer [2D], the first wire behind; its picture goes to a screen. The list of places on At makes 12 circles, and Phase turns the ring. A shape has the colour of its Paint. 0, 0 is the middle, y goes down, 1000 is the height of the picture.',
+    add: [node('turn', 'lfo', { in: { Speed: { value: 0.1 } } }), node('ring', 'circular-spread', { in: { Count: { value: 12 }, Radius: { value: 350 } } }), node('blue', 'fill-paint', { in: { Colour: { value: { r: 0.2, g: 0.6, b: 1 } } } }), node('dot', 'circle', { in: { Radius: { value: 50 } } }), node('words', 'text-2d', { in: { Text: { value: 'Welcome' }, Size: { value: 120 } } }), node('sheet', 'renderer-2d'), node('wall', 'screen'),
+      wire('turn', 'Phase', 'ring', 'Phase'), wire('ring', 'Points', 'dot', 'At'), wire('blue', 'Paint', 'dot', 'Paint'), wire('dot', 'Layer', 'sheet', 'Layers'), wire('words', 'Layer', 'sheet', 'Layers'), wire('sheet', 'Picture', 'wall', 'Picture')] },
+  { use: 'recipe', name: 'A chain of shaders on a screen', category: 'Recipe', tags: ['shader', 'shaders', 'chain', 'effect', 'effects', 'filter', 'filters', 'pattern', 'abstract', 'background', 'generative', 'glow'], about: 'A source, then filters, one after the other: each takes a Picture and gives one. The source can also be a film (VideoFile, then Timeline) or a Renderer. Two pictures are joined by a mixer such as Blend. LFO Phase on Phase moves the stripes without a jump. For an effect that no node has: write_code with "as": "Shader".',
+    add: [node('move', 'lfo', { in: { Speed: { value: 0.3 } } }), node('stripes', 'stripes-fx', { in: { Soft: { value: 0.6 }, 'Colour B': { value: { r: 0.1, g: 0.7, b: 1 } } } }), node('star', 'kaleidoscope-fx'), node('glow', 'glow-fx'), node('wall', 'screen'), wire('move', 'Phase', 'stripes', 'Phase'), wire('stripes', 'Picture', 'star', 'Picture'), wire('star', 'Picture', 'glow', 'Picture'), wire('glow', 'Picture', 'wall', 'Picture')] },
+  { use: 'recipe', name: 'A film on a screen', category: 'Recipe', tags: ['film', 'video', 'movie', 'show', 'play', 'screen', 'wall'], about: 'The file is a setting of VideoFile: setSetting File, such as "assets/sea.mp4" (look at "assets" for those that are there). For an effect, such as Blur: addNode, connect play.Picture to its Picture, and its Picture to the screen.',
+    add: [node('film', 'video-file'), node('play', 'timeline'), node('wall', 'screen'), wire('film', 'Film', 'play', 'Film 1'), wire('play', 'Picture', 'wall', 'Picture')] },
   { use: 'recipe', name: 'A light that follows a puck', category: 'Recipe', tags: ['light', 'follow', 'follows', 'puck', 'turn', 'angle', 'dim'], about: 'Turning the puck from 0 to 360 degrees takes the lamps from dark to full. If the piece has its LEDStrip already, wire into that one. For a colour instead of grey, put ValueToColour (Loop on) before the strip.',
     add: [node('puck', 'puck', { set: { Which: '1' } }), node('range', 'map-range', { in: { 'In Max': { value: 360 } } }), node('lamps', 'led-strip'), wire('puck', 'Angle', 'range', 'Input'), wire('range', 'Output', 'lamps', 'Colour')] },
   { use: 'recipe', name: 'Light around a film', category: 'Recipe', tags: ['film', 'light', 'led strip', 'ambilight', 'edge', 'around', 'follows', 'sample', 'colours'], about: 'Wire the same picture that goes to the Screen also to Picture of each LEDStrip: it is opened once, and all show the same moment. The first light reads the picture at From, the last one at To; 0,0 is the top left corner, 1,1 the bottom right one. Left edge going up: From 0,1 To 0,0. Right edge going up: From 1,1 To 1,0. Top: From 0,0 To 1,0. Bottom: From 0,1 To 1,1. Middle: From 0,0.5 To 1,0.5. The other way round: exchange From and To. Width is the band each light averages, as a part of the height: 0.3 is calm, 0 is lively. Colour lies under the picture: where the picture fades out, the colour comes back. A 3D scene or a page cannot be read by a strip yet, and no colour of the film comes back to the nodes. Give the VideoFile its file, and the Screen and strips their outputs.',
     add: [node('film', 'video-file'), node('play', 'timeline'), node('wall', 'screen'), node('left', 'led-strip', { name: 'Left', set: { From: { x: 0, y: 1 }, To: { x: 0, y: 0 }, Width: 0.2 } }), node('right', 'led-strip', { name: 'Right', set: { From: { x: 1, y: 1 }, To: { x: 1, y: 0 }, Width: 0.2 } }), wire('film', 'Film', 'play', 'Film 1'), ...['wall', 'left', 'right'].map(x => wire('play', 'Picture', x, 'Picture'))] },
+  { use: 'recipe', name: 'Films, an image and a live picture on one timeline', category: 'Recipe', tags: ['timeline', 'tracks', 'track', 'clips', 'clip', 'crossfade', 'sequence', 'image', 'live', 'ndi', 'spout', 'camera', 'keyframes', 'mark'], about: 'Each clip names an input; the content stays outside and comes by a wire. The first track is in front. Here a film, an image that fades in over its end, then the picture of a camera; Light is an output that goes up and down, for a LEDStrip or anything else; Bell is an event at 5 s.',
+    add: [node('film', 'video-file'), node('image', 'image-file'), node('camera', 'ndi-receiver'), node('show', 'timeline', { set: { Length: 15000 } }), { do: 'setTracks', graph: 'root', id: 'show', tracks: [{ name: 'Over', kind: 'pictures', clips: [{ in: 'Image', start: 7000, length: 3000, fadeIn: 1000 }, { in: 'Camera', start: 10000, length: 5000 }] }, { name: 'Films', kind: 'pictures', clips: [{ in: 'Film', start: 0, length: 8000 }] }, { name: 'Light', kind: 'value', min: 0, max: 1, keys: [{ t: 0, v: 0 }, { t: 5000, v: 1, ease: 'easeInOutSine' }, { t: 15000, v: 0 }] }, { name: 'Bell', kind: 'events', marks: [5000] }] },
+      node('wall', 'screen'), wire('film', 'Film', 'show', 'Film'), wire('image', 'Picture', 'show', 'Image'), wire('camera', 'Picture', 'show', 'Camera'), wire('show', 'Picture', 'wall', 'Picture')] },
   { use: 'recipe', name: 'A thing that follows a puck and turns with it', category: 'Recipe', tags: ['thing', 'object', '3d', 'follow', 'follows', 'puck', 'turns', 'moves', 'under'], about: 'The 3D scene is made around its own point 0, 0, and stands where the puck is. Give the SceneFile its folder, and wire 3D Scene to the Table. For a thing beside the puck that goes round with it, wire a second Transform (SRT) after the first, by Transform In, with its Translate.',
     add: [node('model', 'scene-file'), node('puck', 'puck', { set: { Which: '1' } }), node('place', 'transform-2d'), node('thing', 'layer'), wire('puck', 'At', 'place', 'At'), wire('puck', 'Angle', 'place', 'Rotation'), wire('place', 'Transform', 'thing', 'Transform'), wire('model', 'Scene', 'thing', 'Scene')] },
   { use: 'recipe', name: 'A film that is moved and turned by a puck', category: 'Recipe', tags: ['film', 'video', 'picture', 'moved', 'moves', 'turned', 'turns', 'follow', 'puck', 'wall', 'screen'], about: 'The film on the wall goes where the puck is on the table, and turns with it. On a screen 0, 0 is the middle, so Translate takes away half of the table: -830 and -465 for one of 1660 x 930 mm. Scale makes the film smaller; beside it the screen is black.',
@@ -47,12 +61,12 @@ const RECIPES: Thing[] = [
 ];
 
 /** The same edits with ids that are free here: an example that is copied must not change something that is there. */
-function free(p: Project, add: unknown): unknown {
+function free(p: Project, add: unknown, taken = new Set<string>()): unknown {
   let text = JSON.stringify(add);
   for (const e of ([add].flat() as { do: string; as?: 'block' | 'puck'; id?: string; graph?: string; part?: { id: string } }[]).filter(e => e.do !== 'connect')) {
     const there = e.do === 'setChannel' ? p.channels : e.do === 'addPart' ? p[`${e.as!}s`] : graphAt(p, e.graph!)?.nodes ?? {}, old = e.part?.id ?? e.id!;
     let n = 1;
-    while (Object.hasOwn(there, n > 1 ? `${old}${n}` : old)) n++;
+    for (let k = old; Object.hasOwn(there, k) || taken.has(k); k = `${old}${n}`) n++;
     if (n < 2) continue;
     text = text.replaceAll(`"id":"${old}"`, `"id":"${old}${n}"`).replace(`"game/${old}"`, `"game/${old}${n}"`);
     if (e.do === 'addNode') text = text.replaceAll(`["${old}",`, `["${old}${n}",`);   // its wires
@@ -61,6 +75,24 @@ function free(p: Project, add: unknown): unknown {
   return JSON.parse(text);
 }
 
+/** A recipe by its name, or by words that fit one best. `taken`: ids that the edits before it chose. Null: none fits, or two fit as well. */
+export function recipe(p: Project, name: string, taken: Set<string>): { name: string; edits: Record<string, any>[] } | null {
+  const same = RECIPES.find(r => simple(r.name) === simple(name).trim()), list = words(name);
+  const best = RECIPES.map(r => ({ r, s: list.reduce((n, w) => n + score(w, r), 0) })).sort((a, b) => b.s - a.s), r = same ?? (best[0]!.s > best[1]!.s ? best[0]!.r : undefined);
+  return r ? { name: r.name, edits: fit(p, r, taken) } : null;
+}
+/** A recipe for this piece: its ids are free, and its picture goes to the Screen that has none yet, if there is one such. */
+function fit(p: Project, r: Thing, taken = new Set<string>()): Record<string, any>[] {
+  const edits = [free(p, r.add, taken)].flat() as Record<string, any>[], used = new Set(Object.values(p.root.nodes).map(n => n.set?.Output)), screens = Object.keys(p.room.outputs).filter(k => p.room.outputs[k]!.kind === 'screen' && !used.has(k)), walls = edits.filter(e => e.node?.use === 'artlux/screen@1'),
+    idle = Object.keys(p.root.nodes).filter(k => p.root.nodes[k]!.use === 'artlux/screen@1' && !taken.has(k) && !p.root.wires.some(w => w.to[0] === k));
+  if (walls.length === 1 && idle.length === 1) { const old = walls[0]!.id, now = idle[0]!; taken.add(now); return edits.filter(e => e !== walls[0]).map(e => (e.do === 'connect' && e.to[0] === old ? { ...e, to: [now, e.to[1]] } : e)); }
+  // Only one screen is free: no other can be meant.
+  if (screens.length === 1 && walls.length === 1) walls[0]!.node.set = { ...walls[0]!.node.set, Output: screens[0] };
+  return edits;
+}
+export const recipeNames = (): string[] => RECIPES.map(r => r.name);
+
+const words = (s: string) => simple(s).split(/\s+/).flatMap(w => (/^[-+*/]$/.test(w) ? [w] : w.split(/[^\p{L}\p{N}*]+/u))).filter(w => w && !EMPTY.has(w)).slice(0, 12);
 const simple = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 const EMPTY = new Set('a an the to of in on it is and or with for that some something when from by my i want need make makes how do can node nodes'.split(' '));
 function score(word: string, t: Thing): number {
@@ -71,23 +103,26 @@ function score(word: string, t: Thing): number {
   return t.tags.some(near) ? 50 : near(t.category) ? 40 : near(t.about) ? 15 : 0;
 }
 
-export function search(p: Project, words: string, max: number): string {
+export function search(p: Project, asked: string, max: number): string {
   const things: Thing[] = [...BUILT, ...RECIPES, ...Object.keys(LIBRARY).sort().map((use): Thing => { const l = LIBRARY[use]!; return { use, ...l, add: { do: 'addNode', graph: l.place === 'puck' ? `puck:${Object.keys(p.pucks).sort()[0] ?? '<id>'}` : 'root', id: use.replace(/^artlux\/|@.*$/g, ''), node: { use } } }; }),
     ...(['block', 'puck'] as const).flatMap(k => Object.keys(p[`${k}s`]).sort().map((i): Thing => { const x = p[`${k}s`][i]!; return { use: `${k}:${i}`, name: x.name, category: 'of this project', about: `This ${k === 'block' ? 'block' : 'puck UI'} once more, with other content.`, tags: [i], in: x.inputs, out: x.outputs, foreign: true, add: { do: 'addNode', graph: 'root', id: i, node: { use: `${k}:${i}` } } }; }))];
-  const list = simple(words).split(/\s+/).flatMap(w => (/^[-+*/]$/.test(w) ? [w] : w.split(/[^\p{L}\p{N}*]+/u))).filter(w => w && !EMPTY.has(w)).slice(0, 12);
+  const list = words(asked);
   const name = (t: Thing) => (t.foreign ? quote(t.name, 60) : t.name);
   // As it lies on the shelves where a person looks: the way a piece is made, the most used first.
-  const on: Record<string, string> = { 'new block': 'block:<id>', 'new puck': 'puck:<id>', 'new channel': 'channel' }, called = (use: string) => `${things.find(t => t.use === (on[use] ?? use))?.name ?? use} (${on[use] ?? use})`;
-  const all = `Everything there is:\n${SHELVES.map(s => `${s.name} (${s.about.charAt(0).toLowerCase()}${s.about.slice(1)}): ${s.groups.map(g => (g.name ? `${g.name}: ` : '') + g.uses.map(called).join(', ')).join('; ')}.`).join('\n')}`;
+  const on: Record<string, string> = { 'new block': 'block:<id>', 'new puck': 'puck:<id>', 'new channel': 'channel' }, called = (use: string) => { const name = things.find(t => t.use === (on[use] ?? use))?.name ?? use, short = (on[use] ?? use).replace(/^artlux\/|@1$/g, ''); return simple(name).replace(/[^a-z0-9]/g, '') === short.replace(/[^a-z0-9]/g, '') ? short : `${name} (${short})`; };
+  const all = `Everything there is. For pins and settings: find with one of these words. "use" is written "artlux/<word>@1", and as it stands here for automata, block: and puck:.\n${SHELVES.map(s => `${s.name} (${s.about.charAt(0).toLowerCase()}${s.about.slice(1)}): ${s.groups.map(g => (g.name ? `${g.name}: ` : '') + g.uses.map(called).join(', ')).join('; ')}.`).join('\n')}`;
   if (!list.length) return all;
   // One word asks for a node, a sentence for a recipe.
   // A word that fits half of the library ("value") says little: each one counts less the more it finds.
   const scores = list.map(w => { const all = things.map(t => score(w, t) * (list.length < 2 && RECIPES.includes(t) ? 0.8 : 1)), n = all.filter(Boolean).length; return all.map(s => s / Math.sqrt(n || 1)); });
   const found = things.map((t, i) => ({ t, i, s: scores.reduce((n, l) => n + l[i]!, 0) })).filter(x => x.s > 0).sort((a, b) => b.s - a.s || a.i - b.i);
   if (!found.length) return `Nothing fits these words. ${all}`;
-  const pins = (label: string, l: PinSpec[] | undefined) => (l?.length ? [`  ${label}: ${l.slice(0, 20).map(pinText).join(', ')}${l.length > 20 ? ` … ${l.length - 20} more: look at it` : ''}`] : []);
+  // What is seldom needed only by its name: `look` at the node has all of it.
+  const pins = (label: string, all: PinSpec[] | undefined) => { const l = all?.filter(x => !x.optional || x.kind === 'picture'), more = all?.filter(x => !l!.includes(x)).map(x => x.name) ?? []; return l?.length || more.length ? [`  ${label}: ${[...(l ?? []).slice(0, 20).map(pinText), ...(l!.length > 20 ? [`… ${l!.length - 20} more: look at it`] : [])].join(', ')}${more.length ? `${l!.length ? '; ' : ''}also ${more.join(', ')}` : ''}`] : []; };
   // The best answer comes with a patch that uses it: one sees what is wired into it, and with which numbers. The others have none, to stay short.
   const help = (t: Thing) => (t.foreign || t.use === 'recipe' ? undefined : HELP[helpOf(t.use)]);
-  const top = found.slice(0, max), lines = top.flatMap(({ t }, i) => [`${t.use}  ${name(t)} [${t.category}] ${t.about}${t.place ? ` It ${PLACE[t.place]}.` : ''}`, ...pins('in', t.in), ...pins('out', t.out), ...pins('set', t.set), `  add: ${json(free(p, t.add))}`, ...(i === 0 && help(t) ? [`  example, its help patch (its files are not in this project): ${example(help(t)!)}`] : [])]);
-  return (found.slice(0, max + 12).some(x => x.t.foreign) ? `${DATA}\n` : '') + lines.join('\n') + (found.length > max ? `\nAlso: ${found.slice(max, max + 12).map(x => `${name(x.t)} (${x.t.use})`).join(', ')}${found.length > max + 12 ? ` … ${found.length - max - 12} more: use other words` : ''}` : '');
+  const top = found.slice(0, max), lines = top.flatMap(({ t }, i) => [`${t.use}  ${name(t)} [${t.category}] ${t.about}${t.place ? ` It ${PLACE[t.place]}.` : ''}`, ...pins('in', t.in), ...pins('out', t.out), ...pins('set', t.set), ...(i === 0 || !t.use.startsWith('artlux/') ? [t.use === 'recipe' ? `  add all of it with one edit: ${json({ do: 'addRecipe', name: t.name })}, then change its values with setInput. Written out, it is:\n  add: ${json(brief(fit(p, t)))}` : `  add: ${json(brief(free(p, t.add)))}`] : []), ...(i === 0 && help(t) ? [`  example, its help patch (its files are not in this project): ${example(help(t)!)}`] : [])]);
+  const ready = top.some(x => x.t.use === 'recipe') ? null : found.find(x => x.t.use === 'recipe');
+  if (ready) lines.push(`Ready-made, many nodes with one edit: ${json({ do: 'addRecipe', name: ready.t.name })}`);
+  return (found.slice(0, max + 12).some(x => x.t.foreign) ? `${DATA}\n` : '') + lines.join('\n') + (found.length > max ? `\nAlso: ${found.slice(max, max + 12).map(x => (x.t.use === 'recipe' ? `recipe "${x.t.name}"` : `${name(x.t)} (${x.t.use})`)).join(', ')}${found.length > max + 12 ? ` … ${found.length - max - 12} more: use other words` : ''}` : '');
 }

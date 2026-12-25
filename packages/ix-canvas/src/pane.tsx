@@ -1,7 +1,15 @@
 // One view on one place: a graph with its wires, or the states of an Automata alone. All gestures of the canvas are here.
-import { memo, useEffect, useMemo, useRef } from 'react';
+import { memo, useEffect, useMemo, useRef, useContext } from 'react';
+import { TIMELINE } from '@artlux/ix-contracts';
 import type { Edit, Graph, Id, MachinePath, PinKind, PinRef, Project } from '@artlux/ix-contracts';
-import { applyEdits, clipFiles, copyNodes, graphs, pasteNodes, pinsOfNode } from '@artlux/ix-project';
+import type { Thing } from '@artlux/ix-content/uses';
+import { dropThings } from './drops.ts';
+import { hasContent, received } from './library-page.tsx';
+import { openCode } from './code.ts';
+import { hasCode } from './looks.ts';
+import { openLook } from './viewers.tsx';
+import { openLine } from './timeline.tsx';
+import { applyEdits, clipFiles, copyNodes, graphs, pasteNodes, pinsOfNode, readScene, sceneSpot } from '@artlux/ix-project';
 import type { Clip } from '@artlux/ix-project';
 import { gesture, pile, under, useApi, useStore } from './api.ts';
 import type { Start } from './api.ts';
@@ -12,10 +20,12 @@ import { bounds, drawingBox, flowOf, freePlace, HEAD, layout, machineOrigin, NOD
 import type { Box, NodeBox, XY } from './geometry.ts';
 import { filesThere, plainName } from './files.tsx';
 import { useLive } from './live.ts';
+import { BlocksContext } from './library.tsx';
 import { addState, MachineView, useRun } from './machine.tsx';
 import { freePin, freshId, graphAt, machineAt, machineKey, mayConnect, nodeName, own, partOf, pinKey, pinName, pinText, playedBy, samePath, shapeOf, sources, splitUse, trailTo, wireKey } from './model.ts';
 import type { Answer, Here, Signs } from './model.ts';
 import { NodeView } from './node.tsx';
+import { outputNow } from './values.ts';
 
 /** The last value that is equal: what is made again for each render then draws nothing again. */
 export function useSame<T>(v: T): T {
@@ -24,7 +34,7 @@ export function useSame<T>(v: T): T {
   return r.current;
 }
 /** What the buttons and keys outside a pane can ask of it. */
-export interface PaneHandle { fit: () => void; paste: (clip: Clip) => void; copy: () => Clip | null; add: () => void }
+export interface PaneHandle { fit: () => void; paste: (clip: Clip) => void; /** Nodes that somebody wrote as a text, such as an assistant. */ scene: (text: string) => void; copy: () => Clip | null; add: () => void; /** Contents, in the middle of what is seen. */ drop?: (things: Thing[]) => void }
 interface Props { project: Project; here: Here; pane: number; signs: Signs; handle: (h: PaneHandle | null) => void }
 
 // ── wires ───────────────────────────────────────────────────────────
@@ -38,6 +48,8 @@ const Wires = memo(function Wires({ graph, lay, path, trail, signs }: { graph: G
     const r = run();
     root.current?.querySelectorAll<SVGPathElement>('.ev[data-from]').forEach(e => { const t = api.painter.fired.get(`${r}/${e.dataset.from}`); e.classList.toggle('fl', !!f && t !== undefined && f.visit.now - t < 700 && f.visit.now >= t); });
   }, 'fast');
+  // Many values on it now: copies. The pin alone does not say it.
+  useLive(f => { const r = run(); root.current?.querySelectorAll<SVGPathElement>('path.w[data-from]').forEach(e => { const [node, pin] = JSON.parse(e.dataset.wire!)[0] as PinRef; e.classList.toggle('lots', Array.isArray(outputNow(f, r, node, pin))); }); });
   return <svg ref={root} className="ws" aria-hidden>{graph.wires.map(w => {
     const id = wireId(w), a = end(lay.get(w.from[0]), 'out', w.from[1]), b = end(lay.get(w.to[0]), 'in', w.to[1]), kind = kindOf(lay, w.from);
     if (!a || !b) return null;
@@ -78,7 +90,7 @@ export const GraphPane = memo(function GraphPane({ project, here, pane, signs, h
   const api = useApi(), { path, graph } = here, trail = useSame(here.trail), before = useRef<{ path: string; lay: Map<Id, NodeBox> } | null>(null);
   const lay = useMemo(() => layout(project, path, graph, before.current?.path === path ? before.current.lay : undefined, api.pins, api.lib), [project, path, graph, api]);
   before.current = { path, lay };
-  const latest = useRef({ project, graph, lay, path, trail });
+  const blocks = useContext(BlocksContext), latest = useRef({ project, graph, lay, path, trail });
   latest.current = { project, graph, lay, path, trail };
   const key = JSON.stringify(trail), pointer = useRef<XY | null>(null), tmp = useRef<SVGPathElement>(null), box = useRef<HTMLDivElement>(null), hint = useRef<HTMLDivElement>(null);
   const boxes = () => [...latest.current.lay.values()];
@@ -95,6 +107,11 @@ export const GraphPane = memo(function GraphPane({ project, here, pane, signs, h
 
   const pick = (ids: Id[]) => api.select(ids.length ? { is: 'nodes', path, trail, ids } : null);
   const chosen = () => { const s = api.now.get().sel; return s?.is === 'nodes' && s.path === path ? s.ids.filter(id => lay.has(id)) : []; };
+  /** Of these files only the names came along. */
+  const foreign = (clip: Clip, says: string[]) => {
+    const files = clipFiles(clip, api.pins), tell = (gone: string[]) => { if (gone.length) says.push(`Not in this piece yet: ${gone.map(plainName).join(', ')}. Choose a file of yours in the Inspector.`); if (says.length) api.say(says.join(' ')); };
+    if (files.length && api.files) void filesThere(api.files).then(l => tell(files.filter(f => !l.has(f)))); else tell(files);
+  };
   useEffect(() => {
     handle({
       fit: whole,
@@ -107,15 +124,41 @@ export const GraphPane = memo(function GraphPane({ project, here, pane, signs, h
         pick(made.map(e => e.id));
         if (clip.from === undefined || clip.from === api.view.get().origin) return;
         // From another project: only the names of its files came along, and what there is once stays that of the author.
-        const files = clipFiles(clip, api.pins), says = Object.values(clip.nodes).some(n => n.use === 'artlux/table@1') && !made.some(e => e.node.use === 'artlux/table@1') ? ['Your Table stays as it is.'] : [];
+        const says = Object.values(clip.nodes).some(n => n.use === 'artlux/table@1') && !made.some(e => e.node.use === 'artlux/table@1') ? ['Your Table stays as it is.'] : [];
         for (const e of made) if (splitUse(e.node.use)[0] === 'puck' && e.node.puck && !Object.values(clip.nodes).some(n => n.puck === e.node.puck)) says.push(`${nodeName(api.project, e.node, e.id)} is for puck ${e.node.puck}: the others have a page already.`);
-        const tell = (gone: string[]) => { if (gone.length) says.push(`Not in this piece yet: ${gone.map(plainName).join(', ')}. Choose a file of yours in the Inspector.`); if (says.length) api.say(says.join(' ')); };
-        if (files.length && api.files) void filesThere(api.files).then(l => tell(files.filter(f => !l.has(f)))); else tell(files);
+        foreign(clip, says);
       },
+      scene: text => {
+        const r = readScene(text, { project: api.project, path, pins: api.pins });
+        if ('reason' in r) return api.say(r.reason);
+        const edits = pasteNodes(api.project, path, r.clip, sceneSpot(api.project, path, r.clip, pointer.current ?? undefined), api.pins);
+        if (!api.send(edits) || !Array.isArray(edits)) return;
+        // What came must be seen: when a part of it lies outside the view, all is shown.
+        const made = edits.flatMap(e => (e.do === 'addNode' && e.graph === path ? [e.node.at] : [])), c = cam(), v = cv.current!.getBoundingClientRect();
+        if (bare || made.some(([x, y]) => { const l = x * c.z + c.x, t = y * c.z + c.y; return l < 0 || t < 0 || l + NODE_W * c.z > v.width || t + (HEAD + 4 * ROW) * c.z > v.height; })) begun.current = { at: performance.now(), fit: true };
+        pick(edits.flatMap(e => (e.do === 'addNode' && e.graph === path ? [e.id] : [])));
+        api.now.set({ notes: r.notes.length ? { title: `${r.title ?? 'The scene'}: ${r.notes.length === 1 ? 'one thing' : `${r.notes.length} things`} to look at`, lines: r.notes } : null });
+        foreign(r.clip, []);
+      },
+      drop: things => { const r = cv.current!.getBoundingClientRect(), q = toWorld({ clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }); drop(things, freePlace([...lay.values()], q[0] - NODE_W / 2, q[1] - 40, NODE_W, HEAD + 3 * ROW), null); },
       add: () => { const r = cv.current!.getBoundingClientRect(), at = pointer.current ?? toWorld({ clientX: r.left + r.width / 2, clientY: r.top + r.height / 3 }), c = cam(); openAdd(r.left + at[0] * c.z + c.x, r.top + at[1] * c.z + c.y, at); },
     });
     return () => handle(null);
   });
+  // ---- a content from the page Content, or from the computer
+  const leaves = useRef(new AbortController());
+  useEffect(() => { const c = leaves.current = new AbortController(); return () => c.abort(); }, []);
+  const drop = (things: Thing[], at: XY, on: { node: Id; pin?: string | undefined } | null) => { const r = dropThings(api.project, path, things, at, on, api.pins); if ('reason' in r) return api.say(r.reason); if (r.edits.length && !api.send(r.edits)) return; pick(r.ids); if (r.says) api.say(r.says); };
+  const aim = (e: React.DragEvent) => { const is = (css: string) => { const x = under(e.clientX, e.clientY, css); return x && world.current!.contains(x) ? x : null; }, r = is('.r.i[data-pin]'), n = is('.n[data-n]'); return n ? { e: r ?? n, node: n.dataset.n!, pin: r?.dataset.pin } : null; };
+  const lightDrop = (e: HTMLElement | null) => cv.current?.querySelectorAll('.n, .r.i').forEach(x => x.classList.toggle(x.matches('.n') ? 'drop' : 'land', x === e));
+  const dragOver = (e: React.DragEvent) => { if (!hasContent(e.dataTransfer)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; lightDrop(aim(e)?.e ?? null); };
+  const dropped = (e: React.DragEvent) => {
+    lightDrop(null); if (!hasContent(e.dataTransfer)) return;
+    e.preventDefault();
+    if (api.readOnly) return void api.send([]);
+    const on = aim(e), at = toWorld(e);
+    void received(e.dataTransfer, api.files, api.say, { signal: leaves.current.signal, progress: d => { if (d !== null) api.say(`Copying… ${Math.round(d * 100)} %`); } }).then(l => { if (l) drop(l, on ? at : [at[0] - NODE_W / 2, at[1] - HEAD / 2], on); });
+  };
   const openAdd = (x: number, y: number, at: XY, held?: Held) => api.readOnly ? void api.send([]) : api.now.set({ adding: { pane, path, trail, x, y, at, zoom: zoom(), ...(held && { waiting: { side: held.side, kind: held.kind, node: held.node, pin: held.pin } }) } });
 
   // ---- moving nodes: only their own page elements and their wires are touched until the hand lets go
@@ -144,7 +187,6 @@ export const GraphPane = memo(function GraphPane({ project, here, pane, signs, h
     const made = freePin(part.inputs, pinName(from[1])), edits: Edit[] = [{ do: 'setPins', as, id, inputs: [...part.inputs, { name: made, kind }] }, { do: 'connect', graph: path, from, to: [to, made] }];
     return { edits, before: `${name} will have a new input: ${made}`, after: pinText(p, node.use, 'input', made, { path, node: to }) };
   };
-  const TIMELINE = 'artlux/timeline@1';
   /** A film on a screen: only a Timeline makes a picture of it, so it is put between the two. `pin`: absent for the screen as a whole. Null: not such a case. */
   const bridge = (from: PinRef, to: Id, pin?: string): Feed | null => {
     const { lay } = latest.current, b = lay.get(to), a = lay.get(from[0]), g = graphAt(api.project, path);
@@ -216,7 +258,7 @@ export const GraphPane = memo(function GraphPane({ project, here, pane, signs, h
       const row = lay.get(node)?.rows.find(r => r.side === side && r.pin.name === pin);
       if (!row) return { ok: false, reason: 'There is nothing to connect here' };
       // The answer is the same for all pins of a kind, so a large graph asks the document a few times, not a thousand.
-      const k = node === held.node ? 'self' : held.fresh ? `${row.pin.kind} ${row.wired && !row.pin.many}` : `${row.pin.kind} ${!!row.pin.many} ${held.side === 'in' && !!lay.get(node)!.played.length}`;
+      const k = node === held.node ? 'self' : held.fresh ? `${row.pin.kind} ${row.wired && !row.pin.many}` : `${row.pin.kind} ${!!row.pin.many} ${row.pin.also?.join() ?? ''} ${held.side === 'in' && !!lay.get(node)!.played.length}`;
       let a = known.get(k);
       if (!a) known.set(k, a = ask(node, pin));
       return a;
@@ -369,7 +411,7 @@ export const GraphPane = memo(function GraphPane({ project, here, pane, signs, h
       const inner = ab.querySelector<HTMLElement>('.abi')!, r = inner.getBoundingClientRect(), at = JSON.parse(inner.dataset.at!) as MachinePath;
       return addState(api, at, trail, (e.clientX - r.left) / zoom() - 44, (e.clientY - r.top) / zoom() - 20);
     }
-    if (n) { const b = lay.get(n.dataset.n!); if (b?.enter) api.go(b.machine ? { at: 'graph', trail, machine: { node: b.id, inside: [] } } : { at: 'graph', trail: [...trail, b.id] }); return; }
+    if (n) { const b = lay.get(n.dataset.n!); if (b && b.node.use === TIMELINE) openLine(api, { path, node: b.id, trail }); else if (b && hasCode(b.node.use) && !t.closest('.look')) openCode(api, { path, node: b.id, trail }); else if (b?.look) openLook(api, { path, node: b.id, trail }); else if (b?.enter) api.go(b.machine ? { at: 'graph', trail, machine: { node: b.id, inside: [] } } : { at: 'graph', trail: [...trail, b.id] }); return; }
     if (!t.closest('[data-wire]')) openAdd(e.clientX, e.clientY, toWorld(e));
   };
   const hover = (e: React.PointerEvent) => {
@@ -378,8 +420,8 @@ export const GraphPane = memo(function GraphPane({ project, here, pane, signs, h
     const id = (e.target as Element).closest<SVGElement>('[data-hover]')?.dataset.hover ?? null, was = api.now.get().wire;
     if ((was?.id ?? null) !== id || (id && was?.path !== path)) api.now.set({ wire: id === null ? null : { path, id } });
   };
-  return <div ref={cv} className="cv" onContextMenu={e => e.preventDefault()} onPointerDown={down} onDoubleClick={twice} onPointerMove={hover} onPointerLeave={() => { pointer.current = null; api.now.set({ wire: null }); }}>
-    {bare && <div className="empty">{path === 'root' && api.starts.length > 0 && !api.readOnly ? <><p>Nothing here yet. Start with:</p>{api.starts.map((s, i) => <button key={i} className="bt" data-start={i} onClick={e => { if (!e.detail) begin(s); }}>{s.name}</button>)}<p>or double-click to add a node</p></> : <p>Double-click to add a node</p>}</div>}
+  return <div ref={cv} className="cv" onDragOver={dragOver} onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Element | null)) lightDrop(null); }} onDrop={dropped} onContextMenu={e => e.preventDefault()} onPointerDown={down} onDoubleClick={twice} onPointerMove={hover} onPointerLeave={() => { pointer.current = null; api.now.set({ wire: null }); }}>
+    {bare && <div className="empty">{path === 'root' && api.starts.length > 0 && !api.readOnly ? <><p>Nothing here yet. Start with:</p>{api.starts.map((s, i) => <button key={i} className="bt" data-start={i} onClick={e => { if (!e.detail) begin(s); }}>{s.name}</button>)}<p>{blocks ? 'or drag a block here from the Library' : 'or double-click to add a node'}</p></> : <p>{blocks && path === 'root' && !api.readOnly ? 'Drag a block here from the Library, or double-click to add a node' : 'Double-click to add a node'}</p>}</div>}
     <div ref={world} className="world">
       <Wires graph={graph} lay={lay} path={path} trail={trail} signs={signs} />
       {[...lay.values()].map(b => <NodeView key={b.id} box={b} path={path} trail={trail} sign={signs.node(path, b.id)} proposed={!!signs.proposed?.node(path, b.id)} drag={drag} {...(b.machine && { project, signs, onMoving: paintState })} />)}
@@ -395,7 +437,7 @@ export const MachinePane = memo(function MachinePane({ project, here, signs, han
   const api = useApi(), at = useSame(here.machine!.at), machine = here.machine!.machine, trail = useSame(here.trail);
   const content = () => drawingBox(project, machine, stateBoxes(project, here.graph, machine));
   const { cv, world, whole, toWorld, pan, drag } = useCamera(JSON.stringify([trail, at]), { all: content, start: () => null, focus: () => null }, s => (s.is === 'state' || s.is === 'arrow') && samePath(s.at, at));
-  useEffect(() => { handle({ fit: whole, copy: () => null, paste: () => api.say('Nodes are pasted on a graph, not among states'), add: () => { const r = cv.current!.getBoundingClientRect(), q = toWorld({ clientX: r.left + r.width / 2, clientY: r.top + 80 }); addState(api, at, trail, ...q); } }); return () => handle(null); });
+  useEffect(() => { handle({ fit: whole, copy: () => null, paste: () => api.say('Nodes are pasted on a graph, not among states'), scene: () => api.say('Nodes are pasted on a graph, not among states'), add: () => { const r = cv.current!.getBoundingClientRect(), q = toWorld({ clientX: r.left + r.width / 2, clientY: r.top + 80 }); addState(api, at, trail, ...q); } }); return () => handle(null); });
   return <div ref={cv} className="cv" onContextMenu={e => e.preventDefault()} onPointerDown={e => { if (e.button > 2 || (e.target as Element).closest('button')) return; pan(e, e.button ? undefined : () => api.select(null)); }}
     onDoubleClick={e => { if (!(e.target as Element).closest('button,[data-state]')) { const q = toWorld(e); addState(api, at, trail, q[0] - 44, q[1] - 20); } }}>
     <div ref={world} className="world"><MachineView project={project} at={at} machine={machine} trail={trail} signs={signs} drag={drag} x={0} y={0} /></div>

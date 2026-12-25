@@ -14,21 +14,22 @@ const MOST_FILES = 2000;
 /** In the folder of the project and not in `assets/`: there everybody would see half a film, and *Save As* would copy it. */
 const HALF = /^\.artlux-bring-[0-9a-f-]{36}\.tmp$/;
 /** The author gave up, or the project went away under it. */
-class Stopped extends Error {}
+export class Stopped extends Error {}
 /** Whole sentences for the author. */
-class Said extends Error {}
-const code = (e: unknown) => (e as NodeJS.ErrnoException)?.code, there = (p: string) => lstat(p).catch(e => { if (code(e) === 'ENOENT') return null; throw e; });
+export class Said extends Error {}
+export const code = (e: unknown) => (e as NodeJS.ErrnoException)?.code, there = (p: string) => lstat(p).catch(e => { if (code(e) === 'ENOENT') return null; throw e; });
 const mb = (n: number) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(n / 1e6))} MB`);
 /** An antivirus looks at each new file for a moment. */
-async function patiently<T>(f: () => Promise<T>): Promise<T> { for (let n = 0; ; n++) try { return await f(); } catch (e) { if (n >= 6 || !['EPERM', 'EBUSY', 'EACCES'].includes(code(e) ?? '')) throw e; await new Promise(r => setTimeout(r, 40 * 2 ** n)); } }
+export async function patiently<T>(f: () => Promise<T>): Promise<T> { for (let n = 0; ; n++) try { return await f(); } catch (e) { if (n >= 6 || !['EPERM', 'EBUSY', 'EACCES'].includes(code(e) ?? '')) throw e; await new Promise(r => setTimeout(r, 40 * 2 ** n)); } }
 /** The way from a folder to something in it, '' for itself; null: it is not in it. */
-const within = (dir: string, p: string) => { const r = relative(dir, p); return r === '..' || r.startsWith(`..${sep}`) || isAbsolute(r) ? null : r; };
+export const within = (dir: string, p: string) => { const r = relative(dir, p); return r === '..' || r.startsWith(`..${sep}`) || isAbsolute(r) ? null : r; };
 
 /** One file of what is brought: where it is, and its place in the copy ('' : the thing itself). */
-interface Part { from: string; to: string; size: number; at: number }
-export interface Bring { /** The folder of the project. */ root: string; from: string; kind: FileKind; signal: AbortSignal; progress: (done: number, total: number) => void; /** For the tests: how much is free there. */ free?: (dir: string) => Promise<number> }
+export interface Part { from: string; to: string; size: number; at: number }
+export interface Bring { /** The folder of the project. */ root: string; from: string; kind: FileKind; /** The folder it goes into: `assets`, or one below it. Absent: `assets`, and for a scene `assets/scenes`. */ to?: string; signal: AbortSignal; progress: (done: number, total: number) => void; /** For the tests: how much is free there. */ free?: (dir: string) => Promise<number> }
 
-export async function bringIn({ root, from, kind, signal, progress, free = async d => { const s = await statfs(d); return s.bavail * s.bsize; } }: Bring): Promise<Brought> {
+const freeOn = async (d: string): Promise<number> => { const s = await statfs(d); return s.bavail * s.bsize; };
+export async function bringIn({ root, from, kind, to, signal, progress, free }: Bring): Promise<Brought> {
   let half: string | null = null;
   const go = () => { if (signal.aborted) throw new Stopped(); };
   try {
@@ -40,11 +41,11 @@ export async function bringIn({ root, from, kind, signal, progress, free = async
     // It is in the project already.
     if (own) return { ok: true, file: `assets/${own.split(sep).join('/')}` };
     if (scene && within(thing, assets) !== null) throw new Said('This scene.json lies in the folder that holds the whole project. Put it into a folder of its own, with what belongs to it.');
-    const home = scene ? await folder(root, 'assets', 'scenes') : assets, below = scene ? 'assets/scenes' : 'assets';
+    if (to !== undefined && (!/^assets(\/|$)/.test(to) || /[\\:\0]|(^|\/)\.{0,2}(\/|$)/.test(to))) throw new Said(`"${to}" is not in the assets of this project.`);
+    const below = to ?? (scene ? 'assets/scenes' : 'assets'), home = await folder(root, ...below.split('/'));
     const parts = scene ? await partsOf(thing) : [await part(thing, '')], total = parts.reduce((n, p) => n + p.size, 0);
 
-    let last = 0;
-    const tell = (done: number) => { const t = performance.now(); if (done === total || t - last > OFTEN_MS) { last = t; progress(done, total); } };
+    const tell = teller(total, progress);
     const end = scene ? '' : extname(name), stem = end ? name.slice(0, -end.length) : name, named = (n: number) => (n === 1 ? name : `${stem}-${n}${end}`);
     let n = 1;
     /** To the next name that is free: null; or to the one that is the same thing already. For Windows `Sea` and `sea` are one, so the disk is asked and not a list. */
@@ -59,17 +60,8 @@ export async function bringIn({ root, from, kind, signal, progress, free = async
     let had = await look();
     if (had !== null) return { ok: true, file: `${below}/${had}` };
 
-    await sweep(root);
-    const room = await free(root).catch(() => Infinity);
-    if (room < total + 1e6) throw new Said(`The disk of the project is too full: "${name}" needs ${mb(total)}, and ${room < 1e6 ? 'nothing' : mb(room)} is free.`);
-    half = join(root, `.artlux-bring-${randomUUID()}.tmp`);
-    if (scene) await mkdir(half);
-    let done = 0;
-    for (const p of parts) {
-      const to = p.to ? join(half, ...p.to.split('/')) : half;
-      if (p.to.includes('/')) await mkdir(dirname(to), { recursive: true });
-      await copy(p, to, go, k => tell(done += k));
-    }
+    half = halfIn(root);
+    await copyTo(half, root, name, parts, scene, go, tell, free);
     // Another program may have taken the name while a large film was copied.
     for (;;) {
       go();
@@ -82,10 +74,27 @@ export async function bringIn({ root, from, kind, signal, progress, free = async
   } finally { const h = half; if (h) await patiently(() => rm(h, { recursive: true, force: true })).catch(() => { /* `sweep` takes it another time. */ }); }
 }
 
+/** Not at each piece: the window has to draw it. */
+export const teller = (total: number, progress: Bring['progress']) => { let last = 0; return (done: number) => { const t = performance.now(); if (done === total || t - last > OFTEN_MS) { last = t; progress(done, total); } }; };
+export const halfIn = (root: string): string => join(root, `.artlux-bring-${randomUUID()}.tmp`);
+/** All of it, or an error; the caller removes `half`. Nobody sees it before `settle`. */
+export async function copyTo(half: string, root: string, name: string, parts: Part[], scene: boolean, go: () => void, tell: (done: number) => void, free = freeOn): Promise<void> {
+  await sweep(root);
+  const total = parts.reduce((n, p) => n + p.size, 0), room = await free(root).catch(() => Infinity);
+  if (room < total + 1e6) throw new Said(`The disk of the project is too full: "${name}" needs ${mb(total)}, and ${room < 1e6 ? 'nothing' : mb(room)} is free.`);
+  if (scene) await mkdir(half);
+  let done = 0;
+  for (const p of parts) {
+    const to = p.to ? join(half, ...p.to.split('/')) : half;
+    if (p.to.includes('/')) await mkdir(dirname(to), { recursive: true });
+    await copy(p, to, go, k => tell(done += k));
+  }
+}
+
 /** What macOS and Linux allow in a name and a project does not. */
 const safe = (n: string) => n.replace(/[\\:\0]/g, '-');
 /** A folder of the project itself. A link in its place would lead the copy somewhere else. */
-async function folder(root: string, ...way: string[]): Promise<string> {
+export async function folder(root: string, ...way: string[]): Promise<string> {
   let at = await realpath(root);
   for (const w of way) {
     at = join(at, w);
@@ -95,7 +104,7 @@ async function folder(root: string, ...way: string[]): Promise<string> {
   return at;
 }
 /** Before anything is copied: what cannot be played is said now, and not on the wall. */
-async function fits(path: string, kind: FileKind): Promise<void> {
+export async function fits(path: string, kind: FileKind): Promise<void> {
   const file = basename(path);
   if (kind === 'scene') {
     if (file.toLowerCase() !== 'scene.json') throw new Said(`"${file}" is not a 3D scene: choose the scene.json in its folder.`);
@@ -111,8 +120,8 @@ async function fits(path: string, kind: FileKind): Promise<void> {
   if (typeof is === 'string') throw new Said(`"${file}" ${is}.`);
   if ((is.kind === 'image') !== (kind === 'image')) throw new Said(`"${file}" is ${is.kind === 'image' ? 'an image, not a film' : 'a film, not an image'}.`);
 }
-const part = async (from: string, to: string): Promise<Part> => { const s = await stat(from); return { from, to, size: s.size, at: s.mtimeMs }; };
-async function partsOf(dir: string): Promise<Part[]> {
+export const part = async (from: string, to: string): Promise<Part> => { const s = await stat(from); return { from, to, size: s.size, at: s.mtimeMs }; };
+export async function partsOf(dir: string): Promise<Part[]> {
   const all: Part[] = [];
   const walk = async (at: string, to: string): Promise<void> => {
     for (const e of await readdir(at, { withFileTypes: true })) {
@@ -125,7 +134,7 @@ async function partsOf(dir: string): Promise<Part[]> {
   return all;
 }
 
-async function same(at: string, parts: Part[], scene: boolean, go: () => void, tell: (done: number) => void): Promise<boolean> {
+export async function same(at: string, parts: Part[], scene: boolean, go: () => void, tell: (done: number) => void): Promise<boolean> {
   const is = await lstat(at);
   if (scene ? !is.isDirectory() : !is.isFile()) return false;
   if (scene) { const has = await partsOf(at).catch(() => null), k = (l: Part[]) => l.map(p => `${p.to}\n${p.size}`).sort().join('\n'); if (!has || k(has) !== k(parts)) return false; }
@@ -167,7 +176,7 @@ async function copy(p: Part, to: string, go: () => void, wrote: (n: number) => v
   } finally { await a.close(); }
 }
 /** The copy gets its name, unless somebody has it by now: a plain `rename` would write over a file. */
-async function settle(half: string, to: string, scene: boolean): Promise<boolean> {
+export async function settle(half: string, to: string, scene: boolean): Promise<boolean> {
   if (await there(to)) return false;
   if (scene) { try { await patiently(() => rename(half, to)); return true; } catch (e) { if (await there(to)) return false; throw e; } }
   try { await patiently(() => link(half, to)); return true; } catch (e) { if (code(e) === 'EEXIST') return false; }

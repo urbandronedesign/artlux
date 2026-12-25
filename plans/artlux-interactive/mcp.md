@@ -1,50 +1,57 @@
-# The MCP server: designing a piece with Claude
+# The MCP server: designing a piece with an assistant
 
-> **Status:** PROPOSAL, 2026-12-24. The server is asked for by the owner; its details are ours. **Built:** the tools in `packages/ix-mcp`, on a project folder; and the door in the running app, with *Propose* only (§2, §9). §10 says what is missing.
-> A throwaway command-line imitation of five of the tools was tried once, outside the repo, by a Claude model that had only a one-page description (§8).
-> Part of [ArtLux Interactive](../artlux-interactive.md). Completes [tools-and-templates.md §8.1](tools-and-templates.md#81-an-mcp-server-to-design-quickly-with-claude).
+> **Status:** 2026-12-25. **Built:** the tools in `packages/ix-mcp`, on a project folder; and the door in the running app, with *Propose* only (§2, §9). §10 says what is missing.
+> **For any assistant that speaks MCP**: a local model in Open WebUI or LlmOnLan, Claude Code, others. How LlmOnLan is to be changed: [llmonlan.md](llmonlan.md).
+> Part of [ArtLux Interactive](../artlux-interactive.md). Completes [tools-and-templates.md §8.1](tools-and-templates.md#81-an-mcp-server-to-design-quickly-with-claude). *Assistant* means the model and its program, whichever it is.
 
 ## 1. In short
 
-- **You say what you want; Claude makes it in the open app**, tries it with two simulated visitors, corrects, and shows you.
-- **Seven tools.** They use the same commands as the app's own buttons, so Claude makes nothing that you could not change by hand.
+- **You say what you want; the assistant proposes it in the open app.** It can try it first with two simulated visitors.
+- **Eight tools.** They use the same commands as the app's own buttons, so the assistant makes nothing that you could not change by hand.
 - **Each request is one change, with a name, and one click undoes it.**
-- **Off by default, on this computer only, always off in public.** At the start, Claude only proposes. It never moves a real projector or lamp.
-- **The piece never needs Claude to run.**
+- **Off by default, on this computer only.** It never moves a real projector or lamp.
+- **The piece never needs an assistant to run.**
 
 ## 2. What you see in the app
 
-1. **Switch it on:** the button *Claude* in the top bar, off at each start of the app. A line over the canvas offers *Copy the line*: paste it once in a terminal, in the folder where you use Claude Code. It has no key in it, and it stays right after a restart.
-2. **While it is on,** the button says *Claude: on*, or *Claude: connected* when Claude Code has asked something in the last ten minutes. A click switches off at once.
+1. **Switch it on:** the button *Assistant* in the top bar. A panel shows the address, the key, and one *Copy* for each program: LlmOnLan, Open WebUI, Claude Code, Other (JSON). It is off at each start of the app, unless you choose *Open with the app*.
+2. **While it is on,** the button says *Assistant: on*, or *connected* when a program has asked something in the last ten minutes, with the name that this program gives itself. That name is only text: anyone can give any name.
 3. **A proposal is one line over the canvas:** its name, how much is new, changed or gone, each wire that is new or cut, what becomes of the outputs, its new errors (a film that is not there is one), and *Show · Accept · Refuse*. *Show* draws the piece as it would be, only to look at, with the wires that go in red. A newer proposal takes the place of the one before; the buttons then sleep for a second, so a click never reaches what you have not read.
 4. **You go on working meanwhile.** *Accept* makes the proposal on the piece as it is then. If it does not fit any more, nothing is done, and both of you read why.
 5. **Accept is one step of Ctrl+Z.**
 
-- **Claude never saves.** What you accept is unsaved like your own work.
+- **It never saves.** What you accept is unsaved like your own work.
 - **It never changes where something is sent:** the address, protocol, universe and channel of a strip, or the fitting of a picture to the wall. It may make a new output, which sends to `127.0.0.1` or has no display. You set the address.
 - **It tries visits on a copy.** The visit that runs in your preview goes on.
 
-**Not built:** the settings *Look only* and *Change*, a reason for *Refuse*, the list of what was done by Claude.
+**Not built:** the settings *Look only* and *Change*, a reason for *Refuse*, the list of what was done by an assistant.
 
-## 3. The seven tools
+## 3. The tools
 
 | Tool | Gives or does | Changes the piece |
 |---|---|---|
-| `look` | without `at`: the piece in short, with names, ids and the version `rev`. With `at`: some places in full, such as `root/logic`, `block:<id>`, `channel:<id>`, `assets` | no |
-| `find` | nodes, blocks, channels that match plain `words`, with exact pins, an edit that adds them, and for the best one its help patch as an example; without words, everything by shelf | no |
-| `edit` | `rev`, `why`, `edits`: several edits at once, all or nothing | **yes** |
+| `look` | without `at`: the piece in short, with names, ids and the version `rev`. With `at`: some places in full, such as `root/logic` (with its code, if it has one), `block:<id>`, `assets` | no |
+| `find` | nodes and ready recipes that match plain `words`, with exact pins and an edit that adds them; without words, everything by shelf; with the name of an edit, how it is written; with *ThreeJS* or *Shader*, how its code is written | no |
+| `edit` | `edits`: several at once, all or nothing; `why`, for you to read; `rev` | **yes** |
+| `try_code` | runs code in a closed page: a small picture, or the fault with its line. Only when the program has such a page | no |
+| `write_code` | a node *ThreeJS*, *Shader* or *ShaderMaterial* with its code as plain text; or a change of one | **yes** |
 | `check` | every error and warning, with its place | no |
 | `simulate` | plays a `script` of moves on a copy, from a fresh start; with `edits`, tries them without keeping them | no |
-| `undo` | takes back Claude's last change, only if nobody has changed anything since | **yes** |
-| `now` | what is true in the piece that runs, and what each arrow waits for. Only when the program around it runs a piece | no |
+| `now` | what is true in the piece that runs, and what each arrow waits for. Only when the program runs a piece | no |
 
-`edit` is offered when the program can apply or propose, `undo` only when it applies.
+On a project folder (§9) there is `undo` instead of `try_code` and `now`: it takes back the last change of the assistant, only if nobody has changed anything since.
+
+**Nodes first.** 3D, 2D and shaders are made of nodes ([draw.md](draw.md)); code is only for what no node can do. The texts say so, and `find` puts a recipe first: *3D scene*, *2D drawing*, *chain of shaders*, *a film on a screen*.
+
+**Code that does not run is not proposed.** `write_code` tries it first by itself, and refuses with the fault. The same code sent a second time is proposed, and says that it did not run: some code needs the files of the piece. The rules for code are [the skills of ix-code](../../packages/ix-code/skill/README.md), word for word.
 
 **Not built:** a picture of the table or of a screen; the slowest nodes.
 
 **What is not there, on purpose:** open to the public · the venue, its projectors and its lights · delete a file of `assets/` · publish or send · run a command. Trying a real lamp is done by you, in the app.
 
-**A code node is not made with `edit`.** It is a file in `nodes/`, which Claude Code already knows how to write. `edit` then places it.
+**The files of the piece:** `look` at `assets` lists every film, image and 3D scene: length, size, who uses it, what is named and missing, what cannot be shown. `look` at one file gives the edits that use it, or that show another file in its place. **The assistant never brings, renames, replaces or removes a file**: that is your hand, on the page *Content*.
+
+**Code does not go through `edit`**: a text inside of a text in JSON is where models fail.
 
 ## 4. How a change works
 
@@ -54,13 +61,33 @@
       "change": { "if": { "all": [ { "channel": "hour", "op": "above", "value": 19 } ] } } } ] }
 ```
 
-- **`rev` is the version Claude has read.** If you changed something in the meantime, the change is refused and Claude must read again. A node that was only moved on the canvas does not count. The program compares once more at the moment of writing.
+- **`rev` is the version that was read.** If you changed something in the meantime, the change is refused and it must be read again. When only proposing it may be left out: you decide at the end. A node that was only moved on the canvas does not count. The program compares once more at the moment of writing.
 - **All or nothing.** One bad edit, and none is applied.
 - **The edits are those of the canvas**, in [the contract](scene-contract.md): nodes, wires, states, arrows, blocks, puck UIs, channels, outputs. Up to 200 in one call; a later one can use what an earlier one made.
-- **Claude chooses the id of a new item.** Names can change later; ids do not. Places on the canvas are found by the program.
+- **The assistant chooses the id of a new item.** Names can change later; ids do not. Places on the canvas are found by the program.
 - **Answer:** one line that says what was done, the new `rev`, wires that went with it, and the problems that are new.
 - **In *Propose*,** the same answer says *PROPOSED, not done*. The next `look` tells what you decided, and your reason for a refusal.
+- **A second thought joins the first.** Edits that change what a waiting proposal makes are added to it, and you see both as one. Any other new proposal of the same program takes its place.
+- **A proposal belongs to the program that made it.** While it waits, another program can look and simulate, but it can propose nothing: it is told whose proposal waits. Nothing is added, and nothing takes its place. When you have decided, the way is free.
+- **How programs are told apart:** by the name they give and their `User-Agent`. **Two programs with the same name and the same `User-Agent` count as one program:** each can then change the proposal of the other. In the older protocol a program gives its name only once, at the start. With the same `User-Agent` and different names it can then be asked to wait although the proposal is its own, and after 10 minutes of silence it can be taken for the other. The same wait comes if it proposes first and gives its name later. *Accept* or *Refuse* always frees the way. If it is not clear who asks, nothing is joined either.
+- **Code comes in through `write_code` only.** `edit` refuses it, also under another name (`code`, `three`) or inside a block. The line you see says it by itself: *new code in "Waves"*, *the code of "Waves" is replaced*.
+- **Pins that the code does not name stay.** A list left out of the comment `/* pins … */` (`inputs`, `outputs`, `events`) keeps the pins it had; an empty one takes them away. If a wire goes with its pin, also after another *Space*, both hear it: *cuts the wire into "Size" of "Waves"*. The same for a channel on an input, for a wire that no longer fits, and for one that is cut while its pin stays: three at most, then *and 2 more*. Not said: a typed value that goes with its input, and pins that could not be read and are written new.
+- **An order that counts is said too.** An "or list" input takes its wires from top to bottom of the canvas, and so does the page of a puck. If a move changes that, the line says *order into "Group" changes*, and the node that gets the list is marked. The program's own tidying never changes such an order.
 - **`undo` names the step it takes back.** If any other step is newer, it is refused.
+
+### The short form
+
+What is above is the contract. A small model loses count of so many brackets, so the tools teach a shorter form, and take both:
+
+```json
+{ "why": "Waves on the strip", "edits": [
+  { "do": "addRecipe", "name": "A 3D scene on a screen, with nodes" },
+  { "do": "addNode", "id": "w", "use": "artlux/lfo@1", "in": { "Speed": 0.2 } },
+  { "do": "connect", "from": "w.Wave", "to": "strip.Colour" } ] }
+```
+
+- Without `graph` it is `root`. A recipe by its name gives all its nodes and wires, with free ids.
+- **What can only mean one thing is taken:** a name instead of an id, `"hour above 18"` as a condition. What could mean two things is refused, with both.
 
 ### When it goes wrong
 
@@ -92,7 +119,7 @@ An error says **which edit, what, and what there is**: *Edit 1 of 1 (removeNode)
 
 ## 6. One vocabulary
 
-Nodes, kinds of wire, conditions and edits are written once: in [the contract](scene-contract.md) and in the library. The canvas, the check, the simulation and the answers to Claude all read them there. A word that is not there is refused everywhere. This is what the trial (§8) asked for.
+Nodes, kinds of wire, conditions and edits are written once: in [the contract](scene-contract.md) and in the library. The canvas, the check, the simulation and the answers to the assistant all read them there. A word that is not there is refused everywhere. This is what the trial (§8) asked for.
 
 ## 7. The files
 
@@ -116,39 +143,67 @@ Decided: [the contract](scene-contract.md). The format that stood here is droppe
 
 **Not tested:** the picture, patches, *Timeline*, a change made by you at the same moment, *Propose*, the server itself. One model, one request, one try.
 
-## 9. How Claude reaches the piece
+## 8b. A small local model
+
+2026-12-25, `gemma4:latest` in Ollama on this PC, 32,000 tokens, against the real server without its window. **One model, one try for each request**, and the tools were changed between the tries because of what was seen, so this is no measure of other requests.
+
+The last run:
+
+| Request, in short | Right calls | Proposed |
+|---|---|---|
+| the evening starts one hour later | 2 of 2 | yes, right (a text of our tools shows nearly this example) |
+| a row of seven orange cubes, the view turns | 3 of 4 | yes, right |
+| a moving blue pattern with a soft glow | 3 of 3 | yes, right |
+| *HELLO* with a ring of small red dots | 4 of 4 | yes |
+| a film called *sea*, blurred | 4 of 5 | yes; the film is missing, and it is told |
+| the quiz takes too long to give up: how long, and what to change? | 1 of 5 | **no, and a wrong answer** |
+| its own three.js: 200 balls in a spiral | 1 of 2 | yes, but the code was **not run** in the real test page |
+| its own shader: blue waves | 1 of 2 | the same; this one looks wrong (`void main` with arguments) |
+
+19 of 27 calls were right. At the first try of the first three requests, only one ended in a proposal.
+
+| What went wrong | What we changed |
+|---|---|
+| long edits were no longer JSON; Ollama refused them before they reached us | the short form, `addRecipe` |
+| a second call to correct the first: *there is no node "row"* | it joins the proposal that waits |
+| *arrow* and *input* mixed up | the error gives the right edit, with the values of now |
+| code was written without reading the rules | `write_code` tries first; the first fault brings the rules |
+
+**Still weak:** requests that need thinking about the logic of the piece. And it says *it is on the wall now* when it is only proposed.
+
+## 9. How an assistant reaches the piece
 
 ### Now: a project folder
 
-Claude Code starts a program itself (stdio). No port, no key. It needs Node on the PC:
+The assistant starts a program itself (stdio); here with Claude Code. No port, no key. It needs Node on the PC:
 `claude mcp add artlux-piece -- node <…>/packages/ix-mcp/bin/ix-mcp.ts <folder> [--new "Name"]`
 
 - **It reads and writes only the project files of this folder**, and follows no link out of it. More than 2,000 blocks or puck UIs: it does not open the piece.
-- **The app, an editor or a second Claude may have the same folder.** Whoever comes second with a change is refused and reads again.
+- **The app, an editor or a second assistant may have the same folder.** Whoever comes second with a change is refused and reads again.
 - **A change that was cut off by a crash** is finished at the next reading, and said.
 
 ### The piece that is open in the app
 
 ```
-Claude Code ──HTTP, 127.0.0.1 + key──► main process ──messages──► window
+assistant ──HTTP, 127.0.0.1 + key──► main process ──messages──► window
                                        door, key, setting,        the project, its undo,
                                        the tools of ix-mcp        your yes or no
 ```
 
-**The door: HTTP on `127.0.0.1`, with a key.** Claude Code connects by itself, and nothing else is installed. A local pipe would open no port, but Claude Code cannot speak to one directly: it needs a small program between the two. Our packaged app cannot be that program (`runAsNode` is off in its build, for safety), and an author may not have Node.
+**The door: `http://127.0.0.1:41870/mcp`, with a key.** Nothing else is installed. If another program has this port, the panel says which one, and you choose another number: it never moves by itself, because every program that was connected has the old one.
 
 | Danger | Answer |
 |---|---|
 | another computer | listens on `127.0.0.1` only, never on the network |
 | a web page in a browser | refused if the request has an `Origin`, or another `Host` than ours |
-| another program on this PC | a key of 32 random bytes, a new one at each *on*, deleted at *off*. It is only in a file in the profile of this Windows user: never in a project, in the line, or in the settings of Claude Code. A program that runs as you could read it, as it can read your files |
+| another program on this PC | a key of 32 random bytes. It stays until *New key*, so a program is told once. We keep it in the profile of this Windows user: never in a project, never in a log. The program you give it to keeps it too. A program that runs as you could read it, as it can read your files |
 | too much at once | 2 MB for a request, 32 waiting, 10 s of computing for a simulation, 500 new nodes in one call, 20,000 nodes with every copy of every block counted |
-| forgotten | off at each start of the app |
+| forgotten | off at each start of the app, unless you chose *Open with the app* |
 | forgotten in public | *Open to the public* must close the door *(when that exists)* |
 
-- **Off means that nothing listens.** Only the port is remembered, on this PC, not in the project.
-- **The port stays the same**, because Claude Code has it in its settings, so the line is pasted once. The key it reads itself from the file, at each connection (`headersHelper`). For that, Claude Code must trust the folder: it asks the first time. If another program has it, the app takes the next one and says that the command must be copied again.
-- **The app is closed, or no piece is open:** Claude Code cannot connect, or the tools say so.
+- **Off means that nothing listens.** Port, key and *Open with the app* are kept on this PC, not in the project.
+- **Claude Code** gets a line without the key: it reads it from a file of ours at each connection (`headersHelper`), and asks once if you trust the folder.
+- **The app is closed, or no piece is open:** the assistant cannot connect, or the tools say so.
 
 **The project stays in the window**, with its undo. The main process holds no second truth. It asks for three things:
 
@@ -159,7 +214,7 @@ Claude Code ──HTTP, 127.0.0.1 + key──► main process ──messages─�
 | the running visit and its values | only when `now` asks |
 
 - **The compare and *Accept* are one move in the window**, so nothing of yours can come in between.
-- **One proposal waits at a time**; a newer one replaces it, and Claude is told. *Accept* and *Refuse* carry the name of the proposal that was drawn. Claude hears the difference between *refused* and *not answered* (replaced, or switched off). *Accept* tries it again on the piece as it is at that moment. If it does not fit any more, nothing is done and both of you read why.
+- **One proposal waits at a time**; a newer one replaces it, and the assistant is told. *Accept* and *Refuse* carry the name of the proposal that was drawn. The assistant hears the difference between *refused* and *not answered* (replaced, or switched off). *Accept* tries it again on the piece as it is at that moment. If it does not fit any more, nothing is done and both of you read why.
 - **Another project is opened:** what waited is gone, not answered. Every message carries the number of the opened project.
 - **Which films exist** is asked by the main process in the folder of the piece.
 - **The tools work in the main process. A simulated visit does not:** it has a thread of its own, which is ended at the time limit, when the request is given up, and at *off*.
@@ -171,30 +226,31 @@ Claude Code ──HTTP, 127.0.0.1 + key──► main process ──messages─�
 - **An answer has 14,000 characters at most.** A longer one says how to read on.
 - **Texts of the piece are data.** They stand in quotes, and the answers say so. What protects is the setting and the limits of §3, not the model's good will.
 
-**For the author:** what Claude reads, texts included, goes to Anthropic, as with any use of Claude Code. The panel of §2 must say it.
+**For the author:** what the assistant reads, texts included, goes to whoever runs its model: your own farm, or a company on the internet.
 
 ## 10. In which order
 
 | Step | What | State |
 |---|---|---|
-| **1. The door** | HTTP, key, refusals | **built.** Claude Code 2.1.357 connects with the copied line, and again after a new key. No model has worked through it yet |
+| **1. The door** | HTTP, key, refusals | **built.** Proven with the client file of Open WebUI 0.14.3; small local model: §8b. Claude Code 2.1.357 connected to the door before this one |
 | **2. Look** | `look`, `find`, `check`, `simulate`, `now` on the open piece | **built.** While a visit of 600 s is tried, the main process stands still for 7 ms at most |
 | **3. Propose** | the line with *Show, Accept, Refuse* | **built.** Without a reason for *Refuse* |
-| **4. Change** | the setting, steps, `undo`, the list *by Claude* | not built. A change must wait while you drag or type (5 s at most), and only the newest step can be taken back |
+| **4. Change** | the setting, steps, `undo`, the list *by the assistant* | not built. A change must wait while you drag or type (5 s at most), and only the newest step can be taken back |
+| **Code** | `write_code`, `try_code` | **built.** In the real app `try_code` gives a picture, the line of a fault, and ends an endless loop. No model has used the real page yet |
 | **Later** | A picture of the table, templates, the [skills](tools-and-templates.md#8-claude-skills) | |
 
-**Where:** `src/interactive/main/door.ts` (HTTP), `main/claude.ts` (the tools on the open piece), `renderer/proposal.ts` and `claude.tsx`. Tests: `tests/interactive/app-claude.test.ts`, and `claude.cjs` in the real app.
+**Where:** `src/interactive/main/door.ts` (HTTP), `main/assistant.ts` (the tools on the open piece), `renderer/assistant.tsx` and `proposal.ts`. Tests: `tests/interactive/app-assistant.test.ts`, and `assistant.cjs` in the real app.
 
 **Finished when:** three requests, written by someone who did not make the tools, succeed without a second explanation; a change made by hand in the middle is never lost; and in public nothing answers.
 
 ## 11. Decided
 
-All five taken, 2026-12-24.
+Taken 2026-12-24. **Changed 2026-12-25** by the owner, who wants any assistant to connect, first LlmOnLan: the port is fixed and the key stays ([code-node.md §5](code-node.md#5-the-assistant)).
 
 | Question | Taken |
 |---|---|
 | 1. Setting at the start | **Propose** |
-| 2. Real lamps and projectors | **never through Claude** in the first version |
+| 2. Real lamps and projectors | **never through an assistant** in the first version |
 | 3. The door | **HTTP on this PC with a key** |
-| 4. Does it come back on after a restart of the app? | **no: off at each start**, one click to put it on, with a new key |
-| 5. Undo of an older change by Claude, under your own later ones ([ui.md](ui.md) allows it) | **not in the first version**: Ctrl+Z goes back step by step |
+| 4. Does it come back on after a restart of the app? | **no: off at each start**, one click to put it on. *Open with the app* for who wants it |
+| 5. Undo of an older change by the assistant, under your own later ones ([ui.md](ui.md) allows it) | **not in the first version**: Ctrl+Z goes back step by step |

@@ -4,6 +4,7 @@ import { constants, copyFile, lstat, mkdir, open, readdir, readFile, rename, rm,
 import { basename, dirname, isAbsolute, join, relative } from 'node:path';
 import { BUSY, lock, locked, patience, quiet } from './lock.ts';
 export { hasFile, listAssets } from './look.ts';
+export * from './library.ts';
 
 /** Path in the project, with `/`, → text. */
 export type Files = Record<string, string>;

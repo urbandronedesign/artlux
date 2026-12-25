@@ -32,6 +32,8 @@ import { Words } from './words.tsx';
 export interface DesignEdits { send: (edits: Edit[], merge?: string) => boolean; hold: () => void; release: (keep: boolean) => void }
 export interface PuckDesignerProps {
   project: Project; edits: DesignEdits; feed: Feed;
+  /** What the host puts at the left of the first bar. */
+  lead?: React.ReactNode;
   /** What is selected on the canvas, when it is nodes. The same selection, so the same inspector. `path`: `puck:<id>`. */
   selection: { path: string; ids: readonly Id[] } | null;
   onSelect: (path: string, ids: Id[]) => void;
@@ -206,6 +208,7 @@ export const PuckDesigner = memo(function PuckDesigner(props: PuckDesignerProps)
 
   return <section ref={root} tabIndex={-1} className="ixp ixp-design" aria-label="Puck UI designer" onKeyDown={key} onCopy={clip} onCut={clip} onPaste={clip}>
     <div className="bar top">
+      {props.lead}
       {part && <select aria-label="Puck UI" title="Which puck UI" value={part.id} onChange={e => { if (e.target.value === '+') return newPuck(); go({ part: e.target.value, page: null }); onSelect(pathOf(e.target.value), []); }}>{parts.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}{!readOnly && <option value="+">+ Puck UI</option>}</select>}
       {pages && <div className="tabs" role="tablist" aria-label="Pages">
         {pages.names.map(n => <span key={n} className={`tab ${n === page ? 'on' : ''}`} data-tab={n}>

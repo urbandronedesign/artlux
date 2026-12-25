@@ -1,0 +1,16 @@
+{
+  "format": 1,
+  "id": "text-that-fades",
+  "name": "Text that fades",
+  "by": "ArtLux",
+  "main": {
+    "id": "text-that-fades",
+    "as": "block"
+  },
+  "sheet": {
+    "about": "Words that rise and light up, and go again.",
+    "shelf": "Patches",
+    "tags": ["title", "fade", "appear", "subtitle"]
+  },
+  "version": 2
+}

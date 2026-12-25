@@ -1,9 +1,10 @@
 // What a wire may turn into what (build.md §5). Used for wires, constants, settings, and to check what a node gives.
-import type { Colour, PinKind, PinSpec, Point, Value } from '@artlux/ix-contracts';
+import { isRef, MAX_COPIES, REF_KINDS } from '@artlux/ix-contracts';
+import type { Colour, PinKind, PinSpec, Point, RefKind, Value } from '@artlux/ix-contracts';
 
 /** Not null: null is a value, "nothing arrives". */
 export const BAD = Symbol('bad');
-const PICTURES = new Set(['film', 'image', 'fill', 'mix', 'placed', 'scene', 'page']);
+const PICTURES = new Set(['film', 'image', 'fill', 'mix', 'placed', 'scene', 'page', 'live', 'stack']);
 const obj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isColour = (v: unknown): v is Colour => obj(v) && typeof v.r === 'number' && typeof v.g === 'number' && typeof v.b === 'number';
 const isPoint = (v: unknown): v is Point => obj(v) && typeof v.x === 'number' && typeof v.y === 'number';
@@ -22,7 +23,8 @@ export function plain(v: unknown): boolean {
   if (typeof v !== 'object') return typeof v === 'string' || typeof v === 'boolean';
   if (v === null || known.has(v)) return true;
   if (!Array.isArray(v)) { const p: unknown = Object.getPrototypeOf(v); if (p !== null && Object.getPrototypeOf(p) !== null) return false; }   // a Map, a class
-  for (const k in v) if (!plain((v as Record<string, unknown>)[k])) return false;
+  if (Array.isArray(v)) { for (let i = 0; i < v.length; i++) if (!plain(v[i])) return false; }
+  else for (const k in v) if (!plain((v as Record<string, unknown>)[k])) return false;
   known.add(Object.freeze(v));
   return true;
 }
@@ -38,7 +40,7 @@ export function fits(v: unknown, kind: PinKind): boolean {
     case 'list': return Array.isArray(v);
     case 'transform': return isTransform(v);
     case 'picture': return obj(v) && PICTURES.has(v.kind as string);
-    default: return false;
+    default: return REF_KINDS.includes(kind as RefKind) && isRef(v) && v.of === kind;
   }
 }
 
@@ -51,11 +53,43 @@ function to(v: Value, kind: PinKind): Value | typeof BAD {
   return BAD;
 }
 
+const ofOne = new WeakMap<object, PinKind>();
+/** Is every item of this list known to be of that kind? */
+export const allOf = (l: object, kind: PinKind): boolean => ofOne.get(l) === kind;
+/** For a long list that our own code has just made of one kind, all of it finite: nobody looks at 10,000 items again on each wire. Its items are not frozen one by one. */
+export function made<T extends Value[]>(l: T, kind: PinKind): T { known.add(Object.freeze(l)); ofOne.set(l, kind); return l; }
+
+/** May a list arrive here as a list? */
+export const takesList = (pin: PinSpec): boolean => pin.kind === 'list' || pin.many === true || pin.also?.includes('list') === true;
+const cuts = new WeakMap<object, Value[]>(), sliced = new WeakMap<object, Map<PinSpec, Value[] | typeof BAD>>();
+/** The first MAX_COPIES of a list: the same object for the same list. */
+export function cut(l: Value[]): Value[] { let c = cuts.get(l); if (!c) cuts.set(l, c = l.slice(0, MAX_COPIES)); return c; }
+/** Each item as the pin wants it, with its limits. Once for a list and a pin; and the list itself when nothing had to change, so a long one is shared by all who read it. */
+function slices(l: Value[], pin: PinSpec): Value[] | typeof BAD {
+  if (allOf(l, pin.kind) && pin.min === undefined && pin.max === undefined) return l;
+  let by = sliced.get(l);
+  if (!by) sliced.set(l, by = new Map());
+  const known = by.get(pin);
+  if (known !== undefined) return known;
+  const one: PinSpec = { ...pin, many: undefined, also: pin.also?.filter(k => k !== 'list') };
+  let out: Value[] | typeof BAD = l;
+  for (let i = 0; i < l.length; i++) {
+    const c = convert(l[i]!, one);
+    if (c === BAD) { out = BAD; break; }
+    if (!Object.is(c, l[i])) { if (out === l) out = l.slice(); (out as Value[])[i] = c; }
+  }
+  by.set(pin, out);
+  return out;
+}
+
 /** What the input `pin` receives from `v`: converted, within its limits, its default when nothing arrives. */
 export function convert(v: Value, pin: PinSpec): Value | typeof BAD {
   if (v === null || v === undefined) return pin.value ?? null;
   if (!plain(v)) return BAD;
-  if (pin.many && Array.isArray(v)) { const one = { ...pin, many: undefined }, l = v.map(x => convert(x, one)); return l.includes(BAD) ? BAD : l as Value[]; }
-  const c = to(typeof v === 'number' ? v + 0 : v, pin.kind);   // `+ 0` turns -0 into 0: JSON cannot write -0
+  if (typeof v === 'number') v += 0;   // turns -0 into 0: JSON cannot write -0
+  if (Array.isArray(v) && (pin.many || pin.kind !== 'list' && pin.also?.includes('list'))) return slices(v, pin);
+  // As it is: whoever reads the pin looks which kind came. Asked first, or a list would swallow everything.
+  if (pin.also && !fits(v, pin.kind) && pin.also.some(k => fits(v, k))) return v;
+  const c = to(v, pin.kind);
   return typeof c === 'number' ? Math.min(pin.max ?? Infinity, Math.max(pin.min ?? -Infinity, c)) : c;
 }

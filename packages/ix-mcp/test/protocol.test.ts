@@ -18,7 +18,7 @@ class Line implements Transport {
 test('the version of 2026-07-28: no handshake, each request carries its version', async () => {
   const l = new Line(), d = await l.ask('a', 'server/discover', { _meta: META });
   assert.equal(d.id, 'a'); assert.deepEqual(d.result.supportedVersions, [MODERN]); assert.equal(d.result.resultType, 'complete'); assert.deepEqual(d.result.capabilities, { tools: {} }); assert.equal(d.result._meta['io.modelcontextprotocol/serverInfo'].name, 'artlux-interactive'); assert.match(d.result.instructions, /BLOCKS/);
-  const t = await l.ask(1, 'tools/list', { _meta: META }); assert.deepEqual(t.result.tools.map((x: any) => x.name), ['look', 'find', 'edit', 'check', 'simulate', 'undo']); assert.ok(t.result.ttlMs > 0); assert.equal(t.result.cacheScope, 'private');
+  const t = await l.ask(1, 'tools/list', { _meta: META }); assert.deepEqual(t.result.tools.map((x: any) => x.name), ['look', 'find', 'edit', 'write_code', 'check', 'simulate', 'undo']); assert.ok(t.result.ttlMs > 0); assert.equal(t.result.cacheScope, 'private');
   const c = await l.ask(2, 'tools/call', { _meta: META, name: 'check', arguments: {} }); assert.equal(c.result.isError, false); assert.equal(c.result.resultType, 'complete'); assert.match(c.result.content[0].text, /No problem found/);
   const old = await l.ask(3, 'tools/list', { _meta: { ...META, 'io.modelcontextprotocol/protocolVersion': '2030-01-01' } }); assert.equal(old.error.code, -32022); assert.deepEqual(old.error.data, { supported: [MODERN], requested: '2030-01-01' });
   assert.equal((await l.ask(4, 'tools/list', { _meta: { 'io.modelcontextprotocol/protocolVersion': MODERN } })).error.code, -32602); assert.equal((await l.ask(5, 'ping', { _meta: META })).error.code, -32601); assert.equal((await l.ask(6, 'initialize', { _meta: META })).error.code, -32601);
@@ -28,7 +28,7 @@ test('the versions before it: initialize first', async () => {
   const i = await l.ask(2, 'initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'x', version: '1' } }); assert.equal(i.result.protocolVersion, '2025-06-18'); assert.equal(i.result.serverInfo.name, 'artlux-interactive'); assert.ok(i.result.instructions);
   assert.equal((await new Line().ask(1, 'initialize', { protocolVersion: '1999-01-01' })).result.protocolVersion, '2025-11-25');
   const n = l.out.length; l.hear('{"jsonrpc":"2.0","method":"notifications/initialized"}'); await new Promise(r => setTimeout(r, 10)); assert.equal(l.out.length, n, 'a notification has no answer');
-  const t = await l.ask(3, 'tools/list'); assert.equal(t.result.tools.length, 6); assert.equal(t.result.resultType, undefined);
+  const t = await l.ask(3, 'tools/list'); assert.equal(t.result.tools.length, 7); assert.equal(t.result.resultType, undefined);
   const bad = await l.ask(4, 'tools/call', { name: 'look', arguments: { at: ['root/x'] } }); assert.equal(bad.result.isError, true); assert.match(bad.result.content[0].text, /no node "x"/);
   assert.equal((await l.ask(5, 'tools/call', { name: 'look' })).result.isError, false);
   assert.equal((await l.ask(6, 'tools/call', { name: 'delete_all' })).error.code, -32602); assert.equal((await l.ask(7, 'tools/call', {})).error.code, -32602); assert.equal((await l.ask(8, 'resources/list')).error.code, -32601);

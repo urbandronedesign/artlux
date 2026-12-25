@@ -2,5 +2,5 @@
   // ArtLux Interactive only. Node runs these files directly (it strips the types), so nothing that needs compiling is allowed: no enum, no namespace.
   "compilerOptions": { "target": "ES2023", "module": "NodeNext", "moduleResolution": "NodeNext", "lib": ["ES2023"], "types": ["node"], "strict": true, "noUncheckedIndexedAccess": true, "erasableSyntaxOnly": true, "verbatimModuleSyntax": true, "allowImportingTsExtensions": true, "noEmit": true, "skipLibCheck": true },
   "include": ["packages/ix-*/src/**/*.ts", "packages/ix-*/bin/**/*.ts", "packages/ix-*/test/**/*.ts", "tests/interactive/**/*.ts"],
-  "exclude": ["packages/ix-canvas", "packages/ix-scene", "packages/ix-puck", "packages/ix-map", "tests/interactive/app-*.test.ts", "tests/interactive/puck-*.test.ts", "tests/interactive/map-*.test.ts"]
+  "exclude": ["packages/ix-canvas", "packages/ix-scene", "packages/ix-draw", "packages/ix-puck", "packages/ix-map", "tests/interactive/app-*.test.ts", "tests/interactive/puck-*.test.ts", "tests/interactive/map-*.test.ts", "tests/interactive/skills.test.ts", "tests/interactive/node-scenes.test.ts"]
 }

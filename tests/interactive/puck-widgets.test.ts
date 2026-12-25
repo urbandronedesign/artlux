@@ -192,9 +192,9 @@ test('what cannot be kept says why; a kept ring finds its place too', () => {
     const { p: e, part: a, page: b } = clean(), m = put(e, create(e, e.pucks[a]!, b, word, { ...none, things: [] })!.edits), k = keep(m, m.pucks[a]!, [on(m, a, b)[0]!.node])!, r = addKept(p, P, page, k), q = put(p, r.edits); assert.equal(r.note, undefined, word); assert.ok(!lies(q, part, page, r.ids[0]!, old), word);
   }
 });
-test('the shelf Puck UI holds each node of a page once, and nothing else: the palette and the help follow it', () => {
-  const uses = SHELVES.find(s => s.name === 'Puck UI')!.groups.flatMap(g => g.uses); assert.equal(new Set(uses).size, uses.length);
-  assert.deepEqual([...uses].sort(), [...Object.keys(KINDS), 'artlux/puck-page@1'].sort()); for (const u of uses) assert.equal(LIBRARY[u]!.category, 'Puck UI', u);
+test('the shelf Interface holds each node of a page once, and nothing else: the palette and the help follow it', () => {
+  const uses = SHELVES.find(s => s.name === 'Interface')!.groups.flatMap(g => g.uses); assert.equal(new Set(uses).size, uses.length);
+  assert.deepEqual([...uses].sort(), [...Object.keys(KINDS), 'artlux/puck-page@1'].sort()); for (const u of uses) assert.equal(LIBRARY[u]!.category, 'Interface', u);
   // Two things on one screen with one name: nobody would know which one they were told about.
   const names = uses.map(u => LIBRARY[u]!.name); for (const s of Object.values(STARTERS)) assert.ok(!names.includes(s.name), s.name);
 });

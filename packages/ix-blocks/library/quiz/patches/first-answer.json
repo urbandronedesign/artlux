@@ -1,0 +1,157 @@
+{
+  "format": 1,
+  "id": "first-answer",
+  "name": "First answer",
+  "graph": {
+    "nodes": {
+      "in": {
+        "at": [0, 720],
+        "use": "in"
+      },
+      "is1": {
+        "name": "It is 1",
+        "use": "block:kept-answer",
+        "at": [232, 0],
+        "in": {
+          "Answer": {
+            "value": 1
+          }
+        }
+      },
+      "is2": {
+        "name": "It is 2",
+        "use": "block:kept-answer",
+        "at": [232, 192],
+        "in": {
+          "Answer": {
+            "value": 2
+          }
+        }
+      },
+      "is3": {
+        "name": "It is 3",
+        "use": "block:kept-answer",
+        "at": [232, 384],
+        "in": {
+          "Answer": {
+            "value": 3
+          }
+        }
+      },
+      "is4": {
+        "name": "It is 4",
+        "use": "block:kept-answer",
+        "at": [232, 576],
+        "in": {
+          "Answer": {
+            "value": 4
+          }
+        }
+      },
+      "logic": {
+        "name": "Logic",
+        "use": "automata",
+        "at": [496, 768],
+        "machine": {
+          "first": "ask",
+          "arrows": [
+            { "id": "a1", "from": "ask", "to": "a1", "when": { "word": "Answer 1" } },
+            { "id": "a2", "from": "ask", "to": "a2", "when": { "word": "Answer 2" } },
+            { "id": "a3", "from": "ask", "to": "a3", "when": { "word": "Answer 3" } },
+            { "id": "a4", "from": "ask", "to": "a4", "when": { "word": "Answer 4" } },
+            { "id": "a5", "from": "ask", "to": "touched", "when": { "word": "Touched" } },
+            { "id": "a6", "from": "a1", "to": "end", "when": { "block": "finished" } },
+            { "id": "a7", "from": "a1", "to": "end", "when": { "word": "Next" } },
+            { "id": "a8", "from": "a2", "to": "end", "when": { "block": "finished" } },
+            { "id": "a9", "from": "a2", "to": "end", "when": { "word": "Next" } },
+            { "id": "a10", "from": "a3", "to": "end", "when": { "block": "finished" } },
+            { "id": "a11", "from": "a3", "to": "end", "when": { "word": "Next" } },
+            { "id": "a12", "from": "a4", "to": "end", "when": { "block": "finished" } },
+            { "id": "a13", "from": "a4", "to": "end", "when": { "word": "Next" } },
+            { "id": "a14", "from": "touched", "to": "end", "when": { "block": "finished" } },
+            { "id": "a15", "from": "touched", "to": "end", "when": { "word": "Next" } }
+          ],
+          "states": {
+            "a1": {
+              "name": "Answer 1",
+              "at": [260, 0],
+              "play": "is1"
+            },
+            "a2": {
+              "name": "Answer 2",
+              "at": [260, 120],
+              "play": "is2"
+            },
+            "a3": {
+              "name": "Answer 3",
+              "at": [260, 240],
+              "play": "is3"
+            },
+            "a4": {
+              "name": "Answer 4",
+              "at": [260, 360],
+              "play": "is4"
+            },
+            "ask": {
+              "name": "Ask",
+              "at": [0, 240]
+            },
+            "end": {
+              "name": "End",
+              "at": [540, 240],
+              "end": true
+            },
+            "touched": {
+              "name": "Touched",
+              "at": [260, 480],
+              "play": "touched"
+            }
+          }
+        }
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "It only hears the answers while it asks. So the first one counts.",
+          "Width": 300
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [1344, 744]
+      },
+      "touched": {
+        "name": "It is the one touched",
+        "use": "block:kept-answer",
+        "at": [232, 912]
+      }
+    },
+    "wires": [
+      { "from": ["in", "Answer 1"], "to": ["logic", "Answer 1"] },
+      { "from": ["in", "Answer 2"], "to": ["logic", "Answer 2"] },
+      { "from": ["in", "Answer 3"], "to": ["logic", "Answer 3"] },
+      { "from": ["in", "Answer 4"], "to": ["logic", "Answer 4"] },
+      { "from": ["in", "Next"], "to": ["logic", "Next"] },
+      { "from": ["in", "Touched"], "to": ["logic", "Touched"] },
+      { "from": ["in", "Which"], "to": ["touched", "Answer"] },
+      { "from": ["logic", "Chosen"], "to": ["out", "Chosen"] },
+      { "from": ["logic", "Known"], "to": ["out", "Known"] },
+      { "from": ["logic", "finished"], "to": ["out", "finished"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Answer 1", "kind": "event", "about": "Somebody says answer 1." },
+    { "name": "Answer 2", "kind": "event", "about": "Somebody says answer 2." },
+    { "name": "Answer 3", "kind": "event", "about": "Somebody says answer 3." },
+    { "name": "Answer 4", "kind": "event", "about": "Somebody says answer 4." },
+    { "name": "Touched", "kind": "event", "about": "Somebody touched an answer." },
+    { "name": "Which", "kind": "number", "value": 1, "about": "The one that was touched.", "max": 20, "min": 0 },
+    { "name": "Next", "kind": "event", "about": "Go on, once it is answered." }
+  ],
+  "outputs": [
+    { "name": "Chosen", "kind": "number", "about": "The number of the answer. 0: none yet." },
+    { "name": "Known", "kind": "number", "about": "1 as soon as somebody has answered." },
+    { "name": "finished", "kind": "event", "about": "It is over: go on." }
+  ]
+}

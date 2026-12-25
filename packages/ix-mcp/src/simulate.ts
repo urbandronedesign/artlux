@@ -5,7 +5,7 @@ import type { Graph, Hand, LogLine, PlayOut, Project, PuckId, TouchFrame, Visit 
 import { handsOf, playFrame, shownPage, startPlay, TEST_TABLE, testFeet, touchable } from '@artlux/ix-play';
 import { graphAt } from '@artlux/ix-project';
 import { channelAt, find } from './say.ts';
-import { id, line, middle, quote, refuse, sentence, some, value } from './text.ts';
+import { id, line, middle, only, quote, refuse, sentence, some, value } from './text.ts';
 import type { Schema } from './text.ts';
 import { channels, inScene, outputs, pucks, puckOf, room, runsOf, states } from './visit.ts';
 
@@ -26,8 +26,10 @@ export const MOVE: Schema = { type: 'object', additionalProperties: false, prope
 
 /** What a hand is put on. The item of a menu stands behind its node, as if it were a part of it. */
 function thingAt(p: Project, at: string) {
-  const [graph, node, ...rest] = at.split('/'), place = find(p, node === undefined ? at : `${graph}/${node}`);
-  return { ...place, item: rest.length ? rest.join('/') : undefined };
+  // "menu/start" without its graph: the node comes one step earlier.
+  const words = at.split('/'), n = graphAt(p, words[0]!) || words.length > 1 && find(p, words[0]!).node === undefined ? 2 : 1, rest = words.slice(n), place = find(p, words.slice(0, n).join('/'));
+  const items = place.node && hasItems(place.node.use) ? itemsOf(place.node.set?.Items).items.map(id => ({ id })) : [], item = rest.length ? rest.join('/') : undefined;
+  return { ...place, item: item === undefined ? undefined : only(item, items) ?? item };
 }
 /** Everything a script names is looked at before it starts: a wrong name in the tenth move should not cost nine. */
 function verb(p: Project, m: Move, i: number): (typeof VERBS)[number] {
@@ -103,7 +105,7 @@ export async function simulate(p: Project, script: Move[], o: SimulateOptions): 
     t += dt;
     ({ play, out } = playFrame(play, { t, touch: Object.values(touch).flat(), hands }, { fullLog }));
     hear(out);
-    // The app must not stand still while Claude tries something.
+    // The app must not stand still while an assistant tries something.
     const now = o.now();
     if (now - turn > WORK_MS) { await new Promise(r => setTimeout(r)); turn = o.now(); }
     if (o.signal?.aborted) stopped = 'cancelled'; else if (now - t0 > o.maxMs) stopped = `it took more than ${Math.round(o.maxMs / 1000)} s to compute`;

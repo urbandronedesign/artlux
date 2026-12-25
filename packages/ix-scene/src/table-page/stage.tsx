@@ -5,20 +5,24 @@ import type { Project, TableEvent } from '@artlux/ix-contracts';
 import { createFeed, PuckPages } from '@artlux/ix-puck';
 import type { Side, Untimed } from '@artlux/ix-puck';
 import type { SceneFiles } from '../assets.ts';
+import type { LiveSaid } from '../pictures.ts';
 import { whole } from '../camera.ts';
 import type { TableSize } from '../camera.ts';
+import { free, only, own, stand } from '../shared-page.ts';
 import { SceneHost } from '../host.ts';
 import type { SceneOut } from '../host.ts';
+import { Guests } from '../guests.ts';
 import { areaOf } from './glass.ts';
 import { createFingers, joinTouches } from './fingers.ts';
 import type { Finger } from './fingers.ts';
 import type { FromPage, Image, ToPage } from './messages.ts';
 import { every, leftTimers } from './timers.ts';
+import { codesOf } from '../code.ts';
 import { readImage, sameParts, scenesOf } from './read.ts';
 
 type Say = FromPage extends infer M ? (M extends unknown ? Omit<M, 'session'> : never) : never;
 /** Far from the numbers of the browser: a real pointer of this window must not move what a finger holds. */
-const MADE_UP = 1_000_000, MEASURE_MS = 1000, STILL_MS = 100;
+const MADE_UP = 1_000_000, MEASURE_MS = 1000, BACK_MS = 3000, STILL_MS = 100;
 /** As the host: a file that is not there by then is given up, said, and the rest is shown. */
 const PATIENCE_MS = 20_000;
 const PICTURES: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', svg: 'image/svg+xml', avif: 'image/avif' };
@@ -28,11 +32,19 @@ export function openStage(start: Extract<ToPage, { kind: 'start' }>, room: HTMLE
   const { session } = start, say = (m: Say) => { if (!frozen) send({ ...m, session } as FromPage); }, box = document.createElement('div'), canvas = document.createElement('canvas'), pages = document.createElement('div'), root: Root = createRoot(pages), feed = createFeed();
   box.className = 'stage'; pages.className = 'pages'; canvas.width = canvas.height = 1;
   // Behind the one of before, which stays until this one is whole.
-  box.append(canvas, pages); room.prepend(box);
-  const host = start.scenes ? new SceneHost(canvas, files, { strict: start.strict, busy: file => say({ kind: 'busy', file }) }) : null;
+  own(canvas); own(pages); box.append(canvas, pages); own(box); room.prepend(box);
+  for (const e of [document.documentElement, document.head, document.body, room, box]) only(e);
+  const host = start.scenes ? new SceneHost(canvas, files, { strict: start.strict, busy: (file, guess) => say({ kind: 'busy', file, ...(guess && { guess }) }) }) : null;
+  const guests = host && new Guests(host.renderer, host.pictures, files, file => host.runsNow(file)), opened = performance.now();
+  if (host) { host.aside = new Map(start.aside); host.held = new Set(start.held); host.receive(guests!); }
+  // It comes back by itself within a moment, or a scene has pushed ours out of the browser: then only a new page has one again.
+  let gone: ReturnType<typeof setTimeout> | undefined;
+  canvas.addEventListener('webglcontextlost', () => { clearTimeout(gone); gone = setTimeout(() => { if (!over) say({ kind: 'card' }); }, BACK_MS); });
+  canvas.addEventListener('webglcontextrestored', () => clearTimeout(gone));
+  let wants = '[]';
   let project: Project | null = null, table: TableSize = { width: 1660, height: 934 }, sides: Side[] = [], list = '', loading = 0, over = false, frozen = false, ready = false;
   let next: Image | null = null, saved = start.ending, told = '', measured = 0, frame = 0, drawnAt = performance.now(), scale = 1;
-  let hands: Untimed[] = [], drawing = false;
+  let hands: Untimed[] = [], drawing = false, robbed = false;
   const parts = new Map<number, string>(), glass = document.getElementById('glass')!;
 
   const flush = () => { if (hands.length) { say({ kind: 'hands', hands }); hands = []; } };
@@ -59,6 +71,7 @@ export function openStage(start: Extract<ToPage, { kind: 'start' }>, room: HTMLE
     scale = w / table.width;
     Object.assign(box.style, { left: `${area.x}px`, top: `${area.y}px`, width: `${w}px`, height: `${h}px` });
     Object.assign(pages.style, { width: `${w}px`, height: `${table.height * scale}px`, transform: `scaleY(${h / (table.height * scale)})` });
+    for (const e of [room, box, canvas, pages]) stand(e);
     render();
   };
   const render = () => { if (project && !over) root.render(<PuckPages project={project} feed={feed} table={{ w: table.width, h: table.height }} scale={scale} sides={sides} url={url} onHand={hand} />); };
@@ -104,18 +117,24 @@ export function openStage(start: Extract<ToPage, { kind: 'start' }>, room: HTMLE
         out = host.draw({ t: i.t, seed: i.visit.visit, table, ...read, layers: [...read.layers, ...saved], pucks: i.pucks, touches: scene });
         // From here the host remembers them itself.
         if (saved.length) saved = saved.filter(l => out!.ending.some(e => e.run === l.run && e.node === l.node));
+        // Outputs first: who hears the event may read them.
+        for (const g of out.gave) hands.push({ kind: 'gave', ...g });
         for (const e of out.events) hands.push({ kind: 'press', ...e });
+        const want = host.pictures.wants, text = JSON.stringify(want);
+        if (text !== wants) { wants = text; say({ kind: 'live', want }); }
       }
       for (const f of taps) { const on = out?.touched.find(x => x.id === f.id); say({ kind: 'finger', id: f.id, at: f.at, to: on ? { on: 'scene', run: on.run, node: on.node } : { on: 'nobody' } }); }
     } catch (e) { wrong = e instanceof Error ? e.message : String(e); }
-    if (missing()) wrong ??= 'a scene has removed it from the document. It was put back. A scene file may only change its own group.';
+    // It stays said until something is saved: one image long nobody could read it.
+    if (missing()) robbed = true;
+    if (robbed) wrong ??= 'a scene has removed it from the document. It was put back. A scene file may only change its own group.';
     drawing = false; flush();
     const problems = [...(out?.problems ?? []).map(p => ({ ...p, ...(p.run !== undefined && parts.has(p.run) && { part: parts.get(p.run)! }) })), ...(wrong === null ? [] : [{ level: 'error' as const, text: `The page of the table: ${wrong}` }])], text = JSON.stringify(problems), news = text !== told, now = performance.now(), measure = out && now - measured > MEASURE_MS;
     told = text; if (measure) measured = now;
     const good = ready;
     say({ kind: 'drawn', n: i.n, ready, ending: out?.ending ?? [], view: out?.view ?? whole(table), waiting: out?.waiting ?? [], ...(news && { problems }), ...(measure && { measure: out!.measure }) });
     // Said with the next image: only then does this one stand on the screen, with its pages.
-    if (!good && !loading && !out?.waiting.length) { ready = true; whenReady(); }
+    if (!good && !loading && (!out?.waiting.length || drawnAt - opened > PATIENCE_MS)) { ready = true; whenReady(); }
   };
   const turn = () => { frame = requestAnimationFrame(turn); /* On a monitor with another scaling the window may keep its size. */ if (devicePixelRatio !== dense) fit(); draw(); };
   frame = requestAnimationFrame(turn);
@@ -126,24 +145,30 @@ export function openStage(start: Extract<ToPage, { kind: 'start' }>, room: HTMLE
     box,
     project(m: Extract<ToPage, { kind: 'project' }>) {
       // Only what the pages of the pucks read may give them a new project: they draw everything again then.
-      const now = sameParts<Project | null>(project, m.project)!, size = sameParts(table, m.table), where = sameParts(sides, m.sides), scenes = scenesOf(m.project), files_ = JSON.stringify(scenes);
+      const now = sameParts<Project | null>(project, m.project)!, size = sameParts(table, m.table), where = sameParts(sides, m.sides), codes = codesOf(m.project, true), scenes = [...scenesOf(m.project), ...codes.keys()], files_ = JSON.stringify(scenes);
+      robbed = false;
       const pagesToo = !project || now.pucks !== project.pucks || now.channels !== project.channels || size !== table || where !== sides;
       project = now; sides = where;
+      // A timer of the text before would go on beside the new one: only a new page is rid of it.
+      if (host?.write(codes) && leftTimers()) { say({ kind: 'again' }); return; }
       if (size !== table) table = size;
       if (files_ !== list) { list = files_; if (host) { loading++; void Promise.race([host.load(scenes, table), new Promise(q => setTimeout(q, PATIENCE_MS))]).finally(() => { loading--; }); } }
       if (pagesToo) fit();
     },
-    image(m: Image) { next = next ? { ...m, touches: joinTouches(next.touches, m.touches) as TableEvent[] } : m; },
+    image(m: Image) { guests?.told(m.changed, m.gone); next = next ? { ...m, touches: joinTouches(next.touches, m.touches) as TableEvent[] } : m; },
     changed(names: string[]) {
-      if (leftTimers() && (JSON.parse(list || '[]') as string[]).some(f => names.some(x => x.startsWith(`${f}/`)))) { location.reload(); return; }
-      for (const f of JSON.parse(list || '[]') as string[]) if (host && names.some(x => x.startsWith(`${f}/`))) void host.reload(f);
+      if (leftTimers() && (JSON.parse(list || '[]') as string[]).some(f => names.some(x => x.startsWith(`${f}/`)))) { say({ kind: 'again' }); return; }
+      robbed = false; host?.changed(names); guests?.changed(names);
       let some = false;
       for (const x of names) if (pictures.has(x)) { const u = pictures.get(x); if (u) URL.revokeObjectURL(u); pictures.delete(x); some = true; }
       if (some) { url = f => look(f); render(); }
     },
+    live(m: LiveSaid) { host?.pictures.hear(m); say({ kind: 'got', from: m.from, source: m.source }); },
+    tell() { host?.tell(); },
+    let(aside: [string, string][]) { host?.let(new Map(aside)); },
     get table() { return table; },
     /** Its last picture stays; it draws, hears and says nothing any more. */
     freeze() { frozen = true; cancelAnimationFrame(frame); clearInterval(timer); next = null; },
-    close() { over = true; cancelAnimationFrame(frame); clearInterval(timer); removeEventListener('resize', fit); feed.push(null); root.unmount(); host?.dispose(); host?.renderer.forceContextLoss(); for (const u of pictures.values()) if (u) URL.revokeObjectURL(u); box.remove(); },
+    close() { over = true; for (const e of [box, canvas, pages]) free(e); clearTimeout(gone); cancelAnimationFrame(frame); clearInterval(timer); removeEventListener('resize', fit); feed.push(null); root.unmount(); host?.dispose(); host?.renderer.forceContextLoss(); for (const u of pictures.values()) if (u) URL.revokeObjectURL(u); box.remove(); },
   };
 }

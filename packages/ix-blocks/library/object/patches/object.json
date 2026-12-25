@@ -1,0 +1,215 @@
+{
+  "format": 1,
+  "id": "object",
+  "name": "Object",
+  "graph": {
+    "nodes": {
+      "behind": {
+        "use": "block:backdrop",
+        "at": [1296, 0],
+        "in": {
+          "Shade": {
+            "value": 0.35
+          }
+        }
+      },
+      "camera": {
+        "use": "block:look-around",
+        "at": [768, 896],
+        "in": {
+          "Height": {
+            "value": 0.032
+          },
+          "Target Y": {
+            "value": -225
+          }
+        }
+      },
+      "in": {
+        "at": [0, 456],
+        "use": "in"
+      },
+      "label": {
+        "use": "block:title-and-words",
+        "at": [1296, 408]
+      },
+      "look": {
+        "use": "artlux/effects@1",
+        "at": [768, 1136],
+        "in": {
+          "Bloom": {
+            "value": 0.22
+          },
+          "Bloom From": {
+            "value": 0.85
+          }
+        }
+      },
+      "nobody": {
+        "use": "block:nobody-turns",
+        "at": [264, 1128]
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "The 3D picture is a layer like the words. So it is never pulled wide on another screen.",
+          "Width": 300
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [1784, 592]
+      },
+      "picture": {
+        "use": "artlux/draw-picture@1",
+        "at": [1296, 216],
+        "in": {
+          "Height": {
+            "value": 1000
+          }
+        }
+      },
+      "rings": {
+        "use": "block:rings",
+        "at": [504, 280]
+      },
+      "sheet": {
+        "use": "artlux/renderer-2d@1",
+        "at": [1544, 336],
+        "in": {
+          "Transparent": {
+            "value": false
+          }
+        },
+        "set": {
+          "Size": "As the screen"
+        }
+      },
+      "space": {
+        "name": "Space",
+        "use": "artlux/renderer-3d@1",
+        "at": [1016, 984],
+        "in": {
+          "Opacity": {
+            "value": 0
+          }
+        },
+        "set": {
+          "Size": "As the screen"
+        }
+      },
+      "stage": {
+        "use": "block:stage",
+        "at": [768, 752]
+      },
+      "thing": {
+        "name": "What turns",
+        "use": "artlux/group-3d@1",
+        "at": [768, 632]
+      },
+      "turning": {
+        "use": "block:turning",
+        "at": [264, 800]
+      }
+    },
+    "wires": [
+      { "from": ["behind", "Layer"], "to": ["sheet", "Layers"] },
+      { "from": ["camera", "Camera"], "to": ["space", "Camera"] },
+      { "from": ["in", "Colour"], "to": ["behind", "Colour"] },
+      { "from": ["in", "Colour"], "to": ["label", "Colour"] },
+      { "from": ["in", "Colour"], "to": ["rings", "Colour"] },
+      { "from": ["in", "Colour"], "to": ["stage", "Colour"] },
+      { "from": ["in", "Distance"], "to": ["camera", "Distance"] },
+      { "from": ["in", "Ground"], "to": ["behind", "Ground"] },
+      { "from": ["in", "Ground"], "to": ["label", "Ground"] },
+      { "from": ["in", "Ground"], "to": ["stage", "Ground"] },
+      { "from": ["in", "Lift"], "to": ["turning", "Lift"] },
+      { "from": ["in", "Model"], "to": ["rings", "Model"] },
+      { "from": ["in", "Model"], "to": ["thing", "Entities"] },
+      { "from": ["in", "Name"], "to": ["label", "Title"] },
+      { "from": ["in", "Speed"], "to": ["turning", "Speed"] },
+      { "from": ["in", "Tilt"], "to": ["turning", "Tilt"] },
+      { "from": ["in", "Turn"], "to": ["nobody", "Turn"] },
+      { "from": ["in", "Turn"], "to": ["turning", "Turn"] },
+      { "from": ["in", "Wait"], "to": ["nobody", "Wait"] },
+      { "from": ["in", "Words"], "to": ["label", "Words"] },
+      { "from": ["label", "Layer"], "to": ["sheet", "Layers"] },
+      { "from": ["look", "Effects"], "to": ["space", "Effects"] },
+      { "from": ["nobody", "finished"], "to": ["out", "finished"] },
+      { "from": ["picture", "Layer"], "to": ["sheet", "Layers"] },
+      { "from": ["rings", "Entity"], "to": ["thing", "Entities"] },
+      { "from": ["sheet", "Picture"], "to": ["out", "Wall"] },
+      { "from": ["sheet", "Width"], "to": ["behind", "Wide"] },
+      { "from": ["sheet", "Width"], "to": ["label", "Wide"] },
+      { "from": ["space", "Picture"], "to": ["picture", "Picture"] },
+      { "from": ["stage", "Entity"], "to": ["space", "Scene"] },
+      { "from": ["thing", "Entity"], "to": ["space", "Scene"] },
+      { "from": ["turning", "Transform"], "to": ["thing", "Transform"] }
+    ]
+  },
+  "inputs": [
+    {
+      "name": "Model",
+      "kind": "entity",
+      "about": "What one looks at: from a ModelFile with a Size of 400, or anything 3D. Without one, rings stand there."
+    },
+    {
+      "name": "Turn",
+      "kind": "number",
+      "value": 0,
+      "about": "Turns it: 1 is once round. Wire the Turns of a Puck here, or any value.",
+      "max": 1000,
+      "min": -1000
+    },
+    { "name": "Name", "kind": "text", "value": "", "about": "What it is." },
+    { "name": "Words", "kind": "text", "value": "", "about": "One line about it." },
+    {
+      "name": "Colour",
+      "kind": "colour",
+      "value": {
+        "b": 0.3607843137254902,
+        "g": 0.6941176470588235,
+        "r": 1
+      },
+      "about": "The colour of all that shines."
+    },
+    {
+      "name": "Speed",
+      "kind": "number",
+      "value": 0.03,
+      "about": "Turns in a second, by itself. 0: only by hand.",
+      "max": 2,
+      "min": -2,
+      "more": true
+    },
+    { "name": "Tilt", "kind": "number", "value": 0, "about": "How far it leans to the front, in degrees.", "max": 90, "min": -90, "more": true },
+    { "name": "Lift", "kind": "number", "value": 0, "about": "Higher or lower.", "max": 1000, "min": -1000, "more": true },
+    { "name": "Distance", "kind": "number", "value": 1450, "about": "How far away one stands.", "max": 10000, "min": 200, "more": true },
+    {
+      "name": "Wait",
+      "kind": "number",
+      "value": 60,
+      "about": "When nobody does anything for so long, it is finished. 0: it waits for ever.",
+      "max": 3600,
+      "min": 0,
+      "more": true,
+      "unit": "s"
+    },
+    {
+      "name": "Ground",
+      "kind": "colour",
+      "value": {
+        "b": 0.10588235294117647,
+        "g": 0.06666666666666667,
+        "r": 0.047058823529411764
+      },
+      "about": "The dark colour behind everything.",
+      "more": true
+    }
+  ],
+  "outputs": [
+    { "name": "Wall", "kind": "picture", "about": "For the screen." },
+    { "name": "finished", "kind": "event", "about": "It is over: go on." }
+  ]
+}

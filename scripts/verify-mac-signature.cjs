@@ -30,7 +30,7 @@ const releaseDir = path.join(__dirname, '..', 'release');
 // …and release/dev/: ArtLux Dev (package-app.cjs --channel=dev, docs/BRANCHES.md) is held to the same
 // rule — an arm64 build with a broken signature does not open at all. Missing it here failed the dev line's
 // first macOS build check with "no .app found" after a successful package.
-const roots = [releaseDir, ...['show', 'calibrator', 'dev'].map((d) => path.join(releaseDir, d))].filter((r) => fs.existsSync(r));
+const roots = [releaseDir, ...['show', 'calibrator', 'dev', 'interactive'].map((d) => path.join(releaseDir, d))].filter((r) => fs.existsSync(r));
 const apps = roots.flatMap((root) =>
   fs
     .readdirSync(root)

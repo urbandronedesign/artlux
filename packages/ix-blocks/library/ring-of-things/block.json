@@ -1,0 +1,16 @@
+{
+  "format": 1,
+  "id": "ring-of-things",
+  "name": "Ring of things",
+  "by": "ArtLux",
+  "main": {
+    "id": "ring-of-things",
+    "as": "block"
+  },
+  "sheet": {
+    "about": "A ring of dots, with a wave of light that runs round.",
+    "shelf": "Patches",
+    "tags": ["circle", "dots", "copies", "wave"]
+  },
+  "version": 1
+}

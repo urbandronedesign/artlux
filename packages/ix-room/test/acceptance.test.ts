@@ -18,7 +18,7 @@ const mix = (a: Picture | null, b: Picture | null, amount: number): Picture => (
 // The compositor of this test: every picture but a fill is one solid colour of its own.
 type RGB = [number, number, number];
 const palette = new Map<string, RGB>();
-function colourOf(p: Exclude<Picture, { kind: 'mix' | 'placed' }>): RGB {
+function colourOf(p: Exclude<Picture, { kind: 'mix' | 'placed' | 'stack' | 'live' }>): RGB {
   if (p.kind === 'fill') return [p.colour.r, p.colour.g, p.colour.b];
   const k = p.kind === 'film' ? `f${p.player}` : p.kind === 'image' ? `i${p.file}` : p.kind === 'scene' ? `s${p.run}/${p.node}` : `p${p.run}/${p.page}`;
   if (!palette.has(k)) palette.set(k, [rnd(), rnd(), rnd()]);
@@ -27,12 +27,13 @@ function colourOf(p: Exclude<Picture, { kind: 'mix' | 'placed' }>): RGB {
 const formula = (p: Picture | null): RGB => {
   if (!p) return [0, 0, 0];
   if (p.kind === 'placed') return formula(p.picture);   // where it stands is tested in place.test.ts
+  if (p.kind === 'stack' || p.kind === 'live') throw new Error('stack.test.ts has these');
   if (p.kind !== 'mix') return colourOf(p);
   const a = formula(p.a), b = formula(p.b);
   return [0, 1, 2].map(i => a[i]! * (1 - p.amount) + b[i]! * p.amount) as RGB;
 };
 const composite = (layers: Layer[]): RGB => layers.reduce<RGB>((under, l) => {
-  const c = colourOf(l.picture);
+  const c = colourOf(l.picture as Parameters<typeof colourOf>[0]);
   return under.map((u, i) => u * (1 - l.opacity) + c[i]! * l.opacity) as RGB;
 }, [0, 0, 0]);
 const near = (a: RGB, b: RGB, say: string) => a.forEach((v, i) => assert.ok(Math.abs(v - b[i]!) < 1e-6, `${say}: ${a} is not ${b}`));
@@ -70,7 +71,7 @@ function randomPicture(depth: number): Picture | null {
   }
   const leaf = Math.floor(rnd() * 6), n = Math.floor(rnd() * 3);
   return leaf === 0 ? null : leaf === 1 ? fill(n / 2, 1 - n / 2, 0.25) : leaf === 2 ? { kind: 'image', file: `i${n}.png` }
-    : leaf === 3 ? { kind: 'scene', run: n, node: 'x' } : leaf === 4 ? { kind: 'page', run: 1, page: `p${n}` } : film(`0/t/${n}`);
+    : leaf === 3 ? { kind: 'scene', run: n, node: 'x', width: 640, height: 360 } : leaf === 4 ? { kind: 'page', run: 1, page: `p${n}` } : film(`0/t/${n}`);
 }
 
 test('layers of random nested mixes give the mix formula', () => {

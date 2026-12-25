@@ -1,0 +1,26 @@
+{
+  "format": 1,
+  "id": "slides",
+  "name": "Slides",
+  "by": "ArtLux",
+  "example": {
+    "How many": 3,
+    "Picture 1": "hills.jpg",
+    "Picture 2": "sea.png",
+    "Picture 3": "moon.png",
+    "Words 1": "The hills",
+    "Words 2": "The sea",
+    "Words 3": "The moon"
+  },
+  "main": {
+    "id": "slides",
+    "as": "block"
+  },
+  "sheet": {
+    "about": "Up to four pictures with words, one after the other.",
+    "needs": ["picture"],
+    "shelf": "Tell",
+    "tags": ["images", "photos", "gallery", "slideshow", "story"]
+  },
+  "version": 2
+}

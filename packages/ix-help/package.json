@@ -9,6 +9,7 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
-    "@artlux/ix-contracts": "*"
+    "@artlux/ix-contracts": "*",
+    "@artlux/ix-graph": "*"
   }
 }

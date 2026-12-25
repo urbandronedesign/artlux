@@ -1,0 +1,84 @@
+// On the table: what authors patch (a Group, a Box, a Touchable) stands in the scene beside the layers. ix-draw makes the things; the host keeps the light, the camera, the fades and the fingers.
+// The code of a *ThreeJS* on the table goes through here too, so it may hang in a Group. The host runs it, as each layer.
+import * as THREE from 'three';
+import { SHADER_MATERIAL, THREE_CODE } from '@artlux/ix-contracts';
+import type { Drawn, Id, Picture, Ref, RunId, Value } from '@artlux/ix-contracts';
+import { createDrawer } from '@artlux/ix-draw';
+import type { Drawer, Finger, Maker, Now } from '@artlux/ix-draw/api';
+import type { SceneFiles } from './assets.ts';
+import type { SceneEvent, SceneGave, SceneProblem } from './host.ts';
+import { freeCopies, holdsScene, Lender } from './lend.ts';
+import type { Copies } from './lend.ts';
+import type { LayerIn } from './life.ts';
+import { layerKey } from './mix.ts';
+import type { Pictures } from './pictures.ts';
+
+const LAYER = 'artlux/layer@1';
+interface Node { key: string; holder: THREE.Group; at: number; copies: Copies; lent: Map<string, THREE.Texture | null> }
+const splitKey = (key: string): { run: RunId; node: Id } => { const i = key.indexOf('/'); return { run: Number(key.slice(0, i)), node: key.slice(i + 1) }; };
+
+export class Guests {
+  /** Hangs in the scene of the table. */
+  readonly root = new THREE.Group();
+  private readonly drawer: Drawer;
+  private readonly lender: Lender;
+  private readonly nodes = new Map<string, Node>();
+  private readonly drawn = new Map<string, Drawn>();
+  /** *Layers* that show a picture of the patch: the drawer hears of them only because of it. */
+  private layers = new Set<string>();
+  private turn = 0;
+  private down: { id: number; key: string | null }[] = [];
+
+  constructor(renderer: THREE.WebGLRenderer, pictures: Pictures, files: SceneFiles, busy: (what: string) => void) {
+    this.lender = new Lender(pictures);
+    const maker = (use: string): Maker<Node> => ({
+      use, moves: true,
+      make: ctx => { const n: Node = { key: ctx.key, holder: new THREE.Group(), at: 0, copies: new Map(), lent: new Map() }; this.nodes.set(ctx.key, n); return n; },
+      // The 2D and 3D code of a node has its picture in the page that draws; here only things for the table are made.
+      draw: (ctx, n, _, into) => { ctx.problem('The picture of a ThreeJS node cannot be shown on the table itself. Take a Renderer, a Shader, or the space Table.'); renderer.setRenderTarget(into); renderer.setClearColor(0x000000, 0); renderer.clear(); renderer.setRenderTarget(null); },
+      update: (ctx, n, input) => {
+        if (n.at === this.turn) return;
+        n.at = this.turn; n.lent.clear();
+        for (const [name, v] of Object.entries(input)) if (typeof v === 'object' && v !== null && holdsScene(v as Picture)) n.lent.set(name, this.lender.give(ctx, n.copies, name, v as Picture));
+      },
+      gives: n => n.holder,
+      free: n => { freeCopies(n.copies); n.holder.removeFromParent(); n.holder.clear(); if (this.nodes.get(n.key) === n) this.nodes.delete(n.key); },
+    });
+    // Of a thousand boxes none can hang for ever: to say each one would cost more than to draw it.
+    this.drawer = createDrawer({ renderer, makers: [maker(THREE_CODE), maker(LAYER)], leaf: (p, _, say) => pictures.single(p, say ?? (() => {})), read: f => files.read(f), busy: key => { if (this.drawn.get(key)?.use === SHADER_MATERIAL) busy(key); } });
+  }
+  told(changed: readonly Drawn[], gone: readonly string[]): void {
+    for (const k of gone) this.drawn.delete(k);
+    for (const d of changed) this.drawn.set(layerKey(d.run, d.node), d);
+    this.drawer.tell([...changed], [...gone]);
+  }
+  /** Brings everything up to date for this image. Gives the names of the code that hangs somewhere in it. */
+  enter(now: Now, things: readonly Ref[], layers: readonly LayerIn[]): Set<string> {
+    this.turn++; this.down = [];
+    const mine = layers.filter(l => l.file !== null && !this.drawn.has(layerKey(l.run, l.node)) && Object.values(l.inputs).some(v => typeof v === 'object' && v !== null && holdsScene(v as Picture))), here = new Set(mine.map(l => layerKey(l.run, l.node)));
+    const gone = [...this.layers].filter(k => !here.has(k));
+    if (mine.length || gone.length) this.drawer.tell(mine.map(l => ({ run: l.run, node: l.node, use: LAYER, in: l.inputs, set: {}, since: l.since })), gone);
+    this.layers = here;
+    const all = things.length || mine.length ? this.drawer.entities([...things, ...mine.map((l): Ref => ({ kind: 'ref', of: 'entity', run: l.run, node: l.node }))] as unknown as Value, now) : [];
+    for (const o of [...this.root.children]) if (!all.includes(o)) this.root.remove(o);
+    for (const o of all) if (o.parent !== this.root) this.root.add(o);
+    return new Set([...this.nodes.values()].flatMap(n => (n.at === this.turn && !here.has(n.key) ? [n.key] : [])));
+  }
+  /** Where the code of this node hangs. Undefined: in the scene itself. */
+  home(key: string): THREE.Object3D | undefined { const n = this.nodes.get(key); return n && n.at === this.turn && !this.layers.has(key) ? n.holder : undefined; }
+  /** The picture on this input, when a node of the patch draws it. Undefined: it is another kind. */
+  picture(key: string, name: string): THREE.Texture | null | undefined { const n = this.nodes.get(key); return n?.at === this.turn ? n.lent.get(name) : undefined; }
+  touch(o: THREE.Object3D, instance: number | undefined, kind: Finger, id: number): void { const yes = this.drawer.touch(o, instance, kind, id); if (yes && kind === 'down') this.down.push({ id, key: null }); }
+  /** What was said in this image. After it was drawn. */
+  said(): { gave: SceneGave[]; events: SceneEvent[]; problems: SceneProblem[]; touched: { id: number; run: RunId; node: Id }[]; waiting: string[] } {
+    const { outs, events, problems } = this.drawer.said(), all = new Map<string, SceneGave>();
+    for (const { key, pin, value } of outs) { let g = all.get(key); if (!g) all.set(key, g = { ...splitKey(key), values: {} }); g.values[pin] = value; }
+    const on = outs.find(x => x.pin === 'Down' && x.value === true)?.key ?? events[0]?.key;
+    return {
+      gave: [...all.values()], events: events.map(({ key, pin, data }) => ({ ...splitKey(key), pin, ...(data !== undefined && { data }) })), problems: problems.map(({ key, text, line }) => ({ level: 'warning' as const, text, ...splitKey(key), ...(line !== undefined && { line }) })),
+      touched: on === undefined ? [] : this.down.map(d => ({ id: d.id, ...splitKey(on) })), waiting: this.drawer.waiting(),
+    };
+  }
+  changed(files: readonly string[]): void { this.drawer.changed(files); }
+  dispose(): void { this.drawer.dispose(); this.lender.dispose(); this.root.removeFromParent(); }
+}

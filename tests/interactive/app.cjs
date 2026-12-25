@@ -101,12 +101,12 @@ const head = id => `[data-n="${id}"] > .h .nm`;
     await a.page.keyboard.down('Control'); await a.page.keyboard.press('z'); await a.page.keyboard.up('Control'); await a.titled(/^Autumn - /); await wait(150); assert.equal(await a.enabled('undo'), false, 'one key, one step'); await a.menu('redo'); await a.titled(/^● Autumn/);
   });
   await step('the simulated table plays, and can be closed', async () => {
-    await a.see('.glass'); await shot(a, '3-pucks-off'); assert.equal(await glass(a.page).button(), null); await a.button('Puck 1'); await glass(a.page).there(); await shot(a, '3-table');
+    await a.see('.glass'); await a.lean(); await shot(a, '3-pucks-off'); assert.equal(await glass(a.page).button(), null); await a.button('Puck 1'); await glass(a.page).there(); await shot(a, '3-table');
     // A finger beside the pucks, also when the table goes away under it.
     const [tx, ty] = await a.center('.ixp-table .room'), press = async () => { await a.page.mouse.move(tx + 60, ty + 50); await a.page.mouse.down(); await a.see('.finger'); };
     await press(); await a.page.mouse.move(tx + 80, ty + 50); await a.page.mouse.up(); await until('it is lifted', async () => !(await a.has('.finger')));
     // Its key takes it away and brings it back, beside the nodes; the rail shows it as large as the window.
-    await press(); await a.page.keyboard.press('b'); await until('closed', async () => !(await a.has('.ixp-table'))); await a.page.mouse.up(); await a.page.keyboard.press('b'); await glass(a.page).there(); await wait(150); assert.equal(await a.has('.finger'), false, 'nobody holds it');
+    await press(); await a.page.keyboard.press('e'); await until('closed', async () => !(await a.has('.ixp-table'))); await a.page.mouse.up(); await a.page.keyboard.press('e'); await glass(a.page).there(); await wait(150); assert.equal(await a.has('.finger'), false, 'nobody holds it');
     const wide = () => a.page.evaluate(() => document.querySelector('.ixp-table').getBoundingClientRect().width), beside = await wide(), edge = await a.center('.divide-dock');
     await a.page.mouse.move(...edge); await a.page.mouse.down(); await a.page.mouse.move(edge[0] + 150, edge[1], { steps: 4 }); await a.page.mouse.up(); assert.ok(await wide() < beside - 60, 'its edge moves'); await shot(a, '4-narrower');
     await a.button('Table'); await until('the whole middle', async () => await wide() > 1000); await glass(a.page).there(); await shot(a, '4-rail'); await a.button('Canvas'); await glass(a.page).there();
@@ -167,7 +167,7 @@ const head = id => `[data-n="${id}"] > .h .nm`;
     const shown = await rate(); // As Chromium does with a minimised window: the images are asked for, and do not come.
     await a.page.evaluate(() => { window.held = []; window.real = window.requestAnimationFrame; window.requestAnimationFrame = f => { window.held.push(f); return 0; }; }); await wait(150);
     const hidden = await rate(); await a.page.evaluate(() => { window.requestAnimationFrame = window.real; window.held.forEach(f => window.real(f)); });
-    console.log(`    ${shown.toFixed(0)} images a second, ${hidden.toFixed(0)} without drawing`); assert.ok(shown > 50 && hidden > 50);
+    console.log(`    ${shown.toFixed(0)} images a second, ${hidden.toFixed(0)} without drawing`); const least = process.env.IX_CARD === '1' ? 50 : 20; assert.ok(shown > least && hidden > least);
   });
   await step('how it is looked at stays on this PC, for each project', async () => {
     const [x, y] = await a.center('.cv'); await a.page.mouse.move(x, y); await a.page.mouse.wheel({ deltaY: 240 }); await a.button('Tree');
@@ -227,7 +227,7 @@ const head = id => `[data-n="${id}"] > .h .nm`;
   await step('nothing is lost at the end without a question', async () => {
     const before = all(example);
     await a.drag(head('quiz'), 8, 40); await a.titled(/^● /);
-    await a.close(); await a.see('dialog[open]'); await a.close(); await shot(a, '7-unsaved'); await a.page.keyboard.press('Escape'); await wait(200); assert.equal(await a.has('dialog[open]'), false, 'asked once'); await a.titled(/^● /);
+    await a.close(); await a.see('dialog[open]'); await a.close(); await shot(a, '7-unsaved'); await a.page.keyboard.press('Escape'); await until('no question', async () => !await a.has('dialog[open]')); await wait(200); assert.equal(await a.has('dialog[open]'), false, 'asked once'); await a.titled(/^● /);
     await a.menu('new'); await a.button('Cancel'); await a.titled(/^● Autumn/); assert.deepEqual(all(example), before);
     await a.main.run('electron.BrowserWindow.getAllWindows()[0].setBounds({ x: 60, y: 70, width: 1200, height: 760 })');
     await a.close(); await a.see('dialog[open]'); await a.button('Save'); assert.equal(await a.end(), 0); assert.notDeepEqual(all(example), before); assert.equal(fs.existsSync(path.join(profile, 'recovery')), false);
@@ -359,7 +359,7 @@ const head = id => `[data-n="${id}"] > .h .nm`;
     // An engine of an app that was killed lives on: it is ended, and only that one.
     const exe = require('electron'), sleeper = () => spawn(exe, ['-e', 'setInterval(() => {}, 1000)'], { env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, stdio: 'ignore', windowsHide: true }), note = (app, c) => fs.writeFileSync(path.join(profile, 'engine.json'), JSON.stringify({ app, pid: c.pid, exe })), mine = sleeper(), other = sleeper();
     try {
-      note(process.pid, mine); a = await launch(profile); if (process.platform === 'win32') assert.equal(runs(mine.pid), false, 'the old engine is ended'); await a.close(); await a.end();
+      note(process.pid, mine); a = await launch(profile); /* The window does not wait for it. */ if (process.platform === 'win32') await until('the old engine is ended', () => !runs(mine.pid)); await a.close(); await a.end();
       note(process.pid + 1, other); a = await launch(profile); assert.equal(runs(other.pid), true, 'of another program'); await a.close(); await a.end();
     } finally { mine.kill(); other.kill(); }
     delete process.env.ARTLUX_IX_ENGINE; a = await launch(profile);

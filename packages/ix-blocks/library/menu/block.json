@@ -1,0 +1,23 @@
+{
+  "format": 1,
+  "id": "menu",
+  "name": "Menu",
+  "by": "ArtLux",
+  "example": {
+    "Choice 1": "Film",
+    "Choice 2": "Slides",
+    "Choice 3": "Object",
+    "Choice 4": "Quiz"
+  },
+  "main": {
+    "id": "menu",
+    "as": "puck"
+  },
+  "sheet": {
+    "about": "Buttons around the puck that change with what is on the wall: Start, Next, Back, four choices, four answers.",
+    "needs": ["puck", "table"],
+    "shelf": "Controls",
+    "tags": ["puck", "buttons", "remote", "choose", "navigation"]
+  },
+  "version": 1
+}

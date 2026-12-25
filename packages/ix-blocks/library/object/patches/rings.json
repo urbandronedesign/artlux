@@ -1,0 +1,178 @@
+{
+  "format": 1,
+  "id": "rings",
+  "name": "Rings round a ball",
+  "graph": {
+    "nodes": {
+      "all": {
+        "use": "artlux/group-3d@1",
+        "at": [1448, 544]
+      },
+      "angle": {
+        "name": "Degrees",
+        "use": "artlux/multiply@1",
+        "at": [720, 112],
+        "in": {
+          "B": {
+            "value": 180
+          }
+        }
+      },
+      "ball": {
+        "use": "artlux/sphere@1",
+        "at": [1200, 464],
+        "in": {
+          "Radius": {
+            "value": 62
+          }
+        }
+      },
+      "in": {
+        "at": [0, 0],
+        "use": "in"
+      },
+      "lean": {
+        "name": "Lean",
+        "use": "artlux/add@1",
+        "at": [480, 488]
+      },
+      "leans": {
+        "name": "Leans",
+        "use": "artlux/linear-spread@1",
+        "at": [232, 680],
+        "in": {
+          "Centre": {
+            "value": 0
+          },
+          "Count": {
+            "value": 3
+          },
+          "Width": {
+            "value": 1
+          }
+        }
+      },
+      "metal": {
+        "use": "artlux/pbr-material@1",
+        "at": [720, 232],
+        "in": {
+          "Metalness": {
+            "value": 0.85
+          },
+          "Roughness": {
+            "value": 0.24
+          }
+        }
+      },
+      "none": {
+        "name": "Not there",
+        "use": "artlux/map-range@1",
+        "at": [480, 272],
+        "in": {
+          "Out Max": {
+            "value": 0
+          },
+          "Out Min": {
+            "value": 1
+          }
+        }
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "Radius and turn are lists of three: one Torus makes three rings.",
+          "Width": 300
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [1680, 616]
+      },
+      "place": {
+        "use": "artlux/transform-3d@1",
+        "at": [952, 128],
+        "in": {
+          "Rotate Z": {
+            "value": 24
+          }
+        }
+      },
+      "rings": {
+        "use": "artlux/torus@1",
+        "at": [1200, 296],
+        "in": {
+          "Detail": {
+            "value": 128
+          },
+          "Thickness": {
+            "value": 17
+          }
+        }
+      },
+      "there": {
+        "name": "Is it there?",
+        "use": "artlux/cons@1",
+        "at": [232, 128]
+      },
+      "three": {
+        "name": "Radii",
+        "use": "artlux/linear-spread@1",
+        "at": [232, 512],
+        "in": {
+          "Centre": {
+            "value": 190
+          },
+          "Count": {
+            "value": 3
+          },
+          "Width": {
+            "value": 180
+          }
+        }
+      },
+      "wave": {
+        "use": "artlux/lfo@1",
+        "at": [232, 392],
+        "in": {
+          "Speed": {
+            "value": 0.02
+          }
+        }
+      }
+    },
+    "wires": [
+      { "from": ["all", "Entity"], "to": ["out", "Entity"] },
+      { "from": ["angle", "Result"], "to": ["place", "Rotate X"] },
+      { "from": ["ball", "Entity"], "to": ["all", "Entities"] },
+      { "from": ["in", "Colour"], "to": ["metal", "Colour"] },
+      { "from": ["in", "Model"], "to": ["there", "Input"] },
+      { "from": ["lean", "Result"], "to": ["angle", "A"] },
+      { "from": ["leans", "Values"], "to": ["lean", "B"] },
+      { "from": ["metal", "Material"], "to": ["ball", "Material"] },
+      { "from": ["metal", "Material"], "to": ["rings", "Material"] },
+      { "from": ["none", "Output"], "to": ["all", "Enabled"] },
+      { "from": ["place", "Transform"], "to": ["rings", "Transform"] },
+      { "from": ["rings", "Entity"], "to": ["all", "Entities"] },
+      { "from": ["there", "Count"], "to": ["none", "Input"] },
+      { "from": ["three", "Values"], "to": ["rings", "Radius"] },
+      { "from": ["wave", "Phase"], "to": ["lean", "A"] }
+    ]
+  },
+  "inputs": [
+    {
+      "name": "Colour",
+      "kind": "colour",
+      "value": {
+        "b": 0.3607843137254902,
+        "g": 0.6941176470588235,
+        "r": 1
+      },
+      "about": "The colour of all that shines."
+    },
+    { "name": "Model", "kind": "entity", "about": "When something arrives here, the rings are gone." }
+  ],
+  "outputs": [
+    { "name": "Entity", "kind": "entity", "about": "Three rings and a ball." }
+  ]
+}

@@ -2,6 +2,7 @@
 // what goes out is what the table has reported, so it can be recorded, and another recognition tried on it later.
 import type { Point } from '@artlux/ix-contracts';
 import type { TableSize } from '../camera.ts';
+import { stand } from '../shared-page.ts';
 
 export type Points = (Point & { id: number; /** Not a hand on a table: somebody at the desk. */ mouse?: true })[];
 /**
@@ -29,7 +30,7 @@ export function openGlass(e: HTMLElement, table: () => TableSize, report: (at: n
   const at = (p: PointerEvent) => ({ x: p.clientX, y: p.clientY, mouse: p.pointerType === 'mouse' });
   const hold = (p: PointerEvent) => { try { e.setPointerCapture(p.pointerId); } catch { /* Made up by a test. */ } };
   let arrow: ReturnType<typeof setTimeout> | undefined;
-  const point = (p: PointerEvent) => { if (p.pointerType !== 'mouse') return; clearTimeout(arrow); e.style.cursor = 'default'; arrow = setTimeout(() => { e.style.cursor = ''; }, ARROW_MS); };
+  const point = (p: PointerEvent) => { if (p.pointerType !== 'mouse') return; clearTimeout(arrow); e.style.cursor = 'default'; stand(e); arrow = setTimeout(() => { e.style.cursor = ''; stand(e); }, ARROW_MS); };
   const on = (p: PointerEvent) => { p.preventDefault(); p.stopPropagation(); if (p.pointerType === 'mouse' && p.button !== 0) return; hold(p); note(p.timeStamp, () => down.set(p.pointerId, at(p))); };
   const move = (p: PointerEvent) => {
     p.stopPropagation(); point(p);

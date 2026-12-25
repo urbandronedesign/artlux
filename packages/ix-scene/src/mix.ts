@@ -15,7 +15,7 @@ const CANNOT: Record<string, string> = { film: 'A film', image: 'An image', fill
  * The weight of a layer is the product of the amounts that lead to it; if it stands twice, they are added. A layer with weight 0
  * is listed too: it lives, unseen. `wrong`: said to the author.
  */
-export function weigh(picture: Picture | null | undefined): { seen: Seen[]; wrong: string[] } {
+export function weigh(picture: Picture | readonly Picture[] | null | undefined): { seen: Seen[]; wrong: string[] } {
   const found = new Map<string, Seen>(), wrong = new Set<string>();
   let ends = 0;
   // Two passes, first what is seen: a large side with amount 0 must not use up the limit before it.
@@ -35,9 +35,10 @@ export function weigh(picture: Picture | null | undefined): { seen: Seen[]; wron
     const key = layerKey(p.run, p.node), same = found.get(key);
     if (same) same.weight = Math.min(1, same.weight + weight); else found.set(key, { run: p.run, node: p.node, weight });
   };
-  walk(picture, 1, 0, false);
+  const all = Array.isArray(picture) ? picture as readonly Picture[] : [picture as Picture | null | undefined];
+  for (const p of all) walk(p, 1, 0, false);
   ends = 0;
-  walk(picture, 1, 0, true);
+  for (const p of all) walk(p, 1, 0, true);
   return { seen: [...found.values()].sort(byRun), wrong: [...wrong] };
 }
 

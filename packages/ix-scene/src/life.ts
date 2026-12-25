@@ -5,7 +5,9 @@ import { byRun, layerKey } from './mix.ts';
 /** A *Layer* node of a run that is alive now. */
 export interface LayerIn { run: RunId; node: Id; /** The folder of its scene file, `assets/scenes/stones`. Null: nothing is wired in. */ file: string | null; /** When its run started. */ since: Ms; inputs: Record<string, Value>;
   /** Its run has ended, and it is fading out: only `SceneOut.ending` makes such a one, and the app gives it back after a reload. */
-  ended?: true }
+  ended?: true;
+  /** Something in the patch reads its outputs: it runs, also while nobody sees it. */
+  wired?: true }
 
 /**
  * A block that has ended still stands in the picture while it fades out (build.md §5). `last`: the layers of the image before, with

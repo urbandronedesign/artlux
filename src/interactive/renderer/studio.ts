@@ -1,0 +1,82 @@
+// The studio, seen from the visit: a hidden page draws the pictures of the nodes that draw (main/studio.ts), and this window shows them. It stands only while the project has such nodes.
+import type { LookView } from '@artlux/ix-canvas';
+import { DRAW, THREE_CODE, codeScene } from '@artlux/ix-contracts';
+import type { Id, PlayOut, Problem, Project, RunId, Value } from '@artlux/ix-contracts';
+import type { Untimed } from '@artlux/ix-puck';
+import { createStudioLink } from '@artlux/ix-scene/studio-link';
+import type { LinkFiles, Look, StudioOptions } from '@artlux/ix-scene/studio-link';
+import { STUDIO_PORT } from '../preload/bridge.ts';
+import type { Who } from '../preload/bridge.ts';
+import { look } from './feeds.ts';
+
+/** *Undo* brings the last one back a moment later: the page waits that long before it goes. */
+const LINGER_MS = 10_000;
+export type Measure = NonNullable<Parameters<NonNullable<StudioOptions['drawn']>>[0]['measure']>;
+export interface StudioSide {
+  project(p: Project, table: { width: number; height: number }): void;
+  image(o: PlayOut): void;
+  /** The newest picture of a node, about `width` pixels wide. Asking is what keeps it drawn; the image is only lent until the next one. */
+  look(run: RunId, node: Id, width?: number, mine?: boolean): Look;
+  /** What is on a wire, drawn alone. */
+  lookAt(value: Value, size: number): Look;
+  /** A short click on its picture, as a finger on the table. `at`: in units, from the middle, y down. */
+  tap(run: RunId, node: Id, at: { x: number; y: number }): void;
+  /** How the author looks into it: only here, never on an output. */
+  view(key: string, v: LookView | null): void;
+  /** Of the last second, for all pictures together. */
+  readonly measure: Measure | null;
+  changed(files: string[]): void;
+  readonly on: boolean;
+  /** It stopped too often, and waits for a hand. */
+  readonly rests: boolean;
+  again(): void;
+  stop(): void;
+}
+const hearing = new Map<Who, (what: 'wants' | 'lost') => void>();
+let heard = false;
+/** The outputs belong to the piece: the help never reaches the room. */
+let onSheet: Parameters<typeof window.ix.onSheet>[0] | null = null;
+
+/** Has this project something to draw there? Read once for each version of it. */
+const draws = new WeakMap<object, boolean>();
+export function drawsIn(p: Project): boolean {
+  return [p.root, ...Object.values(p.blocks).map(b => b.graph), ...Object.values(p.pucks).map(u => u.graph)].some(g => {
+    let d = draws.get(g);
+    if (d === undefined) draws.set(g, d = Object.values(g.nodes).some(n => Object.hasOwn(DRAW, n.use) || (n.use === THREE_CODE && codeScene(n.set).space !== 'Table')));
+    return d;
+  });
+}
+
+export function createStudioSide(who: Who, o: { files: LinkFiles; table: () => boolean; hands: (l: Untimed[]) => void; problems: (p: readonly Problem[]) => void }): StudioSide {
+  let on = false, measure: Measure | null = null, sheeted = false, off: ReturnType<typeof setTimeout> | undefined;
+  const link = createStudioLink({ files: o.files, hands: o.hands, problems: o.problems, table: o.table, alone: () => sheeted, live: look, drawn: d => { if (d.measure) measure = d.measure; if (sheeted) window.ix.studioDrew(d.sheet); }, dead: () => window.ix.studioDead(who) });
+  if (!heard) { heard = true; window.ix.onStudio(n => hearing.get(n.who)?.(n.what)); window.ix.onSheet(s => onSheet?.(s)); }
+  hearing.set(who, what => {
+    if (what === 'lost') { link.lost(); return; }
+    if (!on) return;
+    const c = new MessageChannel();
+    link.connect(c.port1); window.postMessage({ is: STUDIO_PORT, who }, location.origin, [c.port2]);
+  });
+  link.start({ strict: true });
+  const sheet: typeof onSheet = s => { sheeted = s !== null; link.sheet(s); };
+  if (who === 'piece') onSheet = sheet;
+  const mine = hearing.get(who);
+  return {
+    project(p, table) {
+      const need = drawsIn(p);
+      if (need) { clearTimeout(off); off = undefined; if (!on) { on = true; window.ix.studio(who, true); } }
+      else if (on) off ??= setTimeout(() => { on = false; off = undefined; link.closed(); window.ix.studio(who, false); }, LINGER_MS);
+      link.project(p, table);
+    },
+    image(out) { if (on) link.image(out); },
+    lookAt: (value, size) => link.lookAt(value, size), get measure() { return measure; },
+    look: (run, node, width, mine) => link.look(run, node, width, 0, mine),
+    // Below 0, so it is never one of the fingers on the table. Down and up in one turn: the node says both, one after the other.
+    tap(run, node, at) { link.tap(run, node, at, 'down', -1); link.tap(run, node, at, 'up', -1); },
+    view(key, v) { const i = key.indexOf('/'); link.view(Number(key.slice(0, i)), key.slice(i + 1), v && { ...(v.camera && { camera: v.camera.matrix, angle: v.camera.angle }), helpers: v.helpers }); },
+    changed: files => link.changed(files),
+    get on() { return on; }, get rests() { return link.rests; }, again: link.again,
+    // The next visit may stand already: then the page is its own.
+    stop() { clearTimeout(off); link.stop(); if (onSheet === sheet) onSheet = null; if (hearing.get(who) === mine) { hearing.delete(who); if (on) window.ix.studio(who, false); } on = false; },
+  };
+}

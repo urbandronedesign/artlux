@@ -5,11 +5,13 @@ import { cp, mkdir, readdir, readFile, rename, rm, stat } from 'node:fs/promises
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import type { Rectangle } from 'electron';
+import { fold } from './os.ts';
 import type { Recent } from '../preload/bridge.ts';
 import { why, writeSafe } from './files.ts';
 import type { Files } from './files.ts';
+import type { Team } from './libraries.ts';
 
-export interface State { window: (Rectangle & { maximized: boolean }) | null; recent: Recent[]; /** By folder. */ views: Record<string, unknown>; /** Where the screens of each project are on this PC, by folder. Longer than the views: a room is set up once. */ rooms: Record<string, unknown>; /** The calibration files of its projectors. */ lines: Record<string, unknown>; /** The same for the table: the places of the simulated pucks, and which printed ones are used. */ tables: Record<string, unknown>; printed: [number, number] | null; /** The steps of the lessons with a tick. */ lessons: string[] }
+export interface State { /** The library of the team: a folder on this PC or on a network. */ team: Team | null; window: (Rectangle & { maximized: boolean }) | null; recent: Recent[]; /** By folder. */ views: Record<string, unknown>; /** Where the screens of each project are on this PC, by folder. Longer than the views: a room is set up once. */ rooms: Record<string, unknown>; /** The calibration files of its projectors. */ lines: Record<string, unknown>; /** The same for the table: the places of the simulated pucks, and which printed ones are used. */ tables: Record<string, unknown>; printed: [number, number] | null; /** The steps of the lessons with a tick. */ lessons: string[] }
 const RECENT = 10, ROOMS = 50;
 const json = async (path: string): Promise<unknown> => { try { return JSON.parse(await readFile(path, 'utf8')); } catch { return null; } };
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -18,7 +20,7 @@ const rect = (v: unknown): Rectangle | null => (isObj(v) && [v.x, v.y, v.width, 
 const pair = (v: unknown): [number, number] | null => (Array.isArray(v) && v.length === 2 && v.every(n => Number.isInteger(n) && n >= 1 && n <= 10) && v[0] !== v[1] ? v as [number, number] : null);
 const words = (v: unknown): string[] => (Array.isArray(v) ? v.filter(x => typeof x === 'string' && x.length < 200).slice(0, 1000) : []);
 /** Windows takes `C:\Show` and `c:\show` for one folder. */
-const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+const same = (a: string, b: string) => fold(a) === fold(b);
 export const find = (all: Record<string, unknown>, path: string): unknown => { const k = Object.keys(all).findLast(k => same(k, path)); return k === undefined ? undefined : all[k]; };
 /** The newest last, and the oldest are forgotten. */
 const put = (all: Record<string, unknown>, path: string, v: unknown) => { for (const k of Object.keys(all)) if (same(k, path)) delete all[k]; all[path] = v; for (const k of Object.keys(all).slice(0, -ROOMS)) delete all[k]; };
@@ -34,7 +36,7 @@ export async function openState(dir: string) {
   const state: State = {
     window: rect(w) as State['window'],
     recent: Array.isArray(s.recent) ? s.recent.filter((r): r is Recent => isObj(r) && typeof r.path === 'string' && typeof r.name === 'string' && Number.isFinite(r.at)).slice(0, RECENT) : [],
-    views: isObj(s.views) ? s.views : {}, rooms: isObj(s.rooms) ? s.rooms : {}, lines: isObj(s.lines) ? s.lines : {}, tables: isObj(s.tables) ? s.tables : {}, printed: pair(s.printed), lessons: words(s.lessons),
+    views: isObj(s.views) ? s.views : {}, rooms: isObj(s.rooms) ? s.rooms : {}, lines: isObj(s.lines) ? s.lines : {}, tables: isObj(s.tables) ? s.tables : {}, printed: pair(s.printed), lessons: words(s.lessons), team: isObj(s.team) && [s.team.path, s.team.id, s.team.name].every(x => typeof x === 'string') ? s.team as unknown as Team : null,
   };
   let due: ReturnType<typeof setTimeout> | undefined;
   const flush = () => { clearTimeout(due); due = undefined; return line(() => writeSafe(file, JSON.stringify(state, null, 1))); };
@@ -47,6 +49,7 @@ export async function openState(dir: string) {
     room(path: string, places: unknown) { put(state.rooms, path, places); this.later(); },
     lines(path: string, lines: unknown) { put(state.lines, path, lines); this.later(); },
     table(path: string | null, table: unknown) { state.printed = pair(isObj(table) && table.printed) ?? state.printed; if (path !== null) put(state.tables, path, table); this.later(); },
+    team(t: Team | null) { state.team = t; void flush(); },
     lessons(done: unknown) { state.lessons = words(done); this.later(); },
     forget(path: string | null) { state.recent = path === null ? [] : state.recent.filter(r => !same(r.path, path)); this.trim(); void flush(); },
     trim() { for (const k of Object.keys(state.views)) if (!state.recent.some(r => same(r.path, k))) delete state.views[k]; },
@@ -67,10 +70,18 @@ export async function openWidgets(dir: string) {
   };
 }
 
+/** Code of an author that cannot run yet: of this PC, in no project. Main does not read it. */
+export async function openDrafts(dir: string) {
+  const file = join(dir, 'drafts.json'), line = queue();
+  let text = await readFile(file, 'utf8').catch(() => ''), due: ReturnType<typeof setTimeout> | undefined;
+  const flush = () => { if (!due) return line(async () => {}); clearTimeout(due); due = undefined; return line(() => writeSafe(file, text)); };
+  return { get text() { return text; }, flush, put(t: unknown) { if (typeof t !== 'string' || t.length > 4e6) return; text = t; due ??= setTimeout(() => void flush(), 300); } };
+}
+
 const DROPPED = 20;
 /** What the author did not want to save, once for each project: a wrong click must not cost a day. `null`: a project that never had a folder. */
 export function openDropped(userData: string) {
-  const dir = join(userData, 'not saved'), at = (p: string | null) => join(dir, `${p === null ? 'new' : createHash('sha256').update(p.toLowerCase()).digest('hex').slice(0, 32)}.json`);
+  const dir = join(userData, 'not saved'), at = (p: string | null) => join(dir, `${p === null ? 'new' : createHash('sha256').update(fold(p)).digest('hex').slice(0, 32)}.json`);
   return {
     has: (p: string | null) => existsSync(at(p)),
     async put(p: string | null, files: Files) {

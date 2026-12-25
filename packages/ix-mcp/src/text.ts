@@ -89,9 +89,20 @@ export function nearest(word: string, known: Named[]): Named | undefined {
   for (const k of known.slice(0, 2000)) { const d = Math.min(far(k.id), k.name === undefined ? Infinity : far(k.name)); if (d < least) { least = d; best = k; } }
   return least <= Math.max(2, w.length * 0.5) ? best : undefined;
 }
+const bare = (s: string) => s.normalize('NFKD').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+/** The one thing that is meant: its id, or the only one with this id or name when capitals, spaces and signs do not count. Undefined: none, or more than one. */
+export function only(word: string, known: Named[]): string | undefined {
+  if (known.some(k => k.id === word)) return word;
+  const w = bare(word), hits = new Set(w ? known.filter(k => bare(k.id) === w || (k.name !== undefined && bare(k.name) === w)).map(k => k.id) : []);
+  if (hits.size === 1) return [...hits][0];
+  // Copied from a list with what stands behind it: au "QuizLogic", or au: automata "QuizLogic".
+  const first = /^([\w-]+)[:\s].*"/.exec(word)?.[1];
+  return !hits.size && first !== undefined && known.some(k => k.id === first && k.name !== undefined && word.includes(`"${k.name}"`)) ? first : undefined;
+}
 export function among(what: string, word: string, known: Named[]): string {
   if (!known.length) return `There is no ${what} yet.`;
-  const near = nearest(word, known), say = (k: Named) => (k.name !== undefined && k.name !== k.id ? `${id(k.id)} ${quote(k.name, 40)}` : pin(k.id));
+  const near = nearest(word, known), twins = known.filter(k => k.name !== undefined && bare(k.name) === bare(word)), say = (k: Named) => (k.name !== undefined && k.name !== k.id ? `${id(k.id)} ${quote(k.name, 40)}` : pin(k.id));
+  if (twins.length > 1) return `${some(twins.map(say), 8)} have this name. Say which one, by its id.`;
   return `${near ? `Do you mean ${say(near)}? ` : ''}There is: ${some(known.map(say), 20)}.`;
 }
 

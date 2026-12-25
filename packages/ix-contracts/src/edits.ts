@@ -1,6 +1,7 @@
 // Every change to a document, whoever makes it: the canvas, the inspector, Claude through MCP. Same commands, same checks, one undo.
 import type { Id, PuckId, Value } from './values.ts';
 import type { Arrow, Channel, GraphNode, InputValue, Output, Part, PinRef, Project, State } from './document.ts';
+import type { Origin, Sheet } from './blocks.ts';
 import type { PinsOf, Problem } from './nodes.ts';
 
 /** Which graph: 'root', 'block:<part>' or 'puck:<part>'. */
@@ -33,6 +34,10 @@ export type Edit =
   | { do: 'removePart'; as: 'block' | 'puck'; id: Id }
   | { do: 'renamePart'; as: 'block' | 'puck'; id: Id; name: string }
   | { do: 'setPins'; as: 'block' | 'puck'; id: Id; inputs?: Part['inputs']; outputs?: Part['outputs'] }
+  /** What a part says about itself, whole; null: nothing. */
+  | { do: 'setSheet'; as: 'block' | 'puck'; id: Id; sheet: Sheet | null }
+  /** null: it no longer comes from a library. */
+  | { do: 'setOrigin'; as: 'block' | 'puck'; id: Id; from: Origin | null }
   /** These two keep every wire; removing and adding again would lose them. */
   | { do: 'renamePin'; as: 'block' | 'puck'; id: Id; side: 'in' | 'out'; from: string; to: string }
   | { do: 'renameWord'; graph: GraphPath; node: Id; from: string; to: string }

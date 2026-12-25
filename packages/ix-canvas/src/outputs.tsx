@@ -2,13 +2,14 @@
 // The project knows names and sizes; where a screen is on THIS PC, and whether anything is really sent, belongs to the app and comes in as `OutputsSide`.
 import { memo, useContext, useEffect, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
+import { outputOrder } from '@artlux/ix-contracts';
 import type { Id, Layer, Output, Project } from '@artlux/ix-contracts';
 import { useApi, useStore } from './api.ts';
 import type { CanvasApi } from './api.ts';
 import { Act, Ask, Bt, Num, Pick, Txt } from './fields.tsx';
 import { useLive, write } from './live.ts';
 import { same } from './merge.ts';
-import { nameOrder, own } from './model.ts';
+import { own } from './model.ts';
 import type { Signs } from './model.ts';
 import { OutputsContext, paintLayers, urlOf } from './picture.ts';
 import { isAddress, isShown, moved, newOutput, nodeFor, NOT_LIVE, orderFrom, ORDERS, placeBack, placeOn, readerOf, removed, renamed, seenText, senders, stateOf, whyNot } from './room.ts';
@@ -22,7 +23,7 @@ import type { LiveFrame } from './values.ts';
 export type Screen = Extract<Output, { kind: 'screen' }>;
 /** What has a window or a display of its own. */
 export type Shown = Extract<Output, { kind: 'screen' | 'table' }>;
-export const sorted = (p: Project) => { const l = Object.keys(p.room.outputs).sort((a, b) => nameOrder(p.room.outputs[a]!.name, p.room.outputs[b]!.name) || nameOrder(a, b)), of = (k: Output['kind']) => l.filter(id => p.room.outputs[id]!.kind === k); return { big: [...of('table'), ...of('screen')], strips: of('strip') }; };
+export const sorted = (p: Project) => { const l = outputOrder(p.room.outputs), of = (k: Output['kind']) => l.filter(id => p.room.outputs[id]!.kind === k); return { big: [...of('table'), ...of('screen')], strips: of('strip') }; };
 const monitor = (side: OutputsSide, p: ScreenPlace) => (p.as === 'full' ? side.displays.find(d => d.id === p.display) : undefined);
 const Row = ({ label, children }: { label: string; children: ReactNode }) => <div className="row"><span className="k">{label}</span>{children}</div>;
 

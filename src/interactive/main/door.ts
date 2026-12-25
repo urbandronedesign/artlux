@@ -1,4 +1,4 @@
-// The door for Claude Code: MCP over HTTP, on this PC only. It knows nothing of projects: whoever opens it gives the tools.
+// The door for an assistant: MCP over HTTP, on this PC only. It knows nothing of projects: whoever opens it gives the tools.
 // Written from "Streamable HTTP" of the specification of 2026-07-28, and of 2025-11-25 without a session. Each request comes alone and gets one JSON answer.
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { createServer } from 'node:http';
@@ -15,12 +15,20 @@ type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 export interface Door { port: number; close(): void }
-export interface DoorOptions { key: string; /** 0: any that is free. */ port: number; tools: () => Promise<Tools>; /** Somebody with the key is here. */ heard?: () => void }
+/** Who sends, as the program itself says. `known`: this message says it at all; `begins`: a handshake, and what comes after it will not say it again. */
+export interface Client { known: boolean; begins: boolean; name?: string; title?: string; /** The header User-Agent: each request has it, also one that does not say the name. */ agent: string }
+/** A program, for `tools`. `id`: the same as long as it is the same one. Null: it could be one of several. */
+export type Caller = { id: string; name: string | null } | null;
+export interface DoorOptions { key: string; /** 0: any that is free. */ port: number; /** Somebody with the key is here. What it gives is handed to `tools`. */ heard: (c: Client) => Caller; tools: (who: Caller) => Promise<Tools> }
 
 /** The same time for every wrong key: both sides are made equally long first. */
 function sameKey(given: string, key: string): boolean {
   const h = (s: string) => createHash('sha256').update(s).digest();
   return timingSafeEqual(h(given), h(key));
+}
+function client(m: unknown, agent = ''): Client {
+  const params = isObj(m) && isObj(m.params) ? m.params : {}, begins = isObj(m) && m.method === 'initialize', info = begins ? params.clientInfo : (isObj(params._meta) ? params._meta : {})[`${META}clientInfo`], word = (v: unknown) => (typeof v === 'string' ? v.slice(0, 200) : undefined), c = isObj(info) ? info : {}, name = word(c.name), title = word(c.title);
+  return { known: begins || isObj(info), begins, agent: agent.slice(0, 200), ...(name !== undefined && { name }), ...(title !== undefined && { title }) };
 }
 /** The names in the headers must be those of the body: a program between us could have let pass the one and not the other. Null: they fit. */
 function mismatch(req: IncomingMessage, m: Obj): string | null {
@@ -66,7 +74,7 @@ export async function openDoor(o: DoorOptions): Promise<Door> {
     if (req.headers.origin !== undefined) return refuse(res, 403, 'Not for web pages');
     if (req.headers.host !== `${HOST}:${port}`) return refuse(res, 403, 'Wrong host');
     // Before the path and the rest: whoever has no key learns nothing.
-    if (!sameKey(/^Bearer +(\S+)$/i.exec(req.headers.authorization ?? '')?.[1] ?? '', o.key)) return refuse(res, 401, 'The key is missing or wrong. In ArtLux Interactive: Claude, Copy the line', { 'WWW-Authenticate': 'Bearer' });
+    if (!sameKey(/^Bearer +(\S+)$/i.exec(req.headers.authorization ?? '')?.[1] ?? '', o.key)) return refuse(res, 401, 'The key is missing or wrong. In ArtLux Interactive: Assistant, Key, Copy', { 'WWW-Authenticate': 'Bearer' });
     if (req.url !== PATH) return refuse(res, 404, 'Nothing here');
     if (req.method !== 'POST') return refuse(res, 405, 'Only POST', { Allow: 'POST' });
     if (!/^application\/json *(;|$)/i.test(req.headers['content-type'] ?? '')) return refuse(res, 415, 'Only application/json');
@@ -75,15 +83,15 @@ export async function openDoor(o: DoorOptions): Promise<Door> {
     try {
       const text = await read(req), head = req.headers['mcp-protocol-version'];
       if (text === null) return refuse(res, 413, `More than ${MAX_MESSAGE} bytes`);
-      o.heard?.();
       let m: unknown;
       try { m = JSON.parse(text); } catch { /* `serve` says it. */ }
+      const who = o.heard(client(m, req.headers['user-agent']));
       if (isObj(m) && !('id' in m) && ('method' in m || 'result' in m || 'error' in m)) return say(res, 202, null);
       const meta = isObj(m) && isObj(m.params) && isObj(m.params._meta) ? m.params._meta : {}, modern = head === MODERN || meta[`${META}protocolVersion`] !== undefined;
       const wrong = isObj(m) ? mismatch(req, m) : null;
       if (wrong !== null) return say(res, 400, { jsonrpc: '2.0', ...(isObj(m) && (typeof m.id === 'string' || typeof m.id === 'number') && { id: m.id }), error: { code: -32020, message: wrong } });
       if (!modern && head !== undefined && !OLD.includes(String(head))) return refuse(res, 400, `This version of MCP is not known here. There is: ${[MODERN, ...LEGACY].join(', ')}`);
-      const tools = await o.tools();
+      const tools = await o.tools(who);
       await new Promise<void>(done => {
         let begin: (text: string) => void = () => {};
         const one = serve(tools, { onMessage: f => { begin = f; }, send: t => { const a = JSON.parse(t) as Obj; say(res, statusOf(a, modern), a); done(); } }, true);
@@ -97,7 +105,7 @@ export async function openDoor(o: DoorOptions): Promise<Door> {
   const server = createServer({ headersTimeout: 5000, requestTimeout: 15_000, connectionsCheckingInterval: 2000 }, (req, res) => { hear(req, res).catch(() => { if (!res.headersSent) refuse(res, 500, 'Internal error', {}, -32603); else res.destroy(); }); });
   server.maxConnections = 64;
   await new Promise<void>((ok, no) => { server.once('error', no); server.listen({ host: HOST, port: o.port, exclusive: true }, () => { server.off('error', no); ok(); }); });
-  server.on('error', e => console.error('[claude]', e));
+  server.on('error', e => console.error('[assistant]', e));
   port = (server.address() as AddressInfo).port;
   // At once, also with somebody connected: the app must be able to end.
   return { port, close() { server.close(); server.closeAllConnections(); } };

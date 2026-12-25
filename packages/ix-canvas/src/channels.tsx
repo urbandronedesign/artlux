@@ -5,8 +5,12 @@ import { gesture, under, useApi, useStore } from './api.ts';
 import type { CanvasApi, Side } from './api.ts';
 import { Act, ChannelValue } from './fields.tsx';
 import { useLive } from './live.ts';
+import { ContentPage, showContent } from './library-page.tsx';
+import { TimelinePage } from './timeline.tsx';
 import { Outputs } from './windows.tsx';
-import { offered, PuckContext, TablePage } from './puck.tsx';
+import { TablePage, useOffered } from './puck.tsx';
+import { codeNodes, roomFor } from './code.ts';
+import { CodeArea, CodeName } from './code-page.tsx';
 import { channelUses, channelValue, linesOf, machineAt, newChannel, newLine, nameOrder, own, PAGES } from './model.ts';
 import type { Docked, Signs, Use } from './model.ts';
 import type { MachinePath } from '@artlux/ix-contracts';
@@ -47,8 +51,9 @@ export const ChannelsPage = memo(function ChannelsPage({ project, signs }: { pro
 // ── the dock ────────────────────────────────────────────────────────
 /** A page goes beside the nodes. */
 export function toDock(api: CanvasApi, what: Docked): void {
+  if (what === 'content') return showContent(api);
   const v = api.view.get();
-  api.view.set({ ...((what === 'table' || what === 'outputs') && { dockSize: { bottom: Math.max(v.dockSize.bottom, 300), side: Math.max(v.dockSize.side, 360) } }), dock: v.dock ?? v.lastDock, docked: what, panes: v.panes.map(p => (p.at === what ? { at: 'graph', trail: [] } : p)) });
+  api.view.set({ ...(what === 'code' && { dockSize: roomFor(v.dockSize, api.small) }), ...((what === 'table' || what === 'outputs' || what === 'timeline') && { dockSize: { bottom: Math.max(v.dockSize.bottom, 300), side: Math.max(v.dockSize.side, 360) } }), dock: v.dock ?? v.lastDock, docked: what, panes: v.panes.map(p => (p.at === what ? { at: 'graph', trail: [] } : p)) });
 }
 type Landing = { e: HTMLElement; edits: () => Edit[]; then: () => void };
 /** Where a carried channel would land: an input, a dial, a state, an arrow. Null: nowhere. */
@@ -86,14 +91,14 @@ export function carry(api: CanvasApi, id: Id, e: React.PointerEvent): void {
   });
 }
 export const Dock = memo(function Dock({ project, side, signs, what }: { project: Project; side: Side; signs: Signs; what: Docked }) {
-  const api = useApi(), puck = useContext(PuckContext), sel = useStore(api.now, n => (n.sel?.is === 'channel' ? n.sel.id : null)), ids = useMemo(() => byName(project), [project]);
+  const api = useApi(), offered = useOffered(), sel = useStore(api.now, n => (n.sel?.is === 'channel' ? n.sel.id : null)), ids = useMemo(() => byName(project), [project]);
   const move = (e: React.PointerEvent) => {
     if ((e.target as Element).closest('button')) return;
     const mid = (e.target as Element).closest('.mid')!, was = api.view.get();
     gesture(e, { move: ev => { const r = mid.getBoundingClientRect(), x = (ev.clientX - r.left) / r.width, y = (ev.clientY - r.top) / r.height, to: Side = y > 0.7 ? 'bottom' : x < 0.5 ? 'left' : 'right'; if (to !== api.view.get().dock) api.view.set({ dock: to, lastDock: to }); }, cancel: () => api.view.set({ dock: was.dock, lastDock: was.lastDock }) });
   };
-  return <aside className={`dock ${side}`}><header onPointerDown={move} title="Drag to the left, to the right, or to the bottom">{PAGES.map(p => p.dock && offered(puck, p.at) && (p.at === what ? <b key={p.at}>{p.name}</b> : <button key={p.at} className="tab" onClick={() => toDock(api, p.at)}>{p.name}</button>))}<span className="sp" /><button className="x" title="Open as a page" onClick={() => { api.view.set({ dock: null }); api.go({ at: what }); }}>⤢</button><button className="x" title="Close" onClick={() => api.view.set({ dock: null })}>✕</button></header>
-    {what === 'table' ? <TablePage project={project} /> : what === 'outputs' ? <Outputs project={project} signs={signs} area="dock" /> : <div className="cards">{ids.map(id => { const c = project.channels[id]!; return <div key={id} className={`chc ${sel === id ? 'sel' : ''} ${signs.proposed?.of(`c ${id}`) ? 'proposed' : ''}`} data-channel={id} {...over(api, id)}>
+  return <aside className={`dock ${side}`}><header onPointerDown={move} title="Drag to the left, to the right, or to the bottom">{PAGES.map(p => p.dock && (offered(p.at) && (p.at !== 'code' || what === 'code' || codeNodes(project).length > 0)) && (p.at === what ? <b key={p.at}>{p.name}</b> : <button key={p.at} className="tab" onClick={() => toDock(api, p.at)}>{p.name}</button>))}<span className="sp" />{what === 'code' && <CodeName project={project} />}<button className="x" title="Open as a page" onClick={() => { api.view.set({ dock: null }); api.go({ at: what }); }}>⤢</button><button className="x" title="Close" onClick={() => api.view.set({ dock: null })}>✕</button></header>
+    {what === 'timeline' ? <TimelinePage project={project} /> : what === 'code' ? <CodeArea project={project} /> : what === 'content' ? <ContentPage project={project} /> : what === 'table' ? <TablePage project={project} /> : what === 'outputs' ? <Outputs project={project} signs={signs} area="dock" /> : <div className="cards">{ids.map(id => { const c = project.channels[id]!; return <div key={id} className={`chc ${sel === id ? 'sel' : ''} ${signs.proposed?.of(`c ${id}`) ? 'proposed' : ''}`} data-channel={id} {...over(api, id)}>
       <span className="grip" title="Drag onto an input, a state or an arrow" onPointerDown={e => { e.preventDefault(); carry(api, id, e); }} /><button className="name" onClick={() => api.select({ is: 'channel', id })}>{c.name}</button><SignMark sign={signs.of(`c ${id}`)} /><ChannelValue id={id} channel={c} /><Uses uses={channelUses(project, id)} id={id} /></div>; })}
       <Act onClick={() => addChannel(api)}>+ New channel</Act></div>}</aside>;
 });

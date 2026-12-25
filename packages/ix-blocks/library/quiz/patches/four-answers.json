@@ -1,0 +1,168 @@
+{
+  "format": 1,
+  "id": "four-answers",
+  "name": "Answers",
+  "graph": {
+    "nodes": {
+      "card": {
+        "use": "block:card",
+        "at": [1064, 376]
+      },
+      "fit": {
+        "use": "block:fit",
+        "at": [536, 776]
+      },
+      "from0": {
+        "name": "From 0",
+        "use": "artlux/subtract@1",
+        "at": [536, 72],
+        "in": {
+          "B": {
+            "value": 1
+          }
+        }
+      },
+      "in": {
+        "at": [0, 216],
+        "use": "in"
+      },
+      "light": {
+        "use": "block:answer-light",
+        "at": [536, 584]
+      },
+      "list": {
+        "use": "block:numbers",
+        "at": [272, 0]
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "There is one Card and one Touchable. Four words and four places in a list make four of them.",
+          "Width": 300
+        }
+      },
+      "one": {
+        "name": "From 1",
+        "use": "artlux/add@1",
+        "at": [1528, 248],
+        "in": {
+          "B": {
+            "value": 1
+          }
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [1776, 152]
+      },
+      "places": {
+        "use": "block:answer-places",
+        "at": [272, 240]
+      },
+      "size": {
+        "name": "Size",
+        "use": "artlux/multiply@1",
+        "at": [792, 800],
+        "in": {
+          "B": {
+            "value": 32
+          }
+        }
+      },
+      "spots": {
+        "name": "Places shown",
+        "use": "artlux/get-slice@1",
+        "at": [792, 312],
+        "set": {
+          "Kind": "Point"
+        }
+      },
+      "texts": {
+        "name": "Words",
+        "use": "artlux/cons@1",
+        "at": [272, 120]
+      },
+      "touch": {
+        "use": "artlux/touch-2d@1",
+        "at": [1296, 104]
+      },
+      "words": {
+        "name": "Words shown",
+        "use": "artlux/get-slice@1",
+        "at": [792, 144],
+        "set": {
+          "Kind": "Text"
+        }
+      }
+    },
+    "wires": [
+      { "from": ["card", "Layer"], "to": ["touch", "Layers"] },
+      { "from": ["fit", "Scale"], "to": ["size", "A"] },
+      { "from": ["from0", "Result"], "to": ["spots", "Index"] },
+      { "from": ["from0", "Result"], "to": ["words", "Index"] },
+      { "from": ["in", "Answer 1"], "to": ["texts", "Input"] },
+      { "from": ["in", "Answer 2"], "to": ["texts", "Input"] },
+      { "from": ["in", "Answer 3"], "to": ["texts", "Input"] },
+      { "from": ["in", "Answer 4"], "to": ["texts", "Input"] },
+      { "from": ["in", "Chosen"], "to": ["light", "Chosen"] },
+      { "from": ["in", "Colour"], "to": ["card", "Colour"] },
+      { "from": ["in", "Count"], "to": ["list", "Count"] },
+      { "from": ["in", "Count"], "to": ["places", "Count"] },
+      { "from": ["in", "Known"], "to": ["light", "Known"] },
+      { "from": ["in", "Right"], "to": ["light", "Right"] },
+      { "from": ["in", "Show"], "to": ["card", "Opacity"] },
+      { "from": ["in", "Wide"], "to": ["fit", "Wide"] },
+      { "from": ["in", "Wide"], "to": ["places", "Wide"] },
+      { "from": ["light", "Light"], "to": ["card", "Fill"] },
+      { "from": ["list", "List"], "to": ["from0", "A"] },
+      { "from": ["list", "List"], "to": ["light", "Number"] },
+      { "from": ["one", "Result"], "to": ["out", "Which"] },
+      { "from": ["places", "Height"], "to": ["card", "Height"] },
+      { "from": ["places", "Points"], "to": ["spots", "List"] },
+      { "from": ["places", "Width"], "to": ["card", "Width"] },
+      { "from": ["size", "Result"], "to": ["card", "Size"] },
+      { "from": ["spots", "Value"], "to": ["card", "At"] },
+      { "from": ["texts", "List"], "to": ["words", "List"] },
+      { "from": ["touch", "Layer"], "to": ["out", "Layer"] },
+      { "from": ["touch", "Tapped"], "to": ["out", "Tapped"] },
+      { "from": ["touch", "Which"], "to": ["one", "A"] },
+      { "from": ["words", "Value"], "to": ["card", "Text"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Answer 1", "kind": "text", "value": "Answer 1", "about": "The words of answer 1." },
+    { "name": "Answer 2", "kind": "text", "value": "Answer 2", "about": "The words of answer 2." },
+    { "name": "Answer 3", "kind": "text", "value": "Answer 3", "about": "The words of answer 3." },
+    { "name": "Answer 4", "kind": "text", "value": "Answer 4", "about": "The words of answer 4." },
+    { "name": "Count", "kind": "number", "value": 4, "about": "How many are shown.", "max": 4, "min": 1 },
+    { "name": "Right", "kind": "number", "value": 1, "about": "The number of the right one.", "max": 4, "min": 1 },
+    { "name": "Chosen", "kind": "number", "value": 0, "about": "The answer that was given.", "max": 20, "min": 0 },
+    { "name": "Known", "kind": "number", "value": 0, "about": "1: show the solution.", "max": 1, "min": 0 },
+    { "name": "Show", "kind": "number", "value": 1, "about": "0: not there. 1: there.", "max": 1, "min": 0 },
+    {
+      "name": "Colour",
+      "kind": "colour",
+      "value": {
+        "b": 0.3607843137254902,
+        "g": 0.6941176470588235,
+        "r": 1
+      },
+      "about": "The colour of all that shines."
+    },
+    {
+      "name": "Wide",
+      "kind": "number",
+      "value": 1778,
+      "about": "How wide the picture is when it is 1000 high. Wire the Width of the Renderer that draws this here, and it fits every screen, an upright one too.",
+      "max": 6000,
+      "min": 300,
+      "more": true
+    }
+  ],
+  "outputs": [
+    { "name": "Layer", "kind": "layer", "about": "The cards, to be drawn." },
+    { "name": "Which", "kind": "number", "about": "The one that was touched, from 1." },
+    { "name": "Tapped", "kind": "event", "about": "One of them was touched." }
+  ]
+}

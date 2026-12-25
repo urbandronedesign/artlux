@@ -32,6 +32,9 @@ export function pagesOf(graph: Graph): Pages {
 const onPage = (graph: Graph, page: string) => Object.entries(graph.nodes).filter(([, n]) => KINDS[n.use] && n.set?.['On Page'] === page).map(([id]) => id).sort(cmp);
 export const right = (graph: Graph) => Object.values(graph.nodes).reduce((m, n) => Math.max(m, n.at[0]), 0), low = (graph: Graph) => Object.values(graph.nodes).reduce((m, n) => Math.max(m, n.at[1]), 0);
 
+/** The PuckPages that fall back on this page. */
+const fallsBack = (part: Part, page: string, value: string) => Object.entries(part.graph.nodes).filter(([, n]) => n.use === PAGE && n.set?.Otherwise === page).map(([id]): Edit => ({ do: 'setSetting', graph: pathOf(part.id), id, name: 'Otherwise', value }));
+
 /** One more page. A puck UI that has a single one gets an Automata: its states are the pages, and arrows go between them. */
 export function addPage(part: Part): { edits: Edit[]; page: string } {
   const { graph } = part, graphPath = pathOf(part.id), p = pagesOf(graph), page = freshName(p.names, `Page ${p.names.filter(Boolean).length + 1}`);
@@ -52,13 +55,14 @@ export function showing(part: Part, id: Id, at: [number, number]): Edit[] {
 export function renamePage(part: Part, from: string, to: string): Edit[] {
   const graph = pathOf(part.id), p = pagesOf(part.graph), state = p.machine && Object.entries(p.machine.machine.states).find(([, s]) => s.name === from)?.[0], written = p.page !== undefined && !p.machine && own(part.graph.nodes[p.page]!.in, 'Page');
   return [...(state !== undefined ? [{ do: 'changeState', machine: { graph, node: p.machine!.node }, id: state, change: { name: to } } as Edit] : []), ...(written && 'value' in written && written.value === from ? [{ do: 'setInput', graph, id: p.page!, name: 'Page', input: { value: to } } as Edit] : []),
-    ...onPage(part.graph, from).map((id): Edit => ({ do: 'setSetting', graph, id, name: 'On Page', value: to }))];
+    ...onPage(part.graph, from).map((id): Edit => ({ do: 'setSetting', graph, id, name: 'On Page', value: to })), ...fallsBack(part, from, to)];
 }
 /** With what stands only on it. */
 export function removePage(part: Part, page: string): Edit[] {
   const graph = pathOf(part.id), p = pagesOf(part.graph), state = p.machine && Object.entries(p.machine.machine.states).find(([, s]) => s.name === page)?.[0], m = p.machine;
   const next = m && state !== undefined && m.machine.first === state ? Object.keys(m.machine.states).sort(cmp).find(s => s !== state) : undefined;
-  return [...onPage(part.graph, page).map((id): Edit => ({ do: 'removeNode', graph, id })), ...(next !== undefined ? [{ do: 'setFirst', machine: { graph, node: m!.node }, id: next } as Edit] : []), ...(state !== undefined && Object.keys(m!.machine.states).length > 1 ? [{ do: 'removeState', machine: { graph, node: m!.node }, id: state } as Edit] : [])];
+  const stays = state !== undefined && Object.keys(m!.machine.states).length === 1;   // the last state is never taken away
+  return [...onPage(part.graph, page).map((id): Edit => ({ do: 'removeNode', graph, id })), ...(stays ? [] : fallsBack(part, page, '')), ...(next !== undefined ? [{ do: 'setFirst', machine: { graph, node: m!.node }, id: next } as Edit] : []), ...(state !== undefined && !stays ? [{ do: 'removeState', machine: { graph, node: m!.node }, id: state } as Edit] : [])];
 }
 
 // ── things ──────────────────────────────────────────────────────────

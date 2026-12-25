@@ -11,22 +11,23 @@ const here = (p: string) => resolve(__dirname, 'src/interactive', p);
 // Another folder for the tests: the app may be open on this one.
 const out = (p: string) => resolve(__dirname, process.env.ARTLUX_IX_OUT ?? 'dist/interactive', p);
 
-/** The page of the table is another origin with another policy, so it is a build of its own, beside that of the window. Served as `app://table/`, also while the app is developed. */
-const tablePage = (): Plugin => {
-  const page = () => build({ configFile: false, root: resolve(__dirname, 'packages/ix-scene/src/table-page'), base: './', logLevel: 'warn', plugins: [react()], css: { postcss: { plugins: [] } }, build: { outDir: out('table'), emptyOutDir: true, chunkSizeWarningLimit: 4000 } });
-  return { name: 'table-page', closeBundle: async () => { await page(); }, configureServer: async () => { await page(); } };
+/** The page of the table, the studio and the test page are other origins with other policies, so each is a build of its own, beside that of the window. The third one tries code that nobody has accepted yet. Served as `app://table/`, `app://studio/` and `app://try/`, also while the app is developed. */
+const projectPages = (): Plugin => {
+  const one = (name: string) => build({ configFile: false, root: resolve(__dirname, 'packages/ix-scene/src', `${name}-page`), base: './', logLevel: 'warn', plugins: [react()], css: { postcss: { plugins: [] } }, build: { outDir: out(name), emptyOutDir: true, chunkSizeWarningLimit: 4000 } });
+  const page = async () => { for (const n of ['table', 'studio', 'try']) await one(n); };
+  return { name: 'project-pages', closeBundle: async () => { await page(); }, configureServer: async () => { await page(); } };
 };
 
-/** The films and pictures of the help patches: a part of the app, beside its pages. */
-const helpFiles = (): Plugin => { const copy = () => { rmSync(out('help'), { recursive: true, force: true }); cpSync(resolve(__dirname, 'packages/ix-help/assets'), out('help/assets'), { recursive: true }); }; return { name: 'help-files', closeBundle: copy, configureServer: copy }; };
+/** The films and pictures of the help patches, and the library of building blocks: a part of the app, beside its pages. */
+const ourFiles = (): Plugin => { const copy = () => { rmSync(out('library'), { recursive: true, force: true }); cpSync(resolve(__dirname, 'packages/ix-blocks/library'), out('library'), { recursive: true }); rmSync(out('help'), { recursive: true, force: true }); cpSync(resolve(__dirname, 'packages/ix-help/assets'), out('help/assets'), { recursive: true }); }; return { name: 'our-files', closeBundle: copy, configureServer: copy }; };
 
 export default defineConfig({
   // `externalizeDeps: false`: the ix-* packages are TypeScript sources, so they must be bundled.
-  main: { build: { outDir: out('main'), emptyOutDir: true, externalizeDeps: false, rollupOptions: { input: { index: here('main/index.ts'), /* Runs in a thread of its own, so it is a file of its own. */ simulate: resolve(__dirname, 'packages/ix-mcp/src/worker.ts') } } } },
-  preload: { build: { outDir: out('preload'), emptyOutDir: true, externalizeDeps: false, rollupOptions: { input: { index: here('preload/index.ts'), table: here('preload/table.ts') } } } },
+  main: { build: { outDir: out('main'), emptyOutDir: true, externalizeDeps: false, rollupOptions: { input: { index: here('main/index.ts'), /* These run in a process or a thread of their own, so each is a file of its own. */ feeds: here('main/feeds.worker.ts'), library: here('main/library.worker.ts'), simulate: resolve(__dirname, 'packages/ix-mcp/src/worker.ts') } } } },
+  preload: { build: { outDir: out('preload'), emptyOutDir: true, externalizeDeps: false, rollupOptions: { input: { index: here('preload/index.ts'), table: here('preload/table.ts'), studio: here('preload/studio.ts') } } } },
   renderer: {
     root: here('renderer'),
-    plugins: [react(), tablePage(), helpFiles()],
+    plugins: [react(), projectPages(), ourFiles()],
     // Without this Vite finds the Tailwind of Show at the root.
     css: { postcss: { plugins: [] } },
     build: { outDir: out('renderer'), emptyOutDir: true, rollupOptions: { input: { index: here('renderer/index.html') } } },

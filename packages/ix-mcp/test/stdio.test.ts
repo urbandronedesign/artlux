@@ -18,14 +18,26 @@ const temp = (t: { after(f: () => void): void }) => { const d = mkdtempSync(join
 const write = (dir: string, files = saveProject(autumn())) => { for (const [f, x] of Object.entries(files)) { mkdirSync(join(dir, f, '..'), { recursive: true }); writeFileSync(join(dir, f), x); } };
 const files = (dir: string, at = ''): Record<string, string> => Object.assign({}, ...readdirSync(join(dir, at), { withFileTypes: true }).map(e => (e.isDirectory() ? files(dir, `${at}${e.name}/`) : { [at + e.name]: readFileSync(join(dir, at, e.name), 'utf8') }))) as Record<string, string>;
 
-function start(t: { after(f: () => void): void }, ...args: string[]) {
-  const c = spawn(process.execPath, [BIN, ...args], { stdio: 'pipe' }), wait = new Map<number, (m: any) => void>(); let out = '', err = '', n = 0;
-  t.after(() => c.kill());
+/** Longer than any answer takes on a busy PC. Without an end, one wait keeps `npm run ix` open for hours. */
+const PATIENCE = 60_000;
+function start(t: { after(f: () => void): void }, ...args: string[]) { return drive(t, [BIN, ...args]); }
+function drive(t: { after(f: () => void): void }, command: string[], patience = PATIENCE) {
+  const c = spawn(process.execPath, command, { stdio: 'pipe' }), wait = new Map<number, (m: any) => void>(); let out = '', err = '', n = 0;
+  t.after(() => { c.kill(); });
+  /** `what` comes, or the test fails with the reason. A program that is gone never answers: it may not even have started, when a file it needs is broken. */
+  const within = <T>(what: string, p: Promise<T>, ends = false) => new Promise<T>((done, fail) => {
+    const told = () => (err.trim() ? `. It said:\n${err.trim().slice(0, 2000)}` : '. It said nothing.'), late = setTimeout(() => { c.kill(); fail(new Error(`${what}: nothing after ${patience / 1000} s${told()}`)); }, patience);
+    p.then(v => { clearTimeout(late); done(v); }, e => { clearTimeout(late); fail(e); });
+    // Not needed when it is the end itself that is waited for.
+    if (!ends) void closed.then(x => { clearTimeout(late); fail(new Error(`${what}: the program ended first, with code ${x.code}${told()}`)); });
+  });
   c.stdout.setEncoding('utf8').on('data', (d: string) => { out += d; for (let i; (i = out.indexOf('\n')) >= 0; out = out.slice(i + 1)) { const m = JSON.parse(out.slice(0, i)); wait.get(m.id)?.(m); } });
   c.stderr.on('data', d => { err += d; });
-  const over = new Promise<{ code: number | null; err: string }>(r => c.on('close', code => r({ code, err })));
-  const ask = (method: string, params: object = {}) => new Promise<any>(r => { wait.set(++n, r); c.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id: n, method, params })}\n`); });
-  return { ask, over, end: () => { c.stdin.end(); return over; }, call: async (name: string, a: object = {}) => (await ask('tools/call', { name, arguments: a })).result as { content: [{ text: string }]; isError: boolean } };
+  const closed = new Promise<{ code: number | null; err: string }>((r, no) => { c.on('close', code => r({ code, err })); c.on('error', no); }), over = () => within('the end of the program', closed, true);
+  // Written to a program that is gone: `closed` says it better.
+  c.stdin.on('error', () => {});
+  const ask = (method: string, params: object = {}) => within(`the answer to ${method} ${(params as { name?: string }).name ?? ''}`.trim(), new Promise<any>(r => { wait.set(++n, r); c.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id: n, method, params })}\n`); }));
+  return { ask, over, end: () => { c.stdin.end(); return over(); }, call: async (name: string, a: object = {}) => (await ask('tools/call', { name, arguments: a })).result as { content: [{ text: string }]; isError: boolean } };
 }
 
 test('from an empty folder to the whole test project, through the pipe', async t => {
@@ -42,9 +54,14 @@ test('from an empty folder to the whole test project, through the pipe', async t
   const e = await s.end(); assert.equal(e.code, 0); assert.equal(e.err, '');
 });
 
+test('a program that is gone, or says nothing, fails the test and does not hold it open', async t => {
+  await assert.rejects(drive(t, ['-e', 'throw new Error("a file is broken")']).ask('initialize'), /the answer to initialize: the program ended first, with code 1\. It said:[^]*a file is broken/);
+  const mute = drive(t, ['-e', 'setInterval(() => {}, 1000)'], 500); await assert.rejects(mute.call('look'), /the answer to tools\/call look: nothing after 0\.5 s\. It said nothing/);
+  await assert.rejects(drive(t, ['-e', 'setInterval(() => {}, 1000)'], 500).end(), /the end of the program: nothing after 0\.5 s/);
+});
 test('it says why it does not start, and writes nothing', async t => {
   const dir = temp(t); write(dir); const before = files(dir);
-  for (const [args, re] of [[[], /Say which project folder/], [[join(dir, 'nowhere')], /not there/], [[dir, '--new', 'X'], /empty or not there/], [[join(dir, 'blocks')], /project\.json: this file is missing/]] as const) { const e = await start(t, ...args).over; assert.equal(e.code, 1); assert.match(e.err, re); }
+  for (const [args, re] of [[[], /Say which project folder/], [[join(dir, 'nowhere')], /not there/], [[dir, '--new', 'X'], /empty or not there/], [[join(dir, 'blocks')], /project\.json: this file is missing/]] as const) { const e = await start(t, ...args).over(); assert.equal(e.code, 1); assert.match(e.err, re); }
   assert.deepEqual(files(dir), before);
 });
 

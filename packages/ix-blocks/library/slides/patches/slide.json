@@ -1,0 +1,102 @@
+{
+  "format": 1,
+  "id": "slide",
+  "name": "Slide",
+  "graph": {
+    "nodes": {
+      "behind": {
+        "use": "block:backdrop",
+        "at": [280, 0],
+        "in": {
+          "Shade": {
+            "value": 0.06
+          }
+        }
+      },
+      "dots": {
+        "use": "block:dots-that-count",
+        "at": [280, 432],
+        "in": {
+          "Place": {
+            "value": 462
+          }
+        }
+      },
+      "in": {
+        "at": [0, 424],
+        "use": "in"
+      },
+      "out": {
+        "use": "out",
+        "at": [800, 968]
+      },
+      "sheet": {
+        "use": "artlux/renderer-2d@1",
+        "at": [552, 336],
+        "in": {
+          "Transparent": {
+            "value": false
+          }
+        },
+        "set": {
+          "Size": "As the screen"
+        }
+      },
+      "skip": {
+        "use": "block:not-used",
+        "at": [552, 1128]
+      },
+      "titles": {
+        "use": "block:title-and-words",
+        "at": [280, 216]
+      },
+      "wait": {
+        "use": "block:wait-then-go",
+        "at": [552, 872]
+      }
+    },
+    "wires": [
+      { "from": ["behind", "Layer"], "to": ["sheet", "Layers"] },
+      { "from": ["dots", "Layer"], "to": ["sheet", "Layers"] },
+      { "from": ["in", "By itself"], "to": ["wait", "By itself"] },
+      { "from": ["in", "Colour"], "to": ["behind", "Colour"] },
+      { "from": ["in", "Colour"], "to": ["dots", "Colour"] },
+      { "from": ["in", "Colour"], "to": ["titles", "Colour"] },
+      { "from": ["in", "Count"], "to": ["dots", "Count"] },
+      { "from": ["in", "Count"], "to": ["skip", "Count"] },
+      { "from": ["in", "Number"], "to": ["dots", "Now"] },
+      { "from": ["in", "Number"], "to": ["skip", "Number"] },
+      { "from": ["in", "Picture"], "to": ["behind", "Picture"] },
+      { "from": ["in", "Seconds"], "to": ["wait", "Seconds"] },
+      { "from": ["in", "Title"], "to": ["titles", "Title"] },
+      { "from": ["sheet", "Picture"], "to": ["out", "Wall"] },
+      { "from": ["sheet", "Width"], "to": ["behind", "Wide"] },
+      { "from": ["sheet", "Width"], "to": ["titles", "Wide"] },
+      { "from": ["skip", "finished"], "to": ["out", "finished"] },
+      { "from": ["titles", "Layer"], "to": ["sheet", "Layers"] },
+      { "from": ["wait", "finished"], "to": ["out", "finished"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Picture", "kind": "picture", "about": "The picture of this slide." },
+    { "name": "Title", "kind": "text", "value": "", "about": "Its words." },
+    { "name": "Number", "kind": "number", "value": 1, "about": "Which slide this is.", "max": 20, "min": 1 },
+    { "name": "Count", "kind": "number", "value": 4, "about": "How many slides there are.", "max": 20, "min": 1 },
+    { "name": "Seconds", "kind": "number", "value": 8, "about": "So long it stays.", "max": 3600, "min": 0 },
+    { "name": "By itself", "kind": "switch", "value": true, "about": "Off: it stays until somebody says Next." },
+    {
+      "name": "Colour",
+      "kind": "colour",
+      "value": {
+        "b": 0.3607843137254902,
+        "g": 0.6941176470588235,
+        "r": 1
+      },
+      "about": "The colour of all that shines."
+    }
+  ],
+  "outputs": [
+    { "name": "Wall", "kind": "picture", "about": "For the screen." },
+    { "name": "finished", "kind": "event", "about": "It is over: go on." }
+  ]
+}

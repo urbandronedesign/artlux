@@ -1,0 +1,168 @@
+{
+  "format": 1,
+  "id": "backdrop",
+  "name": "Backdrop",
+  "graph": {
+    "nodes": {
+      "all": {
+        "use": "artlux/group-2d@1",
+        "at": [1248, 496]
+      },
+      "behind": {
+        "name": "Behind",
+        "use": "artlux/draw-picture@1",
+        "at": [768, 216],
+        "in": {
+          "Opacity": {
+            "value": 0.4
+          }
+        }
+      },
+      "blur": {
+        "use": "artlux/blur-fx@1",
+        "at": [488, 1120],
+        "in": {
+          "Strength": {
+            "value": 1
+          }
+        }
+      },
+      "clouds": {
+        "use": "block:clouds",
+        "at": [488, 904]
+      },
+      "dark": {
+        "use": "artlux/fill-paint@1",
+        "at": [768, 1056]
+      },
+      "in": {
+        "at": [0, 864],
+        "use": "in"
+      },
+      "none": {
+        "name": "Not there",
+        "use": "artlux/map-range@1",
+        "at": [488, 664],
+        "in": {
+          "Out Max": {
+            "value": 0
+          },
+          "Out Min": {
+            "value": 1
+          }
+        }
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "Cons counts what arrives: 0 or 1. So this patch knows if there is a picture.",
+          "Width": 300
+        }
+      },
+      "note2": {
+        "use": "artlux/note@1",
+        "at": [324, -120],
+        "set": {
+          "Text": "A picture of another shape leaves room at its sides: there one sees itself, large and soft.",
+          "Width": 300
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [1480, 568]
+      },
+      "shade": {
+        "name": "Shade",
+        "use": "artlux/rectangle@1",
+        "at": [1000, 816],
+        "in": {
+          "Height": {
+            "value": 1000
+          },
+          "Width": {
+            "value": 6000
+          }
+        }
+      },
+      "sharp": {
+        "name": "Picture",
+        "use": "artlux/draw-picture@1",
+        "at": [768, 408]
+      },
+      "sky": {
+        "name": "Clouds",
+        "use": "artlux/draw-picture@1",
+        "at": [768, 0]
+      },
+      "there": {
+        "name": "Is it there?",
+        "use": "artlux/cons@1",
+        "at": [240, 336]
+      },
+      "zoom": {
+        "use": "block:slow-zoom",
+        "at": [240, 456]
+      }
+    },
+    "wires": [
+      { "from": ["all", "Layer"], "to": ["out", "Layer"] },
+      { "from": ["behind", "Layer"], "to": ["all", "Layers"] },
+      { "from": ["blur", "Picture"], "to": ["behind", "Picture"] },
+      { "from": ["clouds", "Picture"], "to": ["sky", "Picture"] },
+      { "from": ["dark", "Paint"], "to": ["shade", "Paint"] },
+      { "from": ["in", "Colour"], "to": ["clouds", "Colour"] },
+      { "from": ["in", "Ground"], "to": ["clouds", "Ground"] },
+      { "from": ["in", "Ground"], "to": ["dark", "Colour"] },
+      { "from": ["in", "Picture"], "to": ["blur", "Picture"] },
+      { "from": ["in", "Picture"], "to": ["sharp", "Picture"] },
+      { "from": ["in", "Picture"], "to": ["there", "Input"] },
+      { "from": ["in", "Shade"], "to": ["dark", "Opacity"] },
+      { "from": ["in", "Wide"], "to": ["zoom", "Wide"] },
+      { "from": ["none", "Output"], "to": ["sky", "Enabled"] },
+      { "from": ["shade", "Layer"], "to": ["all", "Layers"] },
+      { "from": ["sharp", "Layer"], "to": ["all", "Layers"] },
+      { "from": ["sky", "Layer"], "to": ["all", "Layers"] },
+      { "from": ["there", "Count"], "to": ["none", "Input"] },
+      { "from": ["zoom", "Behind"], "to": ["behind", "Height"] },
+      { "from": ["zoom", "Height"], "to": ["sharp", "Height"] },
+      { "from": ["zoom", "Height"], "to": ["sky", "Height"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Picture", "kind": "picture", "about": "Any picture. While there is none, there are clouds." },
+    { "name": "Shade", "kind": "number", "value": 0.4, "about": "How dark it gets, so that words can be read on it.", "max": 1, "min": 0 },
+    {
+      "name": "Colour",
+      "kind": "colour",
+      "value": {
+        "b": 0.3607843137254902,
+        "g": 0.6941176470588235,
+        "r": 1
+      },
+      "about": "The colour of all that shines."
+    },
+    {
+      "name": "Ground",
+      "kind": "colour",
+      "value": {
+        "b": 0.10588235294117647,
+        "g": 0.06666666666666667,
+        "r": 0.047058823529411764
+      },
+      "about": "The dark colour behind everything."
+    },
+    {
+      "name": "Wide",
+      "kind": "number",
+      "value": 1778,
+      "about": "How wide the picture is when it is 1000 high. Wire the Width of the Renderer that draws this here, and it fits every screen, an upright one too.",
+      "max": 6000,
+      "min": 300,
+      "more": true
+    }
+  ],
+  "outputs": [
+    { "name": "Layer", "kind": "layer", "about": "It fills the whole picture." }
+  ]
+}

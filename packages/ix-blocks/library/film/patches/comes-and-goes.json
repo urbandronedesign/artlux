@@ -1,0 +1,73 @@
+{
+  "format": 1,
+  "id": "comes-and-goes",
+  "name": "Comes and goes",
+  "graph": {
+    "nodes": {
+      "begin": {
+        "name": "Goes from",
+        "use": "artlux/subtract@1",
+        "at": [240, 312]
+      },
+      "both": {
+        "name": "Both",
+        "use": "artlux/multiply@1",
+        "at": [736, 288]
+      },
+      "down": {
+        "name": "Goes",
+        "use": "artlux/map-range@1",
+        "at": [496, 216],
+        "in": {
+          "Out Max": {
+            "value": 0
+          },
+          "Out Min": {
+            "value": 1
+          }
+        }
+      },
+      "in": {
+        "at": [0, 240],
+        "use": "in"
+      },
+      "out": {
+        "use": "out",
+        "at": [968, 336]
+      },
+      "up": {
+        "name": "Comes",
+        "use": "artlux/map-range@1",
+        "at": [496, 0],
+        "in": {
+          "Out Max": {
+            "value": 1
+          },
+          "Out Min": {
+            "value": 0
+          }
+        }
+      }
+    },
+    "wires": [
+      { "from": ["begin", "Result"], "to": ["down", "In Min"] },
+      { "from": ["both", "Result"], "to": ["out", "Amount"] },
+      { "from": ["down", "Output"], "to": ["both", "B"] },
+      { "from": ["in", "Fade"], "to": ["begin", "B"] },
+      { "from": ["in", "Fade"], "to": ["up", "In Max"] },
+      { "from": ["in", "Seconds"], "to": ["begin", "A"] },
+      { "from": ["in", "Seconds"], "to": ["down", "In Max"] },
+      { "from": ["in", "Since"], "to": ["down", "Input"] },
+      { "from": ["in", "Since"], "to": ["up", "Input"] },
+      { "from": ["up", "Output"], "to": ["both", "A"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Since", "kind": "number", "value": 0, "about": "The time now, in seconds.", "max": 100000, "min": 0 },
+    { "name": "Seconds", "kind": "number", "value": 5, "about": "At this time it is gone.", "max": 3600, "min": 0 },
+    { "name": "Fade", "kind": "number", "value": 1, "about": "So many seconds to come, and to go.", "max": 10, "min": 0.05 }
+  ],
+  "outputs": [
+    { "name": "Amount", "kind": "number", "about": "From 0 (gone) to 1 (there)." }
+  ]
+}

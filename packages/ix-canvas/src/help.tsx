@@ -1,8 +1,10 @@
 // Help patches and lessons, over the work of the author: a canvas of their own, a visit of their own, forgotten when they are closed. The piece underneath goes on and never hears of it.
 import { Component, useEffect, useMemo, useRef, useState } from 'react';
+import type { CoderSide } from './code-page.tsx';
+import type { LooksSide } from './looks.ts';
 import type { ReactNode } from 'react';
 import { LIBRARY, libraryPins } from '@artlux/ix-contracts';
-import type { Hand, HelpPatch, Lesson, Problem, Project } from '@artlux/ix-contracts';
+import type { ContentSide, Hand, HelpPatch, Lesson, Problem, Project } from '@artlux/ix-contracts';
 import { applyEdits, checkProject, createHistory, did, redo, undo } from '@artlux/ix-project';
 import type { History } from '@artlux/ix-project';
 import { startDesign } from '@artlux/ix-puck';
@@ -10,7 +12,7 @@ import type { View } from './api.ts';
 import { Canvas } from './canvas.tsx';
 import { Bt } from './fields.tsx';
 import { filesThere } from './files.tsx';
-import type { FilesSide } from './files.tsx';
+import type { FeedsSide, FilesSide } from './files.tsx';
 import { arrange, helpName, helpShelves, helpView, markOf } from './helps.ts';
 import { FamilyMark } from './icons.tsx';
 import type { Live } from './live.ts';
@@ -22,6 +24,7 @@ type Untimed<T> = T extends unknown ? Omit<T, 't'> : never;
 /** A small piece that plays for the help, made by the host as it makes the real one, with nothing sent to the room. */
 export interface HelpRun {
   live: Live; puck: PuckSide;
+  /** Live pictures of the nodes of this patch. */ looks?: LooksSide;
   /** Only for its pictures (`preview`, `reads`, `picture`): nothing of the help goes to a real screen or strip. */ outputs?: Pick<OutputsSide, 'preview' | 'reads' | 'picture'>;
   problems?: readonly Problem[];
   hand(h: Untimed<Hand>): void; change(p: Project): void; stop(): void;
@@ -31,6 +34,8 @@ export interface HelpSide {
   patches: Readonly<Record<string, HelpPatch>>;
   lessons: readonly Lesson[];
   play(project: Project): HelpRun;
+  /** Live pictures, as in the piece. */ feeds?: FeedsSide;
+  /** The page Content of the help's own files, which nobody can change. */ content?: ContentSide;
   /** The files of the help, to choose from. Without `bring`. */ files?: FilesSide;
   /** The steps with a tick, `<lesson> <n>`: kept by the host on this PC, for all projects. */
   done?: readonly string[]; onDone?(done: string[]): void;
@@ -49,7 +54,7 @@ class Guard extends Component<{ children: ReactNode }, { broken: boolean }> {
 }
 /** What the author did to a patch, and how it was looked at: there until the project is closed. */
 export interface Kept { h: History; view: Partial<View> }
-function Piece({ patch, side, kept, as, steps, close, again }: { patch: HelpPatch; side: HelpSide; kept: Map<string, Kept>; /** Its key in `kept`. */ as: string; steps: ReactNode; close: () => void; again: () => void }) {
+function Piece({ patch, side, coder, kept, as, steps, close, again }: { patch: HelpPatch; side: HelpSide; coder: CoderSide | undefined; kept: Map<string, Kept>; /** Its key in `kept`. */ as: string; steps: ReactNode; close: () => void; again: () => void }) {
   const [first] = useState(() => {
     const was = kept.get(as), { graph, beside, part, box, least, channels } = helpView(patch);
     return { h: was?.h ?? createHistory(patch.project), depth: graph.at === 'graph' ? graph.trail.length : 0, share: (w: number, h: number) => arrange(box, w, h, least),
@@ -72,7 +77,7 @@ function Piece({ patch, side, kept, as, steps, close, again }: { patch: HelpPatc
   const checked = useMemo(() => checkProject(h.now, libraryPins, there ? f => there.has(f) : undefined), [h.now, there]), problems = useMemo(() => [...checked, ...running.filter(r => !checked.some(c => c.text === r.text))], [checked, running]), outputs = useMemo(() => quietRoom(run?.outputs), [run]);
   const puck = useMemo<PuckSide | undefined>(() => run?.puck && { ...run.puck, calm: Object.keys(patch.project.pucks).length ? 'follow' : 'whole' }, [run]);
   if (!run || !puck) return null;
-  return <Canvas project={h.now} live={run.live} puck={puck} {...(outputs && { outputs })} {...(side.files && { files: side.files })} problems={problems} view={first.view} onView={v => { now.current.view = v; keep(); }} onHand={x => run.hand(x)} onTry={p => run.change(p ?? now.current.h.now)}
+  return <Canvas project={h.now} live={run.live} puck={puck} {...(outputs && { outputs })} {...(run.looks && { looks: run.looks })} {...(coder && { coder })} {...(side.files && { files: side.files })} {...(side.feeds && { feeds: side.feeds })} {...(side.content && { content: side.content })} problems={problems} view={first.view} onView={v => { now.current.view = v; keep(); }} onHand={x => run.hand(x)} onTry={p => run.change(p ?? now.current.h.now)}
     history={{ canUndo: h.past.length > 0, canRedo: h.future.length > 0, undo: () => put(undo(now.current.h)), redo: () => put(redo(now.current.h)) }}
     onEdit={(edits, merge) => { const r = applyEdits(now.current.h.now, edits, libraryPins); if (!r.ok) return { reason: r.reason }; put(did(now.current.h, r.project, merge)); }}
     inside={{ says: patch.tryThis, close, again, steps, share: first.share, depth: first.depth }} />;
@@ -86,7 +91,7 @@ function Steps({ lesson, next, done, onTick, onNext }: { lesson: Lesson; next: L
     {next && <p className="buttons"><Bt on={all} onClick={onNext}>Next: {plain(next.title)}</Bt></p>}</section>;
 }
 
-export function HelpPage({ side, kept, at, done, onDone, go: goTo }: { side: HelpSide; kept: Map<string, Kept>; at: HelpAt; done: readonly string[]; onDone: (done: string[]) => void; go: (at: HelpAt | null) => void }) {
+export function HelpPage({ side, coder, kept, at, done, onDone, go: goTo }: { side: HelpSide; coder: CoderSide | undefined; kept: Map<string, Kept>; at: HelpAt; done: readonly string[]; onDone: (done: string[]) => void; go: (at: HelpAt | null) => void }) {
   const root = useRef<HTMLDivElement>(null), [turn, setTurn] = useState(0), shelves = useMemo(() => helpShelves(side.patches), [side.patches]), all = shelves.flatMap(s => s.keys);
   const lesson = at.is === 'lesson' ? side.lessons.find(l => l.id === at.id) : undefined, patch = at.is === 'node' ? own(side.patches, at.use) : lesson, close = () => goTo(null), from = at.is === 'lesson' ? at.id : at.from, back = at.is === 'lesson' ? undefined : side.lessons.find(l => l.id === from), as = at.is === 'node' ? `node ${at.use}` : at.is === 'lesson' ? `lesson ${at.id}` : '';
   const go = (to: HelpAt) => goTo(to.is !== 'lesson' && from !== undefined ? { ...to, from } : to);
@@ -103,7 +108,7 @@ export function HelpPage({ side, kept, at, done, onDone, go: goTo }: { side: Hel
   const count = (l: Lesson) => l.steps.filter((_, i) => done.includes(`${l.id} ${i}`)).length;
   return <div ref={root} className="ixc helpbox" tabIndex={-1} role="dialog" aria-modal aria-label={patch ? `Help: ${patch.title}` : 'Learn'} onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); const inner = root.current?.querySelector('.ixc.inside'); if (inner && !inner.contains(e.target as Node)) inner.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); else close(); } if (e.key === 'F1') { e.preventDefault(); go({ is: 'list' }); } }}>
     <div className="help-frame"><header className="help-head">{patch ? <><b>{lesson ? `Lesson ${n + 1}: ${plain(lesson.title)}` : `Help: ${at.is === 'node' ? helpName(at.use) : ''}`}</b>{step(-1, '‹', 'Before')}{step(1, '›', 'Next')}<Bt onClick={() => go({ is: 'list' })}>All help</Bt></> : <b>Learn</b>}{back && <Bt on title={plain(back.title)} onClick={() => go({ is: 'lesson', id: back.id })}>Back to lesson {side.lessons.indexOf(back) + 1}</Bt>}<span className="sp" /><button className="x" title="Close (Esc)" aria-label="Close" onClick={close}>✕</button></header>
-      {patch ? <div className="help-body"><Guard key={`${as} ${turn}`}><Piece patch={patch} side={side} kept={kept} as={as} close={close} again={() => { kept.delete(as); setTurn(turn + 1); }}
+      {patch ? <div className="help-body"><Guard key={`${as} ${turn}`}><Piece patch={patch} side={side} coder={coder} kept={kept} as={as} close={close} again={() => { kept.delete(as); setTurn(turn + 1); }}
           steps={lesson && <Steps lesson={lesson} next={side.lessons[n + 1]} done={done} onTick={(k, on) => onDone(on ? [...done, k] : done.filter(x => x !== k))} onNext={() => { const x = near(1); if (x) go(x.to); }} />} /></Guard></div>
         : <div className="help-list"><section className="lessons"><h4>Lessons</h4>{side.lessons.map((l, i) => <button key={l.id} data-lesson={l.id} onClick={() => go({ is: 'lesson', id: l.id })}><i>{i + 1}</i><b>{plain(l.title)}</b><span className="kd">{count(l) === l.steps.length ? '✓' : count(l) ? `${count(l)} of ${l.steps.length}` : ''}</span><small>{l.tryThis}</small></button>)}</section>
           <section className="by-shelf">{shelves.map(s => <div key={s.name}><h4>{s.name}</h4>{s.keys.map(k => <button key={k} data-help={k} title={own(LIBRARY, k)?.about} onClick={() => go({ is: 'node', use: k })}><FamilyMark of={markOf(k)} />{helpName(k)}{bracket(k) && <span className="kd">[{bracket(k)}]</span>}</button>)}</div>)}</section></div>}</div></div>;

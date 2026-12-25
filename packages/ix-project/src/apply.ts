@@ -1,7 +1,7 @@
 // Every change to a document. All or nothing; the input is never touched; what is not changed stays the same object.
-import type { ApplyEdits, ChannelSet, Arrow, Channel, Cond, Edit, Graph, GraphNode, Machine, MachinePath, Part, PinKind, PinRef, Pins, PinsOf, Project, State, Wire } from '@artlux/ix-contracts';
-import { allStates, channelFits, clean, fadeBad, fits, get, graphAt, graphs, hint, holds, isId, jsonBad, machines, MAX_STATES, nodeName, playedNodes, same, show, sorted, splitUse, takes, words } from './core.ts';
-import { badPieceName, hasItems, itemsOf, LIBRARY, PER_ITEM, renamedItems, restPins, SCREEN, WRITES } from '@artlux/ix-contracts';
+import type { ApplyEdits, ChannelSet, Arrow, Channel, Cond, Edit, Graph, GraphNode, Machine, MachinePath, Part, PinKind, PinRef, Pins, PinsOf, Project, State, Value, Wire } from '@artlux/ix-contracts';
+import { aKind, allStates, channelFits, clean, fadeBad, fits, get, graphAt, graphs, hint, holds, isId, jsonBad, machines, MAX_STATES, nodeName, playedNodes, same, show, sorted, splitUse, takes, wayOut, words } from './core.ts';
+import { badPieceName, hasItems, itemsOf, layerPins, LIBRARY, MAX_CODE, PER_ITEM, readTracks, renamedItems, restPins, SCREEN, THREE_CODE, TIMELINE, WRITES } from '@artlux/ix-contracts';
 import { pinsOfNode } from './pins.ts';
 import * as shape from './shape.ts';
 import { copies } from './copies.ts';
@@ -26,7 +26,7 @@ const FIELDS: Record<Edit['do'], string[]> = {
   setSetting: ['graph', 'id', 'name', 'value'], setInput: ['graph', 'id', 'name', 'input'], connect: ['graph', 'from', 'to'], disconnect: ['graph', 'from', 'to'],
   addState: ['machine', 'id', 'state'], changeState: ['machine', 'id', 'change'], removeState: ['machine', 'id'], setFirst: ['machine', 'id'],
   addArrow: ['machine', 'arrow', 'before'], changeArrow: ['machine', 'id', 'change'], moveArrow: ['machine', 'id', 'before'], removeArrow: ['machine', 'id'],
-  addPart: ['as', 'part'], removePart: ['as', 'id'], renamePart: ['as', 'id', 'name'], setPins: ['as', 'id', 'inputs', 'outputs'], renamePin: ['as', 'id', 'side', 'from', 'to'],
+  addPart: ['as', 'part'], removePart: ['as', 'id'], renamePart: ['as', 'id', 'name'], setPins: ['as', 'id', 'inputs', 'outputs'], renamePin: ['as', 'id', 'side', 'from', 'to'], setSheet: ['as', 'id', 'sheet'], setOrigin: ['as', 'id', 'from'],
   renameWord: ['graph', 'node', 'from', 'to'], setChannel: ['id', 'channel'], removeChannel: ['id'], setOutput: ['id', 'output'], removeOutput: ['id'], renamePiece: ['output', 'from', 'to'],
 };
 const onlyFields = (v: unknown, known: string[]) => {
@@ -147,6 +147,10 @@ function knowSetting(p: Project, use: string, name: string, value: unknown) {
   if (value === '') return;
   if (name === 'Channel' && (Object.hasOwn(WRITES, use) || hasItems(use))) channelOf(p, value as string);
   if (name === 'Output' && get(LIBRARY, use)?.place === 'root' && !get(p.room.outputs, value as string)) no(`The room has no output ${show(value)}`);
+  // Broken tracks, and broken pins, are none: written, they would take every wire off the node.
+  if (name === 'Code' && typeof value === 'string' && value.length > MAX_CODE) no(`This code has ${value.length} letters, ${MAX_CODE} at most. Put long data into a file of the project`);
+  if (name === 'Tracks' && use === TIMELINE) { const { wrong } = readTracks(value); if (wrong) no(wrong); }
+  if (name === 'Pins' && (use === THREE_CODE || use === 'artlux/layer@1')) { const { wrong } = layerPins(value); if (wrong) no(wrong); }
 }
 /** `copy`: the node is not typed but taken from a project, so what nobody knows any more comes along. */
 function knowNode(p: Project, path: string, id: string, pins: PinsOf, copy = false) {
@@ -169,7 +173,8 @@ function knowNode(p: Project, path: string, id: string, pins: PinsOf, copy = fal
     if (copy && ![...settings, ...restPins(node.use, node.set!)].some(x => x.name === key)) continue;
     const s = settings.find(x => x.name === key) ?? restPins(node.use, node.set!).find(x => x.name === key) ?? no(`"${name}" has no setting "${key}"${hint(key, settings.map(x => x.name))}`);
     if (!fits(value, s.kind)) no(`The setting "${key}" of "${name}" needs a ${s.kind}`);
-    knowSetting(p, node.use, key, value);
+    // A copy comes along as it is, and the check says what is wrong.
+    if (!(copy && (key === 'Tracks' || key === 'Pins' || key === 'Code'))) knowSetting(p, node.use, key, value);
   }
   for (const [key, value] of Object.entries(node.in ?? {})) {
     if (copy && !inputs.some(x => x.name === key)) continue;
@@ -376,6 +381,27 @@ function moveItems(p: Project, path: string, id: string, before: string[], after
   return set !== node.set ? withNode(next, path, id, { ...node, set }) : next;
 }
 
+/**
+ * The inputs and the tracks of a Timeline are pins. Written again in one edit, what was renamed keeps its wires, its value or its channel: a track is
+ * the same by its id, an input by its place in the list. What is gone goes at the end of the batch, but never onto a pin that took its name.
+ */
+function moveTracks(p: Project, path: string, id: string, was: Value | undefined, is: Value): Project {
+  const pinsOf = (v: Value | undefined) => { const { tracks: t } = readTracks(v); return { in: t?.inputs ?? ['Film 1', 'Film 2'], out: new Map((t?.tracks ?? []).flatMap(x => (x.kind === 'pictures' ? [] : [[`${x.kind} ${x.id}`, x.name] as const]))) }; };
+  const a = pinsOf(was), b = pinsOf(is), ins = renamedItems(a.in, b.in), outs = new Map([...a.out].flatMap(([k, name]) => (b.out.has(k) ? [[name, b.out.get(k)!] as const] : [])));
+  const known = { in: new Set(a.in), out: new Set(a.out.values()) }, now = { in: new Set(b.in), out: new Set(b.out.values()) }, to = { in: ins, out: outs };
+  /** The pin it is now, or null when its name belongs to another one. */
+  const next = (side: 'in' | 'out', pin: string): string | null => (known[side].has(pin) ? to[side].get(pin) ?? (now[side].has(pin) ? null : pin) : pin);
+  const g = graphOf(p, path), node = g.nodes[id]!, wires: Wire[] = [];
+  for (const w of g.wires) {
+    const from = w.from[0] === id ? next('out', w.from[1]) : w.from[1], into = w.to[0] === id ? next('in', w.to[1]) : w.to[1];
+    if (from !== null && into !== null) wires.push(from === w.from[1] && into === w.to[1] ? w : { ...w, from: [w.from[0], from], to: [w.to[0], into] });
+  }
+  const moved = withGraph(p, path, { ...g, wires: wires.length === g.wires.length && wires.every((w, i) => w === g.wires[i]) ? g.wires : wires });
+  if (!node.in) return moved;
+  const kept = Object.entries(node.in).flatMap(([k, v]) => { const n = next('in', k); return n === null ? [] : [[n, v] as const]; });
+  return withNode(moved, path, id, put(node, 'in', kept.length ? Object.fromEntries(kept) : null));
+}
+
 const screensOn = (p: Project, output: string) => graphs(p).flatMap(({ path, graph }) => sorted(graph.nodes).filter(id => graph.nodes[id]!.use === SCREEN && graph.nodes[id]!.set?.Output === output).map(id => ({ path, id })));
 function renamePiece(p: Project, { output, from, to }: Extract<Edit, { do: 'renamePiece' }>): Project {
   const o = get(p.room.outputs, output) ?? no(`There is no output "${output}"`), pieces = o.kind === 'screen' ? o.pieces ?? [] : [];
@@ -442,6 +468,7 @@ function one(p: Project, e: Edit, pins: PinsOf, { had, kinds, made }: Batch): Pr
       // Another output has other objects. Which wire goes where, only the author knows: the check says it, and nothing is taken off.
       if (!(node.use === SCREEN && spec.name === 'Output')) note(had, p, e.graph, e.id, pins);
       const next = withNode(p, e.graph, e.id, { ...node, set: { ...node.set, [spec.name]: value } });
+      if (node.use === TIMELINE && spec.name === 'Tracks') return moveTracks(next, e.graph, e.id, node.set?.Tracks, value);
       return hasItems(node.use) && spec.name === 'Items' ? moveItems(next, e.graph, e.id, itemsOf(node.set?.Items).items, itemsOf(value).items) : next;
     }
     case 'setInput': {
@@ -476,7 +503,7 @@ function one(p: Project, e: Edit, pins: PinsOf, { had, kinds, made }: Batch): Pr
       const out = pinsOfNode(p, e.graph, wire.from[0], pins)?.out.find(x => x.name === wire.from[1]) ?? no(`"${a}" has no output "${wire.from[1]}"`);
       const inputs = pinsOfNode(p, e.graph, wire.to[0], pins)?.in ?? [];
       const into = inputs.find(x => x.name === wire.to[1]) ?? noInput(p, e.graph, wire.to[0], wire.to[1], inputs);
-      if (!takes(into, out.kind)) no(`"${a}" gives a ${out.kind}; "${into.name}" of "${b}" takes a ${into.kind}`);
+      if (!takes(into, out.kind)) no(`"${a}" gives ${aKind(out.kind)}; "${into.name}" of "${b}" takes ${aKind(into.kind)}${wayOut(out.kind, into)}`);
       if (playedNodes(g).has(wire.from[0])) no(`"${a}" is played by a state: wire from the Automata, not from the block`);
       const kept = into.kind === 'event' || into.many ? g.wires : g.wires.filter(w => !sameRef(w.to, wire.to));
       made.add(wire);
@@ -592,6 +619,12 @@ function one(p: Project, e: Edit, pins: PinsOf, { had, kinds, made }: Batch): Pr
       }
       return next;
     }
+    case 'setSheet':
+    case 'setOrigin': {
+      const key = e.as === 'block' ? 'blocks' : 'pucks', part = get(p[key], e.id) ?? no(`There is no ${e.as} "${e.id}"`);
+      const next = e.do === 'setSheet' ? put(part, 'sheet', e.sheet === null ? null : take(e.sheet, shape.sheet, 'sheet', part.sheet)) : put(part, 'from', e.from === null ? null : take(e.from, shape.origin, 'from', part.from));
+      return { ...p, [key]: { ...p[key], [e.id]: next } };
+    }
     case 'renamePin': {
       const next = renamePin(p, e, pins);
       follow(kinds, next, e);
@@ -630,6 +663,13 @@ function one(p: Project, e: Edit, pins: PinsOf, { had, kinds, made }: Batch): Pr
   }
 }
 
+/** A patch that is gone came with nothing any more: another one may get its id later, and that one is of the author. */
+function forgotten(p: Project, edits: readonly Edit[]): Project {
+  const ids = new Set(edits.flatMap(e => (e.do === 'removePart' && e.as === 'block' && !get(p.blocks, e.id) ? [e.id] : [])));
+  if (!ids.size) return p;
+  const without = (l: Project['blocks']) => (Object.values(l).some(x => Object.values(x.from?.parts ?? {}).some(id => ids.has(id))) ? Object.fromEntries(Object.entries(l).map(([k, x]) => [k, x.from?.parts ? { ...x, from: { ...x.from, parts: Object.fromEntries(Object.entries(x.from.parts).filter(([, id]) => !ids.has(id))) } } : x])) : l);
+  return { ...p, blocks: without(p.blocks), pucks: without(p.pucks) };
+}
 export const applyEdits: ApplyEdits = (project, edits, pins) => {
   let p = project, lastPins = 0;
   const batch: Batch = { had: new Map(), kinds: new Map(), made: new Set() };
@@ -644,7 +684,7 @@ export const applyEdits: ApplyEdits = (project, edits, pins) => {
       return { ok: false, index, reason: e instanceof Refused ? e.message : `This edit is not well formed (${(e as Error).message})` };
     }
   }
-  p = prune(batch.had, p, pins);
+  p = forgotten(prune(batch.had, p, pins), edits);
   try { sameKinds(batch.kinds, batch.made, p, pins); } catch (e) { return { ok: false, index: lastPins, reason: (e as Error).message }; }
   return { ok: true, project: same(project, p) ? project : p };
 };

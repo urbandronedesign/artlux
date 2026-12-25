@@ -1,0 +1,18 @@
+{
+  "name": "@artlux/ix-code",
+  "version": "0.0.0",
+  "private": true,
+  "description": "ArtLux Interactive: the page where an author writes the code of a node ThreeJS and makes its pins. It touches no project: it gives whole settings back.",
+  "type": "module",
+  "sideEffects": ["*.css"],
+  "exports": { ".": "./src/index.tsx", "./edits": "./src/edits.ts", "./starters": "./src/starters.ts", "./note": "./src/note.ts", "./skills": "./src/skills.ts", "./code.css": "./src/code.css", "./skill/*": "./skill/*" },
+  "scripts": {
+    "demo": "vite --config vite.config.ts",
+    "types": "tsc -p tsconfig.json",
+    "walk": "node test/walk.cjs"
+  },
+  "dependencies": {
+    "@artlux/ix-contracts": "*",
+    "@codemirror/lang-javascript": "^6.2.5"
+  }
+}

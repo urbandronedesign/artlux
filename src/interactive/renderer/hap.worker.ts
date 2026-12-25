@@ -2,7 +2,7 @@
 // Beside the window, so that a large film never holds up the piece. Always the image that was asked for last: a film that is too large for this shows fewer images, and none late.
 // As native/hap (hap.rs, mov.rs) and plugins/hap (hapGL.ts) do it for ArtLux Show.
 export interface Ask { url: string; /** ms */ time: number; wide: number }
-export type Answer = { image: ImageBitmap; /** Of the film, in pixels. */ w: number; h: number } | { why: string } | { same: true };
+export type Answer = { image: ImageBitmap; /** Of the film, in pixels. */ w: number; h: number; ms: number } | { why: string } | { same: true };
 
 interface Film { w: number; h: number; fps: number; at: Float64Array; size: Uint32Array }
 class Bad extends Error {}
@@ -138,6 +138,6 @@ self.onmessage = async (m: MessageEvent<Ask>) => {
     if (is === last) return say({ same: true });
     const b = await piece(url, f.at[i]!, f.size[i]!), bitmap = (paint ??= painter())(f, image(b), wide);
     last = is;
-    say({ image: bitmap, w: f.w, h: f.h }, [bitmap]);
+    say({ image: bitmap, w: f.w, h: f.h, ms: (f.at.length / f.fps) * 1000 }, [bitmap]);
   } catch (e) { say({ why: e instanceof Bad ? e.message : 'cannot be shown' }); if (!(e instanceof Bad)) console.error('[hap]', e); }
 };

@@ -58,10 +58,10 @@ let ids = {}, states = {};
   await start([]);
 
   await step('a new project: nodes, a block, an Automata, a puck UI', async () => {
-    await a.button('New project'); await a.see('.cv'); await a.titled(/^Untitled - /);
+    await a.button('New project'); await a.see('.cv'); await a.titled(/^Untitled - /); await a.lean();
     ids.lfo = await add('lfo', 0.14, 0.12); ids.mul = await add('multiply', 0.5, 0.12); ids.puck = await add('new puck', 0.14, 0.42); ids.auto = await add('automata', 0.45, 0.42); ids.block = await add('new block', 0.14, 0.72);
     assert.equal((await nodes()).length, 5); await a.titled(/^● Untitled/);
-    assert.deepEqual(await a.main.run(`['new','open','save','saveAs','undo','redo','quit'].map(i => electron.Menu.getApplicationMenu().getMenuItemById(i).accelerator)`), ['Ctrl+N', 'Ctrl+O', 'Ctrl+S', 'Ctrl+Shift+S', 'Ctrl+Z', 'Ctrl+Y', 'Ctrl+Q'], 'the keys an author expects');
+    assert.deepEqual(await a.main.run(`['new','open','save','saveAs','undo','redo','quit'].map(i => electron.Menu.getApplicationMenu().getMenuItemById(i).accelerator)`), ['CmdOrCtrl+N', 'CmdOrCtrl+O', 'CmdOrCtrl+S', 'CmdOrCtrl+Shift+S', 'CmdOrCtrl+Z', 'Ctrl+Y', 'Ctrl+Q'], 'the keys an author expects');
   });
   await step('wires: a value, and the puck to the logic', async () => {
     await drag(out(ids.lfo, 'Wave'), into(ids.mul, 'A'));
@@ -97,8 +97,8 @@ let ids = {}, states = {};
     await until('the press leads to State 2', async () => (await active()) === 's2');
     await until('the time leads to the third state', async () => (await active()) === states.find(s => !['s1', 's2'].includes(s)), 4000);
     const took = Date.now() - t; assert.ok(took > 800 && took < 2500, `the arrow of 1 s took ${took} ms`);
-    const wave = () => a.text(`.r.o[data-node="${ids.lfo}"][data-pin="Wave"]`), one = await wave(); await wait(230);
-    assert.notEqual(await wave(), one, 'the LFO shows its value as it goes');
+    const wave = () => a.text(`.r.o[data-node="${ids.lfo}"][data-pin="Wave"]`), one = await wave();
+    await until('the LFO shows its value as it goes', async () => (await wave()) !== one, 1500);
     await shot('a4-running');
     await a.button('New visit');
     await until('for the next visitor the logic starts again', async () => (await active()) === 's1', 2000);
@@ -137,19 +137,19 @@ let ids = {}, states = {};
     for (const [use, what] of [['artlux/video-file@1', 'the film'], ['artlux/image-file@1', 'the image'], ['artlux/led-strip@1', 'the film that a strip reads']]) { await open(`[data-help="${use}"]`); await until(what, lit, 15000); await fine(use); if (use.includes('video')) await shot('a8-help-film'); }
     await open('[data-help="artlux/carousel@1"]'); await until('the pictures on a page', () => a.page.evaluate(async () => { const all = [...document.querySelectorAll('.helpbox svg image')]; return all.length > 0 && (await Promise.all(all.map(async e => { const i = new Image(); i.src = e.href.baseVal; await i.decode(); return i.naturalWidth > 0; }))).every(Boolean); }).catch(() => false), 15000); await shot('a8-help-puck');
     await open('[data-help="artlux/layer@1"]'); await until('its table', async () => frames() === 2, 15000); await wait(1500); await fine('the 3D scene'); await shot('a8-help-scene');
-    await a.button('All help'); const lessons = await a.page.evaluate(() => [...document.querySelectorAll('[data-lesson]')].map(e => e.dataset.lesson)); assert.equal(lessons.length, 8);
+    await a.button('All help'); const lessons = await a.page.evaluate(() => [...document.querySelectorAll('[data-lesson]')].map(e => e.dataset.lesson)); assert.equal(lessons.length, 14);
     for (const l of lessons) { await open(`[data-lesson="${l}"]`); await wait(500); await fine(l); assert.match(await title(), /^Lesson /); }
     await a.page.click('.helpbox .steps input'); await click('.help-head .x'); await until('its table is gone', async () => frames() === 1);
     assert.equal(await picture(), before); assert.deepEqual(await view(), stood); assert.doesNotMatch(await a.title(), /^●/); assert.equal(await a.enabled('undo'), undone); assert.deepEqual(all(piece), files, 'nothing is written into the project'); assert.deepEqual(a.errors, []);
     // Its files come with the app, and only from the folder of the help; the project cannot take them for its own.
     const ask = (n, f) => a.page.evaluate((n, f) => window.ix.asset('read', n, f).then(r => r.ok), n, f); assert.equal(await ask(0, 'assets/hills.jpg'), true); assert.equal(await ask(0, 'assets/../../main/index.js'), false); assert.equal(await ask(1, 'assets/hills.jpg'), false);
     // The tick of a lesson stays on this PC.
-    await a.close(); assert.equal(await a.end(), 0, 'nothing to save'); await start([piece]); await a.see(head(ids.auto)); await click('.rail .learn'); assert.match(await a.text('[data-lesson="block"]'), /1 of \d|✓/); await click('.help-head .x'); await wait(300); assert.deepEqual(await view(), stood);
+    await a.close(); assert.equal(await a.end(), 0, 'nothing to save'); await start([piece]); await a.see(head(ids.auto)); await click('.rail .learn'); assert.match(await a.text(`[data-lesson="${lessons.at(-1)}"]`), /1 of \d|✓/); await click('.help-head .x'); await wait(300); assert.deepEqual(await view(), stood);
   });
   await step('a film of this PC comes into the project; and the ticks of the lessons stay, whatever project is open', async () => {
     const FIELD = '.insp button.file[aria-label="File"]', own = at('Mes pièces', 'Choix'), film = at('Vagues été.mp4'), help = path.join(__dirname, '../../packages/ix-help/assets'), marks = async () => { await click('.rail .learn'); await a.see('[data-lesson]'); const l = await a.page.evaluate(() => [...document.querySelectorAll('[data-lesson]')].filter(e => /1 of \d|✓/.test(e.textContent)).map(e => e.dataset.lesson)); await click('.help-head .x'); await wait(100); return l; };
     fs.copyFileSync(path.join(help, 'waves.mp4'), film);
-    await a.menu('new'); await a.titled(/^Untitled/); assert.deepEqual(await marks(), ['block']); await click('.rail .learn'); await a.see('[data-lesson="colour"]'); await a.page.click('[data-lesson="colour"]'); await a.see('.helpbox .steps input'); await a.page.click('.helpbox .steps input'); await click('.help-head .x'); assert.deepEqual(await marks(), ['colour', 'block']);
+    await a.menu('new'); await a.titled(/^Untitled/); assert.deepEqual(await marks(), ['code']); await click('.rail .learn'); await a.see('[data-lesson="colour"]'); await a.page.click('[data-lesson="colour"]'); await a.see('.helpbox .steps input'); await a.page.click('.helpbox .steps input'); await click('.help-head .x'); assert.deepEqual(await marks(), ['colour', 'code']);
     const id = await add('VideoFile', 0.3, 0.3); await click(head(id)); await a.see(FIELD); await a.folder(film); await click(FIELD); await click('.files [data-bring="film"]'); await until('where to?', async () => /Save it first/.test(await a.text('.files')));
     await a.page.keyboard.press('Escape'); await a.folder(own); await a.menu('save'); await a.titled(/^Choix - /);
     const name = () => json(path.join(own, 'project.json')).root?.nodes?.[id]?.set?.File ?? json(path.join(own, 'project.json')).nodes?.[id]?.set?.File;
@@ -158,14 +158,14 @@ let ids = {}, states = {};
     await a.folder(film); await a.page.click('.files [data-bring="film"]'); await until('it is in the pin', async () => (await a.text(FIELD)) === 'Vagues été.mp4'); assert.ok(fs.existsSync(film), 'the original stays'); assert.ok(fs.readFileSync(path.join(own, 'assets/Vagues été.mp4')).equals(fs.readFileSync(film))); await save(); assert.equal(name(), 'assets/Vagues été.mp4');
     // Another film with that name, by the same way; and one that nobody can play.
     fs.copyFileSync(path.join(help, 'embers.mp4'), film); await click(FIELD); await a.see('.files [data-file="assets/Vagues été.mp4"]'); await shot('a9-files'); await click('.files [data-bring="film"]'); await until('a name of its own', async () => (await a.text(FIELD)) === 'Vagues été-2.mp4');
-    fs.writeFileSync(film, 'no film at all, only some words'); await click(FIELD); await a.see('.files [data-file="assets/Vagues été-2.mp4"]'); await click('.files [data-bring="film"]'); await until('why not', async () => /is not/.test(await a.text('.files .problem'))); await a.page.click('.files [data-file="assets/Vagues été.mp4"]'); await until('the first again', async () => (await a.text(FIELD)) === 'Vagues été.mp4'); assert.deepEqual(fs.readdirSync(own).filter(n => n.startsWith('.')), [], 'no half file');
+    fs.writeFileSync(film, 'no film at all, only some words'); await click(FIELD); await a.see('.files [data-file="assets/Vagues été-2.mp4"]'); await click('.files [data-bring="film"]'); await until('why not', async () => /is not/.test(await a.text('.files .problem'))); await a.page.click('.files [data-file="assets/Vagues été.mp4"]'); await until('the first again', async () => (await a.text(FIELD)) === 'Vagues été.mp4'); assert.deepEqual(fs.readdirSync(own).filter(n => n.startsWith('.') && n !== '.artlux-cache'), [], 'no half file');
     // In the help: its own files, and nothing to bring.
     await click('.rail .learn'); await a.see('[data-help="artlux/video-file@1"]'); await a.page.click('[data-help="artlux/video-file@1"]'); await until('its nodes', () => a.has('.helpbox .world .n')); const node = await a.page.evaluate(() => [...document.querySelectorAll('.helpbox .n[data-n]')].find(e => e.textContent.includes('VideoFile')).dataset.n); await a.page.click(`.helpbox .n[data-n="${node}"] > .h .nm`); await wait(200); if (!await a.has('.helpbox button.file')) await a.page.evaluate(() => [...document.querySelectorAll('.helpbox button')].find(b => b.textContent === 'Inspector').click()); await a.see('.helpbox button.file'); await a.page.click('.helpbox button.file'); await a.see('.files [data-file="assets/embers.mp4"]'); assert.equal(await a.has('.files [data-bring]'), false); await a.page.keyboard.press('Escape'); await click('.help-head .x');
-    await save(); await a.close(); assert.equal(await a.end(), 0); await start([piece]); await a.see(head(ids.auto)); assert.deepEqual(await marks(), ['colour', 'block']);
+    await save(); await a.close(); assert.equal(await a.end(), 0); await start([piece]); await a.see(head(ids.auto)); assert.deepEqual(await marks(), ['colour', 'code']);
   });
   await step('undo and redo, as far as one likes', async () => {
     // The tree is open too: without the table all nodes are in sight.
-    await key('b'); await a.button('Fit'); await wait(300);
+    await key('e'); await a.button('Fit'); await wait(300);
     const was = await picture(), where = await spot(ids.lfo);
     await drag(head(ids.lfo), [(await a.center(head(ids.lfo)))[0] + 40, (await a.center(head(ids.lfo)))[1] - 30]);
     assert.notEqual(await spot(ids.lfo), where);
@@ -179,7 +179,7 @@ let ids = {}, states = {};
     await save();
     // Saved, the history is still there.
     await key('z', 'Control'); await a.titled(/^●/); await key('y', 'Control'); await a.titled(/^(?!●)/);
-    await key('b'); await a.see('.ixp-table');
+    await key('e'); await a.see('.ixp-table');
   });
   await step('closing a new project: giving up the folder dialog keeps the work', async () => {
     await a.menu('new'); await a.titled(/^Untitled/); ids.n = await add('lfo', 0.2, 0.2); await a.titled(/^●/);

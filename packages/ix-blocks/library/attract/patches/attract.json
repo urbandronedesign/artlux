@@ -1,0 +1,159 @@
+{
+  "format": 1,
+  "id": "attract",
+  "name": "Attract",
+  "graph": {
+    "nodes": {
+      "behind": {
+        "use": "block:backdrop",
+        "at": [768, 0],
+        "in": {
+          "Shade": {
+            "value": 0.45
+          }
+        }
+      },
+      "call": {
+        "use": "block:call",
+        "at": [768, 912]
+      },
+      "fit": {
+        "use": "block:fit",
+        "at": [232, 720]
+      },
+      "in": {
+        "at": [0, 384],
+        "use": "in"
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "All layers go through Touchable. So a touch anywhere on the screen says Start.",
+          "Width": 300
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [1496, 960]
+      },
+      "radius": {
+        "name": "Radius",
+        "use": "artlux/multiply@1",
+        "at": [464, 960],
+        "in": {
+          "B": {
+            "value": 425
+          }
+        }
+      },
+      "ring": {
+        "use": "block:ring-of-things",
+        "at": [768, 216]
+      },
+      "sheet": {
+        "use": "artlux/renderer-2d@1",
+        "at": [1256, 744],
+        "in": {
+          "Transparent": {
+            "value": false
+          }
+        },
+        "set": {
+          "Size": "As the screen"
+        }
+      },
+      "small": {
+        "use": "block:text-that-fades",
+        "at": [768, 672],
+        "in": {
+          "After": {
+            "value": 0.9
+          },
+          "Place": {
+            "value": 165
+          },
+          "Size": {
+            "value": 32
+          }
+        }
+      },
+      "title": {
+        "use": "block:text-that-fades",
+        "at": [768, 432],
+        "in": {
+          "Place": {
+            "value": -50
+          },
+          "Size": {
+            "value": 80
+          }
+        }
+      },
+      "touch": {
+        "use": "artlux/touch-2d@1",
+        "at": [1024, 1312]
+      }
+    },
+    "wires": [
+      { "from": ["behind", "Layer"], "to": ["touch", "Layers"] },
+      { "from": ["call", "Layer"], "to": ["touch", "Layers"] },
+      { "from": ["fit", "Scale"], "to": ["radius", "A"] },
+      { "from": ["fit", "Wide"], "to": ["behind", "Wide"] },
+      { "from": ["fit", "Wide"], "to": ["call", "Wide"] },
+      { "from": ["fit", "Wide"], "to": ["small", "Wide"] },
+      { "from": ["fit", "Wide"], "to": ["title", "Wide"] },
+      { "from": ["in", "Call"], "to": ["call", "Text"] },
+      { "from": ["in", "Colour"], "to": ["behind", "Colour"] },
+      { "from": ["in", "Colour"], "to": ["call", "Colour"] },
+      { "from": ["in", "Colour"], "to": ["ring", "Colour"] },
+      { "from": ["in", "Ground"], "to": ["behind", "Ground"] },
+      { "from": ["in", "Picture"], "to": ["behind", "Picture"] },
+      { "from": ["in", "Title"], "to": ["title", "Text"] },
+      { "from": ["in", "Words"], "to": ["small", "Text"] },
+      { "from": ["radius", "Result"], "to": ["ring", "Radius"] },
+      { "from": ["ring", "Layer"], "to": ["touch", "Layers"] },
+      { "from": ["sheet", "Picture"], "to": ["out", "Wall"] },
+      { "from": ["sheet", "Width"], "to": ["fit", "Wide"] },
+      { "from": ["small", "Layer"], "to": ["touch", "Layers"] },
+      { "from": ["title", "Layer"], "to": ["touch", "Layers"] },
+      { "from": ["touch", "Layer"], "to": ["sheet", "Layers"] },
+      { "from": ["touch", "Tapped"], "to": ["out", "Start"] }
+    ]
+  },
+  "inputs": [
+    {
+      "name": "Picture",
+      "kind": "picture",
+      "about": "What moves behind the words: an image, or the Picture of a Timeline with a film. Without one there are clouds."
+    },
+    { "name": "Title", "kind": "text", "value": "Come closer", "about": "The large words." },
+    { "name": "Call", "kind": "text", "value": "Touch to begin", "about": "What one should do." },
+    {
+      "name": "Colour",
+      "kind": "colour",
+      "value": {
+        "b": 0.3607843137254902,
+        "g": 0.6941176470588235,
+        "r": 1
+      },
+      "about": "The colour of all that shines."
+    },
+    { "name": "Words", "kind": "text", "value": "", "about": "One more line, below the title.", "more": true },
+    {
+      "name": "Ground",
+      "kind": "colour",
+      "value": {
+        "b": 0.10588235294117647,
+        "g": 0.06666666666666667,
+        "r": 0.047058823529411764
+      },
+      "about": "The dark colour behind everything.",
+      "more": true
+    }
+  ],
+  "outputs": [
+    { "name": "Wall", "kind": "picture", "about": "For the screen." },
+    { "name": "Start", "kind": "event", "about": "Somebody touched the picture." }
+  ]
+}

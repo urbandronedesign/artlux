@@ -160,13 +160,13 @@ describe('ix-mcp through its pipe', { concurrency: 6 }, () => {
     assert.ok(r.result.capabilities.tools); assert.equal(r.result.serverInfo.name, 'artlux-interactive'); assert.ok(r.result.instructions.length > 100);
     const list = (await c.rpc('tools/list', {})).result;
     assert.equal(list.resultType, undefined);
-    assert.deepEqual(list.tools.map((t: Obj) => t.name).sort(), ['check', 'edit', 'find', 'look', 'simulate', 'undo'], 'no tool "now": nothing runs here');
-    for (const t of list.tools) { assert.equal(t.inputSchema.type, 'object', t.name); assert.equal(t.annotations.readOnlyHint, !['edit', 'undo'].includes(t.name), t.name); assert.equal(t.annotations.openWorldHint, false); }
+    assert.deepEqual(list.tools.map((t: Obj) => t.name).sort(), ['check', 'edit', 'find', 'look', 'simulate', 'undo', 'write_code'], 'no tool "now": nothing runs here');
+    for (const t of list.tools) { assert.equal(t.inputSchema.type, 'object', t.name); assert.equal(t.annotations.readOnlyHint, !['edit', 'write_code', 'undo'].includes(t.name), t.name); assert.equal(t.annotations.openWorldHint, false); }
 
     const m = new Client([dir]), meta = (v = MODERN) => ({ _meta: { 'io.modelcontextprotocol/protocolVersion': v, 'io.modelcontextprotocol/clientCapabilities': {} } });
     const d = (await m.rpc('server/discover', meta())).result;
     assert.ok(d.supportedVersions.includes(MODERN)); assert.ok(d.capabilities.tools); assert.equal(d.resultType, 'complete');
-    assert.equal((await m.rpc('tools/list', meta())).result.tools.length, 6, 'no handshake needed');
+    assert.equal((await m.rpc('tools/list', meta())).result.tools.length, 7, 'no handshake needed');
     const call = (await m.rpc('tools/call', { name: 'check', arguments: {}, ...meta() })).result;
     assert.equal(call.resultType, 'complete'); assert.equal(call.isError, false);
     const bad = await m.rpc('tools/list', meta('2030-01-01'));
@@ -265,13 +265,13 @@ describe('ix-mcp through its pipe', { concurrency: 6 }, () => {
     const some = await c.ok('look', { at: ['root/logic', 'root/logic/rest', 'block:quiz/au/ok', 'channel:score', 'output:strip', 'assets', 'parts', 'channels', 'room', 'puck:menu'] });
     for (const w of ['"word":"start"', '"op":"above"', 'Page 1', 'game/score', '"universe":0', 'assets/sea.mp4', 'block:stones', 'sea/speed', 'm3']) assert.ok(some.includes(w), w);
     for (const at of ['root/nothing', 'block:no', 'channel:no', 'output:no', 'root/logic/no', 'nonsense', 'root/constructor', 'block:toString', 'channel:__proto__']) await c.no('look', { at: [at] });
-    await c.no('look', { at: 'root' }); await c.no('look', { where: ['root'] }); await c.no('look', { from: -1 }); await c.no('look', { at: Array(21).fill('root') });
+    assert.match(await c.ok('look', { at: 'root' }), /## root/); await c.no('look', { where: ['root'] }); await c.no('look', { from: -1 }); await c.no('look', { at: Array(21).fill('root') });
     const found = await c.ok('find', { words: 'slow wave' });
     assert.match(found, /artlux\/lfo@1/); assert.match(found, /Speed/); assert.match(found, /Wave/);
     assert.match(await c.ok('find', { words: 'play a film' }), /artlux\/timeline@1/);
     for (const u of ['lfo', 'damper', 'multiply', 'framedelay', 'timeline', 'switch', 'table', 'screen', 'led-strip', 'button', 'dial', 'puck-page', 'video-file', 'hour-to-value']) assert.ok((await c.ok('find', { words: '' })).includes(u) || (await c.ok('find', { words: u.replace('-', ' ') })).includes(u), u);
     await c.ok('find', { words: 'zzzz qqqq' });
-    await c.no('find'); await c.no('find', { words: 3 }); await c.no('find', { words: 'x', max: 0 }); await c.no('find', { words: 'x', max: 11 }); await c.no('find', { words: 'x'.repeat(301) });
+    await c.ok('find'); await c.no('find', { words: 3 }); await c.no('find', { words: 'x', max: 0 }); await c.no('find', { words: 'x', max: 11 }); await c.no('find', { words: 'x'.repeat(301) });
     assert.match(await c.ok('check'), /No problem/);
     await c.no('check', { speed: true }); await c.no('check', { from: 1.5 });
     assert.equal((await c.rpc('tools/call', { name: 'now', arguments: {} })).error.code, -32602);

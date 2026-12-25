@@ -7,8 +7,8 @@ import { Film, type Screen } from './film.ts';
 
 /** Given by the app, so that nothing here knows Electron. Paths are those of the project: `assets/scenes/stones/scene.js`. */
 export interface SceneFiles {
-  /** Every file of this folder, also in folders inside, as paths from it. */
-  list(folder: string): Promise<string[]>;
+  /** Every file of this folder, also in folders inside, as paths from it. Null: nobody is told which there are; one is read by its name, or it is not there. */
+  list: ((folder: string) => Promise<string[]>) | null;
   read(path: string): Promise<Uint8Array>;
   /** An address the page can play a large film from, without reading it whole. Absent: films are read into memory. */
   url?(path: string): string;
@@ -22,21 +22,32 @@ export class Assets {
   private readonly films: Film[] = [];
   /** The films lent to the layer that is being made. */
   private lent: Screen[] | null = null;
-  private readonly names: Promise<Set<string>>;
+  private listed: Promise<Set<string> | null> | null = null;
+  /** What was read: when one of these is saved, the code that stands in a node is made again too. */
+  readonly used = new Set<string>();
+  /** Of a node *ThreeJS*: its text, and the name it has in a trace. Its folder is then all of `assets`. */
+  private readonly own: { code: string; name: string } | null;
   private readonly files: SceneFiles;
   private readonly folder: string;
-  constructor(files: SceneFiles, folder: string) { this.files = files; this.folder = folder; this.names = files.list(folder).then(l => new Set(l)); this.names.catch(() => {}); }
+  constructor(files: SceneFiles, folder: string, own: { code: string; name: string } | null = null) { this.files = files; this.folder = folder; this.own = own; }
+  private get where(): string { return this.own ? 'the assets of this project' : 'the folder of this scene'; }
+  /** Asked for only when a file is wanted: a project may have thousands, and code is made again at each pause of the author. */
+  private get names(): Promise<Set<string> | null> { return this.listed ??= this.files.list ? this.files.list(this.folder).then(l => new Set(l)) : Promise.resolve(null); }
 
+  /** In a node one may write the path as it stands in the project, `assets/…`. */
+  private in(name: string, from?: string): string | null { return inside(this.own && from === undefined ? name.replace(/^assets\//, '') : name, from); }
   private async path(name: string, from?: string): Promise<string> {
-    const p = inside(name, from);
-    if (p === null) throw new Error(`"${name}" is not inside the folder of this scene. A scene reads only its own files, never the network.`);
-    if (!(await this.names).has(p)) {
-      const all = [...await this.names], near = all.find(n => n.toLowerCase() === p.toLowerCase()) ?? all.find(n => n.split('/').at(-1) === p.split('/').at(-1));
-      throw new Error(`There is no file "${p}" in the folder of this scene. ${near ? `Did you mean "${near}"?` : `It has: ${all.slice(0, 12).join(', ')}${all.length > 12 ? ', …' : ''}.`}`);
+    const p = this.in(name, from);
+    if (p === null) throw new Error(`"${name}" is not inside ${this.where}. A scene reads only ${this.own ? 'files of its project' : 'its own files'}, never the network.`);
+    const names = await this.names;
+    if (names && !names.has(p)) {
+      const all = [...names], near = all.find(n => n.toLowerCase() === p.toLowerCase()) ?? all.find(n => n.split('/').at(-1) === p.split('/').at(-1));
+      throw new Error(`There is no file "${p}" in ${this.where}. ${near ? `Did you mean "${near}"?` : `It has: ${all.slice(0, 12).join(', ')}${all.length > 12 ? ', …' : ''}.`}`);
     }
+    this.used.add(`${this.folder}/${p}`);
     return p;
   }
-  async has(name: string): Promise<boolean> { const p = inside(name); return p !== null && (await this.names).has(p); }
+  async has(name: string): Promise<boolean> { const p = this.in(name); const names = await this.names; return p !== null && (names ? names.has(p) : this.files.read(`${this.folder}/${p}`).then(() => true, () => false)); }
   async bytes(name: string): Promise<Uint8Array<ArrayBuffer>> { return new Uint8Array(await this.files.read(`${this.folder}/${await this.path(name)}`)); }
   async text(name: string): Promise<string> { return new TextDecoder().decode(await this.bytes(name)); }
   async json(name: string): Promise<unknown> { return JSON.parse((await this.text(name)).replace(/^\uFEFF/, '')); }
@@ -59,7 +70,7 @@ export class Assets {
       const p = await this.path(decodeURIComponent(uri), path).catch(e => { throw new Error(`The model ${name} needs "${uri}". ${(e as Error).message}`); });
       near.set(uri, this.keep(await this.bytes(p), p));
     }
-    manager.setURLModifier(u => { const at = near.get(u) ?? u; if (!/^(blob|data):/.test(at)) throw new Error(`The model ${name} asks for "${u}", which is not in the folder of this scene.`); return at; });
+    manager.setURLModifier(u => { const at = near.get(u) ?? u; if (!/^(blob|data):/.test(at)) throw new Error(`The model ${name} asks for "${u}", which is not in ${this.where}.`); return at; });
     const g = await new GLTFLoader(manager).parseAsync(bytes.buffer, '');
     this.models.push(...g.scenes);
     return g;
@@ -78,14 +89,14 @@ export class Assets {
   /** The code: `scene.js` and what it imports from its folder, run from memory under its own name, so that a fault gives a file and a line. */
   async code(name = 'scene.js', open: string[] = []): Promise<string> {
     if (open.includes(name)) throw new Error(`${[...open, name].join(' → ')}: these files import each other.`);
-    const code = await this.text(name), to = new Map<string, string>();
+    const mine = this.own && !open.length ? this.own.code : null, who = mine === null ? name : 'The code', code = mine ?? await this.text(name), to = new Map<string, string>();
     for (const i of importsOf(code)) {
-      if (i.startsWith('three/')) throw new Error(`${name} imports "${i}". There are no addons of three.js here. Models come by assets.gltf(…), films by assets.film(…), copies by assets.copy(…); the rest is in THREE, from make({ THREE }).`);
-      if (i === 'three') throw new Error(`${name} imports "${i}". Take THREE from make({ THREE }): two copies of three.js do not know each other's objects.`);
-      if (!i.startsWith('.')) throw new Error(`${name} imports "${i}". A scene can only import files of its own folder.`);
+      if (i.startsWith('three/')) throw new Error(`${who} imports "${i}". There are no addons of three.js here. Models come by assets.gltf(…), films by assets.film(…), copies by assets.copy(…); the rest is in THREE, from make({ THREE }).`);
+      if (i === 'three') throw new Error(`${who} imports "${i}". Take THREE from make({ THREE }): two copies of three.js do not know each other's objects.`);
+      if (!i.startsWith('.')) throw new Error(`${who} imports "${i}". A scene can only import files of ${this.own ? 'the assets of its project' : 'its own folder'}.`);
       to.set(i, await this.code(await this.path(i, name), [...open, name]));
     }
-    return this.keep(`${relink(code, p => to.get(p))}\n//# sourceURL=${encodeURI(`${this.folder.split('/').at(-1)}/${name}`)}`, name);
+    return this.keep(`${relink(code, p => to.get(p))}\n//# sourceURL=${encodeURI(`${this.own?.name ?? this.folder.split('/').at(-1)}/${name}`)}`, name);
   }
   dispose(): void {
     for (const f of this.films) f.dispose();

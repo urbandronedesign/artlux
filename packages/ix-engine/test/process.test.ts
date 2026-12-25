@@ -26,10 +26,10 @@ test('no hello within 10 s: stopped and started again', () => {
   s.now().hello(); assert.equal(s.e.state, 'up');
 });
 
-test('it dies: the pauses grow to 10 s, never end, and shrink after a calm minute', () => {
+test('it dies: the pauses grow, after three it is once a minute, never the end, and shrink after a calm minute', () => {
   const s = up(), pauses: number[] = [];
   for (let i = 0; i < 12; i++) { s.now().exit(1); const t = s.clock.t, n = s.made.length; while (s.made.length === n) s.clock.go(100); pauses.push(s.clock.t - t); s.now().hello(); }
-  assert.deepEqual(pauses, [200, 400, 800, 1600, 3200, 6400, 10000, 10000, 10000, 10000, 10000, 10000]);
+  assert.deepEqual(pauses, [200, 400, 800, ...Array(9).fill(60000)]);
   s.clock.go(62_000); s.now().exit(1); s.clock.go(200); assert.equal(s.made.length, 14); assert.equal(s.alive(), 1);
   assert.ok(s.texts('lamps').some(t => t.includes('keep their last light')));
 });

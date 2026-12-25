@@ -1,0 +1,126 @@
+{
+  "format": 1,
+  "id": "ring-of-things",
+  "name": "Ring of things",
+  "graph": {
+    "nodes": {
+      "dots": {
+        "use": "artlux/circle@1",
+        "at": [1232, 640]
+      },
+      "in": {
+        "at": [0, 272],
+        "use": "in"
+      },
+      "ink": {
+        "use": "artlux/fill-paint@1",
+        "at": [984, 712]
+      },
+      "least": {
+        "name": "Light",
+        "use": "artlux/map-range@1",
+        "at": [744, 248],
+        "in": {
+          "Out Max": {
+            "value": 0.95
+          },
+          "Out Min": {
+            "value": 0.12
+          }
+        }
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "Shift is a list: each dot is a little later than the one before. That makes the wave.",
+          "Width": 300
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [1464, 736]
+      },
+      "places": {
+        "use": "artlux/circular-spread@1",
+        "at": [744, 464]
+      },
+      "shifts": {
+        "name": "Later",
+        "use": "artlux/linear-spread@1",
+        "at": [240, 120],
+        "in": {
+          "Centre": {
+            "value": 0
+          }
+        }
+      },
+      "size": {
+        "name": "Radius",
+        "use": "artlux/map-range@1",
+        "at": [744, 0],
+        "in": {
+          "Out Max": {
+            "value": 1
+          },
+          "Out Min": {
+            "value": 0
+          }
+        }
+      },
+      "turn": {
+        "name": "Turn",
+        "use": "artlux/lfo@1",
+        "at": [240, 464],
+        "in": {
+          "Speed": {
+            "value": 0.006
+          }
+        }
+      },
+      "wave": {
+        "name": "Wave",
+        "use": "artlux/lfo@1",
+        "at": [480, 240]
+      }
+    },
+    "wires": [
+      { "from": ["dots", "Layer"], "to": ["out", "Layer"] },
+      { "from": ["in", "Colour"], "to": ["ink", "Colour"] },
+      { "from": ["in", "Count"], "to": ["places", "Count"] },
+      { "from": ["in", "Count"], "to": ["shifts", "Count"] },
+      { "from": ["in", "Radius"], "to": ["places", "Radius"] },
+      { "from": ["in", "Size"], "to": ["size", "Out Max"] },
+      { "from": ["in", "Speed"], "to": ["wave", "Speed"] },
+      { "from": ["in", "Waves"], "to": ["shifts", "Width"] },
+      { "from": ["ink", "Paint"], "to": ["dots", "Paint"] },
+      { "from": ["least", "Output"], "to": ["ink", "Opacity"] },
+      { "from": ["places", "Points"], "to": ["dots", "At"] },
+      { "from": ["shifts", "Values"], "to": ["wave", "Shift"] },
+      { "from": ["size", "Output"], "to": ["dots", "Radius"] },
+      { "from": ["turn", "Phase"], "to": ["places", "Phase"] },
+      { "from": ["wave", "Wave"], "to": ["least", "Input"] },
+      { "from": ["wave", "Wave"], "to": ["size", "Input"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Count", "kind": "number", "value": 60, "about": "How many.", "max": 400, "min": 0 },
+    { "name": "Radius", "kind": "number", "value": 420, "about": "From the middle to each of them.", "max": 3000, "min": 0 },
+    { "name": "Size", "kind": "number", "value": 8, "about": "How large the largest gets.", "max": 200, "min": 0 },
+    {
+      "name": "Colour",
+      "kind": "colour",
+      "value": {
+        "b": 0.3607843137254902,
+        "g": 0.6941176470588235,
+        "r": 1
+      },
+      "about": "The colour of all that shines."
+    },
+    { "name": "Waves", "kind": "number", "value": 3, "about": "How many waves run round.", "max": 20, "min": 0 },
+    { "name": "Speed", "kind": "number", "value": 0.12, "about": "Waves in a second.", "max": 5, "min": 0, "more": true }
+  ],
+  "outputs": [
+    { "name": "Layer", "kind": "layer", "about": "The ring, to be drawn." }
+  ]
+}

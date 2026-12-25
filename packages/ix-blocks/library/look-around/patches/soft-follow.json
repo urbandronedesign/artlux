@@ -1,0 +1,47 @@
+{
+  "format": 1,
+  "id": "soft-follow",
+  "name": "Soft follow",
+  "graph": {
+    "nodes": {
+      "first": {
+        "use": "artlux/damper@1",
+        "at": [240, 0]
+      },
+      "in": {
+        "at": [0, 48],
+        "use": "in"
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "One Damper starts with a jerk. Two in a row start and stop softly.",
+          "Width": 300
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [712, 72]
+      },
+      "second": {
+        "use": "artlux/damper@1",
+        "at": [480, 48]
+      }
+    },
+    "wires": [
+      { "from": ["first", "Output"], "to": ["second", "Input"] },
+      { "from": ["in", "Time"], "to": ["first", "Time"] },
+      { "from": ["in", "Time"], "to": ["second", "Time"] },
+      { "from": ["in", "Value"], "to": ["first", "Input"] },
+      { "from": ["second", "Output"], "to": ["out", "Value"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Value", "kind": "number", "value": 0, "about": "What it follows.", "max": 100000, "min": -100000 },
+    { "name": "Time", "kind": "number", "value": 0.4, "about": "So many seconds behind.", "max": 20, "min": 0 }
+  ],
+  "outputs": [
+    { "name": "Value", "kind": "number", "about": "The same, without a jump." }
+  ]
+}

@@ -1,6 +1,7 @@
 // Where shaders are made ready before a visitor sees what needs them. A shader takes 20 to 200 ms, and a project can have hundreds: all
 // at once the page stood still for 5 to 10 s, and the app took it for dead. So: a scene of its own, with the same number of lights as the
 // table (a shader is written for a number of lights); the driver makes the shaders beside us; and what remains is done in small steps.
+import { after } from './table-page/timers.ts';
 import * as THREE from 'three';
 import type { Drawn } from './inspect.ts';
 
@@ -41,11 +42,11 @@ export class Kiln {
     this.renderer = renderer;
     const gl = this.gl = renderer.getContext() as WebGL2RenderingContext, drop = this.drop = gl.deleteProgram.bind(gl), link = gl.linkProgram.bind(gl);
     this.parallel = gl.getExtension('KHR_parallel_shader_compile');
-    const later = () => { this.ask(); if (this.late.size) setTimeout(later, 50); };
+    const later = () => { this.ask(); if (this.late.size) after(later, 50); };
     // Nothing of a lost card may be asked about: there would never be an answer.
     renderer.domElement.addEventListener('webglcontextlost', () => { this.asked.clear(); this.late.clear(); });
     gl.linkProgram = p => { this.asked.add(p); link(p); };
-    gl.deleteProgram = p => { if (!p || !this.asked.has(p)) { drop(p); return; } this.late.add(p); if (this.late.size === 1) setTimeout(later, 50); };
+    gl.deleteProgram = p => { if (!p || !this.asked.has(p)) { drop(p); return; } this.late.add(p); if (this.late.size === 1) after(later, 50); };
     (this.small as unknown as { isXRRenderTarget: boolean }).isXRRenderTarget = true;
     this.glass.frustumCulled = false;
     this.scene.add(this.lights, this.glass);

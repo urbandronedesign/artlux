@@ -1,6 +1,6 @@
 // Moving nodes around: copy, paste, and "make a block of these". All of it becomes ordinary edits, so it is checked and undone like any other.
 import { libraryPins, wiresInto } from '@artlux/ix-contracts';
-import type { Channel, Cond, Edit, GraphNode, Machine, Output, Part, Pin, PinKind, PinRef, PinsOf, PinSpec, Project, Value, Wire } from '@artlux/ix-contracts';
+import type { Channel, Cond, Edit, GraphNode, Machine, Origin, Output, Part, Pin, PinKind, PinRef, PinsOf, PinSpec, Project, Value, Wire } from '@artlux/ix-contracts';
 import { allStates, clean, get, graphAt, jsonBad, nodeName, sorted, splitUse, takes } from './core.ts';
 import { applyEdits } from './apply.ts';
 import { aroundPucks } from './around.ts';
@@ -35,8 +35,8 @@ export function copyNodes(project: Project, graphPath: string, nodeIds: string[]
 }
 
 /** Every channel, part and output that a node names, and the same node with other names for them. One list of the places, so that none is forgotten in one of the two. */
-interface Names { block: (id: string) => string; puck: (id: string) => string; channel: (id: string) => string; output: (id: string) => string }
-function renamed(n: GraphNode, to: Names): GraphNode {
+export interface Names { block: (id: string) => string; puck: (id: string) => string; channel: (id: string) => string; output: (id: string) => string }
+export function renamed(n: GraphNode, to: Names): GraphNode {
   const [kind, id] = splitUse(n.use), cond = <T extends Cond | undefined>(c: T): T => (!c ? c : 'all' in c ? { all: c.all.map(l => ({ ...l, channel: to.channel(l.channel) })) } : { any: c.any.map(l => ({ ...l, channel: to.channel(l.channel) })) }) as T;
   const machine = (m: Machine): Machine => ({ ...m,
     states: Object.fromEntries(Object.entries(m.states).map(([k, s]) => [k, { ...s, ...(s.sets && { sets: s.sets.map(x => ({ ...x, channel: to.channel(x.channel) })) }), ...(s.inside && { inside: machine(s.inside) }) }])),
@@ -47,9 +47,9 @@ function renamed(n: GraphNode, to: Names): GraphNode {
   return { ...n, use: kind === 'block' ? `block:${to.block(id)}` : kind === 'puck' ? `puck:${to.puck(id)}` : n.use, ...(set && { set }),
     ...(n.in && { in: Object.fromEntries(Object.entries(n.in).map(([k, v]) => [k, 'channel' in v ? { ...v, channel: to.channel(v.channel) } : v])) }), ...(n.machine && { machine: machine(n.machine) }) };
 }
-type More = NonNullable<Clip['more']>;
+export type More = NonNullable<Clip['more']>;
 /** What `nodes` need of the project, down to the last block. A part comes after those that stand in it. */
-function needs(p: Pick<Project, 'blocks' | 'pucks' | 'channels'> & ({ room: Project['room'] } | { outputs: More['outputs'] }), nodes: GraphNode[]): More {
+export function needs(p: Pick<Project, 'blocks' | 'pucks' | 'channels'> & ({ room: Project['room'] } | { outputs: More['outputs'] }), nodes: GraphNode[]): More {
   const more: More = { blocks: {}, pucks: {}, channels: {}, outputs: {} }, began = new Set<string>(), outputs = 'room' in p ? p.room.outputs : p.outputs;
   const part = (key: 'blocks' | 'pucks', id: string) => { const x = get(p[key], id); if (x && !began.has(key + id)) { began.add(key + id); Object.values(x.graph.nodes).forEach(see); more[key][id] = x; } return id; };
   const see = (n: GraphNode): unknown => renamed(n, { block: id => part('blocks', id), puck: id => part('pucks', id), channel: id => { const c = get(p.channels, id); if (c) more.channels[id] = c; return id; }, output: id => { const o = get(outputs, id); if (o) more.outputs[id] = o; return id; } });
@@ -91,17 +91,19 @@ function withNodes(project: Project, graphPath: string, nodes: Record<string, Gr
 }
 
 /** Ids that differ only by large letters would be one file on Windows. */
-const freshId = (taken: string[], base: string): string => { const l = new Set(taken.map(s => s.toLowerCase())); let id = base; for (let n = 2; l.has(id.toLowerCase()); n++) id = `${base}_${n}`; return id; };
-const freshName = (taken: string[], base: string): string => { let s = base; for (let n = 2; taken.includes(s); n++) s = `${base} ${n}`; return s; };
+export const freshId = (taken: string[], base: string): string => { const l = new Set(taken.map(s => s.toLowerCase())); let id = base; for (let n = 2; l.has(id.toLowerCase()); n++) id = `${base}_${n}`; return id; };
+export const freshName = (taken: string[], base: string): string => { let s = base; for (let n = 2; taken.includes(s); n++) s = `${base} ${n}`; return s; };
+/** For a block of a library: the id and the name that one part must have, and the channels of this project that take the place of those of the clip. */
+export interface Fixed { part?: { key: 'blocks' | 'pucks'; id: string; as: string; name: string }; channels?: Map<string, string> }
 /** Makes in `project` what the clip needs. In another project all of it is new, whatever has the same name there. */
-function bring(project: Project, clip: Clip, here: string | undefined, places: readonly string[]): { edits: Edit[]; project: Project; clip: Clip } {
+export function bring(project: Project, clip: Clip, here: string | undefined, places: readonly string[], fixed: Fixed = {}): { edits: Edit[]; project: Project; clip: Clip } {
   // Asked again here, for only what the nodes really need, and in the order in which it can be made.
   const more = needs(clip.more!, Object.values(clip.nodes)), same = here !== undefined && clip.from === here, edits: Edit[] = [];
-  const map = { blocks: new Map<string, string>(), pucks: new Map<string, string>(), channels: new Map<string, string>(), outputs: new Map<string, string>() };
+  const map = { blocks: new Map<string, string>(), pucks: new Map<string, string>(), channels: new Map(fixed.channels), outputs: new Map<string, string>() };
   let p = project;
   const to = (key: keyof typeof map) => (id: string) => map[key].get(id) ?? id, names: Names = { block: to('blocks'), puck: to('pucks'), channel: to('channels'), output: to('outputs') };
   for (const id of sorted(more.channels)) {
-    if (same && get(p.channels, id)) continue;
+    if ((same && get(p.channels, id)) || map.channels.has(id)) continue;
     const c = more.channels[id]!, next = freshId(Object.keys(p.channels), id), channel = { ...c, name: freshName(Object.values(p.channels).map(x => x.name), c.name) };
     map.channels.set(id, next); edits.push({ do: 'setChannel', id: next, channel }); p = { ...p, channels: { ...p.channels, [next]: channel } };
   }
@@ -115,9 +117,13 @@ function bring(project: Project, clip: Clip, here: string | undefined, places: r
     const output = { ...plain, name, ...((o as Output).kind === 'strip' && { host: '' }) } as Output;
     map.outputs.set(id, next); edits.push({ do: 'setOutput', id: next, output }); p = { ...p, room: { ...p.room, outputs: { ...p.room.outputs, [next]: output } } };
   }
+  // What came with a part has other ids now, and its origin says the new ones.
+  const followed = ({ parts, channels, ...rest }: Origin): Origin => ({ ...rest, ...(parts && { parts: Object.fromEntries(Object.entries(parts).flatMap(([k, v]) => { const is = map.blocks.get(v) ?? (same ? v : undefined); return is === undefined ? [] : [[k, is]]; })) }),
+    ...(channels && { channels: Object.fromEntries(Object.entries(channels).flatMap(([k, v]) => { const is = map.channels.get(v.as) ?? (same ? v.as : undefined); return is === undefined ? [] : [[k, { ...v, as: is }]]; })) }) });
   for (const key of ['blocks', 'pucks'] as const) for (const id of Object.keys(more[key])) {
     if (same && get(p[key], id)) continue;
-    const old = more[key][id]!, next = freshId(Object.keys(p[key]), id), part: Part = { ...old, id: next, name: freshName(Object.values(p[key]).map(x => x.name), old.name), graph: { ...old.graph, nodes: Object.fromEntries(Object.entries(old.graph.nodes).map(([k, n]) => [k, renamed(n, names)])) } };
+    const own = fixed.part?.key === key ? fixed.part : undefined, it = own?.id === id ? own : undefined;
+    const old = more[key][id]!, next = it ? it.as : freshId([...Object.keys(p[key]), ...(own ? [own.as] : [])], id), from = old.from && followed(old.from), part: Part = { ...old, ...(from && { from }), id: next, name: it ? it.name : freshName(Object.values(p[key]).map(x => x.name), old.name), graph: { ...old.graph, nodes: Object.fromEntries(Object.entries(old.graph.nodes).map(([k, n]) => [k, renamed(n, names)])) } };
     copies.add(part);
     map[key].set(id, next); edits.push({ do: 'addPart', as: key === 'blocks' ? 'block' : 'puck', part }); p = { ...p, [key]: { ...p[key], [next]: part } };
   }

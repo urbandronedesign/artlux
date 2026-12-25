@@ -1,0 +1,126 @@
+{
+  "format": 1,
+  "id": "call",
+  "name": "Call",
+  "graph": {
+    "nodes": {
+      "breath": {
+        "name": "Breath",
+        "use": "artlux/lfo@1",
+        "at": [232, 392],
+        "in": {
+          "Speed": {
+            "value": 0.22
+          }
+        }
+      },
+      "card": {
+        "use": "block:card",
+        "at": [752, 320],
+        "in": {
+          "At": {
+            "value": {
+              "x": 0,
+              "y": 325
+            }
+          }
+        }
+      },
+      "fit": {
+        "use": "block:fit",
+        "at": [232, 608]
+      },
+      "full": {
+        "name": "Full",
+        "use": "artlux/map-range@1",
+        "at": [480, 416],
+        "in": {
+          "Out Max": {
+            "value": 1
+          },
+          "Out Min": {
+            "value": 0.9
+          }
+        }
+      },
+      "high": {
+        "name": "Height",
+        "use": "artlux/multiply@1",
+        "at": [480, 872],
+        "in": {
+          "B": {
+            "value": 92
+          }
+        }
+      },
+      "in": {
+        "at": [0, 0],
+        "use": "in"
+      },
+      "out": {
+        "use": "out",
+        "at": [984, 536]
+      },
+      "size": {
+        "name": "Size",
+        "use": "artlux/multiply@1",
+        "at": [480, 632],
+        "in": {
+          "B": {
+            "value": 28
+          }
+        }
+      },
+      "width": {
+        "name": "Width",
+        "use": "artlux/multiply@1",
+        "at": [480, 752],
+        "in": {
+          "B": {
+            "value": 560
+          }
+        }
+      }
+    },
+    "wires": [
+      { "from": ["breath", "Wave"], "to": ["full", "Input"] },
+      { "from": ["card", "Layer"], "to": ["out", "Layer"] },
+      { "from": ["fit", "Scale"], "to": ["high", "A"] },
+      { "from": ["fit", "Scale"], "to": ["size", "A"] },
+      { "from": ["fit", "Scale"], "to": ["width", "A"] },
+      { "from": ["full", "Output"], "to": ["card", "Fill"] },
+      { "from": ["high", "Result"], "to": ["card", "Height"] },
+      { "from": ["high", "Result"], "to": ["card", "Round"] },
+      { "from": ["in", "Colour"], "to": ["card", "Colour"] },
+      { "from": ["in", "Text"], "to": ["card", "Text"] },
+      { "from": ["in", "Wide"], "to": ["fit", "Wide"] },
+      { "from": ["size", "Result"], "to": ["card", "Size"] },
+      { "from": ["width", "Result"], "to": ["card", "Width"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Text", "kind": "text", "value": "Touch to begin", "about": "What one should do." },
+    {
+      "name": "Colour",
+      "kind": "colour",
+      "value": {
+        "b": 0.3607843137254902,
+        "g": 0.6941176470588235,
+        "r": 1
+      },
+      "about": "The colour of all that shines."
+    },
+    {
+      "name": "Wide",
+      "kind": "number",
+      "value": 1778,
+      "about": "How wide the picture is when it is 1000 high. Wire the Width of the Renderer that draws this here, and it fits every screen, an upright one too.",
+      "max": 6000,
+      "min": 300,
+      "more": true
+    }
+  ],
+  "outputs": [
+    { "name": "Layer", "kind": "layer", "about": "A card that breathes." }
+  ]
+}

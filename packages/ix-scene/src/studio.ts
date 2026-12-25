@@ -1,0 +1,262 @@
+// All that authors draw for screens, lights and previews (draw.md): every Renderer, shader and filter, and the nodes *ThreeJS*. One graphics card context, each picture drawn once.
+// ix-draw knows the nodes and the order. Here is what runs the code of a *ThreeJS* (loaded, watched and thrown away as on the table, host.ts), and what brings the finished pictures onto the canvas.
+import * as THREE from 'three';
+import { SHADER, SHADER_MATERIAL, THREE_CODE } from '@artlux/ix-contracts';
+import type { Id, Ms, Picture, Point, Problem, PuckPose, RunId, Value } from '@artlux/ix-contracts';
+import { createDrawer } from '@artlux/ix-draw';
+import type { Ctx, Drawer, Finger, Key, Maker, Texture, View } from '@artlux/ix-draw/api';
+import type { SceneFiles } from './assets.ts';
+import type { TableSize } from './camera.ts';
+import { tidy } from './code.ts';
+import type { CodeText } from './code.ts';
+import { endsOf, valuesFor } from './file.ts';
+import { SceneHost } from './host.ts';
+import type { Busy, Live, Loaded, SceneEvent, SceneGave, SceneLayer, SceneProblem } from './host.ts';
+import { freeCopies, Lender, type Copies } from './lend.ts';
+import { plan, type LayerIn } from './life.ts';
+import { layerKey } from './mix.ts';
+import type { LiveSaid } from './pictures.ts';
+
+/** What the page is told of one node. */
+export interface Told { run: RunId; node: Id; use: string; in: Record<string, Value>; set: Record<string, Value>; since: Ms; /** Of a *ThreeJS*: the name of its code (`codeKey`) and its size; its `in` holds only what the code reads, its `set` nothing. */ code?: { file: string; width: number; height: number }; /** Its run has ended, and somebody still shows it. */ ended?: true }
+export interface StudioIn {
+  t: Ms; seed: number; table: TableSize; pucks: PuckPose[];
+  /** Pictures that somebody sees; `<key>#view` as the author turned it. */ see: string[];
+  /** Nobody sees them, but something reads what their code says. */ run: Key[];
+  /** Things on a wire, drawn alone. */ look?: { id: string; ref: Value; size: number }[];
+}
+export interface StudioOut {
+  pictures: Map<string, Texture>; events: SceneEvent[]; gave: SceneGave[]; problems: SceneProblem[];
+  /** Names of code, and nodes, that are not ready. */ waiting: string[];
+  /** Films on their exact image, pictures opened. */ still: boolean;
+  measure: ReturnType<Drawer['stats']> & { /** The whole image on the processor. */ image: number; programs: number };
+}
+/** A picture on the canvas, from its top left corner, in pixels. */
+export interface Place { from: Texture; x: number; y: number; width: number; height: number }
+
+const splitKey = (key: Key): { run: RunId; node: Id } => { const i = key.indexOf('/'); return { run: Number(key.slice(0, i)), node: key.slice(i + 1) }; };
+/** Only these can keep the page for ever, beside code, which says it itself: to say it of a thousand boxes in each image would cost more than to draw them. */
+const ENDLESS = new Set([SHADER, SHADER_MATERIAL]);
+/** What belongs to the code of one node, beside its group. */
+interface Own { scene: THREE.Scene; camera: THREE.Camera; lamp: THREE.Group }
+interface Node { key: Key; /** Stable: what is in it may be made again. */ holder: THREE.Group; at: number; /** What is wrong with it, since its last update. */ said: SceneProblem[]; /** Pictures for its code, by the name of the input. */ copies: Copies }
+const READY = 'its own light', AT_ONCE_MS = 12;
+const WHOLE = ['background', 'environment', 'fog', 'backgroundBlurriness', 'backgroundIntensity', 'environmentIntensity'] as const;
+
+export class Studio extends SceneHost {
+  readonly drawer: Drawer;
+  private readonly own = new Map<Live, Own>();
+  private readonly nodes = new Map<Key, Node>();
+  /** The nodes that may never end. */
+  private readonly endless = new Set<Key>();
+  private readonly codes = new Map<Key, LayerIn>();
+  /** The image that is made now. */
+  private now: StudioIn = { t: 0, seed: 1, table: this.table, pucks: [], see: [], run: [] };
+  private turn = 0;
+  private before: Ms | null = null;
+  /** Its code runs, and nothing is drawn. */
+  private dry = false;
+  /** Something arrives by itself (an image, a code): then the same moment is drawn again. */
+  private calm = false;
+  private readonly lender: Lender;
+  private render: (scene: THREE.Scene, camera: THREE.Camera) => void = () => {};
+
+  constructor(canvas: HTMLCanvasElement, files: SceneFiles, o: { strict?: boolean; /** The name of a code, or `<run>/<node>`. */ busy?: Busy } = {}) {
+    super(canvas, files, { ...o, clear: true });
+    this.lender = new Lender(this.pictures);
+    const maker: Maker<Node> = {
+      use: THREE_CODE, moves: true,
+      make: ctx => { const n: Node = { key: ctx.key, holder: new THREE.Group(), at: 0, said: [], copies: new Map() }; this.nodes.set(ctx.key, n); return n; },
+      update: (ctx, n) => this.step(ctx, n),
+      gives: n => n.holder,
+      draw: (ctx, n, _, into) => this.shoot(ctx, n, into),
+      free: n => { freeCopies(n.copies); n.holder.removeFromParent(); n.holder.clear(); if (this.nodes.get(n.key) === n) this.nodes.delete(n.key); },
+    };
+    this.drawer = createDrawer({ renderer: this.renderer, makers: [maker], ownCanvas: true, leaf: (p, _, say) => this.pictures.single(p, say ?? (() => {})), read: f => files.read(f), busy: key => { if (this.endless.has(key)) this.runsNow(key); } });
+  }
+
+  // ── What there is ──
+  /** The nodes that are needed, only what is new or changed. */
+  told(changed: readonly Told[], gone: readonly Key[]): void {
+    for (const k of gone) { this.codes.delete(k); this.endless.delete(k); }
+    this.drawer.tell(changed.map(({ code, ended, ...d }) => {
+      const key = layerKey(d.run, d.node);
+      if (ENDLESS.has(d.use)) this.endless.add(key);
+      if (d.use !== THREE_CODE) return d;
+      this.codes.set(key, { run: d.run, node: d.node, file: code?.file ?? null, since: d.since, inputs: d.in, ...(ended && { ended: true }) });
+      // The names of its inputs are the author's own: "Enabled" or "Width" would mean something there.
+      return { ...d, in: {}, set: { Width: code?.width ?? 1, Height: code?.height ?? 1 } };
+    }), [...gone]);
+  }
+  /** The code of all nodes. That of the table is made only when somebody shows it here. True: a text was exchanged. */
+  codesAre(all: ReadonlyMap<string, CodeText>): { other: boolean; files: string[] } { return { other: this.write(all), files: [...all].filter(([k, c]) => c.space !== 'Table' || this.slots.has(k)).map(([k]) => k) }; }
+  override changed(names: readonly string[]): void { super.changed(names); this.drawer.changed([...names]); this.calm = false; }
+  tap(key: Key, at: Point, kind: Finger, finger: number): boolean { this.calm = false; return this.drawer.tap(key, at, kind, finger); }
+
+  // ── The code of a node ──
+  protected override begin(l: LayerIn & { file: string }, from: Loaded, visitSeed: number): Live {
+    const live = super.begin(l, from, visitSeed), { space, width, height } = from.text!, scene = new THREE.Scene();
+    // Here a THREE.Scene of the author is one, and not only a group.
+    for (const x of live.said) if (x.startsWith('Its group is a THREE.Scene')) live.said.delete(x);
+    live.weight = 1; live.open = true;
+    let camera: THREE.Camera;
+    if (space === '2D') { camera = new THREE.OrthographicCamera(-width / 2, width / 2, height / 2, -height / 2, 0, 20_000); camera.position.z = 10_000; } else { camera = new THREE.PerspectiveCamera(45, width / height, 0.05, 2000); camera.position.z = 5; }
+    const lamp = new THREE.Group(), sun = new THREE.DirectionalLight(0xffffff, 2.5);
+    sun.position.set(2, 4, 3); lamp.add(sun, new THREE.HemisphereLight(0xffffff, 0x8090a0, 1.5));
+    // Of the table: the real one hangs where the wires say. The one nobody sees stays here, to make its shaders.
+    if (space === 'Table' && !live.spare) live.frame.removeFromParent(); else scene.add(live.frame, lamp);
+    this.own.set(live, { scene, camera, lamp });
+    return live;
+  }
+  protected override end(l: Live): void { super.end(l); this.own.delete(l); }
+
+  /** The camera of the author, or ours. And our light, as long as there is none. */
+  private ready(l: Live, say: boolean): { own: Own; camera: THREE.Camera } {
+    const own = this.own.get(l)!, theirs = (l.layer as SceneLayer).camera ?? null, good = (theirs as THREE.Camera | null)?.isCamera === true;
+    if (theirs && !good && say) this.warn(l, '"camera" of layer() is not a camera: THREE.PerspectiveCamera or THREE.OrthographicCamera.');
+    // Many write `const scene = new THREE.Scene()` and give that as the group: here its background and its fog are used.
+    const g = l.group as THREE.Scene;
+    if (g.isScene) for (const k of WHOLE) (own.scene as unknown as Record<string, unknown>)[k] = g[k];
+    own.lamp.visible = l.from.text!.space !== '2D' && !own.scene.environment && this.lightsOf(l).length === 0;
+    return { own, camera: good ? theirs! : own.camera };
+  }
+  private warn(l: LayerIn, text: string, level: Problem['level'] = 'warning'): void {
+    const p: SceneProblem = { level, ...tidy(l.file!, text), node: l.node, run: l.run, file: l.file! }, said = this.nodes.get(layerKey(l.run, l.node))?.said;
+    if (said && !said.some(x => x.text === p.text)) said.push(p);
+  }
+  private made(key: Key): Live | null {
+    const l = this.codes.get(key);
+    if (!l?.file) return null;
+    const file = l.file, slot = this.want(file), live = this.live.get(key);
+    if (live) return live;
+    if (slot.now && this.hot(slot.now)) try { const x = this.begin({ ...l, file }, slot.now, this.now.seed); this.live.set(key, x); return x; } catch (e) { this.warn(l, `layer: ${this.brief(e, file)}`, 'error'); }
+    return null;
+  }
+  /** Once in each image, when somebody needs it. */
+  private step(ctx: Ctx, n: Node): void {
+    if (n.at === this.turn) return;
+    n.at = this.turn; n.said = [];
+    const l = this.made(n.key), thing = l?.from.text!.space === 'Table' ? l.frame : null;
+    // Another text, another layer: who holds the group does not notice.
+    if (n.holder.children[0] !== (thing ?? undefined)) { n.holder.clear(); if (thing) n.holder.add(thing); }
+    if (!l) return;
+    l.inputs = this.codes.get(n.key)!.inputs;
+    const v = valuesFor(l.from.about, l.inputs);
+    for (const text of [...l.from.wrong, ...v.wrong]) this.warn(l, text);
+    for (const i of l.from.about.inputs) if (i.kind === 'picture') {
+      const p = (v.inputs[i.name] ?? null) as Picture | null;
+      v.inputs[i.name] = (p && this.lender.give(ctx, n.copies, i.name, p)) as unknown as Value;
+    }
+    this.update(l, this.now, v.inputs);
+    // Another one draws it: what cannot be drawn is taken out before.
+    if (thing) { this.look(l); thing.visible = this.shown(l); }
+  }
+  private shoot(ctx: Ctx, n: Node, into: THREE.WebGLRenderTarget): void {
+    const l = this.live.get(n.key);
+    // Its old picture stays, and it is asked again as soon as somebody looks.
+    if (this.dry) { ctx.wait(); return; }
+    const wipe = () => { this.renderer.setRenderTarget(into); this.renderer.setClearColor(0x000000, 0); this.renderer.clear(); this.renderer.setRenderTarget(null); };
+    if (!l || l.from.text!.space === 'Table') { wipe(); return; }
+    this.render = (scene, camera) => ctx.render(scene, l.from.text!.space === '3D' && ctx.view?.camera ? this.author(ctx.view, into) : camera, into);
+    try { this.during(l.file, () => this.paint([l])); } catch (e) { this.mend(); this.warn(l, `This image could not be drawn: ${e instanceof Error ? e.message : String(e)}`, 'error'); }
+    if (!this.shown(l)) wipe();
+  }
+  protected override once(list: Live[]): void {
+    const l = list[0]!;
+    if (!this.shown(l)) return;
+    const { own, camera } = this.ready(l, true);
+    this.render(own.scene, camera);
+  }
+  /** From where the author looks in the window. */
+  private author(v: View, { width, height }: { width: number; height: number }): THREE.Camera {
+    const c = new THREE.PerspectiveCamera(v.angle ?? 45, width / height, 0.01, 10_000);
+    new THREE.Matrix4().fromArray(v.camera!.m).decompose(c.position, c.quaternion, c.scale);
+    return c;
+  }
+
+  // ── Before anybody sees it: with a light of its own there is nothing to agree on, so each file is made ready alone ──
+  protected override hot(f: Loaded): boolean { return f.cold || f.ready.has(READY); }
+  protected override async heat(): Promise<void> {
+    const rest = () => new Promise(q => setTimeout(q, 0));
+    for (;;) {
+      const f = this.coming().find(x => !x.gone && !this.hot(x));
+      for (const s of this.slots.values()) if (s.next && this.hot(s.next)) { const old = s.now; s.now = s.next; s.next = null; if (old) this.unload(old); }
+      if (!f || this.lost) return;
+      try {
+        const s = f.spare ??= this.begin({ run: -1, node: 'spare', file: f.file, since: this.recent.t, inputs: {} }, f, this.recent.seed), first = valuesFor(f.about, {}).inputs;
+        let began = performance.now();
+        for (const e of [{}, ...endsOf(f.about), ...this.sampled(f.about), {}]) {
+          this.update(s, { t: this.recent.t, pucks: this.recent.pucks, table: this.table }, { ...first, ...e });
+          s.looked = false; this.look(s);
+          if (s.broken) { s.broken = null; continue; }
+          const { own, camera } = this.ready(s, false);
+          // The driver makes the shaders beside us; one that is refused is said when it is drawn.
+          await Promise.race([this.renderer.compileAsync(own.scene, camera).catch(() => {}), new Promise(q => setTimeout(q, 3000))]);
+          if (f.gone || this.lost) break;
+          if (performance.now() - began > AT_ONCE_MS) { await rest(); began = performance.now(); }
+        }
+        this.caught.clear();
+      } catch { f.cold = true; /* The real one will say what is wrong, with its node. */ }
+      f.ready.add(READY);
+    }
+  }
+
+  // ── One image ──
+  image(i: StudioIn): StudioOut {
+    this.drawing = true;
+    try { return this.all(i); } finally { this.drawing = false; this.runs = ''; }
+  }
+  private all(i: StudioIn): StudioOut {
+    const began = performance.now(), now = { t: i.t, dt: this.before === null ? 0 : Math.max(0, i.t - this.before), seed: i.seed };
+    this.now = i; this.turn++; this.before = i.t;
+    if (i.table.width !== this.table.width || i.table.height !== this.table.height) { this.table = { ...i.table }; for (const [f, s] of this.slots) if ((s.next ?? s.now)?.text?.space === 'Table') void this.reload(f); }
+    this.recent = { t: i.t, seed: i.seed, pucks: i.pucks };
+    this.last = [...this.codes.values()];
+    for (const l of this.live.values()) if (this.codes.get(layerKey(l.run, l.node))?.ended) l.ended = true;
+    for (const gone of plan([...this.live.values()], this.last, new Set()).remove) { const l = this.live.get(layerKey(gone.run, gone.node))!; this.events = this.events.filter(e => e.of !== l); this.remove(l); }
+
+    this.pictures.begin();
+    const pictures = new Map<string, Texture>(), problems: SceneProblem[] = [], waiting = new Set<string>();
+    // A code that was not there yet is there now, or was exchanged.
+    if ([...this.nodes.keys()].some(k => !this.live.has(k) && this.codes.get(k)?.file)) this.calm = false;
+    if (!this.calm) this.drawer.changed([]);
+    const rest = i.run.filter(k => !i.see.includes(k));
+    if (this.lost) problems.push({ level: 'error', text: 'The graphics card was lost.' });
+    else {
+      for (const [k, t] of this.drawer.pictures(i.see, now)) pictures.set(k, t);
+      for (const x of i.look ?? []) { const t = this.drawer.look(x.ref, x.size, now); if (t) pictures.set(x.id, t); }
+      this.dry = true;
+      try { if (rest.length) this.drawer.pictures(rest.filter(k => this.nodes.get(k)?.at !== this.turn), now); } finally { this.dry = false; }
+    }
+    // Also when the same moment is drawn again, and nothing had to be done for it.
+    const list = [...this.live.values()].filter(l => this.nodes.has(layerKey(l.run, l.node)));
+    for (const [key, n] of this.nodes) {
+      const l = this.codes.get(key), s = l?.file ? this.slots.get(l.file) : undefined;
+      problems.push(...n.said);
+      if (s?.wrong && !l!.ended) problems.push({ level: 'error', ...tidy(l!.file!, s.wrong), node: l!.node, run: l!.run, file: l!.file! });
+      if (s?.coming) { waiting.add(l!.file!); if (!this.live.has(key)) waiting.add(key); }
+    }
+    for (const l of list) this.speak(l, problems);
+    for (const text of this.loose) problems.push({ level: 'warning', text });
+    const events = this.events.filter(e => !e.of.ended).map(e => e.event), gave = this.giving(list), said = this.drawer.said(), outs = new Map<Key, SceneGave>();
+    this.events = [];
+    for (const { key, text, line } of said.problems) problems.push({ level: 'error', text, ...splitKey(key), ...(line !== undefined && { line }) });
+    for (const { key, pin, value } of said.outs) { let g = outs.get(key); if (!g) outs.set(key, g = { ...splitKey(key), values: {} }); g.values[pin] = value; }
+    for (const { key, pin, data } of said.events) events.push({ ...splitKey(key), pin, ...(data !== undefined && { data }) });
+    for (const k of this.drawer.waiting()) if (!rest.includes(k)) waiting.add(k);
+    const still = this.pictures.screens.every(s => s.still) && !this.pictures.opening && list.every(l => l.films.every(f => f.still));
+    this.calm = still && !waiting.size;
+    return { pictures, events, gave: [...gave, ...outs.values()], problems, waiting: [...waiting], still, measure: { ...this.drawer.stats(), image: performance.now() - began, programs: this.renderer.info.programs?.length ?? 0 } };
+  }
+  /** A live picture has arrived. */
+  heard(m: LiveSaid): void { this.pictures.hear(m); this.calm = false; }
+
+  /** The finished pictures on the canvas, each in its place; what is between them is empty. */
+  show(width: number, height: number, places: readonly Place[]): void {
+    const r = this.renderer, c = this.canvas;
+    if (c.width !== width || c.height !== height) this.resize(width, height);
+    r.setRenderTarget(null); r.setScissorTest(false); r.setViewport(0, 0, width, height); r.setClearColor(0x000000, 0); r.clear();
+    for (const p of places) this.drawer.show(p.from, p.x, p.y, p.width, p.height);
+  }
+  override dispose(): void { this.drawer.dispose(); this.lender.dispose(); super.dispose(); }
+}

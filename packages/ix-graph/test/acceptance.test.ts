@@ -144,12 +144,13 @@ test('Timeline: one film alone has the whole Length', () => {
   const r = go(p, visit(), startFrame(), 900, [ev(0, 0, 'tl', 'Start')]);
   assert.equal(val(r, '0/tl', 'Picture').file, 'assets/a.mp4'); near(val(r, '0/tl', 'Picture').time, 900);
 });
-test('Timeline: Loop begins again for ever and never finishes; switched on after the end it goes on, switched off it ends', () => {
+test('Timeline: Loop begins again for ever and never finishes; switched on after the end it goes on, switched off its round is the last', () => {
   const p = (Loop: boolean) => proj({ a: n('artlux/video-file@1', { set: { File: 'assets/a.mp4' } }), tl: n('artlux/timeline@1', { set: { Length: 1000, Loop } }) }, 'a.Film > tl.Film 1');
   let r = go(p(true), visit(), startFrame(), 0, []); const first = val(r, '0/tl', 'Picture').player, all: unknown[] = [];
   for (const [t, time] of [[999, 999], [1000, 0], [1250, 250], [987654, 654]] as const) { r = go(p(true), visit(), r.state, t); all.push(...fired(r)); const f = val(r, '0/tl', 'Picture'); near(f.time, time); near(val(r, '0/tl', 'Position'), time / 1000); assert.deepEqual([f.player, f.playing], [first, true]); }
   assert.deepEqual(all, []);
-  r = go(p(false), visit(), r.state, 987700); assert.deepEqual([val(r, '0/tl', 'Picture').time, val(r, '0/tl', 'Picture').playing], [1000, false]);
+  r = go(p(false), visit(), r.state, 987700); near(val(r, '0/tl', 'Picture').time, 700); assert.deepEqual([val(r, '0/tl', 'Picture').playing, fired(r)], [true, []]);
+  const end = go(p(false), visit(), r.state, 988200); assert.deepEqual([val(end, '0/tl', 'Picture').time, val(end, '0/tl', 'Picture').playing, fired(end).map(f => [f.pin, f.t])], [1000, false, [['Finished', 988000]]]);
   r = go(p(true), visit(), r.state, 987800); near(val(r, '0/tl', 'Picture').time, 800); assert.equal(val(r, '0/tl', 'Picture').playing, true);
   // With a wire on Start it waits, loop or not.
   const w = films(); w.root.nodes.tl!.set!.Loop = true; r = go(w, visit(), startFrame(), 500, []); assert.equal(val(r, '0/tl', 'Picture'), null);

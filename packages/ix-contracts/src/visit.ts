@@ -72,6 +72,10 @@ export type Order = { t: Ms } & (
   | { kind: 'stop'; run: RunId }
   /** An event arrives on THIS input of THIS ordinary node: the step has already followed every wire, also through *In* and *Out*. */
   | { kind: 'event'; run: RunId; node: Id; pin: string; data?: Value }
+  /** Only from the author's hand: see `Hand`, `head`. */
+  | { kind: 'head'; run: RunId; node: Id; at: Ms; playing: boolean }
+  /** From the code of a scene: see `Hand`, `gave`. */
+  | { kind: 'gave'; run: RunId; node: Id; values: Record<string, Value> }
   /** Always first: forget what run 0 remembered. */
   | { kind: 'newVisit' });
 

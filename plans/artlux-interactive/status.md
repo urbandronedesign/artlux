@@ -1,5 +1,15 @@
 # Where we are
 
+> **2026-12-25, afternoon.** Now in the app, reviewed and repaired:
+> - **Blocks:** a Library of 12 ready blocks (key B), blocks inside blocks, *Try* a block alone ([building-blocks.md](building-blocks.md)).
+> - **Pictures:** 3D, 2D and shader nodes with their renderers ([draw.md](draw.md)); your own three.js code ([code-node.md](code-node.md)).
+> - **Content and time:** the Content library; the Timeline with tracks and live feeds.
+> - **Any assistant** through MCP ([mcp.md](mcp.md)); skills for students' LLMs in `packages/ix-code/skill`.
+> - **Three systems:** `build.yml` builds Interactive beside Show and Calibrator; the Launcher has its card; new icon ([platforms.md](platforms.md)). Installers come with `v*-rc.N` tags only; a tag needs the owner's yes.
+>
+> **Not proven:** macOS and Linux; a real install; a real table, puck, display, projector, lamp or NDI sender; a Team folder with two PCs.
+> **Next:** the picture on screens for macOS and Linux ([browser-output.md](browser-output.md), designed and tried, not built); then the next version for the owner's PC; the 8-hour run when the owner asks.
+
 > **2026-12-25, 03:20.** The page to read first when the work starts again, for the owner and for Claude. Update it at the end of each session.
 > **Coding has started** (owner, 2026-12-24: agents in parallel, one for reviews, one for tests). How it is built, and what the logic does exactly: **[build.md](build.md)**. The code is in `packages/ix-*`, checked by `npm run ix`. **The app opens in its own window since 2026-12-24** (§1b). The first plan is [ArtLux Interactive](../artlux-interactive.md).
 
@@ -22,11 +32,11 @@
 | **Table as an output** | own window or full screen, choice of display, clean picture, takes touches, 60 images/s in a trial. Repaired after a review. *Blackout* leaves it on, as in room.md. It replaces the old *Table window* |
 | Node browser, *Note*, F1 help, *Learn* | 11 shelves (`ix-contracts/src/shelves.ts`), 52 help patches and 8 lessons in `packages/ix-help`. `tests/interactive/help-walk.cjs` does every lesson step |
 | Films, pictures, scenes | a list of the files of the piece, and *From this computer...* copies one in |
-| Claude designs in the app (MCP) | accepted; Claude Code has worked through it. The key is new after each build |
+| An assistant designs in the app (MCP) | accepted; now for any assistant: address and key stay ([mcp.md](mcp.md)). LlmOnLan's side is written down, not made ([llmonlan.md](llmonlan.md)) |
 | Mapping of a screen (warp, blend, calibration files) | app side done, 0 px beside Show's maths. Several objects and masks: done, never on a real projector |
 | *Transform* on screens | done |
 | Engine program | `engine/target/release` is the repaired build of 12-25 (SHA BAD53147): several objects and masks; in the cases compared, Show's pictures and light bytes are identical |
-| Installer | an unpacked package starts and works; no installer file yet |
+| Installer | Windows: an installer was built and its unpacked app starts hidden; the installer itself was never run. macOS and Linux: only CI can tell |
 
 **To check at the real table:** does a touch take the keyboard from the app; a puck lying still after a crash of the page; true mm; two pucks and four fingers; full screen above the taskbar.
 
@@ -54,7 +64,7 @@ Build and open: `npm run build:interactive`, or `npm run dev:interactive` while 
 | [tools-and-templates.md](tools-and-templates.md) | node system, templates, skills | up to date |
 | [nodes.md](nodes.md) · [node-standard.md](node-standard.md) | the list (28 in version 1) and the rules for nodes | up to date |
 | [node-design.md](node-design.md) · [sheet](node-design.html) | how nodes look | proposed; *Timeline* not drawn |
-| [mcp.md](mcp.md) | Claude designs in the app | written today, to read by the owner |
+| [mcp.md](mcp.md), [llmonlan.md](llmonlan.md) | an assistant designs in the app; what to change in LlmOnLan | to read by the owner |
 | [ui.md](ui.md) · [mockup](ui.html) | the app's screens | complete, but its five places are not accepted (§4) |
 | [room.md](room.md) · [drawing](room.html) | strips, screens, sound, video mapping | written, waiting for the owner |
 | [schematics.html](schematics.html) | the drawings | up to date |
@@ -115,7 +125,7 @@ The rest is on paper. **Nothing has been tried on the table, and no student has 
 
 ## 7. For Claude
 
-- **Folder** `E:\zaki\artlux-interactive`, branch `feat/interactive`. The pages were pushed up to `4d20fafa`; **the code is not committed**: `git status`.
+- **Folder** `E:\zaki\artlux-interactive`, branch `feat/interactive`. The code is committed there since 2026-12-25.
 - **Git-ignored**, on this PC only: `scenarios/` = the real subjects, `_drawings/` (scripts of the schematics), `paper-test/`, and `_trials/` (state engine, MCP imitation, interface notes and review, capture scripts), copied there from the temporary folder. Copy `scenarios/` out before ever removing this worktree.
 - **Schematics:** in `scenarios/_drawings`, `python gen.py ../../schematics.html neutral`. Messages "LEFT surface" and "unused" are harmless.
 - **State trial:** in `scenarios/_trials/state-core`, `node cases.mjs`, `node fuzz.mjs`.

@@ -1,0 +1,44 @@
+{
+  "format": 1,
+  "id": "not-used",
+  "name": "Not used",
+  "graph": {
+    "nodes": {
+      "in": {
+        "at": [0, 0],
+        "use": "in"
+      },
+      "late": {
+        "use": "artlux/framedelay@1",
+        "at": [472, 0]
+      },
+      "more": {
+        "name": "Too many",
+        "use": "artlux/subtract@1",
+        "at": [240, 0]
+      },
+      "out": {
+        "use": "out",
+        "at": [936, 72]
+      },
+      "over": {
+        "use": "artlux/threshold@1",
+        "at": [704, 0]
+      }
+    },
+    "wires": [
+      { "from": ["in", "Count"], "to": ["more", "B"] },
+      { "from": ["in", "Number"], "to": ["more", "A"] },
+      { "from": ["late", "Output"], "to": ["over", "Value"] },
+      { "from": ["more", "Result"], "to": ["late", "Input"] },
+      { "from": ["over", "Goes Above"], "to": ["out", "finished"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Number", "kind": "number", "value": 1, "about": "Which one this is.", "max": 20, "min": 1 },
+    { "name": "Count", "kind": "number", "value": 4, "about": "How many there are.", "max": 20, "min": 1 }
+  ],
+  "outputs": [
+    { "name": "finished", "kind": "event", "about": "This one is too many: go on at once." }
+  ]
+}

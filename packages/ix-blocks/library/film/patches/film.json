@@ -1,0 +1,182 @@
+{
+  "format": 1,
+  "id": "film",
+  "name": "Film",
+  "graph": {
+    "nodes": {
+      "back": {
+        "use": "artlux/renderer-2d@1",
+        "at": [1272, 872],
+        "in": {
+          "Transparent": {
+            "value": false
+          }
+        },
+        "set": {
+          "Size": "As the screen"
+        }
+      },
+      "behind": {
+        "use": "block:backdrop",
+        "at": [1024, 992],
+        "in": {
+          "Shade": {
+            "value": 0
+          }
+        }
+      },
+      "front": {
+        "name": "In front",
+        "use": "artlux/renderer-2d@1",
+        "at": [1272, 536],
+        "set": {
+          "Size": "As the screen"
+        }
+      },
+      "in": {
+        "at": [0, 192],
+        "use": "in"
+      },
+      "light": {
+        "name": "Light",
+        "use": "block:comes-and-goes",
+        "at": [736, 256],
+        "in": {
+          "Fade": {
+            "value": 1.2
+          }
+        }
+      },
+      "long": {
+        "use": "block:film-length",
+        "at": [240, 520]
+      },
+      "note1": {
+        "use": "artlux/note@1",
+        "at": [0, -120],
+        "set": {
+          "Text": "The film itself goes straight into the Timeline, so it keeps its full quality. Only the title and the dark are drawn over it.",
+          "Width": 300
+        }
+      },
+      "out": {
+        "use": "out",
+        "at": [1784, 24]
+      },
+      "play": {
+        "use": "artlux/timeline@1",
+        "at": [1536, 104],
+        "set": {
+          "Length": 3600000,
+          "Tracks": "{\"inputs\":[\"Front\",\"Film\",\"Behind\"],\"tracks\":[{\"id\":\"front\",\"name\":\"Front\",\"kind\":\"pictures\",\"clips\":[{\"id\":\"front1\",\"in\":\"Front\",\"start\":0,\"length\":3600000}]},{\"id\":\"film\",\"name\":\"Film\",\"kind\":\"pictures\",\"clips\":[{\"id\":\"film1\",\"in\":\"Film\",\"start\":0,\"length\":3600000}]},{\"id\":\"behind\",\"name\":\"Behind\",\"kind\":\"pictures\",\"clips\":[{\"id\":\"behind1\",\"in\":\"Behind\",\"start\":0,\"length\":3600000}]}]}"
+        }
+      },
+      "there": {
+        "name": "Title is there",
+        "use": "block:comes-and-goes",
+        "at": [736, 424],
+        "in": {
+          "Fade": {
+            "value": 1.2
+          }
+        }
+      },
+      "titles": {
+        "use": "block:title-and-words",
+        "at": [1024, 632]
+      },
+      "veil": {
+        "use": "block:veil",
+        "at": [1024, 872]
+      },
+      "wait": {
+        "use": "block:wait-then-go",
+        "at": [488, 0]
+      }
+    },
+    "wires": [
+      { "from": ["back", "Picture"], "to": ["play", "Behind"] },
+      { "from": ["back", "Width"], "to": ["behind", "Wide"] },
+      { "from": ["behind", "Layer"], "to": ["back", "Layers"] },
+      { "from": ["front", "Picture"], "to": ["play", "Front"] },
+      { "from": ["front", "Width"], "to": ["titles", "Wide"] },
+      { "from": ["in", "Colour"], "to": ["behind", "Colour"] },
+      { "from": ["in", "Colour"], "to": ["titles", "Colour"] },
+      { "from": ["in", "Film"], "to": ["long", "Film"] },
+      { "from": ["in", "Film"], "to": ["play", "Film"] },
+      { "from": ["in", "Ground"], "to": ["behind", "Ground"] },
+      { "from": ["in", "Ground"], "to": ["titles", "Ground"] },
+      { "from": ["in", "Next"], "to": ["out", "finished"] },
+      { "from": ["in", "Next"], "to": ["play", "Start"] },
+      { "from": ["in", "Next"], "to": ["wait", "Again"] },
+      { "from": ["in", "Seconds"], "to": ["long", "Seconds"] },
+      { "from": ["in", "Title"], "to": ["titles", "Title"] },
+      { "from": ["in", "Title for"], "to": ["there", "Seconds"] },
+      { "from": ["in", "Words"], "to": ["titles", "Words"] },
+      { "from": ["in", "start"], "to": ["play", "Start"] },
+      { "from": ["light", "Amount"], "to": ["veil", "Light"] },
+      { "from": ["long", "Seconds"], "to": ["light", "Seconds"] },
+      { "from": ["long", "Seconds"], "to": ["wait", "Seconds"] },
+      { "from": ["play", "Picture"], "to": ["out", "Wall"] },
+      { "from": ["there", "Amount"], "to": ["titles", "Show"] },
+      { "from": ["titles", "Layer"], "to": ["front", "Layers"] },
+      { "from": ["veil", "Layer"], "to": ["front", "Layers"] },
+      { "from": ["wait", "Since"], "to": ["light", "Since"] },
+      { "from": ["wait", "Since"], "to": ["there", "Since"] },
+      { "from": ["wait", "finished"], "to": ["out", "finished"] },
+      { "from": ["wait", "finished"], "to": ["play", "Start"] },
+      { "from": ["wait", "finished"], "to": ["wait", "Again"] }
+    ]
+  },
+  "inputs": [
+    { "name": "Film", "kind": "content", "about": "The film: from a VideoFile." },
+    { "name": "Title", "kind": "text", "value": "", "about": "Shown for a while when the film begins." },
+    {
+      "name": "Seconds",
+      "kind": "number",
+      "value": 0,
+      "about": "How long it plays. 0: as long as the film is.",
+      "max": 3600,
+      "min": 0,
+      "unit": "s"
+    },
+    { "name": "Next", "kind": "event", "about": "Stops it before its end." },
+    { "name": "Words", "kind": "text", "value": "", "about": "Smaller, below the title.", "more": true },
+    {
+      "name": "Title for",
+      "kind": "number",
+      "value": 6,
+      "about": "So many seconds the title is there.",
+      "max": 60,
+      "min": 0,
+      "more": true,
+      "unit": "s"
+    },
+    {
+      "name": "Colour",
+      "kind": "colour",
+      "value": {
+        "b": 0.3607843137254902,
+        "g": 0.6941176470588235,
+        "r": 1
+      },
+      "about": "The colour of all that shines.",
+      "more": true
+    },
+    {
+      "name": "Ground",
+      "kind": "colour",
+      "value": {
+        "b": 0.10588235294117647,
+        "g": 0.06666666666666667,
+        "r": 0.047058823529411764
+      },
+      "about": "The dark colour behind everything.",
+      "more": true
+    }
+  ],
+  "outputs": [
+    { "name": "Wall", "kind": "picture", "about": "For the screen." },
+    { "name": "finished", "kind": "event", "about": "It is over: go on." }
+  ]
+}
