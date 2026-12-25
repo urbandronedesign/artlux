@@ -1,7 +1,7 @@
 //! E1a — THE ENGINE AS ARTLUX'S CHILD PROCESS: `artlux-engine --serve` (plans/native-engine.md §9c).
 //!
 //! Main (src/main/engineHost.ts) spawns it and talks newline-delimited JSON over stdio:
-//!   engine → main   {"type":"hello","version":"…","adapter":"…","backend":"…","pid":N,"can":["pieces","mask"]}   once,
+//!   engine → main   {"type":"hello","version":"…","adapter":"…","backend":"…","pid":N,"can":["pieces","mask","live","scene"]}   once,
 //!                   device open; `can`: what a document may ask beyond the first version (runtime.rs header)
 //!   engine → main   {"type":"pieces","rev":r,"id":outputId,"drawn":[id…],"why":{id:"…"}}   after each document, for each
 //!                   projector that has `pieces` or a mask (runtime.rs header)
@@ -22,6 +22,9 @@
 //!   main → engine   {"type":"outputFront","id":outputId}   a windowed output above the other windows (outputs.rs `front`)
 //!   engine → main   {"type":"filmReady","key","path"}   a film has its first picture — only for a document that asks
 //!                   (runtime.rs header)
+//!   main → engine   {"type":"scene","n","pid","handle":"0x…","of":[{"key","x","y","w","h"}…]} | {"type":"scene","key","gone":true}
+//!                   an image painted by a hidden page of the host (scenes.rs; runtime.rs header), copied beside the drawing
+//!   engine → main   {"type":"sceneFree","n","why"?}   that one is copied (or can not be): the page may have it again
 //!   main → engine   {"type":"vp","cameras":[{"id","port","cameraId","axes","custom","delayMs","predictMs","filter",
 //!                   "nodal","stage","fovDeg","aspect","near","far","overscan","fixed"}…]}   VP1: the tracked cameras — replaces the whole set
 //!                   (trackin.rs has the contract). Handled on the STDIN thread, not the render thread: tracking must
@@ -98,7 +101,7 @@ pub fn run(policy: AdapterPolicy) -> ExitCode {
         .map(|p| { let _ = std::fs::remove_file(&p); std::time::Instant::now() + Duration::from_secs(2) });
     let mut out = std::io::stdout().lock();
     let hello = format!(
-        r#"{{"type":"hello","version":{},"adapter":{},"backend":{},"pid":{},"can":["pieces","mask"]}}"#,
+        r#"{{"type":"hello","version":{},"adapter":{},"backend":{},"pid":{},"can":["pieces","mask","live","scene"]}}"#,
         json_str(env!("CARGO_PKG_VERSION")),
         json_str(&describe(&gpu.info)),
         json_str(&format!("{:?}", native_backends())),
@@ -120,6 +123,14 @@ pub fn run(policy: AdapterPolicy) -> ExitCode {
     let tracker = std::sync::Arc::new(crate::trackin::Tracker::new());
     // VP3-1: and process-wide — the 3D view's and the projector outputs' threads sample it for `proj.follow`.
     crate::trackin::install(tracker.clone());
+    #[cfg(windows)]
+    let (scenes, stx) = {
+        let all = std::sync::Arc::new(crate::scenes::Scenes::default());
+        let (stx, srx) = std::sync::mpsc::channel::<serde_json::Value>();
+        let (g, a) = (gpu.clone(), all.clone());
+        let _ = std::thread::Builder::new().name("scenes".into()).spawn(move || crate::scenes::serve(g, a, srx));
+        (all, stx)
+    };
     let render = {
         let gpu = gpu.clone();
         let tracker = tracker.clone();
@@ -131,6 +142,8 @@ pub fn run(policy: AdapterPolicy) -> ExitCode {
           let body = std::panic::AssertUnwindSafe(move || {
             let mut rt = crate::runtime::Runtime::new(gpu.clone());
             rt.tracker = Some(tracker);
+            #[cfg(windows)]
+            { rt.scenes = scenes; }
             // E1f-3: the projector outputs' windows thread. Its report (which outputs actually opened) is
             // the answer main waits for: {"type":"projOwns",...} for the document that asked.
             let proj_rev = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
@@ -310,6 +323,8 @@ pub fn run(policy: AdapterPolicy) -> ExitCode {
         if line.starts_with("{\"type\":") {
             match serde_json::from_str::<serde_json::Value>(&line) {
                 Ok(v) if v["type"] == "audio" => { let _ = atx.send(v); }
+                #[cfg(windows)]
+                Ok(v) if v["type"] == "scene" => { let _ = stx.send(v); }
                 Ok(v) if v["type"] == "vp" => {
                     tracker.configure(&v);
                     // VP-K K7-3: the SDI program outs ride with the cameras (sdiout.rs); their status is in the VP report.

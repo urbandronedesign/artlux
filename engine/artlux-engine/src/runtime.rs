@@ -40,6 +40,20 @@
 //!         not play), after 5 s, 30 s, then every 3 min: `filmReady` may therefore come AFTER `filmFailed`, and takes it back.
 //!         One that breaks after its first picture keeps the last one, and is opened again after 1 s, 5 s, 30 s, then every
 //!         3 min: nothing is said to the host, one line to stderr.
+//!         A LIVE FEED (`spout`, `ndi`) may then also be a layer of a `comp`, on LEDs too (Show: refused). It costs its own layer
+//!         and nothing else: one that is not there, or stops, is an empty layer, what lies below it is seen, no frame fails and
+//!         the wire stays owned. engine → main: {"type":"feed","key":sourceKey,"name":"…","there":bool,"text":"why not"}   once
+//!         when it has a picture, once when it has had none for 3 s (at once for an error), again at each change. It comes back
+//!         by itself. One source = one receiver, however many composites draw it; it is let go when the document names it no
+//!         more. `hello` says `live` in `can`. (feeds.rs)
+//!         A PICTURE PAINTED BY A HIDDEN PAGE OF THE HOST is a layer in the same way: {"kind":"scene","name":K}. Its images come
+//!         as {"type":"scene","n":N,"pid":hostPid,"handle":"0x…","of":[{"key":K,"x","y","w","h"}…]}: a D3D11 texture (BGRA8 or RGBA8, colours already
+//!         multiplied by their transparency, sRGB, first row on top) by the NT handle it has in the host's process. The host
+//!         keeps it as it is until {"type":"sceneFree","n":N,"why"?}, which answers each one, copied or not (`why`). `of`: the
+//!         pictures in it, in pixels; one that is not whole inside, or not named, keeps the image it had. All that one tick shows
+//!         are of the same image. The last image stands until the next, or until {"type":"scene","key":K,"gone":true}: then the layer is empty, as
+//!         before the first. A page that has nothing new sends nothing, so the engine cannot know that one has stopped: the
+//!         host says so. Order with the document is free. `hello` says `scene` in `can`. (scenes.rs)
 //!   doc   "windowsAsAsked": true   a windowed output that is MAXIMISED leaves that state when the document places it, and
 //!         takes the place and size asked for; and full screen also finds a display whose origin and size are each within
 //!         2 pixels of the ones asked for (a host that knows displays in points rounds them on a scaled display).
@@ -93,7 +107,7 @@ use std::sync::Arc;
 struct CompSpec { w: u32, h: u32, single: bool, layers: Vec<(String, f32, String, Option<crate::eval::ClipTime>, crate::eval::Track)> }
 
 #[derive(PartialEq)]
-enum Source { Key(KeySpec), Plate(crate::plate::Spec), Slice(String, [f64; 4]), Image(String), Effect(Params), Hap(String), Spout(String), Ndi(String), Mp4(String, i64), Camera(CamSpec), Shader(crate::shader::Spec), Raster, Blobs(u32, u32), Comp(CompSpec), VpCamera(VpSpec), None }
+enum Source { Key(KeySpec), Plate(crate::plate::Spec), Slice(String, [f64; 4]), Image(String), Effect(Params), Hap(String), Spout(String), Ndi(String), Scene(String), Mp4(String, i64), Camera(CamSpec), Shader(crate::shader::Spec), Raster, Blobs(u32, u32), Comp(CompSpec), VpCamera(VpSpec), None }
 
 /// VP-K K2: a surface whose picture is ANOTHER surface's picture KEYED (keyer.rs) over a third's — the camera feed over
 /// the virtual world: `plate` and `background` are surface ids ('' = none: black behind).
@@ -438,6 +452,13 @@ pub struct Runtime {
     films_failed: HashMap<String, GivenUp>,
     /// …and those that broke after their first picture, which stays (`film_broke`).
     films_broken: HashMap<String, Broken>,
+    /// …and the live feeds (feeds.rs).
+    feeds: crate::feeds::Feeds,
+    /// Pictures painted by hidden pages of the host (scenes.rs), and which one each layer shows.
+    #[cfg(windows)]
+    pub scenes: Arc<crate::scenes::Scenes>,
+    #[cfg(windows)]
+    scenes_seen: HashMap<String, u64>,
     /// Pictures of files and their textures that no source shows now, the longest gone first (`let_go`).
     idle_images: Vec<String>,
     idle_tex: Vec<String>,
@@ -471,7 +492,7 @@ impl Runtime {
             plates: HashMap::new(), plate_tc: HashMap::new(), v210: None, keyers: HashMap::new(), key_plates: HashMap::new(), #[cfg(windows)] sdi_outs: Default::default(), learns: HashMap::new(), key_masks: HashMap::new(), #[cfg(windows)] assists: HashMap::new(),
             #[cfg(windows)] mp4s: HashMap::new(), #[cfg(windows)] prerolls: HashMap::new(), #[cfg(windows)] mp4_opening: HashMap::new(), #[cfg(windows)] preroll_wait: HashMap::new(), haps: HashMap::new(), hap_pics: HashMap::new(), launch_at: None, conv: None,
             #[cfg(windows)] cams: HashMap::new(), resolved: HashMap::new(), pending_cams: HashMap::new(), last_doc: None, redo: false, tracker: None,
-            view: None, view_scene_ver: 0, view_published: HashMap::new(), view_colors_gen: 0, view_last_summary: String::new(), clock_diffs: 0, transport: Default::default(), draw_at: None, draw_stats: (0, 0, 0), draw_max_step: 0, comp_draw: (0, 0), vids: HashMap::new(), frame_agree: (0, 0), clock_ticks: 0, comp_sub: HashMap::new(), next_drawn: 0, handovers: 0, clip_bad: Default::default(), src_paths: HashMap::new(), judge: Default::default(), clock_rev: 0, lanes: Vec::new(), auto_fx: HashMap::new(), auto_diffs: 0, auto_ticks: 0, show: Default::default(), light_diffs: 0, light_ticks: 0, rig: None, light_fix: HashMap::new(), byte_diffs: 0, byte_ticks: 0, light_solved: HashMap::new(), light_beams: HashMap::new(), cropper: None, slice_keys: HashMap::new(), led_key: 0, led_raw: Vec::new(), led_pending: None, led_plan: None, hap_checked: HashMap::new(), led_raw_rev: u64::MAX, tick_at: None, tick_dt: 1.0 / 60.0, comp_keys: HashMap::new(), comp_copies: HashMap::new(), led_own: (0, Vec::new()), say_films: false, films_said: HashMap::new(), films_failed: HashMap::new(), films_broken: HashMap::new(), idle_images: Vec::new(), idle_tex: Vec::new(), #[cfg(windows)] film_line: Default::default(),
+            view: None, view_scene_ver: 0, view_published: HashMap::new(), view_colors_gen: 0, view_last_summary: String::new(), clock_diffs: 0, transport: Default::default(), draw_at: None, draw_stats: (0, 0, 0), draw_max_step: 0, comp_draw: (0, 0), vids: HashMap::new(), frame_agree: (0, 0), clock_ticks: 0, comp_sub: HashMap::new(), next_drawn: 0, handovers: 0, clip_bad: Default::default(), src_paths: HashMap::new(), judge: Default::default(), clock_rev: 0, lanes: Vec::new(), auto_fx: HashMap::new(), auto_diffs: 0, auto_ticks: 0, show: Default::default(), light_diffs: 0, light_ticks: 0, rig: None, light_fix: HashMap::new(), byte_diffs: 0, byte_ticks: 0, light_solved: HashMap::new(), light_beams: HashMap::new(), cropper: None, slice_keys: HashMap::new(), led_key: 0, led_raw: Vec::new(), led_pending: None, led_plan: None, hap_checked: HashMap::new(), led_raw_rev: u64::MAX, tick_at: None, tick_dt: 1.0 / 60.0, comp_keys: HashMap::new(), comp_copies: HashMap::new(), led_own: (0, Vec::new()), say_films: false, films_said: HashMap::new(), films_failed: HashMap::new(), films_broken: HashMap::new(), feeds: Default::default(), #[cfg(windows)] scenes: Default::default(), #[cfg(windows)] scenes_seen: HashMap::new(), idle_images: Vec::new(), idle_tex: Vec::new(), #[cfg(windows)] film_line: Default::default(),
             autodelay: None,
             #[cfg(windows)] bake: None }
     }
@@ -1287,6 +1308,9 @@ impl Runtime {
                 // E3b: a track's video clip — the same sources as a surface's, keyed by the track.
                 "hap" => Source::Hap(src["path"].as_str().unwrap_or_default().to_string()),
                 "mp4" => Source::Mp4(src["path"].as_str().unwrap_or_default().to_string(), src["durUs"].as_f64().unwrap_or(0.0).round() as i64),
+                "spout" if d["filmReady"].as_bool() == Some(true) => Source::Spout(src["name"].as_str().unwrap_or_default().to_string()),
+                "ndi" if d["filmReady"].as_bool() == Some(true) => Source::Ndi(src["name"].as_str().unwrap_or_default().to_string()),
+                "scene" if d["filmReady"].as_bool() == Some(true) => Source::Scene(src["name"].as_str().unwrap_or_default().to_string()),
                 _ => Source::None,
             };
             // E3k: an MP4 the app has decoded no frame of — the engine judges its colour space itself.
@@ -1334,6 +1358,15 @@ impl Runtime {
                     self.gens.remove(k);
                 }
             }
+        }
+        self.say_films = d["filmReady"].as_bool().unwrap_or(false);
+        if self.say_films {
+            // Beside the drawing, as they came: a Spout receiver owns a D3D11 device.
+            #[cfg(windows)]
+            for k in self.spouts.iter().filter(|(k, (n, _))| !matches!(doc.sources.get(*k), Some(Source::Spout(m)) if m == n)).map(|(k, _)| k.clone()).collect::<Vec<_>>() {
+                if let Some(s) = self.spouts.remove(&k) { crate::filmgate::close(s); }
+            }
+            self.feeds.keep(|k, n| matches!(doc.sources.get(k), Some(Source::Spout(m) | Source::Ndi(m)) if m == n));
         }
         #[cfg(windows)]
         self.spouts.retain(|k, _| matches!(doc.sources.get(k), Some(Source::Spout(_))));
@@ -1394,7 +1427,6 @@ impl Runtime {
         self.hap_pics.retain(|k, _| doc.sources.values().any(|s| matches!(s, Source::Hap(q) if &crate::preroll::key(q) == k)));
         #[cfg(windows)]
         self.mp4s.retain(|k, (p, _)| matches!(doc.sources.get(k), Some(Source::Mp4(q, _)) if q == p));
-        self.say_films = d["filmReady"].as_bool().unwrap_or(false);
         self.films_said.retain(|k, p| matches!(doc.sources.get(k), Some(Source::Mp4(q, _)) if q == p));
         if !self.say_films { self.films_failed.clear(); }
         self.films_failed.retain(|k, f| matches!(doc.sources.get(k), Some(Source::Mp4(q, _)) if *q == f.path));
@@ -1526,6 +1558,57 @@ impl Runtime {
         None
     }
 
+    /// A live source for a host that asks to be told (runtime header, feeds.rs): its picture of now, or an empty layer.
+    fn live(&mut self, sid: &str, name: &str, ndi: bool) {
+        let now = std::time::Instant::now();
+        let got = if ndi { self.live_ndi(sid, name) } else { self.live_spout(sid, name, now) };
+        match got {
+            Ok(true) => self.feeds.there(sid, name),
+            Ok(false) => { self.pictures.remove(sid); self.gens.remove(sid); self.feeds.absent(sid, name, "", now); }
+            Err(why) => { self.pictures.remove(sid); self.gens.remove(sid); self.feeds.absent(sid, name, &why, now); }
+        }
+    }
+
+    #[cfg(windows)]
+    fn live_spout(&mut self, sid: &str, name: &str, now: std::time::Instant) -> Result<bool, String> {
+        if self.feeds.waits(sid, now) { return Ok(false); }
+        if self.spouts.get(sid).is_none_or(|(n, _)| n != name) {
+            let Some(rx) = self.feeds.spout(sid, name) else { return Ok(false) };
+            if let Some(old) = self.spouts.insert(sid.to_string(), (name.to_string(), rx?)) { crate::filmgate::close(old); }
+        }
+        let Some((_, rx)) = self.spouts.get_mut(sid) else { return Ok(false) };
+        match rx.frame(&self.gpu) {
+            Ok(Some(pic)) => { self.pictures.insert(sid.to_string(), pic); self.gen += 1; self.gens.insert(sid.to_string(), self.gen << 2 | 3); Ok(true) }
+            Ok(None) => {
+                // It was there: a new receiver is made. Making one takes names of the dead off Spout's list (its constructor
+                // does), so that a sender that died finds its name free when it starts again.
+                if self.pictures.contains_key(sid) { if let Some(s) = self.spouts.remove(sid) { crate::filmgate::close(s); } }
+                self.feeds.rest(sid, name, now);
+                Ok(false)
+            }
+            Err(e) => { if let Some(s) = self.spouts.remove(sid) { crate::filmgate::close(s); } Err(e) }
+        }
+    }
+    #[cfg(not(windows))]
+    fn live_spout(&mut self, _sid: &str, _name: &str, _now: std::time::Instant) -> Result<bool, String> { Err("Spout is only on Windows".into()) }
+
+    #[cfg(feature = "ndi")]
+    fn live_ndi(&mut self, sid: &str, name: &str) -> Result<bool, String> {
+        if self.ndis.get(sid).is_none_or(|(n, _)| n.name != name) { self.ndis.insert(sid.to_string(), (crate::ndi::NdiIn::watched(name), 0)); }
+        let (rx, last) = self.ndis.get_mut(sid).unwrap();
+        if rx.no_runtime() { return Err("the NDI runtime is not installed on this machine".into()); }
+        // Between two frames of a sender the last one stands; when it is gone, nothing does.
+        if rx.lost() { return Ok(false); }
+        if let Some((w, h, rgba, seq)) = rx.frame(None) {
+            *last = seq;
+            self.pictures.insert(sid.to_string(), Picture::opaque(w, h, rgba));
+            self.gen += 1; self.gens.insert(sid.to_string(), self.gen << 2 | 2);
+        }
+        Ok(self.pictures.contains_key(sid))
+    }
+    #[cfg(not(feature = "ndi"))]
+    fn live_ndi(&mut self, _sid: &str, _name: &str) -> Result<bool, String> { Err("this engine was built without NDI".into()) }
+
     /// `filmFailed`: said once, and that film tried again later, or when its file is another one (runtime header).
     #[cfg(windows)]
     fn film_failed(&mut self, sid: &str, path: &str, text: &str) {
@@ -1643,6 +1726,8 @@ impl Runtime {
                                     self.shaders.insert(key.to_string(), r);
                                 }
                             }
+                            // A feed that is not there is an empty layer (feeds.rs), never a reason to give up the wire.
+                            Some("spout" | "ndi" | "scene") if self.say_films => {}
                             k => return Err(format!("surface '{}': a timeline clip the engine does not draw ({})", name_of(d, sid), k.unwrap_or("?"))),
                         }
                     }
@@ -2109,11 +2194,13 @@ impl Runtime {
     /// projectors, the 3D view and (E6a) a bake all read.
     fn draw_sources(&mut self, doc: &mut Doc, v: &Value) -> Result<(), String> {
         let t = v["t"].as_f64().unwrap_or(0.0);
+        #[cfg(windows)]
+        if self.say_films { self.scenes.latch(&self.gpu); }
         for (sid, src) in &doc.sources {
             // Each source's share of `sources`, by kind (stats).
             let _span = crate::prof::span(match src {
                 Source::Key(_) => "src.key", Source::Plate(_) => "src.plate", Source::Slice(..) => "src.slice", Source::Image(_) => "src.image",
-                Source::Effect(_) => "src.effect", Source::Hap(_) => "src.hap", Source::Spout(_) => "src.spout", Source::Ndi(_) => "src.ndi",
+                Source::Effect(_) => "src.effect", Source::Hap(_) => "src.hap", Source::Spout(_) => "src.spout", Source::Ndi(_) => "src.ndi", Source::Scene(_) => "src.scene",
                 Source::Mp4(..) => "src.mp4", Source::Camera(_) => "src.camera", Source::Shader(_) => "src.shader", Source::Raster => "src.raster",
                 Source::Blobs(..) => "src.blobs", Source::Comp(_) => "src.comp", Source::VpCamera(_) => "src.vp", Source::None => "src.none",
             });
@@ -2201,6 +2288,21 @@ impl Runtime {
                             Err(e) => return Err(e),
                         }
                     }
+                }
+                Source::Spout(name) | Source::Ndi(name) if self.say_films => self.live(sid, name, matches!(src, Source::Ndi(_))),
+                Source::Scene(name) => {
+                    // Its picture of now, or an empty layer. Whether that is a fault is the host's to say: the page is its own.
+                    #[cfg(windows)]
+                    match self.scenes.picture(&self.gpu, name, if self.pictures.contains_key(sid) { self.scenes_seen.get(sid).copied().unwrap_or(0) } else { 0 }) {
+                        Ok(None) => {}
+                        Ok(Some((pic, seq))) => {
+                            self.pictures.insert(sid.clone(), pic); self.scenes_seen.insert(sid.clone(), seq);
+                            self.gen += 1; self.gens.insert(sid.clone(), self.gen << 2 | 3);
+                        }
+                        Err(()) => { self.pictures.remove(sid); self.gens.remove(sid); }
+                    }
+                    #[cfg(not(windows))]
+                    let _ = name;
                 }
                 Source::Spout(name) => {
                     // A live source: a new picture every frame (Spout has no reliable frame counter — see
@@ -2750,7 +2852,7 @@ impl Runtime {
         match doc.sources.get(&sid) {
             None => return Err(format!("the engine's document has no surface {sid}")),
             Some(Source::None) => return Err("the engine does not draw this surface's content".into()),
-            Some(Source::Spout(_) | Source::Ndi(_) | Source::Camera(_) | Source::Blobs(..) | Source::VpCamera(_) | Source::Plate(_) | Source::Key(_)) => return Err("a live source — it shows whatever arrives, and stepping a clock does not move it".into()),
+            Some(Source::Spout(_) | Source::Ndi(_) | Source::Scene(_) | Source::Camera(_) | Source::Blobs(..) | Source::VpCamera(_) | Source::Plate(_) | Source::Key(_)) => return Err("a live source — it shows whatever arrives, and stepping a clock does not move it".into()),
             _ => {}
         }
         let s = crate::encode::Settings {
@@ -2916,7 +3018,7 @@ fn let_go<'a>(idle: &mut Vec<String>, all: impl Iterator<Item = &'a String>, use
 }
 
 /// One line to the host, at once.
-fn say(line: &Value) {
+pub(crate) fn say(line: &Value) {
     use std::io::Write;
     let mut o = std::io::stdout().lock();
     let _ = writeln!(o, "{line}").and_then(|_| o.flush());
@@ -3022,6 +3124,81 @@ mod place_tests {
     }
     fn lamps(rt: &Runtime) -> Vec<u8> { let d = rt.doc.as_ref().unwrap(); d.pack_plan.pack(&rt.led_raw, &d.pfix, &d.lut)[0].universes[&0][..12].to_vec() }
     fn good() -> Value { json!({ "kind": "shader", "source": "vec4 shaderColor(vec2 uv) { return vec4(1.0, 0.4, 0.2, 1.0); }", "inputs": [], "lastFrame": false, "w": 64, "h": 4 }) }
+
+    /// A live feed over a good layer, on LEDs: seen while it is there; when it stops, or never came, the layer below is seen and
+    /// the wire stays owned. A host that does not ask gets the answer it always got.
+    #[test]
+    #[ignore]
+    fn a_live_feed_is_one_layer_and_nothing_else() {
+        let Some((mut rt, _one)) = runtime() else { return };
+        let sock = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+        let name = format!("artlux-test-{}", std::process::id());
+        let mut d = strip(1, sock.local_addr().unwrap().port(), &[("layer:g", good()), ("layer:n", json!({ "kind": "ndi", "name": "nobody" })), ("layer:s", json!({ "kind": "spout", "name": name }))]);
+        // Before the document, so that no real receiver is made: nothing goes on the network.
+        #[cfg(feature = "ndi")]
+        let (give, state) = { let (rx, give, state) = crate::ndi::NdiIn::by_hand("nobody"); rt.ndis.insert("layer:n".into(), (rx, 0)); (give, state) };
+        let r = rt.doc(&d); assert!(r.1, "{}", r.2);
+        let go = |rt: &mut Runtime, n: usize| for _ in 0..n { rt.tick(&json!({ "type": "tick", "rev": 1, "t": 0, "brightness": 1, "over": { "s": 1 }, "lights": { "s": vec![9; 12] } })).unwrap(); std::thread::sleep(std::time::Duration::from_millis(5)); };
+        let below = [255u8, 102, 51].repeat(4);
+        go(&mut rt, 4); assert_eq!(lamps(&rt), below, "neither is there");
+        #[cfg(feature = "ndi")]
+        {
+            give([10, 200, 30]); go(&mut rt, 4); assert_eq!(lamps(&rt), [10u8, 200, 30].repeat(4));
+            assert_eq!(rt.feeds.said("layer:n"), Some(""));
+            go(&mut rt, 20); assert_eq!(lamps(&rt), [10u8, 200, 30].repeat(4), "between two frames the last one stands");
+            state.store(1, std::sync::atomic::Ordering::Release); go(&mut rt, 4); assert_eq!(lamps(&rt), below, "its sender is gone");
+            give([40, 50, 60]); go(&mut rt, 4); assert_eq!(lamps(&rt), [40u8, 50, 60].repeat(4), "back by itself");
+            state.store(2, std::sync::atomic::Ordering::Release); go(&mut rt, 4); assert_eq!(lamps(&rt), below);
+            assert!(rt.feeds.said("layer:n").unwrap().contains("NDI runtime is not installed"));
+        }
+        #[cfg(windows)]
+        for round in 0..2u8 {
+            let c = [20 + round, 90, 160];
+            let mut tx = spout2::dx::Sender::new(&name).unwrap(); tx.set_format(87);
+            let px = [c[2], c[1], c[0], 0].repeat(64 * 36);   // its transparency is not read
+            let from = std::time::Instant::now();
+            while lamps(&rt) != c.repeat(4) { assert!(from.elapsed().as_secs() < 5, "round {round}: {:?}", lamps(&rt)); tx.send_image(&px, 64, 36).unwrap(); go(&mut rt, 1); }
+            assert_eq!((rt.feeds.said("layer:s"), rt.spouts.len()), (Some(""), 1));
+            drop(tx); go(&mut rt, 4); assert_eq!(lamps(&rt), below, "round {round}: its sender is gone");
+        }
+        assert!(rt.doc.as_ref().unwrap().owns || rt.doc(&d).1);
+        d["rev"] = json!(2); d.as_object_mut().unwrap().remove("filmReady");
+        let r = rt.doc(&d); assert!(!r.1 && r.2.contains("a timeline clip the engine does not draw"), "{}", r.2);
+    }
+
+    /// An image with two pictures, given by its handle: each is a layer by its place in it, transparent as it came. One that is not
+    /// whole inside keeps what it had, a handle that is none is answered, and `gone` empties the layer. The wire stays owned.
+    #[test]
+    #[ignore]
+    #[cfg(windows)]
+    fn a_picture_of_a_page_is_one_layer_and_nothing_else() {
+        let Some((mut rt, _one)) = runtime() else { return };
+        let (tx, rx) = std::sync::mpsc::channel();
+        { let (g, s) = (rt.gpu.clone(), rt.scenes.clone()); std::thread::spawn(move || crate::scenes::serve(g, s, rx)); }
+        let sock = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+        let mut d = strip(1, sock.local_addr().unwrap().port(), &[("layer:g", good()), ("layer:p", json!({ "kind": "scene", "name": "0/a" })), ("layer:q", json!({ "kind": "scene", "name": "0/b" }))]);
+        let r = rt.doc(&d); assert!(r.1, "{}", r.2);
+        // Left half: opaque. Right half: half transparent, its colours multiplied already.
+        let page = crate::share::create_slot_as(&rt.gpu, 128, 32, windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM, wgpu::TextureFormat::Bgra8Unorm, wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::COPY_SRC | wgpu::TextureUsages::RENDER_ATTACHMENT).unwrap();
+        let px: Vec<u8> = (0..32).flat_map(|_| (0..128).flat_map(|x| if x < 64 { [160u8, 90, 20, 255] } else { [0, 100, 0, 128] })).collect();
+        rt.gpu.queue.write_texture(page.texture.as_image_copy(), &px, wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(512), rows_per_image: Some(32) }, wgpu::Extent3d { width: 128, height: 32, depth_or_array_layers: 1 });
+        crate::submit(&rt.gpu, []); crate::wait_own(&rt.gpu).unwrap();
+        let handle = format!("0x{:x}", page.local.0 as usize);
+        let send = |n: u64, handle: &str, of: Value| tx.send(json!({ "type": "scene", "n": n, "pid": std::process::id(), "handle": handle, "of": of })).unwrap();
+        let mut now = |rt: &mut Runtime| { std::thread::sleep(std::time::Duration::from_millis(400)); for _ in 0..3 { rt.tick(&json!({ "type": "tick", "rev": 1, "t": 0, "brightness": 1, "over": { "s": 1 }, "lights": { "s": vec![9; 12] } })).unwrap(); } lamps(rt) };
+        let below = [255u8, 102, 51].repeat(4); assert_eq!(now(&mut rt), below, "neither is there");
+        send(1, &handle, json!([{ "key": "0/a", "x": 0, "y": 0, "w": 64, "h": 32 }])); assert_eq!(now(&mut rt), [20u8, 90, 160].repeat(4));
+        send(2, &handle, json!([{ "key": "0/b", "x": 64, "y": 0, "w": 64, "h": 32 }, { "key": "0/a", "x": 100, "y": 0, "w": 64, "h": 32 }]));
+        let half = now(&mut rt); for c in half.chunks(3) { assert!(c[0].abs_diff(10) < 2 && c[1].abs_diff(145) < 2 && c[2].abs_diff(80) < 2, "{half:?}"); }
+        send(3, "0xdead0", json!([{ "key": "0/a", "x": 0, "y": 0, "w": 64, "h": 32 }])); send(4, "?", Value::Null); assert_eq!(now(&mut rt), half);
+        tx.send(json!({ "type": "scene", "key": "0/b", "gone": true })).unwrap(); assert_eq!(now(&mut rt), [20u8, 90, 160].repeat(4));
+        // Another size of the same picture.
+        send(5, &handle, json!([{ "key": "0/a", "x": 0, "y": 0, "w": 32, "h": 16 }])); assert_eq!(now(&mut rt), [20u8, 90, 160].repeat(4));
+        tx.send(json!({ "type": "scene", "key": "0/a", "gone": true })).unwrap(); assert_eq!(now(&mut rt), below);
+        // For ArtLux Show nothing has changed.
+        d["rev"] = json!(2); d.as_object_mut().unwrap().remove("filmReady");
+        let r = rt.doc(&d); assert!(!r.1 && r.2.contains("a timeline clip the engine does not draw"), "{}", r.2);
+    }
 
     /// A missing and a damaged film beside a good layer: every tick is good, each is given up once; and the missing one is
     /// tried again when its file is there. (These three alone in their process, as above.)

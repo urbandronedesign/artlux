@@ -13,7 +13,7 @@
 //! runtime refuses an NDI show so the app keeps it.
 
 use grafton_ndi::{Finder, FinderOptions, Receiver, ReceiverBandwidth, ReceiverColorFormat, ReceiverOptions, NDI};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
 
 /// Is the NDI runtime here? It is DELAY-LOADED (build.rs): loaded now, BY FULL PATH, from the same places the
 /// app's NDI plugin puts on its PATH (plugins/ndi ndiManager) — so the delay-load finds the module already in
@@ -22,6 +22,8 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 pub fn runtime() -> Result<(), String> {
     static R: std::sync::OnceLock<Result<(), String>> = std::sync::OnceLock::new();
     R.get_or_init(|| {
+        // TEST HOOK: a machine without NDI, on one that has it.
+        if std::env::var_os("ARTLUX_ENGINE_TEST_NO_NDI").is_some() { return Err("the NDI runtime is not installed on this machine".to_string()); }
         #[cfg(windows)]
         {
             use windows::core::HSTRING;
@@ -67,20 +69,31 @@ const QUEUE: usize = 2;
 // no copy first) to the size the render thread last asked for (`want`), and the render thread TAKES the result — no
 // copy, no scaling, a lock held for a pointer swap. (The dropped frames at full HD were the clocks, not this — QUEUE.)
 // ARTLUX_ENGINE_STATS=1 reports this thread as `stats ndi`: capture, the gap between frames, and the scaling.
-pub struct NdiIn { latest: Latest, want: Arc<Mutex<Option<(u32, u32)>>>, seq: Arc<AtomicU64>, stop: Arc<AtomicBool>, pub name: String }
+pub struct NdiIn { latest: Latest, want: Arc<Mutex<Option<(u32, u32)>>>, seq: Arc<AtomicU64>, stop: Arc<AtomicBool>, state: Arc<AtomicU8>, pub name: String }
+
+/// `NdiIn::state`, for a host that asks (feeds.rs); nothing else reads it.
+const HERE: u8 = 0;
+const LOST: u8 = 1;
+const NO_RUNTIME: u8 = 2;
+/// So long without a frame AND without a connection: the sender is gone. One that is connected and silent only stands still.
+const GONE: Duration = Duration::from_secs(2);
 
 impl Drop for NdiIn { fn drop(&mut self) { self.stop.store(true, Ordering::SeqCst); } }
 
 impl NdiIn {
     /// Start receiving `name` ('' = the first source found, as the app does).
-    pub fn new(name: &str) -> Self {
+    pub fn new(name: &str) -> Self { Self::start(name, false) }
+    /// `watched`: a sender that is gone is noticed (`lost`), and looked for again by its name.
+    pub fn watched(name: &str) -> Self { Self::start(name, true) }
+    fn start(name: &str, watched: bool) -> Self {
         let latest: Latest = Arc::new(Mutex::new(std::collections::VecDeque::new()));
         let want: Arc<Mutex<Option<(u32, u32)>>> = Arc::new(Mutex::new(None));
         let seqs = Arc::new(AtomicU64::new(0));
         let stop = Arc::new(AtomicBool::new(false));
-        let (l, wn, sq, st, n) = (latest.clone(), want.clone(), seqs.clone(), stop.clone(), name.to_string());
+        let state = Arc::new(AtomicU8::new(HERE));
+        let (l, wn, sq, st, n, how) = (latest.clone(), want.clone(), seqs.clone(), stop.clone(), name.to_string(), state.clone());
         let _ = std::thread::Builder::new().name(format!("ndi:{name}")).spawn(move || {
-            if runtime().is_err() { return; }   // never touch a delay-loaded DLL that is not there
+            if runtime().is_err() { how.store(NO_RUNTIME, Ordering::Release); return; }   // never touch a delay-loaded DLL that is not there
             let mut seq = 0u64;
             while !st.load(Ordering::SeqCst) {
                 // native/ndi recv_connect, as is.
@@ -92,10 +105,15 @@ impl NdiIn {
                 let opts = ReceiverOptions::builder(source).color(ReceiverColorFormat::RGBX_RGBA).bandwidth(ReceiverBandwidth::Highest).build();
                 let Ok(rx) = Receiver::new(&ndi, &opts) else { std::thread::sleep(Duration::from_secs(1)); continue };
                 let mut last_at: Option<std::time::Instant> = None;
+                let mut heard = std::time::Instant::now();
                 while !st.load(Ordering::SeqCst) {
                     // native/ndi recv_frame's capture, as is; a miss just tries again.
                     let t0 = std::time::Instant::now();
-                    let Ok(video) = rx.video().capture(Duration::from_millis(5)) else { continue };
+                    let Ok(video) = rx.video().capture(Duration::from_millis(5)) else {
+                        if watched && heard.elapsed() > GONE && !rx.is_connected() { how.store(LOST, Ordering::Release); break; }
+                        continue
+                    };
+                    heard = std::time::Instant::now();
                     // ARTLUX_ENGINE_STATS: how long a capture took, the gap between frames, and the scaling below.
                     if crate::prof::on() {
                         crate::prof::add("ndi.capture", t0.elapsed());
@@ -112,10 +130,25 @@ impl NdiIn {
                     crate::prof::report("ndi");
                     { let mut q = l.lock().unwrap(); q.push_back((ow, oh, rgba, seq)); while q.len() > QUEUE { q.pop_front(); } }
                     sq.store(seq, Ordering::Release);
+                    how.store(HERE, Ordering::Release);
                 }
             }
         });
-        NdiIn { latest, want, seq: seqs, stop, name: name.to_string() }
+        NdiIn { latest, want, seq: seqs, stop, state, name: name.to_string() }
+    }
+
+    /// Its sender is gone, and nothing came since.
+    pub fn lost(&self) -> bool { self.state.load(Ordering::Acquire) == LOST }
+    /// This machine has no NDI. (Asked of the thread: loading the library would hold the drawing.)
+    pub fn no_runtime(&self) -> bool { self.state.load(Ordering::Acquire) == NO_RUNTIME }
+
+    /// A receiver without a network, for the tests: `(it, a way to give it a frame of one colour, its state)`.
+    #[cfg(test)]
+    pub fn by_hand(name: &str) -> (Self, impl Fn([u8; 3]), Arc<AtomicU8>) {
+        let (latest, state): (Latest, _) = (Default::default(), Arc::new(AtomicU8::new(HERE)));
+        let (l, s) = (latest.clone(), state.clone());
+        let give = move |c: [u8; 3]| { let mut q = l.lock().unwrap(); q.push_back((64, 4, [c[0], c[1], c[2], 255].repeat(256), 1)); s.store(HERE, Ordering::Release); };
+        (NdiIn { latest, want: Default::default(), seq: Default::default(), stop: Default::default(), state: state.clone(), name: name.to_string() }, give, state)
     }
 
     /// The latest frame's sequence number (None before the first) — asked BEFORE `frame`, so an unchanged frame is

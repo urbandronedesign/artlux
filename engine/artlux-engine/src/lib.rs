@@ -68,6 +68,9 @@ pub mod light;
 pub mod lightpack;
 #[cfg(feature = "ndi")]
 pub mod ndi;
+pub mod feeds;
+#[cfg(windows)]
+pub mod scenes;
 pub mod windows;
 pub mod hold;
 #[cfg(windows)]
@@ -171,6 +174,9 @@ pub fn submit<I: IntoIterator<Item = wgpu::CommandBuffer>>(gpu: &Gpu, cmds: I) -
     LAST_SUBMIT.with(|l| *l.borrow_mut() = Some(i.clone()));
     i
 }
+
+/// The last submission of this thread, to wait for later.
+pub fn last_own() -> Option<wgpu::SubmissionIndex> { LAST_SUBMIT.with(|l| l.borrow().clone()) }
 
 /// Waits until this thread's latest `submit` has completed (and what was queued before it) — not later work.
 pub fn wait_own(gpu: &Gpu) -> Result<(), EngineError> {

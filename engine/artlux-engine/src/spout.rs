@@ -305,6 +305,9 @@ impl SpoutIn {
         Ok(SpoutIn { rx, name, open: None })
     }
 
+    /// Its first look for the sender makes its own D3D11 device, tens of milliseconds: feeds.rs has it done beside the drawing.
+    pub fn warm(&mut self) { self.rx.receive(); }
+
     pub fn path(&self) -> &'static str {
         match self.open.as_ref().map(|o| &o.path) {
             Some(Path::Direct(_)) => "zero copy (D3D12 opened the sender's texture)",
