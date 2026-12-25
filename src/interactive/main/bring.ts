@@ -18,6 +18,8 @@ export class Stopped extends Error {}
 /** Whole sentences for the author. */
 export class Said extends Error {}
 export const code = (e: unknown) => (e as NodeJS.ErrnoException)?.code, there = (p: string) => lstat(p).catch(e => { if (code(e) === 'ENOENT') return null; throw e; });
+/** What stands there under this name, large and small letters alike: its own path, or null. Linux would keep `Sea` beside `sea`, and on Windows one of them would then be lost. */
+export const namesake = async (p: string): Promise<string | null> => { if (await there(p)) return p; const n = basename(p).toLowerCase(), x = (await readdir(dirname(p)).catch(() => [])).find(f => f.toLowerCase() === n); return x === undefined ? null : join(dirname(p), x); };
 const mb = (n: number) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(n / 1e6))} MB`);
 /** An antivirus looks at each new file for a moment. */
 export async function patiently<T>(f: () => Promise<T>): Promise<T> { for (let n = 0; ; n++) try { return await f(); } catch (e) { if (n >= 6 || !['EPERM', 'EBUSY', 'EACCES'].includes(code(e) ?? '')) throw e; await new Promise(r => setTimeout(r, 40 * 2 ** n)); } }
@@ -52,8 +54,8 @@ export async function bringIn({ root, from, kind, to, signal, progress, free }: 
     const look = async (): Promise<string | null> => {
       for (; ; n++) {
         go();
-        const at = join(home, named(n));
-        if (!(await there(at))) return null;
+        const at = await namesake(join(home, named(n)));
+        if (!at) return null;
         if (await same(at, parts, scene, go, tell)) return (await readdir(home)).find(x => x.toLowerCase() === named(n).toLowerCase()) ?? named(n);
       }
     };
@@ -177,7 +179,7 @@ async function copy(p: Part, to: string, go: () => void, wrote: (n: number) => v
 }
 /** The copy gets its name, unless somebody has it by now: a plain `rename` would write over a file. */
 export async function settle(half: string, to: string, scene: boolean): Promise<boolean> {
-  if (await there(to)) return false;
+  if (await namesake(to)) return false;
   if (scene) { try { await patiently(() => rename(half, to)); return true; } catch (e) { if (await there(to)) return false; throw e; } }
   try { await patiently(() => link(half, to)); return true; } catch (e) { if (code(e) === 'EEXIST') return false; }
   // A stick (exFAT) knows no second name of one file: then the name is taken with an empty one of ours, and only that is replaced.

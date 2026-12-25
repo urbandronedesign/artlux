@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import fs, { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { syncBuiltinESMExports } from 'node:module';
 import { autumn } from '@artlux/ix-contracts/fixtures';
@@ -37,7 +37,7 @@ test('1 two servers on one folder: whoever hears "Done" finds the change in the 
 });
 test('1 the author saves a file while a change is being written: theirs stays, ours is refused', async t => {
   const d = fresh(t), h = openFolder(d), p = await h.project(), f = join(d, 'channels.json'), open = fs.promises.open; let once = true;
-  (fs.promises as { open: unknown }).open = async (path: string, ...a: []) => { const r = await open(path, ...a); if (once && String(path).startsWith(d) && String(path).endsWith('.tmp')) { once = false; const c = JSON.parse(readFileSync(f, 'utf8')); c.channels.mine = { ...autumn().channels.speed, name: 'my/work' }; writeFileSync(f, JSON.stringify(c)); } return r; };
+  (fs.promises as { open: unknown }).open = async (path: string, ...a: []) => { const r = await open(path, ...a); if (once && String(path).includes(basename(d)) && String(path).endsWith('.tmp')) { once = false; const c = JSON.parse(readFileSync(f, 'utf8')); c.channels.mine = { ...autumn().channels.speed, name: 'my/work' }; writeFileSync(f, JSON.stringify(c)); } return r; };
   syncBuiltinESMExports(); t.after(() => { fs.promises.open = open; syncBuiltinESMExports(); });
   const r = await h.apply!([channel('found')], 'x', p);
   assert.equal(once, false, 'it came in between'); assert.ok(!r.ok && r.changed); assert.ok('mine' in channels(d) && !('found' in channels(d)));

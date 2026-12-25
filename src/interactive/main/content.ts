@@ -7,7 +7,7 @@ import type { ContentItem, ContentKind, Done } from '@artlux/ix-contracts';
 import { probe } from '@artlux/ix-engine';
 import { readAbout } from '@artlux/ix-scene/file';
 import { ENDS } from '../preload/bridge.ts';
-import { bringIn, code, copyTo, fits, folder as realFolder, halfIn, part, partsOf, patiently, Said, same, settle, Stopped, teller, there, within } from './bring.ts';
+import { bringIn, code, copyTo, fits, folder as realFolder, halfIn, namesake, part, partsOf, patiently, Said, same, settle, Stopped, teller, there, within } from './bring.ts';
 import type { Bring } from './bring.ts';
 import { factsOf } from './facts.ts';
 import type { Facts } from './facts.ts';
@@ -36,11 +36,13 @@ export function badName(name: string): string | null {
   return name.length > 120 ? 'This name is too long.' : null;
 }
 const shaped = (file: unknown): file is string => typeof file === 'string' && /^assets(\/|$)/.test(file) && !/[\\:\0]|(^|\/)\.{0,2}(\/|$)/.test(file);
+/** On Linux a project from a Windows PC may write a name with other letters, large or small, than the disk has. */
+async function alike(base: string, parts: string[]): Promise<string | null> { let at: string | null = base; for (const x of parts) if (!(at = await namesake(join(at, x)))) return null; return realpath(at).catch(() => null); }
 /** The real place of something in `assets`, with the letters as they are on the disk. A link never leads out of it. */
 export async function pathOf(root: string, file: unknown): Promise<string> {
   if (!shaped(file)) throw new Said(`"${String(file)}" is not in the assets of this project.`);
   if ((await lstat(join(root, 'assets')).catch(() => null))?.isSymbolicLink()) throw new Said('The folder "assets" of this project is a link to another place. Put the files themselves into the project.');
-  const base = await realpath(join(root, 'assets')).catch(() => null), p = base && await realpath(join(root, ...file.split('/'))).catch(() => null);
+  const base = await realpath(join(root, 'assets')).catch(() => null), p = base && (await realpath(join(root, ...file.split('/'))).catch(() => null) ?? await alike(base, file.split('/').slice(1)));
   if (!base || !p) throw new Said(`"${basename(file)}" is not there any more.`);
   if (within(base, p) === null) throw new Said(`"${basename(file)}" leads out of the folder of the project.`);
   return p;
@@ -135,6 +137,7 @@ export async function makeFolder(root: string, folder: string): Promise<Done> {
     // The first folder of a project that has no file yet.
     if (dirname(folder).replaceAll('\\', '/') === 'assets') await realFolder(root, 'assets');
     const home = await pathOf(root, folder.slice(0, folder.lastIndexOf('/')));
+    if (await namesake(join(home, name))) throw new Said(`"${name}" is there already.`);
     try { await mkdir(join(home, name)); } catch (e) { if (code(e) === 'EEXIST') throw new Said(`"${name}" is there already.`); throw e; }
     return { ok: true };
   } catch (e) { return says(e, `The folder "${name}" cannot be made`); }
@@ -153,8 +156,8 @@ export async function move(root: string, from: string, to: string): Promise<Done
     if (at === path) return { ok: true, from: was, to: was };
     if (dir && within(path, home) !== null) throw new Said('A folder cannot go into itself.');
     if (await there(join(home, 'scene.json'))) throw new Said(`"${basename(home)}" is a 3D scene: only its own files stand in it.`);
-    const taken = await there(at);
-    // `sea` that becomes `Sea`: on Windows the new name is there already, and it is the same thing.
+    const like = await namesake(at), taken = like && await there(like);
+    // `sea` that becomes `Sea`: the new name is there already, and it is the same thing.
     if (taken && !(taken.ino === is.ino && taken.dev === is.dev && at.toLowerCase() === path.toLowerCase())) throw new Said(`"${name}" is there already.`);
     if (taken || dir) await patiently(() => rename(path, at)); else {
       if (!(await settle(path, at, false))) throw new Said(`"${name}" is there already.`);

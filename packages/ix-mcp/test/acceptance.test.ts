@@ -443,16 +443,17 @@ describe('ix-mcp through its pipe', { concurrency: 6 }, () => {
   });
 
   test('a write that fails half way leaves the whole project as it was', async () => {
-    const dir = folder(), c = await open(dir);
+    const dir = folder(), c = await open(dir); let made = false;
     const edits = [{ do: 'addPart', as: 'block', part: { id: 'extra', name: 'Extra' } }, { do: 'setChannel', id: 'n', channel: { name: 'a/n', kind: 'number', start: 1, of: 'table', write: 'all' } }, { do: 'setOutput', id: 'more', output: { kind: 'screen', name: 'More', width: 10, height: 10 } }];
     const before = disk(dir), rev = await c.rev();
     chmodSync(join(dir, 'room.json'), 0o444);
     try {
       const r = await c.call('edit', { rev, why: 'x', edits });
       if (process.platform === 'win32') assert.equal(r.isError, true, r.text);
+      made = !r.isError; /* A file one may not write can still be replaced on macOS and Linux. */
       if (r.isError) { assert.deepEqual(disk(dir), before, 'no part of it, and no temporary file'); assert.ok(!r.text.includes(dir), 'no path of this PC'); }
     } finally { chmodSync(join(dir, 'room.json'), 0o666); }
-    await c.edit(edits);
+    if (!made) await c.edit(edits);
     assert.ok(opened(dir).room.outputs.more);
     await quit(c);
   });
