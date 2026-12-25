@@ -8,7 +8,7 @@ import { STUDIO_PAGE } from './page.ts';
 
 /** To the visit: a page is there and needs a port; it has died and is loaded again. */
 export type StudioNews = 'wants' | 'lost';
-export interface Studio { /** The project has nodes that draw, or none any more. Also said by a visit that has just begun: then a page that stands already asks again. */ want(on: boolean): void; port(p: MessagePortMain): void; /** It does not answer: code that never ends. */ dead(): void; /** What the outputs need now; null: nobody but the app looks. */ sheet(s: Sheet | null): void; /** Another project is about to come: the page goes, and nothing of the old one is written any more. The next `want` opens a new one. */ stop(): void }
+export interface Studio { /** The project has nodes that draw, or none any more. Also said by a visit that has just begun: then a page that stands already asks again. */ want(on: boolean): void; port(p: MessagePortMain): void; /** The page of the outputs takes the sheet over this way (browser-output.ts), and no paint of the window. */ out(p: MessagePortMain): void; /** It does not answer: code that never ends. */ dead(): void; /** What the outputs need now; null: nobody but the app looks. */ sheet(s: Sheet | null): void; /** Another project is about to come: the page goes, and nothing of the old one is written any more. The next `want` opens a new one. */ stop(): void }
 
 const MINUTE = 60_000, OFTEN = 3, FPS = 60;
 
@@ -27,10 +27,10 @@ export function closed(w: BrowserWindow): void {
 }
 
 /** One for the piece, and one for the help, whose patches play beside it. */
-export function createStudio(o: { preload: string; session: Session; tell: (what: StudioNews) => void; /** Each paint, while there is a sheet. `release` must be called. */ painted?: (p: Painted) => void; /** Its window or its process is gone. */ gone?: () => void }): Studio {
+export function createStudio(o: { preload: string; session: Session; tell: (what: StudioNews) => void; /** Each paint, while there is a sheet. `release` must be called. */ painted?: (p: Painted) => void; /** Its window or its process is gone. */ gone?: () => void; /** The page stands and knows nothing yet. */ ready?: () => void }): Studio {
   let w: BrowserWindow | null = null, wanted = false, hello = false, ended = false, crashes: number[] = [], sheet: Sheet | null = null;
   /** Without a sheet nothing is painted: the previews travel by another way. */
-  const fit = () => { if (!w) return; const c = w.webContents; if (sheet) { const [x, y] = w.getContentSize(); if (x !== sheet.width || y !== sheet.height) w.setContentSize(sheet.width, sheet.height); if (!c.isPainting()) c.startPainting(); } else if (c.isPainting()) c.stopPainting(); };
+  const fit = () => { if (!w) return; const c = w.webContents; if (sheet && o.painted) { const [x, y] = w.getContentSize(); if (x !== sheet.width || y !== sheet.height) w.setContentSize(sheet.width, sheet.height); if (!c.isPainting()) c.startPainting(); } else if (c.isPainting()) c.stopPainting(); };
   const load = () => { void w?.loadURL(STUDIO_PAGE).catch(() => { /* did-fail-load says it */ }); };
   const close = () => { const t = w; w = null; hello = ended = false; crashes = []; if (t) { t.destroy(); o.gone?.(); } };
   /** The link knows who stops it (ix-scene), and asks for a new page itself. Counted is only a page that dies alone, perhaps before it has said a word. */
@@ -63,10 +63,11 @@ export function createStudio(o: { preload: string; session: Session; tell: (what
     });
     fit(); load();
   };
-  ipcMain.on('ix-studio:hello', e => { if (w && e.sender === w.webContents && e.senderFrame === e.sender.mainFrame) { hello = true; o.tell('wants'); } });
+  ipcMain.on('ix-studio:hello', e => { if (w && e.sender === w.webContents && e.senderFrame === e.sender.mainFrame) { hello = true; o.ready?.(); o.tell('wants'); } });
   return {
     want(on) { wanted = on; if (!on) close(); else if (!w) open(); else if (hello) o.tell('wants'); },
     port(p) { if (w && hello) w.webContents.postMessage('ix-studio:port', null, [p]); else p.close(); },
+    out(p) { if (w && hello) w.webContents.postMessage('ix-studio:out', null, [p]); else p.close(); },
     dead() { if (w && hello) { ended = true; hello = false; w.webContents.forcefullyCrashRenderer(); } },
     sheet(s) { sheet = s; fit(); },
     stop() { wanted = false; close(); },

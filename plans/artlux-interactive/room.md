@@ -93,7 +93,7 @@ The list is in *Venue*. The table is first in it, because it is a screen of the 
 
 - A window can be moved and resized. It keeps the proportions of its screen: the picture is never stretched.
 - Closing it from its title bar closes that output; it does not open again by itself.
-- The places belong to this PC, never to the project.
+- The places belong to this PC, never to the project. A calibration file does belong to it: `assets/calibration`.
 - The engine of Show can already do this. `ix-engine` asks for it (`displays: { wall: { x, y, width, height, window: true } }`) and says when a window was moved or closed (event `place`). Tested with a false engine, **not yet with a real window**.
 
 **Windows, not cards** *(owner, 2026-12-24: "i want the outputs windowed not cards and i want the preview")*. On the page *Outputs*, each output is a window with a slim title bar and its **live picture**, nothing else.

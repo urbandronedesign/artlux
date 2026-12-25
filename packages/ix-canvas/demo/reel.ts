@@ -40,7 +40,7 @@ export function films(side: FilesSide & { has: string[] }): FilesSide {
       return c.transferToImageBitmap();
     },
     drop: async (f, o) => {
-      const kind: FileKind | null = /\.(mp4|mov)$/i.test(f.name) ? 'film' : /\.(png|jpe?g)$/i.test(f.name) ? 'image' : null;
+      const kind: FileKind | null = /\.(mp4|mov)$/i.test(f.name) ? 'film' : /\.(png|jpe?g)$/i.test(f.name) ? 'image' : /\.gl(b|tf)$/i.test(f.name) ? 'model' : /\.(ttf|otf)$/i.test(f.name) ? 'font' : null;
       if (!kind) return { ok: false, reason: `${f.name} is no film and no image` };
       for (let i = 0; i < 4; i++) { o.progress(i, 4); await wait(25); if (o.signal.aborted) return { ok: false, reason: '' }; }
       const file = `assets/${f.name}`; if (!side.has.includes(file)) side.has.push(file); return { ok: true, file, kind };
@@ -55,9 +55,10 @@ export const FEEDS: FeedsSide = {
 export function contentOfFiles(side: FilesSide, fixed: boolean): ContentSide {
   const no = async () => ({ ok: false as const, reason: fixed ? 'The files of the help stay as they are.' : 'Not in this demo.' });
   return {
-    list: async () => { const l = await Promise.all((['film', 'image', 'scene'] as const).map(async kind => (await side.list(kind)).map((f, i): ContentItem => ({ file: f.file, kind, size: f.size ?? 0, modified: 1.7e12 + i, ...(kind === 'film' && { ms: LONG[f.file] ?? 10000, width: 1920, height: 1080 }) })))); return { items: l.flat(), folders: ['assets'] }; },
+    list: async () => { const l = await Promise.all((['film', 'image', 'model', 'scene', 'font'] as const).map(async kind => (await side.list(kind)).map((f, i): ContentItem => ({ file: f.file, kind, size: f.size ?? 0, modified: 1.7e12 + i, ...(kind === 'film' && { ms: LONG[f.file] ?? 10000, width: 1920, height: 1080 }) })))); return { items: l.flat(), folders: ['assets/fonts'] }; },
     onChange: f => side.onChange?.(() => f()) ?? (() => {}), ...(!fixed && { live: async () => [{ from: 'ndi' as const, source: 'STAGE (Camera 2)' }] }),
     picture: async (file, at) => { const c = document.createElement('canvas'), g = c.getContext('2d')!, hue = [...file].reduce((n, x) => n + x.charCodeAt(0) * 7, 0) % 360; c.width = 160; c.height = 90; g.fillStyle = `hsl(${hue + (at ?? 0) / 60} 40% 45%)`; g.fillRect(0, 0, 160, 90); return c.toDataURL(); },
     url: () => null, bring: no, makeFolder: no, move: no, replace: no, remove: no, reveal() {},
+    ...(!fixed && { font: async (name: string, bold: boolean) => { await wait(60); return name === 'Nowhere' ? { ok: false as const, reason: '"Nowhere" is not on this PC. Import the font file on the page Content instead.' } : { ok: true as const, file: 'assets/fonts/Playful.ttf', bold, italic: false }; } }),
   };
 }

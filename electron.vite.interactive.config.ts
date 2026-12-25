@@ -11,10 +11,10 @@ const here = (p: string) => resolve(__dirname, 'src/interactive', p);
 // Another folder for the tests: the app may be open on this one.
 const out = (p: string) => resolve(__dirname, process.env.ARTLUX_IX_OUT ?? 'dist/interactive', p);
 
-/** The page of the table, the studio and the test page are other origins with other policies, so each is a build of its own, beside that of the window. The third one tries code that nobody has accepted yet. Served as `app://table/`, `app://studio/` and `app://try/`, also while the app is developed. */
+/** The page of the table, the studio and the test page are other origins with other policies, so each is a build of its own, beside that of the window. The third one tries code that nobody has accepted yet. The fourth one draws the outputs without the native engine. Served as `app://table/`, `app://studio/`, `app://try/` and `app://output/`, also while the app is developed. */
 const projectPages = (): Plugin => {
-  const one = (name: string) => build({ configFile: false, root: resolve(__dirname, 'packages/ix-scene/src', `${name}-page`), base: './', logLevel: 'warn', plugins: [react()], css: { postcss: { plugins: [] } }, build: { outDir: out(name), emptyOutDir: true, chunkSizeWarningLimit: 4000 } });
-  const page = async () => { for (const n of ['table', 'studio', 'try']) await one(n); };
+  const one = (name: string, from = `packages/ix-scene/src/${name}-page`) => build({ configFile: false, root: resolve(__dirname, from), base: './', logLevel: 'warn', plugins: [react()], css: { postcss: { plugins: [] } }, build: { outDir: out(name), emptyOutDir: true, chunkSizeWarningLimit: 4000 } });
+  const page = async () => { for (const n of ['table', 'studio', 'try']) await one(n); await one('output', 'packages/ix-browser/src/page'); };
   return { name: 'project-pages', closeBundle: async () => { await page(); }, configureServer: async () => { await page(); } };
 };
 
@@ -23,8 +23,8 @@ const ourFiles = (): Plugin => { const copy = () => { rmSync(out('library'), { r
 
 export default defineConfig({
   // `externalizeDeps: false`: the ix-* packages are TypeScript sources, so they must be bundled.
-  main: { build: { outDir: out('main'), emptyOutDir: true, externalizeDeps: false, rollupOptions: { input: { index: here('main/index.ts'), /* These run in a process or a thread of their own, so each is a file of its own. */ feeds: here('main/feeds.worker.ts'), library: here('main/library.worker.ts'), simulate: resolve(__dirname, 'packages/ix-mcp/src/worker.ts') } } } },
-  preload: { build: { outDir: out('preload'), emptyOutDir: true, externalizeDeps: false, rollupOptions: { input: { index: here('preload/index.ts'), table: here('preload/table.ts'), studio: here('preload/studio.ts') } } } },
+  main: { build: { outDir: out('main'), emptyOutDir: true, externalizeDeps: false, rollupOptions: { input: { index: here('main/index.ts'), /* These run in a process or a thread of their own, so each is a file of its own. */ feeds: here('main/feeds.worker.ts'), hap: here('main/hap.worker.ts'), library: here('main/library.worker.ts'), simulate: resolve(__dirname, 'packages/ix-mcp/src/worker.ts') } } } },
+  preload: { build: { outDir: out('preload'), emptyOutDir: true, externalizeDeps: false, rollupOptions: { input: { index: here('preload/index.ts'), table: here('preload/table.ts'), studio: here('preload/studio.ts'), output: here('preload/output.ts') } } } },
   renderer: {
     root: here('renderer'),
     plugins: [react(), projectPages(), ourFiles()],

@@ -14,7 +14,7 @@ import { applyEdits, createHistory, did, undo } from '@artlux/ix-project';
 import type { History } from '@artlux/ix-project';
 import { MapEditor } from '../src/index.ts';
 import type { Change, Lay, Projected, Screen } from '../src/index.ts';
-import { drawTest, editsFor, flat, mesh } from '../src/index.ts';
+import { SpreadDialog, drawTest, editsFor, flat, mesh } from '../src/index.ts';
 import { Stack } from '../src/stack.ts';
 import type { Sheet } from '../src/stack.ts';
 import { ProjectorGL } from '../src/show-view.js';
@@ -31,7 +31,7 @@ function picture() {
 }
 const second = document.createElement('canvas'); second.width = 640; second.height = 640;
 { const d = second.getContext('2d')!; d.fillStyle = '#2f6b5a'; d.fillRect(0, 0, 640, 640); d.fillStyle = '#e9e2c8'; for (let i = 0; i < 5; i++) d.fillRect(i * 128 + 30, 0, 50, 640); d.fillStyle = '#b8643a'; d.beginPath(); d.arc(320, 320, 150, 0, 7); d.fill(); }
-const demo = { mapping: undefined as Mapping | undefined, pieces: undefined as Lay['pieces'], /** The objects that have a picture. */ wired: ['Picture'], steps: [] as unknown[], blinks: 0, gestures: [] as string[], calls: 0, test: null as Projected | null, tests: 0, wants: [] as string[], keys: [] as string[] };
+const demo = { mapping: undefined as Mapping | undefined, pieces: undefined as Lay['pieces'], size: undefined as Lay['picture'], asks: 0, wires: [] as string[], outputs: {} as Record<string, unknown>, /** The objects that have a picture. */ wired: ['Picture'], steps: [] as unknown[], blinks: 0, gestures: [] as string[], calls: 0, test: null as Projected | null, tests: 0, wants: [] as string[], keys: [] as string[] };
 Object.assign(window, { demo }); addEventListener('keydown', e => demo.keys.push(e.key));
 /** For the comparison with the engine: a picture through Show's own drawing, and a test picture. As PNG addresses. */
 async function through(url: string, m: Mapping, w: number, h: number) {
@@ -48,13 +48,13 @@ Object.assign(demo, { through, stacked, test1: async (...a: Parameters<typeof dr
 const typing = () => document.activeElement instanceof HTMLElement && document.activeElement.matches('input:not([data-undo=document]),textarea');
 const screenOf = (h: History) => h.now.room.outputs.wall as Screen;
 function Demo() {
-  const [h, setH] = useState(() => createHistory(autumn())), newest = useRef(h), [test, setTest] = useState<Projected | null>(null), [file, setFile] = useState<string | null>(null), [here, setHere] = useState(true), [lock, setLock] = useState(q.has('read'));
-  const put = (n: History) => { newest.current = n; const o = screenOf(n); demo.mapping = o.mapping; demo.pieces = o.pieces; demo.steps = n.past; setH(n); };
+  const [h, setH] = useState(() => createHistory(autumn())), newest = useRef(h), [test, setTest] = useState<Projected | null>(null), [file, setFile] = useState<string | null>(null), [here, setHere] = useState(true), [lock, setLock] = useState(q.has('read')), [wide, setWide] = useState(false);
+  const put = (n: History) => { newest.current = n; const o = screenOf(n); demo.mapping = o.mapping; demo.pieces = o.pieces; demo.size = o.picture; demo.outputs = n.now.room.outputs; demo.wires = n.now.root.wires.filter(w => w.to[0] === 'wall').map(w => w.to[1]); demo.steps = n.past; setH(n); };
   useEffect(() => {
-    Object.assign(demo, { close: () => setHere(false), open: () => setHere(true), lock: setLock, set: (mapping?: Mapping, pieces?: Lay['pieces']) => { const p = autumn(), { width, height, name } = p.room.outputs.wall as Screen; put(createHistory({ ...p, room: { ...p.room, outputs: { ...p.room.outputs, wall: { kind: 'screen', name, width, height, ...mapping && { mapping }, ...pieces && { pieces } } } } })); } });
+    Object.assign(demo, { close: () => setHere(false), open: () => setHere(true), lock: setLock, set: (mapping?: Mapping, pieces?: Lay['pieces'], picture?: Lay['picture']) => { const p = autumn(), { width, height, name } = p.room.outputs.wall as Screen; put(createHistory({ ...p, room: { ...p.room, outputs: { ...p.room.outputs, wall: { kind: 'screen', name, width, height, ...mapping && { mapping }, ...pieces && { pieces }, ...picture && { picture } } } } })); } });
     const keys = (e: KeyboardEvent) => { if (e.key !== 'z' || !e.ctrlKey || typing()) return; e.preventDefault(); put(undo(newest.current)); }; addEventListener('keydown', keys); return () => removeEventListener('keydown', keys);
   }, []);
-  const { mapping, pieces } = screenOf(h), url = useMemo(() => test && URL.createObjectURL(new Blob([test.png as Uint8Array<ArrayBuffer>], { type: 'image/png' })), [test]);
+  const { mapping, pieces, picture: size, width, height } = screenOf(h), url = useMemo(() => test && URL.createObjectURL(new Blob([test.png as Uint8Array<ArrayBuffer>], { type: 'image/png' })), [test]);
   const change = (next: Change, gesture: string) => {
     demo.calls++; if (demo.gestures.at(-1) !== gesture) demo.gestures.push(gesture);
     const r = applyEdits(newest.current.now, editsFor('wall', screenOf(newest.current), next), libraryPins); if (!r.ok) { console.error(r.reason); return; }
@@ -62,10 +62,11 @@ function Demo() {
     put(did(newest.current, r.project, gesture));
   };
   return <div className={`demo${q.has('only') ? ' only' : ''}`}>
-    <div className="win" style={q.has('w') ? { width: +q.get('w')!, height: +q.get('h')! } : {}}>{here && <MapEditor id="wall" name="Left wall" raster={{ width: +(q.get('rw') ?? 1920), height: +(q.get('rh') ?? 1080) }} picture={p => !p || p === 'Picture' ? picture() : demo.wired.includes(p) ? second : null} mapping={mapping} pieces={pieces} readOnly={lock} index={+(q.get('i') ?? 0)}
+    <div className="win" style={q.has('w') ? { width: +q.get('w')!, height: +q.get('h')! } : {}}>{here && <MapEditor id="wall" name="Left wall" raster={{ width: +(q.get('rw') ?? 1920), height: +(q.get('rh') ?? 1080) }} own={{ width, height }} pictureSize={size} onSpread={() => setWide(true)} picture={p => !p || p === 'Picture' ? picture() : demo.wired.includes(p) ? second : null} mapping={mapping} pieces={pieces} readOnly={lock} index={+(q.get('i') ?? 0)}
       onChange={change} onIdentify={() => { demo.blinks++; }}
       onTest={t => { demo.test = t; demo.tests++; setTest(t); }} calibration={file} onCalibration={w => { demo.wants.push(w); setFile(w === 'choose' ? 'Hall north.mpcdi' : null); }} />}</div>
-    <div className="wall">{url ? <img src={url} alt="" /> : 'No test picture'}<pre>{JSON.stringify(pieces ? { mapping, pieces } : mapping, (_, v) => typeof v === 'number' ? +v.toFixed(4) : v, 1)}</pre></div>
+    {wide && <SpreadDialog first="wall" beams={Object.entries(h.now.room.outputs).flatMap(([id, o]) => o.kind === 'screen' ? [{ id, output: o, raster: { width: 1920, height: 1080 } }] : [])} onClose={() => setWide(false)} onDone={edits => { setWide(false); const r = applyEdits(newest.current.now, edits, libraryPins); if (!r.ok) { console.error(r.reason); return; } put(did(newest.current, r.project, 'spread')); }} />}
+    <div className="wall">{url ? <img src={url} alt="" /> : 'No test picture'}<pre>{JSON.stringify(pieces ? { mapping, picture: size, pieces } : mapping, (_, v) => typeof v === 'number' ? +v.toFixed(4) : v, 1)}</pre></div>
   </div>;
 }
 createRoot(document.getElementById('root')!).render(<Demo />);

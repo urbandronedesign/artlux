@@ -75,3 +75,7 @@ test('another screen, another size: at once, and what does not change is kept', 
   const p = project({ r: as(), l: node('circle'), a: wall('a') }, 'l.Layer > r.Layers; r.Picture > a.Picture'), { r, visit } = sizes(p), q: Project = { ...p, room: { ...p.room, outputs: { ...OUT, a: screen('Wall 10', 1000, 2000) } } };
   const now = evaluateFrame(q, registry, visit, r.state, { t: 32, orders: [], pucks: [], touches: [] }); assert.equal((now.values['0/r'] as Record<string, Value>).Width, 500); assert.equal(now.values['0/l'], r.values['0/l']);
 });
+test('a screen that cuts a larger picture: as large as that picture', () => {
+  const p = project({ r: as(), x: wall('a') }, 'r.Picture > x.Picture'); p.room.outputs = { ...OUT, a: { ...screen('Wall 10', 1920, 1080), picture: { width: 3840, height: 1080 } } as Output };
+  assert.deepEqual(sizes(p).found, { r: '3840x1080' });
+});

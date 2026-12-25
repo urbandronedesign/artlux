@@ -36,10 +36,10 @@ export function AssistantButton({ a }: { a: Assistant }) {
   const typed = Number(port), good = Number.isInteger(typed) && typed > 1023 && typed < 65536;
   const usePort = () => { if (port !== null && good && typed !== now.port) act({ port: typed }); setPort(null); };
   return <>
-    <button ref={button} className={`bt assistant ${on ? 'on' : ''} ${now.trouble !== null ? 'bad' : ''}`} popoverTarget="assistant-panel" title="An assistant on this PC can look at this piece and propose changes" onClick={place}>{now.state === 'connected' && now.who !== null ? <bdi>{now.who}</bdi> : 'Assistant'}{STATE[now.state]}</button>
+    <button ref={button} className={`bt assistant ${on ? 'on' : ''} ${now.trouble !== null ? 'bad' : ''}`} popoverTarget="assistant-panel" title="An assistant on this PC can look at this project and propose changes" onClick={place}>{now.state === 'connected' && now.who !== null ? <bdi>{now.who}</bdi> : 'Assistant'}{STATE[now.state]}</button>
     <div ref={panel} id="assistant-panel" className="assistant-panel" popover="auto" role="dialog" aria-label="Assistant" onToggle={e => { if (e.newState === 'closed') { setCopied(null); setSure(false); setPort(null); } }}>
       <label className="switch"><input type="checkbox" checked={on} onChange={() => act(on ? 'off' : 'on')} /><b>An assistant may propose changes</b></label>
-      <p>Nothing changes before you accept it. What it reads of this piece, its texts too, goes to the program you connect, and to the model behind it.</p>
+      <p>Nothing changes before you accept it. What it reads of this project, its texts too, goes to the program you connect, and to the model behind it.</p>
       {now.trouble !== null && <p className="bad" role="alert">{now.trouble}</p>}
       <dl>
         <dt>Address</dt><dd><code>http://127.0.0.1:</code><input className="port" aria-label="Port" inputMode="numeric" value={port ?? String(now.port)} aria-invalid={port !== null && !good} title="A number from 1024 to 65535. Programs that are connected need the new address." onChange={e => setPort(e.target.value.trim())} onKeyDown={e => { if (e.key === 'Enter') usePort(); }} onBlur={usePort} /><code>/mcp</code><button className="bt" onClick={() => copy('address')}>{copied === 'address' ? 'Copied' : 'Copy'}</button></dd>
@@ -56,7 +56,7 @@ export function AssistantLine({ a, session, project }: { a: Assistant; session: 
   if (w) {
     const l = desk.look(project, w), fits = 'project' in l, rest = desk.asleep();
     return <section className="assistant-line" role="region" aria-label="Proposal">
-      <p><b>{w.who === null ? 'Assistant' : <bdi>{w.who}</bdi>} proposes: <bdi>{w.why}</bdi></b>{w.instead && <span>It takes the place of the one before.</span>}<span>{fits ? <>{l.what}{l.errors.length > 0 && <em title={l.errors.map(e => e.text).join('\n')}> · {l.errors.length} new {l.errors.length > 1 ? 'errors' : 'error'}: {plain(l.errors[0]!.text, 200)}</em>}</> : <em>It does not fit the piece any more: {l.reason}</em>}</span></p>
+      <p><b>{w.who === null ? 'Assistant' : <bdi>{w.who}</bdi>} proposes: <bdi>{w.why}</bdi></b>{w.instead && <span>It takes the place of the one before.</span>}<span>{fits ? <>{l.what}{l.errors.length > 0 && <em title={l.errors.map(e => e.text).join('\n')}> · {l.errors.length} new {l.errors.length > 1 ? 'errors' : 'error'}: {plain(l.errors[0]!.text, 200)}</em>}</> : <em>It does not fit the project any more: {l.reason}</em>}</span></p>
       {fits && <button className={`bt ${desk.showing ? 'on' : ''}`} aria-pressed={desk.showing} title="The piece as it would be, only to look at" onClick={() => desk.show(!desk.showing)}>Show</button>}
       {fits && <button className="bt yes" disabled={rest} title="One step: Undo takes it back" onClick={() => desk.accept(w.name)}>Accept</button>}<button className="bt" disabled={rest} onClick={() => desk.refuse(w.name)}>Refuse</button></section>;
   }

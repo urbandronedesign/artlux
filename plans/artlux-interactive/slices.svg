@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1180 430" font-family="Segoe UI, sans-serif" font-size="15" fill="#e6e6e8">
+<rect width="1180" height="430" fill="#141416"/>
+<defs><linearGradient id="g" x1="0" x2="1"><stop offset="0" stop-color="#1d4e78"/><stop offset=".5" stop-color="#3d8f8a"/><stop offset="1" stop-color="#d79a4a"/></linearGradient><marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L8 4L0 8z" fill="#9a9aa2"/></marker></defs>
+<text x="40" y="46" fill="#e6e6e8" font-weight="600" font-size="18" text-anchor="start">One picture</text>
+<text x="40" y="70" fill="#9a9aa2" font-weight="400" font-size="15" text-anchor="start">one wire into Screen</text>
+<text x="420" y="46" fill="#e6e6e8" font-weight="600" font-size="18" text-anchor="start">Cut</text>
+<text x="420" y="70" fill="#9a9aa2" font-weight="400" font-size="15" text-anchor="start">each slice takes a part</text>
+<text x="800" y="46" fill="#e6e6e8" font-weight="600" font-size="18" text-anchor="start">Place</text>
+<text x="800" y="70" fill="#9a9aa2" font-weight="400" font-size="15" text-anchor="start">each slice bent on its object</text>
+<rect x="40" y="130" width="300" height="169" fill="url(#g)"/><path d="M40 270Q115 235 190 270T340 270V299H40z" fill="#0d2a40"/><circle cx="270" cy="175" r="20" fill="#ffe3a8"/>
+<rect x="420" y="130" width="300" height="169" fill="url(#g)" opacity=".45"/>
+<rect x="430" y="140" width="80" height="149" fill="#1d6690" fill-opacity=".75" stroke="#4c9dff" stroke-width="2"/>
+<text x="470.0" y="220.5" fill="#e6e6e8" font-weight="600" font-size="20" text-anchor="middle">1</text>
+<rect x="426" y="136" width="8" height="8" fill="#4c9dff"/>
+<rect x="426" y="285" width="8" height="8" fill="#4c9dff"/>
+<rect x="506" y="136" width="8" height="8" fill="#4c9dff"/>
+<rect x="506" y="285" width="8" height="8" fill="#4c9dff"/>
+<rect x="530" y="140" width="80" height="70" fill="#3d8f8a" fill-opacity=".75" stroke="#fff" stroke-width="2"/>
+<text x="570.0" y="181.0" fill="#e6e6e8" font-weight="600" font-size="20" text-anchor="middle">2</text>
+<rect x="630" y="160" width="80" height="129" fill="#c4934f" fill-opacity=".75" stroke="#fff" stroke-width="2"/>
+<text x="670.0" y="230.5" fill="#e6e6e8" font-weight="600" font-size="20" text-anchor="middle">3</text>
+<rect x="800" y="130" width="340" height="191" fill="#000" stroke="#3a3a40"/>
+<polygon points="825,150 890,165 884,300 832,290" fill="#1d6690" stroke="#4c9dff" stroke-width="2"/>
+<text x="857.75" y="232.25" fill="#e6e6e8" font-weight="600" font-size="20" text-anchor="middle">1</text>
+<circle cx="825" cy="150" r="5" fill="#4c9dff"/>
+<circle cx="890" cy="165" r="5" fill="#4c9dff"/>
+<circle cx="884" cy="300" r="5" fill="#4c9dff"/>
+<circle cx="832" cy="290" r="5" fill="#4c9dff"/>
+<polygon points="940,150 1020,142 1030,205 935,212" fill="#3d8f8a" stroke="#fff" stroke-width="2"/>
+<text x="981.25" y="183.25" fill="#e6e6e8" font-weight="600" font-size="20" text-anchor="middle">2</text>
+<polygon points="1060,175 1125,150 1118,305 1066,268" fill="#c4934f" stroke="#fff" stroke-width="2"/>
+<text x="1092.25" y="230.5" fill="#e6e6e8" font-weight="600" font-size="20" text-anchor="middle">3</text>
+<path d="M350 214H410" stroke="#9a9aa2" stroke-width="2" marker-end="url(#a)"/>
+<path d="M730 214H790" stroke="#9a9aa2" stroke-width="2" marker-end="url(#a)"/>
+<text x="40" y="330" fill="#9a9aa2" font-weight="400" font-size="15" text-anchor="start">made once, however many slices</text>
+<text x="420" y="330" fill="#9a9aa2" font-weight="400" font-size="15" text-anchor="start">drag, or Split: columns × rows</text>
+<text x="800" y="350" fill="#9a9aa2" font-weight="400" font-size="15" text-anchor="start">corners or curve, mask, soft edge: for each slice</text>
+<text x="40" y="400" fill="#9a9aa2" font-weight="400" font-size="15" text-anchor="start">The blue slice is the one that is taken, the same one in both views.</text>
+</svg>

@@ -114,8 +114,8 @@ const THREE_D: HelpPatch[] = [
     notes: ['The scene stays as it is. Effects works on the finished picture, as a photographer does.', 'Bloom makes bright things glow. Bloom From says how bright they must be.'],
     columns: [{ wave: wave(0.25), bright: with_('colour-material', { Colour: rgb('ffb347') }) }, { ring: with_('torus', { Radius: 250, Thickness: 30 }), ground: with_('plane', { Width: 2000, Height: 600 }) }, { effects: with_('effects', { 'Bloom From': 0.5 }) }, { renderer: r3() }], wires: 'wave.Wave > effects.Bloom; bright.Material > ring.Material; ring.Entity > renderer.Scene; ground.Entity > renderer.Scene; effects.Effects > renderer.Effects' }),
   h('three', { title: 'ThreeJS: your own code as a node', tryThis: 'Double-click ThreeJS to see its code. Change 0.8 to 1.6: the box goes higher.',
-    notes: ['The code has two inputs: Colour and Size. You make more with + beside Inputs.', 'Height is an output of the code. The lamps show it: they are bright when the box is high.'],
-    columns: [{ wave: wave() }, { size: to('Big', 0.7, 1.5), mix: coldToWarm() }, { code: node('three', THREE) }, { lamps: strip('Height') }], wires: 'wave.Wave > size.Input; wave.Wave > mix.Value; size.Output > code.Size; mix.Colour > code.Colour; code.Height > lamps.Colour' }),
+    notes: ['make runs once. layer makes the things. update says where they are in each image.', 'Colour and Size are inputs of this code, Height is an output. You make more with +.', 'Look above for more patches about your own node.'],
+    columns: [{ wave: wave() }, { size: to('Big', 0.7, 1.5), mix: coldToWarm() }, { code: node('three', THREE) }, { wall: screen(), lamps: strip('Height') }], wires: 'wave.Wave > size.Input; wave.Wave > mix.Value; size.Output > code.Size; mix.Colour > code.Colour; code.Picture > wall.Picture; code.Height > lamps.Colour' }),
 ];
 
 const TWO_D: HelpPatch[] = [

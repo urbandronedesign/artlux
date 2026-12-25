@@ -109,6 +109,8 @@ export function startEngine(o: ProcessOptions): EngineProcess {
       be('up', `The engine runs on ${typeof m.adapter === 'string' ? m.adapter : 'this PC'}.`);
       watch(c, clock.now());
     } else if (m.type === 'pong') pong = clock.now();
+    // Only the browser output says why it ends (packages/ix-browser).
+    else if (m.type === 'ends') why = text;
     else if (m.type === 'sent') {
       waitingSince = null; drew = true; heal?.(); heal = null;
       const n = (x: unknown) => typeof x === 'number' ? x : 0;

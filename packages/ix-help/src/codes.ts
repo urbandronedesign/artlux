@@ -4,8 +4,40 @@ import type { Value } from '@artlux/ix-contracts';
 
 /** A mill whose wheel turns once in 4 seconds. Made by test/make-mill.ts. */
 export const MILL = 'assets/mill.glb';
-/** The one that a new ThreeJS node begins with: what one reads here, one meets again in one's own. */
-export const THREE: Record<string, Value> = { Space: '3D', Pins: STARTERS['3D'].pins, Code: STARTERS['3D'].code };
+/** The one that a new ThreeJS node begins with: what one reads here, one meets again in one's own. Here it also says what each part is for; a test holds the rest of it to the starter. */
+export const THREE: Record<string, Value> = { Space: '3D', Pins: STARTERS['3D'].pins, Code: `// 3D: y goes up. The camera is yours.
+// make runs once, when the code is opened. Files are loaded here.
+export default function make({ THREE, stage }) {
+  return {
+    // layer runs once for each place where the node plays. Make all things here.
+    layer() {
+      const group = new THREE.Group();
+      const box = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial());
+      const sun = new THREE.DirectionalLight(0xffffff, 3);
+      sun.position.set(2, 4, 3);
+      group.add(box, sun, new THREE.HemisphereLight(0xffffff, 0x334455, 1));
+
+      const camera = new THREE.PerspectiveCamera(45, stage.width / stage.height, 0.1, 100);
+      camera.position.set(0, 1, 5);
+      camera.lookAt(0, 0, 0);
+
+      return {
+        group, // what one sees
+        camera, // from where one sees it
+        // update runs for each image, 60 times a second. Say where all is NOW.
+        update({ t, since, inputs, out }) {
+          const seconds = (t - since) / 1000; // since the node began
+          box.rotation.set(seconds * 0.4, seconds * 0.7, 0);
+          box.position.y = Math.sin(seconds) * 0.8;
+          box.scale.setScalar(inputs.Size); // Size comes in from a wire
+          box.material.color.setRGB(inputs.Colour.r, inputs.Colour.g, inputs.Colour.b, THREE.SRGBColorSpace);
+          out('Height', box.position.y); // Height goes out to other nodes
+        },
+      };
+    },
+  };
+}
+` };
 export const BUMPS = `// Each uniform is an input of the node.
 uniform float Height; // 60, 0 to 300
 uniform vec3 Colour; // colour 0.2 0.5 0.9

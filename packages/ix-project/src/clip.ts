@@ -1,5 +1,5 @@
 // Moving nodes around: copy, paste, and "make a block of these". All of it becomes ordinary edits, so it is checked and undone like any other.
-import { libraryPins, wiresInto } from '@artlux/ix-contracts';
+import { isFontPin, libraryPins, wiresInto } from '@artlux/ix-contracts';
 import type { Channel, Cond, Edit, GraphNode, Machine, Origin, Output, Part, Pin, PinKind, PinRef, PinsOf, PinSpec, Project, Value, Wire } from '@artlux/ix-contracts';
 import { allStates, clean, get, graphAt, jsonBad, nodeName, sorted, splitUse, takes } from './core.ts';
 import { applyEdits } from './apply.ts';
@@ -61,7 +61,7 @@ export function clipFiles(clip: Clip, pins: PinsOf = libraryPins): string[] {
   const found = new Set<string>(), note = (v: Value | undefined) => { if (typeof v === 'string' && v) found.add(v); };
   for (const n of [...Object.values(clip.nodes), ...[...Object.values(clip.more?.blocks ?? {}), ...Object.values(clip.more?.pucks ?? {})].flatMap(p => Object.values(p.graph.nodes))]) {
     const spec = pins(n.use, n.set ?? {}) as { in: PinSpec[]; set?: PinSpec[] } | null;
-    for (const s of spec?.set ?? []) if (s.kind === 'content') note(get(n.set, s.name));
+    for (const s of spec?.set ?? []) { const v = get(n.set, s.name); if (s.kind === 'content' || (isFontPin(n.use, s.name) && typeof v === 'string' && /^assets\//.test(v))) note(v); }
     for (const [k, v] of Object.entries(n.in ?? {})) if ('value' in v && (spec?.in.find(i => i.name === k)?.kind === 'content' || splitUse(n.use)[0] === 'block') && typeof v.value === 'string' && /^assets\//.test(v.value)) note(v.value);
   }
   for (const c of Object.values(clip.more?.channels ?? {})) if (c.kind === 'content') note(c.start);

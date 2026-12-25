@@ -13,7 +13,7 @@ const bridge = {
   // The page has only what was dropped on it, and never hears where that was: a file that it made itself has no path.
   dropIn: (session: number, file: File) => ipcRenderer.invoke('ix:drop-in', session, webUtils.getPathForFile(file)), stopBring: tell('stop-bring'), onBring: on('bringing'), onAssets: on('assets'), endTable: ask('end-table'), widgets: ask('widgets'), calibrate: ask('calibrate'),
   content: {
-    list: ask('content-list'), makeFolder: ask('content-folder'), move: ask('content-move'), named: ask('content-named'), remove: ask('content-remove'), reveal: tell('content-reveal'), kept: ask('content-kept'), keep: tell('content-keep'),
+    list: ask('content-list'), makeFolder: ask('content-folder'), move: ask('content-move'), named: ask('content-named'), remove: ask('content-remove'), font: ask('content-font'), onFontTry: on('font-try'), fontTried: tell('font-tried'), reveal: tell('content-reveal'), kept: ask('content-kept'), keep: tell('content-keep'),
     bring: (session: number, folder: string, from: File[] | null) => ipcRenderer.invoke('ix:content-bring', session, folder, from && from.map(f => webUtils.getPathForFile(f))),
     replace: (session: number, file: string, from: File | null) => ipcRenderer.invoke('ix:content-replace', session, file, from && webUtils.getPathForFile(from)),
   },

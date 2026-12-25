@@ -1,11 +1,12 @@
-// The first path: fourteen small pieces, each one idea after the one before. Each runs when it opens; the steps are for one's own hands.
+// The first path: fifteen small pieces, each one idea after the one before. Each runs when it opens; the steps are for one's own hands.
 // The order: first what is seen without a hand (1 to 4), then the puck (5, 6), then what makes a story (7 to 9). A state can only do something by writing a channel
 // or by playing a block, so the channel comes before the states, and the block, which needs both a film and a state, is the ninth.
-// Then what one draws oneself (10 to 14): 3D, many copies, 2D, shaders, and at the end one's own code. They need nothing of the puck, so one may also begin there.
+// Then what one draws oneself (10 to 15): 3D, many copies, 2D, shaders, and at the end one's own code: first changed, then made to a node of one's own. They need nothing of the puck, so one may also begin there.
 import type { Lesson } from '@artlux/ix-contracts';
 import { automata, channel, clips, COLD, coldToWarm, film, FILM_MS, follows, image, is, machine, node, part, patch, puckUI, rgb, screen, strip, table, tracked, WARM } from './make.ts';
 import type { Idea } from './make.ts';
 import { RINGS, THREE } from './codes.ts';
+import { LESSON } from './own.ts';
 import { clock, r2, r3, to, view, wave, with_, words } from './draw.ts';
 
 const lesson = (id: string, { steps, ...idea }: Omit<Idea, 'use'> & { steps: string[] }): Lesson => { const { use: _, ...p } = patch({ use: '', ...idea }); return { ...p, id, steps }; };
@@ -82,4 +83,9 @@ export const LESSONS: Lesson[] = [
     steps: ['Double-click ThreeJS. The page Code opens, with the picture beside it.', 'Find 0.8 in the code and write 1.6. The box goes higher.', 'Press + beside Inputs, write High and press Enter. ThreeJS has a new input now.', 'In the code, write inputs.High in the place of 1.6. The box stays in the middle: High is 0.', 'Click ThreeJS and set High to 1.2. The box goes up and down again.'],
     columns: [{ wave: wave(0.3) }, { size: to('Size', 0.6, 1.6) }, { own: node('three', THREE) }, { bright: with_('map-range', { 'In Min': -0.8, 'In Max': 0.8 }, 'Bright'), wall: screen() }, { lamps: strip() }],
     wires: 'wave.Wave > size.Input; size.Output > own.Size; own.Picture > wall.Picture; own.Height > bright.Input; bright.Output > lamps.Colour' }),
+  lesson('own', { title: 'Make your own node', show: 'outputs', tryThis: 'Watch the flower turn. It cannot open yet: its node has no input for that. You make one.',
+    notes: ['An input is a door into the code. An output is a door to the other nodes.', 'In the code, what stands behind // is only for people. Without // it works.', 'To keep it: copy its block into your own piece. In its Details press Keep in the Library.'],
+    steps: ['Double-click ThreeJS. Press + beside Inputs, write Open and press Enter.', 'In the code find open = 0.3 and write inputs.Open in the place of 0.3. The flower closes.', 'Press Fit: you see all nodes. Pull a wire from Wave of the LFO to Open of ThreeJS. The flower opens and closes.', 'Press + beside Outputs, write Light and press Enter. In the code, delete the // before out.', 'Pull a wire from Light to Colour of the strip Answer. The flower makes its own light.', 'Click ThreeJS and press Ctrl+G. It is a block now: you can use it again in other places.'],
+    columns: [{ wave: wave(0.15) }, { own: node('three', LESSON) }, { wall: screen(), pulse: strip('Wave'), answer: strip('Answer') }],
+    wires: 'wave.Wave > pulse.Colour; own.Picture > wall.Picture' }),
 ];

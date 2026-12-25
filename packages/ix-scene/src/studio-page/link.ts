@@ -10,14 +10,14 @@ import { codeKey, codesOf, codeText, inputsOf, signOf } from '../code.ts';
 import type { CodeText } from '../code.ts';
 import type { SceneProblem } from '../host.ts';
 import { budget } from '../file.ts';
-import { answerFile, createFeeder, createSuspects, goodGave, goodPress, HANDS, HANDS_BUDGET, readNames, readProblems } from '../link-parts.ts';
+import { answerFile, createFeeder, createRare, createSuspects, goodGave, goodPress, HANDS, HANDS_BUDGET, readNames, readProblems } from '../link-parts.ts';
 import type { LinkFiles, LiveLook } from '../link-parts.ts';
 import type { Finger, View } from '@artlux/ix-draw/api';
 import type { Told } from '../studio.ts';
 import { graphOf } from '../table-page/read.ts';
 import type { FromStudio, Key, Part, Sheet, ToStudio, Want } from './messages.ts';
 
-export { HELLO, PORT } from './messages.ts';
+export { HELLO, OUT, PORT } from './messages.ts';
 export type { LinkFiles, LiveLook } from '../link-parts.ts';
 export type { Finger, View, View as AuthorView } from '@artlux/ix-draw/api';
 export interface StudioOptions {
@@ -60,7 +60,7 @@ interface Text { now: string; since: number; good: string; /** Somebody changed 
 
 export type StudioLink = ReturnType<typeof createStudioLink>;
 export function createStudioLink(o: StudioOptions) {
-  const now = o.now ?? (() => performance.now()), suspects = createSuspects(now), feeder = createFeeder(o.live, (m, give) => post(m, give));
+  const now = o.now ?? (() => performance.now()), suspects = createSuspects(now), rare = createRare(now, 'The page that draws'), feeder = createFeeder(o.live, (m, give) => post(m, give));
   let port: MessagePort | null = null, session = 0, n = 0, drawn = 0, open = false, over = false, strict = false, begun = false;
   let project: Project | null = null, visit: PlayOut['visit'] | null = null, table: TableSize = { width: 1660, height: 934 }, codes = new Map<string, CodeText>(), signs = '', sent = '', sheet: Sheet | null = null, sheetSent = true;
   let last: { t: Ms; seed: number; pucks: PlayOut['pucks']; run: Key[] } | null = null, waits = false, sentAt = -Infinity, resting = false;
@@ -74,7 +74,7 @@ export function createStudioLink(o: StudioOptions) {
   const graphs = new WeakMap<Graph, { id: Id; code: CodeText; heard: boolean }[]>();
 
   const post = (m: ToStudio, give: Transferable[] = []) => { port?.postMessage(m, give); };
-  const say = () => o.problems?.([...(off ? [off] : []), ...refused.values(), ...problems]);
+  const say = () => o.problems?.([...(off ? [off] : []), ...rare.problems, ...refused.values(), ...problems]);
   const drop = (id: string) => { const s = shown.get(id); if (s && --s.lot.users === 0) s.lot.image.close(); shown.delete(id); };
   const seen = (id: string): Eye | undefined => { const e = eyes.get(id); if (e && now() - e.used > FORGET_MS) { eyes.delete(id); drop(id); return undefined; } return e; };
   /** Its place in the project: the same for all runs of a block. */
@@ -187,7 +187,7 @@ export function createStudioLink(o: StudioOptions) {
     // A page that has said nothing yet was still busy with the project before.
     if (heard && how !== 'card' && !shader) {
       const v = suspects.stopped(running, guess, codes, how === 'silent');
-      if (v !== 'counts') { stops = []; if (v === 'aside') blamed = suspects.blamed; return; }
+      if (v !== 'counts') { stops = []; if (v === 'looking') rare.stopped(true); else { blamed = suspects.blamed; if (rare.clear()) say(); } return; }
     }
     if (heard && (how === 'card' || shader)) {
       const place = shaderToBlame();
@@ -199,7 +199,8 @@ export function createStudioLink(o: StudioOptions) {
       }
     }
     stops = [...stops.filter(s => t - s < MINUTE), t];
-    if (stops.length >= OFTEN) { /* What the dead page said of itself is over; the faults of nodes are still there. */ problems = problems.filter(p => p.node !== undefined); stops = []; restedAt = t; until = Infinity; off = { level: 'error', text: `${how === 'card' ? `The graphics card gave up ${OFTEN} times in a minute` : `The page that draws stopped ${OFTEN} times in a minute`}${blamed === null ? '' : ', the last time while a node of yours was drawn'}. Your work is safe. Start it again when you want, or change a code.${o.alone?.() ? ' While screens show its pictures it is also tried once a minute.' : ''}` }; say(); }
+    if (stops.length >= OFTEN) { /* What the dead page said of itself is over; the faults of nodes are still there. */ problems = problems.filter(p => p.node !== undefined); stops = []; rare.clear(); restedAt = t; until = Infinity; off = { level: 'error', text: `${how === 'card' ? `The graphics card gave up ${OFTEN} times in a minute` : `The page that draws stopped ${OFTEN} times in a minute`}${blamed === null ? '' : ', the last time while a node of yours was drawn'}. Your work is safe. Start it again when you want, or change a code.${o.alone?.() ? ' While screens show its pictures it is also tried once a minute.' : ''}` }; say(); }
+    else if (rare.stopped(false)) say();
   };
   const back = () => { until = 0; off = null; say(); begin(); };
   // Counted in steps: when this side itself has stood still, or the PC has slept, the page is not to blame.
@@ -207,6 +208,7 @@ export function createStudioLink(o: StudioOptions) {
     const t = now(), step = Math.min(t - looked, 1.5 * LOOK_MS);
     looked = t;
     if (until && (t >= until || o.alone?.() && t - restedAt >= REST_MS)) back();
+    if (rare.quiet()) say();
     // The engine waits for a sign of life, also while the visit stands still.
     if (sheet?.places.length && last && t - sentAt >= LOOK_MS) { waits = true; flush(); }
     const moved = open && drawn > steady;
@@ -238,7 +240,7 @@ export function createStudioLink(o: StudioOptions) {
       port?.close(); port = p; open = false; p.onmessage = e => hear(e.data as FromStudio | null, p); begin();
     },
     /** A project was opened. */
-    start(s: { strict: boolean }) { strict = s.strict; begun = true; project = null; visit = null; last = null; waits = false; codes = new Map(); signs = ''; sheet = null; problems = []; waiting = []; stops = []; careful = false; until = 0; off = null; state = nothingDrawn(); hangs = null; for (const x of [ended, parts, views, shaders, aside, tried, refused]) x.clear(); suspects.clear(); clear(); say(); begin(); },
+    start(s: { strict: boolean }) { strict = s.strict; begun = true; project = null; visit = null; last = null; waits = false; codes = new Map(); signs = ''; sheet = null; problems = []; waiting = []; stops = []; careful = false; until = 0; off = null; state = nothingDrawn(); hangs = null; for (const x of [ended, parts, views, shaders, aside, tried, refused]) x.clear(); suspects.clear(); rare.clear(); clear(); say(); begin(); },
     /** At each edit; before `image`. */
     project(p: Project, size: TableSize) {
       table = { width: size.width, height: size.height };

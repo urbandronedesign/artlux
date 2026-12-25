@@ -112,6 +112,14 @@ test('too large, damaged or cut off: found before the engine hears of it', () =>
 const image = (n: string): Layer => ({ key: `image:${n}`, picture: { kind: 'image', file: `assets/${n}` }, opacity: 1 });
 const lit = (f: Fake, id = 'strip:0') => f.of('tick').at(-1)!.lights[id] as number[] | undefined;
 
+test('an engine that falls without pictures too: they are not blamed, the pauses grow, and the reason is said', () => {
+  put('k.png', png(2)); const s = stage(), r = startRoomEngine({ ...s.options, folder: dir }), p = autumn(), show = () => r.show(p, frame(image('k.png'))); let n = 0, ill = true;
+  const live = (ms: number) => { for (let t = 0; t < ms; t += 50) { s.clock.go(50); if (s.alive() && r.engine.state !== 'up') { n++; s.now().hello(); show(); if (ill) { s.now().say({ type: 'ends', why: 'It cannot draw: x.' }); s.now().exit(1); } } show(); } };
+  show(); live(30_000); assert.ok(n >= 4 && n <= 6, `${n} starts`); assert.match(s.texts('state').at(-1)!, /It cannot draw: x\. It starts again in 60 s/); assert.ok(!show().some(x => /falls each time/.test(x.text)));
+  const was = n; live(120_000); assert.ok(n - was <= 2, 'once a minute');
+  ill = false; live(61_000); assert.equal(r.engine.state, 'up'); assert.equal(s.now().of('doc').at(-1)!.doc.surfaces.length, 2, 'the pictures are back by themselves');
+});
+
 test('two files that the engine cannot open, from the start: the lamps come, both are left out', () => {
   put('i1.png', png(2)); put('i2.png', png(2)); put('i3.png', png(2)); const s = stage(), p = autumn();
   // As serve.rs: a bad file in the document stops every frame, and only the first is said.

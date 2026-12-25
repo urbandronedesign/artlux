@@ -5,7 +5,6 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import type { MessagePortMain } from 'electron';
 import { MAC, WIN } from './os.ts';
-import { MOST } from '../preload/feeds.ts';
 import type { FeedsAsk, FeedsSay, From, Senders } from '../preload/feeds.ts';
 
 interface Small { width: number; height: number; data: Uint8Array; srcWidth: number; srcHeight: number }
@@ -15,7 +14,7 @@ interface Ndi { runtimeAvailable(): boolean; setRecvCap(w: number, h: number): v
 /** native/spout-preview */
 interface Spout { senders(): string[]; frame(name: string, most: number): Small | null; close(name: string): void }
 
-const { role, native, fake } = JSON.parse(process.argv[2]!) as { role: From | 'names'; native: Record<From, string>; fake: { ndi: string | null } | null };
+const { role, native, fake, most } = JSON.parse(process.argv[2]!) as { role: From | 'names'; native: Record<From, string>; fake: { ndi: string | null } | null; most: number };
 const load = createRequire(__filename), /** Asked twice as often as pictures are shown: one that the graphics card has not given yet is there a moment later. */ TICK_MS = 15, EACH_MS = 28, IDLE_MS = 10_000, SILENT_MS: Record<From, number> = { ndi: 5000, spout: 600 };
 
 function ndi(): Driver | string {
@@ -28,7 +27,7 @@ function ndi(): Driver | string {
   if (dirs.length && !fake) process.env.PATH = `${dirs.join(';')};${process.env.PATH ?? ''}`;
   let n: Ndi;
   try { n = load(fake?.ndi ?? native.ndi) as Ndi; if (!n.runtimeAvailable()) return no; } catch (e) { console.error('[feeds] ndi:', e); return no; }
-  n.setRecvCap(MOST, MOST);
+  n.setRecvCap(most, most);
   /** When to look for it again: a sender that is off costs a moment each time, in which the others stand still. */
   const open = new Set<string>(), next = new Map<string, { at: number; tries: number }>();
   return {
@@ -46,7 +45,7 @@ function ndi(): Driver | string {
 }
 function spout(): Driver | string {
   if (!WIN) return 'Spout exists only on Windows.';
-  try { const s = load(native.spout) as Spout; return { senders: () => s.senders(), frame: n => s.frame(n, MOST), close: n => s.close(n) }; } catch (e) { console.error('[feeds] spout:', e); return 'Spout is not on this PC.'; }
+  try { const s = load(native.spout) as Spout; return { senders: () => s.senders(), frame: n => s.frame(n, most), close: n => s.close(n) }; } catch (e) { console.error('[feeds] spout:', e); return 'Spout is not on this PC.'; }
 }
 const drivers: Partial<Record<From, Driver | string>> = {}, driver = (f: From) => (drivers[f] ??= f === 'ndi' ? ndi() : spout());
 

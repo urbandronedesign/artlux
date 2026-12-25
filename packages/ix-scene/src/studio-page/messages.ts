@@ -15,6 +15,10 @@ import type { Finger, View } from '@artlux/ix-draw/api';
 import type { StudioOut, Told } from '../studio.ts';
 
 export const HELLO = 'artlux-studio hello', PORT = 'artlux-studio port';
+/** Beside it, only where the browser output draws the room (ix-browser): with this word comes a port that gets the sheet itself, as `Out`, each time it is drawn. The other side says `taken` when it needs no more of one: until then no other is sent. */
+export const OUT = 'artlux-studio out';
+/** The whole sheet `n`, see-through as it is drawn. */
+export interface Out { image: ImageBitmap; n: number }
 
 /** `<run>/<node>`. */
 export type Key = string;

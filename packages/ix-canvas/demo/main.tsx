@@ -140,7 +140,7 @@ const Room = memo(function Room() {
 
 /** `?blind`: an app that gives no pictures. */
 const LOOKS = params.has('blind') ? undefined : looksOf(() => sim.out, () => sim.play.project);
-const PUCK = { feed, sim: table }, HELP_SIDE = helpOf(params), FILES = params.has('line') || params.has('blocks') ? films(filesOf(['assets/hill.png', 'assets/sea.mp4', 'assets/waves.mp4'], true) as ReturnType<typeof filesOf>) : params.has('files') ? filesOf(['assets/hill.png', 'assets/sea.mp4', 'assets/waves.mp4'], params.has('bring')) : undefined;
+const PUCK = { feed, sim: table }, HELP_SIDE = helpOf(params), FILES = params.has('line') || params.has('blocks') ? films(filesOf(['assets/hill.png', 'assets/mill.glb', 'assets/fonts/Playful.ttf', 'assets/sea.mp4', 'assets/waves.mp4'], true) as ReturnType<typeof filesOf>) : params.has('files') ? filesOf(['assets/hill.png', 'assets/sea.mp4', 'assets/waves.mp4'], params.has('bring')) : undefined;
 const BLOCKS = params.has('blocks') ? demoLibrary(params) : undefined, CONTENT = FILES && (params.has('line') || BLOCKS) ? contentOfFiles(FILES, false) : undefined;
 function App() {
   const [h, setH] = useState<History>(() => createHistory(first)), now = useRef(h), [run, setRun] = useState<readonly Problem[]>([]), [fault, setFault] = useState<readonly Problem[]>([]);

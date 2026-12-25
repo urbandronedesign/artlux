@@ -10,6 +10,8 @@ import type { Kept, Lost, No, OpenedOrNot, Saved, SaveRequest } from '../preload
 import { hasProject, newFolder, readFolder, why, writeFolder } from './files.ts';
 import type { Files } from './files.ts';
 import { find } from './keep.ts';
+import { oldLines, takeLines } from './lines.ts';
+import { withLines } from '../preload/lines.ts';
 import type { Left, openDropped, openRecovery, openState } from './keep.ts';
 
 export const UNTITLED = 'Untitled';
@@ -71,9 +73,16 @@ export function createProjects(keeper: Keeper, recovery: ReturnType<typeof openR
       if (q.session !== session) return no('another project is open now');
       const target = to === null ? path : resolve(to);
       if (target === null) return no('it has no folder yet');
-      const project = to === null ? q.project : { ...q.project, name: basename(target) };
+      let project = to === null ? q.project : { ...q.project, name: basename(target) };
+      const old = oldLines(keeper.state.lines, path);
       try {
-        const files = saveProject(project), again = openProject(files);
+        // An older project gets its calibration files here, and not when it is opened: that would make it unsaved, or write into a folder nobody has asked to change.
+        // A disk that is too full for them must not hold up the save.
+        const bring = () => takeLines(target, project, old).catch(e => { console.error('[calibration]', e); return null; });
+        let lines = to === null ? await bring() : null;
+        if (lines) project = withLines(project, lines);
+        let files = saveProject(project);
+        const again = openProject(files);
         // Never put on the disk what the next start would refuse.
         if (!again.ok) return no(again.reason);
         // For a power cut in the middle of the files below. Not waited for: the disk of the recovery must never hold up a save.
@@ -82,13 +91,20 @@ export function createProjects(keeper: Keeper, recovery: ReturnType<typeof openR
           let r;
           try { r = await writeFolder(target, files, base, q.force); } catch (e) { recovery.base(base); throw e; }
           if (r.changed.length) return { ok: false, reason: 'changed', changed: r.changed };
-        } else await newFolder(target, files, q.without && await gone() ? null : path);
+        } else {
+          await newFolder(target, files, q.without && await gone() ? null : path);
+          // Into the new folder only: the old project stays as it was. Without the document that names them it is whole too, with the old sign.
+          if ((lines = await bring())) {
+            const next = saveProject(withLines(project, lines));
+            try { const r = await writeFolder(target, next, files, true); if (r.changed.length) throw new Error(r.changed.join(', ')); files = next; } catch (e) { console.error('[calibration]', e); lines = null; }
+          }
+        }
         await dropped.clear(target);
         if (path === null && back) await dropped.clear(null);
         path = target; base = files; unsaved = null; rooms.moved(path);
         recovery.saved(path, base);
         keeper.remember(path, project.name);
-        return { ok: true, path, name: project.name };
+        return { ok: true, path, name: project.name, ...lines && { lines } };
       } catch (e) { return no(why(e)); }
     },
     /**

@@ -1,7 +1,7 @@
 // One patch for each node that is not drawn around a puck (those are in widgets.ts), and for the things one makes: Automata, block, puck UI, channel.
 // ONE idea each. The node it is about stands in the middle: what comes in on its left, what it does with it on its right, and it is SEEN on a lamp, a screen or the table.
 // Where a node changes a value, the value before it has a lamp too: the difference between the two is the node.
-import type { HelpPatch } from '@artlux/ix-contracts';
+import type { HelpPatch, Piece } from '@artlux/ix-contracts';
 import { ASIDE, automata, channel, clips, coldToWarm, COLD, colours, DARK, film, FILM_MS, follows, image, is, layer, machine, node, of, part, patch, puckUI, rainbow, rgb, scene, screen, strip, table, tracked, WARM } from './make.ts';
 
 const START = { name: 'Start', kind: 'event' as const };
@@ -9,6 +9,18 @@ const START = { name: 'Start', kind: 'event' as const };
 const startPuck = () => puckUI('menu', 'PuckUI', { go: node('button', { 'On Page': 'Menu' }, { name: 'Start' }) }, 'go.Pressed > out.Start', [START]);
 /** Not under the puck. */
 const aside = { 'Translate X': ASIDE.x, 'Translate Y': ASIDE.y };
+
+/** Three slices of one picture on a projector, a third each. */
+const third = (name: string, i: number, more: Pick<Piece, 'cornerPin' | 'warp'>): Piece => ({ name, input: 'Picture', part: [i / 3, 0, 1 / 3, 1], ...more });
+/** A sail: 4 × 4 points from x 0.64 to 0.88, its two long edges bent to the right. */
+const SAIL = Array.from({ length: 16 }, (_, k): [number, number] => { const row = Math.floor(k / 4), bend = row % 3 ? 0.09 : 0; return [0.64 + (k % 4) * 0.08 + bend, 0.08 + row * 0.28]; });
+/** More about a node than one patch can say: `screen:slices` is reached from the help of Screen. */
+export const MORE_HELP: Record<string, HelpPatch> = {
+  'screen:slices': patch({ use: of('screen'), title: 'Slices: one picture in three parts', show: 'outputs', tryThis: 'On the Wall press Map. In Cut, pull an edge of a slice. In Shape, pull one of its corners.',
+    notes: ['The film goes to the Wall with one wire. There it is cut into three slices.', 'Flat is as it was. Slanted has other corners. Bent has a curve. So one projector lights three things.'],
+    columns: [{ film: film('waves') }, { play: node('timeline', { Length: FILM_MS, Loop: true }) }, { wall: screen() }], wires: 'film.Film > play.Film 1; play.Picture > wall.Picture',
+    cut: { wall: [third('Flat', 0, { cornerPin: { tl: [0.04, 0.1], tr: [0.3, 0.1], br: [0.3, 0.9], bl: [0.04, 0.9] } }), third('Slanted', 1, { cornerPin: { tl: [0.36, 0.2], tr: [0.6, 0.04], br: [0.6, 0.96], bl: [0.36, 0.8] } }), third('Bent', 2, { cornerPin: { tl: SAIL[0]!, tr: SAIL[3]!, br: SAIL[15]!, bl: SAIL[12]! }, warp: { points: SAIL } })] } }),
+};
 
 export const NODE_HELP: HelpPatch[] = [
   // ── blocks ──

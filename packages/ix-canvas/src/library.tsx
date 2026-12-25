@@ -30,7 +30,7 @@ export function useViews(): readonly LibraryView[] {
 }
 export const NEEDED: Record<Need, string> = { film: 'a film', picture: 'a picture', model: 'a model', puck: 'a puck', table: 'a table', light: 'a light', touch: 'touch' };
 const NAMES: Record<LibraryKind, string> = { artlux: 'ArtLux', mine: 'Mine', team: 'Team' }, KINDS: LibraryKind[] = ['artlux', 'mine', 'team'];
-const HERE = 'In this piece', MOST = 60;
+const HERE = 'In this project', MOST = 60;
 
 type Block = LibraryView['blocks'][number];
 type Line = { key: string; name: string; about: string; item: Item; from?: LibraryView; block?: Block; node?: Found };

@@ -782,7 +782,7 @@ async function files(b, w, h) {
   assert.equal(await on(), 'File', 'the keys go back'); await a.page.evaluate(id => window.demo.edit([{ do: 'renameNode', graph: 'root', id, name: '' }]), id); await a.wait(80); assert.equal(await a.text(at), other.replace('assets/', ''), 'called as its file');
   await a.click(file); await a.click('.files [data-bring]'); assert.ok(await a.has('.files [role=progressbar]')); await a.key('Escape'); assert.equal(await a.has('.files'), false); await a.wait(600); assert.equal(await node('e => e[1].set.File'), other, 'given up');
   await a.click(file); await a.click('.files [data-bring]'); await a.wait(700); assert.equal(await node('e => e[1].set.File'), 'assets/new.mp4'); assert.equal(await a.text(at), 'new.mp4', 'the title follows'); assert.equal(await a.has('.insp .of-file .problem'), false);
-  await a.page.evaluate(id => window.demo.edit([{ do: 'setSetting', graph: 'root', id, name: 'File', value: 'assets/lost.mp4' }]), id); await a.wait(120); assert.match(await a.text('.insp .of-file .problem'), /lost.mp4 is not in this piece/); const bad = await a.page.evaluate(looks); assert.deepEqual(bad, []);
+  await a.page.evaluate(id => window.demo.edit([{ do: 'setSetting', graph: 'root', id, name: 'File', value: 'assets/lost.mp4' }]), id); await a.wait(120); assert.match(await a.text('.insp .of-file .problem'), /lost.mp4 is not in this project/); const bad = await a.page.evaluate(looks); assert.deepEqual(bad, []);
   assert.deepEqual(a.errors, []); await a.page.close();
 }
 /** Every patch and lesson, looked at; and one of them taken into the piece. */
@@ -800,6 +800,21 @@ async function helped(b, w, h) {
   assert.notEqual(await piece(), was); assert.match(await c.text('.toast'), /Your Table stays.*for puck 2.*count\.mp4/); assert.equal(await c.project(p => JSON.stringify({ menu: p.pucks.menu })), puck); if (shots) await c.shot(path.join(shots, `${w}-pasted.png`)); await c.key('z', 'Control'); assert.equal(await piece(), was, 'one undo');
   await c.page.close();
   return keys.length;
+}
+/** Patches about a node of one's own: a group in the list, and a row that goes from one to the next. */
+async function ownNode(b, w, h) {
+  const c = await open(b, w, h, '?help=own'), title = () => c.text('.help-head b'), row = () => c.page.evaluate(() => [...document.querySelectorAll('.help-own button')].map(e => e.textContent)), here = () => c.text('.help-own [aria-current]'), all = ['ThreeJS', 'A drawing', 'Touch', 'A film', 'Many', 'A block'], to = async name => { await c.button(name, '.help-own'); await c.wait(300); };
+  try {
+    await c.click('.rail .learn'); await c.wait(100); assert.deepEqual(await c.page.evaluate(() => { const d = [...document.querySelectorAll('.by-shelf > div')].find(d => d.querySelector('h4').textContent === 'Your own node'); return [...d.querySelectorAll('button')].map(e => e.textContent); }), all.slice(1)); if (shots) await c.shot(path.join(shots, `${w}-own-list.png`));
+    await c.click('[data-help="own:film"]'); await c.wait(300); assert.equal(await title(), 'Help: A film'); assert.deepEqual(await row(), all); assert.equal(await here(), 'A film'); assert.deepEqual(await c.page.evaluate(looks), []); if (shots) await c.shot(path.join(shots, `${w}-own-row.png`));
+    await to('ThreeJS'); assert.equal(await title(), 'Help: ThreeJS'); assert.equal(await here(), 'ThreeJS'); await to('A block'); assert.equal(await title(), 'Help: A block'); await c.click('.help-head [aria-label="Before"]'); await c.wait(250); assert.equal(await title(), 'Help: Many', 'the arrows go the same way');
+    await to('ThreeJS'); await c.click('.helpbox .n[data-n="mine"] > .h .nm'); await c.key('F1'); await c.wait(250); assert.equal(await title(), 'Help: ThreeJS'); assert.deepEqual(await row(), all);
+    await c.button('All help', '.helpbox'); await c.click('[data-help="artlux/lfo@1"]'); await c.wait(250); assert.equal(await c.has('.help-own'), false, 'not on another node');
+    // Any node may have more patches: they stand behind it, and its screen can be mapped here.
+    await c.button('All help', '.helpbox'); assert.equal(await c.page.evaluate(() => document.querySelector('[data-help="artlux/screen@1"]').nextElementSibling?.dataset.help), 'screen:slices'); await c.click('[data-help="artlux/screen@1"]'); await c.wait(300); assert.deepEqual(await row(), ['Screen', 'Slices']); assert.equal(await c.text('.help-own > span'), 'More on Screen:'); await to('Slices'); assert.equal(await title(), 'Help: Slices'); assert.equal(await here(), 'Slices');
+    await c.click('.helpbox .win [aria-label="Map"]'); await c.wait(150); assert.equal(await c.text('.helpbox .help-map'), 'The corners of wall'); assert.deepEqual(await c.page.evaluate(looks), []); if (shots) await c.shot(path.join(shots, `${w}-own-map.png`)); assert.deepEqual(c.errors, []);
+  } catch (e) { if (shots) await c.shot(path.join(shots, `${w}-own-FAILED.png`)); e.message = `${w}x${h}, your own node: ${e.message}`; throw e; }
+  await c.page.close();
 }
 async function learn(b, w, h) {
   const a = await open(b, w, h), k = a.page.keyboard; let n = 0;
@@ -859,6 +874,11 @@ async function learn(b, w, h) {
     const c = await a.count(inHelp('.world > .n')); await a.click(inHelp('.n[data-n="lfo"] > .h .nm')); await a.key('Delete'); assert.equal(await a.count(inHelp('.world > .n')), c - 1); await a.key('z', 'Control'); assert.equal(await a.count(inHelp('.world > .n')), c); await a.key('Delete'); await a.button('Start again', '.helpbox'); await a.wait(200); assert.equal(await a.count(inHelp('.world > .n')), c);
     assert.equal(await doc(), was); assert.equal(await past(), n); assert.equal(await helps(), 1, 'one piece of help plays');
   });
+  await step('Read: the words of the page beside the patch', async () => {
+    const size = () => a.page.evaluate(() => document.querySelector('.helpbox .ixc.inside').getBoundingClientRect().width), full = await size(); assert.equal(await a.has('.help-read'), false, 'folded at first'); await a.button('Read', '.help-head'); await a.wait(150); await looksAt('read');
+    const { nodeSheet } = await import('@artlux/ix-contracts'), s = nodeSheet('artlux/damper@1'); assert.equal(await a.text('.help-read p'), s.about); assert.deepEqual(await a.page.evaluate(() => [...document.querySelectorAll('.help-read dt')].map(e => e.textContent)), [...s.in, ...s.set, ...s.out].map(p => p.name)); assert.ok(await size() < full && await size() > 700, 'the patch has room');
+    await a.click('.help-head [aria-label="Before"]'); await a.wait(200); assert.match(await a.text('.help-read p'), /^(?!.*undefined).{8}/); assert.notEqual(await a.text('.help-read p'), s.about, 'it stays open, and tells of the next'); await a.click('.help-head [aria-label="Next"]'); await a.wait(200); await a.button('Read', '.help-head'); await a.wait(60); assert.equal(await a.has('.help-read'), false); assert.equal(await size(), full);
+  });
   await step('the piece goes on under it', async () => { const t = () => a.page.evaluate(() => window.demo.sim.play.visit.now); const x = await t(); await a.wait(300); assert.ok(await t() > x + 200); });
   await step('F1 in the help changes the patch, and the shelf goes on', async () => {
     await a.click(inHelp('.n[data-n="lfo"] > .h .nm')); await a.key('F1'); await a.wait(200); assert.equal(await title(), 'Help: LFO'); assert.equal(await a.count('.helpbox'), 1); await a.click('.help-head [aria-label="Next"]'); await a.wait(200); assert.equal(await title(), 'Help: Damper'); await a.click('.help-head [aria-label="Before"]'); await a.wait(200); assert.equal(await title(), 'Help: LFO'); assert.equal(await helps(), 1);
@@ -904,7 +924,7 @@ async function learn(b, w, h) {
     await a.page.evaluate(() => window.demo.edit([{ do: 'removeNode', graph: 'root', id: 'gone' }])); await a.wait(150); assert.equal(await a.has('.add'), false); assert.match(await a.text('.toast'), /is gone/);
   });
   await a.page.close();
-  await files(b, w, h);
+  await ownNode(b, w, h); await files(b, w, h);
   return `${n} steps, ${await helped(b, w, h)} patches`;
 }
 

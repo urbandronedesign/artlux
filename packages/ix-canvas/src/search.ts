@@ -47,7 +47,7 @@ function everything(p: Project, path: string, lib: Library): Entry[] {
   const named = (use: string, tags: string[], more: Partial<Found> = {}) => list.push({ key: use, what: { use }, name: kindName(use, lib), bracket: bracket(use, lib), category: category(use, lib), about: about(use, lib), tags, shelf: SHELF.get(use) ?? MORE, ...more });
   named('automata', ['states', 'state machine', 'logic', 'when', 'if']);
   const blocks = puck ? { not: 'it stands in the project or in a block' } : {}, pucks = root ? {} : { not: 'it stands in the project' };
-  list.push({ key: 'new block', what: { make: 'block' }, name: 'New block', bracket: '', category: 'Blocks', shelf: 'Blocks', about: 'An empty part of the piece. Enter it to put nodes in it.', tags: ['block', 'patch', 'group', 'scene'], ...blocks });
+  list.push({ key: 'new block', what: { make: 'block' }, name: 'New block', bracket: '', category: 'Blocks', shelf: 'Blocks', about: 'An empty block. Double-click it, and put nodes in its patch.', tags: ['block', 'patch', 'group', 'scene'], ...blocks });
   const inner = innerOf(p, path);
   if (!puck) for (const id of Object.keys(p.blocks).sort()) if (`block:${id}` !== path && !inner.has(id)) named(`block:${id}`, ['block', 'again', 'copy'], { name: p.blocks[id]!.name, shelf: 'Blocks', about: 'This block once more, with other content.' });
   list.push({ key: 'new puck', what: { make: 'puck' }, name: 'New puck UI', bracket: '', category: 'Controls', shelf: 'Controls', about: 'What is drawn around a puck.', tags: ['puck', 'object', 'menu', 'page'], ...pucks });
@@ -60,6 +60,10 @@ function everything(p: Project, path: string, lib: Library): Entry[] {
   }
   return list;
 }
+
+const NONE: Project = { format: 1, name: '', root: { nodes: {}, wires: [] }, blocks: {}, pucks: {}, channels: {}, room: { format: 1, outputs: {} } };
+/** What the browser says of a thing by the key of its help: `block` is its *New block*. */
+export const saysOf = (key: string, lib: Library): string => everything(NONE, 'root', lib).find(f => f.key === key || f.key === `new ${key}`)?.about ?? '';
 
 export interface ShelfView { name: string; about: string; groups: { name?: string; items: Found[] }[]; /** Nothing of it can stand here, and all for the same reason. */ not?: string }
 /** Everything by shelf, in the one order. With `accepts` only what fits. `recent`: keys, for a shelf of its own on top. */

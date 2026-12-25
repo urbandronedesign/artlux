@@ -79,9 +79,9 @@ export async function addContents(api: CanvasApi, here: LineHere, wanted: readon
 }
 /** Contents that were let go on it, all as one step. */
 export async function dropContents(api: CanvasApi, here: LineHere, things: readonly Thing[], at: Ms, track: Id | undefined): Promise<void> {
-  const wanted = things.flatMap((t): Wanted[] => (!('file' in t) ? [{ use: t.from === 'ndi' ? NDI : SPOUT, source: t.source }] : t.kind === 'scene' ? [] : [{ use: t.kind === 'film' ? FILM_FILE : IMAGE_FILE, file: t.file }]));
+  const wanted = things.flatMap((t): Wanted[] => (!('file' in t) ? [{ use: t.from === 'ndi' ? NDI : SPOUT, source: t.source }] : t.kind === 'scene' || t.kind === 'model' || t.kind === 'font' ? [] : [{ use: t.kind === 'film' ? FILM_FILE : IMAGE_FILE, file: t.file }]));
   if (wanted.length) await addContents(api, here, wanted, at, { track });
-  if (wanted.length < things.length) api.say('A 3D scene cannot lie on a Timeline: a Table or a Screen shows it');
+  if (wanted.length < things.length) api.say(things.some(t => 'file' in t && t.kind === 'font') ? 'A font cannot lie on a Timeline: a Text [2D] writes with it' : things.some(t => 'file' in t && t.kind === 'model') ? 'A 3D model cannot lie on a Timeline: a Renderer [3D] draws it' : 'A 3D scene cannot lie on a Timeline: a Table or a Screen shows it');
 }
 
 // ── the menu ────────────────────────────────────────────────────────
@@ -138,7 +138,7 @@ export function ContentMenu({ here, at, time, track, clip, onClose }: { here: Li
   return <Pop at={at} label="A content for the Timeline" onClose={onClose}>
     <div className="tabs" role="tablist">{TABS.map(([k, name]) => <button key={k} role="tab" aria-selected={tab === k} data-first={tab === k || undefined} className={tab === k ? 'on' : ''} onClick={() => { last = k; setSays(''); setTab(k); }}>{name}</button>)}</div>
     {(tab === 'film' || tab === 'image') && (!side ? <Txt label={`Name of the ${tab}`} value="" empty="assets/…" onDone={f => f && file(f)} /> : <>
-      {wrong ? <p className="mute">{wrong}</p> : items === null ? <p className="mute">…</p> : !items.length && <p className="mute">No {tab} in this piece yet</p>}
+      {wrong ? <p className="mute">{wrong}</p> : items === null ? <p className="mute">…</p> : !items.length && <p className="mute">No {tab} in this project yet</p>}
       <div>{items?.map(i => (<button key={i.file} data-file={i.file} title={i.file} onClick={() => file(i.file)}><Small file={i.file} kind={i.kind} /><span>{plainName(i.file)}</span>{i.size !== undefined && <small>{mb(i.size)}</small>}</button>))}</div>
       {side.bring && (done === null ? <button className="bring" onClick={() => void fromPc()}>From this computer…</button> : <div className="copying" role="progressbar" aria-label="Copying" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(done * 100)}><i style={{ width: `${done * 100}%` }} /><span>Copying… {Math.round(done * 100)} %</span></div>)}</>)}
     {live && <>{feeds && (there === null ? <p className="mute">…</p> : there.why ? <p className="mute">{there.why}</p> : !there.names.length && <p className="mute">Nobody sends now</p>)}

@@ -49,6 +49,10 @@ test('what cannot be played is said before anything is copied', async t => {
   const b = bench(t), text = join(b.tmp, 'text.mp4'); writeFileSync(text, 'these are my notes, and no film');
   await no(b.bring('film', text), /^"text\.mp4" is not/); await no(b.bring('film', b.src('x.avi', 'waves.mp4')), /ends with \.mp4, \.m4v, \.mov/); await no(b.bring('image', b.src('film.png', 'waves.mp4')), /is a film, not an image/); await no(b.bring('film', b.src('image.mov', 'hills.jpg')), /is an image, not a film/); assert.deepEqual(b.all(), []);
 });
+test('a 3D model: one file that holds everything', async t => {
+  const b = bench(t), parts = join(b.tmp, 'parts.gltf'); writeFileSync(parts, '{"asset":{"version":"2.0"},"buffers":[{"uri":"parts.bin"}]}');
+  await no(b.bring('model', parts), /^"parts\.gltf": This model needs other files beside it\. Save it as one glb file\.$/); await no(b.bring('model', b.src('x.obj', 'mill.glb')), /a 3D model ends with \.glb, \.gltf/); assert.deepEqual(b.all(), []); assert.deepEqual(await b.bring('model', b.src('Mill.glb', 'mill.glb')), { ok: true, file: 'assets/Mill.glb' });
+});
 test('a link in the place of assets leads nowhere', async t => {
   const b = bench(t), other = join(b.tmp, 'other'); mkdirSync(other); cpSync(join(OF, 'hills.jpg'), join(other, 'h.jpg')); symlinkSync(other, b.at('assets'), 'junction');
   await no(b.bring('image', b.src('i.jpg', 'hills.jpg')), /not a real folder/); assert.deepEqual(readdirSync(other), ['h.jpg']);
@@ -64,7 +68,7 @@ test('a 3D scene comes with its folder, and only with that', async t => {
 });
 test('to choose from: what fits, and the textures of a scene are none', async t => {
   const b = bench(t), a = createAssets(HELP, () => {}); a.opened(1, b.root); assert.deepEqual(await a.files(1), []); assert.deepEqual(await a.files(2), []);
-  mkdirSync(b.at('assets/scenes'), { recursive: true }); cpSync(join(OF, 'scenes/kite'), b.at('assets/scenes/kite'), { recursive: true }); cpSync(join(OF, 'hills.jpg'), b.at('assets/scenes/kite/t.jpg')); cpSync(join(OF, 'hills.jpg'), b.at('assets/Hills.JPG')); writeFileSync(b.at('assets/notes.txt'), ''); cpSync(join(OF, 'waves.mp4'), b.at('assets/w.mp4'));
-  const l = await a.files(1), names = (k: Bring['kind']) => fitting(l, k).map(f => f.file); assert.deepEqual([names('film'), names('image'), names('scene')], [['assets/w.mp4'], ['assets/Hills.JPG'], ['assets/scenes/kite']]); assert.ok(fitting(l, 'film')[0]!.size > 1000);
+  mkdirSync(b.at('assets/scenes'), { recursive: true }); cpSync(join(OF, 'scenes/kite'), b.at('assets/scenes/kite'), { recursive: true }); cpSync(join(OF, 'hills.jpg'), b.at('assets/scenes/kite/t.jpg')); cpSync(join(OF, 'hills.jpg'), b.at('assets/Hills.JPG')); writeFileSync(b.at('assets/notes.txt'), ''); cpSync(join(OF, 'waves.mp4'), b.at('assets/w.mp4')); for (const f of ['assets/M.GLB', 'assets/scenes/kite/part.glb']) cpSync(join(OF, 'mill.glb'), b.at(f)); writeFileSync(b.at('assets/F.OTF'), '');
+  const l = await a.files(1), names = (k: Exclude<Bring['kind'], 'calibration'>) => fitting(l, k).map(f => f.file); assert.deepEqual([names('film'), names('image'), names('scene'), names('model'), names('font')], [['assets/w.mp4'], ['assets/Hills.JPG'], ['assets/scenes/kite'], ['assets/M.GLB'], ['assets/F.OTF']]); assert.ok(fitting(l, 'film')[0]!.size > 1000);
   assert.deepEqual(fitting(await a.files(0), 'scene').map(f => f.file), ['assets/scenes/kite'], 'those of the help are asked by its number'); a.stop();
 });

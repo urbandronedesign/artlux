@@ -109,7 +109,7 @@ export const GraphPane = memo(function GraphPane({ project, here, pane, signs, h
   const chosen = () => { const s = api.now.get().sel; return s?.is === 'nodes' && s.path === path ? s.ids.filter(id => lay.has(id)) : []; };
   /** Of these files only the names came along. */
   const foreign = (clip: Clip, says: string[]) => {
-    const files = clipFiles(clip, api.pins), tell = (gone: string[]) => { if (gone.length) says.push(`Not in this piece yet: ${gone.map(plainName).join(', ')}. Choose a file of yours in the Inspector.`); if (says.length) api.say(says.join(' ')); };
+    const files = clipFiles(clip, api.pins), tell = (gone: string[]) => { if (gone.length) says.push(`Not in this project yet: ${gone.map(plainName).join(', ')}. Choose a file of yours in the Inspector.`); if (says.length) api.say(says.join(' ')); };
     if (files.length && api.files) void filesThere(api.files).then(l => tell(files.filter(f => !l.has(f)))); else tell(files);
   };
   useEffect(() => {

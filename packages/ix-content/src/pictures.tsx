@@ -1,6 +1,7 @@
 // The small pictures: only of what is in sight, the newest wish first, two at a time. Behind `side.picture` one decoder makes them for the whole app, and the films that play need it more.
 import { createContext, useContext, useEffect, useState } from 'react';
 import type { ContentItem, ContentSide } from '@artlux/ix-contracts';
+import { drawn } from './parts.tsx';
 
 const AT_ONCE = 2, KEEP = 600, /** Scrolled past: not worth a picture. */ REST_MS = 60, /** Places on a film that the mouse can wind to. */ PLACES = 12;
 interface Wish { key: string; file: string; at: number | undefined; who: Set<(url: string | null) => void> }
@@ -36,7 +37,7 @@ export type Pictures = ReturnType<typeof createPictures>;
 export const PicturesContext = createContext<Pictures | null>(null);
 /** `place`: 0 to 1 on a film; null: the picture it is known by. The one before stays until the new one is there, but never that of another file. */
 export function usePicture(item: ContentItem | null, place: number | null): string | null {
-  const pictures = useContext(PicturesContext), file = item && item.kind !== 'scene' ? item.file : null, version = item ? `${file} ${item.size}/${item.modified}` : '';
+  const pictures = useContext(PicturesContext), file = item && drawn(item.kind) ? item.file : null, version = item ? `${file} ${item.size}/${item.modified}` : '';
   const at = place === null || !item?.ms ? undefined : ((Math.min(PLACES - 1, Math.floor(place * PLACES)) + 0.5) / PLACES) * item.ms, key = at === undefined ? version : `${version} ${Math.round(at)}`;
   const [got, setGot] = useState<{ version: string; url: string | null }>({ version: '', url: null });
   useEffect(() => {

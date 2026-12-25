@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { ContentItem, ContentKind } from '@artlux/ix-contracts';
-import { base, KIND, Sign, size } from './parts.tsx';
+import { base, drawn, KIND, Sign, size } from './parts.tsx';
 import { usePicture } from './pictures.tsx';
 
 /** `showModal`: also in a dock of 176 px there is room for it, and the page behind gets no key. */
@@ -26,6 +26,6 @@ export function Find({ file, kind, items, uses, onTake, onBring, onAway }: { fil
   const [find, setFind] = useState(''), all = useMemo(() => alike(file, items, kind), [file, items, kind]), l = all.filter(i => i.file.toLowerCase().includes(find.trim().toLowerCase()));
   return <Box title={`Find ${base(file)}`} onAway={onAway}><p>Choose the file that takes its place{uses > 1 ? ` in all ${uses} uses` : ''}.</p>
     {all.length > 8 && <input type="search" value={find} placeholder="Find" aria-label="Find" onChange={e => setFind(e.target.value)} />}
-    <div className="f-choices">{l.slice(0, 60).map(i => <Choice key={i.file} item={i} onTake={() => onTake(i.file)} />)}{!l.length && <p className="f-mute">No {KIND[kind] === '3D scene' ? '3D scene' : KIND[kind].toLowerCase()} here.</p>}</div>
+    <div className="f-choices">{l.slice(0, 60).map(i => <Choice key={i.file} item={i} onTake={() => onTake(i.file)} />)}{!l.length && <p className="f-mute">No {drawn(kind) ? KIND[kind].toLowerCase() : KIND[kind]} here.</p>}</div>
     <div className="f-yes"><button type="button" className="f-bt f-main" onClick={onBring}>From this computer…</button><button type="button" className="f-bt" onClick={onAway}>Cancel</button></div></Box>;
 }

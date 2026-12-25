@@ -1,6 +1,6 @@
 // What the window may ask of the main process, and what it may be told. Types, and two words: both sides import this file.
 import type { OutputsSide, ScreenPlace } from '@artlux/ix-canvas/room';
-import type { ContentItem, Done, Id, LibraryBlock, LibraryView, Project, RoomFrame } from '@artlux/ix-contracts';
+import type { ContentItem, Done, Id, Line, LibraryBlock, LibraryView, Project, RoomFrame } from '@artlux/ix-contracts';
 import type { From, Senders } from './feeds.ts';
 import type { Sheet } from '@artlux/ix-engine';
 import type { AssistantAct, AssistantAsk, AssistantNow, AssistantSaid } from './assistant.ts';
@@ -19,7 +19,7 @@ export interface Opened { session: number; path: string | null; project: Project
 export type No = { ok: false; reason: string };
 export type OpenedOrNot = { ok: true; opened: Opened } | No;
 export interface SaveRequest { session: number; project: Project; as: boolean; /** Also over what another program changed on the disk. */ force: boolean; /** The folder with the films and pictures is gone: a new one without them. */ without: boolean }
-export type Saved = { ok: true; path: string; name: string } | (No & { changed?: string[]; gone?: true });
+export type Saved = { ok: true; path: string; name: string; /** The calibration files that this save has brought into an older project, by screen. */ lines?: Record<Id, Line> } | (No & { changed?: string[]; gone?: true });
 /** For recovery. `project`: null when there is nothing unsaved any more. */
 export interface Kept { session: number; project?: Project | null; visit?: string }
 
@@ -57,9 +57,11 @@ export interface LibraryBridge {
   tried(n: number): void;
 }
 /** What a pin can name. A scene is a folder, with scene.json in it. */
-export type FileKind = 'film' | 'image' | 'scene';
+export type FileKind = 'film' | 'image' | 'model' | 'scene' | 'font';
 /** How the names of those end that the engine and the pages can play. */
-export const ENDS: Record<FileKind, readonly string[]> = { film: ['mp4', 'm4v', 'mov'], image: ['png', 'jpg', 'jpeg', 'webp'], scene: ['json'] };
+export const ENDS: Record<FileKind, readonly string[]> = { film: ['mp4', 'm4v', 'mov'], image: ['png', 'jpg', 'jpeg', 'webp'], model: ['glb', 'gltf'], scene: ['json'], font: ['ttf', 'otf', 'ttc', 'woff', 'woff2'] };
+/** A font of this PC as the browser hands it over: its whole file, and which one of it is meant. */
+export interface PcFont { name: string; postscript: string; bytes: Uint8Array }
 /** `file`: as it stands in a pin. `reason`: '' when the author gave up. */
 export type Brought = { ok: true; file: string } | { ok: false; reason: string };
 
@@ -75,6 +77,11 @@ export interface ContentBridge {
   bring(session: number, folder: string, from: File[] | null): Promise<Done<{ files: string[]; said?: string }>>;
   replace(session: number, file: string, from: File | null): Promise<Done<{ file: string }>>;
   remove(session: number, files: string[]): Promise<Done>;
+  /** Into `assets/fonts`. `varies`: this one file holds all its weights. */
+  /** Main asks if this browser can write with a font. */
+  onFontTry(f: (what: { n: number; font: Uint8Array }) => void): void;
+  fontTried(n: number, good: boolean): void;
+  font(session: number, font: PcFont): Promise<Brought & { varies?: boolean }>;
   reveal(session: number, file: string): void;
   /** The small picture that was kept, and which version of the file it is of. null: the file cannot be read. */
   kept(session: number, file: string): Promise<{ picture: Uint8Array | null; stamp: string } | null>;
@@ -111,8 +118,8 @@ export interface Bridge {
   room(session: number, room: Project['room']): void;
   frame(session: number, frame: RoomFrame): void;
   output(session: number, act: OutputAct): void;
-  /** The file that bends a screen onto the real thing. `reason`: in words; '' when the author gave up. */
-  calibrate(session: number, output: Id, want: 'choose' | 'remove'): Promise<{ ok: true } | No>;
+  /** Asks for a file that bends a screen onto the real thing, and copies it into the project. `reason`: in words; '' when the author gave up. */
+  calibrate(session: number): Promise<Done<Line>>;
   onOutputs(f: (now: OutputsNow) => void): void;
   /** A file, or the names below a folder, in `assets/` of the open project. `reason`: in words for the author. */
   asset(what: 'read', session: number, file: string): Promise<{ ok: true; is: Uint8Array } | No>;

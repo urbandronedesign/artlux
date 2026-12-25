@@ -264,3 +264,8 @@ test('a strip says what it cannot read, and shows its colour', () => {
   for (const [p, what] of [[s, /warning strip .*a page/], [7, /not a picture/]] as const) { const r = reading(p); assert.equal(r.has, false); assert.match(r.texts.join(), what); assert.equal(r.texts.length, 1); }
   const r = reading(mix(s, film('x'), 0.25)); assert.deepEqual(r.layers!.map(l => [l.key, l.opacity]), [['film:0/x/1', 0.25]]); assert.equal(r.texts.length, 1);
 });
+test('slices: one list of layers for each input, however many read it, also of hidden ones', () => {
+  const p = autumn(), at = { cornerPin: { tl: [0, 0], tr: [1, 0], br: [1, 1], bl: [0, 1] } }; (p.room.outputs.wall as { pieces?: object[] }).pieces = [{ name: 'A', input: 'Picture', part: [0, 0, 0.5, 1], ...at }, { name: 'B', input: 'Picture', ...at }, { name: 'C', hidden: true, ...at }];
+  const f = evaluateRoom(p, { '0/wall': { Picture: film('a.mp4') as Value, C: fill(1, 0, 0) as Value, A: fill(0, 1, 0) as Value } }, 0);
+  assert.deepEqual(Object.keys(f.pieces!.wall!), ['Picture', 'C']); assert.equal(f.pieces!.wall!.Picture![0]!.picture.kind, 'film'); assert.equal(f.pieces!.wall!.C![0]!.picture.kind, 'fill'); assert.deepEqual(f.screens.wall, []);
+});

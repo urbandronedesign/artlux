@@ -168,6 +168,15 @@ const DO = {
     ['In the code, write inputs.High in the place of 1.6. The box stays in the middle: High is 0.', async s => { await write(s, '1.6', 'inputs.High'); await used(s); }],
     ['Click ThreeJS and set High to 1.2. The box goes up and down again.', async s => { await s.click('ThreeJS'); assert.match(await s.set('High', 1.2), /^1\.2/); assert.equal(await s.count(H('.insp .problem')), 0); }],
   ],
+  // What the flower does then is seen in own-nodes.cjs: the demo runs no code.
+  own: [
+    ['Double-click ThreeJS. Press + beside Inputs, write Open and press Enter.', async s => { await s.enter('ThreeJS'); await s.until('the code', () => s.has(H('.ixk .cm-content'))); await s.a.click(H('.ixk [aria-label="Add an input"]')); await s.page.keyboard.type('Open'); await s.key('Enter'); await s.until('the pin', async () => await s.shows('ThreeJS', 'Open') !== null); }],
+    ['In the code find open = 0.3 and write inputs.Open in the place of 0.3. The flower closes.', async s => { await write(s, 'open = 0.3', 'open = inputs.Open'); await used(s); }],
+    ['Press Fit: you see all nodes. Pull a wire from Wave of the LFO to Open of ThreeJS. The flower opens and closes.', async s => { await s.press('Fit'); await s.wait(300); const n = await wires(s); await s.drag(await s.pin('LFO', 'Wave', 'out'), await s.pin('ThreeJS', 'Open', 'in')); await s.until('the wire', async () => await wires(s) === n + 1); const a = await s.shows('ThreeJS', 'Open'); await s.until('it moves', async () => await s.shows('ThreeJS', 'Open') !== a); }],
+    ['Press + beside Outputs, write Light and press Enter. In the code, delete the // before out.', async s => { await s.a.click(H('.ixk [aria-label="Add an output"]')); await s.page.keyboard.type('Light'); await s.key('Enter'); await s.until('the output', () => s.pin('ThreeJS', 'Light', 'out').then(p => !!p, () => false)); await write(s, "// out('Light'", "out('Light'"); await used(s); }],
+    ['Pull a wire from Light to Colour of the strip Answer. The flower makes its own light.', async s => { const n = await wires(s); await s.drag(await s.pin('ThreeJS', 'Light', 'out'), await s.pin('Answer', 'Colour', 'in')); await s.until('the wire', async () => await wires(s) === n + 1); }],
+    ['Click ThreeJS and press Ctrl+G. It is a block now: you can use it again in other places.', async s => { const w = await wires(s); await s.click('ThreeJS'); await s.page.keyboard.down('Control'); await s.key('g'); await s.page.keyboard.up('Control'); await s.until('the block, with its wires', async () => await s.id('NewBlock').then(x => !!x, () => false) && await wires(s) === w); }],
+  ],
 };
 const back = async s => { const t = await s.page.evaluate(() => [...document.querySelectorAll('.helpbox button')].find(b => /^\W*Back$/.test(b.textContent.trim()))?.textContent.trim()); assert.ok(t, 'no button Back'); await s.press(t); await s.wait(200); };
 const stateId = (s, name) => s.page.evaluate(n => [...document.querySelectorAll('.helpbox [data-state]')].find(e => e.querySelector('b')?.firstChild?.textContent === n)?.dataset.state, name);
@@ -192,6 +201,10 @@ async function knob(s, to) {
 
 /** `tryThis` of a help, where it asks for more than to look or to use the puck. */
 const TRY = {
+  'own:drawing': async s => { await s.click('Flower'); await s.choose('Shape', 'Line'); await s.until('Line', async () => /Line/.test(await s.shows('Flower', 'Shape') ?? '')); await s.enter('Flower'); await write(s, 'LEAVES = 14', 'LEAVES = 5'); await used(s); },
+  'own:film': async s => { await s.click('VideoFile'); await s.file('embers.mp4'); await s.until('embers', async () => /embers/.test(await s.shows('Cards', 'Film') ?? '')); },
+  'own:many': async s => { await s.click('Shifts'); assert.match(await s.set('Width', -4), /4/); },
+  'own:block': async s => { await s.enter('Gold'); await s.click('Star'); assert.match(await s.set('Inside', 0.9), /^0\.9/); await back(s); },
   block: async s => { await s.enter('Slow'); await s.click('ValueToColour'); await s.colour('Colour 1', '#00ff00'); await back(s); for (const n of ['Left', 'Right']) await s.until(`green on ${n}`, async () => far(await s.shows(n, 'Colour') ?? '#000000', '#00ff00') < 60, 8000); },
   'artlux/threshold@1': async s => { await s.click('Threshold'); assert.match(await s.set('Limit', 0.8), /^0\.8/); },
   'artlux/timeline@1': async s => { await s.enter('Timeline'); const c = await clipAt(s, 'hills'); await s.drag([c.x + c.w / 2, c.y], [c.x + c.w / 2 - c.w, c.y]); await s.until('the image earlier', async () => (await clipAt(s, 'hills')).x < c.x - c.w / 2); await s.a.click(await ruler(s, 2)); await s.until('the image on the wall', async () => /hills/.test(await s.shows('Wall', 'Picture')), 600); },

@@ -3,10 +3,13 @@ import { sameFile } from '@artlux/ix-content/uses';
 import type { ContentSide, Done, Films } from '@artlux/ix-contracts';
 import { feeds } from './feeds.ts';
 import { aged, among, copied, urlOf } from './files.ts';
+import { fontOfPc, sample, tryFonts } from './fonts.ts';
 import type { Thumbs } from './thumbs.ts';
 
 /** Of films that are looked through under the hand. */
 const KEEP = 300;
+/** The window can neither play nor draw one: it may not even fetch it (page.ts). */
+const MODEL = /\.(glb|gltf)$/i, FONT = /\.(ttf|otf|ttc|woff2?)$/i, /** Of a font that is read whole for its small picture. */ MOST_FONT = 32 << 20;
 /** `turn`: never while the project is saved or another one opens. `renamed`: everything the window holds gets the new name. */
 export interface Host { onChange(f: (files: string[]) => void): () => void; turn<T extends object>(f: () => Promise<Done<T>>): Promise<Done<T>>; renamed(from: string, to: string): void; /** Nobody here opens these until the answer is called: Windows moves no folder in which somebody reads. */ hold(files: string[]): () => void; /** Another version of it is there. */ fresh(file: string): void }
 
@@ -21,7 +24,7 @@ export function contentSide(session: number, thumbs: Thumbs, host?: Host): Conte
   const make = async (file: string, at?: number): Promise<string | null> => {
     const kept = at === undefined ? await window.ix.content.kept(session, file) : null;
     if (kept?.picture) return text(new Blob([new Uint8Array(kept.picture)], { type: 'image/webp' }));
-    const b = await thumbs.card(file, at);
+    const read = FONT.test(file) ? await window.ix.asset('read', session, file) : null, b = read ? (read.ok && read.is.length <= MOST_FONT ? await sample(read.is) : null) : await thumbs.card(file, at);
     if (!b) return null;
     const small = await webp(b);
     if (kept) window.ix.content.keep(session, file, kept.stamp, new Uint8Array(await small.arrayBuffer()));
@@ -32,6 +35,7 @@ export function contentSide(session: number, thumbs: Thumbs, host?: Host): Conte
     async list() { const r = await window.ix.content.list(session); hap.clear(); for (const i of r.items) if (i.inside?.startsWith('HAP')) hap.add(i.file); return r; },
     async live() { return (await Promise.all((['ndi', 'spout'] as const).map(async from => (await feeds.senders(from)).names.map(source => ({ from, source }))))).flat(); },
     picture(file, at) {
+      if (MODEL.test(file)) return Promise.resolve(null);
       const ms = at === undefined ? '' : Math.round(at / 250) * 250, k = `${ms} ${file}`, had = made.get(k);
       if (had) return had;
       const p = make(file, at).catch(() => null);
@@ -41,10 +45,10 @@ export function contentSide(session: number, thumbs: Thumbs, host?: Host): Conte
       if (ms !== '' && made.size > KEEP) for (const x of made.keys()) if (!x.startsWith(' ') && x !== k) { made.delete(x); break; }
       return p;
     },
-    url: file => (hap.has(file) || !/\.[a-z0-9]+$/i.test(file) ? null : url(file)),
+    url: file => (hap.has(file) || MODEL.test(file) || FONT.test(file) || !/\.[a-z0-9]+$/i.test(file) ? null : url(file)),
   } satisfies Partial<ContentSide>;
   if (!host) { const no = () => Promise.resolve({ ok: false as const, reason: 'The files of the help stay as they are.' }); return { ...looks, onChange: () => () => {}, bring: no, makeFolder: no, move: no, replace: no, remove: no, reveal() {} }; }
-  host.onChange(gone);
+  host.onChange(gone); tryFonts();
   const renamed = (from: string, to: string) => { gone([from]); host.renamed(from, to); };
   return {
     ...looks,
@@ -69,6 +73,7 @@ export function contentSide(session: number, thumbs: Thumbs, host?: Host): Conte
       });
     },
     async remove(files) { const go = host.hold(files); try { return await window.ix.content.remove(session, files); } finally { go(); } },
+    font: (name, bold, italic) => fontOfPc(session, name, bold, italic),
     reveal: file => window.ix.content.reveal(session, file),
   };
 }

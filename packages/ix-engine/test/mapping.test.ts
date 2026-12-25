@@ -106,3 +106,29 @@ test('the room asks what the engine can, and says what it leaves out, or that it
     }
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
+
+// ── slices ──
+const slice = (n: number, more: Partial<Piece> = {}): Piece => ({ name: `Slice ${n}`, input: 'Picture', part: [(n - 1) / 3, 0, 1 / 3, 1], cornerPin: quad((n - 1) * 0.3), ...more });
+const cuts = (pieces: Piece[], more: Partial<EngineOptions> = {}, picture?: { width: number; height: number }, layers: Layer[] = [film('a')]) => {
+  const p = lit(pieces); if (picture) (p.room.outputs.wall as { picture?: object }).picture = picture;
+  const o: EngineOptions = { media: filmMedia, displays, ...more }, base = toEngine(p, o), r = frameToEngine(base, startMemory(), { t: 0, screens: { wall: [], side: [] }, pieces: { wall: { Picture: layers } }, strips: {}, problems: [] }, 0, o), doc = (r.doc as any).doc;
+  return { doc, tick: r.tick as any, p: doc.projectors[0], canvases: Object.keys(doc.sources).filter(k => k.startsWith('screen:wall')), problems: base.problems.map(x => x.text) };
+};
+test('three slices of one picture: it is made once, in its own size, and each takes its part', () => {
+  const { p, canvases, doc, problems } = cuts([slice(1), slice(2, { hidden: true }), slice(3)], {}, { width: 3840, height: 1080 }); assert.deepEqual(canvases, ['screen:wall/Picture']); assert.deepEqual(problems, []);
+  assert.deepEqual([doc.sources['screen:wall/Picture'].w, doc.sources['screen:wall/Picture'].h], [3840, 1080]); assert.deepEqual(p.pieces.map((x: any) => [x.id, x.surfaceId, x.crop]), [['Slice 1', 'screen:wall/Picture', [0, 0, 1 / 3, 1]], ['Slice 3', 'screen:wall/Picture', [2 / 3, 0, 1 / 3, 1]]]);
+  assert.deepEqual(cuts([slice(1)]).p.pieces.length, 1, 'one alone is cut too'); const none = cuts([slice(1), slice(3)], {}, undefined, []); assert.deepEqual(none.p.pieces, []);
+  const old = cuts([slice(1), slice(3)], { can: [] }); assert.ok(!old.p.pieces); assert.equal(old.p.surfaceId, 'screen:wall/Picture'); assert.ok(old.problems.some(t => /cannot cut/.test(t)) && old.problems.some(t => /only "Slice 1"/.test(t)));
+  assert.match(cuts([slice(1)], {}, { width: 9000, height: 10 }).problems[0]!, /pictures of 9000/);
+});
+test('a test picture on one slice: whole on it, and the others keep theirs', () => {
+  const aids = { wall: { path: 'C:/t/g.png', over: 0.9, piece: 'Slice 3' } }, { p, canvases, doc, tick } = cuts([slice(1), slice(3, { softEdge: full.softEdge! })], { aids }), k = 'screen:wall/Picture/test';
+  assert.deepEqual(canvases.sort(), ['screen:wall/Picture', k]); assert.deepEqual(p.pieces.map((x: any) => [x.surfaceId, x.crop, x.softEdge]), [['screen:wall/Picture', [0, 0, 1 / 3, 1], undefined], [k, undefined, undefined]]);
+  assert.equal(doc.sources[k].layers.at(-1).key, 'layer:aid:wall/Picture/test'); assert.equal(doc.sources['screen:wall/Picture'].layers.length, 1);
+  // Behind it, its own part over all: what was at 5/6 of the picture is in the middle.
+  const [a, b, c, d, e, f] = tick.compPlace[k]['layer:film:a'], w = doc.sources[k].w; assert.deepEqual([b, c, d, f], [0, 0, 1, 0]); assert.ok(Math.abs(a - 3) < 1e-9); assert.ok(Math.abs(a * (5 / 6 - 0.5) * w + e) < 1e-6);
+  // It is hidden: its test picture is seen nowhere, and not on another one.
+  const dark = cuts([slice(1), slice(3, { hidden: true })], { aids }); assert.deepEqual(dark.canvases, ['screen:wall/Picture']); assert.deepEqual(dark.p.pieces.map((x: any) => [x.id, x.surfaceId, x.crop]), [['Slice 1', 'screen:wall/Picture', [0, 0, 1 / 3, 1]]]); assert.equal(dark.doc.sources['screen:wall/Picture'].layers.length, 1);
+  // Whole and alone on its input: as an object always was.
+  assert.deepEqual(cuts([slice(3, { part: undefined })].map(({ part: _, ...x }) => x as Piece), { aids }).canvases, ['screen:wall/Picture']);
+});

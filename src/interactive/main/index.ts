@@ -6,29 +6,32 @@ import { mkdirSync, rmSync, writeFileSync, writeSync } from 'node:fs';
 import { mkdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, extname, join, resolve } from 'node:path';
 import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, nativeTheme, powerMonitor, screen, session, shell, webContents } from 'electron';
-import type { Done, Project, RoomFrame } from '@artlux/ix-contracts';
+import type { Done, Line, Project, RoomFrame } from '@artlux/ix-contracts';
 import { readCalibration } from '@artlux/ix-map/calibration';
 import { ENDS, HELP_FILES, STUDIOS, TRY_FILES } from '../preload/bridge.ts';
 import { FROMS } from '../preload/feeds.ts';
 import type { From } from '../preload/feeds.ts';
 import type { Boot, Brought, Command, FileKind, Kept, OutputAct, SaveRequest, Who } from '../preload/bridge.ts';
 import { createAssistant } from './assistant.ts';
+import { BROWSER_OUTPUT, createBrowserOutput } from './browser-output.ts';
 import { deskOf, endOld, engineFor, monitors } from './desk.ts';
 import ico from './icon.ico?asset';
 import png from '../../../build/icon-interactive.png?asset';
 import { factsOf } from './facts.ts';
+import { askBrowser, bringPcFont } from './fonts.ts';
 import { createFeeds } from './feeds.ts';
 import { hasProject, why } from './files.ts';
 import { find, openDrafts, openDropped, openRecovery, openState, openWidgets } from './keep.ts';
 import { createLibraries } from './libraries.ts';
 import { setMenu } from './menu.ts';
 import type { Can } from './menu.ts';
-import { MAC, WIN } from './os.ts';
+import { MAC, throughX11, WIN } from './os.ts';
 import { createOutputs } from './outputs.ts';
 import { createAssets } from './assets.ts';
 import { bringIn } from './bring.ts';
+import { bringLine, lineAt, oldLines } from './lines.ts';
 import { bringAll, keepPicture, keptPicture, listContent, makeFolder, move, pathOf, remove, replace, tidyPictures } from './content.ts';
-import { announce, devUrl, forgetScenes, shut, PAGE, serve, studioSession, TABLE_PAGE, tableSession } from './page.ts';
+import { announce, devUrl, forgetScenes, outputSession, showFiles, shut, PAGE, serve, studioSession, TABLE_PAGE, tableSession } from './page.ts';
 import { createProjects } from './projects.ts';
 import { createStudio } from './studio.ts';
 import { createTry } from '@artlux/ix-scene/try';
@@ -58,7 +61,7 @@ async function folderIn(argv: string[], cwd: string): Promise<string | null> {
 
 async function start(): Promise<void> {
   await app.whenReady();
-  const helpRoot = join(__dirname, '../help'), assets = createAssets(helpRoot, (n, files, folders) => win?.webContents.send('ix:assets', { session: n, files, folders }));
+  const helpRoot = join(__dirname, '../help'), assets = createAssets(helpRoot, (n, files, folders) => { outputs.files(n, [...files, ...folders]); win?.webContents.send('ix:assets', { session: n, files, folders }); });
   serve(join(__dirname, '..'), assets.at, key => libraries.picture(key)); shut();
   nativeTheme.themeSource = 'dark';
   session.defaultSession.setPermissionRequestHandler((_w, _p, answer) => answer(false));
@@ -75,17 +78,22 @@ async function start(): Promise<void> {
   /** Somebody closes the app, or Windows ends: also when the question comes and is answered with *Cancel*, so it does not last. */
   const closing = () => leaving || performance.now() - closedAt < 1000, closes = () => { closedAt = performance.now(); };
   let studios: Record<Who, Studio> | null = null;
-  const outputs = createOutputs({ table: on => (table = createTable({ hidden: HIDDEN, preload: join(__dirname, '../preload/table.js'), icon, session: tableSession(), key: c => send(c === 'undo' || c === 'redo' ? { step: c } : c), closing, on, tell: what => win?.webContents.send('ix:table-page', what), escape: () => { if (outputs.covered()) uncover(); } })), closing, monitors: () => monitors(win), engine: engineFor(HIDDEN, join(userData, 'engine.json')), nowhere: join(userData, 'no project'), kept: p => find(keeper.state.rooms, p), keep: (p, places) => keeper.room(p, places),
-    lines: { kept: p => find(keeper.state.lines, p), keep: (p, l) => keeper.lines(p, l), ready: l => { const r = readCalibration(l.file); return r.ok ? r.ready(l.region, join(userData, 'calibration')) : r.reason; } },
+  /** In a test NDI is a file that says it is one. */
+  const fake = HIDDEN ? { ndi: process.env.ARTLUX_IX_FAKE_NDI || null } : null;
+  /** The outputs take the live pictures as large as they come; the previews do not. So each has its own. */
+  const large = BROWSER_OUTPUT ? createFeeds(fake, 4096) : null;
+  const browser = large && createBrowserOutput({ hidden: HIDDEN, preload: join(__dirname, '../preload/output.js'), icon, session: outputSession(), files: showFiles, feeds: large, painted: p => outputs.painted(p), unpainted: () => outputs.unpainted(), closing });
+  const outputs = createOutputs({ table: on => (table = createTable({ hidden: HIDDEN, preload: join(__dirname, '../preload/table.js'), icon, session: tableSession(), key: c => send(c === 'undo' || c === 'redo' ? { step: c } : c), closing, on, tell: what => win?.webContents.send('ix:table-page', what), escape: () => { if (outputs.covered()) uncover(); } })), closing, monitors: () => monitors(win), engine: engineFor(HIDDEN, join(userData, 'engine.json'), browser), nowhere: join(userData, 'no project'), kept: p => find(keeper.state.rooms, p), keep: (p, places) => keeper.room(p, places),
+    lines: { old: p => oldLines(keeper.state.lines, p), keep: (p, l) => keeper.lines(p, l), ready: (l, root) => { let file: string; try { file = root === null ? l.file : lineAt(root, l.file); } catch (e) { return e instanceof Error && !('code' in e) ? e.message : why(e); } const r = readCalibration(file); return r.ok ? r.ready(l.region, join(userData, 'calibration')) : r.reason; } },
     test: png => { mkdirSync(tests, { recursive: true }); const f = join(tests, `${++testPictures}.png`); writeFileSync(f, png); return f; },
     tell: now => { win?.webContents.send('ix:outputs', now); wayOut(); },
     sheet: s => { studios?.piece.sheet(s); win?.webContents.send('ix:studio-sheet', s); },
     way: () => { if (HIDDEN || globalShortcut.isRegistered('Escape')) return true; const ok = escape(); if (ok) globalShortcut.unregister('Escape'); return ok; } });
   studios = Object.fromEntries(STUDIOS.map(who => [who, createStudio({ preload: join(__dirname, '../preload/studio.js'), session: studioSession(), tell: what => { win?.webContents.send('ix:studio-page', { who, what }); if (who === 'piece' && what === 'wants') win?.webContents.send('ix:studio-sheet', outputs.sheet); },
     // Only the piece reaches the room.
-    ...(who === 'piece' && { painted: outputs.painted, gone: outputs.unpainted }) })])) as Record<Who, Studio>;
-  /** Live pictures for the previews. In a test NDI is a file that says it is one. */
-  const feeds = createFeeds(HIDDEN ? { ndi: process.env.ARTLUX_IX_FAKE_NDI || null } : null);
+    ...(who === 'piece' && { gone: outputs.unpainted, ...(browser ? { ready: () => browser.studio(p => { if (studios) studios.piece.out(p); else p.close(); }) } : { painted: outputs.painted }) }) })])) as Record<Who, Studio>;
+  /** Live pictures for the previews. */
+  const feeds = createFeeds(fake);
   // The clipboard belongs to whoever works on this PC, not to a test.
   /** Code that an assistant has written, before anybody accepts it: it runs in a page of its own and is thrown away. */
   const tries = createTry({ electron: { BrowserWindow, session }, page: join(__dirname, '../try'), read: file => assets.read(assets.session, file) });
@@ -119,11 +127,11 @@ async function start(): Promise<void> {
     began = Date.now();
     app.once('will-quit', () => mark('will-quit')); app.once('quit', () => mark('quit')); process.once('exit', () => mark('exit'));
     clearTimeout(waiting);
-    assistant.stop(); tries.stop(); assets.stop(); feeds.stop(); libraries.stop(); for (const who of STUDIOS) studios?.[who].stop(); bringing?.stop.abort();
+    assistant.stop(); tries.stop(); assets.stop(); feeds.stop(); large?.stop(); libraries.stop(); for (const who of STUDIOS) studios?.[who].stop(); bringing?.stop.abort();
     noteWindow();
     // The state of the window is worth a second at most. The lamps go dark first, so the engine may take three.
     const done = <T>(what: string, p: Promise<T>) => p.then(() => mark(what));
-    await Promise.all([done('room', outputs.stop()), done('state', Promise.race([Promise.all([keeper.flush(), drafts.flush(), bringing?.over]), new Promise(r => setTimeout(r, 1000))])), done('recovery', keep ? recovery.settle() : recovery.clear())]);
+    await Promise.all([done('room', outputs.stop().then(() => browser?.stop())), done('state', Promise.race([Promise.all([keeper.flush(), drafts.flush(), bringing?.over]), new Promise(r => setTimeout(r, 1000))])), done('recovery', keep ? recovery.settle() : recovery.clear())]);
     win?.destroy(); mark('window');
     app.quit();
   };
@@ -278,14 +286,14 @@ async function start(): Promise<void> {
     try { return await over; } finally { bringing = null; }
   };
   answer('bring', async (n: number, kind: FileKind): Promise<Brought> => (Object.hasOwn(ENDS, kind) ? bring(n, async () => {
-    const f = await dialog.showOpenDialog(win!, { title: { film: 'A film for this project', image: 'An image for this project', scene: 'A 3D scene: choose its scene.json' }[kind], buttonLabel: 'Copy into the project', filters: [{ name: { film: 'Films', image: 'Images', scene: 'scene.json' }[kind], extensions: [...ENDS[kind]] }], properties: ['openFile'] }), from = f.filePaths[0];
+    const f = await dialog.showOpenDialog(win!, { title: { film: 'A film for this project', image: 'An image for this project', model: 'A 3D model for this project', font: 'A font for this project', scene: 'A 3D scene: choose its scene.json' }[kind], buttonLabel: 'Copy into the project', filters: [{ name: { film: 'Films', image: 'Images', model: '3D models', font: 'Fonts', scene: 'scene.json' }[kind], extensions: [...ENDS[kind]] }], properties: ['openFile'] }), from = f.filePaths[0];
     return f.canceled || !from ? null : { from, kind };
   }) : { ok: false, reason: '' }));
   answer('drop-in', async (n: number, path: unknown) => {
     if (typeof path !== 'string' || !path) return { ok: false, reason: 'This is not a file of this PC.' };
     const at = await stat(path).catch(() => null), from = at?.isDirectory() ? join(path, 'scene.json') : path, end = extname(from).slice(1).toLowerCase(), kind = (Object.keys(ENDS) as FileKind[]).find(k => ENDS[k].includes(end));
     if (at?.isDirectory() && !(await stat(from).catch(() => null))) return { ok: false, reason: `"${basename(path)}" is a folder without a scene.json. Drop the files themselves.` };
-    if (!kind) return { ok: false, reason: `"${basename(path)}" cannot be used: a film ends with ${ENDS.film.map(x => `.${x}`).join(', ')}, an image with ${ENDS.image.map(x => `.${x}`).join(', ')}.` };
+    if (!kind) return { ok: false, reason: `"${basename(path)}" cannot be used: a film ends with ${ENDS.film.map(x => `.${x}`).join(', ')}, an image with ${ENDS.image.map(x => `.${x}`).join(', ')}, a 3D model with ${ENDS.model.map(x => `.${x}`).join(', ')}, a font with ${ENDS.font.map(x => `.${x}`).join(', ')}.` };
     return bring(n, async () => ({ from, kind }));
   });
   hear('stop-bring', () => bringing?.stop.abort());
@@ -317,15 +325,20 @@ async function start(): Promise<void> {
   answer('content-remove', (n: number, files: string[]) => inProject(n, root => remove(root, files, trash)));
   answer('content-bring', (n: number, folder: string, from: string[] | null) => copying(n, async () => {
     if (from) return from.filter(Boolean);
-    const f = await dialog.showOpenDialog(win!, { title: 'Films, images and 3D scenes for this project', buttonLabel: 'Copy into the project', filters: [{ name: 'Films, images and 3D scenes', extensions: Object.values(ENDS).flat() }], properties: ['openFile', 'multiSelections'] });
+    const f = await dialog.showOpenDialog(win!, { title: 'Films, images, 3D models, 3D scenes and fonts for this project', buttonLabel: 'Copy into the project', filters: [{ name: 'Films, images, 3D models, 3D scenes and fonts', extensions: Object.values(ENDS).flat() }], properties: ['openFile', 'multiSelections'] });
     return f.canceled || !f.filePaths.length ? null : f.filePaths;
   }, (c, paths) => bringAll({ ...c, folder, paths })));
   answer('content-replace', (n: number, file: string, from: string | null) => copying(n, async () => {
     if (from !== null) return from || null;
     const kind = (Object.keys(ENDS) as FileKind[]).find(k => ENDS[k].includes(extname(file).slice(1).toLowerCase())) ?? 'scene';
-    const f = await dialog.showOpenDialog(win!, { title: `Another version of "${basename(file)}"`, buttonLabel: 'Replace', filters: [{ name: { film: 'Films', image: 'Images', scene: 'scene.json' }[kind], extensions: [...ENDS[kind]] }], properties: ['openFile'] });
+    const f = await dialog.showOpenDialog(win!, { title: `Another version of "${basename(file)}"`, buttonLabel: 'Replace', filters: [{ name: { film: 'Films', image: 'Images', model: '3D models', font: 'Fonts', scene: 'scene.json' }[kind], extensions: [...ENDS[kind]] }], properties: ['openFile'] });
     return f.canceled ? null : f.filePaths[0] ?? null;
   }, (c, path) => replace({ ...c, file, from: path, trash })));
+  const fontsAsked = new Map<number, (good: boolean) => void>();
+  let fontsMade = 0;
+  askBrowser(font => new Promise(res => { if (!win || win.isDestroyed()) return res(true); const n = ++fontsMade, late = setTimeout(() => end(true), 8000), end = (good: boolean) => { clearTimeout(late); fontsAsked.delete(n); res(good); }; fontsAsked.set(n, end); win.webContents.send('ix:font-try', { n, font }); }));
+  hear('font-tried', (n: number, good: unknown) => fontsAsked.get(n)?.(good !== false));
+  answer('content-font', (n: number, font: unknown) => copying(n, async () => font, (c, f) => bringPcFont(f, async path => { const r = await bringAll({ ...c, folder: 'assets', paths: [path] }); return r.ok ? { ok: true, file: r.files[0]! } : r; })));
   answer('content-kept', async (n: number, file: string) => { const root = assets.root(n); return root === null ? null : keptPicture(root, file).catch(() => null); });
   hear('content-keep', (n: number, file: string, stamp: string, webp: Uint8Array) => { const root = assets.root(n); if (root !== null) void keepPicture(root, file, stamp, webp).catch(e => console.error('[content]', e)); });
   hear('content-reveal', (n: number, file: string) => { const root = assets.root(n); if (root !== null) void pathOf(root, file).then(p => { if (!HIDDEN) shell.showItemInFolder(p); }, () => {}); });
@@ -333,22 +346,25 @@ async function start(): Promise<void> {
   answer('library-look', (on: unknown) => libraries.look(on === true)); answer('library-keep', libraries.keep); answer('library-remove', libraries.remove); answer('library-back', libraries.back); answer('library-old', libraries.old); answer('library-team', libraries.chooseTeam); hear('library-forget', () => { void libraries.forgetTeam(); });
   hear('library-folder', (l: string, b?: string) => { const p = libraries.folder(l, b); if (p !== null && !HIDDEN) void shell.openPath(p); });
   hear('library-trying', (n: unknown, l: string, b: string) => { if (Number.isSafeInteger(n) && (n as number) >= TRY_FILES) assets.trying(n as number, libraries.folder(l, b)); }); hear('library-tried', (n: number) => assets.tried(n));
-  answer('calibrate', async (n: number, id: string, want: 'choose' | 'remove') => {
-    if (want === 'remove') { outputs.line(n, id, null); return { ok: true }; }
-    const f = await dialog.showOpenDialog(win!, { title: 'The calibration file of this projector', filters: [{ name: 'Calibration', extensions: ['mpcdi'] }], properties: ['openFile'] }), file = f.filePaths[0];
-    if (f.canceled || !file) return { ok: false, reason: '' };
+  /** The file goes into the project; which screen has it is said by the document. */
+  answer('calibrate', (n: number): Promise<Done<Line>> => copying(n, async (): Promise<Line | { no: string } | null> => {
+    const f = await dialog.showOpenDialog(win!, { title: 'The calibration file of this projector', buttonLabel: 'Copy into the project', filters: [{ name: 'Calibration', extensions: ['mpcdi'] }], properties: ['openFile'] }), file = f.filePaths[0];
+    if (f.canceled || !file) return null;
     const r = readCalibration(file);
-    if (!r.ok) return r;
+    if (!r.ok) return { no: r.reason };
     let region = r.regions[0]!.id;
     if (r.regions.length > 1) {
       const all = r.regions.slice(0, 12), c = await dialog.showMessageBox(win!, { type: 'question', message: 'Which projector of this file is it?', buttons: [...all.map(x => `${x.id} (${x.width} × ${x.height})`), 'Cancel'], cancelId: all.length, noLink: true });
-      if (c.response >= all.length) return { ok: false, reason: '' };
+      if (c.response >= all.length) return null;
       region = all[c.response]!.id;
     }
     const ready = r.ready(region, join(userData, 'calibration'));
-    if (typeof ready === 'string') return { ok: false, reason: ready };
-    return outputs.line(n, id, { file, region }) ? { ok: true } : { ok: false, reason: '' };
-  });
+    return typeof ready === 'string' ? { no: ready } : { file, region };
+  }, async (c, f) => {
+    if ('no' in f) return { ok: false, reason: f.no };
+    const r = await bringLine(c.root, f.file, c.signal, c.progress);
+    return r.ok ? { ok: true, file: r.file, region: f.region } : r;
+  }));
   answer('end-table', async () => {
     const all = webContents.getAllWebContents(), pages = new Set(all.map(c => c.mainFrame.osProcessId)), hung = new Set(all.flatMap(c => c.mainFrame.framesInSubtree).filter(f => f.origin === 'app://table').map(f => f.osProcessId));
     for (const pid of hung) if (pid > 0 && pid !== process.pid && !pages.has(pid)) try { process.kill(pid); } catch { /* It went by itself. */ }
@@ -398,5 +414,7 @@ async function second(): Promise<void> {
 
 // One at a time: two would write the same recovery files. The second gives its project to the first, and ends.
 announce();
-if (app.requestSingleInstanceLock(mine)) start().catch(e => { console.error(e); if (!HIDDEN) dialog.showErrorBox(APP_NAME, String(e)); app.exit(1); });
+const x11 = throughX11(process.platform, process.env, process.argv);
+// Before the lock: this one must not hold it while the next one asks.
+if (x11) { app.relaunch({ execPath: process.env.APPIMAGE ?? process.execPath, args: x11 }); app.exit(0); } else if (app.requestSingleInstanceLock(mine)) start().catch(e => { console.error(e); if (!HIDDEN) dialog.showErrorBox(APP_NAME, String(e)); app.exit(1); });
 else void second().finally(() => app.quit());

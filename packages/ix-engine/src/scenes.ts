@@ -9,7 +9,7 @@ import { arrange, bounds } from './sheet.ts';
 import type { Box } from './sheet.ts';
 
 /** One paint of the hidden window (`event.texture` of Electron). `release` is called exactly once. */
-export interface Painted { /** `textureInfo.handle.ntHandle`. */ handle: Uint8Array; /** `textureInfo.codedSize`. */ width: number; height: number; release(): void }
+export interface Painted { /** `textureInfo.handle.ntHandle`, for the native engine. */ handle?: Uint8Array; /** For the browser output (ix-browser): the number under which its page keeps this image. */ image?: number; /** `textureInfo.codedSize`. */ width: number; height: number; release(): void }
 /** What the page has to draw, in pixels, the first row on top. They never overlap. `n` goes up with each change. */
 export interface Sheet { n: number; width: number; height: number; places: ({ key: string; run: RunId; node: Id } & Box)[] }
 export interface SceneState { there: boolean; /** Why not. '': it may still be on its way. */ why: string; /** All together were too large: it is drawn at this part of its size. */ part?: number }
@@ -46,7 +46,7 @@ export function createScenes(o: { now(): Ms; send(m: object): boolean; pid?: num
   const inside = (x: One, p: Painted) => x.ready !== null && o.now() >= x.ready && x.box.x + x.box.w <= p.width && x.box.y + x.box.h <= p.height;
   const fly = (p: Painted) => {
     const of = [...all].filter(([, x]) => inside(x, p));
-    if (of.length && o.send({ type: 'scene', n: ++images, pid: o.pid ?? process.pid, handle: hex(p.handle), of: of.map(([key, x]) => ({ key, ...x.box })) })) { flying = { p, n: images, keys: of.map(([k]) => k) }; return; }
+    if (of.length && o.send({ type: 'scene', n: ++images, ...(p.image !== undefined ? { image: p.image } : { pid: o.pid ?? process.pid, handle: hex(p.handle!) }), of: of.map(([key, x]) => ({ key, ...x.box })) })) { flying = { p, n: images, keys: of.map(([k]) => k) }; return; }
     // No engine, or no place is drawn yet: the newest one waits here.
     if (kept !== p) drop(kept);
     kept = p;

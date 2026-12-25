@@ -1,0 +1,30 @@
+// The whole app, hidden, with the browser output in the place of the native engine, as on macOS and Linux: node tests/interactive/output-app.cjs [--no-build]
+// A node draws a picture → the hidden studio page → its own way to the page of the outputs → the window of a screen. No window is shown, no lamp is lit. ARTLUX_IX_ADDONS: where output-engine.node is, when it is not built here.
+const fs = require('node:fs'), os = require('node:os'), path = require('node:path'), assert = require('node:assert/strict'), { pathToFileURL } = require('node:url');
+Object.assign(process.env, { ARTLUX_IX_OUTPUT: 'browser', ARTLUX_NVWARP_PRETEND: '1' }); if (process.env.IX_CARD !== '1') process.env.ARTLUX_IX_SOFTWARE = '1';
+const { launch, killAll, until, build, tidy } = require('./app-driver.cjs'), root = path.join(__dirname, '../..'), tmp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'ix-output-'))), dir = path.join(tmp, 'Piece');
+let a = null; const ok = t => console.log(`ok  ${t}`), wait = ms => new Promise(r => setTimeout(r, ms));
+(async () => {
+  if (!process.argv.includes('--no-build')) build();
+  const { saveProject } = await import(pathToFileURL(path.join(root, 'packages/ix-project/src/index.ts')));
+  // Left: a colour. Right: the same, half see-through, on nothing. In the middle a line that tells the time.
+  const code = 'void main() { vec4 c = vec4(64., 128., 192., 255.) / 255.; if (uv.x > 0.6) c.a = 0.5; else if (uv.x > 0.4) c = vec4(vec3(fract(time)), 1.); fragColour = c; }';
+  const files = saveProject({ format: 1, name: 'Piece', blocks: {}, pucks: {}, channels: {}, room: { format: 1, outputs: { wall: { kind: 'screen', name: 'Wall', width: 640, height: 360 } } },
+    root: { nodes: { s: { use: 'artlux/shader@1', at: [0, 0], set: { Width: 640, Height: 360, Code: process.env.IX_CODE ?? code } }, wall: { use: 'artlux/screen@1', at: [400, 0], set: { Output: 'wall' } } }, wires: [{ from: ['s', 'Picture'], to: ['wall', 'Picture'] }] } });
+  for (const [f, text] of Object.entries(files)) { const p = path.join(dir, f); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, text); }
+  a = await launch(path.join(tmp, 'profile'), [dir]); await a.titled(/Piece/); await a.see('.rail'); if (!await a.has('[data-output="wall"]')) await a.button('Outputs'); await a.see('[data-output="wall"]');
+  const click = text => a.page.evaluate(t => { const b = [...document.querySelectorAll('[data-output="wall"] button')].find(x => x.textContent.trim() === t || x.ariaLabel === t); if (!b) throw new Error(`no ${t}: ${[...document.querySelectorAll('[data-output="wall"] button')].map(x => x.ariaLabel || x.textContent)}`); b.click(); }, text);
+  await click('A window of its own'); await until('the output is up', () => /\[browser-output\] (up|refused).*/.exec(a.log()), 20000); assert.match(a.log(), /\[browser-output\] up/); ok('the output of the browser is up');
+  // Each picture that is made for a window passes here: the page gives it away, so a copy is kept.
+  const look = async () => { const t = await until('the page of the outputs', async () => (await a.browser.targets()).find(t => t.url().startsWith('app://output/')), 10000), p = await t.asPage(); await p.evaluate(() => { if (window.seen) return; window.seen = { n: 0 }; const f = OffscreenCanvas.prototype.transferToImageBitmap; OffscreenCanvas.prototype.transferToImageBitmap = function () { const b = f.call(this), c = window.seen.c ??= new OffscreenCanvas(1, 1); c.width = b.width; c.height = b.height; c.getContext('2d').drawImage(b, 0, 0); window.seen.n++; return b; }; }); return p; };
+  const at = p => p.evaluate(() => { const c = window.seen.c; if (!c) return null; const g = c.getContext('2d'); return { n: window.seen.n, px: [0.2, 0.5, 0.8].map(x => [...g.getImageData(Math.floor(c.width * x), Math.floor(c.height / 2), 1, 1).data]), w: c.width, h: c.height }; });
+  const right = s => s && [[64, 128, 192], [32, 64, 96]].every((c, i) => c.every((v, k) => Math.abs(v - s.px[i * 2][k]) <= 2));
+  const good = async what => { let p = await look(), s; await until(what, async () => { try { s = await at(p); } catch { p = await look(); } return right(s); }, 20000).catch(e => { throw new Error(`${e.message}: ${JSON.stringify(s)}`); }); return { p, s }; };
+  let { p, s } = await good('the picture on the screen'); ok(`the picture of a node on a screen of ${s.w}×${s.h}, half see-through as it is: ${JSON.stringify(s.px)}`);
+  const one = await at(p); /* Not whole seconds: the grey comes again each second. */ await wait(2350); const two = await at(p); assert.ok(two.n - one.n > 10 && String(two.px[1]) !== String(one.px[1]), JSON.stringify([one, two])); ok(`and it moves: ${((two.n - one.n) / 2.35).toFixed(0)} pictures a second`);
+  const gone = kind => a.main.run(`electron.BrowserWindow.getAllWindows().filter(w => w.webContents.getURL().startsWith('app://${kind}/')).forEach(w => w.webContents.forcefullyCrashRenderer())`);
+  await gone('output'); await until('a second one', () => a.log().split('[browser-output] up').length > 2, 20000); ({ p, s } = await good('the picture after the page of the outputs died')); ok('the page of the outputs dies: the picture comes back');
+  await gone('studio'); await wait(300); await p.evaluate(() => { window.seen.n = 0; window.seen.c = null; }); await until('it draws again', async () => { const x = await at(p); return right(x) && x.n > 5; }, 30000); ok('the page that draws dies: the picture comes back');
+  assert.equal(await a.main.run('electron.BrowserWindow.getAllWindows().filter(w => w.isVisible()).length'), 0); ok('no window was ever shown');
+  await a.close(); assert.equal(await a.end(), 0); a = null; ok('the app ends by itself, with the window of a screen open');
+})().catch(e => { console.error(`BAD ${e.message}`); if (a) console.error(a.errors, a.log().slice(-3000)); process.exitCode = 1; }).finally(async () => { await killAll(); tidy?.(); fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); });

@@ -100,6 +100,15 @@ const page = () => a.browser.targets().find(t => t.url() === 'app://studio/'), p
     // A hand that moves the picture is no finger.
     await a.page.mouse.move(x, y); await a.page.mouse.down(); await a.page.mouse.move(x + 60, y, { steps: 4 }); await a.page.mouse.up(); await wait(700); const m = await middle(); assert.ok(m[0] < cold[0] + 40, String(m));
   });
+  await step('the help has Map too: a corner bends its picture, one step back, and nothing goes to a real screen', async () => {
+    await a.page.evaluate(() => { document.querySelector('.helpbox .help-head [aria-label="Close"], .helpbox [title="Close"]')?.click(); }); await wait(200); if (!await a.has('.help-list')) await a.button('Learn'); await a.see('.help-list');
+    await a.page.evaluate(() => { [...document.querySelectorAll('.help-list .lessons button')].find(b => /A film on a screen/.test(b.textContent)).click(); }); const wall = '.helpbox [data-output]:has([aria-label="Map"])'; await a.see(`${wall} [aria-label="Map"]`); await a.page.click(`${wall} [aria-label="Map"]`); const corner = `${wall} [aria-label="Top left"]`; await a.see(corner);
+    // `null`: no such button. The test pictures are there, and off: they are for a projector.
+    const off = t => a.page.evaluate((w, t) => [...document.querySelectorAll(`${w} button`)].find(b => b.textContent.trim() === t)?.disabled ?? null, wall, t), tab = t => a.page.evaluate((w, t) => { [...document.querySelectorAll(`${w} [role=tab]`)].find(b => b.textContent.trim() === t).click(); }, wall, t);
+    assert.equal(await off('Identify'), null); await tab('Aim'); await until('no test goes out', async () => await off('Grid') === true); await tab('Shape'); await a.see(corner); await wait(200);
+    const [x, y] = await a.center(corner), at = async () => (await a.center(corner))[0]; await a.page.mouse.move(x, y); await a.page.mouse.down(); await a.page.mouse.move(x + 40, y + 25, { steps: 5 }); await a.page.mouse.up(); await until('the corner is where the hand left it', async () => Math.abs(await at() - x - 40) < 3); await wait(200); await shot('u-help-map');
+    await a.page.keyboard.down('Control'); await a.page.keyboard.press('z'); await a.page.keyboard.up('Control'); await until('one step back', async () => Math.abs(await at() - x) < 2);
+  });
   await a.kill(); a = null;
   console.log(`${done} steps, ${((Date.now() - began) / 1000).toFixed(0)} s`);
 })().catch(e => { console.error(e); process.exitCode = 1; }).finally(async () => { await killAll(); fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); });

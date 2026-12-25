@@ -12,6 +12,7 @@ export * from './library.ts';
 export * from './widgets.ts';
 export * from './play.ts';
 export * from './shelves.ts';
+export * from './sheet.ts';
 export * from './content.ts';
 export * from './blocks.ts';
 export * from './pages.ts';

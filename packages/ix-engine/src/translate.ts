@@ -6,8 +6,9 @@
 // Of a stack, a layer that lies on others (`over`) has nothing under it: where it is transparent, faded or not there, they are seen.
 // A strip that reads a picture has a small `comp` of its own, read by its lights (strip.ts).
 import { toUniverses } from '@artlux/ix-room';
+import { inputOf, inputsOf, pictureSize } from '@artlux/ix-contracts';
 import type { Id, Layer, Mapping, Ms, Output, Piece, Problem, Project, RoomFrame, Sampled } from '@artlux/ix-contracts';
-import { placeOf } from './place.ts';
+import { enlarged, placeOf } from './place.ts';
 import { GAMMA, place, reading } from './strip.ts';
 import type { Reading } from './strip.ts';
 import type { SceneState } from './scenes.ts';
@@ -58,8 +59,8 @@ export interface OutputMessage { type: 'output'; broadcast: false; fps: number; 
 interface Json { [k: string]: unknown }
 type Strip = Extract<Output, { kind: 'strip' }>;
 /** All that depends on the project alone. */
-/** One picture to compose: a screen, or one object on it. `id` is then `<screen>/<name>`; an id has no `/`. */
-export interface Canvas { id: Id; of: Id; piece?: string; width: number; height: number; aid?: Aid & { width: number; height: number } }
+/** One picture to compose: that of a screen, or of one input of a screen with several objects. `id` is then `<screen>/<input>`; neither has a `/`. `cut`: only this part of it, stretched over all: under a test picture that lies on one slice. */
+export interface Canvas { id: Id; of: Id; input?: string; cut?: readonly [number, number, number, number]; width: number; height: number; aid?: Aid & { width: number; height: number } }
 export interface Base { /** Without any picture: strips read none either. */ bare?: boolean; screens: Canvas[]; /** The outputs that have a window, however many objects are on them. */ walls: { id: Id; width: number; height: number }[]; strips: { id: Id; output: Strip; count: number }[]; fixed: Json; output: OutputMessage; problems: Problem[];
   /** Black for lamps that left the room, by light. */
   black?: Record<string, number[]> }
@@ -121,9 +122,9 @@ const outputOf = ({ cornerPin, warp, softEdge, gamma, colorGain, blackLift }: Ma
 /** The light of a test picture is never faded nor corrected: it is held against the one of the other projector. */
 /** What belongs to the machine, once for all its objects. */
 const machineOf = ({ gamma, colorGain, blackLift }: Partial<Mapping>): Json => ({ ...gamma !== undefined && { gamma }, ...colorGain && { colorGain }, ...blackLift && { blackLift } });
-const pieceOf = (id: Id, { name, cornerPin, warp, softEdge, projMask }: Piece, mask: boolean): Json => ({ id: name, surfaceId: `screen:${id}/${name}`, cornerPin, warp: warp ?? null, ...softEdge && { softEdge }, ...mask && projMask?.polys.length && { mask: projMask } });
+const pieceOf = (surfaceId: string, part: Piece['part'], { name, cornerPin, warp, softEdge, projMask }: Piece, mask: boolean): Json => ({ id: name, surfaceId, ...part && { crop: part }, cornerPin, warp: warp ?? null, ...softEdge && { softEdge }, ...mask && projMask?.polys.length && { mask: projMask } });
 /** The layers of a canvas. */
-export const layersOn = (f: RoomFrame, s: Canvas): readonly Layer[] => { const all = s.piece === undefined ? f.screens : f.pieces?.[s.of], k = s.piece ?? s.id; return all && Object.hasOwn(all, k) ? all[k]! : []; };
+export const layersOn = (f: RoomFrame, s: Canvas): readonly Layer[] => { const all = s.input === undefined ? f.screens : f.pieces?.[s.of], k = s.input ?? s.id; return all && Object.hasOwn(all, k) ? all[k]! : []; };
 const lays = (m: Mapping | undefined, aid: Aid | undefined): Json => aid ? aid.over !== undefined && m ? outputOf({ cornerPin: m.cornerPin, warp: m.warp ?? null }) : {} : m ? outputOf(m) : {};
 
 export function toEngine(project: Project, options: EngineOptions): Base {
@@ -134,27 +135,34 @@ export function toEngine(project: Project, options: EngineOptions): Base {
   for (const [id, o] of byName(project.room.outputs)) {
     if (o.kind === 'screen') {
       if (!whole(o.width, 1, LARGEST) || !whole(o.height, 1, LARGEST)) { say(id, `"${o.name}" has a size of ${o.width} × ${o.height}: a screen has 1 to ${LARGEST} pixels each way. It stays black.`); continue; }
-      const at = options.displays?.[id], aid = at && options.aids?.[id], file = options.calibrations?.[id];
-      const size = { width: o.width, height: o.height }, seen = o.pieces?.filter(p => !p.hidden) ?? [], alone = !!aid && aid.over === undefined, laid = aid && { aid: { ...aid, width: at.width, height: at.height } };
+      const size = pictureSize(o); if (!whole(size.width, 1, LARGEST) || !whole(size.height, 1, LARGEST)) { say(id, `"${o.name}" has pictures of ${size.width} × ${size.height}: a picture has 1 to ${LARGEST} pixels each way. It stays black.`); continue; }
+      const at = options.displays?.[id], given = at && options.aids?.[id], file = options.calibrations?.[id], seen = o.pieces?.filter(p => !p.hidden) ?? [];
+      // It follows an object that has no light: then it is seen nowhere, and never on another one.
+      const aid = given?.over !== undefined && given.piece !== undefined && o.pieces && !seen.some(p => p.name === given.piece) ? undefined : given, alone = !!aid && aid.over === undefined, laid = aid && at && { aid: { ...aid, width: at.width, height: at.height } };
       const canvas = (c: Canvas) => { base.screens.push(c); surfaces.push({ id: `screen:${c.id}`, name: o.name, x: 0, y: 0, width: 1, height: 1, content: { type: 'LAYER' } }); };
-      base.walls.push({ id, ...size });
+      base.walls.push({ id, width: o.width, height: o.height });
       // A mask or several objects, and an engine that does not know them: said, and shown as well as it can.
       if (!can('mask') && (o.pieces ? seen.some(p => p.projMask?.polys.length) : o.mapping?.projMask?.polys.length)) say(id, `This engine cannot draw masks: "${o.name}" is lit without them.`);
+      // The object that a test picture lies on, else the one that an engine without objects lights.
+      const held = seen.find(p => p.name === aid?.piece) ?? seen[0], reads = held && inputOf(held);
+      // The test picture lies whole on it, and other slices may show the same places of the same picture: then it gets a picture of its own.
+      const apart = !!aid && !alone && !!held && (!!held.part || seen.some(p => p !== held && inputOf(p) === reads)), surface = (p: Piece) => `screen:${id}/${inputOf(p)}${apart && p === held ? '/test' : ''}`;
       if (o.pieces) {
-        const held = seen.find(p => p.name === aid?.piece) ?? seen[0];
         // The hidden ones too: their films stay ready.
-        for (const p of o.pieces) canvas({ id: `${id}/${p.name}`, of: id, piece: p.name, ...size, ...!alone && p === held && laid });
+        for (const k of inputsOf(o.pieces)) canvas({ id: `${id}/${k}`, of: id, input: k, ...size, ...!alone && !apart && k === reads && laid });
+        if (apart) canvas({ id: `${id}/${reads}/test`, of: id, input: reads!, ...held!.part && { cut: held!.part }, ...size, ...laid });
         if (alone || !seen.length) canvas({ id, of: id, ...size, ...laid });
       } else canvas({ id, of: id, ...size, ...laid });
       if (at) {
         if (o.calibrated && !file && !o.pieces) say(id, `"${o.name}" was calibrated with a file that is not on this PC: its picture does not lie where it should. Choose the file again, or remove it.`);
-        const { window, ...rect } = at, held = aid && seen.find(p => p.name === aid.piece) || seen[0], many = can('pieces');
+        const { window, ...rect } = at, many = can('pieces');
         if (held && file) say(id, `The calibration file of "${o.name}" is left out: it cannot be used with several objects.`);
         if (held && !many && seen.length > 1) say(id, `This engine cannot light several objects: only "${held.name}" is on "${o.name}".`);
+        if (held?.part && !many) say(id, `This engine cannot cut a picture: "${held.name}" on "${o.name}" shows all of it.`);
         // While a test picture is on, the light is as the machine gives it.
         const shows: Json = alone || !o.pieces ? { output: { ...lays(o.mapping, aid), ...!aid && can('mask') && o.mapping?.projMask?.polys.length && { projMask: o.mapping.projMask } }, ...file && !alone && { baked: file } }
-          : !held ? { output: {} } : many ? { output: aid ? {} : machineOf(o.mapping ?? {}), pieces: seen.map(({ softEdge, ...p }) => pieceOf(id, { ...p, ...softEdge && !(aid && p.name === held.name) && { softEdge } }, can('mask'))) }
-            : { surfaceId: `screen:${id}/${held.name}`, output: lays({ ...machineOf(o.mapping ?? {}), ...held } as Mapping, aid) };
+          : !held ? { output: {} } : many ? { output: aid ? {} : machineOf(o.mapping ?? {}), pieces: seen.map(({ softEdge, ...p }) => pieceOf(surface(p.name === held.name ? held : p), apart && p.name === held.name ? undefined : p.part, { ...p, ...softEdge && !(aid && p.name === held.name) && { softEdge } }, can('mask'))) }
+            : { surfaceId: surface(held), output: lays({ ...machineOf(o.mapping ?? {}), ...held } as Mapping, aid) };
         projectors.push({ id, name: o.name, surfaceId: `screen:${id}`, ...window ? { window: rect, title: o.name } : { bounds: rect }, css: [at.width, at.height], ...shows });
       }
     } else if (o.kind === 'strip') {
@@ -366,14 +374,14 @@ export function frameToEngine(base: Base, memory: Memory, frame: RoomFrame, now:
   slots.forEach((s, i) => { const [r, g, b] = (s === null ? undefined : wants.get(s)) ?? BLACK; sources[`layer:colour${i}`] = FILL; shader[`layer:colour${i}`] = { in: [[r, g, b, 1]] }; });
   const compPlace: Record<string, Record<string, number[]>> = {}, over: Record<string, number> = {};
   /** One composite. `strip`: where a picture stands on that of a strip, given its proportions and its Transform. */
-  const compose = (surface: string, id: Id, w: number, h: number, drawn: readonly { d: Drawn; alpha: number }[], strip?: (wide: number | undefined, m?: readonly number[]) => number[] | 'gone') => {
+  const compose = (surface: string, id: Id, w: number, h: number, drawn: readonly { d: Drawn; alpha: number }[], strip?: (wide: number | undefined, m?: readonly number[]) => number[] | 'gone', cut?: Canvas['cut']) => {
     const layers: Json[] = [], alpha: Record<string, number> = {}, places: Record<string, number[]> = {};
     // Beside a placed picture a strip shows its colour, so there no black may lie: the shares are then simply added, on nothing.
     const share = strip && drawn.some(x => x.d.m) ? drawn.map(() => 0) : null; let left = 1;
     if (share) for (let i = drawn.length; i--;) { share[i] = drawn[i]!.alpha * left; if (!drawn[i]!.d.over) left *= 1 - drawn[i]!.alpha; }
     const put = (key: string, opacity: number, blend: string) => { layers.push({ key, opacity: 1, blend }); alpha[key] = opacity; };
     drawn.forEach(({ d, alpha: given }, i) => {
-      const at = strip ? strip(d.kind === 'fill' ? undefined : d.wide, d.m) : d.m ? placeOf(d.m, h) : null, key = d.kind === 'fill' ? slot(id, d) : `layer:${d.key}`, opacity = share ? share[i]! : given;
+      const at = strip ? strip(d.kind === 'fill' ? undefined : d.wide, d.m) : cut && (d.kind !== 'fill' || d.m) ? enlarged(cut, d.m ? placeOf(d.m, h) : null, w, h) : d.m ? placeOf(d.m, h) : null, key = d.kind === 'fill' ? slot(id, d) : `layer:${d.key}`, opacity = share ? share[i]! : given;
       if (d.feed) sources[key] = { ...d.feed };
       else if (d.kind !== 'fill') {
         sources[key] = { kind: d.kind, path: d.path, ...d.kind === 'mp4' && { durUs: 0 } };
@@ -382,7 +390,7 @@ export function frameToEngine(base: Base, memory: Memory, frame: RoomFrame, now:
         if (times && (live || !(key in times))) times[key] = d.at;
       }
       // screen × (1 − o) from the black, then + picture × o: exactly "the picture on black, then its opacity".
-      const backed = !d.over && (strip ? d.black && !d.m : d.black || !!d.m);
+      const backed = !d.over && (strip ? d.black && !d.m : d.black || !!d.m || (!!cut && d.kind !== 'fill'));
       // As long as a moved film opens, its black would hide the picture that waits below for it.
       const opens = !strip && d.kind === 'mp4' && !!d.m && !memory.ready.has(`${key}|${d.path}`) && now - (born.get(bornKey(d)) ?? now) < settle;
       if (backed) put(slot(id, under(d)), opens ? 0 : opacity, share ? 'add' : 'normal');
@@ -394,12 +402,12 @@ export function frameToEngine(base: Base, memory: Memory, frame: RoomFrame, now:
     comp[surface] = alpha;
     if (strip || Object.keys(places).length) compPlace[surface] = places;
   };
-  for (const { id, width, height, aid } of base.screens) {
+  for (const { id, width, height, aid, cut } of base.screens) {
     if (!aid) { compose(`screen:${id}`, id, width, height, shown[id]!.map(d => ({ d, alpha: d.opacity }))); continue; }
     // Under a test picture that stands alone the piece goes on unseen: its films stay open, and are there at once when it is taken away.
     const top = `layer:aid:${id}`, alone = aid.over === undefined, veil = slot(id, AID), surface = `screen:${id}`;
     // Alone, one pixel of it is one of the projector. Bent, that is lost anyway, and the piece keeps its own size and its places.
-    compose(surface, id, alone ? aid.width : width, alone ? aid.height : height, shown[id]!.map(d => ({ d, alpha: alone ? 0 : d.opacity })));
+    compose(surface, id, alone ? aid.width : width, alone ? aid.height : height, shown[id]!.map(d => ({ d, alpha: alone ? 0 : d.opacity })), undefined, cut);
     (sources[surface] as { layers: Json[] }).layers.push({ key: veil, opacity: 1, blend: 'normal' }, { key: top, opacity: 1, blend: 'normal' });
     Object.assign(comp[surface]!, { [veil]: aid.over ?? 1, [top]: 1 });
     sources[top] = { kind: 'image', path: aid.path };
@@ -410,7 +418,7 @@ export function frameToEngine(base: Base, memory: Memory, frame: RoomFrame, now:
     plan.spots.forEach((s, i) => { spots.set(`${id}:${i}`, s); over[`${id}:${i}`] = a; });
   }
   // An object with no picture on its input is not there: black would cover what stands behind it. `sources` tells when that changes.
-  const none = new Set(base.screens.filter(s => s.piece !== undefined && !s.aid && !shown[s.id]!.length).map(s => `screen:${s.id}`));
+  const none = new Set(base.screens.filter(s => s.input !== undefined && !s.aid && !shown[s.id]!.length).map(s => `screen:${s.id}`));
   const projectors = none.size ? (base.fixed.projectors as { pieces?: { surfaceId: string }[] }[]).map(p => p.pieces ? { ...p, pieces: p.pieces.filter(x => !none.has(x.surfaceId)) } : p) : base.fixed.projectors;
   const fixed = laid.length ? { ...base.fixed, surfaces: [...base.fixed.surfaces as Json[], ...surfaces], fixtures: (base.fixed.fixtures as Json[]).map(f => ({ ...f, ...spots.get(f.id) })) } : base.fixed;
   const lights: Record<string, number[]> = {};

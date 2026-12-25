@@ -1,0 +1,714 @@
+// One sentence for each pin of the library: what it does, and what 0 or nothing means. Read by people: in Read (F1), at the pins, in Details, and in docs/INTERACTIVE-NODES.md.
+// They stand here and not beside the pins, so that one can read and correct them as a text. A pin without a sentence, and a sentence without a pin, fail the test (test/says.test.ts).
+// One line for each: `Name: sentence`. Inputs and settings share their names; `> Name` is an output. Limits, units and the first value are not told: the pins know them.
+import type { LibraryPins } from './library.ts';
+import type { PinSpec } from './nodes.ts';
+
+/** What means the same on each node of this category. A word that means something else somewhere is not here. */
+const SHARED: Record<string, string> = {
+  '3D': `
+    Transform: Moves, turns and sizes it. Nothing wired: it stands in the middle. A list makes copies.
+    Material: What its surface looks like. Nothing wired: plain grey.
+    Shadow: On: it throws a shadow.
+    Enabled: Off: it is not there.
+    X: Where it stands from left to right.
+    Y: How high it stands.
+    Z: Where it stands from back to front.
+    Target X: The place it points to, from left to right.
+    Target Y: The place it points to: its height.
+    Target Z: The place it points to, from back to front.
+    Detail: How many parts the round surface has. More is smoother, and slower.
+    Opacity: 1 is solid, 0 cannot be seen.
+    Wireframe: On: only the lines between its corners.
+    Intensity: How bright the light is. 0 is dark.
+    > Entity: The thing, for the Scene of a Renderer or for a Group.
+    > Material: The surface, for the input Material of a shape.
+    > Camera: The view, for the input Camera of a Renderer.`,
+  '2D': `
+    Transform: Moves, turns and sizes it. Nothing wired: it stays where it is. A list makes copies.
+    At: Where its middle stands. 0, 0 is the middle of the sheet; 1000 units are its height.
+    Paint: How it is filled or outlined. Several wires lie over each other. Nothing wired: white.
+    Opacity: 1 is solid, 0 cannot be seen.
+    Enabled: Off: it is not there.
+    > Layer: The drawing, for the Layers of a Renderer or a Group.
+    > Paint: The paint, for the input Paint of a shape.`,
+  Shader: `
+    Picture: The picture that is changed.
+    Picture 2: The second picture.
+    Time: The time that moves it. Wire a Stopwatch here. Without a wire it stands still.
+    Size: As the screen: as large as the screen it goes to. Own: Width and Height count.
+    Width: How many pixels it is wide, when Size is Own.
+    Height: How many pixels it is high, when Size is Own.
+    > Picture: The finished picture, for a screen, a strip or the next shader.`,
+  Interface: `
+    On Page: The page it stands on. Empty: it is on every page.
+    In: The Group that arranges it. The designer writes it. Empty: none.
+    Place: Its middle, from the middle of the puck. X goes right, Y down. 0, 0 finds a free place.
+    Show: Off: it is not there, and nobody can touch it.
+    Enabled: Off: it is pale, and nobody can touch it.
+    Channel: The channel that it writes and shows.
+    Text: The words. Empty: the name of the node.
+    Distance: From the middle of the puck to its near edge. 0 is the first free ring.`,
+};
+
+const RENDERER = `
+    Size: As the screen: as large as the screen it goes to. Own: Width and Height count.
+    Width: How many pixels it is wide, when Size is Own.
+    Height: How many pixels it is high, when Size is Own.
+    Enabled: Off: the picture is empty.
+    > Picture: The finished picture, for a screen, a strip or a shader.
+    > Width: Its width in the units of a drawing. It is larger than 1000 on a wide screen.
+    > Height: Its height in the units of a drawing: always 1000.`;
+const SHADER_SIZE = RENDERER.replace(/^ *Enabled.*\n/m, '');
+const TINT = `
+    Colour: Its own colour. Nothing: the colour of the PuckPage.`;
+const LIMITS = `
+    Min: The lowest value. Min and Max both 0: the limits of the channel.
+    Max: The highest value. Min and Max both 0: the limits of the channel.`;
+const ITEMS = `${TINT}
+    Items: What one can choose, one on each line, 2 to 8. Each gets an event output with its name.
+    Channel: The chosen item is written here, and the item that stands here is lit.
+    Size: How wide the ring is. 0 is the usual width.
+    > Chosen: The item that stands in the channel.`;
+const SHOWS = `${TINT}
+    Look: Ring stands around the puck. Round has a Place of its own.
+    Size: How wide the ring is, or how large the round one is. 0 is the usual size.`;
+const SRT = `
+    Transform In: Another Transform that carries this one: when that moves, this moves with it.
+    Scale X: How wide it is: 1 stays as it is, 2 is twice as wide.
+    > Transform: The place, for the input Transform of a thing or of a picture.`;
+const TWO = `
+    A: The first number.
+    B: The second number.
+    > Result: The answer.`;
+const ROW = `
+    Centre: The number in the middle of the list.
+    Width: From the lowest place to the highest one.
+    Count: How many numbers the list has.
+    > Values: The list. On a node that draws it makes that many copies.`;
+const LIVE = `
+    Source: The name of the sender. Empty: no picture.
+    > Picture: The live picture. It is empty while nobody sends.`;
+const TOUCHED = `
+    > Down: On as long as a finger is on it.
+    > Which: Which one was touched last, when there are many: 0 is the first.
+    > Tapped: Fires when one is tapped.`;
+
+const SAYS: Record<string, string> = {
+  'video-file': `
+    File: The film. It must be in the project.
+    > Film: The film, for a Timeline.`,
+  'film-info': `
+    Film: The film from a VideoFile.
+    > Length: How long it is. 0 while that is not known.`,
+  lfo: `
+    Speed: How many waves in one second. 0 stands still.
+    Shift: Begins later in the wave: 0.5 is half a wave. A list gives a wave for each copy.
+    > Wave: Goes softly up and down between 0 and 1.
+    > Phase: Goes evenly from 0 to 1, then begins again. For things that turn.`,
+  damper: `
+    Input: The number to follow.
+    Time: How long it takes to get nearly there. 0 follows at once.
+    > Output: The soft number.`,
+  multiply: TWO, add: TWO,
+  subtract: TWO.replace('The second number.', 'The number that is taken away.'),
+  divide: TWO.replace('The first number.', 'The number that is divided.').replace('The second number.', 'The number to divide by. 0 has no answer.'),
+  modulo: TWO.replace('The first number.', 'The number that counts.').replace('The second number.', 'Where the counting begins again. 0 gives 0.').replace('The answer.', 'From 0 up to B, and again.'),
+  power: TWO.replace('The first number.', 'The number.').replace('The second number.', '2 is A times A, 0.5 is the square root, 1 changes nothing.'),
+  absolute: `
+    Input: Any number.
+    > Output: The same number, never below 0.`,
+  sine: `
+    Input: Where in the wave: 1 is one whole wave.
+    > Output: From -1 to 1. It is 0 at the start.`,
+  cosine: `
+    Input: Where in the wave: 1 is one whole wave.
+    > Output: From -1 to 1. It is 1 at the start.`,
+  'map-range': `
+    Input: The number that comes in.
+    In Min: The lowest number that comes in.
+    In Max: The highest number that comes in.
+    Out Min: What the lowest number becomes.
+    Out Max: What the highest number becomes.
+    Mode: What happens outside: Clamp stops, Float goes on, Wrap begins again, Mirror goes back.
+    > Output: The number in the new range.`,
+  'format-number': `
+    Value: The number to write.
+    Decimals: How many digits stand after the point.
+    Digits: How many digits stand before the point, at least: with 3, a 7 is written 007.
+    Before: Words before the number.
+    After: Words after the number.
+    > Text: The number as words, for a Label or a Text.`,
+  'point-join': `
+    X: From left to right.
+    Y: From top to bottom.
+    > Point: Both together, for the input At of a shape.`,
+  'point-split': `
+    Point: A place, as the At of a puck.
+    > X: Its place from left to right.
+    > Y: Its place from top to bottom.`,
+  'from-hsl': `
+    Hue: Which colour: 0 is red, 0.33 green, 0.67 blue, and 1 is red again.
+    Saturation: How strong the colour is: 0 is grey.
+    Lightness: 0 is black, 0.5 the full colour, 1 white.
+    > Colour: The colour.`,
+  stopwatch: `
+    Speed: 1 is real time, 2 is twice as fast, 0 holds it. The time never jumps.
+    Reset: Begins again at 0.
+    > Time: The seconds, for the input Time of a shader or a model.`,
+  'local-time': `
+    > Hours: 0 to 24, and also what is between: 14.5 is half past two.
+    > Minutes: 0 to 60, and also what is between.
+    > Seconds: 0 to 60, and also what is between.
+    > Day: 1 is Monday, 7 is Sunday.
+    > Time: The time as words, like 14:05.`,
+  'hour-to-value': `
+    Hour: The hour of the day: 0 and 24 are midnight, 12 is noon.
+    > Value: How light it is: 0 at midnight, 1 at noon.`,
+  threshold: `
+    Value: The number to watch.
+    Limit: Above this number, Above is on.
+    Margin: How far below Limit the value must fall before Above goes off. It stops flicker.
+    > Above: On while the value is above the limit.
+    > Goes Above: Fires when the value rises above the limit.
+    > Goes Below: Fires when the value falls back.`,
+  switch: `
+    In: The picture to send on.
+    Which: Below 0.5 it goes to Left, from 0.5 on to Right.
+    > Left: The picture, or nothing.
+    > Right: The picture, or nothing.`,
+  framedelay: `
+    Input: The number to keep for one image.
+    > Output: The number from the image before.`,
+  timeline: `
+    Start: Begins from the start. Without a wire it begins with its block.
+    Film 1: The first film, from a VideoFile.
+    Film 2: The second film. It comes after the first.
+    Ends After: Its length, from a wire. 0: the setting Length counts.
+    Length: How long it is, when Ends After is 0.
+    Loop: On: it begins again at the end.
+    Tracks: What lies on its tracks. Double-click the node to change it.
+    > Picture: The picture now, for a screen, a strip or a shader.
+    > Position: How far it has played.
+    > Finished: Fires at the end. With Loop it never fires.`,
+  animator: `
+    Play: Begins again from 0. Without a wire it begins with its block.
+    Seconds: How long the whole way takes.
+    Mode: Go stays at 1. Go and come back ends at 0. Repeat never ends.
+    > Value: Goes from 0 to 1.
+    > Finished: Fires at the end. With Repeat it never fires.`,
+  transition: `
+    Input: The value that changes suddenly.
+    Kind: What kind of value it is.
+    Seconds: How long a change takes. 0 changes at once.
+    > From: The old value.
+    > To: The new value.
+    > Amount: Goes from 0 to 1 during the change. Use it to fade from the old to the new.`,
+  'value-to-colour': `
+    Value: 0 gives the first colour, 1 the last one.
+    Colours: How many of the colours below are used.
+    Colour 1: The colour at 0.
+    Colour 2: The second colour.
+    Colour 3: The third colour, when Colours is 3 or more.
+    Colour 4: The fourth colour, when Colours is 4 or more.
+    Colour 5: The fifth colour, when Colours is 5.
+    Loop: On: after the last colour comes the first one again. For values that go round.
+    > Colour: The mixed colour.`,
+  fill: `
+    Colour: The colour of the whole picture.
+    > Picture: The picture, for a screen.`,
+  'image-file': `
+    File: The image. It must be in the project.
+    > Picture: The image, for a screen, a strip or a shader.`,
+  'ndi-receiver': LIVE, 'spout-receiver': LIVE,
+  'transform-video': `
+    Picture: The picture to move.
+    Transform: Where it goes, from a Transform (SRT). Nothing wired: it fills the screen.
+    > Picture: The moved picture, for a screen.`,
+  'transform-2d': `${SRT}
+    At: A place that is added, as the At of a puck. The thing goes with it.
+    Rotation: How far it is turned, clockwise. 90 is a quarter of a turn.
+    Scale Y: How high it is: 1 stays as it is, 2 is twice as high.
+    Translate X: Moves it to the right. Below 0 it goes to the left.
+    Translate Y: Moves it down. Below 0 it goes up.`,
+  'transform-3d': `${SRT}
+    At: A place on the table that is added, as the At of a puck. The thing goes with it.
+    Rotate X: Leans it forwards or backwards.
+    Rotate Y: Turns it on the spot, clockwise seen from above, as a puck turns.
+    Rotate Z: Leans it to the left or to the right.
+    Scale Y: How high it is: 1 stays as it is, 2 is twice as high.
+    Scale Z: How deep it is: 1 stays as it is, 2 is twice as deep.
+    Translate X: Moves it to the right. Below 0 it goes to the left.
+    Translate Y: Lifts it. Below 0 it goes down.
+    Translate Z: Moves it towards the reader. Below 0 it goes away.`,
+  'scene-file': `
+    File: The folder of the scene, in the project.
+    > Scene: The scene, for a Layer.`,
+  layer: `
+    Scene: The scene from a SceneFile.
+    Transform: Moves, turns and sizes the whole scene. Nothing wired: as it was made.
+    Pins: The inputs and events of the scene. The app reads them from the scene.
+    > 3D Scene: The scene, for the Table.`,
+  three: `
+    Space: 3D and 2D make a picture. Table makes a thing that stands on the table.
+    Width: How many pixels the picture is wide.
+    Height: How many pixels the picture is high.
+    Pins: The inputs, outputs and events of your code. The page Code writes them.
+    Code: Your three.js code. Double-click the node to open it.
+    > Picture: What your code draws, for a screen, a strip or a shader.`,
+  puck: `
+    Which: This one is the puck of the puck UI it stands in; anywhere else it is puck 1.
+    > Here: On while the puck is on the table.
+    > At: Its middle, from the top left corner of the table. It stays when the puck is gone.
+    > Angle: How it is turned, clockwise. 0 points to the top of the table.
+    > Turns: How far it was turned since it was put down. 0.5 is half a turn, below 0 is to the left.
+    > Placed: Fires when the puck is put down.
+    > Lifted: Fires when the puck is taken away.`,
+  touches: `
+    > Count: How many fingers are on the table.
+    > At: The finger that is there for the longest time. It stays when the finger is gone.
+    > Points: The places of all fingers, as a list.
+    > Tapped: Fires after a short touch, and carries its place.`,
+  idle: `
+    Seconds: How long nobody must touch the table or move a puck.
+    > Active: On while somebody uses the table.
+    > Since: The time since somebody used it.
+    > Goes Idle: Fires once, when nobody has used it for that long.
+    > Goes Active: Fires when somebody comes back.`,
+  button: `
+    Lit: On: it is bright, to show that it is chosen.
+    Text: The words on it. No wire: the name of the node. An empty text from a wire hides the button.
+    Size: How high it is.
+    Shape: The form of the button.
+    Colour: The colour of the button.
+    > Pressed: Fires when a finger is lifted from it.`,
+  dial: `${LIMITS}
+    Channel: The channel that turning the puck changes.
+    Look: Ring stands around the puck. Slider is a line with a Place of its own.
+    Size: How wide the ring is, or how long the slider is. 0 is the usual size.
+    > Value: The value in the channel.`,
+  label: `
+    Size: How high the letters are.
+    Colour: The colour of the letters.
+    Plate: On: a dark surface behind the words, so that one can read them on a bright picture.`,
+  picture: `
+    File: The image. It must be in the project.
+    Size: Its longer side.`,
+  'radial-menu': `${ITEMS}
+    Span: How much of the circle it takes. 360 is the whole circle.`,
+  'button-ring': ITEMS,
+  carousel: `${ITEMS}
+    > Between: How far the puck is turned to the next card: 0 is on a card, 1 and -1 are the next ones.`,
+  'arc-slider': `${TINT}${LIMITS}
+    Size: How wide the ring is. 0 is the usual width.
+    Middle: Where its middle stands: 0 is away from the reader, 90 is to the right.
+    Span: How long it is, as a part of the circle. 360 would be all of it.
+    > Value: The value in the channel.`,
+  'step-ring': `${TINT}${LIMITS}
+    Size: How wide the ring is. 0 is the usual width.
+    Steps: How many notches it has.
+    > Value: The value in the channel.
+    > Between: How far the puck is turned to the next notch: 0 is on a notch, 1 and -1 are the next ones.`,
+  toggle: `${TINT}
+    Size: How high it is.
+    > On: On while the channel is on.`,
+  'xy-pad': `${TINT}
+    Channel: The channel that it writes: a point, X and Y together.
+    Size: How wide and how high it is.
+    > X: From 0 at the left to 1 at the right.
+    > Y: From 0 at the bottom to 1 at the top.`,
+  gauge: `${SHOWS}
+    Value: The number to show.
+    Min: The number where the arc is empty.
+    Max: The number where the arc is full.`,
+  countdown: `${SHOWS}
+    Done: 0 is a full ring, 1 is an empty one. Wire the Value of an Animator here.
+    Seconds: The whole time, for the number in it. 0 shows no number.`,
+  badges: `${TINT}
+    Done: How many are done.
+    Of: How many there are.
+    Size: How large each one is.`,
+  card: `${TINT}
+    Text: What one reads below the title. The title is the name of the node.
+    File: An image at the left. Nothing: only the text.
+    Size: How wide the text is.
+    Align: Where each line begins.`,
+  'arc-label': `${TINT}
+    Size: How high the letters are.
+    Side: Above or below the puck.`,
+  group: `
+    Show: Off: all of them are gone.
+    Layout: Ring: around the puck. Arc: on a part of it. Row, Stack: in a line. Free: each at its own Place.
+    Distance: From the puck to them. 0 is as near as they can.
+    Angle: Where a ring begins, or the middle of an arc. 0 is in front.
+    Span: How much of the circle an Arc takes.
+    Gap: The space between them.`,
+  'puck-page': `
+    Page: The name of the page to show. Empty: nothing is shown.
+    Faces: To whom it is turned: to the nearest side of the table, as the puck was put down, or with the puck.
+    Colour: The colour of everything on the page that has no colour of its own.
+    Style: How everything on the page is drawn.
+    Otherwise: The page for a name that is not there. Empty: nothing is shown.
+    > Puck UI: The page, for the Table.`,
+  table: `
+    Background: The picture under everything. Nothing wired: black.
+    3D Scene: The things that stand on the table. They share one light.
+    Puck UI: What is drawn around the pucks, from each puck UI.
+    Output: Which table this is, in Outputs.`,
+  screen: `
+    Picture: What it shows. Nothing wired: black.
+    Output: Which screen this is, in Outputs.`,
+  'led-strip': `
+    Colour: One colour for all lights, or a list that is stretched along the strip.
+    Picture: The lights read their colours from this picture. Nothing wired: only Colour.
+    Output: Which strip this is, in Outputs.
+    From: Where in the picture the first light reads: 0, 0 is the top left corner.
+    To: Where in the picture the last light reads: 1, 1 is the bottom right corner.
+    Width: How much of the picture one light reads. Large is calm, small is lively.`,
+  preview: `
+    Picture: The picture to look at.
+    > Picture: The same picture, for the next node.`,
+  'linear-spread': `${ROW}
+    Phase: Pushes all numbers along. 1 brings them back to where they were.`,
+  'random-spread': `${ROW}
+    Seed: Another number gives other places. The same number always gives the same.`,
+  'grid-spread': `
+    Columns: How many stand beside each other.
+    Rows: How many stand below each other.
+    Width: From the first column to the last one.
+    Height: From the first row to the last one.
+    > Points: All places, for the input At of a shape.
+    > X: The places from left to right, for a Transform.
+    > Y: The places from top to bottom, for a Transform.`,
+  'circular-spread': `
+    Count: How many places there are.
+    Radius: From the middle to each place.
+    Phase: Turns the whole circle. 1 is once round.
+    Part: How much of the circle is used. 1 is all of it.
+    > Points: All places, for the input At of a shape.
+    > X: The places from left to right, for a Transform.
+    > Y: The places from top to bottom, for a Transform.
+    > Angle: Where each one is on the circle. Wire it to Rotation, and all look outwards.`,
+  cons: `
+    Input: Several wires, one after the other. Lists are taken apart.
+    > List: Everything in one list.
+    > Count: How many there are.`,
+  'get-slice': `
+    List: The list to take from.
+    Index: Which one: 0 is the first. After the last one it begins again.
+    Kind: What is in the list.
+    > Value: The one that was taken.
+    > Count: How many are in the list.`,
+  note: `
+    Text: The words on the canvas.
+    Width: How wide the note is.`,
+
+  'renderer-3d': `${RENDERER}
+    Scene: Everything one sees, with its lights. Several wires stand together.
+    Camera: From where one looks. Nothing wired: the mouse moves the view on the node.
+    Effects: What is done to the finished picture, from the node Effects.
+    Background: The colour behind everything.
+    Opacity: How solid the background is. At 0 one sees through it.`,
+  box: `
+    Size X: How wide it is.
+    Size Y: How high it is.
+    Size Z: How deep it is.
+    Round: How round its edges are. 0 is sharp.`,
+  sphere: 'Radius: From its middle to its surface.',
+  plane: `
+    Width: How wide it is.
+    Height: How deep it is as a ground, how high it is as a wall.
+    Facing: Up is a ground. Front is a wall.
+    Detail: How many parts each side has. Only a material that moves the surface needs more than 1.`,
+  cylinder: `
+    Radius: How wide it is at the bottom, from the middle.
+    Top: How wide it is at the top, from the middle. 0 is a cone.
+    Height: How high it is.`,
+  torus: `
+    Radius: From its middle to the middle of the tube.
+    Thickness: How thick the tube is.
+    Part: How much of the ring is there. 1 is all of it.`,
+  capsule: `
+    Radius: How thick it is, from the middle.
+    Length: How long it is between its round ends.`,
+  quad: `
+    Picture: The film or image on it. Nothing wired: nobody sees it but you.
+    Size: How high it is. Its width follows the picture.
+    Facing: Front stands, Up lies on the ground, Camera always turns to who looks.
+    Lit: On: the lamps of the scene light it. Off: it has its true colours.`,
+  'text-3d': `
+    Text: The words. A list gives a text for each copy.
+    Size: How high a capital letter is.
+    Depth: How thick the letters are. 0 is flat.
+    Align: Which side of the words stands at its place.`,
+  'curve-3d': `
+    X: A list: the places from left to right.
+    Y: A list: the heights.
+    Z: A list: the places from back to front.
+    Thickness: How thick the line is.
+    Closed: On: its end goes back to its start.
+    Part: How much of it is drawn, from its start. 0 is nothing, 1 is all of it.`,
+  'model-file': `
+    Size: How large its longest side is. 0 leaves it as it was made.
+    Time: Where its movement is. Wire a Stopwatch here.
+    Material: Another surface for the whole model. Nothing wired: its own.
+    File: The model, a glb file. It must be in the project.
+    Animation: The name of its movement. Empty: the first one.`,
+  'axis-and-grid': 'Size: How wide the grid is.',
+  'group-3d': 'Entities: The things that belong together. Several wires are taken.',
+  'touch-3d': `${TOUCHED}
+    Entities: The things that a finger can touch.
+    Enabled: Off: a finger does nothing. The things are still seen.
+    > Entity: The same things, for the Scene of a Renderer.`,
+  'colour-material': 'Colour: The colour of the surface. No lamp changes it.',
+  'pbr-material': `
+    Colour: The colour of the surface.
+    Metalness: 0 is plastic, wood or stone. 1 is metal.
+    Roughness: 0 is a mirror, 1 is chalk.
+    Glow: Light of its own, also in the dark. Black is none.
+    Glow Amount: How strong this light is. 0 is none.
+    Picture: A film or an image on the surface.
+    Normal Map: A picture that makes small bumps.
+    Roughness Map: A picture that says where it is rough: bright is rough.
+    Repeat: How often the pictures are repeated on it.
+    Both Sides: On: one sees it from behind too.`,
+  'glass-material': `
+    Colour: The colour of the glass. White is clear.
+    Roughness: 0 is clear, 1 is frosted.
+    Bend: How much it bends the light: 1 is air, 1.33 water, 1.5 glass, 2.33 diamond.
+    Thickness: How thick the glass is. Thick glass bends and colours more.`,
+  'shader-material': 'Code: Your GLSL code. Double-click the node to open it.',
+  'directional-light': 'Colour: The colour of the light.',
+  'point-light': `
+    Colour: The colour of the light.
+    Radius: How far the light reaches.`,
+  'spot-light': `
+    Colour: The colour of the light.
+    Angle: How wide the cone is.
+    Softness: How soft the edge of the light is. 0 is sharp.
+    Radius: How far the light reaches.
+    Picture: A picture that it throws, like a slide. Nothing wired: plain light.`,
+  'ambient-light': `
+    Sky: The colour of the light from above.
+    Ground: The colour of the light from below.`,
+  'skybox-light': `
+    Picture: A panorama picture, all around. Nothing wired: a soft studio.
+    Turn: Turns the panorama around the scene.
+    Background: On: one sees the panorama behind the scene.
+    Blur: How soft the panorama is behind the scene. 0 is sharp.`,
+  fog: `
+    Colour: The colour of the fog. Best is the colour of the background.
+    Near: Nearer than this there is no fog.
+    Far: Farther than this one sees only fog.`,
+  camera: `
+    X: Where the camera is from left to right.
+    Y: How high the camera is.
+    Z: Where the camera is from back to front.
+    Angle: How wide it sees. Small is like a telescope.
+    Flat: On: far things are as large as near ones.
+    Roll: Leans the camera to its side.`,
+  'orbit-camera': `
+    Yaw: Goes around the target. 1 is once round. Wire the Phase of an LFO here.
+    Pitch: Goes up or down: 0.25 looks from above, -0.25 from below.
+    Distance: How far away it is.
+    Angle: How wide it sees. Small is like a telescope.`,
+  effects: `
+    Exposure: How bright everything is. 1 changes nothing.
+    Bloom: How strongly bright things glow. 0 is none.
+    Bloom From: How bright a thing must be to glow.
+    Focus: How far away things are sharp. 0: at the target of the camera.
+    Blur: How blurred all other things are. 0 is none.
+    Vignette: How dark the corners are. 0 is none.
+    Grain: Fine noise, like in an old film. 0 is none.
+    Contrast: 1 changes nothing, 0 is grey, 2 is hard.
+    Saturation: 1 changes nothing, 0 is black and white, 2 is colourful.
+    > Effects: For the input Effects of a Renderer.`,
+
+  'renderer-2d': `${RENDERER}
+    Layers: The drawings. The first wire is behind.
+    Background: The colour behind them, when Transparent is off.
+    Transparent: On: where nothing is drawn, one sees through.
+    Clear: Off: what was drawn before stays, so things leave a trail.`,
+  rectangle: `
+    Width: How wide it is.
+    Height: How high it is.
+    Round: How round its corners are. 0 is sharp.`,
+  circle: 'Radius: From its middle to its edge.',
+  arc: `
+    Radius: From its middle to its outer edge.
+    Inside: From its middle to its inner edge. 0 is a slice of a pie.
+    From: Where it begins: 0 is the top, 0.25 the right side.
+    To: Where it ends. From 0 to 1 is a whole ring.`,
+  line: `
+    From: The place where it begins.
+    To: The place where it ends.`,
+  polygon: `
+    Points: Its corners, a list of points.
+    Closed: On: the last corner goes back to the first one.
+    Smooth: 0 has corners, 1 is a soft curve.`,
+  star: `
+    Radius: From its middle to its points.
+    Inside: How deep it goes in between the points. 1 is a regular shape without spikes.
+    Spikes: How many points it has.`,
+  points: `
+    Points: Where the dots are, a list of points.
+    Size: How large a dot is. A list gives each dot its own size.
+    Shape: Round dots or square ones.`,
+  path: `
+    SVG Path: The shape, in the letters and numbers of an SVG path.
+    Part: How much of its line is drawn, from its start. 1 is all of it.`,
+  'text-2d': `
+    At: The middle of the lines. 0, 0 is the middle of the sheet; 1000 units are its height.
+    Text: The words. A list gives a text for each copy.
+    Size: How high a capital letter is.
+    Break: How wide a line may be before a new one begins. 0 never breaks.
+    Align: Which side of the words stands at its place.
+    Font: A font file of the project, or the name of a font on this PC, which works only there. Empty: the usual one.
+    Bold: On: thick letters.
+    Italic: On: leaning letters.`,
+  'draw-picture': `
+    Picture: The image, the film or the shader to draw.
+    Height: How high it is. Its width follows the picture.`,
+  'group-2d': `
+    Layers: The drawings that belong together. The first wire is behind.
+    Mix: How it is laid over what is behind it.`,
+  'mask-2d': `
+    Layers: The drawings that are cut.
+    Mask: The shape that cuts them.
+    Invert: On: they are seen only outside of the shape.`,
+  'touch-2d': `${TOUCHED}
+    Layers: The drawings that a finger can touch.
+    Enabled: Off: a finger does nothing. The drawings are still seen.
+    > Layer: The same drawings, for the Layers of a Renderer.`,
+  'fill-paint': 'Colour: The colour inside the shape.',
+  stroke: `
+    Colour: The colour of the line.
+    Width: How thick the line is.
+    Dash: How long each piece of the line is. 0 is one whole line.
+    Dash Phase: Pushes the pieces along the line. 1 is one piece and one gap.
+    Ends: Round ends or flat ones.`,
+  'gradient-paint': `
+    From: The first colour.
+    To: The second colour.
+    Kind: Linear goes across, Radial goes from the middle outwards, Around goes like a clock.
+    Angle: Where it goes: 0 is to the right, 90 is down.`,
+  soft: `
+    Paint: The paint that is made soft.
+    Blur: How soft its edge is. 0 is sharp.
+    Glow: How far it shines. 0 is none.
+    Shadow: How soft its shadow is. 0 is none.
+    Shadow At: Where the shadow falls: X to the right, Y down.`,
+
+  shader: `${SHADER_SIZE}
+    Code: Your GLSL code. Double-click the node to open it.`,
+  'noise-fx': `
+    Scale: How many clouds there are from top to bottom.
+    Detail: How many fine parts the clouds have.
+    Colour A: The colour between the clouds.
+    Colour B: The colour of the clouds.`,
+  'cells-fx': `
+    Scale: How many cells there are from top to bottom.
+    Edge: How thick the lines between the cells are. 0 is none.
+    Colour A: The colour of the lines.
+    Colour B: The colour of the cells.`,
+  'gradient-fx': `
+    From: The first colour.
+    To: The second colour.
+    Kind: Linear goes across, Radial goes from the middle outwards, Around goes like a clock.
+    Angle: Where it goes: 0 is to the right, 90 is down.`,
+  'checkerboard-fx': `
+    Count: How many squares there are from top to bottom.
+    Colour A: The colour of one half of the squares.
+    Colour B: The colour of the others.`,
+  'stripes-fx': `
+    Count: How many stripes there are in the height of the picture.
+    Phase: Pushes the stripes along. 1 is one stripe further. Wire the Phase of an LFO here.
+    Angle: Where they go: 0 is to the right, 90 is down.
+    Soft: How soft their edges are. 0 is sharp.
+    Colour A: The colour between the stripes.
+    Colour B: The colour of the stripes.`,
+  'plasma-fx': `
+    Scale: How fine the pattern is. More is smaller.
+    Colour A: The first colour.
+    Colour B: The second colour.
+    Colour C: The third colour.`,
+  'water-fx': `
+    Scale: How fine the waves are. More is smaller.
+    Bright: How bright the light on the water is.
+    Colour: The colour of the water.`,
+  'blur-fx': 'Strength: How soft it is. 0 changes nothing.',
+  'glow-fx': `
+    Strength: How far the light shines.
+    From: How bright a part must be to shine.
+    Amount: How much light is added. 0 changes nothing.`,
+  'colour-fx': `
+    Brightness: Adds light. 0 changes nothing, below 0 is darker.
+    Contrast: 1 changes nothing, 0 is grey, more is harder.
+    Saturation: 1 changes nothing, 0 is black and white, more is colourful.
+    Hue: Turns all colours round. 0 and 1 change nothing.`,
+  'map-colour-fx': `
+    Dark: What dark parts become.
+    Bright: What bright parts become.
+    Amount: How much is changed. 0 changes nothing.`,
+  'threshold-fx': `
+    Level: How bright a part must be to become white. All else becomes black.
+    Soft: How soft the border between them is.`,
+  'edge-fx': `
+    Width: How thick the lines are.
+    Amount: 1 shows only the lines, 0 only the picture.`,
+  'pixelate-fx': 'Count: How many large pixels there are from top to bottom.',
+  'kaleidoscope-fx': `
+    Slices: How many slices are mirrored around the middle.
+    Turn: Turns the slices. 1 is once round.
+    Zoom: 2 is twice as large, 0.5 half as large.`,
+  'displace-fx': `
+    Map: Where this picture is bright, the pixels are pushed. Black leaves them.
+    X: How far they are pushed to the right. 1000 units are the height of the picture.
+    Y: How far they are pushed down. 1000 units are the height of the picture.`,
+  'shift-rgb-fx': `
+    Amount: How far red and blue go apart. 0 changes nothing.
+    Angle: Where they go: 0 is to the right, 90 is down.`,
+  'key-fx': `
+    Colour: The colour that goes away.
+    Range: How much a colour may differ from it and still go away.
+    Soft: How soft the border of the cut is.`,
+  'transform-fx': `
+    X: Which place of the picture is in the middle, from left to right. 0 is its own middle.
+    Y: Which place of the picture is in the middle, from top to bottom. 0 is its own middle.
+    Zoom: 2 is twice as large, 0.5 half as large.
+    Turn: Turns the picture.
+    Outside: What is seen beside the picture: nothing, the picture again, or its mirror.`,
+  'feedback-fx': `
+    Stay: How much of the image before stays. 0 is no trail, 1 stays for ever.
+    Zoom: How much the trail grows in each image. 1 stays as large, below 1 shrinks.
+    Turn: How much the trail turns in each image.`,
+  'blend-fx': `
+    Fader: How much of Picture 2 is seen. 0 is none.
+    Mode: How the two are mixed. Normal covers, Add makes brighter, Multiply makes darker.`,
+  'dissolve-fx': `
+    Fader: 0 shows Picture, 1 shows Picture 2.
+    Scale: How many spots there are from top to bottom.
+    Soft: How soft the borders of the spots are.`,
+  'mask-fx': `
+    Mask: Where it is bright, Picture is seen. Where it is black, one sees through.
+    Invert: On: Picture is seen where Mask is black.`,
+};
+
+type Told = { in: Map<string, string>; out: Map<string, string> };
+function read(text: string): Told {
+  const t: Told = { in: new Map(), out: new Map() };
+  for (const l of text.split('\n')) { const m = /^\s*(> )?([^:]+): (.+)$/.exec(l); if (m) t[m[1] ? 'out' : 'in'].set(m[2]!, m[3]!.trim()); }
+  return t;
+}
+/** Of the pins that settings make: they stand in no list. */
+export const SAYS_ITEM = 'Fires when this item is tapped.', SAYS_ICON = 'The sign on this button. None: its name.', SAYS_CARD = 'The image on this card. Nothing: only its name.', SAYS_FILM = 'A film, an image or a live picture for the tracks.', SAYS_TRACK = 'The value of this track now.', SAYS_MOMENT = 'Fires at each mark on this track.', SAYS_ENTITY = 'What your code makes, for the 3D Scene of the Table or for a Renderer.';
+/** Gives each pin its sentence. New pins, because one spec serves many nodes; the same node, because DRAW and WIDGETS have it too. */
+export function tell(library: Record<string, LibraryPins>): void {
+  const shared = Object.fromEntries(Object.entries(SHARED).map(([k, t]) => [k, read(t)]));
+  for (const [use, l] of Object.entries(library)) {
+    const mine = read(SAYS[use.slice(7, -2)] ?? ''), all = shared[l.category], says = (side: keyof Told) => (p: PinSpec): PinSpec => { const about = mine[side].get(p.name) ?? all?.[side].get(p.name); return about === undefined ? p : { ...p, about }; };
+    l.in = l.in.map(says('in')); l.out = l.out.map(says('out')); if (l.set) l.set = l.set.map(says('in'));
+  }
+}
+/** For the test: lines that no pin has. */
+export const unheard = (library: Record<string, LibraryPins>): string[] => Object.entries(SAYS).flatMap(([k, t]) => { const l = library[`artlux/${k}@1`], m = read(t); return l ? [...[...m.in.keys()].filter(n => ![...l.in, ...l.set ?? []].some(p => p.name === n)).map(n => `${k}: ${n}`), ...[...m.out.keys()].filter(n => !l.out.some(p => p.name === n)).map(n => `${k}: > ${n}`)] : [k]; });

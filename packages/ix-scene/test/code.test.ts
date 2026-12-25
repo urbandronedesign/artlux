@@ -4,7 +4,7 @@ import type { Picture, Project, Value, Visit } from '@artlux/ix-contracts';
 import { evaluateFrame, registry, startFrame } from '@artlux/ix-graph';
 import { signOf, tidy } from '../src/code.ts';
 import { budget, outOf, plain } from '../src/file.ts';
-import { createSuspects, goodGave, goodPress } from '../src/link-parts.ts';
+import { createRare, createSuspects, goodGave, goodPress } from '../src/link-parts.ts';
 import { weigh } from '../src/mix.ts';
 import { createStudioLink } from '../src/studio-page/link.ts';
 import { pack } from '../src/studio-page/pack.ts';
@@ -125,6 +125,23 @@ test('named twice in a row is enough, a guess is not; another text is tried', ()
   const g = createSuspects(() => t); g.stopped('a', true, all); t += 6000; assert.equal(g.stopped('a', true, all), 'looking'); assert.deepEqual(g.held(all), ['b']); assert.equal(g.well(5000, true), true); assert.deepEqual(g.held(all), ['a']);
   assert.equal(g.stopped(null, false, all), 'looking', 'once can be chance'); assert.equal(g.stopped(null, false, all), 'aside'); assert.equal(g.blamed, 'b');
 });
+/* When a process dies is chance: between two images nobody has a name, within one the code has. A search that a name ended began again each time, for ever and without a word. */
+test('a page that dies again and again: with a name, without one or with a guess, in every order it is found, and a good one beside it is not blamed', () => {
+  const orders = Array.from({ length: 3 ** 7 }, (_, i) => Array.from({ length: 7 }, (_, k) => ['none', 'name', 'guess'][Math.floor(i / 3 ** k) % 3]!));
+  for (const names of [['bad'], ['bad', 'good'], ['good', 'bad'], ['x', 'good', 'bad', 'y']]) for (const order of orders) {
+    let t = 1e6, deaths = 0, counts = 0; const s = createSuspects(() => t), all = new Map(names.map(n => [n, null])), say = `${names}: ${order}`;
+    for (;;) {
+      // Without the bad one the page is well, so the next part gets its turn.
+      while (s.held(all).includes('bad')) { t += 5000; s.well(5000, true); }
+      assert.ok(deaths < 10, `${say}: never found`);
+      const how = order[deaths++ % order.length]!; t += 2000;
+      const v = s.stopped(how === 'none' ? null : 'bad', how === 'guess', all, false);
+      if (v === 'aside') { assert.deepEqual(s.list().map(x => x[0]), ['bad'], say); assert.ok(deaths > 1, 'never on one death alone'); break; }
+      // After three that only count the page rests, and what is said then names no code.
+      counts = v === 'counts' ? counts + 1 : 0; assert.ok(counts < 3, `${say}: it rests`);
+    }
+  }
+});
 test('what was found without proof is "perhaps", and gets another try: after 10 minutes, then 30, and with another text', () => {
   let t = 0; const s = createSuspects(() => t), all = new Map([['a', null]]), min = 60_000, die = () => { t += 6000; return s.stopped(null, false, all); };
   assert.deepEqual([die(), die(), die()], ['counts', 'looking', 'looking']); assert.equal(s.list().length, 0); assert.equal(die(), 'aside'); assert.match(s.list()[0]![1], /perhaps this code is the reason/);
@@ -138,15 +155,27 @@ test('what was found without proof is "perhaps", and gets another try: after 10 
   const l = createSuspects(() => t); l.stopped('a', false, all); assert.equal(l.stopped('a', false, all), 'aside'); assert.match(l.list()[0]![1], /never came to an end/); t += 1000 * min; assert.equal(l.due(), false);
 });
 
+test('said once when it stops three times in 10 minutes and nobody knows why; gone after 10 quiet ones', () => {
+  let t = 0; const min = 60_000, r = createRare(() => t, 'The page');
+  // Too far apart, then near enough. While the search goes on it is counted, and not said.
+  for (let k = 0; k < 6; k++) { t += 6 * min; assert.equal(r.stopped(false), false); }
+  t += min; assert.equal(r.stopped(true), false); assert.equal(r.problems.length, 0); t += min; assert.equal(r.stopped(false), true); const said = r.problems;
+  assert.match(said[0]!.text, /now and then: 3 times or more in 10 minutes/); assert.equal(said[0]!.level, 'warning'); assert.equal(said[0]!.node, undefined);
+  for (let k = 0; k < 9; k++) { t += 9 * min; assert.equal(r.quiet(), false); assert.equal(r.stopped(false), false, 'not again'); assert.deepEqual(r.problems, said); }
+  t += 10 * min - 1; assert.equal(r.quiet(), false); t++; assert.equal(r.quiet(), true); assert.deepEqual(r.problems, []); assert.equal(r.quiet(), false);
+  // It begins from the start, also when the reason was found.
+  assert.equal(r.stopped(false), false); assert.equal(r.stopped(false), false); assert.equal(r.clear(), false); assert.equal(r.stopped(false), false);
+});
+
 /** The link of the studio with shaders and a page that is played here. */
-function bench(texts: Record<string, string>) {
+function bench(texts: Record<string, string>, more: Parameters<typeof project>[0] = {}) {
   let t = 0, state = startFrame(), dead = 0; const said: { text: string; node?: string | undefined }[][] = [[]], pages: { got: Record<string, any>[]; c: MessageChannel }[] = [];
   const link = createStudioLink({ files: { list: async () => [], read: async () => new Uint8Array() }, now: () => t, problems: p => said.push(p), dead: () => { dead++; } });
   const b = {
     link, texts, get dead() { return dead; }, get said() { return said.at(-1)!; }, get page() { return pages.at(-1)!; },
     open() { link.start({ strict: false }); state = startFrame(); },
     async load() { const c = new MessageChannel(), got: Record<string, any>[] = []; c.port2.onmessage = e => { got.push(e.data); }; pages.push({ got, c }); link.connect(c.port1 as never); await b.image(); },
-    async image() { const p = project(Object.fromEntries(Object.entries(texts).map(([k, Code]) => [k, { use: 'artlux/shader@1', set: { Code } }]))); link.project(p, { width: 100, height: 50 }); for (const k in texts) link.look(0, k); const f = evaluateFrame(p, registry, whole, state, { t, orders: [], pucks: [], touches: [] }); state = f.state; link.image({ visit: whole, pucks: [], room: { t } as never, values: f.values }); await wait(20); },
+    async image() { const p = project({ ...Object.fromEntries(Object.entries(texts).map(([k, Code]) => [k, { use: 'artlux/shader@1', set: { Code } }])), ...more }); link.project(p, { width: 100, height: 50 }); for (const k in texts) link.look(0, k); const f = evaluateFrame(p, registry, whole, state, { t, orders: [], pucks: [], touches: [] }); state = f.state; link.image({ visit: whole, pucks: [], room: { t } as never, values: f.values }); await wait(20); },
     say: (m: object) => { b.page.c.port2.postMessage({ session: b.page.got.findLast(x => x.kind === 'start')!.session, ...m }); return wait(20); },
     drawn: () => b.say({ kind: 'drawn', n: b.page.got.findLast(x => x.kind === 'image')!.n, waiting: [] }),
     codes: () => b.page.got.filter(m => m.kind === 'image').flatMap(m => m.changed).map(d => `${d.node} ${d.set.Code}`),
@@ -182,5 +211,24 @@ test('a new page that nobody asked for is counted: a second HELLO, or the wish f
       for (let k = 0; k < 3; k++) { assert.equal(b.link.rests, false); await b.drawn(); if (how === 'again') await b.say({ kind: 'again' }); await b.load(); b.go(1000); }
       assert.equal(b.link.rests, true); assert.match(b.said[0]!.text, /The page that draws stopped 3 times/);
     }
+  } finally { b.end(); }
+});
+
+test('a page that lives 32 s before each stop: the search ends, one calm message, nobody is blamed, the page goes on', async x => {
+  x.mock.timers.enable({ apis: ['setInterval'] });
+  const code = (Code: string) => ({ use: 'artlux/three@1', set: { Code } }), b = bench({ s: 'x' }, { a: code('1'), b: code('2') }), rare = () => b.said.filter(p => /now and then/.test(p.text));
+  const starts = () => b.page.got.filter(m => m.kind === 'start');
+  /** So long its images come and are drawn; when the search wants a new page, it gets one. */
+  const lives = async (ms: number) => { for (let k = 0; k < ms; k += 600) { const was = b.dead; await b.image(); await b.drawn(); b.go(600); x.mock.timers.tick(400); if (b.dead > was) { await b.load(); k = 0; } } };
+  try {
+    b.open(); await b.load(); let first = 0;
+    for (let k = 1; k <= 5; k++) {
+      await lives(32_000); b.link.lost(); await b.load();
+      assert.equal(starts().length, 1, 'no rest'); assert.deepEqual(starts()[0]!.aside, []);
+      if (rare().length) first ||= k; assert.equal(rare().length, first ? 1 : 0);
+    }
+    assert.ok(first >= 3 && first <= 4, `said after ${first}`); assert.deepEqual(starts()[0]!.held, [], 'all of it runs'); assert.equal(rare()[0]!.node, undefined);
+    assert.equal(b.said.some(p => /stopped 3 times/.test(p.text)), false);
+    for (let k = 0; k < 10 * 60_000; k += 400) { b.go(400); x.mock.timers.tick(400); } assert.deepEqual(rare(), []);
   } finally { b.end(); }
 });

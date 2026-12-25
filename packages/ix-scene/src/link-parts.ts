@@ -93,6 +93,24 @@ export const readNames = (x: unknown): string[] => (Array.isArray(x) ? x as unkn
 /** So many hands of one image are looked at, and all together so much of what they bring. */
 export const HANDS = 1000, HANDS_BUDGET = 300_000;
 
+/** A page that lives for some time before each stop is not found by the search, and never stops often enough in a minute to rest. */
+const RARE = 3, RARE_MS = 10 * 60_000;
+/** Says it once, calmly, when the page stops again and again in a longer time and nobody knows why. Its text stays the same: a number that counts on would be news at each stop. */
+export function createRare(now: () => number, page: string) {
+  let stops: number[] = [], on = false;
+  const problem: SceneProblem = { level: 'warning', text: `${page} stops now and then: ${RARE} times or more in ${RARE_MS / 60_000} minutes. It is started again each time, and your work is safe. The code that causes it was not found, so all of it runs on. The reason can also be the graphics card or the memory.` };
+  /** It is explained, or something else is said now. True: the message has gone. */
+  const clear = () => { const was = on; stops = []; on = false; return was; };
+  return {
+    clear,
+    /** `looking`: the search is not over, so it is too early to say that nothing was found. True: the message is new. */
+    stopped(looking: boolean): boolean { const t = now(); stops = [...stops.filter(s => t - s < RARE_MS), t]; if (on || looking || stops.length < RARE) return false; return on = true; },
+    /** True: so long without a stop that the message has gone. */
+    quiet: (): boolean => on && now() - stops.at(-1)! >= RARE_MS && clear(),
+    get problems(): SceneProblem[] { return on ? [problem] : []; },
+  };
+}
+
 const IN_A_ROW_MS = 10 * 60_000;
 /** While the app looks for the one: so long a part must run well before it is not that part. The second time it looks longer, for a timer that comes late. */
 const WELL_MS = [5000, 25_000], SETTLED_MS = 10_000;
@@ -120,10 +138,15 @@ export function createSuspects(now: () => number) {
     stopped(name: string | null, guess: boolean, all: ReadonlyMap<string, CodeText | null>, silent = true): Verdict {
       const t = now(), of = signs(all), known = name === null ? undefined : of.get(name);
       if (known !== undefined && !guess) {
-        hunt = null;
         const again = last?.sign === known && t - last.at < IN_A_ROW_MS;
         last = again ? null : { sign: known, at: t };
-        if (!again) return 'counts';
+        if (!again) {
+          // While we look, it is a find like the others. To throw the search away here made a page that dies by turns with and without a name begin it again for ever, and nobody was told.
+          if (!hunt?.part.includes(name!)) { /* The first of a row, as one without a name is: the next one of those begins to look. */ if (t - dark > IN_A_ROW_MS) hunts = 0; dark = t; return 'counts'; }
+          if (hunt.part.length > 1) go([[name!], ...half(hunt.part.filter(n => n !== name))]); else { hunt.ran = 0; hunt.since = t; }
+          return ++deaths < 2 ? 'looking' : perhaps(known, name!);
+        }
+        hunt = null;
         if (!silent) return perhaps(known, name!);
         aside.set(known, { why: LOOP, again: Infinity }); blamed = name;
         return 'aside';

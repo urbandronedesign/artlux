@@ -43,7 +43,7 @@ export const text: Maker<Words> = {
   update(ctx: Ctx, l, i: Record<string, Value>) {
     l.stamp = stamp(); l.count = copies(ctx, i, ['Transform', 'At', 'Text', 'Size', 'Break']); l.body = null; ctx.copies(l.count); if (!l.count) return;
     const want = typeof i.Font === 'string' ? i.Font.trim() : '', file = FILE.test(want), face = want && !file ? null : ctx.file<FontFace>(file ? want : null, 'font');
-    if (want && !file && !exists(want)) ctx.problem(`The font "${want}" is not on this PC. Another one is used. A font file in the project works everywhere: assets/name.ttf.`);
+    if (want && !file && !exists(want)) ctx.problem(`The font "${want}" is not on this PC. Another one is used. Choose a font file of the project: it works on every PC.`);
     const family = `${face ? `${JSON.stringify(face.family.replace(/^["']|["']$/g, ''))}, ` : want && !file ? `${JSON.stringify(want)}, ` : ''}${USUAL}`;
     const kind = `${i.Italic === true ? 'italic ' : ''}${i.Bold === true ? '700' : want ? '400' : '600'} `, font = (px: number): string => `${kind}${px}px ${family}`;
     if (font(EM) !== l.font) { l.font = font(EM); l.blocks.clear(); }

@@ -78,149 +78,149 @@ Do not ask questions first when the wish is clear enough: choose, and say what y
 
 <!-- nodes: made by scripts/node-table.ts -->
 **Time**
-- `timeline` Start<event>, Film 1<file>, Film 2<file>, Ends After=0 s, Length=10000 ms, Loop=false → Picture, Position. Plays films, images and live feeds in time
-- `animator` Play<event>, Seconds=1 s, Mode=Go/Go and come back/Repeat → Value. Goes from 0 to 1 in Seconds when Play arrives, and stays there
-- `lfo` Speed=1 per second, Shift*=0 turns → Wave, Phase. A sine wave from 0 to 1, starting at 0.5 and rising
-- `damper` Input=0, Time=0.5 s → Output. Follows its input softly
-- `stopwatch` Speed=1, Reset<event> → Time
+- `timeline` Start<event>, Film 1<file>, Film 2<file>, Ends After=0 s, Length=10000 ms, Loop=false → Picture, Position
+- `animator` Play<event>, Seconds=1 s, Mode=Go/Go and come back/Repeat → Value. Goes once from 0 to 1 when Play arrives
+- `lfo` Speed=1 per second, Shift*=0 turns → Wave, Phase. A soft wave between 0 and 1, for all that swings or breathes
+- `damper` Input=0, Time=0.5 s → Output. Makes a sudden change soft: the output follows the input slowly
+- `stopwatch` Speed=1, Reset<event> → Time. Counts the seconds since its block began
 - `local-time` → Hours, Minutes, Seconds, Day, Time. The clock of this PC
 
 **Values**
-- `map-range` Input*=0, In Min*=0, In Max*=1, Out Min*=0, Out Max*=1, Mode=Clamp/Float/Wrap/Mirror → Output
+- `map-range` Input*=0, In Min*=0, In Max*=1, Out Min*=0, Out Max*=1, Mode=Clamp/Float/Wrap/Mirror → Output. Changes one range of numbers into another
 - `multiply` A*=1, B*=1 → Result
 - `add` A*=0, B*=0 → Result
 - `subtract` A*=0, B*=0 → Result
 - `divide` A*=1, B*=1 → Result. A divided by B
-- `modulo` A*=0, B*=1 → Result
-- `power` A*=1, B*=2 → Result. A to the power of B: with B at 2 it is A times A, at 0.5 its square root
+- `modulo` A*=0, B*=1 → Result. What is left of A after whole steps of B
+- `power` A*=1, B*=2 → Result. A to the power of B
 - `absolute` Input*=0 → Output. The number without its minus sign: -3 becomes 3
 - `sine` Input*=0 turns → Output. A wave from -1 to 1
-- `cosine` Input*=0 turns → Output. The wave of Sine, a quarter of a turn earlier: it begins at 1
+- `cosine` Input*=0 turns → Output. The same wave as Sine, a quarter of a turn earlier
 - `format-number` Value*=0, Decimals*=0 (0 to 10), Digits*=1 (1 to 20), Before*="", After*="" → Text. Writes a number as a text
 
 **Pictures**
-- `video-file` File<file> → Film. Names a film of the project
-- `film-info` Film<file> → Length. How long a film is, in seconds
-- `image-file` File<file> → Picture. A picture of the project, for a screen
+- `video-file` File<file> → Film. A film of the project
+- `film-info` Film<file> → Length. How long a film is
+- `image-file` File<file> → Picture. An image of the project
 - `ndi-receiver` Source="" → Picture. A live picture from another machine or program, over the network (NDI)
 - `transform-video` Picture<picture>, Transform<transform> → Picture. Moves, turns and sizes a picture on its screen
 - `fill` Colour=#000000 → Picture. A picture of one plain colour, for a screen
-- `value-to-colour` Value*=0, Colours=2 (2 to 5), Colour 1=#000000, Colour 2=#ffffff, Colour 3=#ffffff, Colour 4=#ffffff, Colour 5=#ffffff, Loop=false → Colour
-- `from-hsl` Hue*=0 turns, Saturation*=1, Lightness*=0.5 → Colour. Makes a colour of Hue, Saturation and Lightness
+- `value-to-colour` Value*=0, Colours=2 (2 to 5), Colour 1=#000000, Colour 2=#ffffff, Colour 3=#ffffff, Colour 4=#ffffff, Colour 5=#ffffff, Loop=false → Colour. Changes a number into a colour of a small palette
+- `from-hsl` Hue*=0 turns, Saturation*=1, Lightness*=0.5 → Colour. Makes a colour from three numbers
 
 **3D, Renderer**
 - `renderer-3d` Scene<entities>, Camera<camera>, Effects<effects>, Background=#000000, Size=As the screen/Own → Picture, Width, Height. Makes a picture of a 3D scene
 
 **3D, Shapes** → Entity. All have: Transform*<transform>
-- `box` Size X*=200, Size Y*=200, Size Z*=200, Round*=0, Material<material>
-- `sphere` Radius*=100, Material<material>
-- `plane` Width*=400, Height*=400, Facing=Up/Front, Material<material>
-- `cylinder` Radius*=100, Top*=100, Height*=200, Material<material>
-- `torus` Radius*=100, Thickness*=50, Material<material>
+- `box` Size X*=200, Size Y*=200, Size Z*=200, Round*=0, Material<material>. A box, in a 3D scene
+- `sphere` Radius*=100, Material<material>. A ball, in a 3D scene
+- `plane` Width*=400, Height*=400, Facing=Up/Front, Material<material>. A flat rectangle: a ground or a wall
+- `cylinder` Radius*=100, Top*=100, Height*=200, Material<material>. A cylinder or a cone
+- `torus` Radius*=100, Thickness*=50, Material<material>. A ring with a round tube, like a tyre
 - `capsule` Radius*=60, Length*=160, Material<material>. A cylinder with round ends
-- `quad` Picture<picture>, Size*=400, Facing=Front/Up/Camera, Opacity*=1. A picture standing in the 3D scene, with its own shape: Size is its height
-- `text-3d` Text*="Text", Size*=100, Depth*=0, Material<material>. Words in the 3D scene
+- `quad` Picture<picture>, Size*=400, Facing=Front/Up/Camera, Opacity*=1. A film or an image that stands in the 3D scene
+- `text-3d` Text*="Text", Size*=100, Depth*=0, Material<material>. Words in the 3D scene, flat or thick
 - `curve-3d` X*=0, Y*=0, Z*=0, Thickness=6, Closed=false, Part=1, Material<material>. A smooth line through places, as a tube
-- `model-file` Size*=0, Time=0 s, File<file>, Animation="". A 3D model of the project (glb)
+- `model-file` Size*=0, Time=0 s, File<file>, Animation="". A 3D model of the project, a glb file
 
 **3D, Group**
-- `group-3d` Transform*<transform>, Entities<entities> → Entity. Puts things together: Transform moves them all
+- `group-3d` Transform*<transform>, Entities<entities> → Entity. Puts things together, so that one Transform moves them all
 
 **3D, Material** → Material
-- `colour-material` Colour*=#ffffff, Opacity*=1. One plain colour, not touched by light
-- `pbr-material` Colour*=#cccccc, Metalness*=0, Roughness*=0.5, Opacity*=1, Glow*=#000000, Picture<picture>, Repeat=1
+- `colour-material` Colour*=#ffffff, Opacity*=1
+- `pbr-material` Colour*=#cccccc, Metalness*=0, Roughness*=0.5, Opacity*=1, Glow*=#000000, Picture<picture>, Repeat=1. A surface as in the real world: metal, plastic, stone
 - `glass-material` Colour*=#ffffff, Roughness*=0, Bend=1.5 (1 to 2.33), Thickness=50. Glass or water: one sees through it, bent
 
 **3D, Light** → Entity
-- `directional-light` X*=200, Y*=600, Z*=400, Target X*=0, Target Y*=0, Target Z*=0, Shadow=true, Colour*=#ffffff, Intensity*=1. Light from far away, as from the sun, from X, Y, Z towards the target
-- `point-light` X*=200, Y*=600, Z*=400, Radius*=1500, Colour*=#ffffff, Intensity*=1. Light from one place in all directions
-- `spot-light` X*=200, Y*=600, Z*=400, Target X*=0, Target Y*=0, Target Z*=0, Angle*=40° (1 to 160), Softness*=0.3, Shadow=true, Colour*=#ffffff, Intensity*=1. A cone of light from X, Y, Z towards the target
-- `ambient-light` Sky=#ffffff, Ground=#666680, Intensity=0.6. The same light everywhere, from Sky above and Ground below
-- `skybox-light` Picture<picture>, Intensity=1, Turn=0°, Background=false, Blur=0. Light and reflections from a panorama picture
-- `fog` Colour=#000000, Near=800, Far=3000. Things far away fade into Colour, between Near and Far
+- `directional-light` X*=200, Y*=600, Z*=400, Target X*=0, Target Y*=0, Target Z*=0, Shadow=true, Colour*=#ffffff, Intensity*=1. Light from far away, like the sun
+- `point-light` X*=200, Y*=600, Z*=400, Radius*=1500, Colour*=#ffffff, Intensity*=1. Light from one place in all directions, like a bulb
+- `spot-light` X*=200, Y*=600, Z*=400, Target X*=0, Target Y*=0, Target Z*=0, Angle*=40° (1 to 160), Softness*=0.3, Shadow=true, Colour*=#ffffff, Intensity*=1. A cone of light from its place towards the target
+- `ambient-light` Sky=#ffffff, Ground=#666680, Intensity=0.6. The same light everywhere, without shadows
+- `skybox-light` Picture<picture>, Intensity=1, Turn=0°, Background=false, Blur=0. Light and reflections from a panorama picture, all around the scene
+- `fog` Colour=#000000, Near=800, Far=3000. Things far away fade into one colour
 
 **3D, Camera**
-- `camera` X=0, Y=300, Z=1200, Target X=0, Target Y=0, Target Z=0, Angle=45° (1 to 160), Flat=false → Camera. Looks from X, Y, Z at the target
-- `orbit-camera` Yaw=0 turns, Pitch=0.05 turns (-0.25 to 0.25), Distance=1200, Target X=0, Target Y=0, Target Z=0, Angle=45° (1 to 160) → Camera. Turns around the target: Yaw around, Pitch up and down, Distance away
+- `camera` X=0, Y=300, Z=1200, Target X=0, Target Y=0, Target Z=0, Angle=45° (1 to 160), Flat=false → Camera. From where one looks at the scene, and to which place
+- `orbit-camera` Yaw=0 turns, Pitch=0.05 turns (-0.25 to 0.25), Distance=1200, Target X=0, Target Y=0, Target Z=0, Angle=45° (1 to 160) → Camera. A camera that goes around a target
 
 **3D, Effects**
 - `effects` Exposure=1, Bloom=0, Bloom From=0.8, Focus=0, Blur=0, Vignette=0, Grain=0, Contrast=1 (0 to 2), Saturation=1 (0 to 2) → Effects
 
 **3D, Place**
-- `transform-3d` At*=0,0, Rotate X*=0°, Rotate Y*=0°, Rotate Z*=0°, Scale X*=1, Scale Y*=1, Scale Z*=1, Translate X*=0, Translate Y*=0, Translate Z*=0 → Transform. Places a thing in the 3D scene: sizes it, turns it, then moves it
+- `transform-3d` At*=0,0, Rotate X*=0°, Rotate Y*=0°, Rotate Z*=0°, Scale X*=1, Scale Y*=1, Scale Z*=1, Translate X*=0, Translate Y*=0, Translate Z*=0 → Transform. Says where a thing stands in 3D, how large it is and how it is turned
 
 **2D, Renderer**
-- `renderer-2d` Layers<layers>, Background=#000000, Transparent=true, Size=As the screen/Own → Picture, Width, Height. Makes a picture of 2D layers, the first wire behind
+- `renderer-2d` Layers<layers>, Background=#000000, Transparent=true, Size=As the screen/Own → Picture, Width, Height. Makes a picture of 2D drawings
 
 **2D, Shapes** → Layer. All have: Transform*<transform>
-- `rectangle` At*=0,0, Width*=300, Height*=200, Round*=0, Paint<paints>. A rectangle; Round rounds its corners
+- `rectangle` At*=0,0, Width*=300, Height*=200, Round*=0, Paint<paints>. A rectangle, with sharp or round corners
 - `circle` At*=0,0, Radius*=100, Paint<paints>
-- `arc` At*=0,0, Radius*=200, Inside*=150, From*=0 turns, To*=0.75 turns, Paint<paints>. A part of a ring, clockwise from the top: From and To in turns
-- `line` From*=-150,0, To*=150,0, Paint<paints>. A straight line from From to To
-- `polygon` Points<list>, Closed=true, Smooth=0, Paint<paints>. A shape through a list of points
-- `star` At*=0,0, Radius*=150, Inside*=0.5, Spikes=5 (3 to 200), Paint<paints>. A star or a regular shape: Inside 1 and 3 spikes is a triangle
+- `arc` At*=0,0, Radius*=200, Inside*=150, From*=0 turns, To*=0.75 turns, Paint<paints>. A part of a ring, or a slice of a pie, clockwise from the top
+- `line` From*=-150,0, To*=150,0, Paint<paints>. A straight line between two points
+- `polygon` Points<list>, Closed=true, Smooth=0, Paint<paints>. A shape through a list of points, with corners or as a curve
+- `star` At*=0,0, Radius*=150, Inside*=0.5, Spikes=5 (3 to 200), Paint<paints>. A star, or a regular shape: Inside 1 and 3 spikes is a triangle
 - `points` Points<list>, Size*=20, Paint<paints>. A dot at each point of a list
-- `path` SVG Path="M-100 0 C-50 -100 50 100 100 0", Part=1, Paint<paints>. A shape written as an SVG path
-- `text-2d` At*=0,0, Text*="Text", Size*=80, Break*=0, Align=Middle/Left/Right, Paint<paints>, Font="", Bold=false, Italic=false
-- `draw-picture` Picture<picture>, At*=0,0, Height*=400, Opacity*=1. A picture on the sheet: an image, a film, a shader, another renderer
+- `path` SVG Path="M-100 0 C-50 -100 50 100 100 0", Part=1, Paint<paints>. A shape from a drawing program, as an SVG path
+- `text-2d` At*=0,0, Text*="Text", Size*=80, Break*=0, Align=Middle/Left/Right, Paint<paints>, Font="", Bold=false, Italic=false. Words on the sheet, in one line or in several
+- `draw-picture` Picture<picture>, At*=0,0, Height*=400, Opacity*=1. A picture on the sheet: an image, a film, a shader or another Renderer
 
 **2D, Group**
-- `group-2d` Transform*<transform>, Layers<layers>, Opacity=1 → Layer. Puts layers over each other, the first wire behind
-- `mask-2d` Layers<layers>, Mask<layer>, Invert=false → Layer. Shows the layers only where Mask is drawn
+- `group-2d` Transform*<transform>, Layers<layers>, Opacity=1 → Layer. Puts drawings over each other, so that one Transform moves them all
+- `mask-2d` Layers<layers>, Mask<layer>, Invert=false → Layer. Shows drawings only inside of another shape
 
 **2D, Paint** → Paint
-- `fill-paint` Colour*=#ffffff, Opacity*=1. Fills a shape with a colour
-- `stroke` Colour*=#ffffff, Width*=6, Opacity*=1. Draws the line of a shape
-- `gradient-paint` From*=#ffffff, To*=#000000, Kind=Linear/Radial/Around, Angle=0°, Opacity*=1. Fills a shape from one colour to another
-- `soft` Paint<paint>, Blur=0, Glow=0, Shadow=0. Makes a paint soft
+- `fill-paint` Colour*=#ffffff, Opacity*=1. Fills a shape with one colour
+- `stroke` Colour*=#ffffff, Width*=6, Opacity*=1. Draws the outline of a shape
+- `gradient-paint` From*=#ffffff, To*=#000000, Kind=Linear/Radial/Around, Angle=0°, Opacity*=1. Fills a shape with two colours that go softly into each other
+- `soft` Paint<paint>, Blur=0, Glow=0, Shadow=0. Makes a paint soft, lets it glow, or gives it a shadow
 
 **2D, Place**
-- `transform-2d` At*=0,0, Rotation*=0°, Scale X*=1, Scale Y*=1, Translate X*=0, Translate Y*=0 → Transform. Places a thing on the table: sizes it, turns it, then moves it
-- `point-join` X*=0, Y*=0 → Point. Makes a point of X and Y
+- `transform-2d` At*=0,0, Rotation*=0°, Scale X*=1, Scale Y*=1, Translate X*=0, Translate Y*=0 → Transform. Says where a thing is, how large it is and how it is turned
+- `point-join` X*=0, Y*=0 → Point. Makes a point from X and Y
 - `point-split` Point*=0,0 → X, Y. The X and the Y of a point, or of each point of a list
 
 **Shaders, Sources** → Picture. All have: Size=As the screen/Own
-- `noise-fx` Time=0 s, Scale=4, Detail=5 (1 to 8), Colour A=#000000, Colour B=#ffffff. Soft clouds that move with Time
-- `cells-fx` Time=0 s, Scale=8, Edge=0.1, Colour A=#000000, Colour B=#ffffff. Cells that touch, like a dried ground or bubbles
-- `gradient-fx` From=#000000, To=#ffffff, Kind=Linear/Radial/Around, Angle=0°. From one colour to another
-- `checkerboard-fx` Count=8, Colour A=#000000, Colour B=#ffffff. Squares, for tests and patterns: Count of them from top to bottom
-- `stripes-fx` Count=10, Phase=0 turns, Angle=0°, Soft=0, Colour A=#000000, Colour B=#ffffff
-- `plasma-fx` Time=0 s, Scale=3, Colour A=#1a33e6, Colour B=#e61a80, Colour C=#ffcc4d. Colours that flow into each other
+- `noise-fx` Time=0 s, Scale=4, Detail=5 (1 to 8), Colour A=#000000, Colour B=#ffffff. Soft clouds in two colours
+- `cells-fx` Time=0 s, Scale=8, Edge=0.1, Colour A=#000000, Colour B=#ffffff. A pattern of cells that touch, like dried ground or bubbles
+- `gradient-fx` From=#000000, To=#ffffff, Kind=Linear/Radial/Around, Angle=0°. A picture that goes softly from one colour to another
+- `checkerboard-fx` Count=8, Colour A=#000000, Colour B=#ffffff. Squares in two colours, for tests and patterns
+- `stripes-fx` Count=10, Phase=0 turns, Angle=0°, Soft=0, Colour A=#000000, Colour B=#ffffff. Stripes in two colours, sharp or soft
+- `plasma-fx` Time=0 s, Scale=3, Colour A=#1a33e6, Colour B=#e61a80, Colour C=#ffcc4d. Three colours that flow into each other
 - `water-fx` Time=0 s, Scale=4, Bright=1, Colour=#005980. Light on moving water
 
 **Shaders, Filters** → Picture. All have: Picture<picture>
-- `blur-fx` Strength=0.2. Makes a picture soft
-- `glow-fx` Strength=0.3, From=0.6, Amount=1. Bright parts shine around them
-- `colour-fx` Brightness=0, Contrast=1 (0 to 3), Saturation=1 (0 to 3), Hue=0 turns. Brightness, Contrast, Saturation and Hue of a picture
-- `map-colour-fx` Dark=#000000, Bright=#ffffff, Amount=1. Dark parts become Dark, bright ones Bright
-- `threshold-fx` Level=0.5, Soft=0.02. Only white where it is brighter than Level
-- `edge-fx` Width=2, Amount=1. Only the edges of things
-- `pixelate-fx` Count=40. Large pixels: Count of them from top to bottom
-- `kaleidoscope-fx` Slices=6 (1 to 64), Turn=0 turns, Zoom=1. Mirrors a slice of the picture around the middle
-- `displace-fx` Map<picture>, X=100, Y=100. Pushes the pixels where Map is bright: X to the right, Y down
-- `shift-rgb-fx` Amount=0.01, Angle=0°. Pulls red and blue apart
-- `key-fx` Colour=#00ff00, Range=0.3, Soft=0.1. Makes one colour transparent
-- `transform-fx` X=0, Y=0, Zoom=1, Turn=0°, Outside=Empty/Repeat/Mirror. Shows a part of the picture, or repeats it
-- `feedback-fx` Stay=0.95, Zoom=1.01 (0.5 to 2), Turn=0°
+- `blur-fx` Strength=0.2. Makes a picture soft, as if it was out of focus
+- `glow-fx` Strength=0.3, From=0.6, Amount=1. Lets the bright parts of a picture shine
+- `colour-fx` Brightness=0, Contrast=1 (0 to 3), Saturation=1 (0 to 3), Hue=0 turns. Changes how bright, how hard and how colourful a picture is
+- `map-colour-fx` Dark=#000000, Bright=#ffffff, Amount=1
+- `threshold-fx` Level=0.5, Soft=0.02. Makes a picture black and white, without grey
+- `edge-fx` Width=2, Amount=1. Draws the edges in a picture as lines
+- `pixelate-fx` Count=40. Makes a picture of large pixels
+- `kaleidoscope-fx` Slices=6 (1 to 64), Turn=0 turns, Zoom=1. Mirrors a slice of the picture around the middle, again and again
+- `displace-fx` Map<picture>, X=100, Y=100
+- `shift-rgb-fx` Amount=0.01, Angle=0°. Pulls the red and the blue of a picture apart, like a broken screen
+- `key-fx` Colour=#00ff00, Range=0.3, Soft=0.1. Removes one colour from a picture, like a green wall behind a person
+- `transform-fx` X=0, Y=0, Zoom=1, Turn=0°, Outside=Empty/Repeat/Mirror. Shows a part of a picture larger, turned, or many times
+- `feedback-fx` Stay=0.95, Zoom=1.01 (0.5 to 2), Turn=0°. Keeps a trail of the images before, and can let it grow or turn
 
 **Shaders, Mixers** → Picture. All have: Picture<picture>
-- `blend-fx` Picture 2<picture>, Fader=0.5, Mode=Normal/Add/Multiply/Screen/Overlay/Difference/Lighten/Darken. Lays Picture 2 over Picture; Fader is how much
-- `dissolve-fx` Picture 2<picture>, Fader=0.5, Scale=6, Soft=0.1. Changes from Picture to Picture 2 in spots
-- `mask-fx` Mask<picture>, Invert=false. Shows Picture where Mask is bright
+- `blend-fx` Picture 2<picture>, Fader=0.5, Mode=Normal/Add/Multiply/Screen/Overlay/Difference/Lighten/Darken. Lays a second picture over the first one
+- `dissolve-fx` Picture 2<picture>, Fader=0.5, Scale=6, Soft=0.1. Changes from one picture to another in spots
+- `mask-fx` Mask<picture>, Invert=false. Shows a picture only where another one is bright
 
 **Lists**
-- `linear-spread` Centre=0, Width=1000, Phase=0 turns, Count=10 → Values[]. Count numbers with the same distance between them, over Width around Centre
-- `random-spread` Centre=0, Width=1000, Seed=0, Count=10 → Values[]. Count numbers by chance, over Width around Centre
-- `grid-spread` Columns=5, Rows=5, Width=1000, Height=800 → Points[], X[], Y[]. Places in rows and columns around 0, 0
-- `circular-spread` Count=12, Radius=300, Phase=0 turns, Part=1 → Points[], X[], Y[], Angle[]. Places on a circle, clockwise from the top
-- `cons` Input<lists> → List[], Count. All that arrives, as one list, in the order of the wires
-- `get-slice` List<list>, Index*=0, Kind=Number/Text/Switch/Colour/Point → Value, Count. One of a list
+- `linear-spread` Centre=0, Width=1000, Phase=0 turns, Count=10 → Values[]. A list of numbers with the same distance between them
+- `random-spread` Centre=0, Width=1000, Seed=0, Count=10 → Values[]. A list of numbers by chance
+- `grid-spread` Columns=5, Rows=5, Width=1000, Height=800 → Points[], X[], Y[]. A list of places in rows and columns, around 0, 0
+- `circular-spread` Count=12, Radius=300, Phase=0 turns, Part=1 → Points[], X[], Y[], Angle[]. A list of places on a circle, clockwise from the top
+- `cons` Input<lists> → List[], Count. Makes one list of all that arrives, in the order of the wires
+- `get-slice` List<list>, Index*=0, Kind=Number/Text/Switch/Colour/Point → Value, Count. Takes one thing from a list
 
 **Controls, Pucks**
-- `puck` Which=This one/1/2 → Here, At, Angle, Turns. Where a puck is and how it is turned
+- `puck` Which=This one/1/2 → Here, At, Angle, Turns. Tells where a puck is and how it is turned
 
 **Outputs**
-- `preview` Picture<picture> → Picture. A window on any picture, before it goes to a screen
+- `preview` Picture<picture> → Picture. Shows a picture on the canvas before it goes to a screen
 - `screen` Picture<picture>, Output="" → nothing. A screen or a projector
 <!-- end of nodes -->
 

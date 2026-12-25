@@ -56,6 +56,12 @@ test('a place is read only when the page said that it drew it, a moment before',
   g.s.drew(2); g.at(1501); g.paint(100, 50); assert.deepEqual(g.last().of.map((x: any) => x.key), ['0/a']); g.free(); g.paint(200, 50); assert.deepEqual(g.last().of.map((x: any) => x.key), ['0/a', '0/b']);
 });
 
+test('an image that the page of the browser output keeps goes by its number, without a texture of Windows', () => {
+  const g = stage(), l = [want('0/a')]; g.s.want(l); g.s.drew(1); g.at(1200);
+  g.s.painted({ image: 9, width: 100, height: 50, release: () => {} });
+  assert.deepEqual(g.last(), { type: 'scene', n: 1, image: 9, of: [{ key: '0/a', x: 0, y: 0, w: 100, h: 50 }] });
+});
+
 test('the page never waits for the engine: at most three images are held, the newest is the next, each is given back once', () => {
   const g = stage(), l = [want('0/a')]; g.s.want(l); g.s.drew(1); g.at(1200); g.s.want(l);
   const a = g.paint(); g.paint(); g.paint(); const d = g.paint(); assert.equal(g.said.length, 1); assert.equal(g.held(), 2); g.free(); assert.equal(g.said.length, 2); assert.equal(g.last().handle.slice(-2), `0${d}`); assert.equal(g.held(), 2); assert.ok(!g.done.includes(a), 'kept until the next has arrived');

@@ -1,8 +1,9 @@
 // The outputs of the room on THIS PC: which screen is a window or a whole monitor, whether the lamps are on, and the engine that plays them.
 // The table has the same places and the same rules; only a window of this app shows it (table.ts), and no engine.
 // It runs in the main process, so the room goes on when the window of the app dies. No Electron here: a test gives false monitors and a false engine.
-import type { Id, Layer, Project, RoomFrame } from '@artlux/ix-contracts';
+import type { Id, Layer, Line, Project, RoomFrame } from '@artlux/ix-contracts';
 import type { Calibration, EngineEvent, Painted, Place, Rect, RoomEngine, Sheet } from '@artlux/ix-engine';
+import { inputsOf } from '@artlux/ix-contracts';
 import { isShown } from '@artlux/ix-canvas/room';
 import type { ScreenPlace } from '@artlux/ix-canvas/room';
 import type { OutputAct, OutputsNow } from '../preload/bridge.ts';
@@ -25,8 +26,8 @@ export interface OutputsOptions {
   /** For a project without a folder: there are no films in it. */
   nowhere: string;
   kept: (path: string) => unknown; keep: (path: string, places: Record<Id, ScreenPlace>) => void;
-  /** The calibration files of the screens: they belong to the room, so they are kept on this PC. */
-  lines?: { kept: (path: string) => unknown; keep: (path: string, lines: Record<Id, Line>) => void; /** A text: why not. */ ready: (l: Line) => Calibration | string };
+  /** The calibration files of the screens. The document names them; `old`: what this PC knows of a project from before they were in it, and `keep` for its new folder. `ready`: `root` null: the file is anywhere on this PC. A text: why not. */
+  lines?: { old: (path: string | null) => Record<Id, Line>; keep: (path: string, lines: Record<Id, Line>) => void; ready: (l: Line, root: string | null) => Calibration | string };
   /** Writes a test picture, and says where: each one in a file of its own, because the engine keeps a picture by its path. */
   test?: (png: Uint8Array) => string;
   tell: (now: OutputsNow) => void;
@@ -38,8 +39,6 @@ export interface OutputsOptions {
   closing?: () => boolean;
   now?: () => number;
 }
-/** `region`: which projector of the file. */
-export interface Line { file: string; region: string }
 /** Of the title bar of a window, that stands above its picture. */
 const NO_WAY = 'Another program uses the key Escape, and only that key would bring this app back. Choose another monitor, or a window';
 const TITLE = 40, SHIFT = 32, BLINK = 200, IDENTIFY = 1600;
@@ -77,8 +76,8 @@ export function createOutputs(o: OutputsOptions) {
   let shape = 0;
   let engine: { up: boolean; trouble: string | null; owns: string | null; refused: Record<Id, string> } = { up: false, trouble: null, owns: null, refused: {} }, problems: Record<Id, string> = {};
   /** The places of the screens that were removed. */
-  const left = new Map<Id, { is: string; place: ScreenPlace | null; line: Line | null }>();
-  let lines: Record<Id, Line> = {}, ready: Record<Id, Calibration> = {}, tests: Record<Id, { path: string; over?: number; piece?: string }> = {}, /** Why a test picture or a calibration file is not used. */ unfit: Record<Id, string> = {};
+  const left = new Map<Id, { is: string; place: ScreenPlace | null }>();
+  let old: Record<Id, Line> = {}, lines: Record<Id, Line & { root: string | null }> = {}, linesAre = '{}', ready: Record<Id, Calibration> = {}, tests: Record<Id, { path: string; over?: number; piece?: string }> = {}, /** Why a test picture or a calibration file is not used. */ unfit: Record<Id, string> = {};
   const lights = new Map<Id, [number, number, number]>(), blinks = new Map<Id, number>();
 
   const screens = () => Object.entries(room?.outputs ?? {}).flatMap(([id, x]) => (x.kind === 'screen' && x.width >= 1 && x.height >= 1 ? [{ id, ...x }] : []));
@@ -127,12 +126,18 @@ export function createOutputs(o: OutputsOptions) {
   const covered = (): boolean => { const all = o.monitors(); return table().some(t => shown(t.id, all) && onApp(t.id, all)) || running !== null && engine.up && screens().some(s => own(engine.refused, s.id) === undefined && shown(s.id, all) && onApp(s.id, all)); };
   /** A copy: after *Save As* the places of the old project stay as they were. */
   const save = () => { if (path !== null) o.keep(path, structuredClone(places)); };
-  const keepLines = () => { if (path !== null) o.lines?.keep(path, structuredClone(lines)); };
   /** The engine wants the whole list each time, and forgets it when it ends. A test picture lies over everything, so a blackout takes it away. */
   const give = () => { const r = running; if (r) unfit = { ...unread, ...r.calibrations(ready), ...r.aids(dark ? {} : tests) }; };
   /** Read once: a file has some megabytes. */
   let unread: Record<Id, string> = {};
-  const readLines = () => { ready = {}; unread = {}; for (const [id, l] of Object.entries(lines)) { const r = o.lines?.ready(l) ?? 'There is no reader for calibration files'; if (typeof r === 'string') unread[id] = r; else ready[id] = r; } unfit = unread; give(); };
+  const readLines = (again: boolean) => {
+    lines = {};
+    for (const s of screens()) { const l = s.calibrated === true ? own(old, s.id) : s.calibrated; if (l) lines[s.id] = { ...l, root: s.calibrated === true ? null : path ?? o.nowhere }; }
+    const is = JSON.stringify(lines);
+    if (is === linesAre && !again) return;
+    linesAre = is; ready = {}; unread = {}; for (const [id, l] of Object.entries(lines)) { const r = o.lines?.ready({ file: l.file, region: l.region }, l.root) ?? 'There is no reader for calibration files'; if (typeof r === 'string') unread[id] = r; else ready[id] = r; }
+    unfit = unread; give();
+  };
 
   /** What the engine is told of the project: its outputs, and the lamps only once they may be lit. */
   const project = (): Project => {
@@ -148,7 +153,7 @@ export function createOutputs(o: OutputsOptions) {
     const plain = (count: number, order: string, c: Record<string, number>) => Array.from({ length: count * 3 }, (_, i) => Math.round(255 * Math.min(1, Math.max(0, c[order[i % 3]!] ?? 0))));
     const blink = (id: Id) => { const t = blinks.get(id); return t === undefined ? null : Math.floor((now() - t) / BLINK) % 2 === 0; };
     // The objects of a screen have pictures of their own, and its place in `screens` is empty. Left out: dark.
-    const { pieces, ...rest } = f, objects = screens().flatMap(({ id, pieces: all }) => { const has = own(pieces ?? {}, id), b = blink(id); return dark || !all ? [] : [[id, b !== null ? Object.fromEntries(all.map(p => [p.name, white(b)])) : has ?? {}] as const]; });
+    const { pieces, ...rest } = f, objects = screens().flatMap(({ id, pieces: all }) => { const has = own(pieces ?? {}, id), b = blink(id); return dark || !all ? [] : [[id, b !== null ? Object.fromEntries(inputsOf(all).map(k => [k, white(b)])) : has ?? {}] as const]; });
     return { ...rest, ...objects.length && { pieces: Object.fromEntries(objects) },
       screens: Object.fromEntries(screens().map(({ id }) => { const b = blink(id); return [id, dark ? [] : b !== null ? white(b) : own(f.screens, id) ?? []]; })),
       // A picture lies over the colours below: it would shine through a blackout, and hide a test.
@@ -228,21 +233,20 @@ export function createOutputs(o: OutputsOptions) {
     show();
     tell();
   }
-  /** A place belongs to one output, not to its id: another one may get the same id later. Only the same one, back by undo, finds its place again, and closed. */
+  /** Its calibration file is in the document, and comes and goes with it. A place belongs to one output, not to its id: another one may get the same id later. Only the same one, back by undo, finds its place again, and closed. */
   const follow = (r: Room): boolean => {
     const was = room?.outputs, screen = (all: Room['outputs'] | undefined, id: Id) => { const x = own(all ?? {}, id); return x && x.kind !== 'strip' ? x : undefined; };
     let any = false;
     for (const id of [...lights.keys(), ...blinks.keys()]) if (!own(r.outputs, id)) { lights.delete(id); blinks.delete(id); }
-    for (const id of new Set([...Object.keys(places), ...Object.keys(lines), ...Object.keys(tests)])) if (!screen(r.outputs, id)) {
-      const x = screen(was, id), p = own(places, id), l = own(lines, id);
-      if (x) left.set(id, { is: JSON.stringify(x), place: p ? { ...p, open: false } : null, line: l ?? null });
-      delete places[id]; delete tests[id]; seated.delete(id); any = true;
-      if (l) { delete lines[id]; readLines(); keepLines(); } else give();
+    for (const id of new Set([...Object.keys(places), ...Object.keys(tests)])) if (!screen(r.outputs, id)) {
+      const x = screen(was, id), p = own(places, id);
+      if (x) left.set(id, { is: JSON.stringify(x), place: p ? { ...p, open: false } : null });
+      delete places[id]; delete tests[id]; seated.delete(id); any = true; give();
     }
-    if (was) for (const id of Object.keys(r.outputs)) { const x = screen(r.outputs, id), l = left.get(id); if (!x || !l || screen(was, id)) continue; left.delete(id); if (l.is === JSON.stringify(x)) { if (l.place) places[id] = l.place; if (l.line) { lines[id] = l.line; readLines(); keepLines(); } any = true; } }
+    if (was) for (const id of Object.keys(r.outputs)) { const x = screen(r.outputs, id), l = left.get(id); if (!x || !l || screen(was, id)) continue; left.delete(id); if (l.is === JSON.stringify(x)) { if (l.place) places[id] = l.place; any = true; } }
     return any;
   };
-  const reset = () => { places = {}; left.clear(); tests = {}; lines = {}; { const k = path === null ? null : o.lines?.kept(path); if (isObj(k)) for (const [id, v] of Object.entries(k)) if (isObj(v) && typeof v.file === 'string' && typeof v.region === 'string') lines[id] = { file: v.file, region: v.region }; } readLines(); const k = path === null ? null : o.kept(path); if (isObj(k)) for (const [id, v] of Object.entries(k)) { const p = placeOf(v); if (p) places[id] = p; } live = dark = false; const all = o.monitors(); appOn = all.find(m => m.app)?.id ?? null; noSurprise(all); };
+  const reset = () => { places = {}; left.clear(); tests = {}; old = o.lines?.old(path) ?? {}; readLines(true); const k = path === null ? null : o.kept(path); if (isObj(k)) for (const [id, v] of Object.entries(k)) { const p = placeOf(v); if (p) places[id] = p; } live = dark = false; const all = o.monitors(); appOn = all.find(m => m.app)?.id ?? null; noSurprise(all); };
 
   return {
     /** `again`: the same project, after only the window of the app has died. The room never stopped. */
@@ -253,8 +257,8 @@ export function createOutputs(o: OutputsOptions) {
       lit = false; path = to; room = null; frame = null; reset(); refresh();
     },
     /** It has a new folder, with its films. */
-    moved(to: string) { if (same(to, path)) return; path = to; save(); keepLines(); if (running) void end(lit); },
-    room(n: number, r: Room) { if (n !== session) return; const changed = follow(r); room = r; refresh(); if (changed) save(); },
+    moved(to: string) { if (same(to, path)) return; path = to; save(); if (Object.keys(old).length) o.lines?.keep(to, structuredClone(old)); readLines(true); if (running) void end(lit); },
+    room(n: number, r: Room) { if (n !== session) return; const changed = follow(r); room = r; readLines(false); refresh(); if (changed) save(); },
     /** The hidden page: it painted; it has drawn by the sheet `n`; it is gone. */
     painted(p: Painted) { if (running?.scenes) running.scenes.painted(p); else p.release(); }, drew(n: number) { running?.scenes?.drew(n); }, unpainted() { running?.scenes?.closed(); },
     get sheet() { return sheet; },
@@ -284,12 +288,10 @@ export function createOutputs(o: OutputsOptions) {
       else if (a.do === 'front') running?.front(a.output);
       else if (a.do === 'light') { if (a.rgb && live && x!.kind === 'strip' && a.rgb.length === 3 && a.rgb.every(Number.isFinite)) lights.set(a.output, a.rgb); else lights.delete(a.output); show(); }
     },
-    /** null: without one. False: not a screen of this project. */
-    line(n: number, id: Id, l: Line | null): boolean {
-      if (n !== session || own(room?.outputs ?? {}, id)?.kind !== 'screen') return false;
-      if (l) lines[id] = l; else delete lines[id];
-      readLines(); keepLines(); show(); tell();
-      return true;
+    /** Something in `assets` is new, or gone: a calibration file that was missing may be back. */
+    files(n: number, all: readonly string[]) {
+      if (n !== session || !Object.values(lines).some(l => l.root !== null && all.some(f => fold(l.file) === fold(f) || fold(l.file).startsWith(`${fold(f)}/`)))) return;
+      readLines(true); show(); tell();
     },
     /** A monitor came or went, or the window of the app is on another one. */
     monitors() {

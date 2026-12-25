@@ -14,3 +14,9 @@ export function placeOf(m: readonly number[], h: number): number[] | null | 'gon
   // A turn there and back leaves some 1e-17. The engine draws a layer that is not named with the very bytes of the picture.
   return p.every((v, i) => Math.abs(v - (i === 0 || i === 3 ? 1 : 0)) < 1e-6) ? null : p;
 }
+/** The same place, seen on a canvas of the same size over which only the part `[x, y, width, height]` of the picture is stretched. */
+export function enlarged([x, y, wide, high]: readonly [number, number, number, number], p: number[] | null | 'gone', w: number, h: number): number[] | null | 'gone' {
+  if (p === 'gone') return p;
+  const [a, b, c, d, e, f] = (p ?? [1, 0, 0, 1, 0, 0]) as [number, number, number, number, number, number];
+  return [a / wide, b / high, c / wide, d / high, e / wide + w * ((0.5 - x) / wide - 0.5), f / high + h * ((0.5 - y) / high - 0.5)];
+}

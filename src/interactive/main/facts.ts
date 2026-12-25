@@ -57,6 +57,35 @@ function svg(b: Buffer): Facts {
   const tag = /<svg\b[^>]*>/i.exec(b.toString('utf8'))?.[0] ?? '', px = (k: string) => Number(new RegExp(`\\s${k}\\s*=\\s*["']\\s*([\\d.]+)(?:px)?\\s*["']`, 'i').exec(tag)?.[1]), box = /viewBox\s*=\s*["']\s*[-\d.e]+[\s,]+[-\d.e]+[\s,]+([\d.]+)[\s,]+([\d.]+)/i.exec(tag), w = px('width') || Number(box?.[1]), h = px('height') || Number(box?.[2]);
   return { inside: 'SVG', ...(w > 0 && h > 0 && { width: Math.round(w), height: Math.round(h) }) };
 }
+/** Of a glb: it is only the plan of the model, its points come after it. One that is larger is not read here, and its node says what is wrong. */
+const MOST_PLAN = 32 << 20;
+interface Plan { asset?: { version?: unknown }; extensionsRequired?: unknown; buffers?: unknown; images?: unknown; meshes?: unknown; nodes?: unknown; accessors?: unknown; animations?: unknown }
+const list = (v: unknown): Record<string, any>[] => (Array.isArray(v) ? v.map(x => (typeof x === 'object' && x !== null ? x : {})) : []);
+/** A 3D model (glb, or a gltf that holds everything). `wrong`: why *Model* cannot show it, in the same words (packages/ix-draw/src/core/files.ts). */
+export async function modelOf(path: string): Promise<Facts & { wrong?: string }> {
+  const no = { wrong: 'This is no 3D model. Save it as glb.' }, cut = { wrong: 'This model is not complete. Copy it again.' };
+  let f: FileHandle | null = null, binary = false, plan: Plan;
+  try {
+    f = await open(path, 'r');
+    const { size } = await f.stat(), b = await read(f, 0, 20);
+    binary = b.toString('latin1', 0, 4) === 'glTF';
+    if (binary && (b.length < 20 || b.readUInt32LE(8) > size)) return cut;
+    const n = binary ? b.readUInt32LE(12) : size;
+    if (binary && n > size - 20) return cut;
+    if (n > MOST_PLAN) return { inside: binary ? 'GLB' : 'glTF' };
+    const text = await read(f, binary ? 20 : 0, n);
+    try { plan = JSON.parse(new TextDecoder().decode(text)); } catch { return no; }
+  } catch { return {}; } finally { await f?.close().catch(() => {}); }
+  // Any JSON may be called .gltf.
+  if (typeof plan !== 'object' || plan === null || !(parseFloat(String(plan.asset?.version)) >= 2)) return no;
+  const needs = Array.isArray(plan.extensionsRequired) ? plan.extensionsRequired : [], beside = [...list(plan.buffers), ...list(plan.images)].some(x => typeof x.uri === 'string' && x.uri && !x.uri.startsWith('data:'));
+  const points = list(plan.accessors), count = (i: unknown) => { const n = points[Number(i)]?.count; return Number.isSafeInteger(n) && n > 0 ? n as number : 0; };
+  const sides = list(plan.meshes).map(m => list(m.primitives).reduce((k, p) => { const n = count(p.indices ?? p.attributes?.POSITION), how = p.mode ?? 4; return k + (how === 4 ? Math.floor(n / 3) : how === 5 || how === 6 ? Math.max(0, n - 2) : 0); }, 0)), all = list(plan.nodes).reduce((k, n) => k + (sides[Number(n.mesh ?? -1)] ?? 0), 0);
+  let ms = 0;
+  for (const a of list(plan.animations)) for (const s of list(a.samplers)) { const t = points[Number(s.input)]?.max?.[0]; if (typeof t === 'number' && t * 1000 > ms && t < 1e6) ms = t * 1000; }
+  const wrong = needs.includes('KHR_draco_mesh_compression') ? 'This model is compressed (Draco). Save it as glb without compression.' : needs.includes('KHR_texture_basisu') ? 'The pictures of this model are compressed (KTX2). Save it as glb with PNG or JPEG pictures.' : beside ? 'This model needs other files beside it. Save it as one glb file.' : '';
+  return { inside: `${binary ? 'GLB' : 'glTF'}${all ? `, ${all.toLocaleString('en')} ${all === 1 ? 'triangle' : 'triangles'}` : ''}`, ...(ms && { ms }), ...(wrong && { wrong }) };
+}
 /** Never throws: what cannot be read says nothing, and `probe` says why. */
 export async function factsOf(path: string): Promise<Facts> {
   let f: FileHandle | null = null;

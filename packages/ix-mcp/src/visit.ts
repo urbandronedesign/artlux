@@ -1,5 +1,5 @@
 // What is true at one moment of a visit, in words: the running piece and the simulated one are told in the same way.
-import { isRef, LIBRARY } from '@artlux/ix-contracts';
+import { inputOf, isRef, LIBRARY } from '@artlux/ix-contracts';
 import type { Cond, CondLine, Layer, Machine, Picture, PlayOut, Project, PuckId, RoomFrame, Run, Transform, Value, Visit } from '@artlux/ix-contracts';
 import { isTrue } from '@artlux/ix-logic';
 import { shownPage, touchable } from '@artlux/ix-play';
@@ -132,7 +132,7 @@ export function room(p: Project, r: RoomFrame, v: Visit, values: PlayOut['values
     }
     // A projector that lights several objects: each has a picture of its own, and the screen as a whole has none.
     const each = own(r.pieces, k);
-    if (each) return (o.pieces ?? []).map(x => `${id(k)} (screen), object ${quote(x.name, 60)}: ${layers(own(each, x.name) ?? [])}${x.hidden ? ' (hidden: no light)' : ''}`);
+    if (each) return (o.pieces ?? []).map(x => `${id(k)} (screen), object ${quote(x.name, 60)}${x.input !== undefined || x.part ? ` (a slice: ${x.part ? `the part ${x.part.map(n => value(n)).join(',')} of ` : ''}input ${quote(inputOf(x), 60)})` : ''}: ${layers(own(each, inputOf(x)) ?? [])}${x.hidden ? ' (hidden: no light)' : ''}`);
     return [`${id(k)} (screen): ${layers(r.screens[k] ?? [])}`];
   });
 }

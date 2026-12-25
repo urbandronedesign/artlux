@@ -1,0 +1,46 @@
+// A small app for own-nodes.cjs: it plays a whole project, blocks and all, and holds the two pages that draw code, each in a frame from another address with its rules.
+import type { Hand, PlayOut, Project, TouchFrame } from '@artlux/ix-contracts';
+import { playFrame, startPlay, TEST_TABLE, testFeet } from '@artlux/ix-play';
+import type { Play } from '@artlux/ix-play';
+import type { Untimed } from '@artlux/ix-puck';
+import { FILM_MS, FILMS, MIDDLE, TABLE } from '../../../packages/ix-help/src/make.ts';
+import { createStudioLink, HELLO, PORT } from '../../../packages/ix-scene/src/studio-page/link.ts';
+import type { Look } from '../../../packages/ix-scene/src/studio-page/link.ts';
+import { createTableLink, HELLO as TABLE_HELLO, PORT as TABLE_PORT } from '../../../packages/ix-scene/src/table-page/link.ts';
+
+const q = new URLSearchParams(location.search), size = { width: TABLE.widthMm, height: TABLE.heightMm }, films = Object.fromEntries(Object.values(FILMS).map(f => [f, FILM_MS]));
+const files = { list: async () => await (await fetch('/files/assets/')).json() as string[], read: async (f: string) => { const r = await fetch(`/files/${f}`); if (!r.ok) throw new Error(`"${f}" is not there.`); return new Uint8Array(await r.arrayBuffer()); } };
+let hands: Untimed[] = [], play: Play | null = null, t = 0;
+const hear = (h: Untimed[]) => { hands.push(...h); app.said.push(...h.map(x => x.kind)); };
+const studio = createStudioLink({ files, hands: hear, table: () => app.table, problems: p => { app.problems[0] = p.map(x => x.text); }, drawn: d => { app.waiting = d.waiting; }, dead: () => { app.dead++; } });
+const table = createTableLink({ files, hands: hear, problems: p => { app.problems[1] = p.map(x => x.text); }, drawn: d => { app.ready = d.ready && !d.waiting.length; }, dead: () => { app.dead++; } });
+const app = {
+  out: null as PlayOut | null, table: false, ready: false, waiting: [] as string[], problems: [[], []] as string[][], faults: [] as string[], said: [] as string[], dead: 0, finger: null as { id: number; x: number; y: number } | null, eyes: [] as string[], run: true, project: null as Project | null,
+  /** `eyes`: the nodes of the root whose picture is wanted. */
+  open(p: Project, onTable: boolean, eyes: string[]) {
+    ({ play, out: app.out } = startPlay(p, 0, { table: TEST_TABLE, clock: { ms: 43_200_000, day: 1 }, films })); t = 0; hands = [];
+    Object.assign(app, { project: p, table: onTable, ready: false, waiting: [], problems: [[], []], faults: [], said: [], finger: null, eyes, run: true });
+    studio.start({ strict: true }); table.start({ points: 'app', strict: true }); frames[1]!.style.visibility = onTable ? 'visible' : 'hidden';
+  },
+  look: (node: string): Look => studio.look(0, node, 960),
+  png(node: string): string | null { const l = app.look(node); if (!l.image) return null; const c = document.createElement('canvas'); c.width = l.w; c.height = l.h; const g = c.getContext('2d')!; g.fillRect(0, 0, l.w, l.h); g.drawImage(l.image, l.x, l.y, l.w, l.h, 0, 0, l.w, l.h); return c.toDataURL('image/png'); },
+  strips: () => app.out!.room.strips,
+};
+Object.assign(window, { app });
+const frames = ([['studio', HELLO, PORT, studio], ['table', TABLE_HELLO, TABLE_PORT, table]] as const).map(([name, hello, port, link]) => {
+  const f = document.createElement('iframe'), url = q.get(name)!; f.src = url; document.body.append(f);
+  addEventListener('message', e => { if (e.data !== hello || e.source !== f.contentWindow || e.origin !== new URL(url).origin) return; const c = new MessageChannel(); f.contentWindow!.postMessage(port, e.origin, [c.port2]); link.connect(c.port1); });
+  return f;
+});
+/** Not requestAnimationFrame: Chrome gives this page none while a frame in it is busy. */
+new Worker(URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 1000 / 60)']))).onmessage = () => {
+  if (!play || !app.project || !app.run) return;
+  t += 1000 / 60;
+  const touch: TouchFrame['points'] = app.table ? testFeet(1, MIDDLE.x, MIDDLE.y) : []; if (app.finger) touch.push(app.finger);
+  const { play: next, out } = playFrame(play, { t, touch, clock: { ms: 43_200_000 + t, day: 1 }, films, hands: hands.splice(0).map(h => ({ ...h, t }) as Hand) });
+  play = next; app.out = out; app.faults.push(...out.problems.map(p => p.text));
+  for (const n of app.eyes) app.look(n);
+  if (app.table) { table.project(app.project, size, ['bottom']); table.image(out); }
+  studio.project(app.project, size); studio.image(out);
+};
+Object.assign(window, { ready: true });

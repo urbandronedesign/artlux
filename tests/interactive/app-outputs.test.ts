@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import type { Id, Layer, Project, RoomFrame } from '../../packages/ix-contracts/src/index.ts';
+import type { Id, Layer, Line, Project, RoomFrame } from '../../packages/ix-contracts/src/index.ts';
 import { startRoomEngine } from '../../packages/ix-engine/src/index.ts';
 import { place, reading } from '../../packages/ix-engine/src/strip.ts';
 import { stage } from '../../packages/ix-engine/test/help.ts';
@@ -166,25 +166,29 @@ test('a screen that is removed loses its window and its place; another one with 
   const c = bench({ p: { ghost: window() } }); c.open('p'); c.play(); c.room({ ...all, outputs: { ...all.outputs, ghost: { kind: 'screen', name: 'Ghost', width: 100, height: 100 } } }); c.play(); assert.equal(c.made.length, 0, 'nor one of last time');
 });
 
-test('a test picture lies on its own screen, goes with a blackout, and with the window that sent it; a calibration file is kept on this PC', async t => {
+test('a test picture lies on its own screen, goes with a blackout, and with the window that sent it; a calibration file is the one the document names', async t => {
   const dir = mkdtempSync(join(tmpdir(), 'ix-lines-')); t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'), uv = join(dir, 'a.uv'), kept: Record<string, unknown> = {};
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'), uv = join(dir, 'a.uv'), here: Record<string, Record<Id, Line>> = { old: { wall: { file: 'C:\\room\\left.mpcdi', region: 'P1' } } }, asked: [string, string | null][] = [];
   writeFileSync(uv, Buffer.alloc(2 * 2 * 12));
   let n = 0;
   const b = bench({}, { is: true }, { test: p => { const f = join(dir, `test${++n}.png`); writeFileSync(f, p); return f; },
-    lines: { kept: p => kept[p], keep: (p, l) => { kept[p] = l; }, ready: l => (l.region === 'P1' ? { key: 'k', w: 2, h: 2, uv } : 'There is no such projector') } });
+    lines: { old: p => here[p ?? ''] ?? {}, keep: (p, l) => { here[p] = l; }, ready: (l, root) => { asked.push([l.file, root]); return l.region === 'P1' ? { key: 'k', w: 2, h: 2, uv } : 'There is no such projector'; } } });
   const seen = (text: string) => JSON.stringify(b.made.at(-1)?.of('doc').at(-1) ?? null).includes(text) || b.values().includes(text), test_ = (png: Uint8Array | null) => { b.act({ do: 'test', output: 'wall', test: png && { png } }); b.play(); };
   b.open('p'); b.place('wall', window()); test_(png); assert.ok(seen('test1.png'));
   test_(png); assert.ok(seen('test2.png') && !seen('test1.png'), 'a new picture is a new file');
   b.act({ do: 'dark', on: true }); b.play(); assert.ok(!seen('test2.png'), 'black is black'); b.act({ do: 'dark', on: false }); b.play(); assert.ok(seen('test2.png'));
   b.o.hello(); b.play(); assert.ok(!seen('test2.png'), 'the window that asked for it is a new one');
-  assert.deepEqual(b.now.is.lines, {});
-  assert.equal(b.o.line(1, 'strip', { file: 'x', region: 'P1' }), false); assert.equal(b.o.line(0, 'wall', { file: 'x', region: 'P1' }), false, 'of another project');
-  assert.equal(b.o.line(1, 'wall', { file: 'C:\\room\\left.mpcdi', region: 'P1' }), true); b.play(); assert.deepEqual(b.now.is.lines, { wall: 'left.mpcdi' }); assert.ok(seen('a.uv')); assert.deepEqual(kept.p, { wall: { file: 'C:\\room\\left.mpcdi', region: 'P1' } });
-  // The next day it is there, and not in another project.
-  b.open('q'); assert.deepEqual(b.now.is.lines, {}); await b.rest(); b.open('p'); b.play(); await b.rest(); assert.deepEqual(b.now.is.lines, { wall: 'left.mpcdi' }); assert.ok(seen('a.uv'));
-  const { wall, ...rest } = room().outputs; b.room({ ...room(), outputs: rest }); assert.deepEqual([b.now.is.lines, kept.p], [{}, {}], 'its screen is gone'); b.room({ ...room(), outputs: { ...rest, wall: { ...wall!, name: 'New' } } }); assert.deepEqual(b.now.is.lines, {});
-  b.place('wall', window()); assert.equal(b.o.line(3, 'wall', { file: 'other.mpcdi', region: 'P9' }), true); b.play(); assert.match(b.now.is.states.wall?.text ?? '', /no such projector/);
+  assert.deepEqual(b.now.is.lines, {}); assert.deepEqual(asked, []);
+  const line = (region = 'P1'): Line => ({ file: 'assets/calibration/left.mpcdi', region }), lit = (calibrated?: Line | true): Room => { const r = room(), w = r.outputs.wall!; return { ...r, outputs: { ...r.outputs, wall: { ...w, ...calibrated && { calibrated } } as typeof w } }; };
+  b.room(lit(line())); b.play(); assert.deepEqual(b.now.is.lines, { wall: 'left.mpcdi' }); assert.ok(seen('a.uv')); assert.deepEqual(asked, [['assets/calibration/left.mpcdi', 'p']]);
+  b.room(lit(line())); b.play(); assert.equal(asked.length, 1, 'read once'); b.act({ do: 'dark', on: true }); b.play(); assert.ok(seen('a.uv'), 'a blackout keeps the shape'); b.act({ do: 'dark', on: false });
+  b.room(lit()); b.play(); assert.deepEqual(b.now.is.lines, {}); assert.ok(!seen('a.uv'), 'undo'); b.room(lit(line())); b.play(); assert.ok(seen('a.uv'), 'redo');
+  b.o.files(1, ['assets/sea.mp4']); assert.equal(asked.length, 2); b.o.files(1, ['assets/calibration']); assert.equal(asked.length, 3, 'its folder came back');
+  b.o.moved('p2'); assert.deepEqual(asked.at(-1), ['assets/calibration/left.mpcdi', 'p2'], 'Save As'); assert.deepEqual(Object.keys(here), ['old'], 'this PC keeps nothing of it');
+  b.room(lit(line('P9'))); await b.rest(); assert.match(b.now.is.states.wall?.text ?? '', /no such projector/); assert.deepEqual(b.now.is.lines, { wall: 'left.mpcdi' });
+  // An older project: this PC knows the file; another project, or another screen, does not get it.
+  b.open('q', lit(true)); assert.deepEqual(b.now.is.lines, {}); await b.rest(); b.open('old', lit(true)); b.place('wall', window()); b.play(); await b.rest(); assert.deepEqual(asked.at(-1), ['C:\\room\\left.mpcdi', null]); assert.deepEqual(b.now.is.lines, { wall: 'left.mpcdi' }); assert.ok(seen('a.uv'));
+  b.o.moved('new'); assert.deepEqual(here.new, here.old, 'what could not be brought in is known in the new folder too'); b.room(lit()); assert.deepEqual(b.now.is.lines, {});
 });
 test('the preview of a strip reads each picture where the engine reads it, whatever the shape of the file', () => {
   const n = 60, strip = { kind: 'strip', name: 'S', count: n, order: 'rgb' } as unknown as Parameters<typeof reading>[1], slices = [{ bytes: new Array(n * 3).fill(0) }] as unknown as Parameters<typeof reading>[2];

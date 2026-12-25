@@ -73,7 +73,7 @@ A draft that waited, was brought back, or came from an answer goes to the projec
 | `@artlux/ix-code/skills` | `SKILLS`, `NODE_SCENES`: the texts, through `?raw`, so only in what Vite builds. Elsewhere read `@artlux/ix-code/skill/*`. |
 | `@artlux/ix-code/note` | `pinsIn(code)`: code and pins apart. Pure. |
 
-After a change of a skill: `node packages/ix-mcp/bin/skills.ts`, `node packages/ix-code/test/skill.cjs` (every example in the real page), `node --test tests/interactive/skills.test.ts` (its words against the contracts). `node test/trial.cjs <folder> --out <pictures>` runs code that a model wrote, in the closed page only.
+After a change of a skill: `node packages/ix-mcp/bin/skills.ts`, `node packages/ix-code/test/skill.cjs` (every example in the real page), `node --test tests/interactive/skills.test.ts` (its words against the contracts). After a change of `docs/INTERACTIVE-YOUR-NODES.md`, or of a message it names: `node packages/ix-code/test/your-nodes.cjs` and `node --test tests/interactive/your-nodes.test.ts`. `node test/trial.cjs <folder> --out <pictures>` runs code that a model wrote, in the closed page only.
 
 ## Work on it
 

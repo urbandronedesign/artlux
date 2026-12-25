@@ -1,0 +1,49 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Show control</title>
+<style>
+:root{--bg:#0e0f11;--p:#17191c;--p2:#1f2226;--l:#2c3036;--t:#e8eaed;--m:#9aa0a8;--a:#4c8dff;--ok:#3fb27f;--w:#e0a43a}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--t);font:14px/1.4 "IBM Plex Sans",Segoe UI,sans-serif;width:1600px;padding:32px}
+h1{font-size:24px;margin:0 0 4px}h2{font-size:15px;margin:28px 0 10px;color:var(--t)}.s{color:var(--m)}
+.row{display:flex;gap:24px;align-items:flex-start}.box{background:var(--p);border:1px solid var(--l);border-radius:8px}
+.bar{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--l)}.bar b{font-size:15px}.sp{flex:1}
+.bt{background:var(--p2);border:1px solid var(--l);border-radius:6px;padding:6px 12px;white-space:nowrap}.on{background:var(--a);border-color:var(--a);color:#fff}
+.now{display:flex;gap:18px;padding:14px;border-bottom:1px solid var(--l);align-items:center}.pic{width:176px;height:99px;border-radius:4px;background:linear-gradient(#0b2239,#1b5b77 60%,#d8a86a)}
+.track{height:4px;background:var(--l);border-radius:2px;margin-top:10px;width:420px}.track i{display:block;height:4px;width:62%;background:var(--a);border-radius:2px}
+.r{display:grid;grid-template-columns:26px 74px 1fr 210px 150px 30px;gap:12px;align-items:center;padding:8px 14px;border-bottom:1px solid var(--l)}.r.sel{background:#22324d}.r .th{height:40px;border-radius:3px}
+.hr{display:grid;grid-template-columns:70px 1fr 190px;gap:12px;padding:9px 14px;border-bottom:1px solid var(--l)}
+.dot{display:inline-block;width:8px;height:8px;border-radius:4px;background:var(--ok);margin-right:6px}.warn{color:var(--w)}
+.ph{width:300px;border:8px solid #000;border-radius:28px;background:var(--p);padding:16px}.big{display:block;text-align:center;padding:16px;margin-top:10px;font-size:17px}
+.tabs{display:flex;justify-content:space-around;margin-top:16px;padding-top:12px;border-top:1px solid var(--l);color:var(--m)}.tabs b{color:var(--t)}.tabs.top{justify-content:flex-start;gap:28px;margin:0;padding:16px 20px;border:0;border-bottom:1px solid var(--l);font-size:17px}.tabs i{flex:1}
+.tb{display:flex;border:10px solid #000;border-radius:24px;background:var(--p);overflow:hidden}.tl{width:380px;padding:20px;border-right:1px solid var(--l)}.q{display:grid;grid-template-columns:20px 90px 1fr 170px 120px;gap:14px;align-items:center;padding:14px 20px;border-bottom:1px solid var(--l);font-size:16px}.q.sel{background:#22324d}.q .th{height:50px;border-radius:3px}.q .bt{text-align:center;padding:12px}.qr{height:150px;margin:14px 0;background:var(--p2);border:1px dashed var(--m);border-radius:6px;display:flex;align-items:center;justify-content:center;color:var(--m)}
+svg text{fill:var(--t);font:14px "IBM Plex Sans",Segoe UI,sans-serif}svg .m{fill:var(--m);font-size:13px}
+pre{margin:0;padding:14px;color:var(--t);font:13px/1.6 Consolas,monospace}
+</style>
+<h1>Show control</h1><div class="s">Several projects, one after the other, in one room. A drawing, not the app.</div>
+<div class="row"><div style="flex:1"><h2>1 · The tab Show</h2><div class="box">
+<div class="bar"><b>Summer at the museum</b><span class="s">3 projects · <span class="dot"></span>plays</span><span class="sp"></span><span class="bt">Remote</span><span class="bt">Stop the show</span></div>
+<div class="now"><div class="pic"></div><div><div class="s">Now</div><b style="font-size:18px">Night by the sea</b><div class="track"><i></i></div><div class="s" style="margin-top:6px">7:36 left, then <span style="color:var(--t)">Autumn table</span> · <span class="warn">a visitor is at the table: it will wait</span></div></div><span class="sp"></span><span class="bt">Back</span><span class="bt">Pause</span><span class="bt on">Next</span></div>
+<div class="r s"><span></span><span></span><span>Project</span><span>Stays</span><span>Change</span><span></span></div>
+<div class="r sel"><span>1</span><div class="th" style="background:linear-gradient(#0b2239,#1b5b77 60%,#d8a86a)"></div><b>Night by the sea</b><span class="bt">For 20 min</span><span>Fade 1 s</span><span>⋯</span></div>
+<div class="r"><span>2</span><div class="th" style="background:linear-gradient(#5b3a1e,#b8743a)"></div><b>Autumn table</b><span class="bt">For 3 visits</span><span>Fade 1 s</span><span>⋯</span></div>
+<div class="r"><span>3</span><div class="th" style="background:linear-gradient(#183a22,#5d8f55)"></div><b>The forest quiz</b><span class="bt">Until it says so</span><span>Fade 1 s</span><span>⋯</span></div>
+<div class="bar" style="border:0"><span class="bt">Add a project</span><span class="sp"></span><span class="s">After the last:</span><span class="bt">Begin again</span><span class="s">Wait for visitors:</span><span class="bt">5 min at most</span></div></div>
+<h2>2 · Hours</h2><div class="box"><div class="hr"><b>9:00</b><span>Start <b>Night by the sea</b></span><span class="s">Every day</span></div><div class="hr"><b>14:00</b><span>Start <b>The forest quiz</b></span><span class="s">Wed · Sat</span></div><div class="hr"><b>18:00</b><span>Black, lamps off</span><span class="s">Every day</span></div><div class="bar" style="border:0"><span class="bt">Add an hour</span></div></div></div>
+<div><h2>3 · The remote, on a phone</h2><div class="ph"><div class="s"><span class="dot"></span>Summer at the museum</div><div class="pic" style="width:100%;height:140px;margin:12px 0"></div><b style="font-size:19px">Night by the sea</b><div class="track" style="width:100%"><i></i></div><div class="s" style="margin-top:6px">7:36 left · then Autumn table</div><span class="bt big on">Next</span><div class="row" style="gap:10px"><span class="bt big" style="flex:1">Back</span><span class="bt big" style="flex:1">Pause</span></div><span class="bt big">Blackout</span><div class="tabs"><b>Now</b><span>List</span><span>Hours</span></div></div></div></div>
+<div class="row"><div style="flex:1"><h2>On a tablet: Now stays at the left, List or Hours at the right</h2><div class="tb"><div class="tl"><div class="s"><span class="dot"></span>Summer at the museum</div><div class="pic" style="width:100%;height:170px;margin:12px 0"></div><b style="font-size:20px">Night by the sea</b><div class="track" style="width:100%"><i></i></div><div class="s" style="margin-top:6px">7:36 left · then Autumn table</div><span class="bt big on">Next</span><div class="row" style="gap:10px"><span class="bt big" style="flex:1">Back</span><span class="bt big" style="flex:1">Pause</span><span class="bt big" style="flex:1">Blackout</span></div></div>
+<div style="flex:1"><div class="tabs top"><b>List</b><span>Hours</span><i></i><span>Stop the show</span></div>
+<div class="q sel"><span>1</span><div class="th" style="background:linear-gradient(#0b2239,#1b5b77 60%,#d8a86a)"></div><b>Night by the sea</b><span class="bt">For 20 min</span><span class="bt">Plays now</span></div>
+<div class="q"><span>2</span><div class="th" style="background:linear-gradient(#5b3a1e,#b8743a)"></div><b>Autumn table</b><span class="bt">For 3 visits</span><span class="bt">Start</span></div>
+<div class="q"><span>3</span><div class="th" style="background:linear-gradient(#183a22,#5d8f55)"></div><b>The forest quiz</b><span class="bt">Until it says so</span><span class="bt">Start</span></div>
+<div class="s" style="padding:16px 20px">Hold a row to move it. New projects are added on the PC.</div></div></div></div>
+<div style="width:300px"><h2>To connect</h2><div class="box" style="padding:16px"><div class="s">1 · Same Wi-Fi as the PC</div><div class="s" style="margin:8px 0">2 · Scan the code in the tab Show</div><div class="s">3 · Done: nothing to install</div><div class="qr">QR code</div><div class="s">or type the address and the PIN</div></div></div></div>
+<div class="row"><div style="flex:1"><h2>4 · How one project gives way to the next</h2><div class="box" style="padding:14px"><svg width="1130" height="150" viewBox="0 0 1130 150"><defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8z" fill="#9aa0a8"/></marker></defs>
+<g fill="#1f2226" stroke="#2c3036"><rect x="0" y="40" width="190" height="66" rx="6"/><rect x="235" y="40" width="190" height="66" rx="6"/><rect x="470" y="40" width="190" height="66" rx="6"/><rect x="705" y="40" width="190" height="66" rx="6"/><rect x="940" y="40" width="190" height="66" rx="6"/></g>
+<g stroke="#9aa0a8" marker-end="url(#a)"><path d="M190 73H233"/><path d="M425 73H468"/><path d="M660 73H703"/><path d="M895 73H938"/></g>
+<text x="14" y="68">It is time</text><text class="m" x="14" y="90">minutes, visits, Next, hour</text><text x="249" y="68">Is it ready?</text><text class="m" x="249" y="90">no: skip it, say why</text><text x="484" y="68">Is somebody here?</text><text class="m" x="484" y="90">yes: wait, 5 min at most</text><text x="719" y="68">Fade to black</text><text class="m" x="719" y="90">the windows stay open</text><text x="954" y="68">A new visit</text><text class="m" x="954" y="90">fades in when ready</text>
+<text class="m" x="0" y="138">What plays goes on until the next one is known to work. An empty screen is never shown.</text></svg></div></div>
+<div style="width:300px"><h2>5 · One folder to carry</h2><div class="box"><pre>Summer at the museum/
+  show.json
+  projects/
+    Night by the sea/
+      assets/ …
+    Autumn table/
+    The forest quiz/</pre></div></div></div>

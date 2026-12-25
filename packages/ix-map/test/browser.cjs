@@ -22,12 +22,12 @@ const serve = () => new Promise(res => {
 async function start() {
   build();
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'ix-map-')), server = await serve();
-  const browser = await puppeteer.launch({ executablePath: chrome(), headless: true, userDataDir: profile, args: ['--no-first-run', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--hide-scrollbars=false'] });
+  const browser = await puppeteer.launch({ executablePath: chrome(), headless: true, userDataDir: profile, args: ['--no-first-run', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--hide-scrollbars=false', ...(process.env.IX_ANGLE ? [`--use-angle=${process.env.IX_ANGLE}`] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'])] });
   return { browser, url: server.url, stop: async () => { await browser.close().catch(() => {}); server.close(); await wait(200); for (const d of [profile, built]) fs.rmSync(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } };
 }
 async function open(b, w, h, query = '') {
   const page = await b.browser.newPage(), errors = [];
-  page.on('console', m => { if (['error', 'warn'].includes(m.type())) errors.push(`${m.type()}: ${m.text()}`); });
+  page.on('console', m => { if (['error', 'warn'].includes(m.type()) && !/GPU stall due to ReadPixels/.test(m.text()) /* the software renderer, about its speed */) errors.push(`${m.type()}: ${m.text()}`); });
   page.on('pageerror', e => errors.push(`thrown: ${e.message}`));
   await page.setViewport({ width: w, height: h });
   await page.goto(b.url + query, { waitUntil: 'load' });

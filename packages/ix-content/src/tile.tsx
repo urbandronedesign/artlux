@@ -1,7 +1,7 @@
 // One thing in the list: a tile or a row. Drawn only while it is in sight.
 import { memo, useLayoutEffect, useRef, useState } from 'react';
 import type { ContentItem, LiveItem } from '@artlux/ix-contracts';
-import { base, clock, ending, KIND, Sign, size, times } from './parts.tsx';
+import { base, clock, drawn, ending, KIND, Sign, size, times } from './parts.tsx';
 import type { SignName } from './parts.tsx';
 import { usePicture } from './pictures.tsx';
 
@@ -31,8 +31,8 @@ export const Tile = memo(function Tile({ e, id, look, on, here, naming, drop, hi
     <span className="f-pic" style={look === 'tile' ? { height: high } : undefined} {...(film && { onPointerMove: ev => { const r = ev.currentTarget.getBoundingClientRect(); setPlace(Math.min(0.999, Math.max(0, (ev.clientX - r.left) / r.width))); }, onPointerLeave: () => setPlace(null) })}>
       {url ? <img src={url} alt="" draggable={false} /> : <Sign of={sign} />}
       {film && place !== null && <i className="f-head" style={{ left: `${place * 100}%` }} />}
-      {look === 'tile' && item?.ms ? <b className="f-long">{clock(place !== null && film ? place * item.ms : item.ms)}</b> : null}
-      {look === 'tile' && item?.kind === 'scene' && <b className="f-long">3D</b>}
+      {look === 'tile' && film ? <b className="f-long">{clock(place !== null ? place * item.ms! : item.ms!)}</b> : null}
+      {look === 'tile' && item && !drawn(item.kind) && <b className="f-long">3D</b>}
       {e.is === 'live' && look === 'tile' && <b className="f-long">live</b>}
       {item?.wrong && <b className="f-wrong" title={item.wrong}>!</b>}
     </span>

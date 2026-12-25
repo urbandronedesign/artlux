@@ -193,7 +193,7 @@ export function Canvas(props: CanvasProps) {
       show(path, node, more) {
         const v = view.get(), i = v.panes.findIndex((p, k) => { if (p.at !== 'graph') return false; const h = resolve(me.project, p); return h.path === path && (!h.machine || more?.machine !== undefined) && (k === v.active || v.panes.length > 1); });
         const there = i < 0 ? null : resolve(me.project, v.panes[i] as Extract<Place, { at: 'graph' }>), trail = there?.trail ?? trailTo(me.project, path);
-        if (!trail) { me.say('No node of the project uses this part yet'); return false; }
+        if (!trail) { me.say('Nothing in the project uses this yet'); return false; }
         // From a page such as Channels, the other half goes there: the list stays.
         const pane = i >= 0 ? i : v.panes.length > 1 && v.panes[v.active]!.at !== 'graph' ? 1 - v.active : v.active, deep = more?.machine?.length ? { machine: { node: node!, inside: more.machine } } : {};
         me.go({ at: 'graph', trail, ...deep }, pane);
@@ -357,7 +357,7 @@ function Shell({ project, problems, signs, view, handles, history, bar, side, in
   }, []);
   const s = v.dockSize, dockPx = dock === 'bottom' ? s.bottom : s.side;
   return <div ref={root} className={`ixc ${inside ? 'inside' : ''}`} tabIndex={-1} inert={covered} onKeyDown={key} onCopy={copy} onCut={copy} onPaste={paste} onPointerDownCapture={keep} onPointerDown={focus}>
-    <header className="top">{inside ? <p className="says-try">{inside.says}</p> : <b className="project">{project.name}</b>}<span className="sp" />{bar}{inside && Object.keys(project.channels).length > 0 && <Bt on={dock !== null && v.docked === 'channels'} title="Channels (C)" onClick={() => toggleDock('channels')}>Channels</Bt>}{inside && <><Bt title="The chosen nodes, or all of them, to paste them into your piece" onClick={copyOut}>Copy</Bt><Bt title={ASK} onClick={() => void ask()}>Copy for an assistant</Bt><Bt title="As it was" onClick={inside.again}>Start again</Bt></>}
+    <header className="top">{inside ? <p className="says-try">{inside.says}</p> : <b className="project">{project.name}</b>}<span className="sp" />{bar}{inside && Object.keys(project.channels).length > 0 && <Bt on={dock !== null && v.docked === 'channels'} title="Channels (C)" onClick={() => toggleDock('channels')}>Channels</Bt>}{inside && <><Bt title="The chosen nodes, or all of them, to paste them into your project" onClick={copyOut}>Copy</Bt><Bt title={ASK} onClick={() => void ask()}>Copy for an assistant</Bt><Bt title="As it was" onClick={inside.again}>Start again</Bt></>}
       {history && <><Bt off={!history.canUndo} title={keyText('Undo (Ctrl+Z)')} onClick={history.undo}>Undo</Bt><Bt off={!history.canRedo} title={keyText('Redo (Ctrl+Y)')} onClick={history.redo}>Redo</Bt></>}
       <Bt title="Everything (F). Again: large enough to read" onClick={fit}>Fit</Bt>{!inside && <Bt on={v.panes.length > 1} title="Two halves (S)" onClick={split}>Split</Bt>}<Bt on={v.inspector} title="Inspector (I)" onClick={() => view.set({ inspector: !v.inspector })}>Inspector</Bt></header>
     <div className="body">

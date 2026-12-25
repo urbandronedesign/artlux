@@ -2,8 +2,8 @@
 
 F1 on a node opens a small patch that runs and shows what the node does. It is a whole project, so a person may change everything in it, and copy out of it.
 
-- **`HELP`**: one patch for each node, by its `use`. What is not in the library is called `automata`, `block`, `puck` and `channel`; `helpOf(use)` gives the key.
-- **`LESSONS`**: fourteen pieces, each one idea after the one before, with steps for one's own hands.
+- **`HELP`**: one patch for each node, by its `use`. What is not in the library is called `automata`, `block`, `puck` and `channel`; `helpOf(use)` gives the key. `own:…` are five more patches about *ThreeJS*, the node one writes oneself (`src/own.ts`): the viewer shows them as one row. `screen:slices` stands beside *Screen* in the same way; `node tests/interactive/slices-help.cjs` does its three steps in the real app.
+- **`LESSONS`**: fifteen pieces, each one idea after the one before, with steps for one's own hands.
 - **`TEMPLATES`**: whole pictures for the start page, as edits for an open piece.
 - **Files**: `assets/`. In a patch `assets/waves.mp4` means the one of this package. All are drawn by `test/make-assets.ts` (`widgets-*` apart: small drawings too), and the tests read their length, so nothing in them belongs to anybody else.
 
@@ -35,3 +35,5 @@ The test stops until the node has a shelf (`SHELVES` in ix-contracts) and a patc
 ## The pictures
 
 `node tests/interactive/help-look.mts <folder> [word …]` draws all patches, lessons and templates with a *Renderer* or a shader in a hidden window and lays them on sheets. Look at them after a change: no test sees that a thing is outside the picture. Films and images are stand-ins there, and a *ThreeJS* is left out.
+
+`node tests/interactive/own-nodes.cjs [word …] [--out=<folder>]` does it for the *ThreeJS* nodes: it plays their patches in the real pages that draw code, with a film and with a finger on the table, fails on any problem and on a picture that stands still, and keeps the pictures to look at.

@@ -43,5 +43,6 @@ test('what stands around a puck gets a puck UI on the first page, and none in a 
 test('a clip that somebody wrote never throws', () => { for (const more of [1, {}, { blocks: 1 }, { blocks: { a: {} }, pucks: {}, channels: {}, outputs: {} }]) { const r = pasteNodes(autumn(), 'root', { nodes: { a: { use: 'block:a', at: [0, 0] } }, wires: [], from: 'x', more } as never); if (Array.isArray(r)) assert.equal(applyEdits(autumn(), r, libraryPins).ok, false); else assert.ok(r.reason); } });
 test('the files are named, and a node is called as its file', () => {
   const p = autumn(); assert.ok(clipFiles(all(p)).some(f => /sea\.mp4$/.test(f)));
+  const word = (Font: string) => clipFiles({ nodes: { a: { use: 'artlux/text-2d@1', at: [0, 0], set: { Font } } }, wires: [], from: 'x' } as never); assert.deepEqual(word('assets/fonts/Play.ttf'), ['assets/fonts/Play.ttf']); assert.deepEqual(word('Georgia'), []);
   const n = { use: 'artlux/video-file@1', at: [0, 0] as [number, number], set: { File: 'assets/a/sea.mp4' } }; assert.equal(nodeName(p, n, 'x'), 'sea.mp4'); assert.equal(nodeName(p, { ...n, name: 'The sea' }, 'x'), 'The sea'); assert.equal(nodeName(p, { ...n, set: {} }, 'x'), 'VideoFile');
 });

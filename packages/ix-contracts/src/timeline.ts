@@ -3,6 +3,7 @@
 //   - the path to a content stays outside: a clip names an INPUT of the node, never a file and never a sender;
 //   - only time moves the head: an event starts it, a puck never pulls it. The author's mouse in the editor is the one exception;
 //   - several timelines play at the same time, each with its own head.
+import { SAYS_FILM, SAYS_MOMENT, SAYS_TRACK } from './says.ts';
 import type { Colour, Id, Ms, Value } from './values.ts';
 import type { Pins, PinSpec } from './nodes.ts';
 
@@ -95,6 +96,6 @@ export function simpleTracks(length: Ms, wired: (pin: string) => boolean): Track
 export function timelinePins(base: Pins, set: Record<string, Value>): Pins {
   const { tracks: t } = readTracks(set.Tracks);
   if (!t) return base;
-  const out = t.tracks.flatMap((k): PinSpec[] => k.kind === 'pictures' ? [] : [k.kind === 'events' ? { name: k.name, kind: 'event' } : k.kind === 'colour' ? { name: k.name, kind: 'colour', value: k.keys[0]?.v ?? { r: 0, g: 0, b: 0 } } : { name: k.name, kind: 'number', value: k.keys[0]?.v ?? k.min, min: k.min, max: k.max, ...(k.unit && { unit: k.unit }) }]);
-  return { ...base, in: [base.in[0]!, ...t.inputs.map((name): PinSpec => ({ name, kind: 'content', also: ['picture'], value: null })), base.in.at(-1)!], out: [...base.out, ...out] };
+  const out = t.tracks.flatMap((k): PinSpec[] => k.kind === 'pictures' ? [] : [k.kind === 'events' ? { name: k.name, kind: 'event', about: SAYS_MOMENT } : k.kind === 'colour' ? { name: k.name, kind: 'colour', value: k.keys[0]?.v ?? { r: 0, g: 0, b: 0 }, about: SAYS_TRACK } : { name: k.name, kind: 'number', value: k.keys[0]?.v ?? k.min, min: k.min, max: k.max, ...(k.unit && { unit: k.unit }), about: SAYS_TRACK }]);
+  return { ...base, in: [base.in[0]!, ...t.inputs.map((name): PinSpec => ({ name, kind: 'content', also: ['picture'], value: null, about: SAYS_FILM })), base.in.at(-1)!], out: [...base.out, ...out] };
 }

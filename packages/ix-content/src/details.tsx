@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { ContentItem, ContentSide, GraphPath, Id, Project } from '@artlux/ix-contracts';
 import { graphAt, nodeName, splitUse } from '@artlux/ix-project';
-import { about, base, clock, dir, Sign, size, times } from './parts.tsx';
+import { about, base, clock, dir, drawn, Sign, size, times } from './parts.tsx';
 import type { SignName } from './parts.tsx';
 import { usePicture } from './pictures.tsx';
 import type { Entry } from './tile.tsx';
@@ -13,13 +13,14 @@ const part = (p: Project, graph: GraphPath) => { const [kind, id] = splitUse(gra
 /** In words: which node, in which graph, and on what. */
 export function describeUse(p: Project, u: Use): { name: string; where: string } {
   if (u.channel) return { name: p.channels[u.channel]?.name ?? u.channel, where: 'Channel' };
-  const n = graphAt(p, u.graph)?.nodes[u.node], on = u.state || u.arrow ? 'in its states' : u.in ?? (u.set && u.set !== 'File' ? u.set : '');
+  if (u.output) return { name: p.room.outputs[u.output]?.name ?? u.output, where: 'Its calibration' };
+  const n = graphAt(p, u.graph)?.nodes[u.node], on = u.code ? 'in its code' : u.state || u.arrow ? 'in its states' : u.in ?? (u.set && u.set !== 'File' ? u.set : '');
   return { name: n ? nodeName(p, n, u.node) : u.node, where: [part(p, u.graph), on, u.clips ? `${u.clips} ${u.clips === 1 ? 'clip' : 'clips'}` : ''].filter(Boolean).join(' · ') };
 }
 /** `picture`: a small one, for what the browser does not play (HAP). */
 function Large({ item, side }: { item: ContentItem; side: ContentSide }) {
   const [bad, setBad] = useState(false), [place, setPlace] = useState<number | null>(null), hap = !!item.inside?.startsWith('HAP'), url = useMemo(() => side.url(item.file), [side, item.file, item.size, item.modified]);
-  const own = url !== null && !bad && !hap && item.kind !== 'scene', small = usePicture(own ? null : item, place);
+  const own = url !== null && !bad && !hap && drawn(item.kind), small = usePicture(own ? null : item, place);
   useEffect(() => { setBad(false); setPlace(null); }, [item.file, item.size, item.modified]);
   if (own && item.kind === 'film') return <video key={`${item.file} ${item.modified}`} className="f-large" src={url} controls loop playsInline disablePictureInPicture controlsList="nodownload noremoteplayback" onError={() => setBad(true)} />;
   if (own) return <img className="f-large f-checks" src={url} alt="" onError={() => setBad(true)} />;

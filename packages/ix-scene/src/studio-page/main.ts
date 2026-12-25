@@ -5,9 +5,9 @@ import { askFiles, openPort } from '../page-port.ts';
 import { free, only, stand } from '../shared-page.ts';
 import { Studio } from '../studio.ts';
 import type { Place } from '../studio.ts';
-import { HELLO, PORT } from './messages.ts';
+import { HELLO, OUT, PORT } from './messages.ts';
 import { VIEW } from '@artlux/ix-draw/api';
-import type { FromStudio, Part, Sheet, ToStudio, Want } from './messages.ts';
+import type { FromStudio, Out, Part, Sheet, ToStudio, Want } from './messages.ts';
 import { pack } from './pack.ts';
 
 type Say = FromStudio extends infer M ? (M extends unknown ? Omit<M, 'session'> : never) : never;
@@ -21,12 +21,33 @@ let away = false;
 /** When each preview was sent last. */
 const sent = new Map<string, number>();
 const post = openPort(HELLO, PORT, m => hear(m as ToStudio)), say = (m: Say, give: Transferable[] = []) => post({ ...m, session }, give), files = askFiles(m => say(m));
+/** The way to the browser output. `going`: one is on its way. `newest`: drawn since then; it goes when that one is taken, also when the clock of the visit stands still. */
+let way: MessagePort | null = null, going = false, newest: Out | null = null;
+const forgetOut = () => { newest?.image.close(); newest = null; going = false; };
+const give = (p: MessagePort, o: Out) => { going = true; p.postMessage(o, [o.image]); };
+addEventListener('message', e => {
+  // As in page-port.ts. In a frame it is only a picture in the app: no room looks at it.
+  if (e.data !== OUT || e.source !== window || parent !== window || !e.ports[0]) return;
+  way?.close(); forgetOut();
+  const p = way = e.ports[0];
+  p.onmessage = () => { if (p !== way) return; going = false; const o = newest; newest = null; if (o) give(p, o); };
+});
+/** The canvas as it stands now, in the same step in which it was drawn: later it may be empty. */
+function outwards({ n, width, height }: Sheet, c: HTMLCanvasElement): void {
+  const p = way, mine = session;
+  if (!p) return;
+  createImageBitmap(c, 0, 0, width, height).then(image => {
+    // Another project, or another output page, since then.
+    if (mine !== session || p !== way) { image.close(); return; }
+    if (going) { newest?.image.close(); newest = { image, n }; } else give(p, { image, n });
+  }, () => { /* The card is lost: the page is made again. */ });
+}
 // Not requestAnimationFrame: nobody sees this page, and the browser would give it none.
 const door = new MessageChannel();
 door.port1.onmessage = () => draw();
 
 function begin(m: Extract<ToStudio, { kind: 'start' }>): void {
-  session = m.session; start = m; next = null; sheet = null; told = ''; wants = '[]'; away = false; sent.clear(); files.forget();
+  session = m.session; start = m; next = null; sheet = null; told = ''; wants = '[]'; away = false; sent.clear(); files.forget(); newest?.image.close(); newest = null;
   const old = studio;
   studio = null; old?.dispose(); old?.renderer.forceContextLoss(); if (old) { free(old.canvas); old.canvas.remove(); }
   const canvas = document.createElement('canvas');
@@ -63,6 +84,7 @@ function draw(): void {
   const c = s.canvas, up = (v: number) => Math.ceil(v / STEP) * STEP, same = Number(c.dataset.sheet ?? -1) === (sheet?.n ?? 0), w = Math.max(width, up(all.width), same ? c.width : 1), h = Math.max(height + up(all.height), same ? c.height : 1);
   c.dataset.sheet = String(sheet?.n ?? 0);
   if (places.length || sheet) s.show(w, h, places);
+  if (sheet) outwards(sheet, c);
   if (sheet) { c.style.width = `${c.width}px`; c.style.height = `${c.height}px`; stand(c); if (!c.isConnected) document.body.append(c); } else c.remove();
   if (parts.length) {
     const mine = session;

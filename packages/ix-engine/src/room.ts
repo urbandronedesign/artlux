@@ -41,7 +41,7 @@ export function startRoomEngine(o: RoomEngineOptions): RoomEngine {
   // What the engine answered about the objects of each projector, and since when an answer is owed.
   const answered = new Map<string, Record<string, string>>(), owed = new Map<string, number>();
   // Files with which the engine fell again and again: with exactly those it gets the lamps alone.
-  const deadly = new Set<string>(), /** Test pictures that vanished, by screen: said until the next ones come. */ lostAids = new Map<string, string>(); let falls = 0, fell = false, triedAt = -Infinity, stopped: Promise<void> | null = null, upSince: number | null = null, cured = false, stopping = false;
+  const deadly = new Set<string>(), /** Test pictures that vanished, by screen: said until the next ones come. */ lostAids = new Map<string, string>(); let falls = 0, fell = false, /** It fell without pictures as well: they are not the cause. */ innocent = false, triedAt = -Infinity, stopped: Promise<void> | null = null, upSince: number | null = null, cured = false, stopping = false;
   let dressed: { base: Base; old: Wire[]; bare: boolean; is: Base } | null = null, sentAt = 0, statsThen: unknown = null;
 
   // Where a window stands, and how its picture is mapped, is no other room.
@@ -99,8 +99,11 @@ export function startRoomEngine(o: RoomEngineOptions): RoomEngine {
       else if (upSince !== null) {
         const soon = now() - Math.max(upSince, triedAt) < SOON; upSince = null;
         if (e.state === 'restarting' && !cured) falls = soon ? falls + 1 : 0;
+        if (!soon) innocent = false;
+        // It falls without them too. They come back, and it is tried as after any other death: the pauses grow, and the author reads the true reason.
+        else if (dressed?.bare && e.state === 'restarting' && !cured) { if (last) deadly.delete(files(last.frame)); fell = false; innocent = true; }
         // Something of the pictures kills it at each start. The lamps can go on without them. Once that was so, one more fall is enough.
-        if (falls >= (fell ? 1 : FALLS) && last) { deadly.add(files(last.frame)); falls = 0; fell = true; o.on({ ...e, text: 'The engine stopped by itself. It starts again now, without pictures.' }); o.on({ kind: 'problem', text: 'The engine falls each time it shows these pictures. The lamps go on without them, until the pictures change.' }); return true; }
+        if (!innocent && falls >= (fell ? 1 : FALLS) && last) { deadly.add(files(last.frame)); falls = 0; fell = true; o.on({ ...e, text: 'The engine stopped by itself. It starts again now, without pictures.' }); o.on({ kind: 'problem', text: 'The engine falls each time it shows these pictures. The lamps go on without them, until the pictures change.' }); return true; }
       }
     }
     if (e.kind === 'film') { memory = e.failed ? filmFailed(memory, e.source, e.path, e.text) : filmIsReady(memory, e.source, e.path); return; }

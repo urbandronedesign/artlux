@@ -47,6 +47,9 @@ a project-level state machine, scenes/cues, OSC control, and a 3D simulator.
 | **Shaders — GPU generative content on a surface** | [docs/SHADERS.md](docs/SHADERS.md) · plan: [plans/shader-plugin.md](plans/shader-plugin.md) |
 | **Writing shaders — grids, lines, SDF, Voronoi, noise** | [docs/SHADER-COOKBOOK.md](docs/SHADER-COOKBOOK.md) |
 | **Every shader node — ports, defaults and the GLSL it emits (generated)** | [docs/SHADER-NODES.md](docs/SHADER-NODES.md) |
+| **ArtLux Interactive: every node — inputs, outputs, start values, what goes into what (generated)** | [docs/INTERACTIVE-NODES.md](docs/INTERACTIVE-NODES.md) |
+| **ArtLux Interactive: make your own node — blocks, three.js code, shaders** | [docs/INTERACTIVE-YOUR-NODES.md](docs/INTERACTIVE-YOUR-NODES.md) |
+| **ArtLux Interactive: slices — one picture cut into parts, on one or several projectors** | [docs/INTERACTIVE-SLICES.md](docs/INTERACTIVE-SLICES.md) |
 | **Example projects + written tutorials (state machine)** | [examples/README.md](examples/README.md) |
 | Projector calibration (structured light + pose) | [docs/CALIBRATION.md](docs/CALIBRATION.md), [docs/AUTO-ALIGN.md](docs/AUTO-ALIGN.md), [docs/CALIB-OPTIMIZATIONS.md](docs/CALIB-OPTIMIZATIONS.md) |
 | NVIDIA hardware warp/blend | [docs/NVWARP.md](docs/NVWARP.md) |

@@ -1,6 +1,6 @@
 // Building blocks (plans/artlux-interactive/building-blocks.md): taken from a library, compared with it, brought up to date, and kept in one.
 // Nothing here writes: each function gives ordinary edits, so all of it is checked and undone like any other.
-import { FIT, FORMAT, LIBRARY, libraryPins, MAX_DEPTH, SCREEN, SHADER, SHADER_MATERIAL, THREE_CODE, wiresInto } from '@artlux/ix-contracts';
+import { FIT, FORMAT, isFontPin, LIBRARY, libraryPins, MAX_DEPTH, SCREEN, SHADER, SHADER_MATERIAL, THREE_CODE, wiresInto } from '@artlux/ix-contracts';
 import type { BlockCard, Channel, Edit, Graph, GraphNode, GraphPath, Id, LibraryBlock, Machine, MachinePath, Need, Origin, Part, PinRef, Pins, PinsOf, Project, Sheet, State, Value } from '@artlux/ix-contracts';
 import { channelFits, clean, cmp, get, graphAt, graphs, isDeviceName, isObj, jsonBad, machines, nodeName, playedNodes, same, sorted, splitUse, takes, tooNested } from './core.ts';
 import { applyEdits } from './apply.ts';
@@ -287,14 +287,14 @@ function exchange(project: Project, users: { graph: GraphPath; node: Id }[], use
 // ── what stays in the project ───────────────────────────────────────
 /** The name of a live sender holds the name of a machine. */
 const LIVE = new Set(['artlux/ndi-receiver@1', 'artlux/spout-receiver@1']);
-/** A film, a picture or a sender chosen inside a patch. The library never gets it, and an update never takes it. */
+/** A film, a picture, a font of the project or a sender chosen inside a patch. The library never gets it, and an update never takes it. */
 interface Own { node: Id; at: 'set' | 'in' | 'sets'; key: string; value: Value; /** For what a state writes: the states down to it, and which line. */ chain?: Id[]; line?: number; sender?: true }
 const isFile = (kind: string | undefined) => kind === 'content' || kind === 'picture';
 function ownIn(p: Project, path: string, part: Part, pins: PinsOf): Own[] {
   return sorted(part.graph.nodes).flatMap((node): Own[] => {
     const n = part.graph.nodes[node]!, spec = pinsOfNode(p, path, node, pins), kind = (side: 'in' | 'set', k: string) => spec?.[side]?.find(s => s.name === k)?.kind;
     return [
-      ...Object.entries(n.set ?? {}).flatMap(([key, value]): Own[] => (LIVE.has(n.use) && key === 'Source' ? [{ node, at: 'set', key, value, sender: true }] : kind('set', key) === 'content' ? [{ node, at: 'set', key, value }] : [])),
+      ...Object.entries(n.set ?? {}).flatMap(([key, value]): Own[] => (LIVE.has(n.use) && key === 'Source' ? [{ node, at: 'set', key, value, sender: true }] : kind('set', key) === 'content' || (isFontPin(n.use, key) && typeof value === 'string' && value.startsWith('assets/')) ? [{ node, at: 'set', key, value }] : [])),
       ...Object.entries(n.in ?? {}).flatMap(([key, v]): Own[] => ('channel' in v || !isFile(kind('in', key)) ? [] : [{ node, at: 'in', key, value: v.value }])),
       ...(n.machine ? machines(n.machine) : []).flatMap(({ machine, chain }) => sorted(machine.states).flatMap(id => (machine.states[id]!.sets ?? []).flatMap((s, line): Own[] => ('to' in s && s.to !== null && isFile(get(p.channels, s.channel)?.kind) ? [{ node, at: 'sets', key: s.channel, value: s.to, chain: [...chain, id], line }] : [])))),
     ];

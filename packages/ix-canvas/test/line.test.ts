@@ -39,6 +39,9 @@ test('drops: a node, another file, a block', () => {
   const p = piece(), film = { file: 'assets/new.mp4', kind: 'film' as const }, go = (path: string, on: Parameters<typeof dropThings>[4], things: Parameters<typeof dropThings>[2] = [film]) => { const r = dropThings(p, path, things, [10, 500], on, libraryPins); if ('reason' in r) throw new Error(r.reason); return { ...r, p: apply(p, r.edits) }; };
   assert.equal(go('root', null, [film, { from: 'ndi', source: 'CAM' }]).ids.length, 2);
   assert.equal(go('root', { node: 'sea' }).p.root.nodes.sea!.set!.File, 'assets/new.mp4');
+  const mill = { file: 'assets/mill.glb', kind: 'model' as const }, m = go('root', null, [mill]), made = m.p.root.nodes[m.ids[0]!]!; assert.equal(made.use, 'artlux/model-file@1'); assert.equal(made.set!.File, 'assets/mill.glb');
+  const into = go('block:b', null, [mill]); assert.deepEqual(into.p.blocks.b!.inputs.map(i => [i.name, i.kind]), [['mill', 'entity']]); assert.equal(Object.values(into.p.root.nodes).filter(n => n.use === 'artlux/model-file@1').length, 1);
+  const font = { file: 'assets/fonts/Play.ttf', kind: 'font' as const }, words = go('block:b', null, [font]); assert.equal(words.p.blocks.b!.inputs.length, 0, 'a font stays where it is let go'); assert.equal(words.p.blocks.b!.graph.nodes[words.ids[0]!]!.set!.Font, font.file); assert.equal(words.p.root, p.root);
   const inside = go('block:b', null); assert.equal(inside.p.blocks.b!.inputs.length, 1); assert.equal(inside.p.root.wires.length, 3);
   const again = dropThings(inside.p, 'block:b', [film], [0, 0], null, libraryPins); assert.ok('edits' in again && again.edits.length === 0);
 });

@@ -1,6 +1,6 @@
 // Where the files of the piece are used, and what changes when one gets another name. Pure: the page, the app and Claude ask the same functions.
-import type { Arrow, Cond, ContentItem, ContentKind, ContentUse, Edit, GraphNode, GraphPath, Id, LiveItem, Machine, Project, Value } from '@artlux/ix-contracts';
-import { libraryPins, TIMELINE } from '@artlux/ix-contracts';
+import type { Arrow, Cond, ContentItem, ContentKind, ContentUse, Edit, GraphNode, GraphPath, Id, LiveItem, Machine, PcFace, Project, Value } from '@artlux/ix-contracts';
+import { isFontPin, libraryPins, TIMELINE } from '@artlux/ix-contracts';
 import { graphAt, graphs, machines, pinsOfNode, tracksOf } from '@artlux/ix-project';
 import type { GraphRef } from '@artlux/ix-project';
 
@@ -13,11 +13,11 @@ export function readDrag(text: string): Thing[] | null {
   let j: unknown;
   try { j = JSON.parse(text); } catch { return null; }
   const l = (j as Partial<Dragged> | null)?.items;
-  const good = (x: unknown): x is Thing => { const t = x as Record<string, unknown> | null; return !!t && typeof t === 'object' && (typeof t.file === 'string' && t.file.startsWith('assets/') ? ['film', 'image', 'scene'].includes(t.kind as string) : typeof t.source === 'string' && !!t.source && (t.from === 'ndi' || t.from === 'spout')); };
+  const good = (x: unknown): x is Thing => { const t = x as Record<string, unknown> | null; return !!t && typeof t === 'object' && (typeof t.file === 'string' && t.file.startsWith('assets/') ? ['film', 'image', 'model', 'scene', 'font'].includes(t.kind as string) : typeof t.source === 'string' && !!t.source && (t.from === 'ndi' || t.from === 'spout')); };
   return Array.isArray(l) && l.length > 0 && l.every(good) ? l : null;
 }
-/** A use the contract has no place for yet: the first value of a channel, or what a state writes or an arrow compares. Then `node` is '' for a channel. */
-export interface Use extends ContentUse { channel?: Id; state?: Id; arrow?: Id }
+/** A use the contract has no place for yet: the first value of a channel, or what a state writes or an arrow compares. Then `node` is '' for a channel, and for an output that a calibration file bends. */
+export interface Use extends ContentUse { channel?: Id; output?: Id; state?: Id; arrow?: Id }
 
 /** For Windows `Sea.mp4` and `sea.mp4` are one file, so a document that writes it otherwise still plays, and must follow a new name too. */
 export const sameFile = (file: string): string => file.toLowerCase();
@@ -80,7 +80,8 @@ export function renameContent(project: Project, from: string, to: string): Proje
   const parts = (r: Project['blocks']) => each(r, p => { const g = graph(p.graph); return g === p.graph ? p : { ...p, graph: g }; });
   const root = graph(project.root), blocks = parts(project.blocks), pucks = parts(project.pucks);
   const channels = each(project.channels, c => { const start = renameValue(c.start, from, to); return start === c.start ? c : { ...c, start }; });
-  return root === project.root && blocks === project.blocks && pucks === project.pucks && channels === project.channels ? project : { ...project, root, blocks, pucks, channels };
+  const outputs = each(project.room.outputs, o => { if (o.kind !== 'screen' || typeof o.calibrated !== 'object') return o; const file = renameValue(o.calibrated.file, from, to); return file === o.calibrated.file ? o : { ...o, calibrated: { ...o.calibrated, file } }; }), room = outputs === project.room.outputs ? project.room : { ...project.room, outputs };
+  return room === project.room && root === project.root && blocks === project.blocks && pucks === project.pucks && channels === project.channels ? project : { ...project, root, blocks, pucks, channels, room };
 }
 
 // ── where ───────────────────────────────────────────────────────────
@@ -115,6 +116,13 @@ function clipsFrom(p: Project, all: GraphRef[]): (graph: GraphPath, node: Id, pi
 }
 const texts = (v: unknown): string[] => (typeof v === 'string' ? (v ? [v] : []) : Array.isArray(v) ? v.flatMap(texts) : []);
 const named = (v: unknown): string[] => texts(v).filter(s => s.startsWith('assets/'));
+/** Files that a code names, each once: a whole text that begins with `assets/`, or what is asked of `assets` itself, where that word is not needed. A line that is switched off counts too: better one use too many than a file that is thrown away. */
+export function codeFiles(code: string): string[] {
+  const out = new Set<string>();
+  for (const m of code.matchAll(/(['"`])(assets\/[^'"`\n\\$]+)\1/g)) out.add(m[2]!);
+  for (const m of code.matchAll(/\bassets\s*\.\s*\w+\s*\(\s*(['"`])([^'"`\n\\$]+)\1/g)) out.add(m[2]!.startsWith('assets/') ? m[2]! : `assets/${m[2]}`);
+  return [...out];
+}
 const known = new WeakMap<Project, Use[]>();
 /** Every use of every file, in the order of the graphs. What an older version left on a node counts too: it still names the file. The answer is kept for a document, which never changes in place. */
 export function usesOf(p: Project): Use[] {
@@ -122,13 +130,15 @@ export function usesOf(p: Project): Use[] {
   if (had) return had;
   const all = graphs(p), clips = clipsFrom(p, all), uses: Use[] = [];
   for (const id of Object.keys(p.channels).sort()) for (const file of p.channels[id]!.kind === 'content' ? texts(p.channels[id]!.start) : []) uses.push({ file, graph: 'root', node: '', channel: id });
+  for (const id of Object.keys(p.room.outputs).sort()) { const o = p.room.outputs[id]!; if (o.kind === 'screen' && typeof o.calibrated === 'object') uses.push({ file: o.calibrated.file, graph: 'root', node: '', output: id }); }
   for (const { path, graph } of all) for (const id of Object.keys(graph.nodes).sort()) {
     const n = graph.nodes[id]!, pins = pinsOfNode(p, path, id, libraryPins);
     /** On a pin for content every text is a file; on one that nobody knows, only what looks like one. */
-    const files = (l: { name: string; kind: string }[] | undefined, pin: string, v: unknown) => { const spec = l?.find(s => s.name === pin); return !spec ? named(v) : spec.kind === 'content' ? texts(v) : []; };
+    const files = (l: { name: string; kind: string }[] | undefined, pin: string, v: unknown) => { const spec = l?.find(s => s.name === pin); return !spec ? named(v) : spec.kind === 'content' ? texts(v) : isFontPin(n.use, pin) ? named(v) : []; };
     const count = (c: number) => (c ? { clips: c } : {});
     for (const [set, v] of Object.entries(n.set ?? {})) for (const file of files(pins?.set, set, v)) uses.push({ file, graph: path, node: id, set, ...count((pins?.out ?? []).filter(o => o.kind === 'content' || o.kind === 'picture').reduce((k, o) => k + clips(path, id, o.name), 0)) });
     for (const [inp, v] of Object.entries(n.in ?? {})) if ('value' in v && !graph.wires.some(w => w.to[0] === id && w.to[1] === inp)) for (const file of files(pins?.in, inp, v.value)) uses.push({ file, graph: path, node: id, in: inp, ...count(clips(path, id, `>${inp}`)) });
+    if (n.use === 'artlux/three@1' && typeof n.set?.Code === 'string') for (const file of codeFiles(n.set.Code)) uses.push({ file, graph: path, node: id, set: 'Code', code: true });
     const lines = (c: Cond | undefined) => (!c ? [] : 'all' in c ? c.all : c.any), content = (ch: Id) => own(p.channels, ch)?.kind === 'content';
     for (const { machine } of n.machine ? machines(n.machine) : []) {
       for (const state of Object.keys(machine.states).sort()) for (const s of machine.states[state]!.sets ?? []) if ('to' in s && content(s.channel)) for (const file of texts(s.to)) uses.push({ file, graph: path, node: id, state });
@@ -140,10 +150,10 @@ export function usesOf(p: Project): Use[] {
 }
 /** By file, for a list: a file on the disk is looked up with `sameFile`. */
 export function usesByFile(uses: readonly Use[]): Map<string, Use[]> { const m = new Map<string, Use[]>(); for (const u of uses) { const k = sameFile(u.file), l = m.get(k); if (l) l.push(u); else m.set(k, [u]); } return m; }
-/** Files that are named and not there, each once, as the document writes them. */
+/** Files that are named and not there, each once, as the document writes them. Not those of a code, which only the author can change, nor a calibration file, which is no content: their nodes and screens say it themselves. */
 export function missing(uses: readonly Use[], items: readonly Pick<ContentItem, 'file'>[]): string[] {
   const there = new Set(items.map(i => sameFile(i.file))), out = new Map<string, string>();
-  for (const u of uses) { const k = sameFile(u.file); if (!there.has(k) && !out.has(k)) out.set(k, u.file); }
+  for (const u of uses) { if (u.code || u.output) continue; const k = sameFile(u.file); if (!there.has(k) && !out.has(k)) out.set(k, u.file); }
   return [...out.values()];
 }
 
@@ -176,16 +186,37 @@ export function useInstead(p: Project, from: string, to: string): Edit[] {
   return edits;
 }
 
-const NODES = { film: 'artlux/video-file@1', image: 'artlux/image-file@1', scene: 'artlux/scene-file@1', ndi: 'artlux/ndi-receiver@1', spout: 'artlux/spout-receiver@1' } as const;
+// ── fonts of this PC ────────────────────────────────────────────────
+/** A font that the project names and does not hold: on another PC the words look different. */
+export interface PcFontUse { name: string; bold: boolean; italic: boolean; at: { graph: GraphPath; node: Id }[] }
+/** Each once, with where it is used. A thick one is another file than the plain one, so it stands for itself. */
+export function pcFonts(p: Project): PcFontUse[] {
+  const out = new Map<string, PcFontUse>();
+  for (const { path, graph } of graphs(p)) for (const id of Object.keys(graph.nodes).sort()) {
+    const n = graph.nodes[id]!, name = isFontPin(n.use, 'Font') && typeof n.set?.Font === 'string' ? n.set.Font.trim() : '';
+    if (!name || FONT.test(name)) continue;
+    const bold = n.set!.Bold === true, italic = n.set!.Italic === true, k = `${name.toLowerCase()}|${bold}|${italic}`, had = out.get(k);
+    if (had) had.at.push({ graph: path, node: id }); else out.set(k, { name, bold, italic, at: [{ graph: path, node: id }] });
+  }
+  return [...out.values()].sort((a, b) => (a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1));
+}
+const FONT = /\.(ttf|otf|ttc|woff2?)$/i;
+/** All that used it take the file. Read from the project as it is by then: a node that got another font meanwhile keeps it. */
+export function useFontFile(p: Project, was: Pick<PcFontUse, 'name' | 'bold' | 'italic'>, got: PcFace): Edit[] {
+  const f = pcFonts(p).find(x => x.name.toLowerCase() === was.name.toLowerCase() && x.bold === was.bold && x.italic === was.italic);
+  return (f?.at ?? []).flatMap(({ graph, node }): Edit[] => { const put = (name: string, value: Value): Edit => ({ do: 'setSetting', graph, id: node, name, value }); return [put('Font', got.file), ...(got.bold ? [put('Bold', false)] : []), ...(got.italic ? [put('Italic', false)] : [])]; });
+}
+
+const NODES = { film: 'artlux/video-file@1', image: 'artlux/image-file@1', model: 'artlux/model-file@1', scene: 'artlux/scene-file@1', font: 'artlux/text-2d@1', ndi: 'artlux/ndi-receiver@1', spout: 'artlux/spout-receiver@1' } as const;
 /** The node that brings this content: its `use` and its setting. */
-export const nodeFor = (t: Thing): { use: string; set: Record<string, Value> } => ('file' in t ? { use: NODES[t.kind], set: { File: t.file } } : { use: NODES[t.from], set: { Source: t.source } });
+export const nodeFor = (t: Thing): { use: string; set: Record<string, Value> } => ('file' in t ? { use: NODES[t.kind], set: { [t.kind === 'font' ? 'Font' : 'File']: t.file } } : { use: NODES[t.from], set: { Source: t.source } });
 /** The place of one node of a file below the one before it. */
 const STEP = 80;
 /** On the canvas, the first at `at`, the others below it. `ids`: to select them. */
 export function place(p: Project, graph: GraphPath, things: readonly Thing[], at: [number, number]): { edits: Edit[]; ids: Id[] } {
   const taken = new Set(Object.keys(graphAt(p, graph)?.nodes ?? {}).map(k => k.toLowerCase())), ids: Id[] = [];
   const edits = things.map((t, i): Edit => {
-    const base = 'file' in t ? t.kind : 'live';
+    const base = 'file' in t ? (t.kind === 'font' ? 'text' : t.kind) : 'live';
     let id = base;
     for (let n = 2; taken.has(id); n++) id = `${base}${n}`;
     taken.add(id); ids.push(id);

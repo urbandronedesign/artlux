@@ -5,18 +5,29 @@ import { graphs } from '@artlux/ix-project';
 import { bounds, clamp, nodeBox } from './geometry.ts';
 import { lookOf } from './looks.ts';
 import { family, graphAt, kindName, own, trailTo } from './model.ts';
-import type { Place } from './model.ts';
+import type { Family, Place } from './model.ts';
 
 type Patches = Readonly<Record<string, HelpPatch>>;
 /** A part of the project has the help of its kind. */
 export const helpKey = (use: string): string => /^(?:new )?(block|puck|channel)(?::|$)/.exec(use)?.[1] ?? (use === 'in' || use === 'out' ? 'block' : use);
 const PARTS: Record<string, string> = { block: 'Block', puck: 'Puck UI', channel: 'Channel' };
-export const helpName = (key: string): string => own(PARTS, key) ?? kindName(key);
-export const markOf = (key: string) => (key === 'block' || key === 'puck' ? key : key === 'channel' ? 'value' : family(key));
-/** What there is, by shelf, in the one order. */
+/** One more patch about a node that has its help already: `screen:slices` is about the node of its `use`, and `own:film` about ThreeJS, the node one writes oneself. */
+const OWN = 'own:', THREE = 'artlux/three@1', isMore = (key: string) => /^[a-z]+:/.test(key);
+const about = (patches: Patches, key: string): string | undefined => (key.startsWith(OWN) ? THREE : own(patches, key)?.use);
+const moreOn = (patches: Patches, node: string): string[] => Object.keys(patches).filter(k => isMore(k) && about(patches, k) === node);
+/** Such a patch is no node, so its name is the title up to its colon, and its mark that of its `use`. */
+export const helpName = (key: string, title?: string): string => (isMore(key) ? title?.split(':')[0]!.trim() || key.slice(key.indexOf(':') + 1) : own(PARTS, key) ?? kindName(key));
+export const markOf = (key: string, use?: string): Family => (isMore(key) ? (use === undefined || isMore(use) ? 'value' : markOf(use)) : key === 'block' || key === 'puck' ? key : key === 'channel' ? 'value' : family(key));
+/** What there is, by shelf, in the one order. More about a node stands behind it; the node of one's own has a group. */
 export function helpShelves(patches: Patches): { name: string; keys: string[] }[] {
-  const seen = new Set<string>(), fresh = (l: string[]) => l.filter(k => own(patches, k) && !seen.has(k) && !!seen.add(k)), l = SHELVES.map(s => ({ name: s.name, keys: fresh(s.groups.flatMap(g => g.uses.map(helpKey))) }));
+  const seen = new Set<string>(), fresh = (l: string[]) => l.filter(k => own(patches, k) && !seen.has(k) && !!seen.add(k)), l = SHELVES.map(s => ({ name: s.name, keys: fresh(s.groups.flatMap(g => g.uses.map(helpKey)).flatMap(k => [k, ...(k === THREE || !own(patches, k) ? [] : moreOn(patches, k))])) }));
+  l.splice(l.findIndex(s => s.name === 'Interface') + 1 || l.length, 0, { name: 'Your own node', keys: fresh(moreOn(patches, THREE)) });
   return [...l, { name: 'More', keys: fresh(Object.keys(patches).sort()) }].filter(s => s.keys.length);
+}
+/** From one patch about a node to the next: the node itself, then what more there is. Null where there is only one. A block is also what one's own node can become. */
+export function moreRow(patches: Patches, key: string): { says: string; keys: string[] } | null {
+  const node = isMore(key) ? about(patches, key) : key === 'block' && !moreOn(patches, key).length && own(patches, `${OWN}block`) ? THREE : key, l = node === undefined ? [] : moreOn(patches, node);
+  return l.length ? { says: node === THREE ? 'Your own node' : `More on ${helpName(node!)}`, keys: [...(own(patches, node!) ? [node!] : []), ...l] } : null;
 }
 /** Two halves in a small place: beside each other or one over the other, whatever leaves the patch larger. `box`: all of the patch. */
 export function arrange(box: { w: number; h: number }, w: number, h: number, /** The least that what stands beside it can be used at. */ least: { w: number; h: number } = { w: 360, h: 230 }): { stack: boolean; split: number } {

@@ -20,6 +20,7 @@ const str = must(v => typeof v === 'string', 'a text');
 const name = must(v => typeof v === 'string' && v !== '' && !badName(v), 'a name (not empty, not a reserved word)');
 const num = must(Number.isFinite, 'a number');
 const whole = (min: number) => must(v => Number.isInteger(v) && (v as number) >= min, `a whole number from ${min}`);
+const pixels = must(v => Number.isInteger(v) && (v as number) >= 1 && (v as number) <= 8192, 'a whole number from 1 to 8192');
 const positive = must(v => Number.isFinite(v) && (v as number) > 0, 'a number above 0');
 const id = must(isId, 'an id (a letter, then letters, digits, - or _)');
 const yes = must(v => v === true, 'true or absent');
@@ -156,16 +157,24 @@ const mapping: Shape = obj({
   'gamma?': some(0.1, 10), 'colorGain?': three(0, 10), 'blackLift?': three(0, 1), 'projMask?': mask,
 });
 // What an object of its own has; gamma, gain and lift are those of the machine.
-const piece = obj({ name: (v, at) => { const bad = badPieceName(v); return bad && `${at}: ${bad}`; }, 'hidden?': yes, cornerPin: obj({ tl: at2, tr: at2, br: at2, bl: at2 }), 'warp?': bent, 'softEdge?': soft, 'projMask?': mask });
+const called: Shape = (v, at) => { const bad = badPieceName(v); return bad && `${at}: ${bad}`; };
+// A hair over the edge is somebody's adding: the engine takes that too (pieces.rs).
+const HAIR = 1e-6, THIN = 1e-3;
+const partOf = must(v => Array.isArray(v) && v.length === 4 && v.every(Number.isFinite) && v[0] >= -HAIR && v[1] >= -HAIR && v[2] >= THIN - HAIR && v[3] >= THIN - HAIR && v[0] + v[2] <= 1 + HAIR && v[1] + v[3] <= 1 + HAIR, `x, y, width and height inside the picture, 0 to 1, each side at least ${THIN}`);
+const piece = obj({ name: called, 'input?': called, 'part?': partOf, 'hidden?': yes, cornerPin: obj({ tl: at2, tr: at2, br: at2, bl: at2 }), 'warp?': bent, 'softEdge?': soft, 'projMask?': mask });
 const pieces: Shape = (v, at, strict) => {
   const bad = list(piece)(v, at, strict); if (bad) return bad;
   const names = (v as { name: string }[]).map(p => p.name), twice = names.find((n, i) => names.indexOf(n) !== i);
   return !names.length ? `${at}: an empty list; leave it out` : names.length > MAX_PIECES ? `${at}: ${names.length} objects on one projector; it can light ${MAX_PIECES}` : twice !== undefined ? `${at}: two objects are named "${twice}"` : null;
 };
+const lineFile = must(v => typeof v === 'string' && v.length <= 400 && /^assets\/.+\.mpcdi$/i.test(v) && !/[\\:\0]|(^|\/)\.{0,2}(\/|$)/.test(v), 'a calibration file in the project (assets/….mpcdi)');
+const line = obj({ file: lineFile, region: must(v => typeof v === 'string' && v !== '' && v.length <= 400, 'the name of a projector in the file') });
+/** `true`: of an older project. */
+const calibrated: Shape = (v, at, strict) => (v === true ? null : line(v, at, strict));
 export const output: Shape = (v, at, strict) => {
   const kind = isObj(v) ? v.kind : undefined, common = { name: str, kind: str };
   if (kind === 'table') return obj({ ...common, widthMm: positive, heightMm: positive })(v, at, strict);
-  if (kind === 'screen') return obj({ ...common, width: positive, height: positive, 'mapping?': mapping, 'pieces?': pieces, 'calibrated?': yes })(v, at, strict);
+  if (kind === 'screen') return obj({ ...common, width: positive, height: positive, 'mapping?': mapping, 'pieces?': pieces, 'picture?': obj({ width: pixels, height: pixels }), 'calibrated?': calibrated })(v, at, strict);
   // Where a strip lands (count, channel, universe, overlaps) is for checkProject: the author must be able to open and repair it.
   if (kind === 'strip') return obj({ ...common, count: num, host: str, universe: whole(0), channel: whole(0), order: oneOf('rgb', 'rbg', 'grb', 'gbr', 'brg', 'bgr'), protocol: oneOf('artnet', 'sacn') })(v, at, strict);
   return `${at || 'it'}: the kind must be table, screen or strip`;

@@ -1,6 +1,6 @@
 // Reading a project the way the canvas shows it: where one is, what a thing is called, who uses what. Pure.
 import { LIBRARY, NEW_FADE, libraryPins, REF_KINDS, pageNames } from '@artlux/ix-contracts';
-import type { Arrow, Channel, Cond, CondLine, Edit, Graph, GraphNode, Id, LibraryPins, Machine, MachinePath, PinKind, PinRef, PinsOf, Problem, Project, RefKind, State, Value, Visit, Wire } from '@artlux/ix-contracts';
+import type { Arrow, Channel, Cond, CondLine, Edit, Graph, GraphNode, Id, LibraryPins, Machine, MachinePath, PinKind, PinRef, PinSpec, PinsOf, Problem, Project, RefKind, State, Value, Visit, Wire } from '@artlux/ix-contracts';
 import type { Viewer } from './viewers.tsx';
 import { applyEdits, graphAt, graphs, machines, nodeName, pinsOfNode, splitUse } from '@artlux/ix-project';
 export { graphAt, nodeName, splitUse };
@@ -72,9 +72,11 @@ export function family(use: string, lib: Library = LIBRARY): Family {
 export const keyText = (s: string, mac = /^(Mac|iP)/.test(globalThis.navigator?.platform ?? '')): string => (mac ? s.replace('Ctrl+Y', '⇧⌘Z').replace('Ctrl+', '⌘') : s);
 /** `start` and `finished` are written as the others: *Time Of Day*, *Start*. */
 export const pinName = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+/** What stands at a pin when the mouse rests on its name. */
+export const tipOf = (p: PinSpec): string => (p.about ? `${pinName(p.name)}: ${p.about}` : pinName(p.name));
 export const about = (use: string, lib: Library = LIBRARY): string => ({
-  block: 'A part of the piece. Drop it on an Automata: a state will play it.', puck: 'What is drawn around a puck, with its own logic.',
-  automata: 'All the logic: states and arrows. One state is active.', in: 'What the part receives.', out: 'What the part gives.',
+  block: 'A block of the Experience, with a patch inside. Drop it on an Automata: a state will play it.', puck: 'What is drawn around a puck, with its own logic.',
+  automata: 'All the logic: states and arrows. One state is active.', in: 'What this patch receives.', out: 'What this patch gives.',
 } as Record<string, string>)[splitUse(use)[0]] ?? own(lib, use)?.about ?? 'This version does not have this node.';
 
 /** Which outputs of the room a node of the room stands for. */

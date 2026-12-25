@@ -9,7 +9,7 @@
   "scripts": {
     "demo": "vite --config vite.config.ts",
     "types": "tsc -p tsconfig.json",
-    "walk": "node test/walk.cjs"
+    "walk": "node test/walk.cjs && node test/cut-walk.cjs"
   },
   "dependencies": {
     "@artlux/ix-contracts": "*"

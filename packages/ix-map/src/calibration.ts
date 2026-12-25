@@ -1,5 +1,5 @@
 // A calibration file (.mpcdi), made once by a camera in ArtLux Show, Calibrator or another program → what the engine reads. For the main process.
-// It belongs to the room, so it stays on this PC and never goes into the project.
+// The project keeps the .mpcdi itself; what is made of it here is only for this PC, and is made again on another one.
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';

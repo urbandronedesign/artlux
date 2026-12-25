@@ -1,5 +1,5 @@
 // What each output of the room shows now. Pure: values in, description out; the engine package turns it into messages.
-import { LIBRARY } from '@artlux/ix-contracts';
+import { inputsOf, LIBRARY } from '@artlux/ix-contracts';
 import type { EvaluateRoom, GraphNode, Id, Layer, Output, Point, Problem, Sampled } from '@artlux/ix-contracts';
 import { flatten, num } from './picture.ts';
 import type { Flat } from './picture.ts';
@@ -65,7 +65,7 @@ export const evaluateRoom: EvaluateRoom = (project, values, t) => {
         return layers;
       };
       const all = feed?.all;
-      if (output.pieces) pieces.push([id, Object.fromEntries(output.pieces.map(p => [p.name, look(`"${p.name}" on "${output.name}"`, all && Object.hasOwn(all, p.name) ? all[p.name] : undefined)]))]);
+      if (output.pieces) pieces.push([id, Object.fromEntries(inputsOf(output.pieces).map(k => [k, look(`"${k}" on "${output.name}"`, all && Object.hasOwn(all, k) ? all[k] : undefined)]))]);
       screens.push([id, output.pieces ? [] : look(`"${output.name}"`, feed?.value)]);
     } else if (output.kind === 'strip') {
       // A node with nothing on its input is dark, and so is a strip with no node.

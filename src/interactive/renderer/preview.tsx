@@ -1,12 +1,13 @@
 // The live pictures in the windows of the *Outputs* page: what each screen and strip shows at the time of the visit. The engine draws the real ones; here the browser does, small.
 // Each film is decoded once, however many windows show it, and only while one of them is in sight.
 import { memo, useEffect, useRef } from 'react';
-import type { Id, Layer, Piece, Project, Sampled } from '@artlux/ix-contracts';
+import { inputOf, pictureSize } from '@artlux/ix-contracts';
+import type { Id, Layer, Project, Sampled } from '@artlux/ix-contracts';
 import { rowOf } from './band.ts';
-import { onProjector } from '@artlux/ix-map';
 import type { Look } from '@artlux/ix-scene/studio-link';
 import { look } from './feeds.ts';
 import { among } from './files.ts';
+import { lay } from './lay.ts';
 import type { Answer, Ask } from './hap.worker.ts';
 import type { Running } from './visit.ts';
 
@@ -73,7 +74,7 @@ export function createPictures(url: (file: string) => string | null, why: (file:
       const x = p.kind === 'film' || p.kind === 'image' ? all.get(key) : undefined, e = x?.e, [w, h] = !x ? [0, 0] : x.hap ? [x.hap.w, x.hap.h] : e instanceof HTMLVideoElement ? [e.videoWidth, e.videoHeight] : e instanceof HTMLImageElement ? [e.naturalWidth, e.naturalHeight] : [0, 0];
       return w && h ? w / h : null;
     },
-    /** All layers, the lowest first, each as it stands on the screen: whole, on black. Returns why one of them is missing. */
+    /** All layers, the lowest first, each stretched over the whole screen as the engine does it, also when its file has another shape. `whole`: on black. Returns why one of them is missing. */
     draw(c: CanvasRenderingContext2D, layers: readonly Layer[], whole: boolean, /** As the author turned it in its window. */ mine = false): string | null {
       const { width: w, height: h } = c.canvas;
       let says: string | null = null;
@@ -106,7 +107,7 @@ export function createPictures(url: (file: string) => string | null, why: (file:
           c.translate(w / 2, h / 2); c.transform(...to); c.translate(-w / 2, -h / 2);
         }
         if (p.kind === 'fill') { c.fillStyle = css(p.colour); c.fillRect(0, 0, w, h); }
-        if (e && size.w && size.h) { const k = whole ? Math.min(w / size.w, h / size.h) : 0, dw = whole ? size.w * k : w, dh = whole ? size.h * k : h; if (cut) c.drawImage(e, cut.x, cut.y, cut.w, cut.h, (w - dw) / 2, (h - dh) / 2, dw, dh); else c.drawImage(e, (w - dw) / 2, (h - dh) / 2, dw, dh); }
+        if (e && size.w && size.h) { if (cut) c.drawImage(e, cut.x, cut.y, cut.w, cut.h, 0, 0, w, h); else c.drawImage(e, 0, 0, w, h); }
         if (transform) c.resetTransform();
       }
       c.globalAlpha = 1;
@@ -123,34 +124,25 @@ export function createPictures(url: (file: string) => string | null, why: (file:
   };
 }
 
-/** The whole picture of a screen as the piece gives it, before it is bent onto a wall. Drawn when somebody asks, so it costs nothing before. */
-export function screenPicture(running: Running, pictures: Pictures, output: Id, say?: (why: string | null) => void): (piece?: string) => HTMLCanvasElement | null {
-  // Several objects may be asked for in one image: each has its own.
+/** The whole picture of a screen as the piece gives it, or that of one input of a screen with several objects, before it is cut and bent onto a wall. Drawn when somebody asks, so it costs nothing before. */
+export function screenPicture(running: Running, pictures: Pictures, output: Id, say?: (why: string | null) => void): (input?: string) => HTMLCanvasElement | null {
+  // Several inputs may be asked for in one image: each has its own.
   const all = new Map<string | undefined, CanvasRenderingContext2D>();
-  return piece => {
+  return input => {
     const o = own(running.play.project.room.outputs, output);
     if (o?.kind !== 'screen') return null;
-    const w = 1280, h = Math.max(1, Math.round((w * o.height) / o.width));
-    const layers = (piece === undefined ? own(running.out.room.screens, output) : own(own(running.out.room.pieces, output), piece)) ?? [];
+    const size = pictureSize(o), w = 1280, h = Math.max(1, Math.round((w * size.height) / size.width));
+    const layers = (input === undefined ? own(running.out.room.screens, output) : own(own(running.out.room.pieces, output), input)) ?? [];
     // An object that gets nothing covers nothing.
-    if (piece !== undefined && !layers.length) return null;
-    let c = all.get(piece);
-    if (c?.canvas.height !== h) { const e = document.createElement('canvas'); e.width = w; e.height = h; c = e.getContext('2d')!; all.set(piece, c); }
-    if (piece === undefined) { c.fillStyle = '#000'; c.fillRect(0, 0, w, h); } else c.clearRect(0, 0, w, h);
+    if (input !== undefined && !layers.length) return null;
+    let c = all.get(input);
+    if (c?.canvas.height !== h) { const e = document.createElement('canvas'); e.width = w; e.height = h; c = e.getContext('2d')!; all.set(input, c); }
+    // On black, as in the engine: one that fades in covers what is behind it from the start.
+    c.fillStyle = '#000'; c.fillRect(0, 0, w, h);
     const why = pictures.draw(c, layers, true);
     say?.(why);
     return c.canvas;
   };
-}
-
-/** One object where it stands, by its four corners: as two triangles, so a curve or a strong slant is not exact. */
-function lay(c: CanvasRenderingContext2D, e: HTMLCanvasElement, p: Piece): void {
-  const { width: w, height: h } = c.canvas, at = onProjector({ cornerPin: p.cornerPin, ...p.warp && { warp: p.warp } }), [tl, tr, br, bl] = ([[0, 0], [1, 0], [1, 1], [0, 1]] as const).map(([x, y]) => { const q = at(x, y); return [q[0] * w, q[1] * h] as const; }) as [P, P, P, P];
-  type P = readonly [number, number];
-  const half = (inside: P[], o: P, x: P, y: P) => { c.save(); c.beginPath(); for (const q of inside) c.lineTo(...q); c.clip(); c.transform(x[0], x[1], y[0], y[1], o[0], o[1]); c.drawImage(e, 0, 0, 1, 1); c.restore(); }, less = (a: P, b: P): P => [a[0] - b[0], a[1] - b[1]];
-  // The first goes under the second: no line between them.
-  half([tl, tr, br, bl], tl, less(tr, tl), less(bl, tl));
-  half([tr, br, bl], less(tr, less(br, bl)), less(br, bl), less(br, tr));
 }
 
 /** On the graphics card, although it is read: a film of 1080 lines drawn into a canvas of the processor costs 8 ms, one row read back almost nothing. */
@@ -200,7 +192,13 @@ export const Preview = memo(function Preview({ running, pictures, output, dark }
         const k = Math.min(1, WIDEST / box.w) * devicePixelRatio, w = Math.max(1, Math.round(box.w * k)), h = Math.max(1, Math.round(box.h * k));
         if (e.width !== w || e.height !== h) { e.width = w; e.height = h; }
         c.fillStyle = '#000'; c.fillRect(0, 0, w, h);
-        if (o.pieces) { missing = null; for (const p of o.pieces) { const e = p.hidden ? null : whole(p.name); if (e) lay(c, e, p); } text = missing; } else text = pictures.draw(c, own(f.screens, output) ?? [], true);
+        if (o.pieces) {
+          missing = null;
+          // One picture for all the slices that read it.
+          const made = new Map<string, HTMLCanvasElement | null>();
+          for (const p of o.pieces) { if (p.hidden) continue; const k = inputOf(p); if (!made.has(k)) made.set(k, whole(k)); const e = made.get(k); if (e) lay(c, e, p); }
+          text = missing;
+        } else if (o.picture) { missing = null; const e = whole(); if (e) c.drawImage(e, 0, 0, w, h); text = missing; } else text = pictures.draw(c, own(f.screens, output) ?? [], true);
         if (dark.current) { c.fillStyle = '#000'; c.fillRect(0, 0, w, h); }
       }
       if (dark.current) text = 'Blackout';

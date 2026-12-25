@@ -20,6 +20,9 @@
     "          never on the site. Four of these (ARCHITECTURE, DEVELOPMENT, PLUGINS, SDK) were being",
     "          shipped to venue techs until 2026-07-29.",
     "",
+    "APP -- \"app\" names the reference pages of ANOTHER app of this repo: ArtLux Interactive. They keep their",
+    "audience tag and every check, but the Docs Browser of ArtLux Show does not list or search them. Absent = Show.",
+    "",
     "Adding a doc? Add it here, or `npm run verify` fails. That is the point."
   ],
   "guideDir": "docs/user-guide",
@@ -65,6 +68,11 @@
     "arc an operator actually travels: orient -> install -> the workspace -> content -> time -> the",
     "show -> outputs -> fixtures -> projectors -> protocols -> tracking -> running it unattended."
   ],
+  "app": {
+    "INTERACTIVE-NODES.md": "interactive",
+    "INTERACTIVE-YOUR-NODES.md": "interactive",
+    "INTERACTIVE-SLICES.md": "interactive"
+  },
   "reference": {
     "FEATURES.md": "usage",
     "USER_GUIDE.md": "usage",
@@ -109,6 +117,9 @@
     "MONITORING.md": "hybrid",
     "WATCHDOG.md": "hybrid",
     "LOGGING.md": "usage",
+    "INTERACTIVE-NODES.md": "usage",
+    "INTERACTIVE-YOUR-NODES.md": "usage",
+    "INTERACTIVE-SLICES.md": "usage",
     "ARCHITECTURE.md": "code",
     "CALIB-OPTIMIZATIONS.md": "code",
     "DESIGN-SYSTEM.md": "code",
@@ -145,6 +156,18 @@
       "target": "docs/SHADER-COOKBOOK.md",
       "source": "plugins/shader/src/noiseLib.ts",
       "why": "Ten noise generators, each compiled on a real driver by the release harness. A noise function that does not build is worse than none, because it is copied before it is tested."
+    },
+    {
+      "block": "interactive-kinds",
+      "target": "docs/INTERACTIVE-NODES.md",
+      "source": "packages/ix-contracts/src/sheet.ts, packages/ix-project/src/core.ts, packages/ix-graph/src/convert.ts",
+      "why": "What may be wired into what is found by asking the functions that decide it in the app."
+    },
+    {
+      "block": "interactive-nodes",
+      "target": "docs/INTERACTIVE-NODES.md",
+      "source": "packages/ix-contracts/src/{library,draw,widgets,shelves,sheet}.ts, packages/ix-help/src",
+      "why": "Over a hundred nodes with their pins, and the part Read of the help in the app shows the same text from the same function."
     }
   ],
   "verifiedAgainstSource": [

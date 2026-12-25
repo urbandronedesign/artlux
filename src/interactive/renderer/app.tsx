@@ -26,6 +26,7 @@ import { Glass } from './glass.tsx';
 import { help, ticked } from './help.tsx';
 import { blocks } from './library.ts';
 import { MapSide } from './map.tsx';
+import { withLines } from '../preload/lines.ts';
 import { createPictures, Preview, Reads } from './preview.tsx';
 import type { Pictures } from './preview.tsx';
 import { createLooks } from './looks.ts';
@@ -112,10 +113,11 @@ export function App() {
         q.force = true;
       }
       if (!r.ok) { if (r.reason) await ask('Not saved', r.reason, 'OK'); return false; }
-      const now = doc.current!, h = r.name === sent.name ? now.h : renamed(now.h, r.name);
+      // Each step of undo as well, as with the name of a file: it is no step itself.
+      const now = doc.current!, { lines } = r, f = (p: Project) => (lines ? withLines(p, lines) : p), named = r.name === sent.name ? now.h : renamed(now.h, r.name), h = lines ? { ...named, past: named.past.map(f), now: f(named.now), future: named.future.map(f) } : named;
       // Somebody may have gone on working while the disk was busy: then there is still something unsaved.
       put(h);
-      change({ path: r.path, saved: now.h.now === sent ? h.now : { ...sent, name: r.name }, kept: null });
+      change({ path: r.path, saved: now.h.now === sent ? h.now : f({ ...sent, name: r.name }), kept: null });
       noteView(); noteTable();
       return true;
     };

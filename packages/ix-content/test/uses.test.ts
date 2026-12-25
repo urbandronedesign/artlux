@@ -4,7 +4,7 @@ import { libraryPins, writeTracks } from '@artlux/ix-contracts';
 import type { Edit, Project } from '@artlux/ix-contracts';
 import { autumn } from '@artlux/ix-contracts/fixtures';
 import { applyEdits, createHistory, did, openProject, saveProject, undo } from '@artlux/ix-project';
-import { missing, place, readDrag, renameContent, renameValue, useInstead, usesByFile, usesOf } from '../src/uses.ts';
+import { codeFiles, missing, pcFonts, place, readDrag, renameContent, renameValue, useFontFile, useInstead, usesByFile, usesOf } from '../src/uses.ts';
 
 const run = (p: Project, ...edits: Edit[]): Project => { const r = applyEdits(p, edits, libraryPins); assert.ok(r.ok, r.ok ? '' : r.reason); return r.project; };
 const freeze = <T>(o: T): T => { if (typeof o === 'object' && o !== null && !Object.isFrozen(o)) { Object.freeze(o); Object.values(o).forEach(freeze); } return o; };
@@ -80,10 +80,39 @@ test('another file in its place, as edits: the same as the new name everywhere',
 });
 test('on the canvas: the right node, an id of its own, one below the other', () => {
   const p = run(autumn(), { do: 'addNode', graph: 'root', id: 'film', node: { use: 'artlux/video-file@1', at } });
-  const { edits, ids } = place(p, 'root', [{ file: 'assets/x.mp4', kind: 'film' }, { file: 'assets/y.mp4', kind: 'film' }, { file: 'assets/i.png', kind: 'image' }, { file: 'assets/k', kind: 'scene' }, { from: 'ndi', source: 'PC (Cam)' }, { from: 'spout', source: 'Patch' }], [10, 20]);
-  const q = run(p, ...edits); assert.equal(new Set(ids).size, 6); assert.deepEqual(ids.map(i => q.root.nodes[i]!.use.split('/')[1]), ['video-file@1', 'video-file@1', 'image-file@1', 'scene-file@1', 'ndi-receiver@1', 'spout-receiver@1']); assert.deepEqual(q.root.nodes[ids[1]!]!.at, [10, 100]); assert.equal(q.root.nodes[ids[4]!]!.set!.Source, 'PC (Cam)');
+  const { edits, ids } = place(p, 'root', [{ file: 'assets/x.mp4', kind: 'film' }, { file: 'assets/y.mp4', kind: 'film' }, { file: 'assets/i.png', kind: 'image' }, { file: 'assets/k', kind: 'scene' }, { file: 'assets/m.glb', kind: 'model' }, { from: 'ndi', source: 'PC (Cam)' }, { from: 'spout', source: 'Patch' }], [10, 20]);
+  const q = run(p, ...edits); assert.equal(new Set(ids).size, 7); assert.deepEqual(ids.map(i => q.root.nodes[i]!.use.split('/')[1]), ['video-file@1', 'video-file@1', 'image-file@1', 'scene-file@1', 'model-file@1', 'ndi-receiver@1', 'spout-receiver@1']); assert.deepEqual(q.root.nodes[ids[1]!]!.at, [10, 100]); assert.equal(q.root.nodes[ids[5]!]!.set!.Source, 'PC (Cam)');
+});
+test('a 3D model of a Model is a use like the others', () => {
+  const p = run(autumn(), { do: 'addNode', graph: 'root', id: 'mill', node: { use: 'artlux/model-file@1', at, set: { File: 'assets/mill.glb' } } });
+  assert.deepEqual(usesByFile(usesOf(p)).get('assets/mill.glb')!.map(u => [u.node, u.set]), [['mill', 'File']]); assert.ok(missing(usesOf(p), []).includes('assets/mill.glb')); assert.ok(!missing(usesOf(p), [{ file: 'assets/Mill.glb' }]).includes('assets/mill.glb'));
+  assert.equal(renameContent(p, 'assets/mill.glb', 'assets/3d/wind.glb').root.nodes.mill!.set!.File, 'assets/3d/wind.glb');
+});
+const text = (id: string, set: Record<string, string | boolean>): Edit => ({ do: 'addNode', graph: 'root', id, node: { use: 'artlux/text-2d@1', at, set } });
+test('a font of the project is a use, a font of this PC is none', () => {
+  const p = run(autumn(), text('a', { Font: 'assets/fonts/Play.ttf' }), text('b', { Font: 'Georgia' }), text('c', {})), of = (x: Project) => usesOf(x).filter(u => u.set === 'Font').map(u => [u.node, u.file]);
+  assert.deepEqual(of(p), [['a', 'assets/fonts/Play.ttf']]); assert.ok(missing(usesOf(p), []).includes('assets/fonts/Play.ttf')); assert.deepEqual(of(renameContent(p, 'assets/fonts', 'assets/letters')), [['a', 'assets/letters/Play.ttf']]);
+  assert.deepEqual(of(run(p, ...useInstead(p, 'assets/fonts/Play.ttf', 'assets/x.otf'))), [['a', 'assets/x.otf']]);
+  const l = place(p, 'root', [{ file: 'assets/fonts/Play.ttf', kind: 'font' }], at); assert.deepEqual(l.ids, ['text']); assert.equal(run(p, ...l.edits).root.nodes.text!.set!.Font, 'assets/fonts/Play.ttf'); assert.ok(readDrag('{"items":[{"file":"assets/x.ttf","kind":"font"}]}'));
+});
+test('fonts of this PC: each once, a thick one for itself, and all that used it take the file', () => {
+  const p = freeze(run(autumn(), text('a', { Font: 'Georgia' }), text('b', { Font: ' georgia ' }), text('c', { Font: 'Georgia', Bold: true }), text('d', { Font: 'name.ttf' }), text('e', { Font: '' }), { do: 'addNode', graph: 'block:stones', id: 'f', node: { use: 'artlux/text-2d@1', at, set: { Font: 'Georgia' } } }));
+  assert.deepEqual(pcFonts(p).map(f => [f.name, f.bold, f.at.map(x => `${x.graph} ${x.node}`)]), [['Georgia', false, ['root a', 'root b', 'block:stones f']], ['Georgia', true, ['root c']]]);
+  const n = run(p, ...useFontFile(p, { name: 'Georgia', bold: false, italic: false }, { file: 'assets/fonts/Georgia.ttf', bold: false, italic: false })); assert.deepEqual(pcFonts(n).map(f => f.bold), [true]); assert.equal(n.blocks.stones!.graph.nodes.f!.set!.Font, 'assets/fonts/Georgia.ttf');
+  const m = run(n, ...useFontFile(n, { name: 'georgia', bold: true, italic: false }, { file: 'assets/fonts/Georgia Bold.ttf', bold: true, italic: false })); assert.deepEqual(m.root.nodes.c!.set, { Font: 'assets/fonts/Georgia Bold.ttf', Bold: false }); assert.deepEqual(pcFonts(m), []); assert.deepEqual(useFontFile(m, { name: 'Georgia', bold: false, italic: false }, { file: 'x', bold: false, italic: false }), []);
+});
+test('what a code names is used, and stays as it was written', () => {
+  assert.deepEqual(codeFiles("a('assets/a b.png'); assets.gltf( \"x.glb\" ); assets . texture(`t/y.png`)\n// assets.gltf('assets/x.glb')\nf('my assets/no.png', `assets/${n}.png`, 'x.glb'); const u = 'assets/'"), ['assets/a b.png', 'assets/x.glb', 'assets/t/y.png']);
+  const Code = "const m = await assets.gltf('mill.glb');", p = run(autumn(), { do: 'addNode', graph: 'root', id: 'it', node: { use: 'artlux/three@1', at, set: { Code } } });
+  assert.deepEqual(usesByFile(usesOf(p)).get('assets/mill.glb'), [{ file: 'assets/mill.glb', graph: 'root', node: 'it', set: 'Code', code: true }]); assert.ok(!missing(usesOf(p), []).includes('assets/mill.glb')); assert.equal(renameContent(p, 'assets/mill.glb', 'assets/wind.glb'), p); assert.deepEqual(useInstead(p, 'assets/mill.glb', 'assets/wind.glb'), []);
+});
+test('a calibration file follows its folder, is a use, and is never looked for among the content', () => {
+  const p = autumn(), id = Object.keys(p.room.outputs).find(o => p.room.outputs[o]!.kind === 'screen')!, o = p.room.outputs[id]!; p.room.outputs[id] = { ...o, calibrated: { file: 'assets/calibration/left.mpcdi', region: 'P1' } } as typeof o; freeze(p);
+  const n = renameContent(p, 'assets/calibration', 'assets/walls'), c = n.room.outputs[id] as { calibrated?: unknown }; assert.deepEqual(c.calibrated, { file: 'assets/walls/left.mpcdi', region: 'P1' }); assert.equal(n.root, p.root); assert.equal(renameContent(p, 'assets/calib', 'assets/x'), p);
+  assert.deepEqual(usesOf(p).filter(u => u.output).map(u => [u.output, u.file]), [[id, 'assets/calibration/left.mpcdi']]); assert.ok(!missing(usesOf(p), []).some(f => f.endsWith('.mpcdi')));
 });
 test('what is dropped may be anything', () => {
+  assert.deepEqual(readDrag('{"items":[{"file":"assets/m.glb","kind":"model"}]}'), [{ file: 'assets/m.glb', kind: 'model' }]);
   assert.deepEqual(readDrag('{"items":[{"file":"assets/x.mp4","kind":"film"},{"from":"ndi","source":"A"}]}'), [{ file: 'assets/x.mp4', kind: 'film' }, { from: 'ndi', source: 'A' }]);
   for (const bad of ['', 'x', 'null', '[]', '{"items":[]}', '{"items":[null]}', '{"items":[{"file":"C:/x.mp4","kind":"film"}]}', '{"items":[{"file":"assets/x","kind":"exe"}]}', '{"items":[{"from":"tv","source":"A"}]}']) assert.equal(readDrag(bad), null, bad);
 });

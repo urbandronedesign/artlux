@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { LIBRARY, SHELVES } from '@artlux/ix-contracts';
 import type { HelpPatch } from '@artlux/ix-contracts';
 import { autumn } from '@artlux/ix-contracts/fixtures';
-import { arrange, helpKey, helpName, helpShelves, helpView } from '../src/helps.ts';
+import { arrange, helpKey, helpName, helpShelves, helpView, markOf, moreRow } from '../src/helps.ts';
 import { bracket, family } from '../src/model.ts';
 import { noteBox, noteWidth } from '../src/geometry.ts';
 import { LAST, shelves } from '../src/search.ts';
@@ -53,6 +53,20 @@ const patch = (use: string | undefined, show: HelpPatch['show'], project = p): H
 test('help by shelf, each once; a foreign key is not lost', () => {
   const l = helpShelves({ 'artlux/damper@1': patch(undefined, 'table'), block: patch(undefined, 'table'), automata: patch(undefined, 'table'), odd: patch(undefined, 'table') });
   assert.deepEqual(l.map(s => [s.name, s.keys]), [['Blocks', ['block']], ['Logic', ['automata']], ['Time', ['artlux/damper@1']], ['More', ['odd']]]);
+});
+test('patches for a node of one\'s own stand together, named by their title, after the Interface', () => {
+  const t = patch('artlux/three@1', 'outputs'), all = { 'own:drawing': t, odd: t, 'artlux/three@1': t, 'own:block': patch('block', 'outputs'), 'artlux/button@1': t, 'artlux/screen@1': t, block: t, 'artlux/damper@1': t }, l = helpShelves(all), names = l.map(s => s.name), i = names.indexOf('Your own node');
+  assert.deepEqual(l[i]!.keys, ['own:drawing', 'own:block'], 'as they are written, not by the alphabet'); assert.ok(i > 0 && i < names.indexOf('Outputs')); assert.deepEqual(l.at(-1), { name: 'More', keys: ['odd'] });
+  assert.equal(helpName('own:drawing', 'A drawing: lines that move'), 'A drawing'); assert.equal(helpName('own:drawing'), 'drawing'); assert.equal(markOf('own:drawing', 'artlux/three@1'), markOf('artlux/three@1')); assert.equal(markOf('own:block', 'block'), 'block');
+  for (const k of ['artlux/three@1', 'own:block', 'block']) assert.deepEqual(moreRow(all, k), { says: 'Your own node', keys: ['artlux/three@1', 'own:drawing', 'own:block'] }, k);
+  assert.equal(moreRow(all, 'artlux/damper@1'), null); assert.equal(moreRow({ block: t }, 'block'), null);
+});
+test('one more patch about any node stands behind it, and a row goes there and back', () => {
+  const S = 'artlux/screen@1', t = patch(S, 'outputs'), all = { 'screen:slices': t, [S]: t, 'artlux/table@1': patch('artlux/table@1', 'table'), 'artlux/three@1': t }, l = helpShelves(all), shelf = l.find(s => s.keys.includes(S))!;
+  assert.equal(shelf.keys[shelf.keys.indexOf(S) + 1], 'screen:slices'); assert.equal(l.some(s => s.name === 'More' || s.name === 'Your own node'), false); assert.equal(l.flatMap(s => s.keys).length, 4, 'once each');
+  for (const k of [S, 'screen:slices']) assert.deepEqual(moreRow(all, k), { says: 'More on Screen', keys: [S, 'screen:slices'] }); assert.equal(moreRow(all, 'artlux/table@1'), null);
+  assert.equal(helpName('screen:slices', 'Slices: one picture on three walls'), 'Slices'); assert.equal(markOf('screen:slices', S), 'room');
+  assert.deepEqual(helpShelves({ 'screen:slices': t }), [{ name: 'More', keys: ['screen:slices'] }], 'without its node it is not lost');
 });
 test('help opens the graph where its node stands', () => {
   const v = helpView(patch('artlux/button@1', 'puck')); assert.equal(v.beside.at, 'puck'); assert.ok(v.graph.at === 'graph' && v.graph.trail.length); assert.ok(v.part);

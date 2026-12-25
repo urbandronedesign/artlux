@@ -1,7 +1,7 @@
 // How a patch of the help is written down: what stands in it, column by column, and the wires. The places come from here, so that all of them look alike.
 import { FORMAT, LIBRARY, libraryPins, writeTracks } from '@artlux/ix-contracts';
 import { ON_PAGE } from '@artlux/ix-graph';
-import type { Arrow, Channel, Colour, Graph, GraphNode, HelpPatch, Id, Machine, Output, Part, Pin, Pins, Track, Value, ValueKind } from '@artlux/ix-contracts';
+import type { Arrow, Channel, Colour, Graph, GraphNode, HelpPatch, Id, Machine, Output, Part, Piece, Pin, Pins, Track, Value, ValueKind } from '@artlux/ix-contracts';
 
 /** A node before it has its place. */
 export type Bare = Omit<GraphNode, 'at'>;
@@ -125,14 +125,14 @@ export const part = (id: Id, name: string, inputs: Pin[], outputs: Pin[], d: Dra
 export const puckUI = (id: Id, name: string, things: Record<Id, Bare>, list = '', outputs: Pin[] = [], notes?: string[]): Part =>
   part(id, name, [], [...outputs, { name: 'Puck UI', kind: 'picture' }], { columns: [{ in: { use: 'in' } }, things, { page: node('puck-page', undefined, is({ Page: 'Menu' })) }, { out: { use: 'out' } }], wires: `${list}; page.Puck UI > out.Puck UI`, ...(notes && { notes }) });
 
-export interface Idea extends Drawing { use: string; title: string; tryThis: string; show: HelpPatch['show']; channels?: Record<Id, Channel>; blocks?: Part[]; pucks?: Part[] }
-export function patch({ use, title, tryThis, show, channels = {}, blocks = [], pucks = [], ...d }: Idea): HelpPatch {
+export interface Idea extends Drawing { use: string; title: string; tryThis: string; show: HelpPatch['show']; channels?: Record<Id, Channel>; blocks?: Part[]; pucks?: Part[]; /** By output: how a projector is cut and bent. */ cut?: Record<Id, Piece[]> }
+export function patch({ use, title, tryThis, show, channels = {}, blocks = [], pucks = [], cut = {}, ...d }: Idea): HelpPatch {
   const by = (l: Part[]) => Object.fromEntries(l.map(p => [p.id, p])), root = graph(d, by([...blocks, ...pucks])), outputs: Record<Id, Output> = {};
   let strips = 0;
   if (show !== 'outputs') outputs.table = { kind: 'table', name: 'Table', ...TABLE };
   for (const { use, name, set } of Object.values(root.nodes)) {
     const id = set?.Output as string;
-    if (use === 'artlux/screen@1') outputs[id] = { kind: 'screen', name: name!, width: 1920, height: 1080 };
+    if (use === 'artlux/screen@1') outputs[id] = { kind: 'screen', name: name!, width: 1920, height: 1080, ...(cut[id] && { pieces: cut[id] }) };
     // Each on its own universe: no two of them share an address. Nothing is sent anywhere: this is the PC itself.
     if (use === 'artlux/led-strip@1') outputs[id] = { kind: 'strip', name: name!, count: 40, host: '127.0.0.1', universe: strips++, channel: 1, order: 'rgb', protocol: 'artnet' };
   }

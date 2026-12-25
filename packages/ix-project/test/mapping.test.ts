@@ -59,7 +59,40 @@ test('a picture nobody can see is said; one that is only partly outside is not',
   assert.match(says({ ...flat, colorGain: [0, 0, 0] })[0]!, /light is at 0/); assert.deepEqual(says({ ...flat, colorGain: [0, 1, 0] }), []);
   const p = two(); (p.room.outputs.wall as { pieces: { hidden?: true }[] }).pieces = (p.room.outputs.wall as { pieces: object[] }).pieces.map(x => ({ ...x, hidden: true })); assert.ok(checkProject(p, libraryPins).some(x => x.output === 'wall' && /all its objects are hidden/.test(x.text)));
 });
-test('mirrored, as from behind a screen, is not folded; calibrated is only a sign', () => {
+test('mirrored, as from behind a screen, is not folded; a calibration file lies in the project, and an older sign still opens', () => {
   assert.deepEqual(says({ cornerPin: { tl: [1, 0], tr: [0, 0], br: [0, 1], bl: [1, 1] } }), []); assert.match(says({ cornerPin: { tl: [0, 0], tr: [1, 1], br: [1, 0], bl: [0, 1] } })[0]!, /folded/);
   const r = applyEdits(project(), [{ do: 'setOutput', id: 'wall', output: { ...wall(), calibrated: true } }], libraryPins); assert.ok(r.ok); const o = openProject(saveProject(r.project)); assert.ok(o.ok && (o.project.room.outputs.wall as { calibrated?: true }).calibrated); assert.ok(!applyEdits(project(), [{ do: 'setOutput', id: 'wall', output: { ...wall(), calibrated: 'x' } as never }], libraryPins).ok);
+  const line = (file: string, region = 'P1') => applyEdits(project(), [{ do: 'setOutput', id: 'wall', output: { ...wall(), calibrated: { file, region } } }], libraryPins), good = line('assets/calibration/left.mpcdi'); assert.ok(good.ok); const back = openProject(saveProject(good.project)); assert.ok(back.ok); assert.deepEqual((back.project.room.outputs.wall as { calibrated?: object }).calibrated, { file: 'assets/calibration/left.mpcdi', region: 'P1' });
+  for (const bad of ['C:/room/left.mpcdi', 'C:\\room\\left.mpcdi', '/room/left.mpcdi', 'left.mpcdi', 'assets/../left.mpcdi', 'assets/./left.mpcdi', 'assets//left.mpcdi', 'assets/a\\left.mpcdi', 'assets/left.mp4', 'assets/.mpcdi/']) assert.ok(!line(bad).ok, bad); assert.ok(!line('assets/left.mpcdi', '').ok);
+});
+
+// ── slices ──
+type Slice = { name: string; input?: string; part?: [number, number, number, number] };
+const cut = (pieces: Slice[] | undefined, more: object = {}, p = autumn()): Edit => { const { pieces: _, ...o } = p.room.outputs.wall as Extract<Output, { kind: 'screen' }>; return { do: 'setOutput', id: 'wall', output: { ...o, ...more, ...pieces && { pieces: pieces.map(x => ({ ...x, cornerPin: FLAT })) } } as Output }; };
+const edit = (p: Project, ...e: Edit[]) => { const r = applyEdits(p, e, libraryPins); assert.ok(r.ok, r.ok ? '' : r.reason); return r.project; };
+const rename = (from: string, to: string): Edit => ({ do: 'renamePiece', output: 'wall', from, to }), objects = (p: Project) => (p.room.outputs.wall as { pieces?: Slice[] }).pieces?.map(x => `${x.name}<${x.input ?? '-'}`);
+test('a slice and the size of its picture are saved; what lies outside, or is no size, is refused', () => {
+  const p = edit(autumn(), cut([{ name: 'Slice 1', input: 'Picture', part: [0, 0, 1 / 3, 1] }, { name: 'Slice 2', input: 'Picture', part: [2 / 3, 0, 1 / 3 + 1e-9, 1] }], { picture: { width: 3840, height: 1080 } }));
+  const o = openProject(saveProject(p)); assert.ok(o.ok, o.ok ? '' : o.reason); assert.deepEqual(o.project.room, p.room); assert.ok(edit(autumn(), cut(undefined, { picture: { width: 1, height: 8192 } })));
+  const why = (e: Edit) => { const r = applyEdits(autumn(), [e], libraryPins); return r.ok ? '' : r.reason; };
+  for (const part of [[0, 0, 1, 1.01], [-0.1, 0, 1, 1], [0, 0, 0, 1], [0, 0, 0.0005, 1], [0.5, 0, 0.6, 1], [0, 0, 1], [0, 0, NaN, 1], null]) assert.match(why(cut([{ name: 'A', part: part as never }])), /part/, String(part));
+  for (const input of ['', 7, ' ']) assert.match(why(cut([{ name: 'A', input: input as never }])), /input/);
+  for (const picture of [{ width: 0, height: 5 }, { width: 8193, height: 5 }, { width: 1.5, height: 5 }, { width: 5 }]) assert.match(why(cut(undefined, { picture })), /picture/, JSON.stringify(picture));
+});
+test('a plain screen becomes slices and plain again: the wire of its picture stays, and goes with the last one that reads it', () => {
+  const was = into(autumn()); assert.equal(was.length, 1);
+  const s = (n: number, input = 'Picture') => ({ name: `Slice ${n}`, input }), p = edit(autumn(), cut([s(1), s(2), s(3)])); assert.deepEqual(into(p), was);
+  assert.deepEqual(into(edit(p, cut([s(3)]))), was, 'one is left'); assert.deepEqual(into(edit(p, cut(undefined))), was, 'plain again');
+  assert.deepEqual(into(edit(p, cut([s(1, 'Other'), s(2)]))), was); assert.deepEqual(into(edit(p, cut([s(1, 'Other')]))), [], 'nobody reads it');
+  // Two pictures, and the last slice of the second is taken off: one batch, as the editor sends it.
+  const two = edit(p, cut([s(1), s(2, 'Sea')]), { do: 'connect', graph: 'root', from: autumn().root.wires.find(w => w.to[0] === 'wall')!.from, to: ['wall', 'Sea'] } as Edit); assert.equal(into(two).length, 2);
+  assert.deepEqual(into(edit(two, cut([{ name: 'Sea' }]), rename('Sea', 'Picture'), cut(undefined))), was);
+});
+test('a slice is called otherwise: what a wall shows never changes', () => {
+  const both: Slice[] = [{ name: 'Picture' }, { name: 'Left', input: 'Picture' }], p = edit(autumn(), cut(both)), was = into(p);
+  const a = edit(p, rename('Picture', 'Right')); assert.deepEqual(objects(a), ['Right<Picture', 'Left<Picture']); assert.deepEqual(into(a), was);
+  const b = edit(a, rename('Left', 'Picture')); assert.deepEqual(objects(b), ['Right<Picture', 'Picture<-']); assert.deepEqual(into(b), was, 'its own name again');
+  const alone = edit(autumn(), cut([{ name: 'Picture' }]), rename('Picture', 'Door')); assert.deepEqual(objects(alone), ['Door<-']); assert.deepEqual(into(alone), [was[0]!.replace('Picture', 'Door')]);
+  // "Sea" is somebody else's input: a new name must not join it.
+  const sea = edit(autumn(), cut([{ name: 'Picture' }, { name: 'Left', input: 'Sea' }]), rename('Picture', 'Sea')); assert.deepEqual(objects(sea), ['Sea<Picture', 'Left<Sea']); assert.deepEqual(into(sea), was);
 });

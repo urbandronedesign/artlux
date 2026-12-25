@@ -142,7 +142,7 @@ export interface Channel {
  * How a projector lays a screen on the real thing. The fields, their names and their meaning are those of `ProjectorOutput` in shared/protocol.ts, so ArtLux Show
  * and Interactive put the same picture on the same place, and the engine draws both alike.
  * UNITS: every place is [x, y] from 0 to 1 over the projector's whole picture, from its top left, as in Show. So another monitor or another size changes nothing.
- * Which monitor it is, and a calibration file, belong to this PC and are not here.
+ * Which monitor it is belongs to this PC and is not here.
  */
 export interface Mapping {
   cornerPin: { tl: [number, number]; tr: [number, number]; br: [number, number]; bl: [number, number] };
@@ -160,14 +160,19 @@ export interface Mapping {
 }
 /** Shapes in places of the PICTURE itself, so they follow its bend. Black inside them, as in Show; `keep`: only inside them there is light. Fewer than 3 points: no shape yet. */
 export interface Mask { polys: [number, number][][]; keep?: true }
-/** One object that a projector lights: its own picture, its own shape. `name` is also the name of its input on the Screen node. */
-export interface Piece extends Pick<Mapping, 'cornerPin' | 'warp' | 'softEdge' | 'projMask'> { name: string; /** The eye is shut: no light, and its film stays ready. */ hidden?: true }
+/** One object that a projector lights: its own picture, its own shape. `name` is also the name of its input on the Screen node, unless `input` says another one. */
+export interface Piece extends Pick<Mapping, 'cornerPin' | 'warp' | 'softEdge' | 'projMask'> { name: string; /** The eye is shut: no light, and its film stays ready. */ hidden?: true;
+  /** A slice: the input of *Screen* whose picture it reads. Absent: the input that has its own name. Several slices of one picture name the same one, so it needs one wire and is made once. */ input?: string;
+  /** The part of that picture it takes: x, y, width, height, 0 to 1 from the top left. Absent: all of it. Soft edge and mask count inside this part. */ part?: [number, number, number, number] }
+/** A calibration file of the project, `assets/….mpcdi`, and which projector of it: one file may hold several. */
+export interface Line { file: string; region: string }
 /** Where the room is described. The device part comes from a Show venue or the simple room (room.md). */
 export type Output =
   | { kind: 'table'; name: string; widthMm: number; heightMm: number }
   | { kind: 'screen'; name: string; width: number; height: number; /** Absent: it fills its monitor, straight. */ mapping?: Mapping;
-      /** Its shape comes from a calibration file. The file belongs to the room and stays on that PC; this says to another PC that one is missing. */ calibrated?: true;
-    /** Several objects, from back to front. Then only gamma, gain and lift of `mapping` count. Never empty; ONE visible object is written without this, in `mapping` alone. */ pieces?: Piece[] }
+      /** Its shape comes from a calibration file, that lies in the project. `true`: an older project, whose file is known only to the PC where it was chosen; the next save there brings it in. */ calibrated?: Line | true;
+    /** Several objects, from back to front. Then only gamma, gain and lift of `mapping` count. Never empty; ONE visible object is written without this, in `mapping` alone, unless it is a slice (`input` or `part`). */ pieces?: Piece[];
+    /** How many pixels the pictures have before they are cut: a wide picture, of which each slice takes a part, stays sharp. Absent: as many as the screen itself. */ picture?: { width: number; height: number } }
   | { kind: 'strip'; name: string; count: number; host: string; universe: number; channel: number; order: 'rgb' | 'rbg' | 'grb' | 'gbr' | 'brg' | 'bgr'; protocol: 'artnet' | 'sacn' };
 export interface Room { format: number; outputs: Record<Id, Output> }
 /** Letters without their accents and all small, and each number by itself. No sorter of the PC: the order must be the same everywhere. */

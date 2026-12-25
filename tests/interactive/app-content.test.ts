@@ -6,7 +6,9 @@ import { basename, join } from 'node:path';
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import { badName, bringAll, keepPicture, keptPicture, listContent, makeFolder, move, pathOf, remove, replace, tidyPictures } from '../../src/interactive/main/content.ts';
-import { factsOf } from '../../src/interactive/main/facts.ts';
+import { factsOf, modelOf } from '../../src/interactive/main/facts.ts';
+import { askBrowser, bringPcFont, fontFile, fontOf } from '../../src/interactive/main/fonts.ts';
+import { pickFace } from '../../src/interactive/renderer/fonts.ts';
 
 const OF = join(import.meta.dirname, '../../packages/ix-help/assets');
 function bench(t: TestContext, ...have: [to: string, of: string][]) {
@@ -45,6 +47,76 @@ test('the length and the size of a film are read in a few small pieces', async t
   // The pictures of the film are gone: nobody may need them for this.
   const all = readFileSync(p); let at = 0; while (at + 8 <= all.length) { const size = all.readUInt32BE(at); if (all.toString('latin1', at + 4, at + 8) === 'mdat') all.fill(0, at + 8, at + size); at += size; } writeFileSync(p, all);
   assert.deepEqual(await factsOf(p), was); writeFileSync(p, all.subarray(0, 40)); assert.deepEqual(await factsOf(p), {}); writeFileSync(p, ''); assert.deepEqual(await factsOf(p), {}); assert.deepEqual(await factsOf(b.at('none')), {});
+});
+/** A glb of this plan, with `more` bytes of points behind it. */
+const glb = (plan: unknown, more = 0): Buffer => { const text = Buffer.from(JSON.stringify(plan)), b = Buffer.alloc(20 + text.length + more); b.write('glTF', 'latin1'); b.writeUInt32LE(2, 4); b.writeUInt32LE(b.length, 8); b.writeUInt32LE(text.length, 12); b.write('JSON', 16, 'latin1'); text.copy(b, 20); return b; };
+const V2 = { asset: { version: '2.0' } };
+test('what a scene brought with it is not lent out: the same file from outside is brought beside it; of two that are the same, always the first', async t => {
+  const b = bench(t, ['assets/x.mp4', 'waves.mp4'], ['assets/scenes/kite', 'scenes/kite']); cpSync(join(OF, 'mill.glb'), b.at('assets/scenes/kite/part.glb'));
+  assert.deepEqual(await b.bring('assets', b.src('mill.glb', 'mill.glb')), { ok: true, files: ['assets/mill.glb'] });
+  for (const n of ['zz', 'b', 'a']) cpSync(join(OF, 'mill.glb'), b.at(`assets/${n}.glb`));
+  for (let i = 0; i < 5; i++) assert.deepEqual(await b.bring('assets', join(b.from, 'mill.glb')), { ok: true, files: ['assets/a.glb'] });
+});
+test('a 3D model is content: listed, brought once, another name, another version, removed', async t => {
+  const b = bench(t, ['assets/3d/mill.glb', 'mill.glb'], ['assets/scenes/kite', 'scenes/kite']); cpSync(join(OF, 'mill.glb'), b.at('assets/scenes/kite/part.glb'));
+  const l = async () => (await listContent(b.root)).items.filter(i => i.kind === 'model'), one = (await l())[0]!; assert.deepEqual((await l()).map(i => i.file), ['assets/3d/mill.glb'], 'what lies in a scene belongs to it'); assert.equal(one.inside, 'GLB, 176 triangles'); assert.equal(one.ms, 4000); assert.equal(one.wrong, undefined); assert.ok(one.size > 1000);
+  assert.deepEqual(await b.bring('assets', b.src('again.glb', 'mill.glb')), { ok: true, files: ['assets/3d/mill.glb'] }, 'the same is taken once');
+  const v2 = join(b.from, 'Wind.gltf'), notes = join(b.from, 'notes.glb'); writeFileSync(v2, JSON.stringify({ ...V2, buffers: [{ uri: 'data:,x' }] })); writeFileSync(notes, 'my notes');
+  const r = await b.bring('assets/3d', v2, notes, join(b.from, 'again.glb')); assert.ok(r.ok); assert.deepEqual(r.files, ['assets/3d/Wind.gltf', 'assets/3d/mill.glb']); assert.match(r.said!, /^"notes\.glb": This is no 3D model/);
+  assert.deepEqual(await move(b.root, 'assets/3d/mill.glb', 'assets/Mill 2.glb'), { ok: true, from: 'assets/3d/mill.glb', to: 'assets/Mill 2.glb' }); await no(move(b.root, 'assets/Mill 2.glb', 'assets/m.gltf'), /stays \.glb/);
+  const change = (from: string) => replace({ ...b.more, file: 'assets/Mill 2.glb', from, trash: b.trash }); await no(change(b.src('x.png', 'arrow.png')), /a 3D model ends with \.glb, \.gltf/); await no(change(notes), /no 3D model/); assert.deepEqual(await change(v2), { ok: true, file: 'assets/Mill 2.gltf' }, 'another ending, another name'); assert.deepEqual(readdirSync(b.bin), ['Mill 2.glb']);
+  assert.deepEqual(await remove(b.root, ['assets/Mill 2.gltf'], b.trash), { ok: true }); assert.deepEqual((await l()).map(i => i.file), ['assets/3d/Wind.gltf']);
+});
+test('what a Model cannot show is said, in the words that its node has', async t => {
+  const b = bench(t), node = readFileSync(join(OF, '../../ix-draw/src/core/files.ts'), 'utf8'), p = join(b.from, 'm.glb'), wrong = async (d: Buffer | string) => { writeFileSync(p, d); return (await modelOf(p)).wrong; };
+  for (const [d, says] of [[glb({ ...V2, extensionsRequired: ['KHR_draco_mesh_compression'] }), /Draco/], [glb({ ...V2, extensionsRequired: ['KHR_texture_basisu'] }), /KTX2/], [glb({ ...V2, images: [{ uri: 'wood.png' }] }), /beside it/], [JSON.stringify({ ...V2, buffers: [{ uri: 'm.bin' }] }), /beside it/], ['[]', /no 3D model/], ['', /no 3D model/], ['null', /no 3D model/], [glb({ asset: { version: '1.0' } }), /no 3D model/]] as const) { const w = await wrong(d); assert.match(w!, says); assert.ok(node.includes(`'${w}'`), w); }
+  const all = readFileSync(join(OF, 'mill.glb')); for (const n of [4, 19, 40, all.length - 1]) assert.match((await wrong(all.subarray(0, n)))!, /not complete/, `${n}`);
+  assert.equal(await wrong(glb({ ...V2, extensionsRequired: ['EXT_meshopt_compression'], buffers: [{ byteLength: 1 }] }, 8)), undefined); assert.equal((await wrong(glb({ ...V2, meshes: [null, { primitives: 3 }], nodes: [{ mesh: 'x' }, 7, { mesh: -1 }], accessors: {}, animations: [{ samplers: [{ input: 9 }, null] }] }))), undefined, 'a strange plan throws nothing'); assert.deepEqual(await modelOf(b.at('none.glb')), {});
+  // Two nodes with one mesh, a strip, and lines, which have no triangles.
+  writeFileSync(p, glb({ ...V2, accessors: [{ count: 6 }, { count: 5 }], meshes: [{ primitives: [{ attributes: { POSITION: 0 } }, { attributes: { POSITION: 1 }, mode: 5 }, { attributes: { POSITION: 0 }, mode: 1 }] }], nodes: [{ mesh: 0 }, { mesh: 0 }] })); assert.deepEqual(await modelOf(p), { inside: 'GLB, 10 triangles' });
+});
+const MODULES = join(import.meta.dirname, '../../node_modules'), KEN = join(MODULES, 'three/examples/fonts/ttf/kenpixel.ttf'), PLEX = join(MODULES, '@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-600-normal.woff');
+/** Two fonts in one file, as Windows and macOS have them; the second has another name. */
+function collection(): Buffer {
+  const one = readFileSync(KEN), other = Buffer.from(one), n = one.readUInt16BE(4), head = Buffer.alloc(20); head.write('ttcf', 'latin1'); head.writeUInt32BE(0x10000, 4); head.writeUInt32BE(2, 8); head.writeUInt32BE(20, 12); head.writeUInt32BE(20 + one.length, 16);
+  for (let i = 0; i < n; i++) if (other.toString('latin1', 12 + 16 * i, 16 + 16 * i) === 'name') { const from = other.readUInt32BE(20 + 16 * i), size = other.readUInt32BE(24 + 16 * i), t = other.subarray(from, from + size), a = Buffer.from('Ken', 'utf16le').swap16(), b = Buffer.from('Zed', 'utf16le').swap16(); for (let k = t.indexOf(a); k >= 0; k = t.indexOf(a, k)) b.copy(t, k); for (let k = t.indexOf('Ken'); k >= 0; k = t.indexOf('Ken', k)) t.write('Zed', k, 'latin1'); }
+  for (const [b, by] of [[one, 20], [other, 20 + one.length]] as const) for (let i = 0; i < n; i++) b.writeUInt32BE(b.readUInt32BE(20 + 16 * i) + by, 20 + 16 * i);
+  return Buffer.concat([head, one, other]);
+}
+test('a font is content: into assets/fonts, listed with its name, once, another name, another version', async t => {
+  const b = bench(t); cpSync(KEN, join(b.from, 'ken.ttf')); cpSync(PLEX, join(b.from, 'plex.woff')); cpSync(`${PLEX}2`, join(b.from, 'plex.woff2')); writeFileSync(join(b.from, 'no.otf'), 'my notes');
+  const r = await b.bring('assets', ...['ken.ttf', 'plex.woff', 'plex.woff2', 'no.otf'].map(f => join(b.from, f))); assert.ok(r.ok); assert.deepEqual(r.files, ['assets/fonts/ken.ttf', 'assets/fonts/plex.woff', 'assets/fonts/plex.woff2']); assert.match(r.said!, /^"no\.otf": This is no font\./);
+  assert.deepEqual((await listContent(b.root)).items.map(i => [i.kind, i.inside, i.wrong]), [['font', 'TTF, KenPixel', undefined], ['font', 'WOFF, IBM Plex Sans SemiBold', undefined], ['font', 'WOFF2', undefined]]);
+  cpSync(KEN, join(b.from, 'again.ttf')); assert.deepEqual(await b.bring('assets', join(b.from, 'again.ttf')), { ok: true, files: ['assets/fonts/ken.ttf'] }); mkdirSync(b.at('assets/mine')); writeFileSync(join(b.from, 'c.ttc'), collection()); assert.deepEqual(await b.bring('assets/mine', join(b.from, 'c.ttc')), { ok: true, files: ['assets/mine/c.ttc'] }, 'a folder that was chosen counts');
+  assert.ok((await move(b.root, 'assets/fonts/ken.ttf', 'assets/fonts/Title.ttf')).ok); assert.deepEqual(await replace({ ...b.more, file: 'assets/fonts/Title.ttf', from: join(b.from, 'plex.woff'), trash: b.trash }), { ok: true, file: 'assets/fonts/Title.woff' }); await no(replace({ ...b.more, file: 'assets/fonts/Title.woff', from: b.src('x.png', 'arrow.png'), trash: b.trash }), /a font ends with \.ttf/);
+});
+test('what is no font, or only a part of one, is said in the words of the node; nothing throws', async t => {
+  const b = bench(t), node = readFileSync(join(OF, '../../ix-draw/src/core/files.ts'), 'utf8'), p = join(b.from, 'f.ttf'), of = async (d: Buffer | string) => { writeFileSync(p, d); return fontOf(p); }, ken = readFileSync(KEN), plex = readFileSync(PLEX), two = readFileSync(`${PLEX}2`), all = collection();
+  for (const d of ['', 'x', 'my notes, longer than a head of a font', readFileSync(join(OF, 'arrow.png'))]) { const { wrong } = await of(d); assert.match(wrong!, /no font/); assert.ok(node.includes(`'${wrong}'`)); }
+  for (const f of [ken, plex, two, all]) for (const n of [5, 11, 40, 200, f.length >> 1, f.length - 1]) assert.match((await of(f.subarray(0, n))).wrong ?? '', /not complete|no font/, `${f.toString('latin1', 0, 4)} ${n}`);
+  // Any number in the head may be a lie.
+  for (const f of [ken, plex, all]) for (let i = 4; i < 300; i++) { const d = Buffer.from(f); d[i] = 0xff; const r = await of(d); assert.ok(r.inside || r.wrong, `${i}`); assert.ok(typeof fontFile(d, 'KenPixel').ok === 'boolean'); }
+  assert.deepEqual(await fontOf(b.at('none.ttf')), {});
+});
+test('the browser has the last word: what it refuses is not brought, and in the list it is said', async t => {
+  const b = bench(t); t.after(() => askBrowser(null)); mkdirSync(b.at('assets')); cpSync(KEN, join(b.from, 'k.ttf')); askBrowser(async () => false); await no(b.bring('assets', join(b.from, 'k.ttf')), /no font/); cpSync(KEN, b.at('assets/by hand.ttf')); assert.match((await listContent(b.root)).items[0]!.wrong!, /no font/); assert.ok(!existsSync(b.at('assets/fonts/k.ttf')));
+});
+test('a font of this PC: one of a collection, its name, what its maker does not allow, and no file left behind', async t => {
+  const b = bench(t), all = collection(), names: string[] = [], paths: string[] = [], bring = async (path: string) => { names.push(basename(path)); paths.push(path); const r = await b.bring('assets', path); return r.ok ? { ok: true as const, file: r.files[0]! } : r; };
+  const zed = fontFile(all, 'ZedPixel'); assert.ok(zed.ok); writeFileSync(join(b.from, 'z.ttf'), zed.bytes); assert.deepEqual(await fontOf(join(b.from, 'z.ttf')), { inside: 'TTF, ZedPixel' }); assert.equal(zed.end, 'ttf'); assert.equal(zed.varies, false); assert.match((fontFile(all, 'Other') as { reason: string }).reason, /is not in the file/);
+  assert.deepEqual(await bringPcFont({ name: 'Zed: ../"Pixel"', postscript: 'ZedPixel', bytes: new Uint8Array(all) }, bring), { ok: true, file: 'assets/fonts/Zed Pixel.ttf', varies: false }); assert.deepEqual(names, ['Zed Pixel.ttf']); assert.ok(!existsSync(join(paths[0]!, '..')));
+  const shut = Buffer.from(readFileSync(KEN)); for (let i = 0; i < shut.readUInt16BE(4); i++) if (shut.toString('latin1', 12 + 16 * i, 16 + 16 * i) === 'OS/2') shut.writeUInt16BE(2, shut.readUInt32BE(20 + 16 * i) + 8);
+  const r = fontFile(shut, 'KenPixel'); assert.ok(!r.ok); assert.match(r.reason, /maker does not allow/); for (const bad of [null, {}, { name: 'x', postscript: 'x', bytes: 'x' }, { name: 'x', postscript: 'x', bytes: new Uint8Array(9) }]) assert.equal((await bringPcFont(bad, bring)).ok, false);
+});
+test('which file of this PC belongs to a name', () => {
+  const f = (family: string, style: string, fullName = `${family} ${style}`) => ({ family, style, fullName, postscriptName: fullName.replaceAll(' ', ''), blob: async () => new Blob() }), l = [f('Georgia', 'Bold', 'Georgia Negreta'), f('Georgia', 'Italic'), f('Georgia', 'Regular', 'Georgia'), f('Georgia', 'Bold Italic'), f('Segoe', 'Light'), f('Segoe', 'Semibold', 'Segoe Semibold'), f('Segoe', 'Regular'), f('Impact', 'Regular'), f('Heavy', 'Bold')];
+  const is = (name: string, bold = false, italic = false) => { const r = pickFace(l, name, bold, italic); return r && [r.face.fullName, r.bold, r.italic]; };
+  assert.deepEqual(is('georgia'), ['Georgia', false, false]); assert.deepEqual(is('Georgia', true), ['Georgia Negreta', true, false]); assert.deepEqual(is('Georgia', false, true), ['Georgia Italic', false, true]); assert.deepEqual(is('Georgia', true, true), ['Georgia Bold Italic', true, true]);
+  assert.deepEqual(is('Segoe'), ['Segoe Regular', false, false]); assert.deepEqual(is('Segoe Semibold'), ['Segoe Semibold', false, false]); assert.deepEqual(is('Impact', true), ['Impact Regular', false, false], 'the browser goes on to thicken it'); assert.equal(is('None'), null); assert.deepEqual(is('Heavy'), ['Heavy Bold', false, false], 'only a thick one is there: the browser takes it too'); assert.deepEqual(is('Heavy', true), ['Heavy Bold', true, false]);
+});
+test('a folder with nothing but calibration files is not shown as an empty one', async t => {
+  const b = bench(t, ['assets/a.png', 'arrow.png']); mkdirSync(b.at('assets/calibration')); mkdirSync(b.at('assets/mixed')); mkdirSync(b.at('assets/empty')); writeFileSync(b.at('assets/calibration/left.mpcdi'), 'x'); writeFileSync(b.at('assets/mixed/l.mpcdi'), 'x'); cpSync(join(OF, 'arrow.png'), b.at('assets/mixed/b.png'));
+  assert.deepEqual((await listContent(b.root)).folders, ['assets/empty', 'assets/mixed']);
 });
 test('another name, another folder; the exact names come back', async t => {
   const b = bench(t, ['assets/a.mp4', 'waves.mp4'], ['assets/b.mp4', 'embers.mp4'], ['assets/scenes/kite', 'scenes/kite']); assert.deepEqual(await makeFolder(b.root, 'assets/films'), { ok: true });

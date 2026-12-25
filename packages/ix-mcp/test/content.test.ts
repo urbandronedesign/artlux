@@ -5,7 +5,7 @@ import type { ContentItem, Project } from '@artlux/ix-contracts';
 import { Desk, empty } from './help.ts';
 
 const item = (file: string, kind: ContentItem['kind'], more: Partial<ContentItem> = {}): ContentItem => ({ file, kind, size: 2_500_000, modified: 0, ...more });
-const ITEMS = [item('assets/Sea.mp4', 'film', { ms: 12_500, width: 1920, height: 1080, fps: 25, inside: 'H.264' }), item('assets/new.mp4', 'film'), item('assets/old.mov', 'film', { wrong: 'ProRes: it cannot be shown' }), item('assets/scenes/kite', 'scene', { size: 900 }), item('assets/logo.png', 'image')];
+const ITEMS = [item('assets/Sea.mp4', 'film', { ms: 12_500, width: 1920, height: 1080, fps: 25, inside: 'H.264' }), item('assets/new.mp4', 'film'), item('assets/old.mov', 'film', { wrong: 'ProRes: it cannot be shown' }), item('assets/scenes/kite', 'scene', { size: 900 }), item('assets/logo.png', 'image'), item('assets/mill.glb', 'model', { ms: 4000, inside: 'GLB, 176 triangles' })];
 function piece(): Project {
   const p = empty(), clip = (id: string, start: number) => ({ id, in: 'Sea', start, length: 1000 });
   p.root.nodes = { sea: { use: 'artlux/video-file@1', at: [0, 0], set: { File: 'assets/sea.mp4' } }, gone: { use: 'artlux/image-file@1', at: [0, 200], set: { File: 'assets/gone.png' } }, again: { use: 'artlux/image-file@1', at: [0, 400], set: { File: 'assets/gone.png' } },
@@ -23,6 +23,7 @@ test('each file with its facts and its uses; what is missing and what is wrong i
   assert.match(lineOf(t, 'assets/new.mp4'), /still being read.*; not used$/);
   assert.match(lineOf(t, 'assets/old.mov'), /WRONG: "ProRes: it cannot be shown"$/); assert.ok(!lineOf(t, 'assets/old.mov').includes('still being read'));
   assert.match(lineOf(t, 'assets/scenes/kite'), /^"assets\/scenes\/kite" scene, 1 KB; not used$/);
+  assert.equal(lineOf(t, 'assets/mill.glb'), '"assets/mill.glb" model, 4 s, GLB, 176 triangles, 2.5 MB; not used');
   const [there, lost] = t.split('## named in the piece, but not there'); assert.ok(!there!.includes('gone.png')); assert.match(lost!, /"assets\/gone\.png"; used by root\/again, root\/gone/); assert.ok(!lost!.includes('sea.mp4";'), 'Windows does not tell Sea from sea');
 });
 test('one file: its edits can be sent as they stand', async () => {

@@ -192,7 +192,7 @@ function checkNode(ctx: Ctx, g: GraphRef, id: string, pins: Pins | null, title: 
     if (node.machine) checkMachine(ctx, g, id, node, title);
     else ctx.say('error', `${q} has no states`, where);
   } else if (!pins) ctx.say('error', `There is no node "${node.use}" in this version`, where);
-  if (lib?.place === 'root' && g.kind !== 'root') ctx.say('error', `${q} belongs to the room: it stands in the project, not inside a part`, where);
+  if (lib?.place === 'root' && g.kind !== 'root') ctx.say('error', `${q} belongs to the room: it stands in the Experience, not inside a block or a puck UI`, where);
   // A block that stands nowhere yet may still be meant for a puck UI.
   if (lib?.place === 'puck' && !ctx.around.has(g.path)) ctx.say(g.kind === 'block' && !ctx.used.has(g.path) ? 'warning' : 'error', `${q} only works in a puck UI`, where);
 

@@ -22,7 +22,7 @@ export function BlockOrigin({ project, path, trail, id, use }: { project: Projec
     if (old.ok) setAsks({ back: old.block }); else if (old.why) api.say(old.why);
   };
   const missing = block || !view ? '' : view.reading ? ' The Library is still being read.' : view.away ? ' Its folder cannot be reached now.' : view.broken.some(b => b.back?.block === from!.block) ? ' It is damaged in the Library.' : ' It is not in the Library any more.';
-  const says = !from ? 'Made in this piece.' : !view ? `Version ${from.version}, from a library that is not here now.` : `${view.kind === 'mine' ? 'Mine' : view.name}, version ${from.version}. ${changed ? 'Changed here.' : 'Not changed.'}${missing}`;
+  const says = !from ? 'Made in this project.' : !view ? `Version ${from.version}, from a library that is not here now.` : `${view.kind === 'mine' ? 'Mine' : view.name}, version ${from.version}. ${changed ? 'Changed here.' : 'Not changed.'}${missing}`;
   return <section ref={box} className="origin"><h4>Where it comes from</h4><p>{says}{newer && <> <b className="new">Version {block!.card.version} is there{mine === block!.card.version ? ', you keep yours' : ''}.</b></>}</p>
     <p className="buttons">{newer && <Bt on={asks === 'update'} onClick={() => setAsks(asks === 'update' ? null : 'update')}>See what changes</Bt>}
       {changed && view && !look && <Act title="As it was when it was taken" onClick={() => void back()}>Put it back…</Act>}

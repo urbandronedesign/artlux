@@ -8,7 +8,7 @@ const a = (...names: string[]) => names.map(n => `artlux/${n}@1`);
 /** Its groups in the order of the catalogue. */
 function drawn(category: string): Shelf['groups'] { const l: Shelf['groups'] = []; for (const [use, d] of Object.entries(DRAW)) if (d.category === category) { const g = l.find(x => x.name === d.group); if (g) g.uses.push(use); else l.push({ name: d.group, uses: [use] }); } return l; }
 export const SHELVES: Shelf[] = [
-  { name: 'Blocks', about: 'Parts of the piece that one enters', groups: [{ uses: ['new block'] }] },
+  { name: 'Blocks', about: 'What stands in the Experience, each with a patch inside', groups: [{ uses: ['new block'] }] },
   { name: 'Logic', about: 'What happens, and when', groups: [{ uses: ['automata', ...a('threshold', 'switch', 'framedelay')] }] },
   { name: 'Time', about: 'What moves by itself', groups: [{ uses: a('timeline', 'animator', 'lfo', 'damper', 'transition', 'stopwatch', 'local-time', 'hour-to-value') }] },
   { name: 'Values', about: 'Numbers into other numbers', groups: [{ uses: a('map-range', 'multiply', 'add', 'subtract', 'divide', 'modulo', 'power', 'absolute', 'sine', 'cosine', 'format-number') }] },

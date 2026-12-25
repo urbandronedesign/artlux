@@ -145,3 +145,16 @@ test('a page that loads itself again is counted, and found: it does not go on fo
     assert.equal(c.starts.at(-1)!.aside[0]?.[0], 'assets/s'); assert.equal(c.on, true);
   } finally { c.end(); }
 });
+
+test('the table too: a page that lives 40 s before each stop is told once, stays on, and no scene is blamed', async x => {
+  const c = clocked(x.mock as never), rare = () => c.said.filter(t => /now and then/.test(t)); try {
+    c.link.start({ points: 'app', strict: true }); c.answers = true; await c.page(); let first = 0;
+    for (let k = 1; k <= 7; k++) {
+      for (let ms = 0; ms < 40_000; ms += 500) { const was = c.dead; c.image(); await wait(5); c.pass(500); if (c.dead > was) { await c.page(); ms = 0; } }
+      c.link.lost(); await c.page(); assert.equal(c.on, true); assert.deepEqual(c.starts.at(-1)!.aside, []);
+      if (rare().length) first ||= k; assert.equal(rare().length, first ? 1 : 0);
+    }
+    assert.ok(first >= 3 && first <= 4, `said after ${first}`); assert.deepEqual(c.starts.at(-1)!.held, []); assert.match(rare()[0]!, /^The page of the table/); assert.equal(c.said.length, 1);
+    c.answers = false; c.link.pause(true); c.pass(10 * 60_000); assert.deepEqual(rare(), []);
+  } finally { c.end(); }
+});

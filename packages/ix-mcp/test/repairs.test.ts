@@ -183,3 +183,12 @@ test('a projector with several objects: each one is told with its own picture', 
   await d.edit([{ do: 'renamePiece', output: 'wall', from: 'Door', to: 'Gate' }]); assert.match(await told(), /object "Gate": (?!black)/);
   const wall = d.now.room.outputs.wall as Extract<Output, { kind: 'screen' }>; assert.match(await d.noEdit([{ do: 'setOutput', id: 'wall', output: { ...wall, pieces: wall.pieces!.slice(0, 1) } }]), /fitted to the real wall/);
 });
+test('slices: told with their part, called otherwise, and never fitted from here', async () => {
+  const p = autumn(), at = { cornerPin: { tl: [0, 0], tr: [1, 0], br: [1, 1], bl: [0, 1] } };
+  p.room.outputs.wall = { ...p.room.outputs.wall!, picture: { width: 3840, height: 1080 }, pieces: [{ name: 'Picture', part: [0, 0, 0.5, 1], ...at }, { name: 'Right', input: 'Picture', part: [0.5, 0, 0.5, 1], ...at }] } as never;
+  const d = new Desk(p), t = await d.ok('simulate', { script: [{ place: 1 }, { press: 'puck:menu/start' }, { wait: 2 }, { look: true }] });
+  assert.match(t, /object "Picture" \(a slice: the part 0,0,0\.5,1 of input "Picture"\): (?!black)/); assert.match(t, /object "Right" \(a slice: the part 0\.5,0,0\.5,1 of input "Picture"\): (?!black)/);
+  type S = Extract<Output, { kind: 'screen' }>; const wall = d.now.room.outputs.wall as S, set = (o: object) => ({ do: 'setOutput', id: 'wall', output: o }), { picture: _, ...without } = wall, [l, r] = wall.pieces!;
+  for (const o of [without, { ...wall, picture: { width: 1920, height: 1080 } }, { ...wall, pieces: [l, { ...r, part: [0.4, 0, 0.6, 1] }] }, { ...wall, pieces: [l, { ...r, input: 'Right' }] }, { ...wall, pieces: [{ ...l, name: 'Left' }, r] }]) assert.match(await d.noEdit([set(o)]), /fitted to the real wall/);
+  await d.edit([set({ ...wall, name: 'Big' }), { do: 'renamePiece', output: 'wall', from: 'Picture', to: 'Left' }]); assert.deepEqual((d.now.room.outputs.wall as S).pieces!.map(x => [x.name, x.input]), [['Left', 'Picture'], ['Right', 'Picture']]);
+});

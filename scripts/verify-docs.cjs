@@ -95,6 +95,15 @@ const GUIDE_DIR = path.join(ROOT, ...manifest.guideDir.split('/'));
   if (!src.includes('manifest.json')) fail('audience', 'src/main/docs.ts no longer reads docs/manifest.json — the operator sidebar has stopped being derived');
   if (!/!==\s*'code'/.test(src)) fail('audience', "src/main/docs.ts no longer filters out the 'code' audience");
   pass(`no "code"-tagged page is reachable from the in-app operator sidebar (${code.length} excluded, nav derived from the manifest)`);
+
+  // The pages of ArtLux Interactive live in the same folder, and nobody who runs a show needs them. The name of the
+  // file decides, so a new page cannot be forgotten here and turn up in the wrong app.
+  const app = manifest.app || {};
+  const theirs = Object.keys(manifest.reference).filter((f) => f.startsWith('INTERACTIVE-'));
+  for (const f of theirs) if (app[f] !== 'interactive') fail('app', `docs/${f} is a page of ArtLux Interactive: say so under "app" in docs/manifest.json, or ArtLux Show lists it`);
+  for (const [f, a] of Object.entries(app)) if (!theirs.includes(f) || a !== 'interactive') fail('app', `docs/manifest.json: "app" has ${f}: "${a}", which is not a page of ArtLux Interactive (docs/INTERACTIVE-*.md)`);
+  if (!/&& !Object\.hasOwn\(other, f\)/.test(src)) fail('app', 'src/main/docs.ts no longer leaves out the pages of another app');
+  pass(`the pages of ArtLux Interactive stay out of the docs list of ArtLux Show (${theirs.length})`);
 }
 
 // ── 3. Every relative markdown link resolves ──────────────────────────────────────────────────────────

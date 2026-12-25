@@ -17,6 +17,11 @@ const take = (p: Project, b: LibraryBlock) => { const t = fine(takeBlock(p, b, '
 const lib = (b: LibraryBlock) => ({ id: 'mine', blocks: [b] }), film = (p: Project, id: string, node = 'f') => p.blocks[id]!.graph.nodes[node]!.set?.File;
 const logic = (s: object): GraphNode => ({ use: 'automata', at: [0, 0], machine: { first: 's', states: { s: { name: 'S', at: [0, 0], ...s } }, arrows: [] } });
 
+test('a font of the project stays here when a block is kept, and with an update; the name of a font goes along', () => {
+  const font = (p: Project, at = 'f') => p.blocks.w!.graph.nodes[at]!.set?.Font; let p = ok(empty(), { do: 'addPart', as: 'block', part: part('w', { f: n('artlux/text-2d@1', { Font: 'assets/fonts/Play.ttf' }), g: n('artlux/text-2d@1', { Font: 'Georgia' }) }) }, { do: 'addNode', graph: 'root', id: 'w', node: n('block:w') });
+  const k = fine(keepBlock(p, 'w', { library: 'mine', about: 'x' })), b1 = through(k.block); assert.doesNotMatch(JSON.stringify(b1), /Play/); assert.match(JSON.stringify(b1), /Georgia/); p = ok(p, { do: 'setOrigin', as: 'block', id: 'w', from: k.origin! }); assert.equal(statusOf(p, 'w', lib(b1)), 'same');
+  const u = fine(updateBlock(p, 'w', next(b1, b => { b.patches.blocks.w.graph.nodes.n = n('artlux/box@1'); }), 'mine')), q = ok(p, ...u.edits); assert.equal(font(q), 'assets/fonts/Play.ttf'); assert.equal(font(q, 'g'), 'Georgia'); assert.deepEqual(u.lost, []);
+});
 test('a film chosen inside stays with an update and with Put it back; without its node it is named', () => {
   const inner = part('deep', { g: n('artlux/video-file@1', { File: 'assets/deep.mp4' }) });
   let p = ok(empty(), { do: 'addPart', as: 'block', part: inner }, { do: 'setChannel', id: 'c', channel: { name: 'film', kind: 'content', start: null, of: 'table', write: 'all' } },

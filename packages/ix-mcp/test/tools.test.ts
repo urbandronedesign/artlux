@@ -100,6 +100,11 @@ test('find: each recipe is applied as it is written, twice, and nothing in it is
   assert.ok(d.now.root.wires.some(w => w.from.join() === 'puck4,At' && w.to[0] === 'place2'), 'the copy is wired to itself');
 });
 
+test('find: what the pins mean is said of the one node that is asked for, and not in a list', async () => {
+  const d = new Desk(autumn());
+  for (const [words, max] of [['damper', 4], ['soft value', 1]] as const) assert.equal((await d.ok('find', { words, max })).match(/what they mean: /g)?.length, 1, words);
+  assert.match(await d.ok('find', { words: 'Damper' }), /what they mean: Input: The number to follow\. Time: /); assert.doesNotMatch(await d.ok('find', { words: 'make a value soft' }), /what they mean/);
+});
 test('find stays short, whatever is asked: a small model reads all of it', async () => {
   const d = new Desk(autumn());
   for (const words of [...Object.values(LIBRARY).map(l => l.name), ...Object.values(LIBRARY).flatMap(l => l.tags), 'make a 3D scene with many cubes and lights', 'draw text and circles on the wall', 'blur a film and mix it']) { const n = (await d.ok('find', { words })).length; assert.ok(n < 9000, `${words}: ${n}`); }

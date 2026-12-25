@@ -1,4 +1,4 @@
-// A film, a picture or a 3D scene from anywhere on this PC, copied into `assets/` of the open project. The original stays as it is, and nothing in the project is ever written over.
+// A film, a picture, a 3D model, a 3D scene or a font from anywhere on this PC, copied into `assets/` of the open project. The original stays as it is, and nothing in the project is ever written over.
 import { randomUUID } from 'node:crypto';
 import { link, lstat, mkdir, open, readdir, readFile, realpath, rename, rm, stat, statfs } from 'node:fs/promises';
 import { basename, dirname, extname, isAbsolute, join, relative, sep } from 'node:path';
@@ -6,7 +6,9 @@ import { probe } from '@artlux/ix-engine';
 import { readAbout } from '@artlux/ix-scene/file';
 import { ENDS } from '../preload/bridge.ts';
 import type { Brought, FileKind } from '../preload/bridge.ts';
+import { modelOf } from './facts.ts';
 import { why } from './files.ts';
+import { fontOf, FONTS } from './fonts.ts';
 
 const PIECE = 1 << 20, OFTEN_MS = 100, OLD_MS = 600_000;
 /** A scene.json that lies in *Downloads* would take all of it along. */
@@ -28,7 +30,7 @@ export const within = (dir: string, p: string) => { const r = relative(dir, p); 
 
 /** One file of what is brought: where it is, and its place in the copy ('' : the thing itself). */
 export interface Part { from: string; to: string; size: number; at: number }
-export interface Bring { /** The folder of the project. */ root: string; from: string; kind: FileKind; /** The folder it goes into: `assets`, or one below it. Absent: `assets`, and for a scene `assets/scenes`. */ to?: string; signal: AbortSignal; progress: (done: number, total: number) => void; /** For the tests: how much is free there. */ free?: (dir: string) => Promise<number> }
+export interface Bring { /** The folder of the project. */ root: string; from: string; /** A calibration file is chosen at its screen (lines.ts), never on the page Content. */ kind: FileKind | 'calibration'; /** The folder it goes into: `assets`, or one below it. Absent: `assets`, for a scene `assets/scenes`, for a font `assets/fonts`. */ to?: string; signal: AbortSignal; progress: (done: number, total: number) => void; /** For the tests: how much is free there. */ free?: (dir: string) => Promise<number> }
 
 const freeOn = async (d: string): Promise<number> => { const s = await statfs(d); return s.bavail * s.bsize; };
 export async function bringIn({ root, from, kind, to, signal, progress, free }: Bring): Promise<Brought> {
@@ -44,7 +46,7 @@ export async function bringIn({ root, from, kind, to, signal, progress, free }: 
     if (own) return { ok: true, file: `assets/${own.split(sep).join('/')}` };
     if (scene && within(thing, assets) !== null) throw new Said('This scene.json lies in the folder that holds the whole project. Put it into a folder of its own, with what belongs to it.');
     if (to !== undefined && (!/^assets(\/|$)/.test(to) || /[\\:\0]|(^|\/)\.{0,2}(\/|$)/.test(to))) throw new Said(`"${to}" is not in the assets of this project.`);
-    const below = to ?? (scene ? 'assets/scenes' : 'assets'), home = await folder(root, ...below.split('/'));
+    const below = to ?? (scene ? 'assets/scenes' : kind === 'font' ? FONTS : 'assets'), home = await folder(root, ...below.split('/'));
     const parts = scene ? await partsOf(thing) : [await part(thing, '')], total = parts.reduce((n, p) => n + p.size, 0);
 
     const tell = teller(total, progress);
@@ -106,7 +108,7 @@ export async function folder(root: string, ...way: string[]): Promise<string> {
   return at;
 }
 /** Before anything is copied: what cannot be played is said now, and not on the wall. */
-export async function fits(path: string, kind: FileKind): Promise<void> {
+export async function fits(path: string, kind: FileKind | 'calibration'): Promise<void> {
   const file = basename(path);
   if (kind === 'scene') {
     if (file.toLowerCase() !== 'scene.json') throw new Said(`"${file}" is not a 3D scene: choose the scene.json in its folder.`);
@@ -116,8 +118,12 @@ export async function fits(path: string, kind: FileKind): Promise<void> {
     if (!about) throw new Said(wrong[0] ?? 'This scene.json cannot be read.');
     return;
   }
+  // What is in it was read when it was chosen.
+  if (kind === 'calibration') { if (extname(file).toLowerCase() !== '.mpcdi') throw new Said(`"${file}" is not a calibration file: its name ends with .mpcdi.`); return; }
   // The pages know the type by the end of the name.
-  if (!ENDS[kind].includes(extname(file).slice(1).toLowerCase())) throw new Said(`"${file}" cannot be used here: the name of ${kind === 'film' ? 'a film' : 'an image'} ends with ${ENDS[kind].map(x => `.${x}`).join(', ')}.`);
+  if (!ENDS[kind].includes(extname(file).slice(1).toLowerCase())) throw new Said(`"${file}" cannot be used here: the name of ${{ film: 'a film', image: 'an image', model: 'a 3D model', font: 'a font' }[kind]} ends with ${ENDS[kind].map(x => `.${x}`).join(', ')}.`);
+  if (kind === 'model') { const { wrong } = await modelOf(path); if (wrong) throw new Said(`"${file}": ${wrong}`); return; }
+  if (kind === 'font') { const { wrong } = await fontOf(path); if (wrong) throw new Said(`"${file}": ${wrong}`); return; }
   const is = probe(path);
   if (typeof is === 'string') throw new Said(`"${file}" ${is}.`);
   if ((is.kind === 'image') !== (kind === 'image')) throw new Said(`"${file}" is ${is.kind === 'image' ? 'an image, not a film' : 'a film, not an image'}.`);

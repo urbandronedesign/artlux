@@ -1,0 +1,5 @@
+{
+  // Apart from tsconfig.interactive.json because half of it is a page: DOM.
+  "compilerOptions": { "target": "ES2023", "module": "ESNext", "moduleResolution": "bundler", "lib": ["ES2023", "DOM", "DOM.Iterable"], "types": ["node"], "strict": true, "noUncheckedIndexedAccess": true, "erasableSyntaxOnly": true, "verbatimModuleSyntax": true, "allowImportingTsExtensions": true, "noEmit": true, "skipLibCheck": true },
+  "include": ["src", "test/**/*.ts", "test/**/*.mts"]
+}

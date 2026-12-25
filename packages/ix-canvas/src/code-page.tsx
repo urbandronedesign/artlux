@@ -65,7 +65,7 @@ function One({ project, path, node, trail }: { project: Project; path: string; n
   const sizeEdits = (old: Record<string, Value> | undefined, set: CodeSettings): Edit[] => { const w = codeSettings(old); return old?.Size === AS_SCREEN && (w.Width !== set.Width || w.Height !== set.Height) ? [{ do: 'setSetting', graph: path, id: node, name: 'Size', value: OWN_SIZE }] : []; };
   const change = (set: CodeSettings, how: CodeHow): void | { reason: string } => {
     const p = api.project, now = own(graphAt(p, path)?.nodes, node);
-    if (!now || !hasCode(now.use)) return { reason: 'This node is not in the piece any more' };
+    if (!now || !hasCode(now.use)) return { reason: 'This node is not in the project any more' };
     const no = api.write([...sizeEdits(now.set, set), ...settingEdits(path, node, codeSettings(now.set), set), ...movePins(p, path, node, [...(how.renamed ? [how.renamed] : []), ...(how.moved ?? [])])], how.merge);
     return no === null ? undefined : { reason: no };
   };

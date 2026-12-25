@@ -2,7 +2,7 @@
 // where it stands, how it looks, its values, its events; what is seldom used is under *More*.
 import { memo, useContext, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { REF_KINDS, TIMELINE } from '@artlux/ix-contracts';
+import { isFontPin, REF_KINDS, TIMELINE } from '@artlux/ix-contracts';
 import type { Arrow, Channel, ChannelSet, Cond, CondLine, Edit, GraphNode, Id, MachinePath, PinKind, PinSpec, Problem, Project, Value, ValueKind } from '@artlux/ix-contracts';
 import { applyEdits, fileTitle, pinsOfNode } from '@artlux/ix-project';
 import { DesignLeads, DesignSlot } from '@artlux/ix-puck';
@@ -14,9 +14,10 @@ import { BlockOrigin, ofKind, PinFields } from './blocks-details.tsx';
 import { ASK } from './clipboard.ts';
 import { unused, wireId } from './geometry.ts';
 import { kindsOf } from './files.tsx';
+import { FontField } from './font.tsx';
 import { useLive } from './live.ts';
 import { useRun } from './machine.tsx';
-import { about, arrowKey, bracket, channelUses, channelValue, defaultFor, freePin, graphAt, kindName, linesOf, lookedAt, machineAt, machineKey, newArrow, newChannel, newLine, nodeName, outputKind, own, partOf, pinName, pinText, removal, rivals, sources, pinKey, splitUse, stateKey, usersOf, whenText, otherPages } from './model.ts';
+import { about, arrowKey, bracket, channelUses, channelValue, defaultFor, freePin, graphAt, kindName, linesOf, lookedAt, machineAt, machineKey, newArrow, newChannel, newLine, nodeName, outputKind, own, partOf, pinName, pinText, removal, rivals, sources, pinKey, splitUse, stateKey, tipOf, usersOf, whenText, otherPages } from './model.ts';
 import type { Signs } from './model.ts';
 import { ago, writeValue } from './node.tsx';
 import { HelpMark } from './helper.tsx';
@@ -115,7 +116,7 @@ function OneNode({ project, path, trail, id, signs }: { project: Project; path: 
     if (axes && axes[0] !== pin) return null;
     const row = (p: PinSpec) => <Input key={p.name} project={project} path={path} trail={trail} id={id} node={node} pin={p} {...(part && { part: { says: says && p.about, of: set(list, p), begins: set(list, p) !== (i ? set(list, list[i - 1]!) : undefined) } })} />;
     return axes ? <Axes key={pin.name} project={project} path={path} trail={trail} id={id} node={node} pins={axes} row={row} /> : row(pin);
-  }), settings = (list: PinSpec[]) => list.map(s => <Setting key={s.name} project={project} path={path} id={id} node={node} pin={s} />), results = given.map(o => <Row key={o.name} label={pinName(o.name)}><Now path={path} trail={trail} node={id} pin={o} side="out" /></Row>);
+  }), settings = (list: PinSpec[]) => list.map(s => <Setting key={s.name} project={project} path={path} id={id} node={node} pin={s} />), results = given.map(o => <Row key={o.name} label={pinName(o.name)} title={tipOf(o)}><Now path={path} trail={trail} node={id} pin={o} side="out" /></Row>);
   const main = ins.filter(often), rest = { ins: ins.filter(p => !often(p)), sets: sets.filter(s => !look.includes(s)) }, says = part?.sheet?.about || about(node.use, api.lib), values = main.length > 0 && <><h4>{auto ? 'Words it hears' : 'Values'}</h4>{inputs(main, true)}</>, looks = look.length > 0 && <><h4>{onPage ? 'Look' : 'Settings'}</h4>{settings(look)}</>;
   return <>
     <label className="title">{kindName(node.use, api.lib)} {bracket(node.use, api.lib) && <span className="kd">[{bracket(node.use, api.lib)}]</span>}{edge ? <h3>{kind === 'in' ? 'In' : 'Out'}</h3> : <Txt label="Name" value={nodeName(project, node, id)} onDone={rename} />}</label>
@@ -125,7 +126,7 @@ function OneNode({ project, path, trail, id, signs }: { project: Project; path: 
     {live && <div className="look" style={{ aspectRatio: Math.min(4, Math.max(0.8, live.ratio)) }} title="Double-click: in a window" onDoubleClick={() => openLook(api, { path, node: id, trail })}><LookView key={`${path} ${id}`} trail={trail} node={id} pin={live.pin} most={30} /></div>}
     {(live || hasCode(node.use)) && <p className="buttons">{hasCode(node.use) && <Bt onClick={() => openCode(api, { path, node: id, trail })}>Open the code</Bt>}{live && <Bt onClick={() => openLook(api, { path, node: id, trail })}>Open the picture</Bt>}</p>}
     {(auto || part) && <p className="buttons"><Bt onClick={() => api.go(place)}>Enter</Bt><Bt onClick={() => api.beside(place)}>Open beside</Bt></p>}
-    {part && (node.name || others > 1) && <Row label={kind === 'block' ? 'Block' : 'Puck UI'} title="The name of the part itself, for all its uses"><Txt label="Name of the part" value={part.name} onDone={name => api.send([{ do: 'renamePart', as: kind as 'block' | 'puck', id: partId, name }])} /></Row>}
+    {part && (node.name || others > 1) && <Row label={kind === 'block' ? 'Block' : 'Puck UI'} title="Its own name, the same at every place where it is used"><Txt label="Name of the part" value={part.name} onDone={name => api.send([{ do: 'renamePart', as: kind as 'block' | 'puck', id: partId, name }])} /></Row>}
     {kind === 'puck' && <Row label="Puck"><Pick label="Which puck" value={String(node.puck ?? '')} options={[['', 'every puck'], ['1', 'puck 1'], ['2', 'puck 2']]} onPick={v => api.send([{ do: 'setPuck', graph: path, id, puck: v === '' ? null : (Number(v) as 1 | 2) }])} /></Row>}
     {edge && path !== 'root' ? <Pins project={project} path={path} side={kind as 'in' | 'out'} /> : <>
       {onPage && <><h4>Slot</h4><Setting project={project} path={path} id={id} node={node} pin={spec!.set!.find(s => s.name === 'On Page')!} /><DesignSlot project={project} path={path} node={id} send={api.send} readOnly={api.readOnly} /></>}
@@ -154,7 +155,7 @@ const limitsNum = (p: PinSpec) => ({ ...(p.min !== undefined && { min: p.min }),
 function Input({ project, path, trail, id, node, pin, part: block }: { project: Project; path: string; trail: Id[]; id: Id; node: GraphNode; pin: PinSpec; /** Of a block: its sentence, and the group it stands in. */ part?: { says: string | undefined | false; of: string | undefined; begins: boolean } }) {
   const api = useApi(), g = graphAt(project, path)!, from = sources(g).get(pinKey(id, pin.name)), set = own(node.in, pin.name), follows = set && 'channel' in set ? set.channel : '', name = pinName(pin.name), auto = node.use === 'automata';
   const put = (input: Extract<Edit, { do: 'setInput' }>['input'], merge?: string) => api.send([{ do: 'setInput', graph: path, id, name: pin.name, input }], merge);
-  const label = auto ? <Txt className="k" label="Word" value={pin.name} onDone={to => api.send([{ do: 'renameWord', graph: path, node: id, from: pin.name, to }])} /> : <span className="k" title={pin.about ? `${name}: ${pin.about}` : name}>{block?.of !== undefined && name.startsWith(`${block.of}: `) ? name.slice(block.of.length + 2) : name}</span>, kind = `row ${block?.begins ? 'begins' : ''}`, says = block?.says && <small className="what">{block.says}</small>;
+  const label = auto ? <Txt className="k" label="Word" value={pin.name} onDone={to => api.send([{ do: 'renameWord', graph: path, node: id, from: pin.name, to }])} /> : <span className="k" title={tipOf(pin)}>{block?.of !== undefined && name.startsWith(`${block.of}: `) ? name.slice(block.of.length + 2) : name}</span>, kind = `row ${block?.begins ? 'begins' : ''}`, says = block?.says && <small className="what">{block.says}</small>;
   if (from) return <><div className={kind}>{label}{from.map(f => <button key={f.join('.')} className="chip" title={`From ${pinName(f[1])}`} onClick={() => api.select({ is: 'nodes', path, trail, ids: [f[0]] })}>{own(g.nodes, f[0]) ? nodeName(project, g.nodes[f[0]]!, f[0]) : '?'}</button>)}<Now path={path} trail={trail} node={id} pin={pin} side="in" /></div>{says}</>;
   const editable = !(['picture', 'list', 'transform', 'event'].includes(pin.kind) || isRefKind(pin.kind)), list = pin.kind === 'event' ? [] : fitting(api, path, id, pin.name), part = partOf(project, path), edge = part && Object.keys(g.nodes).sort().find(n => g.nodes[n]!.use === 'in');
   const bind = (v: string, at: Element) => {
@@ -193,7 +194,7 @@ function Setting({ project, path, id, node, pin }: { project: Project; path: str
     const o = outputs && pin.name === 'Output' ? own(project.room.outputs, to) : undefined, follows = !node.name || node.name === own(project.room.outputs, text)?.name;
     api.send([{ do: 'setSetting', graph: path, id, name: pin.name, value: to }, ...(o && follows ? [{ do: 'renameNode', graph: path, id, name: o.name } as Edit] : [])]);
   };
-  return <div className={`row ${pin.lines ? 'tall' : ''}`}><span className="k" title={pinName(pin.name)}>{pinName(pin.name)}</span>{options ? <Pick label={pin.name} value={text} pale={options[0]?.[0] === '' && !text} options={[...(options.some(o => o[0] === text) ? [] : [[text, text ? `${text} ?` : 'choose…'] as [string, string]]), ...options]} onPick={choose} /> : paged ? <Txt label={pin.name} value={text} empty={EVERY} onDone={put} /> : <ValueField kind={pin.kind} label={pinName(pin.name)} value={v} {...limits(pin)} files={kindsOf(node.use, pin.name)} onChange={put} />}</div>;
+  return <div className={`row ${pin.lines ? 'tall' : ''}`}><span className="k" title={tipOf(pin)}>{pinName(pin.name)}</span>{options ? <Pick label={pin.name} value={text} pale={options[0]?.[0] === '' && !text} options={[...(options.some(o => o[0] === text) ? [] : [[text, text ? `${text} ?` : 'choose…'] as [string, string]]), ...options]} onPick={choose} /> : paged ? <Txt label={pin.name} value={text} empty={EVERY} onDone={put} /> : isFontPin(node.use, pin.name) ? <FontField node={node} value={text} label={pinName(pin.name)} put={put} /> : <ValueField kind={pin.kind} label={pinName(pin.name)} value={v} {...limits(pin)} files={kindsOf(node.use, pin.name)} onChange={put} />}</div>;
 }
 /** The edge of a part: what it receives, what it gives. */
 function Pins({ project, path, side }: { project: Project; path: string; side: 'in' | 'out' }) {

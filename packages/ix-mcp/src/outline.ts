@@ -76,7 +76,7 @@ const partLine = (p: Project, path: string, part: Part, used: number) => {
 };
 const channelLine = (k: string, c: Channel) => `${id(k)} ${quote(c.name, 60)}: ${c.kind}, starts at ${value(c.start, 60)}${c.min !== undefined || c.max !== undefined ? `, ${c.min ?? ''}..${c.max ?? ''}` : ''}${c.unit ? ` ${quote(c.unit, 20)}` : ''}${c.choices ? `, one of ${some(c.choices.map(x => quote(x, 40)), 12)}` : ''}${c.of === 'puck' ? ', one per puck' : ''}${c.write === 'logic' ? ', written only by states' : ''}${c.keep ? ', kept between visits' : ''}`;
 function outputLine(k: string, o: Output): string {
-  const size = o.kind === 'table' ? `${o.widthMm} x ${o.heightMm} mm` : o.kind === 'screen' ? `${o.width} x ${o.height}` : `${o.count} lights, ${o.order}, ${o.protocol} ${quote(o.host, 60)} universe ${o.universe} channel ${o.channel}`;
+  const size = o.kind === 'table' ? `${o.widthMm} x ${o.heightMm} mm` : o.kind === 'screen' ? `${o.width} x ${o.height}${o.picture ? `, its pictures ${o.picture.width} x ${o.picture.height}` : ''}` : `${o.count} lights, ${o.order}, ${o.protocol} ${quote(o.host, 60)} universe ${o.universe} channel ${o.channel}`;
   return `${id(k)} ${quote(o.name, 60)}: ${o.kind}, ${size}`;
 }
 

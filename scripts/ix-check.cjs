@@ -10,6 +10,7 @@ const MAY = {
   'ix-play': ['ix-contracts', 'ix-logic', 'ix-graph', 'ix-room', 'ix-table'], 'ix-files': [], 'ix-mcp': ['ix-help', 'ix-contracts', 'ix-project', 'ix-logic', 'ix-graph', 'ix-play', 'ix-files', 'ix-content', 'ix-code'],
   'ix-engine': ['ix-contracts', 'ix-room'],
   'ix-map': ['ix-contracts'],
+  'ix-browser': ['ix-contracts', 'ix-engine'],
   'ix-content': ['ix-contracts', 'ix-project'],
   'ix-code': ['ix-contracts'],
   'ix-blocks': ['ix-contracts', 'ix-project', 'ix-files', 'ix-graph', 'ix-logic', 'ix-play'],
@@ -22,7 +23,8 @@ const IMPURE = [[/\bDate\b(?!\w)/, 'the clock (Date)'], [/\bperformance\s*\./, '
   [/\bdocument\s*\.\s*(querySelector|createElement|getElementById|body)\b|\bwindow\s*\./, 'the page (DOM)'], [/\bprocess\s*\.\s*(env|cwd|platform)\b/, 'the process'], [/\bfetch\s*\(/, 'the network']];
 const files = d => fs.existsSync(d) ? fs.readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? files(path.join(d, e.name)) : /\.(ts|tsx)$/.test(e.name) ? [path.join(d, e.name)] : []) : [];
 // The only doors to ArtLux Show, and what stands behind each: files without a link to its app. JavaScript, so that no type check of ours reaches into Show.
-const DOORS = { 'show.js': ['src/renderer/projector/homography', 'src/renderer/projector/warp', 'shared/protocol'], 'show-view.js': ['src/renderer/projector/ProjectorGL', 'src/renderer/projector/AlignAids', 'src/renderer/projector/aidRaster'], 'show-file.js': ['src/main/mpcdi'] };
+const DOORS = { 'ix-map': { 'show.js': ['src/renderer/projector/homography', 'src/renderer/projector/warp', 'shared/protocol'], 'show-view.js': ['src/renderer/projector/ProjectorGL', 'src/renderer/projector/AlignAids', 'src/renderer/projector/aidRaster'], 'show-file.js': ['src/main/mpcdi'] },
+  'ix-browser': { 'show.js': ['shared/frameCodec', 'src/renderer/projector/homography', 'src/renderer/projector/warp', 'src/renderer/projector/blendGlsl'] } };
 const bare = s => s.replace(/\/\*[\s\S]*?\*\//g, m => m.replace(/[^\n]/g, ' ')).replace(/(^|[^:'"`])\/\/[^\n]*/g, '$1');
 
 function borders() {
@@ -42,7 +44,7 @@ function borders() {
   }
   // No other JavaScript in a `src`: nothing would look at what it imports.
   for (const p of all) for (const f of fs.existsSync(path.join(pk, p, 'src')) ? fs.readdirSync(path.join(pk, p, 'src'), { recursive: true }).filter(f => /\.[cm]?js$/.test(f)) : []) {
-    const door = p === 'ix-map' && DOORS[f], to = [...bare(fs.readFileSync(path.join(pk, p, 'src', f), 'utf8')).matchAll(/\bfrom\s*['"]([^'"]+)['"]/g)].map(m => path.relative(root, path.resolve(pk, p, 'src', m[1])).replace(/\\/g, '/'));
+    const door = DOORS[p]?.[f], to = [...bare(fs.readFileSync(path.join(pk, p, 'src', f), 'utf8')).matchAll(/\bfrom\s*['"]([^'"]+)['"]/g)].map(m => path.relative(root, path.resolve(pk, p, 'src', m[1])).replace(/\\/g, '/'));
     if (!door) bad.push(`packages/${p}/src/${f}: only TypeScript here`); else for (const t of to) if (!door.includes(t)) bad.push(`packages/${p}/src/${f} may not import ${t}`);
   }
   return bad;
@@ -53,7 +55,7 @@ const run = (name, cmd, args) => new Promise(res => { const t = process.hrtime.b
   if (!only.length) tests.push(...files(path.join(root, 'tests', 'interactive')).filter(f => /\.test\.ts$/.test(f)));
   const r = await Promise.all([run('types', process.execPath, [require.resolve('typescript/bin/tsc', { paths: [root] }), '-p', 'tsconfig.interactive.json']),
     // React needs another tsconfig: the pure packages must not see the DOM.
-    ...['canvas', 'scene', 'draw', 'puck', 'map', 'content', 'code'].filter(p => fs.existsSync(path.join(pk, `ix-${p}`, 'tsconfig.json'))).filter(p => !only.length || only.includes(`ix-${p}`)).map(p => run(`types of the ${p}`, process.execPath, [require.resolve('typescript/bin/tsc', { paths: [root] }), '-p', `packages/ix-${p}/tsconfig.json`])),
+    ...['canvas', 'scene', 'draw', 'puck', 'map', 'browser', 'content', 'code'].filter(p => fs.existsSync(path.join(pk, `ix-${p}`, 'tsconfig.json'))).filter(p => !only.length || only.includes(`ix-${p}`)).map(p => run(`types of the ${p}`, process.execPath, [require.resolve('typescript/bin/tsc', { paths: [root] }), '-p', `packages/ix-${p}/tsconfig.json`])),
     ...(!only.length ? [run('types of the app', process.execPath, [require.resolve('typescript/bin/tsc', { paths: [root] }), '-p', 'src/interactive/tsconfig.json'])] : []),
     tests.length ? run('tests', process.execPath, ['--test', '--test-timeout=600000', '--test-reporter=spec', ...tests]) : { name: 'tests', ok: true, o: 'no test file', s: 0 }]);
   // Agents work side by side: with a package named, a half-written file of another one is not this one's fault.

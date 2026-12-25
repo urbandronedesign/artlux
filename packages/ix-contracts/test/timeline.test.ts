@@ -28,7 +28,7 @@ test('each fault is said, and none of the tracks is used', () => {
 test('the pins come from the tracks: contents take a file or a picture, other tracks are outputs', () => {
   const p = libraryPins(TIMELINE, { Tracks: writeTracks(full()) })!;
   assert.deepEqual(p.in.map(x => x.name), ['Start', 'Sea', 'Camera', 'Ends After']);
-  assert.deepEqual(p.in[1], { name: 'Sea', kind: 'content', also: ['picture'], value: null });
+  const { about, ...sea } = p.in[1]!; assert.ok(about); assert.deepEqual(sea, { name: 'Sea', kind: 'content', also: ['picture'], value: null });
   assert.deepEqual(p.out.map(x => `${x.name}:${x.kind}`), ['Picture:picture', 'Position:number', 'Finished:event', 'Light:number', 'Sky:colour', 'Boat:event']);
 });
 test('the simple node as tracks: as many clips as films, the same times as before', () => {

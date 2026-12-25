@@ -4,11 +4,12 @@ const fs = require('node:fs'), os = require('node:os'), path = require('node:pat
 const scene = path.join(__dirname, '../../ix-scene'), { build, card, serve, chrome } = require(path.join(scene, 'test/browser.cjs'));
 const wait = ms => new Promise(q => setTimeout(q, ms)), J = JSON.stringify;
 
-async function closed() {
+/** `files`: what the project has, by name. */
+async function closed(files = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ix-code-closed-')), servers = []; let browser = null;
   const stop = async () => { await browser?.close().catch(() => {}); for (const s of servers) s.close(); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); };
   try {
-    fs.mkdirSync(path.join(dir, 'assets'));
+    fs.mkdirSync(path.join(dir, 'assets')); for (const [n, b] of Object.entries(files)) fs.writeFileSync(path.join(dir, 'assets', n), b);
     await Promise.all([build(path.join(dir, 'app'), 'studio.html'), build(path.join(dir, 'studio'), 'index.html', path.join(scene, 'src/studio-page'))]);
     const { studioPolicy } = await import('../../ix-scene/src/studio-page/link.ts');
     const app = await serve(path.join(dir, 'app'), { assets: path.join(dir, 'assets') }); servers.push(app);

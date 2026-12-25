@@ -63,8 +63,8 @@ function TouchPage({ project }: { project: Project }) {
         <Fact name="Last tap" id="tap">{now?.tap ? <>{agoText(now.t - now.tap.t)} ago<small>{mm(now.tap.at.x)}, {mm(now.tap.at.y)} mm</small></> : '–'}</Fact>
         <Fact name="Last used" id="idle" title="When a finger or a puck last came, went or moved. The time of an Idle node.">{now ? `${agoText(now.t - now.used)} ago` : '–'}</Fact>
       </div>
-      <section className="listens"><h4>In the piece</h4>
-        {all.map(l => <button key={`${l.path} ${l.node}`} className="listen" data-listens={`${l.path} ${l.node}`} disabled={l.apart} title={l.apart ? 'This part is not used in the piece' : 'Show it on the canvas'} onClick={() => shows(api, l)}><b>{l.name}</b><span className="mute">{l.use === IDLE ? `after ${l.seconds} s` : 'fingers and taps'}</span><span className="stands">{l.place || project.name}</span></button>)}
+      <section className="listens"><h4>In the project</h4>
+        {all.map(l => <button key={`${l.path} ${l.node}`} className="listen" data-listens={`${l.path} ${l.node}`} disabled={l.apart} title={l.apart ? 'Nothing in the project uses this yet' : 'Show it on the canvas'} onClick={() => shows(api, l)}><b>{l.name}</b><span className="mute">{l.use === IDLE ? `after ${l.seconds} s` : 'fingers and taps'}</span><span className="stands">{l.place || project.name}</span></button>)}
         {!all.length && <p className="mute">No Touches or Idle node yet. They are in the shelf Controls.</p>}</section>
     </div></div>;
 }

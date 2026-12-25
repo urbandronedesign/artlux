@@ -30,10 +30,10 @@
 | *Puck UI* designer, widgets, two pucks with their own UI | repaired after a second review. *Table.Puck UI* and *LEDStrip.Colour* keep several wires |
 | 3D scene on the table | works in the app |
 | **Table as an output** | own window or full screen, choice of display, clean picture, takes touches, 60 images/s in a trial. Repaired after a review. *Blackout* leaves it on, as in room.md. It replaces the old *Table window* |
-| Node browser, *Note*, F1 help, *Learn* | 11 shelves (`ix-contracts/src/shelves.ts`), 52 help patches and 8 lessons in `packages/ix-help`. `tests/interactive/help-walk.cjs` does every lesson step |
+| Node browser, *Note*, F1 help, *Learn* | 11 shelves (`ix-contracts/src/shelves.ts`), 52 help patches and 8 lessons in `packages/ix-help`. `tests/interactive/help-walk.cjs` does every lesson step. *Read* in the help shows a node in words; the same text is in [all nodes](../../docs/INTERACTIVE-NODES.md), and [make your own node](../../docs/INTERACTIVE-YOUR-NODES.md) teaches blocks, code and shaders. The sentence of each pin is in `ix-contracts/src/says.ts`; a test fails when one is missing |
 | Films, pictures, scenes | a list of the files of the piece, and *From this computer...* copies one in |
 | An assistant designs in the app (MCP) | accepted; now for any assistant: address and key stay ([mcp.md](mcp.md)). LlmOnLan's side is written down, not made ([llmonlan.md](llmonlan.md)) |
-| Mapping of a screen (warp, blend, calibration files) | app side done, 0 px beside Show's maths. Several objects and masks: done, never on a real projector |
+| Mapping of a screen (warp, blend, calibration files) | app side done, 0 px beside Show's maths. A calibration file lies in the project (`assets/calibration`); an older project takes its file in when it is saved. `tests/interactive/carry.cjs` carries a whole project to another place. Several objects and masks: done, never on a real projector |
 | *Transform* on screens | done |
 | Engine program | `engine/target/release` is the repaired build of 12-25 (SHA BAD53147): several objects and masks; in the cases compared, Show's pictures and light bytes are identical |
 | Installer | Windows: an installer was built and its unpacked app starts hidden; the installer itself was never run. macOS and Linux: only CI can tell |

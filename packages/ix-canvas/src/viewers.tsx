@@ -154,5 +154,5 @@ export function LookPane({ project, pane, here }: { project: Project; pane: numb
   const out = () => { const { big: _, ...v } = here; away(); api.view.set({ viewers: [...list(api).filter(x => idOf(x) !== idOf(v)), { path: v.path, node: v.node, trail: v.trail, ...(v.orbit && { orbit: v.orbit }), ...(v.helpers && { helpers: true }) }] }); };
   return <section className="viewer docked" data-viewer={here.node} role="group" tabIndex={0} aria-label={`Picture of ${here.node}`} onKeyDown={e => key(e, () => {}, () => {})}>
     <header className="bar">{bar}<Tool of="out" name="In a window" onClick={out} /><Tool of="close" name="Close" onClick={away} /></header>
-    <div className="body">{node ? <Stage v={here} project={project} set={set} numbers={numbers} onSize={onSize} onRatio={() => {}} /> : <p className="none">This node is not in the piece any more</p>}</div></section>;
+    <div className="body">{node ? <Stage v={here} project={project} set={set} numbers={numbers} onSize={onSize} onRatio={() => {}} /> : <p className="none">This node is not in the project any more</p>}</div></section>;
 }

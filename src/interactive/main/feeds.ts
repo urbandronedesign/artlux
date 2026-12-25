@@ -3,11 +3,12 @@ import { join } from 'node:path';
 import { app, utilityProcess } from 'electron';
 import type { MessagePortMain, UtilityProcess } from 'electron';
 import { MAC } from './os.ts';
+import { MOST } from '../preload/feeds.ts';
 import type { From, Senders } from '../preload/feeds.ts';
 
 const HUNG_MS = 15_000, ASK_MS = 8000;
-/** `fake`: a test. NDI is then what that file does, or nothing: the real one would speak on the network. */
-export function createFeeds(fake: { ndi: string | null } | null) {
+/** `fake`: a test. NDI is then what that file does, or nothing: the real one would speak on the network. `most`: how wide its pictures are at most. */
+export function createFeeds(fake: { ndi: string | null } | null, most = MOST) {
   const all = new Map<From | 'names', { p: UtilityProcess; heard: number }>(), asked = new Map<number, (s: Senders) => void>();
   let n = 0, stopped = false;
   // Packaged, the addons lie beside the app.
@@ -15,7 +16,7 @@ export function createFeeds(fake: { ndi: string | null } | null) {
   const start = (role: From | 'names'): UtilityProcess => {
     const had = all.get(role);
     if (had) return had.p;
-    const p = utilityProcess.fork(join(__dirname, 'feeds.js'), [JSON.stringify({ role, native: { ndi: native(MAC ? 'ndi/macos' : 'ndi', 'ndi.node'), spout: native('spout-preview', 'spout-preview.node') }, fake })], { serviceName: `ArtLux Interactive live pictures (${role})`, stdio: 'inherit' }), mine = { p, heard: Date.now() };
+    const p = utilityProcess.fork(join(__dirname, 'feeds.js'), [JSON.stringify({ role, native: { ndi: native(MAC ? 'ndi/macos' : 'ndi', 'ndi.node'), spout: native('spout-preview', 'spout-preview.node') }, fake, most })], { serviceName: `ArtLux Interactive live pictures (${role})`, stdio: 'inherit' }), mine = { p, heard: Date.now() };
     all.set(role, mine);
     p.on('message', (m: { n?: number; is?: Senders }) => { mine.heard = Date.now(); if (m.n !== undefined && m.is) { asked.get(m.n)?.(m.is); asked.delete(m.n); } });
     p.on('exit', code => { if (all.get(role) === mine) all.delete(role); if (code && !stopped) console.error(`[feeds] ${role} ended: ${code}`); });

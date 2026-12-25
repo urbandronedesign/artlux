@@ -3,21 +3,25 @@
 import type { Id, Ms } from './values.ts';
 import type { GraphPath } from './edits.ts';
 
-export type ContentKind = 'film' | 'image' | 'scene';
+export type ContentKind = /** `model`: one file, for a *Model*; `scene`: a folder, for a *Layer*; `font`: for the letters of a *Text*. */ 'film' | 'image' | 'model' | 'scene' | 'font';
+/** A setting that names a font: a file of the project, or a font of this PC by its name. So it is a text and no pin for content. */
+export const isFontPin = (use: string, pin: string): boolean => use === 'artlux/text-2d@1' && pin === 'Font';
+/** A font that was copied from this PC into the project. `bold`, `italic`: its letters are so by themselves, so the button is not needed any more. */
+export interface PcFace { file: string; bold: boolean; italic: boolean }
 export interface ContentItem {
   /** As it is written in a pin: `assets/films/sea.mp4`, or the folder of a 3D scene. Forward slashes. */
   file: string;
   kind: ContentKind;
   /** Bytes; of a scene, all its files. */ size: number;
   /** Ms since 1970, from the disk: with `size` it says if a small picture is still right. */ modified: number;
-  /** Known a moment later than the rest. */ width?: number; height?: number; ms?: Ms; fps?: number;
-  /** In a few words, what stands inside: `H.264`, `HAP Q`, `PNG with transparency`. */ inside?: string;
+  /** Known a moment later than the rest. `ms` of a model: its longest movement. */ width?: number; height?: number; ms?: Ms; fps?: number;
+  /** In a few words, what stands inside: `H.264`, `HAP Q`, `PNG with transparency`, `GLB, 268 triangles`. */ inside?: string;
   /** In words: it cannot be shown, or only at a price. */ wrong?: string;
 }
 /** A live sender that is there now. It is content as well, but no file: it becomes an NDIReceiver or a SpoutReceiver. */
 export interface LiveItem { from: 'ndi' | 'spout'; source: string }
 /** Where a file is used: a setting or an input of one node. `graph` and `node` lead there. `clips`: how many clips of a Timeline show it, through its wire. */
-export interface ContentUse { file: string; graph: GraphPath; node: Id; set?: string; in?: string; clips?: number }
+export interface ContentUse { file: string; graph: GraphPath; node: Id; set?: string; in?: string; clips?: number; /** The code of the node names it: nobody changes that but the author. */ code?: true }
 
 export type Done<T = object> = ({ ok: true } & T) | { ok: false; /** In words. Empty: the author gave up. */ reason: string };
 export interface Work { signal: AbortSignal; progress(done: number, total: number, what: string): void }
@@ -39,6 +43,8 @@ export interface ContentSide {
   replace(file: string, from: File | null, work: Work): Promise<Done<{ file: string }>>;
   /** To the recycle bin of Windows, never for ever. */
   remove(files: string[]): Promise<Done>;
+  /** Copies a font of this PC, by its name, into the project. Only on a click: the browser wants one. Absent: it cannot. */
+  font?(name: string, bold: boolean, italic: boolean): Promise<Done<PcFace>>;
   /** In the Explorer. */
   reveal(file: string): void;
 }

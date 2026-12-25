@@ -92,16 +92,16 @@ const OneView = memo(function OneView({ box, path, trail, sign, proposed, projec
     const { pin, side } = row, shape = shapeOf(pin.kind), name = pinName(pin.name), limits = { ...(pin.min !== undefined && { min: pin.min }), ...(pin.max !== undefined && { max: pin.max }), ...(pin.unit !== undefined && { unit: pin.unit }) };
     const data = { 'data-side': side, 'data-node': id, 'data-pin': pin.name, 'data-i': i }, live = isRefKind(pin.kind) ? <span className="v" /> : <span className="v" data-v={i} />;
     const dot = <span className={`s ${side === 'new' ? 'new' : shape} ${pin.many ? 'many' : ''} ${row.wired ? 'on' : ''}`} data-s={i} />;
-    if (side === 'new') { const into = node.use === 'out'; return <div key={i} className={`r ${into ? 'i' : 'o'} new`} {...data} title={into ? 'Drop a wire here: a new output of this part' : 'Drop a wire here: a new input of this part'}>{dot}</div>; }
+    if (side === 'new') { const into = node.use === 'out'; return <div key={i} className={`r ${into ? 'i' : 'o'} new`} {...data} title={into ? 'Drop a wire here: a new output of this patch' : 'Drop a wire here: a new input of this patch'}>{dot}</div>; }
     if (side === 'set' && pin.name === 'Tracks' && node.use === TIMELINE) { const l = lineAt(api.project, path, id, api.pins); return <div key={i} className="r set line-row" {...data}>{l?.wrong ? <span className="mute">cannot be read</span> : l && <MiniLine line={l} path={path} trail={trail} node={id} />}</div>; }
     if (side === 'set') {
       const v = node.set?.[pin.name] ?? pin.value ?? null, channel = pin.name === 'Channel' ? own(api.project.channels, String(v)) : undefined;
-      return <div key={i} className="r set" {...data}><span className="k">{name}</span>{pin.kind === 'number' ? <Num {...limits} label={name} value={typeof v === 'number' ? v : 0} onChange={(x, merge) => api.send([{ do: 'setSetting', graph: path, id, name: pin.name, value: x }], merge)} />
+      return <div key={i} className="r set" {...data}><span className="k" title={pin.about}>{name}</span>{pin.kind === 'number' ? <Num {...limits} label={name} value={typeof v === 'number' ? v : 0} onChange={(x, merge) => api.send([{ do: 'setSetting', graph: path, id, name: pin.name, value: x }], merge)} />
         : channel ? <em title={channel.name}>{channel.name}</em> : <span className="v">{textOf(v)}</span>}</div>;
     }
     if (side === 'in') {
       const set = own(node.in, pin.name), follows = !row.wired && set && 'channel' in set ? own(api.project.channels, set.channel) : undefined, constant = !row.wired && !follows && pin.kind === 'number';
-      return <div key={i} className="r i" {...data}>{dot}<span className="k">{name}</span>
+      return <div key={i} className="r i" {...data}>{dot}<span className="k" title={pin.about}>{name}</span>
         {follows ? <em title={`Channel: ${follows.name}`} onPointerEnter={() => api.now.set({ channel: 'channel' in set! ? set.channel : null })} onPointerLeave={() => api.now.set({ channel: null })}>{live}</em>
           : constant ? <Num {...limits} label={name} value={set && 'value' in set && typeof set.value === 'number' ? set.value : typeof pin.value === 'number' ? pin.value : 0} onChange={(x, merge) => send(pin, x, merge)} /> : live}</div>;
     }
@@ -112,7 +112,7 @@ const OneView = memo(function OneView({ box, path, trail, sign, proposed, projec
       else if (box.rows.some(r => r.pin.name === 'Which' && r.wired)) api.say('Which is wired: what arrives there chooses');
       else send({ name: 'Which', kind: 'number' }, value);
     };
-    return <div key={i} className={`r o ${pick ? 'pick' : ''}`} {...data} onClick={pick ? choose : undefined}>{canPress ? <button className="go" title="Press it, as a visitor would" onClick={() => press(api, run(), id, pin.name)}>▶ press</button> : live}<span className="k">{name}</span>{dot}</div>;
+    return <div key={i} className={`r o ${pick ? 'pick' : ''}`} {...data} onClick={pick ? choose : undefined}>{canPress ? <button className="go" title="Press it, as a visitor would" onClick={() => press(api, run(), id, pin.name)}>▶ press</button> : live}<span className="k" title={pin.about}>{name}</span>{dot}</div>;
   };
 
   // The dots open its other pins until one clicks elsewhere.

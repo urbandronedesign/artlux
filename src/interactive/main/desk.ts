@@ -6,14 +6,16 @@ import { app, screen } from 'electron';
 import type { BrowserWindow } from 'electron';
 import { startRoomEngine } from '@artlux/ix-engine';
 import type { Child, EngineEvent, Rect } from '@artlux/ix-engine';
+import type { BrowserOutput } from './browser-output.ts';
+import { WIN } from './os.ts';
 import type { Monitor, OutputsOptions } from './outputs.ts';
 
-/** Electron counts in points, the engine in pixels: with a scale of 150 % they are not the same, and each monitor has its own scale. */
-const real = (r: Rect, scale: number): Rect => (process.platform === 'win32' ? screen.dipToScreenRect(null, r) : { x: Math.round(r.x * scale), y: Math.round(r.y * scale), width: Math.round(r.width * scale), height: Math.round(r.height * scale) });
+/** Electron counts in points, the native engine in pixels: with a scale of 150 % they are not the same, and each monitor has its own scale. A Mac and Linux know only points for a place, and there the browser output takes them as they are. */
+const real = (r: Rect): Rect => (WIN ? screen.dipToScreenRect(null, r) : { x: r.x, y: r.y, width: r.width, height: r.height });
 export const deskOf = (w: BrowserWindow | null) => (w && !w.isDestroyed() ? screen.getDisplayMatching(w.getNormalBounds()).id : null);
 export function monitors(w: BrowserWindow | null): Monitor[] {
   const main = screen.getPrimaryDisplay().id, here = deskOf(w);
-  return screen.getAllDisplays().map((d, i) => ({ id: String(d.id), name: d.label || `Monitor ${i + 1}`, bounds: real(d.bounds, d.scaleFactor), work: real(d.workArea, d.scaleFactor), main: d.id === main, app: d.id === here }));
+  return screen.getAllDisplays().map((d, i) => ({ id: String(d.id), name: d.label || `Monitor ${i + 1}`, bounds: real(d.bounds), work: real(d.workArea), main: d.id === main, app: d.id === here }));
 }
 
 function engineFile(): string {
@@ -40,10 +42,11 @@ export async function endOld(file: string): Promise<void> {
   try { process.kill(pid); } catch { /* It went by itself. */ }
   for (let i = 0; i < 40 && alive(pid); i++) await new Promise(r => setTimeout(r, 50));
 }
-/** `hidden`: a test. It never gets the real engine, which would open windows on the screen of whoever works there: only a script that plays one. */
-export function engineFor(hidden: boolean, file: string): OutputsOptions['engine'] {
+/** `hidden`: a test. It never gets the real engine, which would open windows on the screen of whoever works there: only a script that plays one, or the browser output, whose windows are then never shown. `browser`: this one draws the outputs here. It is a part of the app and ends with it, so nothing is written down for `endOld`. */
+export function engineFor(hidden: boolean, file: string, browser: BrowserOutput | null): OutputsOptions['engine'] {
   /** Written down for `endOld`, each time another one runs. */
   const noted = (exe: string, on: (e: EngineEvent) => unknown) => { let last: number | null = null; return (e: EngineEvent) => { if (e.kind === 'state' && e.pid !== null && e.pid !== last) { last = e.pid; try { writeFileSync(file, JSON.stringify({ app: process.pid, pid: last, exe })); } catch (x) { console.error('[engine]', x); } } return on(e); }; };
+  if (browser && !(hidden && process.env.ARTLUX_IX_ENGINE)) return o => startRoomEngine({ ...o, path: 'browser', spawn: () => browser.spawn() });
   if (!hidden) return o => { const path = engineFile(); return startRoomEngine({ ...o, path, on: noted(path, o.on) }); };
   // A packaged app cannot be a plain Node (its fuse is off): the test brings one.
   const script = process.env.ARTLUX_IX_ENGINE, node = process.env.ARTLUX_IX_NODE ?? process.execPath;

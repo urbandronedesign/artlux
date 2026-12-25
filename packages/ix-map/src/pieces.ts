@@ -1,5 +1,5 @@
 // Several objects under one projector. Pure. They stand from back to front; one alone is written as a plain mapping, so that a screen that had two is again what it was before.
-import { badPieceName, MAX_PIECES, PICTURE } from '@artlux/ix-contracts';
+import { badPieceName, inputOf, MAX_PIECES, PICTURE } from '@artlux/ix-contracts';
 import type { Edit, Id, Mapping, Mask, Piece } from '@artlux/ix-contracts';
 import { applyH, squareToQuad } from './show.js';
 import { flat, mesh, onProjector, points, tidy } from './mapping.ts';
@@ -10,8 +10,8 @@ function invert(m: number[]): number[] | null {
   const [a, b, c, d, e, f, g, h, i] = m as [number, number, number, number, number, number, number, number, number], det = a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g);
   return Math.abs(det) > 1e-12 ? [e * i - f * h, c * h - b * i, b * f - c * e, f * g - d * i, a * i - c * g, c * d - a * f, d * h - e * g, b * g - a * h, a * e - b * d].map(v => v / det) : null;
 }
-export type Lay = Pick<Screen, 'mapping' | 'pieces'>;
-/** What a hand made of it. `renamed`: a piece that has another name now, so that its wire goes with it. */
+export type Lay = Pick<Screen, 'mapping' | 'pieces' | 'picture'>;
+/** What a hand made of it. `renamed`: an INPUT that has another name now, so that its wire goes with it. */
 export interface Change extends Lay { renamed?: [from: string, to: string] }
 const machine = ({ gamma, colorGain, blackLift }: Partial<Mapping>) => ({ ...gamma !== undefined && { gamma }, ...colorGain && { colorGain }, ...blackLift && { blackLift } });
 const shape = ({ cornerPin, warp, softEdge, projMask }: Mapping) => ({ cornerPin, ...warp && { warp }, ...softEdge && { softEdge }, ...projMask && { projMask } });
@@ -19,39 +19,49 @@ const shape = ({ cornerPin, warp, softEdge, projMask }: Mapping) => ({ cornerPin
 export const piecesOf = ({ mapping, pieces }: Lay): Piece[] => pieces ?? [{ name: PICTURE, ...shape(mapping ?? flat()) }];
 /** One piece as the editor bends it: with the light of the machine, which all share. */
 export const asMapping = (lay: Lay, name: string): Mapping => { const p = piecesOf(lay).find(x => x.name === name); return { ...p ? shape(p) : flat(), ...machine(lay.mapping ?? {}) }; };
-function write(pieces: Piece[], light: Partial<Mapping>): Change {
+const whole = (p: Piece) => !p.part || p.part.every((v, i) => Math.abs(v - (i > 1 ? 1 : 0)) < 1e-9);
+/** `light`: that of the machine. `open`: a hand still holds the only one, so it stays in the list whatever it takes. */
+export function write(lay: Lay, pieces: Piece[], light: Partial<Mapping> = lay.mapping ?? {}, open = false): Change {
   const [one] = pieces;
-  // A hidden one stays in the list: written plain it would be lit again.
-  if (pieces.length === 1 && !one!.hidden) { const mapping = tidy({ ...shape(one!), ...machine(light) }); return { ...mapping && { mapping }, ...one!.name !== PICTURE && { renamed: [one!.name, PICTURE] as [string, string] } }; }
+  // A hidden one stays in the list: written plain it would be lit again. A size is for cutting: without a slice it goes, except on a screen that had none yet.
+  if (pieces.length === 1 && !one!.hidden && whole(one!) && !open) { const mapping = tidy({ ...shape(one!), ...machine(light) }), was = inputOf(one!); return { ...mapping && { mapping }, ...!lay.pieces && lay.picture && { picture: lay.picture }, ...was !== PICTURE && { renamed: [was, PICTURE] as [string, string] } }; }
   const mapping = tidy({ ...flat(), ...machine(light) });
-  return { ...mapping && { mapping }, pieces: pieces.map(p => { const { cornerPin, ...rest } = tidy({ ...shape(p) }) ?? flat(); return { name: p.name, ...p.hidden && { hidden: true as const }, cornerPin, ...rest } as Piece; }) };
+  return { ...mapping && { mapping }, ...lay.picture && { picture: lay.picture }, pieces: pieces.map(p => { const { cornerPin, ...rest } = tidy({ ...shape(p) }) ?? flat(); return { name: p.name, ...p.input !== undefined && p.input !== p.name && { input: p.input }, ...!whole(p) && { part: p.part }, ...p.hidden && { hidden: true as const }, cornerPin, ...rest } as Piece; }) };
 }
-export const setPiece = (lay: Lay, name: string, m: Mapping): Change => write(piecesOf(lay).map(p => (p.name === name ? { name: p.name, ...p.hidden && { hidden: true as const }, ...shape(m) } : p)), m);
+export const setPiece = (lay: Lay, name: string, m: Mapping): Change => write(lay, piecesOf(lay).map(p => { if (p.name !== name) return p; const { cornerPin: _c, warp: _w, softEdge: _s, projMask: _m, ...rest } = p; return { ...rest, ...shape(m) }; }), m);
+/** One that no object and no input has: the wire of a picture must never be taken for that of another. */
+export function freeName(lay: Lay, before: string, from: number, gone: readonly string[] = []): string { const all = [...piecesOf(lay).flatMap(p => [p.name, inputOf(p)]), ...gone]; let n = from; while (all.includes(`${before}${n}`)) n++; return `${before}${n}`; }
 /** In front of the others, in the middle, and small enough that one sees what it lies on. The name is free. */
 export function addPiece(lay: Lay): (Change & { name: string }) | null {
   const all = piecesOf(lay); if (all.length >= MAX_PIECES) return null;
-  let n = all.length + 1; while (all.some(p => p.name === `${PICTURE} ${n}`)) n++;
-  const at = 0.35 + (all.length - 1) % 5 * 0.04, to = at + 0.3, name = `${PICTURE} ${n}`;
-  return { ...write([...all, { name, cornerPin: { tl: [at, at], tr: [to, at], br: [to, to], bl: [at, to] } }], lay.mapping ?? {}), name };
+  const at = 0.35 + (all.length - 1) % 5 * 0.04, to = at + 0.3, name = freeName(lay, `${PICTURE} `, new Set(all.map(inputOf)).size + 1);
+  return { ...write(lay, [...all, { name, cornerPin: { tl: [at, at], tr: [to, at], br: [to, to], bl: [at, to] } }]), name };
 }
-export const removePiece = (lay: Lay, name: string): Change | null => { const rest = piecesOf(lay).filter(p => p.name !== name); return rest.length ? write(rest, lay.mapping ?? {}) : null; };
-export const hidePiece = (lay: Lay, name: string): Change => write(piecesOf(lay).map(({ hidden, ...p }) => ({ ...p, ...(p.name === name ? !hidden : hidden) && { hidden: true as const } })), lay.mapping ?? {});
+/** The last slice gives the plain picture back; the last object stays (null). */
+export function removePiece(lay: Lay, name: string): Change | null {
+  const all = piecesOf(lay), rest = all.filter(p => p.name !== name), last = all[0]!; if (rest.length) return write(lay, rest);
+  return lay.pieces && last.name === name && (!whole(last) || inputOf(last) !== name) ? write(lay, [{ name: inputOf(last), ...flat() }]) : null;
+}
+export const hidePiece = (lay: Lay, name: string): Change => write(lay, piecesOf(lay).map(({ hidden, ...p }) => ({ ...p, ...(p.name === name ? !hidden : hidden) && { hidden: true as const } })));
 /** `to`: its new place, counted from the front as in the list. */
-export function orderPiece(lay: Lay, name: string, to: number): Change { const all = piecesOf(lay), front = all.filter(p => p.name !== name).reverse(); front.splice(Math.max(0, Math.min(front.length, to)), 0, all.find(p => p.name === name)!); return write(front.reverse(), lay.mapping ?? {}); }
-/** A text: why not. */
+export function orderPiece(lay: Lay, name: string, to: number): Change { const all = piecesOf(lay), front = all.filter(p => p.name !== name).reverse(); front.splice(Math.max(0, Math.min(front.length, to)), 0, all.find(p => p.name === name)!); return write(lay, front.reverse()); }
+/** A text: why not. An object that reads the input with its own name takes the wire along; a slice, and one whose picture others read too, leaves it where it is. */
 export function renamePiece(lay: Lay, from: string, name: string): Change | string {
-  const to = name.replace(/\s+/g, ' ').trim(), all = piecesOf(lay), bad = badPieceName(to);
-  if (bad) return bad;
-  if (from !== to && all.some(p => p.name === to)) return `There is already "${to}"`;
-  return { ...write(all.map(p => (p.name === from ? { ...p, name: to } : p)), lay.mapping ?? {}), ...from !== to && { renamed: [from, to] } };
+  const to = name.replace(/\s+/g, ' ').trim(), all = piecesOf(lay), bad = badPieceName(to), p = all.find(x => x.name === from);
+  if (bad || !p) return bad ?? `There is no "${from}"`;
+  if (from !== to && all.some(x => x.name === to || (inputOf(x) === to && x !== p))) return `There is already "${to}"`;
+  const reads = inputOf(p), goes = from !== to && reads === from && !all.some(x => x !== p && inputOf(x) === from);
+  // One alone and lit keeps its name only while it is a slice.
+  return { ...write(lay, all.map(x => (x === p ? { ...p, name: to, input: goes ? to : reads } : x))), ...goes && { renamed: [from, to] as [string, string] } };
 }
-/** As edits of the project: one undo, and every wire stays with its piece. */
-export function editsFor(id: Id, o: Screen, { mapping, pieces, renamed }: Change): Edit[] {
-  const { mapping: _m, pieces: had, ...plain } = o, put = (l: Lay): Edit => ({ do: 'setOutput', id, output: { ...plain, ...l.mapping && { mapping: l.mapping }, ...l.pieces && { pieces: l.pieces } } });
-  if (!renamed || !had) return [put({ ...mapping && { mapping }, ...pieces && { pieces } })];
-  // First what goes, with its wire; then the name; then the rest.
-  const [from, to] = renamed, stay = had.filter(p => p.name === from || pieces?.some(x => x.name === p.name));
-  return [...stay.length < had.length ? [put({ ...o.mapping && { mapping: o.mapping }, pieces: stay })] : [], { do: 'renamePiece', output: id, from, to }, put({ ...mapping && { mapping }, ...pieces && { pieces } })];
+/** As edits of the project: one undo, and every wire stays with its picture. */
+export function editsFor(id: Id, o: Screen, { mapping, pieces, picture, renamed }: Change): Edit[] {
+  const { mapping: _m, pieces: had, picture: _p, ...plain } = o, put = (l: Lay): Edit => ({ do: 'setOutput', id, output: { ...plain, ...l.mapping && { mapping: l.mapping }, ...l.pieces && { pieces: l.pieces }, ...l.picture && { picture: l.picture } } }), now = put({ mapping, pieces, picture });
+  if (!renamed || !had) return [now];
+  const [from, to] = renamed, stay: Lay = { mapping: o.mapping, pieces: [{ name: from, cornerPin: flat().cornerPin }], picture: o.picture };
+  // Back to one plain picture: first only its input is left, with its wire; then that gets the name of the plain one.
+  if (!pieces) return [...had.length > 1 || had[0]!.name !== from ? [put(stay)] : [], { do: 'renamePiece', output: id, from, to }, now];
+  return [{ do: 'renamePiece', output: id, from, to }, now];
 }
 
 /** All points together, and never over the edge: the shape stays what it is. */

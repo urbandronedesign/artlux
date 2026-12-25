@@ -19,7 +19,7 @@ export interface RoomFrame {
   t: Ms;
   /** For each screen, bottom layer first. Empty: black. */
   screens: Record<Id, Layer[]>;
-  /** The screens that light several objects: for each of them, by its name, the same. Such a screen is empty in `screens`. */
+  /** The screens that light several objects or slices: the same for each INPUT of their node *Screen* (`inputOf`), once, however many slices read it. Such a screen is empty in `screens`. */
   pieces?: Record<Id, Record<string, Layer[]>>;
   /** For each strip, count × 3 bytes, already in the order of its colours. */
   strips: Record<Id, number[]>;

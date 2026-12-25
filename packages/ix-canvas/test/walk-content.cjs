@@ -32,12 +32,29 @@ exports.content = async (b, w, h, looks, shots) => {
     await carry(tile('hill.png'), '.insp .of-file'); assert.equal(await past(), n); assert.match(await a.text('.toast'), /A film belongs here/); await a.click('.toast');
     await a.click('.dock header [title="Close"]'); await a.click('.insp .of-file .file'); await a.wait(200); assert.equal(await a.count('.files img'), 2, 'small pictures'); await shot('list'); await a.click('.files [data-content]'); assert.ok(await a.has('.dock .ixf'));
   });
+  await step('a 3D model: a Model, its list has only models, and no Timeline takes it', async () => {
+    const n = await past(), was = Object.keys((await root()).nodes); await carry(tile('mill.glb'), await a.empty()); const id = Object.keys((await root()).nodes).find(k => !was.includes(k)), it = async () => (await root()).nodes[id]; assert.equal((await it()).use, 'artlux/model-file@1'); assert.equal((await it()).set.File, 'assets/mill.glb'); assert.equal(await a.count('.insp .of-file .gone'), 0);
+    await a.click('.insp .of-file .file'); await a.wait(200); assert.deepEqual(await a.page.$$eval('.files [data-file]', l => l.map(e => e.dataset.file)), ['assets/mill.glb']); assert.equal(await a.count('.files .bring[data-bring=model]'), 1); await shot('models'); await a.key('Escape');
+    await carry(tile('waves.mp4'), '.insp .of-file'); assert.equal((await it()).set.File, 'assets/mill.glb'); assert.match(await a.text('.toast'), /A 3D model belongs here/); await a.click('.toast'); await undo(n);
+  });
+  await step('a font: a Text, its field, a name of this PC, and the one click that brings it', async () => {
+    const n = await past(), was = Object.keys((await root()).nodes), font = 'fonts/Playful.ttf'; await carry(tile(font), await a.empty()); const id = Object.keys((await root()).nodes).find(k => !was.includes(k)), it = async () => (await root()).nodes[id]; assert.equal((await it()).use, 'artlux/text-2d@1'); assert.equal((await it()).set.Font, `assets/${font}`); assert.equal(await a.count('.insp .font-note'), 0); assert.equal(await a.count('.insp .of-font .gone'), 0);
+    const open = async () => { await a.click('.insp .of-font .file'); await a.wait(200); }, name = async t => { await open(); await a.click('.files input'); await a.key('a', 'Control'); await a.page.keyboard.type(t); await a.key('Enter'); await a.wait(100); };
+    await open(); assert.deepEqual(await a.page.$$eval('.files [data-file]', l => l.map(e => e.dataset.file)), [`assets/${font}`]); await shot('fonts'); await a.key('Escape');
+    await name('Georgia'); assert.equal((await it()).set.Font, 'Georgia'); assert.match(await a.text('.font-note'), /Only on this PC/); assert.equal(await a.count('.insp .of-font .gone'), 0); await shot('of-this-pc');
+    await a.click('.font-note button'); await until('the file', async () => (await it()).set.Font === `assets/${font}`); assert.equal(await a.count('.font-note'), 0); await a.click('.toast').catch(() => {});
+    await name('Nowhere'); await a.click('.font-note button'); await until('it is said', () => a.has('.of-font .problem')); assert.match(await a.text('.of-font .problem'), /Import the font file/); assert.equal((await it()).set.Font, 'Nowhere'); await shot('font-not-there');
+    await open(); await a.click('.files .none-of'); assert.equal((await it()).set.Font, ''); assert.equal(await a.text('.insp .of-font .file'), 'the usual one'); assert.equal(await a.count('.font-note'), 0);
+    await carry(tile(font), `${node(id)} > .h .nm`); assert.equal((await it()).set.Font, `assets/${font}`); await carry(tile('waves.mp4'), '.insp .of-file'); assert.match(await a.text('.toast'), /A font belongs here/); await a.click('.toast'); await undo(n);
+  });
   await step('inside a block: it stands outside, and comes in', async () => {
     const n = await past(); await a.twice(`${node('day')} > .h .nm`); await a.wait(200); await a.button('Fit'); await a.wait(100); await carry(tile('waves.mp4'), await a.empty());
     const r = await a.project(p => ({ into: p.root.wires.filter(w => p.root.nodes[w.from[0]].set?.File === 'assets/waves.mp4').map(w => w.to[0]).sort(), pins: p.blocks.stones.inputs.length, inside: Object.values(p.blocks.stones.graph.nodes).some(x => x.use === 'artlux/video-file@1') })); assert.deepEqual(r.into, ['day', 'eve']); assert.equal(r.inside, false); assert.equal(await past(), n + 1); assert.match(await a.text('.toast'), /used 2 times/); await shot('block'); const pins = r.pins; await carry(tile('waves.mp4'), await a.empty()); assert.equal(await a.project(p => p.blocks.stones.inputs.length), pins, 'once is enough'); await undo(n); await a.key('Escape'); await a.key('Escape'); await a.click('.toast').catch(() => {});
   });
   await step('on the Timeline: a clip', async () => {
     const n = await past(); await a.rail('Canvas'); await a.rail('Content'); await a.button('Split'); await a.wait(200); if (!await a.has(node('reel'))) throw new Error('no canvas beside'); await a.twice(`${node('reel')} > .h .nm`); await a.wait(400); await carry(tile('waves.mp4'), '.lane[data-t="films"]'); await until('the clip', async () => await past() === n + 1); assert.equal(JSON.parse((await root()).nodes.reel.set.Tracks).tracks[1].clips.length, 3); await undo(n);
+    await carry(tile('mill.glb'), '.lane[data-t="films"]'); await a.wait(200); assert.equal(await past(), n); assert.match(await a.text('.toast'), /3D model cannot lie on a Timeline/); await a.click('.toast');
+    await carry(tile('fonts/Playful.ttf'), '.lane[data-t="films"]'); await a.wait(200); assert.equal(await past(), n); assert.match(await a.text('.toast'), /font cannot lie on a Timeline/); await a.click('.toast');
   });
   await a.page.close(); return count;
 };

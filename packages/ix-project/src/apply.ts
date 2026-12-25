@@ -1,7 +1,7 @@
 // Every change to a document. All or nothing; the input is never touched; what is not changed stays the same object.
 import type { ApplyEdits, ChannelSet, Arrow, Channel, Cond, Edit, Graph, GraphNode, Machine, MachinePath, Part, PinKind, PinRef, Pins, PinsOf, Project, State, Value, Wire } from '@artlux/ix-contracts';
 import { aKind, allStates, channelFits, clean, fadeBad, fits, get, graphAt, graphs, hint, holds, isId, jsonBad, machines, MAX_STATES, nodeName, playedNodes, same, show, sorted, splitUse, takes, wayOut, words } from './core.ts';
-import { badPieceName, hasItems, itemsOf, layerPins, LIBRARY, MAX_CODE, PER_ITEM, readTracks, renamedItems, restPins, SCREEN, THREE_CODE, TIMELINE, WRITES } from '@artlux/ix-contracts';
+import { badPieceName, hasItems, inputOf, itemsOf, layerPins, LIBRARY, MAX_CODE, PER_ITEM, readTracks, renamedItems, restPins, SCREEN, THREE_CODE, TIMELINE, WRITES } from '@artlux/ix-contracts';
 import { pinsOfNode } from './pins.ts';
 import * as shape from './shape.ts';
 import { copies } from './copies.ts';
@@ -166,7 +166,7 @@ function knowNode(p: Project, path: string, id: string, pins: PinsOf, copy = fal
   } else if (node.use === 'automata') { if (!node.machine) no('An Automata needs its states'); }
   else if (!pins(node.use, node.set ?? {})) no(`There is no node "${node.use}"`);
   const name = label(p, path, id);
-  if (path !== 'root' && get(LIBRARY, node.use)?.place === 'root') no(`"${name}" belongs to the room: it stands in the project, not inside a part`);
+  if (path !== 'root' && get(LIBRARY, node.use)?.place === 'root') no(`"${name}" belongs to the room: it stands in the Experience, not inside a block or a puck UI`);
   if (node.machine) knowMachine(p, g, node.machine, 0);
   const spec = pinsOfNode(p, path, id, pins), settings = spec?.set ?? [], inputs = spec?.in ?? [];
   for (const [key, value] of Object.entries(node.set ?? {})) {
@@ -409,7 +409,10 @@ function renamePiece(p: Project, { output, from, to }: Extract<Edit, { do: 'rena
   if (from === to) return p;
   const bad = badPieceName(to); if (bad) no(bad);
   if (pieces.some(x => x.name === to)) no(`"${o.name}" already has an object "${to}"`);
-  let next: Project = { ...p, room: { ...p.room, outputs: { ...p.room.outputs, [output]: { ...o, pieces: pieces.map(x => (x.name === from ? { ...x, name: to } : x)) } as typeof o } } };
+  // Its name is its pin, too, only while it alone reads it, and nobody else reads what it would be called: a name never changes what a wall shows.
+  const reads = inputOf(pieces.find(x => x.name === from)!), pin = reads === from && !pieces.some(x => x.name !== from && [from, to].includes(inputOf(x)));
+  let next: Project = { ...p, room: { ...p.room, outputs: { ...p.room.outputs, [output]: { ...o, pieces: pieces.map(x => { if (x.name !== from) return x; const { input: _, ...rest } = x; return { ...rest, name: to, ...!pin && reads !== to && { input: reads } }; }) } as typeof o } } };
+  if (!pin) return next;
   for (const { path, id } of screensOn(p, output)) {
     // What still hangs on the new name, of an object removed earlier in the batch, goes.
     const g = graphOf(next, path), node = g.nodes[id]!, { [to]: _, [from]: moved, ...rest } = node.in ?? {}, inputs = { ...rest, ...moved && { [to]: moved } };
@@ -438,7 +441,7 @@ function one(p: Project, e: Edit, pins: PinsOf, { had, kinds, made }: Batch): Pr
     case 'removeNode': {
       const g = graphOf(p, e.graph), node = nodeOf(p, e.graph, e.id), name = label(p, e.graph, e.id);
       // A second one, left by a hand-edited file, can go; the only one of a part cannot.
-      if ((node.use === 'in' || node.use === 'out') && e.graph !== 'root' && Object.values(g.nodes).filter(n => n.use === node.use).length === 1) no(`"${name}" is the edge of the part and cannot be removed`);
+      if ((node.use === 'in' || node.use === 'out') && e.graph !== 'root' && Object.values(g.nodes).filter(n => n.use === node.use).length === 1) no(`"${name}" is the edge of this patch and cannot be removed`);
       const players = sorted(g.nodes).filter(id => id !== e.id && g.nodes[id]!.machine)
         .flatMap(id => allStates(g.nodes[id]!.machine!).filter(s => s.play === e.id).map(s => `"${s.name}" of "${label(p, e.graph, id)}"`));
       if (players.length) no(`"${name}" is played by the state ${list(players)}`);

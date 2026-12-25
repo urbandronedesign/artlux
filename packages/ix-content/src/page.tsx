@@ -1,7 +1,7 @@
 // The Content page. The folder `assets` is the library, so nothing is kept here: the list comes from the host, the uses from the document. A move is asked of the host, which changes the document with it.
 import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { DragEvent, KeyboardEvent as Key, ReactNode } from 'react';
-import type { ContentItem, ContentKind, ContentSide, Done, Edit, GraphPath, Id, LiveItem, Project, Work } from '@artlux/ix-contracts';
+import type { ContentItem, ContentKind, ContentSide, Done, Edit, GraphPath, Id, LiveItem, PcFace, Project, Work } from '@artlux/ix-contracts';
 import { Find, Sure } from './asks.tsx';
 import { describeUse, Details } from './details.tsx';
 import type { Act } from './details.tsx';
@@ -10,10 +10,11 @@ import type { SignName } from './parts.tsx';
 import { createPictures, PicturesContext } from './pictures.tsx';
 import { Name, Tile } from './tile.tsx';
 import type { Entry } from './tile.tsx';
-import { DRAG, missing, renameValue, sameFile, useInstead, usesByFile, usesOf } from './uses.ts';
-import type { Thing, Use } from './uses.ts';
+import { DRAG, missing, pcFonts, renameValue, sameFile, useFontFile, useInstead, usesByFile, usesOf } from './uses.ts';
+import type { PcFontUse, Thing, Use } from './uses.ts';
 
-export type Only = 'all' | ContentKind | 'live';
+/** `scene`: all that is 3D, scenes and models. */
+export type Only = 'all' | Exclude<ContentKind, 'model'> | 'live';
 export type Look = 'small' | 'middle' | 'large' | 'list';
 export type Sort = 'name' | 'new' | 'size' | 'unused';
 /** How one looks at it. Plain JSON: the host may keep it. */
@@ -28,10 +29,11 @@ export interface ContentPageProps {
   view?: Partial<ContentView>; onView?(v: ContentView): void;
 }
 const ALL = 'assets', FOLDER = 'application/artlux-ix-folder', LIVE_MS = 3000, PAD = 8, GAP = 8, ROW = 30, TEXT = { small: 40, middle: 42, large: 42 }, WIDE = { small: 84, middle: 116, large: 200 };
-const LOOKS: Look[] = ['small', 'middle', 'large', 'list'], ONLY: [Only, string][] = [['all', 'All'], ['film', 'Films'], ['image', 'Images'], ['scene', '3D'], ['live', 'Live']], SORTS: [Sort, string][] = [['name', 'Name'], ['new', 'Newest'], ['size', 'Largest'], ['unused', 'Not used first']];
+const LOOKS: Look[] = ['small', 'middle', 'large', 'list'], ONLY: [Only, string][] = [['all', 'All'], ['film', 'Films'], ['image', 'Images'], ['scene', '3D'], ['font', 'Fonts'], ['live', 'Live']], SORTS: [Sort, string][] = [['name', 'Name'], ['new', 'Newest'], ['size', 'Largest'], ['unused', 'Not used first']];
 const LOOK_NAMES: Record<Look, string> = { small: 'Small', middle: 'Medium', large: 'Large', list: 'List' }, PLAIN = { shiftKey: false, ctrlKey: false, metaKey: false };
 const byName = new Intl.Collator('en', { numeric: true, sensitivity: 'base' }).compare, NONE: readonly Use[] = [], EMPTY = { items: [] as ContentItem[], folders: [] as string[] };
 const isIn = (file: string, folder: string) => folder === ALL || file.startsWith(`${folder}/`);
+const isSame = (file: string, at: string) => sameFile(file) === sameFile(at) || sameFile(file).startsWith(`${sameFile(at)}/`);
 const pathsOf = (l: readonly Entry[]) => l.flatMap(e => (e.is === 'file' ? [e.item.file] : e.is === 'folder' ? [e.folder] : []));
 const thingsOf = (l: readonly Entry[]): Thing[] => l.flatMap((e): Thing[] => (e.is === 'file' ? [{ file: e.item.file, kind: e.item.kind }] : e.is === 'live' ? [e.live] : []));
 /** What was kept may be of another version. */
@@ -72,7 +74,8 @@ export function ContentPage({ side, project, readOnly = false, onEdit, onGo, onP
   /** `here`: where the keyboard stands. */
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set()), [here, setHere] = useState<string | null>(null), from = useRef<string | null>(null), [naming, setNaming] = useState<{ key: string; tree?: true } | null>(null), [newFolder, setNewFolder] = useState(false);
   const [says, setSays] = useState<{ text: string; bad: boolean } | null>(null), [work, setWork] = useState<{ what: string; done: number; total: number; stop: AbortController } | null>(null), [drop, setDrop] = useState<string | null>(null), [asked, setAsked] = useState<'remove' | { find: string } | null>(null), [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
-  const busy = useRef(false), box = useRef<HTMLDivElement>(null), search = useRef<HTMLInputElement>(null), told = useRef(onView), seen = useRef(view);
+  const busy = useRef(false), box = useRef<HTMLDivElement>(null), search = useRef<HTMLInputElement>(null), told = useRef(onView), seen = useRef(view), tell = useRef(onEdit);
+  tell.current = onEdit;
   told.current = onView;
   const look = (c: Partial<ContentView>) => setView(v => ({ ...v, ...c }));
   useEffect(() => { if (seen.current !== view) { seen.current = view; told.current?.(view); } }, [view]);
@@ -82,10 +85,11 @@ export function ContentPage({ side, project, readOnly = false, onEdit, onGo, onP
   const gone = useMemo(() => (list && !wrong ? missing(uses, items) : []), [uses, items, list, wrong]);
   // The folder was renamed or removed, here or in the Explorer.
   const folder = view.folder === ALL || !list || folders.includes(view.folder) ? view.folder : ALL;
+  const pc = useMemo(() => pcFonts(slow), [slow]);
   const counts = useMemo(() => { const n = new Map<string, number>(); for (const i of items) for (let d = dir(i.file); d; d = dir(d)) n.set(d, (n.get(d) ?? 0) + 1); return n; }, [items]);
 
   const entries = useMemo((): Entry[] => {
-    const q = find.trim().toLowerCase(), fits = (name: string, kind: Only) => (view.only === 'all' || view.only === kind) && (!q || name.toLowerCase().includes(q)), out: Entry[] = [], stands = (file: string) => (q || folder === ALL ? isIn(file, folder) : dir(file) === folder);
+    const q = find.trim().toLowerCase(), fits = (name: string, kind: ContentKind | 'live') => (view.only === 'all' || view.only === (kind === 'model' ? 'scene' : kind)) && (!q || name.toLowerCase().includes(q)), out: Entry[] = [], stands = (file: string) => (q || folder === ALL ? isIn(file, folder) : dir(file) === folder);
     for (const file of gone) { const kind = guess(file); if (stands(file) && fits(file, kind)) out.push({ key: `gone:${file}`, is: 'gone', file, kind, uses: usesFor(file).length }); }
     if (folder !== ALL && !q && view.only === 'all') for (const f of folders) if (dir(f) === folder) out.push({ key: `folder:${f}`, is: 'folder', folder: f, count: counts.get(f) ?? 0 });
     const files = items.filter(i => fits(i.file.slice(ALL.length + 1), i.kind) && stands(i.file)).map(item => ({ key: `file:${item.file}`, is: 'file' as const, item, uses: usesFor(item.file).length }));
@@ -117,17 +121,21 @@ export function ContentPage({ side, project, readOnly = false, onEdit, onGo, onP
     const said = (r as { said?: string }).said;
     if (said) say(said, true); else if (r.files.length) say(`${r.files.length} ${r.files.length === 1 ? 'file is' : 'files are'} in the project.`);
   });
+  /** What the code of a node names stays as it was written: that is said, with the nodes that need a hand. */
+  const inCode = (file: string): string => { const n = [...new Set(uses.filter(u => u.code && isSame(u.file, file)).map(u => describeUse(now.current.project, u).name))]; return n.length ? `The code of ${n.slice(0, 3).join(', ')}${n.length > 3 ? ` and ${n.length - 3} more` : ''} still has the old name: change it there.` : ''; };
   const moveAll = (list: readonly [from: string, to: string][]) => void alone(async () => {
-    const bad: string[] = [];
+    const bad: string[] = [], code = new Set<string>();
     for (const [a, b] of list) {
       if (a === b) continue;
       const r = await side.move(a, b);
       if (!r.ok) { if (r.reason) bad.push(r.reason); continue; }
+      const c = inCode(a); if (c) code.add(c);
       // It is still the same thing: what is chosen, and where one is, go along with it.
       const same = (k: string) => { const i = k.indexOf(':'); return k.slice(0, i + 1) + renameValue(k.slice(i + 1), a, b); };
       setChosen(s => new Set([...s].map(same))); setHere(k => k && same(k)); setView(v => ({ ...v, folder: renameValue(v.folder, a, b), shut: renameValue(v.shut, a, b) }));
     }
     await ask.current();
+    bad.push(...code);
     say(bad.slice(0, 2).join(' ') + (bad.length > 2 ? ` And ${bad.length - 2} more.` : ''), true);
   });
   const moves = useRef(moveAll); moves.current = moveAll;
@@ -145,7 +153,20 @@ export function ContentPage({ side, project, readOnly = false, onEdit, onGo, onP
     const next = entries.slice(Math.max(...picked.map(e => at.get(e.key)!)) + 1).find(e => e.is !== 'live')?.key ?? null;
     void alone(async () => { const r = await side.remove(files); await ask.current(); if (!r.ok) { say(r.reason, true); return; } setChosen(new Set(next ? [next] : [])); setHere(next); say(files.length === 1 ? `${base(files[0]!)} is in the ${TRASH}.` : `${files.length} are in the ${TRASH}.`); });
   };
-  const replace = (file: string) => void alone(async () => { const r = await working(`Replacing ${base(file)}`, w => side.replace(file, null, w)); await ask.current(); if (r.ok) { choose([r.file]); say(`Replaced. The old one is in the ${TRASH}.`); } else say(r.reason, true); });
+  const replace = (file: string) => void alone(async () => { const r = await working(`Replacing ${base(file)}`, w => side.replace(file, null, w)); await ask.current(); if (r.ok) { const c = sameFile(r.file) === sameFile(file) ? '' : inCode(file); choose([r.file]); say([`Replaced. The old one is in the ${TRASH}.`, c].filter(Boolean).join(' '), !!c); } else say(r.reason, true); });
+  /** One click for all of them: each comes into the project, and what used it takes the file. */
+  const bringFonts = () => void alone(async () => {
+    const bad: string[] = [], got: [PcFontUse, PcFace][] = [];
+    for (const f of pcFonts(now.current.project)) {
+      const r = await working('Copying', () => side.font!(f.name, f.bold, f.italic));
+      if (r.ok) got.push([f, r]); else if (r.reason) bad.push(r.reason);
+    }
+    await ask.current();
+    // One step to undo.
+    const edits = got.flatMap(([f, r]) => useFontFile(now.current.project, f, r)), no = edits.length ? tell.current(edits) : undefined, n = got.length;
+    if (no) bad.push(no.reason);
+    if (bad.length) say([...new Set(bad)].join(' '), true); else if (n) say(`${n} ${n === 1 ? 'font is' : 'fonts are'} in the project.`);
+  });
   const findIt = useCallback((key: string) => { setChosen(new Set([key])); setHere(key); setAsked({ find: key.slice('gone:'.length) }); }, []);
   const taken = (file: string, by: string) => { setAsked(null); focus(); const edits = useInstead(now.current.project, file, by), r = edits.length ? onEdit(edits) : undefined; if (r) { say(r.reason, true); return; } choose([by]); say(`${base(by)} takes its place.`); };
   const bringFor = (file: string) => { setAsked(null); focus(); void alone(async () => {
@@ -255,12 +276,12 @@ export function ContentPage({ side, project, readOnly = false, onEdit, onGo, onP
       {naming?.tree && naming.key === k ? <Name name={base(f)} end="" onDone={n => named(k, n)} /> : <button type="button" className="f-go" aria-current={folder === f} title={f === ALL ? 'Everything in the project' : `${base(f)} (F2: another name)`} onClick={() => open(f)} onKeyDown={e => { if (e.key !== 'F2' || f === ALL || readOnly) return; e.preventDefault(); e.stopPropagation(); setNaming({ key: k, tree: true }); }}><span>{f === ALL ? 'All content' : base(f)}</span>{f === ALL && gone.length > 0 && <em title={`${gone.length} not found`}>!</em>}<i>{counts.get(f) ?? 0}</i></button>}
     </div>{!shut && own.map(line)}</div>;
   };
-  const doomed = asked === 'remove' ? pathsOf(picked) : [], hurt = doomed.length ? uses.filter(u => doomed.some(d => sameFile(u.file) === sameFile(d) || sameFile(u.file).startsWith(`${sameFile(d)}/`))) : [];
+  const doomed = asked === 'remove' ? pathsOf(picked) : [], hurt = doomed.length ? uses.filter(u => doomed.some(d => isSame(u.file, d))) : [];
   const lost = asked !== null && asked !== 'remove' ? asked.find : null, bare = !!list && !items.length && !gone.length && !find && view.only !== 'live' && entries.every(e => e.is === 'live'), percent = work?.total ? Math.round(100 * work.done / work.total) : null;
 
   return <PicturesContext.Provider value={pictures}><section className="ixf" aria-label="Content" onDragOver={over} onDrop={dropped} onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDrop(null); }}>
     <div className="f-bar">
-      {!readOnly && <><button type="button" className="f-bt f-import" disabled={!!work} title="Copy films, images and 3D scenes into the project" onClick={() => bring(null, folder)}><Sign of="bring" /><span>Import…</span></button><button type="button" className="f-ic f-new" title="New folder" aria-label="New folder" onClick={() => setNewFolder(true)}><Sign of="add" /></button></>}
+      {!readOnly && <><button type="button" className="f-bt f-import" disabled={!!work} title="Copy films, images, 3D models, 3D scenes and fonts into the project" onClick={() => bring(null, folder)}><Sign of="bring" /><span>Import…</span></button><button type="button" className="f-ic f-new" title="New folder" aria-label="New folder" onClick={() => setNewFolder(true)}><Sign of="add" /></button></>}
       <select className="f-where" aria-label="Folder" value={folder} onChange={e => open(e.target.value)}>{[ALL, ...folders].map(f => <option key={f} value={f}>{f === ALL ? 'All content' : f.slice(ALL.length + 1).replaceAll('/', ' / ')}</option>)}</select>
       <label className="f-search"><Sign of="find" /><input ref={search} type="search" value={find} placeholder="Find" aria-label="Find" spellCheck={false} onChange={e => setFind(e.target.value)} onKeyDown={e => { if (e.key === 'ArrowDown' || e.key === 'Enter') { const x = entries[0]; focus(); if (x) pick(x.key, PLAIN); } else if (e.key === 'Escape') { setFind(''); focus(); } else return; e.preventDefault(); e.stopPropagation(); }} /></label>
       <div className="f-only" role="group" aria-label="Show">{ONLY.filter(o => o[0] !== 'live' || side.live).map(([o, name]) => <button key={o} type="button" aria-pressed={view.only === o} onClick={() => look({ only: o })}>{name}</button>)}</div>
@@ -273,12 +294,13 @@ export function ContentPage({ side, project, readOnly = false, onEdit, onGo, onP
         {newFolder && <div className="f-say"><span>New folder</span><Name name="" end="" onDone={make} /></div>}
         {work && <div className="f-say f-work" role="progressbar" aria-label={work.what} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent ?? 0}><i style={{ width: `${percent ?? 0}%` }} /><span>{work.what}</span><b>{percent === null ? '…' : `${percent} %`}</b><button type="button" className="f-bt" onClick={() => work.stop.abort()}>Cancel</button></div>}
         {(says || wrong) && <div className={`f-say${says?.bad || wrong ? ' f-bad' : ''}`} role={says?.bad || wrong ? 'alert' : 'status'}><span>{says?.text ?? wrong}</span>{says && <button type="button" className="f-ic" aria-label="Close" onClick={() => setSays(null)}><Sign of="close" /></button>}</div>}
+        {pc.length > 0 && !work && !says && (view.only === 'all' || view.only === 'font') && folder === ALL && <div className="f-say f-pc" role="status"><span>Only on this PC: {[...new Set(pc.map(f => f.name))].join(', ')}. On another PC the text looks different.</span>{!readOnly && side.font && <button type="button" className="f-bt" onClick={bringFonts}>Copy into the project</button>}</div>}
         <div ref={box} className={`f-list${drop === folder ? ' f-drop' : ''}`} role="listbox" aria-multiselectable aria-label="Files" tabIndex={0} aria-activedescendant={stand === undefined ? undefined : `f-${stand}`} onKeyDown={key} onDragStart={drag} onDragEnd={() => setDrop(null)}
           onClick={e => { if ((e.target as Element).closest('[data-find]')) return; const k = keyAt(e.target); if (k) pick(k, e); else setChosen(new Set()); }} onDoubleClick={e => { const k = keyAt(e.target), x = k === undefined ? undefined : entries[at.get(k)!]; if (x && !(e.target as Element).closest('[data-find]')) enter(x); }}
           onContextMenu={e => { e.preventDefault(); const k = keyAt(e.target); if (!k) return; if (!chosen.has(k)) pick(k, PLAIN); setMenu({ x: e.clientX, y: e.clientY }); }}>
           <div className="f-all" role="none" style={{ height: entries.length ? total : 0 }}>{shown.map((e, n) => { const i = a + n; return <Tile key={e.key} e={e} id={`f-${i}`} look={rows ? 'row' : 'tile'} on={chosen.has(e.key)} here={here === e.key} naming={naming?.key === e.key && !naming.tree} drop={e.is === 'folder' && drop === e.folder} high={pic} left={PAD + (i % cols) * (wide + GAP)} top={PAD + Math.floor(i / cols) * step} width={wide} height={step - (rows ? 0 : GAP)} onName={named} onFind={findIt} />; })}</div>
           {/* Live pictures of the network are there before the first file: the invitation stands under them. */}
-          {list && (!entries.length || bare) && <div className="f-none" style={entries.length ? { top: total, bottom: 'auto' } : undefined}>{bare ? <><Sign of="bring" /><p>Drop films, images or 3D scenes here</p>{!readOnly && <button type="button" className="f-bt f-main" disabled={!!work} onClick={() => bring(null, folder)}>Import…</button>}</> : <p>{find ? `Nothing here is called "${find}"` : view.only === 'live' ? 'Nobody sends a live picture now' : folder !== ALL && view.only === 'all' ? 'This folder is empty. Drop files here' : 'Nothing of this kind here'}</p>}</div>}
+          {list && (!entries.length || bare) && <div className="f-none" style={entries.length ? { top: total, bottom: 'auto' } : undefined}>{bare ? <><Sign of="bring" /><p>Drop films, images, 3D or fonts here</p>{!readOnly && <button type="button" className="f-bt f-main" disabled={!!work} onClick={() => bring(null, folder)}>Import…</button>}</> : <p>{find ? `Nothing here is called "${find}"` : view.only === 'live' ? 'Nobody sends a live picture now' : folder !== ALL && view.only === 'all' ? 'This folder is empty. Drop files here' : 'Nothing of this kind here'}</p>}</div>}
         </div>
       </div>
       <Details side={side} project={project} chosen={picked} usesOf={usesFor} acts={acts} onGo={onGo} />

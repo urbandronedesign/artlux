@@ -38,10 +38,12 @@ const ok = text => console.log(`ok  ${text}`);
   const one = await until('a picture on the wall', async () => { const b = await blue(); return b && b.n > 100 && b; }, 60000); ok('a 3D picture is drawn');
   await until('the picture moves', async () => { const b = await blue(); return b && b.n > 100 && (Math.abs(b.y - one.y) > 1.5 || Math.abs(b.n - one.n) > 40); }, 60000); ok('and it moves');
   assert.equal(await a.main.run('electron.BrowserWindow.getAllWindows().filter(w => w.isVisible()).length'), 0);
-  if (!WIN) {
-    const said = /\[browser-output\] (up|refused.*)/.exec(a.log())?.[1];
-    if (said?.startsWith('refused')) assert.fail(`the output of the browser: ${said}`);
-    console.log(said ? 'ok  the output of the browser is up' : '--  the output of the browser: not tested, it says nothing');
+  if (!WIN || process.env.ARTLUX_IX_OUTPUT === 'browser') {
+    // Only an output that is open starts it. Hidden, its window is never shown.
+    await a.page.evaluate(() => [...document.querySelectorAll('[data-output="wall"] button')].find(b => [b.textContent.trim(), b.ariaLabel].includes('A window of its own')).click());
+    const said = await until('a word from the output of the browser', () => /\[browser-output\] (up|refused).*/.exec(a.log())?.[0], 60000);
+    assert.match(said, /\] up/); ok(said);
+    assert.equal(await a.main.run('electron.BrowserWindow.getAllWindows().filter(w => w.isVisible()).length'), 0);
   }
   assert.deepEqual(a.errors, []);
   await a.close(); assert.equal(await a.end(), 0); a = null; ok('it ends by itself, without a fault');

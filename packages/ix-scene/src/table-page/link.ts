@@ -13,7 +13,7 @@ import { dialsOf, lean, scenesOf, slim, wantedByTable, writesOf } from './read.t
 import { codesOf, signOf } from '../code.ts';
 import type { CodeText } from '../code.ts';
 import { budget, plain } from '../file.ts';
-import { answerFile, createFeeder, createSuspects, goodButton, goodGave, goodPress, HANDS, HANDS_BUDGET, readNames, readProblems } from '../link-parts.ts';
+import { answerFile, createFeeder, createRare, createSuspects, goodButton, goodGave, goodPress, HANDS, HANDS_BUDGET, readNames, readProblems } from '../link-parts.ts';
 import type { LinkFiles, LiveLook } from '../link-parts.ts';
 
 export { HELLO, PORT } from './messages.ts';
@@ -81,7 +81,7 @@ export function createTableLink(o: LinkOptions) {
   let state: DrawnState = nothingDrawn();
   const news = new Map<string, Drawn>(), gone = new Set<string>();
 
-  const suspects = createSuspects(now), feeder = createFeeder(o.live, (m, give) => post(m, give));
+  const suspects = createSuspects(now), rare = createRare(now, 'The page of the table'), feeder = createFeeder(o.live, (m, give) => post(m, give));
   const post = (m: ToPage, give: Transferable[] = []) => { port?.postMessage(m, give); };
   const flush = () => {
     if (paused || !open || !last || !project || !waits || n - drawn >= AHEAD || now() - sentAt < pace) return;
@@ -90,7 +90,7 @@ export function createTableLink(o: LinkOptions) {
     post({ kind: 'image', n: ++n, ...last, changed: [...news.values()], gone: [...gone] }); news.clear(); gone.clear();
     last = { ...last, touches: [] };
   };
-  const say = () => o.problems?.([...(off ? [off] : []), ...(odd ? [odd] : []), ...problems]);
+  const say = () => o.problems?.([...(off ? [off] : []), ...rare.problems, ...(odd ? [odd] : []), ...problems]);
   /** Everything from the beginning, on the port that is there. */
   const begin = () => {
     if (!port || !begun) return;
@@ -146,11 +146,12 @@ export function createTableLink(o: LinkOptions) {
     if (!scenes) return;
     // Code that never ends is set aside alone, and the rest of the 3D stays. The card tells nothing of who it was.
     const was = ran; ran = null;
-    if (how !== 'card' && suspects.stopped(was, guess, codes, how === 'silent') !== 'counts') { stops = []; slow = 0; return; }
+    const v = how === 'card' ? 'counts' : suspects.stopped(was, guess, codes, how === 'silent');
+    if (v !== 'counts') { stops = []; slow = 0; if (v === 'looking') rare.stopped(true); else if (rare.clear()) say(); return; }
     stops = [...stops.filter(s => t - s < MINUTE), t]; if (long) slow++;
-    if (!trying && stops.length < OFTEN && slow < OFTEN_SLOW) return;
+    if (!trying && stops.length < OFTEN && slow < OFTEN_SLOW) { if (rare.stopped(false)) say(); return; }
     const wait = AGAIN[Math.min(tries++, AGAIN.length - 1)]!, what = long ? `${busy === null ? 'a scene' : `"${busy}"`} took too long to load: more than ${FIRST_MS / 1000} s` : how === 'card' ? 'the graphics card gave up on them' : trying ? 'the page of the table stopped again' : `the page of the table stopped ${stops.length} times in a minute, perhaps in a loop that never ends`;
-    scenes = trying = false; stops = []; slow = 0; at = t + wait;
+    scenes = trying = false; stops = []; slow = 0; rare.clear(); at = t + wait;
     off = { level: 'error', text: `The 3D scenes are off: ${what}. They are tried again in ${wait / MINUTE} minutes when nobody touches the table, and at once when a scene is saved.` }; say();
   };
   const backOn = () => { scenes = true; stops = []; slow = 0; off = null; say(); begin(); };
@@ -160,6 +161,7 @@ export function createTableLink(o: LinkOptions) {
     looked = t;
     if (!paused && open && !scenes && t >= at && (t - touched > HANDS_OFF_MS || t - at > NOT_FOR_EVER_MS)) { trying = true; backOn(); return; }
     if (scenes && ready && well && t - well > WELL_MS) { tries = 0; trying = false; }
+    if (rare.quiet()) say();
     const moved = open && drawn > steady;
     steady = drawn;
     // Never under the hands of a visitor.
@@ -179,7 +181,7 @@ export function createTableLink(o: LinkOptions) {
       port?.close(); port = p; open = false; p.onmessage = e => hear(e.data as FromPage | null, p); begin();
     },
     /** A project was opened. `ending`: from its save. */
-    start(s: { points: 'glass' | 'app'; /** The author is at work: names that do not exist are refused. */ strict: boolean; ending?: LayerIn[] }) { begun = { points: s.points, strict: s.strict }; ending = s.ending ?? []; project = null; last = null; state = nothingDrawn(); waits = false; problems = []; codes = new Map(); names = ''; stops = []; slow = tries = 0; scenes = true; trying = false; off = odd = null; dials.clear(); suspects.clear(); say(); begin(); },
+    start(s: { points: 'glass' | 'app'; /** The author is at work: names that do not exist are refused. */ strict: boolean; ending?: LayerIn[] }) { begun = { points: s.points, strict: s.strict }; ending = s.ending ?? []; project = null; last = null; state = nothingDrawn(); waits = false; problems = []; codes = new Map(); names = ''; stops = []; slow = tries = 0; scenes = true; trying = false; off = odd = null; dials.clear(); suspects.clear(); rare.clear(); say(); begin(); },
     /** At each edit, also 60 times a second: only what the page needs is compared, and sent when it is not the same. `table`: the glass in mm. */
     project(p: Project, table: TableSize, sides: readonly Side[]) {
       if (project?.whole === p && project.now.table.width === table.width && project.now.table.height === table.height && project.now.sides.join() === sides.join()) return;

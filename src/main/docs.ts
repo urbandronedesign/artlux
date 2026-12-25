@@ -48,8 +48,9 @@ const REFERENCE_ID = 'docs';
 async function referencePages(root: string): Promise<string[]> {
   try {
     const raw = await readFile(join(root, 'docs', 'manifest.json'), 'utf8');
-    const ref = (JSON.parse(raw) as { reference?: Record<string, string> }).reference || {};
-    const pages = Object.entries(ref).filter(([, tag]) => tag !== 'code').map(([f]) => f);
+    const { reference: ref = {}, app: other = {} } = JSON.parse(raw) as { reference?: Record<string, string>; app?: Record<string, string> };
+    // `app` names the pages of ANOTHER app (ArtLux Interactive): one repo, but no one who runs a show needs them. Absent = this app.
+    const pages = Object.entries(ref).filter(([f, tag]) => tag !== 'code' && !Object.hasOwn(other, f)).map(([f]) => f);
     if (pages.length) return pages;
   } catch { /* fall through */ }
   // Graceful degrade: if the manifest did not ship, show EVERY docs/*.md rather than none. Handing an

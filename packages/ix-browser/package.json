@@ -1,0 +1,12 @@
+{
+  "name": "@artlux/ix-browser",
+  "version": "0.0.0",
+  "private": true,
+  "description": "ArtLux Interactive: the outputs of the room drawn by Chromium, where the native engine does not exist (macOS, Linux). It speaks the engine's language, so ix-engine does not know the difference.",
+  "type": "module",
+  "exports": { ".": "./src/index.ts", "./wire": "./src/wire.ts", "./hap": "./src/hap.ts" },
+  "dependencies": {
+    "@artlux/ix-contracts": "*",
+    "@artlux/ix-engine": "*"
+  }
+}

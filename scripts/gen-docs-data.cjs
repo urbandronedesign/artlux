@@ -111,14 +111,18 @@ function close(name) {
   return `<!-- /generated:${name} -->`;
 }
 
+// Two blocks of one file: the second is put into what the first made, or its write would undo the first.
+const made = new Map();
 function applyBlock(file, name, body) {
   const abs = path.join(ROOT, file);
-  const before = fs.readFileSync(abs, 'utf8');
+  const before = made.get(file) ?? fs.readFileSync(abs, 'utf8');
   const re = new RegExp(`<!-- generated:${name}[\\s\\S]*?<!-- /generated:${name} -->`);
   if (!re.test(before)) {
     throw new Error(`gen-docs-data: ${file} has no "${name}" block. Add:\n${open(name)}\n${close(name)}`);
   }
-  const after = before.replace(re, `${open(name)}\n\n${body}\n\n${close(name)}`);
+  // A function: `$&` in a text of the app would mean something in a string.
+  const after = before.replace(re, () => `${open(name)}\n\n${body}\n\n${close(name)}`);
+  made.set(file, after);
   // COMPARE LINE-ENDING-BLIND. On a machine with `core.autocrlf=true` — the Windows default, and this
   // project's — git materialises the file with CRLF on every checkout, while the block above is built
   // with \n. A raw string compare therefore reports EVERY block stale after any checkout or branch
@@ -257,6 +261,9 @@ function main() {
     // The per-node reference. Built by CALLING each node's generator rather than by reading the
     // source, so the GLSL in the page is the GLSL the compiler emits — see gen-shader-node-docs.cjs.
     applyBlock('docs/SHADER-NODES.md', 'shader-node-reference', require('./gen-shader-node-docs.cjs').build()),
+    // ArtLux Interactive: the kinds of wires and the nodes, from the library of the app (gen-interactive-docs.cjs).
+    applyBlock('docs/INTERACTIVE-NODES.md', 'interactive-kinds', require('./gen-interactive-docs.cjs').kinds()),
+    applyBlock('docs/INTERACTIVE-NODES.md', 'interactive-nodes', require('./gen-interactive-docs.cjs').nodes()),
     applyBlock('examples/osc-arduino/tuto/02-one-arduino.md', 'sketch-osc-led',
       renderSketch('examples/osc-arduino/arduino/artlux_osc_led/artlux_osc_led.ino')),
     applyBlock('examples/osc-arduino/tuto/03-several-boards.md', 'sketch-osc-board',

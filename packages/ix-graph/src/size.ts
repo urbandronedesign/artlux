@@ -1,5 +1,5 @@
 // How large a Renderer is that takes the size of its screen. Worked out from the project alone, once for each place where it stands: the same block may stand before two screens.
-import { AS_SCREEN, MAX_SIDE, MIN_SIDE, outputOrder, REF_KINDS } from '@artlux/ix-contracts';
+import { AS_SCREEN, MAX_SIDE, MIN_SIDE, outputOrder, pictureSize, REF_KINDS } from '@artlux/ix-contracts';
 import type { Id, Machine, Project, RefKind, Value } from '@artlux/ix-contracts';
 import { own } from './convert.ts';
 import type { GraphIx, NodeIx, ProjectIx } from './graphs.ts';
@@ -54,7 +54,8 @@ function size(graph: ProjectIx['graph'], project: Project, from: Place, node: Id
   const all = project.room.outputs, of = (kind: string) => { const id = outputOrder(all).find(o => ends.has(o) && all[o]!.kind === kind); return id === undefined ? undefined : own(all, id); };
   const screen = of('screen'), table = screen ? undefined : of('table');
   // The table is measured in millimetres: only its shape counts.
-  let [w, h] = screen?.kind === 'screen' ? [screen.width, screen.height] : table?.kind === 'table' ? [table.widthMm, table.heightMm].map(v => v * 1080 / Math.min(table.widthMm, table.heightMm)) as [number, number] : [1920, 1080];
+  const pixels = screen?.kind === 'screen' ? pictureSize(screen) : null;
+  let [w, h] = pixels ? [pixels.width, pixels.height] : table?.kind === 'table' ? [table.widthMm, table.heightMm].map(v => v * 1080 / Math.min(table.widthMm, table.heightMm)) as [number, number] : [1920, 1080];
   if (!(w > 0 && h > 0 && Number.isFinite(w / h))) [w, h] = [1920, 1080];
   const less = Math.min(1, MAX_SIDE / Math.max(w, h));
   return { Width: side(w * less, 1920), Height: side(h * less, 1080) };

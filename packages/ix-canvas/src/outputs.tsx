@@ -2,7 +2,7 @@
 // The project knows names and sizes; where a screen is on THIS PC, and whether anything is really sent, belongs to the app and comes in as `OutputsSide`.
 import { memo, useContext, useEffect, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
-import { outputOrder } from '@artlux/ix-contracts';
+import { inputsOf, outputOrder } from '@artlux/ix-contracts';
 import type { Id, Layer, Output, Project } from '@artlux/ix-contracts';
 import { useApi, useStore } from './api.ts';
 import type { CanvasApi } from './api.ts';
@@ -34,8 +34,8 @@ export function StateWord({ id, o, out }: { id: Id; o: Output; out?: boolean }) 
 }
 
 // ── the picture ─────────────────────────────────────────────────────
-/** The layers of a screen: of each of its objects, back to front, or of its one picture. */
-export const objectsOf = (room: NonNullable<LiveFrame['room']>, id: Id, o: Screen): Layer[][] => { const of = o.pieces && own(room.pieces ?? {}, id); return o.pieces ? o.pieces.filter(x => !x.hidden).map(x => (of && own(of, x.name)) ?? []) : [own(room.screens, id) ?? []]; };
+/** The layers of a screen: of each picture that its objects read, back to front, or of its one picture. */
+export const objectsOf = (room: NonNullable<LiveFrame['room']>, id: Id, o: Screen): Layer[][] => { const of = o.pieces && own(room.pieces ?? {}, id); return o.pieces ? inputsOf(o.pieces.filter(x => !x.hidden)).map(k => (of && own(of, k)) ?? []) : [own(room.screens, id) ?? []]; };
 function playsText(p: Project, f: LiveFrame | null, id: Id, o: Output): string {
   const node = senders(p, id).find(s => s.path === 'root')?.node, from = p.root.wires.find(w => w.to[0] === node)?.from;
   const now = (name: string) => (node === undefined ? undefined : inputNow(p, f, 'root', 0, node, { name, kind: 'picture', many: true })), one = (v: unknown) => (v && typeof v === 'object' && 'kind' in v ? pictureText(v as Layer['picture']) : '');
@@ -43,7 +43,7 @@ function playsText(p: Project, f: LiveFrame | null, id: Id, o: Output): string {
   const read = f?.room?.sampled && own(f.room.sampled, id);
   if (read && seenText(read.layers) !== 'black') return seenText(read.layers);
   if (o.kind === 'strip') return from ? `from ${own(p.root.nodes, from[0])?.name ?? from[0]} › ${from[1]}` : '';
-  if (o.kind === 'screen') { const l = f?.room && objectsOf(f.room, id, o); return (l ? l.map(seenText) : (o.pieces?.filter(x => !x.hidden) ?? [{ name: 'Picture' }]).map(x => one(now(x.name)))).filter((t, i, all) => t && t !== 'black' && all.indexOf(t) === i).join(' + ') || 'black'; }
+  if (o.kind === 'screen') { const l = f?.room && objectsOf(f.room, id, o); return (l ? l.map(seenText) : (o.pieces ? inputsOf(o.pieces.filter(x => !x.hidden)) : ['Picture']).map(k => one(now(k)))).filter((t, i, all) => t && t !== 'black' && all.indexOf(t) === i).join(' + ') || 'black'; }
   const pages = now('Puck UI'), n = Array.isArray(pages) ? pages.length : pages ? 1 : 0;
   return [one(now('3D Scene')), n ? `${n} puck UI` : ''].filter(Boolean).join(' + ') || 'black';
 }
