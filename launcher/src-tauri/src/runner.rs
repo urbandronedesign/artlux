@@ -174,12 +174,12 @@ pub struct InstallOutcome {
 /// True if any ArtLux process is running. The installer cannot replace files that are in use, and
 /// "installing over a running app" fails in confusing, partial ways.
 pub fn artlux_running() -> bool {
-    image_running("ArtLux.exe")
+    app_running("show")
 }
 
-/// Is ArtLux Calibrator running? Its own exe, so it can be updated while Show plays and vice versa.
-pub fn calibrator_running() -> bool {
-    image_running("ArtLux Calibrator.exe")
+/// Is this app of the suite running? Each has its own exe, so one can be updated while another plays.
+pub fn app_running(product: &str) -> bool {
+    image_running(install::exe_of(product))
 }
 
 fn image_running(image: &str) -> bool {
@@ -286,6 +286,36 @@ pub fn open_project(exe: &str, project: &str, mode: LaunchMode, installed_versio
             mode_applied: !was_running,
         },
         Err(e) => OpenOutcome { ok: false, message: format!("Could not start ArtLux: {e}"), started_new: false, mode_applied: false },
+    }
+}
+
+/// Open a project folder in ArtLux Interactive: `"ArtLux Interactive.exe" <folder>`.
+///
+/// Its own contract, not `--project=`: the app takes the folder as a plain argument
+/// (src/interactive/main/index.ts, `folderIn`) and has no launch modes. Rust finds the exe, and looks
+/// at the folder again, so the web layer names nothing that is run. A running copy takes the project
+/// over by itself and asks there about unsaved work.
+pub fn open_interactive(folder: &str) -> OpenOutcome {
+    let no = |message: String| OpenOutcome { ok: false, message, started_new: false, mode_applied: false };
+    if !crate::projects::is_interactive(std::path::Path::new(folder)) {
+        return no(format!("That project is gone: {folder}"));
+    }
+    let Some(app) = install::find("interactive") else {
+        return no("ArtLux Interactive is not installed — install it from the Install tab first.".into());
+    };
+    let was_running = app_running("interactive");
+    match Command::new(&app.exe).arg(folder).spawn() {
+        Ok(_) => OpenOutcome {
+            ok: true,
+            message: if was_running {
+                "ArtLux Interactive was open already: the project opens there.".into()
+            } else {
+                "Opening in ArtLux Interactive…".into()
+            },
+            started_new: !was_running,
+            mode_applied: true,
+        },
+        Err(e) => no(format!("Could not start ArtLux Interactive: {e}")),
     }
 }
 
@@ -463,9 +493,9 @@ pub fn run_installer(path: &str) -> InstallOutcome {
     // ArtLux" would call a Calibrator install a success because Show was already there.
     let file = std::path::Path::new(path).file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default();
     let product = crate::releases::installer_product(&file);
-    let name = if product == "calibrator" { "ArtLux Calibrator" } else { "ArtLux" };
+    let name = install::exe_of(product).trim_end_matches(".exe");
 
-    if (product == "calibrator" && calibrator_running()) || (product != "calibrator" && artlux_running()) {
+    if app_running(product) {
         return InstallOutcome {
             ok: false,
             message: format!("{name} is running. Close it first — an installer cannot replace files that are in use."),
@@ -479,10 +509,13 @@ pub fn run_installer(path: &str) -> InstallOutcome {
         Elevated::Declined => InstallOutcome {
             ok: false,
             // The single most important message this launcher produces.
-            message: "Installation did not happen: the Windows administrator prompt was declined. \
-                      ArtLux needs it to install the Visual C++ and NDI runtimes and to add its firewall rules. \
-                      Run this again and choose Yes."
-                .into(),
+            message: format!(
+                "Installation did not happen: the Windows administrator prompt was declined. \
+                 {name} needs it to install the Visual C++ and NDI runtimes{}. \
+                 Run this again and choose Yes.",
+                // Interactive's installer adds none (build/installer-interactive.nsh).
+                if product == "interactive" { "" } else { " and to add its firewall rules" }
+            ),
             scan: before,
         },
         Elevated::Failed(why) => InstallOutcome {

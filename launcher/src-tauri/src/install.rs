@@ -25,15 +25,15 @@ use winreg::RegKey;
 #[derive(Debug, Clone, Serialize)]
 pub struct InstallInfo {
     /// Which app of the suite (plans/artlux-suite-show-calibrator.md): `"show"` — ArtLux Show, or the
-    /// one ArtLux from before the suite — or `"calibrator"` — ArtLux Calibrator.
+    /// one ArtLux from before the suite — `"calibrator"` — ArtLux Calibrator — or `"interactive"`.
     pub product: String,
     /// False for an ArtLux from BEFORE the suite: one app, calibration behind `--calibrate`. True for
     /// ArtLux Show and ArtLux Calibrator, where calibrating means opening the other app instead.
     pub split: bool,
     /// Absolute install directory, e.g. `C:\Program Files\ArtLux`.
     pub dir: String,
-    /// Absolute path to the app's exe inside `dir` — `ArtLux.exe` (Show) or `ArtLux Calibrator.exe`.
-    /// Always verified to exist.
+    /// Absolute path to the app's exe inside `dir` — `ArtLux.exe` (Show), `ArtLux Calibrator.exe` or
+    /// `ArtLux Interactive.exe`. Always verified to exist.
     pub exe: String,
     /// `DisplayVersion`, e.g. `0.25.0`. Empty when the key carried none.
     pub version: String,
@@ -64,14 +64,25 @@ fn dir_from_display_icon(icon: &str) -> Option<PathBuf> {
     if p.is_file() { p.parent().map(|d| d.to_path_buf()) } else { None }
 }
 
+/// The exe of a product: what an install must hold, and what the running check looks for.
+pub fn exe_of(product: &str) -> &'static str {
+    match product {
+        "calibrator" => "ArtLux Calibrator.exe",
+        "interactive" => "ArtLux Interactive.exe",
+        _ => "ArtLux.exe",
+    }
+}
+
 /// What an Uninstall entry's `DisplayName` says it is: `(product, exe file name, split)`, or None for
 /// something that is not an app of the suite (the launcher itself registers as "ArtLux Launcher").
-///   "ArtLux Calibrator 0.35.0" → the Calibrator;  "ArtLux Show 0.35.0" → Show, split;
+///   "ArtLux Calibrator 0.35.0" → the Calibrator;  "ArtLux Interactive 0.39.0" → Interactive;  "ArtLux Show 0.35.0" → Show, split;
 ///   "ArtLux 0.34.1" → the one ArtLux from before the suite (Show's exe and folder, not split).
 /// The order matters: every name here starts with "ArtLux".
 pub fn classify(display: &str) -> Option<(&'static str, &'static str, bool)> {
     if display.starts_with("ArtLux Calibrator") {
-        Some(("calibrator", "ArtLux Calibrator.exe", true))
+        Some(("calibrator", exe_of("calibrator"), true))
+    } else if display.starts_with("ArtLux Interactive") {
+        Some(("interactive", exe_of("interactive"), true))
     } else if display.starts_with("ArtLux Show") {
         Some(("show", "ArtLux.exe", true))
     } else if display.starts_with("ArtLux Launcher") || display.starts_with("ArtLux Dev") {
@@ -155,6 +166,13 @@ fn scan_hive(hive: winreg::HKEY, wow: bool) -> Vec<InstallInfo> {
     out
 }
 
+/// The install of a product that the launcher acts on: per-machine first, as the card shows it.
+pub fn find(product: &str) -> Option<InstallInfo> {
+    let mut mine: Vec<_> = scan().installs.into_iter().filter(|i| i.product == product).collect();
+    mine.sort_by_key(|i| i.per_user);
+    mine.into_iter().next()
+}
+
 /// Every ArtLux install this machine can see.
 ///
 /// Path guesses come LAST and are labelled as guesses, because reaching them means no registry entry
@@ -185,9 +203,12 @@ pub fn scan() -> InstallScan {
             }
         }
     }
-    // ArtLux Calibrator, per-machine only.
-    if !installs.iter().any(|i| i.product == "calibrator") && !pf.is_empty() {
-        if let Some(i) = accept(PathBuf::from(format!(r"{pf}\ArtLux Calibrator")), ("calibrator", "ArtLux Calibrator.exe", true), String::new(), false, String::new(), "path guess (no registry entry)") {
+    // ArtLux Calibrator and ArtLux Interactive, per-machine only.
+    for (product, folder) in [("calibrator", "ArtLux Calibrator"), ("interactive", "ArtLux Interactive")] {
+        if pf.is_empty() || installs.iter().any(|i| i.product == product) {
+            continue;
+        }
+        if let Some(i) = accept(PathBuf::from(format!(r"{pf}\{folder}")), (product, exe_of(product), true), String::new(), false, String::new(), "path guess (no registry entry)") {
             installs.push(i);
         }
     }
@@ -211,6 +232,8 @@ mod tests {
         assert_eq!(classify("ArtLux Show 0.35.0"), Some(("show", "ArtLux.exe", true)));
         // The one ArtLux from before the suite: Show's exe and folder, calibration behind --calibrate.
         assert_eq!(classify("ArtLux 0.34.1"), Some(("show", "ArtLux.exe", false)));
+        // The third app: never Show, whose update it would then be offered.
+        assert_eq!(classify("ArtLux Interactive 0.39.0-rc.10"), Some(("interactive", "ArtLux Interactive.exe", true)));
         assert_eq!(classify("ArtLux Launcher 0.1.3"), None);
         assert_eq!(classify("ArtLux Dev 0.39.0-dev.12"), None);
         assert_eq!(classify("Something Else"), None);

@@ -1,11 +1,11 @@
-// One card per app of the suite: ArtLux Show, ArtLux Calibrator.
+// One card per app of the suite: ArtLux Show, ArtLux Calibrator, ArtLux Interactive.
 //
 // A card answers three questions in the order an operator asks them: which app is this, what have I
 // got, what can I do about it. So the primary button is the one thing worth doing (install it, or
 // update it) and an app that is up to date has none: only Open. Reinstalling is a repair, not a next
 // step, so it lives under Details with where the install is and how it was found.
 //
-// The accent marks the ACTION, never the app: the two cards differ by icon and words, not by hue
+// The accent marks the ACTION, never the app: the cards differ by icon and words, not by hue
 // (docs/DESIGN-SYSTEM.md, colour is selection or status).
 
 import { useState } from 'react';
@@ -20,7 +20,7 @@ export interface AppCardProps {
   /** Rust's semver answer. Never compared here: "0.9.0" > "0.25.0" as strings. */
   updatable: boolean;
   running: boolean;
-  /** What THIS card is doing. The other card being busy only disables the buttons (`locked`). */
+  /** What THIS card is doing. Another card being busy only disables the buttons (`locked`). */
   activity: 'idle' | 'downloading' | 'installing';
   progress: Progress | null;
   locked: boolean;
@@ -113,7 +113,7 @@ export function AppCard(p: AppCardProps) {
             </div>
             <div className="caption app-card-hint">
               {p.activity === 'installing'
-                ? 'Installing, with the runtimes and firewall rules it needs.'
+                ? 'Installing, with everything it needs to run.'
                 : p.progress ? `${mb(p.progress.received)} of ${mb(p.progress.total)}. Verified before it is run.` : 'Starting the download…'}
             </div>
           </>

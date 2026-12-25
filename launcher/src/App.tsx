@@ -10,15 +10,16 @@ import { AppCard } from './AppCard';
 import { Credits, Wordmark, APP_TAGLINE } from './brand';
 import showIcon from '../../build/icon.svg';
 import calibratorIcon from '../../build/icon-calibrator.svg';
+import interactiveIcon from '../../build/icon-interactive.svg';
 import { Projects } from './Projects';
 import { Examples } from './Examples';
 import { Health } from './Health';
 import {
-  artluxRunning, calibratorRunning, cancelDownload, downloadInstaller, getLaunchMode, getTestBuilds, isNewer, launcherLatest,
-  launcherVersion, onProgress, openApp, productName, resolveLatest, resolveLatestCalibrator, runInstaller,
+  appRunning, cancelDownload, downloadInstaller, getLaunchMode, getTestBuilds, isNewer, launcherLatest,
+  launcherVersion, onProgress, openApp, productName, resolveLatest, runInstaller,
   scanInstalls, setLaunchMode, setTestBuilds,
   uninstallInstall, updateLauncher,
-  type InstallInfo, type InstallScan, type LaunchMode, type Progress, type ReleaseInfo,
+  type InstallInfo, type InstallScan, type LaunchMode, type Product, type Progress, type ReleaseInfo,
 } from './api';
 import './styles.css';
 
@@ -31,26 +32,26 @@ const TABS = [
   { id: 'health', label: 'Health' },
 ] as const;
 
+const PRODUCTS: Product[] = ['show', 'calibrator', 'interactive'];
+type PerApp<T> = Partial<Record<Product, T>>;
+
 export default function App() {
   const [tab, setTab] = useState<string>('install');
   const [scan, setScan] = useState<InstallScan | null>(null);
-  const [latest, setLatest] = useState<ReleaseInfo | null>(null);
-  // ArtLux Calibrator, the suite's second product (calibrator.yml in the same release). Its absence
-  // is a normal answer before the suite's first release, so it is a note, never the error panel.
-  const [latestCal, setLatestCal] = useState<ReleaseInfo | null>(null);
-  const [calNote, setCalNote] = useState('');
-  const [calRunning, setCalRunning] = useState(false);
+  // Each app has its own metadata in the same release. An app that is missing there is a normal answer
+  // (Interactive comes only in test builds for now), so it is a note on its card, never the error panel.
+  const [latest, setLatest] = useState<PerApp<ReleaseInfo>>({});
+  const [notes, setNotes] = useState<PerApp<string>>({});
+  const [running, setRunning] = useState<PerApp<boolean>>({});
   const [phase, setPhase] = useState<Phase>('idle');
-  // Which card the download or the installer belongs to. One runs at a time, for either app.
-  const [target, setTarget] = useState<InstallInfo['product'] | null>(null);
-  const [checkNote, setCheckNote] = useState('');
+  // Which card the download or the installer belongs to. One runs at a time, for any app.
+  const [target, setTarget] = useState<Product | null>(null);
   const [testBuilds, setTest] = useState(false);
   // Only the newest check may answer: changing the channel mid-check must not be overwritten by it.
   const checkId = useRef(0);
   const [progress, setProgress] = useState<Progress | null>(null);
   const [error, setError] = useState('');
   const [outcome, setOutcome] = useState('');
-  const [running, setRunning] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [ownVersion, setOwnVersion] = useState('');
   // Which ArtLux a project opens in. HELD HERE, not in either tab: Projects and Examples both start
@@ -63,8 +64,8 @@ export default function App() {
 
   const refresh = useCallback(async () => {
     setScan(await scanInstalls());
-    setRunning(await artluxRunning());
-    setCalRunning(await calibratorRunning());
+    const up = await Promise.all(PRODUCTS.map(appRunning));
+    setRunning(Object.fromEntries(PRODUCTS.map((p, i) => [p, up[i]])));
   }, []);
 
   // Coming back to this window is how an operator returns from closing an app, so ask again then:
@@ -104,11 +105,13 @@ export default function App() {
   // here is a NOTE, not the red panel: a venue PC is often offline, and nothing is broken then.
   const check = useCallback(async () => {
     const id = ++checkId.current;
-    setCheckNote(''); setCalNote(''); setPhase('checking');
-    const [show, cal] = await Promise.allSettled([resolveLatest(), resolveLatestCalibrator()]);
+    setNotes({}); setPhase('checking');
+    const found = await Promise.allSettled(PRODUCTS.map(resolveLatest));
     if (id !== checkId.current) return;
-    if (show.status === 'fulfilled') setLatest(show.value); else setCheckNote(String(show.reason));
-    if (cal.status === 'fulfilled') setLatestCal(cal.value); else setCalNote(String(cal.reason));
+    const rel: PerApp<ReleaseInfo> = {}, why: PerApp<string> = {};
+    found.forEach((r, i) => { if (r.status === 'fulfilled') rel[PRODUCTS[i]] = r.value; else why[PRODUCTS[i]] = String(r.reason); });
+    // What an earlier check found stays: a failed one (no network) takes nothing away.
+    setLatest((l) => ({ ...l, ...rel })); setNotes(why);
     // Only if nothing else took over while this was in flight.
     setPhase((p) => (p === 'checking' ? 'idle' : p));
   }, []);
@@ -121,11 +124,11 @@ export default function App() {
     try { await setTestBuilds(on); } catch (e) { setError(String(e)); return; }
     setTest(on);
     // The old channel's answer must not stay clickable while the new one is on its way.
-    setLatest(null); setLatestCal(null);
+    setLatest({});
     check();
   };
 
-  const open = async (product: InstallInfo['product']) => {
+  const open = async (product: Product) => {
     setError(''); setOutcome('');
     try { await openApp(product); } catch (e) { setError(String(e)); }
     // The process needs a moment to exist before "Running now" is true.
@@ -142,8 +145,9 @@ export default function App() {
     finally { setRemoving(false); refresh(); }
   };
 
-  // One flow for either app: run_installer infers which from the file name and checks THAT app.
-  const installNow = async (product: InstallInfo['product'], rel: ReleaseInfo | null) => {
+  // One flow for every app: run_installer infers which from the file name and checks THAT app.
+  const installNow = async (product: Product) => {
+    const rel = latest[product];
     if (!rel) return;
     setTarget(product);
     setError(''); setOutcome(''); setProgress(null); setPhase('downloading');
@@ -170,28 +174,31 @@ export default function App() {
   const shows = scan?.installs.filter((i) => i.product === 'show') ?? [];
   const primary = shows.find((i) => !i.per_user) ?? shows[0] ?? null;
   const calibrator = scan?.installs.find((i) => i.product === 'calibrator') ?? null;
+  // Its projects are its own, so it has no part in openTarget.
+  const interactive = scan?.installs.find((i) => i.product === 'interactive') ?? null;
   // A check in flight does not lock the cards: opening an app needs nothing from the network.
   const busy = phase === 'downloading' || phase === 'installing' || removing;
-  const activity = (p: InstallInfo['product']) =>
+  const activity = (p: Product) =>
     target === p && (phase === 'downloading' || phase === 'installing') ? phase : 'idle';
 
   // "Is the published version newer?" is answered by Rust's semver, never here. A second comparison
   // in TypeScript is a second source of truth, and the naive one is wrong in a way that only shows
   // up late: "0.9.0" > "0.25.0" as strings, so it would stop offering updates at 0.10.0.
-  const [updatable, setUpdatable] = useState(false);
+  const [updatable, setUpdatable] = useState<PerApp<boolean>>({});
+  const have: Record<Product, string | undefined> = { show: primary?.version, calibrator: calibrator?.version, interactive: interactive?.version };
   useEffect(() => {
-    if (!latest || !primary?.version) { setUpdatable(false); return; }
     let live = true;
-    isNewer(latest.version, primary.version).then((v) => { if (live) setUpdatable(v); });
+    Promise.all(PRODUCTS.map((p) => { const l = latest[p], mine = have[p]; return l && mine ? isNewer(l.version, mine) : false; }))
+      .then((v) => { if (live) setUpdatable(Object.fromEntries(PRODUCTS.map((p, i) => [p, v[i]]))); });
     return () => { live = false; };
-  }, [latest, primary?.version]);
-  const [calUpdatable, setCalUpdatable] = useState(false);
-  useEffect(() => {
-    if (!latestCal || !calibrator?.version) { setCalUpdatable(false); return; }
-    let live = true;
-    isNewer(latestCal.version, calibrator.version).then((v) => { if (live) setCalUpdatable(v); });
-    return () => { live = false; };
-  }, [latestCal, calibrator?.version]);
+  }, [latest, have.show, have.calibrator, have.interactive]);
+
+  /** What every card gets the same way. */
+  const card = (p: Product, install: InstallInfo | null) => ({
+    install, latest: latest[p] ?? null, updatable: !!updatable[p], running: !!running[p],
+    activity: activity(p), progress, locked: busy || !scan, checking: phase === 'checking', note: notes[p] ?? '',
+    onOpen: () => open(p), onInstall: () => installNow(p), onCancel: cancelDownload,
+  } as const);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100vh' }}>
@@ -223,7 +230,7 @@ export default function App() {
         </nav>
 
         <main className="stack-3" style={{ flex: 1, minWidth: 0, overflowY: 'auto', padding: 20 }}>
-          {tab === 'projects' && <Projects install={primary} calibrator={calibrator} mode={mode} onModeChange={chooseMode} />}
+          {tab === 'projects' && <Projects install={primary} calibrator={calibrator} interactive={interactive} mode={mode} onModeChange={chooseMode} />}
           {tab === 'examples' && <Examples install={primary} calibrator={calibrator} mode={mode} onModeChange={chooseMode} />}
           {tab === 'health' && <Health install={primary} />}
 
@@ -254,19 +261,19 @@ export default function App() {
                 name={primary ? productName(primary) : 'ArtLux Show'}
                 tagline="Builds and runs the show. Every show machine needs it."
                 icon={showIcon}
-                install={primary} latest={latest} updatable={updatable} running={running}
-                activity={activity('show')} progress={progress} locked={busy || !scan}
-                checking={phase === 'checking'} note={checkNote}
-                onOpen={() => open('show')} onInstall={() => installNow('show', latest)} onCancel={cancelDownload}
+                {...card('show', primary)}
               />
               <AppCard
                 name="ArtLux Calibrator"
                 tagline="Aligns the projectors. For the machine you calibrate with."
                 icon={calibratorIcon}
-                install={calibrator} latest={latestCal} updatable={calUpdatable} running={calRunning}
-                activity={activity('calibrator')} progress={progress} locked={busy || !scan}
-                checking={phase === 'checking'} note={calNote}
-                onOpen={() => open('calibrator')} onInstall={() => installNow('calibrator', latestCal)} onCancel={cancelDownload}
+                {...card('calibrator', calibrator)}
+              />
+              <AppCard
+                name="ArtLux Interactive"
+                tagline="Makes and runs interactive rooms: table, pucks, screens."
+                icon={interactiveIcon}
+                {...card('interactive', interactive)}
               />
             </div>
 

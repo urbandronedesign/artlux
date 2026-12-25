@@ -159,8 +159,7 @@ button {
 .panel-warn   { border-color: var(--warn); }
 .panel-danger { border-color: var(--danger); }
 
-/* One card per app (AppCard.tsx). Two abreast at the window's default width, stacked when it is
- * narrow; the foot is pushed down so both cards' buttons sit on one line whatever is above them. */
+/* One card per app (AppCard.tsx). Two abreast at the window's default width; the foot is pushed down so both cards' buttons sit on one line whatever is above them. */
 .app-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 12px; }
 .app-card { display: flex; flex-direction: column; gap: 14px; }
 .app-card-head { display: flex; gap: 14px; }
@@ -171,6 +170,16 @@ button {
 .app-card-action { flex: 1; padding: 7px 12px; }
 /* Holds its line when empty, so a card does not change height as a check finishes. */
 .app-card-hint { min-height: 15px; margin-top: 8px; }
+/* A small window (840 x 560 is the smallest): one card per line with its buttons beside it, so three
+ * apps fit without scrolling. Its details open below. */
+@media (max-width: 860px), (max-height: 620px) {
+  .app-grid { grid-template-columns: 1fr; gap: 10px; }
+  .app-card { flex-flow: row wrap; align-items: center; padding: 10px 16px; }
+  .app-card-head { flex: 1; min-width: 0; }
+  .app-card-foot { width: 250px; margin: 0; }
+  .app-card-details { order: 1; flex: 0 0 100%; }
+  .app-card-action { flex: 1 0 auto; white-space: nowrap; }
+}
 
 /* Scannable rows use line-2 — NEVER line-1, and never alpha-reduced: a divider a user scans at
  * ~1.15:1 has effectively vanished. */

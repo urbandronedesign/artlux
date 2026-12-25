@@ -229,19 +229,35 @@ pub async fn resolve_latest() -> Result<ReleaseInfo, String> {
 
 /// Which update-metadata file a product publishes (plans/artlux-suite-show-calibrator.md, Phase 3):
 /// ArtLux Show keeps `latest.yml` — every installed ArtLux and this launcher already read it — and
-/// ArtLux Calibrator publishes `calibrator.yml` beside it in the same release.
+/// ArtLux Calibrator publishes `calibrator.yml` and ArtLux Interactive `interactive.yml` beside it.
 pub fn meta_file(product: &str) -> &'static str {
-    if product == "calibrator" { "calibrator.yml" } else { "latest.yml" }
+    match product {
+        "calibrator" => "calibrator.yml",
+        "interactive" => "interactive.yml",
+        _ => "latest.yml",
+    }
 }
 
-/// The newest release of a product of the suite: `"show"` or `"calibrator"`. Both ship in the SAME
+/// Why a release has no installer of a product: a note on its card, not a failure. Interactive comes
+/// only in test builds for now, so on *Releases* the way to get it is that choice.
+fn not_published(product: &str, tag: &str, test_builds: bool) -> Option<String> {
+    match product {
+        "calibrator" => Some(format!("ArtLux Calibrator is not published in {tag} — it arrives with the first release of the suite")),
+        "interactive" if test_builds => Some(format!("ArtLux Interactive is not published in {tag}.")),
+        "interactive" => Some(format!("Not in {tag} yet. For now it comes as a test build: choose Test builds above.")),
+        _ => None,
+    }
+}
+
+/// The newest release of a product of the suite: `"show"`, `"calibrator"` or `"interactive"`. All ship in the SAME
 /// `v*` release (one version, one tag), so this resolves the tag once and reads that product's
-/// metadata from it. A release from before the suite carries no `calibrator.yml`: that is reported as
-/// "not published yet", not as a network failure.
+/// metadata from it. A release without the product carries no file of it: that is reported as
+/// "not published", not as a network failure.
 pub async fn resolve_latest_product(product: &str) -> Result<ReleaseInfo, String> {
     let meta = meta_file(product);
     let http = client()?;
-    let rel = if allow_prerelease() {
+    let test_builds = allow_prerelease();
+    let rel = if test_builds {
         newest_with_test_builds(&http).await?
     } else {
         newest_release(&http, |r| !r.prerelease && is_app_tag(&r.tag_name), "ArtLux release").await?
@@ -252,8 +268,10 @@ pub async fn resolve_latest_product(product: &str) -> Result<ReleaseInfo, String
     // new one is published between the two requests.
     let yml_url = format!("https://github.com/{OWNER_REPO}/releases/download/{}/{meta}", rel.tag_name);
     let resp = http.get(&yml_url).send().await.map_err(|e| format!("could not fetch {meta}: {e}"))?;
-    if product == "calibrator" && resp.status().as_u16() == 404 {
-        return Err(format!("ArtLux Calibrator is not published in {} — it arrives with the first release of the suite", rel.tag_name));
+    if resp.status().as_u16() == 404 {
+        if let Some(why) = not_published(product, &rel.tag_name, test_builds) {
+            return Err(why);
+        }
     }
     let yml = check(resp, &format!("fetching {meta}")).await?
         .text().await.map_err(|e| format!("could not read {meta}: {e}"))?;
@@ -373,10 +391,17 @@ pub fn is_newer(latest: &str, installed: &str) -> bool {
 }
 
 /// Which product an installer file belongs to, by its published name: `ArtLux-Calibrator-<v>-x64.exe`
-/// is the Calibrator, every other `ArtLux-<v>-x64.exe` is ArtLux Show (and was the one ArtLux before
+/// is the Calibrator, `ArtLux-Interactive-<v>-x64.exe` is Interactive, every other `ArtLux-<v>-x64.exe` is ArtLux Show (and was the one ArtLux before
 /// the suite). Lower-cased: the name comes from metadata someone may have edited by hand.
 pub fn installer_product(file: &str) -> &'static str {
-    if file.to_ascii_lowercase().starts_with("artlux-calibrator-") { "calibrator" } else { "show" }
+    let file = file.to_ascii_lowercase();
+    if file.starts_with("artlux-calibrator-") {
+        "calibrator"
+    } else if file.starts_with("artlux-interactive-") {
+        "interactive"
+    } else {
+        "show"
+    }
 }
 
 #[cfg(test)]
@@ -387,6 +412,7 @@ mod tests {
     fn each_product_reads_its_own_metadata() {
         assert_eq!(meta_file("show"), "latest.yml");
         assert_eq!(meta_file("calibrator"), "calibrator.yml");
+        assert_eq!(meta_file("interactive"), "interactive.yml");
         // Anything unknown is Show's, the file every existing install already reads.
         assert_eq!(meta_file(""), "latest.yml");
     }
@@ -408,7 +434,17 @@ mod tests {
         assert_eq!(installer_product("ArtLux-0.35.0-x64.exe"), "show");
         assert_eq!(installer_product("ArtLux-Calibrator-0.35.0-x64.exe"), "calibrator");
         assert_eq!(installer_product("artlux-calibrator-0.35.0-x64.exe"), "calibrator");
+        assert_eq!(installer_product("ArtLux-Interactive-0.39.0-rc.10-x64.exe"), "interactive");
         // Show's metadata must never be satisfied by the Calibrator's installer, nor the reverse.
         assert_ne!(installer_product("ArtLux-Calibrator-0.35.0-x64.exe"), "show");
+    }
+
+    #[test]
+    fn a_release_without_interactive_says_how_to_get_it() {
+        assert!(not_published("interactive", "v0.38.0", false).unwrap().contains("Test builds"));
+        // Already chosen: the hint would send them in a circle.
+        assert!(!not_published("interactive", "v0.39.0-rc.9", true).unwrap().contains("Test builds"));
+        // Show is in every release, so its missing file IS a failure.
+        assert_eq!(not_published("show", "v0.38.0", false), None);
     }
 }

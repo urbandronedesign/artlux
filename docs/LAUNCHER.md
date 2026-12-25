@@ -69,9 +69,9 @@ automatically on older builds.
 
 ### Install
 
-![The Install tab: one card for ArtLux Show, one for ArtLux Calibrator](images/launcher/01-install.png)
+![The Install tab, here with two of the three cards](images/launcher/01-install.png)
 
-One card per app, **ArtLux Show** and **ArtLux Calibrator**. Each says which version is on the machine and
+One card per app: **ArtLux Show**, **ArtLux Calibrator** and **ArtLux Interactive**. Each says which version is on the machine and
 whether a newer one is published, and offers what can be done about it: **Install**, **Update to** the new
 version, or **Open**. The Launcher looks for updates when it starts; *Check for updates* looks again. With no
 network the cards still open the apps, and say why they could not check.
@@ -81,7 +81,7 @@ newer than the public release says so, and is never offered the older one.
 
 **Releases or Test builds.** *Releases* offers finished versions only, and is what every machine starts with.
 *Test builds* also offers release candidates (`0.39.0-rc.9`): the next version, for testing, not for a running
-show. The choice is remembered on that machine, and applies to both apps. Going back to *Releases* does not
+show. The choice is remembered on that machine, and applies to every app. Going back to *Releases* does not
 remove a test build; the machine keeps it until a newer release is out.
 
 - **Detection names its source.** "found via product key InstallLocation" is a registry fact; a path
@@ -108,6 +108,9 @@ you calibrate with, and on a show machine that recalibrates on a schedule. Each 
 *that* app is running; the other one can stay open. An ArtLux from before the split shows as **ArtLux (before
 the split)**, and updating turns it into ArtLux Show. If a release has no Calibrator, its card says it is not
 published yet. That is a note, not an error.
+
+**ArtLux Interactive** makes and runs interactive rooms. For now it comes only as a test build: with *Releases*
+chosen its card says so, and with *Test builds* chosen it offers **Install**. The apps never replace each other.
 
 ### Projects
 
@@ -154,6 +157,10 @@ app, which writes the calibration into the same project; inside it, **File ▸ O
 hands the project back. If ArtLux Calibrator is not installed, an open in that mode is refused with
 that reason, rather than opening the Show. An ArtLux from before the split keeps the Normal /
 Calibration control and `--calibrate`, exactly as described above.
+
+**Projects of ArtLux Interactive** are listed when that app is installed. They are marked *Interactive* and always
+open in it, whatever the control above says. **Create** makes a project for ArtLux Show; a new interactive one starts
+inside ArtLux Interactive.
 
 **New projects start here too.** Type a name beside **Create** and the launcher makes the folder in
 your workspace, then asks ArtLux to write the project into it.
@@ -319,6 +326,18 @@ Parsed in [`src/main/index.ts`](../src/main/index.ts), consumed by an editor-mod
   workbench on screen) by the same `verify-invariants.cjs` check as `--project=`, because all three
   flags are spelled literally in a product this repository does not build.
 
+**ArtLux Interactive has its own contract**, and none of the flags above:
+
+```
+"ArtLux Interactive.exe" <absolute path to a project folder>
+```
+
+- The folder is a plain argument (`folderIn` in [`src/interactive/main/index.ts`](../src/interactive/main/index.ts)). A
+  second launch hands it to the running copy, which asks there about unsaved work.
+- A folder counts as one of its projects when it holds `project.json`, `channels.json` and `room.json`, and
+  `project.json` **starts with** `"format": <number>` (`projects::is_interactive`, which has a test). `project.json` alone is
+  a name many programs use. If the app ever writes these files differently, the launcher stops listing its projects.
+
 Guarded by the `--project= reaches the document in every run mode` check in
 [`scripts/verify-invariants.cjs`](../scripts/verify-invariants.cjs) — which also asserts that both
 entry points write the clean document through the *same* helper, so neither can grow its own copy of
@@ -347,6 +366,7 @@ survived only on its path fallback.
 **Which app an entry is comes from its `DisplayName`** (`install::classify`, which has a test):
 - `ArtLux Calibrator …` is the Calibrator (`ArtLux Calibrator.exe`, under its own appId, so its own
   GUID).
+- `ArtLux Interactive …` is Interactive (`ArtLux Interactive.exe`, its own appId and folder).
 - `ArtLux Show …` is the Show, split.
 - `ArtLux Launcher …` is skipped.
 - Any other `ArtLux …` is the one app from before the split: Show's exe and folder, with calibration
@@ -355,7 +375,7 @@ survived only on its path fallback.
 The order matters, because every one of these names starts with "ArtLux". A path guess carries no
 name, so it is reported as *before the split*. That is the conservative reading: `--calibrate` on a
 split Show is logged and ignored, whereas offering a Calibrator that may not exist would fail. The
-double-install warning counts **Show** installs only, because a Calibrator beside a Show is the suite
+double-install warning counts **Show** installs only, because another app beside a Show is the suite
 and not a duplicate.
 
 ### 3. The release feed
@@ -376,6 +396,12 @@ real state to name rather than spin on.
   round. A 404 on `calibrator.yml` means a release from before the split. It is reported as
   "not published in <tag>", not as a network fault. `run_installer` infers the product from the same
   file name, so it knows which app must not be running and which install to re-read afterwards.
+
+- **ArtLux Interactive** is in the same release too, with `…/<tag>/interactive.yml` and an asset named
+  `ArtLux-Interactive-<version>-x64.exe`. `interactive.yml` has the shape of `latest.yml`: `version`, `path`, `sha512`
+  (base64) and `size`. Its `path` must be that versioned `.exe`, or the launcher refuses it. The same
+  `installer_product` check keeps an rc of Interactive from being offered as Show, and the reverse. For now only
+  `v*-rc.N` tags carry it; a 404 is the note on its card.
 
 > ⚠ **The walk is load-bearing, because the two products share one list.** The request was a single
 > un-paginated page of 30 until 2026-09-06. App releases land roughly ten times as often as launcher
@@ -573,6 +599,7 @@ inert while it is unused.
 | "This ArtLux (…) cannot be launched into the calibration workbench" | The install predates 0.25.1, which is where `--calibrate` arrived. Update from the Install tab. |
 | "ArtLux Calibrator is not installed — install it from the Install tab, or choose Normal." | You asked to open a project in ArtLux Calibrator on a machine that only has ArtLux Show. Install it from its card on the Install tab. |
 | "ArtLux Calibrator is not published in …" | The newest release predates the split into two apps. This is not a fault; the card fills in once a release ships both. |
+| "Not in v… yet. For now it comes as a test build" | ArtLux Interactive has no finished release so far. Choose **Test builds** on the Install tab to get it. |
 | Projects tab is empty | Nothing was found in the search folders. Check the "Where it looked" list. |
 | The scan says it stopped early | It hit the 4000-project or 20-second limit. Narrow the search folders. |
 | Examples tab says ArtLux is not installed | The examples ship inside the app; install it first. |
@@ -614,6 +641,7 @@ renewal for a project that takes no money. Two consequences worth holding on to:
 | 5 | CI on `launcher-v*`, self-update | **done** |
 | 6 | Launch mode: open a project in the editor or the **calibration workbench**, with the running-instance and version cases named rather than silently dropped | **done** (v0.1.2) |
 | 7 | The suite: ArtLux Show and ArtLux Calibrator detected, resolved (`calibrator.yml`), installed and opened separately; an ArtLux from before the split keeps `--calibrate` | built on `feat/artlux-suite`, not released |
+| 8 | ArtLux Interactive: its card (`interactive.yml`), and its project folders on the Projects tab | built on `feat/interactive`, not released |
 
 Not built, and worth considering later: **thumbnails for projects**, which would mean rendering a
 project through the WebGPU pipeline and is therefore a real feature rather than a detail; and a

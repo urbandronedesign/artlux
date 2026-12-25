@@ -51,6 +51,8 @@ pub struct ProjectEntry {
     /// The project folder, when this is a portable folder project.
     pub root: Option<String>,
     pub name: String,
+    /// Whose project it is: "artlux" (Show and Calibrator) | "interactive"
+    pub app: String,
     /// "file" | "folder"
     pub kind: String,
     pub mtime_ms: u64,
@@ -214,6 +216,7 @@ fn entry_for(path: &Path, root: Option<&Path>, source: &str) -> Option<ProjectEn
         None => path.file_stem()?.to_string_lossy().into_owned(),
     };
     Some(ProjectEntry {
+        app: "artlux".into(),
         path: path.to_string_lossy().into_owned(),
         root: root.map(|r| r.to_string_lossy().into_owned()),
         name,
@@ -224,6 +227,21 @@ fn entry_for(path: &Path, root: Option<&Path>, source: &str) -> Option<ProjectEn
         saved_at: head_scalar(&head, "timestamp"),
         source: source.to_string(),
     })
+}
+
+/// Is this folder a project of ArtLux Interactive (packages/ix-project/src/files.ts)? `project.json`
+/// alone is a name many programs use, so it takes the three files every such project has, and the
+/// `format` number the first one starts with. The app itself still decides when it opens it.
+pub fn is_interactive(dir: &Path) -> bool {
+    let main = dir.join("project.json");
+    if !main.is_file() || !dir.join("channels.json").is_file() || !dir.join("room.json").is_file() {
+        return false;
+    }
+    let head = read_head(&main).unwrap_or_default();
+    let number = head.trim_start_matches('\u{feff}').trim_start().strip_prefix('{')
+        .and_then(|s| s.trim_start().strip_prefix("\"format\""))
+        .and_then(|s| s.trim_start().strip_prefix(':'));
+    number.is_some_and(|s| s.trim_start().starts_with(|c: char| c.is_ascii_digit()))
 }
 
 /// Walk `roots` for projects, reporting progress and honouring cancellation.
@@ -275,6 +293,18 @@ pub fn scan<F: Fn(ScanProgress)>(roots: &[String], on_progress: F) -> ScanResult
                 }
             }
             continue; // do NOT descend: assets/ holds no projects, and a nested .artlux is a copy
+        }
+        if is_interactive(&dir) {
+            if let Some(mut e) = entry_for(&dir.join("project.json"), Some(&dir), "root") {
+                e.app = "interactive".into();
+                // Its files carry neither: what the head reader finds there belongs to something else.
+                e.version = None;
+                e.saved_at = None;
+                if seen.insert(e.path.to_ascii_lowercase()) {
+                    entries.push(e);
+                }
+            }
+            continue;
         }
 
         let mut subdirs: Vec<PathBuf> = Vec::new();
@@ -450,4 +480,31 @@ pub fn recents() -> Vec<ProjectEntry> {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn interactive_projects_are_told_from_others() {
+        let root = std::env::temp_dir().join(format!("artlux-launcher-test-{}", std::process::id()));
+        let make = |name: &str, files: &[(&str, &str)]| {
+            let dir = root.join(name);
+            fs::create_dir_all(&dir).unwrap();
+            for (f, text) in files {
+                fs::write(dir.join(f), text).unwrap();
+            }
+        };
+        let ours = "{\n  \"format\": 1,\n  \"name\": \"Room\",\n  \"version\": \"x\"\n}\n";
+        make("Room", &[("project.json", ours), ("channels.json", "{}"), ("room.json", "{}")]);
+        // Some other program's project.json, alone or with files of the same names.
+        make("Other", &[("project.json", ours)]);
+        make("Another", &[("project.json", "{\"name\": \"format\"}"), ("channels.json", "{}"), ("room.json", "{}")]);
+        make("Show", &[(PROJECT_FILENAME, "{\"version\": \"0.39.0\"}")]);
+        let found = scan(&[root.to_string_lossy().into_owned()], |_| {});
+        fs::remove_dir_all(&root).unwrap();
+        let got: Vec<_> = found.entries.iter().map(|e| (e.name.as_str(), e.app.as_str(), e.version.as_deref())).collect();
+        assert_eq!(got, [("Room", "interactive", None), ("Show", "artlux", Some("0.39.0"))]);
+    }
 }

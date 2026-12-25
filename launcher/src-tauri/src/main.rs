@@ -24,30 +24,18 @@ fn scan_installs() -> install::InstallScan {
     install::scan()
 }
 
-/// Is ArtLux running right now? The UI asks before offering to install over it.
+/// Is this app running right now? The UI asks before offering to install over it.
 #[tauri::command]
-fn artlux_running() -> bool {
-    runner::artlux_running()
+fn app_running(product: String) -> bool {
+    runner::app_running(&product)
 }
 
-/// What the latest published release is, with the checksum needed to verify its installer.
+/// What the latest published release of an app is, with the checksum needed to verify its installer.
+/// The apps share one release, each with its own metadata (releases::meta_file). A release without an
+/// app comes back as an Err that the UI shows as a note on its card, not as a failure.
 #[tauri::command]
-async fn resolve_latest() -> Result<releases::ReleaseInfo, String> {
-    releases::resolve_latest().await
-}
-
-/// The same, for ArtLux Calibrator — the second product of the suite, published in the same release
-/// with its own metadata (calibrator.yml). A release from before the suite has none: that comes back
-/// as an Err the UI shows as "not published yet", not as a failure.
-#[tauri::command]
-async fn resolve_latest_calibrator() -> Result<releases::ReleaseInfo, String> {
-    releases::resolve_latest_product("calibrator").await
-}
-
-/// Is ArtLux Calibrator running right now? Its own exe, so either app can be updated while the other runs.
-#[tauri::command]
-fn calibrator_running() -> bool {
-    runner::calibrator_running()
+async fn resolve_latest(product: String) -> Result<releases::ReleaseInfo, String> {
+    releases::resolve_latest_product(&product).await
 }
 
 /// This launcher's own version, and the newest one published — so it can update itself with the
@@ -302,6 +290,12 @@ fn open_project(exe: String, project: String, mode: runner::LaunchMode, version:
     runner::open_project(&exe, &project, mode, &version)
 }
 
+/// Open a project folder of ArtLux Interactive in that app.
+#[tauri::command]
+fn open_interactive(folder: String) -> runner::OpenOutcome {
+    runner::open_interactive(&folder)
+}
+
 /// Start an app of the suite with no project: the card's Open button.
 ///
 /// Takes the PRODUCT, not a path, so the web layer still cannot name something to execute. The
@@ -309,11 +303,7 @@ fn open_project(exe: String, project: String, mode: runner::LaunchMode, version:
 /// up, its single-instance lock brings that window forward and this second process exits.
 #[tauri::command]
 fn open_app(product: String) -> Result<(), String> {
-    let installs = install::scan().installs;
-    let of_product = || installs.iter().filter(|i| i.product == product);
-    let found = of_product()
-        .find(|i| !i.per_user)
-        .or_else(|| of_product().next())
+    let found = install::find(&product)
         .ok_or("That app is not installed any more. Check for updates to refresh this list.")?;
     std::process::Command::new(&found.exe)
         .spawn()
@@ -472,10 +462,8 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
             scan_installs,
-            artlux_running,
-            calibrator_running,
+            app_running,
             resolve_latest,
-            resolve_latest_calibrator,
             is_newer,
             download_installer,
             cancel_download,
@@ -487,6 +475,7 @@ fn main() {
             cancel_scan,
             recent_projects,
             open_project,
+            open_interactive,
             open_app,
             get_launch_mode,
             set_launch_mode,

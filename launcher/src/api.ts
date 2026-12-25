@@ -7,9 +7,11 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 
+/** The apps of the suite. `show` is also the one ArtLux from before it. */
+export type Product = 'show' | 'calibrator' | 'interactive';
+
 export interface InstallInfo {
-  /** Which app of the suite: ArtLux Show (or the one ArtLux before it) or ArtLux Calibrator. */
-  product: 'show' | 'calibrator';
+  product: Product;
   /** False for an ArtLux from before the suite — one app, calibration behind `--calibrate`. */
   split: boolean;
   dir: string;
@@ -54,6 +56,8 @@ export interface ProjectEntry {
   path: string;
   root: string | null;
   name: string;
+  /** Whose project: Show and Calibrator open the same ones, Interactive has its own. */
+  app: 'artlux' | 'interactive';
   kind: 'file' | 'folder';
   mtime_ms: number;
   size: number;
@@ -108,6 +112,9 @@ export const recentProjects = () => invoke<ProjectEntry[]>('recent_projects');
  */
 export const openProject = (exe: string, project: string, mode: LaunchMode, version: string) =>
   invoke<OpenOutcome>('open_project', { exe, project, mode, version });
+
+/** Open a project folder of ArtLux Interactive in that app, which has no modes. */
+export const openInteractive = (folder: string) => invoke<OpenOutcome>('open_interactive', { folder });
 
 export const getLaunchMode = () => invoke<LaunchMode>('get_launch_mode');
 export const setLaunchMode = (mode: LaunchMode) => invoke<LaunchMode>('set_launch_mode', { mode });
@@ -172,22 +179,20 @@ export const resetLibraryRoots = () => invoke<string[]>('reset_library_roots');
 export const setWorkspace = (path: string) => invoke<string>('set_workspace', { path });
 
 export const scanInstalls = () => invoke<InstallScan>('scan_installs');
-export const artluxRunning = () => invoke<boolean>('artlux_running');
-export const resolveLatest = () => invoke<ReleaseInfo>('resolve_latest');
-/** ArtLux Calibrator's newest release (calibrator.yml) — rejects with "not published" before the suite's first release. */
-export const resolveLatestCalibrator = () => invoke<ReleaseInfo>('resolve_latest_calibrator');
-export const calibratorRunning = () => invoke<boolean>('calibrator_running');
+export const appRunning = (product: Product) => invoke<boolean>('app_running', { product });
+/** An app's newest release. Rejects with a sentence for its card when the release does not carry that app. */
+export const resolveLatest = (product: Product) => invoke<ReleaseInfo>('resolve_latest', { product });
 
 /** Offer release candidates too. Off unless somebody at this machine turned it on. */
 export const getTestBuilds = () => invoke<boolean>('get_test_builds');
 export const setTestBuilds = (on: boolean) => invoke<void>('set_test_builds', { on });
 
 /** Start an app on its own, with no project. Names the PRODUCT: Rust finds the exe itself. */
-export const openApp = (product: InstallInfo['product']) => invoke<void>('open_app', { product });
+export const openApp = (product: Product) => invoke<void>('open_app', { product });
 
 /** The name an operator knows an install by. */
 export const productName = (i: InstallInfo): string =>
-  i.product === 'calibrator' ? 'ArtLux Calibrator' : i.split ? 'ArtLux Show' : 'ArtLux (before the split)';
+  i.product === 'calibrator' ? 'ArtLux Calibrator' : i.product === 'interactive' ? 'ArtLux Interactive' : i.split ? 'ArtLux Show' : 'ArtLux (before the split)';
 
 /**
  * WHICH APP OPENS A PROJECT, and with which flag (plans/artlux-suite-show-calibrator.md, Phase 5).

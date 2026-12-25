@@ -18,11 +18,13 @@ something goes wrong, [INSTALL.md](../INSTALL.md) is the long one.
 installs ArtLux and everything ArtLux needs, checks that the machine can actually run a show, finds
 your projects, and opens them.
 
-**ArtLux is two apps**, and the Launcher installs and updates each one from its own card:
+**ArtLux is three apps**, and the Launcher installs and updates each one from its own card:
 
 - **ArtLux Show** builds and runs the show. Every show machine needs it.
 - **ArtLux Calibrator** aligns the projectors. Install it on the machine you calibrate with, and on a
   show machine that recalibrates on a schedule. See [ArtLux Calibrator](19-artlux-calibrator.md).
+- **ArtLux Interactive** makes and runs interactive rooms, with projects of its own. For now it comes only
+  as a test build: choose **Test builds** on the Install tab to get it.
 
 An ArtLux from before the split (v0.34 and older) becomes ArtLux Show when it updates, in place.
 

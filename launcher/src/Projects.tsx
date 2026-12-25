@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   addLibraryRoot, cancelScan, createProject, getConfig, getEffectiveRoots, onScanProgress,
-  openProject, openTarget, pickFolder, recentProjects, removeLibraryRoot, resetLibraryRoots, scanProjects, when,
+  openInteractive, openProject, openTarget, pickFolder, recentProjects, removeLibraryRoot, resetLibraryRoots, scanProjects, when,
   type InstallInfo, type LaunchMode, type ProjectEntry, type ScanProgress, type ScanResult,
 } from './api';
 import { LaunchModeNote, LaunchModePicker, ModeNotAppliedBand } from './LaunchModePicker';
@@ -57,10 +57,12 @@ const STOPPED: Record<string, string> = {
   cancelled: 'Cancelled — this list is incomplete.',
 };
 
-export function Projects({ install, calibrator, mode, onModeChange }: {
+export function Projects({ install, calibrator, interactive, mode, onModeChange }: {
   install: InstallInfo | null;
   /** ArtLux Calibrator, when installed — where a split install opens a project to calibrate (api.openTarget). */
   calibrator: InstallInfo | null;
+  /** ArtLux Interactive, when installed. Its project folders are listed only then: nothing else opens them. */
+  interactive: InstallInfo | null;
   mode: LaunchMode;
   onModeChange: (m: LaunchMode) => void;
 }) {
@@ -137,6 +139,7 @@ export function Projects({ install, calibrator, mode, onModeChange }: {
   };
 
   const open = async (p: ProjectEntry) => {
+    if (p.app === 'interactive') { setModeMiss(''); setNote((await openInteractive(p.root ?? p.path)).message); return; }
     // WHICH APP opens it: ArtLux Show, ArtLux Calibrator, or the ArtLux from before the suite with
     // --calibrate — one rule, in api.openTarget. The version is the target's own, not a guess: the
     // Rust refuses calibration on an ArtLux older than 0.25.1, which would otherwise drop the flag in
@@ -160,7 +163,7 @@ export function Projects({ install, calibrator, mode, onModeChange }: {
   // paths differ only in case all the time (c:\ vs C:\ from a command line).
   const found = new Set((result?.entries ?? []).map((e) => e.path.toLowerCase()));
   const extraRecents = recents.filter((r) => !found.has(r.path.toLowerCase()));
-  const all = [...extraRecents, ...(result?.entries ?? [])];
+  const all = [...extraRecents, ...(result?.entries ?? [])].filter((p) => p.app !== 'interactive' || interactive);
   const q = filter.trim().toLowerCase();
   const shown = q ? all.filter((p) => p.name.toLowerCase().includes(q) || p.path.toLowerCase().includes(q)) : all;
   // Computed over what is SHOWN: filtering to one of two same-named projects makes the qualifier
@@ -204,6 +207,9 @@ export function Projects({ install, calibrator, mode, onModeChange }: {
           <LaunchModePicker mode={mode} onChange={onModeChange} split={install?.split !== false} />
         </div>
         <LaunchModeNote mode={mode} split={install?.split !== false} />
+        {all.some((p) => p.app === 'interactive') && (
+          <div className="caption">Projects marked Interactive always open in ArtLux Interactive.</div>
+        )}
       </section>
 
       <section className="panel">
@@ -279,6 +285,7 @@ export function Projects({ install, calibrator, mode, onModeChange }: {
             <span className="caption" style={{ flex: '0 0 46px' }}>{p.kind}</span>
             <span className="caption mono" style={{ flex: '0 0 44px' }}>{p.version ? `v${p.version}` : ''}</span>
             <span className="caption" style={{ flex: '0 0 92px' }}>{when(p.mtime_ms)}</span>
+            {p.app === 'interactive' && <span className="caption">Interactive</span>}
             {p.source === 'recent' && <span className="caption">recent</span>}
             <span className="mono text-micro fg-2 grow truncate path-tail">{p.root ?? p.path}</span>
           </div>

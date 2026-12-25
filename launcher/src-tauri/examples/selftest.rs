@@ -102,6 +102,12 @@ async fn main() {
         }
         Err(e) => println!("   calibrator: {e}"),
     }
+    // ArtLux Interactive: only in test builds for now, so its absence is a note too. The resolver itself
+    // refuses a file of another product.
+    match releases::resolve_latest_product("interactive").await {
+        Ok(c) => println!("   interactive: {} / {} ({} bytes)", c.tag, c.file, c.size),
+        Err(e) => println!("   interactive: {e}"),
+    }
 
     line();
     println!("2b. RELEASE FILTERING  (two products, one repo)");
