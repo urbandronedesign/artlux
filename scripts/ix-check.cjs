@@ -59,6 +59,7 @@ const run = (name, cmd, args) => new Promise(res => { const t = process.hrtime.b
   // Agents work side by side: with a package named, a half-written file of another one is not this one's fault.
   if (only.length && !r[0].ok) { const mine = r[0].o.split('\n').filter(l => ['ix-contracts', ...only].some(p => l.startsWith(`packages/${p}/`))); const known = /^packages\/ix-/m.test(r[0].o); r[0].ok = known && !mine.length; if (known) r[0].o = mine.join('\n'); }
   r.unshift({ name: 'borders', ok: !b.length, o: b.join('\n'), s: 0 });
-  for (const x of r) { console.log(`${x.ok ? 'ok ' : 'BAD'} ${x.name} ${x.s.toFixed(1)} s`); if (!x.ok) console.log(x.o); else if (x.name === 'tests') console.log(x.o.split('\n').filter(l => /ℹ (tests|pass|fail|skipped|todo)/.test(l)).join('\n')); }
-  process.exit(r.every(x => x.ok) ? 0 : 1);
+  for (const x of r) { console.log(`${x.ok ? 'ok ' : 'BAD'} ${x.name} ${x.s.toFixed(1)} s`); if (!x.ok) console.log(x.name === 'tests' && x.o.includes('failing tests:') ? x.o.slice(x.o.lastIndexOf('failing tests:')) : x.o); else if (x.name === 'tests') console.log(x.o.split('\n').filter(l => /ℹ (tests|pass|fail|skipped|todo)/.test(l)).join('\n')); }
+  // Not process.exit: on macOS and Linux it cuts off what a pipe has not taken yet, and that is the reason why it failed.
+  process.exitCode = r.every(x => x.ok) ? 0 : 1;
 })();

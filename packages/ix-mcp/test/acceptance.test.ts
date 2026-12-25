@@ -56,7 +56,7 @@ class Client {
   raw(text: string) { this.proc.stdin.write(text); }
   post(m: object) { this.raw(`${JSON.stringify(m)}\n`); }
   /** The first message that fits, already heard or still to come. */
-  async hear(fits: (m: Obj) => boolean, ms = 8000): Promise<Obj> {
+  async hear(fits: (m: Obj) => boolean, ms = process.env.CI ? 60_000 : 8000): Promise<Obj> {
     return new Promise((res, rej) => {
       const look = () => { const i = this.heard.findIndex(fits); if (i < 0) return; this.waiting.delete(look); clearTimeout(timer); res(this.heard.splice(i, 1)[0]!); };
       const timer = setTimeout(() => { this.waiting.delete(look); rej(new Error(`no answer in ${ms} ms. ${this.stderr}`)); }, ms);

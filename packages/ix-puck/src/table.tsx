@@ -22,7 +22,7 @@ export interface PuckTableProps { project: Project; sim: Sim; feed: Feed; /** Wh
   look?: LookName | undefined; onLook?: ((l: LookName) => void) | undefined }
 export type LookName = 'whole' | 'follow' | 'free';
 /** The first finger that moves less than this has tapped. */
-const STILL_PX = 4, HANDLE_MM = 45, STEP_MM = 10, STEP_DEGREES = 15;
+const STILL_PX = 4, HANDLE_MM = 45, STEP_MM = 10, STEP_DEGREES = 15, TAP_MS = 100;
 /** CSS says 96 pixels for an inch, so on most screens a puck is then as large as in the hand. */
 export const LIFE = 96 / 25.4;
 const MOST = 10;
@@ -121,8 +121,10 @@ export const PuckTable = memo(function PuckTable({ project, sim, feed, url, pict
     if (replays) return;
     const from = mm(e), puck = sim.pucks[p], off = { x: puck.x - from.x, y: puck.y - from.y }, x0 = e.clientX, y0 = e.clientY, toward = (q: { x: number; y: number }) => Math.atan2(q.x - sim.pucks[p].x, sim.pucks[p].y - q.y) * 180 / Math.PI, turn = puck.angle - toward(from);
     let moved = false;
-    held.current.set(e.pointerId, ev => {
+    held.current.set(e.pointerId, (ev, up) => {
       if (!ev) return;
+      // On a small table the handle lies over the buttons of the puck: a click on it that turns nothing is a finger on what is under it.
+      if (up && turning && !moved) { const id = sim.finger(from, false); if (id !== null) setTimeout(() => { sim.lift(id); again(); }, TAP_MS); return; }
       if (!moved && Math.hypot(ev.clientX - x0, ev.clientY - y0) < STILL_PX) return;
       moved = true;
       const q = mm(ev);
